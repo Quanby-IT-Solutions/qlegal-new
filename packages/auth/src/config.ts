@@ -2,7 +2,7 @@ import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
-import { bearer, emailOTP, openAPI } from "better-auth/plugins"
+import { emailOTP, openAPI } from "better-auth/plugins"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
 
@@ -22,6 +22,7 @@ import {
 	invalidateEmailMfaPreferenceCache,
 	isEmailMfaRequiredForUser,
 } from "./mfa-requirement.js"
+import { mobileBearerPlugin } from "./mobile-bearer.js"
 import {
 	getPasswordPolicyError,
 	PASSWORD_MAX_LENGTH,
@@ -1036,15 +1037,20 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			/**
 			 * Bearer-token authentication for the native mobile app, which cannot hold a
 			 * browser session cookie. The plugin turns `Authorization: Bearer <token>` into the
-			 * session cookie every `getSession` call already reads, and hands the token back in
-			 * the `set-auth-token` response header. Cookie clients are unaffected: it adds a way
-			 * in and replaces none. MFA and every other session check still apply, because the
-			 * resolved session is the same row.
+			 * session cookie every `getSession` call already reads. Cookie clients are
+			 * unaffected: it adds a way in and replaces none. MFA and every other session
+			 * check still apply, because the resolved session is the same row.
 			 *
-			 * `requireSignature: false` is a deliberate, recorded decision: the token is already
-			 * a bearer secret carried over TLS, exactly like the web session cookie.
+			 * D1: `requireSignature: true` — a raw `session.token` from the database cannot
+			 * authenticate; only the HMAC-signed form is accepted.
+			 * D2: `set-auth-token` is emitted only when the request sends `X-Qlegal-Client:
+			 * mobile` (the Flutter app already does, on every request). See `mobile-bearer.ts`
+			 * for why this signal, its spoofability, and the real browser protection: strip
+			 * the header, and do not list it in `CORS_EXPOSED_HEADERS`.
+			 * D3: a cookie for one user and a bearer for another is rejected with 401, before
+			 * the stock hook can overwrite the request cookie and silently switch identity.
 			 */
-			bearer({ requireSignature: false }),
+			mobileBearerPlugin(),
 			/**
 			 * BEN-6: passwordless sign-in and onboarding for the mobile app. Adds
 			 * `POST /email-otp/send-verification-otp` and `POST /sign-in/email-otp`; password

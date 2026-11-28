@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest"
+
+import {
+	bearerTokenFromAuthorization,
+	cookieValue,
+	isMobileAuthClient,
+	MOBILE_CLIENT_HEADER,
+	MOBILE_CLIENT_VALUE,
+	unsignedSessionToken,
+	withoutExposedSetAuthToken,
+} from "./mobile-bearer.js"
+
+describe("isMobileAuthClient", () => {
+	it("accepts the Flutter client's X-Qlegal-Client: mobile header", () => {
+		expect(isMobileAuthClient(new Headers({ "X-Qlegal-Client": "mobile" }))).toBe(true)
+		expect(isMobileAuthClient({ "X-Qlegal-Client": "mobile" })).toBe(true)
+		expect(isMobileAuthClient({ [MOBILE_CLIENT_HEADER]: MOBILE_CLIENT_VALUE })).toBe(true)
+	})
+
+	it("rejects a missing, empty, or non-mobile value", () => {
+		expect(isMobileAuthClient(undefined)).toBe(false)
+		expect(isMobileAuthClient(new Headers())).toBe(false)
+		expect(isMobileAuthClient(new Headers({ "X-Qlegal-Client": "web" }))).toBe(false)
+		expect(isMobileAuthClient(new Headers({ "X-Qlegal-Platform-Id": "notarioph" }))).toBe(false)
+	})
+})
+
+describe("unsignedSessionToken", () => {
+	it("returns the part before the first dot, or the whole value when unsigned", () => {
+		expect(unsignedSessionToken("raw.session.signature")).toBe("raw")
+		expect(unsignedSessionToken("rawToken")).toBe("rawToken")
+		expect(unsignedSessionToken("  raw.sig  ")).toBe("raw")
+	})
+})
+
+describe("cookieValue", () => {
+	it("reads a named cookie, including dotted Better Auth cookie names", () => {
+		const header = "better-auth.session_token=raw.sig; Path=/; other=x"
+		expect(cookieValue(header, "better-auth.session_token")).toBe("raw.sig")
+		expect(cookieValue(header, "other")).toBe("x")
+		expect(cookieValue(header, "missing")).toBeUndefined()
+	})
+
+	it("URL-decodes the value when it is encoded", () => {
+		expect(cookieValue("better-auth.session_token=raw%2Esig", "better-auth.session_token")).toBe(
+			"raw.sig"
+		)
+	})
+})
+
+describe("bearerTokenFromAuthorization", () => {
+	it("extracts a Bearer token, case-insensitively", () => {
+		expect(bearerTokenFromAuthorization("Bearer tok.sig")).toBe("tok.sig")
+		expect(bearerTokenFromAuthorization("bearer tok.sig")).toBe("tok.sig")
+		expect(bearerTokenFromAuthorization("Basic abc")).toBeUndefined()
+		expect(bearerTokenFromAuthorization(null)).toBeUndefined()
+	})
+})
+
+describe("withoutExposedSetAuthToken", () => {
+	it("removes set-auth-token from a CORS expose list", () => {
+		expect(withoutExposedSetAuthToken("set-auth-token, Content-Type")).toBe("Content-Type")
+		expect(withoutExposedSetAuthToken("set-auth-token")).toBeUndefined()
+		expect(withoutExposedSetAuthToken(null)).toBeUndefined()
+	})
+})
