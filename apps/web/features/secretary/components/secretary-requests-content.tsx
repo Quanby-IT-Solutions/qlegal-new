@@ -64,6 +64,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
 import { SendReviewQuoteDialog } from "@/features/document-review/components/send-review-quote-dialog"
+import { appointmentPathAfterQuoteSent } from "@/features/document-review/lib/appointment-path-after-quote-sent"
 import {
 	REVIEW_STATUS_VARIANT,
 	reviewStatusLabel,
@@ -900,7 +901,11 @@ function DocumentReviewRequestActions({ row }: { row: SecretaryDocumentReview })
 				request={detailQ.data ?? null}
 				open={quoteOpen}
 				onOpenChange={setQuoteOpen}
-				onSent={() => setQuoteOpen(false)}
+				onSent={sent => {
+					setQuoteOpen(false)
+					const appointmentPath = appointmentPathAfterQuoteSent(sent.quoteAppointmentId)
+					if (appointmentPath) router.push(appointmentPath as Route)
+				}}
 			/>
 			{row.quoteAppointmentId ? (
 				<Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>

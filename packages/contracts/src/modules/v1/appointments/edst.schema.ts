@@ -34,16 +34,43 @@ export function defaultEdstCountForNotarialAct(act: string | null | undefined): 
 
 export const EdstCountSchema = z.number().int().min(EDST_COUNT_MIN).max(EDST_COUNT_MAX)
 
+export const EdstAtcCodeSchema = z
+	.string()
+	.trim()
+	.toUpperCase()
+	.min(1, "ATC code is required")
+	.max(EDST_ATC_CODE_MAX_LENGTH)
+	.regex(/^[A-Z0-9]+$/, "ATC code must be letters and numbers")
+
+/** One BIR eDST stamp: its own amount and ATC (stamps on a document may differ). */
+export const EdstStampSchema = z.object({
+	amountPhp: z.number().int().positive().max(999_999_999),
+	atcCode: EdstAtcCodeSchema,
+})
+
+export const EdstStampsSchema = z.array(EdstStampSchema).max(EDST_COUNT_MAX)
+
+/** Persisted jsonb shape (centavos). */
+export type EdstStampRow = {
+	amountCentavos: number
+	atcCode: string
+}
+
+export type EdstStamp = z.infer<typeof EdstStampSchema>
+
 /** BIR eDST receipt details recorded per instrument after the client pays the quote. */
 export const AppointmentEdstDocumentSchema = z.object({
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
 	documentType: z.string().nullable(),
 	edstCount: z.number().int(),
-	/** Whole pesos the ENP entered for this document. 0 when they have not entered an amount. */
+	/** Per-stamp amounts and ATC codes. Empty when no stamps are attached. */
+	stamps: EdstStampsSchema.default([]),
+	/** Sum of stamp amounts (whole pesos). 0 when none entered. */
 	quotedAmountPhp: z.number(),
+	/** Sum of stamp amounts after save; null until receipts are saved. */
 	amountPhp: z.number().nullable(),
-	/** BIR ATC code the ENP entered. Null until they type one. */
+	/** First stamp ATC (compat). Null until typed. */
 	atcCode: z.string().nullable(),
 	transactionNo: z.string().nullable(),
 	/** ISO timestamp of the BIR portal payment. */
@@ -71,20 +98,39 @@ export const AppointmentEdstDocumentsResponseSchema = z.object({
 	documents: z.array(AppointmentEdstDocumentSchema),
 })
 
-export const UpdateAppointmentDocumentEdstSchema = z.object({
-	id: z.coerce.string(),
-	fileObjectId: z.string().min(1),
-	transactionNo: z.string().trim().min(1, "Transaction number is required").max(64),
-	paidAt: z.iso.datetime({ offset: true }),
-	amountPhp: z.number().positive("Amount must be greater than zero").max(999_999_999.99),
-	atcCode: z
-		.string()
-		.trim()
-		.toUpperCase()
-		.min(1, "ATC code is required")
-		.max(EDST_ATC_CODE_MAX_LENGTH)
-		.regex(/^[A-Z0-9]+$/, "ATC code must be letters and numbers"),
-})
+export const UpdateAppointmentDocumentEdstSchema = z
+	.object({
+		id: z.coerce.string(),
+		fileObjectId: z.string().min(1),
+		transactionNo: z.string().trim().min(1, "Transaction number is required").max(64),
+		paidAt: z.iso.datetime({ offset: true }),
+		/** Preferred: one amount + ATC per stamp. */
+		stamps: EdstStampsSchema.optional(),
+		/** Legacy single total — coerced when `stamps` is omitted. */
+		amountPhp: z
+			.number()
+			.positive("Amount must be greater than zero")
+			.max(999_999_999.99)
+			.optional(),
+		atcCode: EdstAtcCodeSchema.optional(),
+	})
+	.superRefine((data, ctx) => {
+		if (data.stamps && data.stamps.length > 0) return
+		if (data.amountPhp === undefined) {
+			ctx.addIssue({
+				code: "custom",
+				message: "Enter the eDST amount paid for each stamp.",
+				path: ["stamps"],
+			})
+		}
+		if (!data.atcCode) {
+			ctx.addIssue({
+				code: "custom",
+				message: "Enter the eDST ATC code for each stamp.",
+				path: ["stamps"],
+			})
+		}
+	})
 
 export type AppointmentEdstDocument = z.infer<typeof AppointmentEdstDocumentSchema>
 export type AppointmentEdstDocumentsResponse = z.infer<
@@ -118,6 +164,86 @@ export function normalizeEdstAtcCode(value: unknown): string | null {
 	const trimmed = value.trim().toUpperCase()
 	if (!/^[A-Z0-9]{1,16}$/.test(trimmed)) return null
 	return trimmed
+}
+
+export function sumEdstStampsAmountPhp(
+	stamps: ReadonlyArray<{ amountPhp?: number | string | null } | null | undefined>
+): number {
+	let total = 0
+	for (const stamp of stamps) {
+		if (!stamp) continue
+		total += parseEdstAmountPhp(stamp.amountPhp)
+	}
+	return total
+}
+
+/**
+ * Prefer `edstStamps` when present; otherwise coerce legacy count + single amount/ATC
+ * into one stamp (document total).
+ */
+export function normalizeEdstStampsInput(input: {
+	edstStamps?: ReadonlyArray<{ amountPhp?: number | null; atcCode?: string | null }> | null
+	edstCount?: number | null
+	edstAmountPhp?: number | null
+	edstAtcCode?: string | null
+}): EdstStamp[] {
+	const fromArray = (input.edstStamps ?? [])
+		.map(stamp => {
+			const amountPhp = parseEdstAmountPhp(stamp?.amountPhp)
+			const atcCode = normalizeEdstAtcCode(stamp?.atcCode)
+			if (amountPhp <= 0 || !atcCode) return null
+			return { amountPhp, atcCode }
+		})
+		.filter((stamp): stamp is EdstStamp => stamp !== null)
+		.slice(0, EDST_COUNT_MAX)
+	if (fromArray.length > 0) return fromArray
+
+	const count = normalizeEdstCount(input.edstCount ?? 0)
+	if (count <= 0) return []
+	const amountPhp = parseEdstAmountPhp(input.edstAmountPhp)
+	const atcCode = normalizeEdstAtcCode(input.edstAtcCode)
+	if (amountPhp <= 0 || !atcCode) return []
+	// Legacy: one total amount/code for the document (not split across count).
+	return [{ amountPhp, atcCode }]
+}
+
+/** Read path: jsonb stamps, or synthesize from legacy scalar columns. */
+export function resolveEdstStampsFromRow(row: {
+	edstCount?: number | null
+	edstAmountCentavos?: number | null
+	edstAtcCode?: string | null
+	edstStamps?: ReadonlyArray<{ amountCentavos?: number; atcCode?: string }> | null
+}): EdstStamp[] {
+	const stored = (row.edstStamps ?? [])
+		.map(stamp => {
+			const amountCentavos =
+				typeof stamp.amountCentavos === "number" && Number.isFinite(stamp.amountCentavos)
+					? Math.max(0, Math.floor(stamp.amountCentavos))
+					: 0
+			const atcCode = normalizeEdstAtcCode(stamp.atcCode)
+			if (amountCentavos <= 0 || !atcCode) return null
+			return { amountPhp: Math.floor(amountCentavos / 100), atcCode }
+		})
+		.filter((stamp): stamp is EdstStamp => stamp !== null)
+		.slice(0, EDST_COUNT_MAX)
+	if (stored.length > 0) return stored
+
+	const count = normalizeEdstCount(row.edstCount ?? 0)
+	if (count <= 0) return []
+	const amountPhp =
+		typeof row.edstAmountCentavos === "number" && row.edstAmountCentavos > 0
+			? Math.floor(row.edstAmountCentavos / 100)
+			: 0
+	const atcCode = normalizeEdstAtcCode(row.edstAtcCode)
+	if (amountPhp <= 0 || !atcCode) return []
+	return [{ amountPhp, atcCode }]
+}
+
+export function edstStampsToPersistedRows(stamps: readonly EdstStamp[]): EdstStampRow[] {
+	return stamps.map(stamp => ({
+		amountCentavos: stamp.amountPhp * 100,
+		atcCode: stamp.atcCode,
+	}))
 }
 
 /** Pesos of DST the ENP entered. An empty amount is ₱0, not ₱30 per stamp. */
@@ -208,39 +334,97 @@ export function notarialBookFeePhp(
 /**
  * Resolve quoted fee, stamp count, and DST amount for persistence.
  * ₱0 waives the charged amount but keeps any ENP-attached eDST stamps on the document.
+ * Prefer `edstStamps` (amount = sum, count = length); else legacy count + single amount.
  */
 export function resolveQuotedFeeAndEdst(
 	enteredFeePhp: number,
 	edstCount: number,
-	edstAmountPhp = 0
+	edstAmountPhp = 0,
+	edstStamps?: ReadonlyArray<{ amountPhp?: number | null; atcCode?: string | null }> | null
 ): {
 	feePhp: number
 	edstCount: number
 	edstAmountPhp: number
+	edstStamps: EdstStamp[]
 } {
+	const fromArray = normalizeEdstStampsInput({ edstStamps })
+	if (fromArray.length > 0) {
+		const amount = sumEdstStampsAmountPhp(fromArray)
+		return {
+			feePhp: quotedFeePhpWithEdstFloor(enteredFeePhp, amount),
+			edstCount: fromArray.length,
+			edstAmountPhp: amount,
+			edstStamps: fromArray,
+		}
+	}
 	const count = normalizeEdstCount(edstCount)
 	const amount = count > 0 ? parseEdstAmountPhp(edstAmountPhp) : 0
 	return {
 		feePhp: quotedFeePhpWithEdstFloor(enteredFeePhp, amount),
 		edstCount: count,
 		edstAmountPhp: amount,
+		edstStamps: [],
 	}
 }
 
-/** Columns written when a quote is saved. Count 0 clears the amount and ATC. */
+/** Columns written when a quote is saved. Count 0 clears stamps, amount, and ATC. */
 export function persistedEdstQuote(input: {
 	edstCount: number
 	edstAmountPhp?: number | null
 	edstAtcCode?: string | null
+	edstStamps?: ReadonlyArray<{ amountPhp?: number | null; atcCode?: string | null }> | null
 }): {
 	edstCount: number
 	edstAmountCentavos: number | null
 	edstAtcCode: string | null
+	edstStamps: EdstStampRow[]
 } {
-	const resolved = resolveQuotedFeeAndEdst(0, input.edstCount, input.edstAmountPhp ?? 0)
-	return {
-		edstCount: resolved.edstCount,
-		edstAmountCentavos: resolved.edstAmountPhp > 0 ? resolved.edstAmountPhp * 100 : null,
-		edstAtcCode: resolved.edstCount > 0 ? normalizeEdstAtcCode(input.edstAtcCode) : null,
+	const fromArray = normalizeEdstStampsInput({ edstStamps: input.edstStamps })
+	if (fromArray.length > 0) {
+		const amountPhp = sumEdstStampsAmountPhp(fromArray)
+		return {
+			edstCount: fromArray.length,
+			edstAmountCentavos: amountPhp > 0 ? amountPhp * 100 : null,
+			edstAtcCode: fromArray[0]?.atcCode ?? null,
+			edstStamps: edstStampsToPersistedRows(fromArray),
+		}
 	}
+
+	const count = normalizeEdstCount(input.edstCount)
+	if (count <= 0) {
+		return {
+			edstCount: 0,
+			edstAmountCentavos: null,
+			edstAtcCode: null,
+			edstStamps: [],
+		}
+	}
+	const amountPhp = parseEdstAmountPhp(input.edstAmountPhp)
+	const atcCode = normalizeEdstAtcCode(input.edstAtcCode)
+	return {
+		edstCount: count,
+		edstAmountCentavos: amountPhp > 0 ? amountPhp * 100 : null,
+		edstAtcCode: atcCode,
+		edstStamps:
+			amountPhp > 0 && atcCode
+				? edstStampsToPersistedRows([{ amountPhp, atcCode }])
+				: [],
+	}
+}
+
+/** Resolve stamps from an update payload (prefers array; coerces legacy scalars). */
+export function resolveUpdateEdstStamps(
+	input: UpdateAppointmentDocumentEdst,
+	expectedCount: number
+): EdstStamp[] {
+	if (input.stamps && input.stamps.length > 0) {
+		return input.stamps.map(stamp => ({
+			amountPhp: parseEdstAmountPhp(stamp.amountPhp),
+			atcCode: normalizeEdstAtcCode(stamp.atcCode) ?? stamp.atcCode,
+		}))
+	}
+	const amountPhp = parseEdstAmountPhp(input.amountPhp)
+	const atcCode = normalizeEdstAtcCode(input.atcCode)
+	if (amountPhp <= 0 || !atcCode) return []
+	return [{ amountPhp, atcCode }]
 }

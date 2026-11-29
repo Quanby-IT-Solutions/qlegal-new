@@ -33,8 +33,7 @@ function line(
 		feeRemarks: "Standard Rate",
 		notarizationType: "acknowledgment",
 		edstCount: 1,
-		edstAmountPhp: "30",
-		edstAtcCode: "DS2114",
+		edstStamps: [{ amountPhp: "30", atcCode: "DS2114" }],
 		...patch,
 	}
 }
@@ -60,8 +59,15 @@ describe("send quote document pages", () => {
 	it("keeps edits on the document id across patches, reorders, and removal", () => {
 		const original = [
 			line("doc-a", { feePhp: "111", feeRemarks: "Aid", documentTypeConfirmed: true }),
-			line("doc-b", { feePhp: "222", signingStatusConfirmed: false, edstAmountPhp: "45" }),
-			line("doc-c", { feePhp: "333", edstAtcCode: "DS0100" }),
+			line("doc-b", {
+				feePhp: "222",
+				signingStatusConfirmed: false,
+				edstStamps: [{ amountPhp: "45", atcCode: "DS2114" }],
+			}),
+			line("doc-c", {
+				feePhp: "333",
+				edstStamps: [{ amountPhp: "30", atcCode: "DS0100" }],
+			}),
 		]
 
 		const patched = patchQuoteLineById(original, "doc-b", { feePhp: "900", feeRemarks: "Kept" })
@@ -72,9 +78,11 @@ describe("send quote document pages", () => {
 		expect(patched.find(item => item.fileObjectId === "doc-b")).toMatchObject({
 			feePhp: "900",
 			feeRemarks: "Kept",
-			edstAmountPhp: "45",
+			edstStamps: [{ amountPhp: "45", atcCode: "DS2114" }],
 		})
-		expect(patched.find(item => item.fileObjectId === "doc-c")?.edstAtcCode).toBe("DS0100")
+		expect(patched.find(item => item.fileObjectId === "doc-c")?.edstStamps[0]?.atcCode).toBe(
+			"DS0100"
+		)
 
 		const reordered = reorderQuoteLines(patched, 2, 0)
 		expect(reordered.map(item => item.fileObjectId)).toEqual(["doc-c", "doc-a", "doc-b"])
@@ -172,14 +180,17 @@ describe("send quote document pages", () => {
 	it("reports eDST and signer failures on the document that owns them", () => {
 		const lines = [
 			line("doc-a"),
-			line("doc-b", { edstAmountPhp: "", edstAtcCode: "" }),
-			line("doc-c", { edstAtcCode: "" }),
+			line("doc-b", { edstStamps: [{ amountPhp: "", atcCode: "" }] }),
+			line("doc-c", { edstStamps: [{ amountPhp: "30", atcCode: "" }] }),
 		]
 		expect(findFirstInvalidQuoteLine(lines, { isConsultation: false })?.field).toBe("edstAmount")
 		expect(
-			findFirstInvalidQuoteLine([line("doc-a"), line("doc-b", { edstAtcCode: "not valid" })], {
-				isConsultation: false,
-			})
+			findFirstInvalidQuoteLine(
+				[line("doc-a"), line("doc-b", { edstStamps: [{ amountPhp: "30", atcCode: "not valid" }] })],
+				{
+					isConsultation: false,
+				}
+			)
 		).toMatchObject({ fileObjectId: "doc-b", field: "edstAtc" })
 		expect(
 			findFirstInvalidQuoteLine([line("doc-a"), line("doc-b")], {

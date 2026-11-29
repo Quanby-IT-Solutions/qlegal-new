@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -111,6 +112,7 @@ import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { EnpUploadForClientDialog } from "./enp-upload-for-client-dialog"
 import { PublicPoolCancelDialog, type PublicPoolCancelAction } from "./public-pool-cancel-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
+import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -794,9 +796,12 @@ export function DocumentReviewsContent({
 							{showBookNotarizationActions && (!isEnp || bothSides) ? (
 								<BookNotarizationPageActions
 									purpose={purpose === "consultation" ? "consultation" : "notarization"}
+									label={isEnp ? "Upload for yourself" : undefined}
 								/>
 							) : null}
-							{!hostOwnsToolbar && isEnp && !consultationsOnly && !bothSides ? (
+							{isEnp &&
+							!consultationsOnly &&
+							(bothSides || !hostOwnsToolbar) ? (
 								<EnpUploadForClientDialog />
 							) : null}
 							{!hostOwnsToolbar ? (
@@ -902,7 +907,12 @@ export function DocumentReviewsContent({
 				request={quoteTarget}
 				open={quoteTarget !== null}
 				onOpenChange={open => !open && setQuoteTarget(null)}
-				onSent={() => {
+				onSent={sent => {
+					const appointmentPath = appointmentPathAfterQuoteSent(sent.quoteAppointmentId)
+					if (appointmentPath) {
+						router.push(appointmentPath as Route)
+						return
+					}
 					setActiveTab("quote_sent")
 				}}
 			/>

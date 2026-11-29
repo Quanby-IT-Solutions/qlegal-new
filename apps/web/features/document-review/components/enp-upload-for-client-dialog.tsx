@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import { File01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -63,6 +64,7 @@ import {
 	type OnBehalfUploadDocumentDetailsStepHandle,
 	type OnBehalfUploadDocumentPayload,
 } from "./on-behalf-upload-document-details-step"
+import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { SendReviewQuoteDialog, type DraftQuotePayload } from "./send-review-quote-dialog"
 import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 import { TransactionDocumentPreview } from "./transaction-document-preview"
@@ -411,7 +413,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 						displayName: doc.displayName,
 					}))
 		try {
-			await createMutation.mutateAsync({
+			const created = await createMutation.mutateAsync({
 				...quote,
 				clientUserId: selectedClient.id,
 				clientEmail: selectedClient.email,
@@ -421,10 +423,11 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
 				documents,
 			})
+			toast.success(`Sent to ${selectedClient.name}. They can pay the quote right away.`)
+			return { quoteAppointmentId: created.quoteAppointmentId }
 		} catch (error) {
 			throw new Error(getOrpcMutationErrorMessage(error, "Could not send the document"))
 		}
-		toast.success(`Sent to ${selectedClient.name}. They can pay the quote right away.`)
 	}
 
 	const clientFields = (
@@ -617,7 +620,14 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 				if (pageLayout) setStep("documentDetails")
 				else close()
 			}}
-			onSent={pageLayout ? resetForm : undefined}
+			onSent={sent => {
+				const appointmentPath = appointmentPathAfterQuoteSent(sent.quoteAppointmentId)
+				if (appointmentPath) {
+					router.push(appointmentPath as Route)
+					return
+				}
+				if (pageLayout) resetForm()
+			}}
 			draft={{
 				pending: createMutation.isPending,
 				error: createMutation.error,
