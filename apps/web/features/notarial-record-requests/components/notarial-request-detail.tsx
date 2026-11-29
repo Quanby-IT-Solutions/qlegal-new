@@ -82,7 +82,8 @@ export function NotarialRequestDetail({ id }: { id: string }) {
 				request.kind,
 				request.status,
 				request.viewerRole,
-				Boolean(request.review.fee?.paymentSubmittedAt)
+				Boolean(request.review.fee?.paymentSubmittedAt),
+				request.review.fulfilment
 			)
 		: null
 

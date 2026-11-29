@@ -5,6 +5,7 @@ import type {
 	EnpUseOnlyBlock,
 	InspectionApprovalNotice,
 	InspectionDenialNotice,
+	InspectionOutcome,
 	NotarialEnpSignatory,
 	NotarialRecordDocumentKind,
 	NotarialRecordPrefill,
@@ -13,6 +14,7 @@ import type {
 	NotarialRecordReviewState,
 	ReproductionAcknowledgment,
 	ReproductionApprovalNotice,
+	ReproductionReleaseCopyItem,
 	ReproductionUnableToVerifyNotice,
 	UnableToVerifyInput,
 } from "@repo/contracts"
@@ -37,6 +39,13 @@ export type NotarialReviewAction =
 	| "startVerification"
 	| "approveReproduction"
 	| "unableToVerify"
+	// RON-147: fulfilment
+	| "confirmAttendance"
+	| "rescheduleInspection"
+	| "markNoShow"
+	| "signInspectionEntry"
+	| "recordInspectionOutcome"
+	| "releaseReproduction"
 
 type Rule = {
 	actor: "enp" | "principal"
@@ -80,6 +89,12 @@ const RULES: Record<NotarialReviewAction, Rule> = {
 	startVerification: { actor: "enp", kinds: ["reproduction"], from: ["accepted", "paid"] },
 	approveReproduction: { actor: "enp", kinds: ["reproduction"], from: ["under_verification"] },
 	unableToVerify: { actor: "enp", kinds: ["reproduction"], from: ["under_verification"] },
+	confirmAttendance: { actor: "principal", kinds: ["inspection"], from: ["approved_scheduled"] },
+	rescheduleInspection: { actor: "enp", kinds: ["inspection"], from: ["approved_scheduled"] },
+	markNoShow: { actor: "enp", kinds: ["inspection"], from: ["approved_scheduled"] },
+	signInspectionEntry: { actor: "principal", kinds: ["inspection"], from: ["approved_scheduled"] },
+	recordInspectionOutcome: { actor: "enp", kinds: ["inspection"], from: ["approved_scheduled"] },
+	releaseReproduction: { actor: "enp", kinds: ["reproduction"], from: ["approved"] },
 }
 
 export function notarialReviewActor(action: NotarialReviewAction): "enp" | "principal" {
@@ -104,7 +119,8 @@ export function notarialTransitionError(
 /** The status after the action. */
 export function notarialNextStatus(
 	action: NotarialReviewAction,
-	row: { kind: NotarialRecordRequestKind; status: string }
+	row: { kind: NotarialRecordRequestKind; status: string },
+	opts: { outcome?: InspectionOutcome } = {}
 ): NotarialRecordRequestStatus {
 	const current = row.status as NotarialRecordRequestStatus
 	switch (action) {
@@ -132,10 +148,63 @@ export function notarialNextStatus(
 			return "approved"
 		case "unableToVerify":
 			return "unable_to_verify"
+		case "markNoShow":
+			return "no_show"
+		case "recordInspectionOutcome":
+			// "Rescheduled" keeps the inspection scheduled; every other outcome closes it.
+			return opts.outcome === "rescheduled" ? "approved_scheduled" : "completed"
+		case "releaseReproduction":
+			return "released"
 		case "saveEnpUseOnly":
 		case "submitPayment":
+		case "confirmAttendance":
+		case "rescheduleInspection":
+		case "signInspectionEntry":
 			return current
 	}
+}
+
+// ── RON-147: fulfilment rules ────────────────────────────────────────────────────────────
+
+/** Outcomes that mean the inspection was actually held. */
+const HELD_OUTCOMES: InspectionOutcome[] = ["completed", "copy_provided", "ctc_issued"]
+
+/**
+ * Why the outcome cannot be recorded, or null. A held inspection needs the requester's signed
+ * ENB access entry; "Copy Provided" needs the ENP's authorization in the Notice of Approval.
+ */
+export function inspectionOutcomeError(
+	outcome: InspectionOutcome,
+	state: { entrySigned: boolean; authorizedCopy: boolean }
+): string | null {
+	if (HELD_OUTCOMES.includes(outcome) && !state.entrySigned) {
+		return "The requester has not signed the inspection entry in the ENB yet"
+	}
+	if (outcome === "copy_provided" && !state.authorizedCopy) {
+		return "The Notice of Approval did not authorize a copy"
+	}
+	return null
+}
+
+/**
+ * Why this released item cannot be downloaded by this viewer, or null. Only the principal's
+ * own released copy, delivered electronically, and only the items the ENP approved.
+ */
+export function releaseCopyError(args: {
+	viewerRole: "principal" | "enp" | "secretary"
+	kind: NotarialRecordRequestKind
+	status: string
+	releaseMode: string | null
+	approvedItems: readonly string[]
+	item: ReproductionReleaseCopyItem
+}): string | null {
+	if (args.viewerRole !== "principal") return "Only the requesting principal can download the copy"
+	if (args.kind !== "reproduction" || args.status !== "released") {
+		return "The copy has not been released yet"
+	}
+	if (args.releaseMode !== "electronic") return "This copy is not delivered electronically"
+	if (!args.approvedItems.includes(args.item)) return "This item was not approved for release"
+	return null
 }
 
 /** Notices issued so far, plus the signed request letter. */
@@ -308,6 +377,7 @@ export function enpUseOnlyForPdf(args: {
 	date: string
 }): EnpUseOnlyBlock {
 	const v = args.stored
+	const signed = v as (StoredEnpUseOnly & { enpSignatureName?: string; signedOn?: string }) | null
 	return {
 		referenceNo: args.referenceNo,
 		dateReceived: args.dateReceived,
@@ -317,12 +387,19 @@ export function enpUseOnlyForPdf(args: {
 		confirmedAppointment: v?.confirmedAppointment ?? null,
 		inspectionOutcome: v?.inspectionOutcome ?? null,
 		remarks: v?.remarks ?? null,
-		enpSignatureName: v ? args.enpName : null,
-		date: v ? args.date : null,
+		// RON-147: the outcome step stores the ENP's typed signature name and the date signed.
+		enpSignatureName: v ? signed?.enpSignatureName?.trim() || args.enpName : null,
+		date: v ? signed?.signedOn?.trim() || args.date : null,
 	}
 }
 
 export function notarialReviewState(row: {
+	notices?: Record<string, unknown> | null
+	attendanceConfirmedAt?: Date | null
+	inspectionEntrySignedAt?: Date | null
+	outcomeRecordedAt?: Date | null
+	releaseInstructions?: string | null
+	releasedAt?: Date | null
 	enpUseOnly: Record<string, unknown> | null
 	requirementsNote: string | null
 	principalResponses: Array<{ at: string; note: string; fileObjectIds: string[] }>
@@ -338,7 +415,31 @@ export function notarialReviewState(row: {
 }): NotarialRecordReviewState {
 	const iso = (d: Date | null) => (d ? d.toISOString() : null)
 	const u = row.enpUseOnly as Partial<StoredEnpUseOnly> | null
+	const approval = row.notices?.inspection_approval as InspectionApprovalNotice | undefined
+	const reproduction = row.notices?.reproduction_approval as ReproductionApprovalNotice | undefined
 	return {
+		fulfilment: {
+			schedule: approval
+				? {
+						method: approval.schedule.method,
+						date: approval.schedule.date,
+						time: approval.schedule.time,
+						venueOrMeeting: approval.schedule.venueOrMeeting,
+						authorizedRepresentative: approval.schedule.authorizedRepresentative,
+						additionalDocuments: approval.additionalDocuments,
+						rescheduled: Boolean(approval.rescheduled),
+					}
+				: null,
+			approvedNature: approval?.approvedNature ?? [],
+			authorizedCopy: Boolean(approval?.authorizedCopy),
+			attendanceConfirmedAt: iso(row.attendanceConfirmedAt ?? null),
+			inspectionEntrySignedAt: iso(row.inspectionEntrySignedAt ?? null),
+			outcomeRecordedAt: iso(row.outcomeRecordedAt ?? null),
+			approvedItems: reproduction?.approvedItems ?? [],
+			releaseMode: reproduction?.releaseMode ?? null,
+			releaseInstructions: row.releaseInstructions ?? reproduction?.releaseOther ?? "",
+			releasedAt: iso(row.releasedAt ?? null),
+		},
 		enpUseOnly: u
 			? {
 					identityVerification: u.identityVerification ?? null,

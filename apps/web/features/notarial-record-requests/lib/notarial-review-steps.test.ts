@@ -15,6 +15,18 @@ const review: NotarialRecordRequestDetail["review"] = {
 	principalResponses: [],
 	qreditCharged: false,
 	fee: null,
+	fulfilment: {
+		schedule: null,
+		approvedNature: [],
+		authorizedCopy: false,
+		attendanceConfirmedAt: null,
+		inspectionEntrySignedAt: null,
+		outcomeRecordedAt: null,
+		approvedItems: [],
+		releaseMode: null,
+		releaseInstructions: "",
+		releasedAt: null,
+	},
 }
 
 describe("notarial review steps (RON-146)", () => {
@@ -74,5 +86,37 @@ describe("notarial review steps (RON-146)", () => {
 		expect(principalCanSubmitInfo("reproduction", "unable_to_verify")).toBe(true)
 		expect(principalCanSubmitInfo("reproduction", "pending_requirements")).toBe(false)
 		expect(formatPhp(1500)).toBe("₱1,500")
+	})
+
+	it("guides the scheduled inspection and the release (RON-147)", () => {
+		expect(enpReviewPanel({ kind: "inspection", status: "approved_scheduled", review })).toBe(
+			"inspection_fulfilment"
+		)
+		expect(enpReviewPanel({ kind: "reproduction", status: "approved", review })).toBe(
+			"reproduction_release"
+		)
+		const f = { attendanceConfirmedAt: null, inspectionEntrySignedAt: null, releaseMode: null }
+		expect(notarialNextStep("inspection", "approved_scheduled", "principal", false, f)).toMatch(
+			/Confirm your attendance/
+		)
+		expect(
+			notarialNextStep("inspection", "approved_scheduled", "principal", false, {
+				...f,
+				attendanceConfirmedAt: "2026-11-29T00:00:00Z",
+			})
+		).toMatch(/sign the inspection entry/)
+		expect(
+			notarialNextStep("inspection", "approved_scheduled", "enp", false, {
+				...f,
+				attendanceConfirmedAt: "x",
+				inspectionEntrySignedAt: "y",
+			})
+		).toMatch(/Record the outcome/)
+		expect(
+			notarialNextStep("reproduction", "released", "principal", false, {
+				...f,
+				releaseMode: "electronic",
+			})
+		).toMatch(/Download it/)
 	})
 })

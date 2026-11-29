@@ -243,4 +243,72 @@ export class NotarialRecordRequestsController {
 			}
 		)
 	}
+
+	@Implement(v1.notarialRecordRequests.confirmAttendance)
+	async confirmAttendance(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.confirmAttendance).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.confirmAttendance(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.rescheduleInspection)
+	async rescheduleInspection(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.rescheduleInspection).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.rescheduleInspection(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.markNoShow)
+	async markNoShow(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.markNoShow).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.markNoShow(ctx, input)
+		})
+	}
+
+	@Implement(v1.notarialRecordRequests.signInspectionEntry)
+	async signInspectionEntry(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.signInspectionEntry).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.signInspectionEntry(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.recordInspectionOutcome)
+	async recordInspectionOutcome(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.recordInspectionOutcome).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.recordInspectionOutcome(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.releaseReproduction)
+	async releaseReproduction(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.releaseReproduction).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.releaseReproduction(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.getReleaseCopy)
+	async getReleaseCopy(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.getReleaseCopy).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.getReleaseCopy(ctx, input)
+			}
+		)
+	}
 }
