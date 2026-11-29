@@ -70,6 +70,38 @@ describe("BookingQuotePaymentContent client channel choice", () => {
 		)
 	})
 
+	it("never offers cash when cash is disabled (RON-141 CTC)", () => {
+		render(
+			<BookingQuotePaymentContent
+				appointment={{ ...baseAppointment, sessionMode: "in_person" }}
+				enabled
+				allowCash={false}
+				idPrefix="qa-ctc"
+			/>
+		)
+
+		expect(screen.getByText(/External \(GCash, Maya, bank transfer\)/)).toBeVisible()
+		expect(screen.queryByText(/^Cash$/)).not.toBeInTheDocument()
+	})
+
+	it("hides the in-person cash option on a locked channel when cash is disabled", () => {
+		render(
+			<BookingQuotePaymentContent
+				appointment={{
+					...baseAppointment,
+					sessionMode: "in_person",
+					quotePaymentChannel: "external",
+				}}
+				enabled
+				allowCash={false}
+				idPrefix="qa-ctc-locked"
+			/>
+		)
+
+		expect(screen.queryByText(/Pay cash in person/)).not.toBeInTheDocument()
+		expect(screen.getByTestId("payment-panel")).toBeVisible()
+	})
+
 	it("skips the picker when the channel is already locked", () => {
 		render(
 			<BookingQuotePaymentContent

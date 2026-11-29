@@ -192,6 +192,26 @@ function closedWithReason(outcome: string, reason: string | null | undefined): N
 	}
 }
 
+/** RON-141: principal action on an approved Certified True Copy with a sent fee quote. */
+export const PAY_CTC_FEE_ACTION = "Pay fee quote"
+
+/** RON-141: CTC wording for the principal while the fee quote is open (no booking session). */
+export function ctcClientPaymentStep(proofSubmitted: boolean): NextStep {
+	return proofSubmitted
+		? {
+				action: null,
+				instruction:
+					"Payment proof sent. Waiting for your notary to confirm it before they certify the copy.",
+				waitingOnOthers: true,
+			}
+		: {
+				action: PAY_CTC_FEE_ACTION,
+				instruction:
+					"Your Certified True Copy fee quote is ready. Choose a payment method and pay it so your notary can certify the copy.",
+				waitingOnOthers: false,
+			}
+}
+
 /** SE-6: the action label screens bind to their QChat control. */
 export const OPEN_QCHAT_ACTION = "Open QChat"
 

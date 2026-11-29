@@ -54,6 +54,10 @@ export interface BookingQuotePaymentContentProps {
 	 * @deprecated Quote settlement is e-invoice only; always cleared to null.
 	 */
 	onOnlineFacilityPreviewChange?: (preview: null) => void
+	/** RON-141: false for a Certified True Copy quote — never offer or accept cash. */
+	allowCash?: boolean
+	/** Toast shown once the quote is paid (defaults to booking wording). */
+	paidMessage?: string
 }
 
 /** Inline payment UI for quote review (e-invoice, or cash for in-person sessions). */
@@ -66,6 +70,8 @@ export function BookingQuotePaymentContent({
 	idPrefix = "quote-pay",
 	hideFeeBreakdown = false,
 	onOnlineFacilityPreviewChange,
+	allowCash = true,
+	paidMessage = "Payment received — booking confirmed",
 }: BookingQuotePaymentContentProps) {
 	const acceptQuote = useAcceptBookingQuoteMutation()
 	const selectChannel = useSelectBookingQuotePaymentChannelMutation()
@@ -73,8 +79,9 @@ export function BookingQuotePaymentContent({
 	const liveAppointment = (aptQ.data as Appointment | undefined) ?? appointment
 	const lockedChannel = liveAppointment.quotePaymentChannel
 	const needsChannelChoice = !lockedChannel
-	const isInPerson = liveAppointment.sessionMode === "in_person"
-	const cashQuote = lockedChannel === "cash"
+	// RON-141: with cash disabled the in-person cash/online choice is never shown.
+	const isInPerson = allowCash && liveAppointment.sessionMode === "in_person"
+	const cashQuote = allowCash && lockedChannel === "cash"
 	const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethodChoice>("online")
 	const [pendingChannel, setPendingChannel] =
 		React.useState<ClientSelectableQuotePaymentChannel | null>(null)
@@ -88,9 +95,13 @@ export function BookingQuotePaymentContent({
 		enabled: enabled && (showOnlineFlow || needsChannelChoice) && !appointmentConfirmed,
 	})
 	const paymentStatus = paymentStatusQ.data as BookingQuotePaymentStatus | undefined
-	const availableChannels =
+	const offeredChannels =
 		paymentStatus?.availablePaymentChannels ??
 		([] as ClientSelectableQuotePaymentChannel[])
+	const availableChannels = React.useMemo(
+		() => (allowCash ? offeredChannels : offeredChannels.filter(c => c !== "cash")),
+		[allowCash, offeredChannels]
+	)
 	const quotePaid = paymentStatus?.paid ?? appointmentConfirmed
 	const externalMode = Boolean(paymentStatus?.externalPayment)
 	const checkoutUrl = paymentStatus?.checkoutUrl?.trim() || ""
@@ -126,9 +137,9 @@ export function BookingQuotePaymentContent({
 	const handlePaid = React.useCallback(() => {
 		if (paidHandledRef.current) return
 		paidHandledRef.current = true
-		toast.success("Payment received — booking confirmed")
+		toast.success(paidMessage)
 		onConfirmed?.()
-	}, [onConfirmed])
+	}, [onConfirmed, paidMessage])
 
 	React.useEffect(() => {
 		if (!enabled || !quotePaid || paidHandledRef.current) return

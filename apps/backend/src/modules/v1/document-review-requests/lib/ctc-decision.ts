@@ -263,6 +263,24 @@ export const CTC_QUOTE_DURATION_MINUTES = 30
 export const CTC_BOOKING_QUOTE_MESSAGE =
 	"Certified True Copy requests are quoted from the request itself after you approve it, not with a booking quote."
 
+/**
+ * RON-141: payment methods a principal may pick for a CTC quote. Direct payment needs the ENP's
+ * saved details; AltPayNet needs invoicing. Cash, billing and waived are never offered.
+ */
+export function ctcClientPaymentChannels(opts: {
+	hasExternalDetails: boolean
+	canInvoice: boolean
+}): Array<"external" | "altpaynet"> {
+	const channels: Array<"external" | "altpaynet"> = []
+	if (opts.hasExternalDetails) channels.push("external")
+	if (opts.canInvoice) channels.push("altpaynet")
+	return channels
+}
+
+/** RON-141: a CTC quote must offer the principal at least one way to pay. */
+export const CTC_NO_PAYMENT_CHANNEL_MESSAGE =
+	"Add your GCash, Maya or bank transfer details (or enable AltPayNet invoicing) before sending this quote, so the principal has a way to pay."
+
 export const CTC_ACCEPT_QUOTE_MESSAGE =
 	"Pay this Certified True Copy quote from your request. Your notary confirms the payment; there is nothing to schedule."
 
