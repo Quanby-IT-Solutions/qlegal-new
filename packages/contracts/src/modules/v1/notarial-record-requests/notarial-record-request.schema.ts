@@ -11,7 +11,9 @@ import {
 	INSPECTION_SUPPORTING_DOCS,
 	NOTARIAL_RECORD_REQUEST_KINDS,
 	NOTARIZATION_MODES,
+	REPRODUCTION_APPROVED_ITEMS,
 	REPRODUCTION_PURPOSES,
+	REPRODUCTION_RELEASE_MODES,
 	REPRODUCTION_REQUEST_TYPES,
 	REPRODUCTION_SUPPORTING_DOCS,
 	REQUEST_ASSESSMENT_OPTIONS,
@@ -274,6 +276,29 @@ export const NotarialRecordReviewStateSchema = z.object({
 		z.object({ at: z.string(), note: z.string(), fileObjectIds: z.array(z.string()) })
 	),
 	qreditCharged: z.boolean(),
+	/** RON-147: schedule, attendance, the inspection entry, outcome and release. */
+	fulfilment: z.object({
+		schedule: z
+			.object({
+				method: z.enum(INSPECTION_ARRANGEMENTS).nullable(),
+				date: z.string(),
+				time: z.string(),
+				venueOrMeeting: z.string(),
+				authorizedRepresentative: z.string(),
+				additionalDocuments: z.string(),
+				rescheduled: z.boolean(),
+			})
+			.nullable(),
+		approvedNature: z.array(z.enum(INSPECTION_NATURE_OPTIONS)),
+		authorizedCopy: z.boolean(),
+		attendanceConfirmedAt: z.string().nullable(),
+		inspectionEntrySignedAt: z.string().nullable(),
+		outcomeRecordedAt: z.string().nullable(),
+		approvedItems: z.array(z.enum(REPRODUCTION_APPROVED_ITEMS)),
+		releaseMode: z.enum(REPRODUCTION_RELEASE_MODES).nullable(),
+		releaseInstructions: z.string(),
+		releasedAt: z.string().nullable(),
+	}),
 	fee: z
 		.object({
 			feePhp: z.number(),

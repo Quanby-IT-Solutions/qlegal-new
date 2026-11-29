@@ -12,6 +12,8 @@ export type EnpReviewPanel =
 	| "confirm_payment"
 	| "start_verification"
 	| "reproduction_decision"
+	| "inspection_fulfilment"
+	| "reproduction_release"
 	| "none"
 
 export function enpReviewPanel(
@@ -19,6 +21,7 @@ export function enpReviewPanel(
 ): EnpReviewPanel {
 	const { kind, status, review } = request
 	if (kind === "inspection") {
+		if (status === "approved_scheduled") return "inspection_fulfilment"
 		return status === "received" || status === "under_review" || status === "pending_requirements"
 			? "inspection_review"
 			: "none"
@@ -34,6 +37,8 @@ export function enpReviewPanel(
 			return "start_verification"
 		case "under_verification":
 			return "reproduction_decision"
+		case "approved":
+			return "reproduction_release"
 		default:
 			return "none"
 	}
@@ -44,7 +49,11 @@ export function notarialNextStep(
 	kind: NotarialRecordRequestKind,
 	status: NotarialRecordRequestStatus,
 	role: NotarialRecordRequestDetail["viewerRole"],
-	paymentSubmitted = false
+	paymentSubmitted = false,
+	fulfilment?: Pick<
+		NotarialRecordRequestDetail["review"]["fulfilment"],
+		"attendanceConfirmedAt" | "inspectionEntrySignedAt" | "releaseMode"
+	>
 ): string | null {
 	const enp = role !== "principal"
 	if (kind === "inspection") {
@@ -62,9 +71,20 @@ export function notarialNextStep(
 					? "Waiting for the principal to submit the missing requirements."
 					: "The notary needs more from you. Submit the additional requirements below."
 			case "approved_scheduled":
-				return enp
-					? "Inspection is scheduled. See the Notice of Approval for the details."
-					: "Your inspection is scheduled. See the Notice of Approval for the details."
+				if (enp) {
+					if (fulfilment?.inspectionEntrySignedAt) {
+						return "The requester signed the inspection entry. Record the outcome."
+					}
+					return fulfilment?.attendanceConfirmedAt
+						? "The requester confirmed attendance. Hold the inspection, then record the outcome."
+						: "Inspection is scheduled. Waiting for the requester to confirm attendance."
+				}
+				if (!fulfilment?.attendanceConfirmedAt) {
+					return "Your inspection is scheduled. Confirm your attendance below."
+				}
+				return fulfilment.inspectionEntrySignedAt
+					? "Inspection entry signed. The notary will record the outcome."
+					: "At the end of the inspection, sign the inspection entry below."
 			default:
 				return null
 		}
@@ -103,6 +123,11 @@ export function notarialNextStep(
 			return enp
 				? "Approved. Release the reproduction to the principal."
 				: "Approved. The notary will release the reproduction."
+		case "released":
+			if (enp) return null
+			return fulfilment?.releaseMode === "electronic"
+				? "Your copy is ready. Download it below."
+				: "Released. Follow the release instructions below."
 		default:
 			return null
 	}

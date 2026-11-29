@@ -6201,6 +6201,16 @@ export const notarialRecordRequests = createTable(
 		paymentProofFileObjectId: t.text("payment_proof_file_object_id"),
 		paymentSubmittedAt: t.timestamp("payment_submitted_at"),
 		paidAt: t.timestamp("paid_at"),
+		/** RON-147: inspection fulfilment and reproduction release. */
+		attendanceConfirmedAt: t.timestamp("attendance_confirmed_at"),
+		/** The separate, dated ENB access entry the requester e-signed for this inspection. */
+		inspectionEntryId: t
+			.text("inspection_entry_id")
+			.references((): AnyPgColumn => enbAccessRequests.id, { onDelete: "set null" }),
+		inspectionEntrySignedAt: t.timestamp("inspection_entry_signed_at"),
+		outcomeRecordedAt: t.timestamp("outcome_recorded_at"),
+		releaseInstructions: t.text("release_instructions"),
+		releasedAt: t.timestamp("released_at"),
 		/** Status changes, newest last: `{ at, status, byUserId, note? }`. */
 		history: t
 			.jsonb("history")

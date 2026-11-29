@@ -8,18 +8,23 @@ import {
 	buildInspectionRequestLetter,
 	buildReproductionAcknowledgment,
 	buildReproductionApprovalNotice,
+	buildReproductionReleaseCopy,
 	buildReproductionRequestLetter,
 	buildReproductionUnableToVerifyNotice,
 	NOTARIAL_RECORD_REQUEST_CLOSED_STATUSES,
 	notarialRecordDocumentFilename,
+	reproductionReleaseCopyFilename,
 	type ApproveInspectionInput,
 	type ApproveReproductionInput,
 	type DeclineInspectionInput,
 	type DeepPartial,
 	type EnpUseOnlyInput,
+	type GetNotarialReleaseCopyInput,
 	type InspectionApprovalNotice,
 	type InspectionDenialNotice,
+	type InspectionOutcome,
 	type InspectionRequestLetterFields,
+	type MarkInspectionNoShowInput,
 	type NotarialRecordDocumentKind,
 	type NotarialRecordDocumentPdf,
 	type NotarialRecordPrefill,
@@ -29,11 +34,15 @@ import {
 	type NotarialRecordRequestKind,
 	type NotarialRecordRequestStatus,
 	type NotarialRecordRequestSummary,
+	type NotarialReleaseCopy,
+	type RecordInspectionOutcomeInput,
+	type ReleaseReproductionInput,
 	type ReproductionAcknowledgment,
 	type ReproductionApprovalNotice,
 	type ReproductionRequestLetterFields,
 	type ReproductionUnableToVerifyNotice,
 	type SendNotarialFeeQuoteInput,
+	type SignInspectionEntryInput,
 	type SubmitAdditionalInfoInput,
 	type SubmitInspectionRequest,
 	type SubmitNotarialPaymentInput,
@@ -44,6 +53,7 @@ import {
 import {
 	appointments,
 	clientProfiles,
+	enbAccessRequests,
 	enpProfiles,
 	fileObjects,
 	notarialRecordRequests,
@@ -80,11 +90,13 @@ import {
 	enpUseOnlyForPdf,
 	inspectionApprovalNotice,
 	inspectionDenialNotice,
+	inspectionOutcomeError,
 	notarialAvailableDocuments,
 	notarialNextStatus,
 	notarialReviewActor,
 	notarialReviewState,
 	notarialTransitionError,
+	releaseCopyError,
 	reproductionAcknowledgment,
 	reproductionApprovalNotice,
 	reproductionUnableToVerifyNotice,
@@ -480,6 +492,209 @@ export class NotarialRecordRequestsService {
 		})
 	}
 
+	// ── RON-147: fulfilment ──────────────────────────────────────────────────────────────
+
+	/** Inspection: the principal confirms they will attend (Notice of Approval section 5). */
+	async confirmAttendance(
+		ctx: QlegalSessionContext | null,
+		input: { id: string }
+	): Promise<NotarialRecordRequestDetail> {
+		return this.act(ctx, input.id, "confirmAttendance", async row => {
+			if (row.attendanceConfirmedAt) {
+				throw new ORPCError("BAD_REQUEST", { message: "Attendance is already confirmed" })
+			}
+			return {
+				patch: { attendanceConfirmedAt: new Date() },
+				step: "attendance_confirmed",
+				note: "Attendance confirmed",
+			}
+		})
+	}
+
+	/** Inspection: a new schedule re-issues the Notice of Approval and clears the confirmation. */
+	async rescheduleInspection(
+		ctx: QlegalSessionContext | null,
+		input: ApproveInspectionInput
+	): Promise<NotarialRecordRequestDetail> {
+		return this.act(ctx, input.id, "rescheduleInspection", async row => {
+			const notice = inspectionApprovalNotice(await this.noticeContext(row), input, {
+				rescheduled: true,
+			})
+			return {
+				patch: {
+					notices: { ...row.notices, inspection_approval: notice },
+					attendanceConfirmedAt: null,
+				},
+				step: "inspection_rescheduled",
+				note: `Rescheduled to ${notice.schedule.date} ${notice.schedule.time}`,
+			}
+		})
+	}
+
+	async markNoShow(
+		ctx: QlegalSessionContext | null,
+		input: MarkInspectionNoShowInput
+	): Promise<NotarialRecordRequestDetail> {
+		return this.act(ctx, input.id, "markNoShow", async () => ({
+			patch: {},
+			step: null,
+			note: input.note?.trim() || "The requester did not attend",
+		}))
+	}
+
+	/**
+	 * Inspection: the requester e-signs a separate, dated entry in the ENB access log
+	 * (`enb_access_requests`, Rule 24-10-14-SC) linked to the inspected registry act and this
+	 * request's reference no. The original ENB entry is never modified.
+	 */
+	async signInspectionEntry(
+		ctx: QlegalSessionContext | null,
+		input: SignInspectionEntryInput
+	): Promise<NotarialRecordRequestDetail> {
+		return this.act(ctx, input.id, "signInspectionEntry", async row => {
+			if (row.inspectionEntryId) {
+				throw new ORPCError("BAD_REQUEST", { message: "The inspection entry is already signed" })
+			}
+			const now = new Date()
+			const fields = row.letter.fields as {
+				requester?: { fullName?: string; address?: string }
+				record?: { enbEntryNo?: string }
+			}
+			const approval = row.notices?.inspection_approval as InspectionApprovalNotice | undefined
+			const method = approval?.schedule.method ?? null
+			const [entry] = await db
+				.insert(enbAccessRequests)
+				.values({
+					enpUserId: row.enpUserId,
+					registryActId: row.registryActId,
+					requestType: "inspect",
+					requestMode: method,
+					requesterUserId: row.clientUserId,
+					appointmentId: row.appointmentId,
+					documentFileObjectId: row.documentFileId,
+					requesterName: fields.requester?.fullName?.trim() || this.toSummary(row).requesterName,
+					requesterAddress: fields.requester?.address?.trim() || "—",
+					lawfulPurpose: `Inspection of ENB entry ${fields.record?.enbEntryNo ?? ""} under request ${row.referenceNo} on ${formatCtcLetterDate(now)}${method ? ` (${method})` : ""}`,
+					requesterSignatureImageData: input.signatureImageDataUrl,
+					outcome: "granted",
+					requestedAt: now,
+					decidedAt: now,
+				})
+				.returning({ id: enbAccessRequests.id })
+			if (!entry) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not save the entry" })
+			}
+			return {
+				patch: { inspectionEntryId: entry.id, inspectionEntrySignedAt: now },
+				step: null,
+				note: "Inspection entry signed in the ENB",
+			}
+		})
+	}
+
+	/** Inspection: identity verification and outcome complete the ENP-use-only block. */
+	async recordInspectionOutcome(
+		ctx: QlegalSessionContext | null,
+		input: RecordInspectionOutcomeInput
+	): Promise<NotarialRecordRequestDetail> {
+		return this.act(ctx, input.id, "recordInspectionOutcome", async row => {
+			const approval = row.notices?.inspection_approval as InspectionApprovalNotice | undefined
+			const error = inspectionOutcomeError(input.outcome, {
+				entrySigned: Boolean(row.inspectionEntryId),
+				authorizedCopy: Boolean(approval?.authorizedCopy),
+			})
+			if (error) throw new ORPCError("BAD_REQUEST", { message: error })
+			const now = new Date()
+			const previous = (row.enpUseOnly as StoredEnpUseOnly | null) ?? null
+			const enpUseOnly = {
+				identityVerification: input.identityVerification,
+				requestAssessment: previous?.requestAssessment ?? "approved",
+				confirmedArrangement: previous?.confirmedArrangement ?? approval?.schedule.method ?? null,
+				confirmedAppointment:
+					previous?.confirmedAppointment ||
+					(approval ? `${approval.schedule.date} ${approval.schedule.time}`.trim() : ""),
+				inspectionOutcome: input.outcome,
+				remarks: input.remarks?.trim() ?? "",
+				enpSignatureName: input.enpSignatureName.trim(),
+				signedOn: formatCtcLetterDate(now),
+			}
+			const rescheduled = input.outcome === "rescheduled"
+			return {
+				patch: {
+					enpUseOnly,
+					outcomeRecordedAt: now,
+					...(rescheduled ? { attendanceConfirmedAt: null } : {}),
+				},
+				step: rescheduled ? null : "inspection_completed",
+				note: input.remarks?.trim() || null,
+				outcome: input.outcome,
+			}
+		})
+	}
+
+	/** Reproduction: record the release per the Notice of Approval's instructions. */
+	async releaseReproduction(
+		ctx: QlegalSessionContext | null,
+		input: ReleaseReproductionInput
+	): Promise<NotarialRecordRequestDetail> {
+		return this.act(ctx, input.id, "releaseReproduction", async row => {
+			const approval = row.notices?.reproduction_approval as ReproductionApprovalNotice | undefined
+			const mode = approval?.releaseMode ?? null
+			const instructions = input.instructions?.trim() ?? ""
+			if (mode !== "electronic" && !instructions && !approval?.releaseOther?.trim()) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Write the release instructions for the principal",
+				})
+			}
+			return {
+				patch: { releasedAt: new Date(), releaseInstructions: instructions || null },
+				step: "reproduction_released",
+				note: mode ? `Released (${mode})` : "Released",
+			}
+		})
+	}
+
+	/** Reproduction: a released item as a PDF, generated from the stored record (never a CTC). */
+	async getReleaseCopy(
+		ctx: QlegalSessionContext | null,
+		input: GetNotarialReleaseCopyInput
+	): Promise<NotarialReleaseCopy> {
+		const userId = this.requireUser(ctx)
+		const { row, viewerRole } = await this.loadForViewer(userId, input.id)
+		const { fulfilment } = notarialReviewState(row)
+		const error = releaseCopyError({
+			viewerRole,
+			kind: row.kind,
+			status: row.status,
+			releaseMode: fulfilment.releaseMode,
+			approvedItems: fulfilment.approvedItems,
+			item: input.item,
+		})
+		if (error) throw new ORPCError("FORBIDDEN", { message: error })
+		const { prefill } = await this.noticeContext(row)
+		const doc = buildReproductionReleaseCopy({
+			item: input.item,
+			referenceNo: row.referenceNo,
+			releasedOn: formatCtcLetterDate(row.releasedAt ?? new Date()),
+			record: {
+				enpName: prefill.enpName,
+				commissionNo: prefill.commissionNo,
+				enbEntryNo: prefill.enbEntryNo,
+				dateOfNotarization: prefill.dateOfNotarization,
+				documentType: prefill.documentType,
+				documentTitle: prefill.documentTitle,
+				principals: prefill.principals,
+				witnesses: prefill.witnesses,
+				mode: prefill.mode,
+			},
+		})
+		const buffer = await renderNotarialRecordPdf(doc)
+		return {
+			filename: reproductionReleaseCopyFilename(input.item, row.referenceNo),
+			base64: buffer.toString("base64"),
+		}
+	}
+
 	/** RON-148: a request letter or notice as the branded PDF. */
 	async getDocumentPdf(
 		ctx: QlegalSessionContext | null,
@@ -512,6 +727,8 @@ export class NotarialRecordRequestsService {
 			step: NotarialRecordStep | null
 			note: string | null
 			stepExtras?: { feePhp?: number | null; missing?: string | null }
+			/** RON-147: the recorded outcome decides where an inspection goes next. */
+			outcome?: InspectionOutcome
 		}>
 	): Promise<NotarialRecordRequestDetail> {
 		const userId = this.requireUser(ctx)
@@ -528,7 +745,9 @@ export class NotarialRecordRequestsService {
 		const error = notarialTransitionError(action, row)
 		if (error) throw new ORPCError("BAD_REQUEST", { message: error })
 		const result = await work(row)
-		const updated = await this.transition(row, action, userId, result.patch, result.note)
+		const updated = await this.transition(row, action, userId, result.patch, result.note, {
+			outcome: result.outcome,
+		})
 		if (result.step) {
 			await this.sendStepEmails(
 				updated,
@@ -546,10 +765,11 @@ export class NotarialRecordRequestsService {
 		action: NotarialReviewAction,
 		byUserId: string,
 		patch: Partial<typeof notarialRecordRequests.$inferInsert>,
-		note: string | null = null
+		note: string | null = null,
+		opts: { outcome?: InspectionOutcome } = {}
 	): Promise<RequestRow> {
 		const now = new Date()
-		const status = notarialNextStatus(action, row)
+		const status = notarialNextStatus(action, row, opts)
 		const history =
 			status !== row.status || note
 				? [...row.history, { at: now.toISOString(), status, byUserId, note }]

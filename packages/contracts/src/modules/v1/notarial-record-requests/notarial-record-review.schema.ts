@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { REPRODUCTION_RELEASE_COPY_ITEMS } from "./notarial-record-release.js"
 import {
 	IDENTITY_VERIFICATION_OPTIONS,
 	INSPECTION_ARRANGEMENTS,
@@ -136,6 +137,51 @@ export const UnableToVerifyInputSchema = id
 export type UnableToVerifyInput = z.input<typeof UnableToVerifyInputSchema>
 
 export const NotarialRecordRequestIdInputSchema = id
+
+// ── RON-147: fulfilment ──────────────────────────────────────────────────────────────────
+
+/** Inspection: the ENP marks the requester as not attending. */
+export const MarkInspectionNoShowInputSchema = id.extend({ note: text(1000) })
+export type MarkInspectionNoShowInput = z.input<typeof MarkInspectionNoShowInputSchema>
+
+/**
+ * Inspection: the requester e-signs the separate, dated ENB access entry for this inspection
+ * (Template A, Section VI item 4). The original ENB entry is never modified.
+ */
+export const SignInspectionEntryInputSchema = id.extend({
+	signatureImageDataUrl: z
+		.string()
+		.startsWith("data:image/", "Sign in the box")
+		.max(2_000_000, "The signature is too large"),
+	acknowledged: z.literal(true, {
+		message: "Confirm that the inspection was limited to the approved entry",
+	}),
+})
+export type SignInspectionEntryInput = z.input<typeof SignInspectionEntryInputSchema>
+
+/** Inspection: the ENP records identity verification and the outcome (ENP-use-only block). */
+export const RecordInspectionOutcomeInputSchema = id.extend({
+	identityVerification: z.enum(IDENTITY_VERIFICATION_OPTIONS, {
+		message: "Choose the identity verification result",
+	}),
+	outcome: z.enum(INSPECTION_OUTCOMES, { message: "Choose the inspection outcome" }),
+	remarks: text(2000),
+	enpSignatureName: required(200, "Type your name as the ENP signature"),
+})
+export type RecordInspectionOutcomeInput = z.input<typeof RecordInspectionOutcomeInputSchema>
+
+/** Reproduction: record the release (instructions are required unless delivered electronically). */
+export const ReleaseReproductionInputSchema = id.extend({ instructions: text(1000) })
+export type ReleaseReproductionInput = z.input<typeof ReleaseReproductionInputSchema>
+
+/** Reproduction: one released item as a PDF (the principal's own released copy only). */
+export const GetNotarialReleaseCopyInputSchema = id.extend({
+	item: z.enum(REPRODUCTION_RELEASE_COPY_ITEMS),
+})
+export type GetNotarialReleaseCopyInput = z.input<typeof GetNotarialReleaseCopyInputSchema>
+
+export const NotarialReleaseCopySchema = z.object({ filename: z.string(), base64: z.string() })
+export type NotarialReleaseCopy = z.infer<typeof NotarialReleaseCopySchema>
 
 /** ENP list (originating ENP, or a secretary viewing for that ENP). */
 export const ListNotarialRequestsForEnpInputSchema = z.object({

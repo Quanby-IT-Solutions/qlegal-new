@@ -11,6 +11,7 @@ import { SupportingUpload, TextField } from "@/features/signed/components/reques
 
 import { useNotarialReviewActionMutation } from "../api/notarial-record-requests.hooks"
 import { formatPhp, principalCanSubmitInfo } from "../lib/notarial-review-steps"
+import { PrincipalInspectionSection, PrincipalReleaseSection } from "./notarial-fulfilment-panels"
 import { ReviewSection } from "./notarial-review-fields"
 
 type Request = NotarialRecordRequestDetail
@@ -38,7 +39,7 @@ function PaymentSection({ request }: { request: Request }) {
 	return (
 		<ReviewSection title="Reproduction fee">
 			<p className="text-sm font-semibold">{formatPhp(fee.feePhp)}</p>
-			<p className="whitespace-pre-wrap text-xs">{fee.paymentInstructions}</p>
+			<p className="text-xs whitespace-pre-wrap">{fee.paymentInstructions}</p>
 			{fee.notes ? <p className="text-muted-foreground text-xs">{fee.notes}</p> : null}
 			{fee.paidAt ? (
 				<p className="text-xs">Payment confirmed by the notary.</p>
@@ -150,9 +151,14 @@ function AdditionalInfoSection({ request }: { request: Request }) {
 /** RON-146: the principal's part — pay the fee and answer requirements / Unable to Verify. */
 export function NotarialPrincipalPanel({ request }: { request: Request }) {
 	const showInfo = principalCanSubmitInfo(request.kind, request.status)
-	if (!request.review.fee && !showInfo) return null
+	const fulfilment =
+		(request.kind === "inspection" && request.status === "approved_scheduled") ||
+		(request.kind === "reproduction" && request.status === "released")
+	if (!request.review.fee && !showInfo && !fulfilment) return null
 	return (
 		<div className="space-y-3">
+			<PrincipalInspectionSection request={request} />
+			<PrincipalReleaseSection request={request} />
 			<PaymentSection request={request} />
 			{showInfo ? <AdditionalInfoSection request={request} /> : null}
 		</div>

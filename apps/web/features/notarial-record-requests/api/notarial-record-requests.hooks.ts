@@ -8,6 +8,8 @@ import type {
 	NotarialRecordRequestDetail,
 	NotarialRecordRequestEnpSummary,
 	NotarialRecordRequestSummary,
+	NotarialReleaseCopy,
+	ReproductionReleaseCopyItem,
 	SubmitInspectionRequest,
 	SubmitNotarialRecordRequestResult,
 	SubmitReproductionRequest,
@@ -94,6 +96,24 @@ export async function downloadNotarialRecordDocument(
 	setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 
+/** RON-147: a released reproduction item (principal's own copy only). */
+export async function downloadNotarialReleaseCopy(
+	id: string,
+	item: ReproductionReleaseCopyItem
+): Promise<void> {
+	const pdf = (await client.notarialRecordRequests.getReleaseCopy({
+		id,
+		item,
+	})) as NotarialReleaseCopy
+	const bytes = Uint8Array.from(atob(pdf.base64), c => c.charCodeAt(0))
+	const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }))
+	const a = window.document.createElement("a")
+	a.href = url
+	a.download = pdf.filename
+	a.click()
+	setTimeout(() => URL.revokeObjectURL(url), 30_000)
+}
+
 /** RON-146: requests routed to the ENP (or read-only for that ENP's secretary). */
 export function useEnpNotarialRecordRequestsQuery(enabled: boolean, enpUserId?: string) {
 	return useQuery<NotarialRecordRequestEnpSummary[]>({
@@ -120,6 +140,12 @@ export type NotarialReviewActionName =
 	| "startVerification"
 	| "approveReproduction"
 	| "unableToVerify"
+	| "confirmAttendance"
+	| "rescheduleInspection"
+	| "markNoShow"
+	| "signInspectionEntry"
+	| "recordInspectionOutcome"
+	| "releaseReproduction"
 
 /** RON-146: one review action on a request; refreshes the request and the lists. */
 export function useNotarialReviewActionMutation(action: NotarialReviewActionName) {

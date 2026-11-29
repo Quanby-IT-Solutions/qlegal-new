@@ -18,12 +18,18 @@ import {
 	ApproveReproductionInputSchema,
 	DeclineInspectionInputSchema,
 	EnpUseOnlyInputSchema,
+	GetNotarialReleaseCopyInputSchema,
 	ListNotarialRequestsForEnpInputSchema,
+	MarkInspectionNoShowInputSchema,
 	NotarialRecordRequestEnpSummarySchema,
 	NotarialRecordRequestIdInputSchema,
+	NotarialReleaseCopySchema,
+	RecordInspectionOutcomeInputSchema,
+	ReleaseReproductionInputSchema,
 	RequestRequirementsInputSchema,
 	ReturnReproductionInputSchema,
 	SendNotarialFeeQuoteInputSchema,
+	SignInspectionEntryInputSchema,
 	SubmitAdditionalInfoInputSchema,
 	SubmitNotarialPaymentInputSchema,
 	UnableToVerifyInputSchema,
@@ -219,6 +225,79 @@ export const notarialRecordRequestsContract = {
 		})
 		.input(UnableToVerifyInputSchema)
 		.output(NotarialRecordRequestDetailSchema),
+
+	confirmAttendance: oc
+		.route({
+			method: "POST",
+			path: "/notarial-record-requests/{id}/confirm-attendance",
+			summary: "Inspection: confirm attendance (principal) (RON-147)",
+			tags: [TAG],
+		})
+		.input(NotarialRecordRequestIdInputSchema)
+		.output(NotarialRecordRequestDetailSchema),
+
+	rescheduleInspection: oc
+		.route({
+			method: "POST",
+			path: "/notarial-record-requests/{id}/reschedule",
+			summary:
+				"Inspection: reschedule and re-issue the Notice of Approval (originating ENP) (RON-147)",
+			tags: [TAG],
+		})
+		.input(ApproveInspectionInputSchema)
+		.output(NotarialRecordRequestDetailSchema),
+
+	markNoShow: oc
+		.route({
+			method: "POST",
+			path: "/notarial-record-requests/{id}/no-show",
+			summary: "Inspection: mark the requester as a no-show (originating ENP) (RON-147)",
+			tags: [TAG],
+		})
+		.input(MarkInspectionNoShowInputSchema)
+		.output(NotarialRecordRequestDetailSchema),
+
+	signInspectionEntry: oc
+		.route({
+			method: "POST",
+			path: "/notarial-record-requests/{id}/inspection-entry",
+			summary: "Inspection: e-sign the separate, dated ENB access entry (principal) (RON-147)",
+			tags: [TAG],
+		})
+		.input(SignInspectionEntryInputSchema)
+		.output(NotarialRecordRequestDetailSchema),
+
+	recordInspectionOutcome: oc
+		.route({
+			method: "POST",
+			path: "/notarial-record-requests/{id}/outcome",
+			summary:
+				"Inspection: record identity verification and the outcome (originating ENP) (RON-147)",
+			tags: [TAG],
+		})
+		.input(RecordInspectionOutcomeInputSchema)
+		.output(NotarialRecordRequestDetailSchema),
+
+	releaseReproduction: oc
+		.route({
+			method: "POST",
+			path: "/notarial-record-requests/{id}/release",
+			summary: "Reproduction: record the release (originating ENP) (RON-147)",
+			tags: [TAG],
+		})
+		.input(ReleaseReproductionInputSchema)
+		.output(NotarialRecordRequestDetailSchema),
+
+	getReleaseCopy: oc
+		.route({
+			method: "GET",
+			path: "/notarial-record-requests/{id}/release/{item}",
+			summary:
+				"Reproduction: a released item as a PDF (the principal's own released copy) (RON-147)",
+			tags: [TAG],
+		})
+		.input(GetNotarialReleaseCopyInputSchema)
+		.output(NotarialReleaseCopySchema),
 
 	getDocumentPdf: oc
 		.route({

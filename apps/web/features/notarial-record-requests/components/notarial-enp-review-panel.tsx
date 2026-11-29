@@ -45,6 +45,7 @@ import {
 	type NotarialReviewActionName,
 } from "../api/notarial-record-requests.hooks"
 import { enpReviewPanel, formatPhp } from "../lib/notarial-review-steps"
+import { EnpInspectionFulfilment, EnpReproductionRelease } from "./notarial-fulfilment-panels"
 import { ChoiceField, ReviewSection } from "./notarial-review-fields"
 import { CheckList } from "./request-inspection-dialog"
 
@@ -597,6 +598,8 @@ export function NotarialEnpReviewPanel({ request }: { request: Request }) {
 					{panel === "confirm_payment" ? <ConfirmPayment request={request} /> : null}
 					{panel === "start_verification" ? <StartVerification request={request} /> : null}
 					{panel === "reproduction_decision" ? <ReproductionDecision request={request} /> : null}
+					{panel === "inspection_fulfilment" ? <EnpInspectionFulfilment request={request} /> : null}
+					{panel === "reproduction_release" ? <EnpReproductionRelease request={request} /> : null}
 				</>
 			)}
 		</div>
