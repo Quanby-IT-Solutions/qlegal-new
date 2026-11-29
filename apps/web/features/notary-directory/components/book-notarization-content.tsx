@@ -42,10 +42,12 @@ import { appointmentsForSessionList } from "@/features/appointments/lib/appointm
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useScopedDocumentReviewRequests } from "@/features/document-review/api/scoped-document-review-requests"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
+import { EnpUploadForClientDialog } from "@/features/document-review/components/enp-upload-for-client-dialog"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { isConsultationOnlyAccount } from "@/features/profile/lib/account-role-badge"
 import {
 	isWaivedConsultationAppointment,
 	matchesEnpTransactionsAppointment,
@@ -93,7 +95,9 @@ export function BookNotarizationContent() {
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
+	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const showGuides = !isEnp
+	const showUploadForClient = isEnp && !consultationsOnly
 
 	const pendingPrincipalQ = usePendingPrincipalIenQuicksignQuery({
 		enabled: !profileQ.isLoading,
@@ -331,8 +335,10 @@ export function BookNotarizationContent() {
 								{option.label}
 							</Button>
 						))}
+						{showUploadForClient ? <EnpUploadForClientDialog /> : null}
 						<BookNotarizationPageActions
 							purpose={service === "consultation" ? "consultation" : "notarization"}
+							label={isEnp ? "Upload for yourself" : undefined}
 							listenForInvite={false}
 							tourAnchor={false}
 							className="h-10"
