@@ -386,7 +386,59 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.edst_payment_datetime).toBe("18.Aug.2026 10.31")
 		expect(stamp.notary_info.edst_atc_code).toBe("DS200")
 		expect(stamp.notary_info.edst_document_type).toBe("Affidavit of Loss")
+		expect(stamp.notary_info.edst_amount_paid_2).toBe("")
+		expect(stamp.notary_info.edst_atc_code_2).toBe("")
 		expect(stamp).not.toHaveProperty("description")
+	})
+
+	it("sets a distinct amount and ATC for each eDST stamp when count is 2+", () => {
+		const json = buildDoconchainDocumentStampJson(
+			{
+				prefix: null,
+				firstName: "Jocelyn",
+				lastName: "Isanan Racho",
+				suffix: null,
+				email: "attyjocelyn@gmail.com",
+				rollNo: "123456",
+				rollDate: null,
+				npnCommissionNo: "34864565256",
+				commissionValidUntil: null,
+				ptrNo: null,
+				ptrLocation: null,
+				ptrDate: null,
+				ibpNo: null,
+				ibpDate: null,
+				mcleNo: null,
+				mclePeriod: null,
+				mcleDate: null,
+				notaryAddress: null,
+			},
+			{
+				sessionMode: "remote",
+				layout: "live",
+				edst: {
+					header: "eDST PAID",
+					documentType: "Deed of Absolute Sale",
+					transactionNo: "25-0000184-0000417",
+					paidAt: new Date("2026-08-18T02:31:00.000Z"),
+					stamps: [
+						{ amountPhp: 30, atcCode: "DS2114" },
+						{ amountPhp: 45, atcCode: "DS0100" },
+					],
+				},
+			}
+		)
+		const stamp = JSON.parse(json) as { notary_info: Record<string, string> }
+		expect(stamp.notary_info.edst_header).toBe("eDST PAID")
+		expect(stamp.notary_info.edst_amount_paid).toBe("PHP 30.00")
+		expect(stamp.notary_info.edst_atc_code).toBe("DS2114")
+		expect(stamp.notary_info.edst_amount_paid_2).toBe("PHP 45.00")
+		expect(stamp.notary_info.edst_atc_code_2).toBe("DS0100")
+		expect(stamp.notary_info.edst_amount_paid_3).toBe("")
+		expect(stamp.notary_info.edst_atc_code_3).toBe("")
+		expect(stamp.notary_info.edst_transaction_no).toBe("25-0000184-0000417")
+		expect(stamp.notary_info.edst_payment_datetime).toBe("18.Aug.2026 10.31")
+		expect(stamp.notary_info.edst_document_type).toBe("Deed of Absolute Sale")
 	})
 
 	it("defaults blank signer ID type and number to N/A", () => {
@@ -520,6 +572,8 @@ describe("DocOnChain seal date formatting", () => {
 			edst_payment_datetime: "",
 			edst_atc_code: "",
 			edst_document_type: "",
+			edst_amount_paid_2: "",
+			edst_atc_code_2: "",
 		})
 	})
 
@@ -710,5 +764,50 @@ describe("Create Project document_stamp", () => {
 		expect(sent.title).toBe("AFFIRMATION OR OATH")
 		expect(sent.description.main_text).toBe("**BEFORE ME,**")
 		expect(sent.additional_texts).toEqual(["They are known to me."])
+	})
+
+	it("forwards per-stamp eDST amount and ATC slots through Create Project", () => {
+		const raw = buildDoconchainDocumentStampJson(
+			{
+				prefix: null,
+				firstName: "Jocelyn",
+				lastName: "Isanan Racho",
+				suffix: null,
+				email: "attyjocelyn@gmail.com",
+				rollNo: "123456",
+				rollDate: null,
+				npnCommissionNo: "34864565256",
+				commissionValidUntil: null,
+				ptrNo: null,
+				ptrLocation: null,
+				ptrDate: null,
+				ibpNo: null,
+				ibpDate: null,
+				mcleNo: null,
+				mclePeriod: null,
+				mcleDate: null,
+				notaryAddress: null,
+			},
+			{
+				layout: "live",
+				edst: {
+					header: "eDST PAID",
+					documentType: "SPA",
+					transactionNo: "TXN-1",
+					paidAt: new Date("2026-08-18T02:31:00.000Z"),
+					stamps: [
+						{ amountPhp: 30, atcCode: "DS2114" },
+						{ amountPhp: 60, atcCode: "DS200" },
+					],
+				},
+			}
+		)
+		const sent = JSON.parse(toDoconchainCreateProjectStamp(raw)) as {
+			notary_info: Record<string, string>
+		}
+		expect(sent.notary_info.edst_amount_paid).toBe("PHP 30.00")
+		expect(sent.notary_info.edst_atc_code).toBe("DS2114")
+		expect(sent.notary_info.edst_amount_paid_2).toBe("PHP 60.00")
+		expect(sent.notary_info.edst_atc_code_2).toBe("DS200")
 	})
 })
