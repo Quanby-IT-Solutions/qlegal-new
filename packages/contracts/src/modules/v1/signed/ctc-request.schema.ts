@@ -146,6 +146,10 @@ export const SignedDocumentCtcReviewSchema = z.object({
 	referenceNo: z.string(),
 	stage: CtcStageEnum,
 	requestedAt: z.string(),
+	/** RON-154: why a denied request was denied (reason labels). */
+	denialReason: z.string().nullable().optional(),
+	/** RON-154: a denied request's official Denial letter can be opened. */
+	denialLetterAvailable: z.boolean().optional(),
 })
 
 export type SignedDocumentCtcReview = z.infer<typeof SignedDocumentCtcReviewSchema>

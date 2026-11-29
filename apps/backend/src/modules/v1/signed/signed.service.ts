@@ -34,6 +34,7 @@ import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-p
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
+import { ctcDenialReasonSummary } from "@/modules/v1/document-review-requests/lib/ctc-decision"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
 import { findQsignDocumentAccessForDocuments } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
@@ -373,6 +374,9 @@ export class SignedService {
 					stage: documentReviewRequests.ctcStage,
 					referenceNo: documentReviewRequests.ctcReferenceNo,
 					createdAt: documentReviewRequests.createdAt,
+					ctcDenialReasons: documentReviewRequests.ctcDenialReasons,
+					ctcDenialOtherReason: documentReviewRequests.ctcDenialOtherReason,
+					hasLetter: sql<boolean>`${documentReviewRequests.ctcLetter} is not null`,
 				})
 				.from(documentReviewRequests)
 				.where(
@@ -390,6 +394,12 @@ export class SignedService {
 					referenceNo: row.referenceNo,
 					stage: row.stage,
 					requestedAt: row.createdAt.toISOString(),
+					...(row.stage === "denied"
+						? {
+								denialReason: ctcDenialReasonSummary(row),
+								denialLetterAvailable: Boolean(row.hasLetter),
+							}
+						: {}),
 				})
 			}
 		}

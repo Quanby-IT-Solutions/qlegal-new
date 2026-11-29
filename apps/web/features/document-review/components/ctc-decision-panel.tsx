@@ -37,8 +37,9 @@ import {
 } from "@/features/appointments/components/enp-external-payment-setup"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
+import { CtcLetterButton as LetterDownloadButton } from "./ctc-letter-button"
+
 import {
-	openCtcLetterPdf,
 	openCtcRequestLetterPdf,
 	useApproveCtcReviewMutation,
 	useDenyCtcReviewMutation,
@@ -126,30 +127,6 @@ function CtcSupportingFileLinks({ request }: { request: CtcDecisionRequest }) {
 				<span className="text-muted-foreground">(acting for another person or organization)</span>
 			) : null}
 		</div>
-	)
-}
-
-function LetterDownloadButton({ requestId, label }: { requestId: string; label: string }) {
-	const [busy, setBusy] = React.useState(false)
-	return (
-		<Button
-			type="button"
-			variant="outline"
-			size="sm"
-			disabled={busy}
-			onClick={async () => {
-				setBusy(true)
-				try {
-					await openCtcLetterPdf({ id: requestId })
-				} catch (e) {
-					toast.error(e instanceof Error ? e.message : "Could not open the letter")
-				} finally {
-					setBusy(false)
-				}
-			}}
-		>
-			{label}
-		</Button>
 	)
 }
 

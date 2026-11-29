@@ -882,6 +882,7 @@ export function DocumentReviewsContent({
 												onSendQuote={openSendQuote}
 												onReject={setRejectTarget}
 												onMessageClient={setMessageTarget}
+												viewerUserId={profile?.id ?? null}
 											/>
 										</div>
 									)

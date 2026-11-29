@@ -6,6 +6,7 @@ import {
 	clientAppointmentNextStep,
 	clientReviewNextStep,
 	CONFIRM_NOTARIAL_BOOK_ACTION,
+	CERTIFY_CTC_ACTION,
 	ctcClientPaymentStep,
 	enpAppointmentNextStep,
 	PAY_CTC_FEE_ACTION,
@@ -330,5 +331,36 @@ describe("client next-step guidance map", () => {
 		})
 		expect(step.waitingOnOthers).toBe(false)
 		expect(step.instruction).toMatch(/consultation is complete/i)
+	})
+})
+
+describe("CTC ENP next step (RON-154)", () => {
+	it("at Paid / Ready the ENP certifies alone, with no signers or session wording", () => {
+		const step = enpReviewNextStep(
+			{
+				status: "approved",
+				approvedPath: "quicksign",
+				notarizationComplete: false,
+				appointmentPurpose: "notarization",
+				ctc: { stage: "paid_ready" } as never,
+			},
+			openGates
+		)
+		expect(step.action).toBe(CERTIFY_CTC_ACTION)
+		expect(step.instruction).not.toMatch(/signers are with you|IEN session/)
+		expect(step.instruction).toMatch(/no signers/)
+	})
+
+	it("keeps the IEN session wording for ordinary QuickSign requests", () => {
+		const step = enpReviewNextStep(
+			{
+				status: "approved",
+				approvedPath: "quicksign",
+				notarizationComplete: false,
+				appointmentPurpose: "notarization",
+			},
+			openGates
+		)
+		expect(step.action).toBe("Open IEN session")
 	})
 })

@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm"
 
 import {
+	CTC_DENIAL_REASON_LABELS,
 	CTC_ENF_NAME,
 	CtcCommissionVerificationEnum,
 	CtcDenialReasonEnum,
@@ -85,6 +86,18 @@ function parseReasons(raw: unknown): CtcDenialReason[] {
 function parseKeys<T extends string>(raw: unknown, allowed: readonly T[]): T[] {
 	if (!Array.isArray(raw)) return []
 	return raw.filter((value): value is T => (allowed as readonly unknown[]).includes(value))
+}
+
+/** RON-154: the denial reasons as one line, for places that show only a summary. */
+export function ctcDenialReasonSummary(
+	row: Pick<typeof documentReviewRequests.$inferSelect, "ctcDenialReasons" | "ctcDenialOtherReason">
+): string | null {
+	const labels = parseReasons(row.ctcDenialReasons).map(reason =>
+		reason === "other"
+			? `Other: ${row.ctcDenialOtherReason?.trim() || "Not specified"}`
+			: CTC_DENIAL_REASON_LABELS[reason]
+	)
+	return labels.length > 0 ? labels.join("; ") : null
 }
 
 export function shapeCtcDecision(

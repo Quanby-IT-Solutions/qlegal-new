@@ -92,6 +92,7 @@ import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refet
 import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
+	CERTIFY_CTC_ACTION,
 	clientReviewNextStep,
 	CONFIRM_NOTARIAL_BOOK_ACTION,
 	ctcClientPaymentStep,
@@ -1009,6 +1010,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								step={enpReviewNextStep(request, {
 									detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
 								})}
+								onAction={request.ctc && canOpenIen ? () => void openIenSession() : undefined}
+								actionDisabled={request.ctc ? quicksignBusy || edstBlocksOpenIen : undefined}
 							/>
 						) : profile?.id === request.clientId && !signIenOwnsPresenceAction ? (
 							<NextStepBanner
@@ -1213,7 +1216,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									disabled={quicksignBusy || edstBlocksOpenIen}
 									title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
 								>
-									{quicksignBusy ? "Opening..." : "Open IEN session"}
+									{quicksignBusy
+										? "Opening..."
+										: request.ctc
+											? CERTIFY_CTC_ACTION
+											: "Open IEN session"}
 								</Button>
 							) : null}
 							{canOpenIen && edstBlocksOpenIen ? (

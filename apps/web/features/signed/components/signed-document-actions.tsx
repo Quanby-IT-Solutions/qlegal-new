@@ -44,6 +44,8 @@ import {
 } from "@/features/document-review/components/ctc-certified-copy"
 import { env } from "@/env"
 
+import { CtcReviewNote } from "./ctc-review-note"
+
 
 interface SignedDocumentActionsProps {
 	appointmentId: string
@@ -270,12 +272,9 @@ export function SignedDocumentActions({
 			</StatusNote>
 		)
 	}
-	if (ctcReview && ctcReviewIsOpen(ctcReview)) {
-		statusNotes.push(
-			<StatusNote key="ctc-review">
-				Certified True Copy request {ctcReview.referenceNo}: {CTC_STAGE_LABELS[ctcReview.stage]}.
-			</StatusNote>
-		)
+	if (ctcReview) {
+		// RON-154: every CTC request links to its page; a denial shows its reason and letter.
+		statusNotes.push(<CtcReviewNote key="ctc-review" review={ctcReview} />)
 	}
 	if (ctcRequest?.outcome === "granted" && paymentDue) {
 		statusNotes.push(
