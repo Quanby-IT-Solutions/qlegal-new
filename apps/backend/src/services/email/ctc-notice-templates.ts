@@ -8,6 +8,10 @@ import {
 	renderLetterEmailBody,
 	type LetterDocument,
 } from "@/modules/v1/document-review-requests/lib/ctc-letters"
+import {
+	ctcStepEmailDocument,
+	type CtcStepEmailTemplate,
+} from "@/modules/v1/document-review-requests/lib/ctc-step-emails"
 
 import type { RenderedEmail } from "./transactional-templates"
 
@@ -83,6 +87,12 @@ export function renderCtcLetterEmail(vars: Vars): RenderedEmail {
 			? "Your Certified True Copy request has been approved. The official letter is below and attached as a PDF. Your notary will send the fee quote next."
 			: "Your Certified True Copy request has been declined. The official letter is below and attached as a PDF. No fee is due."
 	return shell(ctcLetterDocument(letter), vars, intro)
+}
+
+/** RON-153: the CTC step emails (new request, received, fee quote, paid / ready). */
+export function renderCtcStepEmail(template: CtcStepEmailTemplate, vars: Vars): RenderedEmail {
+	const { doc, intro } = ctcStepEmailDocument(template, vars)
+	return shell(doc, vars, intro)
 }
 
 export function renderCtcReleaseNoticeEmail(vars: Vars): RenderedEmail {

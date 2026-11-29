@@ -232,6 +232,7 @@ import {
 import { onQuicksignSealed } from "@/common/signing/quicksign-sealed-listeners"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 
+import { ctcStepEmails, type CtcStep } from "./lib/ctc-step-emails"
 import {
 	CTC_CANCELLABLE_STAGES,
 	CTC_CLOSED_REVIEW_STATUSES,
@@ -4066,12 +4067,9 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			.where(eq(documentReviewRequests.id, row.id))
 			.limit(1)
 		const shaped = (await this.shapeMany([refreshed ?? updated], { viewerUserId: ctx.userId }))[0]!
-		// The principal is told in-app (realtime) and by the existing quote email.
-		void this.notifyQuoteSent(shaped).catch(err => {
-			this.log.warn(
-				`CTC quote email failed for review=${shaped.id}: ${err instanceof Error ? err.message : String(err)}`
-			)
-		})
+		// RON-153: the principal is told in-app (realtime) and by the CTC fee-quote email (not the
+		// booking quote email, which talks about a session).
+		await this.sendCtcStepEmails("quote_sent", row.id)
 		return shaped
 	}
 
@@ -5049,6 +5047,8 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			.returning()
 		if (!paid) return false
 		this.emitCtcStatus(paid, paid.status)
+		// RON-153: only the call that moved the stage emails the ENP, so it is sent once.
+		await this.sendCtcStepEmails("paid_ready", paid.id)
 		return true
 	}
 
@@ -5467,6 +5467,8 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		const payload = { reviewRequestId, clientId: args.clientUserId, ctcStage: "received" }
 		this.events.emitToUser(args.enpUserId, "document-review:pending", payload)
 		this.notifySecretaryUsersForEnp(args.enpUserId, "document-review:pending", payload)
+		// RON-153: email the originating ENP and send the principal a receipt.
+		await this.sendCtcStepEmails("submitted", reviewRequestId)
 		return { reviewRequestId, referenceNo, stage: "received" }
 	}
 
@@ -9914,6 +9916,57 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			}
 		}
 		return released
+	}
+
+	/**
+	 * RON-153: send the CTC step emails (originating ENP and principal only). A failed email is
+	 * logged and never undoes the state change that triggered it.
+	 */
+	private async sendCtcStepEmails(step: CtcStep, reviewId: string): Promise<void> {
+		try {
+			const [row] = await db
+				.select()
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.id, reviewId))
+				.limit(1)
+			if (!row?.ctcStage) return
+			const recipientIds = [row.clientUserId, ...(row.enpUserId ? [row.enpUserId] : [])]
+			const people = await db
+				.select({ id: users.id, email: users.email })
+				.from(users)
+				.where(inArray(users.id, recipientIds))
+			const emailOf = (id: string | null) => people.find(p => p.id === id)?.email ?? null
+			const files = await this.loadOrderedReviewFiles(row.id)
+			const file = files[0]
+			const fileFeesPhp = files.reduce((sum, f) => sum + (f.feePhp ?? 0), 0)
+			const emails = ctcStepEmails(step, {
+				reviewId: row.id,
+				referenceNo: row.ctcReferenceNo ?? "",
+				documentTitle: file?.displayName?.trim() || row.title,
+				principalName: await this.loadDisplayName(row.clientUserId),
+				principalEmail: emailOf(row.clientUserId),
+				enpEmail: emailOf(row.enpUserId),
+				feePhp: fileFeesPhp > 0 ? fileFeesPhp : (row.quoteFeePhp ?? null),
+				appUrl: publicAppUrl(),
+			})
+			for (const email of emails) {
+				try {
+					await this.email.sendTransactional(email.to, email.template, email.vars)
+				} catch (error) {
+					this.log.warn(
+						`CTC ${step} email (${email.template}) failed for review=${row.id}: ${
+							error instanceof Error ? error.message : String(error)
+						}`.slice(0, 280)
+					)
+				}
+			}
+		} catch (error) {
+			this.log.warn(
+				`CTC ${step} emails failed for review=${reviewId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+		}
 	}
 
 	/**

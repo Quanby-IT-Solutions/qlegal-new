@@ -60,6 +60,10 @@ export type TransactionalEmailTemplate =
 	| "ctc_request_approved"
 	| "ctc_request_denied"
 	| "ctc_release_notice"
+	| "ctc_request_received_enp"
+	| "ctc_request_received_principal"
+	| "ctc_quote_sent"
+	| "ctc_paid_ready_enp"
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -211,6 +215,10 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	ctc_request_approved: "Notice of Approval — Certified True Copy request",
 	ctc_request_denied: "Notice of Declined Request — Certified True Copy",
 	ctc_release_notice: "Your Certified True Copy is ready",
+	ctc_request_received_enp: "New Certified True Copy request",
+	ctc_request_received_principal: "We received your Certified True Copy request",
+	ctc_quote_sent: "Your Certified True Copy fee quote",
+	ctc_paid_ready_enp: "Certified True Copy paid — ready for you to certify",
 }
 
 /**

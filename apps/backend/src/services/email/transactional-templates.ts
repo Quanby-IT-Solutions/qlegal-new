@@ -2,7 +2,11 @@ import { DEFAULT_BRAND_ID, emailPalette, type Brand, type EmailPalette } from "@
 import { currentBrand } from "@/common/brand/brand-context"
 import { privacyPolicyUrl, publicAppUrl, termsUrl } from "@/config/env.config"
 
-import { renderCtcLetterEmail, renderCtcReleaseNoticeEmail } from "./ctc-notice-templates"
+import {
+	renderCtcLetterEmail,
+	renderCtcReleaseNoticeEmail,
+	renderCtcStepEmail,
+} from "./ctc-notice-templates"
 import type { TransactionalEmailTemplate } from "./email-adapter"
 
 export type RenderedEmail = { subject: string; text: string; html?: string }
@@ -1665,6 +1669,15 @@ export function renderTransactionalEmail(
 
 	if (template === "ctc_release_notice") {
 		return renderCtcReleaseNoticeEmail(vars)
+	}
+
+	if (
+		template === "ctc_request_received_enp" ||
+		template === "ctc_request_received_principal" ||
+		template === "ctc_quote_sent" ||
+		template === "ctc_paid_ready_enp"
+	) {
+		return renderCtcStepEmail(template, vars)
 	}
 
 	if (template === "password_reset") {
