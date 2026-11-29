@@ -222,6 +222,8 @@ import {
 import {
 	CTC_ACCEPT_QUOTE_MESSAGE,
 	CTC_BOOKING_QUOTE_MESSAGE,
+	CTC_NO_PAYMENT_CHANNEL_MESSAGE,
+	ctcClientPaymentChannels,
 	CTC_DECISION_OPEN_STAGES,
 	CTC_NOT_CLAIMABLE_MESSAGE,
 	CTC_NOTARIZATION_TYPE,
@@ -3873,6 +3875,34 @@ export class DocumentReviewRequestsService {
 	 * payment with proof the ENP confirms, or AltPayNet after the quote is sent), without the
 	 * session fields a CTC does not have (no meeting, no slots, the ENP signs alone).
 	 */
+	/** RON-141: a CTC quote needs direct-payment details on file or AltPayNet invoicing. */
+	private async assertCtcQuoteHasPayableChannel(
+		enpUserId: string,
+		workspaceSubOrgId: string | null
+	): Promise<void> {
+		const [enp] = await db
+			.select({ details: enpProfiles.externalPaymentDetails })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		let canInvoice = false
+		if (!enp?.details) {
+			try {
+				await this.quoteEinvoice.assertCanInvoiceQuote(enpUserId, workspaceSubOrgId)
+				canInvoice = true
+			} catch {
+				/* AltPayNet is not available for this ENP or workspace. */
+			}
+		}
+		const channels = ctcClientPaymentChannels({
+			hasExternalDetails: Boolean(enp?.details),
+			canInvoice,
+		})
+		if (channels.length === 0) {
+			throw new ORPCError("BAD_REQUEST", { message: CTC_NO_PAYMENT_CHANNEL_MESSAGE })
+		}
+	}
+
 	async sendCtcQuote(
 		ctx: QlegalSessionContext | null,
 		input: SendCtcReviewQuote
@@ -3908,6 +3938,10 @@ export class DocumentReviewRequestsService {
 			await this.quoteExternalPayment.saveEnpDetails(enpUserId, input.externalPayment!)
 		} else if (clientChoosesPayment && input.externalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(enpUserId, input.externalPayment)
+		} else if (clientChoosesPayment) {
+			// RON-141: the principal picks the channel, so at least one CTC channel must exist
+			// (saved direct-payment details or AltPayNet invoicing). Never send an unpayable quote.
+			await this.assertCtcQuoteHasPayableChannel(enpUserId, row.workspaceSubOrgId)
 		} else {
 			await this.quoteEinvoice.assertCanInvoiceQuote(enpUserId, row.workspaceSubOrgId)
 		}

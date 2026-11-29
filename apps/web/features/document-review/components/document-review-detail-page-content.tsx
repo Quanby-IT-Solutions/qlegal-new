@@ -49,7 +49,6 @@ import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/com
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
-import { ExternalPaymentPanel } from "@/features/appointments/components/external-payment-panel"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { DocumentPreviewWithKycPanel } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
@@ -95,8 +94,10 @@ import { NextStepBanner } from "@/features/session-flow/components/next-step-ban
 import {
 	clientReviewNextStep,
 	CONFIRM_NOTARIAL_BOOK_ACTION,
+	ctcClientPaymentStep,
 	enpReviewNextStep,
 	OPEN_QCHAT_ACTION,
+	PAY_CTC_FEE_ACTION,
 	VERIFY_PRESENCE_AND_SIGN_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
 
@@ -136,6 +137,7 @@ import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { CtcDecisionPanel } from "./ctc-decision-panel"
+import { CtcPaymentSection, scrollToCtcPaymentSection } from "./ctc-payment-section"
 import { PublicPoolCancelDialog, type PublicPoolCancelAction } from "./public-pool-cancel-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import {
@@ -531,6 +533,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			waitingOnOthers: true,
 		}
 	}
+	const ctcPaymentOpen = Boolean(
+		request.ctc?.stage === "approved_awaiting_payment" &&
+			request.status === "quote_sent" &&
+			request.quoteAppointmentId
+	)
+	if (!isEnp && ctcPaymentOpen) {
+		// RON-141: a CTC has no session — point the banner at the payment section.
+		clientStep = ctcClientPaymentStep(externalPaymentPending)
+	}
 	if (canAttestPreSignedDocument) {
 		clientStep = {
 			action: VERIFY_PRESENCE_AND_SIGN_ACTION,
@@ -560,6 +571,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		}
 		if (clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId) {
 			return () => setChatOpen(true)
+		}
+		if (clientStep?.action === PAY_CTC_FEE_ACTION) {
+			return scrollToCtcPaymentSection
 		}
 		return undefined
 	})()
@@ -929,16 +943,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							)}
 						</div>
 						<CtcDecisionPanel request={request} viewerIsAssignedEnp={isAssignedProvider} />
-						{isRequestClient &&
-						request.ctc?.stage === "approved_awaiting_payment" &&
-						request.status === "quote_sent" &&
-						request.quoteAppointmentId &&
-						quotePaymentStatus?.externalPayment ? (
-							// RON-128: pay the approved CTC with proof of payment + reference number.
-							<ExternalPaymentPanel
-								appointmentId={request.quoteAppointmentId}
-								summary={quotePaymentStatus.externalPayment}
-								amountDuePhp={request.quoteTotalPhp ?? 0}
+						{isRequestClient && ctcPaymentOpen && request.quoteAppointmentId ? (
+							// RON-141: choose a method, then pay (direct-payment proof or AltPayNet).
+							<CtcPaymentSection
+								quoteAppointmentId={request.quoteAppointmentId}
+								feePhp={request.quoteTotalPhp ?? null}
+								paymentStatus={quotePaymentStatus}
 							/>
 						) : null}
 						<p className="text-muted-foreground text-sm">
