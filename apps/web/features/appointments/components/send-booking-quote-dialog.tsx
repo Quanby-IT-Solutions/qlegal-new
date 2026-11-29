@@ -85,6 +85,8 @@ import { SessionQuotationBreakdown } from "@/features/tokens/components/session-
 import { splitDisplayedNotarialFee } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
+import { createPendingFeeRemarksPrefiller } from "@/features/registry/lib/renotarization-handoff"
+
 import {
 	FeeRemarksField,
 	quoteLineFeeRemarksForSubmit,
@@ -193,13 +195,14 @@ export function SendBookingQuoteDialog({
 			? defaultType.pricePhpSnapshot
 			: (notarialActRateFor(rates, defaultAct) ?? 0)
 		const seededEdstCount = defaultEdstCountForNotarialAct(defaultAct)
+		const seedFeeRemarks = createPendingFeeRemarksPrefiller()
 		setLines(
 			attachments.map(att => ({
 				fileObjectId: att.fileObjectId,
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
 				feePhp: String(seedQuotedFeePhp(seedFeePhp, 0)),
-				feeRemarks: "",
+				feeRemarks: seedFeeRemarks(att.feeRemarks),
 				enpDocumentTypeId: defaultType?.id ?? "",
 				edstCount: seededEdstCount,
 				edstAmountPhp: "",

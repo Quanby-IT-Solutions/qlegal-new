@@ -266,6 +266,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "Notarized Documents",
+		shortLabel: "Notarized",
+		href: "/admin/notarized-documents" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Consultation Logs",
 		shortLabel: "Consult",
 		href: "/admin/consultation-logs" as Route,

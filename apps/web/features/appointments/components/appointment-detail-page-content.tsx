@@ -355,6 +355,19 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					onCancelled={() => void appointmentQ.refetch()}
 				/>
 			) : null}
+			{isEnpForAppointment &&
+			appointment.status === "quote_sent" &&
+			quoteRequiresClientPayment({
+				quotePaymentChannel: appointment.quotePaymentChannel,
+				quoteExternalPaidFeePhp: appointment.quoteExternalPaidFeePhp,
+				quoteTotalPhp: appointment.quoteTotalPhp ?? 0,
+			}) ? (
+				<QuotePaymentDeadlineControl
+					inline
+					appointmentId={appointment.id}
+					quoteExpiresAt={appointment.quoteExpiresAt}
+				/>
+			) : null}
 			{showIenSigningAction ? (
 				<Link
 					href={buildIenSignHref({ appointmentId: appointment.id, role: "principal" }) as Route}
@@ -541,27 +554,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				</div>
 			</header>
 
-			{appointment.status === "quote_sent" ? (
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-					<QuotePaymentCountdown
-						className="min-w-0 flex-1"
-						quoteSentAt={appointment.quoteSentAt}
-						quoteExpiresAt={appointment.quoteExpiresAt}
-						paused={quotePaymentTimerPaused(paymentStatusQ.data)}
-					/>
-					{isEnpForAppointment &&
-					quoteRequiresClientPayment({
-						quotePaymentChannel: appointment.quotePaymentChannel,
-						quoteExternalPaidFeePhp: appointment.quoteExternalPaidFeePhp,
-						quoteTotalPhp: appointment.quoteTotalPhp ?? 0,
-					}) ? (
-						<QuotePaymentDeadlineControl
-							appointmentId={appointment.id}
-							quoteExpiresAt={appointment.quoteExpiresAt}
-							align="end"
-						/>
-					) : null}
-				</div>
+			{appointment.status === "quote_sent" && appointment.quoteExpiresAt ? (
+				<QuotePaymentCountdown
+					className="min-w-0"
+					quoteSentAt={appointment.quoteSentAt}
+					quoteExpiresAt={appointment.quoteExpiresAt}
+					paused={quotePaymentTimerPaused(paymentStatusQ.data)}
+				/>
 			) : null}
 
 			{showEdstDetails ? <EdstDetailsCard source="appointment" id={appointment.id} /> : null}
