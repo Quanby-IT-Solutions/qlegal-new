@@ -3706,6 +3706,8 @@ export type ClientTokenLedgerEntryType =
 	| "ren_reschedule"
 	| "enp_full_cancellation"
 	| "enp_reschedule"
+	/** RON-146: 1 Qredit when the originating ENP accepts a reproduction request. */
+	| "notarial_request_processing"
 	| "voucher_redeem"
 	| "billeroo_sync"
 	| "postpaid_settlement"
@@ -6172,6 +6174,33 @@ export const notarialRecordRequests = createTable(
 			.jsonb("supporting_files")
 			.notNull()
 			.$type<NotarialRecordRequestSupportingFiles>(),
+		/** RON-146: the FOR QUANBY LEGAL / ENP USE ONLY block (printed on the ENP's copy). */
+		enpUseOnly: t.jsonb("enp_use_only").$type<Record<string, unknown>>(),
+		/** RON-146: issued notices keyed by document kind (the builder input, as issued). */
+		notices: t
+			.jsonb("notices")
+			.notNull()
+			.default(sql`'{}'::jsonb`)
+			.$type<Record<string, Record<string, unknown>>>(),
+		/** RON-146: what the ENP asked for (pending requirements / unable to verify). */
+		requirementsNote: t.text("requirements_note"),
+		/** RON-146: the principal's answers to a requirements request, newest last. */
+		principalResponses: t
+			.jsonb("principal_responses")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<Array<{ at: string; note: string; fileObjectIds: string[] }>>(),
+		/** RON-146: the 1 Qredit platform processing charge (reproduction, on Accept). */
+		qreditChargedAt: t.timestamp("qredit_charged_at"),
+		/** RON-146: optional ENP processing fee (reproduction). */
+		feePhp: t.integer("fee_php"),
+		feeNotes: t.text("fee_notes"),
+		feePaymentInstructions: t.text("fee_payment_instructions"),
+		feeQuotedAt: t.timestamp("fee_quoted_at"),
+		paymentReference: t.text("payment_reference"),
+		paymentProofFileObjectId: t.text("payment_proof_file_object_id"),
+		paymentSubmittedAt: t.timestamp("payment_submitted_at"),
+		paidAt: t.timestamp("paid_at"),
 		/** Status changes, newest last: `{ at, status, byUserId, note? }`. */
 		history: t
 			.jsonb("history")

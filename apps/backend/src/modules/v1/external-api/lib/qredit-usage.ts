@@ -23,6 +23,7 @@ export const QREDIT_USAGE_ENTRY_TYPES = [
 	"ren_reschedule",
 	"enp_full_cancellation",
 	"enp_reschedule",
+	"notarial_request_processing",
 	"kyc",
 	"storage_upgrade",
 	"hearing_apply",

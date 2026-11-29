@@ -77,6 +77,7 @@ const FILTER_LABELS: Record<EntryTypeFilter, string> = {
 	ren_reschedule: "REN reschedule",
 	enp_full_cancellation: "ENP full cancellation",
 	enp_reschedule: "ENP reschedule",
+	notarial_request_processing: "Notarial record request processing",
 	voucher_redeem: "Voucher redeemed",
 	billeroo_sync: "Billeroo sync",
 	postpaid_settlement: "Postpaid statement settled",

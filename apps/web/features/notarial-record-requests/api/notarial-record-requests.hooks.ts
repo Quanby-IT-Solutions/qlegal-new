@@ -6,6 +6,7 @@ import type {
 	NotarialRecordPrefill,
 	NotarialRecordRef,
 	NotarialRecordRequestDetail,
+	NotarialRecordRequestEnpSummary,
 	NotarialRecordRequestSummary,
 	SubmitInspectionRequest,
 	SubmitNotarialRecordRequestResult,
@@ -91,4 +92,50 @@ export async function downloadNotarialRecordDocument(
 	a.download = pdf.filename
 	a.click()
 	setTimeout(() => URL.revokeObjectURL(url), 30_000)
+}
+
+/** RON-146: requests routed to the ENP (or read-only for that ENP's secretary). */
+export function useEnpNotarialRecordRequestsQuery(enabled: boolean, enpUserId?: string) {
+	return useQuery<NotarialRecordRequestEnpSummary[]>({
+		...api.notarialRecordRequests.listForEnp.queryOptions({
+			input: enpUserId ? { enpUserId } : {},
+		}),
+		enabled,
+		staleTime: 30 * 1000,
+		refetchOnWindowFocus: true,
+	})
+}
+
+export type NotarialReviewActionName =
+	| "saveEnpUseOnly"
+	| "requestRequirements"
+	| "submitAdditionalInfo"
+	| "approveInspection"
+	| "declineInspection"
+	| "acceptReproduction"
+	| "returnReproduction"
+	| "sendFeeQuote"
+	| "submitPayment"
+	| "confirmPayment"
+	| "startVerification"
+	| "approveReproduction"
+	| "unableToVerify"
+
+/** RON-146: one review action on a request; refreshes the request and the lists. */
+export function useNotarialReviewActionMutation(action: NotarialReviewActionName) {
+	const queryClient = useQueryClient()
+	return useMutation<NotarialRecordRequestDetail, Error, { id: string } & Record<string, unknown>>({
+		// Every action takes { id, ...fields } and returns the detail; the server validates the fields.
+		mutationFn: input => client.notarialRecordRequests[action](input),
+		onSuccess: async detail => {
+			queryClient.setQueryData(
+				api.notarialRecordRequests.get.queryKey({ input: { id: detail.id } }),
+				detail
+			)
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.notarialRecordRequests.listMine.key() }),
+				queryClient.invalidateQueries({ queryKey: api.notarialRecordRequests.listForEnp.key() }),
+			])
+		},
+	})
 }

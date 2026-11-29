@@ -107,4 +107,140 @@ export class NotarialRecordRequestsController {
 			}
 		)
 	}
+
+	@Implement(v1.notarialRecordRequests.listForEnp)
+	async listForEnp(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.listForEnp).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.listForEnp(ctx, input)
+		})
+	}
+
+	@Implement(v1.notarialRecordRequests.saveEnpUseOnly)
+	async saveEnpUseOnly(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.saveEnpUseOnly).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.saveEnpUseOnly(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.requestRequirements)
+	async requestRequirements(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.requestRequirements).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.requestRequirements(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.submitAdditionalInfo)
+	async submitAdditionalInfo(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.submitAdditionalInfo).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.submitAdditionalInfo(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.approveInspection)
+	async approveInspection(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.approveInspection).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.approveInspection(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.declineInspection)
+	async declineInspection(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.declineInspection).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.declineInspection(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.acceptReproduction)
+	async acceptReproduction(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.acceptReproduction).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.acceptReproduction(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.returnReproduction)
+	async returnReproduction(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.returnReproduction).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.returnReproduction(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.sendFeeQuote)
+	async sendFeeQuote(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.sendFeeQuote).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.sendFeeQuote(ctx, input)
+		})
+	}
+
+	@Implement(v1.notarialRecordRequests.submitPayment)
+	async submitPayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.submitPayment).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.submitPayment(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.confirmPayment)
+	async confirmPayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.confirmPayment).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.confirmPayment(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.startVerification)
+	async startVerification(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.startVerification).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.startVerification(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.approveReproduction)
+	async approveReproduction(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.approveReproduction).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.approveReproduction(ctx, input)
+			}
+		)
+	}
+
+	@Implement(v1.notarialRecordRequests.unableToVerify)
+	async unableToVerify(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.unableToVerify).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.unableToVerify(ctx, input)
+			}
+		)
+	}
 }

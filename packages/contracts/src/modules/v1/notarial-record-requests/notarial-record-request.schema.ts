@@ -3,8 +3,10 @@ import { z } from "zod"
 import { NOTARIAL_RECORD_DOCUMENT_KINDS } from "./notarial-record-letters.js"
 import {
 	COMMUNICATION_METHODS,
+	IDENTITY_VERIFICATION_OPTIONS,
 	INSPECTION_ARRANGEMENTS,
 	INSPECTION_NATURE_OPTIONS,
+	INSPECTION_OUTCOMES,
 	INSPECTION_PURPOSES,
 	INSPECTION_SUPPORTING_DOCS,
 	NOTARIAL_RECORD_REQUEST_KINDS,
@@ -12,6 +14,7 @@ import {
 	REPRODUCTION_PURPOSES,
 	REPRODUCTION_REQUEST_TYPES,
 	REPRODUCTION_SUPPORTING_DOCS,
+	REQUEST_ASSESSMENT_OPTIONS,
 } from "./notarial-record-request.options.js"
 
 /**
@@ -73,6 +76,12 @@ export const NOTARIAL_RECORD_REQUEST_CLOSED_STATUSES = [
 export function isNotarialRecordRequestOpen(status: string): boolean {
 	return !(NOTARIAL_RECORD_REQUEST_CLOSED_STATUSES as readonly string[]).includes(status)
 }
+
+/** RON-146: Accept on a reproduction debits 1 Qredit from the originating ENP. */
+export const NOTARIAL_PROCESSING_INSUFFICIENT_QREDITS =
+	"Accepting a reproduction request debits 1 Qredit (PHP 50) from your Qredit wallet. That Qredit is non-refundable. Add Qredits, then try again. The request was not accepted."
+export const NOTARIAL_PROCESSING_POSTPAID_LIMIT =
+	"Accepting this request would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again. The request was not accepted."
 
 export const NotarialRecordRequestKindEnum = z.enum(NOTARIAL_RECORD_REQUEST_KINDS)
 export const NotarialRecordRequestStatusEnum = z.enum(NOTARIAL_RECORD_REQUEST_STATUSES)
@@ -248,8 +257,42 @@ export type NotarialRecordRequestSummary = z.infer<typeof NotarialRecordRequestS
 export const NotarialRecordRequestViewerRoleEnum = z.enum(["principal", "enp", "secretary"])
 export type NotarialRecordRequestViewerRole = z.infer<typeof NotarialRecordRequestViewerRoleEnum>
 
+/** Review state shown on the request page (principal, ENP, secretary). */
+export const NotarialRecordReviewStateSchema = z.object({
+	enpUseOnly: z
+		.object({
+			identityVerification: z.enum(IDENTITY_VERIFICATION_OPTIONS).nullable(),
+			requestAssessment: z.enum(REQUEST_ASSESSMENT_OPTIONS).nullable(),
+			confirmedArrangement: z.enum(INSPECTION_ARRANGEMENTS).nullable(),
+			confirmedAppointment: z.string(),
+			inspectionOutcome: z.enum(INSPECTION_OUTCOMES).nullable(),
+			remarks: z.string(),
+		})
+		.nullable(),
+	requirementsNote: z.string().nullable(),
+	principalResponses: z.array(
+		z.object({ at: z.string(), note: z.string(), fileObjectIds: z.array(z.string()) })
+	),
+	qreditCharged: z.boolean(),
+	fee: z
+		.object({
+			feePhp: z.number(),
+			notes: z.string(),
+			paymentInstructions: z.string(),
+			quotedAt: z.string(),
+			paymentReference: z.string().nullable(),
+			paymentProofFileObjectId: z.string().nullable(),
+			paymentSubmittedAt: z.string().nullable(),
+			paidAt: z.string().nullable(),
+		})
+		.nullable(),
+})
+export type NotarialRecordReviewState = z.infer<typeof NotarialRecordReviewStateSchema>
+
 export const NotarialRecordRequestDetailSchema = NotarialRecordRequestSummarySchema.extend({
 	viewerRole: NotarialRecordRequestViewerRoleEnum,
+	/** The originating ENP (uploads for this request are made for this ENP). */
+	enpUserId: z.string(),
 	/** The letter fields as signed (signature image excluded; open the PDF for that). */
 	letterFields: z.record(z.string(), z.unknown()),
 	signedAt: z.string(),
@@ -268,6 +311,8 @@ export const NotarialRecordRequestDetailSchema = NotarialRecordRequestSummarySch
 			note: z.string().nullable().optional(),
 		})
 	),
+	/** RON-146: ENP review state (ENP-use-only block, requirements, Qredit, fee and payment). */
+	review: NotarialRecordReviewStateSchema,
 })
 export type NotarialRecordRequestDetail = z.infer<typeof NotarialRecordRequestDetailSchema>
 
