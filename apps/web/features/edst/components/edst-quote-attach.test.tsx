@@ -13,8 +13,7 @@ describe("EdstQuoteAttach", () => {
 				editable
 				count={1}
 				minCount={1}
-				amountPhp="30"
-				atcCode="DS200"
+				stamps={[{ amountPhp: "30", atcCode: "DS200" }]}
 				onCountChange={onCountChange}
 			/>
 		)
@@ -33,8 +32,7 @@ describe("EdstQuoteAttach", () => {
 				editable
 				count={1}
 				minCount={0}
-				amountPhp="30"
-				atcCode="DS200"
+				stamps={[{ amountPhp: "30", atcCode: "DS200" }]}
 				onCountChange={onCountChange}
 			/>
 		)
@@ -44,14 +42,13 @@ describe("EdstQuoteAttach", () => {
 	})
 
 	it("accepts letters and numbers and explains the expected format", async () => {
-		const onAtcCodeChange = vi.fn()
+		const onStampsChange = vi.fn()
 		render(
 			<EdstQuoteAttach
 				editable
 				count={1}
-				amountPhp="30"
-				atcCode=""
-				onAtcCodeChange={onAtcCodeChange}
+				stamps={[{ amountPhp: "30", atcCode: "" }]}
+				onStampsChange={onStampsChange}
 			/>
 		)
 
@@ -61,6 +58,6 @@ describe("EdstQuoteAttach", () => {
 			screen.getByText("Letters and numbers only; no spaces or special characters.")
 		).toBeVisible()
 		fireEvent.change(input, { target: { value: "ds 21-14" } })
-		expect(onAtcCodeChange).toHaveBeenLastCalledWith("DS2114")
+		expect(onStampsChange).toHaveBeenLastCalledWith([{ amountPhp: "30", atcCode: "DS2114" }])
 	})
 })
