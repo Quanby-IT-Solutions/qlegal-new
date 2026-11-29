@@ -11,6 +11,7 @@ import {
 	NotarialRecordRequestSummarySchema,
 	SubmitInspectionRequestSchema,
 	SubmitNotarialRecordRequestResultSchema,
+	SubmitReproductionRequestSchema,
 } from "./notarial-record-request.schema.js"
 
 /** RON-142 — Inspection and Reproduction requests about an existing ENB entry. */
@@ -35,6 +36,17 @@ export const notarialRecordRequestsContract = {
 			tags: ["Notarial Record Requests"],
 		})
 		.input(SubmitInspectionRequestSchema)
+		.output(SubmitNotarialRecordRequestResultSchema),
+
+	submitReproduction: oc
+		.route({
+			method: "POST",
+			path: "/notarial-record-requests/reproduction",
+			summary:
+				"Submit an e-signed Request for Reproduction, Copy, and Verification (Template B). Routed only to the originating ENP (RON-145)",
+			tags: ["Notarial Record Requests"],
+		})
+		.input(SubmitReproductionRequestSchema)
 		.output(SubmitNotarialRecordRequestResultSchema),
 
 	listMine: oc

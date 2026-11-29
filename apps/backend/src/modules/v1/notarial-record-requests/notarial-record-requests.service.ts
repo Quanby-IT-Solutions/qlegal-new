@@ -20,6 +20,7 @@ import {
 	type ReproductionRequestLetterFields,
 	type SubmitInspectionRequest,
 	type SubmitNotarialRecordRequestResult,
+	type SubmitReproductionRequest,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -49,6 +50,7 @@ import {
 	notarialRecordViewerRole,
 	notarialSupportingFileIds,
 	toInspectionLetterFields,
+	toReproductionLetterFields,
 } from "./lib/notarial-record-request"
 import {
 	notarialRecordStepEmails,
@@ -135,6 +137,47 @@ export class NotarialRecordRequestsService {
 			},
 			supportingFiles,
 			requesterName: fields.requester.fullName,
+		})
+	}
+
+	/**
+	 * RON-145: submit an e-signed Request for Reproduction, Copy, and Verification. Section I comes
+	 * from the record; the THROUGH line is printed only and never routed. One open request per
+	 * record per kind.
+	 */
+	async submitReproduction(
+		ctx: QlegalSessionContext | null,
+		input: SubmitReproductionRequest
+	): Promise<SubmitNotarialRecordRequestResult> {
+		const clientUserId = this.requireUser(ctx)
+		await this.assertPrincipalAccess(ctx!)
+		await this.assertIdentityVerified(clientUserId, "a reproduction")
+		const ref = { appointmentId: input.appointmentId, documentFileId: input.documentFileId }
+		const source = await this.registry.resolveCtcSourceRecord(clientUserId, ref)
+		await this.assertNoOpenRequest(clientUserId, source.act.id, "reproduction")
+
+		const supportingFiles = normalizeNotarialSupportingFiles(input.supportingFiles)
+		await this.assertSupportingFilesOwned(clientUserId, supportingFiles)
+
+		const prefill = await this.buildPrefill(clientUserId, source, input.appointmentId)
+		const signedAt = new Date().toISOString()
+		const fields = toReproductionLetterFields(input.letter, prefill, signedAt)
+		return this.createRequest({
+			kind: "reproduction",
+			clientUserId,
+			source,
+			appointmentId: input.appointmentId,
+			documentTitle: prefill.documentTitle,
+			letter: {
+				fields: fields as unknown as Record<string, unknown>,
+				signature: {
+					imageDataUrl: input.signature.imageDataUrl,
+					signatureType: input.signature.signatureType,
+				},
+				signedAt,
+			},
+			supportingFiles,
+			requesterName: fields.requestingPartyName,
 		})
 	}
 

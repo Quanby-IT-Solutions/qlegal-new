@@ -9,6 +9,7 @@ import type {
 	NotarialRecordRequestSummary,
 	SubmitInspectionRequest,
 	SubmitNotarialRecordRequestResult,
+	SubmitReproductionRequest,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -56,6 +57,18 @@ export function useSubmitInspectionRequestMutation() {
 	return useMutation<SubmitNotarialRecordRequestResult, Error, SubmitInspectionRequest>({
 		mutationFn: (input: SubmitInspectionRequest) =>
 			client.notarialRecordRequests.submitInspection(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.notarialRecordRequests.listMine.key() })
+		},
+	})
+}
+
+/** RON-145: submit the e-signed Template B letter to the ENP who notarized the record. */
+export function useSubmitReproductionRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation<SubmitNotarialRecordRequestResult, Error, SubmitReproductionRequest>({
+		mutationFn: (input: SubmitReproductionRequest) =>
+			client.notarialRecordRequests.submitReproduction(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.notarialRecordRequests.listMine.key() })
 		},

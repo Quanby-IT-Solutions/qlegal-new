@@ -1,4 +1,9 @@
-import { InspectionLetterInputSchema, SubmitInspectionRequestSchema } from "@repo/contracts"
+import {
+	DEFAULT_NOTARIAL_REQUEST_THROUGH_EMAIL,
+	InspectionLetterInputSchema,
+	ReproductionLetterInputSchema,
+	SubmitInspectionRequestSchema,
+} from "@repo/contracts"
 
 import {
 	buildNotarialRecordPrefill,
@@ -10,6 +15,7 @@ import {
 	notarialSupportingFileIds,
 	notarizationModeFromSession,
 	toInspectionLetterFields,
+	toReproductionLetterFields,
 } from "./notarial-record-request"
 
 const act = {
@@ -170,6 +176,45 @@ describe("notarial record request helpers (RON-144)", () => {
 		expect(notarialRecordViewerRole({ ...base, viewerUserId: "s" })).toBeNull()
 		expect(notarialRecordViewerRole({ ...base, viewerUserId: "s", secretaryCanView: true })).toBe(
 			"secretary"
+		)
+	})
+
+	it("builds Template B fields with Section I and THROUGH from the record (RON-145)", () => {
+		const parsed = ReproductionLetterInputSchema.parse({
+			dateOfRequest: "November 29, 2026",
+			requestingPartyName: "Juan Dela Cruz",
+			requestTypes: ["enb_entry_copy", "enb_entry_copy"],
+			purposes: ["personal_records"],
+			signatory: { address: "Makati", email: "juan@example.com", contactNumber: "0917" },
+			declarationAccepted: true,
+		})
+		const fields = toReproductionLetterFields(parsed, prefill, "2026-11-29T01:00:00.000Z")
+		expect(fields.throughEmail).toBe(DEFAULT_NOTARIAL_REQUEST_THROUGH_EMAIL)
+		expect(fields.record).toEqual({
+			enpName: "Atty. Ana Reyes",
+			commissionNo: "NPN-123",
+			dateOfNotarization: prefill.dateOfNotarization,
+			documentTitle: "Deed of Sale – Lot 5",
+			enbEntryNo: "ENB-2026-0007",
+			principals: "Juan Dela Cruz, Maria Santos",
+		})
+		expect(fields.requestTypes).toEqual(["enb_entry_copy"])
+		expect(fields.signatory.relationshipToPrincipal).toBe("")
+	})
+
+	it("blocks Template B without a type, a purpose or the declaration (RON-145)", () => {
+		const bad = ReproductionLetterInputSchema.safeParse({
+			dateOfRequest: "x",
+			requestingPartyName: "Juan",
+			requestTypes: [],
+			purposes: [],
+			signatory: { address: "a", email: "juan@example.com", contactNumber: "1" },
+			declarationAccepted: false,
+		})
+		expect(bad.success).toBe(false)
+		const paths = bad.error!.issues.map(i => i.path.join("."))
+		expect(paths).toEqual(
+			expect.arrayContaining(["requestTypes", "purposes", "declarationAccepted"])
 		)
 	})
 
