@@ -263,7 +263,7 @@ async function walkDocument(
 	prefix: string
 ) {
 	const scope = card(name)
-	await atStep(new RegExp(`· ${prefix}Notarial act / request$`))
+	await atStep(new RegExp(`· ${prefix}Notarial act$`))
 	await pressContinue(user)
 	await atStep(new RegExp(`· ${prefix}Select Document Type$`))
 	await user.click(scope.getByRole("combobox", { name: "Select Document Type" }))
@@ -379,7 +379,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container, unmount } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		// The total grows as answers (who signs, how they meet) bring in more fields.
-		expect(barTitle()).toBe("Step 1 of 5 · Notarial act / request")
+		expect(barTitle()).toBe("Step 1 of 5 · Notarial act")
 		await walkDocument(user, "deed.pdf", "")
 		await walkAppointment(user)
 		expect(liveText()).toBe("Guide finished. All set — review and submit.")
@@ -418,7 +418,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		const scope = card("deed.pdf")
-		await atStep(/· Notarial act \/ request$/)
+		await atStep(/· Notarial act$/)
 		await pressContinue(user)
 		await atStep(/· Select Document Type$/)
 		await user.click(scope.getByRole("combobox", { name: "Select Document Type" }))
@@ -438,7 +438,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		const scope = card("deed.pdf")
-		await atStep(/· Notarial act \/ request$/)
+		await atStep(/· Notarial act$/)
 		await pressContinue(user)
 		await atStep(/· Select Document Type$/)
 		await user.click(scope.getByRole("combobox", { name: "Select Document Type" }))
@@ -465,7 +465,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		)
 		// The guide jumped to "Who signs…" and took the pick. The field is done, and the guide
 		// returns to the first field that is still open: the notarial act / request confirm.
-		await atStep(/· Notarial act \/ request$/)
+		await atStep(/· Notarial act$/)
 		expect(anchor("d0-party")).toHaveAttribute("data-guide-state", "done")
 		expect(anchor("d0-act")).toHaveAttribute("data-guide-state", "current")
 		expect(scrollTo).toHaveBeenCalled()
@@ -480,7 +480,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		const scope = card("deed.pdf")
-		await atStep(/· Notarial act \/ request$/)
+		await atStep(/· Notarial act$/)
 		await pressContinue(user)
 		await atStep(/· Select Document Type$/)
 		await user.click(scope.getByRole("combobox", { name: "Select Document Type" }))
@@ -519,9 +519,9 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 			})
 		)
 		// Filled fields count as done. The preselected Acknowledgment still needs its confirm.
-		await atStep("Step 3 of 5 · Notarial act / request")
+		await atStep("Step 3 of 5 · Notarial act")
 		expect(liveText()).toBe(
-			"Guide resumed at Step 3 of 5: Notarial act / request. Acknowledgment is preselected: confirm or change it."
+			"Guide resumed at Step 3 of 5: Notarial act. Acknowledgment is preselected: confirm or change it."
 		)
 		await pressContinue(user)
 		await atStep(/· Who signs this document\?$/)
@@ -547,7 +547,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		const scope = card("deed.pdf")
-		await atStep(/· Notarial act \/ request$/)
+		await atStep(/· Notarial act$/)
 		await pressContinue(user)
 		await atStep(/· Select Document Type$/)
 		await user.click(scope.getByRole("combobox", { name: "Select Document Type" }))
@@ -571,7 +571,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		await walkAppointment(user)
 		expect(screen.getByTestId("upload-guide-all-set")).toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Restart guide" }))
-		await atStep("Step 1 of 8 · Notarial act / request")
+		await atStep("Step 1 of 8 · Notarial act")
 	}, 120_000)
 
 	it("reopens the guide only for newly applicable fields, and not when a field is cleared", async () => {
@@ -628,7 +628,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container, ["one.pdf", "two.pdf"])
 		await walkDocument(user, "one.pdf", "Document 1: ")
-		await atStep(/· Document 2: Notarial act \/ request$/)
+		await atStep(/· Document 2: Notarial act$/)
 		await waitFor(() => expect(isUploadDocumentVisible("two.pdf")).toBe(true), WAIT)
 		expect(isUploadDocumentVisible("one.pdf")).toBe(false)
 	}, 120_000)

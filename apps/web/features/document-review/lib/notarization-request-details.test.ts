@@ -262,7 +262,7 @@ describe("notarization details autofill (QUA-380)", () => {
 		expect(plan?.overwrites.map(row => row.field)).toEqual(["notarizationType"])
 		expect(plan?.overwrites[0]).toMatchObject({
 			documentName: "two.pdf",
-			label: "Notarial act / request",
+			label: "Notarial act",
 			fromLabel: "Acknowledgment",
 			toLabel: "Jurat",
 		})

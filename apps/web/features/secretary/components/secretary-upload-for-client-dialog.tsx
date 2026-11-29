@@ -580,7 +580,7 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 				title="Document details"
 				description={
 					<>
-						Fill in the same document type, notarial act or request, purpose, and signing parties
+						Fill in the same document type, notarial act, purpose, and signing parties
 						the client would enter when uploading.
 					</>
 				}

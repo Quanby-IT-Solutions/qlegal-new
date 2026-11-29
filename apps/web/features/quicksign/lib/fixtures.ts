@@ -21,6 +21,25 @@ export const NOTARIZATION_TYPE_OPTIONS: { value: NotarizationType; label: string
 	{ value: "reproduction_request", label: "Reproduction Request" },
 ]
 
+/**
+ * RON-143: types offered when creating a new QuickSign meeting. Certified True Copy, inspection
+ * and reproduction start from Notarized; the full list above still labels existing records.
+ */
+export const NEW_MEETING_NOTARIZATION_TYPE_OPTIONS = NOTARIZATION_TYPE_OPTIONS.filter(
+	option =>
+		option.value !== "copy_certification" &&
+		option.value !== "inspection_request" &&
+		option.value !== "reproduction_request"
+)
+
+/** The create-meeting options, keeping an existing record's own type selectable. */
+export function newMeetingNotarizationTypeOptions(current: NotarizationType | null | undefined) {
+	const options = NEW_MEETING_NOTARIZATION_TYPE_OPTIONS
+	if (!current || options.some(option => option.value === current)) return options
+	const legacy = NOTARIZATION_TYPE_OPTIONS.find(option => option.value === current)
+	return legacy ? [...options, legacy] : options
+}
+
 export function supportsPreSignedNotarization(type: NotarizationType): boolean {
 	return type === "acknowledgment" || type === "oath_affirmation"
 }

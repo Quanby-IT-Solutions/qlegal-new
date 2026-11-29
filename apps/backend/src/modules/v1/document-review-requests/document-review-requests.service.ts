@@ -232,6 +232,8 @@ import {
 import { onQuicksignSealed } from "@/common/signing/quicksign-sealed-listeners"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 
+import { assertNotarialActForNewWork } from "@/common/notarial/retired-notarial-requests"
+
 import { ctcStepEmails, type CtcStep } from "./lib/ctc-step-emails"
 import {
 	CTC_CANCELLABLE_STAGES,
@@ -1537,6 +1539,11 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		if (isBlankUploadCtc(uniqueDocuments, input.notarizationType)) {
 			throw new ORPCError("BAD_REQUEST", { message: CTC_BLANK_UPLOAD_MESSAGE })
 		}
+		// RON-143: inspection and reproduction start from Notarized, never a blank upload.
+		assertNotarialActForNewWork([
+			input.notarizationType,
+			...uniqueDocuments.map(doc => doc.notarizationType),
+		])
 		assertNoEnpSigningPartyRoles(input)
 		const resolvedSigning = resolveCreateFileSigning({
 			signingMode: input.signingMode,
@@ -1841,6 +1848,11 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		if (!enpId || !clientUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "Client and ENP are required" })
 		}
+		// RON-143: inspection and reproduction start from Notarized.
+		assertNotarialActForNewWork([
+			input.notarizationType,
+			...input.documents.map(doc => doc.notarizationType),
+		])
 		if (!(await secretaryCanActForEnp(ctx.userId, enpId))) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "You can only upload for clients of ENPs assigned to you",
@@ -2148,6 +2160,12 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
 		if (!commission.ok) throw new ORPCError("FORBIDDEN", { message: commission.detail })
+		// RON-143: inspection and reproduction start from Notarized.
+		assertNotarialActForNewWork([
+			input.notarizationType,
+			...input.documents.map(doc => doc.notarizationType),
+			...input.lineItems.map(item => item.notarizationType),
+		])
 
 		const clientUserId = input.clientUserId.trim()
 		if (clientUserId === enpUserId) {
@@ -2901,6 +2919,11 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				message: "Only certified Electronic Notaries can quote open uploads",
 			})
 		}
+		// RON-143: a quote may keep an existing legacy request type but never introduce one.
+		assertNotarialActForNewWork(
+			[input.notarizationType, ...input.lineItems.map(item => item.notarizationType)],
+			[row.notarizationType]
+		)
 		if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId))) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Firm notaries cannot quote marketplace uploads",
@@ -3557,6 +3580,14 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		if (isWaived && inputQuoteTotalPhp > 0) {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
 		}
+		// RON-143: a quote may keep an existing legacy request type but never introduce one.
+		assertNotarialActForNewWork(
+			[
+				input.notarizationType,
+				...effectiveQuoteNotarizationTypes(input.lineItems, fileLinks).map(t => t.notarizationType),
+			],
+			[row.notarizationType, ...fileLinks.map(file => file.notarizationType)]
+		)
 		// RON-126: a Certified True Copy is quoted only after approval, through sendCtcQuote. A
 		// booking quote can never turn a document into one.
 		if (

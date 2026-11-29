@@ -105,7 +105,7 @@ function docSteps(
 
 	add({
 		id: `${f}:act`,
-		label: `${prefix}Notarial act / request`,
+		label: `${prefix}Notarial act`,
 		hint: "Acknowledgment is preselected: confirm or change it",
 		kind: "confirm",
 		valid: true,

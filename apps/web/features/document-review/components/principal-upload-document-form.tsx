@@ -1445,7 +1445,6 @@ export function PrincipalUploadDocumentForm({
 						uploadLimitMb={uploadLimitMb}
 						allowUploadLimitChoice={!isConsultation}
 						onUploadLimitChange={setUploadLimitMb}
-						showNotarialRequestUploadNotice={!isConsultation}
 					/>
 				)}
 			</ClientUploadPhoneGate>

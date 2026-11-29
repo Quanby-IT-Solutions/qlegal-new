@@ -848,7 +848,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 					<DialogHeader className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
 						<DialogTitle>Document details</DialogTitle>
 						<DialogDescription>
-							Fill in the same document type, notarial act or request, purpose, and signing parties
+							Fill in the same document type, notarial act, purpose, and signing parties
 							the client would enter when uploading.
 						</DialogDescription>
 					</DialogHeader>

@@ -9,9 +9,6 @@ describe("resolveEnpNotarialActOptions", () => {
 			"jurat",
 			"oath_affirmation",
 			"signature_witnessing",
-			"copy_certification",
-			"inspection_request",
-			"reproduction_request",
 		])
 	})
 
@@ -27,5 +24,13 @@ describe("resolveEnpNotarialActOptions", () => {
 			"jurat",
 			"signature_witnessing",
 		])
+	})
+})
+
+describe("resolveEnpNotarialActOptions (RON-143)", () => {
+	it("never offers CTC, inspection or reproduction, even when listed as a specialization", () => {
+		expect(
+			resolveEnpNotarialActOptions(["copy_certification", "inspection_request", "reproduction_request"])
+		).toEqual(["signature_witnessing"])
 	})
 })
