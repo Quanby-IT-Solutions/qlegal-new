@@ -18,6 +18,8 @@ export const CtcStageEnum = z.enum([
 	"denied",
 	"paid_ready",
 	"certified_released",
+	/** RON-149: closed by cancel, quote decline, ENP close or expiry (not a denial). */
+	"cancelled",
 ])
 
 export type CtcStage = z.infer<typeof CtcStageEnum>
@@ -30,6 +32,7 @@ export const CTC_STAGE_LABELS: Record<CtcStage, string> = {
 	denied: "Denied",
 	paid_ready: "Paid / Ready for Certification",
 	certified_released: "Certified / Released",
+	cancelled: "Cancelled",
 }
 
 /** Electronic Notarization Facility named on every CTC letter and certificate. */

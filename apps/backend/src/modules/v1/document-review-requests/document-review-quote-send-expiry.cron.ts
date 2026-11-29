@@ -26,6 +26,8 @@ export class DocumentReviewQuoteSendExpiryCron {
 				if (missed > 0) this.log.log(`Expired ${missed} missed quote-send window(s)`)
 				const unpaid = await this.reviews.expireQuotedRequests()
 				if (unpaid > 0) this.log.log(`Expired ${unpaid} unpaid document-review quote(s)`)
+				const ctcClosed = await this.reviews.closeStrandedCtcStages()
+				if (ctcClosed > 0) this.log.log(`Closed ${ctcClosed} stranded CTC stage(s)`)
 				const resumed = await this.reviews.retryStrandedCtcHandoffs()
 				if (resumed > 0) this.log.log(`Resumed ${resumed} stalled CTC handoff(s)`)
 				const released = await this.reviews.releaseSealedCtcs()

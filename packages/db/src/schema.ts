@@ -6452,6 +6452,7 @@ export const documentReviewRequests = createTable(
 				| "denied"
 				| "paid_ready"
 				| "certified_released"
+				| "cancelled"
 			>(),
 		/** The ENB record the CTC is a copy of. The request is routed to that act's ENP only. */
 		ctcRegistryActId: t

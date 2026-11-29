@@ -300,6 +300,8 @@ export function ctcQuoteBlockedMessage(
 			return "Approve this Certified True Copy request first, then send the fee quote."
 		case "denied":
 			return "A denied request is not quoted and collects no payment."
+		case "cancelled":
+			return "This request was cancelled."
 		case "paid_ready":
 		case "certified_released":
 			return "This request is already paid."

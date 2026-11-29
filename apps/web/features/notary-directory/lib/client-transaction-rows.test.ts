@@ -322,6 +322,7 @@ describe("Certified True Copy status (RON-128)", () => {
 		expect(clientStatusFromCtcStage("denied")).toBe("ctc_denied")
 		expect(clientStatusFromCtcStage("paid_ready")).toBe("ctc_paid_ready")
 		expect(clientStatusFromCtcStage("certified_released")).toBe("ctc_released")
+		expect(clientStatusFromCtcStage("cancelled")).toBe("cancelled")
 		const [denied] = buildClientTransactionRows(
 			[],
 			[upload({ id: "up-1", status: "rejected", ctc: ctc("denied") })]

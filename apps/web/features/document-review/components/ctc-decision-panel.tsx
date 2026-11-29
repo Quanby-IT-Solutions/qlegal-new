@@ -280,6 +280,15 @@ function CtcPaymentStageNote({
 			</p>
 		)
 	}
+	if (stage === "cancelled") {
+		return (
+			<p className="text-muted-foreground text-sm" role="status">
+				{viewerIsAssignedEnp
+					? "This request was cancelled. No certification is needed."
+					: "This request was cancelled. You can submit a new Certified True Copy request from your Notarized documents."}
+			</p>
+		)
+	}
 	if (stage === "certified_released") {
 		return (
 			<p className="text-sm text-green-700 dark:text-green-400" role="status">
