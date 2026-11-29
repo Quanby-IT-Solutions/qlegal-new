@@ -34,6 +34,7 @@ import {
 	notarialActRequiresEdst,
 	notarialActRequiresUnsigned,
 	persistedEdstQuote,
+	resolveEdstStampsFromRow,
 	persistedNotarialQuoteFeeRemarks,
 	pickSessionSignerRolesForEstimate,
 	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
@@ -2934,7 +2935,12 @@ export class DocumentReviewRequestsService {
 				? [new Date(input.reviewerProposedSlot).toISOString()]
 				: parsedQuoteProposedSlots
 		const totalFromLines = input.lineItems.reduce((sum, item) => {
-			const { feePhp } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount, item.edstAmountPhp)
+			const { feePhp } = resolveQuotedFeeAndEdst(
+				item.feePhp,
+				item.edstCount,
+				item.edstAmountPhp,
+				item.edstStamps
+			)
 			return sum + feePhp
 		}, 0)
 		const totalPhp = fileLinks.length > 0 ? totalFromLines : (consultationOnlyFee ?? 0)
@@ -3474,7 +3480,9 @@ export class DocumentReviewRequestsService {
 			(consultationOnlyFee ?? 0) +
 			input.lineItems.reduce(
 				(sum, li) =>
-					sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
+					sum +
+					resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp, li.edstStamps)
+						.feePhp,
 				0
 			)
 		const resolvedPaymentChannel =
@@ -3649,7 +3657,8 @@ export class DocumentReviewRequestsService {
 			const { feePhp, edstCount, edstAmountPhp } = resolveQuotedFeeAndEdst(
 				item.feePhp,
 				item.edstCount,
-				item.edstAmountPhp
+				item.edstAmountPhp,
+				item.edstStamps
 			)
 			const feeRemarks = persistedNotarialQuoteFeeRemarks({
 				feePhp,
@@ -3660,6 +3669,7 @@ export class DocumentReviewRequestsService {
 				edstCount,
 				edstAmountPhp,
 				edstAtcCode: item.edstAtcCode,
+				edstStamps: item.edstStamps,
 			})
 			const [existingFile] = await db
 				.select({ clientSigningDetails: documentReviewRequestFiles.clientSigningDetails })
@@ -3730,6 +3740,7 @@ export class DocumentReviewRequestsService {
 					edstCount: edst.edstCount,
 					edstAmountCentavos: edst.edstAmountCentavos,
 					edstAtcCode: edst.edstAtcCode,
+					edstStamps: edst.edstStamps,
 				})
 				.where(
 					and(
@@ -9853,6 +9864,7 @@ export class DocumentReviewRequestsService {
 						edstCount: documentReviewRequestFiles.edstCount,
 						edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
 						edstAtcCode: documentReviewRequestFiles.edstAtcCode,
+						edstStamps: documentReviewRequestFiles.edstStamps,
 						signingMode: documentReviewRequestFiles.signingMode,
 						clientSigningMode: documentReviewRequestFiles.clientSigningMode,
 						clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
@@ -10004,6 +10016,12 @@ export class DocumentReviewRequestsService {
 				feePhp: removed || typeof f.feePhp !== "number" ? null : Math.floor(f.feePhp),
 				feeRemarks: normalizeFeeRemarks(f.feeRemarks),
 				edstCount: normalizeEdstCount(f.edstCount),
+				edstStamps: resolveEdstStampsFromRow({
+					edstCount: f.edstCount,
+					edstAmountCentavos: f.edstAmountCentavos,
+					edstAtcCode: f.edstAtcCode,
+					edstStamps: f.edstStamps,
+				}),
 				edstAmountPhp:
 					typeof f.edstAmountCentavos === "number" ? Math.floor(f.edstAmountCentavos / 100) : null,
 				edstAtcCode: f.edstAtcCode?.trim() || null,

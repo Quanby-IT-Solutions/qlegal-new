@@ -188,11 +188,16 @@ export function EdstDetailsCard({
 		if (!isDraftCompleteForSave(doc, draft) || amountPhp === null) return false
 		setSavingId(doc.fileObjectId)
 		try {
+			const stamps =
+				doc.stamps?.length === doc.edstCount && doc.edstCount > 0
+					? doc.stamps
+					: [{ amountPhp, atcCode: atcCodeFromDocument(doc) }]
 			const savedDoc = await updateMut.mutateAsync({
 				id,
 				fileObjectId: doc.fileObjectId,
 				transactionNo: draft.transactionNo.trim(),
 				paidAt: paidAtIso(draft.paidAt),
+				stamps,
 				amountPhp,
 				atcCode: atcCodeFromDocument(doc),
 			})
@@ -236,11 +241,16 @@ export function EdstDetailsCard({
 				if (amountPhp === null) continue
 				setSavingId(doc.fileObjectId)
 				try {
+					const stamps =
+						doc.stamps?.length === doc.edstCount && doc.edstCount > 0
+							? doc.stamps
+							: [{ amountPhp, atcCode: atcCodeFromDocument(doc) }]
 					const savedDoc = await updateMut.mutateAsync({
 						id,
 						fileObjectId: doc.fileObjectId,
 						transactionNo: draft.transactionNo.trim(),
 						paidAt: paidAtIso(draft.paidAt),
+						stamps,
 						amountPhp,
 						atcCode: atcCodeFromDocument(doc),
 					})
