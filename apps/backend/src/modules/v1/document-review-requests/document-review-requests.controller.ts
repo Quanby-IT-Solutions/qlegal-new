@@ -437,4 +437,21 @@ export class DmsNotarizedResultsController {
 		res.setHeader("X-Content-Type-Options", "nosniff")
 		res.send(bytes)
 	}
+
+	/** RON-151: the certified copy (sealed PDF) of a released Certified True Copy. */
+	@Get(":id/ctc-certified-pdf")
+	async ctcCertifiedPdf(
+		@Req() req: Request,
+		@Session() session: UserSession,
+		@Param("id") id: string,
+		@Res() res: Response
+	) {
+		requireAuthSession(session)
+		const ctx = resolveQlegalContext({}, session, req)
+		const download =
+			req.query["download"] === "1" ||
+			req.query["download"] === "true" ||
+			req.query["download"] === "attachment"
+		await this.service.streamCtcCertifiedPdf(ctx, id, res, { download })
+	}
 }

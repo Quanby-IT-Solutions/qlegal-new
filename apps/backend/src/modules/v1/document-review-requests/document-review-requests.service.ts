@@ -1,7 +1,16 @@
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
+import {
+	forwardRef,
+	Inject,
+	Injectable,
+	Logger,
+	type OnModuleDestroy,
+	type OnModuleInit,
+	Optional,
+} from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or } from "drizzle-orm"
+import type { Response } from "express"
 
 import {
 	additionalPartyInvitesFromSigningDetails,
@@ -220,6 +229,17 @@ import {
 	ctcShouldRelease,
 	ctcStageAllowsCertification,
 } from "./lib/ctc-certification"
+import { onQuicksignSealed } from "@/common/signing/quicksign-sealed-listeners"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
+
+import {
+	CTC_CERTIFIED_COPY_NOT_FOUND_MESSAGE,
+	CTC_CERTIFIED_COPY_NOT_RELEASED_MESSAGE,
+	CTC_HANDOFF_RETRY_GRACE_MS,
+	ctcCertifiedCopyAccess,
+	ctcHandoffIsResumable,
+	ctcReviewIdsForSealedProjects,
+} from "./lib/ctc-release"
 import {
 	CTC_ACCEPT_QUOTE_MESSAGE,
 	CTC_BOOKING_QUOTE_MESSAGE,
@@ -579,8 +599,9 @@ export interface CreateDocumentReviewRequestOptions {
 }
 
 @Injectable()
-export class DocumentReviewRequestsService {
+export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDestroy {
 	private readonly log = new Logger(DocumentReviewRequestsService.name)
+	private unsubscribeQuicksignSealed: (() => void) | null = null
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
@@ -599,8 +620,21 @@ export class DocumentReviewRequestsService {
 		private readonly hybridSignerSetup: HybridSignerSetupService,
 		@Inject(forwardRef(() => SessionsService))
 		private readonly sessions: SessionsService,
-		private readonly messages: MessagesService
+		private readonly messages: MessagesService,
+		@Optional() private readonly notarizedArchive?: NotarizedPdfArchiveService
 	) {}
+
+	/** RON-151: release a sealed Certified True Copy when its seal lands, not when someone reads it. */
+	onModuleInit(): void {
+		this.unsubscribeQuicksignSealed = onQuicksignSealed(projectIds =>
+			this.releaseSealedCtcs({ quicksignProjectIds: projectIds })
+		)
+	}
+
+	onModuleDestroy(): void {
+		this.unsubscribeQuicksignSealed?.()
+		this.unsubscribeQuicksignSealed = null
+	}
 
 	/** Close a document-review quote whose linked payment shell expired. */
 	async expireQuoteForAppointment(appointmentId: string, reason: string): Promise<boolean> {
@@ -787,7 +821,10 @@ export class DocumentReviewRequestsService {
 		// RON-129: the ENP then certifies alone, so the QuickSign project is prepared for the ENP
 		// only (no party signing, no meeting).
 		if (review.ctcStage) {
-			if (!(await this.markCtcPaidReady(review))) return false
+			// RON-151: a retry after a crash between Paid / Ready and the QuickSign bootstrap resumes
+			// the handoff (the paid notice already went out) instead of stranding the request.
+			const resuming = ctcHandoffIsResumable(review)
+			if (!resuming && !(await this.markCtcPaidReady(review))) return false
 			review = await this.prepareCtcEnpAloneSigning({ ...review, ctcStage: "paid_ready" })
 		}
 
@@ -9766,23 +9803,167 @@ export class DocumentReviewRequestsService {
 		rows: (typeof documentReviewRequests.$inferSelect)[],
 		opts?: { viewerUserId?: string }
 	): Promise<DocumentReviewRequest[]> {
-		const shaped = await this.shapeManyRows(rows, opts)
-		// RON-129: a sealed Certified True Copy is released once (status, release notice).
-		for (const review of shaped) {
-			if (!review.ctc) continue
+		// RON-151: reads never release a CTC. Release runs on the seal hook and the cron sweep
+		// (releaseSealedCtcs), so the notice goes out even if nobody opens the request.
+		return this.shapeManyRows(rows, opts)
+	}
+
+	/**
+	 * RON-151: release every paid Certified True Copy whose certificate is sealed. Called from the
+	 * post-seal hook (scoped to the sealed QuickSign projects) and from the cron sweep. releaseCtc
+	 * only wins once per request, so the release notice is sent once.
+	 */
+	async releaseSealedCtcs(opts?: { quicksignProjectIds?: readonly string[] }): Promise<number> {
+		const scoped = opts?.quicksignProjectIds
+		if (scoped && scoped.length === 0) return 0
+		let rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.ctcStage, "paid_ready"),
+					eq(documentReviewRequests.status, "approved")
+				)
+			)
+			.limit(200)
+		if (rows.length === 0) return 0
+		const fileRows = await db
+			.select({
+				reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
+				sortOrder: documentReviewRequestFiles.sortOrder,
+				notarizationType: documentReviewRequestFiles.notarizationType,
+			})
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					inArray(
+						documentReviewRequestFiles.reviewRequestId,
+						rows.map(row => row.id)
+					),
+					activeReviewFileSql()
+				)
+			)
+		if (scoped) {
+			const hit = ctcReviewIdsForSealedProjects(fileRows, scoped)
+			rows = rows.filter(row => hit.has(row.id))
+			if (rows.length === 0) return 0
+		}
+		const rawFilesByRequest = new Map<
+			string,
+			{ quicksignProjectId: string | null; sortOrder: number; notarizationType: string | null }[]
+		>()
+		for (const file of fileRows) {
+			const list = rawFilesByRequest.get(file.reviewRequestId) ?? []
+			list.push({
+				quicksignProjectId: file.quicksignProjectId ?? null,
+				sortOrder: file.sortOrder ?? 0,
+				notarizationType: file.notarizationType ?? null,
+			})
+			rawFilesByRequest.set(file.reviewRequestId, list)
+		}
+		const completeById = await this.resolveNotarizationCompleteByReviewId(rows, rawFilesByRequest)
+		let released = 0
+		for (const row of rows) {
 			if (
 				!ctcShouldRelease({
-					ctcStage: review.ctc.stage,
-					notarizationComplete: review.notarizationComplete === true,
+					ctcStage: row.ctcStage,
+					notarizationComplete: completeById.get(row.id) === true,
 				})
 			) {
 				continue
 			}
-			const row = rows.find(candidate => candidate.id === review.id)
-			if (row && (await this.releaseCtc(row)))
-				review.ctc = { ...review.ctc, stage: "certified_released" }
+			try {
+				if (await this.releaseCtc(row)) released++
+			} catch (error) {
+				this.log.warn(
+					`CTC release failed for review=${row.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`.slice(0, 280)
+				)
+			}
 		}
-		return shaped
+		return released
+	}
+
+	/**
+	 * RON-151: resume paid CTCs whose QuickSign bootstrap never finished (payment confirmed, stage
+	 * Paid / Ready, quote still open). Skips anything touched in the last couple of minutes so the
+	 * live payment path is not raced.
+	 */
+	async retryStrandedCtcHandoffs(): Promise<number> {
+		const cutoff = new Date(Date.now() - CTC_HANDOFF_RETRY_GRACE_MS)
+		const stranded = await db
+			.select({ quoteAppointmentId: documentReviewRequests.quoteAppointmentId })
+			.from(documentReviewRequests)
+			.innerJoin(appointments, eq(appointments.id, documentReviewRequests.quoteAppointmentId))
+			.where(
+				and(
+					eq(documentReviewRequests.ctcStage, "paid_ready"),
+					eq(documentReviewRequests.status, "quote_sent"),
+					eq(documentReviewRequests.sessionMode, "in_person"),
+					eq(appointments.status, "confirmed"),
+					lt(documentReviewRequests.updatedAt, cutoff)
+				)
+			)
+			.limit(25)
+		let resumed = 0
+		for (const row of stranded) {
+			if (!row.quoteAppointmentId) continue
+			try {
+				if (await this.finalizeInPersonQuoteAfterOnlinePayment(row.quoteAppointmentId)) resumed++
+			} catch (error) {
+				this.log.warn(
+					`CTC handoff retry failed for appointment=${row.quoteAppointmentId}: ${
+						error instanceof Error ? error.message : String(error)
+					}`.slice(0, 280)
+				)
+			}
+		}
+		return resumed
+	}
+
+	/**
+	 * RON-151: stream the certified copy (the sealed PDF of the CTC's QuickSign project) to the
+	 * principal or the originating ENP once the request is Certified / Released.
+	 */
+	async streamCtcCertifiedPdf(
+		ctx: QlegalSessionContext | null,
+		id: string,
+		res: Response,
+		opts?: { download?: boolean }
+	): Promise<void> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db
+			.select({
+				id: documentReviewRequests.id,
+				ctcStage: documentReviewRequests.ctcStage,
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+			})
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		const access = row ? ctcCertifiedCopyAccess(row, ctx.userId) : "not_found"
+		if (access === "not_found") {
+			throw new ORPCError("NOT_FOUND", { message: CTC_CERTIFIED_COPY_NOT_FOUND_MESSAGE })
+		}
+		if (access === "not_released") {
+			throw new ORPCError("BAD_REQUEST", { message: CTC_CERTIFIED_COPY_NOT_RELEASED_MESSAGE })
+		}
+		const [file] = await db
+			.select({ quicksignProjectId: documentReviewRequestFiles.quicksignProjectId })
+			.from(documentReviewRequestFiles)
+			.where(and(eq(documentReviewRequestFiles.reviewRequestId, id), activeReviewFileSql()))
+			.orderBy(asc(documentReviewRequestFiles.sortOrder))
+			.limit(1)
+		if (!file?.quicksignProjectId || !this.notarizedArchive) {
+			throw new ORPCError("NOT_FOUND", { message: CTC_CERTIFIED_COPY_NOT_FOUND_MESSAGE })
+		}
+		await this.notarizedArchive.streamQuicksignNotarizedPdf(file.quicksignProjectId, res, {
+			download: opts?.download === true,
+			quickResolve: true,
+		})
 	}
 
 	/**

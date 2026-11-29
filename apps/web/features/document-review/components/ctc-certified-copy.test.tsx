@@ -1,0 +1,59 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+const downloadMock = vi.fn()
+const notifyMock = vi.fn()
+
+vi.mock("@/env", () => ({ env: { NEXT_PUBLIC_API_BASE_URL: "https://api.example.test/" } }))
+vi.mock("@/features/appointments/lib/open-notarized-pdf", () => ({
+	downloadNotarizedPdfFromApiUrl: (...args: unknown[]) => downloadMock(...args),
+	notifyNotarizedPdfOpenFailure: (...args: unknown[]) => notifyMock(...args),
+}))
+
+import {
+	CTC_CERTIFIED_COPY_LABEL,
+	CtcCertifiedCopyButton,
+	ctcCertifiedCopyFilename,
+	ctcCertifiedPdfUrl,
+} from "./ctc-certified-copy"
+
+describe("CTC certified copy download (RON-151)", () => {
+	beforeEach(() => {
+		downloadMock.mockReset()
+		notifyMock.mockReset()
+	})
+
+	it("builds the certified copy URL for the request", () => {
+		expect(ctcCertifiedPdfUrl("rev-1")).toBe(
+			"https://api.example.test/v1/document-review-requests/rev-1/ctc-certified-pdf"
+		)
+		expect(ctcCertifiedPdfUrl("rev-1", { download: true })).toBe(
+			"https://api.example.test/v1/document-review-requests/rev-1/ctc-certified-pdf?download=1"
+		)
+	})
+
+	it("names the file after the CTC reference", () => {
+		expect(ctcCertifiedCopyFilename("CTC-2026/0001")).toBe("certified-true-copy-CTC-2026-0001.pdf")
+		expect(ctcCertifiedCopyFilename(null)).toBe("certified-true-copy.pdf")
+	})
+
+	it("downloads the sealed PDF when clicked", async () => {
+		downloadMock.mockResolvedValue(undefined)
+		render(<CtcCertifiedCopyButton reviewRequestId="rev-1" referenceNo="CTC-1" />)
+		fireEvent.click(screen.getByRole("button", { name: CTC_CERTIFIED_COPY_LABEL }))
+		await waitFor(() =>
+			expect(downloadMock).toHaveBeenCalledWith(
+				"https://api.example.test/v1/document-review-requests/rev-1/ctc-certified-pdf?download=1",
+				"certified-true-copy-CTC-1.pdf"
+			)
+		)
+		expect(notifyMock).not.toHaveBeenCalled()
+	})
+
+	it("reports a failed download", async () => {
+		downloadMock.mockRejectedValue(new Error("nope"))
+		render(<CtcCertifiedCopyButton reviewRequestId="rev-1" />)
+		fireEvent.click(screen.getByRole("button", { name: CTC_CERTIFIED_COPY_LABEL }))
+		await waitFor(() => expect(notifyMock).toHaveBeenCalled())
+	})
+})
