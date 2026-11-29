@@ -1,4 +1,5 @@
 import { PDFDocument } from "pdf-lib"
+import { hex, pageContent, pageImageCount } from "./ctc-letterhead.test-utils"
 
 import {
 	CTC_BLANK_UPLOAD_MESSAGE,
@@ -79,5 +80,11 @@ describe("ctc-request-letter (RON-127)", () => {
 		const pdf = await PDFDocument.load(bytes)
 		expect(pdf.getPageCount()).toBe(1)
 		expect(pdf.getTitle()).toBe("Copy Request Letter")
+		// RON-140: the formal letter the principal previewed, on the branded letterhead.
+		expect(pageImageCount(pdf, 0)).toBeGreaterThanOrEqual(2)
+		const content = pageContent(pdf, 0)
+		expect(content).toContain(hex("Ladies and Gentlemen:"))
+		expect(content).toContain(hex("Very truly yours,"))
+		expect(content).toContain(hex("Signed electronically on"))
 	})
 })

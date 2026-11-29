@@ -2124,3 +2124,10 @@ export {
 	type SaveRevisionDraftResult,
 	type SealCardPosition,
 } from "./modules/v1/notarized-revisions/notarized-revisions.schema.js"
+export {
+	buildCopyRequestLetterModel,
+	COPY_REQUEST_LETTER_SUBJECT,
+	COPY_REQUEST_LETTER_TITLE,
+	type CopyRequestLetterFields,
+	type CopyRequestLetterModel,
+} from "./modules/v1/signed/ctc-copy-request-letter.js"

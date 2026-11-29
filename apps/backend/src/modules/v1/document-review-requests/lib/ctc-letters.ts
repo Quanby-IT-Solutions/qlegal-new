@@ -1,5 +1,3 @@
-import { PDFDocument, rgb, StandardFonts, type PDFPage } from "pdf-lib"
-
 import {
 	CTC_COMMISSION_VERIFICATION_LABELS,
 	CTC_DENIAL_REASON_DESCRIPTIONS,
@@ -14,7 +12,7 @@ import {
 } from "@repo/contracts"
 import type { CtcLetterParty, CtcLetterSnapshot, CtcReleaseNoticeSnapshot } from "@repo/db/schema"
 
-import { winAnsi, wrap } from "./pdf-text"
+import { createBrandedLetter } from "./ctc-letterhead"
 
 /**
  * RON-125 — the official Certified True Copy letters.
@@ -352,50 +350,21 @@ export function buildCtcReleaseNotice(args: {
 // Rendering
 // ---------------------------------------------------------------------------------------------
 
-const PAGE = { width: 595.28, height: 841.89, margin: 56 } // A4 portrait, points
-
+/**
+ * RON-140: every CTC letter PDF (in-app view, download and the email attachment) is drawn on the
+ * shared branded letterhead with real checkboxes and a footer.
+ */
 export async function renderLetterPdf(doc: LetterDocument): Promise<Buffer> {
-	const pdf = await PDFDocument.create()
-	pdf.setTitle(doc.title)
-	const font = await pdf.embedFont(StandardFonts.Helvetica)
-	const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
-	const width = PAGE.width - PAGE.margin * 2
-	let page: PDFPage = pdf.addPage([PAGE.width, PAGE.height])
-	let y = PAGE.height - PAGE.margin
-
-	const ensure = (height: number) => {
-		if (y - height >= PAGE.margin) return
-		page = pdf.addPage([PAGE.width, PAGE.height])
-		y = PAGE.height - PAGE.margin
-	}
-	const write = (
-		value: string,
-		opts: { size?: number; bold?: boolean; indent?: number; gap?: number } = {}
-	) => {
-		const size = opts.size ?? 10
-		const face = opts.bold ? bold : font
-		const indent = opts.indent ?? 0
-		for (const line of wrap(winAnsi(value), face, size, width - indent)) {
-			ensure(size + 4)
-			page.drawText(line, {
-				x: PAGE.margin + indent,
-				y: y - size,
-				size,
-				font: face,
-				color: rgb(0, 0, 0),
-			})
-			y -= size + 4
-		}
-		y -= opts.gap ?? 4
-	}
+	const letter = await createBrandedLetter(doc.title)
+	const write = letter.write
 
 	for (const block of doc.blocks) {
 		switch (block.type) {
 			case "title":
-				write(block.text, { size: 13, bold: true, gap: 10 })
+				write(block.text, { size: 12.5, bold: true, gap: 10, align: "center" })
 				break
 			case "heading":
-				y -= 4
+				letter.moveDown(4)
 				write(block.text, { size: 11, bold: true })
 				break
 			case "subheading":
@@ -403,25 +372,25 @@ export async function renderLetterPdf(doc: LetterDocument): Promise<Buffer> {
 				break
 			case "rows":
 				for (const row of block.rows) write(`${row.label}: ${row.value}`, { gap: 1 })
-				y -= 4
+				letter.moveDown(4)
 				break
 			case "para":
 				write(block.text, { gap: 6 })
 				break
 			case "check":
-				write(`${block.checked ? "[X]" : "[  ]"} ${block.text}`, { indent: 10, gap: 3 })
+				letter.checkbox(block.checked, block.text)
 				break
 			case "numbered":
 				block.items.forEach((item, i) => write(`${i + 1}. ${item}`, { indent: 10, gap: 2 }))
-				y -= 4
+				letter.moveDown(4)
 				break
 			case "lines":
 				for (const line of block.lines) write(line || " ", { gap: 0 })
-				y -= 8
+				letter.moveDown(8)
 				break
 		}
 	}
-	return Buffer.from(await pdf.save())
+	return letter.finish()
 }
 
 function escapeHtml(input: string): string {

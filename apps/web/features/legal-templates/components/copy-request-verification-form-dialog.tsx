@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isValid, parse } from "date-fns"
 import { toast } from "sonner"
 
+import { buildCopyRequestLetterModel } from "@repo/contracts"
 import { SignaturePad, type SignaturePadRef } from "@repo/signing-ui"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
@@ -191,121 +192,83 @@ function PreviewValue({ children }: { children: React.ReactNode }) {
 	return <span className="whitespace-nowrap">{children}</span>
 }
 
+/** RON-140: same letterhead as every CTC PDF (NotarioPH left, Quanby Legal right). */
+export const CTC_LETTERHEAD_LOGOS = {
+	notario: "/ctc/notarioph-header-logo.png",
+	quanby: "/ctc/quanby-legal-header-logo.png",
+} as const
+
+export function CtcLetterhead() {
+	return (
+		<div
+			className="mb-6 flex items-center justify-between border-b border-black pb-2"
+			data-testid="ctc-letterhead"
+		>
+			{/* eslint-disable-next-line @next/next/no-img-element -- static letterhead asset */}
+			<img src={CTC_LETTERHEAD_LOGOS.notario} alt="NotarioPH" className="h-9 w-auto" />
+			{/* eslint-disable-next-line @next/next/no-img-element -- static letterhead asset */}
+			<img src={CTC_LETTERHEAD_LOGOS.quanby} alt="Quanby Legal" className="h-9 w-auto" />
+		</div>
+	)
+}
+
+/**
+ * RON-140: rendered from `buildCopyRequestLetterModel`, the same model the backend uses for the
+ * signed PDF the originating ENP opens, so the two always match.
+ */
 export function CopyRequestVerificationPreview({ data }: { data: CopyRequestVerificationData }) {
-	const b = (v: string, fb = "_____________") => blank(v, fb)
-	const party = b(data.requestingPartyName, "[Name of Requesting Party]")
-	const enp = b(data.enpName, "[Name of ENP]")
+	const model = buildCopyRequestLetterModel(data)
 
 	return (
 		<div className="min-h-264 w-full max-w-204 shrink-0 bg-white px-10 py-12 font-sans text-[10pt] leading-relaxed text-black shadow-lg sm:px-16">
+			<CtcLetterhead />
 			<p className="mb-6">
-				Date of Request:{" "}
-				<PreviewValue>{b(data.dateOfRequest, "_________________________")}</PreviewValue>
+				{model.dateOfRequest.label}: <PreviewValue>{model.dateOfRequest.value}</PreviewValue>
 			</p>
 
-			<div className="mb-4 text-center leading-snug">
-				<div className="font-semibold">OFFICE OF THE ELECTRONIC NOTARY ADMINISTRATOR</div>
-				<div>Supreme Court of the Philippines</div>
-				<div>ens.enfaccreditation@judiciary.gov.ph</div>
-			</div>
+			{model.addressees.map(block => (
+				<div key={block[0]} className="mb-4 text-center leading-snug">
+					{block.map((line, i) => (
+						<div key={line} className={i === 0 ? "font-semibold" : undefined}>
+							{line}
+						</div>
+					))}
+				</div>
+			))}
 
-			<div className="mb-6 text-center leading-snug">
-				<div className="font-semibold">QUANBY LEGAL - QUANBY SOLUTIONS INC.</div>
-				{/* RON-124: CTC requests never go to an individual staff inbox; the ENP handles them. */}
-				<div>www.quanbylegal.com</div>
-			</div>
+			<p className="mt-2 mb-6 text-center font-semibold">{model.subject}</p>
 
-			<p className="mb-6 text-center font-semibold">
-				Subject: Copy Request for Verification of Electronic Notarial Commission and/or Electronic
-				Notarization
-			</p>
+			<p className="mb-4">{model.salutation}</p>
 
-			<p className="mb-4">Ladies and Gentlemen:</p>
-
-			<p className="mb-4 text-justify">
-				I/We, {party}, respectfully request verification and confirmation of the electronic
-				notarization described below pursuant to A.M. No. 24-10-14-SC, or the Rules on Electronic
-				Notarization:
-			</p>
+			<p className="mb-4 text-justify">{model.intro}</p>
 
 			<div className="mb-4 space-y-1 text-justify">
 				{/* Full-width rows keep ENP name and commission number from wrapping mid-token. */}
-				<div>
-					Electronic Notary Public (ENP):{" "}
-					<PreviewValue>{b(data.enpName, "____________________________")}</PreviewValue>
-				</div>
-				<div>
-					Date of Notarization:{" "}
-					<PreviewValue>{b(data.dateOfNotarization, "_______________")}</PreviewValue>
-				</div>
-				<div>
-					Electronic Notarial Commission No.:{" "}
-					<PreviewValue>{b(data.commissionNo, "________________________")}</PreviewValue>
-				</div>
-				<div>
-					Document Type: <PreviewValue>{b(data.documentType, "___________________")}</PreviewValue>
-				</div>
-				<div>
-					Principal/s:{" "}
-					{b(data.principals, "____________________________________________________________________________")}
-				</div>
-				<div>
-					Electronic Notarization Facility (ENF):{" "}
-					<PreviewValue>{b(data.enfName, "_______________________")}</PreviewValue>
-				</div>
-				<div>
-					ENB Doc Entry No.:{" "}
-					<PreviewValue>{b(data.enbDocEntryNo, "_______________")}</PreviewValue>
-				</div>
+				{model.details.map(row => (
+					<div key={row.label}>
+						{row.label}: <PreviewValue>{row.value}</PreviewValue>
+					</div>
+				))}
 			</div>
 
-			<p className="mb-2 text-justify">
-				In particular, I/we respectfully request confirmation of the following:
-			</p>
+			<p className="mb-2 text-justify">{model.confirmationsIntro}</p>
 
 			<ol className="mb-4 list-decimal space-y-2 pl-6 text-justify">
-				<li>
-					Whether {enp} held a valid and subsisting electronic notarial commission on the date of
-					the above notarization, including the validity period of such commission; and/or
-				</li>
-				<li>
-					Whether the above-described document and electronic notarization are reflected in the
-					official electronic notarial records maintained by or submitted to the proper authority.
-				</li>
+				{model.confirmations.map(item => (
+					<li key={item}>{item}</li>
+				))}
 			</ol>
 
-			<p className="mb-4 text-justify">
-				I/We likewise respectfully request a copy of the relevant electronic notarial record,
-				electronically notarized document, and/or appropriate certification or record confirming the
-				ENP&apos;s commission, as may be available and subject to applicable rules and procedures.
-			</p>
+			{model.paragraphs.map((paragraph, i) => (
+				<p
+					key={paragraph}
+					className={i === model.paragraphs.length - 1 ? "mb-8 text-justify" : "mb-4 text-justify"}
+				>
+					{paragraph}
+				</p>
+			))}
 
-			<p className="mb-4 text-justify">
-				This request is being made for{" "}
-				{b(
-					data.purpose,
-					"[briefly state purpose, e.g., verification, due diligence, legal proceeding, transaction, records purposes]"
-				)}
-				. The requested information is necessary for, and will be used solely in connection with,
-				such purpose, pursuant to an applicable lawful basis under the Data Privacy Act, except as
-				otherwise required by law.
-			</p>
-
-			<p className="mb-4 text-justify">
-				Attached are copies of{" "}
-				{b(
-					data.attachments,
-					"[the document sought to be verified / valid identification / proof of authority / other supporting documents]"
-				)}{" "}
-				for reference.
-			</p>
-
-			<p className="mb-8 text-justify">
-				Should additional information or documentation be required to process this request, please
-				advise me/us accordingly. Thank you.
-			</p>
-
-			<p className="mb-6">Very truly yours,</p>
+			<p className="mb-6">{model.valediction}</p>
 
 			{data.signature?.imageDataUrl ? (
 				// eslint-disable-next-line @next/next/no-img-element -- data URL from the signature pad
@@ -316,12 +279,10 @@ export function CopyRequestVerificationPreview({ data }: { data: CopyRequestVeri
 				/>
 			) : null}
 			<div className="space-y-1">
-				<div className="font-semibold uppercase">
-					{b(data.requestingPartyName, "[NAME OF REQUESTING PARTY]")}
-				</div>
-				<div>{b(data.address, "[Address]")}</div>
-				<div>{b(data.email, "[Email Address]")}</div>
-				<div>{b(data.contactNumber, "[Contact Number]")}</div>
+				<div className="font-semibold uppercase">{model.signatory.name}</div>
+				{model.signatory.lines.map(line => (
+					<div key={line}>{line}</div>
+				))}
 			</div>
 		</div>
 	)
