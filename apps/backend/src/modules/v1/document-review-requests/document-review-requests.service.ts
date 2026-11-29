@@ -9982,6 +9982,38 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		res: Response,
 		opts?: { download?: boolean }
 	): Promise<void> {
+		const quicksignProjectId = await this.loadReleasedCtcProjectId(ctx, id)
+		if (!this.notarizedArchive) {
+			throw new ORPCError("NOT_FOUND", { message: CTC_CERTIFIED_COPY_NOT_FOUND_MESSAGE })
+		}
+		await this.notarizedArchive.streamQuicksignNotarizedPdf(quicksignProjectId, res, {
+			download: opts?.download === true,
+			quickResolve: true,
+		})
+	}
+
+	/**
+	 * RON-151: the password that opens the sealed certified copy (DocOnChain document password),
+	 * for the same viewers who may download it. Null when the PDF has none.
+	 */
+	async getCtcCertifiedCopyPassword(
+		ctx: QlegalSessionContext | null,
+		id: string
+	): Promise<{ password: string | null }> {
+		const quicksignProjectId = await this.loadReleasedCtcProjectId(ctx, id)
+		const [project] = await db
+			.select({ documentPassword: quicksignProjects.documentPassword })
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, quicksignProjectId))
+			.limit(1)
+		return { password: project?.documentPassword?.trim() || null }
+	}
+
+	/** Principal or originating ENP only, released CTCs only; returns its QuickSign project. */
+	private async loadReleasedCtcProjectId(
+		ctx: QlegalSessionContext | null,
+		id: string
+	): Promise<string> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const [row] = await db
 			.select({
@@ -10006,13 +10038,10 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			.where(and(eq(documentReviewRequestFiles.reviewRequestId, id), activeReviewFileSql()))
 			.orderBy(asc(documentReviewRequestFiles.sortOrder))
 			.limit(1)
-		if (!file?.quicksignProjectId || !this.notarizedArchive) {
+		if (!file?.quicksignProjectId) {
 			throw new ORPCError("NOT_FOUND", { message: CTC_CERTIFIED_COPY_NOT_FOUND_MESSAGE })
 		}
-		await this.notarizedArchive.streamQuicksignNotarizedPdf(file.quicksignProjectId, res, {
-			download: opts?.download === true,
-			quickResolve: true,
-		})
+		return file.quicksignProjectId
 	}
 
 	/**

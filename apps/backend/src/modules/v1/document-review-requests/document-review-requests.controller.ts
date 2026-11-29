@@ -454,4 +454,18 @@ export class DmsNotarizedResultsController {
 			req.query["download"] === "attachment"
 		await this.service.streamCtcCertifiedPdf(ctx, id, res, { download })
 	}
+
+	/** RON-151: the password that opens the certified copy, if it has one. */
+	@Get(":id/ctc-certified-pdf/password")
+	async ctcCertifiedPdfPassword(
+		@Req() req: Request,
+		@Session() session: UserSession,
+		@Param("id") id: string,
+		@Res({ passthrough: true }) res: Response
+	) {
+		requireAuthSession(session)
+		const ctx = resolveQlegalContext({}, session, req)
+		res.setHeader("Cache-Control", "private, no-store")
+		return this.service.getCtcCertifiedCopyPassword(ctx, id)
+	}
 }
