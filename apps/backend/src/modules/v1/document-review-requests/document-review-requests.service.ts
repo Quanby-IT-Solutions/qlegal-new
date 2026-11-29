@@ -215,6 +215,7 @@ import {
 } from "./lib/client-kyc-id-for-review.js"
 import { resolveClientUploadPhone } from "./lib/client-upload-phone"
 import {
+	assertNotCtcSourceCopy,
 	CTC_CERTIFY_BEFORE_PAYMENT_MESSAGE,
 	ctcShouldRelease,
 	ctcStageAllowsCertification,
@@ -5364,6 +5365,17 @@ export class DocumentReviewRequestsService {
 		const now = new Date()
 		const referenceNo = newCtcReferenceNo(now)
 		const reviewRequestId = await db.transaction(async tx => {
+			// RON-150: pin the server-made ENB copy (id + sha256) so only it can be certified.
+			const [source] = await tx
+				.select({ sha256: fileObjects.sha256 })
+				.from(fileObjects)
+				.where(eq(fileObjects.id, args.copyFileObjectId))
+				.limit(1)
+			if (!source?.sha256) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "The copy of the ENB record could not be verified",
+				})
+			}
 			const [inserted] = await tx
 				.insert(documentReviewRequests)
 				.values({
@@ -5380,6 +5392,8 @@ export class DocumentReviewRequestsService {
 					ctcStage: "received",
 					ctcRegistryActId: args.registryActId,
 					ctcReferenceNo: referenceNo,
+					ctcSourceFileObjectId: args.copyFileObjectId,
+					ctcSourceSha256: source.sha256,
 					ctcSupportingFiles: args.supportingFiles,
 					// Routed to the record's ENP: no acceptance step, never claimable from the pool.
 					clientAcceptedEnpAt: now,
@@ -6373,6 +6387,8 @@ export class DocumentReviewRequestsService {
 		if (row.clientUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the client can change these documents" })
 		}
+		// RON-150: the CTC copy is the server-made ENB copy and is never replaced.
+		assertNotCtcSourceCopy(row)
 		if (row.status !== "open" && row.status !== "pending") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Documents can only be changed before the notary sends a quote",
@@ -6539,6 +6555,8 @@ export class DocumentReviewRequestsService {
 				message: "Only the assigned ENP can remove a document from this request",
 			})
 		}
+		// RON-150: the CTC copy is the server-made ENB copy and is never removed.
+		assertNotCtcSourceCopy(row)
 		if (row.status !== "open" && row.status !== "pending" && row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Documents can only be removed while the request is open, pending, or quoted",
@@ -6698,6 +6716,13 @@ export class DocumentReviewRequestsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const nextFileObjectId = input.fileObjectId.trim()
+		// RON-150: refuse a CTC before any signing copies are prepared.
+		const [ctcProbe] = await db
+			.select({ ctcStage: documentReviewRequests.ctcStage })
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, input.id))
+			.limit(1)
+		if (ctcProbe) assertNotCtcSourceCopy(ctcProbe)
 		const refreshedCopies = await this.prepareSigningCopiesForNewVersion(input, nextFileObjectId)
 		const result = await db.transaction(async tx => {
 			const [row] = await tx
@@ -6716,6 +6741,7 @@ export class DocumentReviewRequestsService {
 					message: "Only the client or the assigned ENP can upload a new version",
 				})
 			}
+			assertNotCtcSourceCopy(row)
 			// Versions open once the client has paid the quote (approved) and stay open through the session.
 			if (row.status !== "approved") {
 				throw new ORPCError("BAD_REQUEST", {

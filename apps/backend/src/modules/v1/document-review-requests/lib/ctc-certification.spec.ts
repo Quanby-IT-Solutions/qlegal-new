@@ -5,17 +5,37 @@ import {
 
 import {
 	assertCtcCertificationAllowed,
+	assertNotCtcSourceCopy,
 	CTC_CERTIFY_BEFORE_PAYMENT_MESSAGE,
+	CTC_SOURCE_COPY_LOCKED_MESSAGE,
+	CTC_SOURCE_COPY_MISMATCH_MESSAGE,
 	ctcShouldRelease,
+	ctcSourceCopyMatches,
 	ctcStageAllowsCertification,
 } from "./ctc-certification"
 
 jest.mock("@/common/database/database.client", () => ({ db: { select: jest.fn() } }))
 
-function readerReturning(rows: Array<{ stage: string | null }>) {
+const PIN = {
+	fileObjectId: "copy-1",
+	fileSha256: "abc",
+	pinnedFileObjectId: "copy-1",
+	pinnedSha256: "abc",
+}
+
+function readerReturning(
+	rows: Array<{
+		stage: string | null
+		fileObjectId?: string | null
+		fileSha256?: string | null
+		pinnedFileObjectId?: string | null
+		pinnedSha256?: string | null
+	}>
+) {
 	const chain = {
 		from: () => chain,
 		innerJoin: () => chain,
+		leftJoin: () => chain,
 		where: () => Promise.resolve(rows),
 	}
 	return { select: jest.fn(() => chain) } as never
@@ -49,7 +69,7 @@ describe("RON-129 CTC certification", () => {
 
 	it("lets a paid CTC and every non-CTC project seal", async () => {
 		await expect(
-			assertCtcCertificationAllowed(readerReturning([{ stage: "paid_ready" }]), ["qs-1"])
+			assertCtcCertificationAllowed(readerReturning([{ stage: "paid_ready", ...PIN }]), ["qs-1"])
 		).resolves.toBeUndefined()
 		await expect(
 			assertCtcCertificationAllowed(readerReturning([]), ["qs-1"])
@@ -57,6 +77,52 @@ describe("RON-129 CTC certification", () => {
 		const reader = readerReturning([])
 		await assertCtcCertificationAllowed(reader, [])
 		expect((reader as unknown as { select: jest.Mock }).select).not.toHaveBeenCalled()
+	})
+
+	it("refuses to seal a paid CTC whose file is not the pinned ENB copy (RON-150)", async () => {
+		await expect(
+			assertCtcCertificationAllowed(
+				readerReturning([{ stage: "paid_ready", ...PIN, fileObjectId: "swapped" }]),
+				["qs-1"]
+			)
+		).rejects.toThrow(CTC_SOURCE_COPY_MISMATCH_MESSAGE)
+		await expect(
+			assertCtcCertificationAllowed(
+				readerReturning([{ stage: "paid_ready", ...PIN, fileSha256: "tampered" }]),
+				["qs-1"]
+			)
+		).rejects.toThrow(CTC_SOURCE_COPY_MISMATCH_MESSAGE)
+		await expect(
+			assertCtcCertificationAllowed(
+				readerReturning([
+					{ stage: "paid_ready", ...PIN, pinnedFileObjectId: null, pinnedSha256: null },
+				]),
+				["qs-1"]
+			)
+		).rejects.toThrow(CTC_SOURCE_COPY_MISMATCH_MESSAGE)
+	})
+
+	it("matches the source copy by id and hash only", () => {
+		expect(ctcSourceCopyMatches(PIN)).toBe(true)
+		expect(ctcSourceCopyMatches({ ...PIN, fileObjectId: "other" })).toBe(false)
+		expect(ctcSourceCopyMatches({ ...PIN, fileSha256: null })).toBe(false)
+		expect(ctcSourceCopyMatches({ ...PIN, pinnedSha256: null })).toBe(false)
+	})
+
+	it("locks the CTC copy against replace, new version and remove at every stage (RON-150)", () => {
+		for (const stage of [
+			"received",
+			"under_review",
+			"approved_awaiting_payment",
+			"paid_ready",
+			"certified_released",
+			"denied",
+		]) {
+			expect(() => assertNotCtcSourceCopy({ ctcStage: stage })).toThrow(
+				CTC_SOURCE_COPY_LOCKED_MESSAGE
+			)
+		}
+		expect(() => assertNotCtcSourceCopy({ ctcStage: null })).not.toThrow()
 	})
 
 	it("releases once, only after the seal of a paid CTC", () => {

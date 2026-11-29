@@ -40,12 +40,19 @@ import {
 	ReplaceSignerStatusDialog,
 } from "./replace-signer-status-dialog"
 
-/** Client or assigned ENP may add versions once the quote is paid (the server enforces it). */
+/** RON-150: shown instead of file controls on a Certified True Copy. */
+export const CTC_SOURCE_COPY_LOCKED_NOTE =
+	"This copy is taken from the ENB record and can't be changed."
+
+/**
+ * Client or assigned ENP may add versions once the quote is paid (the server enforces it).
+ * Never on a Certified True Copy (RON-150).
+ */
 export function canUploadReviewFileVersion(
-	request: Pick<DocumentReviewRequest, "status">,
+	request: Pick<DocumentReviewRequest, "status"> & { ctc?: DocumentReviewRequest["ctc"] },
 	viewer: "client" | "assigned-enp" | "other"
 ): boolean {
-	return viewer !== "other" && request.status === "approved"
+	return viewer !== "other" && !request.ctc && request.status === "approved"
 }
 
 interface UploadReviewFileVersionButtonProps {
