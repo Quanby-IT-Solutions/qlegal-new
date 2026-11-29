@@ -6192,6 +6192,15 @@ export const appointmentDocuments = createTable(
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
 		/** BIR ATC code the ENP entered when attaching the stamps. */
 		edstAtcCode: t.text("edst_atc_code"),
+		/**
+		 * Per-stamp amount (centavos) + ATC. Empty for legacy rows that only have the scalar
+		 * amount/ATC columns. New quotes always write this array.
+		 */
+		edstStamps: t
+			.jsonb("edst_stamps")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ amountCentavos: number; atcCode: string }[]>(),
 		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
 		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote. */
@@ -7001,6 +7010,14 @@ export const documentReviewRequestFiles = createTable(
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
 		/** BIR ATC code the ENP entered when attaching the stamps. */
 		edstAtcCode: t.text("edst_atc_code"),
+		/**
+		 * Per-stamp amount (centavos) + ATC. Kept in sync with `appointment_documents` by file.
+		 */
+		edstStamps: t
+			.jsonb("edst_stamps")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ amountCentavos: number; atcCode: string }[]>(),
 		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
 		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */

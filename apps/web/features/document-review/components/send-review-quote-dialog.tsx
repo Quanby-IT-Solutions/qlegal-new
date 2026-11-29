@@ -33,6 +33,7 @@ import {
 	sessionSignerDisplayNames,
 	sessionSignerSlotsFromRoles,
 	sessionUsesVideoMeeting,
+	sumEdstStampsAmountPhp,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validateNotarialFeeRemarks,
 	validateSessionSignerSlots,
@@ -236,8 +237,8 @@ interface QuoteLineDraft {
 	signingMode: SigningMode
 	sessionSignerSlots: SessionSignerSlot[]
 	edstCount: number
-	edstAmountPhp: string
-	edstAtcCode: string
+	/** Per-stamp amount + ATC drafts (length matches edstCount). */
+	edstStamps: { amountPhp: string; atcCode: string }[]
 	documentTypeConfirmed: boolean
 	signingStatusConfirmed: boolean
 	/**
@@ -613,8 +614,13 @@ export function SendReviewQuoteDialog({
 						signingMode,
 						sessionSignerSlots,
 						edstCount: defaultEdstCountForNotarialAct(initialAct),
-						edstAmountPhp: "",
-						edstAtcCode: "",
+						edstStamps:
+							defaultEdstCountForNotarialAct(initialAct) > 0
+								? Array.from({ length: defaultEdstCountForNotarialAct(initialAct) }, () => ({
+										amountPhp: "",
+										atcCode: "",
+									}))
+								: [],
 						documentTypeConfirmed: false,
 						signingStatusConfirmed: false,
 						partySigningStatuses: seedPartySigningStatuses(f.clientSigningDetails?.parties, {
@@ -991,15 +997,29 @@ export function SendReviewQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
-			const edstAmountPhp =
-				!isConsultation && line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
-			const edstAtcCode =
-				!isConsultation && line.edstCount > 0 ? normalizeEdstAtcCode(line.edstAtcCode) : null
+			const edstStamps =
+				!isConsultation && line.edstCount > 0
+					? line.edstStamps
+							.map(stamp => ({
+								amountPhp: parseEdstAmountPhp(stamp.amountPhp),
+								atcCode: normalizeEdstAtcCode(stamp.atcCode),
+							}))
+							.filter(
+								(stamp): stamp is { amountPhp: number; atcCode: string } =>
+									stamp.amountPhp > 0 && Boolean(stamp.atcCode)
+							)
+					: []
 			const resolved = isConsultation
-				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0, edstAmountPhp: 0 }
-				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount, edstAmountPhp)
+				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0, edstAmountPhp: 0, edstStamps: [] }
+				: resolveQuotedFeeAndEdst(
+						parseQuotedFeePhp(line.feePhp),
+						line.edstCount,
+						0,
+						edstStamps
+					)
 			const feePhp = resolved.feePhp
 			const edstCount = resolved.edstCount
+			const edstAmountPhp = resolved.edstAmountPhp
 			const slotsForQuote = HIDE_SCHEDULE_TIMES
 				? scheduleSlotsNow(line.sessionSignerSlots)
 				: !isConsultation &&
@@ -1017,7 +1037,13 @@ export function SendReviewQuoteDialog({
 				feePhp,
 				...(feeRemarks ? { feeRemarks } : {}),
 				edstCount,
-				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
+				...(edstStamps.length > 0
+					? {
+							edstStamps,
+							edstAmountPhp,
+							edstAtcCode: edstStamps[0]!.atcCode,
+						}
+					: {}),
 				documentTypeConfirmed: line.documentTypeConfirmed,
 				...(isConsultation
 					? {}
@@ -1485,8 +1511,8 @@ export function SendReviewQuoteDialog({
 													isConsultationQuote
 												)
 												const dstNote =
-													line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
-														? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document.`
+													line.edstCount > 0 && sumEdstStampsAmountPhp(line.edstStamps) > 0
+														? `DST (${formatPhpLabel(sumEdstStampsAmountPhp(line.edstStamps))}) stays on the document.`
 														: null
 												const feeHelper = isConsultationQuote
 													? ZERO_CONSULTATION_FEE_HELPER
@@ -1596,7 +1622,7 @@ export function SendReviewQuoteDialog({
 																			)
 																			const stampAmount =
 																				line.edstCount > 0
-																					? parseEdstAmountPhp(line.edstAmountPhp)
+																					? sumEdstStampsAmountPhp(line.edstStamps)
 																					: 0
 																			const serviceRate =
 																				catalog?.pricePhp ??
@@ -1720,7 +1746,16 @@ export function SendReviewQuoteDialog({
 																						}
 																					: {}),
 																				...(nextEdstCount !== line.edstCount
-																					? { edstCount: nextEdstCount }
+																					? {
+																							edstCount: nextEdstCount,
+																							edstStamps: Array.from(
+																								{ length: nextEdstCount },
+																								(_, i) =>
+																									line.edstStamps[i]
+																										? { ...line.edstStamps[i]! }
+																										: { amountPhp: "", atcCode: "" }
+																							),
+																						}
 																					: {}),
 																				...(rate !== null
 																					? {
@@ -1728,7 +1763,7 @@ export function SendReviewQuoteDialog({
 																								seedQuotedFeePhp(
 																									rate,
 																									nextEdstCount > 0
-																										? parseEdstAmountPhp(line.edstAmountPhp)
+																										? sumEdstStampsAmountPhp(line.edstStamps)
 																										: 0
 																								)
 																							),
@@ -1918,23 +1953,26 @@ export function SendReviewQuoteDialog({
 																	<EdstQuoteAttach
 																		editable
 																		count={line.edstCount}
-																		amountPhp={line.edstAmountPhp}
-																		atcCode={line.edstAtcCode}
+																		stamps={line.edstStamps}
 																		feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
 																		minCount={minEdstCountForNotarialAct(line.notarizationType)}
 																		documentType={line.documentType || line.label}
 																		onCountChange={edstCount => {
-																			const previousAmount =
-																				line.edstCount > 0
-																					? parseEdstAmountPhp(line.edstAmountPhp)
-																					: 0
-																			const nextAmount =
-																				edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+																			const previousAmount = sumEdstStampsAmountPhp(
+																				line.edstStamps
+																			)
+																			const nextStamps =
+																				edstCount <= 0
+																					? []
+																					: Array.from({ length: edstCount }, (_, i) =>
+																							line.edstStamps[i]
+																								? { ...line.edstStamps[i]! }
+																								: { amountPhp: "", atcCode: "" }
+																						)
+																			const nextAmount = sumEdstStampsAmountPhp(nextStamps)
 																			patchLine(line.fileObjectId, {
 																				edstCount,
-																				...(edstCount === 0
-																					? { edstAmountPhp: "", edstAtcCode: "" }
-																					: {}),
+																				edstStamps: nextStamps,
 																				feePhp: String(
 																					adjustQuotedFeePhpForEdstAmount(
 																						parseQuotedFeePhp(line.feePhp),
@@ -1944,25 +1982,23 @@ export function SendReviewQuoteDialog({
 																				),
 																			})
 																		}}
-																		onAmountChange={edstAmountPhp => {
-																			const previousAmount =
-																				line.edstCount > 0
-																					? parseEdstAmountPhp(line.edstAmountPhp)
-																					: 0
+																		onStampsChange={edstStamps => {
+																			const previousAmount = sumEdstStampsAmountPhp(
+																				line.edstStamps
+																			)
+																			const nextAmount = sumEdstStampsAmountPhp(edstStamps)
 																			patchLine(line.fileObjectId, {
-																				edstAmountPhp,
+																				edstStamps,
+																				edstCount: edstStamps.length,
 																				feePhp: String(
 																					adjustQuotedFeePhpForEdstAmount(
 																						parseQuotedFeePhp(line.feePhp),
 																						previousAmount,
-																						parseEdstAmountPhp(edstAmountPhp)
+																						nextAmount
 																					)
 																				),
 																			})
 																		}}
-																		onAtcCodeChange={edstAtcCode =>
-																			patchLine(line.fileObjectId, { edstAtcCode })
-																		}
 																	/>
 																</div>
 															</QuoteSection>
