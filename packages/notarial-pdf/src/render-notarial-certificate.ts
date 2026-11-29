@@ -128,6 +128,7 @@ export function juratSnapshotFromNotarialRenderInput(input: NotarialRenderInput)
 		edstPaidAt: input.edst.paidAt ?? null,
 		edstDsCode: input.edst.dsCode ?? null,
 		edstDocType: input.edst.docType ?? null,
+		edstStamps: input.edst.stamps ?? null,
 		enb: {
 			docNo: input.enb.docNo,
 			pageNo: input.enb.pageNo,
@@ -186,6 +187,7 @@ export async function renderNotarialCertificate(
 		paidAt: input.edst.paidAt,
 		dsCode: input.edst.dsCode,
 		docType: input.edst.docType,
+		stamps: input.edst.stamps,
 	})
 	await composeCertificateTemplate(pdf, layout, {
 		notary: certificateNotaryPrefill({

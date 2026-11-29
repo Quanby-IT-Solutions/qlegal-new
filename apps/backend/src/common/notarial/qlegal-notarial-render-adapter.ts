@@ -1,7 +1,11 @@
 import { HttpException, HttpStatus, Logger, NotFoundException } from "@nestjs/common"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm"
 
-import { normalizeEdstAtcCode, resolveNotarialBookFooterFields } from "@repo/contracts"
+import {
+	normalizeEdstAtcCode,
+	resolveEdstStampsFromRow,
+	resolveNotarialBookFooterFields,
+} from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -201,6 +205,7 @@ type ReceiptRow = {
 	amountCentavos: number | null
 	atcCode: string | null
 	edstCount: number
+	edstStamps: { amountCentavos: number; atcCode: string }[] | null
 	edstEntryNumber: string | null
 	documentType: string | null
 	notarizationType: string | null
@@ -424,16 +429,27 @@ function edstFromReceipt(receipt: ReceiptRow | null, documentTitle: string): Eds
 		}
 	}
 	const paidAt = asDate(receipt.paidAt)
+	const stamps = resolveEdstStampsFromRow({
+		edstCount: receipt.edstCount,
+		edstAmountCentavos: receipt.amountCentavos,
+		edstAtcCode: receipt.atcCode,
+		edstStamps: receipt.edstStamps,
+	}).map(stamp => ({
+		amount: `PHP ${stamp.amountPhp.toFixed(2)}`,
+		dsCode: stamp.atcCode,
+	}))
+	const first = stamps[0]
 	return {
 		status: "PAID",
 		reference: text(receipt.transactionNo) || null,
 		amount:
 			typeof receipt.amountCentavos === "number"
 				? `PHP ${(receipt.amountCentavos / 100).toFixed(2)}`
-				: null,
+				: (first?.amount ?? null),
 		paidAt,
-		dsCode: normalizeEdstAtcCode(receipt.atcCode),
+		dsCode: first?.dsCode ?? normalizeEdstAtcCode(receipt.atcCode),
 		docType,
+		...(stamps.length > 0 ? { stamps } : {}),
 	}
 }
 
@@ -758,6 +774,7 @@ const receiptColumns = {
 	amountCentavos: appointmentDocuments.edstAmountCentavos,
 	atcCode: appointmentDocuments.edstAtcCode,
 	edstCount: appointmentDocuments.edstCount,
+	edstStamps: appointmentDocuments.edstStamps,
 	edstEntryNumber: appointmentDocuments.edstEntryNumber,
 	documentType: appointmentDocuments.documentType,
 	notarizationType: appointmentDocuments.notarizationType,
@@ -770,6 +787,7 @@ const reviewReceiptColumns = {
 	amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
 	atcCode: documentReviewRequestFiles.edstAtcCode,
 	edstCount: documentReviewRequestFiles.edstCount,
+	edstStamps: documentReviewRequestFiles.edstStamps,
 	edstEntryNumber: documentReviewRequestFiles.edstEntryNumber,
 	documentType: documentReviewRequestFiles.documentType,
 	notarizationType: documentReviewRequestFiles.notarizationType,
@@ -1212,6 +1230,7 @@ async function loadQuicksign(
 					amountCentavos: receiptSource.amountCentavos,
 					atcCode: receiptSource.atcCode,
 					edstCount: receiptSource.edstCount,
+					edstStamps: receiptSource.edstStamps ?? [],
 					edstEntryNumber: receiptSource.edstEntryNumber,
 					documentType: receiptSource.documentType,
 					notarizationType: receiptSource.notarizationType,
@@ -1657,6 +1676,7 @@ export async function certificatePrefillForPlacement(
 		paidAt: edst.paidAt,
 		dsCode: edst.dsCode,
 		docType: edst.docType,
+		stamps: edst.stamps,
 	})
 	const location = text(loose?.ipLocation)
 	return {
