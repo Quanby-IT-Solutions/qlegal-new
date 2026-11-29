@@ -1,4 +1,4 @@
-import { degrees, PDFDocument, rgb } from "pdf-lib"
+import { degrees, PDFDocument, rgb, StandardFonts, type PDFFont } from "pdf-lib"
 
 import {
 	decodeSignatureImageValue,
@@ -40,6 +40,12 @@ export type SignatureToMerge = {
 	 * drawn with exactly the call it always was.
 	 */
 	rotation?: FieldRotation
+	/**
+	 * T-015: keep typed text strictly inside the field box (shrink, then wrap, then clip with
+	 * an ellipsis). Set for printed text/date field values; typed signatures leave it unset and
+	 * keep their exact single-line call.
+	 */
+	fitToBox?: boolean
 }
 
 export type FieldRotation = 0 | 90 | 180 | 270
@@ -142,6 +148,8 @@ export async function mergeSignatures(
 	const pages = pdf.getPages()
 	const skipped: MergeSkip[] = []
 	let merged = 0
+	// Only embedded when a fit-to-box text field needs measuring (T-015).
+	let fitFont: PDFFont | null = null
 
 	for (const signature of signatures) {
 		const page = pages[signature.pageNumber - 1]
@@ -175,6 +183,32 @@ export async function mergeSignatures(
 			// For a rotated field both are measured across the content, and the
 			// baseline offset turns with it.
 			const fontSize = Math.min(placement.height * 0.7, 24)
+			if (signature.fitToBox) {
+				fitFont ??= pdf.embedStandardFont(StandardFonts.Helvetica)
+				const font = fitFont
+				const layout = fitTextToBox(
+					signature.signatureValue,
+					(text, size) => font.widthOfTextAtSize(text, size),
+					placement.width,
+					placement.height,
+					fontSize
+				)
+				if (layout) {
+					for (const line of layout.lines) {
+						const origin = toPage(placement, { x: 0, y: line.y })
+						page.drawText(line.text, {
+							x: origin.x,
+							y: origin.y,
+							size: layout.size,
+							font,
+							color: rgb(0, 0, 0),
+							...(rotation === 0 ? {} : { rotate: degrees(placement.rotateDegrees) }),
+						})
+					}
+					merged += 1
+					continue
+				}
+			}
 			const baseline = toPage(placement, { x: 0, y: placement.height * 0.2 })
 			page.drawText(signature.signatureValue, {
 				x: baseline.x,
@@ -223,6 +257,84 @@ export async function mergeSignatures(
 	}
 
 	return { bytes: Buffer.from(await pdf.save()), merged, skipped }
+}
+
+/** Smallest size typed field text shrinks to before it wraps onto more lines. */
+export const FIT_TEXT_MIN_SIZE = 6
+const FIT_TEXT_LINE_HEIGHT = 1.15
+const ELLIPSIS = "\u2026"
+
+export type FittedTextLayout = {
+	size: number
+	/** Lines top to bottom; `y` is each baseline in the box's own bottom-left frame. */
+	lines: Array<{ text: string; y: number }>
+}
+
+/**
+ * Lay typed text out strictly inside a `width` × `height` box (T-015). Returns null when the
+ * text already fits on one line at `preferredSize`, so the caller keeps its original call.
+ * Otherwise: shrink to fit one line (not below {@link FIT_TEXT_MIN_SIZE}); then wrap at that
+ * size, breaking long words; lines that do not fit vertically are dropped and the last kept
+ * line ends with an ellipsis. Every returned line measures at most `width`.
+ */
+export function fitTextToBox(
+	value: string,
+	measure: (text: string, size: number) => number,
+	width: number,
+	height: number,
+	preferredSize: number
+): FittedTextLayout | null {
+	const text = value.replace(/\s+/g, " ").trim()
+	if (!text || width <= 0 || height <= 0) return null
+	const full = measure(text, preferredSize)
+	if (full <= width) return null
+	const minSize = Math.min(preferredSize, FIT_TEXT_MIN_SIZE, height)
+	const shrunk = (preferredSize * width) / full
+	if (shrunk >= minSize) {
+		const size = Math.min(preferredSize, Math.floor(shrunk * 100) / 100)
+		return { size, lines: [{ text, y: Math.max(0, (height - size) / 2) + size * 0.2 }] }
+	}
+	const size = minSize
+	const lineHeight = size * FIT_TEXT_LINE_HEIGHT
+	const maxLines = Math.max(1, Math.floor((height - size) / lineHeight) + 1)
+	const fits = (candidate: string) => measure(candidate, size) <= width
+
+	const lines: string[] = []
+	let current = ""
+	const pushWord = (word: string) => {
+		const joined = current ? `${current} ${word}` : word
+		if (fits(joined)) {
+			current = joined
+			return
+		}
+		if (current) lines.push(current)
+		current = ""
+		// Break a word longer than the box character by character.
+		let chunk = ""
+		for (const char of Array.from(word)) {
+			if (chunk && !fits(chunk + char)) {
+				lines.push(chunk)
+				chunk = ""
+			}
+			chunk += char
+		}
+		current = chunk
+	}
+	for (const word of text.split(" ")) pushWord(word)
+	if (current) lines.push(current)
+
+	let kept = lines
+	if (lines.length > maxLines) {
+		kept = lines.slice(0, maxLines)
+		let last = kept[maxLines - 1] ?? ""
+		while (last && !fits(`${last}${ELLIPSIS}`)) last = Array.from(last).slice(0, -1).join("")
+		kept[maxLines - 1] = `${last.trimEnd()}${ELLIPSIS}`
+	}
+	const top = height - size
+	return {
+		size,
+		lines: kept.map((line, index) => ({ text: line, y: Math.max(0, top - index * lineHeight) })),
+	}
 }
 
 /** PNG or JPEG, decided from the file header rather than a declared MIME type. */

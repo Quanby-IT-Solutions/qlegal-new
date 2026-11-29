@@ -51,6 +51,7 @@ import {
 	LocalDiskTokenError,
 	openLocalDiskObject,
 } from "./local-disk-signed-url"
+import { fileResponseHeaders } from "./lib/file-response-headers"
 
 const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
 
@@ -721,8 +722,15 @@ export class FilesController {
 			res.status(200).json(payload ?? { url: null })
 			return
 		}
-		const { stream, contentType, contentLength } = await this.filesService.openDownloadStream(id, q)
-		res.setHeader("Content-Type", contentType)
+		const { stream, contentType, contentLength, fileName } =
+			await this.filesService.openDownloadStream(id, q)
+		// T-013: nosniff, a sandbox CSP, and an RFC 5987 disposition (`?download=1` → attachment).
+		const headers = fileResponseHeaders({
+			contentType,
+			fileName: fileName ?? `file-${id}`,
+			download: req.query["download"] === "1",
+		})
+		for (const [name, value] of Object.entries(headers)) res.setHeader(name, value)
 		if (contentLength > 0) {
 			res.setHeader("Content-Length", String(contentLength))
 		}

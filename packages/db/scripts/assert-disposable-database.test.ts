@@ -51,6 +51,15 @@ describe("assertSeedDatabaseUrl", () => {
 		)
 	})
 
+	it("allows a remote host when ALLOW_REMOTE_SEED is set", () => {
+		assert.doesNotThrow(() =>
+			assertSeedDatabaseUrl(
+				"postgres://postgres:postgres@prod.example.com:5432/postgres",
+				"1"
+			)
+		)
+	})
+
 	it("rejects other local database names", () => {
 		assert.throws(
 			() => assertSeedDatabaseUrl("postgres://postgres:postgres@localhost:5432/qlegal"),

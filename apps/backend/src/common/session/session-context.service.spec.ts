@@ -123,6 +123,40 @@ describe("SessionContextService", () => {
 		})
 	})
 
+	it("H1: a sub_org_admin's admin scope is owned orgs only, never a firm joined as a client", async () => {
+		const userRow = {
+			deletedAt: null,
+			platformRole: "sub_org_admin",
+			complianceAuditAccess: false,
+		}
+		mockResolveUserWorkspace.mockResolvedValue({
+			activeContext: "firm",
+			activeSubOrgId: "victim-firm-1",
+			personalSubOrgId: "admin-personal-1",
+			firmSubOrgId: "victim-firm-1",
+			availableContexts: { personal: true, firm: { subOrgId: "victim-firm-1", name: "Victim" } },
+		})
+		mockGetAuth.mockReturnValue({
+			api: {
+				getSession: jest
+					.fn()
+					.mockResolvedValue({ user: { id: "sub-admin-1" }, session: { id: "session-1" } }),
+			},
+		})
+		mockDb.select
+			.mockReturnValueOnce(selectWithLimit([userRow]))
+			.mockReturnValueOnce(selectWithLimit([]))
+			.mockReturnValueOnce(
+				selectWithLimit([{ userId: "sub-admin-1", firmSubOrgId: "victim-firm-1" }])
+			)
+			.mockReturnValueOnce(selectWithWhere([{ id: "own-firm-1", path: null }]))
+
+		const context = await new SessionContextService().resolveForRequest({ headers: {} } as Request)
+
+		expect(context?.subOrgIds).toEqual(expect.arrayContaining(["own-firm-1", "victim-firm-1"]))
+		expect(context?.adminSubOrgIds).toEqual(["own-firm-1"])
+	})
+
 	it("always includes ENP practice subOrgId for QuickSign file tenancy", async () => {
 		const userRow = {
 			deletedAt: null,

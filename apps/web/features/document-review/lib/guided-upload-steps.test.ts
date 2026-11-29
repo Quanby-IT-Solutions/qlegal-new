@@ -121,11 +121,17 @@ describe("deriveGuidedSteps", () => {
 	})
 
 	it("adds the offline slot step first on step 2 and marks it valid once picked", () => {
+		// Helper still supports the step; firm notarization upload no longer sets needsOfflineSlot.
 		const steps = deriveGuidedSteps(input({ needsOfflineSlot: true, offlineSlotPicked: true }))
 		const slot = steps.find(s => s.id === "offline-slot")!
 		expect(slot.wizard).toBe("details")
 		expect(slot.valid).toBe(true)
 		expect(steps.filter(s => s.wizard === "details")[0]).toBe(slot)
+	})
+
+	it("skips the offline slot step when needsOfflineSlot is false (firm immediate send)", () => {
+		const steps = deriveGuidedSteps(input({ needsOfflineSlot: false, offlineSlotPicked: false }))
+		expect(steps.map(s => s.id)).not.toContain("offline-slot")
 	})
 
 	it("walks single party IEN: name, capacity, already-signed, no hybrid method", () => {

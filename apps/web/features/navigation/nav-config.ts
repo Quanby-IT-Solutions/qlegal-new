@@ -1,5 +1,7 @@
 import type { Route } from "next"
 
+import { documentRevisionsEnabled } from "@/features/notarized-revisions/lib/revisions-flag"
+
 export type SiteRole =
 	| "client"
 	| "enp"
@@ -108,7 +110,7 @@ export const lawyerNavSections: readonly EnpNavSection[] = enpNavSections.map(se
 /** Hover/focus helper text for each ENP sidebar item. */
 export const enpNavHelpTextByHref: Record<string, string> = {
 	"/dashboard": "Your overview of upcoming sessions, requests and activity.",
-	"/appointments": "Notarization sessions clients booked with you.",
+	"/appointments": "Sessions and document reviews clients booked with you, including free OFW consultations.",
 	"/available-documents": "Documents clients submitted for you to review and notarize.",
 	"/recordings": "Video recordings of your notarization sessions.",
 	"/registry": "Your Electronic Notarial Book of notarial acts.",
@@ -118,6 +120,17 @@ export const enpNavHelpTextByHref: Record<string, string> = {
 	"/notarized": "Your own documents that have been notarized.",
 	"/qchat": "Chat with clients and support.",
 	"/billing-accounts": "Your billing accounts and statements.",
+}
+
+/** Hover/focus helper text for each client sidebar item. */
+export const clientNavHelpTextByHref: Record<string, string> = {
+	"/dashboard": "Your overview of upcoming sessions, requests and activity.",
+	"/templates": "Document templates you can use for notarization.",
+	"/transactions": "Book a notarization or upload a document for review.",
+	"/recordings": "Video recordings of your notarization sessions.",
+	"/notarized": "Your documents that have been notarized.",
+	"/qchat": "Chat with your notary and support.",
+	"/billing-statements": "Your billing statements and payment history.",
 }
 
 export const adminNavItems: NavItem[] = [
@@ -190,9 +203,15 @@ export const adminNavItems: NavItem[] = [
 		roles: ["sub_org_admin"],
 	},
 	{
-		label: "Firm clients",
+		label: "Clients",
 		shortLabel: "Clients",
 		href: "/admin/clients" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Bookings",
+		shortLabel: "Bookings",
+		href: "/admin/bookings" as Route,
 		roles: ["sub_org_admin"],
 	},
 	{
@@ -246,6 +265,23 @@ export const adminNavItems: NavItem[] = [
 		label: "Notarization Logs",
 		shortLabel: "Logs",
 		href: "/admin/notarization-logs" as Route,
+		roles: ["super_admin"],
+	},
+	// T-015: Super Admin only, and hidden while the corrected-copy flag is off.
+	...(documentRevisionsEnabled()
+		? [
+				{
+					label: "Notarized Documents",
+					shortLabel: "Notarized",
+					href: "/admin/notarized-documents" as Route,
+					roles: ["super_admin"],
+				} satisfies NavItem,
+			]
+		: []),
+	{
+		label: "DocOnChain Backfill",
+		shortLabel: "Backfill",
+		href: "/admin/notarized-document-backfill" as Route,
 		roles: ["super_admin"],
 	},
 	{

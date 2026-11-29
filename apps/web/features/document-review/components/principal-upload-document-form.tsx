@@ -80,7 +80,6 @@ import type {
 } from "../lib/constants"
 import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-schedule"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
-import { canSubmitDocumentUploadWithOfflineSchedule } from "../lib/firm-offline-schedule-gate"
 import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
@@ -148,7 +147,6 @@ import {
 } from "./consultation-duration-picker"
 import { ConsultationSchedulePicker } from "./consultation-schedule-picker"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
-import { FirmEnpScheduleSlots } from "./firm-enp-schedule-slots"
 import { NotarizationAppointmentCard } from "./notarization-request-details-step"
 import { NotaryPickerStep } from "./notary-picker-step"
 import {
@@ -371,8 +369,6 @@ export function PrincipalUploadDocumentForm({
 
 	const targetEnpId = effectiveLockedEnp?.id ?? notary?.id ?? null
 	const requiresNotaryPick = isFirmClient && !effectiveLockedEnp
-	const selectedEnpOffline = Boolean(requiresNotaryPick && notary && !notary.isOnline)
-	const requiresOfflineSchedule = selectedEnpOffline
 	/** Direct bookings and firm clients may note a company retainer; open-pool hides it. */
 	const showCompanyRetainerField = Boolean(effectiveLockedEnp) || isFirmClient
 
@@ -884,11 +880,7 @@ export function PrincipalUploadDocumentForm({
 		(!(isConsultation || lockNotarizationRen) || isFutureSlot(scheduledSlotIso)) &&
 		(!requiresNotaryPick || Boolean(notary)) &&
 		(!effectiveLockedEnp || Boolean(effectiveLockedEnp.id))
-	const isValid = canSubmitDocumentUploadWithOfflineSchedule({
-		baseValid,
-		requiresOfflineSchedule,
-		scheduledSlotIso,
-	})
+	const isValid = baseValid
 	const submissionBlockers = [
 		!kycVerified && "Complete identity verification before submitting.",
 		!hasPhone && "Add your mobile number before submitting.",
@@ -897,9 +889,6 @@ export function PrincipalUploadDocumentForm({
 		effectiveLockedEnp &&
 			!effectiveLockedEnp.id &&
 			"The selected notary is unavailable. Return to upload and select a notary.",
-		requiresOfflineSchedule &&
-			!scheduledSlotIso &&
-			"Your selected notary is offline. Choose an available appointment date and time above before submitting.",
 		(isConsultation || lockNotarizationRen) &&
 			!isFutureSlot(scheduledSlotIso) &&
 			"Choose an appointment date and time in the future.",
@@ -1086,8 +1075,6 @@ export function PrincipalUploadDocumentForm({
 		if (!hasPhone) selector = 'input[type="tel"]'
 		else if (requiresNotaryPick && !notary) selector = '[data-guide-field="notary"]'
 		else if (!isConsultation && uploadedDocs.length === 0) selector = '[data-guide-field="files"]'
-		else if (requiresOfflineSchedule && !scheduledSlotIso)
-			selector = '[data-guide-field="offline-slot"]'
 		else if ((isConsultation || lockNotarizationRen) && !isFutureSlot(scheduledSlotIso)) {
 			setScheduleError("Choose an available appointment date and time.")
 			selector = "#consultation-schedule"
@@ -1115,8 +1102,7 @@ export function PrincipalUploadDocumentForm({
 			updateProfile.isPending ||
 			docsUploading ||
 			(requiresNotaryPick && !notary) ||
-			(effectiveLockedEnp && !effectiveLockedEnp.id) ||
-			(requiresOfflineSchedule && !scheduledSlotIso)
+			(effectiveLockedEnp && !effectiveLockedEnp.id)
 		)
 			return
 		if (!isConsultation && wizardStep !== "details") return
@@ -1248,9 +1234,7 @@ export function PrincipalUploadDocumentForm({
 				effectiveLockedEnp
 					? `Document sent to ${effectiveLockedEnp.displayName}.`
 					: isFirmClient
-						? requiresOfflineSchedule
-							? "Document sent. Your firm’s notary will review it for the scheduled time."
-							: "Document sent to your firm’s notary."
+						? "Document sent to your firm’s notary."
 						: appointmentPurpose === "consultation"
 							? `${
 									uploadedDocs.length > 0 ? "Document uploaded." : "Consultation request submitted."
@@ -1290,8 +1274,8 @@ export function PrincipalUploadDocumentForm({
 				notaryPicked: Boolean(notary),
 				fileCount: uploadedDocs.length,
 				uploading: docsUploading,
-				needsOfflineSlot: requiresOfflineSchedule && Boolean(notary),
-				offlineSlotPicked: Boolean(scheduledSlotIso),
+				needsOfflineSlot: false,
+				offlineSlotPicked: false,
 				docs: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
 					info: notarizationDetailsFor(doc.fileObjectId),
@@ -1617,7 +1601,6 @@ export function PrincipalUploadDocumentForm({
 											if (
 												appointmentPurpose === "consultation" &&
 												purpose !== "consultation" &&
-												!requiresOfflineSchedule &&
 												!initialScheduledAtIso?.trim()
 											) {
 												setScheduledSlotIso(null)
@@ -1726,16 +1709,6 @@ export function PrincipalUploadDocumentForm({
 						</>
 					) : (
 						<div className="space-y-8">
-							{requiresOfflineSchedule && notary && !isConsultation ? (
-								<div data-guide-field="offline-slot">
-									<FirmEnpScheduleSlots
-										enpId={notary.id}
-										selectedSlotIso={scheduledSlotIso}
-										onSelectSlot={setScheduledSlotIso}
-										sessionMode={requestSessionMode}
-									/>
-								</div>
-							) : null}
 							<UploadModeSection
 								purposeOnly
 								appointmentPurpose={appointmentPurpose}

@@ -116,10 +116,10 @@ describe("IEN-only gates in quicksign.service (T-012, Ken)", () => {
 		)
 	})
 
-	it("runs the full-plot check and the meeting copy in markPlotComplete for IEN only", () => {
+	it("runs the full-plot check and meeting copy for QSign IEN plots", () => {
 		const mark = method("markPlotComplete")
-		expect(mark).toContain("if (ienSinglePlot) await this.assertQsignPlotComplete(")
-		expect(mark).toContain("if (ienSinglePlot && appointmentId) {")
+		expect(mark).toContain("if (ienFieldPlot) await this.assertQsignPlotComplete(")
+		expect(mark).toContain("if (ienFieldPlot && appointmentId) {")
 	})
 
 	it("gates every finalize re-check on the appointment being linked", () => {
@@ -131,7 +131,7 @@ describe("IEN-only gates in quicksign.service (T-012, Ken)", () => {
 		expect(calls).toHaveLength(3)
 		for (const guard of guards) {
 			expect(guard).toMatch(
-				/!isPreSigned && \(await this\.isIenSinglePlot\(row, [\w.]+\)\)\) \{\s*$/
+				/if \(await this\.isQsignIenFieldPlot\(row, [\w.]+\)\) \{\s*$/
 			)
 		}
 	})

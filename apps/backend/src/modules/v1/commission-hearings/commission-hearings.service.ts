@@ -29,6 +29,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
 import { publicAppUrl } from "@/config/env.config"
+import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { normalizeLogicalFileKey } from "@/modules/v1/files/file-storage.adapter"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
@@ -37,6 +38,7 @@ import {
 	settlementFieldsForApi,
 } from "@/modules/v1/payments/lib/payment-settlement"
 import { assertCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 import { hasRecentAllowedLocationAudit } from "@/modules/v1/sessions/location-verification.service"
@@ -1024,7 +1026,7 @@ export class CommissionHearingsService {
 			.from(enpCommissionApplications)
 			.where(eq(enpCommissionApplications.id, row.applicationId))
 			.limit(1)
-		return Boolean(application && ctx.subOrgIds.includes(application.subOrgId))
+		return Boolean(application && (tenantSubOrgIds(ctx) ?? []).includes(application.subOrgId))
 	}
 
 	private async findSucceededHearingPaymentIntent(hearingRoomId: string) {
@@ -1343,7 +1345,11 @@ export class CommissionHearingsService {
 		options?: { requireLiveness?: boolean }
 	) {
 		const requireLiveness = options?.requireLiveness !== false
-		if (requireLiveness && !(await isDevSessionLivenessBypass(userId))) {
+		if (
+			requireLiveness &&
+			(await isDailyLivenessModuleEnabled()) &&
+			!(await isDevSessionLivenessBypass(userId))
+		) {
 			const today = manilaCalendarDate()
 			const [dailyPass] = await db
 				.select({ id: dailyLivenessValidations.id })

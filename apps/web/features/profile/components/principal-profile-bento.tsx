@@ -104,7 +104,7 @@ export function PrincipalProfileBento({
 	/** Saved notarization signature for this client or principal. */
 	signatureCard?: ReactNode
 }) {
-	const identity = IDENTITY_TILE[profile.identityStatus]
+	const identity = identityCard ? IDENTITY_TILE[profile.identityStatus] : null
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -150,7 +150,12 @@ export function PrincipalProfileBento({
 						</div>
 					</div>
 
-					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+					<div
+						className={cn(
+							"grid gap-3 sm:grid-cols-2",
+							identityCard ? "lg:grid-cols-4" : "lg:grid-cols-3"
+						)}
+					>
 						<SummaryTile icon={Mail01Icon} label="Email" value={profile.email} />
 						<SummaryTile
 							icon={SmartPhone01Icon}
@@ -158,13 +163,15 @@ export function PrincipalProfileBento({
 							value={profile.phone?.trim() || "Not set"}
 							valueClassName={profile.phone?.trim() ? undefined : "text-muted-foreground"}
 						/>
-						<SummaryTile
-							icon={ShieldUserIcon}
-							label="Identity"
-							value={identity.label}
-							valueClassName={identity.tone}
-							href={identityCard ? "#profile-kyc-verification" : undefined}
-						/>
+						{identity ? (
+							<SummaryTile
+								icon={ShieldUserIcon}
+								label="Identity"
+								value={identity.label}
+								valueClassName={identity.tone}
+								href="#profile-kyc-verification"
+							/>
+						) : null}
 						<SummaryTile
 							icon={Calendar03Icon}
 							label="Member since"

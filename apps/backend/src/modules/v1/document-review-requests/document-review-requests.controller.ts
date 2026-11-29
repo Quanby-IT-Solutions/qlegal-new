@@ -163,6 +163,17 @@ export class DocumentReviewRequestsController {
 		)
 	}
 
+	@Implement(v1.documentReviewRequest.listFailedUploadAttempts)
+	async listFailedUploadAttempts(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.listFailedUploadAttempts).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.listFailedUploadAttempts(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.createByEnpWithQuote)
 	async createByEnpWithQuote(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.createByEnpWithQuote).handler(
@@ -329,7 +340,7 @@ export class DocumentReviewRequestsController {
 		return implement(v1.documentReviewRequest.cancel).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
-			return this.service.cancel(qlegal, input.id)
+			return this.service.cancel(qlegal, input.id, input.poolAction)
 		})
 	}
 

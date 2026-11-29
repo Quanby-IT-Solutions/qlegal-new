@@ -148,6 +148,9 @@ function HistoryRow({ entry }: { entry: DocumentAccessHistoryEntry }) {
 						/>
 						{historyActionLabel(entry.action, entry.label)}
 					</span>
+					{entry.detail ? (
+						<span className="text-muted-foreground text-xs whitespace-pre-line">{entry.detail}</span>
+					) : null}
 					<div className="flex flex-wrap gap-1">
 						<Badge variant="outline">{entry.kind === "signing" ? "Signing" : "Access"}</Badge>
 						{channel ? <Badge variant="secondary">{channel}</Badge> : null}

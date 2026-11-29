@@ -517,6 +517,79 @@ function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): Rend
 		inviteUrl,
 		"",
 		"After you join, sign in to book notarization with the firm's notaries.",
+		"Already have an account? Sign in with this email address to accept. Nobody is added until you accept.",
+	].join("\n")
+	return { subject, text }
+}
+
+function renderFirmClientRemovedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "your enterprise"
+	const subject =
+		subjectFallback ?? `You were removed from an enterprise on ${brandForRender(vars).shortName}`
+	const text = [
+		`Hello ${name},`,
+		"",
+		`You are no longer a client of ${orgName}. Your account now uses your personal workspace.`,
+		"In-progress bookings can still finish. You will no longer see this enterprise's notaries for new requests.",
+	].join("\n")
+	return { subject, text }
+}
+
+function renderEnterpriseLinkInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const parentName = vars.parentName?.trim() || "An enterprise"
+	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? `Link your enterprise on ${brandForRender(vars).shortName}`
+	const text = [
+		"Hello,",
+		"",
+		`${parentName} invited your enterprise to join it as a department on ${brandForRender(vars).shortName}.`,
+		`If you accept, ${parentName}'s clients will be able to book your notaries and ${parentName}'s admin will be able to manage your enterprise.`,
+		"Sign in with this email address, then review the invite (expires in 7 days):",
+		inviteUrl,
+		"",
+		"Nothing changes unless you accept.",
+	].join("\n")
+	return { subject, text }
+}
+
+function renderEnterpriseEnpTransferConsentEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "An enterprise"
+	const currentName = vars.currentName?.trim()
+	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
+	const subject =
+		subjectFallback ?? `An enterprise invited you to join on ${brandForRender(vars).shortName}`
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${orgName} invited you to join as a notary.`,
+		...(currentName
+			? [
+					`You're currently in ${currentName}. Joining ${orgName} will move you out of ${currentName}. Your open jobs there can still finish.`,
+				]
+			: []),
+		"Sign in and review the invite:",
+		inviteUrl,
+		"",
+		"Nothing changes unless you accept.",
+	].join("\n")
+	return { subject, text }
+}
+
+function renderEnterpriseEnpMovedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const enpName = vars.enpName?.trim() || "A notary"
+	const targetName = vars.targetName?.trim() || "another enterprise"
+	const orgName = vars.orgName?.trim() || "your enterprise"
+	const subject = subjectFallback ?? "A notary moved to another enterprise"
+	const text = [
+		"Hello,",
+		"",
+		`${enpName} has moved from ${orgName} to ${targetName}.`,
+		"Their open jobs with your clients can still finish.",
 	].join("\n")
 	return { subject, text }
 }
@@ -689,6 +762,34 @@ function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): R
 				"Open the upload to review the documents and send pricing:",
 				reviewUrl,
 			].join("\n")
+	return { subject, text }
+}
+
+function renderFailedClientUploadAttemptEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const clientName = vars.clientName?.trim() || "A client"
+	const clientEmail = vars.clientEmail?.trim()
+	const title = vars.title?.trim() || "an upload"
+	const reason = vars.reason?.trim() || "The upload could not be completed."
+	const proposedSlot = vars.proposedSlot?.trim()
+	const viaQrInvite = vars.viaQrInvite === "yes"
+	const subject =
+		subjectFallback ?? "A client tried to upload but it did not go through"
+	const source = viaQrInvite ? "using your QR code" : "from your directory / profile"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${clientName}${clientEmail ? ` (${clientEmail})` : ""} tried to submit "${title}" ${source}, but it did not go through.`,
+		`Reason: ${reason}`,
+		proposedSlot ? `Requested schedule: ${proposedSlot}` : null,
+		"",
+		"You can follow up with the client, or upload documents for them from your account.",
+	]
+		.filter((line): line is string => line !== null)
+		.join("\n")
 	return { subject, text }
 }
 
@@ -1586,6 +1687,22 @@ export function renderTransactionalEmail(
 		return renderFirmClientInviteEmail(vars, opts?.subjectFallback)
 	}
 
+	if (template === "firm_client_removed") {
+		return renderFirmClientRemovedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enterprise_link_invite") {
+		return renderEnterpriseLinkInviteEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enterprise_enp_transfer_consent") {
+		return renderEnterpriseEnpTransferConsentEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enterprise_enp_moved") {
+		return renderEnterpriseEnpMovedEmail(vars, opts?.subjectFallback)
+	}
+
 	if (template === "sub_org_token_allocation_approved") {
 		return renderSubOrgTokenAllocationApprovedEmail(vars, opts?.subjectFallback)
 	}
@@ -1608,6 +1725,10 @@ export function renderTransactionalEmail(
 
 	if (template === "upload_needs_quote_enp") {
 		return renderUploadNeedsQuoteEnpEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "failed_client_upload_attempt") {
+		return renderFailedClientUploadAttemptEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "quote_payment_deadline") {

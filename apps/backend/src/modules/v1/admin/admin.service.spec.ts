@@ -440,6 +440,7 @@ const tenantCtx = {
 	sessionId: "sess-1",
 	role: "sub_org_admin" as const,
 	subOrgIds: ["firm-org-1"],
+	adminSubOrgIds: ["firm-org-1"],
 	complianceAuditAccess: false,
 	activeContext: "personal" as const,
 	activeSubOrgId: null,
@@ -451,6 +452,7 @@ const subOrgAdminCtx = {
 	sessionId: "session-1",
 	role: "sub_org_admin",
 	subOrgIds: ["firm-sub-org-1"],
+	adminSubOrgIds: ["firm-sub-org-1"],
 	complianceAuditAccess: false,
 	activeContext: "firm" as const,
 	activeSubOrgId: "firm-sub-org-1",
@@ -1254,7 +1256,7 @@ describe("AdminService DocOnChain tenant listing", () => {
 
 	it("returns no users when a tenant admin has no sub-orgs", async () => {
 		const service = createService()
-		const result = await service.listUsers({}, { ...tenantCtx, subOrgIds: [] })
+		const result = await service.listUsers({}, { ...tenantCtx, subOrgIds: [], adminSubOrgIds: [] })
 		expect(result.items).toEqual([])
 		expect(result.total).toBe(0)
 		expect(dbMock.select).not.toHaveBeenCalled()
@@ -1809,6 +1811,7 @@ describe("AdminService secretary management", () => {
 					activeSubOrgId: null,
 					availableContexts: { personal: true, firm: null },
 					subOrgIds: [],
+					adminSubOrgIds: [],
 				}
 			)
 		).rejects.toThrow("Secretary management requires a law firm organization")

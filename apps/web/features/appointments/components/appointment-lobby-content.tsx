@@ -1157,11 +1157,13 @@ export function AppointmentLobbyContent({
 
 				{!isGuestInvite && !isConsultation ? (
 					<LobbyLocationBlocker
-						className="lg:col-span-6"
+						className={
+							profile?.dailyLivenessRequired === true ? "lg:col-span-6" : "lg:col-span-12"
+						}
 						appointmentId={appointmentId}
 						role={profile?.role ?? "client"}
 						livenessVerified={livenessOk}
-						requiresPriorLiveness={!isConsultation}
+						requiresPriorLiveness={profile?.dailyLivenessRequired === true}
 						skipVpnCheck={isConsultation}
 						onVerifiedChange={setGeoOk}
 					/>
@@ -1224,7 +1226,7 @@ export function AppointmentLobbyContent({
 					<CardContent className="space-y-4 pt-4">
 						{!isGuestInvite ? (
 							<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-								{isConsultation ? null : (
+								{isConsultation || profile?.dailyLivenessRequired !== true ? null : (
 									<LobbyReadinessStep label="Today's liveness" done={identityOk} />
 								)}
 								{isConsultation ? null : (

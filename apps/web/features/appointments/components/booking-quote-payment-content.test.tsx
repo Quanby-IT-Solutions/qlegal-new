@@ -1,0 +1,85 @@
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { Appointment } from "@repo/contracts"
+
+import { BookingQuotePaymentContent } from "./booking-quote-payment-content"
+
+const selectMutate = vi.fn()
+const acceptMutate = vi.fn()
+
+vi.mock("@/features/appointments/api/appointments.hooks", () => ({
+	useAcceptBookingQuoteMutation: () => ({ mutate: acceptMutate, isPending: false }),
+	useSelectBookingQuotePaymentChannelMutation: () => ({
+		mutate: selectMutate,
+		isPending: false,
+	}),
+	useAppointmentQuery: () => ({
+		data: undefined,
+		refetch: vi.fn(),
+	}),
+	useBookingQuotePaymentStatusQuery: () => ({
+		data: {
+			availablePaymentChannels: ["external", "cash"],
+			paid: false,
+		},
+		isLoading: false,
+		refetch: vi.fn(),
+	}),
+}))
+
+vi.mock("./booking-quote-payment-panel", () => ({
+	BookingQuotePaymentPanel: () => <div data-testid="payment-panel">Payment panel</div>,
+}))
+
+const baseAppointment = {
+	id: "apt-1",
+	status: "quote_sent",
+	sessionMode: "remote",
+	appointmentPurpose: "notarization",
+	quotePaymentChannel: null,
+	quoteTotalPhp: 230,
+	clientId: "client-1",
+	enpId: "enp-1",
+} as unknown as Appointment
+
+describe("BookingQuotePaymentContent client channel choice", () => {
+	beforeEach(() => {
+		selectMutate.mockReset()
+		acceptMutate.mockReset()
+	})
+
+	it("shows ENP payment options and lets the client continue with a choice", async () => {
+		const user = userEvent.setup()
+		render(
+			<BookingQuotePaymentContent appointment={baseAppointment} enabled idPrefix="qa" />
+		)
+
+		expect(screen.getByText("How will you pay?")).toBeVisible()
+		expect(screen.getByText(/External \(GCash, Maya, bank transfer\)/)).toBeVisible()
+		expect(screen.getByText(/^Cash$/)).toBeVisible()
+		expect(screen.queryByTestId("payment-panel")).not.toBeInTheDocument()
+
+		await user.click(screen.getByLabelText(/^Cash/))
+		await user.click(screen.getByRole("button", { name: "Continue" }))
+
+		expect(selectMutate).toHaveBeenCalledWith(
+			{ id: "apt-1", paymentChannel: "cash" },
+			expect.any(Object)
+		)
+	})
+
+	it("skips the picker when the channel is already locked", () => {
+		render(
+			<BookingQuotePaymentContent
+				appointment={{ ...baseAppointment, quotePaymentChannel: "external" }}
+				enabled
+				idPrefix="qa-locked"
+			/>
+		)
+
+		expect(screen.queryByText("How will you pay?")).not.toBeInTheDocument()
+		expect(screen.getByTestId("payment-panel")).toBeVisible()
+	})
+})

@@ -43,6 +43,13 @@ import { useIsMobile } from "../use-mobile.js"
 import { usePdfZoomRaster } from "../use-pdf-zoom-raster.js"
 import { ApplyLayoutDialog, type SavedLayout } from "./apply-layout-dialog.js"
 import {
+	clampFieldToPage,
+	resolveFieldDrag,
+	targetToOriginOffset,
+	type FieldDragTarget,
+	type PageBox,
+} from "./cross-page-drag.js"
+import {
 	createLocalFieldId,
 	isPlaceholderEmail,
 	isServerOwnedField,
@@ -245,6 +252,37 @@ interface FieldPlacementCanvasProps {
  * component spun forever the moment a caller omitted the prop.
  */
 const NO_FIELDS: DocumentField[] = []
+
+/**
+ * {@link roundTripPlacement}, page by page, each against its own size.
+ *
+ * The save used to clamp every field against page 1. That was harmless while
+ * a field could never leave the page it was placed on, but once a field can be
+ * carried onto a larger page (a landscape annex, a legal-size exhibit) the
+ * page-1 clamp would pull it back up onto a spot it was never dropped on.
+ * Equal page sizes give exactly the old result.
+ */
+function roundTripEachPage(input: {
+	fields: DocumentField[]
+	recipients: Parameters<typeof roundTripPlacement>[0]["recipients"]
+	pageSizes: Readonly<Record<number, PageSize>>
+	fallbackPageSize: PageSize
+	pageCount: number
+}): DocumentField[] {
+	const byId = new Map<string, DocumentField>()
+	const pages = new Set(input.fields.map(field => field.position.pageNumber))
+	for (const pageNumber of pages) {
+		const onPage = input.fields.filter(field => field.position.pageNumber === pageNumber)
+		const placed = roundTripPlacement({
+			fields: onPage,
+			recipients: input.recipients,
+			pageSize: input.pageSizes[pageNumber] ?? input.fallbackPageSize,
+			pageCount: input.pageCount,
+		})
+		for (const field of placed) byId.set(field.id, field)
+	}
+	return input.fields.map(field => byId.get(field.id) ?? field)
+}
 
 const FIELD_TYPES = [
 	{
@@ -523,6 +561,9 @@ export function FieldPlacementCanvas({
 	recipientsRef.current = recipients
 	const pageCountRef = useRef(numPages)
 	pageCountRef.current = numPages
+	/** Every page's own size, for the save: pages can differ (QUA-786). */
+	const pageIntrinsicsRef = useRef(pageIntrinsics)
+	pageIntrinsicsRef.current = pageIntrinsics
 
 	// Mirrored into a ref so the guard below cannot appear in a dependency
 	// array. When it did, finishing an interaction re-ran the sync and replaced
@@ -756,10 +797,11 @@ export function FieldPlacementCanvas({
 								const measured = pageSizeRef.current
 								await onSaveFields(
 									measured
-										? roundTripPlacement({
+										? roundTripEachPage({
 												fields: savable,
 												recipients: recipientsRef.current,
-												pageSize: measured,
+												pageSizes: pageIntrinsicsRef.current,
+												fallbackPageSize: measured,
 												pageCount: pageCountRef.current || 1,
 											})
 										: savable
@@ -1044,6 +1086,52 @@ export function FieldPlacementCanvas({
 		setIsPlacingField(false)
 	}
 
+	/** Pages a field can be sent to from the field list: every page but the certificate. */
+	const fieldablePageNumbers = useMemo(
+		() =>
+			Array.from({ length: numPages }, (_, index) => index + 1).filter(
+				pageNumber => fieldablePageCount === undefined || pageNumber <= fieldablePageCount
+			),
+		[numPages, fieldablePageCount]
+	)
+
+	/**
+	 * "Move to page N" from the field list — the fallback for a long document
+	 * or a small screen where dragging across pages is awkward (QUA-786).
+	 *
+	 * Keeps the same x/y when the field fits on the target page, otherwise
+	 * clamps it inside, and records one undo step that the autosave persists.
+	 */
+	const handleMoveFieldToPage = (fieldId: string, pageNumber: number) => {
+		const field = fieldsRef.current.find(candidate => candidate.id === fieldId)
+		if (!field || isServerOwnedField(field) || field.position.pageNumber === pageNumber) {
+			return
+		}
+		if (!isPageFieldable(pageNumber)) {
+			toast.error(CERTIFICATE_PAGE_REFUSAL)
+			return
+		}
+		const pageNode = pageNodeFor(pageNumber)
+		const rect = pageNode?.getBoundingClientRect()
+		const targetSize =
+			pageIntrinsics[pageNumber] ??
+			(rect && rect.width > 0
+				? { width: rect.width / pageScale, height: rect.height / pageScale }
+				: null)
+		const position = targetSize
+			? clampFieldToPage(field.position, field.size, targetSize)
+			: { x: field.position.x, y: field.position.y }
+		commitFields(
+			fieldsRef.current.map(candidate =>
+				candidate.id === fieldId
+					? { ...candidate, position: { ...position, pageNumber } }
+					: candidate
+			)
+		)
+		setSelectedFieldId(fieldId)
+		pageNode?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })
+	}
+
 	/**
 	 * Pointer events rather than mouse events, because a touch drag never
 	 * produces `mousemove`: the browser synthesises a click on tap but pans the
@@ -1069,9 +1157,10 @@ export function FieldPlacementCanvas({
 		event.preventDefault()
 		event.stopPropagation()
 
-		// The page the field lives on, and the only one this gesture measures
-		// against: a drag stays inside its own page container, so the field
-		// cannot be carried onto a neighbouring page by scrolling past it.
+		// The page the field starts on. The gesture can carry it to any other
+		// fieldable page (QUA-786): every move hit-tests the page under the
+		// pointer, so the field is stamped with the page it was dropped on —
+		// never with "whatever page is on screen".
 		const fieldPage = field.position.pageNumber
 		const pageNode = pageNodeFor(fieldPage)
 
@@ -1095,42 +1184,126 @@ export function FieldPlacementCanvas({
 		const startX = (event.clientX - rect.left) / pageScale
 		const startY = (event.clientY - rect.top) / pageScale
 
-		// Calculate offset from field's top-left corner
-		const currentDragOffset = {
+		// Where the pointer holds the field, from its top-left, in PDF points.
+		// Kept for the whole gesture so the box stays under the same spot of
+		// the pointer on every page it crosses.
+		const grabOffset = {
 			x: startX - field.position.x,
 			y: startY - field.position.y,
 		}
 
 		const node = fieldNodesRef.current.get(field.id)
-		// Where the gesture ended up, read once on mouseup rather than pushed
-		// into state on every move.
-		let latest = { x: field.position.x, y: field.position.y }
+		// The field's element stays a child of its starting page until the
+		// drop re-renders it on the target page. The page clips its children
+		// and later pages paint over earlier ones, so lift the origin page for
+		// the duration of the gesture — otherwise the box would vanish at the
+		// page edge while it is being carried across.
+		const originOverflow = pageNode.style.overflow
+		const originZIndex = pageNode.style.zIndex
+		pageNode.style.overflow = "visible"
+		pageNode.style.zIndex = "30"
+
+		// Where the gesture ended up, read once on pointerup rather than pushed
+		// into state on every move. Only ever a fieldable page: a pointer over
+		// the certificate page leaves this at the last page that would take it.
+		let latest: FieldDragTarget = {
+			pageNumber: fieldPage,
+			x: field.position.x,
+			y: field.position.y,
+		}
+		let overLockedPage = false
+		let lastPointer = { x: event.clientX, y: event.clientY }
+		let autoScrollFrame: number | null = null
+
+		const measurePages = (): PageBox[] => {
+			const boxes: PageBox[] = []
+			for (const [pageNumber, element] of pageNodesRef.current) {
+				const box = element.getBoundingClientRect()
+				boxes.push({
+					pageNumber,
+					left: box.left,
+					top: box.top,
+					width: box.width,
+					height: box.height,
+				})
+			}
+			return boxes
+		}
+
+		const track = (clientX: number, clientY: number) => {
+			const pages = measurePages()
+			const resolved = resolveFieldDrag({
+				pages,
+				clientX,
+				clientY,
+				scale: pageScale,
+				grabOffset,
+				size: field.size,
+				isPageFieldable,
+			})
+			if (!resolved) return
+			overLockedPage = resolved.refused
+			if (!resolved.refused) {
+				latest = { pageNumber: resolved.pageNumber, x: resolved.x, y: resolved.y }
+			}
+
+			// Straight to the DOM: no setState, so nothing re-renders mid-drag.
+			const origin = pages.find(page => page.pageNumber === fieldPage)
+			const target = pages.find(page => page.pageNumber === latest.pageNumber)
+			if (node && origin && target) {
+				const offset = targetToOriginOffset(origin, target, latest, pageScale)
+				node.style.left = `${offset.left}px`
+				node.style.top = `${offset.top}px`
+			}
+		}
+
+		/**
+		 * Scroll the document while the pointer rests near its top or bottom
+		 * edge, so a page that is off screen can still be reached. A frame loop
+		 * rather than per-move: a held pointer fires no further moves.
+		 */
+		const AUTO_SCROLL_EDGE = 48
+		const AUTO_SCROLL_MAX_STEP = 18
+		const autoScrollStep = () => {
+			autoScrollFrame = null
+			const scroller = pdfContainerRef.current
+			if (!scroller) return
+			const bounds = scroller.getBoundingClientRect()
+			let step = 0
+			if (lastPointer.y < bounds.top + AUTO_SCROLL_EDGE) {
+				step = -Math.ceil(
+					((bounds.top + AUTO_SCROLL_EDGE - lastPointer.y) / AUTO_SCROLL_EDGE) *
+						AUTO_SCROLL_MAX_STEP
+				)
+			} else if (lastPointer.y > bounds.bottom - AUTO_SCROLL_EDGE) {
+				step = Math.ceil(
+					((lastPointer.y - (bounds.bottom - AUTO_SCROLL_EDGE)) / AUTO_SCROLL_EDGE) *
+						AUTO_SCROLL_MAX_STEP
+				)
+			}
+			if (step === 0) return
+			const before = scroller.scrollTop
+			scroller.scrollTop =
+				before + Math.max(-AUTO_SCROLL_MAX_STEP, Math.min(step, AUTO_SCROLL_MAX_STEP))
+			if (scroller.scrollTop === before) return
+			track(lastPointer.x, lastPointer.y)
+			autoScrollFrame = window.requestAnimationFrame(autoScrollStep)
+		}
+		const stopAutoScroll = () => {
+			if (autoScrollFrame !== null) {
+				window.cancelAnimationFrame(autoScrollFrame)
+				autoScrollFrame = null
+			}
+		}
 
 		const handlePointerMove = (e: PointerEvent) => {
 			if (e.pointerId !== pointerId) {
 				return
 			}
-
-			const bounds = pageNode.getBoundingClientRect()
-			const mouseX = (e.clientX - bounds.left) / pageScale
-			const mouseY = (e.clientY - bounds.top) / pageScale
-
-			const pageWidth = bounds.width / pageScale
-			const pageHeight = bounds.height / pageScale
-
-			// Keep the whole field on the page
-			const maxX = Math.max(0, pageWidth - field.size.width)
-			const maxY = Math.max(0, pageHeight - field.size.height)
-
-			latest = {
-				x: Math.max(0, Math.min(mouseX - currentDragOffset.x, maxX)),
-				y: Math.max(0, Math.min(mouseY - currentDragOffset.y, maxY)),
-			}
-
-			// Straight to the DOM: no setState, so nothing re-renders mid-drag.
-			if (node) {
-				node.style.left = `${latest.x * pageScale}px`
-				node.style.top = `${latest.y * pageScale}px`
+			lastPointer = { x: e.clientX, y: e.clientY }
+			track(e.clientX, e.clientY)
+			if (autoScrollFrame === null && typeof window.requestAnimationFrame === "function") {
+				autoScrollFrame = window.requestAnimationFrame(autoScrollStep)
 			}
 		}
 
@@ -1145,23 +1318,45 @@ export function FieldPlacementCanvas({
 			if (captureTarget.hasPointerCapture(pointerId)) {
 				captureTarget.releasePointerCapture(pointerId)
 			}
+			stopAutoScroll()
+			pageNode.style.overflow = originOverflow
+			pageNode.style.zIndex = originZIndex
 
 			setIsDragging(false)
 			setDraggedField(null)
 
+			// Released over the certificate page: the field stays at the last
+			// position a fieldable page would take, and the initiator is told
+			// why, with the same words a click there gets.
+			if (overLockedPage) {
+				toast.error(CERTIFICATE_PAGE_REFUSAL)
+			}
+
+			// A tap with no movement is not a change — recording it would add
+			// an undo step and a save that do nothing.
+			if (
+				latest.pageNumber === field.position.pageNumber &&
+				latest.x === field.position.x &&
+				latest.y === field.position.y
+			) {
+				if (node) {
+					node.style.left = `${field.position.x * pageScale}px`
+					node.style.top = `${field.position.y * pageScale}px`
+				}
+				return
+			}
+
 			// One state update for the whole gesture, from the live list rather
-			// than the snapshot captured when the drag began.
-			// The field keeps its own page. It used to be re-stamped with whatever
-			// page was on screen, which was the same number only because the
-			// field could not be seen from anywhere else.
+			// than the snapshot captured when the drag began: page and position
+			// together, so undo takes the field back to its page in one step.
 			const updated = fieldsRef.current.map(f =>
 				f.id === field.id
 					? {
 							...f,
 							position: {
-								...f.position,
 								x: latest.x,
 								y: latest.y,
+								pageNumber: latest.pageNumber,
 							},
 						}
 					: f
@@ -2027,15 +2222,34 @@ export function FieldPlacementCanvas({
 													aria-label="Placed by the system — cannot be changed"
 												/>
 											) : (
-												<Button
-													variant="ghost"
-													size="sm"
-													onClick={() => handleFieldDelete(field.id)}
-													aria-label={`Delete ${placedFieldLabel(field, recipient)}`}
-													className="size-10 flex-shrink-0 p-0 text-red-500 hover:text-red-700 md:size-7"
-												>
-													×
-												</Button>
+												<>
+													{fieldablePageNumbers.length > 1 ? (
+														<select
+															className="border-input bg-background h-10 flex-shrink-0 rounded-md border px-1 text-xs md:h-7"
+															aria-label={`Move ${placedFieldLabel(field, recipient)} to page`}
+															title="Move to page"
+															value={field.position.pageNumber}
+															onChange={event =>
+																handleMoveFieldToPage(field.id, Number(event.target.value))
+															}
+														>
+															{fieldablePageNumbers.map(pageNumber => (
+																<option key={pageNumber} value={pageNumber}>
+																	{`Page ${pageNumber}`}
+																</option>
+															))}
+														</select>
+													) : null}
+													<Button
+														variant="ghost"
+														size="sm"
+														onClick={() => handleFieldDelete(field.id)}
+														aria-label={`Delete ${placedFieldLabel(field, recipient)}`}
+														className="size-10 flex-shrink-0 p-0 text-red-500 hover:text-red-700 md:size-7"
+													>
+														×
+													</Button>
+												</>
 											)}
 										</div>
 									)

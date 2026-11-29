@@ -213,6 +213,13 @@ describe("client extension request lifecycle", () => {
 		expect(planRejectClientExtension()).toEqual({ grantsTime: false, clientPhp: 0, qredits: 0 })
 	})
 
+	it("refuses consultation clients from requesting an extension", () => {
+		expect(planClientExtensionRequest({ ...request, isConsultation: true })).toEqual({
+			ok: false,
+			code: "consultation",
+		})
+	})
+
 	it("refuses a request once every document is notarized", () => {
 		expect(planClientExtensionRequest({ ...request, notarizationComplete: true }).ok).toBe(false)
 	})
@@ -247,6 +254,9 @@ describe("unfinished document Extend or End", () => {
 			false
 		)
 		expect(offerUnfinishedDocumentExtendOrEnd({ ...open, inSession: false })).toBe(false)
+	})
+
+	it("does not offer the choice for consultations", () => {
 		expect(offerUnfinishedDocumentExtendOrEnd({ ...open, isConsultation: true })).toBe(false)
 	})
 

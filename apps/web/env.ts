@@ -100,6 +100,11 @@ export const env = createEnv({
 		 * required fields one at a time. Unset or `"false"` keeps today's form exactly.
 		 */
 		NEXT_PUBLIC_GUIDED_UPLOAD: z.enum(["true", "false"]).optional(),
+		/**
+		 * T-015: `"true"` shows Admin → Notarized Documents (Super Admin corrected copies). Must
+		 * match the backend `QSIGN_DOCUMENT_REVISIONS_ENABLED`; off, the pages 404.
+		 */
+		NEXT_PUBLIC_QSIGN_DOCUMENT_REVISIONS_ENABLED: z.enum(["true", "false"]).optional(),
 		/** Visa Click to Pay JS SDK + Visa-hosted UI (DCF). Set `"false"` to use legacy REST card form. */
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: z.enum(["true", "false"]).default("true"),
 		/** Public URL for the landing-page product demo MP4 (S3 object or CDN). */
@@ -175,6 +180,8 @@ export const env = createEnv({
 		NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA: process.env.NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA,
 		NEXT_PUBLIC_HIDE_SCHEDULE_TIMES: process.env.NEXT_PUBLIC_HIDE_SCHEDULE_TIMES,
 		NEXT_PUBLIC_GUIDED_UPLOAD: process.env.NEXT_PUBLIC_GUIDED_UPLOAD,
+		NEXT_PUBLIC_QSIGN_DOCUMENT_REVISIONS_ENABLED:
+			process.env.NEXT_PUBLIC_QSIGN_DOCUMENT_REVISIONS_ENABLED,
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: process.env.NEXT_PUBLIC_VISA_CTP_USE_SDK,
 		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: process.env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL,
 		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID,

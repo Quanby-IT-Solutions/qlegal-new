@@ -25,6 +25,7 @@ import {
 } from "@/features/legal-templates/components/deed-editor-fields"
 import {
 	formatPesoAmount,
+	pesoAmountFromWords,
 	pesoAmountInWords,
 	pesoAmountLabel,
 	sanitizePesoAmountInput,
@@ -121,7 +122,7 @@ const CONSIDERATION_FIELDS: FieldSpec[] = [
 	{ key: "priceInFigures", label: "Price in Figures (PHP)", placeholder: "4,200,000.00" },
 	{
 		key: "priceInWords",
-		label: "Price in Words (auto-filled from figures)",
+		label: "Price in Words (auto-synced with figures)",
 		placeholder: "FOUR MILLION TWO HUNDRED THOUSAND PESOS",
 	},
 ]
@@ -359,6 +360,15 @@ export function DeedOfAbsoluteSaleEditor({
 
 	const set = (key: TextFieldKey) => (value: string) => {
 		update(prev => {
+			if (key === "priceInWords") {
+				const figures = pesoAmountFromWords(value)
+				return {
+					...prev,
+					priceInWords: value,
+					priceInFigures: figures ?? (value.trim() ? prev.priceInFigures : ""),
+				}
+			}
+
 			const number = NUMBER_FIELDS[key]
 			if (!number) return { ...prev, [key]: value }
 			const figures = sanitizePesoAmountInput(value)

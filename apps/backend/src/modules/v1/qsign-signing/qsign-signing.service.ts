@@ -77,6 +77,7 @@ import {
 	loadAppointmentSessionMode,
 } from "../quicksign/lib/qsign-ien-single-plot"
 import { isEnpPresentInMeeting } from "../sessions/lib/enp-meeting-presence"
+import { materializeQsignFieldsToMeetingScope } from "../sessions/lib/materialize-qsign-meeting-fields"
 import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
 import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
 import {
@@ -252,6 +253,64 @@ export class QsignSigningService {
 
 	async listSigningFields(userId: string, scope: SigningScope): Promise<SigningField[]> {
 		const party = await this.loadPlacementViewer(userId, scope)
+		if (scope.kind === "meeting") {
+			const [project] = await db
+				.select({
+					id: quicksignProjects.id,
+					enpUserId: quicksignProjects.enpUserId,
+					plotCompletedAt: quicksignProjects.plotCompletedAt,
+					signingProvider: quicksignProjects.signingProvider,
+				})
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, scope.appointmentId),
+						eq(quicksignProjects.documentFileObjectId, scope.documentFileObjectId)
+					)
+				)
+				.orderBy(desc(quicksignProjects.updatedAt))
+				.limit(1)
+			if (
+				project?.signingProvider === "qsign" &&
+				project.plotCompletedAt &&
+				(await loadAppointmentSessionMode(db, scope.appointmentId)) === "in_person"
+			) {
+				const materialized = await materializeQsignFieldsToMeetingScope({
+					projectId: project.id,
+					appointmentId: scope.appointmentId,
+					documentFileObjectId: scope.documentFileObjectId,
+					enpUserId: project.enpUserId,
+				})
+				if (materialized.status === "no_fields") {
+					const [existingField] = await db
+						.select({ id: signingDocumentFields.id })
+						.from(signingDocumentFields)
+						.where(
+							and(
+								eq(signingDocumentFields.appointmentId, scope.appointmentId),
+								eq(signingDocumentFields.documentFileObjectId, scope.documentFileObjectId),
+								isNull(signingDocumentFields.purpose)
+							)
+						)
+						.limit(1)
+					if (!existingField) {
+						await db
+							.update(quicksignProjects)
+							.set({ plotCompletedAt: null, updatedAt: new Date() })
+							.where(
+								and(
+									eq(quicksignProjects.id, project.id),
+									isNotNull(quicksignProjects.plotCompletedAt)
+								)
+							)
+						throw new ORPCError("PRECONDITION_FAILED", {
+							message:
+								"The plotted signature fields for this document were lost. The plot has been reopened; ask the notary to re-plot the document, then reopen this link.",
+						})
+					}
+				}
+			}
+		}
 		const rows = await db.select().from(signingDocumentFields).where(scopeFilter(scope))
 		// The ENP and the assigned secretary placing fields see the whole set.
 		if (userId === party.enpUserId || party.secretaryViewer) return rows.map(toSigningField)

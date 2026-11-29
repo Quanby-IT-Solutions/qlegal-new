@@ -1,5 +1,3 @@
-import { isQsignIenSinglePlot } from "../../quicksign/lib/qsign-ien-single-plot"
-
 /**
  * T-012: QSign projects keep their quicksign_signers rows across a roster sync.
  *
@@ -84,10 +82,10 @@ export const QSIGN_SIGNERS_LOCKED_AFTER_SEND_MESSAGE =
 	"Signers cannot be changed after signing links are sent."
 
 /**
- * T-012 (Ken): only an IEN QSign project (live, not pre-signed, in-person session; see
- * isQsignIenSinglePlot) keeps its quicksign_signers rows across a roster sync (in-place
- * reconcile), so plotted fields are not cascaded away. REN and hybrid on QSign, DocOnChain and
- * pre-signed projects keep the old delete-and-insert replace.
+ * QSign IEN projects keep their quicksign_signers rows across a roster sync (in-place reconcile)
+ * so plotted fields are not cascaded away. Pre-signed in-person IENs use the same row preservation
+ * for fields placed for the parties who still need to sign. REN and hybrid QSign projects and
+ * DocOnChain projects keep the old delete-and-insert replace.
  */
 export function qsignSignerRowsSync(input: {
 	signingProvider: string | null | undefined
@@ -95,12 +93,10 @@ export function qsignSignerRowsSync(input: {
 	/** `appointments.session_mode` of the meeting the roster belongs to. */
 	sessionMode: string | null | undefined
 }): "reconcile" | "replace" {
-	return isQsignIenSinglePlot(
-		{ signingProvider: input.signingProvider, preSigned: input.isPreSigned },
-		input
-	)
-		? "reconcile"
-		: "replace"
+	if (input.signingProvider === "qsign" && input.sessionMode === "in_person") {
+		return "reconcile"
+	}
+	return "replace"
 }
 
 /**

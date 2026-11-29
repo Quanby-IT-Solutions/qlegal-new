@@ -15,6 +15,7 @@ import { overallQreditUsage, pageAdminQreditUsageEnps } from "../external-api/li
 import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { HypervergeManualReviewSyncService } from "../onboarding/hyperverge-manual-review-sync.service"
+import { AdminNotarizedDocumentBackfillService } from "./admin-notarized-document-backfill.service"
 import { AdminService } from "./admin.service"
 import { listAdminQreditUsageEnps } from "./lib/list-admin-qredit-usage-enps"
 import { NpnCommissionVerificationService } from "./lib/npn-commission-verification.service"
@@ -33,7 +34,8 @@ export class AdminController {
 		private readonly firmClients: FirmClientInviteService,
 		private readonly externalApi: ExternalApiService,
 		private readonly hypervergeReviewSync: HypervergeManualReviewSyncService,
-		private readonly npnVerification: NpnCommissionVerificationService
+		private readonly npnVerification: NpnCommissionVerificationService,
+		private readonly notarizedBackfill: AdminNotarizedDocumentBackfillService
 	) {}
 
 	@Roles(...TENANT_ADMIN_ROLES)
@@ -568,11 +570,13 @@ export class AdminController {
 
 	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.markPaymentPaid)
-	async markPaymentPaid(@Session() session: UserSession) {
+	async markPaymentPaid(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.markPaymentPaid).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.markPaymentPaid(input.paymentIntentId, actorId)
+			return runOrpcHandler(() =>
+				this.service.markPaymentPaid(input.paymentIntentId, actorId, req.qlegalSessionContext)
+			)
 		})
 	}
 
@@ -588,39 +592,57 @@ export class AdminController {
 
 	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.listRefundRequests)
-	async listRefundRequests() {
+	async listRefundRequests(@Req() req: Request) {
 		return implement(v1.admin.listRefundRequests).handler(async ({ input }) => {
-			return this.service.listRefundRequests(input.status)
+			return runOrpcHandler(() =>
+				this.service.listRefundRequests(input.status, req.qlegalSessionContext)
+			)
 		})
 	}
 
 	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.approveRefundRequest)
-	async approveRefundRequest(@Session() session: UserSession) {
+	async approveRefundRequest(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.approveRefundRequest).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.approveRefundRequest(input.requestId, actorId)
+			return runOrpcHandler(() =>
+				this.service.approveRefundRequest(input.requestId, actorId, req.qlegalSessionContext)
+			)
 		})
 	}
 
 	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.rejectRefundRequest)
-	async rejectRefundRequest(@Session() session: UserSession) {
+	async rejectRefundRequest(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.rejectRefundRequest).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.rejectRefundRequest(input.requestId, input.reason, actorId)
+			return runOrpcHandler(() =>
+				this.service.rejectRefundRequest(
+					input.requestId,
+					input.reason,
+					actorId,
+					req.qlegalSessionContext
+				)
+			)
 		})
 	}
 
 	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.refundPayment)
-	async refundPayment(@Session() session: UserSession) {
+	async refundPayment(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.refundPayment).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.refundPayment(input.paymentIntentId, input.reason, actorId)
+			return runOrpcHandler(() =>
+				this.service.refundPayment(
+					input.paymentIntentId,
+					input.reason,
+					actorId,
+					req.qlegalSessionContext
+				)
+			)
 		})
 	}
 
@@ -824,7 +846,10 @@ export class AdminController {
 		return implement(v1.admin.updateSubOrg).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.updateSubOrg(input, actorId, req.qlegalSessionContext)
+			// QA-1: a Nest HttpException (403 out-of-scope) must map to its status, not 500.
+			return runOrpcHandler(() =>
+				this.service.updateSubOrg(input, actorId, req.qlegalSessionContext)
+			)
 		})
 	}
 
@@ -1115,6 +1140,36 @@ export class AdminController {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return this.service.grantQreditsToEnp(input, actorId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.listNotarizedDocumentBackfills)
+	async listNotarizedDocumentBackfills() {
+		return implement(v1.admin.listNotarizedDocumentBackfills).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.notarizedBackfill.list(input))
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.backfillNotarizedDocument)
+	async backfillNotarizedDocument(@Session() session: UserSession) {
+		return implement(v1.admin.backfillNotarizedDocument).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() =>
+				this.notarizedBackfill.backfillOne(input.quicksignProjectId, actorId)
+			)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.backfillNotarizedDocumentsBatch)
+	async backfillNotarizedDocumentsBatch(@Session() session: UserSession) {
+		return implement(v1.admin.backfillNotarizedDocumentsBatch).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.notarizedBackfill.backfillBatch(input, actorId))
 		})
 	}
 }

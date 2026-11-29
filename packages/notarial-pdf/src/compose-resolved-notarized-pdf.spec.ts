@@ -14,7 +14,7 @@
  */
 
 import { deflateSync, inflateSync } from "node:zlib"
-import { PDFDocument, PDFName, PDFRawStream } from "pdf-lib"
+import { PDFDocument } from "pdf-lib"
 
 import { loadNotarialAssets } from "./assets.js"
 import {
@@ -45,6 +45,7 @@ import {
 } from "./render-model.js"
 import { ruleIPageSealBox, ruleISealQrBox, ruleISealQrText } from "./rule-i-seal.js"
 import { drawQrCode } from "./stamp-verification.js"
+import { colorImageObjects, imageSize } from "./testing/pdf-images.js"
 import { extractPdfText } from "./testing/pdf-text.js"
 import { formatVerificationCode } from "./verification-code.js"
 
@@ -285,12 +286,7 @@ async function composed(context: CertificateCompositionContext) {
 }
 
 function imageObjectCount(pdf: PDFDocument): number {
-	let count = 0
-	for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-		if (!(object instanceof PDFRawStream)) continue
-		if (object.dict.get(PDFName.of("Subtype"))?.toString() === "/Image") count += 1
-	}
-	return count
+	return colorImageObjects(pdf).length
 }
 
 async function imageObjectsIn(bytes: Buffer): Promise<number> {
@@ -318,11 +314,8 @@ async function logoCopies(bytes: Buffer): Promise<{ notario: number; quanby: num
 	await pdf.save()
 
 	const counts = { notario: 0, quanby: 0 }
-	for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-		if (!(object instanceof PDFRawStream)) continue
-		if (object.dict.get(PDFName.of("Subtype"))?.toString() !== "/Image") continue
-		const width = Number(object.dict.get(PDFName.of("Width"))?.toString())
-		const height = Number(object.dict.get(PDFName.of("Height"))?.toString())
+	for (const { image } of colorImageObjects(pdf)) {
+		const { width, height } = imageSize(image)
 		if (width === notario.width && height === notario.height) counts.notario += 1
 		if (width === quanby.width && height === quanby.height) counts.quanby += 1
 	}

@@ -714,47 +714,43 @@ export class MeetingSignersService {
 			})
 		}
 
-		// Pre-signed DocOnChain projects only list the ENP, but the appointment client is still the
-		// principal who attests before sealing and signs the ENB pad afterwards.
+		// The pre-signed uploader must remain assigned even when the ENP adds another unsigned
+		// principal. That uploader attests and signs the ENB pad; uploaded parties are marked as
+		// viewers below, while to-sign parties still receive live signing fields.
 		const preSignedClientPrincipalId =
-			preSignedEnpOnly && apt.clientUserId && apt.clientUserId !== apt.enpUserId
+			isPreSigned &&
+			apt.clientUserId &&
+			apt.clientUserId !== apt.enpUserId &&
+			!nonEnp.some(signer => signer.userId === apt.clientUserId)
 				? apt.clientUserId
 				: null
 
-		// ENP/notary always signs last — ignore client-provided notarial order.
-		const orderedSigners = preSignedEnpOnly
-			? [
-					...(preSignedClientPrincipalId
-						? [
-								{
-									userId: preSignedClientPrincipalId,
-									role: "principal" as MeetingSignerRole,
-									appearanceMode: undefined as SignerAppearanceMode | undefined,
-									participationRole: undefined as "signer" | "viewer" | undefined,
-								},
-							]
-						: []),
-					{
-						userId: apt.enpUserId,
-						role: "notary" as MeetingSignerRole,
-						appearanceMode: undefined as SignerAppearanceMode | undefined,
-						participationRole: undefined as "signer" | "viewer" | undefined,
-					},
-				]
-			: [
-					...nonEnp.map(s => ({
-						userId: s.userId,
-						role: (s.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
-						appearanceMode: s.appearanceMode,
-						participationRole: s.participationRole,
-					})),
-					{
-						userId: apt.enpUserId,
-						role: "notary" as MeetingSignerRole,
-						appearanceMode: undefined as SignerAppearanceMode | undefined,
-						participationRole: undefined as "signer" | "viewer" | undefined,
-					},
-				]
+		// ENP/notary always signs last — ignore client-provided notarial order. Put the uploader
+		// first when they are not already in the submitted roster so party/field order stays stable.
+		const orderedSigners = [
+			...(preSignedClientPrincipalId
+				? [
+						{
+							userId: preSignedClientPrincipalId,
+							role: "principal" as MeetingSignerRole,
+							appearanceMode: undefined as SignerAppearanceMode | undefined,
+							participationRole: undefined as "signer" | "viewer" | undefined,
+						},
+					]
+				: []),
+			...nonEnp.map(s => ({
+				userId: s.userId,
+				role: (s.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
+				appearanceMode: s.appearanceMode,
+				participationRole: s.participationRole,
+			})),
+			{
+				userId: apt.enpUserId,
+				role: "notary" as MeetingSignerRole,
+				appearanceMode: undefined as SignerAppearanceMode | undefined,
+				participationRole: undefined as "signer" | "viewer" | undefined,
+			},
+		]
 
 		const userMeta = await this.loadSignerUserMeta(orderedSigners.map(s => s.userId))
 		for (const s of orderedSigners) {
@@ -841,16 +837,17 @@ export class MeetingSignersService {
 					]
 				})
 
-		// T-012 (MED 2): only an IEN QSign project (in-person session) reconciles its signer rows in
-		// place. Once signing links are sent its roster is frozen: refuse an add or remove here,
-		// before any meeting or signer row is written, so nothing cascades and the plot stays.
-		// REN and hybrid on QSign keep the old replace, plot reset and no lock.
+		// QSign IEN projects reconcile signer rows in place so plotted fields survive Prepare and
+		// Send. The roster lock applies to live signing links only: on pre-signed projects,
+		// principalSigningInviteSentAt records attestation invites sent before signing links exist.
+		// REN and hybrid on QSign keep the old replace and plot reset.
 		const signerRowsSync = qsignSignerRowsSync({
 			signingProvider: quicksignProject.signingProvider,
 			isPreSigned,
 			sessionMode: apt.sessionMode,
 		})
-		const qsignLinksSent = Boolean(quicksignProject.principalSigningInviteSentAt)
+		const qsignLinksSent =
+			!isPreSigned && Boolean(quicksignProject.principalSigningInviteSentAt)
 		if (signerRowsSync === "reconcile" && qsignLinksSent) {
 			const existingQsignSigners = await db
 				.select({
@@ -1065,8 +1062,8 @@ export class MeetingSignersService {
 					updatedAt: now,
 				})
 				.where(eq(quicksignProjects.id, quicksignProject.id))
-		} else if (!isPreSigned && isQsignProject) {
-			// qsign ceremony has no DocOnChain draft to rebuild. T-012 (IEN only): Prepare and Send
+		} else if (isQsignProject && signerRowsSync === "reconcile") {
+			// QSign IEN has no DocOnChain draft to rebuild. Prepare and Send
 			// (preservePlottedProject) keep the plot while the roster is unchanged, and copy the
 			// plotted fields to meeting scope where parties and the ENP sign. A real roster change,
 			// any other re-assign, or any REN/hybrid re-assign clears the plot as before.
@@ -1325,6 +1322,7 @@ export class MeetingSignersService {
 
 		let liveToSignCount = 0
 		let listedToSignUserIds = new Set<string>()
+		let qsignPreSignedPartyIds: Set<string> | null = null
 		if (isPreSigned && presignedHasDoconchainProject(qs ?? {})) {
 			const reconciled = await this.reconcileMixedPreSignedMeetingSigners({
 				appointmentId: apt.id,
@@ -1335,6 +1333,9 @@ export class MeetingSignersService {
 			listedToSignUserIds = reconciled.toSignUserIds
 			liveToSignCount = reconciled.toSignUserIds.size
 			rows = await loadSignatureRows()
+		}
+		if (isPreSigned && qs?.signingProvider === "qsign") {
+			qsignPreSignedPartyIds = await loadQsignPreSignedPartyUserIds(apt.id, documentId)
 		}
 
 		// Signer status is written by the DocOnChain webhook (Start, Finish, project.signed,
@@ -1415,7 +1416,12 @@ export class MeetingSignersService {
 					r.appearanceMode === "in_person" || r.appearanceMode === "remote"
 						? r.appearanceMode
 						: null,
-				isViewer: isPreSigned && role !== "notary" && !listedToSignUserIds.has(r.signerUserId),
+				isViewer:
+					isPreSigned &&
+					role !== "notary" &&
+					(qsignPreSignedPartyIds
+						? qsignPreSignedPartyIds.has(r.signerUserId)
+						: !listedToSignUserIds.has(r.signerUserId)),
 				quicksignSignerId: slotIdByUserId.get(r.signerUserId) ?? null,
 			}
 		})
@@ -3726,11 +3732,10 @@ export class MeetingSignersService {
 	/**
 	 * Tell one account that it no longer has access to a signing ceremony (QUA-712).
 	 *
-	 * Scoped to the revoked user's own room, plus the session room when the
-	 * appointment has one so a tab that joined only the room still hears it. The
-	 * other parties are told through `session:meeting-signing-updated` instead:
-	 * they refresh their signer list, they are not kicked. The payload carries no
-	 * invite secret, and this never signs the user out of the rest of the product.
+	 * This event is private to the revoked account. Other parties are told through
+	 * `session:meeting-signing-updated` instead: they refresh their signer list,
+	 * they are not kicked. The payload carries no invite secret, and this never
+	 * signs the user out of the rest of the product.
 	 */
 	async emitSignerAccessRevoked(args: {
 		revokedUserId: string
@@ -3747,14 +3752,6 @@ export class MeetingSignersService {
 		}
 		this.events.emitToUser(args.revokedUserId, "session:signer-access-revoked", payload)
 		if (!args.appointmentId) return
-		const [room] = await db
-			.select({ id: sessionRooms.id })
-			.from(sessionRooms)
-			.where(eq(sessionRooms.appointmentId, args.appointmentId))
-			.limit(1)
-		if (room) {
-			this.events.emitToSession(room.id, "session:signer-access-revoked", payload)
-		}
 		// The remaining parties re-read the roster so the corrected address shows.
 		await this.emitMeetingSigningUpdated(args.appointmentId)
 	}

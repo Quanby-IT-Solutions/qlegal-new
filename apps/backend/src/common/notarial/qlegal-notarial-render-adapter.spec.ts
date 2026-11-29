@@ -525,7 +525,7 @@ describe("qlegal notarial render adapter", () => {
 		expect(input.notarialRegistryId).toBeUndefined()
 	})
 
-	it("maps a live NRID above the ENB entry and omits a stub or unsynced act", () => {
+	it("maps a live NRID onto the render input and omits a stub or unsynced act", () => {
 		const act = baseRows().act
 		const live = qlegalRowsToNotarialRenderInput(
 			baseRows({

@@ -85,7 +85,7 @@ describe("buildEnpBusyHoldIntervals", () => {
 				sessionMode: "remote",
 			})
 		).toEqual([
-			{ start: "2026-11-16T17:00:00.000Z", end: "2026-11-16T18:00:00.000Z" },
+			// REN may overlap REN/IEN; only consultation (no sessionMode) remains.
 			{ start: "2026-11-16T21:00:00.000Z", end: "2026-11-16T22:00:00.000Z" },
 		])
 
@@ -97,7 +97,7 @@ describe("buildEnpBusyHoldIntervals", () => {
 				sessionMode: "in_person",
 			})
 		).toEqual([
-			{ start: "2026-11-16T19:00:00.000Z", end: "2026-11-16T20:00:00.000Z" },
+			// IEN may overlap IEN/REN; only consultation (no sessionMode) remains for the IEN lane.
 			{ start: "2026-11-16T21:00:00.000Z", end: "2026-11-16T22:00:00.000Z" },
 		])
 	})
@@ -123,7 +123,7 @@ describe("buildEnpBusyHoldIntervals", () => {
 		expect(holds).toEqual([{ start: "2026-11-16T17:00:00.000Z", end: "2026-11-16T18:30:00.000Z" }])
 	})
 
-	it("ignores Google busy for IEN so REN calendar events do not block", () => {
+	it("ignores Google busy and other IEN holds for IEN so they do not block", () => {
 		const holds = buildEnpBusyHoldIntervals({
 			fromMs: dayA.fromMs,
 			toMs: dayA.toMs,
@@ -142,7 +142,7 @@ describe("buildEnpBusyHoldIntervals", () => {
 			],
 			sessionMode: "in_person",
 		})
-		expect(holds).toEqual([{ start: "2026-11-16T17:00:00.000Z", end: "2026-11-16T18:00:00.000Z" }])
+		expect(holds).toEqual([])
 	})
 
 	it("clips holds that start before the day and spill into it", () => {

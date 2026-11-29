@@ -584,20 +584,20 @@ export async function embedNotarialLogos(
 	const logos =
 		set === "reference"
 			? {
-					notario: await embedKnown(
+					notario: await embedHeaderLogo(
 						pdf,
 						assets.notarioPhReferenceHeaderLogo,
 						"NotarioPH reference header logo"
 					),
-					quanby: await embedKnown(
+					quanby: await embedHeaderLogo(
 						pdf,
 						assets.quanbyLegalReferenceHeaderLogo,
 						"Quanby Legal reference header logo"
 					),
 				}
 			: {
-					notario: await embedKnown(pdf, assets.notarioPhLogo, "NotarioPH logo"),
-					quanby: await embedKnown(pdf, assets.quanbyLegalLogo, "Quanby Legal logo"),
+					notario: await embedHeaderLogo(pdf, assets.notarioPhLogo, "NotarioPH logo"),
+					quanby: await embedHeaderLogo(pdf, assets.quanbyLegalLogo, "Quanby Legal logo"),
 				}
 	perDocument[set] = logos
 	notarialLogoCache.set(pdf, perDocument)
@@ -627,6 +627,21 @@ function fitImage(
 	page.drawImage(image, { x, y, width, height })
 }
 
+/**
+ * Header logos keep their alpha. They sit on the page, including a gray or
+ * watermarked background, so compositing them onto white would paint a white
+ * rectangle behind the mark. pdf-lib stores the alpha as a soft-mask XObject.
+ */
+async function embedHeaderLogo(
+	pdf: PDFDocument,
+	bytes: Uint8Array,
+	label: string
+): Promise<PDFImage> {
+	const kind = imageKindFromMagic(bytes)
+	if (kind !== "png") throw new NotarialRenderError(`${label} must be a PNG or JPEG`)
+	return pdf.embedPng(bytes)
+}
+
 export async function embedKnown(
 	pdf: PDFDocument,
 	bytes: Uint8Array,
@@ -641,9 +656,8 @@ export async function embedKnown(
 /**
  * Composite a PNG onto white and drop the alpha channel.
  *
- * pdf-lib stores a soft mask as a second image XObject. The frame is allowed
- * three images per document — two logos and the seal — so the mask cannot
- * ride along. On a white page the composite looks the same.
+ * Used for the notary seal, which is drawn on the white seal card. Header
+ * logos must not go through this path — see `embedHeaderLogo`.
  */
 function opaquePng(bytes: Uint8Array, label: string): Uint8Array {
 	const source = decodeRgba(bytes, label)

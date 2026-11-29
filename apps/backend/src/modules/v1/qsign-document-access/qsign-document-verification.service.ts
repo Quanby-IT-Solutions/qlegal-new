@@ -22,6 +22,7 @@ import { getClientIp } from "@/common/http/client-ip"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 
+import { documentRevisionInfo } from "./lib/document-revision-info"
 import {
 	actTypeLabel,
 	liveNotarialRegistryId,
@@ -29,11 +30,13 @@ import {
 	scannedCodeForTrail,
 } from "./lib/public-verification-record"
 import {
+	findArchivedNotarizedProjectBySha256,
 	findQsignDocumentAccessByCode,
 	findQsignDocumentAccessBySha256,
 	findSealedQsignProjectBySha256,
 	normalizeSha256Hex,
 	projectIdsForQsignDocumentAccess,
+	type ArchivedNotarizedProjectRow,
 	type QsignDocumentAccessRow,
 } from "./lib/qsign-document-access.lookup"
 import { qsignDocumentRoleOf } from "./lib/qsign-document-party"
@@ -185,7 +188,9 @@ export class QsignDocumentVerificationService {
 
 		const checkedAt = new Date()
 		const sessionId = mintVerificationSessionId(checkedAt)
-		const legacy = await findSealedQsignProjectBySha256(sha256)
+		const legacy =
+			(await findSealedQsignProjectBySha256(sha256)) ??
+			(await findArchivedNotarizedProjectBySha256(sha256))
 		if (legacy) {
 			const result = await this.legacyRecord(legacy, sessionId, checkedAt)
 			await recordQsignVerificationEvent({
@@ -233,12 +238,14 @@ export class QsignDocumentVerificationService {
 	 * no parties and no document view), read from the same ENB entry key.
 	 */
 	private async legacyRecord(
-		project: NonNullable<Awaited<ReturnType<typeof findSealedQsignProjectBySha256>>>,
+		project: ArchivedNotarizedProjectRow,
 		sessionId: string,
 		checkedAt: Date
 	): Promise<DocumentHashLegacyVerified> {
 		const [act, notary] = await Promise.all([
-			this.enbAct(project.enpUserId, project.documentFileObjectId),
+			project.documentFileObjectId
+				? this.enbAct(project.enpUserId, project.documentFileObjectId)
+				: null,
 			this.notary(project.enpUserId),
 		])
 		const sealedAt = project.sealedAt ?? checkedAt
@@ -276,10 +283,11 @@ export class QsignDocumentVerificationService {
 			.where(eq(quicksignProjects.id, access.primaryQuicksignProjectId))
 			.limit(1)
 		const documentFileObjectId = access.documentFileObjectId ?? project?.documentFileObjectId
-		const [act, notary, viewerRole] = await Promise.all([
+		const [act, notary, viewerRole, revision] = await Promise.all([
 			documentFileObjectId ? this.enbAct(access.enpUserId, documentFileObjectId) : null,
 			this.notary(access.enpUserId),
 			qsignDocumentRoleOf(access, viewerUserId),
+			documentRevisionInfo(access),
 		])
 		let parties: DocumentVerificationParty[] = publicPartiesFromAct(act?.parties)
 		if (!parties.length) parties = await this.signerParties(access)
@@ -305,6 +313,8 @@ export class QsignDocumentVerificationService {
 				...effectiveVerifierView(access, checkedAt),
 				viewerIsParty: viewerRole !== null,
 			},
+			// T-015: corrected-copy chain (codes and dates only; never the reason or the actor).
+			...(revision ? { revision } : {}),
 		}
 	}
 

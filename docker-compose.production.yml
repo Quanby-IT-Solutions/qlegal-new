@@ -185,6 +185,9 @@ services:
       - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
       - S3_BUCKET_NAME=${S3_BUCKET_NAME:-}
       - S3_FORCE_PATH_STYLE=${S3_FORCE_PATH_STYLE:-true}
+      # T-015 notarized document revisions (Super Admin editor) and stamp text/date fields; both off unless "true".
+      - QSIGN_DOCUMENT_REVISIONS_ENABLED=${QSIGN_DOCUMENT_REVISIONS_ENABLED:-false}
+      - QSIGN_STAMP_TEXT_FIELDS=${QSIGN_STAMP_TEXT_FIELDS:-false}
     deploy:
       resources:
         limits:

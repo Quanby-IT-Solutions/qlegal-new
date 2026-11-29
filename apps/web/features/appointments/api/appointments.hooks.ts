@@ -12,6 +12,7 @@ import type {
 	Appointment,
 	AppointmentListResponse,
 	BookingQuotePaymentStatus,
+	ClientSelectableQuotePaymentChannel,
 	ConfirmExternalQuotePayment,
 	CreateAppointment,
 	CreateBookingQuotePaymentResult,
@@ -453,6 +454,23 @@ export function useAcceptBookingQuoteMutation() {
 			(orpcClient as any).appointment.acceptBookingQuote(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
+export function useSelectBookingQuotePaymentChannelMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			id: string
+			paymentChannel: ClientSelectableQuotePaymentChannel
+		}) => (orpcClient as any).appointment.selectBookingQuotePaymentChannel(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({ queryKey: ["orpc", "documentReviewRequest"] }),
+				queryClient.invalidateQueries({ queryKey: ["orpc", "documentReview"] }),
+			])
 		},
 	})
 }

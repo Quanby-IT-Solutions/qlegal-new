@@ -374,10 +374,17 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		attestationResponse?.signingMode === "pre_signed" &&
 		(meetingSignersQ.isLoading || meetingSignersQ.isPending) &&
 		!assignedMeetingSigner
+	const isUnassignedPreSignedUploader = Boolean(
+		role === "principal" &&
+		userId &&
+		apt?.clientId === userId &&
+		attestationResponse?.signingMode === "pre_signed" &&
+		!assignedMeetingSigner
+	)
 	const isPreSignedParty =
 		role !== "enp" &&
 		attestationResponse?.signingMode === "pre_signed" &&
-		assignedMeetingSigner?.isViewer === true
+		(assignedMeetingSigner?.isViewer === true || isUnassignedPreSignedUploader)
 	const fallbackAttestationText = React.useMemo(() => {
 		if (!apt) return ""
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers

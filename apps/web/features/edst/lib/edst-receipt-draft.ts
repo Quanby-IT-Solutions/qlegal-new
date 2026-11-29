@@ -51,10 +51,6 @@ export function documentOrdinalLabel(index: number, total: number): string {
 	return `Document ${index + 1} of ${total}`
 }
 
-export function previewChipLabel(index: number, label: string): string {
-	return `#${index + 1} ${label}`
-}
-
 export function stampCountLabel(count: number): string {
 	return `${count} stamp${count === 1 ? "" : "s"} attached`
 }

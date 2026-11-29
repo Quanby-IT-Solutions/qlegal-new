@@ -13,6 +13,7 @@ import {
 	refineWaivedNotarialFee,
 } from "../shared/external-paid-fee.js"
 import {
+	ClientSelectableQuotePaymentChannelEnum,
 	ExternalPaymentDetailsSchema,
 	ExternalQuotePaymentSummarySchema,
 	QuotePaymentChannelEnum,
@@ -754,6 +755,11 @@ export const MeetingPaymentStatusSchema = z.object({
 	einvoiceEnabled: z.boolean().optional(),
 	/** Unused leftover from HitPay sandbox; always omitted for new checkouts. */
 	sandboxTestMode: z.boolean().optional(),
+	/**
+	 * When the ENP left `quotePaymentChannel` unset, the methods the client may choose.
+	 * Empty/omitted when a channel is already locked.
+	 */
+	availablePaymentChannels: z.array(ClientSelectableQuotePaymentChannelEnum).optional(),
 	/** True in local dev when TLPE test API is configured. */
 	tlpeTestMode: z.boolean().optional(),
 	/** TLPE brand label used for the active payment link, when known. */
@@ -1254,7 +1260,11 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	lineItems: z.array(SendBookingQuoteLineItemSchema).min(1),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
-	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/**
+	 * Optional. Omit so the client picks among the ENP's available methods.
+	 * ₱0 quotes are stored as `waived` by the server when omitted.
+	 */
+	paymentChannel: QuotePaymentChannelEnum.optional(),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
 	/**
@@ -1270,6 +1280,10 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	.superRefine(refineExternalPaidFeeForQuote)
 	.superRefine(refineBillingArrangementPlatformFee)
 	.superRefine(refineWaivedNotarialFee)
+
+export const SelectBookingQuotePaymentChannelSchema = AppointmentIdSchema.extend({
+	paymentChannel: ClientSelectableQuotePaymentChannelEnum,
+})
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
@@ -1505,6 +1519,13 @@ export const NotaryDirectoryEntrySchema = z.object({
 	 * `lawyer` = course done, cannot notarize yet. Optional for older cached payloads.
 	 */
 	kind: z.enum(["enp", "lawyer"]).optional(),
+	/**
+	 * T-014: the ENP's enterprise (firm) name, for grouping a client's ENP pool in the firm
+	 * workspace. Null for marketplace (personal) ENPs. Never an email.
+	 */
+	enterpriseName: z.string().nullable().optional(),
+	/** T-014: the ENP's enterprise (firm) id, for grouping. Null for marketplace ENPs. */
+	enterpriseId: z.string().nullable().optional(),
 })
 
 /** Which weekly schedule a booking should read. */
@@ -1796,6 +1817,7 @@ export type ClientReschedule = z.infer<typeof ClientRescheduleSchema>
 export type ClientRescheduleResult = z.infer<typeof ClientRescheduleResultSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
+export type SelectBookingQuotePaymentChannel = z.infer<typeof SelectBookingQuotePaymentChannelSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
 export type CancelAppointment = z.infer<typeof CancelAppointmentSchema>
 export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>

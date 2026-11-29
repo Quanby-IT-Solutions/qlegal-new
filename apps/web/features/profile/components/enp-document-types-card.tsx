@@ -5,6 +5,15 @@ import { toast } from "sonner"
 
 import { type EnpDocumentType } from "@repo/contracts"
 
+import {
+	AlertDialog,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import {
@@ -61,6 +70,7 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 	const [editing, setEditing] = React.useState<EnpDocumentType | null>(null)
 	const [editName, setEditName] = React.useState("")
 	const [editPrice, setEditPrice] = React.useState("")
+	const [pendingDelete, setPendingDelete] = React.useState<EnpDocumentType | null>(null)
 
 	const types = Array.isArray(q.data) ? q.data : []
 	const isBusy = q.isLoading || createMut.isPending || updateMut.isPending || deleteMut.isPending
@@ -106,11 +116,12 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 		}
 	}
 
-	async function remove(row: EnpDocumentType) {
-		if (!confirm(`Delete “${row.name}”?`)) return
+	async function confirmDelete() {
+		if (!pendingDelete) return
 		try {
-			await deleteMut.mutateAsync(row.id)
+			await deleteMut.mutateAsync(pendingDelete.id)
 			toast.success("Document type deleted")
+			setPendingDelete(null)
 		} catch (error) {
 			toast.error(mutationErrorMessage(error))
 		}
@@ -164,7 +175,7 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 										type="button"
 										variant="destructive"
 										size="sm"
-										onClick={() => void remove(t)}
+										onClick={() => setPendingDelete(t)}
 										disabled={isBusy}
 									>
 										Delete
@@ -272,6 +283,37 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
+
+			<AlertDialog
+				open={pendingDelete !== null}
+				onOpenChange={open => {
+					if (!open && !deleteMut.isPending) setPendingDelete(null)
+				}}
+			>
+				<AlertDialogContent>
+					{pendingDelete ? (
+						<>
+							<AlertDialogHeader>
+								<AlertDialogTitle>Delete document type?</AlertDialogTitle>
+								<AlertDialogDescription>
+									{`This will permanently remove “${pendingDelete.name}” (${formatPhpLabel(pendingDelete.pricePhp)}) from your document types & fees. This can't be undone.`}
+								</AlertDialogDescription>
+							</AlertDialogHeader>
+							<AlertDialogFooter>
+								<AlertDialogCancel disabled={deleteMut.isPending}>Cancel</AlertDialogCancel>
+								<Button
+									type="button"
+									variant="destructive"
+									disabled={deleteMut.isPending}
+									onClick={() => void confirmDelete()}
+								>
+									{deleteMut.isPending ? "Deleting…" : "Delete"}
+								</Button>
+							</AlertDialogFooter>
+						</>
+					) : null}
+				</AlertDialogContent>
+			</AlertDialog>
 		</Card>
 	)
 }

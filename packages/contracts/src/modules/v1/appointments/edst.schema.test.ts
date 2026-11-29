@@ -213,6 +213,7 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			fileObjectId: "file-1",
 			notarizationType: "acknowledgment",
 			feePhp: 1500,
+			feeRemarks: "Standard Rate",
 		})
 		expect(omitted.success).toBe(false)
 		expect(
@@ -225,6 +226,7 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			fileObjectId: "file-1",
 			notarizationType: "jurat",
 			feePhp: 1500,
+			feeRemarks: "Standard Rate",
 			edstCount: 0,
 		})
 		expect(zero.success).toBe(false)
@@ -243,6 +245,7 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			fileObjectId: "file-1",
 			notarizationType: "acknowledgment",
 			feePhp: 1500,
+			feeRemarks: "Standard Rate",
 			edstCount: 2,
 		})
 		expect(missing.success).toBe(false)

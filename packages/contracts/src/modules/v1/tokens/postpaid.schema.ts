@@ -115,7 +115,8 @@ export const PostpaidSummarySchema = z.object({
 	canPayOpenStatement: z.boolean().default(true),
 	suspended: z.boolean(),
 	suspendedAt: z.string().nullable(),
-	unbilledTokens: z.number().int(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	unbilledTokens: z.number(),
 	/** Net unbilled pesos (before VAT). */
 	unbilledPhp: z.number().int(),
 	/** Estimated 12% VAT on unbilled usage. */
@@ -128,10 +129,10 @@ export const PostpaidSummarySchema = z.object({
 	graceDays: z.number().int(),
 	openStatement: PostpaidStatementSchema.nullable(),
 	/** Most postpaid Qredits that may be owed before new spends are blocked. */
-	creditLimitTokens: z.number().int().nonnegative(),
-	/** Unbilled usage plus unpaid statements. */
-	outstandingTokens: z.number().int().nonnegative(),
-	remainingTokens: z.number().int().nonnegative(),
+	creditLimitTokens: z.number().nonnegative(),
+	/** Unbilled usage plus unpaid statements. Allows 1-decimal OFW promo amounts. */
+	outstandingTokens: z.number().nonnegative(),
+	remainingTokens: z.number().nonnegative(),
 	/** Outstanding is at least 80% of the limit. */
 	nearLimit: z.boolean(),
 	/** Reload request waiting on a super admin, if any. */
@@ -153,8 +154,8 @@ export const PostpaidPeriodOptionSchema = z.object({
 	periodLabel: z.string(),
 	/** VAT-inclusive statement total; null for free-only usage months. */
 	amountPhp: z.number().int().nullable(),
-	/** Free/bonus Qredits consumed in a usage-only month. */
-	freeTokens: z.number().int().nonnegative().optional(),
+	/** Free/bonus Qredits consumed in a usage-only month. Allows 1-decimal amounts. */
+	freeTokens: z.number().nonnegative().optional(),
 })
 
 export const ListPostpaidStatementsResultSchema = z.object({
@@ -176,9 +177,10 @@ export const PostpaidUsageItemSchema = z.object({
 	createdAt: z.string(),
 	entryType: z.string(),
 	chargeLabel: z.string(),
-	totalTokens: z.number().int(),
-	postpaidTokens: z.number().int(),
-	coveredByBalanceTokens: z.number().int(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	totalTokens: z.number(),
+	postpaidTokens: z.number(),
+	coveredByBalanceTokens: z.number(),
 	postpaidPhp: z.number().int(),
 	appointmentId: z.string().nullable(),
 	appointmentTitle: z.string().nullable(),
@@ -195,10 +197,11 @@ export const PostpaidUsageSubtotalSchema = z.object({
 	entryType: z.string(),
 	chargeLabel: z.string(),
 	count: z.number().int(),
-	postpaidTokens: z.number().int(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	postpaidTokens: z.number(),
 	postpaidPhp: z.number().int(),
 	/** Free/bonus Qredits in this charge type. */
-	coveredByBalanceTokens: z.number().int().nonnegative().default(0),
+	coveredByBalanceTokens: z.number().nonnegative().default(0),
 })
 
 export const ListPostpaidUsageInputSchema = z.object({
@@ -219,12 +222,12 @@ export const ListPostpaidUsageResultSchema = z.object({
 	periodStart: z.string(),
 	periodEnd: z.string(),
 	periodLabel: z.string(),
-	/** All consumed Qredits (postpaid + free cover). */
-	totalTokens: z.number().int(),
+	/** All consumed Qredits (postpaid + free cover). Allows 1-decimal OFW promo amounts. */
+	totalTokens: z.number(),
 	/** Billable postpaid pesos only. */
 	totalPhp: z.number().int(),
 	/** Free/bonus Qredits in this period. */
-	freeTokens: z.number().int().nonnegative().default(0),
+	freeTokens: z.number().nonnegative().default(0),
 	subtotals: z.array(PostpaidUsageSubtotalSchema),
 	items: z.array(PostpaidUsageItemSchema),
 	nextCursor: z.string().nullable(),
@@ -285,7 +288,7 @@ export const AdminPostpaidStatementSchema = PostpaidStatementSchema.extend({
 	enpName: z.string(),
 	enpEmail: z.string(),
 	/** The wallet's effective postpaid limit. */
-	creditLimitTokens: z.number().int().nonnegative(),
+	creditLimitTokens: z.number().nonnegative(),
 	/** True when the wallet uses the platform default limit. */
 	isDefaultLimit: z.boolean(),
 	/** Bank-transfer proofs toward this monthly bill (newest last). */
@@ -368,9 +371,9 @@ export const AdminPostpaidReloadRequestSchema = PostpaidReloadRequestSchema.exte
 	enpName: z.string(),
 	enpEmail: z.string(),
 	/** The wallet's effective postpaid limit right now. */
-	creditLimitTokens: z.number().int().nonnegative(),
-	/** Unbilled usage plus unpaid statements right now. */
-	outstandingTokens: z.number().int().nonnegative(),
+	creditLimitTokens: z.number().nonnegative(),
+	/** Unbilled usage plus unpaid statements right now. Allows 1-decimal amounts. */
+	outstandingTokens: z.number().nonnegative(),
 })
 
 export const AdminListPostpaidReloadRequestsResultSchema = z.object({
@@ -394,7 +397,8 @@ export const PostpaidWaiveRequestSchema = z.object({
 	userId: z.string(),
 	workspaceSubOrgId: z.string(),
 	ledgerEntryId: z.string(),
-	requestedTokens: z.number().int().positive(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	requestedTokens: z.number().positive(),
 	status: PostpaidWaiveRequestStatusEnum,
 	reason: z.string(),
 	decidedAt: z.string().nullable(),

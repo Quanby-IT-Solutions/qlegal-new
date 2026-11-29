@@ -299,7 +299,7 @@ export class MeetingEnbSigningService {
 			})
 		}
 
-		if (!(await this.isEnbSigningFullyComplete(appointmentId, apt.enpUserId))) {
+		if (!(await this.isEnbSigningReadyToEndSession(apt))) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
 					apt.enbSigningStatus === "active"
@@ -1258,14 +1258,8 @@ export class MeetingEnbSigningService {
 		)
 		const usesDoconchainEnb = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
 		/** Live DocOnChain image-lag may finish later; pre-signed pad rows must stay active. */
-		const canEarlyCompleteDoconchainEnb = async () => {
-			if (!usesDoconchainEnb || !docsCompleteIncludingNotary) return false
-			if (await this.hasMissingEnbCoverageForSealedDocuments(apt)) return false
-			const pending = rows.filter(r => r.status === "pending")
-			if (!pending.length) return true
-			const padNeeded = await this.filterPendingThatNeedEnbPad(apt, pending)
-			return padNeeded.length === 0
-		}
+		const canEarlyCompleteDoconchainEnb = () =>
+			this.canCompleteLiveDoconchainEnbWithoutPad(apt, rows)
 
 		if (!rows.length) {
 			if (apt.enbSigningStatus === "active") {
@@ -1570,7 +1564,8 @@ export class MeetingEnbSigningService {
 			(await this.isEnbSigningFullyComplete(workingApt.id, workingApt.enpUserId)) ||
 			(ienLiveUsesDoconchainPrincipalSignature &&
 				workingApt.enbSigningStatus === "completed" &&
-				padNeededPending.length === 0)
+				padNeededPending.length === 0 &&
+				(await this.canCompleteLiveDoconchainEnbWithoutPad(workingApt, allPending)))
 		const canEndSession =
 			enbSigningRecorded && (await this.areSealedNotarizedPdfsStored(workingApt.id))
 		const myPendingRequiresPresence = await this.pendingEntriesRequirePresence(
@@ -2087,6 +2082,52 @@ export class MeetingEnbSigningService {
 	}
 
 	/**
+	 * Live DocOnChain signatures already satisfy the party-signature step in the ENB. If
+	 * copying a signature image from DocOnChain is delayed, do not make the signer repeat
+	 * the signature on the in-app pad. Pre-signed rows still require that pad.
+	 */
+	private async canCompleteLiveDoconchainEnbWithoutPad(
+		apt: typeof appointments.$inferSelect,
+		rows?: (typeof meetingEnbSignatureRequests.$inferSelect)[]
+	): Promise<boolean> {
+		const liveDoconchain = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
+		if (!liveDoconchain) return false
+
+		const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
+		if (
+			progress.assignedPrincipalCount === 0 ||
+			progress.documentSignedPrincipalCount < progress.assignedPrincipalCount
+		) {
+			return false
+		}
+		if (
+			!(await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
+				includeNotary: true,
+			}))
+		) {
+			return false
+		}
+		if (await this.hasMissingEnbCoverageForSealedDocuments(apt)) return false
+
+		const requests = rows ?? (await this.loadAllRequests(apt.id))
+		const pending = requests.filter(r => r.status === "pending")
+		const padNeeded = await this.filterPendingThatNeedEnbPad(apt, pending)
+		return padNeeded.length === 0
+	}
+
+	/**
+	 * ENB status/readiness must agree with the live-signing completion rule used when the
+	 * appointment is marked completed, while preserving strict pad signing for pre-signed docs.
+	 */
+	private async isEnbSigningReadyToEndSession(
+		apt: typeof appointments.$inferSelect
+	): Promise<boolean> {
+		if (await this.isEnbSigningFullyComplete(apt.id, apt.enpUserId)) return true
+		if (apt.enbSigningStatus !== "completed") return false
+		return this.canCompleteLiveDoconchainEnbWithoutPad(apt)
+	}
+
+	/**
 	 * True when a sealed notarizable document still lacks ENB rows for its signed principals /
 	 * witnesses — e.g. live doc finished first in a mixed meeting before the pre-signed act exists.
 	 */
@@ -2154,7 +2195,7 @@ export class MeetingEnbSigningService {
 	): Promise<typeof appointments.$inferSelect> {
 		if (apt.enbSigningStatus !== "completed") return apt
 
-		const fullyComplete = await this.isEnbSigningFullyComplete(apt.id, apt.enpUserId)
+		const fullyComplete = await this.isEnbSigningReadyToEndSession(apt)
 		if (fullyComplete) return apt
 
 		const now = new Date()

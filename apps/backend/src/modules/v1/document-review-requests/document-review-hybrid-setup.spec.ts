@@ -711,7 +711,10 @@ describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 	it("holds back the payment link for an unconfirmed hybrid setup with participants", async () => {
 		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
 
-		await prepare(service)({ ...hybridRow, hybridSetupConfirmedAt: null }, false)
+		await prepare(service)(
+			{ ...hybridRow, hybridSetupConfirmedAt: null, quotePaymentChannel: "altpaynet" },
+			false
+		)
 
 		expect(quoteEinvoice.issueForAppointment).not.toHaveBeenCalled()
 		expect(quoteExternalPayment.issueForAppointment).not.toHaveBeenCalled()
@@ -724,7 +727,10 @@ describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 	it("issues the payment link once the hybrid setup is confirmed", async () => {
 		const { service, quoteEinvoice } = makeService()
 
-		await prepare(service)({ ...hybridRow, hybridSetupConfirmedAt: new Date() }, false)
+		await prepare(service)(
+			{ ...hybridRow, hybridSetupConfirmedAt: new Date(), quotePaymentChannel: "altpaynet" },
+			false
+		)
 
 		expect(quoteEinvoice.issueForAppointment).toHaveBeenCalledWith("appt-1")
 	})
@@ -732,7 +738,10 @@ describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 	it("issues the payment link for hybrid quotes without participants", async () => {
 		const { service, quoteExternalPayment } = makeService()
 
-		await prepare(service)({ ...hybridRow, hybridParticipants: [] }, true)
+		await prepare(service)(
+			{ ...hybridRow, hybridParticipants: [], quotePaymentChannel: "external" },
+			true
+		)
 
 		expect(quoteExternalPayment.issueForAppointment).toHaveBeenCalledWith("appt-1")
 	})
@@ -740,7 +749,10 @@ describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 	it("issues the payment link for remote quotes", async () => {
 		const { service, quoteEinvoice } = makeService()
 
-		await prepare(service)({ ...hybridRow, sessionMode: "remote" }, false)
+		await prepare(service)(
+			{ ...hybridRow, sessionMode: "remote", quotePaymentChannel: "altpaynet" },
+			false
+		)
 
 		expect(quoteEinvoice.issueForAppointment).toHaveBeenCalledWith("appt-1")
 	})

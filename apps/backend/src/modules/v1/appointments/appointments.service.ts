@@ -19,6 +19,7 @@ import {
 	or,
 	sql,
 } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 
 import {
 	appointmentSupportsIenSigning,
@@ -93,6 +94,7 @@ import {
 	type RescheduleIenSignerSlots,
 	type RescheduleRenSignerSlots,
 	type ResolvedBookingInvite,
+	type SelectBookingQuotePaymentChannel,
 	type SendBookingQuote,
 	type SessionSignerSlot,
 	type SetQuotePaymentDeadline,
@@ -172,9 +174,13 @@ import {
 } from "@/modules/v1/sessions/lib/signer-schedule-window"
 import {
 	assertSameFirmOrIndependent,
+	enterprisePoolFirmIds,
 	FIRM_PAIRING_MESSAGE,
 	firmSubOrgIdForDirectoryViewer,
 	firmSubOrgIdForEnpUser,
+	jobPairingStamp,
+	reassignedJobStamp,
+	reviewStampFromReplacement,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
@@ -270,6 +276,7 @@ import {
 	meetingOnPlatformAmountDuePhp,
 	meetingStartRequiresOnlinePaymentCoverage,
 } from "./lib/booking-quote-payment"
+import { resolveClientSelectableQuoteChannels as listClientSelectableQuoteChannels } from "./lib/booking-quote-client-channels"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import {
 	canEnpCancelAppointment,
@@ -925,7 +932,16 @@ export class AppointmentsService {
 		const viewerFirmId = ctx?.userId
 			? await firmSubOrgIdForDirectoryViewer(ctx.userId, ctx.activeContext)
 			: null
-		const firmScope = buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(viewerFirmId))
+		// T-014: the firm workspace lists the firm's ENP pool (firm + active sub-enterprises).
+		const poolFirmIds = viewerFirmId ? await enterprisePoolFirmIds(viewerFirmId) : []
+		const firmScope = buildDirectoryFirmScopeClause(
+			resolveDirectoryFirmAudience(viewerFirmId, poolFirmIds)
+		)
+		const enpFirm = alias(subOrgs, "directory_enp_firm")
+		// The ENP's own firm workspace (dual membership, or legacy ENP sitting on the firm org).
+		const enpFirmIdSql = sql<
+			string | null
+		>`coalesce(${enpProfiles.firmSubOrgId}, case when ${subOrgs.kind} = 'firm' then ${enpProfiles.subOrgId} end)`
 
 		const rows = await db
 			.select({
@@ -942,18 +958,22 @@ export class AppointmentsService {
 				baseFee: enpProfiles.directoryBaseFeePhp,
 				modes: enpProfiles.directoryOfferedModes,
 				subOrgId: enpProfiles.subOrgId,
+				enpFirmId: enpFirmIdSql,
+				enterpriseName: enpFirm.name,
 				lastSeenAt: userWorkspacePresence.lastSeenAt,
 				kind: buildDirectoryKindSelect(),
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.leftJoin(enpFirm, and(eq(enpFirm.id, enpFirmIdSql), eq(enpFirm.kind, "firm")))
 			.leftJoin(
 				userWorkspacePresence,
 				and(
 					eq(userWorkspacePresence.userId, enpProfiles.userId),
+					// Presence is per workspace: a pool ENP is online in *their* firm, not the viewer's.
 					viewerFirmId
-						? eq(userWorkspacePresence.workspaceSubOrgId, viewerFirmId)
+						? sql`${userWorkspacePresence.workspaceSubOrgId} = coalesce(${enpFirmIdSql}, ${viewerFirmId})`
 						: eq(userWorkspacePresence.workspaceSubOrgId, enpProfiles.subOrgId)
 				)
 			)
@@ -980,11 +1000,13 @@ export class AppointmentsService {
 				isOnline: isOnlineInWorkspace(
 					r.lastSeenAt,
 					live.get(r.userId),
-					viewerFirmId ?? r.subOrgId,
+					viewerFirmId ? (r.enpFirmId ?? viewerFirmId) : r.subOrgId,
 					nowMs
 				),
 				avatarUrl: r.image?.trim() ? r.image : null,
 				kind: r.kind === "enp" ? "enp" : "lawyer",
+				enterpriseId: viewerFirmId ? (r.enpFirmId ?? null) : null,
+				enterpriseName: viewerFirmId ? (r.enterpriseName ?? null) : null,
 			}
 		})
 	}
@@ -1500,20 +1522,35 @@ export class AppointmentsService {
 							guestInviteScope
 						)!
 		if (ctx.activeContext === "firm" && ctx.activeSubOrgId) {
-			return and(roleScope, eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId))!
+			return and(roleScope, this.firmAppointmentWorkspaceScope(ctx.userId, ctx.activeSubOrgId))!
 		}
 		return and(roleScope, this.personalAppointmentWorkspaceScope())!
+	}
+
+	/**
+	 * Firm workspace: jobs stamped with this firm, plus (T-014) this ENP's pool jobs from a parent
+	 * enterprise's client, which are stamped with the client's firm but keyed on the ENP's firm.
+	 */
+	private firmAppointmentWorkspaceScope(userId: string, activeSubOrgId: string) {
+		return or(
+			eq(appointments.workspaceSubOrgId, activeSubOrgId),
+			and(eq(appointments.enpUserId, userId), eq(appointments.enpFirmSubOrgId, activeSubOrgId))
+		)!
 	}
 
 	/** Workspace filter for appointment joins (same policy as appointmentsScopeWhere). */
 	private appointmentWorkspaceScope(ctx: QlegalSessionContext) {
 		if (ctx.activeContext === "firm" && ctx.activeSubOrgId) {
-			return eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)
+			return this.firmAppointmentWorkspaceScope(ctx.userId, ctx.activeSubOrgId)
 		}
 		return this.personalAppointmentWorkspaceScope()
 	}
 
-	/** Hide unpaid document-review checkout appointments; show them once quote payment confirms. */
+	/**
+	 * Hide unpaid document-review checkout shells until quote payment confirms.
+	 * Consultation quotes keep a real meeting time when sent, so they stay on the ENP
+	 * Appointments calendar (and list) as holds — notarization payment shells do not.
+	 */
 	private excludeDocumentReviewStagingAppointments() {
 		const stagingQuoteAppointmentIds = db
 			.select({ id: documentReviewRequests.quoteAppointmentId })
@@ -1522,7 +1559,8 @@ export class AppointmentsService {
 
 		return or(
 			notInArray(appointments.id, stagingQuoteAppointmentIds),
-			ne(appointments.status, "quote_sent")
+			ne(appointments.status, "quote_sent"),
+			eq(appointments.appointmentPurpose, "consultation")
 		)!
 	}
 
@@ -4927,9 +4965,10 @@ export class AppointmentsService {
 			)
 		}
 
-		await assertSameFirmOrIndependent(ctx.userId, input.enpId, {
+		const pairingBasis = await assertSameFirmOrIndependent(ctx.userId, input.enpId, {
 			clientActiveContext: ctx.activeContext,
 		})
+		const pairingStamp = await jobPairingStamp(input.enpId, pairingBasis)
 
 		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
 			enpId: input.enpId,
@@ -4970,6 +5009,8 @@ export class AppointmentsService {
 				clientUserId: ctx.userId,
 				enpUserId: input.enpId,
 				workspaceSubOrgId: ctx.activeSubOrgId ?? null,
+				enpFirmSubOrgId: pairingStamp.enpFirmSubOrgId,
+				pairingBasis: pairingStamp.pairingBasis,
 				title: input.title,
 				description: input.description ?? null,
 				status: "pending",
@@ -5108,12 +5149,19 @@ export class AppointmentsService {
 			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
 			0
 		)
+		/** ₱0 quotes never need a client payment step — lock as waived (except billing). */
+		const resolvedPaymentChannel =
+			quotedTotalPhp === 0
+				? input.paymentChannel === "billing_arrangement"
+					? "billing_arrangement"
+					: "waived"
+				: input.paymentChannel
 		let quoteExternalPaidFeePhp: number | null
 		try {
 			quoteExternalPaidFeePhp = resolveQuoteExternalPaidFeePhp({
 				platformTotalPhp: quotedTotalPhp,
 				externalPaidFeePhp: input.externalPaidFeePhp,
-				paymentChannel: input.paymentChannel,
+				paymentChannel: resolvedPaymentChannel,
 			})
 		} catch (error) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -5123,9 +5171,12 @@ export class AppointmentsService {
 						: "Enter the fee the client already paid outside QLegal.",
 			})
 		}
-		const isBillingArrangement = input.paymentChannel === "billing_arrangement"
-		const isWaived = input.paymentChannel === "waived"
-		const isCash = input.paymentChannel === "cash"
+		const isBillingArrangement = resolvedPaymentChannel === "billing_arrangement"
+		const isWaived = resolvedPaymentChannel === "waived"
+		const isCash = resolvedPaymentChannel === "cash"
+		/** ENP omitted the channel — client picks among available methods after send. */
+		const clientChoosesPayment =
+			quotedTotalPhp > 0 && !resolvedPaymentChannel && !isBillingArrangement
 		if (isCash) {
 			const isRen =
 				row.sessionMode === "remote" &&
@@ -5168,11 +5219,15 @@ export class AppointmentsService {
 			row.bookingPaymentMethod !== "cash" &&
 			!isBillingArrangement &&
 			!isWaived &&
-			!isCash
-		const useExternalPayment = needsOnlinePayment && input.paymentChannel === "external"
-		const usePaymongo = needsOnlinePayment && input.paymentChannel === "paymongo"
+			!isCash &&
+			!clientChoosesPayment
+		const useExternalPayment = needsOnlinePayment && resolvedPaymentChannel === "external"
+		const usePaymongo = needsOnlinePayment && resolvedPaymentChannel === "paymongo"
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(row.enpUserId, input.externalPayment!)
+		} else if (clientChoosesPayment && input.externalPayment) {
+			/** Save account details for the client picker without locking the channel. */
+			await this.quoteExternalPayment.saveEnpDetails(row.enpUserId, input.externalPayment)
 		} else if (usePaymongo) {
 			try {
 				await this.quotePaymongo.assertCanIssue(row.enpUserId, row.workspaceSubOrgId)
@@ -5252,17 +5307,19 @@ export class AppointmentsService {
 				quoteSecretaryPhone: input.secretaryPhone.trim() || null,
 				quoteExternalPaidFeePhp,
 				quoteBillingCompanyId: isBillingArrangement ? billingCompanyId : null,
-				quotePaymentChannel: isBillingArrangement
-					? "billing_arrangement"
-					: isWaived
-						? "waived"
-						: isCash
-							? "cash"
-							: useExternalPayment
-								? "external"
-								: usePaymongo
-									? "paymongo"
-									: "altpaynet",
+				quotePaymentChannel: clientChoosesPayment
+					? null
+					: isBillingArrangement
+						? "billing_arrangement"
+						: isWaived
+							? "waived"
+							: isCash
+								? "cash"
+								: useExternalPayment
+									? "external"
+									: usePaymongo
+										? "paymongo"
+										: "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
 					: false,
@@ -5272,7 +5329,9 @@ export class AppointmentsService {
 			.returning()
 		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
 
-		await this.issueQuoteEinvoice(appointmentId)
+		if (!clientChoosesPayment) {
+			await this.issueQuoteEinvoice(appointmentId)
+		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!
 		this.events.emitToUser(row.clientUserId, "appointments:updated", {
@@ -5294,6 +5353,144 @@ export class AppointmentsService {
 				}`
 			)
 		})
+		return shaped
+	}
+
+	/**
+	 * Client chooses a payment method on a quote the ENP left open (`quotePaymentChannel` null).
+	 * Issues PayMongo / AltPayNet / external payment afterward; cash waits for accept.
+	 */
+	async selectBookingQuotePaymentChannel(
+		ctx: QlegalSessionContext | null,
+		input: SelectBookingQuotePaymentChannel
+	): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const appointmentId = input.id
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client can choose a payment method for this quote",
+			})
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment method can only be chosen while a quote is open",
+			})
+		}
+		if (row.quotePaymentChannel) {
+			if (row.quotePaymentChannel === input.paymentChannel) {
+				return (await this.shapeMany([row]))[0]!
+			}
+			throw new ORPCError("BAD_REQUEST", {
+				message: "A payment method is already set for this quote",
+			})
+		}
+
+		const available = await this.resolveClientSelectableQuoteChannels(row)
+		if (!available.includes(input.paymentChannel)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "That payment method is not available for this quote",
+			})
+		}
+
+		if (input.paymentChannel === "paymongo") {
+			try {
+				await this.quotePaymongo.assertCanIssue(row.enpUserId, row.workspaceSubOrgId)
+			} catch (error) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", {
+					message:
+						error instanceof Error
+							? error.message
+							: "PayMongo is not configured on this server",
+				})
+			}
+		} else if (input.paymentChannel === "external") {
+			const [enp] = await db
+				.select({ details: enpProfiles.externalPaymentDetails })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, row.enpUserId))
+				.limit(1)
+			if (!enp?.details) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Your notary has not set up GCash, Maya, or bank transfer details yet. Choose another method.",
+				})
+			}
+		} else if (input.paymentChannel === "altpaynet") {
+			try {
+				await this.quoteEinvoice.assertCanInvoiceQuote(row.enpUserId, row.workspaceSubOrgId)
+			} catch (error) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", {
+					message:
+						error instanceof Error
+							? error.message
+							: "AltPayNet e-invoice is not available for this quote",
+				})
+			}
+		} else if (input.paymentChannel === "cash") {
+			const purpose = row.appointmentPurpose ?? "notarization"
+			const isRen = row.sessionMode === "remote" && purpose === "notarization"
+			if (row.sessionMode !== "in_person" && !isRen) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Cash is only available for in-person or remote notarization quotes",
+				})
+			}
+		}
+
+		const now = new Date()
+		const [updated] = await db
+			.update(appointments)
+			.set({
+				quotePaymentChannel: input.paymentChannel,
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, appointmentId))
+			.returning()
+		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not save payment method" })
+
+		const linkedReviews = await db
+			.update(documentReviewRequests)
+			.set({
+				quotePaymentChannel: input.paymentChannel,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.quoteAppointmentId, appointmentId))
+			.returning({ id: documentReviewRequests.id })
+
+		if (input.paymentChannel === "cash") {
+			await this.quoteEinvoice.supersedeOpen({ appointmentId }, "Client chose cash")
+			await this.quotePaymongo.supersedeOpen(appointmentId, "Client chose cash")
+			await this.quoteExternalPayment.supersedeOpen(appointmentId, "Client chose cash")
+		} else {
+			await this.issueQuoteEinvoice(appointmentId)
+		}
+
+		const shaped = (await this.shapeMany([updated]))[0]!
+		this.events.emitToUser(row.clientUserId, "appointments:updated", {
+			appointmentId,
+			status: "quote_sent",
+		})
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", {
+			appointmentId,
+			status: "quote_sent",
+		})
+		for (const review of linkedReviews) {
+			this.events.emitToUser(row.clientUserId, "document-review:updated", {
+				reviewRequestId: review.id,
+				status: "quote_sent",
+			})
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
+				reviewRequestId: review.id,
+				status: "quote_sent",
+			})
+		}
 		return shaped
 	}
 
@@ -5367,6 +5564,12 @@ export class AppointmentsService {
 		if (notarialFeePhp <= 0) {
 			// ₱0 / pro bono acceptance still locks quote fees for the live session.
 			return this.finalizeBookingQuoteAcceptance(row, "waived")
+		}
+
+		if (!row.quotePaymentChannel) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Choose how you will pay this quote before accepting",
+			})
 		}
 
 		const paymentMethod = input.paymentMethod
@@ -5897,16 +6100,23 @@ export class AppointmentsService {
 					.limit(1)
 				if (replacement) {
 					const [reviewRequest] = await tx
-						.select({ id: documentReviewRequests.id })
+						.select({
+							id: documentReviewRequests.id,
+							pairingBasis: documentReviewRequests.pairingBasis,
+						})
 						.from(documentReviewRequests)
 						.where(eq(documentReviewRequests.approvedAppointmentId, proposal.appointmentId))
 						.limit(1)
 					if (reviewRequest) {
+						const stamp = await reviewStampFromReplacement(replacement, reviewRequest)
 						await tx
 							.update(documentReviewRequests)
 							.set({
 								approvedAppointmentId: replacement.id,
 								enpUserId: replacement.enpUserId,
+								// MED2: the review follows the replacement ENP's firm.
+								enpFirmSubOrgId: stamp.enpFirmSubOrgId,
+								pairingBasis: stamp.pairingBasis,
 								updatedAt: new Date(),
 							})
 							.where(eq(documentReviewRequests.id, reviewRequest.id))
@@ -5992,12 +6202,16 @@ export class AppointmentsService {
 					: source.quoteSentAt
 						? "quote_sent"
 						: "pending"
+			// MED2: restamp the firm to the replacement ENP's firm and carry the pairing basis.
+			const replacementStamp = await reassignedJobStamp(proposal.proposedEnpUserId, source)
 			const [replacement] = await tx
 				.insert(appointments)
 				.values({
 					clientUserId: source.clientUserId,
 					enpUserId: proposal.proposedEnpUserId,
 					workspaceSubOrgId: source.workspaceSubOrgId ?? null,
+					enpFirmSubOrgId: replacementStamp.enpFirmSubOrgId,
+					pairingBasis: replacementStamp.pairingBasis,
 					title: source.title,
 					description: source.description,
 					status: replacementStatus,
@@ -6056,6 +6270,9 @@ export class AppointmentsService {
 					.set({
 						approvedAppointmentId: replacement.id,
 						enpUserId: replacement.enpUserId,
+						// MED2: the review follows the replacement ENP's firm.
+						enpFirmSubOrgId: replacement.enpFirmSubOrgId,
+						pairingBasis: replacement.pairingBasis,
 						updatedAt: now,
 					})
 					.where(eq(documentReviewRequests.id, reviewRequest.id))
@@ -8042,9 +8259,10 @@ export class AppointmentsService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (
-			channelRow?.quotePaymentChannel === "billing_arrangement" ||
-			channelRow?.quotePaymentChannel === "waived" ||
-			channelRow?.quotePaymentChannel === "cash"
+			!channelRow?.quotePaymentChannel ||
+			channelRow.quotePaymentChannel === "billing_arrangement" ||
+			channelRow.quotePaymentChannel === "waived" ||
+			channelRow.quotePaymentChannel === "cash"
 		) {
 			return
 		}
@@ -8557,6 +8775,7 @@ export class AppointmentsService {
 			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 			const needsIssue =
 				!active &&
+				Boolean(row.quotePaymentChannel) &&
 				(this.quoteEinvoice.isEnabled() ||
 					this.quotePaymongo.isEnabled() ||
 					row.quotePaymentChannel === "external" ||
@@ -8577,7 +8796,64 @@ export class AppointmentsService {
 			tlpeTransactionId,
 			feeMode: "card",
 		})
-		return this.withMeetingPaymentDevSimulateFlag(status, row)
+		const withFlag = this.withMeetingPaymentDevSimulateFlag(status, row)
+		if (row.status === "quote_sent" && !row.quotePaymentChannel) {
+			return {
+				...withFlag,
+				availablePaymentChannels: await this.resolveClientSelectableQuoteChannels(row),
+			}
+		}
+		return withFlag
+	}
+
+	/** Payment methods the client may pick when the ENP did not lock a channel on send. */
+	private async resolveClientSelectableQuoteChannels(
+		row: typeof appointments.$inferSelect
+	): Promise<Array<"paymongo" | "altpaynet" | "external" | "cash">> {
+		const [[review], [enp]] = await Promise.all([
+			db
+				.select({ ctcStage: documentReviewRequests.ctcStage })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.quoteAppointmentId, row.id))
+				.limit(1),
+			db
+				.select({ details: enpProfiles.externalPaymentDetails })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, row.enpUserId))
+				.limit(1),
+		])
+
+		if (review?.ctcStage) {
+			const channels: Array<"altpaynet" | "external"> = []
+			if (enp?.details) channels.push("external")
+			try {
+				await this.quoteEinvoice.assertCanInvoiceQuote(row.enpUserId, row.workspaceSubOrgId)
+				channels.push("altpaynet")
+			} catch {
+				/* AltPayNet is omitted when this ENP or workspace cannot issue an invoice. */
+			}
+			return channels
+		}
+
+		let paymongoAvailable = false
+		if (
+			(row.appointmentPurpose ?? "notarization") === "consultation" &&
+			this.quotePaymongo.isEnabled()
+		) {
+			try {
+				await this.quotePaymongo.assertCanIssue(row.enpUserId, row.workspaceSubOrgId)
+				paymongoAvailable = true
+			} catch {
+				/* PayMongo not available for this ENP / env */
+			}
+		}
+
+		return listClientSelectableQuoteChannels({
+			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose,
+			paymongoAvailable,
+			hasExternalDetails: Boolean(enp?.details),
+		})
 	}
 
 	private async canActAsQuoteEnp(userId: string, enpUserId: string): Promise<boolean> {
@@ -10381,6 +10657,8 @@ export class AppointmentsService {
 			} else {
 				await assertSameFirmOrIndependent(row.clientUserId, row.enpUserId, {
 					jobWorkspaceSubOrgId: row.workspaceSubOrgId,
+					jobPairingBasis: row.pairingBasis,
+					jobEnpFirmSubOrgId: row.enpFirmSubOrgId,
 				})
 				// Assigned ENP or client may open video REN/consultation once the schedule window allows.
 				if (!isAssignedEnp && !isAssignedClient) {

@@ -44,6 +44,7 @@ import {
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
 import { isQsignNotaryNotPresent, isQsignStepUp } from "../lib/is-step-up"
+import { ceremonyPlacementKey, placementFrozen } from "../lib/placement-sync"
 import { describeSealFailure, sealFailureText, type QsignSealFailure } from "../lib/seal-failure"
 import {
 	isAccessWithdrawnError,
@@ -253,6 +254,10 @@ export function QsignSignerCeremony({
 		resolve: (value: string | null) => void
 	} | null>(null)
 
+	/** The field set last shown, keyed by id and geometry, for the placement refresh below. */
+	const placementKeyRef = useRef<string | null>(null)
+	const [placementSettled, setPlacementSettled] = useState(false)
+
 	useEffect(() => {
 		if (!onPoll) return
 		const id = window.setInterval(onPoll, POLL_MS)
@@ -415,6 +420,8 @@ export function QsignSignerCeremony({
 				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
 				setFields(toCeremonyFields(fieldsForCeremony(rows, owner), signer.name))
 				showPeerFields(rows)
+				placementKeyRef.current = ceremonyPlacementKey(rows)
+				if (placementFrozen(rows)) setPlacementSettled(true)
 			} catch (error) {
 				if (!cancelled) toast.error(getOrpcMutationErrorMessage(error, "Could not open signing."))
 			}
@@ -441,6 +448,65 @@ export function QsignSignerCeremony({
 			cancelled = true
 		}
 	}, [client, peerRefreshKey, showPeerFields])
+
+	// Placement can still change until the first mark (QUA-786): the ENP may
+	// drag a field onto another page while this tab is open. Ride the same
+	// 3-second beat as the roster poll and re-read the fields only while
+	// nothing is signed; a re-placed set (new page, new spot, new ids) replaces
+	// what this tab shows. Once any field is signed placement is frozen, so the
+	// refresh stops and SignerFlow's own state is left alone.
+	useEffect(() => {
+		if (!onPoll || placementSettled || accessWithdrawn) return
+		let cancelled = false
+		let inFlight = false
+		const id = window.setInterval(() => {
+			if (inFlight) return
+			if (typeof document !== "undefined" && document.visibilityState === "hidden") return
+			inFlight = true
+			void client.qsignSigning
+				.listSigningFields(scopeRef.current)
+				.then(rows => {
+					if (cancelled) return
+					if (placementFrozen(rows)) {
+						setPlacementSettled(true)
+						return
+					}
+					const key = ceremonyPlacementKey(rows)
+					if (placementKeyRef.current === null) {
+						placementKeyRef.current = key
+						return
+					}
+					if (key === placementKeyRef.current) return
+					placementKeyRef.current = key
+					setFields(
+						toCeremonyFields(
+							fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }),
+							signer.name
+						)
+					)
+					showPeerFields(rows)
+				})
+				.catch(() => {
+					// Keep what is on screen; the next beat tries again.
+				})
+				.finally(() => {
+					inFlight = false
+				})
+		}, POLL_MS)
+		return () => {
+			cancelled = true
+			window.clearInterval(id)
+		}
+	}, [
+		accessWithdrawn,
+		client,
+		fieldOwnerId,
+		onPoll,
+		placementSettled,
+		showPeerFields,
+		signer.name,
+		signer.role,
+	])
 
 	useEffect(
 		() => () => {

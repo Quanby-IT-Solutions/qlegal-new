@@ -26,6 +26,7 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { RevisedBadge } from "@/features/notarized-revisions/components/revised-badge"
 
 import {
 	useRequestVoidDocumentMutation,
@@ -498,6 +499,9 @@ function SignedSessionCard({
 													<p className="text-sm leading-snug font-medium break-words">
 														{doc.documentTitle}
 													</p>
+													{doc.qsignRevisionNumber ? (
+														<RevisedBadge code={doc.qsignVerificationCode} />
+													) : null}
 													{doc.documentType ? (
 														<p className="text-muted-foreground text-xs">{doc.documentType}</p>
 													) : null}

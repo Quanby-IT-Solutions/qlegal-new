@@ -160,12 +160,10 @@ export async function renderNotarialCertificate(
 	// v8's sections. The version number is what makes v1–v9 re-renderable.
 	// A document whose notary field was placed on v9 passes that version so
 	// the seal lands in the slot the field already occupies.
-	const notarialRegistryId = certificateNotarialRegistryId(input.notarialRegistryId)
 	const layout = certificateLayout(
 		options?.layoutVersion ?? certificateLayoutVersionForClause(clause),
 		input.affiants.length,
-		clause,
-		notarialRegistryId ? { notarialRegistryId: true } : undefined
+		clause
 	)
 	// Before any PDF exists. A name that does not fit must not leave a partial
 	// file. v11 has no Rule I box; its compact card has its own fit check with

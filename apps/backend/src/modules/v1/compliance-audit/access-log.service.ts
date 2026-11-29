@@ -16,6 +16,10 @@ export type AccessAction =
 	| "list_query"
 	| "export"
 	| "verify_chain"
+	// T-015 Super Admin corrected copies.
+	| "view_document_revision"
+	| "edit_document_revision"
+	| "publish_document_revision"
 
 export interface AppendInput {
 	actorUserId: string

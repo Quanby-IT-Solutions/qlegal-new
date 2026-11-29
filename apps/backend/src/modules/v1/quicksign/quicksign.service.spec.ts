@@ -42,6 +42,7 @@ jest.mock("@repo/contracts", () => {
 		normalizeSessionSignerRoles: schemas.normalizeSessionSignerRoles,
 		sessionParticipantRolesFromSignerRoles: schemas.sessionParticipantRolesFromSignerRoles,
 		sessionUsesVideoMeeting: sessionMode.sessionUsesVideoMeeting,
+		appointmentSupportsIenSigning: sessionMode.appointmentSupportsIenSigning,
 		isStaleAllUnsignedUnderPreSignedMode: schemas.isStaleAllUnsignedUnderPreSignedMode,
 	}
 })
@@ -136,6 +137,11 @@ jest.mock("@repo/db/schema", () => {
 			"updatedAt",
 		]),
 		registryActs: table("registryActs", ["id", "enpUserId", "appointmentId", "description"]),
+		sessionPresenceAnchors: table("sessionPresenceAnchors", [
+			"appointmentId",
+			"livenessPassed",
+			"locationVerified",
+		]),
 		documentReviewRequestFiles: table("documentReviewRequestFiles", [
 			"reviewRequestId",
 			"fileObjectId",
@@ -905,6 +911,7 @@ describe("QuicksignService", () => {
 					title: "Document",
 				},
 			])
+			mockSelectLimitRows([{ livenessPassed: true, locationVerified: true }])
 
 			const result = await service.finalize(ctx, {
 				id: "qs-1",

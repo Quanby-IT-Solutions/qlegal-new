@@ -32,13 +32,17 @@ import { useAllAppointmentsQuery } from "@/features/appointments/api/appointment
 import {
 	buildEnpCalendarEntries,
 	groupEnpCalendarByDay,
+	keepOnEnpAppointmentsCalendar,
 	type EnpCalendarEntry,
 	type EnpCalendarSource,
 } from "@/features/appointments/lib/enp-shared-calendar"
 import { STATUS_LABELS } from "@/features/appointments/lib/labels"
 import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-gate"
+import {
+	commissionBlocksSessionStart,
+	isEnpCommissionBlocked,
+} from "@/features/dashboard/lib/enp-commission-gate"
 import { TransactionDetailsSheet } from "@/features/notary-directory/components/transaction-details-sheet"
 import {
 	monthGridDays,
@@ -111,13 +115,21 @@ export function EnpSharedCalendar({
 	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !consultationsOnly
 
-	const scheduledQ = useAllAppointmentsQuery({ excludeInPersonQuicksign: true })
-	const uploadedQ = useAllAppointmentsQuery({ asPrincipal: true })
+	// Include consultation quote shells (real scheduled holds). Notarization checkout shells
+	// stay out via keepOnEnpAppointmentsCalendar below.
+	const scheduledQ = useAllAppointmentsQuery({
+		excludeInPersonQuicksign: true,
+		includeDocumentReviewQuoteStaging: true,
+	})
+	const uploadedQ = useAllAppointmentsQuery({
+		asPrincipal: true,
+		includeDocumentReviewQuoteStaging: true,
+	})
 	const loading = profileQ.isLoading || scheduledQ.isLoadingAll || uploadedQ.isLoadingAll
 
 	const entries = React.useMemo(() => {
-		const scheduled = scheduledQ.items
-		const uploaded = uploadedQ.items
+		const scheduled = scheduledQ.items.filter(keepOnEnpAppointmentsCalendar)
+		const uploaded = uploadedQ.items.filter(keepOnEnpAppointmentsCalendar)
 		const scheduledItems = consultationsOnly
 			? scheduled.filter(item => isConsultationOnlyPurpose(item.appointmentPurpose))
 			: scheduled
@@ -487,7 +499,7 @@ function EnpCalendarDayCard({
 	const sourceLabel = source === "scheduled" ? "Your appointment" : "Your upload"
 	const canJoin =
 		source === "scheduled" &&
-		!commissionBlocked &&
+		!commissionBlocksSessionStart(commissionBlocked, appointment.appointmentPurpose) &&
 		canAccessMeetingLobby(appointment, { viewerUserId: viewerId })
 
 	return (

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, ViewIcon } from "@hugeicons/core-free-icons"
+import { ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -40,7 +40,6 @@ export function EdstReceiptEditor({
 	isPending,
 	onDraftChange,
 	onSave,
-	onShowPreview,
 	onPrev,
 	onNext,
 	showNavigation,
@@ -55,7 +54,6 @@ export function EdstReceiptEditor({
 	isPending: boolean
 	onDraftChange: (draft: EdstReceiptDraft) => void
 	onSave: () => void
-	onShowPreview: () => void
 	onPrev?: () => void
 	onNext?: () => void
 	showNavigation: boolean
@@ -148,10 +146,6 @@ export function EdstReceiptEditor({
 						{category}
 					</span>
 				) : null}
-				<Button type="button" variant="outline" size="sm" onClick={onShowPreview}>
-					<HugeiconsIcon icon={ViewIcon} className="size-4" />
-					Show preview
-				</Button>
 			</div>
 
 			{multiStamp ? (

@@ -6,6 +6,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
+	isBareOtherFeeRemarks,
+	matchNotarialFeeReasonPreset,
 	NOTARIAL_FEE_REASON_OPTIONS,
 	NOTARIAL_FEE_REASON_OTHER,
 	NOTARIAL_FEE_RETAINER_REMARK,
@@ -27,6 +29,7 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
+import { isLockedRenotarizationFeeRemarks } from "@/features/registry/lib/renotarization-handoff"
 
 import {
 	downloadExternalPaidQuoteStatement,
@@ -38,7 +41,7 @@ function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
-export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.shortName}. If the whole quote is ₱0, choose waive in payment options.`
+export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.shortName}. If the whole quote is ₱0, the client only needs to accept — add a remark so they know why.`
 
 /** Consultation quotes have no notarial book / pro-bono remarks. */
 export const ZERO_CONSULTATION_FEE_HELPER = `A ₱0 consultation fee is not charged on ${brand.shortName}. The client can accept the quote without a payment step.`
@@ -79,6 +82,11 @@ export function quoteLineFeeRemarksForSubmit(input: {
 	})
 }
 
+/** True when `value` is a stored preset, not an in-progress Other draft with leftover spaces. */
+function isExactNotarialFeePreset(value: string): boolean {
+	return value === value.trim() && matchNotarialFeeReasonPreset(value) !== null
+}
+
 export function FeeRemarksField({
 	id,
 	value,
@@ -96,14 +104,39 @@ export function FeeRemarksField({
 	"aria-invalid"?: boolean
 	"aria-describedby"?: string
 }) {
+	const parsed = parseStoredNotarialFeeRemarks(value)
+	const [choseOther, setChoseOther] = React.useState(
+		() => isBareOtherFeeRemarks(value) || parsed.reason === NOTARIAL_FEE_REASON_OTHER
+	)
+
 	React.useEffect(() => {
 		if (value === NOTARIAL_FEE_RETAINER_REMARK) onChange("")
 	}, [onChange, value])
 
-	const parsed = parseStoredNotarialFeeRemarks(value)
-	const selected = parsed.reason || null
+	React.useEffect(() => {
+		if (isExactNotarialFeePreset(value)) {
+			setChoseOther(false)
+			return
+		}
+		if (
+			isBareOtherFeeRemarks(value) ||
+			(value.trim() !== "" && matchNotarialFeeReasonPreset(value) === null)
+		) {
+			setChoseOther(true)
+		}
+	}, [value])
+
+	// Bind the textarea to the raw stored string so spaces/newlines are not
+	// stripped on each keystroke by parseStoredNotarialFeeRemarks().trim().
+	const showRemarks =
+		choseOther ||
+		isBareOtherFeeRemarks(value) ||
+		(value.trim() !== "" && !isExactNotarialFeePreset(value))
+	const selected = showRemarks ? NOTARIAL_FEE_REASON_OTHER : parsed.reason || null
 	const selectedOption = NOTARIAL_FEE_REASON_OPTIONS.find(option => option.value === selected)
-	const showRemarks = parsed.reason === NOTARIAL_FEE_REASON_OTHER
+	const remarksValue = isBareOtherFeeRemarks(value) || value === "" ? "" : value
+	const lockedRenotarization = isLockedRenotarizationFeeRemarks(value)
+	const fieldDisabled = Boolean(disabled || lockedRenotarization)
 
 	return (
 		<div className="space-y-1.5">
@@ -111,14 +144,20 @@ export function FeeRemarksField({
 			<Select
 				value={selected}
 				onValueChange={next => {
-					if (typeof next !== "string") return
+					if (lockedRenotarization || typeof next !== "string") return
 					if (next === NOTARIAL_FEE_REASON_OTHER) {
-						onChange(parsed.reason === "Other" && parsed.remarks ? parsed.remarks : NOTARIAL_FEE_REASON_OTHER)
+						setChoseOther(true)
+						onChange(
+							parsed.reason === NOTARIAL_FEE_REASON_OTHER && remarksValue
+								? remarksValue
+								: NOTARIAL_FEE_REASON_OTHER
+						)
 						return
 					}
+					setChoseOther(false)
 					onChange(next)
 				}}
-				disabled={disabled}
+				disabled={fieldDisabled}
 			>
 				<SelectTrigger
 					id={`${id}-reason`}
@@ -144,17 +183,19 @@ export function FeeRemarksField({
 					<Label htmlFor={id}>Remarks</Label>
 					<Textarea
 						id={id}
-						value={parsed.remarks}
+						value={remarksValue}
 						onChange={event => {
+							if (lockedRenotarization) return
 							const next = event.target.value
-							onChange(next.trim().length > 0 ? next : NOTARIAL_FEE_REASON_OTHER)
+							onChange(next === "" ? NOTARIAL_FEE_REASON_OTHER : next)
 						}}
 						placeholder="Explain the rate or reason"
 						aria-label={required ? "Required remarks" : "Remarks"}
 						aria-invalid={ariaInvalid || undefined}
 						aria-describedby={ariaDescribedBy}
 						required={required}
-						disabled={disabled}
+						disabled={fieldDisabled}
+						readOnly={lockedRenotarization || undefined}
 						className="max-h-48 overflow-y-auto break-words whitespace-pre-wrap"
 						rows={3}
 					/>

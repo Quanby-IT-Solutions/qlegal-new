@@ -375,7 +375,10 @@ function actorDetail(entry: DocumentAccessHistoryEntry): string {
 }
 
 function toShown(entry: DocumentAccessHistoryEntry): ShownEvent {
-	return { at: entry.at, label: entry.label, detail: actorDetail(entry) }
+	// T-015: a corrected copy's row carries its reason (party view; the actor is the platform).
+	const reason = entry.action === "revision_published" ? entry.detail?.trim() : null
+	const detail = actorDetail(entry)
+	return { at: entry.at, label: entry.label, detail: reason ? `${detail} - Reason: ${reason}` : detail }
 }
 
 class Sheet {

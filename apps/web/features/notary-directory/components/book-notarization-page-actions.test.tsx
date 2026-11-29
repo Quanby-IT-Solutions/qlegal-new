@@ -277,12 +277,14 @@ describe("ENP booking upload handoff", () => {
 			await waitFor(() => expect(screen.getByText("Upload form open")).toBeInTheDocument())
 		})
 
-		it("never gates the consultation handoff", async () => {
+		it("runs the location gate on the consultation handoff too", async () => {
 			clearUploadLocationVerification()
 			nav.setParams(handoffParams({ purpose: "consultation", mode: "remote" }))
 			render(<BookNotarizationPageActions />)
-			await waitFor(() => expect(screen.getByText("Upload form open")).toBeInTheDocument())
-			expect(screen.queryByRole("heading", { name: "Verifying location…" })).not.toBeInTheDocument()
+			await waitFor(() =>
+				expect(screen.getByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
+			)
+			expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
 		})
 	})
 })

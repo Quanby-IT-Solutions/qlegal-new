@@ -181,7 +181,7 @@ export type JuratSnapshot = {
 	edstDsCode?: string | null
 	edstDocType?: string | null
 	enb: JuratEnb
-	/** Live Notarial Registry ID. Absent, and a stub, print nothing on the certificate. */
+	/** Live Notarial Registry ID. Carried on the snapshot; the sealed PDF does not print it. */
 	notarialRegistryId?: string
 	verifyUrl: string
 	/** PNG or JPEG bytes. The snapshot stores only a storage path. */

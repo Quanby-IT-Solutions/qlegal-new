@@ -15,6 +15,7 @@ import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lo
 import {
 	clientAppointmentCancelledToastCopy,
 	clientAppointmentRescheduledToastCopy,
+	clientBookingQuoteSentToastCopy,
 	clientRenSessionReadyToastCopy,
 } from "@/features/appointments/lib/client-appointment-lifecycle-toast"
 import { viewerSessionEntry } from "@/features/appointments/lib/viewer-session-entry"
@@ -79,9 +80,9 @@ function invalidateAppointment(
 }
 
 /**
- * Client-only global listener: toast when an ENP cancels a booking, reschedules a
- * meeting, starts a REN session, or initiates document signing — even if the client
- * is not on the detail page. Never mounts for ENP roles (see site-nav).
+ * Client-only global listener: toast when an ENP cancels a booking, sends a quote,
+ * reschedules a meeting, starts a REN session, or initiates document signing — even
+ * if the client is not on the detail page. Never mounts for ENP roles (see site-nav).
  */
 export function ClientAppointmentLifecycleNotifier() {
 	const router = useRouter()
@@ -147,6 +148,27 @@ export function ClientAppointmentLifecycleNotifier() {
 						description: copy.description,
 						duration: 14_000,
 						action: { label: copy.actionLabel, onClick: openTransactions },
+					})
+				})
+				return
+			}
+
+			if (payload.status === "quote_sent") {
+				const key = `quote:${appointmentId}`
+				if (!markAlerted(key)) return
+				invalidateAppointment(queryClient, appointmentId)
+
+				void fetchAppointment(appointmentId).then(appointment => {
+					const copy = clientBookingQuoteSentToastCopy(appointment)
+					const href = `/appointments/${encodeURIComponent(appointmentId)}` as Route
+					toast.message(copy.title, {
+						id: `appointment-quote-${appointmentId}`,
+						description: copy.description,
+						duration: 12_000,
+						action: {
+							label: copy.actionLabel,
+							onClick: () => router.push(href),
+						},
 					})
 				})
 				return

@@ -32,6 +32,13 @@ import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointment
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 import { matchesDirectoryNameSearch } from "@/features/consultation/lib/directory-name-search"
+import {
+	enterpriseChipOptions,
+	enterpriseGroupName,
+	groupByEnterprise,
+	orderByEnterprise,
+} from "@/features/consultation/lib/enterprise-pool-groups"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import { directoryRotationSeed, rotationRanks } from "../lib/directory-rotation"
 import {
@@ -128,6 +135,13 @@ export function ConsultationDirectoryContent({
 	const searchParams = useSearchParams()
 	const chatParam = searchParams.get("chat")?.trim() ?? ""
 	const allQuery = useNotaryDirectoryQuery({ purpose })
+	const profileQ = useAuthProfileMeQuery(undefined, { enabled: isLoggedIn && isNotarization })
+	/** T-014 §8.1: a client in the firm workspace sees their enterprise's pool, grouped. */
+	const firmView = isLoggedIn && isNotarization && profileQ.data?.activeContext === "firm"
+	const ownEnterpriseName = firmView
+		? (profileQ.data?.availableContexts?.firm?.name ?? profileQ.data?.firmBranding?.name ?? null)
+		: null
+	const [enterpriseChip, setEnterpriseChip] = React.useState<string | null>(null)
 	/** Fixed per mount: re-reading it would reshuffle the list under whoever is reading. */
 	const [rotationSeed] = React.useState(directoryRotationSeed)
 	const [search, setSearch] = React.useState("")
@@ -184,16 +198,41 @@ export function ConsultationDirectoryContent({
 			})
 			.toSorted(compareLawyers(sort, rank))
 	}, [lawyers, kindOf, search, specializations, region, sort, isNotarization, rotationSeed])
+	const enterpriseChips = React.useMemo(
+		() =>
+			firmView
+				? enterpriseChipOptions(
+						lawyers.filter(lawyer => kindOf(lawyer) === "enp"),
+						ownEnterpriseName
+					)
+				: [],
+		[firmView, lawyers, kindOf, ownEnterpriseName]
+	)
+	const visible = React.useMemo(() => {
+		if (!firmView) return filtered
+		const scoped = enterpriseChip
+			? filtered.filter(lawyer => enterpriseGroupName(lawyer) === enterpriseChip)
+			: filtered
+		return orderByEnterprise(scoped, ownEnterpriseName)
+	}, [firmView, filtered, enterpriseChip, ownEnterpriseName])
+	const groupTotals = React.useMemo(() => {
+		const totals = new Map<string, number>()
+		for (const lawyer of visible) {
+			const name = enterpriseGroupName(lawyer)
+			totals.set(name, (totals.get(name) ?? 0) + 1)
+		}
+		return totals
+	}, [visible])
 	const activeDirectoryCount = React.useMemo(
 		() => lawyers.filter(lawyer => kindOf(lawyer) === (isNotarization ? "enp" : "lawyer")).length,
 		[lawyers, kindOf, isNotarization]
 	)
-	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+	const totalPages = Math.max(1, Math.ceil(visible.length / pageSize))
 	const currentPage = Math.min(page, totalPages)
 	const paginatedLawyers = React.useMemo(() => {
 		const start = (currentPage - 1) * pageSize
-		return filtered.slice(start, start + pageSize)
-	}, [filtered, currentPage, pageSize])
+		return visible.slice(start, start + pageSize)
+	}, [visible, currentPage, pageSize])
 
 	/**
 	 * `?chat=<id>` is where sign-in sends someone who pressed "Chat with me" as a
@@ -222,12 +261,13 @@ export function ConsultationDirectoryContent({
 
 	React.useEffect(() => {
 		setPage(1)
-	}, [search, specializations, region, sort])
+	}, [search, specializations, region, sort, enterpriseChip])
 	React.useEffect(() => {
 		if (page > totalPages) setPage(totalPages)
 	}, [page, totalPages])
 
-	const hasFilters = search.trim() !== "" || specializations.length > 0 || region !== ANY
+	const hasFilters =
+		search.trim() !== "" || specializations.length > 0 || region !== ANY || enterpriseChip !== null
 	const isPending = allQuery.isPending
 	const isError = allQuery.isError
 
@@ -235,6 +275,7 @@ export function ConsultationDirectoryContent({
 		setSearch("")
 		setSpecializations([])
 		setRegion(ANY)
+		setEnterpriseChip(null)
 	}
 
 	function handleSelectSlot(lawyer: NotaryDirectoryEntry, slot: ConsultationSlotSelection) {
@@ -264,9 +305,11 @@ export function ConsultationDirectoryContent({
 						: "Book a Consultation with a Philippine Lawyer"}
 				</Title>
 				<p className="text-muted-foreground text-sm sm:text-base">
-					{isNotarization
-						? "Select an electronic notary and choose an available time slot to schedule your notarization. You can pick REN, IEN, or Hybrid when you upload."
-						: `Browse the list of available lawyers, select your preferred lawyer and their field of specialization, and choose a convenient appointment slot. A platform fee of ₱${CONSULTATION_RATE_PHP_PER_STEP} for the first ${CONSULTATION_DURATION_STEP_MINUTES} minutes applies, with each succeeding ${CONSULTATION_DURATION_STEP_MINUTES}-minute extension charged at an additional ₱${CONSULTATION_RATE_PHP_PER_STEP}, plus the lawyer’s consultation fee and applicable taxes.`}
+					{firmView
+						? `These are notaries in ${ownEnterpriseName ?? "your enterprise"} and its departments. Switch to Personal workspace to book a public notary.`
+						: isNotarization
+							? "Select an electronic notary and choose an available time slot to schedule your notarization. You can pick REN, IEN, or Hybrid when you upload."
+							: `Browse the list of available lawyers, select your preferred lawyer and their field of specialization, and choose a convenient appointment slot. A platform fee of ₱${CONSULTATION_RATE_PHP_PER_STEP} for the first ${CONSULTATION_DURATION_STEP_MINUTES} minutes applies, with each succeeding ${CONSULTATION_DURATION_STEP_MINUTES}-minute extension charged at an additional ₱${CONSULTATION_RATE_PHP_PER_STEP}, plus the lawyer’s consultation fee and applicable taxes.`}
 				</p>
 			</div>
 
@@ -407,6 +450,31 @@ export function ConsultationDirectoryContent({
 							</Select>
 						</FilterField>
 					</div>
+
+					{firmView && enterpriseChips.length > 0 ? (
+						<div className="flex flex-wrap gap-2" role="group" aria-label="Filter by department">
+							{[null, ...enterpriseChips].map(name => {
+								const active = enterpriseChip === name
+								return (
+									<Button
+										key={name ?? "all"}
+										type="button"
+										size="sm"
+										variant="outline"
+										aria-pressed={active}
+										className={cn(
+											"rounded-full",
+											active &&
+												"bg-primary/12 text-primary border-primary/30 dark:text-foreground dark:bg-primary/20 dark:border-primary"
+										)}
+										onClick={() => setEnterpriseChip(name)}
+									>
+										{name ?? "All departments"}
+									</Button>
+								)
+							})}
+						</div>
+					) : null}
 				</div>
 			</div>
 
@@ -445,13 +513,15 @@ export function ConsultationDirectoryContent({
 						</div>
 					</div>
 
-					{filtered.length === 0 ? (
+					{visible.length === 0 ? (
 						<div className="text-muted-foreground rounded-2xl border border-dashed p-10 text-center text-sm">
-							{isNotarization
-								? "No ENPs match your filters or are available right now."
-								: lawyers.length === 0
-									? "No professionals are available for consultation right now."
-									: "No professionals match your filters."}
+							{firmView && !hasFilters
+								? "No notaries are available in this enterprise yet. Switch to Personal workspace to book a public notary."
+								: isNotarization
+									? "No ENPs match your filters or are available right now."
+									: lawyers.length === 0
+										? "No professionals are available for consultation right now."
+										: "No professionals match your filters."}
 							{hasFilters ? (
 								<Button type="button" variant="link" size="sm" onClick={clearFilters}>
 									Clear filters
@@ -461,28 +531,47 @@ export function ConsultationDirectoryContent({
 					) : (
 						<>
 							<div className="space-y-4">
-								{paginatedLawyers.map(lawyer => (
-									<ConsultationLawyerCard
-										key={lawyer.id}
-										lawyer={lawyer}
-										kind={kindOf(lawyer)}
-										purpose={purpose}
-										onSelectSlot={handleSelectSlot}
-										onChat={(professional, professionalKind) =>
-											setChatPeer({
-												id: professional.id,
-												name: lawyerDisplayName(professional),
-												kind: professionalKind,
-											})
-										}
-									/>
+								{(firmView
+									? groupByEnterprise(paginatedLawyers)
+									: [{ name: "", items: paginatedLawyers }]
+								).map(group => (
+									<section key={group.name || "all"} className="space-y-4">
+										{firmView ? (
+											<div className="flex items-baseline justify-between gap-3 pt-2">
+												<h3 className="text-foreground text-base font-semibold">{group.name}</h3>
+												<span className="text-muted-foreground text-xs">
+													{groupTotals.get(group.name) ?? group.items.length}{" "}
+													{(groupTotals.get(group.name) ?? group.items.length) === 1
+														? "notary"
+														: "notaries"}
+												</span>
+											</div>
+										) : null}
+										{group.items.map(lawyer => (
+											<ConsultationLawyerCard
+												key={lawyer.id}
+												lawyer={lawyer}
+												kind={kindOf(lawyer)}
+												purpose={purpose}
+												showEnterprise={firmView}
+												onSelectSlot={handleSelectSlot}
+												onChat={(professional, professionalKind) =>
+													setChatPeer({
+														id: professional.id,
+														name: lawyerDisplayName(professional),
+														kind: professionalKind,
+													})
+												}
+											/>
+										))}
+									</section>
 								))}
 							</div>
 							<AppointmentsListPagination
 								page={currentPage}
 								limit={pageSize}
 								totalPages={totalPages}
-								total={filtered.length}
+								total={visible.length}
 								onPageChange={setPage}
 								pageSizeOptions={DIRECTORY_PAGE_SIZE_OPTIONS}
 								onLimitChange={limit => {
@@ -494,6 +583,14 @@ export function ConsultationDirectoryContent({
 					)}
 				</>
 			)}
+
+			{firmView && !isPending && !isError ? (
+				<p className="text-muted-foreground text-sm">
+					Looking for a public notary? Switch to{" "}
+					<span className="text-foreground font-medium">Personal</span> workspace from your account
+					menu. Firm notaries stay hidden there, and public notaries stay hidden in this workspace.
+				</p>
+			) : null}
 
 			{isLoggedIn ? (
 				<ConsultationChatDialog peer={chatPeer} onClose={() => setChatPeer(null)} />

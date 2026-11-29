@@ -760,6 +760,22 @@ export const env = createEnv({
 		 */
 		QSIGN_PDFA_ENABLED: z.enum(["true", "false"]).default("false"),
 
+		/**
+		 * T-015: Super Admin "Notarized Documents" (corrected copies of sealed QSign packages).
+		 * Off: every route of the module answers 404 and the web hides the menu
+		 * (NEXT_PUBLIC_QSIGN_DOCUMENT_REVISIONS_ENABLED). Safe for blue/green: old code ignores
+		 * the new tables and columns.
+		 */
+		QSIGN_DOCUMENT_REVISIONS_ENABLED: z.enum(["true", "false"]).default("false"),
+
+		/**
+		 * T-015: new seals also print the `text` and `date` fields signers filled (as typed text,
+		 * WinAnsi only). The render snapshot records it, and a corrected copy follows its base.
+		 * Default `"false"`: standard sealing is unchanged until explicitly enabled. A Super Admin
+		 * corrected copy can still opt in per revision.
+		 */
+		QSIGN_STAMP_TEXT_FIELDS: z.enum(["true", "false"]).default("false"),
+
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
 		FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: z.coerce

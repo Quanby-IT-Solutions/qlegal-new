@@ -1131,7 +1131,7 @@ export class IenAttestationService {
 		if (
 			clientUserId &&
 			clientUserId !== apt.enpUserId &&
-			!parties.some(p => p.role === "principal")
+			!parties.some(p => p.userId === clientUserId && p.role === "principal")
 		) {
 			parties.unshift({
 				userId: clientUserId,

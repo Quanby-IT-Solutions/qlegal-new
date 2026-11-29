@@ -1,108 +1,103 @@
-import type { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-
 import { VerifyService } from "./verify.service"
 
-jest.mock("@/common/database/database.client", () => ({ db: {} }))
+const dbSelect = jest.fn()
+
+jest.mock("@/common/database/database.client", () => ({
+	db: {
+		select: (...args: unknown[]) => dbSelect(...args),
+	},
+}))
 
 jest.mock("@/config/env.config", () => ({
 	env: {},
-	doconchainDevMockOnFailure: () => false,
-	doconchainOrgEmailFallback: () => "org@example.test",
 }))
 
-type RegistryContext = {
-	actId: string | null
-	actNumber: string | null
-	title: string | null
-	enpName: string | null
-	executedAt: string | null
-	enpEmail: string | null
-	doconchainProjectUuid: string | null
-}
+beforeEach(() => {
+	dbSelect.mockReset()
+})
 
-const empty: RegistryContext = {
-	actId: null,
-	actNumber: null,
-	title: null,
-	enpName: null,
-	executedAt: null,
-	enpEmail: null,
-	doconchainProjectUuid: null,
-}
+describe("VerifyService.verifyDocument local ledger only", () => {
+	it("returns the local ledger hit", async () => {
+		const service = new VerifyService()
+		const act = {
+			id: "act-local",
+			actNumber: "16-010-11-2026",
+			title: "Deed of Absolute Sale",
+			description: "qlegal-dc:proj-local|qlegal-file:file-1|qlegal-dc-code:VAULT-99",
+			enpUserId: "enp-1",
+			executedAt: new Date("2026-11-10T08:00:00.000Z"),
+		}
+		jest
+			.spyOn(
+				service as unknown as {
+					findActByDocumentCode: (code: string) => Promise<typeof act | null>
+				},
+				"findActByDocumentCode"
+			)
+			.mockResolvedValue(act)
+		jest
+			.spyOn(
+				service as unknown as { loadEnpDisplayName: (id: string) => Promise<string | null> },
+				"loadEnpDisplayName"
+			)
+			.mockResolvedValue("Atty. Local Ledger")
+		dbSelect.mockReturnValue({
+			from: () => ({
+				where: () => ({
+					limit: async () => [
+						{ title: "Deed of Absolute Sale", notarizedFileObjectId: "file-archived" },
+					],
+				}),
+			}),
+		})
 
-const found: RegistryContext = {
-	actId: "act-1",
-	actNumber: "16-002-11-2026",
-	title: "Affidavit of Loss",
-	enpName: "Atty. Elena Reyes",
-	executedAt: "2026-11-02T08:00:00.000Z",
-	enpEmail: "lawyer@example.test",
-	doconchainProjectUuid: "proj-1",
-}
+		const result = await service.verifyDocument({ code: "VAULT-99" })
 
-function doconchain(projectUuid: string | null): DoconchainAdapterService {
-	return {
-		isConfigured: () => true,
-		getAccessToken: jest.fn().mockResolvedValue("token"),
-		clearTokenCacheForEmail: jest.fn(),
-		resolveDoconchainVerifyUserUuid: jest.fn().mockResolvedValue({ uuid: "user-1" }),
-		verifyDocumentAuthenticity: jest.fn().mockResolvedValue({
-			ok: true,
-			status: "verified",
-			documentCode: "CODE-1",
-			projectUuid,
-			verificationUuid: null,
-			message: "Verified",
-			verifiedAt: null,
-		}),
-	} as unknown as DoconchainAdapterService
-}
-
-/** The register lookup, stubbed: it reads the database, which this test does not have. */
-function stubRegistry(service: VerifyService, ...answers: RegistryContext[]) {
-	const spy = jest.spyOn(
-		service as unknown as { loadRegistryContext: (input: unknown) => Promise<RegistryContext> },
-		"loadRegistryContext"
-	)
-	for (const answer of answers) spy.mockResolvedValueOnce(answer)
-	return spy
-}
-
-describe("VerifyService.verifyDocument register details", () => {
-	it("reads the register by the project DocOnChain names when a code alone found none", async () => {
-		const service = new VerifyService(doconchain("proj-1"))
-		const lookup = stubRegistry(service, empty, found)
-
-		const result = await service.verifyDocument({ code: "CODE-1" })
-
-		expect(lookup).toHaveBeenCalledTimes(2)
-		expect(lookup).toHaveBeenLastCalledWith({ projectUuid: "proj-1" })
 		expect(result.isValid).toBe(true)
-		expect(result.enpName).toBe("Atty. Elena Reyes")
-		expect(result.actNumber).toBe("16-002-11-2026")
-		expect(result.executedAt).toBe("2026-11-02T08:00:00.000Z")
-		expect(result.documentId).toBe("act-1")
+		expect(result.documentCode).toBe("VAULT-99")
+		expect(result.actNumber).toBe("16-010-11-2026")
+		expect(result.enpName).toBe("Atty. Local Ledger")
+		expect(result.message).toContain("local sealed document ledger")
+		expect(result.hasCertificateOfCompletion).toBe(false)
 	})
 
-	it("does not read the register twice when the act number already found it", async () => {
-		const service = new VerifyService(doconchain("proj-1"))
-		const lookup = stubRegistry(service, found)
+	it("returns not_found when the code is not on file", async () => {
+		const service = new VerifyService()
+		jest
+			.spyOn(
+				service as unknown as { findActByDocumentCode: (code: string) => Promise<null> },
+				"findActByDocumentCode"
+			)
+			.mockResolvedValue(null)
+		jest
+			.spyOn(
+				service as unknown as {
+					loadRegistryContext: (input: unknown) => Promise<{
+						actId: null
+						actNumber: null
+						title: null
+						enpName: null
+						executedAt: null
+						enpEmail: null
+						doconchainProjectUuid: null
+					}>
+				},
+				"loadRegistryContext"
+			)
+			.mockResolvedValue({
+				actId: null,
+				actNumber: null,
+				title: null,
+				enpName: null,
+				executedAt: null,
+				enpEmail: null,
+				doconchainProjectUuid: null,
+			})
 
-		const result = await service.verifyDocument({ code: "CODE-1", actNumber: "16-002-11-2026" })
+		const result = await service.verifyDocument({ code: "MISSING-CODE" })
 
-		expect(lookup).toHaveBeenCalledTimes(1)
-		expect(result.enpName).toBe("Atty. Elena Reyes")
-	})
-
-	it("leaves the details empty when DocOnChain names no project", async () => {
-		const service = new VerifyService(doconchain(null))
-		const lookup = stubRegistry(service, empty)
-
-		const result = await service.verifyDocument({ code: "CODE-1" })
-
-		expect(lookup).toHaveBeenCalledTimes(1)
-		expect(result.isValid).toBe(true)
-		expect(result.enpName).toBeNull()
-		expect(result.actNumber).toBeNull()
+		expect(result.isValid).toBe(false)
+		expect(result.verificationStatus).toBe("not_found")
+		expect(result.documentCode).toBe("MISSING-CODE")
 	})
 })

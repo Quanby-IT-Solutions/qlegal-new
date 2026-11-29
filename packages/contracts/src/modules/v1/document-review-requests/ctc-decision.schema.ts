@@ -269,7 +269,7 @@ export const GetCtcLetterPdfSchema = z.object({
 
 /**
  * RON-126 — after approval, the originating ENP sets the CTC fee and sends the quote. The
- * principal pays through the existing quote-payment flow: proof of payment + reference number
+ * principal chooses an available method after the quote is sent: proof of direct payment
  * (GCash, Maya, bank transfer) that the ENP confirms, or AltPayNet online. ₱0, waived, billing
  * arrangement and cash are not available for a CTC.
  */
@@ -283,7 +283,7 @@ export const SendCtcReviewQuoteSchema = z
 			.int("Enter a whole peso amount")
 			.min(1, "Certified True Copy fees must be above ₱0")
 			.max(1_000_000),
-		paymentChannel: CtcQuotePaymentChannelEnum.default("external"),
+		paymentChannel: CtcQuotePaymentChannelEnum.optional(),
 		externalPayment: ExternalPaymentDetailsSchema.optional(),
 		notes: z.string().trim().max(1000).optional(),
 	})

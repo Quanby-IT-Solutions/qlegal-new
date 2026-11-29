@@ -1,7 +1,11 @@
 import { render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { Appointment, AppointmentAttachment } from "@repo/contracts"
+import {
+	formatStaffOfwRegistrationNotes,
+	type Appointment,
+	type AppointmentAttachment,
+} from "@repo/contracts"
 
 import { NOTARIZED_DOCUMENT_UNAVAILABLE_COPY } from "../lib/notarized-document-link"
 import { TransactionDetailsSheet } from "./transaction-details-sheet"
@@ -170,5 +174,40 @@ describe("TransactionDetailsSheet documents", () => {
 		renderSheet({}, { viewerIsClient: false })
 		expect(queries.signedEnabled).toBe(false)
 		expect(screen.getAllByText("AFFIDAVIT OF LOSS - JAELA.pdf").length).toBeGreaterThan(0)
+	})
+
+	it("shows OFW registration intake fields for a waived consultation", () => {
+		const notes = formatStaffOfwRegistrationNotes({
+			countryOfResidence: "United Arab Emirates",
+			areasOfPractice: ["Labor & Employment Law"],
+			legalConcern: "Unpaid final salary",
+			phone1CountryCode: "+971",
+			phone1: "501234567",
+			phone1Messaging: "whatsapp",
+			jobTitle: "Nurse",
+			company: "Clinic LLC",
+		})
+		renderSheet(
+			{
+				title: "OFW / International consultation",
+				appointmentPurpose: "consultation",
+				status: "confirmed",
+				description: "Unpaid final salary and end-of-service benefits.",
+				notes,
+				quotePaymentChannel: "waived",
+				bookingPaymentMethod: "waived",
+			},
+			{ viewerIsClient: false }
+		)
+
+		expect(screen.getByRole("heading", { name: "Registration details" })).toBeInTheDocument()
+		expect(screen.getByText("Tell Us About Your Legal Concern")).toBeInTheDocument()
+		expect(
+			screen.getByText("Unpaid final salary and end-of-service benefits.")
+		).toBeInTheDocument()
+		expect(screen.getByText("Phone 1")).toBeInTheDocument()
+		expect(screen.getByText("+971 501234567 (WhatsApp)")).toBeInTheDocument()
+		expect(screen.getByText("Job title")).toBeInTheDocument()
+		expect(screen.getByText("Nurse")).toBeInTheDocument()
 	})
 })
