@@ -37,6 +37,11 @@ import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-not
 import { QsignVerificationTrail } from "@/features/document-verification/qsign/components/qsign-verification-trail"
 import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
+import {
+	CTC_CERTIFIED_COPY_LABEL,
+	ctcCertifiedCopyFilename,
+	ctcCertifiedPdfUrl,
+} from "@/features/document-review/components/ctc-certified-copy"
 import { env } from "@/env"
 
 
@@ -337,6 +342,19 @@ export function SignedDocumentActions({
 									{downloading ? "Downloading…" : "Download"}
 								</DropdownMenuItem>
 							</>
+						) : null}
+						{isOwner && ctcReview?.stage === "certified_released" ? (
+							<DropdownMenuItem
+								title="The sealed certified true copy your notary released"
+								onClick={() =>
+									void downloadNotarizedPdfFromApiUrl(
+										ctcCertifiedPdfUrl(ctcReview.reviewRequestId, { download: true }),
+										ctcCertifiedCopyFilename(ctcReview.referenceNo)
+									).catch(notifyNotarizedPdfOpenFailure)
+								}
+							>
+								{CTC_CERTIFIED_COPY_LABEL}
+							</DropdownMenuItem>
 						) : null}
 						{canRequestCtc && !isVoided ? (
 							<DropdownMenuItem

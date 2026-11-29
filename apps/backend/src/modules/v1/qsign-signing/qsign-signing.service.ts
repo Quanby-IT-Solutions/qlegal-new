@@ -56,6 +56,7 @@ import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-l
 import { db } from "@/common/database/database.client"
 import { certificatePrefillForPlacement } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { EnpCustodyService } from "@/common/signing/enp-custody.service"
+import { notifyQuicksignSealed } from "@/common/signing/quicksign-sealed-listeners"
 import { sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { env } from "@/config/env.config"
@@ -152,6 +153,7 @@ const SIGNED_URL_SECONDS = 300
 const backdropLog = new Logger("QsignNotarialBackdrop")
 const reassignLog = new Logger("QsignSignerEmailCorrection")
 const sealAuditLog = new Logger("QsignSealFailureAudit")
+const sealedNotifyLog = new Logger("QsignSealedNotify")
 const DECLINED_CONFLICT_MESSAGE = "This signing was declined in Notario.PH by Qlegal."
 const MEETING_SIGNING_REQUIRES_SESSION_MESSAGE =
 	"Join the live session before signing this document in Notario.PH by Qlegal."
@@ -1031,6 +1033,19 @@ export class QsignSigningService {
 		}
 		await this.syncMeetingEnbAfterComplete(input.scope)
 		await this.notifySigningUpdated(input.scope)
+		if (party.caller.role === "notary") {
+			// RON-151: the seal committed; let listeners (CTC release) react now. Best effort, the
+			// document-review cron sweeps anything missed.
+			try {
+				await notifyQuicksignSealed((await readCeremonyLink(db, input.scope)).projectIds)
+			} catch (error) {
+				sealedNotifyLog.warn(
+					`quicksign sealed notify failed: ${
+						error instanceof Error ? error.message : String(error)
+					}`.slice(0, 280)
+				)
+			}
+		}
 		return {
 			signedAt: signedAt.toISOString(),
 			role: party.caller.role,

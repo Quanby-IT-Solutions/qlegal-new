@@ -136,6 +136,7 @@ import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
+import { CTC_UNCERTIFIED_PREVIEW_NOTE, CtcCertifiedCopyButton } from "./ctc-certified-copy"
 import { CtcDecisionPanel } from "./ctc-decision-panel"
 import { CtcPaymentSection, scrollToCtcPaymentSection } from "./ctc-payment-section"
 import { PublicPoolCancelDialog, type PublicPoolCancelAction } from "./public-pool-cancel-dialog"
@@ -944,6 +945,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							)}
 						</div>
 						<CtcDecisionPanel request={request} viewerIsAssignedEnp={isAssignedProvider} />
+						{request.ctc?.stage === "certified_released" &&
+						(isRequestClient || isAssignedProvider) ? (
+							// RON-151: the sealed certified copy, not the uncertified source preview.
+							<div>
+								<CtcCertifiedCopyButton
+									reviewRequestId={request.id}
+									referenceNo={request.ctc.referenceNo}
+								/>
+							</div>
+						) : null}
 						{isRequestClient && ctcPaymentOpen && request.quoteAppointmentId ? (
 							// RON-141: choose a method, then pay (direct-payment proof or AltPayNet).
 							<CtcPaymentSection
@@ -1288,7 +1299,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							<CardTitle>Documents</CardTitle>
 							<CardDescription>
 								{request.ctc
-									? CTC_SOURCE_COPY_LOCKED_NOTE
+									? request.ctc.stage === "certified_released"
+										? CTC_SOURCE_COPY_LOCKED_NOTE
+										: `${CTC_SOURCE_COPY_LOCKED_NOTE} ${CTC_UNCERTIFIED_PREVIEW_NOTE}`
 									: isEnp
 									? "Review the document beside the client’s government ID."
 									: canUploadVersions
