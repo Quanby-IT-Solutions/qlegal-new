@@ -814,6 +814,7 @@ export {
 export * from "./modules/v1/shared/external-payment.schema.js"
 export * from "./modules/v1/shared/external-paid-fee.js"
 export * from "./modules/v1/client-billing/client-billing.schema.js"
+export * from "./modules/v1/notarial-record-requests/index.js"
 export * from "./modules/v1/notario-billing/notario-billing.schema.js"
 export {
 	collectNotarialCredentialIssues,

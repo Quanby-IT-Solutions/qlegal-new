@@ -1,4 +1,8 @@
 import { currentBrand } from "@/common/brand/brand-context"
+import {
+	NOTARIAL_RECORD_EMAIL_SUBJECTS,
+	type NotarialRecordEmailTemplate,
+} from "@/modules/v1/notarial-record-requests/lib/notarial-record-step-emails"
 
 export const EMAIL_ADAPTER = Symbol("EMAIL_ADAPTER")
 
@@ -64,6 +68,7 @@ export type TransactionalEmailTemplate =
 	| "ctc_request_received_principal"
 	| "ctc_quote_sent"
 	| "ctc_paid_ready_enp"
+	| NotarialRecordEmailTemplate
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -219,6 +224,7 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	ctc_request_received_principal: "We received your Certified True Copy request",
 	ctc_quote_sent: "Your Certified True Copy fee quote",
 	ctc_paid_ready_enp: "Certified True Copy paid — ready for you to certify",
+	...NOTARIAL_RECORD_EMAIL_SUBJECTS,
 }
 
 /**
