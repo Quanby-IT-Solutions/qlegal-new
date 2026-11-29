@@ -353,6 +353,11 @@ function scrollQuoteTarget(element: HTMLElement | null) {
 
 export type DraftQuotePayload = Omit<SendDocumentReviewQuote, "id">
 
+/** Appointment created (or reused) when the quote is sent — used to open session prep. */
+export type SentQuoteResult = {
+	quoteAppointmentId?: string | null
+}
+
 /**
  * No review exists yet: the parent creates it together with the quote
  * (ENP uploading a prepared document for a client).
@@ -360,7 +365,7 @@ export type DraftQuotePayload = Omit<SendDocumentReviewQuote, "id">
 export interface DraftQuoteSubmit {
 	pending: boolean
 	error: unknown
-	submit: (quote: DraftQuotePayload) => Promise<void>
+	submit: (quote: DraftQuotePayload) => Promise<SentQuoteResult | void>
 	title: string
 	description: string
 	submitLabel: string
@@ -371,7 +376,7 @@ interface SendReviewQuoteDialogProps {
 	request: ReviewRequest | null
 	open: boolean
 	onOpenChange: (open: boolean) => void
-	onSent?: () => void
+	onSent?: (sent: SentQuoteResult) => void
 	draft?: DraftQuoteSubmit
 }
 
@@ -874,9 +879,9 @@ export function SendReviewQuoteDialog({
 		if (draft) {
 			draft
 				.submit(quote)
-				.then(() => {
+				.then(result => {
 					onOpenChange(false)
-					onSent?.()
+					onSent?.(result ?? {})
 				})
 				.catch(err => {
 					toast.error(getOrpcMutationErrorMessage(err, "Failed to send quote"))
@@ -887,13 +892,13 @@ export function SendReviewQuoteDialog({
 		sendQuote.mutate(
 			{ id: quoteDraft.id, ...quote },
 			{
-				onSuccess: () => {
+				onSuccess: data => {
 					toast.success("Quote sent to client")
 					if (needsMeetingAddress) {
 						void queryClient.invalidateQueries({ queryKey: enpSavedAddressesQueryKey() })
 					}
 					onOpenChange(false)
-					onSent?.()
+					onSent?.({ quoteAppointmentId: data.quoteAppointmentId })
 				},
 				onError: err => {
 					toast.error(getOrpcMutationErrorMessage(err, "Failed to send quote"))
