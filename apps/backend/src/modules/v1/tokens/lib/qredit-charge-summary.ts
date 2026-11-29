@@ -11,6 +11,7 @@ const CHARGE_LABELS: Record<string, string> = {
 	ren_reschedule: "REN reschedule",
 	enp_full_cancellation: "ENP full cancellation",
 	enp_reschedule: "ENP reschedule",
+	notarial_request_processing: "Notarial record request processing",
 	storage_upgrade: "Storage upgrade",
 	quote_apply: "Quote",
 	hearing_apply: "Commission hearing",

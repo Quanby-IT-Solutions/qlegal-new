@@ -5,7 +5,6 @@ import {
 	NOTARIAL_RECORD_ENF_NAME,
 	type InspectionLetterInput,
 	type InspectionRequestLetterFields,
-	type NotarialRecordDocumentKind,
 	type NotarialRecordPrefill,
 	type NotarialRecordRequestKind,
 	type NotarialRecordRequestViewerRole,
@@ -242,11 +241,4 @@ export function notarialRecordViewerRole(args: {
 	if (args.viewerUserId === args.clientUserId) return "principal"
 	if (args.viewerUserId === args.enpUserId) return "enp"
 	return args.secretaryCanView ? "secretary" : null
-}
-
-/** The signed request letter is always available; notices are added by later steps. */
-export function notarialRecordAvailableDocuments(row: {
-	kind: NotarialRecordRequestKind
-}): NotarialRecordDocumentKind[] {
-	return [row.kind === "inspection" ? "inspection_request" : "reproduction_request"]
 }

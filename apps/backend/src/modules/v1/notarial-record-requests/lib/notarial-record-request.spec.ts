@@ -9,7 +9,6 @@ import {
 	buildNotarialRecordPrefill,
 	newNotarialRecordReferenceNo,
 	normalizeNotarialSupportingFiles,
-	notarialRecordAvailableDocuments,
 	notarialRecordViewerRole,
 	notarialRecordWitnessNames,
 	notarialSupportingFileIds,
@@ -216,12 +215,5 @@ describe("notarial record request helpers (RON-144)", () => {
 		expect(paths).toEqual(
 			expect.arrayContaining(["requestTypes", "purposes", "declarationAccepted"])
 		)
-	})
-
-	it("offers the signed request letter as a document", () => {
-		expect(notarialRecordAvailableDocuments({ kind: "inspection" })).toEqual(["inspection_request"])
-		expect(notarialRecordAvailableDocuments({ kind: "reproduction" })).toEqual([
-			"reproduction_request",
-		])
 	})
 })

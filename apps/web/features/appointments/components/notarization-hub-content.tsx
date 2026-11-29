@@ -37,6 +37,7 @@ import {
 	registerSessionDemoHandlers,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { NotarialEnpRequestsList } from "@/features/notarial-record-requests/components/notarial-enp-requests-list"
 
 import { appointmentReviewIdFrom } from "../lib/appointment-review-link"
 import { AppointmentsContent } from "./appointments-content"
@@ -298,6 +299,7 @@ export function NotarizationHubContent() {
 				</TabsContent>
 
 				<TabsContent value="reviews" className="mt-0">
+					<NotarialEnpRequestsList />
 					<DocumentReviewsContent
 						showEnpIenDemo
 						statusTab={reviewStatusTab}

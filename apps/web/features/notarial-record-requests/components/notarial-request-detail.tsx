@@ -24,7 +24,10 @@ import {
 	downloadNotarialRecordDocument,
 	useNotarialRecordRequestQuery,
 } from "../api/notarial-record-requests.hooks"
+import { notarialNextStep } from "../lib/notarial-review-steps"
+import { NotarialEnpReviewPanel } from "./notarial-enp-review-panel"
 import { NotarialLetterPreview } from "./notarial-letter-preview"
+import { NotarialPrincipalPanel } from "./notarial-principal-panel"
 
 const DOCUMENT_LABELS: Record<NotarialRecordDocumentKind, string> = {
 	inspection_request: "Inspection request (PDF)",
@@ -74,6 +77,15 @@ export function NotarialRequestDetail({ id }: { id: string }) {
 		}
 	}
 
+	const nextStep = request
+		? notarialNextStep(
+				request.kind,
+				request.status,
+				request.viewerRole,
+				Boolean(request.review.fee?.paymentSubmittedAt)
+			)
+		: null
+
 	if (q.isPending) {
 		return (
 			<div className="flex items-center gap-2 text-sm">
@@ -98,6 +110,12 @@ export function NotarialRequestDetail({ id }: { id: string }) {
 						<span className="text-muted-foreground font-mono text-xs">{request.referenceNo}</span>
 						<Badge variant="outline">{NOTARIAL_RECORD_REQUEST_STATUS_LABELS[request.status]}</Badge>
 					</div>
+					{nextStep ? (
+						<p className="bg-muted/50 rounded-lg px-3 py-2 text-xs" role="status">
+							<span className="font-medium">Next: </span>
+							{nextStep}
+						</p>
+					) : null}
 					<p>
 						<span className="text-muted-foreground">Document: </span>
 						{request.documentTitle}
@@ -145,6 +163,15 @@ export function NotarialRequestDetail({ id }: { id: string }) {
 					) : null}
 				</CardContent>
 			</Card>
+			{request.viewerRole === "principal" ? (
+				<NotarialPrincipalPanel key={request.status} request={request} />
+			) : (
+				<Card>
+					<CardContent className="py-4">
+						<NotarialEnpReviewPanel key={request.status} request={request} />
+					</CardContent>
+				</Card>
+			)}
 			{letterDoc ? (
 				<div className="bg-muted/40 dark:bg-muted/20 overflow-auto rounded-2xl p-4">
 					<NotarialLetterPreview document={letterDoc} />

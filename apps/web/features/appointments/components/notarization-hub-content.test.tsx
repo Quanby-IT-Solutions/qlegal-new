@@ -55,6 +55,10 @@ vi.mock("@/features/document-review/components/enp-upload-for-client-dialog", ()
 	EnpUploadForClientDialog: () => null,
 }))
 
+vi.mock("@/features/notarial-record-requests/components/notarial-enp-requests-list", () => ({
+	NotarialEnpRequestsList: () => null,
+}))
+
 vi.mock("./appointments-content", () => ({
 	AppointmentsContent: () => <div>Sessions</div>,
 }))

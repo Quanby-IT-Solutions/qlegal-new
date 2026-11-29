@@ -1,0 +1,369 @@
+import type {
+	ApproveInspectionInput,
+	ApproveReproductionInput,
+	DeclineInspectionInput,
+	EnpUseOnlyBlock,
+	InspectionApprovalNotice,
+	InspectionDenialNotice,
+	NotarialEnpSignatory,
+	NotarialRecordDocumentKind,
+	NotarialRecordPrefill,
+	NotarialRecordRequestKind,
+	NotarialRecordRequestStatus,
+	NotarialRecordReviewState,
+	ReproductionAcknowledgment,
+	ReproductionApprovalNotice,
+	ReproductionUnableToVerifyNotice,
+	UnableToVerifyInput,
+} from "@repo/contracts"
+
+/**
+ * RON-146 — the originating ENP's review of Inspection / Reproduction requests. Pure transition
+ * rules and notice builders; the service does the database work, the Qredit charge and emails.
+ */
+
+export type NotarialReviewAction =
+	| "open"
+	| "saveEnpUseOnly"
+	| "requestRequirements"
+	| "submitAdditionalInfo"
+	| "approveInspection"
+	| "declineInspection"
+	| "acceptReproduction"
+	| "returnReproduction"
+	| "sendFeeQuote"
+	| "submitPayment"
+	| "confirmPayment"
+	| "startVerification"
+	| "approveReproduction"
+	| "unableToVerify"
+
+type Rule = {
+	actor: "enp" | "principal"
+	kinds: NotarialRecordRequestKind[]
+	from: NotarialRecordRequestStatus[]
+}
+
+const OPEN_STATUSES: NotarialRecordRequestStatus[] = [
+	"received",
+	"under_review",
+	"pending_requirements",
+	"approved_scheduled",
+	"accepted",
+	"awaiting_payment",
+	"paid",
+	"under_verification",
+	"approved",
+	"unable_to_verify",
+]
+
+const RULES: Record<NotarialReviewAction, Rule> = {
+	open: { actor: "enp", kinds: ["inspection"], from: ["received"] },
+	saveEnpUseOnly: { actor: "enp", kinds: ["inspection", "reproduction"], from: OPEN_STATUSES },
+	requestRequirements: { actor: "enp", kinds: ["inspection"], from: ["received", "under_review"] },
+	submitAdditionalInfo: {
+		actor: "principal",
+		kinds: ["inspection", "reproduction"],
+		from: ["pending_requirements", "unable_to_verify"],
+	},
+	approveInspection: { actor: "enp", kinds: ["inspection"], from: ["received", "under_review"] },
+	declineInspection: {
+		actor: "enp",
+		kinds: ["inspection"],
+		from: ["received", "under_review", "pending_requirements"],
+	},
+	acceptReproduction: { actor: "enp", kinds: ["reproduction"], from: ["received"] },
+	returnReproduction: { actor: "enp", kinds: ["reproduction"], from: ["received"] },
+	sendFeeQuote: { actor: "enp", kinds: ["reproduction"], from: ["accepted"] },
+	submitPayment: { actor: "principal", kinds: ["reproduction"], from: ["awaiting_payment"] },
+	confirmPayment: { actor: "enp", kinds: ["reproduction"], from: ["awaiting_payment"] },
+	startVerification: { actor: "enp", kinds: ["reproduction"], from: ["accepted", "paid"] },
+	approveReproduction: { actor: "enp", kinds: ["reproduction"], from: ["under_verification"] },
+	unableToVerify: { actor: "enp", kinds: ["reproduction"], from: ["under_verification"] },
+}
+
+export function notarialReviewActor(action: NotarialReviewAction): "enp" | "principal" {
+	return RULES[action].actor
+}
+
+/** Why the action cannot run now, or null when it can. */
+export function notarialTransitionError(
+	action: NotarialReviewAction,
+	row: { kind: NotarialRecordRequestKind; status: string }
+): string | null {
+	const rule = RULES[action]
+	if (!rule.kinds.includes(row.kind)) {
+		return `This action is not available on ${row.kind} requests`
+	}
+	if (!(rule.from as string[]).includes(row.status)) {
+		return "This request has moved on. Refresh to see its current status."
+	}
+	return null
+}
+
+/** The status after the action. */
+export function notarialNextStatus(
+	action: NotarialReviewAction,
+	row: { kind: NotarialRecordRequestKind; status: string }
+): NotarialRecordRequestStatus {
+	const current = row.status as NotarialRecordRequestStatus
+	switch (action) {
+		case "open":
+			return "under_review"
+		case "requestRequirements":
+			return "pending_requirements"
+		case "submitAdditionalInfo":
+			return row.kind === "inspection" ? "under_review" : "under_verification"
+		case "approveInspection":
+			return "approved_scheduled"
+		case "declineInspection":
+			return "declined"
+		case "acceptReproduction":
+			return "accepted"
+		case "returnReproduction":
+			return "cancelled"
+		case "sendFeeQuote":
+			return "awaiting_payment"
+		case "confirmPayment":
+			return "paid"
+		case "startVerification":
+			return "under_verification"
+		case "approveReproduction":
+			return "approved"
+		case "unableToVerify":
+			return "unable_to_verify"
+		case "saveEnpUseOnly":
+		case "submitPayment":
+			return current
+	}
+}
+
+/** Notices issued so far, plus the signed request letter. */
+export function notarialAvailableDocuments(row: {
+	kind: NotarialRecordRequestKind
+	notices: Record<string, unknown> | null | undefined
+}): NotarialRecordDocumentKind[] {
+	const issued = Object.keys(row.notices ?? {}) as NotarialRecordDocumentKind[]
+	return [row.kind === "inspection" ? "inspection_request" : "reproduction_request", ...issued]
+}
+
+// ── notices ──────────────────────────────────────────────────────────────────────────────
+
+export type NoticeContext = {
+	referenceNo: string
+	dateLabel: string
+	prefill: NotarialRecordPrefill
+	requester: { name: string; email: string; contact: string; company?: string | null }
+	dateOfRequest: string
+	enpContact: string
+}
+
+function signatory(ctx: NoticeContext): NotarialEnpSignatory {
+	return {
+		enpName: ctx.prefill.enpName,
+		commissionNo: ctx.prefill.commissionNo,
+		contact: ctx.enpContact,
+	}
+}
+
+function inspectionDetails(ctx: NoticeContext) {
+	return {
+		requestingParty: ctx.requester.name,
+		enpName: ctx.prefill.enpName,
+		commissionNo: ctx.prefill.commissionNo,
+		dateOfNotarization: ctx.prefill.dateOfNotarization,
+		enbEntryNo: ctx.prefill.enbEntryNo,
+		documentTitle: ctx.prefill.documentTitle,
+		mode: ctx.prefill.mode,
+	}
+}
+
+function reproductionDetails(ctx: NoticeContext) {
+	return {
+		enpName: ctx.prefill.enpName,
+		commissionNo: ctx.prefill.commissionNo,
+		enbEntryNo: ctx.prefill.enbEntryNo,
+		dateOfNotarization: ctx.prefill.dateOfNotarization,
+		documentTitle: ctx.prefill.documentTitle,
+		mode: ctx.prefill.mode,
+	}
+}
+
+export function inspectionApprovalNotice(
+	ctx: NoticeContext,
+	input: ApproveInspectionInput,
+	opts: { rescheduled?: boolean } = {}
+): InspectionApprovalNotice {
+	return {
+		dateLabel: ctx.dateLabel,
+		referenceNo: ctx.referenceNo,
+		to: {
+			name: ctx.requester.name,
+			company: ctx.requester.company ?? "",
+			email: ctx.requester.email,
+			contact: ctx.requester.contact,
+		},
+		details: inspectionDetails(ctx),
+		approvedNature: [...new Set(input.approvedNature)],
+		authorizedCopy: Boolean(input.authorizedCopy),
+		schedule: {
+			method: input.method,
+			date: input.date.trim(),
+			time: input.time.trim(),
+			venueOrMeeting: input.venueOrMeeting.trim(),
+			authorizedRepresentative: input.authorizedRepresentative?.trim() ?? "",
+		},
+		additionalDocuments: input.additionalDocuments?.trim() ?? "",
+		signatory: signatory(ctx),
+		approvedBy: ctx.prefill.enpName,
+		dateOfApproval: ctx.dateLabel,
+		...(opts.rescheduled ? { rescheduled: true } : {}),
+	}
+}
+
+export function inspectionDenialNotice(
+	ctx: NoticeContext,
+	input: DeclineInspectionInput
+): InspectionDenialNotice {
+	return {
+		dateLabel: ctx.dateLabel,
+		referenceNo: ctx.referenceNo,
+		to: {
+			name: ctx.requester.name,
+			company: ctx.requester.company ?? "",
+			email: ctx.requester.email,
+			contact: ctx.requester.contact,
+		},
+		details: inspectionDetails(ctx),
+		reasons: [...new Set(input.reasons)],
+		reasonOther: input.reasonOther?.trim() ?? "",
+		explanation: input.explanation.trim(),
+		reconsideration: input.reconsideration?.trim() ?? "",
+		signatory: signatory(ctx),
+		dateOfDecision: ctx.dateLabel,
+	}
+}
+
+export function reproductionAcknowledgment(ctx: NoticeContext): ReproductionAcknowledgment {
+	return {
+		dateLabel: ctx.dateLabel,
+		referenceNo: ctx.referenceNo,
+		to: { name: ctx.requester.name, email: ctx.requester.email, contact: ctx.requester.contact },
+		from: { enpName: ctx.prefill.enpName, commissionNo: ctx.prefill.commissionNo },
+		dateOfRequest: ctx.dateOfRequest,
+		details: {
+			enpName: ctx.prefill.enpName,
+			commissionNo: ctx.prefill.commissionNo,
+			dateOfNotarization: ctx.prefill.dateOfNotarization,
+			documentType: ctx.prefill.documentType,
+			principals: ctx.prefill.principals,
+			enbEntryNo: ctx.prefill.enbEntryNo,
+			requestingParty: ctx.requester.name,
+		},
+		dateOfAcceptance: ctx.dateLabel,
+	}
+}
+
+export function reproductionApprovalNotice(
+	ctx: NoticeContext,
+	input: ApproveReproductionInput
+): ReproductionApprovalNotice {
+	return {
+		dateLabel: ctx.dateLabel,
+		referenceNo: ctx.referenceNo,
+		to: { name: ctx.requester.name, email: ctx.requester.email },
+		verification: reproductionDetails(ctx),
+		approvedItems: [...new Set(input.approvedItems)],
+		releaseMode: input.releaseMode,
+		releaseOther: input.releaseOther?.trim() ?? "",
+		signatory: signatory(ctx),
+	}
+}
+
+export function reproductionUnableToVerifyNotice(
+	ctx: NoticeContext,
+	input: UnableToVerifyInput
+): ReproductionUnableToVerifyNotice {
+	return {
+		dateLabel: ctx.dateLabel,
+		referenceNo: ctx.referenceNo,
+		to: { name: ctx.requester.name, email: ctx.requester.email },
+		details: reproductionDetails(ctx),
+		reasons: [...new Set(input.reasons)],
+		reasonOther: input.reasonOther?.trim() ?? "",
+		additionalInformation: input.additionalInformation.trim(),
+		signatory: signatory(ctx),
+	}
+}
+
+// ── ENP-use-only block and review state ─────────────────────────────────────────────────
+
+export type StoredEnpUseOnly = NonNullable<NotarialRecordReviewState["enpUseOnly"]>
+
+export function enpUseOnlyForPdf(args: {
+	stored: StoredEnpUseOnly | null
+	referenceNo: string
+	dateReceived: string
+	enpName: string
+	date: string
+}): EnpUseOnlyBlock {
+	const v = args.stored
+	return {
+		referenceNo: args.referenceNo,
+		dateReceived: args.dateReceived,
+		identityVerification: v?.identityVerification ?? null,
+		requestAssessment: v?.requestAssessment ?? null,
+		confirmedArrangement: v?.confirmedArrangement ?? null,
+		confirmedAppointment: v?.confirmedAppointment ?? null,
+		inspectionOutcome: v?.inspectionOutcome ?? null,
+		remarks: v?.remarks ?? null,
+		enpSignatureName: v ? args.enpName : null,
+		date: v ? args.date : null,
+	}
+}
+
+export function notarialReviewState(row: {
+	enpUseOnly: Record<string, unknown> | null
+	requirementsNote: string | null
+	principalResponses: Array<{ at: string; note: string; fileObjectIds: string[] }>
+	qreditChargedAt: Date | null
+	feePhp: number | null
+	feeNotes: string | null
+	feePaymentInstructions: string | null
+	feeQuotedAt: Date | null
+	paymentReference: string | null
+	paymentProofFileObjectId: string | null
+	paymentSubmittedAt: Date | null
+	paidAt: Date | null
+}): NotarialRecordReviewState {
+	const iso = (d: Date | null) => (d ? d.toISOString() : null)
+	const u = row.enpUseOnly as Partial<StoredEnpUseOnly> | null
+	return {
+		enpUseOnly: u
+			? {
+					identityVerification: u.identityVerification ?? null,
+					requestAssessment: u.requestAssessment ?? null,
+					confirmedArrangement: u.confirmedArrangement ?? null,
+					confirmedAppointment: u.confirmedAppointment ?? "",
+					inspectionOutcome: u.inspectionOutcome ?? null,
+					remarks: u.remarks ?? "",
+				}
+			: null,
+		requirementsNote: row.requirementsNote,
+		principalResponses: row.principalResponses ?? [],
+		qreditCharged: Boolean(row.qreditChargedAt),
+		fee:
+			row.feePhp !== null && row.feePhp !== undefined && row.feeQuotedAt
+				? {
+						feePhp: row.feePhp,
+						notes: row.feeNotes ?? "",
+						paymentInstructions: row.feePaymentInstructions ?? "",
+						quotedAt: row.feeQuotedAt.toISOString(),
+						paymentReference: row.paymentReference,
+						paymentProofFileObjectId: row.paymentProofFileObjectId,
+						paymentSubmittedAt: iso(row.paymentSubmittedAt),
+						paidAt: iso(row.paidAt),
+					}
+				: null,
+	}
+}
