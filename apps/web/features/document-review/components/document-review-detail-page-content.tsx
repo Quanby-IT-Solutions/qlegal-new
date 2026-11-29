@@ -150,6 +150,7 @@ import { SigningPartyStatusList } from "./signing-party-status-list"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
 	canUploadReviewFileVersion,
+	CTC_SOURCE_COPY_LOCKED_NOTE,
 	UploadReviewFileVersionButton,
 } from "./upload-review-file-version-button"
 
@@ -1286,14 +1287,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<div className="min-w-0 space-y-1.5">
 							<CardTitle>Documents</CardTitle>
 							<CardDescription>
-								{isEnp
+								{request.ctc
+									? CTC_SOURCE_COPY_LOCKED_NOTE
+									: isEnp
 									? "Review the document beside the client’s government ID."
 									: canUploadVersions
 										? "The ENP and the client can upload new versions. Only the highlighted latest version is signed."
 										: "The ENP and the client can upload new versions after the client has paid the quote."}
 							</CardDescription>
 						</div>
-						{uploadViewer !== "other" ? (
+						{uploadViewer !== "other" && !request.ctc ? (
 							<UploadReviewFileVersionButton
 								request={request}
 								documents={request.files.map(file => ({
@@ -1319,7 +1322,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<ul className="grid min-w-0 gap-2">
 							{previewRows.map(row => {
 								const selected = selectedPreview?.fileObjectId === row.fileObjectId
-								const showReplace = uploadViewer !== "other" && row.latest && !row.removedReason
+								const showReplace =
+									uploadViewer !== "other" && !request.ctc && row.latest && !row.removedReason
 								return (
 									<li
 										key={row.fileObjectId}

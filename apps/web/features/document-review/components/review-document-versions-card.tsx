@@ -24,6 +24,7 @@ import {
 } from "./replace-review-file-version-button"
 import {
 	canUploadReviewFileVersion,
+	CTC_SOURCE_COPY_LOCKED_NOTE,
 	UploadReviewFileVersionButton,
 } from "./upload-review-file-version-button"
 
@@ -63,14 +64,16 @@ export function ReviewDocumentVersionsCard({
 					<div className="min-w-0 space-y-1.5">
 						<CardTitle>Documents</CardTitle>
 						<CardDescription>
-							{viewer === "other"
+							{request.ctc
+								? CTC_SOURCE_COPY_LOCKED_NOTE
+								: viewer === "other"
 								? "Files attached to this upload."
 								: canUploadVersions
 									? "The ENP and the client can upload new versions. Only the highlighted latest version is signed."
 									: "The ENP and the client can upload new versions after the client has paid the quote."}
 						</CardDescription>
 					</div>
-					{viewer !== "other" ? (
+					{viewer !== "other" && !request.ctc ? (
 						<UploadReviewFileVersionButton
 							request={request}
 							documents={request.files.map(file => ({
@@ -145,7 +148,7 @@ export function ReviewDocumentVersionsCard({
 											<p className="font-semibold tabular-nums">{formatPhp(file.feePhp)}</p>
 										) : null}
 										<div className="flex items-center gap-1.5">
-											{row.latest && viewer !== "other" ? (
+											{row.latest && viewer !== "other" && !request.ctc ? (
 												<ReplaceReviewFileVersionButton
 													request={request}
 													documentKey={documentKey}

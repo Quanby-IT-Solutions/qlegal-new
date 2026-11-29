@@ -32,12 +32,14 @@ import {
 	ReplaceSignerStatusDialog,
 } from "./replace-signer-status-dialog"
 
-/** Clients may swap files until the ENP sends a quote. */
+/** Clients may swap files until the ENP sends a quote. Never on a Certified True Copy (RON-150). */
 export function clientCanReplaceReviewFiles(
-	request: Pick<DocumentReviewRequest, "status">,
+	request: Pick<DocumentReviewRequest, "status"> & { ctc?: DocumentReviewRequest["ctc"] },
 	isEnp: boolean
 ): boolean {
-	return !isEnp && (request.status === "open" || request.status === "pending")
+	return (
+		!isEnp && !request.ctc && (request.status === "open" || request.status === "pending")
+	)
 }
 
 interface ReplaceReviewFileButtonProps {

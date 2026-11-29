@@ -6459,6 +6459,12 @@ export const documentReviewRequests = createTable(
 			.references(() => registryActs.id, { onDelete: "set null" }),
 		/** Request Reference No. printed on the letters and the certificate page. */
 		ctcReferenceNo: t.text("ctc_reference_no"),
+		/**
+		 * RON-150: the server-made ENB copy this CTC certifies, pinned at creation. The seal refuses a
+		 * CTC whose review file is not this file object with this sha256.
+		 */
+		ctcSourceFileObjectId: t.text("ctc_source_file_object_id"),
+		ctcSourceSha256: t.text("ctc_source_sha256"),
 		/** Required supporting uploads (identity and record lookup only; never certified). */
 		ctcSupportingFiles: t.jsonb("ctc_supporting_files").$type<{
 			validIdFileObjectId: string

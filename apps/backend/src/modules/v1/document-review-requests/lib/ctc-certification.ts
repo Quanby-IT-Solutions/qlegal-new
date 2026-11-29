@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server"
 import { and, eq, inArray, isNotNull } from "drizzle-orm"
 
-import { documentReviewRequestFiles, documentReviewRequests } from "@repo/db/schema"
+import { documentReviewRequestFiles, documentReviewRequests, fileObjects } from "@repo/db/schema"
 
 import type { db } from "@/common/database/database.client"
 
@@ -13,7 +13,28 @@ import type { db } from "@/common/database/database.client"
 export const CTC_CERTIFY_BEFORE_PAYMENT_MESSAGE =
 	"This Certified True Copy cannot be certified yet. It must be approved and its payment confirmed first."
 
+/** RON-150: a CTC's file is the server-made ENB copy and never changes. */
+export const CTC_SOURCE_COPY_LOCKED_MESSAGE =
+	"This Certified True Copy is made from the ENB record. Its copy can't be replaced, versioned or removed."
+
+export const CTC_SOURCE_COPY_MISMATCH_MESSAGE =
+	"This Certified True Copy can't be certified: its file is not the copy taken from the ENB record."
+
 type Reader = Pick<typeof db, "select">
+
+/**
+ * RON-150: true only when the file being certified is the pinned ENB copy (same file object and
+ * same sha256). A CTC with no pin fails closed.
+ */
+export function ctcSourceCopyMatches(row: {
+	fileObjectId: string | null
+	fileSha256: string | null
+	pinnedFileObjectId: string | null
+	pinnedSha256: string | null
+}): boolean {
+	if (!row.pinnedFileObjectId || !row.pinnedSha256) return false
+	return row.fileObjectId === row.pinnedFileObjectId && row.fileSha256 === row.pinnedSha256
+}
 
 /** Stages a CTC must be in for its QuickSign project to be sealed. */
 export function ctcStageAllowsCertification(stage: string | null | undefined): boolean {
@@ -31,12 +52,19 @@ export async function assertCtcCertificationAllowed(
 ): Promise<void> {
 	if (quicksignProjectIds.length === 0) return
 	const rows = await reader
-		.select({ stage: documentReviewRequests.ctcStage })
+		.select({
+			stage: documentReviewRequests.ctcStage,
+			fileObjectId: documentReviewRequestFiles.fileObjectId,
+			fileSha256: fileObjects.sha256,
+			pinnedFileObjectId: documentReviewRequests.ctcSourceFileObjectId,
+			pinnedSha256: documentReviewRequests.ctcSourceSha256,
+		})
 		.from(documentReviewRequestFiles)
 		.innerJoin(
 			documentReviewRequests,
 			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
 		)
+		.leftJoin(fileObjects, eq(fileObjects.id, documentReviewRequestFiles.fileObjectId))
 		.where(
 			and(
 				inArray(documentReviewRequestFiles.quicksignProjectId, [...quicksignProjectIds]),
@@ -45,6 +73,18 @@ export async function assertCtcCertificationAllowed(
 		)
 	if (rows.some(row => !ctcStageAllowsCertification(row.stage))) {
 		throw new ORPCError("BAD_REQUEST", { message: CTC_CERTIFY_BEFORE_PAYMENT_MESSAGE })
+	}
+	// RON-150: only the server-made ENB copy may be certified. Runs inside the seal transaction,
+	// so a refusal rolls the seal back.
+	if (rows.some(row => !ctcSourceCopyMatches(row))) {
+		throw new ORPCError("BAD_REQUEST", { message: CTC_SOURCE_COPY_MISMATCH_MESSAGE })
+	}
+}
+
+/** RON-150: throws when a file-mutating endpoint targets a Certified True Copy. */
+export function assertNotCtcSourceCopy(row: { ctcStage: string | null | undefined }): void {
+	if (row.ctcStage) {
+		throw new ORPCError("BAD_REQUEST", { message: CTC_SOURCE_COPY_LOCKED_MESSAGE })
 	}
 }
 
