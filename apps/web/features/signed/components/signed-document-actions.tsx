@@ -66,6 +66,9 @@ interface SignedDocumentActionsProps {
 	canRequestVoid: boolean
 	onRequestCertifiedTrueCopy: () => void
 	onRequestVoid: () => void
+	/** RON-144: owner, ENB record, and no open inspection request on it. */
+	canRequestInspection?: boolean
+	onRequestInspection?: () => void
 }
 
 export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
@@ -208,6 +211,8 @@ export function SignedDocumentActions({
 	canRequestVoid,
 	onRequestCertifiedTrueCopy,
 	onRequestVoid,
+	canRequestInspection = false,
+	onRequestInspection,
 }: SignedDocumentActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const notarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
@@ -366,6 +371,14 @@ export function SignedDocumentActions({
 								title="Request a copy of this document from your notary"
 							>
 								Request Certified True Copy
+							</DropdownMenuItem>
+						) : null}
+						{isOwner && canRequestInspection && onRequestInspection && !isVoided ? (
+							<DropdownMenuItem
+								onClick={onRequestInspection}
+								title="Ask your notary to schedule an inspection of this record"
+							>
+								Request Inspection
 							</DropdownMenuItem>
 						) : null}
 						<DropdownMenuItem

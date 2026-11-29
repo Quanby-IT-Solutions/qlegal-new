@@ -36,7 +36,7 @@ import {
 
 const LETTER_DATE_FORMAT = "MMMM d, yyyy"
 
-function TextField({
+export function TextField({
 	id,
 	label,
 	value,
@@ -81,7 +81,7 @@ function TextField({
 	)
 }
 
-function SupportingUpload({
+export function SupportingUpload({
 	id,
 	label,
 	hint,

@@ -6119,6 +6119,78 @@ export const enbAccessRequests = createTable(
 	]
 )
 
+/** RON-144 / RON-145: the e-signed request letter, stored as the record of truth. */
+export type NotarialRecordRequestLetterStored = {
+	/** Template A (inspection) or Template B (reproduction) letter fields, as submitted. */
+	fields: Record<string, unknown>
+	signature: { imageDataUrl: string; signatureType: "drawn" | "typed" | "uploaded" }
+	signedAt: string
+}
+
+/** RON-144 / RON-145: supporting uploads (identity, authority and record lookup only). */
+export type NotarialRecordRequestSupportingFiles = {
+	validIdFileObjectId: string
+	actingOnBehalf: boolean
+	authorityFileObjectId: string | null
+	otherFileObjectIds: string[]
+}
+
+/**
+ * RON-142 — Inspection (Template A) and Reproduction (Template B) requests about an existing ENB
+ * entry. Started only by the record's principal from Notarized, routed only to the originating
+ * ENP (`registry_acts.enp_user_id`). Never offered to the ENP pool.
+ */
+export const notarialRecordRequests = createTable(
+	"notarial_record_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		kind: t.text("kind").notNull().$type<"inspection" | "reproduction">(),
+		status: t.text("status").notNull().default("received"),
+		referenceNo: t.text("reference_no").notNull(),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		registryActId: t
+			.text("registry_act_id")
+			.notNull()
+			.references(() => registryActs.id, { onDelete: "restrict" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		documentFileId: t.text("document_file_id").notNull(),
+		documentTitle: t.text("document_title").notNull(),
+		letter: t.jsonb("letter").notNull().$type<NotarialRecordRequestLetterStored>(),
+		supportingFiles: t
+			.jsonb("supporting_files")
+			.notNull()
+			.$type<NotarialRecordRequestSupportingFiles>(),
+		/** Status changes, newest last: `{ at, status, byUserId, note? }`. */
+		history: t
+			.jsonb("history")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<
+				Array<{ at: string; status: string; byUserId: string | null; note?: string | null }>
+			>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("notarial_record_requests_reference_no_uidx").on(t.referenceNo),
+		index("notarial_record_requests_client_user_id_idx").on(t.clientUserId),
+		index("notarial_record_requests_enp_user_id_idx").on(t.enpUserId),
+		index("notarial_record_requests_registry_act_id_idx").on(t.registryActId),
+	]
+)
+
 /** Rule 24-10-14-SC (e): full protest proceedings for drafts, bills, notes. */
 export const registryProtestProceedings = createTable("registry_protest_proceedings", t => ({
 	registryActId: t
