@@ -93,6 +93,8 @@ interface DocumentReviewCardProps {
 	onSendQuote?: (request: DocumentReviewRequest) => void
 	onReject?: (request: DocumentReviewRequest) => void
 	onMessageClient?: (request: DocumentReviewRequest) => void
+	/** RON-154: only the originating ENP (enpId === viewer) may decide a Certified True Copy. */
+	viewerUserId?: string | null
 }
 
 function enpCanMessageClient(status: DocumentReviewRequest["status"]): boolean {
@@ -502,6 +504,7 @@ export function DocumentReviewCard({
 	onSendQuote,
 	onReject,
 	onMessageClient,
+	viewerUserId = null,
 }: DocumentReviewCardProps) {
 	const router = useRouter()
 	const [fileBusy, setFileBusy] = React.useState<{
@@ -831,7 +834,10 @@ export function DocumentReviewCard({
 					</div>
 
 					{r.ctc ? (
-						<CtcDecisionPanel request={r} viewerIsAssignedEnp={isEnp} />
+						<CtcDecisionPanel
+							request={r}
+							viewerIsAssignedEnp={Boolean(isEnp && viewerUserId && r.enpId === viewerUserId)}
+						/>
 					) : null}
 
 					{r.status === "open" && (

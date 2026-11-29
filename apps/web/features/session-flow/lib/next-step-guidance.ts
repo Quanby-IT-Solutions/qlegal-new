@@ -44,10 +44,14 @@ const CLOSED: EnpNextStep = {
 /** ENP action on a paid Certified True Copy (RON-125); screens bind it to Approve / Deny. */
 export const CTC_DECISION_ACTION = "Approve or deny"
 
+/** RON-154: ENP action on a paid Certified True Copy; the ENP certifies alone (no signers). */
+export const CERTIFY_CTC_ACTION = "Certify the copy"
+
 type ReviewGuidanceInput = Pick<
 	DocumentReviewRequest,
 	"status" | "approvedPath" | "notarizationComplete" | "appointmentPurpose"
->
+> &
+	Partial<Pick<DocumentReviewRequest, "ctc">>
 
 const ENP_REVIEW_GUIDANCE: Record<
 	DocumentReviewRequest["status"],
@@ -91,6 +95,14 @@ const ENP_REVIEW_GUIDANCE: Record<
 					action: "Review View Details",
 					instruction:
 						"Open View Details and save the eDST details — the IEN session unlocks after that.",
+					waitingOnOthers: false,
+				}
+			}
+			if (request.ctc) {
+				return {
+					action: CERTIFY_CTC_ACTION,
+					instruction:
+						"Payment is confirmed. Certify the fresh ENB copy yourself — no signers are needed. It is released to the principal once sealed.",
 					waitingOnOthers: false,
 				}
 			}
