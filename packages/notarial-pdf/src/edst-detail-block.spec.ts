@@ -182,6 +182,46 @@ describe("edstDetailLines", () => {
 		])
 	})
 
+	it("joins each stamp's amount and ATC when count ≥ 2", () => {
+		// The certificate box is five fixed lines. Shared txn / paidAt / docType
+		// stay on their lines; amounts and ATCs share the amount and form-code
+		// lines so every stamp stays visible without growing frozen geometry.
+		expect(
+			edstDetailLines({
+				status: "PAID",
+				amount: "PHP 75.00",
+				reference: "2502342342342342",
+				paidAt: PAID_AT,
+				dsCode: "DS2114",
+				docType: "Affidavit",
+				stamps: [
+					{ amount: "PHP 30.00", dsCode: "DS2114" },
+					{ amount: "PHP 45.00", dsCode: "DS0100" },
+				],
+			})
+		).toEqual([
+			"PHP 30.00 / PHP 45.00",
+			"2502342342342342",
+			"05.Nov.2026 08.33",
+			"DS2114 / DS0100",
+			"Affidavit",
+		])
+	})
+
+	it("uses a single stamp's amount and ATC when stamps has one entry", () => {
+		expect(
+			edstDetailLines({
+				status: "PAID",
+				amount: "PHP 99.00",
+				reference: "250234",
+				paidAt: PAID_AT,
+				dsCode: "LEGACY",
+				docType: "Affidavit",
+				stamps: [{ amount: "PHP 30.00", dsCode: "DS114" }],
+			})
+		).toEqual(["PHP 30.00", "250234", "05.Nov.2026 08.33", "DS114", "Affidavit"])
+	})
+
 	it("spells the payment moment dd.MMM.yyyy HH.mm, in Manila", () => {
 		// Dots between the hour and the minute too, as the reference product
 		// prints it, and shifted into Manila like every other instant on the
