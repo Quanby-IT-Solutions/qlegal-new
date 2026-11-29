@@ -39,6 +39,7 @@ vi.mock("@/features/notarial-record-requests/api/notarial-record-requests.hooks"
 	useMyNotarialRecordRequestsQuery: () => ({ data: [], isPending: false }),
 	useNotarialRecordPrefillQuery: () => ({ data: undefined, isError: false }),
 	useSubmitInspectionRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useSubmitReproductionRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
 vi.mock("../api/signed.hooks", () => ({

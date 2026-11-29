@@ -33,6 +33,7 @@ import {
 	NotarialRequestStatusBadges,
 } from "@/features/notarial-record-requests/components/notarial-request-status-badges"
 import { RequestInspectionDialog } from "@/features/notarial-record-requests/components/request-inspection-dialog"
+import { RequestReproductionDialog } from "@/features/notarial-record-requests/components/request-reproduction-dialog"
 
 import {
 	useRequestVoidDocumentMutation,
@@ -147,6 +148,7 @@ export function SignedContent() {
 	// RON-144: Inspection / Reproduction requests by registry act, for status and gating.
 	const notarialQ = useMyNotarialRecordRequestsQuery(Boolean(isPrincipal && !profileQ.isPending))
 	const [inspectionTarget, setInspectionTarget] = React.useState<SignedDocument | null>(null)
+	const [reproductionTarget, setReproductionTarget] = React.useState<SignedDocument | null>(null)
 	const notarialByAct = React.useMemo(() => {
 		const map = new Map<string, NotarialRecordRequestSummary[]>()
 		for (const request of notarialQ.data ?? []) {
@@ -374,6 +376,7 @@ export function SignedContent() {
 						onRequestCtc={setCtcTarget}
 						onRequestVoid={setVoidTarget}
 						onRequestInspection={setInspectionTarget}
+						onRequestReproduction={setReproductionTarget}
 						notarialByAct={notarialByAct}
 					/>
 				))}
@@ -398,6 +401,7 @@ export function SignedContent() {
 								onRequestCtc={setCtcTarget}
 								onRequestVoid={setVoidTarget}
 								onRequestInspection={setInspectionTarget}
+								onRequestReproduction={setReproductionTarget}
 								notarialByAct={notarialByAct}
 							/>
 						))}
@@ -427,6 +431,13 @@ export function SignedContent() {
 				onRequestCertifiedTrueCopy={setCtcTarget}
 			/>
 
+			<RequestReproductionDialog
+				document={reproductionTarget}
+				onOpenChange={open => !open && setReproductionTarget(null)}
+				kycVerified={kycVerified}
+				onRequestCertifiedTrueCopy={setCtcTarget}
+			/>
+
 			<RequestVoidDialog
 				open={Boolean(voidTarget)}
 				onOpenChange={open => !open && setVoidTarget(null)}
@@ -446,6 +457,7 @@ function SignedSessionCard({
 	onRequestCtc,
 	onRequestVoid,
 	onRequestInspection,
+	onRequestReproduction,
 	notarialByAct,
 }: {
 	group: GroupedSigned
@@ -454,6 +466,7 @@ function SignedSessionCard({
 	onRequestCtc: (doc: SignedDocument) => void
 	onRequestVoid: (doc: SignedDocument) => void
 	onRequestInspection?: (doc: SignedDocument) => void
+	onRequestReproduction?: (doc: SignedDocument) => void
 	notarialByAct?: ReadonlyMap<string, NotarialRecordRequestSummary[]>
 }) {
 	const sessionHighlighted =
@@ -593,6 +606,16 @@ function SignedSessionCard({
 														)
 													}
 													onRequestInspection={() => onRequestInspection?.(doc)}
+													canRequestReproduction={
+														doc.viewerRelation === "owner" &&
+														Boolean(doc.registryActId) &&
+														Boolean(onRequestReproduction) &&
+														!hasOpenNotarialRequest(
+															doc.registryActId ? notarialByAct?.get(doc.registryActId) : undefined,
+															"reproduction"
+														)
+													}
+													onRequestReproduction={() => onRequestReproduction?.(doc)}
 												/>
 											</div>
 										</div>

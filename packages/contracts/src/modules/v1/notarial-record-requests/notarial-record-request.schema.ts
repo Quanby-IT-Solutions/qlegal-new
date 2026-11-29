@@ -9,6 +9,9 @@ import {
 	INSPECTION_SUPPORTING_DOCS,
 	NOTARIAL_RECORD_REQUEST_KINDS,
 	NOTARIZATION_MODES,
+	REPRODUCTION_PURPOSES,
+	REPRODUCTION_REQUEST_TYPES,
+	REPRODUCTION_SUPPORTING_DOCS,
 } from "./notarial-record-request.options.js"
 
 /**
@@ -186,6 +189,36 @@ export const SubmitInspectionRequestSchema = NotarialRecordRefSchema.extend({
 	signature: NotarialSignatureInputSchema,
 })
 export type SubmitInspectionRequest = z.input<typeof SubmitInspectionRequestSchema>
+
+/** Template B fields the principal fills. Section I (the record) is always server-filled. */
+export const ReproductionLetterInputSchema = z.object({
+	dateOfRequest: required(40, "Date of request is required"),
+	requestingPartyName: required(200, "Name of requesting party is required"),
+	requestTypes: z
+		.array(z.enum(REPRODUCTION_REQUEST_TYPES))
+		.min(1, "Tick at least one type of request"),
+	requestTypeOther: text(300),
+	purposes: z.array(z.enum(REPRODUCTION_PURPOSES)).min(1, "Tick at least one purpose"),
+	purposeOther: text(300),
+	purposeExplanation: text(2000),
+	supportingDocs: z.array(z.enum(REPRODUCTION_SUPPORTING_DOCS)).default([]),
+	supportingDocsOther: text(300),
+	signatory: z.object({
+		address: required(300, "Address is required"),
+		email: z.string().trim().email("Enter a valid email").max(200),
+		contactNumber: required(50, "Contact number is required"),
+		relationshipToPrincipal: text(200),
+	}),
+	declarationAccepted: z.literal(true, { message: "Accept the declaration" }),
+})
+export type ReproductionLetterInput = z.input<typeof ReproductionLetterInputSchema>
+
+export const SubmitReproductionRequestSchema = NotarialRecordRefSchema.extend({
+	letter: ReproductionLetterInputSchema,
+	supportingFiles: NotarialSupportingFilesInputSchema,
+	signature: NotarialSignatureInputSchema,
+})
+export type SubmitReproductionRequest = z.input<typeof SubmitReproductionRequestSchema>
 
 export const SubmitNotarialRecordRequestResultSchema = z.object({
 	id: z.string(),

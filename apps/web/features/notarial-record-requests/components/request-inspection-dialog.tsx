@@ -55,7 +55,7 @@ function toggle<T>(list: readonly T[], value: T, on: boolean): T[] {
 	return on ? [...without, value] : without
 }
 
-function CheckList<T extends string>({
+export function CheckList<T extends string>({
 	idPrefix,
 	options,
 	labels,
@@ -238,7 +238,7 @@ export function RequestInspectionDialog({
 					</div>
 				) : (
 					<div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)]">
-						<div className="max-h-[calc(92vh-5.5rem)] space-y-4 overflow-y-auto border-b p-4 lg:border-r lg:border-b-0">
+						<div className="max-h-[calc(92vh-5.5rem)] space-y-4 overflow-y-auto border-b p-4 lg:border-b-0 lg:border-r">
 							<TextField
 								id="ins-date"
 								label="Date of Request"

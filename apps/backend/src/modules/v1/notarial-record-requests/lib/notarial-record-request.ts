@@ -11,6 +11,8 @@ import {
 	type NotarialRecordRequestViewerRole,
 	type NotarialSupportingFilesInput,
 	type NotarizationMode,
+	type ReproductionLetterInput,
+	type ReproductionRequestLetterFields,
 } from "@repo/contracts"
 import type {
 	NotarialRecordRequestSupportingFiles,
@@ -162,6 +164,44 @@ export function toInspectionLetterFields(
 		purposeExplanation: letter.purposeExplanation.trim(),
 		supportingDocs: [...new Set(letter.supportingDocs ?? [])],
 		supportingDocsOther: letter.supportingDocsOther?.trim() ?? "",
+		signedAt,
+	}
+}
+
+/**
+ * Template B fields as stored. Section I (the record) and the THROUGH line always come from the
+ * record and config, whatever the client sent.
+ */
+export function toReproductionLetterFields(
+	letter: ReproductionLetterInput,
+	prefill: NotarialRecordPrefill,
+	signedAt: string
+): ReproductionRequestLetterFields {
+	return {
+		dateOfRequest: letter.dateOfRequest.trim(),
+		throughEmail: prefill.throughEmail,
+		requestingPartyName: letter.requestingPartyName.trim(),
+		record: {
+			enpName: prefill.enpName,
+			commissionNo: prefill.commissionNo,
+			dateOfNotarization: prefill.dateOfNotarization,
+			documentTitle: prefill.documentTitle,
+			enbEntryNo: prefill.enbEntryNo,
+			principals: prefill.principals,
+		},
+		requestTypes: [...new Set(letter.requestTypes)],
+		requestTypeOther: letter.requestTypeOther?.trim() ?? "",
+		purposes: [...new Set(letter.purposes)],
+		purposeOther: letter.purposeOther?.trim() ?? "",
+		purposeExplanation: letter.purposeExplanation?.trim() ?? "",
+		supportingDocs: [...new Set(letter.supportingDocs ?? [])],
+		supportingDocsOther: letter.supportingDocsOther?.trim() ?? "",
+		signatory: {
+			address: letter.signatory.address.trim(),
+			email: letter.signatory.email.trim(),
+			contactNumber: letter.signatory.contactNumber.trim(),
+			relationshipToPrincipal: letter.signatory.relationshipToPrincipal?.trim() ?? "",
+		},
 		signedAt,
 	}
 }

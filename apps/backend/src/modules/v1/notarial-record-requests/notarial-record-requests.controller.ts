@@ -72,6 +72,16 @@ export class NotarialRecordRequestsController {
 		)
 	}
 
+	@Implement(v1.notarialRecordRequests.submitReproduction)
+	async submitReproduction(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.submitReproduction).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.submitReproduction(ctx, input)
+			}
+		)
+	}
+
 	@Implement(v1.notarialRecordRequests.listMine)
 	async listMine(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.notarialRecordRequests.listMine).handler(async ({ context }) => {
