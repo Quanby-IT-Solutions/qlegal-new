@@ -94,7 +94,7 @@ export function consultationTimeBlockQredits(
 	const perBlock = consultationQreditsPerBlock(options?.isInPhilippines)
 	const base = Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) * perBlock
 	const resolved = resolveQreditTimeMultiplier(options?.timeMultiplier)
-	const multiplier = resolved != null && resolved !== 1 ? resolved : 1
+	const multiplier = resolved !== null && resolved !== undefined && resolved !== 1 ? resolved : 1
 	return normalizeQreditAmount(base * multiplier)
 }
 
@@ -369,7 +369,7 @@ export function buildConsultationTimeBlockBreakdown(
 	const resolved = resolveQreditTimeMultiplier(options?.timeMultiplier)
 	const rateLabel = `${blocks} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × ${perBlock} Qredit${perBlock === 1 ? "" : "s"}`
 	const label =
-		resolved != null && resolved !== 1
+		resolved !== null && resolved !== undefined && resolved !== 1
 			? `${rateLabel} × ${Math.round(resolved * 100)}%`
 			: rateLabel
 	return [{ label, tokens }]

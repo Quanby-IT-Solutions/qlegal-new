@@ -587,7 +587,7 @@ function DemoSignBookDialog() {
 					<h2 className="text-base font-semibold">Sign ENB</h2>
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						Your notary needs your signature to record your notarization in their Electronic
-						Notarial Book (ENB). Please draw or upload your signature below and click 'Sign Entry' to
+						Notarial Book (ENB). Please draw or upload your signature below and click &apos;Sign Entry&apos; to
 						continue.
 					</p>
 				</div>

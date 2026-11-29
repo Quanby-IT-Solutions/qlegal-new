@@ -2088,7 +2088,8 @@ export class MeetingEnbSigningService {
 	 */
 	private async canCompleteLiveDoconchainEnbWithoutPad(
 		apt: typeof appointments.$inferSelect,
-		rows?: (typeof meetingEnbSignatureRequests.$inferSelect)[]
+		// Only status + the pad-filter keys are read, so accept DB rows or the pending-entry DTO.
+		rows?: { status: string; signerRole: string; registryActId: string; signerUserId: string }[]
 	): Promise<boolean> {
 		const liveDoconchain = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
 		if (!liveDoconchain) return false

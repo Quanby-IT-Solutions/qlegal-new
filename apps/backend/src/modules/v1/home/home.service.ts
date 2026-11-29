@@ -128,8 +128,9 @@ export class HomeService {
 					sql`${sessionRooms.endedAt} > ${sessionRooms.startedAt}`
 				)
 			)
-		const sampleSize = Number(row?.sampleSize ?? 0)
-		if (sampleSize === 0 || (row?.seconds ?? null) === null) return { seconds: null, sampleSize: 0 }
+		if (!row) return { seconds: null, sampleSize: 0 }
+		const sampleSize = Number(row.sampleSize ?? 0)
+		if (sampleSize === 0 || row.seconds === null || row.seconds === undefined) return { seconds: null, sampleSize: 0 }
 		return { seconds: Math.max(0, Math.round(Number(row.seconds))), sampleSize }
 	}
 }

@@ -3901,7 +3901,8 @@ export class DocumentReviewRequestsService {
 		if (fileLinks.length !== 1) {
 			throw new ORPCError("BAD_REQUEST", { message: "This request has no copy to certify" })
 		}
-		const clientChoosesPayment = input.paymentChannel == null
+		const clientChoosesPayment =
+			input.paymentChannel === null || input.paymentChannel === undefined
 		const useExternalPayment = input.paymentChannel === "external"
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(enpUserId, input.externalPayment!)
@@ -4018,7 +4019,7 @@ export class DocumentReviewRequestsService {
 				updated.quotePaymentChannel === "external" ||
 				updated.quotePaymentChannel === "paymongo"
 					? updated.quotePaymentChannel
-					: updated.quotePaymentChannel == null
+					: updated.quotePaymentChannel === null || updated.quotePaymentChannel === undefined
 						? null
 						: useExternalPayment
 							? "external"
@@ -4030,7 +4031,7 @@ export class DocumentReviewRequestsService {
 					updatedAt: new Date(),
 				})
 				.where(eq(appointments.id, quoteAppointmentId))
-			if (channel == null) {
+			if (channel === null || channel === undefined) {
 				await this.withdrawQuotePayment(quoteAppointmentId, "Awaiting client payment choice")
 			} else if (channel === "cash") {
 				await this.withdrawQuotePayment(quoteAppointmentId, "Cash quote")

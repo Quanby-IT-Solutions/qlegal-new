@@ -52,7 +52,7 @@ export function consultationQreditCountLabel(
 			: null
 	const rate = `${perBlock} Qredit${perBlock === 1 ? "" : "s"} / 30 min`
 	const promo =
-		mult != null ? ` × ${Math.round(mult * 100)}% OFW promo` : ""
+		mult !== null && mult !== undefined ? ` × ${Math.round(mult * 100)}% OFW promo` : ""
 	const base = `Estimated from a ${mins} min session (${rate}${promo}).`
 	return isEstimate ? base : `${base} Locked when you sent the quote.`
 }
