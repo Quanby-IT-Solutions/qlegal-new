@@ -5,6 +5,7 @@ import * as React from "react"
 import type { FrameSkip, SigningScope } from "@repo/contracts"
 import {
 	FieldPlacementEditor,
+	isServerOwnedField,
 	recipientColorAt,
 	type DocumentField,
 	type Recipient,
@@ -280,11 +281,15 @@ export function QsignFieldPlacement({
 	)
 	const recipients = React.useMemo(() => toRecipients(placeableSigners), [placeableSigners])
 	const existingFields = React.useMemo(() => toExistingFields(fields), [fields])
+	// Locked certificate slot does not count — ENP must still plot a body signature.
 	const signaturesComplete =
 		placeableSigners.length > 0 &&
 		placeableSigners.every(signer =>
 			(workingFields ?? existingFields).some(
-				field => field.type === "SIGNATURE" && field.recipientId === signer.id
+				field =>
+					field.type === "SIGNATURE" &&
+					field.recipientId === signer.id &&
+					!isServerOwnedField(field)
 			)
 		)
 	const completionDisabled = requireSignaturesToComplete && !signaturesComplete

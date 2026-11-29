@@ -134,6 +134,7 @@ vi.mock("@repo/signing-ui", () => ({
 		</div>
 	),
 	recipientColorAt: () => "#3B82F6",
+	isServerOwnedField: (field: { purpose?: string | null }) => Boolean(field.purpose),
 }))
 
 const quicksignScope = { kind: "quicksign" as const, quicksignProjectId: "qs-1" }
@@ -158,22 +159,28 @@ describe("QsignFieldPlacement", () => {
 		["only ENP signature", ["enp"], true],
 		["only client signature", ["signer-1"], true],
 		["ENP and client signatures", ["enp", "signer-1"], false],
+		["only locked certificate for ENP plus client", ["enp-cert", "signer-1"], true],
 	])("gates completion for %s", async (_name, signerIds, disabled) => {
 		listSigningFields.mockResolvedValue(
-			signerIds.map(id => ({
-				id: `field-${id}`,
-				role: id === "enp" ? "notary" : "principal",
-				type: "signature",
-				quicksignSignerId: id,
-				signerUserId: null,
-				page: 1,
-				x: 12,
-				y: 24,
-				width: 160,
-				height: 48,
-				rotation: 0,
-				signed: false,
-			}))
+			signerIds.map(id => {
+				const isCert = id === "enp-cert"
+				const isEnp = id === "enp" || isCert
+				return {
+					id: `field-${id}`,
+					role: isEnp ? "notary" : "principal",
+					type: "signature",
+					quicksignSignerId: isCert ? "enp" : id,
+					signerUserId: null,
+					page: 1,
+					x: 12,
+					y: 24,
+					width: 160,
+					height: 48,
+					rotation: 0,
+					signed: false,
+					purpose: isCert ? ("notary_certificate_signature" as const) : null,
+				}
+			})
 		)
 		render(
 			<QsignFieldPlacement
