@@ -12,8 +12,8 @@ export const QUOTE_DOCUMENT_TYPE_CONFIRM_MESSAGE =
 	"Confirm the document type before sending the quote."
 export const QUOTE_SIGNING_STATUS_CONFIRM_MESSAGE =
 	"Confirm the signing status before sending the quote."
-export const QUOTE_EDST_AMOUNT_REQUIRED_MESSAGE = "Enter the eDST amount paid."
-export const QUOTE_EDST_ATC_REQUIRED_MESSAGE = "Enter the eDST ATC code."
+export const QUOTE_EDST_AMOUNT_REQUIRED_MESSAGE = "Enter the eDST amount paid for each stamp."
+export const QUOTE_EDST_ATC_REQUIRED_MESSAGE = "Enter the eDST ATC code for each stamp."
 
 export type QuoteLineField =
 	| "documentType"
@@ -35,8 +35,7 @@ export interface QuoteLineValidationInput {
 	feeRemarks: string
 	notarizationType: string
 	edstCount: number
-	edstAmountPhp: string
-	edstAtcCode: string
+	edstStamps: { amountPhp: string; atcCode: string }[]
 }
 
 export interface QuoteLineFieldIssue {
@@ -130,8 +129,8 @@ const QUOTE_LINE_PATCH_KEYS: Record<QuoteLineField, readonly string[]> = {
 	signingStatusConfirmed: ["signingStatusConfirmed"],
 	feeRemarks: ["feeRemarks"],
 	edstCount: ["edstCount"],
-	edstAmount: ["edstAmountPhp"],
-	edstAtc: ["edstAtcCode"],
+	edstAmount: ["edstStamps"],
+	edstAtc: ["edstStamps"],
 	sessionSigners: ["sessionSignerSlots"],
 }
 
@@ -217,11 +216,19 @@ export function findFirstInvalidQuoteLine(
 	}
 
 	for (const line of lines) {
-		if (line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) <= 0) {
-			return issue(line, "edstAmount", QUOTE_EDST_AMOUNT_REQUIRED_MESSAGE)
-		}
-		if (line.edstCount > 0 && !normalizeEdstAtcCode(line.edstAtcCode)) {
-			return issue(line, "edstAtc", QUOTE_EDST_ATC_REQUIRED_MESSAGE)
+		if (line.edstCount > 0) {
+			const stamps = line.edstStamps ?? []
+			if (stamps.length !== line.edstCount) {
+				return issue(line, "edstAmount", QUOTE_EDST_AMOUNT_REQUIRED_MESSAGE)
+			}
+			for (const stamp of stamps) {
+				if (parseEdstAmountPhp(stamp.amountPhp) <= 0) {
+					return issue(line, "edstAmount", QUOTE_EDST_AMOUNT_REQUIRED_MESSAGE)
+				}
+				if (!normalizeEdstAtcCode(stamp.atcCode)) {
+					return issue(line, "edstAtc", QUOTE_EDST_ATC_REQUIRED_MESSAGE)
+				}
+			}
 		}
 		const signerError = options.signerError?.(line)
 		if (signerError) return issue(line, "sessionSigners", signerError)
