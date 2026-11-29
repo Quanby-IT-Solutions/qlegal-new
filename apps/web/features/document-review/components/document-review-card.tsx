@@ -737,7 +737,8 @@ export function DocumentReviewCard({
 					</Button>
 				</>
 			) : null}
-			{isEnp && (r.status === "pending" || r.status === "quote_sent") && (
+			{/* RON-149: a CTC is decided with Approve / Deny on its page, never Decline here. */}
+			{isEnp && (r.status === "pending" || r.status === "quote_sent") && !r.ctc && (
 				<>
 					<Button size="default" variant="outline" onClick={() => onReject?.(r)}>
 						{r.status === "quote_sent" ? "Cancel quote" : "Decline"}

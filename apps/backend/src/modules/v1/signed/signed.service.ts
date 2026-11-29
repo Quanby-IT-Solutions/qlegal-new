@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
+import { and, desc, eq, exists, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm"
 
 import type {
 	CtcPaymentStatus,
@@ -519,7 +519,9 @@ export class SignedService {
 				and(
 					eq(documentReviewRequests.clientUserId, clientUserId),
 					eq(documentReviewRequests.ctcRegistryActId, source.act.id),
-					inArray(documentReviewRequests.ctcStage, [...CTC_OPEN_STAGES])
+					inArray(documentReviewRequests.ctcStage, [...CTC_OPEN_STAGES]),
+					// RON-149: a closed review never blocks a new request, even before its stage is repaired.
+					notInArray(documentReviewRequests.status, ["cancelled", "declined", "rejected"])
 				)
 			)
 			.limit(1)

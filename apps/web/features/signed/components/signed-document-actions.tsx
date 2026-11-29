@@ -151,7 +151,12 @@ export function CtcReviewStatusBadge({ review }: { review: SignedDocumentCtcRevi
 
 /** A principal holds one open Certified True Copy request per record. */
 export function ctcReviewIsOpen(review: SignedDocumentCtcReview | null | undefined): boolean {
-	return Boolean(review && review.stage !== "denied" && review.stage !== "certified_released")
+	return Boolean(
+		review &&
+			review.stage !== "denied" &&
+			review.stage !== "certified_released" &&
+			review.stage !== "cancelled"
+	)
 }
 
 export function VoidRequestStatusBadge({

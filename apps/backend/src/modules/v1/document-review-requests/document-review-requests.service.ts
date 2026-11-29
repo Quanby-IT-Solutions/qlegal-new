@@ -233,6 +233,13 @@ import { onQuicksignSealed } from "@/common/signing/quicksign-sealed-listeners"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 
 import {
+	CTC_CANCELLABLE_STAGES,
+	CTC_CLOSED_REVIEW_STATUSES,
+	ctcClientCloseBlockedReason,
+	ctcRejectBlockedReason,
+	ctcStageAfterClose,
+} from "./lib/ctc-close"
+import {
 	CTC_CERTIFIED_COPY_NOT_FOUND_MESSAGE,
 	CTC_CERTIFIED_COPY_NOT_RELEASED_MESSAGE,
 	CTC_HANDOFF_RETRY_GRACE_MS,
@@ -5529,6 +5536,8 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				message: "Only review requests with a sent quote can be declined",
 			})
 		}
+		const ctcDeclineBlocked = ctcClientCloseBlockedReason(row.ctcStage)
+		if (ctcDeclineBlocked) throw new ORPCError("BAD_REQUEST", { message: ctcDeclineBlocked })
 
 		const closed = await this.closeOrPoolUpload(row, {
 			previousEnpUserId: row.enpUserId,
@@ -6234,6 +6243,9 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				message: "Only open, pending, or quoted requests can be rejected",
 			})
 		}
+		// RON-149: a CTC is denied only through denyCtc (official Denial letter).
+		const ctcRejectBlocked = ctcRejectBlockedReason(row.ctcStage)
+		if (ctcRejectBlocked) throw new ORPCError("BAD_REQUEST", { message: ctcRejectBlocked })
 
 		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
@@ -6292,6 +6304,8 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				message: "Only open, pending, or quote-sent requests can be cancelled",
 			})
 		}
+		const ctcCancelBlocked = ctcClientCloseBlockedReason(row.ctcStage)
+		if (ctcCancelBlocked) throw new ORPCError("BAD_REQUEST", { message: ctcCancelBlocked })
 
 		const isOpenPoolUpload = row.initiatedBy !== "enp" && !row.directEnpUserId
 		if (isOpenPoolUpload && poolAction === "return_to_pool") {
@@ -8120,6 +8134,8 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				...(opts.status === "declined"
 					? { declineReason: reason, rejectionReason: null }
 					: { rejectionReason: reason }),
+				// RON-149: a closed CTC leaves its open stage, so a new request is allowed.
+				...(row.ctcStage ? { ctcStage: ctcStageAfterClose(row.ctcStage) } : {}),
 				respondedAt: now,
 				updatedAt: now,
 			})
@@ -8152,6 +8168,20 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				.limit(1)
 			if (!clientUser?.email) return
 			const enpName = row.enpUserId ? await this.loadDisplayName(row.enpUserId) : "Your notary"
+			if (row.ctcStage) {
+				// RON-149: Certified True Copy wording, not booking wording.
+				await this.email.sendTransactional(clientUser.email, "appointment_declined", {
+					appointmentTitle: row.title,
+					scheduledAt: new Date().toISOString(),
+					enpName,
+					declineReason: `Your Certified True Copy request${
+						row.ctcReferenceNo ? ` ${row.ctcReferenceNo}` : ""
+					} was cancelled. ${reason} You can submit a new Certified True Copy request for this document from your Notarized documents.`,
+					appointmentUrl: `${publicAppUrl()}/upload-document/${row.id}`,
+					ctaLabel: "View request",
+				})
+				return
+			}
 			const rebookUrl = `${publicAppUrl()}/book-appointments?tab=find-notary`
 			await this.email.sendTransactional(clientUser.email, "appointment_declined", {
 				appointmentTitle: row.title,
@@ -9884,6 +9914,25 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			}
 		}
 		return released
+	}
+
+	/**
+	 * RON-149: a CTC whose review closed on another path (quote-shell expiry, legacy rows) still
+	 * carrying an open stage is moved to "cancelled", so the principal can request again.
+	 */
+	async closeStrandedCtcStages(): Promise<number> {
+		const closed = await db
+			.update(documentReviewRequests)
+			.set({ ctcStage: "cancelled", updatedAt: new Date() })
+			.where(
+				and(
+					inArray(documentReviewRequests.ctcStage, [...CTC_CANCELLABLE_STAGES]),
+					inArray(documentReviewRequests.status, [...CTC_CLOSED_REVIEW_STATUSES])
+				)
+			)
+			.returning()
+		for (const row of closed) this.emitCtcStatus(row, row.status)
+		return closed.length
 	}
 
 	/**
