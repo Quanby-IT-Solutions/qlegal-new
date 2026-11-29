@@ -301,7 +301,7 @@ export function buildConsultationTimeBlockBreakdown(
 		Number.isFinite(multRaw) && multRaw > 0 && multRaw !== 1 ? multRaw : null
 	const rateLabel = `${baseBlocks} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × ${perBlock} Qredit${perBlock === 1 ? "" : "s"}`
 	const label =
-		resolved != null ? `${rateLabel} × ${Math.round(resolved * 100)}%` : rateLabel
+		resolved !== null && resolved !== undefined ? `${rateLabel} × ${Math.round(resolved * 100)}%` : rateLabel
 	return [{ label, tokens }]
 }
 

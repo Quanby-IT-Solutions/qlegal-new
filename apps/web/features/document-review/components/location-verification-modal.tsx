@@ -122,7 +122,7 @@ function contentFor(
 					title: consultationCopy.successOutside.title,
 					body: consultationCopy.successOutside.body,
 					status: consultationCopy.successOutside.status,
-					srStatusPrefix: consultationCopy.successOutside.title + ".",
+					srStatusPrefix: `${consultationCopy.successOutside.title}.`,
 				}
 			}
 			return {

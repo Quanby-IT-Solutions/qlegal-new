@@ -414,7 +414,7 @@ export function ClientTransactionsContent({
 							<>
 								Paid platform fees, applicable eDST, and notarial service fees are non-refundable.
 								You may reschedule or apply your service payment to another booking with the same
-								ENP. Review your ENP's Payment Instructions &amp; Policy in Review Quote.
+								ENP. Review your ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
 							</>
 						}
 					/>
@@ -821,7 +821,7 @@ export function ClientTransactionsContent({
 						<p>
 							Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You
 							may reschedule or apply your service payment to another booking with the same ENP.
-							Review your ENP's Payment Instructions &amp; Policy in Review Quote.
+							Review your ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
 						</p>
 						<p>
 							If the ENP or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted

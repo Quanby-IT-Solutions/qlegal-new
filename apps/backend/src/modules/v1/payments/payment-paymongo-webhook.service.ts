@@ -78,7 +78,7 @@ export class PaymentPaymongoWebhookService {
 		}
 
 		let intent =
-			parsed.paymentIntentId != null
+			parsed.paymentIntentId !== null && parsed.paymentIntentId !== undefined
 				? await db
 						.select()
 						.from(paymentIntents)

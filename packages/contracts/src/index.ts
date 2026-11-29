@@ -231,6 +231,7 @@ export type {
 	SetQuotePaymentDeadline,
 	SetQuotePaymentDeadlineResult,
 	ExternalQuotePaymentProofUrl,
+	SelectBookingQuotePaymentChannel,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,
