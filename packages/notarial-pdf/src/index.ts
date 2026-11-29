@@ -185,6 +185,7 @@ export {
 	assertRenderableSeal,
 	compositedSealRgb,
 	embedKnown,
+	embedNotarialLogos,
 	layoutNotarialFrame,
 	MAX_PNG_SIDE,
 	redrawNotarialSealCards,
