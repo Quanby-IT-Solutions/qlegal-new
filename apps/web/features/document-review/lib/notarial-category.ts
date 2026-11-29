@@ -12,8 +12,9 @@ export const NOTARIAL_ACT_TYPE_OPTIONS = [
 ]
 
 /**
- * Notarial requests (inspection / reproduction). A Certified True Copy is requested from the
- * notarized record itself (Notarized documents → Request copy), never from a blank upload (RON-127).
+ * Notarial requests (inspection / reproduction). Kept only to label existing records: new ones
+ * start from the notarized record on Notarized, like a Certified True Copy (RON-127, RON-143).
+ * Create transaction, upload for client, quotes and QuickSign offer only the notarial acts.
  */
 export const NOTARIAL_REQUEST_TYPE_OPTIONS = [
 	{ value: "inspection_request" as const, label: "Inspection Request" },

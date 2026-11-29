@@ -161,6 +161,7 @@ import {
 	VISA_CLICK_TO_PAY_LABEL,
 } from "@/services/visa-src/visa-click-to-pay-brand"
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
+import { assertNotarialActForNewWork } from "@/common/notarial/retired-notarial-requests"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
@@ -4899,6 +4900,8 @@ export class AppointmentsService {
 
 	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		// RON-143: inspection and reproduction start from Notarized, never a new booking.
+		assertNotarialActForNewWork([input.notarizationType])
 		await assertNotarizeModuleEnabled()
 		let canBookAsClient = ctx.role === "client"
 

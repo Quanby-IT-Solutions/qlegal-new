@@ -49,7 +49,7 @@ import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/mee
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import {
-	NOTARIZATION_TYPE_OPTIONS,
+	newMeetingNotarizationTypeOptions,
 	SESSION_MODE_OPTIONS,
 	type MeetingPayload,
 	type NotarizationType,
@@ -929,7 +929,7 @@ export function StepCreateMeeting({
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									{NOTARIZATION_TYPE_OPTIONS.map(option => (
+									{newMeetingNotarizationTypeOptions(notarizationType).map(option => (
 										<SelectItem key={option.value} value={option.value}>
 											{option.label}
 										</SelectItem>

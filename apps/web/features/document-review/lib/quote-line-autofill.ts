@@ -29,7 +29,7 @@ const FIELD_LABELS: Record<QuoteLineAutofillField, string> = {
 	documentType: "Document type",
 	documentTypeSelection: "Document type",
 	enpDocumentTypeId: "Document type",
-	notarizationType: "Notarial act / request",
+	notarizationType: "Notarial act",
 	purposeOfNotarization: "Purpose of notarization",
 	feePhp: "Fee",
 	feeRemarks: "Fee remarks",

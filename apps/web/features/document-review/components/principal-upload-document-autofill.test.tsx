@@ -382,7 +382,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 		await user.click(autofillCheckbox())
 		const dialog = await screen.findByRole("alertdialog")
 		expect(dialog).toHaveTextContent("two.pdf")
-		expect(dialog).toHaveTextContent("Notarial act / request: Acknowledgment → Jurat")
+		expect(dialog).toHaveTextContent("Notarial act: Acknowledgment → Jurat")
 		expect(dialog).toHaveTextContent("Purpose of notarization or notarial request: Keep me → Court")
 		await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()

@@ -27,7 +27,7 @@ export interface NotarizationDocumentDetails {
 	documentTypeSelection: string
 	/** Free-text instrument name. Used only when Other is selected. */
 	customDocumentType: string
-	/** Notarial act or request the client selected for this file. */
+	/** Notarial act the client selected for this file. */
 	notarizationType: Appointment["notarizationType"]
 }
 
@@ -238,7 +238,7 @@ export type NotarizationAutofillField = (typeof NOTARIZATION_AUTOFILL_FIELDS)[nu
 const AUTOFILL_FIELD_LABELS: Record<NotarizationAutofillField, string> = {
 	documentTypeSelection: "Document type",
 	customDocumentType: "Document type name",
-	notarizationType: "Notarial act / request",
+	notarizationType: "Notarial act",
 	purposeOfNotarization: "Purpose of notarization or notarial request",
 }
 

@@ -72,6 +72,7 @@ import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-deli
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
 import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
+import { assertNotarialActForNewWork } from "@/common/notarial/retired-notarial-requests"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
@@ -6109,6 +6110,9 @@ export class QuicksignService {
 				if (isAppointmentTerminalForIenResume(booking?.status)) {
 					throw new ORPCError("CONFLICT", { message: "This in-person session was cancelled" })
 				}
+				// RON-143: a new standalone meeting may not be an inspection or reproduction request;
+				// a review's own booking keeps its existing type.
+				if (!booking) assertNotarialActForNewWork([input.notarizationType])
 			}
 			const signers = await this.loadSigners(row.id)
 			const isPreSigned = row.signingMode === "pre_signed"

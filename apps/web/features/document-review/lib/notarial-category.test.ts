@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	defaultTypeForNotarialCategory,
+	NOTARIAL_ACT_TYPE_OPTIONS,
 	notarialCategoryForType,
 	optionsForNotarialCategory,
 	signingModesAllowedForNotarialAct,
@@ -41,5 +42,16 @@ describe("notarial-category", () => {
 	it("allows only Unsigned (live) for Jurat", () => {
 		expect(signingModesAllowedForNotarialAct("jurat")).toEqual(["live"])
 		expect(signingModesAllowedForNotarialAct("acknowledgment")).toEqual(["live", "pre_signed"])
+	})
+})
+
+describe("NotarialCategoryField (RON-143)", () => {
+	it("offers only the four notarial acts for new work", () => {
+		expect(NOTARIAL_ACT_TYPE_OPTIONS.map(o => o.value)).toEqual([
+			"acknowledgment",
+			"jurat",
+			"oath_affirmation",
+			"signature_witnessing",
+		])
 	})
 })
