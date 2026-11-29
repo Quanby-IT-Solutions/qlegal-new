@@ -51,6 +51,7 @@ import {
 	type CtcSourceRecord,
 	type CtcSupportingFilesStored,
 } from "./lib/ctc-request"
+import { CTC_INELIGIBLE_MESSAGES, ctcEligibilityOf } from "./lib/ctc-eligibility"
 import { shouldRevealSignedDocumentPassword } from "./lib/signed-document-access"
 
 function formatEnpName(row: {
@@ -483,7 +484,31 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		const source = await this.registry.resolveCtcSourceRecord(ctx.userId, input)
+		// RON-152: refuse an uncopyable record now, before the letter, uploads and e-signature.
+		await this.loadCopyableCtcSourceBytes(source)
 		return this.buildCtcPrefill(ctx.userId, source)
+	}
+
+	/** RON-152: the sealed PDF bytes of a copyable record, or a clear BAD_REQUEST with the reason. */
+	private async loadCopyableCtcSourceBytes(source: CtcSourceRecord): Promise<Buffer> {
+		const bytes = source.quicksignProjectId
+			? await this.notarizedArchive.awaitResolvedNotarizedPdfBytes(source.quicksignProjectId, {
+					retryDelaysMs: [0],
+				})
+			: null
+		const eligibility = ctcEligibilityOf({
+			quicksignProjectId: source.quicksignProjectId,
+			bytes,
+			looksEncrypted: b => pdfBufferLooksEncrypted(Buffer.from(b)),
+		})
+		if (!eligibility.eligible || !bytes) {
+			const reason = eligibility.eligible ? "pdf_unavailable" : eligibility.reason
+			throw new ORPCError("BAD_REQUEST", {
+				message: CTC_INELIGIBLE_MESSAGES[reason],
+				data: { ctcEligibility: reason },
+			})
+		}
+		return Buffer.from(bytes)
 	}
 
 	/**
@@ -626,21 +651,10 @@ export class SignedService {
 		source: CtcSourceRecord
 	): Promise<{ fileObjectId: string }> {
 		const unavailable = new ORPCError("BAD_REQUEST", {
-			message:
-				"The notarized PDF of this record is not available yet. Try again later or contact your notary.",
+			message: CTC_INELIGIBLE_MESSAGES.pdf_unavailable,
+			data: { ctcEligibility: "pdf_unavailable" },
 		})
-		if (!source.quicksignProjectId) throw unavailable
-		const bytes = await this.notarizedArchive.awaitResolvedNotarizedPdfBytes(
-			source.quicksignProjectId,
-			{ retryDelaysMs: [0] }
-		)
-		if (!bytes?.length) throw unavailable
-		if (pdfBufferLooksEncrypted(bytes)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"This record's notarized PDF is password-protected and cannot be copied online. Contact your notary.",
-			})
-		}
+		const bytes = await this.loadCopyableCtcSourceBytes(source)
 		const [enp] = await db
 			.select({ subOrgId: enpProfiles.subOrgId })
 			.from(enpProfiles)
