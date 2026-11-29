@@ -135,6 +135,11 @@ jest.mock("./lib/guest-invite-binding", () => ({
 	checkGuestInviteBinding: jest.fn(),
 }))
 
+jest.mock("./lib/guest-invite-intended-role", () => ({
+	resolveGuestInviteIntendedRoleForUser: jest.fn().mockResolvedValue(null),
+	resolveGuestInviteIntendedRoleForAppointment: jest.fn().mockResolvedValue(null),
+}))
+
 const mockFindGuestInviteByToken = findGuestInviteByToken as jest.MockedFunction<
 	typeof findGuestInviteByToken
 >

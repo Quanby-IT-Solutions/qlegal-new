@@ -45,6 +45,7 @@ import { env, publicAppUrl } from "@/config/env.config"
 import { markQsignPreSignedPartiesSigned } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
+import { resolveGuestInviteIntendedRoleForAppointment } from "@/modules/v1/sessions/lib/guest-invite-intended-role"
 import {
 	findSignerSlotScheduledAt,
 	formatSignerScheduleNotOpenMessage,
@@ -1790,6 +1791,18 @@ export class IenAttestationService {
 			.where(eq(users.id, userId))
 			.limit(1)
 		const userEmail = user?.email?.trim().toLowerCase()
+
+		/**
+		 * Lobby-time invitees often have no MSR / quicksign signer row yet (ENP assigns
+		 * document signers after join). Authorize from the guest invite intended role.
+		 */
+		const guestInviteRole = await resolveGuestInviteIntendedRoleForAppointment(
+			apt.id,
+			userId,
+			userEmail
+		)
+		if (guestInviteRole) return guestInviteRole
+
 		if (userEmail) {
 			const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
 			const signers = await db
