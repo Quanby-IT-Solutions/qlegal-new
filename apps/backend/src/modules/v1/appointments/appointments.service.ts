@@ -5115,7 +5115,9 @@ export class AppointmentsService {
 		const bookedTypeIds = new Set(bookedTypes.map(t => t.id))
 
 		const quotedTotalPhp = input.lineItems.reduce(
-			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
+			(sum, li) =>
+				sum +
+				resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp, li.edstStamps).feePhp,
 			0
 		)
 		/** ₱0 quotes never need a client payment step — lock as waived (except billing). */
@@ -5223,7 +5225,8 @@ export class AppointmentsService {
 			const { feePhp, edstCount, edstAmountPhp } = resolveQuotedFeeAndEdst(
 				item.feePhp,
 				item.edstCount,
-				item.edstAmountPhp
+				item.edstAmountPhp,
+				item.edstStamps
 			)
 			const quoteRemarksIssue = validateNotarialFeeRemarks({
 				feeRemarks: item.feeRemarks,
@@ -5241,6 +5244,7 @@ export class AppointmentsService {
 				edstCount,
 				edstAmountPhp,
 				edstAtcCode: item.edstAtcCode,
+				edstStamps: item.edstStamps,
 			})
 			await db
 				.update(appointmentDocuments)
@@ -5252,6 +5256,7 @@ export class AppointmentsService {
 					edstCount: edst.edstCount,
 					edstAmountCentavos: edst.edstAmountCentavos,
 					edstAtcCode: edst.edstAtcCode,
+					edstStamps: edst.edstStamps,
 				})
 				.where(
 					and(
