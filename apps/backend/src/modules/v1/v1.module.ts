@@ -66,6 +66,7 @@ import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
 import { StaffConsultationsModule } from "./staff-consultations/staff-consultations.module"
 import { SecretaryModule } from "./secretary/secretary.module"
 import { SessionsModule } from "./sessions/sessions.module"
+import { NotarialRecordRequestsModule } from "./notarial-record-requests/notarial-record-requests.module"
 import { SignedModule } from "./signed/signed.module"
 import { SubOrgAdminInviteModule } from "./sub-org-admin-invite/sub-org-admin-invite.module"
 import { SubOrgTokensModule } from "./sub-org-tokens/sub-org-tokens.module"
@@ -112,6 +113,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		RegistryModule,
 		EnbAccessModule,
 		SignedModule,
+		NotarialRecordRequestsModule,
 		MessagesModule,
 		MaintenanceModule,
 		PlatformModulesModule,
