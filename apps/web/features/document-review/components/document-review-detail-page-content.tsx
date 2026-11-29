@@ -108,6 +108,7 @@ import {
 	useDocumentReviewClientKycIdQuery,
 	useDocumentReviewRequestQuery,
 } from "../api/document-review.hooks"
+import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { assignedEnpRoleLabel } from "../lib/client-enp-decision"
 import {
 	formatBytes,
@@ -880,7 +881,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				request={request}
 				open={sendQuoteOpen}
 				onOpenChange={setSendQuoteOpen}
-				onSent={() => void requestQ.refetch()}
+				onSent={sent => {
+					const appointmentPath = appointmentPathAfterQuoteSent(sent.quoteAppointmentId)
+					if (appointmentPath) {
+						router.push(appointmentPath as Route)
+						return
+					}
+					void requestQ.refetch()
+				}}
 			/>
 			{profile ? (
 				<NotarialCredentialsRequiredDialog

@@ -80,6 +80,7 @@ import {
 	type PerInviteTokenVerdict,
 } from "@/modules/v1/sessions/lib/guest-invite-binding"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
+import { resolveGuestInviteIntendedRoleForUser } from "@/modules/v1/sessions/lib/guest-invite-intended-role"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
@@ -742,7 +743,18 @@ export class SessionsService {
 			perInvite?.intendedRole === "principal" || perInvite?.intendedRole === "witness"
 				? perInvite.intendedRole
 				: undefined
-		const guestIntendedRole = perInviteRole ?? sessionRoom.guestInviteIntendedRole ?? undefined
+		/**
+		 * Prefer this guest's invite row over the room-level default. Multi-party rooms
+		 * mix principals and witnesses; the room default alone would mis-label invitees
+		 * who open from Transactions without a per-invite token.
+		 */
+		const inviteRowRole =
+			perInviteRole ??
+			(await resolveGuestInviteIntendedRoleForUser(sessionRoom.id, ctx.userId, {
+				roomFallback: sessionRoom.guestInviteIntendedRole,
+			}))
+		const guestIntendedRole =
+			inviteRowRole ?? sessionRoom.guestInviteIntendedRole ?? undefined
 
 		return {
 			kind: "ok",

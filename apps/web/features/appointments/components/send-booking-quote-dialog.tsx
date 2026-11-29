@@ -20,6 +20,7 @@ import {
 	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
 	sessionUsesVideoMeeting,
+	sumEdstStampsAmountPhp,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -76,7 +77,11 @@ import {
 	quoteDocumentPositionLabel,
 	shouldPaginateQuoteDocuments,
 } from "@/features/document-review/lib/send-quote-document-pages"
-import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
+import {
+	EdstQuoteAttach,
+	resizeEdstStampDrafts,
+	type EdstQuoteStampDraft,
+} from "@/features/edst/components/edst-quote-attach"
 import {
 	consultationQreditCountLabel,
 	useAppointmentQreditPreview,
@@ -111,8 +116,7 @@ interface QuoteLineDraft {
 	feeRemarks: string
 	enpDocumentTypeId: string
 	edstCount: number
-	edstAmountPhp: string
-	edstAtcCode: string
+	edstStamps: EdstQuoteStampDraft[]
 }
 
 interface SendBookingQuoteDialogProps {
@@ -205,8 +209,7 @@ export function SendBookingQuoteDialog({
 				feeRemarks: seedFeeRemarks(att.feeRemarks),
 				enpDocumentTypeId: defaultType?.id ?? "",
 				edstCount: seededEdstCount,
-				edstAmountPhp: "",
-				edstAtcCode: "",
+				edstStamps: resizeEdstStampDrafts([], seededEdstCount),
 			}))
 		)
 		setDocumentPageIndex(0)
@@ -304,22 +307,30 @@ export function SendBookingQuoteDialog({
 		}
 
 		for (const line of lines) {
-			const edstAmountPhp = line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
-			const edstAtcCode = line.edstCount > 0 ? normalizeEdstAtcCode(line.edstAtcCode) : null
-			if (line.edstCount > 0 && edstAmountPhp <= 0) {
+			const edstStamps =
+				line.edstCount > 0
+					? line.edstStamps
+							.map(stamp => ({
+								amountPhp: parseEdstAmountPhp(stamp.amountPhp),
+								atcCode: normalizeEdstAtcCode(stamp.atcCode),
+							}))
+							.filter(
+								(stamp): stamp is { amountPhp: number; atcCode: string } =>
+									stamp.amountPhp > 0 && Boolean(stamp.atcCode)
+							)
+					: []
+			if (line.edstCount > 0 && edstStamps.length !== line.edstCount) {
 				showQuoteDocument(line.fileObjectId)
-				toast.error(`${line.label}: Enter the eDST amount paid.`)
+				toast.error(
+					`${line.label}: Enter the amount paid and ATC code for each eDST stamp.`
+				)
 				return
 			}
-			if (line.edstCount > 0 && !edstAtcCode) {
-				showQuoteDocument(line.fileObjectId)
-				toast.error(`${line.label}: Enter the eDST ATC code.`)
-				return
-			}
-			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(
+			const { feePhp, edstCount, edstAmountPhp } = resolveQuotedFeeAndEdst(
 				parseQuotedFeePhp(line.feePhp),
 				line.edstCount,
-				edstAmountPhp
+				0,
+				edstStamps
 			)
 			const feeRemarks = quoteLineFeeRemarksForSubmit({
 				feePhp: line.feePhp,
@@ -332,7 +343,13 @@ export function SendBookingQuoteDialog({
 				feePhp,
 				...(feeRemarks ? { feeRemarks } : {}),
 				edstCount,
-				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
+				...(edstStamps.length > 0
+					? {
+							edstStamps,
+							edstAmountPhp,
+							edstAtcCode: edstStamps[0]!.atcCode,
+						}
+					: {}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}

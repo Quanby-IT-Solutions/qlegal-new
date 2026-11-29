@@ -88,6 +88,7 @@ describe("quoted notarial fee includes the ENP-entered DST", () => {
 			feePhp: 0,
 			edstCount: 3,
 			edstAmountPhp: 80,
+			edstStamps: [],
 		})
 		expect(notarialBookFeePhp(0, 3, 80)).toBe(0)
 	})
@@ -97,6 +98,24 @@ describe("quoted notarial fee includes the ENP-entered DST", () => {
 			feePhp: 80,
 			edstCount: 3,
 			edstAmountPhp: 80,
+			edstStamps: [],
+		})
+	})
+
+	it("sums per-stamp amounts when edstStamps is provided", () => {
+		expect(
+			resolveQuotedFeeAndEdst(100, 0, 0, [
+				{ amountPhp: 30, atcCode: "DS200" },
+				{ amountPhp: 45, atcCode: "DS2114" },
+			])
+		).toEqual({
+			feePhp: 100,
+			edstCount: 2,
+			edstAmountPhp: 75,
+			edstStamps: [
+				{ amountPhp: 30, atcCode: "DS200" },
+				{ amountPhp: 45, atcCode: "DS2114" },
+			],
 		})
 	})
 })
@@ -132,8 +151,29 @@ describe("persistedEdstQuote", () => {
 				edstCount: 1,
 				edstAmountCentavos: 8000,
 				edstAtcCode: "DS200",
+				edstStamps: [{ amountCentavos: 8000, atcCode: "DS200" }],
 			}
 		)
+	})
+
+	it("persists distinct per-stamp amounts and ATCs", () => {
+		expect(
+			persistedEdstQuote({
+				edstCount: 2,
+				edstStamps: [
+					{ amountPhp: 30, atcCode: "DS200" },
+					{ amountPhp: 50, atcCode: "DS2114" },
+				],
+			})
+		).toEqual({
+			edstCount: 2,
+			edstAmountCentavos: 8000,
+			edstAtcCode: "DS200",
+			edstStamps: [
+				{ amountCentavos: 3000, atcCode: "DS200" },
+				{ amountCentavos: 5000, atcCode: "DS2114" },
+			],
+		})
 	})
 
 	it("clears amount and ATC when no stamps are attached", () => {
@@ -141,6 +181,7 @@ describe("persistedEdstQuote", () => {
 			edstCount: 0,
 			edstAmountCentavos: null,
 			edstAtcCode: null,
+			edstStamps: [],
 		})
 		expect(normalizeEdstAtcCode("")).toBeNull()
 		expect(normalizeEdstAtcCode("DS 200")).toBeNull()

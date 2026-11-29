@@ -16,8 +16,7 @@ export const QUOTE_LINE_AUTOFILL_FIELDS = [
 	"signingMode",
 	"sessionSignerSlots",
 	"edstCount",
-	"edstAmountPhp",
-	"edstAtcCode",
+	"edstStamps",
 	"documentTypeConfirmed",
 	"signingStatusConfirmed",
 	"partySigningStatuses",
@@ -36,8 +35,7 @@ const FIELD_LABELS: Record<QuoteLineAutofillField, string> = {
 	signingMode: "Client signing status",
 	sessionSignerSlots: "Assign Signer Roles and Select Schedule",
 	edstCount: "eDST count",
-	edstAmountPhp: "eDST amount",
-	edstAtcCode: "eDST ATC",
+	edstStamps: "eDST stamps",
 	documentTypeConfirmed: "Document type confirmation",
 	signingStatusConfirmed: "Signing status confirmation",
 	partySigningStatuses: "Party signing statuses",
@@ -55,8 +53,7 @@ export interface QuoteLineAutofillSource {
 	signingMode: "live" | "pre_signed"
 	sessionSignerSlots: SessionSignerSlot[]
 	edstCount: number
-	edstAmountPhp: string
-	edstAtcCode: string
+	edstStamps: { amountPhp: string; atcCode: string }[]
 	documentTypeConfirmed: boolean
 	signingStatusConfirmed: boolean
 	partySigningStatuses: ReadonlyArray<QuotePartySigningStatusUpdate>
@@ -105,8 +102,7 @@ export function copyEligibleQuoteLineFields<T extends QuoteLineAutofillSource>(
 		signingMode: source.signingMode,
 		sessionSignerSlots: cloneSlots(source.sessionSignerSlots),
 		edstCount: source.edstCount,
-		edstAmountPhp: source.edstAmountPhp,
-		edstAtcCode: source.edstAtcCode,
+		edstStamps: source.edstStamps.map(stamp => ({ ...stamp })),
 		documentTypeConfirmed: source.documentTypeConfirmed,
 		signingStatusConfirmed: source.signingStatusConfirmed,
 		partySigningStatuses: [...clonePartyStatuses(source.partySigningStatuses)],
@@ -135,10 +131,15 @@ function displayValue(field: QuoteLineAutofillField, line: QuoteLineAutofillSour
 			return `${line.sessionSignerSlots.length} signer${line.sessionSignerSlots.length === 1 ? "" : "s"}`
 		case "edstCount":
 			return String(line.edstCount)
-		case "edstAmountPhp":
-			return line.edstAmountPhp.trim() || "—"
-		case "edstAtcCode":
-			return line.edstAtcCode.trim() || "—"
+		case "edstStamps":
+			return line.edstStamps.length
+				? line.edstStamps
+						.map(
+							stamp =>
+								`${stamp.amountPhp.trim() || "—"}/${stamp.atcCode.trim() || "—"}`
+						)
+						.join(", ")
+				: "—"
 		case "documentTypeConfirmed":
 			return line.documentTypeConfirmed ? "Confirmed" : "Not confirmed"
 		case "signingStatusConfirmed":
@@ -176,10 +177,8 @@ function fieldDiffers(
 			return JSON.stringify(source.sessionSignerSlots) !== JSON.stringify(dest.sessionSignerSlots)
 		case "edstCount":
 			return source.edstCount !== dest.edstCount
-		case "edstAmountPhp":
-			return source.edstAmountPhp.trim() !== dest.edstAmountPhp.trim()
-		case "edstAtcCode":
-			return source.edstAtcCode.trim() !== dest.edstAtcCode.trim()
+		case "edstStamps":
+			return JSON.stringify(source.edstStamps) !== JSON.stringify(dest.edstStamps)
 		case "documentTypeConfirmed":
 			return source.documentTypeConfirmed !== dest.documentTypeConfirmed
 		case "signingStatusConfirmed":
@@ -199,8 +198,7 @@ const OVERWRITE_DISPLAY_FIELDS: QuoteLineAutofillField[] = [
 	"signingMode",
 	"sessionSignerSlots",
 	"edstCount",
-	"edstAmountPhp",
-	"edstAtcCode",
+	"edstStamps",
 	"documentTypeConfirmed",
 	"signingStatusConfirmed",
 	"partySigningStatuses",
