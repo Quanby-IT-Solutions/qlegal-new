@@ -26,6 +26,7 @@ import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnpClientInviteQrCard } from "@/features/enp-client-invite/components/enp-client-invite-qr-card"
 import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
@@ -41,6 +42,8 @@ import {
 import { mcleCertificateLine } from "@/features/profile/lib/mcle-certificate-line"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
+import { activateProfileFocusTarget } from "@/features/profile/lib/profile-section-jump"
+import { profileAnchorForFocus } from "@/features/profile/lib/profile-tabs"
 import {
 	getNotarialFormFieldErrors,
 	NOTARIAL_FIELD_DOM_IDS,
@@ -65,9 +68,9 @@ import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
 import { NotarialCredentialField } from "./notarial-credential-field"
 import { NotarialFieldLabel } from "./notarial-field-label"
 import { PrincipalProfileBento } from "./principal-profile-bento"
-import { SavedSignatureCard } from "./saved-signature-card"
 import { ProfileDatePicker } from "./profile-date-picker"
 import { PUBLIC_PAGE_BIONOTE_ANCHOR, PublicPageCard } from "./public-page-card"
+import { SavedSignatureCard } from "./saved-signature-card"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -368,7 +371,9 @@ export function ProfilePageContent({
 	const [savedFormSnapshot, setSavedFormSnapshot] =
 		React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
-	const requireUlas = profile ? !isConsultationOnlyAccount(profile) : false
+
+	const isConsultationOnly = profile ? isConsultationOnlyAccount(profile) : false
+	const requireUlas = profile ? !isConsultationOnly : false
 	const certificateMcleLine = mcleCertificateLine({
 		status: form.mcleStatus,
 		number: form.mcleNumber,
@@ -396,6 +401,7 @@ export function ProfilePageContent({
 	const openNotarialCredentials = React.useCallback(() => {
 		setNotarialEditing(true)
 		scrollToProfileSection("profile-notarial-credentials")
+		activateProfileFocusTarget("notarial")
 	}, [scrollToProfileSection])
 
 	React.useEffect(() => {
@@ -412,24 +418,14 @@ export function ProfilePageContent({
 		) {
 			return
 		}
-		const targetId =
-			focus === "esnapped"
-				? "profile-esnapped"
-				: focus === "kyc"
-					? "profile-kyc-verification"
-					: focus === "liveness"
-						? "profile-daily-liveness"
-						: focus === "notarial"
-							? "profile-notarial-credentials"
-							: focus === "attestation"
-								? "profile-attestation-text"
-								: focus === "wallet"
-									? "profile-wallet"
-									: focus === "commission-certificate"
-										? "profile-commission-certificate"
-										: "profile-tokens"
+		const targetId = profileAnchorForFocus(focus) ?? "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
-		scrollToProfileSection(targetId)
+		requestAnimationFrame(() => {
+			requestAnimationFrame(() => {
+				scrollToProfileSection(targetId)
+				activateProfileFocusTarget(focus)
+			})
+		})
 	}, [searchParams, scrollToProfileSection])
 
 	function refetchProfile() {
@@ -1376,7 +1372,9 @@ export function ProfilePageContent({
 							orgName={profile.firmBranding.name}
 							className="flex h-full flex-col"
 						/>
-					) : null
+					) : (
+						<EnpClientInviteQrCard className="flex h-full flex-col" />
+					)
 				}
 				signatureCard={<SavedSignatureCard />}
 			/>
@@ -1393,7 +1391,7 @@ export function ProfilePageContent({
 			personalInformationCard={personalInformationCard}
 			accountTypeCard={accountTypeCard}
 			identityCard={
-				isClient || isEnpLike ? (
+				(isClient || isEnpLike) && profile.role !== "sub_org_admin" ? (
 					<div className="flex flex-col gap-4 lg:gap-3">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}

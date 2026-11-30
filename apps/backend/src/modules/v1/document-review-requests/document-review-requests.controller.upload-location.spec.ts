@@ -98,10 +98,7 @@ describe("DocumentReviewRequestsController.create upload location bypass", () =>
 })
 
 describe("DocumentReviewRequestsController.create RMS handoff bypass", () => {
-	async function callWith(
-		extraInput: Record<string, unknown>,
-		req: Record<string, unknown> = {}
-	) {
+	async function callWith(extraInput: Record<string, unknown>, req: Record<string, unknown> = {}) {
 		const { create, controller } = setup()
 		const handler = (await controller.create(
 			{ headers: {}, ...req } as never,

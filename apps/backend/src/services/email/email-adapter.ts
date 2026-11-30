@@ -1,4 +1,8 @@
 import { currentBrand } from "@/common/brand/brand-context"
+import {
+	NOTARIAL_RECORD_EMAIL_SUBJECTS,
+	type NotarialRecordEmailTemplate,
+} from "@/modules/v1/notarial-record-requests/lib/notarial-record-step-emails"
 
 export const EMAIL_ADAPTER = Symbol("EMAIL_ADAPTER")
 
@@ -21,6 +25,10 @@ export type TransactionalEmailTemplate =
 	| "sub_org_admin_invite"
 	| "secretary_invite"
 	| "firm_client_invite"
+	| "firm_client_removed"
+	| "enterprise_link_invite"
+	| "enterprise_enp_transfer_consent"
+	| "enterprise_enp_moved"
 	| "sub_org_token_allocation_approved"
 	| "enp_token_grant_approved"
 	| "enp_token_grant_rejected"
@@ -38,6 +46,7 @@ export type TransactionalEmailTemplate =
 	| "client_denied_assigned_enp"
 	| "upload_needs_quote"
 	| "upload_needs_quote_enp"
+	| "failed_client_upload_attempt"
 	| "upload_not_accepted"
 	| "open_pool_upload_completeness_reminder"
 	| "open_pool_upload_expired"
@@ -55,6 +64,11 @@ export type TransactionalEmailTemplate =
 	| "ctc_request_approved"
 	| "ctc_request_denied"
 	| "ctc_release_notice"
+	| "ctc_request_received_enp"
+	| "ctc_request_received_principal"
+	| "ctc_quote_sent"
+	| "ctc_paid_ready_enp"
+	| NotarialRecordEmailTemplate
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -113,6 +127,12 @@ export interface EmailAdapter {
 		}
 	): Promise<void>
 
+	/** T-015: a corrected copy of a notarized document was issued (corrected PDF attached). */
+	sendNotarizedRevisionNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string; filename: string; pdf: Buffer }
+	): Promise<void>
+
 	/** Password-only notice for ENP and principal (no PDF attachment). */
 	sendDocumentPasswordNotice(
 		to: string,
@@ -159,7 +179,11 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
 	sub_org_admin_invite: "Your {brandShortName} firm admin invite",
 	secretary_invite: "Create your Quanby Legal secretary account",
-	firm_client_invite: "Join your law firm on Quanby Legal",
+	firm_client_invite: "Join your law firm on {brandShortName}",
+	firm_client_removed: "You were removed from an enterprise on {brandShortName}",
+	enterprise_link_invite: "Link your enterprise on {brandShortName}",
+	enterprise_enp_transfer_consent: "An enterprise invited you to join on {brandShortName}",
+	enterprise_enp_moved: "A notary moved to another enterprise",
 	sub_org_token_allocation_approved: "Tokens were added to your sub-organization inventory",
 	enp_token_grant_approved: "Your token request was approved",
 	enp_token_grant_rejected: "Your token request was not approved",
@@ -177,6 +201,7 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	client_denied_assigned_enp: "The client chose a different notary",
 	upload_needs_quote: "Your upload is waiting for a quote",
 	upload_needs_quote_enp: "An upload needs a quote from you",
+	failed_client_upload_attempt: "A client tried to upload but it did not go through",
 	upload_not_accepted: "A notary did not accept your upload",
 	open_pool_upload_completeness_reminder: "Please review your uploaded document",
 	open_pool_upload_expired: "Your upload expired — please upload again",
@@ -195,6 +220,11 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	ctc_request_approved: "Notice of Approval — Certified True Copy request",
 	ctc_request_denied: "Notice of Declined Request — Certified True Copy",
 	ctc_release_notice: "Your Certified True Copy is ready",
+	ctc_request_received_enp: "New Certified True Copy request",
+	ctc_request_received_principal: "We received your Certified True Copy request",
+	ctc_quote_sent: "Your Certified True Copy fee quote",
+	ctc_paid_ready_enp: "Certified True Copy paid — ready for you to certify",
+	...NOTARIAL_RECORD_EMAIL_SUBJECTS,
 }
 
 /**

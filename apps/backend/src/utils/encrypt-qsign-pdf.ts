@@ -56,7 +56,10 @@ export async function encryptPdfWithOpenPassword(
 		]
 		await runQpdfWithStdinArguments(qpdf, args)
 		const encrypted = await readFile(outputPath)
-		if (encrypted.subarray(0, 5).toString("latin1") !== "%PDF-" || !pdfBufferLooksEncrypted(encrypted)) {
+		if (
+			encrypted.subarray(0, 5).toString("latin1") !== "%PDF-" ||
+			!pdfBufferLooksEncrypted(encrypted)
+		) {
 			throw new Error("qpdf did not produce an encrypted PDF.")
 		}
 		return encrypted

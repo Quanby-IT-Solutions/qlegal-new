@@ -37,7 +37,14 @@ import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-not
 import { QsignVerificationTrail } from "@/features/document-verification/qsign/components/qsign-verification-trail"
 import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
+import {
+	CTC_CERTIFIED_COPY_LABEL,
+	ctcCertifiedCopyFilename,
+	ctcCertifiedPdfUrl,
+} from "@/features/document-review/components/ctc-certified-copy"
 import { env } from "@/env"
+
+import { CtcReviewNote } from "./ctc-review-note"
 
 
 interface SignedDocumentActionsProps {
@@ -59,6 +66,12 @@ interface SignedDocumentActionsProps {
 	canRequestVoid: boolean
 	onRequestCertifiedTrueCopy: () => void
 	onRequestVoid: () => void
+	/** RON-144: owner, ENB record, and no open inspection request on it. */
+	canRequestInspection?: boolean
+	onRequestInspection?: () => void
+	/** RON-145: owner, ENB record, and no open reproduction request on it. */
+	canRequestReproduction?: boolean
+	onRequestReproduction?: () => void
 }
 
 export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
@@ -146,7 +159,12 @@ export function CtcReviewStatusBadge({ review }: { review: SignedDocumentCtcRevi
 
 /** A principal holds one open Certified True Copy request per record. */
 export function ctcReviewIsOpen(review: SignedDocumentCtcReview | null | undefined): boolean {
-	return Boolean(review && review.stage !== "denied" && review.stage !== "certified_released")
+	return Boolean(
+		review &&
+			review.stage !== "denied" &&
+			review.stage !== "certified_released" &&
+			review.stage !== "cancelled"
+	)
 }
 
 export function VoidRequestStatusBadge({
@@ -196,6 +214,10 @@ export function SignedDocumentActions({
 	canRequestVoid,
 	onRequestCertifiedTrueCopy,
 	onRequestVoid,
+	canRequestInspection = false,
+	onRequestInspection,
+	canRequestReproduction = false,
+	onRequestReproduction,
 }: SignedDocumentActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const notarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
@@ -260,12 +282,9 @@ export function SignedDocumentActions({
 			</StatusNote>
 		)
 	}
-	if (ctcReview && ctcReviewIsOpen(ctcReview)) {
-		statusNotes.push(
-			<StatusNote key="ctc-review">
-				Certified True Copy request {ctcReview.referenceNo}: {CTC_STAGE_LABELS[ctcReview.stage]}.
-			</StatusNote>
-		)
+	if (ctcReview) {
+		// RON-154: every CTC request links to its page; a denial shows its reason and letter.
+		statusNotes.push(<CtcReviewNote key="ctc-review" review={ctcReview} />)
 	}
 	if (ctcRequest?.outcome === "granted" && paymentDue) {
 		statusNotes.push(
@@ -338,12 +357,41 @@ export function SignedDocumentActions({
 								</DropdownMenuItem>
 							</>
 						) : null}
+						{isOwner && ctcReview?.stage === "certified_released" ? (
+							<DropdownMenuItem
+								title="The sealed certified true copy your notary released"
+								onClick={() =>
+									void downloadNotarizedPdfFromApiUrl(
+										ctcCertifiedPdfUrl(ctcReview.reviewRequestId, { download: true }),
+										ctcCertifiedCopyFilename(ctcReview.referenceNo)
+									).catch(notifyNotarizedPdfOpenFailure)
+								}
+							>
+								{CTC_CERTIFIED_COPY_LABEL}
+							</DropdownMenuItem>
+						) : null}
 						{canRequestCtc && !isVoided ? (
 							<DropdownMenuItem
 								onClick={onRequestCertifiedTrueCopy}
 								title="Request a copy of this document from your notary"
 							>
 								Request Certified True Copy
+							</DropdownMenuItem>
+						) : null}
+						{isOwner && canRequestInspection && onRequestInspection && !isVoided ? (
+							<DropdownMenuItem
+								onClick={onRequestInspection}
+								title="Ask your notary to schedule an inspection of this record"
+							>
+								Request Inspection
+							</DropdownMenuItem>
+						) : null}
+						{isOwner && canRequestReproduction && onRequestReproduction && !isVoided ? (
+							<DropdownMenuItem
+								onClick={onRequestReproduction}
+								title="Ask your notary for a reproduction, copy or verification of this record"
+							>
+								Request Reproduction
 							</DropdownMenuItem>
 						) : null}
 						<DropdownMenuItem

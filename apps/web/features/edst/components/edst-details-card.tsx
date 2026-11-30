@@ -33,7 +33,6 @@ import {
 } from "@/features/edst/components/edst-batch-toolbar"
 import { EdstDocumentList } from "@/features/edst/components/edst-document-list"
 import { EdstDocumentTiles } from "@/features/edst/components/edst-document-tiles"
-import { EdstDocumentsPreviewSection } from "@/features/edst/components/edst-documents-preview-section"
 import { EdstReceiptEditor } from "@/features/edst/components/edst-receipt-editor"
 import { EdstSelectedStrip } from "@/features/edst/components/edst-selected-strip"
 import { EdstSharedDetails } from "@/features/edst/components/edst-shared-details"
@@ -82,7 +81,6 @@ export function EdstDetailsCard({
 	const allSaved = documents.length > 0 && documents.every(edstReceiptIsSaved)
 	const [expanded, setExpanded] = React.useState(!collapseWhenSaved)
 	const [activeId, setActiveId] = React.useState("")
-	const [previewFocusToken, setPreviewFocusToken] = React.useState(0)
 	const [view, setView] = React.useState<EdstDocumentViewMode>("squares")
 	const [shared, setShared] = React.useState<EdstSharedReceiptFields>(emptySharedReceiptFields)
 	const [drafts, setDrafts] = React.useState<Record<string, EdstReceiptDraft>>({})
@@ -137,12 +135,6 @@ export function EdstDetailsCard({
 		if (options?.openSheet && !isDesktop && multi) setSheetOpen(true)
 	}
 
-	function showDocumentPreview(fileObjectId: string) {
-		setActiveId(fileObjectId)
-		setPreviewFocusToken(token => token + 1)
-		setSheetOpen(false)
-	}
-
 	function toggleSelect(fileObjectId: string, selected: boolean) {
 		setSelectedIds(previous => {
 			const next = new Set(previous)
@@ -165,8 +157,8 @@ export function EdstDetailsCard({
 		})
 		toast.success(
 			ids.length === documents.length
-				? `Shared details applied to all ${ids.length} documents.`
-				: `Shared details applied to ${ids.length} selected document${ids.length === 1 ? "" : "s"}.`
+				? `Shared eDST details applied to all ${ids.length} documents.`
+				: `Shared eDST details applied to ${ids.length} selected document${ids.length === 1 ? "" : "s"}.`
 		)
 	}
 
@@ -196,11 +188,16 @@ export function EdstDetailsCard({
 		if (!isDraftCompleteForSave(doc, draft) || amountPhp === null) return false
 		setSavingId(doc.fileObjectId)
 		try {
+			const stamps =
+				doc.stamps?.length === doc.edstCount && doc.edstCount > 0
+					? doc.stamps
+					: [{ amountPhp, atcCode: atcCodeFromDocument(doc) }]
 			const savedDoc = await updateMut.mutateAsync({
 				id,
 				fileObjectId: doc.fileObjectId,
 				transactionNo: draft.transactionNo.trim(),
 				paidAt: paidAtIso(draft.paidAt),
+				stamps,
 				amountPhp,
 				atcCode: atcCodeFromDocument(doc),
 			})
@@ -244,11 +241,16 @@ export function EdstDetailsCard({
 				if (amountPhp === null) continue
 				setSavingId(doc.fileObjectId)
 				try {
+					const stamps =
+						doc.stamps?.length === doc.edstCount && doc.edstCount > 0
+							? doc.stamps
+							: [{ amountPhp, atcCode: atcCodeFromDocument(doc) }]
 					const savedDoc = await updateMut.mutateAsync({
 						id,
 						fileObjectId: doc.fileObjectId,
 						transactionNo: draft.transactionNo.trim(),
 						paidAt: paidAtIso(draft.paidAt),
+						stamps,
 						amountPhp,
 						atcCode: atcCodeFromDocument(doc),
 					})
@@ -355,7 +357,6 @@ export function EdstDetailsCard({
 				isPending={isPending}
 				onDraftChange={draft => setDraft(activeItem.doc.fileObjectId, draft)}
 				onSave={() => void saveDocument(activeItem.doc, activeDraft)}
-				onShowPreview={() => showDocumentPreview(activeItem.doc.fileObjectId)}
 				onPrev={() => goToOffset(-1)}
 				onNext={() => goToOffset(1)}
 				showNavigation={multi}
@@ -400,8 +401,7 @@ export function EdstDetailsCard({
 				<section className="min-w-0 space-y-4" aria-label="eDST receipts">
 					{multi ? (
 						<p className="text-muted-foreground text-xs">
-							{labeledDocuments.length} stamped documents — finish every receipt above, then use
-							document previews when you need to verify a file.
+							{labeledDocuments.length} stamped documents — finish every receipt above.
 						</p>
 					) : null}
 
@@ -487,7 +487,8 @@ export function EdstDetailsCard({
 													: "eDST details"}
 											</SheetTitle>
 											<SheetDescription>
-												Enter BIR eDST receipt details for the selected document.
+												Fill individual eDST details for the selected document, including amount
+												paid, ATC code, entry number, payment date, and payment time.
 											</SheetDescription>
 										</SheetHeader>
 										{editor}
@@ -500,14 +501,6 @@ export function EdstDetailsCard({
 					)}
 				</section>
 
-				{activeId ? (
-					<EdstDocumentsPreviewSection
-						documents={labeledDocuments}
-						selectedId={activeId}
-						onSelect={fileObjectId => activate(fileObjectId)}
-						focusToken={previewFocusToken}
-					/>
-				) : null}
 			</CardContent>
 		</Card>
 	)

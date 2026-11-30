@@ -3,7 +3,6 @@ import {
 	decodePDFRawStream,
 	PDFArray,
 	PDFDocument,
-	PDFName,
 	PDFRawStream,
 	rgb,
 	StandardFonts,
@@ -30,6 +29,7 @@ import {
 	renderNotarialFrame,
 	trimSignaturePngToInk,
 } from "./render-frame.js"
+import { colorImageObjects, imageSize, imageSoftMaskBytes } from "./testing/pdf-images.js"
 import { extractPdfText } from "./testing/pdf-text.js"
 
 const VERIFY_URL = "https://qsign.example.com/verify/QS-7F3KM-9D2BX"
@@ -202,12 +202,7 @@ async function framed(pages: number, size: [number, number], totalPages = pages)
 }
 
 function imageObjectCount(pdf: PDFDocument): number {
-	let count = 0
-	for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-		if (!(object instanceof PDFRawStream)) continue
-		if (object.dict.get(PDFName.of("Subtype"))?.toString() === "/Image") count += 1
-	}
-	return count
+	return colorImageObjects(pdf).length
 }
 
 type Rect = { x: number; y: number; w: number; h: number }
@@ -456,6 +451,46 @@ describe("renderNotarialFrame", () => {
 		expect(text).toContain("Simon Simone")
 		expect(text).toContain("Body 1")
 		expect(imageObjectCount(pdf)).toBe(3)
+	})
+
+	it("embeds the header logos with a soft mask and leaves the seal opaque", async () => {
+		const pdf = await framed(1, [595, 842])
+		await pdf.save()
+		const assets = loadNotarialAssets()
+		const notario = pngSize(assets.notarioPhLogo)
+		const quanby = pngSize(assets.quanbyLegalLogo)
+		const images = colorImageObjects(pdf)
+		expect(images).toHaveLength(3)
+
+		const logos = images.filter(({ image }) => {
+			const { width, height } = imageSize(image)
+			return (
+				(width === notario.width && height === notario.height) ||
+				(width === quanby.width && height === quanby.height)
+			)
+		})
+		expect(logos).toHaveLength(2)
+		for (const { image } of logos) {
+			const mask = imageSoftMaskBytes(pdf, image)
+			expect(mask, "header logos must keep their alpha").not.toBeNull()
+			const { width, height } = imageSize(image)
+			expect(mask!.byteLength).toBe(width * height)
+			// Every official logo is fully transparent at the canvas corners.
+			expect(mask![0]).toBe(0)
+			expect(mask![width - 1]).toBe(0)
+			expect(mask![(height - 1) * width]).toBe(0)
+			expect(mask![mask!.byteLength - 1]).toBe(0)
+		}
+
+		const seals = images.filter(({ image }) => {
+			const { width, height } = imageSize(image)
+			return !(
+				(width === notario.width && height === notario.height) ||
+				(width === quanby.width && height === quanby.height)
+			)
+		})
+		expect(seals).toHaveLength(1)
+		expect(imageSoftMaskBytes(pdf, seals[0]!.image)).toBeNull()
 	})
 
 	it("frames three A4 pages with the same three images", async () => {

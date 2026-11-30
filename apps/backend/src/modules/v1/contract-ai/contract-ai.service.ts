@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common"
 import { basename } from "node:path"
 import { ORPCError } from "@orpc/server"
 
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 
 import { FilesService } from "../files/files.service"
@@ -55,9 +56,17 @@ export class ContractAiService {
 		return { token, nestResolveUrl }
 	}
 
-	async assertFileInTenant(fileObjectId: string, subOrgIds: string[]) {
+	/**
+	 * T-014: the file must be in the caller's orgs AND one the caller may open (uploader, job party,
+	 * firm admin, platform admin), so a QR-joined client can't run AI over another member's file.
+	 */
+	async assertFileInTenant(
+		fileObjectId: string,
+		subOrgIds: string[],
+		viewer?: QlegalSessionContext
+	) {
 		const row = await this.filesService.getActiveRecordForTenant(fileObjectId, subOrgIds)
-		if (!row) {
+		if (!row || (viewer && !(await this.filesService.userCanAccessFile(fileObjectId, viewer)))) {
 			throw new ORPCError("NOT_FOUND", { message: "File not found" })
 		}
 		return row
@@ -111,11 +120,12 @@ export class ContractAiService {
 	async analyze(
 		userId: string,
 		subOrgIds: string[],
-		data: { fileObjectId: string; analysisType: "compliance" | "summary" | "risk" | "full" }
+		data: { fileObjectId: string; analysisType: "compliance" | "summary" | "risk" | "full" },
+		viewer?: QlegalSessionContext
 	) {
 		await this.rateLimit.check(userId)
 		const now = new Date().toISOString()
-		const row = await this.assertFileInTenant(data.fileObjectId, subOrgIds)
+		const row = await this.assertFileInTenant(data.fileObjectId, subOrgIds, viewer)
 		const filename = basename(row.s3Key)
 
 		if (!this.isAiConfigured()) {
@@ -266,9 +276,15 @@ export class ContractAiService {
 	async chat(
 		userId: string,
 		subOrgIds: string[],
-		data: { message: string; conversationId?: string; context?: string; fileObjectId?: string }
+		data: { message: string; conversationId?: string; context?: string; fileObjectId?: string },
+		viewer?: QlegalSessionContext
 	) {
 		await this.rateLimit.check(userId)
+		// T-014: check the attached file before anything else, including the unconfigured-AI reply,
+		// so another member's fileObjectId is always refused.
+		const fileRow = data.fileObjectId
+			? await this.assertFileInTenant(data.fileObjectId, subOrgIds, viewer)
+			: null
 		const conversationId = data.conversationId ?? `chat_${Date.now()}`
 		const now = new Date().toISOString()
 
@@ -288,10 +304,9 @@ export class ContractAiService {
 
 		let resolvePart: { resolveToken: string; nestResolveUrl: string; filename: string } | null =
 			null
-		if (data.fileObjectId) {
-			const row = await this.assertFileInTenant(data.fileObjectId, subOrgIds)
+		if (data.fileObjectId && fileRow) {
 			const { token, nestResolveUrl } = this.mintResolve(subOrgIds, data.fileObjectId)
-			resolvePart = { resolveToken: token, nestResolveUrl, filename: basename(row.s3Key) }
+			resolvePart = { resolveToken: token, nestResolveUrl, filename: basename(fileRow.s3Key) }
 		}
 
 		const py = await this.aiClient.postJson<{

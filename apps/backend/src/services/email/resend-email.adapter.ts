@@ -183,6 +183,13 @@ export class ResendEmailAdapter implements EmailAdapter {
 		}
 	}
 
+	async sendNotarizedRevisionNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string; filename: string; pdf: Buffer }
+	) {
+		await this.sendNotarizedPdfDelivery(to, payload)
+	}
+
 	async sendDocumentPasswordNotice(
 		to: string,
 		payload: { subject: string; html: string; text: string }

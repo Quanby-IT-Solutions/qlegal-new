@@ -40,11 +40,7 @@ describe("affiant ID type, shared with the acknowledgment", () => {
 		const txn = pickAffiantIdentityTxn(profile, txns)
 		expect(txn?.id).toBe("id-1")
 		await expect(
-			affiantCompetentIdType(
-				profile,
-				{ ...txn!, hvTransactionId: "hv-id" },
-				undefined
-			)
+			affiantCompetentIdType(profile, { ...txn!, hvTransactionId: "hv-id" }, undefined)
 		).resolves.toBe("Philippine National ID")
 	})
 

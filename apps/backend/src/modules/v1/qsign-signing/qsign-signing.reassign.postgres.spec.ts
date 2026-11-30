@@ -214,7 +214,10 @@ suite("QSIGN signer email correction on Postgres", () => {
 	let endPool: () => Promise<void> = async () => undefined
 
 	const files = {
-		getSignedDownloadUrlById: async () => ({ url: "https://signed.invalid", expiresInSeconds: 300 }),
+		getSignedDownloadUrlById: async () => ({
+			url: "https://signed.invalid",
+			expiresInSeconds: 300,
+		}),
 		openDownloadStreamById: async () => {
 			throw new Error("not used")
 		},
@@ -381,7 +384,11 @@ suite("QSIGN signer email correction on Postgres", () => {
 			 WHERE id <> 'slot-wrong' ORDER BY id`
 		)
 		expect(others.rows).toEqual([
-			expect.objectContaining({ id: "slot-notary", email: "enp@example.com", access_generation: 1 }),
+			expect.objectContaining({
+				id: "slot-notary",
+				email: "enp@example.com",
+				access_generation: 1,
+			}),
 			expect.objectContaining({
 				id: "slot-witness",
 				email: "witness@example.com",
@@ -431,7 +438,9 @@ suite("QSIGN signer email correction on Postgres", () => {
 			"enp-1"
 		)
 
-		const blocked = await failureOf(() => service().listSigningFields("wrong-user", standaloneScope))
+		const blocked = await failureOf(() =>
+			service().listSigningFields("wrong-user", standaloneScope)
+		)
 		expect(blocked.code).toBe("FORBIDDEN")
 		const signBlocked = await failureOf(() =>
 			service().signSigningField("wrong-user", {
@@ -501,7 +510,11 @@ suite("QSIGN signer email correction on Postgres", () => {
 			tokenLib!.signerInviteTokenMatches(binding, first.inviteToken, slot.rows[0].invite_token_hash)
 		).toBe(false)
 		expect(
-			tokenLib!.signerInviteTokenMatches(binding, second.inviteToken, slot.rows[0].invite_token_hash)
+			tokenLib!.signerInviteTokenMatches(
+				binding,
+				second.inviteToken,
+				slot.rows[0].invite_token_hash
+			)
 		).toBe(true)
 	})
 
@@ -669,7 +682,11 @@ suite("QSIGN signer email correction on Postgres", () => {
 				status: "BAD_REQUEST",
 				run: () =>
 					service().reassignSignerEmail(
-						{ quicksignProjectId: "project-free", recipientId: "slot-wrong", newEmail: WRONG_EMAIL },
+						{
+							quicksignProjectId: "project-free",
+							recipientId: "slot-wrong",
+							newEmail: WRONG_EMAIL,
+						},
 						"enp-1"
 					),
 			},
@@ -700,7 +717,11 @@ suite("QSIGN signer email correction on Postgres", () => {
 				status: "CONFLICT",
 				run: () =>
 					service().reassignSignerEmail(
-						{ quicksignProjectId: "project-free", recipientId: "slot-notary", newEmail: RIGHT_EMAIL },
+						{
+							quicksignProjectId: "project-free",
+							recipientId: "slot-notary",
+							newEmail: RIGHT_EMAIL,
+						},
 						"enp-1"
 					),
 			},
@@ -835,7 +856,11 @@ suite("QSIGN signer email correction on Postgres", () => {
 			 WHERE id LIKE 'mfield-%' ORDER BY id`
 		)
 		expect(fields.rows).toEqual([
-			expect.objectContaining({ id: "mfield-other", signer_user_id: "stranger", quicksign_signer_id: null }),
+			expect.objectContaining({
+				id: "mfield-other",
+				signer_user_id: "stranger",
+				quicksign_signer_id: null,
+			}),
 			expect.objectContaining({
 				id: "mfield-unsigned",
 				signer_user_id: null,

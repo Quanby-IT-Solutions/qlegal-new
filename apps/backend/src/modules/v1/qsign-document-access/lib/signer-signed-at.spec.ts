@@ -21,7 +21,10 @@ describe("resolveSignerSignedAt", () => {
 			{ email: " Maria@Example.test ", role: "principal", status: "signed", signedAt: meetingAt },
 		])
 		expect(
-			resolveSignerSignedAt({ email: "maria@example.test", role: "principal", signedAt: null }, meeting)
+			resolveSignerSignedAt(
+				{ email: "maria@example.test", role: "principal", signedAt: null },
+				meeting
+			)
 		).toEqual(meetingAt)
 	})
 
@@ -30,7 +33,10 @@ describe("resolveSignerSignedAt", () => {
 			{ email: "maria@example.test", role: "witness", status: "signed", signedAt: meetingAt },
 		])
 		expect(
-			resolveSignerSignedAt({ email: "maria@example.test", role: "principal", signedAt: null }, meeting)
+			resolveSignerSignedAt(
+				{ email: "maria@example.test", role: "principal", signedAt: null },
+				meeting
+			)
 		).toEqual(meetingAt)
 	})
 
@@ -40,10 +46,16 @@ describe("resolveSignerSignedAt", () => {
 			{ email: "juan@example.test", role: "principal", status: "signed", signedAt: null },
 		])
 		expect(
-			resolveSignerSignedAt({ email: "maria@example.test", role: "principal", signedAt: null }, meeting)
+			resolveSignerSignedAt(
+				{ email: "maria@example.test", role: "principal", signedAt: null },
+				meeting
+			)
 		).toBeNull()
 		expect(
-			resolveSignerSignedAt({ email: "juan@example.test", role: "principal", signedAt: null }, meeting)
+			resolveSignerSignedAt(
+				{ email: "juan@example.test", role: "principal", signedAt: null },
+				meeting
+			)
 		).toBeNull()
 	})
 })

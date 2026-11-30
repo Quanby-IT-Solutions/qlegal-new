@@ -461,7 +461,9 @@ describe("pageAdminQreditUsageEnps", () => {
 			25
 		)
 		expect(paged.itemsTotal).toBe(2)
-		expect(paged.items.map(item => [item.enp.id, item.totals.qredits, item.totals.amountPhp])).toEqual([
+		expect(
+			paged.items.map(item => [item.enp.id, item.totals.qredits, item.totals.amountPhp])
+		).toEqual([
 			["active", 2, 100],
 			["idle", 0, 0],
 		])

@@ -36,7 +36,10 @@ export function syncAuthProfileCaches(
 	)
 }
 
-export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
+export function useAuthProfileMeQuery(
+	initialProfile?: UserProfile | null,
+	options?: { enabled?: boolean }
+) {
 	const queryClient = useQueryClient()
 	const queryOptions = api.authProfile.me.queryOptions({
 		staleTime: 60 * 1000,
@@ -55,6 +58,7 @@ export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
 		...(initialProfile !== null && initialProfile !== undefined
 			? { initialData: initialProfile }
 			: {}),
+		...(options?.enabled === undefined ? {} : { enabled: options.enabled }),
 	})
 }
 

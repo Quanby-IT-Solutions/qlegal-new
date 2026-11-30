@@ -71,6 +71,7 @@ import {
 	guestInviteQchatDedupeKey,
 	normalizeInviteEmail,
 } from "./lib/guest-invite-qchat"
+import { qChatGreetingFor } from "./lib/qchat-greeting"
 import {
 	buildDmViewerProjection,
 	CLIENT_VIEW,
@@ -118,14 +119,6 @@ const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 const WELCOME_DEDUPE_KEY = "welcome"
 const QCHAT_GREETING_DEDUPE_KEY = "qchat-greeting"
 const QCHAT_GREETING_REPEAT_AFTER_MS = 30 * 60 * 1000
-
-const QCHAT_GREETING = [
-	"Hello, Attorney! Thank you for messaging. We have received your query and our team will assist you shortly.",
-	"",
-	"In the meantime, feel free to leave any details, document links, or specific questions here so we can assist you right away when we reply.",
-	"",
-	"Thank you for your patience!",
-].join("\n")
 
 const QCHAT_FAQ_ANSWERS: Record<string, string> = {
 	"What happens if an ENP's commission expires, is suspended, or revoked?":
@@ -510,6 +503,47 @@ export class MessagesService {
 			posted = posted || delivered
 		}
 
+		return posted
+	}
+
+	/**
+	 * T-015: tell the ENP and the principal that a corrected copy was issued (reason, new code,
+	 * verify link). The issuer is never named. Idempotent per content, like the password notice.
+	 */
+	async postDocumentRevisionSystemMessage(args: {
+		enpUserId: string
+		principalUserId: string | null
+		documentTitle: string
+		reason: string
+		newCode: string
+		previousCode: string
+		verifyUrl: string
+	}): Promise<boolean> {
+		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
+		const title = args.documentTitle.trim() || "Notarized document"
+		const content = [
+			"Corrected copy issued",
+			"",
+			`A corrected copy of "${title}" was issued.`,
+			`Reason: ${args.reason.trim()}`,
+			`New verification code: ${args.newCode}`,
+			args.verifyUrl,
+			"",
+			`The previous copy ${args.previousCode} remains on record and now shows as superseded.`,
+		].join("\n")
+		const recipients = new Set<string>()
+		if (args.enpUserId.trim()) recipients.add(args.enpUserId.trim())
+		if (args.principalUserId?.trim()) recipients.add(args.principalUserId.trim())
+		let posted = false
+		for (const recipientUserId of recipients) {
+			if (recipientUserId === systemUserId) continue
+			const delivered = await this.postQuanbyLegalSystemDm({
+				systemUserId,
+				recipientUserId,
+				content,
+			})
+			posted = posted || delivered
+		}
 		return posted
 	}
 
@@ -1358,13 +1392,13 @@ export class MessagesService {
 				viewerUserId,
 				await getOrCreateQuanbyLegalSystemUserId()
 			)
+			const meta = await this.getUsersMeta([conv.lowUserId, conv.highUserId])
 			await this.postQuanbyLegalSystemDm({
 				systemUserId: QUANBY_LEGAL_SYSTEM_USER_ID,
 				recipientUserId: viewerUserId,
-				content: QCHAT_GREETING,
+				content: qChatGreetingFor(meta.kindsByUserId.get(viewerUserId)),
 				dedupeKey: QCHAT_GREETING_DEDUPE_KEY,
 			})
-			const meta = await this.getUsersMeta([conv.lowUserId, conv.highUserId])
 			return this.loadAndMapConversation(
 				conv,
 				viewerUserId,
@@ -1395,7 +1429,7 @@ export class MessagesService {
 				senderUserId: peer.id,
 				recipientUserId: viewerUserId,
 				senderName: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
-				content: QCHAT_GREETING,
+				content: qChatGreetingFor(kindsByUserId.get(viewerUserId)),
 				dedupeKey: this.qChatGreetingDedupeKey(conv.lastMessageAt),
 				type: "text",
 			})

@@ -29,24 +29,24 @@ describe("evaluatePostpaidWaiveEligibility", () => {
 	})
 
 	it("blocks free-only rows", () => {
-		expect(
-			evaluatePostpaidWaiveEligibility({ ...base, postpaidTokens: 0 })
-		).toMatchObject({ canRequestWaive: false })
+		expect(evaluatePostpaidWaiveEligibility({ ...base, postpaidTokens: 0 })).toMatchObject({
+			canRequestWaive: false,
+		})
 	})
 
 	it("blocks pending or approved waive", () => {
-		expect(
-			evaluatePostpaidWaiveEligibility({ ...base, waiveStatus: "pending" })
-		).toMatchObject({ canRequestWaive: false })
-		expect(
-			evaluatePostpaidWaiveEligibility({ ...base, waiveStatus: "approved" })
-		).toMatchObject({ canRequestWaive: false })
+		expect(evaluatePostpaidWaiveEligibility({ ...base, waiveStatus: "pending" })).toMatchObject({
+			canRequestWaive: false,
+		})
+		expect(evaluatePostpaidWaiveEligibility({ ...base, waiveStatus: "approved" })).toMatchObject({
+			canRequestWaive: false,
+		})
 	})
 
 	it("allows a new request after rejection", () => {
-		expect(
-			evaluatePostpaidWaiveEligibility({ ...base, waiveStatus: "rejected" })
-		).toMatchObject({ canRequestWaive: true })
+		expect(evaluatePostpaidWaiveEligibility({ ...base, waiveStatus: "rejected" })).toMatchObject({
+			canRequestWaive: true,
+		})
 	})
 
 	it("blocks paid/settled/void statements and partial payments", () => {
@@ -68,8 +68,8 @@ describe("evaluatePostpaidWaiveEligibility", () => {
 	})
 
 	it("blocks other wallets", () => {
-		expect(
-			evaluatePostpaidWaiveEligibility({ ...base, ownsLedger: false })
-		).toMatchObject({ canRequestWaive: false })
+		expect(evaluatePostpaidWaiveEligibility({ ...base, ownsLedger: false })).toMatchObject({
+			canRequestWaive: false,
+		})
 	})
 })

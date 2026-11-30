@@ -44,8 +44,10 @@ export function presignedHasDoconchainProject(qs: {
 /**
  * Pre-signed ENP seal ceremony after fields are plotted — ENP must sign the seal.
  */
-export function presignedRequiresEnpDoconchainSigning(qs: PresignedSealProject & {
-	plotCompletedAt?: Date | null
-}): boolean {
+export function presignedRequiresEnpDoconchainSigning(
+	qs: PresignedSealProject & {
+		plotCompletedAt?: Date | null
+	}
+): boolean {
 	return presignedNeedsEnpSealCeremony(qs) && Boolean(qs.plotCompletedAt)
 }

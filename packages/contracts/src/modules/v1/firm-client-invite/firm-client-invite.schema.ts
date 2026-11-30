@@ -21,8 +21,16 @@ export const FirmClientInviteAcceptSchema = z.object({
 	email: z.string().email(),
 })
 
+export const FirmClientInviteAcceptStatusSchema = z.enum([
+	"joined",
+	"check_email",
+	"sign_in_required",
+])
+
 export const FirmClientInviteAcceptResultSchema = z.object({
 	ok: z.literal(true),
+	/** `joined` only for a signed-in caller's own account; anonymous submits never attach one. */
+	status: FirmClientInviteAcceptStatusSchema,
 	message: z.string(),
 	orgName: z.string(),
 })

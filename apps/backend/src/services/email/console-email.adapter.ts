@@ -56,6 +56,15 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 		)
 	}
 
+	async sendNotarizedRevisionNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string; filename: string; pdf: Buffer }
+	) {
+		this.log.log(
+			`[email:notarized_revision] to=${to} subject=${payload.subject} attachment=${payload.filename} (${payload.pdf.length} bytes)`
+		)
+	}
+
 	async sendDocumentPasswordNotice(
 		to: string,
 		payload: { subject: string; html: string; text: string }

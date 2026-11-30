@@ -214,28 +214,16 @@ async function uploadFiles(container: HTMLElement, names: string[]) {
 
 async function reachDocumentDetails(container: HTMLElement, names: string[]) {
 	await uploadFiles(container, names)
-	const continueButton = await screen.findByRole("button", { name: "Next: Document details" })
+	const continueButton = await screen.findByRole("button", { name: "Next" })
 	await waitFor(() => expect(continueButton).toBeEnabled())
 	fireEvent.click(continueButton)
 	await screen.findByRole("heading", { name: "Document details" })
 }
 
-async function closeCopyRequestForm(user: ReturnType<typeof userEvent.setup>) {
-	const dialog = screen.getByRole("dialog", { name: "Fill out Copy Request" })
-	const close = within(dialog)
-		.getAllByRole("button", { name: "Close" })
-		.find(button => button.getAttribute("data-slot") === "button")
-	if (!close) throw new Error("Copy Request close button is missing")
-	await user.click(close)
-	await waitFor(() =>
-		expect(screen.queryByRole("dialog", { name: "Fill out Copy Request" })).not.toBeInTheDocument()
-	)
-}
-
 async function backAndAdd(container: HTMLElement, name: string) {
-	fireEvent.click(screen.getByRole("button", { name: "Back to upload" }))
+	fireEvent.click(screen.getByRole("button", { name: "Back to documents" }))
 	await uploadFiles(container, [name])
-	const continueButton = await screen.findByRole("button", { name: "Next: Document details" })
+	const continueButton = await screen.findByRole("button", { name: "Next" })
 	await waitFor(() => expect(continueButton).toBeEnabled())
 	fireEvent.click(continueButton)
 	await screen.findByRole("heading", { name: "Document details" })
@@ -394,7 +382,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 		await user.click(autofillCheckbox())
 		const dialog = await screen.findByRole("alertdialog")
 		expect(dialog).toHaveTextContent("two.pdf")
-		expect(dialog).toHaveTextContent("Notarial act / request: Acknowledgment → Jurat")
+		expect(dialog).toHaveTextContent("Notarial act: Acknowledgment → Jurat")
 		expect(dialog).toHaveTextContent("Purpose of notarization or notarial request: Keep me → Court")
 		await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
@@ -506,10 +494,10 @@ describe("Principal upload autofill (QUA-380)", () => {
 			expect(purposeInput(two)).toHaveValue("Alpha")
 		})
 
-		fireEvent.click(screen.getByRole("button", { name: "Back to upload" }))
+		fireEvent.click(screen.getByRole("button", { name: "Back to documents" }))
 		fireEvent.click(screen.getByRole("button", { name: "Remove one.pdf" }))
 		await uploadFiles(container, ["three.pdf"])
-		const continueButton = await screen.findByRole("button", { name: "Next: Document details" })
+		const continueButton = await screen.findByRole("button", { name: "Next" })
 		fireEvent.click(continueButton)
 		await screen.findByRole("heading", { name: "Document details" })
 
@@ -520,61 +508,6 @@ describe("Principal upload autofill (QUA-380)", () => {
 		await onDocument(user, "three.pdf", three => {
 			expect(purposeInput(three)).toHaveValue("Alpha")
 		})
-	}, 60_000)
-
-	it("keeps each Copy Request form on its own file", async () => {
-		const user = userEvent.setup()
-		const { container } = renderForm(<PrincipalUploadDocumentForm />)
-		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		for (const name of ["one.pdf", "two.pdf"] as const) {
-			await onDocument(user, name, scope => {
-				fireEvent.click(
-					within(scope.getByRole("radiogroup", { name: "Notarial act or request" })).getByRole(
-						"radio",
-						{ name: /Notarial Request/ }
-					)
-				)
-			})
-		}
-
-		await onDocument(user, "two.pdf", async two => {
-			await user.click(two.getByRole("button", { name: "Fill out Form" }))
-		})
-		fireEvent.change(screen.getByLabelText("Name of Requesting Party"), {
-			target: { value: "Dest Party Only" },
-		})
-		await closeCopyRequestForm(user)
-
-		await onDocument(user, "one.pdf", async one => {
-			await user.click(one.getByRole("button", { name: "Fill out Form" }))
-		})
-		fireEvent.change(screen.getByLabelText("Name of Requesting Party"), {
-			target: { value: "Source Party" },
-		})
-		await closeCopyRequestForm(user)
-
-		await onDocument(user, "one.pdf", one => {
-			setPurpose(one, "Bank requirement")
-		})
-		await onDocument(user, "two.pdf", two => {
-			setPurpose(two, "Keep me")
-		})
-		await user.click(autofillCheckbox())
-		await user.click(
-			within(await screen.findByRole("alertdialog")).getByRole("button", {
-				name: "Autofill and overwrite",
-			})
-		)
-
-		await onDocument(user, "two.pdf", async two => {
-			await user.click(two.getByRole("button", { name: "Fill out Form" }))
-		})
-		expect(await screen.findByLabelText("Name of Requesting Party")).toHaveValue("Dest Party Only")
-		await closeCopyRequestForm(user)
-		await onDocument(user, "one.pdf", async one => {
-			await user.click(one.getByRole("button", { name: "Fill out Form" }))
-		})
-		expect(await screen.findByLabelText("Name of Requesting Party")).toHaveValue("Source Party")
 	}, 60_000)
 
 	it("forces unsigned on a copied jurat type and leaves the signer's identity in place", async () => {
@@ -760,8 +693,12 @@ describe("Principal upload autofill (QUA-380)", () => {
 		})
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		expect(await screen.findByText("Document 2 (two.pdf): This field is required.")).toBeInTheDocument()
-		expect(screen.queryByText("Document 1 (one.pdf): This field is required.")).not.toBeInTheDocument()
+		expect(
+			await screen.findByText("Document 2 (two.pdf): This field is required.")
+		).toBeInTheDocument()
+		expect(
+			screen.queryByText("Document 1 (one.pdf): This field is required.")
+		).not.toBeInTheDocument()
 		expect(createRequest).not.toHaveBeenCalled()
 	}, 60_000)
 })

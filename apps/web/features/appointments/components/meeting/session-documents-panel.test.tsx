@@ -208,7 +208,7 @@ describe("SessionDocumentsPanel document cards", () => {
 		const user = userEvent.setup()
 		renderMeetingDocuments(unpaidStatus)
 		// Free text is only offered behind "Other"; the presets are stored as-is.
-		await user.click(screen.getByRole("combobox", { name: "Rate or reason" }))
+		await user.click(screen.getByRole("combobox", { name: "Remarks" }))
 		await user.click(await screen.findByRole("option", { name: "Other" }))
 		fireEvent.change(screen.getByLabelText("Required remarks"), {
 			target: { value: "First line\nSecond line" },

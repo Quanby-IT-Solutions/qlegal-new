@@ -51,12 +51,12 @@ jest.mock("@/common/database/database.client", () => ({
 const creditPending = jest.fn()
 const applyPostpaidDebit = jest.fn()
 const debitWallet = jest.fn()
-const loadSharedBonus = jest.fn(async () => {
+const loadSharedBonus = jest.fn(async (..._args: unknown[]) => {
 	const w = walletRows[0] as { bonusTokens?: number } | undefined
 	return Math.max(0, Number(w?.bonusTokens ?? 0))
 })
-const resolvePersonalWs = jest.fn(async () => "ws-1")
-const recomputeShared = jest.fn(async () => undefined)
+const resolvePersonalWs = jest.fn(async (..._args: unknown[]) => "ws-1")
+const recomputeShared = jest.fn(async (..._args: unknown[]) => undefined)
 jest.mock("@/modules/v1/payments/lib/atomic-balance", () => ({
 	...jest.requireActual("@/modules/v1/payments/lib/atomic-balance"),
 	atomicCreditPurchasedTokensPending: (...a: unknown[]) => creditPending(...a),
@@ -145,7 +145,7 @@ describe("splitBonusFirst", () => {
 		expect(splitBonusFirst(3, 2)).toEqual({ fromBonus: 2, fromPurchased: 0 })
 		expect(splitBonusFirst(3, 5)).toEqual({ fromBonus: 3, fromPurchased: 2 })
 		expect(splitBonusFirst(0, 4)).toEqual({ fromBonus: 0, fromPurchased: 4 })
-		expect(splitBonusFirst(-1, 2.9)).toEqual({ fromBonus: 0, fromPurchased: 2 })
+		expect(splitBonusFirst(-1, 2.9)).toEqual({ fromBonus: 0, fromPurchased: 2.9 })
 	})
 })
 

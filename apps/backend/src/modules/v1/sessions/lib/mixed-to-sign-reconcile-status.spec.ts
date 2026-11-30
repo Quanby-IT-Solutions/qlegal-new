@@ -1,9 +1,9 @@
 import {
 	assignedToSignUserIds,
 	confirmedQuicksignToSignEmails,
+	intendedLiveSignerUserIds,
 	mixedToSignReconcileFields,
 	shouldEnrollMixedToSignParty,
-	intendedLiveSignerUserIds,
 	splitMixedDoconchainParticipants,
 	toSignUserIdsFromConfirmedQuicksignSigners,
 } from "./mixed-to-sign-reconcile-status"
@@ -49,9 +49,19 @@ describe("ENP selection is authoritative after Add Signers save", () => {
 
 	it("keeps unselected upload parties out of the confirmed to-sign set", () => {
 		const signers = [
-			{ email: "clienttestaccount@yopmail.com", role: "principal", signedAt: null, sequenceOrder: 1 },
+			{
+				email: "clienttestaccount@yopmail.com",
+				role: "principal",
+				signedAt: null,
+				sequenceOrder: 1,
+			},
 			{ email: "luketest01@yopmail.com", role: "principal", signedAt: null, sequenceOrder: 2 },
-			{ email: "chanomontesor@gmail.com", role: "principal", signedAt: "2026-11-01", sequenceOrder: 3 },
+			{
+				email: "chanomontesor@gmail.com",
+				role: "principal",
+				signedAt: "2026-11-01",
+				sequenceOrder: 3,
+			},
 			{ email: "christianenp@yopmail.com", role: "notary", signedAt: null, sequenceOrder: 4 },
 		]
 		expect(confirmedQuicksignToSignEmails(signers, "christianenp@yopmail.com")).toEqual([
@@ -142,7 +152,12 @@ describe("DocOnChain roles after a live to_sign party has already signed", () =>
 	it("still lists a live signer after signedAt is set (unlike confirmedQuicksignToSignEmails)", () => {
 		const signers = [
 			{ email: "uncledags@yopmail.com", role: "principal", signedAt: new Date(), sequenceOrder: 1 },
-			{ email: "chanomontesor@gmail.com", role: "principal", signedAt: new Date("2026-11-01"), sequenceOrder: 2 },
+			{
+				email: "chanomontesor@gmail.com",
+				role: "principal",
+				signedAt: new Date("2026-11-01"),
+				sequenceOrder: 2,
+			},
 			{ email: "vegaclarence77@gmail.com", role: "notary", signedAt: null, sequenceOrder: 3 },
 		]
 		expect(confirmedQuicksignToSignEmails(signers, "vegaclarence77@gmail.com")).toEqual([])

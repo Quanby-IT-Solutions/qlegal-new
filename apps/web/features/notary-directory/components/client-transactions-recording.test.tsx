@@ -30,7 +30,10 @@ vi.mock("next/navigation", () => ({
 	useSearchParams: () => nav.searchParams,
 }))
 
-vi.mock("@/services/orpc/client", () => ({ orpcClient: {} }))
+vi.mock("@/services/orpc/client", () => ({ orpc: {}, orpcClient: {} }))
+vi.mock("@/features/appointments/components/ien-guest-session-status-card", () => ({
+	useGuestInviteSigningStates: () => new Map(),
+}))
 vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 	useAllMeetingRecordingsQuery: () => {
 		recordingsQuery.calls += 1
@@ -43,15 +46,15 @@ vi.mock("@/features/document-review/lib/review-file-actions", () => ({
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
-vi.mock("./transaction-directories", () => ({
+vi.mock("@/features/notary-directory/components/transaction-directories", () => ({
 	FindLawyerDirectory: () => null,
 	FindNotaryDirectory: () => null,
 }))
-vi.mock("./transactions-calendar", () => ({ TransactionsCalendar: () => null }))
-vi.mock("./book-notarization-booking-quotes", () => ({
+vi.mock("@/features/notary-directory/components/transactions-calendar", () => ({ TransactionsCalendar: () => null }))
+vi.mock("@/features/notary-directory/components/book-notarization-booking-quotes", () => ({
 	BookNotarizationBookingQuotes: () => null,
 }))
-vi.mock("./book-notarization-page-actions", () => ({
+vi.mock("@/features/notary-directory/components/book-notarization-page-actions", () => ({
 	BookNotarizationPageActions: () => null,
 }))
 vi.mock("@/features/appointments/components/principal-ien-signing-content", () => ({
@@ -118,7 +121,7 @@ function renderTransactions(appointment: Appointment) {
 }
 
 function actionButtons() {
-	return screen.getAllByRole("button", { name: "Actions" })
+	return screen.getAllByRole("button", { name: /^Actions for / })
 }
 
 function openFirstActionsMenu() {
@@ -152,13 +155,16 @@ describe("client transaction recording actions", () => {
 
 	it("omits View Recording from the Actions menu when there is no asset", () => {
 		renderTransactions(endedAppointment())
+		const renderCalls = recordingsQuery.calls
 
 		expect(actionButtons()).toHaveLength(2)
 		openAllActionsMenus()
 		expect(viewRecordingItems()).toHaveLength(0)
 		expect(downloadItems()).toHaveLength(0)
 		expect(screen.queryByText("No recording")).not.toBeInTheDocument()
-		expect(recordingsQuery.calls).toBe(1)
+		// One list query per rendered layout; opening row menus never adds more.
+		expect(renderCalls).toBeLessThanOrEqual(2)
+		expect(recordingsQuery.calls).toBe(renderCalls)
 	})
 
 	it("omits View Recording while a pending recording has not produced an asset", () => {
@@ -188,6 +194,7 @@ describe("client transaction recording actions", () => {
 				enpRecordingRequested: false,
 			})
 		)
+		const renderCalls = recordingsQuery.calls
 
 		expect(actionButtons()).toHaveLength(2)
 		openFirstActionsMenu()
@@ -205,7 +212,8 @@ describe("client transaction recording actions", () => {
 		expect(
 			screen.queryByRole("menuitem", { name: "Download Notarized Document" })
 		).not.toBeInTheDocument()
-		expect(recordingsQuery.calls).toBe(1)
+		expect(renderCalls).toBeLessThanOrEqual(2)
+		expect(recordingsQuery.calls).toBe(renderCalls)
 	})
 
 	it("keeps View Recording out of the menu while the list is loading", () => {

@@ -27,7 +27,7 @@ const partner = oc.errors({
 })
 const api = partner.route({
 	tags: ["Partner account linking"],
-	spec: (spec) => ({ ...spec, security: [{ apiKeyAuth: [] }] }),
+	spec: spec => ({ ...spec, security: [{ apiKeyAuth: [] }] }),
 })
 const owner = partner.route({ tags: ["Partner account consent"] })
 const ok = z.object({ ok: z.literal(true) })

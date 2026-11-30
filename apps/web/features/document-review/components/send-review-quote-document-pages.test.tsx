@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
@@ -161,14 +161,12 @@ function quotedTotal() {
  * only typed for "Other".
  */
 async function chooseRateOrReason(user: ReturnType<typeof userEvent.setup>, name: string) {
-	await user.click(screen.getByRole("combobox", { name: "Rate or reason" }))
+	await user.click(screen.getByRole("combobox", { name: "Remarks" }))
 	await user.click(await screen.findByRole("option", { name }))
 }
 
 function confirmVisibleDocument() {
-	fireEvent.click(
-		screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
-	)
+	fireEvent.click(screen.getByRole("checkbox", { name: "I confirm the document type." }))
 	fireEvent.click(
 		screen.getByRole("checkbox", {
 			name: "I confirm that I have corrected and updated the Client Signing Status.",
@@ -178,12 +176,20 @@ function confirmVisibleDocument() {
 	fireEvent.change(screen.getByLabelText("ATC code"), { target: { value: "DS2114" } })
 }
 
+const scrollIntoView = Element.prototype.scrollIntoView
+
 beforeEach(() => {
 	quoteMutations.review.mockReset()
 	quoteMutations.remove.mockReset()
 	quoteMutations.remove.mockResolvedValue({})
 	vi.spyOn(toast, "error").mockImplementation(() => 0)
 	vi.mocked(toast.error).mockClear()
+	// cmdk document-type / remarks lists call scrollIntoView; jsdom does not implement it.
+	Element.prototype.scrollIntoView = vi.fn()
+})
+
+afterEach(() => {
+	Element.prototype.scrollIntoView = scrollIntoView
 })
 
 describe("Send review quote document pages", () => {
@@ -200,14 +206,16 @@ describe("Send review quote document pages", () => {
 		expect(feeInput()).toHaveValue(500)
 	})
 
-	it("shows the client-noted company retainer as a hint above payment options", () => {
+	it("lists the payment options the client can choose, including cash, without locking a method", () => {
 		openQuote([reviewFile("file_1", "deed.pdf")], { companyRetainerName: "Acme Holdings" })
 
-		expect(screen.getByText(/Client noted company retainer: Acme Holdings/)).toBeInTheDocument()
+		expect(screen.getByText("Payment options the client can choose")).toBeInTheDocument()
+		expect(screen.getByText("Cash (pay you at the session)")).toBeInTheDocument()
+		expect(screen.getByText(/you are not locking a method on send/)).toBeInTheDocument()
 		expect(
-			screen.getByText(/Choose billing arrangement yourself below if this quote should draw/)
-		).toBeInTheDocument()
-		expect(screen.getByRole("radio", { name: "Cash" })).toBeInTheDocument()
+			screen.queryByText(/Client noted company retainer: Acme Holdings/)
+		).not.toBeInTheDocument()
+		expect(screen.queryByRole("radio", { name: "Cash" })).not.toBeInTheDocument()
 	})
 
 	it("shows one document at a time and keeps each document's draft", async () => {
@@ -230,9 +238,7 @@ describe("Send review quote document pages", () => {
 
 		const initialTotal = quotedTotal()
 		fireEvent.change(feeInput(), { target: { value: "800" } })
-		fireEvent.click(
-			screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
-		)
+		fireEvent.click(screen.getByRole("checkbox", { name: "I confirm the document type." }))
 		expect(quotedTotal()).not.toBe(initialTotal)
 
 		await user.click(screen.getByRole("button", { name: "Next document" }))
@@ -260,7 +266,7 @@ describe("Send review quote document pages", () => {
 
 		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(0)
-		expect(screen.getByRole("combobox", { name: "Rate or reason" })).toHaveTextContent(
+		expect(screen.getByRole("combobox", { name: "Remarks" })).toHaveTextContent(
 			"Pro bono or legal aid"
 		)
 		expect(quotedTotal()).toBe(midTotal)
@@ -268,9 +274,7 @@ describe("Send review quote document pages", () => {
 
 		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(800)
-		expect(
-			screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
-		).toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "I confirm the document type." })).toBeChecked()
 		expect(screen.getByRole("button", { name: "Show previous document" })).toBeDisabled()
 	})
 
@@ -296,7 +300,6 @@ describe("Send review quote document pages", () => {
 		expect(screen.queryByDisplayValue("222")).not.toBeInTheDocument()
 		expect(screen.getByText(/Removed — Wrong file uploaded/)).toBeInTheDocument()
 
-		fireEvent.click(screen.getByRole("radio", { name: "Cash" }))
 		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
 		await waitFor(() => expect(quoteMutations.review).toHaveBeenCalledTimes(1))
 		const payload = quoteMutations.review.mock.calls[0]![0] as {
@@ -329,9 +332,7 @@ describe("Send review quote document pages", () => {
 
 		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(640)
-		expect(
-			screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
-		).toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "I confirm the document type." })).toBeChecked()
 		expect(screen.getByRole("button", { name: "Next document" })).toBeEnabled()
 	})
 
@@ -360,7 +361,6 @@ describe("Send review quote document pages", () => {
 				options?.onError?.(new Error("offline"))
 			}
 		)
-		fireEvent.click(screen.getByRole("radio", { name: "Cash" }))
 		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
 
 		await waitFor(() => expect(quoteMutations.review).toHaveBeenCalledTimes(1))
@@ -384,9 +384,7 @@ describe("Send review quote document pages", () => {
 			reviewFile("file_2", "Second.pdf", { documentType: "SPA" }),
 		])
 
-		expect(
-			screen.getByRole("checkbox", { name: "Autofill all documents" })
-		).not.toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "Autofill all documents" })).not.toBeChecked()
 
 		// Matching quote fields: apply immediately with no overwrite prompt.
 		await user.click(screen.getByRole("checkbox", { name: "Autofill all documents" }))
@@ -405,13 +403,9 @@ describe("Send review quote document pages", () => {
 		expect(screen.getByRole("checkbox", { name: "Autofill all documents" })).toBeChecked()
 
 		await user.click(screen.getByRole("button", { name: "Show next document" }))
-		expect(screen.getByRole("heading", { name: /Document 2 of 2/ })).toHaveTextContent(
-			"Second.pdf"
-		)
+		expect(screen.getByRole("heading", { name: /Document 2 of 2/ })).toHaveTextContent("Second.pdf")
 		expect(feeInput()).toHaveValue(777)
-		expect(
-			screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
-		).toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "I confirm the document type." })).toBeChecked()
 		expect(
 			screen.getByRole("checkbox", {
 				name: "I confirm that I have corrected and updated the Client Signing Status.",

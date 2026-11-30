@@ -38,7 +38,6 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DoconchainAdapterService,
@@ -73,8 +72,10 @@ import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-deli
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
 import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
+import { assertNotarialActForNewWork } from "@/common/notarial/retired-notarial-requests"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import {
 	docusignEmbeddedReturnUrl,
 	env,
@@ -110,7 +111,10 @@ import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { cancelIenReviewRequestsForProjects } from "./lib/cancel-ien-review-requests"
-import { completePreSignedDocumentSigning } from "./lib/complete-pre-signed-document-signing"
+import {
+	completePreSignedDocumentSigning,
+	markQsignPreSignedPartiesSigned,
+} from "./lib/complete-pre-signed-document-signing"
 import {
 	ensureReviewFileQuicksignLink,
 	resolveEffectiveQuicksignSigningMode,
@@ -120,19 +124,19 @@ import { reopenEndedIenQuicksignAppointmentForRemainingDocs } from "./lib/ien-re
 import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
 import { ensureQsignNotarySignerRow, qsignPlotFieldsComplete } from "./lib/qsign-ien-plot"
 import { isQsignIenSinglePlot, loadQsignProjectSessionMode } from "./lib/qsign-ien-single-plot"
+import { shouldClearEnpDoconchainTokenAfterPresignedPlotRecreate } from "./lib/quicksign-plot-recreate-policy"
 import {
-	presignedHasDoconchainProject,
-	presignedRequiresEnpDoconchainSigning,
-} from "./lib/resolve-quicksign-signing-mode"
-import {
-	CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE,
 	annotateGuestsWithReviewSigningStatus,
 	buildQuicksignDoconchainPlotPayload,
+	CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE,
 	planReviewDocumentSigners,
 	reviewPartiesFromDetails,
 	shouldGateQuicksignGeneratePlotLink,
 } from "./lib/quicksign-plot-signers"
-import { shouldClearEnpDoconchainTokenAfterPresignedPlotRecreate } from "./lib/quicksign-plot-recreate-policy"
+import {
+	presignedHasDoconchainProject,
+	presignedRequiresEnpDoconchainSigning,
+} from "./lib/resolve-quicksign-signing-mode"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -2225,9 +2229,7 @@ export class QuicksignService {
 				}
 				const enpAlreadySealed = signers.some(s => s.role === "notary" && s.signedAt !== null)
 				const projectSealed =
-					row.signingProvider === "qsign"
-						? isSealedQsignProject(row)
-						: row.status === "completed"
+					row.signingProvider === "qsign" ? isSealedQsignProject(row) : row.status === "completed"
 				if (enpAlreadySealed || projectSealed) {
 					throwQuicksign(
 						"INVALID_STATE",
@@ -3467,28 +3469,74 @@ export class QuicksignService {
 	}
 
 	/**
+	 * QSign IEN party fields are plotted in project scope and consumed in meeting scope. This
+	 * includes pre-signed IEN documents, where an unsigned invited party still needs a plot.
+	 */
+	private async isQsignIenFieldPlot(
+		row: { id: string; signingProvider: string | null },
+		appointmentId?: string | null
+	): Promise<boolean> {
+		if (row.signingProvider !== "qsign") return false
+		if (appointmentId) {
+			const [apt] = await db
+				.select({ sessionMode: appointments.sessionMode })
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			return apt?.sessionMode === "in_person"
+		}
+		return (await loadQsignProjectSessionMode(db, row.id)) === "in_person"
+	}
+
+	/**
 	 * T-012 (Q3): Complete plotting needs a signature field for every signer who still signs,
 	 * the ENP included. Parties already signed on upload are excluded.
 	 */
-	private async assertQsignPlotComplete(projectId: string, signers: SignerRow[]): Promise<void> {
-		const fields = await db
+	private async assertQsignPlotComplete(projectId: string): Promise<void> {
+		const [project] = await db
 			.select({
-				type: signingDocumentFields.type,
-				signerUserId: signingDocumentFields.signerUserId,
-				quicksignSignerId: signingDocumentFields.quicksignSignerId,
-				role: signingDocumentFields.role,
+				signingMode: quicksignProjects.signingMode,
+				signingProvider: quicksignProjects.signingProvider,
+				appointmentId: quicksignProjects.appointmentId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
 			})
-			.from(signingDocumentFields)
-			.where(eq(signingDocumentFields.quicksignProjectId, projectId))
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, projectId))
+			.limit(1)
+		// A QSign IEN plot omits parties who signed the uploaded PDF. Repair legacy or stale
+		// signer rows from the review file's authoritative party list before checking fields.
+		if (
+			project?.signingProvider === "qsign" &&
+			project.signingMode === "pre_signed" &&
+			project.appointmentId
+		) {
+			await markQsignPreSignedPartiesSigned({
+				projectId,
+				appointmentId: project.appointmentId,
+				documentFileId: project.documentFileObjectId,
+			})
+		}
+		const [signers, fields] = await Promise.all([
+			this.loadSigners(projectId),
+			db
+				.select({
+					type: signingDocumentFields.type,
+					signerUserId: signingDocumentFields.signerUserId,
+					quicksignSignerId: signingDocumentFields.quicksignSignerId,
+					role: signingDocumentFields.role,
+				})
+				.from(signingDocumentFields)
+				.where(eq(signingDocumentFields.quicksignProjectId, projectId)),
+		])
 		if (!qsignPlotFieldsComplete(projectId, signers, fields)) {
 			throwQuicksign("INVALID_STATE", PLOTTING_INCOMPLETE_MESSAGE)
 		}
 	}
 
 	/**
-	 * T-012: a live QSign project linked to its appointment must still be plotted after the
-	 * signer sync (only a real roster change clears it), and its plotted fields are copied to
-	 * meeting scope where everyone signs. Re-checked right before links go out.
+	 * A QSign IEN project linked to its appointment must still have a complete plot after signer
+	 * sync (only a real roster change clears it), and its fields are copied to meeting scope where
+	 * everyone signs. Re-checked right before links go out.
 	 */
 	private async assertQsignPlotKeptAndMaterialized(
 		projectId: string,
@@ -3507,6 +3555,7 @@ export class QuicksignService {
 				"Signers changed after plotting. Plot signature fields for each signer again before sending signing links."
 			)
 		}
+		await this.assertQsignPlotComplete(projectId)
 		await materializeQsignFieldsToMeetingScope({
 			projectId,
 			appointmentId,
@@ -3522,21 +3571,30 @@ export class QuicksignService {
 		const isPreSigned = row.signingMode === "pre_signed"
 		if (row.signingProvider === "qsign") {
 			if (row.plotCompletedAt) {
+				if ((await this.isQsignIenFieldPlot(row)) && row.appointmentId) {
+					await materializeQsignFieldsToMeetingScope({
+						projectId: row.id,
+						appointmentId: row.appointmentId,
+						documentFileObjectId: row.documentFileObjectId,
+						enpUserId: row.enpUserId,
+					})
+				}
 				return { ok: true as const, plotCompletedAt: row.plotCompletedAt.toISOString() }
 			}
 			const signers = await this.loadSigners(row.id)
 			if (!signers.length && !isPreSigned) {
 				throwQuicksign("INVALID_STATE", "Add signers before confirming plotting")
 			}
-			// T-012: the full-plot check and the meeting-scope copy are IEN-only.
-			const ienSinglePlot = await this.isIenSinglePlot(row)
-			if (ienSinglePlot) await this.assertQsignPlotComplete(row.id, signers)
+			// QSign IEN party fields must be complete for every signer who still signs, including
+			// unsigned parties on pre-signed documents.
+			const ienFieldPlot = await this.isQsignIenFieldPlot(row)
+			if (ienFieldPlot) await this.assertQsignPlotComplete(row.id)
 			const now = new Date()
 			// T-012: a re-plot after Prepare (signers changed) refreshes the meeting-scope copy in
 			// the same transaction, so the plot is never marked complete over a stale or failed copy.
 			const appointmentId = row.appointmentId
 			await db.transaction(async tx => {
-				if (ienSinglePlot && appointmentId) {
+				if (ienFieldPlot && appointmentId) {
 					await materializeQsignFieldsToMeetingScope(
 						{
 							projectId: row.id,
@@ -4720,12 +4778,8 @@ export class QuicksignService {
 							eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId)
 						)
 					)
-				// QSign pre-signed is complete only once the QSign seal stored the notarized package
-				// (qsign_document_access); a status-only "completed" from the legacy helper is not enough.
-				const signingComplete =
-					row.signingProvider === "qsign"
-						? isSealedQsignProject(row)
-						: refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+				// QSign projects returned above, so this is the DocOnChain / DocuSign pre-signed path.
+				const signingComplete = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 				let registrySynced = false
 				if (signingComplete) {
 					registrySynced = await this.hasRegistryActForMeetingDocument(
@@ -5303,7 +5357,7 @@ export class QuicksignService {
 			clientUserId,
 			ctx.userId,
 			enpEmail,
-		_isPreSigned
+			_isPreSigned
 		)
 		const witnessUserIds = assignments.filter(a => a.role === "witness").map(a => a.userId)
 		await this.ensureWitnessSessionParticipants(appointmentId, witnessUserIds)
@@ -5482,10 +5536,7 @@ export class QuicksignService {
 			.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
 			.limit(1)
 		// Pure IEN and hybrid (IEN leg) share the paid review booking; remote stays on video-only.
-		if (
-			!review ||
-			(review.sessionMode !== "in_person" && review.sessionMode !== "hybrid")
-		) {
+		if (!review || (review.sessionMode !== "in_person" && review.sessionMode !== "hybrid")) {
 			return null
 		}
 		if (enpUserId && review.enpUserId !== enpUserId) return null
@@ -5731,7 +5782,7 @@ export class QuicksignService {
 			isPreSigned,
 			enpEmail
 		)
-		if (!isPreSigned && (await this.isIenSinglePlot(row, sharedAppointmentId))) {
+		if (await this.isQsignIenFieldPlot(row, sharedAppointmentId)) {
 			await this.assertQsignPlotKeptAndMaterialized(
 				row.id,
 				sharedAppointmentId,
@@ -5771,7 +5822,10 @@ export class QuicksignService {
 		await tryReserveEnbEntriesForPaidQuote(sharedAppointmentId)
 
 		let presignedInvitesSent = false
-		if (isPreSigned) {
+		if (isPreSigned && !input.prepareOnly) {
+			// A pre-signed attestation invite is the party-facing IEN link. Do not
+			// send it until the ENP has verified the signing location.
+			await this.assertFreshEnpPresenceAnchor(sharedAppointmentId)
 			presignedInvitesSent = await this.trySendPreSignedPartyAttestationInvites({
 				enpUserId: ctx.userId,
 				projectId: row.id,
@@ -5920,7 +5974,10 @@ export class QuicksignService {
 			})
 
 		let presignedInvitesSent = false
-		if (isPreSigned) {
+		if (isPreSigned && !options?.prepareOnly) {
+			if (apt && appointmentSupportsIenSigning(apt)) {
+				await this.assertFreshEnpPresenceAnchor(appointmentId)
+			}
 			presignedInvitesSent = await this.trySendPreSignedPartyAttestationInvites({
 				enpUserId: ctx.userId,
 				projectId: row.id,
@@ -6019,7 +6076,6 @@ export class QuicksignService {
 		}
 	}
 
-
 	async finalize(
 		ctx: QlegalSessionContext | null,
 		input: {
@@ -6054,6 +6110,9 @@ export class QuicksignService {
 				if (isAppointmentTerminalForIenResume(booking?.status)) {
 					throw new ORPCError("CONFLICT", { message: "This in-person session was cancelled" })
 				}
+				// RON-143: a new standalone meeting may not be an inspection or reproduction request;
+				// a review's own booking keeps its existing type.
+				if (!booking) assertNotarialActForNewWork([input.notarizationType])
 			}
 			const signers = await this.loadSigners(row.id)
 			const isPreSigned = row.signingMode === "pre_signed"
@@ -6094,7 +6153,7 @@ export class QuicksignService {
 					ctx.userId,
 					linkedApt?.clientUserId ?? null
 				)
-				if (!isPreSigned && (await this.isIenSinglePlot(row, row.appointmentId))) {
+				if (await this.isQsignIenFieldPlot(row, row.appointmentId)) {
 					await this.assertQsignPlotKeptAndMaterialized(
 						row.id,
 						row.appointmentId,
@@ -6254,16 +6313,16 @@ export class QuicksignService {
 					appointmentId: apt.id,
 					doconchainProjectUuid: row.doconchainProjectUuid,
 				})
-		} catch (error) {
-			this.log.warn(
-				`Failed to link reserved registry act to appointment ${apt.id}: ${
-					error instanceof Error ? error.message : String(error)
-				}`
-			)
-		}
-		await tryReserveEnbEntriesForPaidQuote(apt.id)
+			} catch (error) {
+				this.log.warn(
+					`Failed to link reserved registry act to appointment ${apt.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
+			await tryReserveEnbEntriesForPaidQuote(apt.id)
 
-		await ensureReviewFileQuicksignLink(row.id)
+			await ensureReviewFileQuicksignLink(row.id)
 
 			await this.ienAttestation.linkProjectAttestationsToAppointment(row.id, apt.id)
 
@@ -6279,7 +6338,7 @@ export class QuicksignService {
 				isPreSigned,
 				enpEmailForFinalize
 			)
-			if (!isPreSigned && (await this.isIenSinglePlot(row, apt.id))) {
+			if (await this.isQsignIenFieldPlot(row, apt.id)) {
 				await this.assertQsignPlotKeptAndMaterialized(
 					row.id,
 					apt.id,
@@ -6297,7 +6356,10 @@ export class QuicksignService {
 				})
 			}
 			let presignedInvitesSent = false
-			if (isPreSigned) {
+			if (isPreSigned && !input.prepareOnly) {
+				if (appointmentSupportsIenSigning(apt)) {
+					await this.assertFreshEnpPresenceAnchor(apt.id)
+				}
 				presignedInvitesSent = await this.trySendPreSignedPartyAttestationInvites({
 					enpUserId: ctx.userId,
 					projectId: row.id,

@@ -36,7 +36,9 @@ describe("resolveEnpDigitalSignature", () => {
 		expect(resolved?.typedText).toBe("Atty. Ana Cruz")
 		expect(resolved?.imageDataUrl).toBe(typedSignatureSvgDataUrl("Atty. Ana Cruz"))
 		expect(resolved?.imageDataUrl).toMatch(/^data:image\/svg\+xml/)
-		expect(decodeURIComponent(resolved!.imageDataUrl.split(",", 2)[1] ?? "")).toContain("Atty. Ana Cruz")
+		expect(decodeURIComponent(resolved!.imageDataUrl.split(",", 2)[1] ?? "")).toContain(
+			"Atty. Ana Cruz"
+		)
 	})
 
 	it("treats a typed value that is already an image as an image", () => {

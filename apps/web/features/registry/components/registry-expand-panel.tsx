@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
 import { Copy01Icon, Download04FreeIcons, Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -30,6 +31,7 @@ import {
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { QsignVerificationTrail } from "@/features/document-verification/qsign/components/qsign-verification-trail"
 import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
+import { RevisedBadge } from "@/features/notarized-revisions/components/revised-badge"
 import { env } from "@/env"
 
 import {
@@ -48,6 +50,10 @@ import {
 import { formatRegistryDateTime, formatRegistryShortDate } from "../lib/format-registry-date-time"
 import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
 import { partyIdLines } from "../lib/party-id-lines"
+import {
+	formatRenotarizationFeeRemarks,
+	setPendingNotarialFeeRemarks,
+} from "../lib/renotarization-handoff"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { EnbSignaturePreview } from "./enb-signature-preview"
 import { ProtestProceedingsForm } from "./protest-proceedings-form"
@@ -120,14 +126,18 @@ export function RegistryExpandPanel({
 	act,
 	accessRequests = [],
 	onReviewAccessRequest,
+	onClose,
 	variant = "inline",
 }: {
 	act: RegistryAct
 	accessRequests?: EnbAccessRequest[]
 	onReviewAccessRequest?: (request: EnbAccessRequest) => void
+	/** Close the enclosing detail dialog before navigating away. */
+	onClose?: () => void
 	/** `dialog` drops the nested page chrome used for the old table expand. */
 	variant?: "inline" | "dialog"
 }) {
+	const router = useRouter()
 	const refreshNotarizedDocument = useRegistryRefreshNotarizedDocumentMutation()
 	const voidActMutation = useVoidRegistryActMutation()
 	const [documentCode, setDocumentCode] = useState<string | null>(act.documentCode)
@@ -376,6 +386,21 @@ export function RegistryExpandPanel({
 							<span className="font-medium">Circumstances:</span> {act.incompleteCircumstances}
 						</p>
 					) : null}
+					<div className="mt-3">
+						<Button
+							type="button"
+							size="sm"
+							onClick={() => {
+								setPendingNotarialFeeRemarks(
+									formatRenotarizationFeeRemarks(displayEntryNumber(act))
+								)
+								onClose?.()
+								router.push("/appointments/create")
+							}}
+						>
+							Renotarization
+						</Button>
+					</div>
 				</div>
 			) : act.completionStatus === "incomplete" ? (
 				<div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
@@ -641,6 +666,7 @@ export function RegistryExpandPanel({
 						Verification: {shownCode}
 					</p>
 				) : null}
+				{act.qsignRevisionNumber ? <RevisedBadge code={qsignCode} /> : null}
 				<div className="flex min-w-0 flex-wrap gap-2">
 					<Button
 						type="button"

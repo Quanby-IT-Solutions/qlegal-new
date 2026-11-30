@@ -1,7 +1,11 @@
 import { HttpException, HttpStatus, Logger, NotFoundException } from "@nestjs/common"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm"
 
-import { normalizeEdstAtcCode, resolveNotarialBookFooterFields } from "@repo/contracts"
+import {
+	normalizeEdstAtcCode,
+	resolveEdstStampsFromRow,
+	resolveNotarialBookFooterFields,
+} from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -97,7 +101,7 @@ export const NOTARIO_ACCREDITED_FACILITY = "Quanby Legal"
  * URL. This 1×1 PNG only satisfies the schema and the embedder. It is not the
  * Notario.PH logo and it is not company branding on the seal.
  */
-const SCHEMA_SEAL_PLACEHOLDER = Uint8Array.from(
+export const SCHEMA_SEAL_PLACEHOLDER = Uint8Array.from(
 	Buffer.from(
 		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
 		"base64"
@@ -201,6 +205,7 @@ type ReceiptRow = {
 	amountCentavos: number | null
 	atcCode: string | null
 	edstCount: number
+	edstStamps: { amountCentavos: number; atcCode: string }[] | null
 	edstEntryNumber: string | null
 	documentType: string | null
 	notarizationType: string | null
@@ -424,16 +429,27 @@ function edstFromReceipt(receipt: ReceiptRow | null, documentTitle: string): Eds
 		}
 	}
 	const paidAt = asDate(receipt.paidAt)
+	const stamps = resolveEdstStampsFromRow({
+		edstCount: receipt.edstCount,
+		edstAmountCentavos: receipt.amountCentavos,
+		edstAtcCode: receipt.atcCode,
+		edstStamps: receipt.edstStamps,
+	}).map(stamp => ({
+		amount: `PHP ${stamp.amountPhp.toFixed(2)}`,
+		dsCode: stamp.atcCode,
+	}))
+	const first = stamps[0]
 	return {
 		status: "PAID",
 		reference: text(receipt.transactionNo) || null,
 		amount:
 			typeof receipt.amountCentavos === "number"
 				? `PHP ${(receipt.amountCentavos / 100).toFixed(2)}`
-				: null,
+				: (first?.amount ?? null),
 		paidAt,
-		dsCode: normalizeEdstAtcCode(receipt.atcCode),
+		dsCode: first?.dsCode ?? normalizeEdstAtcCode(receipt.atcCode),
 		docType,
+		...(stamps.length > 0 ? { stamps } : {}),
 	}
 }
 
@@ -758,6 +774,7 @@ const receiptColumns = {
 	amountCentavos: appointmentDocuments.edstAmountCentavos,
 	atcCode: appointmentDocuments.edstAtcCode,
 	edstCount: appointmentDocuments.edstCount,
+	edstStamps: appointmentDocuments.edstStamps,
 	edstEntryNumber: appointmentDocuments.edstEntryNumber,
 	documentType: appointmentDocuments.documentType,
 	notarizationType: appointmentDocuments.notarizationType,
@@ -770,6 +787,7 @@ const reviewReceiptColumns = {
 	amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
 	atcCode: documentReviewRequestFiles.edstAtcCode,
 	edstCount: documentReviewRequestFiles.edstCount,
+	edstStamps: documentReviewRequestFiles.edstStamps,
 	edstEntryNumber: documentReviewRequestFiles.edstEntryNumber,
 	documentType: documentReviewRequestFiles.documentType,
 	notarizationType: documentReviewRequestFiles.notarizationType,
@@ -957,7 +975,11 @@ async function loadCtcCertificateContext(
 		originalNotarizedOn: row.originalExecutedAt ? ctcCertificateDate(row.originalExecutedAt) : "",
 		certifiedOn: ctcCertificateDate(certifiedAt),
 		referenceNo: row.referenceNo,
-		requester: { userId: row.clientUserId, name: text(row.clientName), email: text(row.clientEmail) },
+		requester: {
+			userId: row.clientUserId,
+			name: text(row.clientName),
+			email: text(row.clientEmail),
+		},
 	}
 }
 
@@ -1006,7 +1028,14 @@ async function rowsFromParties(args: {
 			: null
 	const signers: SignerRow[] =
 		ctc && args.signers.length === 0
-			? [{ userId: ctc.requester.userId, email: ctc.requester.email, name: ctc.requester.name, sequence: 0 }]
+			? [
+					{
+						userId: ctc.requester.userId,
+						email: ctc.requester.email,
+						name: ctc.requester.name,
+						sequence: 0,
+					},
+				]
 			: args.signers
 
 	const accounts = await loadAccounts(
@@ -1201,6 +1230,7 @@ async function loadQuicksign(
 					amountCentavos: receiptSource.amountCentavos,
 					atcCode: receiptSource.atcCode,
 					edstCount: receiptSource.edstCount,
+					edstStamps: receiptSource.edstStamps ?? [],
 					edstEntryNumber: receiptSource.edstEntryNumber,
 					documentType: receiptSource.documentType,
 					notarizationType: receiptSource.notarizationType,
@@ -1646,6 +1676,7 @@ export async function certificatePrefillForPlacement(
 		paidAt: edst.paidAt,
 		dsCode: edst.dsCode,
 		docType: edst.docType,
+		stamps: edst.stamps,
 	})
 	const location = text(loose?.ipLocation)
 	return {

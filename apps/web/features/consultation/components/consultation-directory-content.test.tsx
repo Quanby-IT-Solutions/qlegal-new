@@ -11,6 +11,10 @@ import {
 import { ConsultationDirectoryContent } from "./consultation-directory-content"
 
 const queryState = vi.hoisted(() => ({ pending: false }))
+const firmState = vi.hoisted(() => ({
+	profile: null as null | { activeContext: string; availableContexts: unknown },
+	extra: [] as NotaryDirectoryEntry[],
+}))
 
 function entry(
 	id: string,
@@ -43,11 +47,16 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 			),
 			// No `kind` (old payload) must never be shown as an ENP.
 			entry("unknown-1", "Unclassified"),
+			...firmState.extra,
 		],
 		isPending: queryState.pending,
 		isError: false,
 		refetch: vi.fn(),
 	}),
+}))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({ data: firmState.profile }),
 }))
 
 vi.mock("./consultation-lawyer-card", () => ({
@@ -79,6 +88,35 @@ vi.mock("next/navigation", () => ({
 describe("notarization directory", () => {
 	beforeEach(() => {
 		queryState.pending = false
+		firmState.profile = null
+		firmState.extra = []
+	})
+
+	it("groups the firm-workspace pool by enterprise with department chips (T-014 §8.1)", async () => {
+		const user = userEvent.setup()
+		firmState.profile = {
+			activeContext: "firm",
+			availableContexts: { firm: { name: "Northwind Holdings" } },
+		}
+		firmState.extra = [
+			{ ...entry("enp-2", "Liza", "enp"), enterpriseName: "Cruz & Associates" },
+			{ ...entry("enp-3", "Dominic", "enp"), enterpriseName: "Northwind Holdings" },
+		]
+		render(<ConsultationDirectoryContent isLoggedIn purpose="notarization" />)
+
+		expect(
+			screen.getByText(
+				"These are notaries in Northwind Holdings and its departments. Switch to Personal workspace to book a public notary."
+			)
+		).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "All departments" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Northwind Holdings" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Cruz & Associates" })).toBeInTheDocument()
+		expect(screen.queryByText(/@/)).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Cruz & Associates" }))
+		expect(screen.getByText("Liza")).toBeInTheDocument()
+		expect(screen.queryByText("Dominic")).not.toBeInTheDocument()
 	})
 
 	it("only renders ENPs and removes the switch to lawyers", () => {
@@ -120,6 +158,8 @@ describe("notarization directory", () => {
 describe("lawyer directory pagination", () => {
 	beforeEach(() => {
 		queryState.pending = false
+		firmState.profile = null
+		firmState.extra = []
 	})
 
 	it("shows the consultation booking heading and platform-fee copy", () => {

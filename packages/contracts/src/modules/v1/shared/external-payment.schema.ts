@@ -1,16 +1,27 @@
 import { z } from "zod"
 
 /**
- * How the client pays an ENP quote: AltPayNet (e-Snapped e-invoice), directly to the ENP, cash
- * collected by the notary, a billing arrangement that is ₱0 on the platform and paid outside
- * QLegal, or a waived notarial fee where nothing is collected.
+ * How the client pays an ENP quote: PayMongo (platform hosted checkout), AltPayNet (e-Snapped
+ * e-invoice), directly to the ENP, cash collected by the notary, a billing arrangement that is
+ * ₱0 on the platform and paid outside QLegal, or a waived notarial fee where nothing is collected.
+ *
+ * PayMongo collects to the platform merchant account; ENP PayMongo wallets / payouts are separate.
  */
 export const QuotePaymentChannelEnum = z.enum([
+	"paymongo",
 	"altpaynet",
 	"external",
 	"cash",
 	"billing_arrangement",
 	"waived",
+])
+
+/** Channels the client may pick after the ENP sends a quote without locking a method. */
+export const ClientSelectableQuotePaymentChannelEnum = z.enum([
+	"paymongo",
+	"altpaynet",
+	"external",
+	"cash",
 ])
 
 export const ExternalPaymentMethodEnum = z.enum(["gcash", "maya", "bank_transfer"])
@@ -88,6 +99,9 @@ export function refineQuotePaymentChannel(
 }
 
 export type QuotePaymentChannel = z.infer<typeof QuotePaymentChannelEnum>
+export type ClientSelectableQuotePaymentChannel = z.infer<
+	typeof ClientSelectableQuotePaymentChannelEnum
+>
 export type ExternalPaymentMethod = z.infer<typeof ExternalPaymentMethodEnum>
 export type ExternalPaymentDetails = z.infer<typeof ExternalPaymentDetailsSchema>
 export type ExternalPaymentProofStatus = z.infer<typeof ExternalPaymentProofStatusEnum>

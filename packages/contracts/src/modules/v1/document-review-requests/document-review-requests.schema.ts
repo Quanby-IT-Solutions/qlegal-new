@@ -13,11 +13,6 @@ import {
 	ConsultationQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
-import {
-	CtcDecisionSchema,
-	CtcRequestLetterInputSchema,
-	CtcRequestLetterSchema,
-} from "./ctc-decision.schema.js"
 import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
 import {
 	NewBookingSignerAdmissionModeSchema,
@@ -50,7 +45,6 @@ import {
 } from "../shared/ph-notarial-document-type.js"
 import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
-	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
 	ExpectedSessionSignerCountSchema,
 	quotedSessionSignerCountForDocumentSigning,
@@ -64,9 +58,13 @@ import {
 	isConsultationDurationMinutes,
 } from "./consultation-duration.js"
 import {
+	CtcDecisionSchema,
+	CtcRequestLetterInputSchema,
+	CtcRequestLetterSchema,
+} from "./ctc-decision.schema.js"
+import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DocumentUploadLimitMbSchema,
-	MAX_DOCUMENT_REVIEW_DOCUMENTS,
 } from "./document-upload-limit.js"
 import {
 	isRenSessionDurationMinutes,
@@ -103,7 +101,7 @@ export {
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
 	SessionSignerSlotsSchema,
-}
+} from "../shared/schemas.js"
 export type { SessionSignerRole, SessionSignerSlot } from "../shared/schemas.js"
 export {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
@@ -138,8 +136,7 @@ export const DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS = 24 * 60 * 60 * 1000
  * When to email the client a completeness follow-up while the upload is still
  * in the open pool (halfway through the retention window).
  */
-export const DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS =
-	12 * 60 * 60 * 1000
+export const DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS = 12 * 60 * 60 * 1000
 
 export function documentReviewOpenPoolExpiresAt(from: Date = new Date()): Date {
 	return new Date(from.getTime() + DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS)
@@ -151,9 +148,8 @@ export function isOpenPoolUploadWithinRetention(
 	nowMs: number,
 	retentionMs: number = DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS
 ): boolean {
-	if (createdAt == null) return false
-	const createdMs =
-		createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt))
+	if (createdAt === null || createdAt === undefined) return false
+	const createdMs = createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt))
 	if (!Number.isFinite(createdMs)) return false
 	return createdMs + retentionMs > nowMs
 }
@@ -452,13 +448,20 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	principalCapacity: AttestationPrincipalCapacityEnum.nullable().optional(),
 	signedAt: z.string().trim().nullable(),
 	signedLocation: z.string().trim().nullable(),
+	/**
+	 * QUA-762: an added signer whose email had no QLegal account when the uploader added
+	 * them ("No account found, add as new signer"). They are invited at this email with
+	 * the normal signing invitation, which is bound to the invited address. Missing on
+	 * older rows and on signers picked from a registered account.
+	 */
+	pendingInvite: z.boolean().optional(),
 })
 
 const DocumentSigningDetailsObjectSchema = z.object({
 	mode: SigningModeEnum,
 	partyStructure: z.enum(["individual", "multiple"]),
 	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
-	parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
+	parties: z.array(DocumentSigningPartyDetailSchema).min(1),
 	/**
 	 * This document's own notarization mode. Missing on older rows and single-document
 	 * uploads, which follow the request's session mode.
@@ -926,9 +929,7 @@ export const REPLACEMENT_CHANGES_SESSION_SIGNERS =
 export const REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP =
 	"This change affects who signs during the session. Update the quote first, then replace the document."
 
-export function replacementChangesSessionSignersMessage(
-	viewer: "client" | "assigned-enp"
-): string {
+export function replacementChangesSessionSignersMessage(viewer: "client" | "assigned-enp"): string {
 	return viewer === "assigned-enp"
 		? REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP
 		: REPLACEMENT_CHANGES_SESSION_SIGNERS
@@ -1148,9 +1149,19 @@ export const DocumentReviewRequestFileSchema = z.object({
 	feeRemarks: z.string().nullable().optional().default(null),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.default(0),
-	/** Whole pesos the ENP entered for those stamps. Null until they type an amount. */
+	/** Per-stamp amounts and ATC codes. Empty for legacy rows. */
+	edstStamps: z
+		.array(
+			z.object({
+				amountPhp: z.number().int().positive(),
+				atcCode: z.string(),
+			})
+		)
+		.optional()
+		.default([]),
+	/** Sum of stamp amounts (whole pesos). Null until typed. */
 	edstAmountPhp: z.number().nonnegative().nullable().optional(),
-	/** BIR ATC code the ENP entered. Null until they type one. */
+	/** First stamp ATC (compat). Null until typed. */
 	edstAtcCode: z.string().nullable().optional(),
 	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
 	signingMode: SigningModeEnum.default("live"),
@@ -1336,6 +1347,14 @@ export const DocumentReviewRequestSchema = z.object({
 		.nullable()
 		.optional()
 		.default(null),
+	/** Pre-signed IEN document that still needs this principal's attestation. */
+	pendingIenAttestation: z
+		.object({
+			appointmentId: z.string(),
+			documentFileId: z.string(),
+		})
+		.nullable()
+		.optional(),
 	/**
 	 * IEN QuickSign: appointment whose electronic notarial book (ENB) still needs this
 	 * viewer's confirmation. Drives the in-app Confirm notarial book CTA (not only QChat).
@@ -1377,6 +1396,15 @@ export const DocumentReviewRequestSchema = z.object({
 	 * A client denial stays true only until `reclaimAvailableAt`.
 	 */
 	alreadyApprovedByViewer: z.boolean().optional().default(false),
+	/**
+	 * True when this ENP declined the upload after claiming it from the open pool.
+	 * The shared request may still be `open` for other notaries; Declined history uses this flag.
+	 */
+	declinedByViewer: z.boolean().optional().default(false),
+	/**
+	 * Reason this ENP gave when declining an open-pool claim. Null when they did not decline.
+	 */
+	viewerDeclineReason: z.string().nullable().optional().default(null),
 	/**
 	 * ISO time the viewing ENP may approve this upload again after the client denied them.
 	 * Null when they were not denied, or the 30-minute cooldown has elapsed.
@@ -1488,7 +1516,6 @@ export const CreateDocumentReviewRequestSchema = z
 					dmsMetadata: DmsDocumentMetadataSchema.optional(),
 				})
 			)
-			.max(MAX_DOCUMENT_REVIEW_DOCUMENTS)
 			.default([]),
 		/** Optional ISO timestamps the client suggests (0–3 allowed) */
 		proposedSlots: z.array(z.string()).max(3).optional().default([]),
@@ -1633,6 +1660,11 @@ export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+export const CancelDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
+	/** Pool uploads can be returned to the marketplace or withdrawn permanently. */
+	poolAction: z.enum(["return_to_pool", "cancel_completely"]).optional(),
+})
+
 /** Claim an open upload. `claimToken` is optional and comes from the client's QR / share link. */
 export const ClaimDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
 	claimToken: z.string().trim().min(1).optional(),
@@ -1700,10 +1732,7 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	 */
 	signerAdmissionMode: NewBookingSignerAdmissionModeSchema.optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
-	lineItems: z
-		.array(ConsultationQuoteLineItemSchema)
-		.max(MAX_DOCUMENT_REVIEW_DOCUMENTS)
-		.default([]),
+	lineItems: z.array(ConsultationQuoteLineItemSchema).default([]),
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
 	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),
@@ -1719,7 +1748,11 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	 * session, so whether it was given has to survive the click.
 	 */
 	professionalAcknowledgmentAccepted: z.boolean().optional(),
-	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/**
+	 * Optional. Omit so the client picks among the ENP's available methods.
+	 * ₱0 quotes are stored as `waived` by the server when omitted.
+	 */
+	paymentChannel: QuotePaymentChannelEnum.optional(),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
 	/**
@@ -1792,6 +1825,25 @@ export const ListEnpClientsInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(100).default(50),
 })
 
+/** Directed (QR / directory) upload that failed before a review was created. */
+export const EnpFailedUploadAttemptSchema = z.object({
+	id: z.string().min(1),
+	clientUserId: z.string().min(1).nullable(),
+	clientName: z.string().nullable(),
+	clientEmail: z.string().nullable(),
+	title: z.string().nullable(),
+	proposedSlots: z.array(z.string()),
+	failureCode: z.string().min(1),
+	failureMessage: z.string().min(1),
+	viaQrInvite: z.boolean(),
+	sessionMode: z.string().nullable(),
+	createdAt: z.string().datetime(),
+})
+
+export const ListEnpFailedUploadAttemptsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+
 /**
  * ENP uploads already-prepared documents for a client and sends the quote in the same step.
  * The request lands on the client as `quote_sent`, ready to pay.
@@ -1812,10 +1864,9 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 		/** Files uploaded via `/v1/files/for-client` (owned by the client). */
 		documents: z
 			.array(CreateDocumentReviewUploadFileBaseSchema)
-			.min(1, "Attach at least one document for notarization.")
-			.max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
+			.min(1, "Attach at least one document for notarization."),
 		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
-		lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
+		lineItems: z.array(BookingQuoteLineItemSchema).min(1),
 	})
 	.superRefine((val, ctx) => {
 		val.documents.forEach((doc, index) => {
@@ -1877,10 +1928,7 @@ export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.ext
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new file. */
-	signerStatuses: z
-		.array(ReplacementSignerStatusSchema)
-		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
-		.optional(),
+	signerStatuses: z.array(ReplacementSignerStatusSchema).optional(),
 })
 
 /** Client or assigned ENP uploads a new version of one document; the newest version is what gets signed. */
@@ -1890,10 +1938,7 @@ export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSche
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new version. */
-	signerStatuses: z
-		.array(ReplacementSignerStatusSchema)
-		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
-		.optional(),
+	signerStatuses: z.array(ReplacementSignerStatusSchema).optional(),
 })
 
 /** Assigned ENP soft-removes one document. The stored file is kept. */
@@ -1958,6 +2003,7 @@ export const PrepareDocumentReviewQuicksignSigningResponseSchema = z.object({
 
 export type DocumentReviewRequest = z.infer<typeof DocumentReviewRequestSchema>
 export type DocumentReviewRequestFile = z.infer<typeof DocumentReviewRequestFileSchema>
+export type CancelDocumentReviewRequest = z.infer<typeof CancelDocumentReviewRequestSchema>
 export type DocumentReviewQuicksignQueue = z.infer<typeof DocumentReviewQuicksignQueueSchema>
 export type CreateDocumentReviewRequest = z.infer<typeof CreateDocumentReviewRequestSchema>
 export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewRequestSchema>
@@ -1965,6 +2011,8 @@ export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewReq
 export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
 export type EnpClient = z.infer<typeof EnpClientSchema>
 export type ListEnpClientsInput = z.infer<typeof ListEnpClientsInputSchema>
+export type EnpFailedUploadAttempt = z.infer<typeof EnpFailedUploadAttemptSchema>
+export type ListEnpFailedUploadAttemptsInput = z.infer<typeof ListEnpFailedUploadAttemptsInputSchema>
 export type CreateEnpInitiatedDocumentReview = z.infer<
 	typeof CreateEnpInitiatedDocumentReviewSchema
 >

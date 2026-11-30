@@ -32,7 +32,7 @@ export function isLiveKitJoinTokenFresh(
 ): boolean {
 	const expiresAtMs = readLiveKitJwtExpiresAtMs(token)
 	// Non-JWT tokens (load-test mocks) are treated as always usable.
-	if (expiresAtMs == null) return true
+	if (expiresAtMs === null || expiresAtMs === undefined) return true
 	return expiresAtMs - nowMs >= minRemainingMs
 }
 
@@ -43,6 +43,6 @@ export function liveKitTokenRefreshDelayMs(
 	skewMs = LIVEKIT_TOKEN_REFRESH_SKEW_MS
 ): number | null {
 	const expiresAtMs = readLiveKitJwtExpiresAtMs(token)
-	if (expiresAtMs == null) return null
+	if (expiresAtMs === null || expiresAtMs === undefined) return null
 	return Math.max(0, expiresAtMs - skewMs - nowMs)
 }

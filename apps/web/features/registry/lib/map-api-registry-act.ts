@@ -144,6 +144,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		documentCode: api.doconchainDocumentCode?.trim() || null,
 		documentPassword: api.documentPassword?.trim() || null,
 		qsignVerificationCode: api.qsignVerificationCode?.trim() || null,
+		...(api.qsignRevisionNumber ? { qsignRevisionNumber: api.qsignRevisionNumber } : {}),
 		scFailureReason: api.scRejectionReason,
 		scFailureTimestamp:
 			scSync === "failed"

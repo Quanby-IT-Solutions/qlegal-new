@@ -52,7 +52,7 @@ function maxwellGrants(): { grants: string[]; handlers: number } {
 	const grants: string[] = []
 	let handlers = 0
 	for (const file of controllerFiles(MODULES_DIR)) {
-		const source = readFileSync(file, "utf8")
+		const source = readFileSync(file, "utf8").replace(/\r\n/g, "\n")
 		const rel = relative(MODULES_DIR, file).split("\\").join("/")
 		const classMatch = source.match(/@Roles\(([^)]*)\)\s*(?:@\w+\([^)]*\)\s*)*export class/)
 		const classRoles = classMatch ? rolesOf(classMatch[1]!) : []
@@ -86,7 +86,7 @@ describe("Operations Admin router enumeration (T-008 AC-03)", () => {
 
 	it("never grants it at class level", () => {
 		for (const file of controllerFiles(MODULES_DIR)) {
-			const source = readFileSync(file, "utf8")
+			const source = readFileSync(file, "utf8").replace(/\r\n/g, "\n")
 			const classMatch = source.match(/@Roles\(([^)]*)\)\s*(?:@\w+\([^)]*\)\s*)*export class/)
 			expect(classMatch ? rolesOf(classMatch[1]!) : []).not.toContain("maxwell")
 		}

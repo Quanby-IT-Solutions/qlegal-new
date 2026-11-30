@@ -89,7 +89,13 @@ suite("T-009 M-A completeSignup needs the invite token (local test database)", (
 			await pg.query(
 				`insert into sub_org_admin_invites(user_id,sub_org_id,email,admin_name,token_hash,expires_at)
 				 values($1,$2,$3,$1,$4,$5)`,
-				[id, firm.rows[0].id, emailOf(id), hashSubOrgAdminInviteToken(tokenOf(id)), expiresAt.toISOString()]
+				[
+					id,
+					firm.rows[0].id,
+					emailOf(id),
+					hashSubOrgAdminInviteToken(tokenOf(id)),
+					expiresAt.toISOString(),
+				]
 			)
 		}
 		await pg.query(
@@ -121,9 +127,10 @@ suite("T-009 M-A completeSignup needs the invite token (local test database)", (
 		service.completeSignup({ token, email, password: "attacker-pass-1" })
 
 	async function inviteAcceptedAt(id: string) {
-		const { rows } = await pg.query(`select accepted_at from sub_org_admin_invites where user_id=$1`, [
-			id,
-		])
+		const { rows } = await pg.query(
+			`select accepted_at from sub_org_admin_invites where user_id=$1`,
+			[id]
+		)
 		return rows[0]?.accepted_at ?? null
 	}
 
@@ -136,7 +143,9 @@ suite("T-009 M-A completeSignup needs the invite token (local test database)", (
 
 	it("refuses a user who already has a password and leaves it unchanged", async () => {
 		await expect(attempt(IDS.cred)).rejects.toBeDefined()
-		expect(await accountsOf(IDS.cred)).toEqual([{ provider_id: "credential", password: "old-hash" }])
+		expect(await accountsOf(IDS.cred)).toEqual([
+			{ provider_id: "credential", password: "old-hash" },
+		])
 		expect(await inviteAcceptedAt(IDS.cred)).toBeNull()
 	})
 
@@ -165,9 +174,10 @@ suite("T-009 M-A completeSignup needs the invite token (local test database)", (
 		expect(rows).toHaveLength(1)
 		expect(rows[0]!.provider_id).toBe("credential")
 		const firstHash = rows[0]!.password
-		const invite = await pg.query(`select accepted_at from sub_org_admin_invites where user_id=$1`, [
-			IDS.fresh,
-		])
+		const invite = await pg.query(
+			`select accepted_at from sub_org_admin_invites where user_id=$1`,
+			[IDS.fresh]
+		)
 		expect(invite.rows[0].accepted_at).not.toBeNull()
 
 		await expect(attempt(IDS.fresh)).rejects.toMatchObject({ status: 404 })

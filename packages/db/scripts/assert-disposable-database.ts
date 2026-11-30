@@ -27,7 +27,26 @@ export function assertDisposableDatabaseUrl(connectionString: string | undefined
 	}
 }
 
-export function assertSeedDatabaseUrl(connectionString: string | undefined): void {
+/** Set this to `1` to seed a non-local DATABASE_URL (upserts seed users; does not push schema). */
+export const REMOTE_SEED_OPT_IN = "ALLOW_REMOTE_SEED"
+
+export function assertSeedDatabaseUrl(
+	connectionString: string | undefined,
+	optIn: string | undefined = process.env[REMOTE_SEED_OPT_IN]
+): void {
+	const asked = optIn?.trim().toLowerCase()
+	if (asked === "1" || asked === "true" || asked === "yes") {
+		if (!connectionString?.trim()) {
+			throw new Error("DATABASE_URL is required before seeding")
+		}
+		try {
+			new URL(connectionString)
+		} catch {
+			throw new Error("DATABASE_URL must be a valid URL before seeding")
+		}
+		return
+	}
+
 	const databaseUrl = parseLocalDatabaseUrl(connectionString)
 	const databaseName = databaseUrl.pathname.replace(/^\/+/, "")
 	if (

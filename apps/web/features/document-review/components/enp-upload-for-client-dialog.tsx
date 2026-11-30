@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import { File01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -41,6 +42,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { uploadDocumentReviewFileForClient } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { CreatePageGuide } from "@/features/document-review/components/create-page-guide"
 
 import {
 	useCreateEnpDocumentReviewWithQuoteMutation,
@@ -56,11 +58,13 @@ import { deriveGuidedSteps } from "../lib/guided-upload-steps"
 import { splitUploaderDisplayName, type UploaderIdentity } from "../lib/upload-document-draft"
 import { useUploadGuide } from "../lib/use-upload-guide"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
+import { EnpUploadClientInvitePanel } from "./enp-upload-client-invite-panel"
 import {
 	OnBehalfUploadDocumentDetailsStep,
 	type OnBehalfUploadDocumentDetailsStepHandle,
 	type OnBehalfUploadDocumentPayload,
 } from "./on-behalf-upload-document-details-step"
+import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { SendReviewQuoteDialog, type DraftQuotePayload } from "./send-review-quote-dialog"
 import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 import { TransactionDocumentPreview } from "./transaction-document-preview"
@@ -119,6 +123,7 @@ export function buildDraftRequest(args: {
 			feePhp: null,
 			feeRemarks: null,
 			edstCount: 0,
+			edstStamps: [],
 			signingMode: signingDetails?.mode ?? "live",
 			expectedSessionSignerCount: seats.expectedSessionSignerCount,
 			sessionSignerRoles: seats.sessionSignerRoles,
@@ -208,6 +213,8 @@ export function buildDraftRequest(args: {
 		offers: [],
 		clientAcceptedEnpAt: null,
 		alreadyApprovedByViewer: false,
+		declinedByViewer: false,
+		viewerDeclineReason: null,
 		reclaimAvailableAt: null,
 		viewerBusyWithExclusiveUpload: false,
 		claimToken: null,
@@ -407,7 +414,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 						displayName: doc.displayName,
 					}))
 		try {
-			await createMutation.mutateAsync({
+			const created = await createMutation.mutateAsync({
 				...quote,
 				clientUserId: selectedClient.id,
 				clientEmail: selectedClient.email,
@@ -417,10 +424,11 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
 				documents,
 			})
+			toast.success(`Sent to ${selectedClient.name}. They can pay the quote right away.`)
+			return { quoteAppointmentId: created.quoteAppointmentId }
 		} catch (error) {
 			throw new Error(getOrpcMutationErrorMessage(error, "Could not send the document"))
 		}
-		toast.success(`Sent to ${selectedClient.name}. They can pay the quote right away.`)
 	}
 
 	const clientFields = (
@@ -460,11 +468,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 							id="enp-upload-client-search"
 							value={clientSearch}
 							onChange={event => setClientSearch(event.target.value)}
-							placeholder={
-								isFirmEnp
-									? "Search firm clients by name or email"
-									: "Search past clients by name, or enter a full email"
-							}
+							placeholder="Search clients by name or email"
 							autoComplete="off"
 						/>
 						<div
@@ -479,9 +483,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 								<p className="text-muted-foreground px-3 py-4 text-sm">
 									{debouncedClientSearch
 										? "No clients match that search."
-										: isFirmEnp
-											? "No firm clients yet. Invite clients to your firm to upload for them here."
-											: "No clients yet. Past clients appear here; new clients require their full email address."}
+										: "Type a client name or email to search registered clients."}
 								</p>
 							) : (
 								<ul className="space-y-2 p-2" role="listbox" aria-label="Choose a client">
@@ -508,6 +510,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 								</ul>
 							)}
 						</div>
+						<EnpUploadClientInvitePanel isFirmEnp={isFirmEnp} enabled={open} />
 					</>
 				)}
 			</div>
@@ -618,7 +621,14 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 				if (pageLayout) setStep("documentDetails")
 				else close()
 			}}
-			onSent={pageLayout ? resetForm : undefined}
+			onSent={sent => {
+				const appointmentPath = appointmentPathAfterQuoteSent(sent.quoteAppointmentId)
+				if (appointmentPath) {
+					router.push(appointmentPath as Route)
+					return
+				}
+				if (pageLayout) resetForm()
+			}}
 			draft={{
 				pending: createMutation.isPending,
 				error: createMutation.error,
@@ -652,7 +662,10 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 				<div className="grid min-h-0 flex-1 gap-6 overflow-y-auto p-1 lg:grid-cols-[minmax(0,1fr)_minmax(380px,520px)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
 					<div className="min-h-0 min-w-0 lg:h-full lg:overflow-y-auto">
 						{step === "details" ? (
-							<section className="bg-card flex flex-col gap-6 rounded-2xl border p-4 sm:p-6 lg:h-full lg:min-h-0">
+							<section
+								data-create-guide="files"
+								className="bg-card flex flex-col gap-6 rounded-2xl border p-4 sm:p-6 lg:h-full lg:min-h-0"
+							>
 								<h2 className="font-semibold">Client and documents</h2>
 								{clientFields}
 								<div className="shrink-0" data-upload-required>
@@ -667,7 +680,10 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 							/>
 						)}
 					</div>
-					<section className="bg-card flex min-h-0 min-w-0 flex-col self-start rounded-2xl border shadow-sm lg:max-h-full">
+					<section
+						data-create-guide="details"
+						className="bg-card flex min-h-0 min-w-0 flex-col self-start rounded-2xl border shadow-sm lg:max-h-full"
+					>
 						<div className="shrink-0 border-b p-4 sm:p-6">
 							<p className="text-muted-foreground mb-2 text-xs">
 								{step === "details" ? "1" : step === "documentDetails" ? "2" : "3"} of 3
@@ -707,7 +723,11 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 								/>
 							</div>
 						)}
-						<footer className="bg-card sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:p-6">
+						<footer
+							data-create-guide="actions"
+							className="bg-card sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:p-6"
+						>
+							{pageLayout && <CreatePageGuide kind="appointment" />}
 							<Button
 								className="h-10 w-auto flex-none px-3 text-sm sm:h-8"
 								type="button"
@@ -729,8 +749,8 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 									disabled={docsUploading || createMutation.isPending}
 									onClick={continueToDocumentDetails}
 								>
-									<span className="sm:hidden">Next: Details</span>
-									<span className="hidden sm:inline">Next: Document details</span>
+									<span className="sm:hidden">Next</span>
+									<span className="hidden sm:inline">Next</span>
 								</Button>
 							) : (
 								<>
@@ -748,8 +768,8 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 										type="button"
 										onClick={continueToQuote}
 									>
-										<span className="sm:hidden">Continue to quote</span>
-										<span className="hidden sm:inline">Continue to quote</span>
+										<span className="sm:hidden">Next</span>
+										<span className="hidden sm:inline">Next</span>
 									</Button>
 								</>
 							)}
@@ -821,7 +841,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 								onClick={continueToDocumentDetails}
 								data-guide-field={requestGuide.enabled ? "next" : undefined}
 							>
-								Next: Document details
+								Next
 							</Button>
 						</DialogFooter>
 					</div>
@@ -839,7 +859,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 					<DialogHeader className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
 						<DialogTitle>Document details</DialogTitle>
 						<DialogDescription>
-							Fill in the same document type, notarial act or request, purpose, and signing parties
+							Fill in the same document type, notarial act, purpose, and signing parties
 							the client would enter when uploading.
 						</DialogDescription>
 					</DialogHeader>
@@ -878,7 +898,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 							Back to upload
 						</Button>
 						<Button type="button" onClick={continueToQuote}>
-							Continue to quote
+							Next
 						</Button>
 					</DialogFooter>
 				</DialogContent>

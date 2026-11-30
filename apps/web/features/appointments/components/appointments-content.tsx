@@ -48,6 +48,7 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import {
+	commissionBlocksSessionStart,
 	isEnpCommissionBlocked,
 	type EnpCommissionGateContext,
 } from "@/features/dashboard/lib/enp-commission-gate"
@@ -79,6 +80,7 @@ import {
 	type EnpAppointmentsLayout,
 } from "../lib/enp-appointments-layout"
 import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
+import { MEETING_ENDED_BY_ENP_COPY } from "../lib/meeting-ended-by-enp-copy"
 import { AppointmentRow } from "./appointment-row"
 import { AppointmentsListPagination } from "./appointments-list-pagination"
 import { ClientAppointmentCard } from "./client-appointment-card"
@@ -392,7 +394,10 @@ export function AppointmentsContent({
 	}
 
 	function handleJoinLobby(id: string) {
-		if (commissionBlocked) {
+		const appointment = appointments.find(a => a.id === id)
+		if (
+			commissionBlocksSessionStart(commissionBlocked, appointment?.appointmentPurpose)
+		) {
 			openCommissionGate("join")
 			return
 		}
@@ -433,15 +438,14 @@ export function AppointmentsContent({
 				<Dialog open={enpEndedDialogOpen} onOpenChange={setEnpEndedDialogOpen}>
 					<DialogContent className="sm:max-w-md">
 						<DialogHeader>
-							<DialogTitle>The ENP ended the session</DialogTitle>
+							<DialogTitle>{MEETING_ENDED_BY_ENP_COPY.title}</DialogTitle>
 							<DialogDescription>
-								You have been returned to your appointments. The ended session remains available
-								here for follow-up actions and records.
+								{MEETING_ENDED_BY_ENP_COPY.client.description}
 							</DialogDescription>
 						</DialogHeader>
 						<DialogFooter>
 							<Button type="button" onClick={() => setEnpEndedDialogOpen(false)}>
-								OK
+								{MEETING_ENDED_BY_ENP_COPY.confirmLabel}
 							</Button>
 						</DialogFooter>
 					</DialogContent>

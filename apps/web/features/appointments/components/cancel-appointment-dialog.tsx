@@ -5,7 +5,7 @@ import { useRef, useState } from "react"
 import {
 	APPOINTMENT_CANCEL_REASON_OTHER,
 	CLIENT_CANCELLATION_POLICY,
-	CONFIRM_CANCEL_REASON_OPTIONS,
+	confirmCancelReasonOptionsFor,
 	ENP_FULL_CANCELLATION_POLICY,
 	normalizeAppointmentCancelReasonCode,
 	resolveConfirmedCancellationReason,
@@ -87,10 +87,10 @@ export function CancelAppointmentDialog({
 	const [otherReason, setOtherReason] = useState("")
 	const submittingRef = useRef(false)
 
+	const reasonOptions = confirmCancelReasonOptionsFor(actor)
 	const resolvedReason = resolveConfirmedCancellationReason(selectedReason, otherReason, actor)
 	const showOtherField = selectedReason === APPOINTMENT_CANCEL_REASON_OTHER
-	const selectedLabel =
-		CONFIRM_CANCEL_REASON_OPTIONS.find(opt => opt.value === selectedReason)?.label ?? null
+	const selectedLabel = reasonOptions.find(opt => opt.value === selectedReason)?.label ?? null
 
 	function reset() {
 		setSelectedReason("")
@@ -104,10 +104,7 @@ export function CancelAppointmentDialog({
 		try {
 			await onConfirm({
 				reason: resolvedReason,
-				reasonCode: normalizeAppointmentCancelReasonCode(
-					selectedReason,
-					CONFIRM_CANCEL_REASON_OPTIONS
-				),
+				reasonCode: normalizeAppointmentCancelReasonCode(selectedReason, reasonOptions),
 			})
 		} finally {
 			submittingRef.current = false
@@ -186,14 +183,14 @@ export function CancelAppointmentDialog({
 									)}
 								</SelectTrigger>
 								<SelectContent>
-									{CONFIRM_CANCEL_REASON_OPTIONS.map(option => (
+									{reasonOptions.map(option => (
 										<SelectItem key={option.value} value={option.value}>
 											{option.label}
 										</SelectItem>
 									))}
 								</SelectContent>
 							</Select>
-							{selectedReason === "expensive" ? (
+							{actor === "client" && selectedReason === "expensive" ? (
 								<p className="text-muted-foreground text-xs">
 									The quotation or service fee is too high.
 								</p>

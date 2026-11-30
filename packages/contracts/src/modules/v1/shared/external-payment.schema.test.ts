@@ -65,13 +65,24 @@ describe("ExternalPaymentDetailsSchema", () => {
 })
 
 describe("SendBookingQuoteSchema payment channel", () => {
-	it("defaults to AltPayNet", () => {
+	it("allows omitting the channel so the client can choose", () => {
 		const result = SendBookingQuoteSchema.parse({
 			id: "apt-1",
 			...SECRETARY,
 			lineItems: [LINE_ITEM],
 		})
-		expect(result.paymentChannel).toBe("altpaynet")
+		expect(result.paymentChannel).toBeUndefined()
+		expect(result.externalPayment).toBeUndefined()
+	})
+
+	it("accepts the PayMongo channel without external payment details", () => {
+		const result = SendBookingQuoteSchema.parse({
+			id: "apt-1",
+			...SECRETARY,
+			lineItems: [LINE_ITEM],
+			paymentChannel: "paymongo",
+		})
+		expect(result.paymentChannel).toBe("paymongo")
 		expect(result.externalPayment).toBeUndefined()
 	})
 

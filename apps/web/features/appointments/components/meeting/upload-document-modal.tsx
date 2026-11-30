@@ -27,6 +27,10 @@ import {
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
 import {
+	consumePendingNotarialFeeRemarks,
+	peekPendingNotarialFeeRemarks,
+} from "@/features/registry/lib/renotarization-handoff"
+import {
 	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
 	MEETING_DOCUMENT_HINT,
@@ -147,6 +151,14 @@ export function UploadDocumentModal({
 			setFees(String(Math.floor(suggestedFeePhp)))
 		}
 	}, [open, isEnp, suggestedFeePhp])
+
+	React.useEffect(() => {
+		if (!open || !isEnp || consultationMode) return
+		const pending = peekPendingNotarialFeeRemarks()
+		if (!pending) return
+		setFeeRemarks(pending)
+		consumePendingNotarialFeeRemarks()
+	}, [open, isEnp, consultationMode])
 
 	async function applyFile(next: File | null) {
 		const gen = ++convertGenRef.current

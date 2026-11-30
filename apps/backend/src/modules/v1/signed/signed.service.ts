@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
+import { and, desc, eq, exists, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm"
 
 import type {
 	CtcPaymentStatus,
@@ -34,6 +34,7 @@ import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-p
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
+import { ctcDenialReasonSummary } from "@/modules/v1/document-review-requests/lib/ctc-decision"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
 import { findQsignDocumentAccessForDocuments } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
@@ -51,6 +52,7 @@ import {
 	type CtcSourceRecord,
 	type CtcSupportingFilesStored,
 } from "./lib/ctc-request"
+import { CTC_INELIGIBLE_MESSAGES, ctcEligibilityOf } from "./lib/ctc-eligibility"
 import { shouldRevealSignedDocumentPassword } from "./lib/signed-document-access"
 
 function formatEnpName(row: {
@@ -76,10 +78,7 @@ function assignedPrincipalOnDocumentExists(userId: string) {
 			.where(
 				and(
 					eq(meetingSignatureRequests.appointmentId, appointments.id),
-					eq(
-						meetingSignatureRequests.documentFileObjectId,
-						appointmentDocuments.fileObjectId
-					),
+					eq(meetingSignatureRequests.documentFileObjectId, appointmentDocuments.fileObjectId),
 					eq(meetingSignatureRequests.signerUserId, userId),
 					eq(meetingSignatureRequests.signerRole, "principal")
 				)
@@ -375,6 +374,9 @@ export class SignedService {
 					stage: documentReviewRequests.ctcStage,
 					referenceNo: documentReviewRequests.ctcReferenceNo,
 					createdAt: documentReviewRequests.createdAt,
+					ctcDenialReasons: documentReviewRequests.ctcDenialReasons,
+					ctcDenialOtherReason: documentReviewRequests.ctcDenialOtherReason,
+					hasLetter: sql<boolean>`${documentReviewRequests.ctcLetter} is not null`,
 				})
 				.from(documentReviewRequests)
 				.where(
@@ -392,6 +394,12 @@ export class SignedService {
 					referenceNo: row.referenceNo,
 					stage: row.stage,
 					requestedAt: row.createdAt.toISOString(),
+					...(row.stage === "denied"
+						? {
+								denialReason: ctcDenialReasonSummary(row),
+								denialLetterAvailable: Boolean(row.hasLetter),
+							}
+						: {}),
 				})
 			}
 		}
@@ -420,8 +428,7 @@ export class SignedService {
 			// project), so reveal it for the booking client and for invited principals,
 			// like the ENB does for the ENP. The helper returns null when the key cannot
 			// open it. Witnesses are not listed here and never receive the password.
-			const viewerRelation =
-				r.clientUserId === ctx.userId ? "owner" : "invited_signer"
+			const viewerRelation = r.clientUserId === ctx.userId ? "owner" : "invited_signer"
 			const documentPassword = shouldRevealSignedDocumentPassword(viewerRelation)
 				? (qs?.documentPassword ??
 					(qsignAccess ? revealQsignDocumentPassword(qsignAccess.passwordCiphertext) : null))
@@ -444,6 +451,9 @@ export class SignedService {
 				qsignVerificationCode: qsignAccess
 					? formatVerificationCode(qsignAccess.verificationCode)
 					: null,
+				...(qsignAccess && qsignAccess.revisionNumber > 0
+					? { qsignRevisionNumber: qsignAccess.revisionNumber }
+					: {}),
 				documentPassword,
 				viewerRelation,
 				ctcRequest: ctc
@@ -484,7 +494,31 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		const source = await this.registry.resolveCtcSourceRecord(ctx.userId, input)
+		// RON-152: refuse an uncopyable record now, before the letter, uploads and e-signature.
+		await this.loadCopyableCtcSourceBytes(source)
 		return this.buildCtcPrefill(ctx.userId, source)
+	}
+
+	/** RON-152: the sealed PDF bytes of a copyable record, or a clear BAD_REQUEST with the reason. */
+	private async loadCopyableCtcSourceBytes(source: CtcSourceRecord): Promise<Buffer> {
+		const bytes = source.quicksignProjectId
+			? await this.notarizedArchive.awaitResolvedNotarizedPdfBytes(source.quicksignProjectId, {
+					retryDelaysMs: [0],
+				})
+			: null
+		const eligibility = ctcEligibilityOf({
+			quicksignProjectId: source.quicksignProjectId,
+			bytes,
+			looksEncrypted: b => pdfBufferLooksEncrypted(Buffer.from(b)),
+		})
+		if (!eligibility.eligible || !bytes) {
+			const reason = eligibility.eligible ? "pdf_unavailable" : eligibility.reason
+			throw new ORPCError("BAD_REQUEST", {
+				message: CTC_INELIGIBLE_MESSAGES[reason],
+				data: { ctcEligibility: reason },
+			})
+		}
+		return Buffer.from(bytes)
 	}
 
 	/**
@@ -520,7 +554,9 @@ export class SignedService {
 				and(
 					eq(documentReviewRequests.clientUserId, clientUserId),
 					eq(documentReviewRequests.ctcRegistryActId, source.act.id),
-					inArray(documentReviewRequests.ctcStage, [...CTC_OPEN_STAGES])
+					inArray(documentReviewRequests.ctcStage, [...CTC_OPEN_STAGES]),
+					// RON-149: a closed review never blocks a new request, even before its stage is repaired.
+					notInArray(documentReviewRequests.status, ["cancelled", "declined", "rejected"])
 				)
 			)
 			.limit(1)
@@ -625,21 +661,10 @@ export class SignedService {
 		source: CtcSourceRecord
 	): Promise<{ fileObjectId: string }> {
 		const unavailable = new ORPCError("BAD_REQUEST", {
-			message:
-				"The notarized PDF of this record is not available yet. Try again later or contact your notary.",
+			message: CTC_INELIGIBLE_MESSAGES.pdf_unavailable,
+			data: { ctcEligibility: "pdf_unavailable" },
 		})
-		if (!source.quicksignProjectId) throw unavailable
-		const bytes = await this.notarizedArchive.awaitResolvedNotarizedPdfBytes(
-			source.quicksignProjectId,
-			{ retryDelaysMs: [0] }
-		)
-		if (!bytes?.length) throw unavailable
-		if (pdfBufferLooksEncrypted(bytes)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"This record's notarized PDF is password-protected and cannot be copied online. Contact your notary.",
-			})
-		}
+		const bytes = await this.loadCopyableCtcSourceBytes(source)
 		const [enp] = await db
 			.select({ subOrgId: enpProfiles.subOrgId })
 			.from(enpProfiles)

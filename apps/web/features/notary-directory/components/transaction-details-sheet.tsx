@@ -23,6 +23,7 @@ import { useAppointmentQuery } from "@/features/appointments/api/appointments.ho
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { IenGuestSessionStatusCard } from "@/features/appointments/components/ien-guest-session-status-card"
+import { AppointmentRegistrationIntakeSection } from "@/features/appointments/components/appointment-registration-intake-section"
 import {
 	appointmentStatusDisplayLabel,
 	NOTARIZATION_TYPE_LABELS,
@@ -146,11 +147,14 @@ function TransactionDetailsBody({
 		{
 			label: "Payment",
 			value:
-				appointment.bookingPaymentMethod === "online"
-					? "Online"
-					: appointment.bookingPaymentMethod === "cash"
-						? "Cash at the session"
-						: null,
+				appointment.quotePaymentChannel === "waived" ||
+				appointment.bookingPaymentMethod === "waived"
+					? "Free"
+					: appointment.bookingPaymentMethod === "online"
+						? "Online"
+						: appointment.bookingPaymentMethod === "cash"
+							? "Cash at the session"
+							: null,
 		},
 		{
 			label: "Quoted total",
@@ -201,11 +205,7 @@ function TransactionDetailsBody({
 					) : null}
 				</div>
 				<SheetTitle className="text-xl leading-snug">{appointment.title}</SheetTitle>
-				{appointment.description ? (
-					<SheetDescription>{appointment.description}</SheetDescription>
-				) : (
-					<SheetDescription className="sr-only">Transaction details</SheetDescription>
-				)}
+				<SheetDescription className="sr-only">Transaction details</SheetDescription>
 			</SheetHeader>
 
 			<div className="flex-1 space-y-6 overflow-y-auto p-5">
@@ -248,6 +248,10 @@ function TransactionDetailsBody({
 							)
 						})()
 					: null}
+				<AppointmentRegistrationIntakeSection
+					description={appointment.description}
+					notes={appointment.notes}
+				/>
 				<section aria-labelledby="transaction-details-heading" className="space-y-3">
 					<h3 id="transaction-details-heading" className="text-sm font-semibold">
 						Details

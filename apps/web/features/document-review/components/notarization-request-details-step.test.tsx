@@ -119,11 +119,14 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		])
 	})
 
-	it("never offers a Certified True Copy on a blank upload (RON-127)", async () => {
+	it("offers only notarial acts: no Notarial Request, CTC, inspection or reproduction (RON-127, RON-143)", async () => {
 		const user = userEvent.setup()
 		render(<Harness />)
 
-		await user.click(screen.getByRole("radio", { name: /Notarial Request/i }))
+		expect(screen.queryByRole("radio", { name: /Notarial Request/i })).not.toBeInTheDocument()
+		await user.click(screen.getByRole("combobox", { name: "Notarial act" }))
+		const offered = screen.getAllByRole("option").map(option => option.textContent)
+		expect(offered).toEqual(["Acknowledgment", "Jurat", "Oath / Affirmation", "Signature Witnessing"])
 		expect(screen.queryByRole("button", { name: "Fill out Form" })).not.toBeInTheDocument()
 	})
 })

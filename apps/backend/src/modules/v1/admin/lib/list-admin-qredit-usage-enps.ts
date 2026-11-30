@@ -4,7 +4,10 @@ import type { IntegrationQreditUsageEnp } from "@repo/contracts"
 import { enpProfiles, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { toQreditUsageEnp, type QreditUsageEnpRow } from "@/modules/v1/external-api/lib/qredit-usage"
+import {
+	toQreditUsageEnp,
+	type QreditUsageEnpRow,
+} from "@/modules/v1/external-api/lib/qredit-usage"
 import { enpInFirm } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 function escapeLike(value: string): string {

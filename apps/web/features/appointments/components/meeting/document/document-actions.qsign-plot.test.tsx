@@ -135,6 +135,7 @@ vi.mock("../../../api/meeting.hooks", async () => {
 			}
 		},
 		useSetMeetingDocumentSignersMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+		useReorderMeetingDocumentSignersMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 		useRestartMeetingDocumentSigningMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	}
 })

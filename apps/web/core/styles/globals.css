@@ -192,6 +192,11 @@
 	[role="button"] {
 		touch-action: manipulation;
 	}
+	/* Hide Edge/Windows native password reveal so only our PasswordInput toggle is shown. */
+	input[type="password"]::-ms-reveal,
+	input[type="password"]::-ms-clear {
+		display: none;
+	}
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -359,11 +364,12 @@ html[data-tour-scroll-lock="true"] body {
 }
 
 [data-guide-state="current"] {
-	outline: 2px solid var(--color-primary);
-	outline-offset: 6px;
-	border-radius: 12px;
-	background-color: color-mix(in oklab, var(--color-primary) 7%, transparent);
-	box-shadow: 0 0 0 10px color-mix(in oklab, var(--color-primary) 10%, transparent);
+	padding: 2px;
+	outline: 1px solid color-mix(in oklab, var(--color-primary) 35%, transparent);
+	outline-offset: 4px;
+	border-radius: var(--radius-md);
+	background-color: color-mix(in oklab, var(--color-primary) 3%, transparent);
+	box-shadow: none;
 	/* Keep the field clear of the scroller clip when the guide scrolls it into view. */
 	scroll-margin-top: 1.5rem;
 }
@@ -386,7 +392,7 @@ html[data-tour-scroll-lock="true"] body {
 }
 
 button[data-guide-state="current"] {
-	animation: guide-pulse 1.1s ease-in-out infinite;
+	animation: none;
 	background-color: var(--color-primary);
 	color: var(--color-primary-foreground);
 }
@@ -403,6 +409,31 @@ button[data-guide-state="current"] {
 	}
 
 	button[data-guide-state="current"] {
+		animation: none;
+	}
+}
+
+@keyframes profile-jump-pulse {
+	0% {
+		box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 70%, transparent);
+	}
+	50% {
+		box-shadow: 0 0 0 8px color-mix(in oklab, var(--color-primary) 22%, transparent);
+	}
+	100% {
+		box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 0%, transparent);
+	}
+}
+
+.profile-jump-highlight {
+	border-radius: 1rem;
+	outline: 2px solid color-mix(in oklab, var(--color-primary) 55%, transparent);
+	outline-offset: 6px;
+	animation: profile-jump-pulse 2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.profile-jump-highlight {
 		animation: none;
 	}
 }

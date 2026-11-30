@@ -45,6 +45,7 @@ import { MaintenanceModule } from "./maintenance/maintenance.module"
 import { MessagesModule } from "./messages/messages.module"
 import { NotarioBillingModule } from "./notario-billing/notario-billing.module"
 import { NotarizationLogsModule } from "./notarization-logs/notarization-logs.module"
+import { NotarizedRevisionsModule } from "./notarized-revisions/notarized-revisions.module"
 import { NotificationReadStateModule } from "./notification-read-state/notification-read-state.module"
 import { OnboardingPartnersModule } from "./onboarding-partners/onboarding-partners.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
@@ -62,8 +63,10 @@ import { QuoteEinvoiceSyncModule } from "./quote-einvoice/quote-einvoice-sync.mo
 import { RegistryModule } from "./registry/registry.module"
 import { SalesEventsModule } from "./sales-events/sales-events.module"
 import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
+import { StaffConsultationsModule } from "./staff-consultations/staff-consultations.module"
 import { SecretaryModule } from "./secretary/secretary.module"
 import { SessionsModule } from "./sessions/sessions.module"
+import { NotarialRecordRequestsModule } from "./notarial-record-requests/notarial-record-requests.module"
 import { SignedModule } from "./signed/signed.module"
 import { SubOrgAdminInviteModule } from "./sub-org-admin-invite/sub-org-admin-invite.module"
 import { SubOrgTokensModule } from "./sub-org-tokens/sub-org-tokens.module"
@@ -85,6 +88,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		PartnerModule,
 		SalesLeadsModule,
 		SalesEventsModule,
+		StaffConsultationsModule,
 		EnterpriseApplicationsModule,
 		EnterprisesModule,
 		EnterprisePrefilledFormsModule,
@@ -109,6 +113,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		RegistryModule,
 		EnbAccessModule,
 		SignedModule,
+		NotarialRecordRequestsModule,
 		MessagesModule,
 		MaintenanceModule,
 		PlatformModulesModule,
@@ -145,6 +150,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		LivekitUsageModule,
 		ConsultationLogsModule,
 		NotarizationLogsModule,
+		NotarizedRevisionsModule,
 		WalletModule,
 		TokensModule,
 		PostpaidModule,

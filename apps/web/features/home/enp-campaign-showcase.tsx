@@ -164,7 +164,7 @@ function CampaignServicePanel({ service }: { service: CampaignService }) {
 										>
 											<Image
 												src={campaign.src}
-												alt={`${campaign.name} — NotarioPH professional campaign poster`}
+												alt={`${campaign.name} — ${brand.shortName} professional campaign poster`}
 												width={campaign.width}
 												height={campaign.height}
 												loading={position === "offstage" ? "lazy" : "eager"}

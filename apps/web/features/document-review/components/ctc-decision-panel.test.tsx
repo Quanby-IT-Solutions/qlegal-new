@@ -17,10 +17,6 @@ vi.mock("../api/document-review.hooks", () => ({
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => ({ data: { externalPaymentDetails: null } }),
 }))
-vi.mock("@/features/appointments/components/quote-payment-channel-fields", () => ({
-	QuotePaymentChannelFields: () => null,
-	useQuotePaymentChannelDraft: () => ({ resolve: () => null }),
-}))
 vi.mock("@/env", () => ({ env: { NEXT_PUBLIC_API_BASE_URL: "https://api.test" } }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 

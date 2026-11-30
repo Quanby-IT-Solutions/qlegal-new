@@ -40,6 +40,7 @@ import {
 	type CertificatePrefill,
 } from "./render-certificate-template.js"
 import { type RenderedNotaryProfile } from "./render-model.js"
+import { colorImageObjects, imageSize, imageSoftMaskBytes } from "./testing/pdf-images.js"
 import { measurePdfStyle } from "./testing/pdf-style.js"
 import { extractPdfText } from "./testing/pdf-text.js"
 
@@ -658,6 +659,69 @@ describe("the frame shows on every content page, whatever it covers (QUA-630 rou
 				near(piece, referenceDocumentCard(A4[0], A4[1])!, 1.5)
 			)
 			expect(card).toBeDefined()
+		}
+	})
+})
+
+describe("header logo backgrounds", () => {
+	const PAGE: [number, number] = [595, 842]
+	const GRAY = rgb(0.7, 0.7, 0.7)
+
+	function overlaps(
+		rect: { x: number; y: number; width: number; height: number },
+		box: { x: number; y: number; width: number; height: number }
+	) {
+		return (
+			rect.x < box.x + box.width &&
+			rect.x + rect.width > box.x &&
+			rect.y < box.y + box.height &&
+			rect.y + rect.height > box.y
+		)
+	}
+
+	it("draws the NotarioPH and Quanby Legal logos with alpha, and no white fill, over a gray page", async () => {
+		const pdf = await PDFDocument.create()
+		const page = pdf.addPage(PAGE)
+		page.drawRectangle({ x: 0, y: 0, width: PAGE[0], height: PAGE[1], color: GRAY })
+		const skips = await stampNotarialDocumentPages(pdf, {
+			layoutVersion: 11,
+			notary: NOTARY,
+			commissionUrl: COMMISSION_URL,
+			totalPages: 1,
+			certificatePages: 0,
+		})
+		expect(skips).toEqual([])
+
+		const assets = loadNotarialAssets()
+		const notario = pngSize(assets.notarioPhReferenceHeaderLogo)
+		const quanby = pngSize(assets.quanbyLegalReferenceHeaderLogo)
+		const saved = await PDFDocument.load(await pdf.save())
+		const logos = colorImageObjects(saved).filter(({ image }) => {
+			const { width, height } = imageSize(image)
+			return (
+				(width === notario.width && height === notario.height) ||
+				(width === quanby.width && height === quanby.height)
+			)
+		})
+		expect(logos).toHaveLength(2)
+		for (const { image } of logos) {
+			const mask = imageSoftMaskBytes(saved, image)
+			expect(mask, "header logos must keep an SMask").not.toBeNull()
+			const { width, height } = imageSize(image)
+			expect(mask!.byteLength).toBe(width * height)
+			expect(mask![0]).toBe(0)
+			expect(mask![width - 1]).toBe(0)
+			expect(mask![(height - 1) * width]).toBe(0)
+			expect(mask![mask!.byteLength - 1]).toBe(0)
+		}
+
+		const header = referenceHeaderLayout(PAGE[0], PAGE[1], notario, quanby, undefined, "document")
+		const { rects } = await inspectPageStyle(pdf, 0)
+		for (const box of [header.leftLogo, header.rightLogo]) {
+			const whiteBehind = rects.filter(
+				rect => rect.filled && rect.grey > 0.98 && overlaps(rect, box)
+			)
+			expect(whiteBehind, "no white rectangle behind a header logo").toEqual([])
 		}
 	})
 })

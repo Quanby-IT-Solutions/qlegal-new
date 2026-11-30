@@ -22,9 +22,9 @@ describe("assertNotarizationSlotsOpen wiring", () => {
 		expect(holdsSource).toContain("sessionMode: input.sessionMode")
 		expect(holdsSource).toContain("filterBookedHoldsForNotarizationLane")
 		expect(reviewSource.match(/assertNotarizationSlotsOpen\(/g)?.length).toBeGreaterThanOrEqual(4)
-		expect(appointmentsSource.match(/assertNotarizationSlotsOpen\(/g)?.length).toBeGreaterThanOrEqual(
-			1
-		)
+		expect(
+			appointmentsSource.match(/assertNotarizationSlotsOpen\(/g)?.length
+		).toBeGreaterThanOrEqual(1)
 		expect(reviewSource).toContain("sessionMode: input.sessionMode")
 		expect(reviewSource).toContain("sessionMode: row.sessionMode")
 		expect(appointmentsSource).toContain("sessionMode: input.sessionMode")
@@ -37,5 +37,12 @@ describe("assertNotarizationSlotsOpen wiring", () => {
 			reviewSource.match(/excludeAppointmentId: row\.quoteAppointmentId \?\? undefined/g)?.length
 		).toBeGreaterThanOrEqual(3)
 		expect(holdsSource).toContain("excludeAppointmentId")
+		// Unpaid quote shells must not hard-block overlapping QR / direct uploads.
+		expect(holdsSource).toContain('"quote_sent"')
+		expect(holdsSource).toContain('notInArray(appointments.status, ["cancelled", "declined", "quote_sent"])')
+		expect(holdsSource).toContain('inArray(documentReviewRequests.status, ["pending"])')
+		expect(holdsSource).not.toContain(
+			'inArray(documentReviewRequests.status, ["pending", "quote_sent"])'
+		)
 	})
 })

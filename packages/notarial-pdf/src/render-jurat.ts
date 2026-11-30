@@ -180,8 +180,10 @@ export type JuratSnapshot = {
 	edstPaidAt?: Date | null
 	edstDsCode?: string | null
 	edstDocType?: string | null
+	/** Per-stamp amount + ATC when the instrument carries more than one stamp. */
+	edstStamps?: ReadonlyArray<{ amount?: string | null; dsCode?: string | null }> | null
 	enb: JuratEnb
-	/** Live Notarial Registry ID. Absent, and a stub, print nothing on the certificate. */
+	/** Live Notarial Registry ID. Carried on the snapshot; the sealed PDF does not print it. */
 	notarialRegistryId?: string
 	verifyUrl: string
 	/** PNG or JPEG bytes. The snapshot stores only a storage path. */

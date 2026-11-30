@@ -49,7 +49,7 @@ describe("EnpReviewDocumentDialog", () => {
 		)
 	})
 
-	it("opens an in-app dialog with PDF iframe and KYC panel (no window.open)", async () => {
+	it("opens an in-app dialog with a PDF preview and KYC panel (no window.open)", async () => {
 		const user = userEvent.setup()
 
 		render(
@@ -67,10 +67,7 @@ describe("EnpReviewDocumentDialog", () => {
 		expect(screen.getByRole("heading", { name: "Affidavit.pdf" })).toBeVisible()
 
 		await waitFor(() => {
-			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
-				"src",
-				"blob:mock-pdf"
-			)
+			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toBeInTheDocument()
 		})
 
 		expect(screen.getByText("Maya Cruz")).toBeVisible()

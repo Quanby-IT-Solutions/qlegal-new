@@ -1,11 +1,18 @@
 import * as React from "react"
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
+import {
+	useInfiniteQuery,
+	useMutation,
+	useQuery,
+	useQueryClient,
+	type UseQueryResult,
+} from "@tanstack/react-query"
 
 import type {
 	AcceptBookingQuote,
 	Appointment,
 	AppointmentListResponse,
 	BookingQuotePaymentStatus,
+	ClientSelectableQuotePaymentChannel,
 	ConfirmExternalQuotePayment,
 	CreateAppointment,
 	CreateBookingQuotePaymentResult,
@@ -63,6 +70,9 @@ const api = orpc as any
 
 export const APPOINTMENTS_PAGE_SIZE = 10
 
+/** Max page size allowed by `PaginationInputSchema` (`limit` max 100). */
+export const APPOINTMENTS_LIST_MAX_PAGE_SIZE = 100
+
 export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {}) {
 	const page = input.page ?? 1
 	const limit = input.limit ?? APPOINTMENTS_PAGE_SIZE
@@ -98,6 +108,70 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 		},
 		refetchIntervalInBackground: false,
 	})
+}
+
+/**
+ * Calendar needs every appointment in scope, not a truncated first page.
+ * Walks pages at the API max page size until `totalPages` is exhausted.
+ */
+export function useAllAppointmentsQuery(
+	input: Omit<Partial<ListAppointmentsInput>, "page" | "limit"> = {}
+) {
+	const status = input.status
+	const excludeInPersonQuicksign = input.excludeInPersonQuicksign
+	const includeDocumentReviewQuoteStaging = input.includeDocumentReviewQuoteStaging
+	const asPrincipal = input.asPrincipal
+	const order = input.order
+	const socketConnected = useQlegalSocketConnected()
+
+	const query = useInfiniteQuery({
+		...api.appointment.list.infiniteOptions({
+			input: (page: number) => ({
+				page,
+				limit: APPOINTMENTS_LIST_MAX_PAGE_SIZE,
+				...(status ? { status } : {}),
+				...(excludeInPersonQuicksign ? { excludeInPersonQuicksign } : {}),
+				...(includeDocumentReviewQuoteStaging ? { includeDocumentReviewQuoteStaging } : {}),
+				...(asPrincipal ? { asPrincipal } : {}),
+				...(order ? { order } : {}),
+			}),
+			initialPageParam: 1,
+			getNextPageParam: (lastPage: AppointmentListResponse) => {
+				const page = lastPage.meta?.page ?? 1
+				const totalPages = lastPage.meta?.totalPages ?? 0
+				return page < totalPages ? page + 1 : undefined
+			},
+			staleTime: 5 * 1000,
+			refetchOnWindowFocus: true,
+		}),
+		refetchInterval: (q: { state: { data?: { pages?: AppointmentListResponse[] } } }) => {
+			if (status === "quote_sent") return TLPE_UNPAID_LIST_POLL_MS
+			const items = q.state.data?.pages?.flatMap(page => page.items) ?? []
+			return appointmentStartWindowRefetchInterval(
+				appointmentListNeedsStartWindowPoll(items),
+				socketConnected
+			)
+		},
+		refetchIntervalInBackground: false,
+	})
+
+	React.useEffect(() => {
+		if (query.hasNextPage && !query.isFetchingNextPage) {
+			void query.fetchNextPage()
+		}
+	}, [query.hasNextPage, query.isFetchingNextPage, query.fetchNextPage])
+
+	const items = React.useMemo(() => {
+		const pages = (query.data?.pages ?? []) as AppointmentListResponse[]
+		return pages.flatMap(page => page.items)
+	}, [query.data?.pages])
+
+	return {
+		...query,
+		items,
+		/** True until the first page resolves, or while remaining pages are still loading. */
+		isLoadingAll: query.isLoading || Boolean(query.hasNextPage) || query.isFetchingNextPage,
+	}
 }
 
 export function selectAppointmentList(data: unknown): AppointmentListResponse | undefined {
@@ -380,6 +454,23 @@ export function useAcceptBookingQuoteMutation() {
 			(orpcClient as any).appointment.acceptBookingQuote(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
+export function useSelectBookingQuotePaymentChannelMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			id: string
+			paymentChannel: ClientSelectableQuotePaymentChannel
+		}) => (orpcClient as any).appointment.selectBookingQuotePaymentChannel(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({ queryKey: ["orpc", "documentReviewRequest"] }),
+				queryClient.invalidateQueries({ queryKey: ["orpc", "documentReview"] }),
+			])
 		},
 	})
 }

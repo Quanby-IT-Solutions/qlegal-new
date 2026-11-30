@@ -125,6 +125,7 @@ vi.mock("../../../api/meeting.hooks", async () => {
 			}
 		},
 		useSetMeetingDocumentSignersMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+		useReorderMeetingDocumentSignersMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 		useRestartMeetingDocumentSigningMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	}
 })
@@ -177,9 +178,11 @@ function renderCard(options: {
 	)
 }
 
-/** Any sign or start control on the card, enabled or not. */
+/** Any sign or start control on the card, enabled or not (the manager-only reorder control is not one). */
 function signControls() {
-	return screen.queryAllByRole("button", { name: /sign|prepare|start|continue/i })
+	return screen
+		.queryAllByRole("button", { name: /sign|prepare|start|continue/i })
+		.filter(button => button.textContent?.trim() !== "Change signing order")
 }
 
 describe("DocumentActions QSIGN turn gating", () => {

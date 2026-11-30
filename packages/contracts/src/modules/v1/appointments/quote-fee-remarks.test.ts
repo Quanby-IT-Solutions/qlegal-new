@@ -72,9 +72,9 @@ describe("persistedNotarialQuoteFeeRemarks", () => {
 		})
 		expect(missing.success).toBe(false)
 		if (!missing.success) {
-			expect(missing.error.issues.some(issue => issue.message === FEE_REASON_REQUIRED_MESSAGE)).toBe(
-				true
-			)
+			expect(
+				missing.error.issues.some(issue => issue.message === FEE_REASON_REQUIRED_MESSAGE)
+			).toBe(true)
 		}
 		const bareOther = BookingQuoteLineItemSchema.safeParse({
 			fileObjectId: "file-1",
@@ -106,9 +106,9 @@ describe("persistedNotarialQuoteFeeRemarks", () => {
 		expect(validateNotarialFeeRemarks({ feeRemarks: "Standard Rate" })).toBeNull()
 		expect(validateNotarialFeeRemarks({ feeRemarks: "", isConsultation: true })).toBeNull()
 		expect(notarialFeeReasonDisplay(NOTARIAL_FEE_RENOTARIZATION_REASON)).toBe("Re-notarization")
-		expect(
-			notarialFeeReasonDisplay("Re-notarization after the notary's own error")
-		).toBe("Re-notarization")
+		expect(notarialFeeReasonDisplay("Re-notarization after the notary's own error")).toBe(
+			"Re-notarization"
+		)
 		expect(notarialFeeReasonDisplay("Discounted Rate")).toBe("Discounted Rate")
 		expect(notarialFeeReasonDisplay("Staff family courtesy")).toBe("Staff family courtesy")
 		expect(parseStoredNotarialFeeRemarks(NOTARIAL_FEE_RENOTARIZATION_REASON)).toEqual({

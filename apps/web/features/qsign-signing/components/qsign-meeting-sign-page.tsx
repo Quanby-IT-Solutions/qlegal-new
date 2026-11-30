@@ -28,6 +28,9 @@ import { isQsignSigningProvider } from "@/features/qsign-signing/lib/signing-ui-
 
 type CeremonyRole = QsignCeremonySigner["role"]
 
+/** Stable empty roster, so memoized values keyed on it do not change every render. */
+const NO_SIGNERS: ListMeetingDocumentSignersResult["signers"] = []
+
 function roleFromRoster(role: "notary" | "principal" | "witness" | undefined): CeremonyRole | null {
 	if (role === "notary") return "enp"
 	if (role === "witness") return "witness"
@@ -55,7 +58,7 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
 	const isQsign = isQsignSigningProvider(signersResult?.signingProvider)
-	const roster = signersResult?.signers ?? []
+	const roster = signersResult?.signers ?? NO_SIGNERS
 	const self = userId ? roster.find(row => row.userId === userId) : undefined
 	const role = roleFromRoster(self?.role)
 	const displayName =
@@ -158,7 +161,10 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 		return (
 			<div className="mx-auto max-w-lg space-y-3 py-16 text-center">
 				<p className="text-destructive text-sm">Missing document for signing.</p>
-				<Link href={sessionReturnPath as Route} className={cn(buttonVariants({ variant: "outline" }))}>
+				<Link
+					href={sessionReturnPath as Route}
+					className={cn(buttonVariants({ variant: "outline" }))}
+				>
 					Back to session
 				</Link>
 			</div>

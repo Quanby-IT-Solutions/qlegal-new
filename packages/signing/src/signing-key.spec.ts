@@ -6,7 +6,7 @@
  */
 
 import { execFileSync } from "node:child_process"
-import { createHash } from "node:crypto"
+import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -483,6 +483,56 @@ function expectSigningCertificateV2(
 	expect(attributes.map(derOf)).toEqual(sorted.map(derOf))
 }
 
+/**
+ * Independent CMS check without the openssl CLI (missing on Windows dev machines, which is what
+ * failed these specs): the messageDigest attribute must be SHA-256 of the content, and the
+ * signature must verify over the DER SET OF the signed attributes with the signer key.
+ */
+function nodeCmsVerify(content: Buffer, cms: Buffer, certificatePem: string): void {
+	const root = forge.asn1.fromDer(cms.toString("binary"))
+	const signedData = asn1Children(asn1Children(root)[1]!)[0]!
+	const signerInfos = asn1Children(signedData).at(-1)!
+	const signerInfo = asn1Children(asn1Children(signerInfos)[0]!)
+	const digestAlgorithm = asn1Children(signerInfo[2]!)[0]!
+	expect(forge.asn1.derToOid(digestAlgorithm.value as string)).toBe(forge.pki.oids.sha256)
+	const signedAttrs = signerInfo.find(
+		node => node.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && node.type === 0
+	)!
+	const digest = attributeValue(signedAttrs, forge.pki.oids.messageDigest as string)!
+	expect(Buffer.from(digest.value as string, "binary")).toEqual(
+		createHash("sha256").update(content).digest()
+	)
+	const signature = signerInfo.find(
+		node =>
+			node.tagClass === forge.asn1.Class.UNIVERSAL && node.type === forge.asn1.Type.OCTETSTRING
+	)!
+	const signedSet = derOf(signedAttrs)
+	signedSet[0] = 0x31
+	expect(
+		cryptoVerify(
+			"sha256",
+			signedSet,
+			createPublicKey(certificatePem),
+			Buffer.from(signature.value as string, "binary")
+		)
+	).toBe(true)
+}
+
+/** The openssl CLI, when this machine has one (CI images and most Unix shells do). */
+function opensslAvailable(): boolean {
+	try {
+		execFileSync("openssl", ["version"], { stdio: "pipe" })
+		return true
+	} catch {
+		return false
+	}
+}
+
+function cmsVerify(content: Buffer, cms: Buffer, certificatePem: string): void {
+	nodeCmsVerify(content, cms, certificatePem)
+	if (opensslAvailable()) opensslCmsVerify(content, cms)
+}
+
 function opensslCmsVerify(content: Buffer, cms: Buffer): void {
 	const directory = mkdtempSync(join(tmpdir(), "qua-455-"))
 	try {
@@ -523,7 +573,10 @@ describe("ESS signing-certificate-v2", () => {
 				forge.pki.certificateFromPem(pem).serialNumber.toLowerCase()
 			),
 		])
-		opensslCmsVerify(Buffer.from(data), Buffer.from(signed.signature))
+		cmsVerify(Buffer.from(data), Buffer.from(signed.signature), signingKey.certificatePem)
+		expect(() =>
+			nodeCmsVerify(Buffer.from("tampered"), Buffer.from(signed.signature), signingKey.certificatePem)
+		).toThrow()
 	})
 
 	it("binds the signer certificate in a PAdES signature without CMS signing-time", async () => {
@@ -543,7 +596,7 @@ describe("ESS signing-certificate-v2", () => {
 		])
 
 		expectSigningCertificateV2(cms, signingKey.certificatePem, "pades")
-		opensslCmsVerify(covered, cms)
+		cmsVerify(covered, cms, signingKey.certificatePem)
 		const verdict = verifyPadesSignatures(signed.bytes, {
 			anchors: TrustAnchorStore.empty(),
 		}).signatures[0]

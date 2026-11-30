@@ -95,8 +95,10 @@ describe("upload on behalf fields", () => {
 			}).clearRevocation
 		).toBe(true)
 		expect(
-			AdminUploadEnpCommissionCertificateFieldsSchema.parse({ userId: "u1", clearRevocation: false })
-				.clearRevocation
+			AdminUploadEnpCommissionCertificateFieldsSchema.parse({
+				userId: "u1",
+				clearRevocation: false,
+			}).clearRevocation
 		).toBe(false)
 		expect(
 			AdminUploadEnpCommissionCertificateFieldsSchema.safeParse({

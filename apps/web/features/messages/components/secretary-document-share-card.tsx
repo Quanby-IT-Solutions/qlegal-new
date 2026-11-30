@@ -99,12 +99,17 @@ export function SecretaryDocumentShareCard({
 		void fetchShareFileBlob(share.fileObjectId)
 			.then(async blob => {
 				if (revoked) return
-				if (isImage) {
+				// T-013: the bytes decide. A photo stored as a PDF before the fix previews as a PDF.
+				if (isDmImageAttachment(share.displayName, blob.type)) {
 					objectUrl = URL.createObjectURL(blob)
 					setPreviewUrl(objectUrl)
 					return
 				}
-				setPreviewUrl(await renderPdfPreview(blob))
+				if (blob.type ? /^application\/pdf\b/i.test(blob.type) : isPdf) {
+					setPreviewUrl(await renderPdfPreview(blob))
+					return
+				}
+				setPreviewUrl(null)
 			})
 			.catch(() => {
 				if (!revoked) setPreviewUrl(null)
@@ -116,7 +121,7 @@ export function SecretaryDocumentShareCard({
 			revoked = true
 			if (objectUrl) URL.revokeObjectURL(objectUrl)
 		}
-	}, [isImage, isPdf, share.fileObjectId])
+	}, [isImage, isPdf, share.displayName, share.fileObjectId])
 
 	async function handleOpen() {
 		setOpening(true)

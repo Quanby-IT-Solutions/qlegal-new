@@ -33,6 +33,13 @@ vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({
+		data: { dailyLivenessRequired: false },
+		isPending: false,
+	}),
+}))
+
 vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 	useEnpAnchorStatusQuery: () => ({
 		data: { anchorCaptured: hooks.anchorReady, anchorFresh: hooks.anchorReady },
@@ -42,7 +49,7 @@ vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 }))
 
 vi.mock("@/features/appointments/components/daily-liveness-session-gate", () => ({
-	DailyLivenessSessionGate: () => <div>Today's liveness</div>,
+	DailyLivenessSessionGate: () => <div>Today&apos;s liveness</div>,
 }))
 
 vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({

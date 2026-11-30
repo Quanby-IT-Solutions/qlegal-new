@@ -3,8 +3,8 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 
 import {
-	type HybridSignerSetup,
 	hybridSigningPartyGuestsFromSigningDetails,
+	type HybridSignerSetup,
 	type SaveHybridSignerSetupInput,
 } from "@repo/contracts"
 import {
@@ -175,9 +175,7 @@ export class HybridSignerSetupService {
 				await this.provisionPendingGuestsFromSigningDetails({ appointmentId: apt.id })
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error)
-				this.log.error(
-					`Hybrid upload-party carry-over failed appointment=${apt.id}: ${message}`
-				)
+				this.log.error(`Hybrid upload-party carry-over failed appointment=${apt.id}: ${message}`)
 			}
 		}
 		return this.shapeSetup(apt, viewerRole)
@@ -480,7 +478,7 @@ export class HybridSignerSetupService {
 			)
 			.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
 		return hybridSigningPartyGuestsFromSigningDetails(files, null).filter(
-			guest => !reservedEmails.has(guest.email)
+			guest => !guest.email || !reservedEmails.has(guest.email)
 		)
 	}
 

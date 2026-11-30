@@ -147,6 +147,12 @@ function makeService() {
 		supersedeOpen: jest.fn(async () => 0),
 		issueForAppointment: jest.fn(async () => null),
 	}
+	const quotePaymongo = {
+		isEnabled: jest.fn(() => false),
+		supersedeOpen: jest.fn(async () => undefined),
+		issueForAppointment: jest.fn(async () => null),
+		assertCanIssue: jest.fn(async () => undefined),
+	}
 	const quicksign = { sendHybridClientIenSigningLink: jest.fn(async () => undefined) }
 	const hybridSignerSetup = { provisionFromReview: jest.fn(async () => undefined) }
 	const service = new DocumentReviewRequestsService(
@@ -160,6 +166,7 @@ function makeService() {
 		{} as never,
 		quoteEinvoice as never,
 		quoteExternalPayment as never,
+		quotePaymongo as never,
 		{} as never,
 		hybridSignerSetup as never,
 		{} as never,
@@ -704,7 +711,10 @@ describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 	it("holds back the payment link for an unconfirmed hybrid setup with participants", async () => {
 		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
 
-		await prepare(service)({ ...hybridRow, hybridSetupConfirmedAt: null }, false)
+		await prepare(service)(
+			{ ...hybridRow, hybridSetupConfirmedAt: null, quotePaymentChannel: "altpaynet" },
+			false
+		)
 
 		expect(quoteEinvoice.issueForAppointment).not.toHaveBeenCalled()
 		expect(quoteExternalPayment.issueForAppointment).not.toHaveBeenCalled()
@@ -717,7 +727,10 @@ describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 	it("issues the payment link once the hybrid setup is confirmed", async () => {
 		const { service, quoteEinvoice } = makeService()
 
-		await prepare(service)({ ...hybridRow, hybridSetupConfirmedAt: new Date() }, false)
+		await prepare(service)(
+			{ ...hybridRow, hybridSetupConfirmedAt: new Date(), quotePaymentChannel: "altpaynet" },
+			false
+		)
 
 		expect(quoteEinvoice.issueForAppointment).toHaveBeenCalledWith("appt-1")
 	})
@@ -725,7 +738,10 @@ describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 	it("issues the payment link for hybrid quotes without participants", async () => {
 		const { service, quoteExternalPayment } = makeService()
 
-		await prepare(service)({ ...hybridRow, hybridParticipants: [] }, true)
+		await prepare(service)(
+			{ ...hybridRow, hybridParticipants: [], quotePaymentChannel: "external" },
+			true
+		)
 
 		expect(quoteExternalPayment.issueForAppointment).toHaveBeenCalledWith("appt-1")
 	})
@@ -733,7 +749,10 @@ describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 	it("issues the payment link for remote quotes", async () => {
 		const { service, quoteEinvoice } = makeService()
 
-		await prepare(service)({ ...hybridRow, sessionMode: "remote" }, false)
+		await prepare(service)(
+			{ ...hybridRow, sessionMode: "remote", quotePaymentChannel: "altpaynet" },
+			false
+		)
 
 		expect(quoteEinvoice.issueForAppointment).toHaveBeenCalledWith("appt-1")
 	})

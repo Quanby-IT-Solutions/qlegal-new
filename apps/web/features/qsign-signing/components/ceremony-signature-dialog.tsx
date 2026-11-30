@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { SignaturePad, type SignaturePadRef, type SigningUiField } from "@repo/signing-ui"
@@ -20,8 +20,8 @@ import { cn } from "@/core/lib/utils"
 
 import {
 	savedPadImage,
-	savedTypedText,
 	savedSignatureKindForField,
+	savedTypedText,
 	useDeleteSavedSignatureMutation,
 	useSavedSignaturesQuery,
 	useSaveSavedSignatureMutation,
@@ -96,12 +96,18 @@ export function CeremonySignatureDialog({
 	const clearSaved = useDeleteSavedSignatureMutation()
 	const kindWord = savedKind === "initials" ? "initials" : "signature"
 
-	useEffect(() => {
-		if (!open) return
-		setReady(false)
-		setSaveForNext(false)
-		setPadKey(current => current + 1)
-	}, [open, field?.id])
+	// Reset the pad each time the dialog opens or moves to another field. Adjusting state during
+	// render (keyed on what changed) replaces the old reset effect without an extra commit.
+	const resetKey = open ? (field?.id ?? "") : null
+	const [lastResetKey, setLastResetKey] = useState<string | null>(null)
+	if (resetKey !== lastResetKey) {
+		setLastResetKey(resetKey)
+		if (resetKey !== null) {
+			setReady(false)
+			setSaveForNext(false)
+			setPadKey(current => current + 1)
+		}
+	}
 
 	// Runs after the mark is applied, so a failed save never blocks signing.
 	async function rememberMark(payload: CeremonySignaturePayload) {
@@ -224,7 +230,7 @@ export function CeremonySignatureDialog({
 				</div>
 
 				{/* Sticky actions — never buried under pad scroll. */}
-				<div className="bg-background flex shrink-0 items-center gap-2 border-t px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:gap-3 sm:px-5 sm:pb-4 sm:pt-4">
+				<div className="bg-background flex shrink-0 items-center gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-5 sm:pt-4 sm:pb-4">
 					<Button
 						type="button"
 						variant="outline"

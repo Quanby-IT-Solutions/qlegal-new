@@ -1,12 +1,12 @@
 import { z } from "zod"
 
 import { AppointmentPurposeEnum } from "../appointments/appointments.schema.js"
-import { isOpenPoolUploadWithinRetention } from "./document-review-requests.schema.js"
 import {
 	PH_NOTARIAL_DOCUMENT_TYPES,
 	PhNotarialDocumentTypeEnum,
 	type PhNotarialDocumentType,
 } from "../shared/ph-notarial-document-type.js"
+import { isOpenPoolUploadWithinRetention } from "./document-review-requests.schema.js"
 
 /**
  * One client file inside an Available Documents upload row.

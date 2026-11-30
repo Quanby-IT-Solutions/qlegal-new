@@ -10,6 +10,14 @@ import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encrypt
  */
 export const signingTsaOutagePolicySchema = z.enum(["proceed", "refuse"]).default("proceed")
 
+/** Timestamp-authority request timeout. The default applies only when the variable is unset. */
+export const signingTsaTimeoutMsSchema = z.coerce
+	.number()
+	.int()
+	.positive()
+	.max(60_000)
+	.default(5_000)
+
 /** Blank Compose values are unset. Never log the original string. */
 const optionalEnvText = z.preprocess(
 	value => (typeof value === "string" && value.trim() === "" ? undefined : value),
@@ -225,6 +233,17 @@ export const env = createEnv({
 		HITPAY_API_URL: z.string().url().optional(),
 		/** HMAC-SHA256 of raw JSON body; Hitpay-Signature header on webhooks */
 		HITPAY_WEBHOOK_SALT: z.string().optional(),
+
+		/**
+		 * PayMongo (platform merchant account for quote/consultation checkout).
+		 * Dashboard: https://dashboard.paymongo.com — use sk_test_… locally.
+		 * Webhook URL: https://<api-host>/api/v1/payments/paymongo/webhook
+		 * Events: link.payment.paid
+		 * ENP connected wallets / payouts are not wired yet — funds settle to the platform account.
+		 */
+		PAYMONGO_SECRET_KEY: z.string().optional(),
+		PAYMONGO_WEBHOOK_SECRET: z.string().optional(),
+		PAYMONGO_API_URL: z.string().url().optional(),
 
 		/** @deprecated Unused — meeting convenience fee is no longer charged (kept for env compatibility). */
 		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(0),
@@ -463,7 +482,7 @@ export const env = createEnv({
 		 * own cap (QSIGN_SEAL_TIMEOUT_MS, 120s). The first failure stops the
 		 * remaining attempts, so an outage costs one timeout, not three.
 		 */
-		SIGNING_TSA_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(5_000),
+		SIGNING_TSA_TIMEOUT_MS: signingTsaTimeoutMsSchema,
 		/**
 		 * What an unreachable authority means.
 		 *
@@ -740,6 +759,22 @@ export const env = createEnv({
 		 * encrypted either way.
 		 */
 		QSIGN_PDFA_ENABLED: z.enum(["true", "false"]).default("false"),
+
+		/**
+		 * T-015: Super Admin "Notarized Documents" (corrected copies of sealed QSign packages).
+		 * Off: every route of the module answers 404 and the web hides the menu
+		 * (NEXT_PUBLIC_QSIGN_DOCUMENT_REVISIONS_ENABLED). Safe for blue/green: old code ignores
+		 * the new tables and columns.
+		 */
+		QSIGN_DOCUMENT_REVISIONS_ENABLED: z.enum(["true", "false"]).default("false"),
+
+		/**
+		 * T-015: new seals also print the `text` and `date` fields signers filled (as typed text,
+		 * WinAnsi only). The render snapshot records it, and a corrected copy follows its base.
+		 * Default `"false"`: standard sealing is unchanged until explicitly enabled. A Super Admin
+		 * corrected copy can still opt in per revision.
+		 */
+		QSIGN_STAMP_TEXT_FIELDS: z.enum(["true", "false"]).default("false"),
 
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),

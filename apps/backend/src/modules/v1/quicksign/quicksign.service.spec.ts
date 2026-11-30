@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
-
 import { ORPCError } from "@orpc/server"
 
 import {
@@ -43,6 +42,7 @@ jest.mock("@repo/contracts", () => {
 		normalizeSessionSignerRoles: schemas.normalizeSessionSignerRoles,
 		sessionParticipantRolesFromSignerRoles: schemas.sessionParticipantRolesFromSignerRoles,
 		sessionUsesVideoMeeting: sessionMode.sessionUsesVideoMeeting,
+		appointmentSupportsIenSigning: sessionMode.appointmentSupportsIenSigning,
 		isStaleAllUnsignedUnderPreSignedMode: schemas.isStaleAllUnsignedUnderPreSignedMode,
 	}
 })
@@ -137,6 +137,11 @@ jest.mock("@repo/db/schema", () => {
 			"updatedAt",
 		]),
 		registryActs: table("registryActs", ["id", "enpUserId", "appointmentId", "description"]),
+		sessionPresenceAnchors: table("sessionPresenceAnchors", [
+			"appointmentId",
+			"livenessPassed",
+			"locationVerified",
+		]),
 		documentReviewRequestFiles: table("documentReviewRequestFiles", [
 			"reviewRequestId",
 			"fileObjectId",
@@ -906,6 +911,7 @@ describe("QuicksignService", () => {
 					title: "Document",
 				},
 			])
+			mockSelectLimitRows([{ livenessPassed: true, locationVerified: true }])
 
 			const result = await service.finalize(ctx, {
 				id: "qs-1",
@@ -1166,7 +1172,9 @@ describe("QuicksignService", () => {
 			const method = source.slice(start, end)
 			expect(method).toContain("appointmentSupportsIenSigning(apt)")
 			expect(method).not.toContain('sessionMode !== "in_person"')
-			expect(source).toContain('input.sessionMode === "in_person" || input.sessionMode === "hybrid"')
+			expect(source).toContain(
+				'input.sessionMode === "in_person" || input.sessionMode === "hybrid"'
+			)
 		})
 
 		it("attaches hybrid review bookings the same way as pure IEN", async () => {
@@ -1252,24 +1260,20 @@ describe("QuicksignService", () => {
 		it("restores the ENP when a legacy project is missing the owner recipient", async () => {
 			const { service, dc } = createService()
 
-			await (service as any).syncQuicksignPlotSigners(
-				"enp-1",
-				"dc-live-legacy",
-				[
-					{
-						id: "signer-1",
-						projectId: "qs-1",
-						email: "client@example.com",
-						firstName: "Priya",
-						lastName: "Client",
-						role: "principal",
-						sequenceOrder: 1,
-						signedAt: null,
-						createdAt: new Date(),
-						updatedAt: new Date(),
-					},
-				],
-			)
+			await (service as any).syncQuicksignPlotSigners("enp-1", "dc-live-legacy", [
+				{
+					id: "signer-1",
+					projectId: "qs-1",
+					email: "client@example.com",
+					firstName: "Priya",
+					lastName: "Client",
+					role: "principal",
+					sequenceOrder: 1,
+					signedAt: null,
+					createdAt: new Date(),
+					updatedAt: new Date(),
+				},
+			])
 
 			expect(dc.addSigner).toHaveBeenNthCalledWith(
 				1,
@@ -1277,14 +1281,14 @@ describe("QuicksignService", () => {
 					projectUuid: "dc-live-legacy",
 					email: "enp@example.com",
 					signerType: "ME",
-				}),
+				})
 			)
 			expect(dc.addSigner).toHaveBeenNthCalledWith(
 				2,
 				expect.objectContaining({
 					email: "client@example.com",
 					signerType: "GUEST",
-				}),
+				})
 			)
 		})
 
@@ -1616,10 +1620,10 @@ describe("QuicksignService", () => {
 				.spyOn(service as any, "resolveOptionalPlatformUserIdForWitnessEmail")
 				.mockImplementation(async (email: unknown) =>
 					email === "witness@example.com"
-					? "witness-user"
-					: email === "not-a-user@example.com"
-						? "registered-after-invite-user"
-						: null
+						? "witness-user"
+						: email === "not-a-user@example.com"
+							? "registered-after-invite-user"
+							: null
 				)
 
 			await (service as any).applyMeetingSignersForFinalize(
@@ -1961,7 +1965,7 @@ describe("QuicksignService resolveSubOrgIds source contract", () => {
 		)
 		expect(method).toMatch(/documentPassword\?\.trim\(\)/)
 		expect(method).toMatch(/Document open-password is missing/)
-		const doconchainBranch = method.slice(method.indexOf('if (row.appointmentId'))
+		const doconchainBranch = method.slice(method.indexOf("if (row.appointmentId"))
 		expect(doconchainBranch.indexOf("documentPassword?.trim()")).toBeLessThan(
 			doconchainBranch.indexOf("plotCompletedAt")
 		)

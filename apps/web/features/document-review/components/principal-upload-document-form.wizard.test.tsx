@@ -24,6 +24,11 @@ const directory = vi.hoisted(() => ({
 		lastName: string
 		paymentCancellationPolicy: string | null
 		isOnline: boolean
+		city?: string
+		province?: string
+		specializations?: string[]
+		baseFee?: number
+		avatarUrl?: string | null
 	}>,
 }))
 
@@ -33,7 +38,7 @@ const profile = vi.hoisted(() => ({
 	middleName: "",
 	lastName: "",
 	nameSuffix: "",
-	firmBranding: null as { firmName: string } | null,
+	firmBranding: null as { name?: string; firmName?: string } | null,
 }))
 
 const createRequest = vi.hoisted(() => vi.fn(async () => ({ id: "req_1" })))
@@ -179,11 +184,7 @@ async function uploadFiles(container: HTMLElement, names: string[]) {
 	for (const name of names) {
 		await screen.findByRole("button", { name: `Remove ${name}` }, { timeout: 20_000 })
 	}
-	const continueButton = await screen.findByRole(
-		"button",
-		{ name: "Next: Document details" },
-		{ timeout: 20_000 }
-	)
+	const continueButton = await screen.findByRole("button", { name: "Next" }, { timeout: 20_000 })
 	await waitFor(() => expect(continueButton).toBeEnabled(), { timeout: 20_000 })
 	return continueButton
 }
@@ -343,8 +344,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			screen.queryByLabelText("Purpose of notarization or notarial request")
 		).not.toBeInTheDocument()
 		expect(screen.queryByText("Preferred notarization appointment")).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Back to upload" })).not.toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Next: Document details" })).toBeDisabled()
+		expect(screen.queryByRole("button", { name: "Back to documents" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Next" })).toBeDisabled()
 
 		await reachDocumentDetails(container)
 		expect(screen.getByText("2 of 2")).toBeInTheDocument()
@@ -374,6 +375,11 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(you.getByLabelText("Last name")).toHaveValue("Cruz")
 		expect(you.getByLabelText("Last name")).not.toHaveAttribute("readonly")
 		expect(you.getByLabelText("Email")).toHaveAttribute("readonly")
+		// QUA-762: the locked account email sits above the legal name.
+		expect(
+			you.getByLabelText("Email").compareDocumentPosition(you.getByLabelText("First name")) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
 		expect(
 			you.getByText(
 				"Use your full legal name as it appears on your government ID. Changes here also update your profile."
@@ -613,17 +619,13 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		})
 		pick(card("b.pdf"), "Who signs this document?", "Me and others (multiple parties)")
 
-		await user.click(screen.getByRole("button", { name: "Back to upload" }))
+		await user.click(screen.getByRole("button", { name: "Back to documents" }))
 		expect(screen.getByText("1 of 2")).toBeInTheDocument()
 		expect(
 			screen.queryByLabelText("Purpose of notarization or notarial request")
 		).not.toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Remove a.pdf" }))
-		const continueButton = await screen.findByRole(
-			"button",
-			{ name: "Next: Document details" },
-			{ timeout: 10000 }
-		)
+		const continueButton = await screen.findByRole("button", { name: "Next" }, { timeout: 10000 })
 		await waitFor(() => expect(continueButton).toBeEnabled(), { timeout: 10000 })
 		await user.click(continueButton)
 		await screen.findByRole("heading", { name: "Document details" }, { timeout: 10000 })
@@ -748,7 +750,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.queryByText(/of 2/)).not.toBeInTheDocument()
 		expect(screen.getByText("Request details")).toBeInTheDocument()
 		expect(screen.queryByText("Document details")).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Next: Document details" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Submit request" })).toBeInTheDocument()
 		expect(dropzoneBeforeMode()).toBe(true)
 		expect(screen.queryByRole("heading", { name: "Signing details" })).not.toBeInTheDocument()
@@ -797,6 +799,31 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		profile.firmBranding = { firmName: "Santos Law" }
 		renderForm(<PrincipalUploadDocumentForm />)
 		expect(screen.getByLabelText("Company retainer (optional)")).toBeInTheDocument()
+	})
+
+	it("lets firm clients pick an offline firm ENP without requiring a schedule slot", async () => {
+		const user = userEvent.setup()
+		profile.firmBranding = { name: "Santos Law" }
+		directory.data = [
+			{
+				id: "enp_offline",
+				firstName: "Mikko",
+				lastName: "Valendez",
+				paymentCancellationPolicy: null,
+				isOnline: false,
+				city: "Makati",
+				province: "Metro Manila",
+				specializations: ["acknowledgment"],
+				baseFee: 500,
+			},
+		]
+		renderForm(<PrincipalUploadDocumentForm lockedPurpose="notarization" />)
+
+		expect(screen.getByText("Choose a notary from Santos Law")).toBeInTheDocument()
+		await user.click(screen.getByText("Mikko Valendez"))
+		expect(screen.getByText("Offline")).toBeInTheDocument()
+		expect(screen.queryByText(/Choose an available appointment/i)).not.toBeInTheDocument()
+		expect(document.querySelector('[data-guide-field="offline-slot"]')).toBeNull()
 	})
 
 	it("reveals a past appointment inside the modal scroller, then accepts a later time", async () => {

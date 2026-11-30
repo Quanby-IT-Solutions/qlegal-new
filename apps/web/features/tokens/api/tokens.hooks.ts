@@ -433,9 +433,8 @@ export function usePostpaidUsageQuery(
 ) {
 	const statementId = selection.statementId?.trim() || null
 	const periodKey = !statementId ? selection.periodKey?.trim() || null : null
-	const selectionKey = statementId ? `statement:${statementId}` : periodKey ? `usage:${periodKey}` : "current"
 	return useInfiniteQuery({
-		queryKey: [...POSTPAID_QUERY_KEY, "usage", selectionKey, limit],
+		queryKey: [...POSTPAID_QUERY_KEY, "usage", statementId, periodKey, limit],
 		enabled,
 		initialPageParam: null as string | null,
 		queryFn: async ({ pageParam }) =>
@@ -458,9 +457,8 @@ export function useAdminEnpPostpaidUsageQuery(
 	const userId = enpUserId?.trim() || null
 	const statementId = selection.statementId?.trim() || null
 	const periodKey = !statementId ? selection.periodKey?.trim() || null : null
-	const selectionKey = statementId ? `statement:${statementId}` : periodKey ? `usage:${periodKey}` : "current"
 	return useInfiniteQuery({
-		queryKey: [...POSTPAID_QUERY_KEY, "admin-enp-usage", userId, selectionKey, limit],
+		queryKey: [...POSTPAID_QUERY_KEY, "admin-enp-usage", userId, statementId, periodKey, limit],
 		enabled: Boolean(userId),
 		initialPageParam: null as string | null,
 		queryFn: async ({ pageParam }) =>

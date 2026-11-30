@@ -13,7 +13,7 @@ export function secretaryListQueryUi(query: {
 	error: boolean
 	onRetry: () => void
 } {
-	const hasData = query.data != null
+	const hasData = query.data !== null && query.data !== undefined
 	return {
 		loading: query.isPending || (query.isFetching && !hasData),
 		error: query.isError && !hasData,

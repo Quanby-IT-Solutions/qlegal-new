@@ -12,6 +12,7 @@ import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader } from "@/core/components/ui/card"
 
 import { formatManilaDate, formatManilaDateTime, formatRoleLabel } from "../lib/format"
+import { QsignRevisionBanners } from "./qsign-revision-banners"
 import { VerificationPrintHeader } from "./verification-print-header"
 import {
 	CopyableValue,
@@ -92,6 +93,7 @@ export function QsignPublicVerification({ result, matchedByUpload }: QsignPublic
 						</p>
 					) : null}
 				</VerificationStatusHero>
+				<QsignRevisionBanners revision={result.revision} />
 				{voided ? (
 					<Alert variant="destructive">
 						<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />

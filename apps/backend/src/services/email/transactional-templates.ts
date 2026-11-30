@@ -1,9 +1,15 @@
 import { DEFAULT_BRAND_ID, emailPalette, type Brand, type EmailPalette } from "@/common/brand/brand"
 import { currentBrand } from "@/common/brand/brand-context"
 import { privacyPolicyUrl, publicAppUrl, termsUrl } from "@/config/env.config"
+import { isNotarialRecordEmailTemplate } from "@/modules/v1/notarial-record-requests/lib/notarial-record-step-emails"
 
-import { renderCtcLetterEmail, renderCtcReleaseNoticeEmail } from "./ctc-notice-templates"
+import {
+	renderCtcLetterEmail,
+	renderCtcReleaseNoticeEmail,
+	renderCtcStepEmail,
+} from "./ctc-notice-templates"
 import type { TransactionalEmailTemplate } from "./email-adapter"
+import { renderNotarialRecordEmail } from "./notarial-record-notice-templates"
 
 export type RenderedEmail = { subject: string; text: string; html?: string }
 
@@ -402,9 +408,7 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 		vars.registerUrl?.trim() ||
 		`${publicAppUrl()}/register?email=${encodeURIComponent(vars.email?.trim() || "")}`
 	const inviteUrl = vars.inviteUrl?.trim() || registerUrl
-	const subject =
-		subjectFallback ??
-		`Your ${brandForRender(vars).shortName} firm admin invite`
+	const subject = subjectFallback ?? `Your ${brandForRender(vars).shortName} firm admin invite`
 	const text = [
 		`Hello ${name},`,
 		"",
@@ -519,6 +523,79 @@ function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): Rend
 		inviteUrl,
 		"",
 		"After you join, sign in to book notarization with the firm's notaries.",
+		"Already have an account? Sign in with this email address to accept. Nobody is added until you accept.",
+	].join("\n")
+	return { subject, text }
+}
+
+function renderFirmClientRemovedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "your enterprise"
+	const subject =
+		subjectFallback ?? `You were removed from an enterprise on ${brandForRender(vars).shortName}`
+	const text = [
+		`Hello ${name},`,
+		"",
+		`You are no longer a client of ${orgName}. Your account now uses your personal workspace.`,
+		"In-progress bookings can still finish. You will no longer see this enterprise's notaries for new requests.",
+	].join("\n")
+	return { subject, text }
+}
+
+function renderEnterpriseLinkInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const parentName = vars.parentName?.trim() || "An enterprise"
+	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? `Link your enterprise on ${brandForRender(vars).shortName}`
+	const text = [
+		"Hello,",
+		"",
+		`${parentName} invited your enterprise to join it as a department on ${brandForRender(vars).shortName}.`,
+		`If you accept, ${parentName}'s clients will be able to book your notaries and ${parentName}'s admin will be able to manage your enterprise.`,
+		"Sign in with this email address, then review the invite (expires in 7 days):",
+		inviteUrl,
+		"",
+		"Nothing changes unless you accept.",
+	].join("\n")
+	return { subject, text }
+}
+
+function renderEnterpriseEnpTransferConsentEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "An enterprise"
+	const currentName = vars.currentName?.trim()
+	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
+	const subject =
+		subjectFallback ?? `An enterprise invited you to join on ${brandForRender(vars).shortName}`
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${orgName} invited you to join as a notary.`,
+		...(currentName
+			? [
+					`You're currently in ${currentName}. Joining ${orgName} will move you out of ${currentName}. Your open jobs there can still finish.`,
+				]
+			: []),
+		"Sign in and review the invite:",
+		inviteUrl,
+		"",
+		"Nothing changes unless you accept.",
+	].join("\n")
+	return { subject, text }
+}
+
+function renderEnterpriseEnpMovedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const enpName = vars.enpName?.trim() || "A notary"
+	const targetName = vars.targetName?.trim() || "another enterprise"
+	const orgName = vars.orgName?.trim() || "your enterprise"
+	const subject = subjectFallback ?? "A notary moved to another enterprise"
+	const text = [
+		"Hello,",
+		"",
+		`${enpName} has moved from ${orgName} to ${targetName}.`,
+		"Their open jobs with your clients can still finish.",
 	].join("\n")
 	return { subject, text }
 }
@@ -691,6 +768,34 @@ function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): R
 				"Open the upload to review the documents and send pricing:",
 				reviewUrl,
 			].join("\n")
+	return { subject, text }
+}
+
+function renderFailedClientUploadAttemptEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const clientName = vars.clientName?.trim() || "A client"
+	const clientEmail = vars.clientEmail?.trim()
+	const title = vars.title?.trim() || "an upload"
+	const reason = vars.reason?.trim() || "The upload could not be completed."
+	const proposedSlot = vars.proposedSlot?.trim()
+	const viaQrInvite = vars.viaQrInvite === "yes"
+	const subject =
+		subjectFallback ?? "A client tried to upload but it did not go through"
+	const source = viaQrInvite ? "using your QR code" : "from your directory / profile"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${clientName}${clientEmail ? ` (${clientEmail})` : ""} tried to submit "${title}" ${source}, but it did not go through.`,
+		`Reason: ${reason}`,
+		proposedSlot ? `Requested schedule: ${proposedSlot}` : null,
+		"",
+		"You can follow up with the client, or upload documents for them from your account.",
+	]
+		.filter((line): line is string => line !== null)
+		.join("\n")
 	return { subject, text }
 }
 
@@ -1292,7 +1397,10 @@ function renderAppointmentLifecycleEmail(
 
 	return renderNoticeEmail({
 		// Consultation cancel must not keep the generic notarization subject.
-		subject: isConsultation && template === "appointment_cancelled" ? copy.heading : (subjectFallback ?? copy.heading),
+		subject:
+			isConsultation && template === "appointment_cancelled"
+				? copy.heading
+				: (subjectFallback ?? copy.heading),
 		heading: copy.heading,
 		intro: copy.intro,
 		rows,
@@ -1303,8 +1411,7 @@ function renderAppointmentLifecycleEmail(
 			? {
 					cta: {
 						label:
-							vars.ctaLabel?.trim() ||
-							(isConsultation ? "View consultation" : "View appointment"),
+							vars.ctaLabel?.trim() || (isConsultation ? "View consultation" : "View appointment"),
 						url: appointmentUrl,
 					},
 				}
@@ -1379,22 +1486,17 @@ function renderMonthlyNotarialBookSubmittedEmail(
  * One notice per committed revocation (T-007). The reason is the superadmin's own words, so it is
  * escaped like every value here; the revoker is never named. No attachment.
  */
-function renderKycIncompleteOutreachEmail(
-	vars: Vars,
-	subjectFallback?: string
-): RenderedEmail {
+function renderKycIncompleteOutreachEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const brand = brandForRender(vars)
 	const name = firstName(String(vars.name ?? ""))
 	const supportUrl =
 		vars.supportUrl?.trim() ||
 		(brand.id === "notarioph" ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`)
 	const supportEmail = vars.supportEmail?.trim() || brand.supportEmail
-	const profileUrl =
-		vars.profileUrl?.trim() || `${brandOrigin(brand)}/profile?focus=kyc`
+	const profileUrl = vars.profileUrl?.trim() || `${brandOrigin(brand)}/profile?focus=kyc`
 
 	return renderNoticeEmail({
-		subject:
-			subjectFallback ?? `Help with your identity verification — ${brand.shortName}`,
+		subject: subjectFallback ?? `Help with your identity verification — ${brand.shortName}`,
 		heading: "We can help finish your identity verification",
 		intro: `Good day ${name}, this is Technical Support from ${brand.name}. We noticed you signed up on our platform, but your identity verification did not complete. If anything blocked you during KYC — camera access, an unclear ID scan, or a stuck review — please reach out and we will help you finish verification.`,
 		rows: [
@@ -1571,6 +1673,19 @@ export function renderTransactionalEmail(
 		return renderCtcReleaseNoticeEmail(vars)
 	}
 
+	if (
+		template === "ctc_request_received_enp" ||
+		template === "ctc_request_received_principal" ||
+		template === "ctc_quote_sent" ||
+		template === "ctc_paid_ready_enp"
+	) {
+		return renderCtcStepEmail(template, vars)
+	}
+
+	if (isNotarialRecordEmailTemplate(template)) {
+		return renderNotarialRecordEmail(template, vars)
+	}
+
 	if (template === "password_reset") {
 		return renderPasswordResetEmail(vars, opts?.subjectFallback)
 	}
@@ -1589,6 +1704,22 @@ export function renderTransactionalEmail(
 
 	if (template === "firm_client_invite") {
 		return renderFirmClientInviteEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "firm_client_removed") {
+		return renderFirmClientRemovedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enterprise_link_invite") {
+		return renderEnterpriseLinkInviteEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enterprise_enp_transfer_consent") {
+		return renderEnterpriseEnpTransferConsentEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enterprise_enp_moved") {
+		return renderEnterpriseEnpMovedEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "sub_org_token_allocation_approved") {
@@ -1613,6 +1744,10 @@ export function renderTransactionalEmail(
 
 	if (template === "upload_needs_quote_enp") {
 		return renderUploadNeedsQuoteEnpEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "failed_client_upload_attempt") {
+		return renderFailedClientUploadAttemptEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "quote_payment_deadline") {

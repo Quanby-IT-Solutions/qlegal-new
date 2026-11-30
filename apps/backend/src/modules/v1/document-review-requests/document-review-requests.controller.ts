@@ -6,8 +6,8 @@ import type { Request, Response } from "express"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
-
 import { resolveRmsHandoffUploadBypass } from "@/modules/v1/partner/lib/rms-handoff"
+
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
@@ -159,6 +159,17 @@ export class DocumentReviewRequestsController {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session, req)
 				return this.service.listEnpClients(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.listFailedUploadAttempts)
+	async listFailedUploadAttempts(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.listFailedUploadAttempts).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.listFailedUploadAttempts(qlegal, input)
 			}
 		)
 	}
@@ -315,11 +326,13 @@ export class DocumentReviewRequestsController {
 
 	@Implement(v1.documentReviewRequest.getCtcLetterPdf)
 	async getCtcLetterPdf(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.documentReviewRequest.getCtcLetterPdf).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session, req)
-			return this.service.getCtcLetterPdf(qlegal, input)
-		})
+		return implement(v1.documentReviewRequest.getCtcLetterPdf).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.getCtcLetterPdf(qlegal, input)
+			}
+		)
 	}
 
 	@Implement(v1.documentReviewRequest.cancel)
@@ -327,7 +340,7 @@ export class DocumentReviewRequestsController {
 		return implement(v1.documentReviewRequest.cancel).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
-			return this.service.cancel(qlegal, input.id)
+			return this.service.cancel(qlegal, input.id, input.poolAction)
 		})
 	}
 
@@ -423,5 +436,36 @@ export class DmsNotarizedResultsController {
 		res.setHeader("Cache-Control", "private, no-store")
 		res.setHeader("X-Content-Type-Options", "nosniff")
 		res.send(bytes)
+	}
+
+	/** RON-151: the certified copy (sealed PDF) of a released Certified True Copy. */
+	@Get(":id/ctc-certified-pdf")
+	async ctcCertifiedPdf(
+		@Req() req: Request,
+		@Session() session: UserSession,
+		@Param("id") id: string,
+		@Res() res: Response
+	) {
+		requireAuthSession(session)
+		const ctx = resolveQlegalContext({}, session, req)
+		const download =
+			req.query["download"] === "1" ||
+			req.query["download"] === "true" ||
+			req.query["download"] === "attachment"
+		await this.service.streamCtcCertifiedPdf(ctx, id, res, { download })
+	}
+
+	/** RON-151: the password that opens the certified copy, if it has one. */
+	@Get(":id/ctc-certified-pdf/password")
+	async ctcCertifiedPdfPassword(
+		@Req() req: Request,
+		@Session() session: UserSession,
+		@Param("id") id: string,
+		@Res({ passthrough: true }) res: Response
+	) {
+		requireAuthSession(session)
+		const ctx = resolveQlegalContext({}, session, req)
+		res.setHeader("Cache-Control", "private, no-store")
+		return this.service.getCtcCertifiedCopyPassword(ctx, id)
 	}
 }

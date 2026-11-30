@@ -55,14 +55,14 @@ export function PasswordCard() {
 		changePassword.mutate(
 			{ currentPassword, newPassword },
 			{
-				onSuccess: async () => {
+				onSuccess: () => {
 					setCurrentPassword("")
 					setNewPassword("")
 					setConfirmPassword("")
 					setSubmitted(false)
 					setWrongCurrent(false)
 					setUpdated(true)
-					await queryClient.invalidateQueries({ queryKey: ACCOUNT_SESSIONS_QUERY_KEY })
+					void queryClient.invalidateQueries({ queryKey: ACCOUNT_SESSIONS_QUERY_KEY })
 				},
 				onError: error => {
 					if (isWrongCurrentPassword(error)) {

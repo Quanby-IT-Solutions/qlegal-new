@@ -28,9 +28,7 @@ describe("diffPlacedFields", () => {
 	it("reports a new field as added", () => {
 		const before = [field({ id: "a" })]
 		const after = [field({ id: "b" }), field({ id: "c", type: "initials", y: 500 })]
-		expect(diffPlacedFields(before, after)).toEqual([
-			{ kind: "added", field: after[1] },
-		])
+		expect(diffPlacedFields(before, after)).toEqual([{ kind: "added", field: after[1] }])
 	})
 
 	it("reports a dragged, resized or rotated field as moved, with where it was", () => {

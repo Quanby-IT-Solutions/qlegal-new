@@ -42,11 +42,9 @@ describe("firm billing access", () => {
 	})
 
 	it("detects firm-shared ownership", () => {
-		expect(isFirmSharedBillingAccount({ enpUserId: null, workspaceSubOrgId: "firm-1" })).toBe(
-			true
+		expect(isFirmSharedBillingAccount({ enpUserId: null, workspaceSubOrgId: "firm-1" })).toBe(true)
+		expect(isFirmSharedBillingAccount({ enpUserId: "enp-1", workspaceSubOrgId: "firm-1" })).toBe(
+			false
 		)
-		expect(
-			isFirmSharedBillingAccount({ enpUserId: "enp-1", workspaceSubOrgId: "firm-1" })
-		).toBe(false)
 	})
 })

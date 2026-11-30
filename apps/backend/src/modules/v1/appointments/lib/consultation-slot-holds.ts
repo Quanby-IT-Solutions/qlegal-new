@@ -1,10 +1,7 @@
 import { ORPCError } from "@orpc/server"
 import { and, eq, gte, inArray, lt, notInArray } from "drizzle-orm"
 
-import {
-	CONSULTATION_SLOT_TAKEN_MESSAGE,
-	consultationBookingHoldMinutes,
-} from "@repo/contracts"
+import { CONSULTATION_SLOT_TAKEN_MESSAGE, consultationBookingHoldMinutes } from "@repo/contracts"
 import { appointments, documentReviewRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -28,6 +25,8 @@ export async function loadBookedHoldsForOpenSlots(
 ): Promise<{ starts: string[]; holds: BookedHold[] }> {
 	const windowStart = new Date(fromMs - HOLD_LOOKBACK_MS)
 	const windowEnd = new Date(toMs + HOLD_LOOKBACK_MS)
+	// Unpaid `quote_sent` shells must not hard-block other clients (QR / direct upload).
+	// Confirmed / in_session / pending appointments and pending reviews still hold the lane.
 	const [appointmentRows, reviewRows] = await Promise.all([
 		db
 			.select({
@@ -43,7 +42,7 @@ export async function loadBookedHoldsForOpenSlots(
 					eq(appointments.enpUserId, enpId),
 					gte(appointments.scheduledAt, windowStart),
 					lt(appointments.scheduledAt, windowEnd),
-					notInArray(appointments.status, ["cancelled", "declined"])
+					notInArray(appointments.status, ["cancelled", "declined", "quote_sent"])
 				)
 			),
 		db
@@ -58,7 +57,7 @@ export async function loadBookedHoldsForOpenSlots(
 			.where(
 				and(
 					eq(documentReviewRequests.enpUserId, enpId),
-					inArray(documentReviewRequests.status, ["pending", "quote_sent"])
+					inArray(documentReviewRequests.status, ["pending"])
 				)
 			),
 	])
@@ -72,9 +71,7 @@ export async function loadBookedHoldsForOpenSlots(
 		if (!Number.isFinite(startMs)) continue
 		const iso = row.scheduledAt.toISOString()
 		if (startMs >= fromMs && startMs < toMs) starts.push(iso)
-		holds.push(
-			toBookedHold(iso, row.appointmentPurpose, row.durationMinutes, row.sessionMode)
-		)
+		holds.push(toBookedHold(iso, row.appointmentPurpose, row.durationMinutes, row.sessionMode))
 	}
 
 	for (const row of reviewRows) {
@@ -93,12 +90,7 @@ export async function loadBookedHoldsForOpenSlots(
 			const iso = new Date(startMs).toISOString()
 			if (startMs >= fromMs && startMs < toMs) starts.push(iso)
 			holds.push(
-				toBookedHold(
-					iso,
-					row.appointmentPurpose,
-					row.quoteDurationMinutes,
-					row.sessionMode
-				)
+				toBookedHold(iso, row.appointmentPurpose, row.quoteDurationMinutes, row.sessionMode)
 			)
 		}
 	}
@@ -134,7 +126,7 @@ export function filterBookedForNotarizationLane(input: {
 /**
  * Reject notarization schedules that overlap an existing ENP booking window.
  * Consultation write paths intentionally do not use this assert.
- * REN/video and IEN use separate lanes.
+ * Notarization holds may overlap (REN↔REN, IEN↔IEN, IEN↔REN); consultation still blocks.
  */
 export async function assertNotarizationSlotsOpen(input: {
 	enpId: string

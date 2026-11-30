@@ -55,6 +55,10 @@ vi.mock("@/features/document-review/components/enp-upload-for-client-dialog", ()
 	EnpUploadForClientDialog: () => null,
 }))
 
+vi.mock("@/features/notarial-record-requests/components/notarial-enp-requests-list", () => ({
+	NotarialEnpRequestsList: () => null,
+}))
+
 vi.mock("./appointments-content", () => ({
 	AppointmentsContent: () => <div>Sessions</div>,
 }))
@@ -80,8 +84,23 @@ describe("NotarizationHubContent review deep link", () => {
 		navigation.search = "tab=sessions&review=review-deed"
 		render(<NotarizationHubContent />)
 
-		expect(navigation.replace).toHaveBeenCalledWith("/appointments?review=review-deed", {
-			scroll: false,
-		})
+		expect(navigation.replace).toHaveBeenCalledWith(
+			"/appointments?tab=reviews&review=review-deed",
+			{ scroll: false }
+		)
+	})
+
+	it("defaults to Sessions when no tab query is present", () => {
+		navigation.search = ""
+		render(<NotarizationHubContent />)
+
+		expect(screen.getByRole("tab", { name: "Sessions" })).toHaveAttribute(
+			"aria-selected",
+			"true"
+		)
+		expect(screen.getByRole("tab", { name: "Document reviews" })).toHaveAttribute(
+			"aria-selected",
+			"false"
+		)
 	})
 })

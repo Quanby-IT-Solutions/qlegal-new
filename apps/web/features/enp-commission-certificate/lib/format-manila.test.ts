@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
 	formatManilaAdminDate,
@@ -26,14 +26,25 @@ describe("commission-certificate times are Philippine time (Ken answer 4)", () =
 	})
 
 	it("does not depend on the runtime's own time zone", () => {
-		const original = process.env.TZ
-		process.env.TZ = "America/New_York"
+		// Changing process.env.TZ at runtime is ignored on Windows (and was the PC-dependent
+		// part of this test), so simulate a New York runtime deterministically: every
+		// Intl.DateTimeFormat without an explicit zone now defaults to America/New_York.
+		const RealDateTimeFormat = Intl.DateTimeFormat
+		const spy = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (
+			locales?: string | string[],
+			options?: Intl.DateTimeFormatOptions
+		) {
+			return new RealDateTimeFormat(locales, { timeZone: "America/New_York", ...options })
+		} as unknown as typeof Intl.DateTimeFormat)
 		try {
-			// Sanity: the runtime really is elsewhere now (16 Nov, evening).
-			expect(new Date(ISO).getDate()).toBe(16)
+			// Sanity: the simulated runtime really is elsewhere (16 Nov, evening).
+			expect(new Intl.DateTimeFormat("en-US", { day: "numeric" }).format(new Date(ISO))).toBe(
+				"16"
+			)
 			expect(formatManilaAdminDateTime(ISO)).toBe("17/11/2026, 9:41 AM")
+			expect(formatManilaDay(ISO)).toBe("17 Nov 2026")
 		} finally {
-			process.env.TZ = original
+			spy.mockRestore()
 		}
 	})
 

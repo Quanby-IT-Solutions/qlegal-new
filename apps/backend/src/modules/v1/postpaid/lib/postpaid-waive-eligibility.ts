@@ -46,10 +46,10 @@ export function evaluatePostpaidWaiveEligibility(
 			blockReason: "Only billable postpaid Qredits can be waived.",
 		}
 	}
-	if (input.postpaidStatementId == null) {
+	if (input.postpaidStatementId === null || input.postpaidStatementId === undefined) {
 		return { canRequestWaive: true, blockReason: null }
 	}
-	if (input.statementStatus == null) {
+	if (input.statementStatus === null || input.statementStatus === undefined) {
 		return { canRequestWaive: false, blockReason: "Statement for this charge was not found." }
 	}
 	if (!OPEN_UNPAID_STATEMENT_STATUSES.has(input.statementStatus)) {

@@ -133,8 +133,13 @@ describe("ENP approval is final", () => {
 		expect(loader).toContain('block.kind === "cooldown"')
 		expect(loader).toContain("reclaimAvailableAtById")
 		const list = section("async list(", "async listEdstDocuments(")
-		expect(list).toContain("viewerApprovals.blockedIds.has(request.id)")
+		expect(list).toContain("viewerDeclineHistory.blockedIds.has(request.id)")
+		expect(list).toContain("request.declinedByViewer")
+		expect(list).toContain("declinedHistoryIds")
 		expect(list).not.toContain("viewerApprovals.permanentIds.has(request.id)")
+		const release = section("async releaseUploadToOpenPool(", "private notifySecretaryUsersForEnp(")
+		expect(release).toContain("recordEnpDecline")
+		expect(release).toContain("enpDeclineReason")
 	})
 
 	it("hides an in-cooldown denial from the open-pool detail view", () => {

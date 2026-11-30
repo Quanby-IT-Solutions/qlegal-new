@@ -239,7 +239,6 @@ describe("HybridSignerSetupService.saveSetup", () => {
 		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
 	})
 
-	
 	it("accepts more upload signers than the quoted guest seats", async () => {
 		arrange("enp", { ...baseApt, sessionSignerRoles: ["enp", "principal", "witness"] })
 		internals.loadSigningPartyGuestsForAppointment = jest.fn().mockResolvedValue([
@@ -308,7 +307,7 @@ describe("HybridSignerSetupService.saveSetup", () => {
 		)
 	})
 
-describe("review-managed appointments (participants set on the quote)", () => {
+	describe("review-managed appointments (participants set on the quote)", () => {
 		const reviewInvite = {
 			inviteeEmail: "witness@example.com",
 			inviteeUserId: null,
@@ -718,7 +717,6 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
 	})
 
-
 	it("registers every attending upload signer past the quoted three-seat cap and skips pre-signed ones", async () => {
 		const apt = { ...paidApt, sessionSignerRoles: ["enp", "principal", "witness"] }
 		queueSelects([{ participants: [], sessionMode: "hybrid" }], [apt])
@@ -763,9 +761,9 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 
 		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
 		expect(sessions.registerGuestAwaitingAppearance).toHaveBeenCalledTimes(4)
-		expect(sessions.registerGuestAwaitingAppearance.mock.calls.map(call => call[2].recipientEmail)).toEqual(
-			["p2@qlegal.local", "p3@qlegal.local", "p4@qlegal.local", "w2@qlegal.local"]
-		)
+		expect(
+			sessions.registerGuestAwaitingAppearance.mock.calls.map(call => call[2].recipientEmail)
+		).toEqual(["p2@qlegal.local", "p3@qlegal.local", "p4@qlegal.local", "w2@qlegal.local"])
 	})
 
 	it("does nothing for non-hybrid reviews", async () => {

@@ -418,6 +418,21 @@ describe("quote lifecycle transactional emails", () => {
 		expect(enp.text).toContain("http://localhost:3001/upload-document/abc")
 	})
 
+	it("tells the ENP when a directed client upload failed", () => {
+		const mail = renderTransactionalEmail("failed_client_upload_attempt", {
+			...VARS,
+			clientEmail: "ada@example.com",
+			reason: "That time is no longer available.",
+			proposedSlot: "2026-11-24T14:00:00.000Z",
+			viaQrInvite: "yes",
+		})
+		expect(mail.subject).toBe("A client tried to upload but it did not go through")
+		expect(mail.text).toContain("Ada Client")
+		expect(mail.text).toContain("ada@example.com")
+		expect(mail.text).toContain("using your QR code")
+		expect(mail.text).toContain("That time is no longer available.")
+	})
+
 	it("tells both sides when a quote was sent", () => {
 		const client = renderTransactionalEmail("quote_sent", VARS)
 		expect(client.subject).toBe("Your notary sent a quote")
@@ -514,7 +529,9 @@ describe("kyc_incomplete_outreach transactional email", () => {
 		})
 		expect(mail.subject).toBe("Help with your identity verification — Notario.PH")
 		expect(mail.text).toContain("We can help finish your identity verification")
-		expect(mail.text).toContain("Good day Maria, this is Technical Support from Notario.PH by QLegal.")
+		expect(mail.text).toContain(
+			"Good day Maria, this is Technical Support from Notario.PH by QLegal."
+		)
 		expect(mail.text).toContain("identity verification did not complete")
 		expect(mail.text).toContain("https://support.notario.ph/")
 		expect(mail.text).toContain("support@notario.ph")

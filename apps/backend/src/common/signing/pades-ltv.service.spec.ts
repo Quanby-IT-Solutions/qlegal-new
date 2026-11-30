@@ -8,7 +8,7 @@ import "@/test-support/signing-spec-env"
 
 import { CertificateError, HttpTimestampAuthority, type TimestampAuthority } from "@repo/signing"
 
-import { env, signingTsaOutagePolicySchema } from "@/config/env.config"
+import { env, signingTsaOutagePolicySchema, signingTsaTimeoutMsSchema } from "@/config/env.config"
 
 import { PadesLtvService, TSA_FALLBACKS } from "./pades-ltv.service"
 import type { SigningHostConfig } from "./signing-host.config"
@@ -189,8 +189,16 @@ describe("PadesLtvService fallbacks", () => {
 	it("matches the defaults the environment applies", () => {
 		// Two places name these values, so the drift is pinned here rather than
 		// discovered as a deployment that timed out after a different interval.
-		// Guarded on the variables being unset, which is how CI runs.
-		if (process.env.SIGNING_TSA_TIMEOUT_MS || process.env.SIGNING_TSA_OUTAGE_POLICY) return
+		// The schemas are checked directly: CI skips env validation, so `env` carries no defaults there.
+		expect(signingTsaTimeoutMsSchema.parse(undefined)).toBe(TSA_FALLBACKS.timeoutMs)
+		expect(signingTsaOutagePolicySchema.parse(undefined)).toBe(TSA_FALLBACKS.outagePolicy)
+		// Guarded on the variables being unset and validation running (it is skipped under CI).
+		if (
+			process.env.CI ||
+			process.env.SIGNING_TSA_TIMEOUT_MS ||
+			process.env.SIGNING_TSA_OUTAGE_POLICY
+		)
+			return
 
 		expect(env.SIGNING_TSA_TIMEOUT_MS).toBe(TSA_FALLBACKS.timeoutMs)
 		expect(env.SIGNING_TSA_OUTAGE_POLICY).toBe(TSA_FALLBACKS.outagePolicy)

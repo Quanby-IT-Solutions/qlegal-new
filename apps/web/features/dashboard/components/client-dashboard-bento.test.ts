@@ -52,8 +52,7 @@ describe("Client dashboard home", () => {
 	})
 
 	it("wires cards and actions to real destinations", () => {
-		expect(clientBentoSource).toContain("appointmentLobbyPath")
-		expect(clientBentoSource).toContain("canAccessMeetingLobby")
+		expect(clientBentoSource).toContain("viewerSessionEntry")
 		expect(clientBentoSource).toContain("UploadDocumentDialog")
 		expect(clientBentoSource).toContain('"/qchat"')
 		expect(clientBentoSource).toContain('"/billing-statements"')
@@ -78,8 +77,13 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).not.toContain("border-l-4")
 		expect(clientBentoSource).not.toContain("surfaceEdge")
 		expect(clientBentoSource).not.toContain("surfaceRail")
-		expect(clientBentoSource).toContain('tone="crimson"')
-		expect(clientBentoSource).toContain('valueColor="red"')
+		expect(clientBentoSource).toContain('tone="action"')
+		expect(clientBentoSource).toContain('tone="documents"')
+		expect(clientBentoSource).toContain('tone="appointments"')
+		expect(clientBentoSource).toContain('tone="recordings"')
+		expect(clientBentoSource).toContain(
+			'valueColor={actionCount > 0 ? "red" : "ink"}'
+		)
 		expect(clientBentoSource).toContain("FlatAccentStat")
 		expect(clientBentoSource).toContain(
 			"Join the ${brand.name} network and be part of a growing community of legal professionals."

@@ -50,6 +50,7 @@ export type QsignSigningClient = {
 type CreateDataSourceOptions = {
 	scope: SigningScope
 	signers: readonly PlacementSigner[]
+	getSigners?: () => readonly PlacementSigner[]
 	client?: QsignSigningClient
 	onReplaced?: (result: ReplaceSigningFieldsResult) => void
 	onFrozen?: () => void
@@ -139,10 +140,12 @@ export function isPlacementFrozenError(error: unknown): boolean {
 export function createQsignSigningUiDataSource({
 	scope,
 	signers,
+	getSigners,
 	client = defaultClient(),
 	onReplaced,
 	onFrozen,
 }: CreateDataSourceOptions): SigningUiDataSource {
+	const currentSigners = () => getSigners?.() ?? signers
 	const unsupported = (message: string) => {
 		throw clientError(message, 400)
 	}
@@ -154,7 +157,7 @@ export function createQsignSigningUiDataSource({
 		},
 		async listFields() {
 			const fields = await client.listSigningFields(scope)
-			return fields.map(toSigningUiField)
+			return fields.map(field => toSigningUiField(field, currentSigners()))
 		},
 		async saveField() {
 			unsupported("Place fields with saveFields. Single-field writes are not used here.")
@@ -165,7 +168,7 @@ export function createQsignSigningUiDataSource({
 					scope,
 					fields: fields
 						.filter(field => !field.purpose)
-						.map(field => toSigningFieldInput(scope, field, signers)),
+						.map(field => toSigningFieldInput(scope, field, currentSigners())),
 				})
 				onReplaced?.(result)
 			} catch (error) {
@@ -271,7 +274,10 @@ function defaultClient(): QsignSigningClient {
 	}
 }
 
-function toSigningUiField(field: SigningField): SigningUiField {
+function toSigningUiField(
+	field: SigningField,
+	signers: readonly PlacementSigner[]
+): SigningUiField {
 	return {
 		id: field.id,
 		type: API_FIELD_TYPES[field.type],
@@ -283,11 +289,23 @@ function toSigningUiField(field: SigningField): SigningUiField {
 		height: field.height,
 		signed: field.signed,
 		rotation: field.rotation,
-		recipientId: field.quicksignSignerId ?? field.signerUserId ?? `role:${field.role}`,
+		recipientId: resolveFieldRecipientId(field, signers),
 		required: true,
 		options: [],
 		purpose: field.purpose ?? null,
 	}
+}
+
+function resolveFieldRecipientId(
+	field: SigningField,
+	signers: readonly PlacementSigner[]
+): string {
+	const signerId = field.quicksignSignerId ?? field.signerUserId
+	if (signerId) return signerId
+	const candidates = signers.filter(
+		signer => signer.role === field.role && !signer.signedOnUpload
+	)
+	return candidates.length === 1 ? candidates[0]!.id : `role:${field.role}`
 }
 
 function toSigningFieldInput(
@@ -302,17 +320,32 @@ function toSigningFieldInput(
 			400
 		)
 	}
-	const signer = signers.find(candidate => candidate.id === field.recipientId)
-	if (!signer) {
-		throw clientError("Each field must be assigned to a signer.", 400)
+	const recipientId = field.recipientId ?? ""
+	const signer = signers.find(candidate => candidate.id === recipientId)
+	const roleFallback = recipientId.startsWith("role:")
+		? recipientId.slice("role:".length)
+		: null
+	const roleCandidates = roleFallback
+		? signers.filter(candidate => candidate.role === roleFallback && !candidate.signedOnUpload)
+		: []
+	const resolvedSigner = signer ?? (roleCandidates.length === 1 ? roleCandidates[0] : undefined)
+	if (!resolvedSigner) {
+		throw clientError(
+			!recipientId
+				? "Each field must be assigned to a signer."
+				: roleFallback && roleCandidates.length > 1
+					? "Choose a specific signer for this field before saving."
+					: "A saved field is assigned to a signer who is no longer on this document. Reassign or remove that field before saving.",
+			400
+		)
 	}
 	const rotation =
 		field.rotation === 90 || field.rotation === 180 || field.rotation === 270 ? field.rotation : 0
 	return {
-		role: signer.role,
+		role: resolvedSigner.role,
 		type,
-		quicksignSignerId: scope.kind === "quicksign" ? signer.id : null,
-		signerUserId: scope.kind === "meeting" ? signer.id : null,
+		quicksignSignerId: scope.kind === "quicksign" ? resolvedSigner.id : null,
+		signerUserId: scope.kind === "meeting" ? resolvedSigner.id : null,
 		label: field.label.trim() ? field.label.trim() : null,
 		page: field.pageNumber,
 		x: field.x,

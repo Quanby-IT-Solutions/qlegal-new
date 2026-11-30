@@ -1,15 +1,8 @@
-import { Injectable, NotFoundException } from "@nestjs/common"
+import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNotNull, lt, lte, ne, or, sql } from "drizzle-orm"
 
-import {
-	appointments,
-	auditEvents,
-	enpProfiles,
-	paymentIntents,
-	paymentRefundRequests,
-	users,
-} from "@repo/db/schema"
+import { auditEvents, paymentIntents, paymentRefundRequests, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
@@ -20,6 +13,11 @@ import {
 } from "@/modules/v1/tokens/lib/token-purchase"
 
 import { buildPaymentCaptureUpdate, settlementFieldsForApi } from "./lib/payment-settlement"
+import {
+	isPaymentInSubOrgScope,
+	PAYMENT_SCOPE_MESSAGE,
+	paymentInSubOrgScope,
+} from "./lib/payment-tenant-scope"
 
 type PaymentRow = typeof paymentIntents.$inferSelect
 type PaymentDto = V1Outputs["payment"]["list"][number]
@@ -173,7 +171,15 @@ export class PaymentsService {
 	}
 
 	/** Admin override: mark an existing intent as paid (caller writes audit_events). */
-	async markSucceededByAdmin(paymentIntentId: string, adminActorId: string): Promise<PaymentDto> {
+	/**
+	 * `subOrgIds`: a firm admin's scope (`tenantSubOrgIds`); null for platform admins/accounting.
+	 * T-014: a firm admin may only mark their own enterprise's payments paid.
+	 */
+	async markSucceededByAdmin(
+		paymentIntentId: string,
+		adminActorId: string,
+		subOrgIds?: string[] | null
+	): Promise<PaymentDto> {
 		const now = new Date()
 		const [existing] = await db
 			.select()
@@ -181,6 +187,9 @@ export class PaymentsService {
 			.where(eq(paymentIntents.id, paymentIntentId))
 			.limit(1)
 		if (!existing) throw new NotFoundException(`Payment ${paymentIntentId} not found`)
+		if (subOrgIds && !(await isPaymentInSubOrgScope(paymentIntentId, subOrgIds))) {
+			throw new ForbiddenException(PAYMENT_SCOPE_MESSAGE)
+		}
 		if (existing.status !== "pending" && existing.status !== "processing") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only pending payment intents can be marked paid by admin",
@@ -219,9 +228,7 @@ export class PaymentsService {
 						})
 						.from(paymentIntents)
 						.leftJoin(users, eq(paymentIntents.userId, users.id))
-						.innerJoin(appointments, eq(paymentIntents.appointmentId, appointments.id))
-						.innerJoin(enpProfiles, eq(appointments.enpUserId, enpProfiles.userId))
-						.where(inArray(enpProfiles.subOrgId, subOrgIds))
+						.where(paymentInSubOrgScope(subOrgIds))
 						.orderBy(desc(paymentIntents.createdAt))
 				: await db
 						.select({
@@ -371,7 +378,7 @@ export class PaymentsService {
 				and(
 					eq(paymentIntents.status, "succeeded"),
 					eq(paymentIntents.settlementStatus, "not_applicable"),
-					inArray(paymentIntents.provider, ["tlpe", "hitpay", "visa_src"]),
+					inArray(paymentIntents.provider, ["tlpe", "hitpay", "visa_src", "paymongo"]),
 					eq(paymentIntents.paidViaAdminOverride, false)
 				)
 			)

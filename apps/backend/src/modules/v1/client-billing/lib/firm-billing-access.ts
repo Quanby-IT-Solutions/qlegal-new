@@ -21,5 +21,8 @@ export function isFirmSharedBillingAccount(account: {
 	enpUserId: string | null
 	workspaceSubOrgId: string | null
 }): boolean {
-	return account.enpUserId == null && Boolean(account.workspaceSubOrgId)
+	return (
+		(account.enpUserId === null || account.enpUserId === undefined) &&
+		Boolean(account.workspaceSubOrgId)
+	)
 }

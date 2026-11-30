@@ -21,11 +21,20 @@ const ienSigningTurn = vi.hoisted(() => ({
 }))
 
 vi.mock("@tanstack/react-query", () => ({
-	useQueries: ({ queries }: { queries: unknown[] }) =>
-		queries.map((_query, index) => ({
+	// Like TanStack Query: results go through `combine` when the caller passes one.
+	useQueries: ({
+		queries,
+		combine,
+	}: {
+		queries: unknown[]
+		combine?: (results: Array<{ data: unknown; dataUpdatedAt: number }>) => unknown
+	}) => {
+		const results = queries.map((_query, index) => ({
 			data: ienSigningTurn.signerStatuses[index],
 			dataUpdatedAt: index,
-		})),
+		}))
+		return combine ? combine(results) : results
+	},
 }))
 
 vi.mock("@/services/orpc/client", () => ({
@@ -140,6 +149,9 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	}),
 	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
 	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
+	useAcceptBookingQuoteMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useConfirmExternalQuotePaymentMutation: () => ({ mutate: vi.fn(), isPending: false }),
+	useRejectExternalQuotePaymentMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
@@ -150,6 +162,11 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 
 vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 	useAppointmentAttachmentsQuery: () => ({ data: ienSigningTurn.attachments }),
+}))
+
+// The document preview card has its own tests; here only the page's signing-turn copy matters.
+vi.mock("./appointment-ien-document-preview-card", () => ({
+	AppointmentIenDocumentPreviewCard: () => null,
 }))
 
 const linkedReview = vi.hoisted(() => ({
@@ -322,6 +339,21 @@ describe("AppointmentDetailPageContent", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Review quote" }))
 
 		expect(screen.getByRole("dialog", { name: "Review notary quote" })).toBeVisible()
+	})
+
+	it("keeps Send payment notice in the ENP action row when no deadline is set", () => {
+		appointmentData = { ...appointmentFixture, quoteExpiresAt: null }
+		profileData = { id: "enp_123", identityStatus: "verified" }
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		const sendNotice = screen.getByRole("button", { name: "Send payment notice" })
+		const cancel = screen.getByRole("button", { name: "Cancel" })
+		expect(sendNotice).toBeVisible()
+		expect(cancel).toBeVisible()
+		expect(sendNotice.closest("div.flex.flex-wrap.items-center.gap-2")).toContainElement(cancel)
+		expect(screen.queryByText("No payment deadline yet. The quote stays open.")).not.toBeInTheDocument()
+		expect(screen.queryByText("Time left to pay")).not.toBeInTheDocument()
 	})
 
 	it("shows hybrid signer setup instead of guest invites once a hybrid quote is paid", () => {

@@ -133,6 +133,7 @@ function baseRows(overrides: Partial<QlegalNotarialRows> = {}): QlegalNotarialRo
 			amountCentavos: 25000,
 			atcCode: "DS010",
 			edstCount: 1,
+			edstStamps: [],
 			edstEntryNumber: ENTRY,
 			documentType: "Special Power of Attorney",
 			notarizationType: "acknowledgment",
@@ -313,6 +314,7 @@ function quicksignTables(sealName = SEAL_NAME, roll: string | null = ROLL): Reco
 				amountCentavos: 25000,
 				atcCode: "DS010",
 				edstCount: 1,
+				edstStamps: [],
 				edstEntryNumber: ENTRY,
 				documentType: "Special Power of Attorney",
 				notarizationType: "jurat",
@@ -510,6 +512,8 @@ describe("qlegal notarial render adapter", () => {
 		expect(input.edst.paidAt).toBe(PAID_AT)
 		expect(input.edst.dsCode).toBe("DS010")
 		expect(input.edst.docType).toBe("Special Power of Attorney")
+		// Empty jsonb falls back to the scalar amount/ATC as one stamp.
+		expect(input.edst.stamps).toEqual([{ amount: "PHP 250.00", dsCode: "DS010" }])
 		expect(input.affiants[0]?.fullName).toBe("Ada Lovelace")
 		expect(input.actType).toBe("ACKNOWLEDGMENT")
 		expect(input.mode).toBe("IEN")
@@ -525,7 +529,7 @@ describe("qlegal notarial render adapter", () => {
 		expect(input.notarialRegistryId).toBeUndefined()
 	})
 
-	it("maps a live NRID above the ENB entry and omits a stub or unsynced act", () => {
+	it("maps a live NRID onto the render input and omits a stub or unsynced act", () => {
 		const act = baseRows().act
 		const live = qlegalRowsToNotarialRenderInput(
 			baseRows({
@@ -787,6 +791,60 @@ describe("qlegal notarial render adapter", () => {
 			issuance: "15 January 2020 | Cebu City",
 		})
 		expect(placement.prefill.notary?.name).toBe(SEAL_NAME)
+	})
+
+	it("maps multi-stamp eDST onto the certificate and joins amounts/ATCs on the five lines", async () => {
+		const rows = baseRows({
+			receipt: {
+				transactionNo: "BIR-REF-7781",
+				paidAt: PAID_AT,
+				amountCentavos: 7500,
+				atcCode: "DS2114",
+				edstCount: 2,
+				edstStamps: [
+					{ amountCentavos: 3000, atcCode: "DS2114" },
+					{ amountCentavos: 4500, atcCode: "DS0100" },
+				],
+				edstEntryNumber: ENTRY,
+				documentType: "Special Power of Attorney",
+				notarizationType: "acknowledgment",
+			},
+		})
+		const input = qlegalRowsToNotarialRenderInput(rows)
+		expect(input.edst.amount).toBe("PHP 75.00")
+		expect(input.edst.dsCode).toBe("DS2114")
+		expect(input.edst.stamps).toEqual([
+			{ amount: "PHP 30.00", dsCode: "DS2114" },
+			{ amount: "PHP 45.00", dsCode: "DS0100" },
+		])
+		const page = (await certificateLines(rows)).map(line => line.text).join(" ")
+		expect(page).toContain("PHP 30.00 / PHP 45.00")
+		expect(page).toContain("DS2114 / DS0100")
+		expect(page).toContain("BIR-REF-7781")
+	})
+
+	it("prefills placement with joined multi-stamp eDST lines", async () => {
+		const tables = quicksignTables()
+		const document = tables.appointment_documents?.[0]
+		if (document) {
+			document.notarizationType = "acknowledgment"
+			document.amountCentavos = 7500
+			document.atcCode = "DS2114"
+			document.edstCount = 2
+			document.edstStamps = [
+				{ amountCentavos: 3000, atcCode: "DS2114" },
+				{ amountCentavos: 4500, atcCode: "DS0100" },
+			]
+		}
+		installDb(tables)
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(placement.prefill.edstLabel).toBe("eDST PAID")
+		expect(placement.prefill.edstDetails[0]).toBe("PHP 30.00 / PHP 45.00")
+		expect(placement.prefill.edstDetails[3]).toBe("DS2114 / DS0100")
+		expect(placement.prefill.edstDetails[1]).toBe("BIR-REF-7781")
 	})
 
 	it("leaves ENB blank and does not throw when the register, receipt and OCR are missing", async () => {

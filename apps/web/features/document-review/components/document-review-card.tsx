@@ -93,6 +93,8 @@ interface DocumentReviewCardProps {
 	onSendQuote?: (request: DocumentReviewRequest) => void
 	onReject?: (request: DocumentReviewRequest) => void
 	onMessageClient?: (request: DocumentReviewRequest) => void
+	/** RON-154: only the originating ENP (enpId === viewer) may decide a Certified True Copy. */
+	viewerUserId?: string | null
 }
 
 function enpCanMessageClient(status: DocumentReviewRequest["status"]): boolean {
@@ -502,6 +504,7 @@ export function DocumentReviewCard({
 	onSendQuote,
 	onReject,
 	onMessageClient,
+	viewerUserId = null,
 }: DocumentReviewCardProps) {
 	const router = useRouter()
 	const [fileBusy, setFileBusy] = React.useState<{
@@ -737,7 +740,8 @@ export function DocumentReviewCard({
 					</Button>
 				</>
 			) : null}
-			{isEnp && (r.status === "pending" || r.status === "quote_sent") && (
+			{/* RON-149: a CTC is decided with Approve / Deny on its page, never Decline here. */}
+			{isEnp && (r.status === "pending" || r.status === "quote_sent") && !r.ctc && (
 				<>
 					<Button size="default" variant="outline" onClick={() => onReject?.(r)}>
 						{r.status === "quote_sent" ? "Cancel quote" : "Decline"}
@@ -830,7 +834,10 @@ export function DocumentReviewCard({
 					</div>
 
 					{r.ctc ? (
-						<CtcDecisionPanel request={r} viewerIsAssignedEnp={isEnp} />
+						<CtcDecisionPanel
+							request={r}
+							viewerIsAssignedEnp={Boolean(isEnp && viewerUserId && r.enpId === viewerUserId)}
+						/>
 					) : null}
 
 					{r.status === "open" && (

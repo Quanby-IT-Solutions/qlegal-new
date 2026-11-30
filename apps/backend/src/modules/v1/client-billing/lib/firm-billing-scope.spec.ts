@@ -1,8 +1,7 @@
 import { db } from "@/common/database/database.client"
-import { getSecretaryKind } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
-import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
-
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
+import { getSecretaryKind } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
@@ -55,7 +54,9 @@ const mockTenantSubOrgIds = tenantSubOrgIds as jest.MockedFunction<typeof tenant
 const { firmBillingSubOrgIds, requireFirmBillingScope } =
 	require("./firm-billing-scope") as typeof import("./firm-billing-scope")
 
-function ctx(partial: Partial<QlegalSessionContext> & { userId: string; role: string }): QlegalSessionContext {
+function ctx(
+	partial: Partial<QlegalSessionContext> & { userId: string; role: string }
+): QlegalSessionContext {
 	return {
 		subOrgIds: [],
 		...partial,
@@ -91,9 +92,7 @@ describe("firmBillingSubOrgIds", () => {
 		mockGetSecretaryKind.mockResolvedValue("enp")
 		mockMembershipQuery([{ subOrgId: "firm-1" }])
 		await expect(
-			firmBillingSubOrgIds(
-				ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["firm-1"] })
-			)
+			firmBillingSubOrgIds(ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["firm-1"] }))
 		).resolves.toEqual(["firm-1"])
 		expect(mockGetSecretaryKind).toHaveBeenCalledWith("sec-1")
 	})
@@ -101,9 +100,7 @@ describe("firmBillingSubOrgIds", () => {
 	it("returns null for enterprise secretaries", async () => {
 		mockGetSecretaryKind.mockResolvedValue("enterprise")
 		await expect(
-			firmBillingSubOrgIds(
-				ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["firm-1"] })
-			)
+			firmBillingSubOrgIds(ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["firm-1"] }))
 		).resolves.toBeNull()
 		expect(mockDb.select).not.toHaveBeenCalled()
 	})
@@ -112,9 +109,7 @@ describe("firmBillingSubOrgIds", () => {
 		mockGetSecretaryKind.mockResolvedValue("enp")
 		mockMembershipQuery([])
 		await expect(
-			firmBillingSubOrgIds(
-				ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["firm-1"] })
-			)
+			firmBillingSubOrgIds(ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["firm-1"] }))
 		).resolves.toBeNull()
 	})
 
@@ -151,18 +146,14 @@ describe("requireFirmBillingScope", () => {
 		mockGetSecretaryKind.mockResolvedValue("enp")
 		mockMembershipQuery([{ subOrgId: "firm-1" }])
 		await expect(
-			requireFirmBillingScope(
-				ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["firm-1"] })
-			)
+			requireFirmBillingScope(ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["firm-1"] }))
 		).resolves.toBe("firm-1")
 	})
 
 	it("forbids enterprise secretaries", async () => {
 		mockGetSecretaryKind.mockResolvedValue("enterprise")
 		await expect(
-			requireFirmBillingScope(
-				ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["ent-1"] })
-			)
+			requireFirmBillingScope(ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["ent-1"] }))
 		).rejects.toMatchObject({
 			code: "FORBIDDEN",
 			message: "Only firm secretaries can manage billing arrangements for their firm.",
@@ -173,9 +164,7 @@ describe("requireFirmBillingScope", () => {
 		mockGetSecretaryKind.mockResolvedValue("enp")
 		mockMembershipQuery([])
 		await expect(
-			requireFirmBillingScope(
-				ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["firm-1"] })
-			)
+			requireFirmBillingScope(ctx({ userId: "sec-1", role: "secretary", subOrgIds: ["firm-1"] }))
 		).rejects.toMatchObject({ code: "FORBIDDEN" })
 	})
 

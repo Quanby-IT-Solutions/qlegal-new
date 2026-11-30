@@ -243,7 +243,10 @@ export type ClientExtensionRequestPlan =
 	| { ok: true; clientPhp: 0; qredits: 0; grantsTime: false; setsPaymentWait: false }
 	| { ok: false; code: "consultation" | "in_person" | "not_in_session" | "notarized" | "bad_key" }
 
-/** A client request records no fee, no Qredit, and no time. */
+/**
+ * A client request records no fee, no Qredit, and no time.
+ * Consultations are blocked (free-consult client extend is parked for now).
+ */
 export function planClientExtensionRequest(input: {
 	isConsultation: boolean
 	sessionMode: string | null | undefined
@@ -251,10 +254,10 @@ export function planClientExtensionRequest(input: {
 	notarizationComplete: boolean
 	idempotencyKey: string
 }): ClientExtensionRequestPlan {
+	if (input.isConsultation) return { ok: false, code: "consultation" }
 	if (!normalizeExtensionIdempotencyKey(input.idempotencyKey)) {
 		return { ok: false, code: "bad_key" }
 	}
-	if (input.isConsultation) return { ok: false, code: "consultation" }
 	if (
 		input.sessionMode === "in_person" ||
 		(input.sessionMode !== "remote" && input.sessionMode !== "hybrid")
@@ -285,7 +288,8 @@ export function offerUnfinishedDocumentExtendOrEnd(input: {
 	notarizationComplete: boolean
 	extensionPaymentWaitOpen?: boolean
 }): boolean {
-	if (!input.inSession || input.isConsultation) return false
+	if (input.isConsultation) return false
+	if (!input.inSession) return false
 	if (!input.timerReachedZero || !input.hasPendingClientRequest) return false
 	if (input.extensionPaymentWaitOpen) return false
 	return !input.notarizationComplete

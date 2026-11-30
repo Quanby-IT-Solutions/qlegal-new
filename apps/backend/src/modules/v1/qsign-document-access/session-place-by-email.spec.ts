@@ -3,7 +3,10 @@ import { db } from "@/common/database/database.client"
 import { QsignDocumentAccessService } from "./qsign-document-access.service"
 
 jest.mock("@/config/env.config", () => ({
-	env: { NODE_ENV: "test", DATABASE_URL: "postgres://postgres@127.0.0.1:5432/notario_hook_env_test" },
+	env: {
+		NODE_ENV: "test",
+		DATABASE_URL: "postgres://postgres@127.0.0.1:5432/notario_hook_env_test",
+	},
 	publicAppUrl: () => "http://test.invalid",
 }))
 
@@ -62,7 +65,11 @@ describe("sessionPlaceByEmail", () => {
 		const orderBy = jest.fn().mockResolvedValue([
 			{
 				actorUserId: "user-ada",
-				payload: { allowed: false, details: { formattedAddress: "Refused Street" }, clientIp: "1.1.1.1" },
+				payload: {
+					allowed: false,
+					details: { formattedAddress: "Refused Street" },
+					clientIp: "1.1.1.1",
+				},
 			},
 			{
 				actorUserId: "user-ada",

@@ -586,8 +586,9 @@ function DemoSignBookDialog() {
 				<div className="space-y-1">
 					<h2 className="text-base font-semibold">Sign ENB</h2>
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Review your Electronic Notarial Book (ENB) entry, then draw or upload your signature to
-						sign it.
+						Your notary needs your signature to record your notarization in their Electronic
+						Notarial Book (ENB). Please draw or upload your signature below and click &apos;Sign Entry&apos; to
+						continue.
 					</p>
 				</div>
 
@@ -658,7 +659,7 @@ function DemoSignBookDialog() {
 						className="text-xs"
 						tabIndex={-1}
 					>
-						Sign entry
+						Sign Entry
 					</Button>
 				</div>
 			</div>

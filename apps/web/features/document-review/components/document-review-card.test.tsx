@@ -44,6 +44,12 @@ vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
 	),
 }))
 
+vi.mock("./ctc-decision-panel", () => ({
+	CtcDecisionPanel: (props: { viewerIsAssignedEnp: boolean }) => (
+		<div data-testid="ctc-decision-panel" data-assigned={String(props.viewerIsAssignedEnp)} />
+	),
+}))
+
 vi.mock("./enp-review-document-dialog", () => ({
 	EnpReviewDocumentDialog: (props: {
 		open: boolean
@@ -100,6 +106,8 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		offersOpenUntil: null,
 		offers: [],
 		alreadyApprovedByViewer: false,
+		declinedByViewer: false,
+		viewerDeclineReason: null,
 		viewerBusyWithExclusiveUpload: false,
 		respondedAt: null,
 		files: [],
@@ -1015,5 +1023,44 @@ describe("review file signer summary on the appointment card", () => {
 
 		await user.click(screen.getByRole("button", { name: "Review spa.pdf" }))
 		expect(screen.getByRole("dialog")).toHaveTextContent("spa.pdf")
+	})
+})
+
+describe("DocumentReviewCard — Certified True Copy (RON-154)", () => {
+	const ctc = {
+		stage: "under_review",
+		referenceNo: "CTC-20261129-ABCDEF",
+		registryActId: "act-1",
+		supportingFiles: {
+			validIdFileObjectId: "id-1",
+			actingOnBehalf: false,
+			authorityFileObjectId: null,
+			principalCopyFileObjectId: null,
+		},
+	} as unknown as DocumentReviewRequest["ctc"]
+
+	it("never offers the booking Send quote on a CTC", () => {
+		for (const status of ["pending", "quote_sent"] as const) {
+			const { unmount } = render(
+				<DocumentReviewCard
+					request={request({ status, ctc })}
+					isEnp
+					viewerUserId="enp_123"
+					onSendQuote={vi.fn()}
+				/>
+			)
+			expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+			unmount()
+		}
+	})
+
+	it("lets only the originating ENP decide; a secretary or other ENP-role viewer sees status only", () => {
+		const { unmount } = render(
+			<DocumentReviewCard request={request({ ctc })} isEnp viewerUserId="enp_123" />
+		)
+		expect(screen.getByTestId("ctc-decision-panel")).toHaveAttribute("data-assigned", "true")
+		unmount()
+		render(<DocumentReviewCard request={request({ ctc })} isEnp viewerUserId="secretary_9" />)
+		expect(screen.getByTestId("ctc-decision-panel")).toHaveAttribute("data-assigned", "false")
 	})
 })

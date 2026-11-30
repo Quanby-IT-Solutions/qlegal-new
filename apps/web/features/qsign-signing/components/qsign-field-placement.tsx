@@ -5,6 +5,7 @@ import * as React from "react"
 import type { FrameSkip, SigningScope } from "@repo/contracts"
 import {
 	FieldPlacementEditor,
+	isServerOwnedField,
 	recipientColorAt,
 	type DocumentField,
 	type Recipient,
@@ -31,6 +32,12 @@ import {
 	type QsignBackdropFailure,
 } from "../lib/backdrop-failure"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
+import {
+	PLACEMENT_SYNC_MS,
+	PLACEMENT_SYNC_QUIET_MS,
+	placementFrozen,
+	samePlacement,
+} from "../lib/placement-sync"
 import {
 	createQsignSigningUiDataSource,
 	loadQsignNotarialBackdropOutcome,
@@ -89,21 +96,26 @@ export function QsignFieldPlacement({
 	// Kept apart from the backdrop: a dropped preview does not change what sealing leaves off.
 	const [frameSkips, setFrameSkips] = React.useState<FrameSkip[]>([])
 	const [fields, setFields] = React.useState<SigningUiField[]>([])
+	const [fieldsReady, setFieldsReady] = React.useState(false)
 	const [workingFields, setWorkingFields] = React.useState<DocumentField[] | null>(null)
 	const [frozen, setFrozen] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [loading, setLoading] = React.useState(true)
+	const fieldsDocumentKeyRef = React.useRef<string | null>(null)
 	const listenersRef = React.useRef({ onSaved, closeOnSave, onClose })
 	listenersRef.current = { onSaved, closeOnSave, onClose }
+	const currentSignersRef = React.useRef(signers)
+	currentSignersRef.current = signers
 
-	// T-012: the ENP is keyed by role and email, so a refetch that only swaps a synthetic notary
-	// id for the stored row's id does not rebuild the data source and reload the PDF.
+	// The ENP is keyed by role and email, so replacing a synthetic notary id with the stored id
+	// does not trigger an unnecessary field refresh.
 	const signerKey = signers
 		.map(signer =>
 			signer.role === "notary"
 				? `notary:${signer.email.trim().toLowerCase()}`
 				: `${signer.id}:${signer.role}`
 		)
+		.sort()
 		.join("|")
 	const scopeKey = React.useMemo(() => JSON.stringify(scope), [scope])
 
@@ -112,13 +124,14 @@ export function QsignFieldPlacement({
 			createQsignSigningUiDataSource({
 				scope,
 				signers,
+				getSigners: () => currentSignersRef.current,
 				onReplaced: result => {
 					listenersRef.current.onSaved?.(result)
 					if (listenersRef.current.closeOnSave) listenersRef.current.onClose?.()
 				},
 				onFrozen: () => setFrozen(true),
 			}),
-		// signers and scope are read through the keys so a new array identity does not reload the PDF.
+		// Signers and scope are read through stable keys so fresh array identities do not refetch fields.
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by scopeKey and signerKey
 		[scopeKey, signerKey]
 	)
@@ -127,8 +140,7 @@ export function QsignFieldPlacement({
 		let cancelled = false
 		setLoading(true)
 		setError(null)
-		// Backdrop first: it provisions the locked notary certificate signature
-		// field. Then list fields so that slot is already in the response.
+		// The PDF and certificate backdrop are scoped to the document, not its signer roster.
 		void (async () => {
 			try {
 				const [document, outcome] = await Promise.all([
@@ -146,10 +158,6 @@ export function QsignFieldPlacement({
 				setBackdropFailure(outcome.failure)
 				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
 				setUrl(document.url)
-				const listed = await dataSource.listFields(documentId)
-				if (cancelled) return
-				setFields(listed)
-				setFrozen(listed.some(field => field.signed))
 			} catch (loadError: unknown) {
 				if (cancelled) return
 				setError(getOrpcMutationErrorMessage(loadError, "Could not open this document."))
@@ -160,8 +168,91 @@ export function QsignFieldPlacement({
 		return () => {
 			cancelled = true
 		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- scope is read through scopeKey via dataSource
-	}, [dataSource, documentId])
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- scope is read through scopeKey
+	}, [scopeKey, documentId])
+
+	React.useEffect(() => {
+		let cancelled = false
+		const fieldsDocumentKey = JSON.stringify([scopeKey, documentId])
+		if (fieldsDocumentKeyRef.current !== fieldsDocumentKey) {
+			fieldsDocumentKeyRef.current = fieldsDocumentKey
+			setFieldsReady(false)
+			setFields([])
+			setWorkingFields(null)
+		}
+		void dataSource
+			.listFields(documentId)
+			.then(listed => {
+				if (cancelled) return
+				setFields(listed)
+				setFrozen(listed.some(field => field.signed))
+				setFieldsReady(true)
+			})
+			.catch(loadError => {
+				if (cancelled) return
+				setError(getOrpcMutationErrorMessage(loadError, "Could not open this document."))
+				setFieldsReady(true)
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [dataSource, documentId, scopeKey])
+
+	// Light refresh (QUA-786): another open plot view may have moved a field —
+	// onto another page, say — and the save emits no realtime event. Re-read
+	// the list on the ceremony's 3-second beat and adopt it only when the
+	// placement really differs from this editor's working copy, and never
+	// while this editor's own edit may still be on its way to the server.
+	const lastLocalEditAtRef = React.useRef(0)
+	const workingFieldsRef = React.useRef<DocumentField[] | null>(null)
+	workingFieldsRef.current = workingFields
+	const listedFieldsRef = React.useRef<SigningUiField[]>(fields)
+	listedFieldsRef.current = fields
+	/** The server's list as of the last poll; null until the first one. */
+	const lastSeenFieldsRef = React.useRef<SigningUiField[] | null>(null)
+	const handleWorkingFieldsChange = React.useCallback((next: DocumentField[]) => {
+		lastLocalEditAtRef.current = Date.now()
+		setWorkingFields(next)
+	}, [])
+	React.useEffect(() => {
+		if (!fieldsReady || frozen) return
+		lastSeenFieldsRef.current = null
+		let cancelled = false
+		let inFlight = false
+		const quiet = () => Date.now() - lastLocalEditAtRef.current < PLACEMENT_SYNC_QUIET_MS
+		const id = window.setInterval(() => {
+			if (inFlight || quiet()) return
+			if (typeof document !== "undefined" && document.visibilityState === "hidden") return
+			inFlight = true
+			void dataSource
+				.listFields(documentId)
+				.then(listed => {
+					if (cancelled || quiet()) return
+					// Nothing new on the server since the last look: leave the working
+					// copy alone, even when it differs (a save that failed is still the
+					// user's work, not something to overwrite).
+					const lastSeen = lastSeenFieldsRef.current ?? listedFieldsRef.current
+					if (samePlacement(toExistingFields(lastSeen), listed)) return
+					lastSeenFieldsRef.current = listed
+					const local = workingFieldsRef.current ?? toExistingFields(listedFieldsRef.current)
+					// The server caught up with this editor's own save.
+					if (samePlacement(local, listed)) return
+					setFields(listed)
+					setWorkingFields(null)
+					if (placementFrozen(listed)) setFrozen(true)
+				})
+				.catch(() => {
+					// Keep the working copy; the next beat tries again.
+				})
+				.finally(() => {
+					inFlight = false
+				})
+		}, PLACEMENT_SYNC_MS)
+		return () => {
+			cancelled = true
+			window.clearInterval(id)
+		}
+	}, [dataSource, documentId, fieldsReady, frozen])
 
 	React.useEffect(
 		() => () => {
@@ -190,11 +281,15 @@ export function QsignFieldPlacement({
 	)
 	const recipients = React.useMemo(() => toRecipients(placeableSigners), [placeableSigners])
 	const existingFields = React.useMemo(() => toExistingFields(fields), [fields])
+	// Locked certificate slot does not count — ENP must still plot a body signature.
 	const signaturesComplete =
 		placeableSigners.length > 0 &&
 		placeableSigners.every(signer =>
 			(workingFields ?? existingFields).some(
-				field => field.type === "SIGNATURE" && field.recipientId === signer.id
+				field =>
+					field.type === "SIGNATURE" &&
+					field.recipientId === signer.id &&
+					!isServerOwnedField(field)
 			)
 		)
 	const completionDisabled = requireSignaturesToComplete && !signaturesComplete
@@ -228,7 +323,7 @@ export function QsignFieldPlacement({
 					{error}
 				</p>
 			) : null}
-			{loading ? (
+			{loading || (!fieldsReady && !error) ? (
 				<div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-sm">
 					<Spinner className="size-4" />
 					Loading the document…
@@ -256,7 +351,7 @@ export function QsignFieldPlacement({
 						recipients={recipients}
 						existingFields={existingFields}
 						initialFieldType={null}
-						onFieldsChange={setWorkingFields}
+						onFieldsChange={handleWorkingFieldsChange}
 						doneDisabled={completionDisabled}
 						doneDisabledReason="Finish plotting signature fields for the ENP and every client who still needs to sign."
 						signersFixed

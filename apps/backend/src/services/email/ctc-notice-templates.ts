@@ -8,6 +8,10 @@ import {
 	renderLetterEmailBody,
 	type LetterDocument,
 } from "@/modules/v1/document-review-requests/lib/ctc-letters"
+import {
+	ctcStepEmailDocument,
+	type CtcStepEmailTemplate,
+} from "@/modules/v1/document-review-requests/lib/ctc-step-emails"
 
 import type { RenderedEmail } from "./transactional-templates"
 
@@ -38,7 +42,12 @@ function parse<T>(raw: string | undefined, what: string): T {
 	return JSON.parse(raw) as T
 }
 
-function shell(doc: LetterDocument, vars: Vars, intro: string): RenderedEmail {
+/** RON-148: the branded letter email shell, shared with the Inspection / Reproduction emails. */
+export function renderLetterEmailShell(
+	doc: LetterDocument,
+	vars: Vars,
+	intro: string
+): RenderedEmail {
 	const brand = currentBrand()
 	const palette = emailPalette(brand)
 	const body = renderLetterEmailBody(doc)
@@ -82,12 +91,18 @@ export function renderCtcLetterEmail(vars: Vars): RenderedEmail {
 		letter.kind === "approval"
 			? "Your Certified True Copy request has been approved. The official letter is below and attached as a PDF. Your notary will send the fee quote next."
 			: "Your Certified True Copy request has been declined. The official letter is below and attached as a PDF. No fee is due."
-	return shell(ctcLetterDocument(letter), vars, intro)
+	return renderLetterEmailShell(ctcLetterDocument(letter), vars, intro)
+}
+
+/** RON-153: the CTC step emails (new request, received, fee quote, paid / ready). */
+export function renderCtcStepEmail(template: CtcStepEmailTemplate, vars: Vars): RenderedEmail {
+	const { doc, intro } = ctcStepEmailDocument(template, vars)
+	return renderLetterEmailShell(doc, vars, intro)
 }
 
 export function renderCtcReleaseNoticeEmail(vars: Vars): RenderedEmail {
 	const notice = parse<CtcReleaseNoticeSnapshot>(vars.notice, "The CTC release notice")
-	return shell(
+	return renderLetterEmailShell(
 		releaseNoticeDocument(notice),
 		vars,
 		"Your Certified True Copy has been released and is ready to download."

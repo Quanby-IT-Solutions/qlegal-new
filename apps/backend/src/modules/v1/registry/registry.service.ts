@@ -156,6 +156,7 @@ import {
 } from "./lib/complete-registry-act-on-qsign-seal"
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
+import { getEnpLedgerSignatureDto, loadEnpDigitalSignature } from "./lib/load-enp-digital-signature"
 import { loadSealedQsignPdfBytes } from "./lib/load-sealed-qsign-pdf"
 import {
 	MONTHLY_BOOK_BLOCKING_UPLOAD_STATUSES,
@@ -191,14 +192,15 @@ import {
 	loadNotarizationDocsForAppointment,
 	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 } from "./lib/reserve-enb-on-quote-paid"
+import { sealedActCompletionPromotion } from "./lib/sealed-notarized-enb-act"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
-import { getEnpLedgerSignatureDto, loadEnpDigitalSignature } from "./lib/load-enp-digital-signature"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import {
 	resolvePartySigningLocations,
 	resolvePreSignedFacts,
 	resolvePurposesOfNotarization,
 } from "./lib/resolve-purpose-of-notarization.js"
+import { scReuploadSweepCondition, writeScUploadOutcome } from "./lib/sc-reupload-guard"
 import { isValidVoidRequestAttachment } from "./lib/void-request-attachment.js"
 import {
 	explicitFeePhp,
@@ -1694,7 +1696,14 @@ export class RegistryService {
 			if (!url) return
 			await db
 				.update(registryActs)
-				.set({ documentUrl: url, updatedAt: new Date() })
+				.set({
+					documentUrl: url,
+					// Seal = notarized for this document even mid multi-doc session.
+					completionStatus: "completed",
+					incompleteReason: null,
+					incompleteCircumstances: null,
+					updatedAt: new Date(),
+				})
 				.where(eq(registryActs.id, actId))
 			this.scheduleEnbBackup(actId)
 		} catch (e) {
@@ -1725,7 +1734,20 @@ export class RegistryService {
 			fileObjectId,
 			appointmentId: appointmentId ?? null,
 		})
-		if (!act || act.documentUrl?.trim()) return
+		if (!act) return
+
+		// URL already present but still incomplete (pre-fix mid-session path) — promote.
+		const sealedPromotion = sealedActCompletionPromotion(act)
+		if (act.documentUrl?.trim()) {
+			if (sealedPromotion) {
+				await db
+					.update(registryActs)
+					.set({ ...sealedPromotion, updatedAt: new Date() })
+					.where(eq(registryActs.id, act.id))
+				this.scheduleEnbBackup(act.id)
+			}
+			return
+		}
 
 		this.notarizedUrlBackfillAt.set(throttleKey, Date.now())
 		await this.tryPersistNotarizedPdfUrl(enpUserId, act.id, fileObjectId, appointmentId ?? null)
@@ -2106,7 +2128,9 @@ export class RegistryService {
 			})
 
 		const submittedOnFile =
-			values.emailedAt != null || values.scpStatus === "submitted" || values.scpSubmittedAt != null
+			(values.emailedAt !== null && values.emailedAt !== undefined) ||
+			values.scpStatus === "submitted" ||
+			(values.scpSubmittedAt !== null && values.scpSubmittedAt !== undefined)
 		if (submittedOnFile && !existing?.confirmationEmailedAt) {
 			await this.notifyMonthlyBookSubmittedIfNeeded({
 				enpUserId,
@@ -2860,6 +2884,9 @@ export class RegistryService {
 				? {
 						...act,
 						qsignVerificationCode: formatVerificationCode(qsignAccess.verificationCode),
+						...(qsignAccess.revisionNumber > 0
+							? { qsignRevisionNumber: qsignAccess.revisionNumber }
+							: {}),
 					}
 				: act
 			const projectUuid = act.doconchainProjectUuid?.trim()
@@ -3060,9 +3087,7 @@ export class RegistryService {
 					displayName: file.displayName,
 					purposeOfNotarization: file.purposeOfNotarization,
 					sha256: file.sha256,
-					signedLocations: parties
-						.map(party => party.signedLocation?.trim() ?? "")
-						.filter(Boolean),
+					signedLocations: parties.map(party => party.signedLocation?.trim() ?? "").filter(Boolean),
 					signedFacts: preSignedParties.map(party => ({
 						signedAt: party.signedAt?.trim() || null,
 						signedLocation: party.signedLocation?.trim() || null,
@@ -4065,7 +4090,21 @@ export class RegistryService {
 		return parties
 	}
 
-	private scUploadColumns(upload: ScUploadOutcome | undefined, now: Date) {
+	private scUploadColumns(
+		upload: ScUploadOutcome | undefined,
+		now: Date,
+		/** T-015: a corrected copy's upload; a failure reads `reupload_failed`. */
+		reupload = false
+	) {
+		if (reupload && upload && upload.status !== "uploaded") {
+			return {
+				scUploadStatus: "reupload_failed" as const,
+				scUploadError:
+					upload.status === "missing_pdf"
+						? "The corrected notarized PDF was not available when re-uploading to the Supreme Court."
+						: upload.error,
+			}
+		}
 		if (!upload) {
 			return { scUploadStatus: null, scUploadError: null }
 		}
@@ -4141,15 +4180,67 @@ export class RegistryService {
 			pdf,
 		})
 		const now = new Date()
-		await db
-			.update(registryActs)
-			.set({ ...this.scUploadColumns(upload, now), updatedAt: now })
-			.where(eq(registryActs.id, row.id))
+		const reupload = isScReuploadStatus(row.scUploadStatus)
+		// T-015: never clobber a newer `reupload_pending` from revision N+1 (CAS on updated_at).
+		const written = await writeScUploadOutcome(
+			db,
+			row,
+			{ ...this.scUploadColumns(upload, now, reupload), updatedAt: now },
+			{ compareAndSwap: reupload }
+		)
+		if (!written) {
+			this.log.debug(`SC re-upload outcome for act ${row.id} skipped: a newer revision is queued`)
+			return null
+		}
 		this.scheduleEnbBackup(row.id)
 
 		if (upload.status === "uploaded") return null
 		if (upload.status === "missing_pdf") return "Notarized PDF is not available yet."
 		return upload.error
+	}
+
+	/**
+	 * T-015: re-upload a corrected copy to the Supreme Court now (publish kicks it best-effort; the
+	 * Super Admin Retry button calls it explicitly). Only acts flagged `reupload_pending` or
+	 * `reupload_failed` are touched; the sweep retries anything left.
+	 */
+	async reuploadCorrectedActDocuments(
+		actIds: readonly string[]
+	): Promise<{ started: boolean; message: string }> {
+		if (actIds.length === 0) {
+			return { started: false, message: "This document has no Supreme Court re-upload waiting." }
+		}
+		if (!this.scRegistry.isConfigured()) {
+			return {
+				started: false,
+				message: "The Supreme Court connection isn't configured; the re-upload stays queued.",
+			}
+		}
+		const rows = await db
+			.select({
+				id: registryActs.id,
+				enpUserId: registryActs.enpUserId,
+				scUploadStatus: registryActs.scUploadStatus,
+			})
+			.from(registryActs)
+			.where(inArray(registryActs.id, [...actIds]))
+		const pending = rows.filter(row => isScReuploadStatus(row.scUploadStatus))
+		if (pending.length === 0) {
+			return { started: false, message: "This document has no Supreme Court re-upload waiting." }
+		}
+		const errors: string[] = []
+		for (const row of pending) {
+			const enpCreds = await this.loadEnpCredentialsForScSync(row.enpUserId)
+			if (!enpCreds?.rollNumber || !enpCreds.npn) {
+				errors.push("The ENP's roll number or commission number is missing.")
+				continue
+			}
+			const result = await this.syncActToSupremeCourt(row.enpUserId, enpCreds, row.id)
+			if (!result.success && result.error) errors.push(result.error)
+		}
+		return errors.length === 0
+			? { started: true, message: "Re-upload to the Supreme Court finished." }
+			: { started: true, message: errors[0]!.slice(0, 500) }
 	}
 
 	/**
@@ -4880,7 +4971,9 @@ export class RegistryService {
 				// Incomplete ENB slots are registered without a notarized PDF — do not retry upload.
 				if (
 					row.completionStatus === "incomplete" ||
-					(row.scUploadStatus !== "failed" && row.scUploadStatus !== "missing_pdf")
+					(row.scUploadStatus !== "failed" &&
+						row.scUploadStatus !== "missing_pdf" &&
+						!isScReuploadStatus(row.scUploadStatus))
 				) {
 					return { actId, success: true, error: null }
 				}
@@ -4992,7 +5085,10 @@ export class RegistryService {
 							inArray(registryActs.scStatus, ["synced", "approved"]),
 							inArray(registryActs.scUploadStatus, ["failed", "missing_pdf"]),
 							lt(registryActs.updatedAt, retryBefore)
-						)
+						),
+						// T-015: a corrected copy waits only for the settle delay before its re-upload;
+						// same "SC holds the act" rule as publish (incl. a live sc_external_ref).
+						scReuploadSweepCondition(settledBefore, retryBefore)
 					)
 				)
 			)
@@ -5132,6 +5228,21 @@ export class RegistryService {
 
 			if (row.completionStatus === "void") continue
 			if (isRealNotarizedAct(row)) continue
+
+			// Document already sealed in this multi-doc session — keep it completed in the ENB.
+			const sealedPromotion = sealedActCompletionPromotion(row)
+			if (sealedPromotion) {
+				await db
+					.update(registryActs)
+					.set({
+						...sealedPromotion,
+						executedAt: bookDate,
+						updatedAt: now,
+					})
+					.where(eq(registryActs.id, row.id))
+				this.scheduleEnbBackup(row.id)
+				continue
+			}
 
 			const placeholderReasons = new Set([
 				MID_SESSION_INCOMPLETE_REASON,
@@ -5289,6 +5400,19 @@ export class RegistryService {
 		for (const row of existing) {
 			if (row.completionStatus === "void") continue
 			if (isRealNotarizedAct(row)) continue
+
+			const sealedPromotion = sealedActCompletionPromotion(row)
+			if (sealedPromotion) {
+				await db
+					.update(registryActs)
+					.set({
+						...sealedPromotion,
+						updatedAt: now,
+					})
+					.where(eq(registryActs.id, row.id))
+				this.scheduleEnbBackup(row.id)
+				continue
+			}
 
 			const current = row.incompleteReason?.trim() ?? ""
 			const shouldRewrite =
@@ -7717,4 +7841,9 @@ export class RegistryService {
 			)
 		}
 	}
+}
+
+/** T-015: a corrected copy's Supreme Court upload is waiting or failed. */
+export function isScReuploadStatus(status: string | null | undefined): boolean {
+	return status === "reupload_pending" || status === "reupload_failed"
 }

@@ -22,8 +22,6 @@ describe("ensureDoconchainProjectForMeetingDocument password contract", () => {
 	it("always sends a resolved documentPassword into createDoconchainProjectWithEnbStamp", () => {
 		expect(method).toMatch(/createDoconchainProjectWithEnbStamp\(/)
 		expect(method).toMatch(/documentPassword,\s*\n\s*\}/)
-		expect(method).toMatch(
-			/DocOnChain project create returned an empty document_password/
-		)
+		expect(method).toMatch(/DocOnChain project create returned an empty document_password/)
 	})
 })

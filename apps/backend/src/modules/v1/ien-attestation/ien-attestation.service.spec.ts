@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { resolveGuestInviteIntendedRoleForAppointment } from "@/modules/v1/sessions/lib/guest-invite-intended-role"
 
 import { IenAttestationService } from "./ien-attestation.service"
 
@@ -75,6 +76,10 @@ jest.mock("@/modules/v1/quicksign/lib/pre-signed-meeting-document", () => ({
 jest.mock("@/modules/v1/sessions/session-presence.service", () => ({
 	hasCapturedInPersonPresence: jest.fn(),
 	isPresenceGateOpenForUser: jest.fn(),
+}))
+
+jest.mock("@/modules/v1/sessions/lib/guest-invite-intended-role", () => ({
+	resolveGuestInviteIntendedRoleForAppointment: jest.fn().mockResolvedValue(null),
 }))
 
 const mockDb = db as unknown as {
@@ -350,6 +355,66 @@ describe("IenAttestationService attestation templates", () => {
 				"assigned-principal-1"
 			)
 		).resolves.toBe("principal")
+	})
+
+	it("allows a guest-invite principal to record attestation before MSR exists", async () => {
+		const service = createService() as unknown as {
+			resolveUserAttestationRole(
+				apt: {
+					id: string
+					enpUserId: string
+					clientUserId: string
+				},
+				documentFileId: string,
+				userId: string
+			): Promise<string | null>
+		}
+		;(resolveGuestInviteIntendedRoleForAppointment as jest.Mock).mockResolvedValueOnce(
+			"principal"
+		)
+		selectRows([])
+		selectRows([{ email: "invitee-principal@example.test" }])
+
+		await expect(
+			service.resolveUserAttestationRole(
+				{
+					id: "apt-1",
+					enpUserId: "enp-1",
+					clientUserId: "client-1",
+				},
+				"file-1",
+				"invited-principal-1"
+			)
+		).resolves.toBe("principal")
+	})
+
+	it("allows a guest-invite witness to record attestation before MSR exists", async () => {
+		const service = createService() as unknown as {
+			resolveUserAttestationRole(
+				apt: {
+					id: string
+					enpUserId: string
+					clientUserId: string
+				},
+				documentFileId: string,
+				userId: string
+			): Promise<string | null>
+		}
+		;(resolveGuestInviteIntendedRoleForAppointment as jest.Mock).mockResolvedValueOnce("witness")
+		selectRows([])
+		selectRows([{ email: "invitee-witness@example.test" }])
+
+		await expect(
+			service.resolveUserAttestationRole(
+				{
+					id: "apt-1",
+					enpUserId: "enp-1",
+					clientUserId: "client-1",
+				},
+				"file-1",
+				"invited-witness-1"
+			)
+		).resolves.toBe("witness")
 	})
 
 	it("allows a document-assigned principal to view appointment attestations", async () => {

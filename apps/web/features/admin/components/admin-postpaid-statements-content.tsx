@@ -164,7 +164,9 @@ function proofDialogDescription(
 	const parts = [
 		statement.enpName,
 		statement.periodLabel,
-		proof.amountPhp != null ? formatPhpAmount(proof.amountPhp) : null,
+		proof.amountPhp !== null && proof.amountPhp !== undefined
+			? formatPhpAmount(proof.amountPhp)
+			: null,
 		proof.referenceNo ? `Reference no. ${proof.referenceNo}` : null,
 	].filter(Boolean)
 	return parts.join(" · ")
@@ -223,20 +225,17 @@ function StatementRowActionsMenu({
 						<DropdownMenuSubTrigger>View proof</DropdownMenuSubTrigger>
 						<DropdownMenuSubContent className="min-w-44">
 							{[...proofs].reverse().map((proof, index) => (
-								<DropdownMenuItem
-									key={proof.paymentIntentId}
-									onClick={() => onViewProof(proof)}
-								>
+								<DropdownMenuItem key={proof.paymentIntentId} onClick={() => onViewProof(proof)}>
 									{proof.referenceNo ? `Ref ${proof.referenceNo}` : `Proof ${index + 1}`}
-									{proof.amountPhp != null ? ` · ${formatPhpAmount(proof.amountPhp)}` : ""}
+									{proof.amountPhp !== null && proof.amountPhp !== undefined
+										? ` · ${formatPhpAmount(proof.amountPhp)}`
+										: ""}
 								</DropdownMenuItem>
 							))}
 						</DropdownMenuSubContent>
 					</DropdownMenuSub>
 				) : null}
-				{canSetLimit ? (
-					<DropdownMenuItem onClick={onSetLimit}>Set limit</DropdownMenuItem>
-				) : null}
+				{canSetLimit ? <DropdownMenuItem onClick={onSetLimit}>Set limit</DropdownMenuItem> : null}
 				{canMark ? <DropdownMenuItem onClick={onMarkPaid}>Mark paid</DropdownMenuItem> : null}
 				{canLift ? (
 					<DropdownMenuItem disabled={liftPending} onClick={onLiftSuspension}>
@@ -445,8 +444,7 @@ export function AdminPostpaidStatementsContent({
 						<TableBody>
 							{items.map(statement => {
 								const badge = postpaidStatusBadge(statement.status)
-								const isPartial =
-									statement.amountPaidPhp > 0 && statement.amountRemainingPhp > 0
+								const isPartial = statement.amountPaidPhp > 0 && statement.amountRemainingPhp > 0
 								return (
 									<TableRow key={statement.id}>
 										<TableCell>
@@ -649,9 +647,7 @@ export function AdminPostpaidStatementsContent({
 			<ExternalTokenPurchaseProofDialog
 				paymentIntentId={proofTarget?.proof.paymentIntentId ?? null}
 				description={
-					proofTarget
-						? proofDialogDescription(proofTarget.statement, proofTarget.proof)
-						: null
+					proofTarget ? proofDialogDescription(proofTarget.statement, proofTarget.proof) : null
 				}
 				onOpenChange={closeProof}
 			/>

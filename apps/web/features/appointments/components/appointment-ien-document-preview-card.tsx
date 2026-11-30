@@ -165,6 +165,8 @@ function AppointmentIenDocumentPreviewItem({
 				onOpenChange={setPreviewOpen}
 				fileObjectId={previewNotarized ? undefined : attachment.fileObjectId}
 				pdfSourceUrl={previewNotarized ? notarizedPdfUrl : undefined}
+				downloadPdfSourceUrl={previewNotarized ? `${notarizedPdfUrl}?download=1` : undefined}
+				downloadFilename={previewNotarized ? notarizedPdfName : documentName}
 				displayName={previewNotarized ? notarizedPdfName : documentName}
 				description={
 					previewNotarized

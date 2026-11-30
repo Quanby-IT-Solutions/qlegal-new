@@ -7,14 +7,7 @@
  * already embeds; nothing here redraws them.
  */
 
-import {
-	decodePDFRawStream,
-	PDFArray,
-	PDFDocument,
-	PDFName,
-	PDFRawStream,
-	StandardFonts,
-} from "pdf-lib"
+import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream, StandardFonts } from "pdf-lib"
 
 import { CERTIFICATE_CLAUSE_KEYS } from "@repo/qsign-contracts/jurat-layout"
 import type { NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
@@ -39,6 +32,7 @@ import { layoutNotarialFrame, renderNotarialFrame } from "./render-frame.js"
 import { type RenderedNotaryProfile } from "./render-model.js"
 import { renderNotarialCertificate } from "./render-notarial-certificate.js"
 import { resolveCertificatePage, type ResolvedCertificateValues } from "./resolve-certificate.js"
+import { colorImageObjects, imageSize } from "./testing/pdf-images.js"
 
 const A4: [number, number] = [A4_PAGE_WIDTH, A4_PAGE_HEIGHT]
 
@@ -236,11 +230,8 @@ async function logoCopies(bytes: Uint8Array): Promise<{ notario: number; quanby:
 	const quanby = pngSize(assets.quanbyLegalLogo)
 	const pdf = await PDFDocument.load(bytes)
 	const counts = { notario: 0, quanby: 0 }
-	for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-		if (!(object instanceof PDFRawStream)) continue
-		if (object.dict.get(PDFName.of("Subtype"))?.toString() !== "/Image") continue
-		const width = Number(object.dict.get(PDFName.of("Width"))?.toString())
-		const height = Number(object.dict.get(PDFName.of("Height"))?.toString())
+	for (const { image } of colorImageObjects(pdf)) {
+		const { width, height } = imageSize(image)
 		if (width === notario.width && height === notario.height) counts.notario += 1
 		if (width === quanby.width && height === quanby.height) counts.quanby += 1
 	}

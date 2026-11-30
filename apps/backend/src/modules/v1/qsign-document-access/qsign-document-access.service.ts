@@ -77,6 +77,7 @@ import {
 	type DocumentAccessTokenClaims,
 	type DocumentAccessVerifierClaims,
 } from "./lib/document-access-token"
+import { documentRevisionInfo } from "./lib/document-revision-info"
 import { compareHistoryNewestFirst } from "./lib/history-order"
 import {
 	findQsignDocumentAccessByCode,
@@ -94,7 +95,14 @@ import {
 	type QsignVerifierIdentity,
 } from "./lib/record-qsign-verification-event"
 import { indexMeetingSignedAt, resolveSignerSignedAt } from "./lib/signer-signed-at"
-import { signingEventActorRole, signingEventLabel } from "./lib/signing-event-labels"
+import {
+	ADMIN_ONLY_SIGNING_EVENTS,
+	PLATFORM_ADMINISTRATOR_ACTOR,
+	REVISION_SIGNING_EVENTS,
+	revisionEventDetailFor,
+	signingEventActorRole,
+	signingEventLabel,
+} from "./lib/signing-event-labels"
 import { emailKey, usersByLowerEmail } from "./lib/users-by-email"
 import { isVerificationSessionId, mintVerificationSessionId } from "./lib/verification-session-id"
 import {
@@ -562,8 +570,7 @@ export class QsignDocumentAccessService {
 			email: person.email,
 			idVerification: (email && idByEmail.get(email)) || null,
 			// Signing-time capture first (QUA-707), then the session check.
-			signingPlace:
-				(email && (atSigningByEmail.get(email) ?? placeByEmail.get(email))) || null,
+			signingPlace: (email && (atSigningByEmail.get(email) ?? placeByEmail.get(email))) || null,
 			signedAt: person.signedAt,
 			signatureImage: enp ? ink.enpImage : (email && ink.byEmail.get(email)) || null,
 			rollNumber: person.rollNumber,
@@ -903,10 +910,11 @@ export class QsignDocumentAccessService {
 	): Promise<DocumentAccessSummary> {
 		const { access } = grant
 		const project = await this.primaryProject(access)
-		const [notary, entry, people] = await Promise.all([
+		const [notary, entry, people, revision] = await Promise.all([
 			this.notary(access),
 			this.enbEntryNumber(access, project.documentFileObjectId),
 			this.listUsers(access),
+			documentRevisionInfo(access),
 		])
 		await this.record(grant, "viewed", channel, req)
 		return {
@@ -924,6 +932,7 @@ export class QsignDocumentAccessService {
 			verifyUrl: qsignDocumentVerifyUrl(access.verificationCode),
 			signerCount: people.filter(person => person.role !== "enp").length,
 			accessExpiresAt: grant.expiresAt?.toISOString() ?? null,
+			...(revision ? { revision } : {}),
 		}
 	}
 
@@ -1076,21 +1085,36 @@ export class QsignDocumentAccessService {
 				.limit(1000),
 			this.parties(access, projectIds),
 		])
+		// T-015: a discarded draft correction is admin-only.
+		const partySigning = signing.filter(row => !ADMIN_ONLY_SIGNING_EVENTS.has(row.event))
 		const entries: DocumentAccessHistoryEntry[] = [
-			...signing.map(row => ({
+			...partySigning.map(row => ({
 				id: `signing:${row.id}`,
 				kind: "signing" as const,
 				action: row.event,
 				label: signingEventLabel(row.event, row.metadata as Record<string, unknown> | null),
-				actor: {
-					kind: row.actorUserId ? ("user" as const) : ("system" as const),
-					name: row.name?.trim() || null,
-					email: row.email?.trim() || null,
-					role: signingEventActorRole(
-						roleOf({ userId: row.actorUserId, email: row.email, role: "" }),
-						row.metadata as Record<string, unknown> | null
-					),
-				},
+				// T-015: a correction names "Platform administrator", never the staff member.
+				actor: REVISION_SIGNING_EVENTS.has(row.event)
+					? {
+							kind: "system" as const,
+							name: PLATFORM_ADMINISTRATOR_ACTOR,
+							email: null,
+							role: null,
+						}
+					: {
+							kind: row.actorUserId ? ("user" as const) : ("system" as const),
+							name: row.name?.trim() || null,
+							email: row.email?.trim() || null,
+							role: signingEventActorRole(
+								roleOf({ userId: row.actorUserId, email: row.email, role: "" }),
+								row.metadata as Record<string, unknown> | null
+							),
+						},
+				...(row.event === "revision_published"
+					? {
+							detail: revisionEventDetailFor(grant, row.metadata as Record<string, unknown> | null),
+						}
+					: {}),
 				channel: null,
 				ipAddress: null,
 				userAgent: null,

@@ -32,13 +32,14 @@ import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { env } from "@/env"
 import {
-	QuotePaymentChannelFields,
-	useQuotePaymentChannelDraft,
-} from "@/features/appointments/components/quote-payment-channel-fields"
+	EnpExternalPaymentSetupFields,
+	useEnpExternalPaymentSetup,
+} from "@/features/appointments/components/enp-external-payment-setup"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
+import { CtcLetterButton as LetterDownloadButton } from "./ctc-letter-button"
+
 import {
-	openCtcLetterPdf,
 	openCtcRequestLetterPdf,
 	useApproveCtcReviewMutation,
 	useDenyCtcReviewMutation,
@@ -126,30 +127,6 @@ function CtcSupportingFileLinks({ request }: { request: CtcDecisionRequest }) {
 				<span className="text-muted-foreground">(acting for another person or organization)</span>
 			) : null}
 		</div>
-	)
-}
-
-function LetterDownloadButton({ requestId, label }: { requestId: string; label: string }) {
-	const [busy, setBusy] = React.useState(false)
-	return (
-		<Button
-			type="button"
-			variant="outline"
-			size="sm"
-			disabled={busy}
-			onClick={async () => {
-				setBusy(true)
-				try {
-					await openCtcLetterPdf({ id: requestId })
-				} catch (e) {
-					toast.error(e instanceof Error ? e.message : "Could not open the letter")
-				} finally {
-					setBusy(false)
-				}
-			}}
-		>
-			{label}
-		</Button>
 	)
 }
 
@@ -260,10 +237,10 @@ function CtcPaymentStageNote({
 		const fee = quoteTotalPhp ? ` of ₱${quoteTotalPhp.toLocaleString("en-PH")}` : ""
 		const text = viewerIsAssignedEnp
 			? status === "quote_sent"
-				? `Waiting for payment${fee}. Review the principal's proof of payment and confirm it. Certification unlocks only after you confirm.`
-				: "Approved. Set the fee and send the quote. No fee is collected until the principal pays and you confirm the payment."
+				? `Waiting for payment${fee}. Direct-payment proofs need your confirmation; online payments clear automatically before certification.`
+				: "Approved. Set the fee and send the quote. Direct-payment proofs need your confirmation before certification."
 			: status === "quote_sent"
-				? `Approved. Pay the fee${fee} and upload your proof of payment with the reference number. The notary confirms it before certifying.`
+				? `Approved. Choose an available method to pay the fee${fee}. Upload proof and a reference number for direct payments; the notary confirms them before certifying.`
 				: "Approved. Your notary will send the fee quote."
 		return (
 			<p className="text-muted-foreground text-sm" role="status">
@@ -277,6 +254,15 @@ function CtcPaymentStageNote({
 				{viewerIsAssignedEnp
 					? "Payment confirmed. Ready for certification."
 					: "Payment confirmed. Your notary will certify and release the copy."}
+			</p>
+		)
+	}
+	if (stage === "cancelled") {
+		return (
+			<p className="text-muted-foreground text-sm" role="status">
+				{viewerIsAssignedEnp
+					? "This request was cancelled. No certification is needed."
+					: "This request was cancelled. You can submit a new Certified True Copy request from your Notarized documents."}
 			</p>
 		)
 	}
@@ -303,11 +289,9 @@ export function SendCtcQuoteDialog({
 }) {
 	const send = useSendCtcQuoteMutation()
 	const profileQ = useAuthProfileMeQuery()
-	// As for booking quotes today: direct payment (GCash, Maya, bank transfer) with proof the ENP confirms.
-	const payment = useQuotePaymentChannelDraft({
+	const externalPaymentSetup = useEnpExternalPaymentSetup({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
-		altpaynetEnabled: false,
 	})
 	const [fee, setFee] = React.useState("")
 	const [notes, setNotes] = React.useState("")
@@ -321,17 +305,23 @@ export function SendCtcQuoteDialog({
 
 	async function submit() {
 		if (feeError) return
-		const selection = payment.resolve()
-		if (!selection || selection.paymentChannel !== "external") return
+		const externalSetup = externalPaymentSetup.resolve()
+		if (!externalSetup.ok) {
+			toast.error(externalSetup.message)
+			return
+		}
 		try {
 			await send.mutateAsync({
 				id: requestId,
 				feePhp,
-				paymentChannel: "external",
-				externalPayment: selection.externalPayment,
+				...(externalSetup.externalPayment
+					? { externalPayment: externalSetup.externalPayment }
+					: {}),
 				notes: notes.trim() || undefined,
 			})
-			toast.success("Fee quote sent. The principal can now pay and upload proof of payment.")
+			toast.success(
+				"Fee quote sent. The principal can now choose a payment method; direct payments require proof."
+			)
 			onOpenChange(false)
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Could not send the quote")
@@ -344,8 +334,9 @@ export function SendCtcQuoteDialog({
 				<DialogHeader>
 					<DialogTitle>Send Certified True Copy fee quote</DialogTitle>
 					<DialogDescription>
-						You decide the fee. The principal pays it directly and uploads proof of payment with a
-						reference number; you confirm it before you can certify.
+						You decide the fee. The principal chooses an available payment method after you send the
+						quote. Add direct-payment details below to offer GCash, Maya, or bank transfer; direct-payment
+						proof must be confirmed before certification.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-1.5">
@@ -358,13 +349,10 @@ export function SendCtcQuoteDialog({
 						placeholder="e.g. 500"
 					/>
 				</div>
-				<QuotePaymentChannelFields
-					state={payment}
-					altpaynetEnabled={false}
-					allowCash={false}
-					allowBilling={false}
-					showWaiver={false}
-					idPrefix="ctc-quote-payment"
+				<EnpExternalPaymentSetupFields
+					state={externalPaymentSetup}
+					disabled={send.isPending}
+					idPrefix="ctc-quote-external"
 				/>
 				<div className="space-y-1.5">
 					<Label htmlFor="ctc-quote-notes">Notes to the principal (optional)</Label>

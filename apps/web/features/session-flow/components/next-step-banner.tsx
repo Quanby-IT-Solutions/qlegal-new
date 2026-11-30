@@ -8,11 +8,13 @@ export function NextStepBanner({
 	step,
 	className,
 	onAction,
+	actionDisabled = false,
 }: {
 	step: NextStep | null
 	className?: string
 	/** SE-6: when provided and the step carries an action, it renders as a real button. */
 	onAction?: () => void
+	actionDisabled?: boolean
 }) {
 	if (!step) return null
 	return (
@@ -31,7 +33,13 @@ export function NextStepBanner({
 				{step.instruction}
 			</p>
 			{step.action && onAction ? (
-				<Button type="button" size="sm" className="mt-2" onClick={onAction}>
+				<Button
+					type="button"
+					size="sm"
+					className="mt-2"
+					disabled={actionDisabled}
+					onClick={onAction}
+				>
 					{step.action}
 				</Button>
 			) : null}

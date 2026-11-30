@@ -60,7 +60,7 @@ export function meetingSignatureScheduleUpdatesFromSlots(args: {
 }
 
 function scheduleTimeMs(value: Date | string | null | undefined): number {
-	if (value == null) return Number.POSITIVE_INFINITY
+	if (value === null || value === undefined) return Number.POSITIVE_INFINITY
 	const time = value instanceof Date ? value.getTime() : Date.parse(String(value))
 	return Number.isFinite(time) ? time : Number.POSITIVE_INFINITY
 }

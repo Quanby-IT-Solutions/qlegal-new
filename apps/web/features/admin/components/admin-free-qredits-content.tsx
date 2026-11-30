@@ -4,12 +4,12 @@ import * as React from "react"
 import { Csv01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type {
-	AdminListFreeQreditUsageInput,
-	AdminListFreeQreditsInput,
-	AdminQreditUsagePeriodPreset,
+import {
+	AdminQreditUsagePeriodPresetEnum,
+	type AdminListFreeQreditsInput,
+	type AdminListFreeQreditUsageInput,
+	type AdminQreditUsagePeriodPreset,
 } from "@repo/contracts"
-import { AdminQreditUsagePeriodPresetEnum } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -34,8 +34,8 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import {
-	useAdminFreeQreditUsageQuery,
 	useAdminFreeQreditsQuery,
+	useAdminFreeQreditUsageQuery,
 } from "@/features/admin/api/admin-free-qredits.hooks"
 import {
 	downloadAdminFreeQreditBalancesCsv,
@@ -345,9 +345,7 @@ export function AdminFreeQreditsContent() {
 											<TableRow key={`${row.userId}:${row.workspaceSubOrgId}`}>
 												<TableCell className="max-w-[16rem]">
 													<p className="truncate text-sm font-medium">{row.userName || "—"}</p>
-													<p className="text-muted-foreground truncate text-xs">
-														{row.userEmail}
-													</p>
+													<p className="text-muted-foreground truncate text-xs">{row.userEmail}</p>
 												</TableCell>
 												<TableCell>
 													<div className="flex flex-col gap-1">
@@ -395,7 +393,9 @@ export function AdminFreeQreditsContent() {
 											type="button"
 											variant="outline"
 											size="sm"
-											disabled={(balancePage + 1) * PAGE_SIZE >= balanceTotal || balancesQ.isFetching}
+											disabled={
+												(balancePage + 1) * PAGE_SIZE >= balanceTotal || balancesQ.isFetching
+											}
 											onClick={() => setBalancePage(p => p + 1)}
 										>
 											Next

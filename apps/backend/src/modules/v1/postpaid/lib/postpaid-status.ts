@@ -106,8 +106,8 @@ export async function loadPostpaidWalletStatus(
 	workspaceSubOrgId: string
 ): Promise<PostpaidWalletStatus> {
 	const { loadWorkspaceBillingInfo, loadFirmPostpaidHeadroom } = await import("./firm-postpaid")
-	const [moduleEnabled, defaultLimit, statementTokens, [enp], [wallet], wsInfo] =
-		await Promise.all([
+	const [moduleEnabled, defaultLimit, statementTokens, [enp], [wallet], wsInfo] = await Promise.all(
+		[
 			isPostpaidBillingModuleEnabled(),
 			loadPostpaidDefaultCreditLimitTokens(),
 			loadUnpaidStatementTokens(db, userId, workspaceSubOrgId),
@@ -134,7 +134,8 @@ export async function loadPostpaidWalletStatus(
 					)
 					.limit(1))(),
 			loadWorkspaceBillingInfo(workspaceSubOrgId),
-		])
+		]
+	)
 	const isEnp = Boolean(enp)
 	const suspendedAt = wallet?.postpaidSuspendedAt ?? null
 	const unbilledTokens = wallet?.postpaidUnbilledTokens ?? 0

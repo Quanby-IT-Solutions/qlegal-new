@@ -213,6 +213,13 @@ describe("client extension request lifecycle", () => {
 		expect(planRejectClientExtension()).toEqual({ grantsTime: false, clientPhp: 0, qredits: 0 })
 	})
 
+	it("refuses consultation clients from requesting an extension", () => {
+		expect(planClientExtensionRequest({ ...request, isConsultation: true })).toEqual({
+			ok: false,
+			code: "consultation",
+		})
+	})
+
 	it("refuses a request once every document is notarized", () => {
 		expect(planClientExtensionRequest({ ...request, notarizationComplete: true }).ok).toBe(false)
 	})
@@ -247,13 +254,16 @@ describe("unfinished document Extend or End", () => {
 			false
 		)
 		expect(offerUnfinishedDocumentExtendOrEnd({ ...open, inSession: false })).toBe(false)
+	})
+
+	it("does not offer the choice for consultations", () => {
 		expect(offerUnfinishedDocumentExtendOrEnd({ ...open, isConsultation: true })).toBe(false)
 	})
 
 	it("does not re-offer Extend once payment wait is already open", () => {
-		expect(
-			offerUnfinishedDocumentExtendOrEnd({ ...open, extensionPaymentWaitOpen: true })
-		).toBe(false)
+		expect(offerUnfinishedDocumentExtendOrEnd({ ...open, extensionPaymentWaitOpen: true })).toBe(
+			false
+		)
 	})
 
 	it("waits for client payment on a positive quote and grants a free quote immediately", () => {
@@ -299,9 +309,7 @@ describe("unfinished document Extend or End", () => {
 		)
 		expect(end).toContain("assertReadyToEndSession")
 		expect(end).toContain('"consultation"')
-		expect(end).toMatch(
-			/isConsultation[\s\S]*assertReadyToEndSession\(appointmentId\)/
-		)
+		expect(end).toMatch(/isConsultation[\s\S]*assertReadyToEndSession\(appointmentId\)/)
 
 		const sessions = readFileSync(join(__dirname, "../../sessions/sessions.service.ts"), "utf8")
 		const mint = sessions.slice(

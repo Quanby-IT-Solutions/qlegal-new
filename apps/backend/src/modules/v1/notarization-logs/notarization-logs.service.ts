@@ -837,7 +837,7 @@ export class NotarizationLogsService {
 			if (
 				row.quoteAppointmentId &&
 				uploadLimitByAppointment.has(row.quoteAppointmentId) &&
-				uploadLimitByAppointment.get(row.quoteAppointmentId) == null
+				(uploadLimitByAppointment.get(row.quoteAppointmentId) ?? null) === null
 			) {
 				uploadLimitByAppointment.set(row.quoteAppointmentId, row.uploadLimitMb)
 			}

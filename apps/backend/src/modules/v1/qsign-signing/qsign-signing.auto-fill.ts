@@ -36,11 +36,17 @@ export function autoFillFieldIds(input: {
 		row.purpose !== NOTARY_CERTIFICATE_PURPOSE || callerIsNotary
 	const sameType = own.filter(row => row.type === target.type && countsForCaller(row))
 	const alreadyMarked = sameType.some(
-		row => row.id !== target.id && (row.signedAt != null || row.signatureValue != null)
+		row =>
+			row.id !== target.id &&
+			((row.signedAt !== null && row.signedAt !== undefined) ||
+				(row.signatureValue !== null && row.signatureValue !== undefined))
 	)
 	if (alreadyMarked) return [target.id]
 	const rest = sameType.filter(
-		row => row.id !== target.id && row.signedAt == null && row.signatureValue == null
+		row =>
+			row.id !== target.id &&
+			(row.signedAt === null || row.signedAt === undefined) &&
+			(row.signatureValue === null || row.signatureValue === undefined)
 	)
 	return [target.id, ...rest.map(row => row.id)]
 }

@@ -1,8 +1,5 @@
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
-import {
-	isDoconchainPlotWorkspaceLink,
-	isDoconchainVaultViewLink,
-} from "./doconchain-link-guards"
+import { isDoconchainPlotWorkspaceLink, isDoconchainVaultViewLink } from "./doconchain-link-guards"
 import {
 	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
 	isDoconchainEnvelopeDeclined,

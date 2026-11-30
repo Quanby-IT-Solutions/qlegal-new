@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { DateTimePicker } from "./date-time-picker"
@@ -63,5 +64,61 @@ describe("DateTimePicker", () => {
 		expect(root).toHaveClass("grid", "min-w-0", "grid-cols-1", "gap-2", "sm:grid-cols-2")
 		expect(dateButton).toHaveClass("w-full", "min-w-0")
 		expect(screen.getByLabelText("Schedule time")).toHaveClass("min-w-0")
+	})
+
+	it("does not clear parent time while typing an incomplete hh:mm", async () => {
+		const user = userEvent.setup()
+		const onChange = vi.fn()
+		render(
+			<DateTimePicker
+				id="quote-schedule"
+				date="2026-11-23"
+				time="09:00"
+				onChange={onChange}
+				dateLabel={null}
+				timeLabel={null}
+				ariaLabel="Schedule"
+			/>
+		)
+
+		const timeInput = screen.getByLabelText("Schedule time")
+		await user.clear(timeInput)
+		expect(onChange).not.toHaveBeenCalled()
+
+		await user.type(timeInput, "091")
+		expect(timeInput).toHaveValue("09:1")
+		expect(onChange).not.toHaveBeenCalled()
+
+		await user.type(timeInput, "5")
+		expect(timeInput).toHaveValue("09:15")
+		expect(onChange).toHaveBeenCalledWith({ date: "2026-11-23", time: "09:15" })
+	})
+
+	it("normalizes partial time on blur and clears parent when blur yields empty", () => {
+		const onChange = vi.fn()
+		render(
+			<DateTimePicker
+				id="quote-schedule-blur"
+				date="2026-11-23"
+				time="09:00"
+				onChange={onChange}
+				dateLabel={null}
+				timeLabel={null}
+				ariaLabel="Schedule"
+			/>
+		)
+
+		const timeInput = screen.getByLabelText("Schedule time")
+		fireEvent.change(timeInput, { target: { value: "09:3" } })
+		expect(onChange).not.toHaveBeenCalled()
+		fireEvent.blur(timeInput)
+		expect(timeInput).toHaveValue("09:30")
+		expect(onChange).toHaveBeenCalledWith({ date: "2026-11-23", time: "09:30" })
+
+		onChange.mockClear()
+		fireEvent.change(timeInput, { target: { value: "" } })
+		fireEvent.blur(timeInput)
+		expect(timeInput).toHaveValue("")
+		expect(onChange).toHaveBeenCalledWith({ date: "2026-11-23", time: "" })
 	})
 })

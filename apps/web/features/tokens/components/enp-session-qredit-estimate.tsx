@@ -6,6 +6,7 @@ import Link from "next/link"
 import {
 	buildUploadLimitQreditBreakdown,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	consultationQreditsPerBlock,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
 	estimateSessionTokenCharge,
 	type SessionSignerRole,
@@ -33,13 +34,26 @@ function sessionSignerCountLabel(count: number, isEstimate: boolean): string {
 
 export function consultationQreditCountLabel(
 	isEstimate: boolean,
-	durationMinutes: number = CONSULTATION_DEFAULT_DURATION_MINUTES
+	durationMinutes: number = CONSULTATION_DEFAULT_DURATION_MINUTES,
+	isInPhilippines?: boolean | null,
+	timeMultiplier?: number | null
 ): string {
 	const mins =
 		Number.isFinite(durationMinutes) && durationMinutes > 0
 			? Math.floor(durationMinutes)
 			: CONSULTATION_DEFAULT_DURATION_MINUTES
-	const base = `Estimated from a ${mins} min session (1 Qredit / 30 min).`
+	const perBlock = consultationQreditsPerBlock(isInPhilippines)
+	const mult =
+		typeof timeMultiplier === "number" &&
+		Number.isFinite(timeMultiplier) &&
+		timeMultiplier > 0 &&
+		timeMultiplier !== 1
+			? timeMultiplier
+			: null
+	const rate = `${perBlock} Qredit${perBlock === 1 ? "" : "s"} / 30 min`
+	const promo =
+		mult !== null && mult !== undefined ? ` × ${Math.round(mult * 100)}% OFW promo` : ""
+	const base = `Estimated from a ${mins} min session (${rate}${promo}).`
 	return isEstimate ? base : `${base} Locked when you sent the quote.`
 }
 
@@ -50,6 +64,9 @@ export type DocumentReviewQreditLiveDraft = {
 	sessionMode: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
 	durationMinutes?: number | null
+	isInPhilippines?: boolean | null
+	/** Consultation time Qredit multiplier (e.g. 0.5 staff OFW promo). */
+	timeMultiplier?: number | null
 	/** Client recording opt-in from upload (+1 Qredit on video/REN). */
 	clientRecordingRequested?: boolean
 	/** ENP recording opt-in from quote checkbox (+1 Qredit on video/REN). */
@@ -77,6 +94,8 @@ function mergeLiveDraftPreview(
 		sessionMode: liveDraft.sessionMode,
 		appointmentPurpose: liveDraft.appointmentPurpose,
 		durationMinutes: liveDraft.durationMinutes,
+		isInPhilippines: liveDraft.isInPhilippines,
+		timeMultiplier: liveDraft.timeMultiplier,
 		clientRecordingRequested: Boolean(liveDraft.clientRecordingRequested),
 		enpRecordingRequested: Boolean(liveDraft.enpRecordingRequested),
 		uploadLimitMb: liveDraft.uploadLimitMb,
@@ -95,6 +114,8 @@ function mergeLiveDraftPreview(
 		documentCount: computed.documentCount,
 		breakdown: computed.breakdown,
 		meetingTimeNote: computed.meetingTimeNote,
+		isInPhilippines: liveDraft.isInPhilippines ?? null,
+		timeMultiplier: liveDraft.timeMultiplier ?? null,
 		isEstimate: true,
 	}
 }
@@ -187,6 +208,8 @@ export function useAppointmentQreditPreview(
 			sessionMode,
 			appointmentPurpose,
 			durationMinutes,
+			isInPhilippines: previewQ.data.isInPhilippines,
+			timeMultiplier: previewQ.data.timeMultiplier,
 			clientRecordingRequested: Boolean(clientRecordingRequested),
 			enpRecordingRequested: Boolean(enpRecordingRequested),
 			uploadLimitMb: previewHasUploadLimitUpgrade(previewQ.data)
@@ -250,8 +273,16 @@ export function AppointmentQreditEstimate({
 	const isEstimate = preview?.isEstimate ?? false
 	const isConsultation = appointmentPurpose === "consultation"
 	const resolvedDuration = durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
+	const consultationOverseas =
+		preview?.isInPhilippines === false ||
+		preview?.breakdown.some(row => row.label.includes("× 5 Qredit"))
 	const signerCountLabel = isConsultation
-		? consultationQreditCountLabel(isEstimate, resolvedDuration)
+		? consultationQreditCountLabel(
+				isEstimate,
+				resolvedDuration,
+				consultationOverseas ? false : preview?.isInPhilippines ?? null,
+				preview?.timeMultiplier
+			)
 		: sessionSignerCountLabel(count, isEstimate)
 
 	const qreditsShort =

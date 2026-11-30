@@ -68,6 +68,9 @@ export type ClientTransactionRow = {
 	/** Viewer is on this booking only as an invited guest principal/witness. */
 	viewerIsGuestInvitee: boolean
 	viewerInviteRole: "principal" | "witness" | null
+	/** True for client uploads that can return to the public ENP pool. */
+	isPublicPoolUpload?: boolean
+	hasAssignedEnp?: boolean
 }
 
 /**
@@ -194,7 +197,9 @@ export function clientStatusFromAppointment(
 ): ClientTransactionStatus {
 	switch (appointment.status) {
 		case "confirmed":
-			return appointment.rescheduledAt != null && appointment.canStart === false
+			return appointment.rescheduledAt !== null &&
+				appointment.rescheduledAt !== undefined &&
+				appointment.canStart === false
 				? "rescheduled"
 				: "scheduled"
 		case "in_session":
@@ -230,6 +235,9 @@ export function clientStatusFromCtcStage(
 			return "ctc_paid_ready"
 		case "certified_released":
 			return "ctc_released"
+		// RON-149: a cancelled CTC reads as cancelled, never its old stage.
+		case "cancelled":
+			return "cancelled"
 	}
 }
 
@@ -337,6 +345,8 @@ function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | nu
 		start: uploadStart(upload),
 		viewerIsGuestInvitee: false,
 		viewerInviteRole: null,
+		isPublicPoolUpload: !upload.directEnpUserId && upload.initiatedBy !== "enp",
+		hasAssignedEnp: Boolean(upload.enpId),
 		amountPhp,
 		status,
 		notarizationType: upload.notarizationType,

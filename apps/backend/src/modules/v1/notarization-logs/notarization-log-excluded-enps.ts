@@ -26,7 +26,10 @@ const EXCLUDED_EMAIL_SET = new Set(
 
 /** Strip soft-delete mailbox suffixes so removed accounts still match. */
 export function normalizeNotarizationLogEmail(email: string): string {
-	return email.trim().toLowerCase().replace(/\.removed\.\d+$/i, "")
+	return email
+		.trim()
+		.toLowerCase()
+		.replace(/\.removed\.\d+$/i, "")
 }
 
 export function isExcludedFromNotarizationLogs(email: string | null | undefined): boolean {

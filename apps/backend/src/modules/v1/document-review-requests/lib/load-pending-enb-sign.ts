@@ -14,10 +14,7 @@ import { db } from "@/common/database/database.client"
  * electronic notarial book (ENB) confirmation — used for the in-app Sign / Confirm CTA.
  */
 export async function loadPendingEnbSignAppointmentByReviewId(
-	rows: Pick<
-		typeof documentReviewRequests.$inferSelect,
-		"id" | "status" | "approvedPath"
-	>[],
+	rows: Pick<typeof documentReviewRequests.$inferSelect, "id" | "status" | "approvedPath">[],
 	viewerUserId: string | null | undefined
 ): Promise<Map<string, string>> {
 	const result = new Map<string, string>()

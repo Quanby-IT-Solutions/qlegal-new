@@ -423,9 +423,7 @@ describe("TokensController external purchase roles", () => {
 			"adminRejectExternalPurchase",
 		]) {
 			expect(source).toMatch(
-				new RegExp(
-					`@Roles\\("super_admin", "accounting"\\)[\\s\\S]{0,180}async ${method}\\(`
-				)
+				new RegExp(`@Roles\\("super_admin", "accounting"\\)[\\s\\S]{0,180}async ${method}\\(`)
 			)
 		}
 	})

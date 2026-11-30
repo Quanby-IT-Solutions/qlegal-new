@@ -56,6 +56,7 @@ import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-l
 import { db } from "@/common/database/database.client"
 import { certificatePrefillForPlacement } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { EnpCustodyService } from "@/common/signing/enp-custody.service"
+import { notifyQuicksignSealed } from "@/common/signing/quicksign-sealed-listeners"
 import { sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { env } from "@/config/env.config"
@@ -77,6 +78,7 @@ import {
 	loadAppointmentSessionMode,
 } from "../quicksign/lib/qsign-ien-single-plot"
 import { isEnpPresentInMeeting } from "../sessions/lib/enp-meeting-presence"
+import { materializeQsignFieldsToMeetingScope } from "../sessions/lib/materialize-qsign-meeting-fields"
 import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
 import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
 import {
@@ -151,6 +153,7 @@ const SIGNED_URL_SECONDS = 300
 const backdropLog = new Logger("QsignNotarialBackdrop")
 const reassignLog = new Logger("QsignSignerEmailCorrection")
 const sealAuditLog = new Logger("QsignSealFailureAudit")
+const sealedNotifyLog = new Logger("QsignSealedNotify")
 const DECLINED_CONFLICT_MESSAGE = "This signing was declined in Notario.PH by Qlegal."
 const MEETING_SIGNING_REQUIRES_SESSION_MESSAGE =
 	"Join the live session before signing this document in Notario.PH by Qlegal."
@@ -252,6 +255,64 @@ export class QsignSigningService {
 
 	async listSigningFields(userId: string, scope: SigningScope): Promise<SigningField[]> {
 		const party = await this.loadPlacementViewer(userId, scope)
+		if (scope.kind === "meeting") {
+			const [project] = await db
+				.select({
+					id: quicksignProjects.id,
+					enpUserId: quicksignProjects.enpUserId,
+					plotCompletedAt: quicksignProjects.plotCompletedAt,
+					signingProvider: quicksignProjects.signingProvider,
+				})
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, scope.appointmentId),
+						eq(quicksignProjects.documentFileObjectId, scope.documentFileObjectId)
+					)
+				)
+				.orderBy(desc(quicksignProjects.updatedAt))
+				.limit(1)
+			if (
+				project?.signingProvider === "qsign" &&
+				project.plotCompletedAt &&
+				(await loadAppointmentSessionMode(db, scope.appointmentId)) === "in_person"
+			) {
+				const materialized = await materializeQsignFieldsToMeetingScope({
+					projectId: project.id,
+					appointmentId: scope.appointmentId,
+					documentFileObjectId: scope.documentFileObjectId,
+					enpUserId: project.enpUserId,
+				})
+				if (materialized.status === "no_fields") {
+					const [existingField] = await db
+						.select({ id: signingDocumentFields.id })
+						.from(signingDocumentFields)
+						.where(
+							and(
+								eq(signingDocumentFields.appointmentId, scope.appointmentId),
+								eq(signingDocumentFields.documentFileObjectId, scope.documentFileObjectId),
+								isNull(signingDocumentFields.purpose)
+							)
+						)
+						.limit(1)
+					if (!existingField) {
+						await db
+							.update(quicksignProjects)
+							.set({ plotCompletedAt: null, updatedAt: new Date() })
+							.where(
+								and(
+									eq(quicksignProjects.id, project.id),
+									isNotNull(quicksignProjects.plotCompletedAt)
+								)
+							)
+						throw new ORPCError("PRECONDITION_FAILED", {
+							message:
+								"The plotted signature fields for this document were lost. The plot has been reopened; ask the notary to re-plot the document, then reopen this link.",
+						})
+					}
+				}
+			}
+		}
 		const rows = await db.select().from(signingDocumentFields).where(scopeFilter(scope))
 		// The ENP and the assigned secretary placing fields see the whole set.
 		if (userId === party.enpUserId || party.secretaryViewer) return rows.map(toSigningField)
@@ -313,12 +374,12 @@ export class QsignSigningService {
 		if (offPage) throw new ORPCError("BAD_REQUEST", { message: offPage })
 
 		const placedAt = new Date()
-		let plotCompletedAt: string | null = null
+		const plotCompletedAt: string | null = null
 		let confirmationRequired = false
 		const stored = fields.map(field => ({
 			id: crypto.randomUUID(),
 			...fieldValues(scope, field),
-			purpose: null as const,
+			purpose: null as null,
 			signedAt: null,
 			signatureValue: null,
 			signatureType: null,
@@ -842,7 +903,7 @@ export class QsignSigningService {
 					metadata: { fieldId: field.id, role: field.role, type: field.type },
 				})
 			)
-			stored = { ...field, signedAt: null, signatureValue: null, signatureType: null }
+			stored = { ...field, signedAt: null, signatureValue: null }
 		})
 		if (!stored) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
 		return toSigningField(stored)
@@ -972,6 +1033,19 @@ export class QsignSigningService {
 		}
 		await this.syncMeetingEnbAfterComplete(input.scope)
 		await this.notifySigningUpdated(input.scope)
+		if (party.caller.role === "notary") {
+			// RON-151: the seal committed; let listeners (CTC release) react now. Best effort, the
+			// document-review cron sweeps anything missed.
+			try {
+				await notifyQuicksignSealed((await readCeremonyLink(db, input.scope)).projectIds)
+			} catch (error) {
+				sealedNotifyLog.warn(
+					`quicksign sealed notify failed: ${
+						error instanceof Error ? error.message : String(error)
+					}`.slice(0, 280)
+				)
+			}
+		}
 		return {
 			signedAt: signedAt.toISOString(),
 			role: party.caller.role,
@@ -2297,7 +2371,7 @@ export class QsignSigningService {
 							.from(quicksignSigners)
 							.where(eq(quicksignSigners.id, party.caller.id))
 							.limit(1)
-					).some(row => row.signedAt != null)
+					).some(row => row.signedAt !== null && row.signedAt !== undefined)
 				: (
 						await tx
 							.select({ status: meetingSignatureRequests.status })

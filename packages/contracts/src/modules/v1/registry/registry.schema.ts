@@ -90,6 +90,8 @@ export const RegistryActSchema = z.object({
 	 * (`QS-XXXXX-XXXXX`); the ENB View opens `/verify/document/{code}`. Null otherwise.
 	 */
 	qsignVerificationCode: z.string().nullable().optional(),
+	/** T-015: set (> 0) when a Super Admin issued a corrected copy; the code above is the current one. */
+	qsignRevisionNumber: z.number().int().optional(),
 	scStatus: ScStatusEnum,
 	scSubmittedAt: z.string().nullable(),
 	scSyncedAt: z.string().nullable(),

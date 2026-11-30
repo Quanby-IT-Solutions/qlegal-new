@@ -1,27 +1,51 @@
-import { and, eq, ilike, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm"
+import { and, eq, ilike, inArray, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm"
 
 import type { DirectorySearchInput } from "@repo/contracts"
 import { enpProfiles, subOrgs, users } from "@repo/db/schema"
 
-export type DirectoryFirmAudience = { mode: "firm"; subOrgId: string } | { mode: "marketplace" }
+export type DirectoryFirmAudience =
+	| {
+			mode: "firm"
+			subOrgId: string
+			/** T-014: the firm plus its active sub-enterprises (ENP pool). Defaults to `[subOrgId]`. */
+			poolSubOrgIds?: string[]
+	  }
+	| { mode: "marketplace" }
 
-/** Public/independent search hides firm ENPs; joined clients only see their firm's ENPs. */
+/**
+ * Public/independent search hides firm ENPs; joined clients see their firm's ENP pool
+ * (the firm and its active sub-enterprises, T-014).
+ */
 export function resolveDirectoryFirmAudience(
-	viewerClientFirmId: string | null | undefined
+	viewerClientFirmId: string | null | undefined,
+	poolSubOrgIds?: string[]
 ): DirectoryFirmAudience {
 	const id = viewerClientFirmId?.trim()
-	if (id) return { mode: "firm", subOrgId: id }
+	if (id) {
+		const pool = [...new Set([id, ...(poolSubOrgIds ?? [])])]
+		return pool.length > 1
+			? { mode: "firm", subOrgId: id, poolSubOrgIds: pool }
+			: { mode: "firm", subOrgId: id }
+	}
 	return { mode: "marketplace" }
 }
 
 export function buildDirectoryFirmScopeClause(audience: DirectoryFirmAudience): SQL {
 	if (audience.mode === "firm") {
+		const pool = audience.poolSubOrgIds?.length ? audience.poolSubOrgIds : [audience.subOrgId]
 		// Dual membership (firm_sub_org_id) or legacy ENP still sitting on the firm org.
 		return (
 			and(
 				or(
-					eq(enpProfiles.firmSubOrgId, audience.subOrgId),
-					and(eq(enpProfiles.subOrgId, audience.subOrgId), eq(subOrgs.kind, "firm"))
+					pool.length === 1
+						? eq(enpProfiles.firmSubOrgId, pool[0]!)
+						: inArray(enpProfiles.firmSubOrgId, pool),
+					and(
+						pool.length === 1
+							? eq(enpProfiles.subOrgId, pool[0]!)
+							: inArray(enpProfiles.subOrgId, pool),
+						eq(subOrgs.kind, "firm")
+					)
 				),
 				isNull(subOrgs.deletedAt)
 			) ?? sql`true`

@@ -6,13 +6,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DocumentPreviewWithKycDialog } from "./document-preview-with-kyc-dialog"
 
-const { fetchNotarizedPdfBlob, getNotarizedPdfDocumentPassword } = vi.hoisted(() => ({
-	fetchNotarizedPdfBlob: vi.fn(),
-	getNotarizedPdfDocumentPassword: vi.fn(() => null as string | null),
-}))
+const { fetchNotarizedPdfBlob, getNotarizedPdfDocumentPassword, inspectPdfPageSize } = vi.hoisted(
+	() => ({
+		fetchNotarizedPdfBlob: vi.fn(),
+		getNotarizedPdfDocumentPassword: vi.fn(() => null as string | null),
+		inspectPdfPageSize: vi.fn(),
+	})
+)
 
 vi.mock("@/env", () => ({
 	env: { NEXT_PUBLIC_API_BASE_URL: "https://api.test" },
+}))
+
+vi.mock("@/core/components/scrollable-pdf-preview", () => ({
+	ScrollablePdfPreview: ({ src, title }: { src: string; title: string }) => (
+		<div title={title} data-pdf-src={src} role="region" aria-label={title} />
+	),
 }))
 
 vi.mock("@/features/appointments/lib/open-notarized-pdf", () => ({
@@ -29,9 +38,12 @@ vi.mock("./password-unlocked-pdf-preview", () => ({
 	),
 }))
 
+vi.mock("@/features/appointments/lib/pdf-page-size", () => ({ inspectPdfPageSize }))
+
 describe("DocumentPreviewWithKycDialog", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
+		inspectPdfPageSize.mockResolvedValue(null)
 		vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock-pdf")
 		vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined)
 		vi.spyOn(window, "open").mockImplementation(() => null)
@@ -47,7 +59,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		)
 	})
 
-	it("shows PDF iframe with ENP KYC panel", async () => {
+	it("shows the scrollable PDF preview with ENP KYC panel", async () => {
 		render(
 			<DocumentPreviewWithKycDialog
 				open
@@ -67,7 +79,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		expect(window.open).not.toHaveBeenCalled()
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
-				"src",
+				"data-pdf-src",
 				"blob:mock-pdf"
 			)
 		})
@@ -78,7 +90,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		)
 	})
 
-	it("shows PDF iframe with client KYC panel for ENP preview", async () => {
+	it("shows the scrollable PDF preview with client KYC panel for ENP preview", async () => {
 		render(
 			<DocumentPreviewWithKycDialog
 				open
@@ -98,7 +110,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		expect(window.open).not.toHaveBeenCalled()
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
-				"src",
+				"data-pdf-src",
 				"blob:mock-pdf"
 			)
 		})
@@ -125,7 +137,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toBeInTheDocument()
 		})
 		expect(screen.queryByText(/government ID/i)).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Download PDF" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Download PDF" })).toBeInTheDocument()
 	})
 
 	it("loads sealed notarized PDF via pdfSourceUrl with a password gate and ENP KYC (no window.open)", async () => {
@@ -197,8 +209,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 			"fetch",
 			vi.fn().mockResolvedValue({
 				ok: true,
-				blob: async () =>
-					new Blob(["%PDF-1.7\n/Encrypt 9 0 R\n"], { type: "application/pdf" }),
+				blob: async () => new Blob(["%PDF-1.7\n/Encrypt 9 0 R\n"], { type: "application/pdf" }),
 			})
 		)
 
@@ -216,9 +227,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		await waitFor(() => {
 			expect(screen.getByText(/password-protected or encrypted/i)).toBeVisible()
 		})
-		expect(
-			screen.getByText(/re-upload an unlocked PDF/i)
-		).toBeVisible()
+		expect(screen.getByText(/re-upload an unlocked PDF/i)).toBeVisible()
 		expect(
 			screen.queryByTitle("Document preview: Notarized-Affidavit-notarized.pdf")
 		).not.toBeInTheDocument()
@@ -341,9 +350,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		})
 		expect(screen.getByLabelText("Document password")).toBeVisible()
 		expect(screen.queryByTestId("unlocked-pdf-preview")).not.toBeInTheDocument()
-		expect(
-			screen.queryByTitle("Document preview: Affidavit.pdf")
-		).not.toBeInTheDocument()
+		expect(screen.queryByTitle("Document preview: Affidavit.pdf")).not.toBeInTheDocument()
 	})
 
 	it("fetches the sealed PDF first and still displays it after the password gate when /Encrypt is missing", async () => {
@@ -378,7 +385,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
-				"src",
+				"data-pdf-src",
 				"blob:mock-pdf"
 			)
 		})
@@ -386,7 +393,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		expect(screen.queryByText("Password required")).not.toBeInTheDocument()
 	})
 
-	it("still displays a sealed PDF with no password and no /Encrypt via iframe", async () => {
+	it("still displays a sealed PDF with no password and no /Encrypt using the scrollable preview", async () => {
 		getNotarizedPdfDocumentPassword.mockReturnValue(null)
 		fetchNotarizedPdfBlob.mockResolvedValue(
 			new Blob(["%PDF-1.7\nplain sealed bytes"], { type: "application/pdf" })
@@ -406,10 +413,36 @@ describe("DocumentPreviewWithKycDialog", () => {
 		await waitFor(() => {
 			expect(fetchNotarizedPdfBlob).toHaveBeenCalled()
 			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
-				"src",
+				"data-pdf-src",
 				"blob:mock-pdf"
 			)
 		})
 		expect(screen.queryByText("Password required")).not.toBeInTheDocument()
+	})
+
+	it("preserves paper-size reporting and extra signer details with the scrollable panel", async () => {
+		inspectPdfPageSize.mockResolvedValue({
+			label: "A4",
+			dimensions: "8.27 x 11.69 in",
+			pageCount: 2,
+		})
+		render(
+			<DocumentPreviewWithKycDialog
+				open
+				onOpenChange={vi.fn()}
+				fileObjectId="file_1"
+				displayName="Agreement.pdf"
+				description="Review the document."
+				viewerHash="#view=FitH"
+				sidePanelExtra={<p>Signer status: Ready</p>}
+				kyc={{ name: "Jane Client", governmentIdType: null, front: null, back: null }}
+			/>
+		)
+		expect(await screen.findByText("Paper size: A4 (8.27 x 11.69 in) · 2 pages")).toBeVisible()
+		expect(screen.getByText("Signer status: Ready")).toBeVisible()
+		expect(screen.getByTitle("Document preview: Agreement.pdf")).toHaveAttribute(
+			"data-pdf-src",
+			"blob:mock-pdf"
+		)
 	})
 })

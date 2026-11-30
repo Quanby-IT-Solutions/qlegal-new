@@ -1,11 +1,15 @@
 import { randomInt } from "node:crypto"
-import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib"
 
-import type { CtcRequestLetter, CtcRequestLetterInput } from "@repo/contracts"
+import {
+	buildCopyRequestLetterModel,
+	COPY_REQUEST_LETTER_TITLE,
+	type CtcRequestLetter,
+	type CtcRequestLetterInput,
+} from "@repo/contracts"
 import type { documentReviewRequestFiles } from "@repo/db/schema"
 
 import { CTC_NOTARIZATION_TYPE } from "./ctc-decision"
-import { winAnsi, wrap } from "./pdf-text"
+import { createBrandedLetter } from "./ctc-letterhead"
 
 /**
  * RON-127 — the Copy Request letter a principal e-signs before submitting a Certified True Copy.
@@ -76,101 +80,53 @@ export function toStoredCtcRequestLetter(
 }
 
 /** API shape: every field except the signature image (open the PDF for that). */
-export function shapeCtcRequestLetterSummary(
-	stored: StoredCtcRequestLetter | null | undefined
-): (Omit<CtcRequestLetter, "signature"> & { signatureType: CtcRequestLetter["signature"]["signatureType"] }) | null {
+export function shapeCtcRequestLetterSummary(stored: StoredCtcRequestLetter | null | undefined):
+	| (Omit<CtcRequestLetter, "signature"> & {
+			signatureType: CtcRequestLetter["signature"]["signatureType"]
+	  })
+	| null {
 	if (!stored) return null
 	const { signature, ...rest } = stored
 	return { ...rest, signatureType: signature.signatureType }
 }
 
-const PAGE = { width: 595.28, height: 841.89, margin: 56 } // A4 portrait, points
-
+/**
+ * RON-140: the signed Copy Request PDF is the same letter the principal previewed and signed
+ * (shared model `buildCopyRequestLetterModel`), on the branded letterhead, with the e-signature
+ * and the "Signed electronically on …" line.
+ */
 export async function renderCtcRequestLetterPdf(letter: StoredCtcRequestLetter): Promise<Buffer> {
-	const pdf = await PDFDocument.create()
-	pdf.setTitle("Copy Request Letter")
-	const font = await pdf.embedFont(StandardFonts.Helvetica)
-	const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
-	const width = PAGE.width - PAGE.margin * 2
-	let page: PDFPage = pdf.addPage([PAGE.width, PAGE.height])
-	let y = PAGE.height - PAGE.margin
+	const model = buildCopyRequestLetterModel(letter)
+	const doc = await createBrandedLetter(COPY_REQUEST_LETTER_TITLE)
+	const write = doc.write
 
-	const ensure = (height: number) => {
-		if (y - height >= PAGE.margin) return
-		page = pdf.addPage([PAGE.width, PAGE.height])
-		y = PAGE.height - PAGE.margin
+	write(`${model.dateOfRequest.label}: ${model.dateOfRequest.value}`, { gap: 12 })
+	for (const block of model.addressees) {
+		block.forEach((line, i) => write(line, { bold: i === 0, align: "center", gap: 0 }))
+		doc.moveDown(10)
 	}
-	const text = (value: string, opts?: { size?: number; bold?: boolean; gap?: number }) => {
-		const size = opts?.size ?? 11
-		const face = opts?.bold ? bold : font
-		for (const line of wrap(winAnsi(value), face, size, width)) {
-			ensure(size + 4)
-			page.drawText(line, { x: PAGE.margin, y: y - size, size, font: face, color: rgb(0, 0, 0) })
-			y -= size + 4
-		}
-		y -= opts?.gap ?? 4
-	}
-	const row = (label: string, value: string) => {
-		if (!value.trim()) return
-		text(`${label}: ${value}`)
-	}
-
-	text("COPY REQUEST LETTER", { size: 15, bold: true, gap: 2 })
-	text("Request for Certified True Copy of Entry in the Electronic Notarial Book (ENB)", {
-		size: 11,
-		gap: 14,
-	})
-	// Same order as the form (RON-127): request, record details, purpose, attachments, contact
-	// details, then the e-signature last.
-	row("Date of Request", letter.dateOfRequest)
-	row("Requesting Party", letter.requestingPartyName)
-	y -= 8
-	text("Details of the notarized document", { bold: true })
-	row("Electronic Notary Public", letter.enpName)
-	row("Commission No.", letter.commissionNo)
-	row("Date of Notarization", letter.dateOfNotarization)
-	row("Document Type", letter.documentType)
-	row("Principal(s)", letter.principals)
-	row("Electronic Notarization Facility", letter.enfName)
-	row("ENB Document Entry No.", letter.enbDocEntryNo)
-	y -= 8
-	text("Purpose of the request", { bold: true })
-	text(letter.purpose)
-	if (letter.attachments.trim()) {
-		text("Attachments", { bold: true })
-		text(letter.attachments)
-	}
-	y -= 8
-	text("Contact details of the requesting party", { bold: true })
-	row("Address", letter.address)
-	row("Email", letter.email)
-	row("Contact Number", letter.contactNumber)
-	y -= 12
-	text(
-		"I certify that the information above is true and correct, and I request a Certified True Copy of the identified entry for the purpose stated.",
-		{ gap: 16 }
-	)
+	write(model.subject, { bold: true, align: "center", gap: 12 })
+	write(model.salutation, { gap: 8 })
+	write(model.intro, { gap: 8 })
+	for (const row of model.details) write(`${row.label}: ${row.value}`, { gap: 1 })
+	doc.moveDown(8)
+	write(model.confirmationsIntro, { gap: 4 })
+	model.confirmations.forEach((item, i) => write(`${i + 1}. ${item}`, { indent: 14, gap: 4 }))
+	doc.moveDown(4)
+	for (const paragraph of model.paragraphs) write(paragraph, { gap: 8 })
+	write(model.valediction, { gap: 10 })
 
 	const match = /^data:image\/(png|jpeg);base64,(.+)$/.exec(letter.signature.imageDataUrl)
 	if (match) {
 		const bytes = Buffer.from(match[2]!, "base64")
-		const image = match[1] === "png" ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes)
-		const scale = Math.min(200 / image.width, 70 / image.height, 1)
-		const w = image.width * scale
-		const h = image.height * scale
-		ensure(h + 40)
-		page.drawImage(image, { x: PAGE.margin, y: y - h, width: w, height: h })
-		y -= h + 4
+		const image = match[1] === "png" ? await doc.pdf.embedPng(bytes) : await doc.pdf.embedJpg(bytes)
+		doc.drawImage(image, 200, 60)
 	}
-	page.drawLine({
-		start: { x: PAGE.margin, y },
-		end: { x: PAGE.margin + 220, y },
-		thickness: 0.8,
-		color: rgb(0, 0, 0),
-	})
-	y -= 4
-	text(letter.requestingPartyName, { bold: true, gap: 0 })
-	text(`Signed electronically on ${letter.signedAt}`, { size: 9 })
+	doc.rule()
+	write(model.signatory.name, { bold: true, gap: 0 })
+	for (const line of model.signatory.lines) write(line, { gap: 0 })
+	doc.moveDown(6)
+	write(`Signed electronically on ${letter.signedAt}`, { size: 9 })
 
-	return Buffer.from(await pdf.save())
+	return doc.finish()
 }

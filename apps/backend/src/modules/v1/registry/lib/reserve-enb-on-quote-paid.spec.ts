@@ -3,8 +3,8 @@ import { join } from "node:path"
 
 import {
 	AWAITING_NOTARIZATION_REASON,
-	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 	reserveEnbEntriesForPaidQuote,
+	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 } from "./reserve-enb-on-quote-paid"
 
 const source = readFileSync(join(__dirname, "reserve-enb-on-quote-paid.ts"), "utf8")
@@ -118,9 +118,7 @@ describe("reserveEnbEntriesForPaidQuote", () => {
 	})
 
 	it("exports the unfinished session-end incomplete reason", () => {
-		expect(SESSION_ENDED_WITHOUT_NOTARIZATION_REASON).toBe(
-			"Session ended without notarization"
-		)
+		expect(SESSION_ENDED_WITHOUT_NOTARIZATION_REASON).toBe("Session ended without notarization")
 	})
 
 	it("skips reservation when the appointment is not confirmed", async () => {

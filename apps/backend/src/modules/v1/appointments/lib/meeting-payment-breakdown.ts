@@ -22,7 +22,12 @@ function feeFromBps(amountPhp: number, bps: number): number {
 }
 
 export function normalizeQreditsConsumed(qreditsConsumed: number | undefined | null): number {
-	if (qreditsConsumed == null || !Number.isFinite(qreditsConsumed)) return 0
+	if (
+		qreditsConsumed === null ||
+		qreditsConsumed === undefined ||
+		!Number.isFinite(qreditsConsumed)
+	)
+		return 0
 	return Math.max(0, Math.floor(qreditsConsumed))
 }
 

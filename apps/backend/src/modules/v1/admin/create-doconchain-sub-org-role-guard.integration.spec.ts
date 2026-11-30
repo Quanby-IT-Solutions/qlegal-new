@@ -134,10 +134,9 @@ suite("T-009 H1 createDoconchainSubOrg role guard (local test database)", () => 
 
 	async function wipe() {
 		const owned = `select id from sub_orgs where owner_id = any($1)`
-		await pg.query(
-			`delete from doconchain_sub_org_invites where qlegal_sub_org_id in (${owned})`,
-			[USERS]
-		)
+		await pg.query(`delete from doconchain_sub_org_invites where qlegal_sub_org_id in (${owned})`, [
+			USERS,
+		])
 		await pg.query(`delete from sub_org_admin_invites where sub_org_id in (${owned})`, [USERS])
 		await pg.query(
 			`delete from audit_events where target_id = any($1) or actor_user_id = any($1)`,
@@ -250,9 +249,7 @@ suite("T-009 H1 createDoconchainSubOrg role guard (local test database)", () => 
 		await expect(create(IDS.plain, QUANBY_LEGAL_SYSTEM_EMAIL)).rejects.toMatchObject({
 			message: expect.stringContaining("can't be made a sub-org admin"),
 		})
-		await expect(
-			create(IDS.plain, QUANBY_LEGAL_SYSTEM_EMAIL.toUpperCase())
-		).rejects.toBeDefined()
+		await expect(create(IDS.plain, QUANBY_LEGAL_SYSTEM_EMAIL.toUpperCase())).rejects.toBeDefined()
 		expect(createCalls).toBe(0)
 	})
 

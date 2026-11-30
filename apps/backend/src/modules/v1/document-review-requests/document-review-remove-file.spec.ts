@@ -95,6 +95,10 @@ function makeService() {
 		supersedeOpen: jest.fn(async () => undefined),
 		issueForAppointment: jest.fn(async () => undefined),
 	}
+	const quotePaymongo = {
+		supersedeOpen: jest.fn(async () => undefined),
+		issueForAppointment: jest.fn(async () => undefined),
+	}
 	const service = new DocumentReviewRequestsService(
 		{} as never,
 		events as never,
@@ -106,6 +110,7 @@ function makeService() {
 		{} as never,
 		quoteEinvoice as never,
 		quoteExternalPayment as never,
+		quotePaymongo as never,
 		{} as never,
 		{} as never,
 		{} as never,

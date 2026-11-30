@@ -1,8 +1,8 @@
 import {
-	type DocumentSigningDetails,
-	type ParticipantsTimelineEntry,
 	signingPartyDisplayName,
 	storedSigningPartyRole,
+	type DocumentSigningDetails,
+	type ParticipantsTimelineEntry,
 } from "@repo/contracts"
 
 export type TimelineAppearance = "in_person" | "remote"
@@ -441,16 +441,23 @@ export function buildParticipantsTimeline(
 				(userId ? usersById.get(userId)?.name : "") ||
 				email ||
 				"Signer"
-			if (review.enpId && (userId === review.enpId || email === normalizeTimelineEmail(usersById.get(review.enpId)?.email))) {
+			if (
+				review.enpId &&
+				(userId === review.enpId ||
+					email === normalizeTimelineEmail(usersById.get(review.enpId)?.email))
+			) {
 				continue
 			}
-			const acc = upsert(partyKey({ userId, email, partyIndex: party.partyIndex, clientId: review.clientId, name }), {
-				userId,
-				email,
-				partyIndex: party.partyIndex,
-				name,
-				role,
-			})
+			const acc = upsert(
+				partyKey({ userId, email, partyIndex: party.partyIndex, clientId: review.clientId, name }),
+				{
+					userId,
+					email,
+					partyIndex: party.partyIndex,
+					name,
+					role,
+				}
+			)
 			if (party.appearanceMode === "in_person" || party.appearanceMode === "remote") {
 				acc.modeVotes.push(party.appearanceMode)
 			}

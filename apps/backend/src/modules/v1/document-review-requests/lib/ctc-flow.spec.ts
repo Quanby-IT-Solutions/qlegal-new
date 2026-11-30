@@ -78,7 +78,7 @@ describe("RON-124 Certified True Copy lifecycle", () => {
 		})
 	})
 
-	it("uses the six official status labels", () => {
+	it("uses the six official status labels, plus Cancelled for a non-denial close (RON-149)", () => {
 		expect(Object.values(CTC_STAGE_LABELS)).toEqual([
 			"Received",
 			"Under Review",
@@ -86,6 +86,7 @@ describe("RON-124 Certified True Copy lifecycle", () => {
 			"Denied",
 			"Paid / Ready for Certification",
 			"Certified / Released",
+			"Cancelled",
 		])
 	})
 })

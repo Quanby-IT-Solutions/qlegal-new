@@ -42,11 +42,15 @@ import { appointmentsForSessionList } from "@/features/appointments/lib/appointm
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useScopedDocumentReviewRequests } from "@/features/document-review/api/scoped-document-review-requests"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
+import { EnpUploadForClientDialog } from "@/features/document-review/components/enp-upload-for-client-dialog"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { isConsultationOnlyAccount } from "@/features/profile/lib/account-role-badge"
 import {
+	isWaivedConsultationAppointment,
+	matchesEnpTransactionsAppointment,
 	matchesTransactionService,
 	mergeAppointmentLists,
 	TRANSACTION_SERVICES,
@@ -91,7 +95,9 @@ export function BookNotarizationContent() {
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
+	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const showGuides = !isEnp
+	const showUploadForClient = isEnp && !consultationsOnly
 
 	const pendingPrincipalQ = usePendingPrincipalIenQuicksignQuery({
 		enabled: !profileQ.isLoading,
@@ -112,7 +118,13 @@ export function BookNotarizationContent() {
 	})
 	const notaryBookingsQ = useAppointmentsQuery({ page: 1, limit: 100, order: "newest" })
 	const ownBookings = selectAppointmentList(ownBookingsQ.data)?.items ?? []
-	const notaryBookings = isEnp ? (selectAppointmentList(notaryBookingsQ.data)?.items ?? []) : []
+	// Waived consultations (e.g. staff OFW) belong under Appointments → Sessions for the ENP,
+	// not in Transactions.
+	const notaryBookings = isEnp
+		? (selectAppointmentList(notaryBookingsQ.data)?.items ?? []).filter(
+				a => !isWaivedConsultationAppointment(a)
+			)
+		: []
 	const allTransactions = appointmentsForSessionList(
 		mergeAppointmentLists(notaryBookings, ownBookings)
 	)
@@ -323,8 +335,10 @@ export function BookNotarizationContent() {
 								{option.label}
 							</Button>
 						))}
+						{showUploadForClient ? <EnpUploadForClientDialog /> : null}
 						<BookNotarizationPageActions
 							purpose={service === "consultation" ? "consultation" : "notarization"}
+							label={isEnp ? "Upload for yourself" : undefined}
 							listenForInvite={false}
 							tourAnchor={false}
 							className="h-10"
@@ -385,7 +399,8 @@ export function BookNotarizationContent() {
 										<EnpSharedCalendar
 											onViewDetails={viewDetails}
 											filterAppointment={appointment =>
-												matchesTransactionService(appointment, service) && matches(appointment)
+												matchesEnpTransactionsAppointment(appointment, service) &&
+												matches(appointment)
 											}
 											filterDate={day}
 										/>

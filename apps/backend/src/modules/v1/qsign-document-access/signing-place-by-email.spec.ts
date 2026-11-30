@@ -4,7 +4,10 @@ import { signingTimeLine } from "./lib/certificate-of-completion"
 import { QsignDocumentAccessService } from "./qsign-document-access.service"
 
 jest.mock("@/config/env.config", () => ({
-	env: { NODE_ENV: "test", DATABASE_URL: "postgres://postgres@127.0.0.1:5432/notario_hook_env_test" },
+	env: {
+		NODE_ENV: "test",
+		DATABASE_URL: "postgres://postgres@127.0.0.1:5432/notario_hook_env_test",
+	},
 	publicAppUrl: () => "http://test.invalid",
 }))
 

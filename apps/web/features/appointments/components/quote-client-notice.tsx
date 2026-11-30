@@ -65,10 +65,9 @@ export function EnpSessionPolicyNotice({
 				</div>
 			)}
 			<p>
-				Once payment has been made, the platform fee and applicable eDST fees are non-refundable.
-				Notarial service fees are also non-refundable; however, you may reschedule your appointment
-				or choose another service offered by your ENP and apply your payment toward the new booking.
-				Check the Payment Instructions &amp; Policy of the ENP when you Review Quote.
+				Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You may
+				reschedule or apply your service payment to another booking with the same ENP. Review your
+				ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
 			</p>
 			<div
 				className={cn(

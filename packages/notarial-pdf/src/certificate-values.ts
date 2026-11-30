@@ -88,12 +88,14 @@ export function formatCertificateEnb(enb: JuratSnapshot["enb"]): string {
 }
 
 /**
- * A live Notarial Registry ID, or `""` when there is nothing to print.
+ * A live Notarial Registry ID, or `""` when there is none.
  *
  * The Supreme Court sync stores `NRID-…|NRN-…`. Only the id before the bar
- * is printed, and only when it is a real `NRID-…`. A stub id, a blank, and
- * any placeholder (`—`, `N/A`, `pending`, `Pending SC sync`) print nothing:
- * the certificate keeps the label and leaves the value blank.
+ * is kept, and only when it is a real `NRID-…`. A stub id, a blank, and any
+ * placeholder (`—`, `N/A`, `pending`, `Pending SC sync`) return `""`.
+ *
+ * The sealed PDF does not print this value. The public verify page and the
+ * registry UI still show it.
  */
 export function certificateNotarialRegistryId(value: string | null | undefined): string {
 	const id = value?.split("|", 1)[0]?.trim() ?? ""
@@ -106,10 +108,10 @@ export function certificateNotarialRegistryId(value: string | null | undefined):
  * The eDST detail block's five lines, in printed order.
  *
  * ```
- * PHP 30.00            the amount paid
+ * PHP 30.00            the amount paid (or "PHP 30.00 / PHP 45.00" for N stamps)
  * 2502342342342342     the reference number
  * 05.Nov.2026 08.33    when it was paid
- * DS114                the BIR documentary-stamp form code
+ * DS114                the BIR ATC (or "DS2114 / DS0100" for N stamps)
  * Affidavit            the instrument type it was paid for
  * ```
  *
@@ -121,6 +123,13 @@ export function certificateNotarialRegistryId(value: string | null | undefined):
  * box visibly reflows when the document is notarized, or a reader of the sealed
  * page finds the amount on the form-code line. One function makes that a
  * property of the code rather than two files agreeing.
+ *
+ * ## Why joined amounts / ATCs when count ≥ 2
+ *
+ * The certificate's eDST box is a fixed five-line slot (v11 draws at most five).
+ * Each stamp still contributes its own amount and ATC; they share the
+ * transaction, payment time, and document type. Joining on the amount and ATC
+ * lines keeps every stamp visible without growing frozen geometry.
  *
  * ## Why an empty array rather than five empty strings
  *
@@ -141,14 +150,35 @@ export function edstDetailLines(input: {
 	paidAt?: Date | null
 	dsCode?: string | null
 	docType?: string | null
+	/** Preferred when the instrument has more than one stamp. */
+	stamps?: ReadonlyArray<{ amount?: string | null; dsCode?: string | null }> | null
 }): string[] {
 	if (input.status !== "PAID") return []
 	const clean = (value: string | null | undefined) => value?.trim() ?? ""
+	const stampRows = (input.stamps ?? [])
+		.map(stamp => ({ amount: clean(stamp.amount), dsCode: clean(stamp.dsCode) }))
+		.filter(stamp => stamp.amount || stamp.dsCode)
+
+	const amountLine =
+		stampRows.length > 1
+			? stampRows
+					.map(stamp => stamp.amount)
+					.filter(Boolean)
+					.join(" / ")
+			: stampRows[0]?.amount || clean(input.amount)
+	const dsCodeLine =
+		stampRows.length > 1
+			? stampRows
+					.map(stamp => stamp.dsCode)
+					.filter(Boolean)
+					.join(" / ")
+			: stampRows[0]?.dsCode || clean(input.dsCode)
+
 	return [
-		clean(input.amount),
+		amountLine,
 		clean(input.reference),
 		input.paidAt ? formatEdstPaidAt(input.paidAt) : "",
-		clean(input.dsCode),
+		dsCodeLine,
 		clean(input.docType),
 	]
 }
@@ -198,6 +228,7 @@ export function resolvedCertificateValues(
 			paidAt: snapshot.edstPaidAt,
 			dsCode: snapshot.edstDsCode,
 			docType: snapshot.edstDocType,
+			stamps: snapshot.edstStamps,
 		}),
 		notaryName: notary.name,
 		notaryRollLines: [

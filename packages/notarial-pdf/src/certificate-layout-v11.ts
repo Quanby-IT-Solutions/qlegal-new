@@ -130,20 +130,6 @@ export const CERTIFICATE_V11_VERSION = 11
 /** Border weight of every box and cell rule in the reference. */
 export const BORDER = 0.75
 
-/**
- * How far the ENB box grows, and how far eDST and the verification QR move
- * down, when a live NRID is printed inside the box.
- *
- * 442.48 − 419.953. The heading, caption, entry number and box top stay put.
- * Zero when no live id is drawn, so the box and the column under it stay on
- * the reference. The nudge stays under the 29.27 pt cap (ACKNOWLEDGMENT_LAND
- * at 6 signers, eDST t1 ≤ 780).
- */
-export const ENB_NRID_GROWTH = 442.48 - 419.953
-
-/** Times-Bold descender, so the entry-number erase slot stops above the NRID. */
-const ENTRY_GLYPH_BOTTOM = 409.37 + (217 / 1000) * 12.84
-
 /** Distance between two body rows' top borders. */
 export const ROW_PITCH = 22.852
 
@@ -300,20 +286,6 @@ export const CERTIFICATE_V11 = {
 	},
 
 	// --- the right column ----------------------------------------------------
-	/**
-	 * Times-Bold label and value inside the ENB box, under the entry number.
-	 * Drawn only for a live id. The box then grows by {@link ENB_NRID_GROWTH};
-	 * without an id nothing here is printed and the box stays at `enb.t1`.
-	 */
-	nrid: {
-		label: "Notarial Registry ID (NRID)",
-		labelSize: 8,
-		labelBaselineT: 420.4,
-		valueSize: 10,
-		valueBaselineT: 431.9,
-		/** Side inset inside the ENB border, so a long id stays off the rule. */
-		padX: 6,
-	},
 	enb: {
 		x0: 306.703,
 		x1: 569.012,
@@ -368,11 +340,6 @@ export type V11Shifts = {
 	top: number
 	rows: number
 	closing: number
-	/**
-	 * Extra drop of the ENB box bottom and of the right-column blocks under
-	 * it (eDST, verification QR). Absent unless a live NRID is printed.
-	 */
-	nrid?: number
 }
 
 function linesOf(clause: CertificateClauseKey): ClauseLines {
@@ -451,17 +418,11 @@ export function layoutV11(
 	capacity: number,
 	clause: CertificateClauseKey = "JURAT",
 	/** The reserved lines. Production passes none; the spec passes a synthetic act. */
-	lines: ClauseLines = linesOf(clause),
-	/** Set when a live NRID is printed inside the ENB box. */
-	options?: { notarialRegistryId?: boolean }
+	lines: ClauseLines = linesOf(clause)
 ): CertificateLayout {
 	const rows = Math.min(Math.max(1, Math.trunc(signerCount)), capacity)
 	const clauseLines = lines ?? linesOf(clause)
-	const nrid = options?.notarialRegistryId ? ENB_NRID_GROWTH : 0
-	const shifts: V11Shifts = {
-		...shiftsFor(clause, rows, clauseLines),
-		...(nrid ? { nrid } : {}),
-	}
+	const shifts: V11Shifts = shiftsFor(clause, rows, clauseLines)
 	const top = shifts.top
 	const tableBottom = V.table.firstRowBottomT + belowTable(shifts)
 	// Everything under the closing (the notary card and below).
@@ -537,19 +498,9 @@ export function layoutV11(
 	// Centred on the reference's own value centre (0.38 pt left of the box's),
 	// between the inner edges of the box's side borders.
 	const enbLeft = V.enb.x0 + BORDER
-	// The value slot stops at the entry number. A live NRID is its own rect
-	// under that, so resolving the entry does not wipe the id.
-	const enbSlotBottom = nrid ? ENTRY_GLYPH_BOTTOM + 0.5 : 418.8
-	const enb = rectT(enbLeft, t(398.4), 2 * V.enb.valueCenterX - enbLeft, t(enbSlotBottom))
-	const nridRect = nrid
-		? rectT(
-				V.enb.x0 + BORDER + V.nrid.padX,
-				t(V.nrid.labelBaselineT - (683 / 1000) * V.nrid.labelSize),
-				V.enb.x1 - BORDER - V.nrid.padX,
-				t(V.nrid.valueBaselineT + (217 / 1000) * V.nrid.valueSize)
-			)
-		: undefined
-	const column = (value: number) => t(value) + nrid
+	// The value slot fills the rest of the box under the caption.
+	const enb = rectT(enbLeft, t(398.4), 2 * V.enb.valueCenterX - enbLeft, t(418.8))
+	const column = (value: number) => t(value)
 	const edstLabelHalf = V.edst.x1 - BORDER - 0.5 - V.edst.labelCenterX
 	const edst = rectT(
 		V.edst.labelCenterX - edstLabelHalf,
@@ -599,9 +550,9 @@ export function layoutV11(
 		["box B (the signer table)", t(V.b.t1)],
 		["box C (the commission details)", t(V.c.t1)],
 		["the notary card", t(V.card.t1)],
-		["the ENB box", t(V.enb.t1) + nrid],
-		["the eDST box", t(V.edst.t1) + nrid],
-		["the verification QR", t(V.verify.t0) + V.verify.size + nrid],
+		["the ENB box", t(V.enb.t1)],
+		["the eDST box", t(V.edst.t1)],
+		["the verification QR", t(V.verify.t0) + V.verify.size],
 		["the closing text", closingBottomT],
 	]
 	for (const [edge, edgeT] of bodyEdges) {
@@ -627,7 +578,6 @@ export function layoutV11(
 			notaryDetails,
 			notaryDetailRows,
 			enb,
-			...(nridRect ? { nrid: nridRect } : {}),
 			edst,
 			edstDetails,
 			swornDate,

@@ -339,16 +339,18 @@ export function presentCertificateHistory(history: DocumentAccessHistoryEntry[])
 		}
 		signing.push(entry)
 	}
-	const summaries: Array<ShownEvent & { id: string }> = [...placed.entries()].map(([label, rows]) => {
-		const ordered = [...rows].sort(byTime)
-		const first = ordered[0]!
-		return {
-			at: first.at,
-			id: first.id,
-			label: rows.length > 1 ? placedSummary(label, rows.length) : label,
-			detail: actorDetail(first),
+	const summaries: Array<ShownEvent & { id: string }> = [...placed.entries()].map(
+		([label, rows]) => {
+			const ordered = [...rows].sort(byTime)
+			const first = ordered[0]!
+			return {
+				at: first.at,
+				id: first.id,
+				label: rows.length > 1 ? placedSummary(label, rows.length) : label,
+				detail: actorDetail(first),
+			}
 		}
-	})
+	)
 	const signingShown = [
 		...summaries,
 		...signing.map(entry => ({ ...toShown(entry), id: entry.id })),
@@ -373,7 +375,10 @@ function actorDetail(entry: DocumentAccessHistoryEntry): string {
 }
 
 function toShown(entry: DocumentAccessHistoryEntry): ShownEvent {
-	return { at: entry.at, label: entry.label, detail: actorDetail(entry) }
+	// T-015: a corrected copy's row carries its reason (party view; the actor is the platform).
+	const reason = entry.action === "revision_published" ? entry.detail?.trim() : null
+	const detail = actorDetail(entry)
+	return { at: entry.at, label: entry.label, detail: reason ? `${detail} - Reason: ${reason}` : detail }
 }
 
 class Sheet {

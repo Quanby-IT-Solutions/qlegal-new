@@ -1,6 +1,5 @@
 import { Module } from "@nestjs/common"
 
-import { DoconchainModule } from "@/services/doconchain/doconchain.module"
 import { QsignDocumentAccessModule } from "@/modules/v1/qsign-document-access/qsign-document-access.module"
 
 import { VerifyDocumentRateLimitGuard } from "./verify-document-rate-limit.guard"
@@ -10,7 +9,7 @@ import { VerifyHttpController } from "./verify.http.controller"
 import { VerifyService } from "./verify.service"
 
 @Module({
-	imports: [DoconchainModule, QsignDocumentAccessModule],
+	imports: [QsignDocumentAccessModule],
 	controllers: [
 		VerifyHttpController,
 		VerifyEnpCommissionHttpController,

@@ -17,7 +17,11 @@ vi.mock("@tanstack/react-query", async () => {
 	const actual = await vi.importActual<typeof import("@tanstack/react-query")>("@tanstack/react-query")
 	return {
 		...actual,
-		useQueries: () => [{ data: participants.data }],
+		// Like TanStack Query: results go through `combine` when the caller passes one.
+		useQueries: ({ combine }: { combine?: (results: Array<{ data: unknown }>) => unknown }) => {
+			const results = [{ data: participants.data }]
+			return combine ? combine(results) : results
+		},
 	}
 })
 

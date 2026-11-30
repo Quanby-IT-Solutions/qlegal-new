@@ -44,11 +44,6 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import {
-	assertAppointmentNotarizationNotFrozen,
-	isAppointmentNotarizationFrozen,
-	NOTARIZATION_UNAVAILABLE_MESSAGE,
-} from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
@@ -66,6 +61,11 @@ import {
 	meetingTimeRecipientIds,
 } from "@/modules/v1/appointments/lib/ren-extension-request"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
+import {
+	assertAppointmentNotarizationNotFrozen,
+	isAppointmentNotarizationFrozen,
+	NOTARIZATION_UNAVAILABLE_MESSAGE,
+} from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import {
 	bindGuestInviteOnJoin,
@@ -80,7 +80,9 @@ import {
 	type PerInviteTokenVerdict,
 } from "@/modules/v1/sessions/lib/guest-invite-binding"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
+import { resolveGuestInviteIntendedRoleForUser } from "@/modules/v1/sessions/lib/guest-invite-intended-role"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
+import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
@@ -96,11 +98,11 @@ import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-en
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { activeSessionConflictMessage } from "./lib/active-session-guard"
-import { meetingEndsAtAfterPauseResume } from "./lib/meeting-timer-pause"
 import {
 	loadReviewManagedParticipants,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
+import { meetingEndsAtAfterPauseResume } from "./lib/meeting-timer-pause"
 import { isRecordingClaim, RECORDING_CLAIM_PREFIX } from "./lib/recording-claim"
 import {
 	egressEndedAt,
@@ -606,6 +608,8 @@ export class SessionsService {
 			if (!isLegacyCommissionHearingAppointment) {
 				await assertSameFirmOrIndependent(apt.clientUserId, apt.enpUserId, {
 					jobWorkspaceSubOrgId: apt.workspaceSubOrgId,
+					jobPairingBasis: apt.pairingBasis,
+					jobEnpFirmSubOrgId: apt.enpFirmSubOrgId,
 				})
 			}
 			if (!(isLegacyCommissionHearingAppointment && isClient)) {
@@ -739,7 +743,18 @@ export class SessionsService {
 			perInvite?.intendedRole === "principal" || perInvite?.intendedRole === "witness"
 				? perInvite.intendedRole
 				: undefined
-		const guestIntendedRole = perInviteRole ?? sessionRoom.guestInviteIntendedRole ?? undefined
+		/**
+		 * Prefer this guest's invite row over the room-level default. Multi-party rooms
+		 * mix principals and witnesses; the room default alone would mis-label invitees
+		 * who open from Transactions without a per-invite token.
+		 */
+		const inviteRowRole =
+			perInviteRole ??
+			(await resolveGuestInviteIntendedRoleForUser(sessionRoom.id, ctx.userId, {
+				roomFallback: sessionRoom.guestInviteIntendedRole,
+			}))
+		const guestIntendedRole =
+			inviteRowRole ?? sessionRoom.guestInviteIntendedRole ?? undefined
 
 		return {
 			kind: "ok",
@@ -2881,6 +2896,9 @@ export class SessionsService {
 		}
 
 		if (options.mode === "daily") {
+			if (!(await isDailyLivenessModuleEnabled())) {
+				return { ok: true }
+			}
 			const today = manilaCalendarDate()
 			const [passed] = await db
 				.select({ id: dailyLivenessValidations.id })

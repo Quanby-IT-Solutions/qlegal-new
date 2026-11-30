@@ -26,14 +26,6 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 	}),
 }))
 
-vi.mock("@/features/appointments/components/meeting/document-preview-with-kyc-dialog", () => ({
-	DocumentPreviewWithKycPanel: ({ displayName }: { displayName: string }) => (
-		<div data-testid="edst-document-preview">{displayName}</div>
-	),
-	DocumentPreviewWithKycDialog: ({ open, displayName }: { open: boolean; displayName: string }) =>
-		open ? <div role="dialog">{displayName}</div> : null,
-}))
-
 const savedDocument: AppointmentEdstDocument = {
 	fileObjectId: "file-1",
 	displayName: "Affidavit of Loss",
@@ -128,7 +120,8 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByText("eDST PAID")).toBeVisible()
 		expect(screen.getAllByText("25-0000184-0000417").length).toBeGreaterThan(0)
 		expect(screen.getByText("PHP 30.00")).toBeVisible()
-		expect(screen.getByText("DST114")).toBeVisible()
+		// d8ab28b2e: the ATC now shows on each stamp and on the certificate preview too.
+		expect(screen.getAllByText("DST114")[0]).toBeVisible()
 		expect(screen.getByLabelText("eDST transaction no.")).toBeDisabled()
 		expect(screen.getByLabelText("Entry no.")).toHaveValue("15-003-11-2026")
 		expect(screen.getByText("Locked for this document.")).toBeVisible()
@@ -154,22 +147,28 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByRole("button", { name: "Collapse" })).toBeEnabled()
 	})
 
-	it("explains that multiple stamps on one document share a single BIR receipt", async () => {
-		const user = userEvent.setup()
+	it("explains that multiple stamps on one document share a single BIR receipt", () => {
 		queryState.data = {
 			editable: true,
 			documents: [{ ...savedDocument, edstCount: 3, transactionNo: null, paidAt: null }],
 		}
 		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
 
-		expect(screen.getByText(/3 stamps on this document share one BIR receipt/i)).toBeVisible()
-		expect(screen.getByText(/Total for all 3 stamps/i)).toBeVisible()
+		// d8ab28b2e: each stamp has its own amount and ATC; only the receipt fields are shared.
+		expect(
+			screen.getByText(/3 stamps on this document — each has its own amount and ATC/i)
+		).toBeVisible()
+		expect(screen.getByText(/Transaction number and payment time are shared/i)).toBeVisible()
+		expect(
+			screen.getByText(
+				(_, element) =>
+					element?.tagName === "P" &&
+					element.textContent?.replace(/\s+/g, " ").trim() === "Stamp 1 of 3"
+			)
+		).toBeVisible()
+		expect(screen.getByText(/Notarial certificate eDST preview — 3 stamps/i)).toBeVisible()
 		expect(screen.getByText(/Please fill up the BIR eDST Receipt Details/i)).toBeVisible()
 		expect(screen.getByText(/enter the BIR eDST receipt payment details for each document type/i)).toBeVisible()
-		expect(screen.getByRole("button", { name: "Open full preview" })).toBeEnabled()
-
-		await user.click(screen.getByRole("button", { name: "Open full preview" }))
-		expect(screen.getByRole("dialog")).toHaveTextContent("Affidavit of Loss")
 	})
 
 	it("stacks BIR payment date and payment time so the fields do not overlap on mobile", () => {
@@ -188,7 +187,7 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByLabelText("Payment time (PHT)")).toHaveValue("09:10")
 	})
 
-	it("numbers documents and syncs the selected tile with the numbered preview chips", async () => {
+	it("numbers documents and syncs the selected tile with the receipt editor", async () => {
 		const user = userEvent.setup()
 		queryState.data = {
 			editable: true,
@@ -212,19 +211,20 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByText(/2 documents still need details/i)).toBeVisible()
 		expect(screen.getByText("Document 1 of 3")).toBeVisible()
 		expect(screen.getByText("1 of 3 complete")).toBeVisible()
-		expect(screen.getByText("Document previews")).toBeVisible()
-		expect(screen.getByRole("tablist", { name: "Stamped documents" })).toBeVisible()
-		expect(screen.getByRole("tab", { name: "#1 Deed of Sale" })).toBeVisible()
-		expect(screen.getByRole("tab", { name: "#2 Affidavit of Loss" })).toBeVisible()
-		expect(screen.getByRole("tab", { name: "#3 Special Power of Attorney" })).toBeVisible()
+		expect(screen.queryByText("Document previews")).not.toBeInTheDocument()
+		expect(screen.queryByRole("tablist", { name: "Stamped documents" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Open full preview" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Show preview" })).not.toBeInTheDocument()
 
 		expect(screen.getAllByLabelText(/^eDST transaction no\.$/)).toHaveLength(2)
-		expect(screen.getAllByTestId("edst-document-preview")).toHaveLength(1)
-		expect(screen.getByTestId("edst-document-preview")).toHaveTextContent("Deed of Sale")
 
-		await user.click(screen.getByRole("tab", { name: "#2 Affidavit of Loss" }))
+		await user.click(
+			screen.getByRole("button", {
+				name: "Document 2 of 3, Affidavit of Loss, Needs details",
+			})
+		)
 		expect(screen.getByText("Document 2 of 3")).toBeVisible()
-		expect(screen.getByTestId("edst-document-preview")).toHaveTextContent("Affidavit of Loss")
+		expect(screen.getByLabelText("Entry no.")).toHaveValue("15-004-11-2026")
 
 		await user.click(
 			screen.getByRole("button", {
@@ -232,14 +232,7 @@ describe("EdstDetailsCard", () => {
 			})
 		)
 		expect(screen.getByText("Document 3 of 3")).toBeVisible()
-		expect(screen.getByTestId("edst-document-preview")).toHaveTextContent(
-			"Special Power of Attorney"
-		)
-
-		await user.click(screen.getByRole("button", { name: "Show preview" }))
-		expect(screen.getByTestId("edst-document-preview")).toHaveTextContent(
-			"Special Power of Attorney"
-		)
+		expect(screen.getByLabelText("Entry no.")).toHaveValue("15-005-11-2026")
 	})
 
 	it("applies shared transaction and payment time to all documents without changing amount or ATC", async () => {

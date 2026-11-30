@@ -8,7 +8,10 @@ import {
 	ENP_FULL_CANCELLATION_POSTPAID_LIMIT,
 	ENP_RESCHEDULE_INSUFFICIENT_QREDITS,
 	ENP_RESCHEDULE_POSTPAID_LIMIT,
+	NOTARIAL_PROCESSING_INSUFFICIENT_QREDITS,
+	NOTARIAL_PROCESSING_POSTPAID_LIMIT,
 	preferredQuotedSessionSignerRoles,
+	resolveQreditTimeMultiplier,
 	type CreateTokenPurchaseResult,
 	type MeetingPaymentBrands,
 	type SessionTokenChargePreview,
@@ -74,6 +77,7 @@ import {
 	resolveMeetingTimeExtensionPolicy,
 	type MeetingTimeExtensionPolicy,
 } from "@/modules/v1/appointments/lib/meeting-time-extension"
+import { resolveClientIsInPhilippinesFromUploadAudit } from "@/modules/v1/sessions/lib/upload-location-guard"
 import {
 	evaluateEnpFaultExtension,
 	offerUnfinishedDocumentExtendOrEnd,
@@ -205,6 +209,8 @@ type SessionChargeComputation = {
 	documentCount: number
 	chargeDurationMinutes: number | null
 	uploadLimitMb: number | null
+	/** Consultation only: false → overseas per-block rate. Null when unknown. */
+	isInPhilippines: boolean | null
 	debits: SessionTokenDebit[]
 	summary: ReturnType<typeof summarizeSessionTokenDebits>
 }
@@ -286,6 +292,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"billeroo_sync",
 		"postpaid_settlement",
 		"signup_bonus_forfeit",
+		"admin_grant",
 	])
 	const entryType = knownTypes.has(row.entryType)
 		? (row.entryType as TokenLedgerEntry["entryType"])
@@ -1807,7 +1814,7 @@ export class TokensService {
 		if (!plan.postpaid) {
 			const debited = await atomicDebitTokenWallet(tx, input)
 			if (!debited) return null
-			return { ...debited, debitedFromBalance: Math.floor(input.tokens), postpaidTokens: 0 }
+			return { ...debited, debitedFromBalance: input.tokens, postpaidTokens: 0 }
 		}
 		const applied = await atomicApplyPostpaidDebit(tx, {
 			...input,
@@ -1877,12 +1884,15 @@ export class TokensService {
 	/** Block ENP review actions when wallet balance cannot cover the estimated session Qredits. */
 	async assertSufficientSessionQredits(input: {
 		enpUserId: string
+		/** Consultation overseas rate uses the client's upload-location audit when set. */
+		clientUserId?: string | null
 		expectedSessionSignerCount: number
 		sessionSignerRoles?: ("enp" | "principal" | "witness")[]
 		documentCount: number
 		sessionMode: "remote" | "in_person" | "hybrid"
 		appointmentPurpose?: "notarization" | "consultation"
 		durationMinutes?: number | null
+		isInPhilippines?: boolean | null
 		clientRecordingRequested?: boolean
 		enpRecordingRequested?: boolean
 		uploadLimitMb?: number | null
@@ -1893,13 +1903,23 @@ export class TokensService {
 		const workspaceSubOrgId =
 			input.workspaceSubOrgId?.trim() || (await this.resolvePersonalWorkspaceSubOrgId(enpUserId))
 
+		const purpose = input.appointmentPurpose ?? "notarization"
+		const isInPhilippines =
+			purpose === "consultation"
+				? (input.isInPhilippines ??
+					(input.clientUserId
+						? await resolveClientIsInPhilippinesFromUploadAudit(input.clientUserId)
+						: null))
+				: null
+
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			sessionSignerRoles: input.sessionSignerRoles,
 			documentCount: input.documentCount,
 			sessionMode: input.sessionMode,
-			appointmentPurpose: input.appointmentPurpose,
+			appointmentPurpose: purpose,
 			durationMinutes: input.durationMinutes,
+			isInPhilippines,
 			clientRecordingRequested: Boolean(input.clientRecordingRequested),
 			enpRecordingRequested: Boolean(input.enpRecordingRequested),
 			uploadLimitMb: input.uploadLimitMb,
@@ -2091,14 +2111,11 @@ export class TokensService {
 				postpaidTokens: applied.postpaidTokens,
 				metadata: {
 					reason: "enp_full_cancellation",
-					detail:
-						"ENP cancelled the transaction entirely. 1 Qredit (PHP 50) is non-refundable.",
+					detail: "ENP cancelled the transaction entirely. 1 Qredit (PHP 50) is non-refundable.",
 					debitedFromBalance: applied.debitedFromBalance,
 					tokenDebtAfter: applied.tokenDebt,
 					bonusTokensUsed: plan.fromBonus,
-					...(plan.postpaid
-						? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
-						: {}),
+					...(plan.postpaid ? { billing: "postpaid", postpaidTokens: applied.postpaidTokens } : {}),
 					...billerooRedeemLedgerMetadata(redeem),
 				},
 				createdAt: now,
@@ -2146,7 +2163,11 @@ export class TokensService {
 		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, input.userId)
 		if (await this.findEnpRescheduleLedger(input.userId, appointmentId, rescheduleKey)) {
 			const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
-			return { charged: false, availableTokens: wallet.availableTokens, tokenDebt: wallet.tokenDebt }
+			return {
+				charged: false,
+				availableTokens: wallet.availableTokens,
+				tokenDebt: wallet.tokenDebt,
+			}
 		}
 		await this.assertEnpRescheduleAffordable({
 			userId: input.userId,
@@ -2205,9 +2226,7 @@ export class TokensService {
 					tokenDebtAfter: applied.tokenDebt,
 					bonusTokensUsed: plan.fromBonus,
 					audience,
-					...(plan.postpaid
-						? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
-						: {}),
+					...(plan.postpaid ? { billing: "postpaid", postpaidTokens: applied.postpaidTokens } : {}),
 					...billerooRedeemLedgerMetadata(redeem),
 				},
 				createdAt: now,
@@ -2233,6 +2252,128 @@ export class TokensService {
 			if (redeem) void this.syncWalletWithBilleroo(input.userId, workspaceSubOrgId, { fresh: true })
 		}
 		return result
+	}
+
+	/**
+	 * RON-146: 1 Qredit platform processing charge when the originating ENP accepts a
+	 * reproduction request. Idempotent per request; nonrefundable. Throws BAD_REQUEST with a
+	 * top-up message when the ENP cannot cover it.
+	 */
+	async chargeEnpNotarialRequestProcessing(input: {
+		userId: string
+		requestId: string
+		appointmentId: string | null
+		referenceNo: string
+	}): Promise<{ charged: boolean; availableTokens: number; tokenDebt: number }> {
+		const requestId = input.requestId.trim()
+		if (!requestId) throw new ORPCError("BAD_REQUEST", { message: "Request is required" })
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			input.appointmentId,
+			input.userId
+		)
+		const walletResult = async () => {
+			const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
+			return { charged: false, availableTokens: wallet.availableTokens, tokenDebt: wallet.tokenDebt }
+		}
+		if (await this.findNotarialProcessingLedger(input.userId, requestId)) return walletResult()
+
+		const postpaid = await loadPostpaidWalletStatus(input.userId, workspaceSubOrgId)
+		const buckets = await this.loadWalletBuckets(input.userId, workspaceSubOrgId)
+		if (!postpaid.active && buckets.availableTokens < 1) {
+			throw new ORPCError("BAD_REQUEST", { message: NOTARIAL_PROCESSING_INSUFFICIENT_QREDITS })
+		}
+		if (postpaid.active) {
+			const fromBonus = Math.min(Math.max(0, buckets.bonusTokens), 1)
+			if (1 - fromBonus > postpaid.remainingTokens) {
+				throw new ORPCError("BAD_REQUEST", { message: NOTARIAL_PROCESSING_POSTPAID_LIMIT })
+			}
+		}
+
+		const plan = await this.prepareEnpSpend({
+			userId: input.userId,
+			workspaceSubOrgId,
+			tokens: 1,
+			referenceId: requestId,
+			entryType: "notarial_request_processing",
+		})
+		const { redeem } = plan
+		const result = await db.transaction(async tx => {
+			if (await this.findNotarialProcessingLedger(input.userId, requestId, tx)) {
+				return walletResult()
+			}
+			const now = new Date()
+			const applied = await this.applyEnpSpendTx(tx, plan, {
+				userId: input.userId,
+				workspaceSubOrgId,
+				tokens: 1,
+				now,
+			})
+			if (!applied) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: plan.postpaid
+						? NOTARIAL_PROCESSING_POSTPAID_LIMIT
+						: NOTARIAL_PROCESSING_INSUFFICIENT_QREDITS,
+				})
+			}
+			await tx.insert(clientTokenLedger).values({
+				userId: input.userId,
+				workspaceSubOrgId,
+				amountTokens: -1,
+				balanceAfterTokens: applied.availableTokens,
+				entryType: "notarial_request_processing" satisfies ClientTokenLedgerEntryType,
+				appointmentId: input.appointmentId,
+				postpaidTokens: applied.postpaidTokens,
+				metadata: {
+					reason: "notarial_request_processing",
+					notarialRequestId: requestId,
+					referenceNo: input.referenceNo,
+					detail: "Reproduction request processing. 1 Qredit (PHP 50) is non-refundable.",
+					debitedFromBalance: applied.debitedFromBalance,
+					tokenDebtAfter: applied.tokenDebt,
+					bonusTokensUsed: plan.fromBonus,
+					...(plan.postpaid ? { billing: "postpaid", postpaidTokens: applied.postpaidTokens } : {}),
+					...billerooRedeemLedgerMetadata(redeem),
+				},
+				createdAt: now,
+			})
+			return {
+				charged: true,
+				availableTokens: applied.availableTokens,
+				tokenDebt: applied.tokenDebt,
+			}
+		})
+		if (result.charged) {
+			if (plan.postpaid) {
+				await this.emitWalletBalance(input.userId, workspaceSubOrgId, {
+					reason: "notarial_request_processing",
+				})
+			} else {
+				this.emitBalance(input.userId, result.availableTokens, result.tokenDebt, {
+					reason: "notarial_request_processing",
+				})
+			}
+			if (redeem) void this.syncWalletWithBilleroo(input.userId, workspaceSubOrgId, { fresh: true })
+		}
+		return result
+	}
+
+	private async findNotarialProcessingLedger(
+		userId: string,
+		requestId: string,
+		tx: DbTx | typeof db = db
+	): Promise<boolean> {
+		const [row] = await tx
+			.select({ id: clientTokenLedger.id })
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.userId, userId),
+					eq(clientTokenLedger.entryType, "notarial_request_processing"),
+					sql`${clientTokenLedger.metadata}->>'notarialRequestId' = ${requestId}`
+				)
+			)
+			.limit(1)
+		return Boolean(row)
 	}
 
 	/** Refuse a reschedule before checkout or a schedule write when 1 Qredit is unavailable. */
@@ -2336,6 +2477,8 @@ export class TokensService {
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				durationMinutes: appointments.durationMinutes,
+				clientIsInPhilippines: appointments.clientIsInPhilippines,
+				qreditTimeMultiplier: appointments.qreditTimeMultiplier,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -2355,6 +2498,7 @@ export class TokensService {
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
 		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
 		const declaredRoles = row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
+		const timeMultiplier = resolveQreditTimeMultiplier(row.qreditTimeMultiplier)
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: declaredCount,
 			sessionSignerRoles: declaredRoles,
@@ -2362,6 +2506,8 @@ export class TokensService {
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 			durationMinutes: computed.chargeDurationMinutes ?? row.durationMinutes,
+			isInPhilippines: computed.isInPhilippines,
+			timeMultiplier,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			uploadLimitMb: computed.uploadLimitMb,
@@ -2413,6 +2559,8 @@ export class TokensService {
 			isEstimate: false,
 			breakdown: estimate.breakdown,
 			meetingTimeNote: estimate.meetingTimeNote,
+			isInPhilippines: computed.isInPhilippines,
+			timeMultiplier,
 			availableTokens: wallet.availableTokens,
 			tokenDebt: wallet.tokenDebt,
 			bonusTokens: wallet.bonusTokens,
@@ -2499,13 +2647,19 @@ export class TokensService {
 				: (row.sessionSignerRoles ?? defaultSessionSignerRoles(fallbackSignerCount))
 		const declaredCount = quotedFiles.length > 0 ? declaredRoles.length : fallbackSignerCount
 		const quoteFinalized = quotedSignerCounts.length > 0
+		const purpose = row.appointmentPurpose ?? "notarization"
+		const isInPhilippines =
+			purpose === "consultation"
+				? await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
+				: null
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: declaredCount,
 			sessionSignerRoles: declaredRoles,
 			documentCount,
 			sessionMode: row.sessionMode,
-			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			appointmentPurpose: purpose,
 			durationMinutes: row.quoteDurationMinutes,
+			isInPhilippines,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			uploadLimitMb: row.uploadLimitMb,
@@ -2640,6 +2794,8 @@ export class TokensService {
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				durationMinutes: appointments.durationMinutes,
+				clientIsInPhilippines: appointments.clientIsInPhilippines,
+				qreditTimeMultiplier: appointments.qreditTimeMultiplier,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -2695,11 +2851,13 @@ export class TokensService {
 			}
 		}
 
+		// Billeroo vouchers are whole numbers; fractional remainder stays local (bonus/purchased).
+		const voucherCount = Math.floor(Math.max(0, totalTokens - fromBonus))
 		const redeem = await this.redeemSessionQreditsOnBilleroo({
 			appointmentId,
 			enpUserId,
 			workspaceSubOrgId: loaded.workspaceSubOrgId,
-			voucherCount: totalTokens - fromBonus,
+			voucherCount,
 		})
 		return { ...loaded, redeem, bonusTokensUsed: fromBonus }
 	}
@@ -2720,6 +2878,8 @@ export class TokensService {
 				durationMinutes: appointments.durationMinutes,
 				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
 				sessionSignerRoles: appointments.sessionSignerRoles,
+				clientIsInPhilippines: appointments.clientIsInPhilippines,
+				qreditTimeMultiplier: appointments.qreditTimeMultiplier,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -2906,7 +3066,9 @@ export class TokensService {
 		let postpaidBalanceCap = postpaid?.maxFromBalance ?? null
 		/** Remaining free Qredits to attribute across session debit rows (bonus spent first). */
 		let remainingBonusForAttribution: number | null =
-			prepared.bonusTokensUsed != null ? Math.max(0, Math.floor(prepared.bonusTokensUsed)) : null
+			prepared.bonusTokensUsed !== null && prepared.bonusTokensUsed !== undefined
+				? Math.max(0, Math.floor(prepared.bonusTokensUsed))
+				: null
 
 		try {
 			await db.transaction(async tx => {
@@ -3098,10 +3260,13 @@ export class TokensService {
 		const [row] = await db
 			.select({
 				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
 				status: appointments.status,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.appointmentPurpose,
 				durationMinutes: appointments.durationMinutes,
+				clientIsInPhilippines: appointments.clientIsInPhilippines,
+				qreditTimeMultiplier: appointments.qreditTimeMultiplier,
 				roomId: sessionRooms.id,
 				endedAt: sessionRooms.endedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
@@ -3150,10 +3315,22 @@ export class TokensService {
 		}
 
 		const sessionFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
+		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		const isInPhilippines =
+			isConsultation
+				? typeof row.clientIsInPhilippines === "boolean"
+					? row.clientIsInPhilippines
+					: row.clientUserId
+						? await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
+						: null
+				: null
+		const timeMultiplier = resolveQreditTimeMultiplier(row.qreditTimeMultiplier)
 		const policy = resolveMeetingTimeExtensionPolicy({
 			appointmentPurpose: row.appointmentPurpose,
 			durationMinutes: row.durationMinutes,
 			sessionFeePhp,
+			isInPhilippines,
+			timeMultiplier,
 		})
 		return this.startRenMeetingExtension({
 			appointmentId,
@@ -5326,6 +5503,8 @@ export class TokensService {
 			clientRecordingRequested?: boolean | null
 			enpRecordingRequested?: boolean | null
 			durationMinutes?: number | null
+			clientIsInPhilippines?: boolean | null
+			qreditTimeMultiplier?: number | null
 		}
 	): Promise<SessionChargeComputation> {
 		const { alreadyCharged, legacyCharged } =
@@ -5374,6 +5553,8 @@ export class TokensService {
 
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		let chargeDurationMinutes: number | null = null
+		let isInPhilippines: boolean | null = null
+		const timeMultiplier = resolveQreditTimeMultiplier(row.qreditTimeMultiplier)
 		if (isConsultation) {
 			const [room] = await db
 				.select({
@@ -5388,6 +5569,11 @@ export class TokensService {
 				roomStartedAt: room?.startedAt ?? null,
 				roomEndedAt: room?.endedAt ?? null,
 			})
+			// Staff OFW bookings store location explicitly; never fall back to PH default.
+			isInPhilippines =
+				typeof row.clientIsInPhilippines === "boolean"
+					? row.clientIsInPhilippines
+					: await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
 		}
 
 		const debits = buildSessionTokenDebits({
@@ -5398,6 +5584,8 @@ export class TokensService {
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
+			isInPhilippines,
+			timeMultiplier,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			uploadLimitMb,
@@ -5410,6 +5598,7 @@ export class TokensService {
 			documentCount,
 			chargeDurationMinutes,
 			uploadLimitMb,
+			isInPhilippines,
 			debits,
 			summary,
 		}
@@ -5431,6 +5620,8 @@ export class TokensService {
 			durationMinutes?: number | null
 			expectedSessionSignerCount?: number | null
 			sessionSignerRoles?: ("enp" | "principal" | "witness")[] | null
+			clientIsInPhilippines?: boolean | null
+			qreditTimeMultiplier?: number | null
 		}
 	): Promise<SessionChargeComputation> {
 		const { alreadyCharged, legacyCharged } =
@@ -5448,6 +5639,13 @@ export class TokensService {
 		const declaredRoles = row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
 		const purpose = row.appointmentPurpose ?? "notarization"
 		const chargeDurationMinutes = purpose === "consultation" ? (row.durationMinutes ?? null) : null
+		const timeMultiplier = resolveQreditTimeMultiplier(row.qreditTimeMultiplier)
+		const isInPhilippines =
+			purpose === "consultation"
+				? typeof row.clientIsInPhilippines === "boolean"
+					? row.clientIsInPhilippines
+					: await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
+				: null
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: declaredCount,
 			sessionSignerRoles: declaredRoles,
@@ -5455,6 +5653,8 @@ export class TokensService {
 			sessionMode: row.sessionMode,
 			appointmentPurpose: purpose,
 			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
+			isInPhilippines,
+			timeMultiplier,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			uploadLimitMb,
@@ -5467,6 +5667,8 @@ export class TokensService {
 			sessionMode: row.sessionMode,
 			appointmentPurpose: purpose,
 			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
+			isInPhilippines,
+			timeMultiplier,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			uploadLimitMb,
@@ -5479,6 +5681,7 @@ export class TokensService {
 			documentCount,
 			chargeDurationMinutes,
 			uploadLimitMb,
+			isInPhilippines,
 			debits,
 			summary,
 		}

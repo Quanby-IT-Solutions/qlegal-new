@@ -9,9 +9,10 @@ import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { orpc } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	patchBookingQuotePaymentStatusCache,
@@ -21,6 +22,8 @@ import { useSimulateMeetingPaymentMutation } from "@/features/appointments/api/m
 import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoice-payment-status"
 import { ExternalPaymentPanel } from "@/features/appointments/components/external-payment-panel"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
+
+import { PaymongoCardMethodLabel } from "./paymongo-card-brands"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -61,19 +64,38 @@ export function BookingQuotePaymentPanel({
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
 	const externalPayment = status?.externalPayment ?? null
+	const checkoutUrl = status?.checkoutUrl?.trim() || ""
+	const paymongoMode =
+		!externalPayment &&
+		(status?.paymentProvider === "paymongo" || Boolean(checkoutUrl)) &&
+		!status?.einvoice?.paymentUrl
 	const einvoiceMode =
-		!externalPayment && Boolean(status?.einvoiceEnabled || status?.einvoice?.paymentUrl)
+		!externalPayment &&
+		!paymongoMode &&
+		Boolean(status?.einvoiceEnabled || status?.einvoice?.paymentUrl)
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const amountDuePhp =
 		typeof status?.amountDuePhp === "number" ? status.amountDuePhp : Math.max(0, totalFeePhp)
 	const refetchStatus = React.useCallback(async () => {
-		await statusQ.refetch()
+		/** Force remote sync (PayMongo retrieve) — poll alone only re-reads DB if webhook missed. */
+		const data = (await queryClient.fetchQuery({
+			...api.appointment.getBookingQuotePaymentStatus.queryOptions({
+				input: { id: appointmentId, syncFromRemote: true },
+			}),
+			queryFn: async () =>
+				(orpcClient as any).appointment.getBookingQuotePaymentStatus({
+					id: appointmentId,
+					syncFromRemote: true,
+				}) as Promise<BookingQuotePaymentStatus>,
+			staleTime: 0,
+		})) as BookingQuotePaymentStatus
+		patchBookingQuotePaymentStatusCache(queryClient, appointmentId, data)
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
 		void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
-	}, [appointmentId, queryClient, statusQ])
+	}, [appointmentId, queryClient])
 
 	React.useEffect(() => {
 		if (!enabled || paid) return
@@ -199,6 +221,40 @@ export function BookingQuotePaymentPanel({
 					summary={externalPayment}
 					amountDuePhp={amountDuePhp}
 				/>
+			) : paymongoMode ? (
+				<div className="space-y-3 rounded-lg border p-3">
+					<p className="text-sm font-medium">Payment method</p>
+					<div className="border-foreground/15 space-y-2 rounded-md border px-3 py-2.5">
+						<PaymongoCardMethodLabel
+							title="Card or QR Ph"
+							subtitle={`Visa · Mastercard · JCB or QR Ph via PayMongo. Amount due: ${formatPhp(amountDuePhp)}.`}
+						/>
+					</div>
+					{checkoutUrl ? (
+						<a
+							href={checkoutUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							className={cn(buttonVariants(), "w-full sm:w-auto")}
+						>
+							Pay with PayMongo
+						</a>
+					) : (
+						<p className="text-muted-foreground text-xs">Preparing PayMongo checkout…</p>
+					)}
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						This page updates automatically when payment clears.
+					</p>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={statusQ.isFetching}
+						onClick={() => void refetchStatus()}
+					>
+						{statusQ.isFetching ? "Checking…" : "Check payment status"}
+					</Button>
+				</div>
 			) : einvoiceMode ? (
 				<EinvoicePaymentStatus
 					einvoice={status?.einvoice}

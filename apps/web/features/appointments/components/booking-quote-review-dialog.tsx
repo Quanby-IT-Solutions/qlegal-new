@@ -49,6 +49,33 @@ function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
+function readQuoteLineEdstStamps(line: {
+	edstCount?: number | null
+	edstAmountPhp?: number | null
+	edstAtcCode?: string | null
+}): Array<{ amountPhp: string; atcCode: string }> {
+	const maybeStamped = line as typeof line & {
+		edstStamps?: ReadonlyArray<{ amountPhp?: number | string | null; atcCode?: string | null }>
+	}
+	if (Array.isArray(maybeStamped.edstStamps) && maybeStamped.edstStamps.length > 0) {
+		return maybeStamped.edstStamps.map(stamp => ({
+			amountPhp:
+				typeof stamp.amountPhp === "number"
+					? String(stamp.amountPhp)
+					: (stamp.amountPhp ?? ""),
+			atcCode: stamp.atcCode ?? "",
+		}))
+	}
+	return line.edstCount && line.edstCount > 0
+		? [
+				{
+					amountPhp: typeof line.edstAmountPhp === "number" ? String(line.edstAmountPhp) : "",
+					atcCode: line.edstAtcCode ?? "",
+				},
+			]
+		: []
+}
+
 interface BookingQuoteReviewDialogProps {
 	appointment: Appointment | null
 	open: boolean
@@ -236,8 +263,7 @@ export function BookingQuoteReviewDialog({
 									{isBillingArrangement ? null : (
 										<EdstQuoteAttach
 											count={line.edstCount ?? 0}
-											amountPhp={line.edstAmountPhp}
-											atcCode={line.edstAtcCode}
+											stamps={readQuoteLineEdstStamps(line)}
 											documentType={line.documentName ?? line.documentType}
 											feeWaived={(line.feePhp ?? 0) <= 0}
 										/>
@@ -254,21 +280,16 @@ export function BookingQuoteReviewDialog({
 						</div>
 					) : null}
 
-					{!feeRequired &&
-					externalPaidFeePhp === null &&
-					liveAppointment?.quotePaymentChannel === "waived" ? (
-						<WaivedNotarialFeeNotice
-							remarks={quotedLines
-								.map(line => notarialFeeReasonDisplay(line.feeRemarks))
-								.filter(Boolean)}
-						/>
-					) : null}
-
-					{!feeRequired &&
-					externalPaidFeePhp === null &&
-					!isWaivedQuote &&
-					!isBillingArrangement ? (
-						<QuoteStatementOnlyNotice />
+					{!feeRequired && externalPaidFeePhp === null && !isBillingArrangement ? (
+						quoteTotalPhp === 0 || isWaivedQuote ? (
+							<WaivedNotarialFeeNotice
+								remarks={quotedLines
+									.map(line => notarialFeeReasonDisplay(line.feeRemarks))
+									.filter(Boolean)}
+							/>
+						) : (
+							<QuoteStatementOnlyNotice />
+						)
 					) : null}
 
 					{isBillingArrangement ? <BillingArrangementClientNotice /> : null}
@@ -326,7 +347,9 @@ export function BookingQuoteReviewDialog({
 					{canAcceptQuote &&
 					feeRequired &&
 					paymentAppointment &&
-					(!paymentsDisabled || paymentAppointment.quotePaymentChannel === "cash") ? (
+					(!paymentsDisabled ||
+						paymentAppointment.quotePaymentChannel === "cash" ||
+						!paymentAppointment.quotePaymentChannel) ? (
 						<BookingQuotePaymentContent
 							appointment={paymentAppointment}
 							enabled={open}
@@ -340,7 +363,8 @@ export function BookingQuoteReviewDialog({
 					{canAcceptQuote &&
 					feeRequired &&
 					paymentsDisabled &&
-					paymentAppointment?.quotePaymentChannel !== "cash" ? (
+					paymentAppointment?.quotePaymentChannel &&
+					paymentAppointment.quotePaymentChannel !== "cash" ? (
 						<p className="text-muted-foreground text-sm">
 							Online payment is coming soon. Total due:{" "}
 							{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}.
@@ -351,7 +375,7 @@ export function BookingQuoteReviewDialog({
 				{!feeRequired && canAcceptQuote ? (
 					<DialogFooter className="mx-0 mb-0 w-full shrink-0 flex-col-reverse gap-2 rounded-none sm:flex-row sm:justify-end">
 						<Button type="button" onClick={handleAcceptZeroFee} disabled={acceptQuote.isPending}>
-							{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
+							{acceptQuote.isPending ? "Accepting…" : "Accept"}
 						</Button>
 					</DialogFooter>
 				) : null}

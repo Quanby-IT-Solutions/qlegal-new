@@ -28,20 +28,21 @@ import { Button } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { surfaceBar, surfaceMark, surfaceSolid } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
-import {
-	selectAppointmentList,
-	useAppointmentsQuery,
-} from "@/features/appointments/api/appointments.hooks"
+import { useAllAppointmentsQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	buildEnpCalendarEntries,
 	groupEnpCalendarByDay,
+	keepOnEnpAppointmentsCalendar,
 	type EnpCalendarEntry,
 	type EnpCalendarSource,
 } from "@/features/appointments/lib/enp-shared-calendar"
 import { STATUS_LABELS } from "@/features/appointments/lib/labels"
 import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-gate"
+import {
+	commissionBlocksSessionStart,
+	isEnpCommissionBlocked,
+} from "@/features/dashboard/lib/enp-commission-gate"
 import { TransactionDetailsSheet } from "@/features/notary-directory/components/transaction-details-sheet"
 import {
 	monthGridDays,
@@ -114,20 +115,28 @@ export function EnpSharedCalendar({
 	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !consultationsOnly
 
-	const scheduledQ = useAppointmentsQuery({ page: 1, limit: 100, excludeInPersonQuicksign: true })
-	const uploadedQ = useAppointmentsQuery({ page: 1, limit: 100, asPrincipal: true })
-	const loading = profileQ.isLoading || scheduledQ.isLoading || uploadedQ.isLoading
+	// Include consultation quote shells (real scheduled holds). Notarization checkout shells
+	// stay out via keepOnEnpAppointmentsCalendar below.
+	const scheduledQ = useAllAppointmentsQuery({
+		excludeInPersonQuicksign: true,
+		includeDocumentReviewQuoteStaging: true,
+	})
+	const uploadedQ = useAllAppointmentsQuery({
+		asPrincipal: true,
+		includeDocumentReviewQuoteStaging: true,
+	})
+	const loading = profileQ.isLoading || scheduledQ.isLoadingAll || uploadedQ.isLoadingAll
 
 	const entries = React.useMemo(() => {
-		const scheduled = selectAppointmentList(scheduledQ.data)?.items ?? []
-		const uploaded = selectAppointmentList(uploadedQ.data)?.items ?? []
+		const scheduled = scheduledQ.items.filter(keepOnEnpAppointmentsCalendar)
+		const uploaded = uploadedQ.items.filter(keepOnEnpAppointmentsCalendar)
 		const scheduledItems = consultationsOnly
 			? scheduled.filter(item => isConsultationOnlyPurpose(item.appointmentPurpose))
 			: scheduled
 		return buildEnpCalendarEntries(scheduledItems, uploaded, viewerId).filter(
 			entry => !filterAppointment || filterAppointment(entry.appointment)
 		)
-	}, [consultationsOnly, scheduledQ.data, uploadedQ.data, viewerId, filterAppointment])
+	}, [consultationsOnly, scheduledQ.items, uploadedQ.items, viewerId, filterAppointment])
 
 	const [visibleSources, setVisibleSources] = React.useState<Set<EnpCalendarSource>>(
 		() => new Set<EnpCalendarSource>(["scheduled", "uploaded"])
@@ -490,7 +499,7 @@ function EnpCalendarDayCard({
 	const sourceLabel = source === "scheduled" ? "Your appointment" : "Your upload"
 	const canJoin =
 		source === "scheduled" &&
-		!commissionBlocked &&
+		!commissionBlocksSessionStart(commissionBlocked, appointment.appointmentPurpose) &&
 		canAccessMeetingLobby(appointment, { viewerUserId: viewerId })
 
 	return (

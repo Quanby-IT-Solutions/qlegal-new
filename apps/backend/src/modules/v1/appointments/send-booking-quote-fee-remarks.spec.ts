@@ -1,7 +1,4 @@
-import {
-	FEE_OTHER_REMARKS_REQUIRED_MESSAGE,
-	FEE_REMARKS_REQUIRED_MESSAGE,
-} from "@repo/contracts"
+import { FEE_OTHER_REMARKS_REQUIRED_MESSAGE, FEE_REMARKS_REQUIRED_MESSAGE } from "@repo/contracts"
 import { appointmentDocuments, appointments } from "@repo/db/schema"
 
 import { AppointmentsService } from "./appointments.service"

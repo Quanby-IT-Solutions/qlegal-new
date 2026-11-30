@@ -140,7 +140,10 @@ export class ClientBillingService {
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
 
-	private async canActForEnp(userId: string, enpUserId: string | null | undefined): Promise<boolean> {
+	private async canActForEnp(
+		userId: string,
+		enpUserId: string | null | undefined
+	): Promise<boolean> {
 		if (!enpUserId) return false
 		if (userId === enpUserId) return true
 		return secretaryCanActForEnp(userId, enpUserId)
@@ -214,9 +217,9 @@ export class ClientBillingService {
 		return account
 	}
 
-	private async namesFor(userIds: Array<string | null | undefined>): Promise<
-		Map<string, { name: string; email: string }>
-	> {
+	private async namesFor(
+		userIds: Array<string | null | undefined>
+	): Promise<Map<string, { name: string; email: string }>> {
 		const ids = [...new Set(userIds.filter((id): id is string => Boolean(id)))]
 		if (ids.length === 0) return new Map()
 		const rows = await db
@@ -314,8 +317,7 @@ export class ClientBillingService {
 		const nameIds = [row.enpUserId, ...(row.clientUserId ? [row.clientUserId] : [])]
 		const people = names ?? (await this.namesFor(nameIds))
 		const orgs =
-			firmNames ??
-			(row.enpUserId ? new Map() : await this.firmNamesFor([row.workspaceSubOrgId]))
+			firmNames ?? (row.enpUserId ? new Map() : await this.firmNamesFor([row.workspaceSubOrgId]))
 		const unbilledPhp = unbilled ?? (await this.unbilledByAccount([row.id]))
 		const retainers = activeByAccount ?? (await this.activeRetainersByAccount([row.id]))
 		const client = row.clientUserId ? people.get(row.clientUserId) : undefined
@@ -367,7 +369,10 @@ export class ClientBillingService {
 			.select()
 			.from(clientBillingAccounts)
 			.where(
-				and(ownershipFilter, input.status ? eq(clientBillingAccounts.status, input.status) : undefined)
+				and(
+					ownershipFilter,
+					input.status ? eq(clientBillingAccounts.status, input.status) : undefined
+				)
 			)
 			.orderBy(desc(clientBillingAccounts.updatedAt))
 		const names = await this.namesFor(
@@ -1073,7 +1078,7 @@ export class ClientBillingService {
 			})
 		}
 		// Firm-managed ENPs use admin-owned retainers; only solo ENPs grant inline.
-		return { items, canInlineGrant: firmId == null }
+		return { items, canInlineGrant: firmId === null || firmId === undefined }
 	}
 
 	private async eligibilityFor(
@@ -1497,10 +1502,13 @@ export class ClientBillingService {
 		if (!account) throw new ORPCError("NOT_FOUND", { message: "Billing statement not found" })
 		const firmBillingIds = await firmBillingSubOrgIds(ctx)
 		const canView =
-			(account.clientUserId != null && account.clientUserId === userId) ||
+			(account.clientUserId !== null &&
+				account.clientUserId !== undefined &&
+				account.clientUserId === userId) ||
 			(await this.canAccessAccountAsEnp(userId, account)) ||
-			(account.workspaceSubOrgId != null &&
-				account.enpUserId == null &&
+			(account.workspaceSubOrgId !== null &&
+				account.workspaceSubOrgId !== undefined &&
+				(account.enpUserId === null || account.enpUserId === undefined) &&
 				(firmBillingIds ?? []).includes(account.workspaceSubOrgId))
 		if (!canView) throw new ORPCError("NOT_FOUND", { message: "Billing statement not found" })
 		const charges = await db

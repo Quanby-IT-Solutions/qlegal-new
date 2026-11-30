@@ -30,9 +30,9 @@ import {
 
 import { invalidateEmailMfaPreferenceCache } from "@repo/auth/mfa-requirement"
 import {
+	can,
 	CHATBOT_FEATURED_QUESTION_LIMIT,
 	labelForCancelReasonCode,
-	can,
 	resolveAccountRole,
 	resolveCancelReasonCodeFromStored,
 	roleLabel,
@@ -42,8 +42,6 @@ import {
 	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
-	type AdminDailyDocumentAppointmentAnalytics,
-	type AdminDailyDocumentAppointmentAnalyticsInput,
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
@@ -51,6 +49,8 @@ import {
 	type AdminCreateIntegrationApiKeyResult,
 	type AdminCreateSecretaryInput,
 	type AdminCreateSecretaryResult,
+	type AdminDailyDocumentAppointmentAnalytics,
+	type AdminDailyDocumentAppointmentAnalyticsInput,
 	type AdminDoconchainParentOrgSyncResult,
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
@@ -60,9 +60,9 @@ import {
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
 	type AdminListCtcRequestsInput,
+	type AdminListCtcRequestsResult,
 	type AdminListCtcReviewRequestsInput,
 	type AdminListCtcReviewRequestsResult,
-	type AdminListCtcRequestsResult,
 	type AdminListEnpPartnerApplicationsInput,
 	type AdminListFreeQreditsInput,
 	type AdminListFreeQreditsResult,
@@ -118,6 +118,7 @@ import {
 	integrationUserLinks,
 	partnerOrders,
 	paymentIntents,
+	paymentRefundRequests,
 	quicksignProjects,
 	registryActs,
 	salesLeads,
@@ -131,13 +132,13 @@ import {
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
-import { brandForUser } from "@/common/brand/brand-account"
-import { db } from "@/common/database/database.client"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
+import { brandForUser } from "@/common/brand/brand-account"
+import { db } from "@/common/database/database.client"
 import {
 	decryptEnvelopeString,
 	encryptEnvelopeString,
@@ -194,6 +195,7 @@ import {
 } from "../onboarding/hyperverge-manual-review-sync.service"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import { atomicCreditTokenWalletAgainstDebt } from "../payments/lib/atomic-balance"
+import { isPaymentInSubOrgScope, PAYMENT_SCOPE_MESSAGE } from "../payments/lib/payment-tenant-scope"
 import {
 	PaymentRefundService,
 	type RefundExecutionResult,
@@ -221,8 +223,8 @@ import {
 	rejectLawyerVerification,
 } from "./lib/lawyer-verifications"
 import { promoteUserToEnp } from "./lib/promote-user-to-enp"
-import { computeRoleEdit, decideRoleChange } from "./lib/role-change-rules"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
+import { computeRoleEdit, decideRoleChange } from "./lib/role-change-rules"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
 function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | null } {
@@ -331,7 +333,10 @@ export const SUB_ORG_ADMIN_NEEDS_FIRM_MESSAGE =
 /** T-009 H1: platform roles the sub-org create flow may turn into `sub_org_admin`. */
 const SUB_ORG_ADMIN_FIRM_OWNER_MESSAGE =
 	"A user with this email already exists. Choose a unique work email for the sub-org admin."
-export const SUB_ORG_ADMIN_PROMOTABLE_ROLES: ReadonlySet<string> = new Set(["none", "sub_org_admin"])
+export const SUB_ORG_ADMIN_PROMOTABLE_ROLES: ReadonlySet<string> = new Set([
+	"none",
+	"sub_org_admin",
+])
 /** Neutral: doesn't say what role the existing account has. */
 export const SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE =
 	"An account with this email can't be made a sub-org admin. Use a different email for the sub-org admin."
@@ -444,6 +449,8 @@ export class AdminService {
 	 * Secretaries are firm-scoped. Prefer the active firm workspace, then the
 	 * workspace-resolved firm, then an owned firm — never `subOrgIds.length === 1`,
 	 * which breaks when the admin also owns a personal workspace.
+	 * T-014 H1: the active / workspace firm counts only when it is in the admin's own tree
+	 * (`tenantSubOrgIds`), never a firm they joined as a client or ENP.
 	 */
 	private async requireSingleSubOrgAdminScope(
 		ctx: QlegalSessionContext | null | undefined
@@ -451,14 +458,15 @@ export class AdminService {
 		if (ctx?.role !== "sub_org_admin") {
 			throw new ForbiddenException("Only sub-organization admins can manage secretaries")
 		}
+		const adminScope = new Set(tenantSubOrgIds(ctx) ?? [])
 
 		if (ctx.activeContext === "firm") {
 			const activeId = ctx.activeSubOrgId?.trim()
-			if (activeId) return activeId
+			if (activeId && adminScope.has(activeId)) return activeId
 		}
 
 		const availableFirmId = ctx.availableContexts.firm?.subOrgId?.trim()
-		if (availableFirmId) return availableFirmId
+		if (availableFirmId && adminScope.has(availableFirmId)) return availableFirmId
 
 		const ownedFirmId = await firmSubOrgIdForOwner(ctx.userId)
 		if (ownedFirmId) return ownedFirmId
@@ -1205,7 +1213,10 @@ export class AdminService {
 			| "accounting"
 			| "sales",
 		enp:
-			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+			| (Pick<
+					typeof enpProfiles.$inferSelect,
+					"commissionCertificateStatus" | "courseCompletedAt"
+			  > &
 					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
 			| null
 			| undefined,
@@ -1226,7 +1237,10 @@ export class AdminService {
 	/** T-008 §3.7: the user's normal (non-staff) role, e.g. what "Remove staff role" saves. */
 	private accountRoleOf(
 		enp:
-			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+			| (Pick<
+					typeof enpProfiles.$inferSelect,
+					"commissionCertificateStatus" | "courseCompletedAt"
+			  > &
 					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
 			| null
 			| undefined
@@ -3058,7 +3072,8 @@ export class AdminService {
 			const reason =
 				meta && typeof meta.reason === "string" && meta.reason.trim() ? meta.reason.trim() : null
 			const workspaceRaw = meta && typeof meta.workspace === "string" ? meta.workspace : null
-			const workspace = workspaceRaw === "personal" || workspaceRaw === "firm" ? workspaceRaw : null
+			const workspace: "personal" | "firm" | null =
+				workspaceRaw === "personal" || workspaceRaw === "firm" ? workspaceRaw : null
 			const adminActorId =
 				meta && typeof meta.adminActorId === "string" && meta.adminActorId.trim()
 					? meta.adminActorId.trim()
@@ -3437,8 +3452,45 @@ export class AdminService {
 		}
 	}
 
-	async markPaymentPaid(paymentIntentId: string, actorUserId: string) {
-		const dto = await this.payments.markSucceededByAdmin(paymentIntentId, actorUserId)
+	/**
+	 * T-014: refund/mark-paid actions. Firm admins see them on Reports (/admin/payments), so each
+	 * one is scoped to `tenantSubOrgIds(ctx)` (the payment's ENP is in their enterprise);
+	 * platform admins and accounting (scope null) are unrestricted.
+	 */
+	private async assertPaymentInTenantScope(
+		paymentIntentId: string,
+		ctx: QlegalSessionContext | null | undefined
+	) {
+		const scope = tenantSubOrgIds(ctx)
+		if (scope && !(await isPaymentInSubOrgScope(paymentIntentId, scope))) {
+			throw new ForbiddenException(PAYMENT_SCOPE_MESSAGE)
+		}
+	}
+
+	private async assertRefundRequestInTenantScope(
+		requestId: string,
+		ctx: QlegalSessionContext | null | undefined
+	) {
+		if (!tenantSubOrgIds(ctx)) return
+		const [request] = await db
+			.select({ paymentIntentId: paymentRefundRequests.paymentIntentId })
+			.from(paymentRefundRequests)
+			.where(eq(paymentRefundRequests.id, requestId))
+			.limit(1)
+		if (!request) throw new NotFoundException("Refund request not found")
+		await this.assertPaymentInTenantScope(request.paymentIntentId, ctx)
+	}
+
+	async markPaymentPaid(
+		paymentIntentId: string,
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	) {
+		const dto = await this.payments.markSucceededByAdmin(
+			paymentIntentId,
+			actorUserId,
+			tenantSubOrgIds(ctx)
+		)
 		await this.insertAudit(
 			actorUserId,
 			"admin_payment_marked_paid",
@@ -3477,11 +3529,19 @@ export class AdminService {
 		return status
 	}
 
-	async listRefundRequests(status?: "pending_approval" | "all") {
-		return this.paymentRefunds.listRefundRequests({ status })
+	async listRefundRequests(
+		status?: "pending_approval" | "all",
+		ctx?: QlegalSessionContext | null
+	) {
+		return this.paymentRefunds.listRefundRequests({ status, subOrgIds: tenantSubOrgIds(ctx) })
 	}
 
-	async approveRefundRequest(requestId: string, actorUserId: string) {
+	async approveRefundRequest(
+		requestId: string,
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	) {
+		await this.assertRefundRequestInTenantScope(requestId, ctx)
 		const { refundRequest, execution } = await this.paymentRefunds.approveRefundRequest({
 			requestId,
 			actorUserId,
@@ -3500,7 +3560,13 @@ export class AdminService {
 		return this.shapeRefundExecutionResult(execution, paymentDto, refundRequest)
 	}
 
-	async rejectRefundRequest(requestId: string, reason: string, actorUserId: string) {
+	async rejectRefundRequest(
+		requestId: string,
+		reason: string,
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	) {
+		await this.assertRefundRequestInTenantScope(requestId, ctx)
 		const dto = await this.paymentRefunds.rejectRefundRequest({ requestId, actorUserId, reason })
 		await this.wallet.restoreWalletRefundRejected(requestId)
 		await this.insertAudit(
@@ -3513,7 +3579,13 @@ export class AdminService {
 		return dto
 	}
 
-	async refundPayment(paymentIntentId: string, reason: string, actorUserId: string) {
+	async refundPayment(
+		paymentIntentId: string,
+		reason: string,
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	) {
+		await this.assertPaymentInTenantScope(paymentIntentId, ctx)
 		const execution = await this.paymentRefunds.refundPaymentDirect({
 			paymentIntentId,
 			reason,
@@ -5838,8 +5910,7 @@ export class AdminService {
 
 		const fromDate = new Date(`${from}T00:00:00.000Z`)
 		const toDate = new Date(`${to}T00:00:00.000Z`)
-		const daySpan =
-			Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000) + 1
+		const daySpan = Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000) + 1
 		if (daySpan > 366) {
 			throw new ORPCError("BAD_REQUEST", { message: "Date range cannot exceed 366 days" })
 		}

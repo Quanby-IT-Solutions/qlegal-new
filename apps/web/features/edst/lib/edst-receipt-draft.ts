@@ -51,10 +51,6 @@ export function documentOrdinalLabel(index: number, total: number): string {
 	return `Document ${index + 1} of ${total}`
 }
 
-export function previewChipLabel(index: number, label: string): string {
-	return `#${index + 1} ${label}`
-}
-
 export function stampCountLabel(count: number): string {
 	return `${count} stamp${count === 1 ? "" : "s"} attached`
 }
@@ -116,18 +112,27 @@ export function isDraftDirty(doc: AppointmentEdstDocument, draft: EdstReceiptDra
 	)
 }
 
+export function documentStampsComplete(doc: AppointmentEdstDocument): boolean {
+	const stamps = doc.stamps ?? []
+	if (doc.edstCount > 0 && stamps.length === doc.edstCount) {
+		return stamps.every(
+			stamp => stamp.amountPhp > 0 && isAtcValid(stamp.atcCode.trim().toUpperCase())
+		)
+	}
+	// Legacy scalar rows (no stamps array yet).
+	const amountPhp = quotedAmountPhp(doc)
+	return Boolean(amountPhp !== null && amountPhp > 0 && isAtcValid(atcCodeFromDocument(doc)))
+}
+
 export function isDraftCompleteForSave(
 	doc: AppointmentEdstDocument,
 	draft: EdstReceiptDraft
 ): boolean {
-	const amountPhp = quotedAmountPhp(doc)
 	return (
 		draft.transactionNo.trim().length > 0 &&
 		Boolean(draft.paidAt.date && draft.paidAt.time) &&
 		!isFutureManilaDateTime(draft.paidAt.date, draft.paidAt.time) &&
-		amountPhp !== null &&
-		amountPhp > 0 &&
-		isAtcValid(atcCodeFromDocument(doc))
+		documentStampsComplete(doc)
 	)
 }
 

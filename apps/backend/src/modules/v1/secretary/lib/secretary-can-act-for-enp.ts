@@ -49,6 +49,33 @@ export async function secretaryCanViewForEnp(
 	return secretaryCoversEnp(secretaryUserId, enpUserId, { enpSecretaryOnly: false })
 }
 
+/** RON-160: every active ENP the secretary covers (ENP or Enterprise membership), with names. */
+export async function secretaryCoveredEnps(secretaryUserId: string): Promise<
+	Array<{
+		enpUserId: string
+		prefix: string | null
+		firstName: string
+		lastName: string
+		suffix: string | null
+	}>
+> {
+	const secretaryId = secretaryUserId.trim()
+	if (!secretaryId) return []
+	const rows = await db
+		.selectDistinct({
+			enpUserId: enpProfiles.userId,
+			prefix: enpProfiles.prefix,
+			firstName: enpProfiles.firstName,
+			lastName: enpProfiles.lastName,
+			suffix: enpProfiles.suffix,
+		})
+		.from(secretarySubOrgMemberships)
+		.innerJoin(enpProfiles, enpInSecretaryOrg())
+		.innerJoin(users, eq(users.id, enpProfiles.userId))
+		.where(and(eq(secretarySubOrgMemberships.secretaryUserId, secretaryId), isNull(users.deletedAt)))
+	return rows
+}
+
 /** `enp` when the user holds any ENP Secretary membership, `enterprise` when only enterprise ones, else null. */
 export async function getSecretaryKind(
 	secretaryUserId: string

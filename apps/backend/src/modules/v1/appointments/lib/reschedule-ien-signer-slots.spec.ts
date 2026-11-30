@@ -4,9 +4,9 @@ import {
 	formatIenScheduleLabel,
 	meetingRoleFromSessionSlotRole,
 	rescheduleSignedSignerSlotError,
+	sessionSignerSlotsSignedFlags,
 	sessionSlotRoleOccurrenceIndex,
 	sessionSlotRolesMatch,
-	sessionSignerSlotsSignedFlags,
 	type MeetingSignatureSignedCheckRow,
 	type SessionSignerSlot,
 } from "./reschedule-ien-signer-slots"
@@ -116,11 +116,7 @@ describe("rescheduleSignedSignerSlotError / sessionSignerSlotsSignedFlags", () =
 			rescheduleSignedSignerSlotError({
 				nextSlots: slots,
 				changedIndexes: [2],
-				msrRows: [
-					signedPrincipal,
-					{ ...pendingPrincipal2, status: "signed" },
-					pendingWitness,
-				],
+				msrRows: [signedPrincipal, { ...pendingPrincipal2, status: "signed" }, pendingWitness],
 			})
 		).toBe("Cannot reschedule principal — that signer has already signed")
 
@@ -145,11 +141,7 @@ describe("rescheduleSignedSignerSlotError / sessionSignerSlotsSignedFlags", () =
 
 	it("builds per-slot signed flags parallel to sessionSignerSlots", () => {
 		expect(
-			sessionSignerSlotsSignedFlags(slots, [
-				signedPrincipal,
-				pendingPrincipal2,
-				pendingWitness,
-			])
+			sessionSignerSlotsSignedFlags(slots, [signedPrincipal, pendingPrincipal2, pendingWitness])
 		).toEqual([false, true, false, false])
 	})
 

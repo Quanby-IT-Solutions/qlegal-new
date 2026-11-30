@@ -52,10 +52,7 @@ describe("SignerEmailCorrectionNoticesService (QUA-715)", () => {
 		const service = serviceWith(send)
 		const logged: string[] = []
 		jest
-			.spyOn(
-				(service as unknown as { log: { log: (message: string) => void } }).log,
-				"log"
-			)
+			.spyOn((service as unknown as { log: { log: (message: string) => void } }).log, "log")
 			.mockImplementation(message => logged.push(String(message)))
 
 		await service.sendSignerEmailCorrectionNotices(ARGS)
