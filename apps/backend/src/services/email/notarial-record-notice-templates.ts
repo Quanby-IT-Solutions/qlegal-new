@@ -37,6 +37,10 @@ const INTROS: Record<NotarialRecordEmailTemplate, string> = {
 		"The requesting party confirmed they will attend the scheduled inspection.",
 	notarial_inspection_completed:
 		"Your inspection has been recorded as complete. Any copy your notary provided is available on your request page.",
+	notarial_inspection_no_show:
+		"Your notary marked your scheduled inspection as a no-show because the requesting party did not attend. If you still need to inspect the record, you may need to file a new inspection request from Notarized.",
+	notarial_reproduction_returned:
+		"Your notary returned your reproduction request without accepting it. No charge was made. The reason is below. You can file a new request from Notarized once the issue is addressed.",
 	notarial_inspection_fee_quote:
 		"Your notary set a fee for your inspection request. Open your request to review and pay it, then upload your proof of payment.",
 	notarial_inspection_payment_confirmed:
@@ -73,6 +77,15 @@ function stepDocument(template: NotarialRecordEmailTemplate, vars: Vars): Notari
 	if (template === "notarial_inspection_pending_requirements") {
 		blocks.push({ type: "heading", text: "Additional requirements" })
 		blocks.push({ type: "para", text: vars.missing?.trim() || "—" })
+	}
+	// RON-159: the ENP's reason (returned) or note (no-show).
+	if (template === "notarial_reproduction_returned") {
+		blocks.push({ type: "heading", text: "Reason for returning" })
+		blocks.push({ type: "para", text: vars.missing?.trim() || "—" })
+	}
+	if (template === "notarial_inspection_no_show" && vars.missing?.trim()) {
+		blocks.push({ type: "heading", text: "Note from the notary" })
+		blocks.push({ type: "para", text: vars.missing.trim() })
 	}
 	return { title: NOTARIAL_RECORD_EMAIL_SUBJECTS[template], subject, blocks }
 }

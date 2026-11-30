@@ -389,15 +389,16 @@ export class NotarialRecordRequestsService {
 		})
 	}
 
-	/** Reproduction: return before acceptance (no Qredit, no notice template). */
+	/** Reproduction: return before acceptance (no Qredit, no notice; branded email, RON-159). */
 	async returnReproduction(
 		ctx: QlegalSessionContext | null,
 		input: { id: string; reason: string }
 	): Promise<NotarialRecordRequestDetail> {
 		return this.act(ctx, input.id, "returnReproduction", async () => ({
 			patch: { requirementsNote: input.reason.trim() },
-			step: null,
+			step: "reproduction_returned",
 			note: input.reason.trim(),
+			stepExtras: { missing: input.reason.trim() },
 		}))
 	}
 
@@ -542,8 +543,9 @@ export class NotarialRecordRequestsService {
 	): Promise<NotarialRecordRequestDetail> {
 		return this.act(ctx, input.id, "markNoShow", async () => ({
 			patch: {},
-			step: null,
+			step: "inspection_no_show",
 			note: input.note?.trim() || "The requester did not attend",
+			stepExtras: { missing: input.note?.trim() || null },
 		}))
 	}
 
