@@ -931,6 +931,8 @@ function rows(): QlegalNotarialRows {
 			amountCentavos: 25000,
 			atcCode: "DS010",
 			edstCount: 1,
+			// Upstream 536f51118 made the per-stamp list required; null keeps the single-stamp receipt.
+			edstStamps: null,
 			edstEntryNumber: "15-003-10-2026",
 			documentType: "Special Power of Attorney",
 			notarizationType: "acknowledgment",
