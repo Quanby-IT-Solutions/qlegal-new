@@ -428,6 +428,11 @@ export const secretaryNavItems: NavItem[] = [
 	{ label: "Schedules", href: "/secretary/availability" as Route },
 	{ label: "Requests", href: "/secretary/requests" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
+	{
+		label: "Record requests",
+		shortLabel: "Records",
+		href: "/secretary/record-requests" as Route,
+	},
 	{ label: "Registry", href: "/secretary/registry" as Route },
 	{
 		label: "Billing arrangements",

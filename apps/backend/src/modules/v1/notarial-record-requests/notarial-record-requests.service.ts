@@ -32,6 +32,7 @@ import {
 	type NotarialRecordRef,
 	type NotarialRecordRequestDetail,
 	type NotarialRecordRequestEnpSummary,
+	type NotarialRecordRequestSecretarySummary,
 	type NotarialRecordRequestKind,
 	type NotarialRecordRequestStatus,
 	type NotarialRecordRequestSummary,
@@ -69,7 +70,11 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
-import { secretaryCanViewForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import {
+	secretaryCanActForEnp,
+	secretaryCanViewForEnp,
+	secretaryCoveredEnps,
+} from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { formatCtcLetterDate } from "@/modules/v1/signed/lib/ctc-request"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
@@ -95,9 +100,11 @@ import {
 	inspectionMeetingError,
 	inspectionMeetingRoomName,
 	inspectionOutcomeError,
+	notarialActorAllowed,
 	notarialAvailableDocuments,
 	notarialNextStatus,
 	notarialReviewActor,
+	notarialSecretaryMayAct,
 	notarialReviewState,
 	notarialTransitionError,
 	releaseCopyError,
@@ -284,6 +291,32 @@ export class NotarialRecordRequestsService {
 				...this.toSummary(row),
 				enbEntryNo: String(record.enbEntryNo ?? ""),
 				dateOfNotarization: String(record.dateOfNotarization ?? ""),
+			}
+		})
+	}
+
+	/** RON-160: requests for every ENP the secretary covers (secretary console list). */
+	async listForSecretary(
+		ctx: QlegalSessionContext | null
+	): Promise<NotarialRecordRequestSecretarySummary[]> {
+		const userId = this.requireUser(ctx)
+		const enps = await secretaryCoveredEnps(userId)
+		if (enps.length === 0) return []
+		const names = new Map(enps.map(enp => [enp.enpUserId, formatEnpName(enp)]))
+		const rows = await db
+			.select()
+			.from(notarialRecordRequests)
+			.where(inArray(notarialRecordRequests.enpUserId, [...names.keys()]))
+			.orderBy(desc(notarialRecordRequests.createdAt))
+			.limit(300)
+		return rows.map(row => {
+			const record = (row.letter.fields as { record?: Record<string, unknown> }).record ?? {}
+			return {
+				...this.toSummary(row),
+				enbEntryNo: String(record.enbEntryNo ?? ""),
+				dateOfNotarization: String(record.dateOfNotarization ?? ""),
+				enpUserId: row.enpUserId,
+				enpName: names.get(row.enpUserId) ?? "ENP",
 			}
 		})
 	}
@@ -787,7 +820,12 @@ export class NotarialRecordRequestsService {
 		const userId = this.requireUser(ctx)
 		const { row, viewerRole } = await this.loadForViewer(userId, id)
 		const actor = notarialReviewActor(action)
-		if (viewerRole !== actor) {
+		// RON-160: an ENP Secretary may schedule and prepare the fee for the ENP they cover.
+		const secretaryCanAct =
+			viewerRole === "secretary" && notarialSecretaryMayAct(action)
+				? await secretaryCanActForEnp(userId, row.enpUserId)
+				: false
+		if (!notarialActorAllowed(action, viewerRole, secretaryCanAct)) {
 			throw new ORPCError("FORBIDDEN", {
 				message:
 					actor === "enp"

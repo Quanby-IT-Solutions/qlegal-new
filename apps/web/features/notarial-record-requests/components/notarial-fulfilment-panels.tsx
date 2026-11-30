@@ -241,7 +241,14 @@ export function PrincipalReleaseSection({ request }: { request: Request }) {
 // ── ENP ──────────────────────────────────────────────────────────────────────────────────
 
 /** RON-147: attendance, reschedule, no-show, and the outcome for a scheduled inspection. */
-export function EnpInspectionFulfilment({ request }: { request: Request }) {
+export function EnpInspectionFulfilment({
+	request,
+	secretary = false,
+}: {
+	request: Request
+	/** RON-160: the ENP Secretary may reschedule; the outcome and no-show stay with the ENP. */
+	secretary?: boolean
+}) {
 	const f = request.review.fulfilment
 	const saved = request.review.enpUseOnly
 	const [method, setMethod] = React.useState<InspectionArrangement | null>(
@@ -282,6 +289,7 @@ export function EnpInspectionFulfilment({ request }: { request: Request }) {
 						: "not signed yet (the requester signs at the end of the inspection)"}
 				</p>
 			</ReviewSection>
+			{secretary ? null : (
 			<ReviewSection
 				title="Record the outcome"
 				description="Completes the ENP-use-only block. Every outcome except Rescheduled closes the request."
@@ -339,6 +347,7 @@ export function EnpInspectionFulfilment({ request }: { request: Request }) {
 					Record outcome
 				</Button>
 			</ReviewSection>
+			)}
 			<ReviewSection title="Reschedule" description="Sends an updated Notice of Approval.">
 				<div className="grid gap-3 sm:grid-cols-2">
 					<ChoiceField
@@ -381,6 +390,7 @@ export function EnpInspectionFulfilment({ request }: { request: Request }) {
 					Reschedule
 				</Button>
 			</ReviewSection>
+			{secretary ? null : (
 			<ReviewSection title="No-show">
 				<TextField
 					id="noshow-note"
@@ -398,6 +408,7 @@ export function EnpInspectionFulfilment({ request }: { request: Request }) {
 					Mark as no-show
 				</Button>
 			</ReviewSection>
+			)}
 		</>
 	)
 }

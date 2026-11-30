@@ -8,6 +8,7 @@ import type {
 	NotarialRecordRef,
 	NotarialRecordRequestDetail,
 	NotarialRecordRequestEnpSummary,
+	NotarialRecordRequestSecretarySummary,
 	NotarialRecordRequestSummary,
 	NotarialReleaseCopy,
 	ReproductionReleaseCopyItem,
@@ -121,6 +122,16 @@ export function useEnpNotarialRecordRequestsQuery(enabled: boolean, enpUserId?: 
 		...api.notarialRecordRequests.listForEnp.queryOptions({
 			input: enpUserId ? { enpUserId } : {},
 		}),
+		enabled,
+		staleTime: 30 * 1000,
+		refetchOnWindowFocus: true,
+	})
+}
+
+/** RON-160: requests for every ENP the secretary covers (secretary console). */
+export function useSecretaryNotarialRecordRequestsQuery(enabled = true) {
+	return useQuery<NotarialRecordRequestSecretarySummary[]>({
+		...api.notarialRecordRequests.listForSecretary.queryOptions(),
 		enabled,
 		staleTime: 30 * 1000,
 		refetchOnWindowFocus: true,

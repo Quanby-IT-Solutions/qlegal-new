@@ -50,7 +50,14 @@ function formatWhen(iso: string): string {
 }
 
 /** RON-144: one Inspection / Reproduction request — status, history, the signed letter, PDFs. */
-export function NotarialRequestDetail({ id }: { id: string }) {
+export function NotarialRequestDetail({
+	id,
+	secretaryCanAct = false,
+}: {
+	id: string
+	/** RON-160: opened from the secretary console by an ENP Secretary. */
+	secretaryCanAct?: boolean
+}) {
 	const q = useNotarialRecordRequestQuery(id)
 	const [downloading, setDownloading] = React.useState<NotarialRecordDocumentKind | null>(null)
 	const request = q.data
@@ -169,7 +176,11 @@ export function NotarialRequestDetail({ id }: { id: string }) {
 			) : (
 				<Card>
 					<CardContent className="py-4">
-						<NotarialEnpReviewPanel key={request.status} request={request} />
+						<NotarialEnpReviewPanel
+							key={request.status}
+							request={request}
+							secretaryCanAct={secretaryCanAct}
+						/>
 					</CardContent>
 				</Card>
 			)}
