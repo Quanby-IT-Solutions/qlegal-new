@@ -46,6 +46,9 @@ export function enpReviewPanel(
 			return "reproduction_decision"
 		case "approved":
 			return "reproduction_release"
+		// RON-161: "Made available for inspection" runs the inspection fulfilment.
+		case "approved_scheduled":
+			return "inspection_fulfilment"
 		default:
 			return "none"
 	}
@@ -91,20 +94,7 @@ export function notarialNextStep(
 					? "Inspection fee paid. Approve and schedule the inspection, or decline."
 					: "Payment confirmed. The notary will schedule your inspection."
 			case "approved_scheduled":
-				if (enp) {
-					if (fulfilment?.inspectionEntrySignedAt) {
-						return "The requester signed the inspection entry. Record the outcome."
-					}
-					return fulfilment?.attendanceConfirmedAt
-						? "The requester confirmed attendance. Hold the inspection, then record the outcome."
-						: "Inspection is scheduled. Waiting for the requester to confirm attendance."
-				}
-				if (!fulfilment?.attendanceConfirmedAt) {
-					return "Your inspection is scheduled. Confirm your attendance below."
-				}
-				return fulfilment.inspectionEntrySignedAt
-					? "Inspection entry signed. The notary will record the outcome."
-					: "At the end of the inspection, sign the inspection entry below."
+				return scheduledInspectionStep(enp, fulfilment)
 			default:
 				return null
 		}
@@ -140,17 +130,49 @@ export function notarialNextStep(
 				? "Waiting for the principal to send the additional information."
 				: "The notary could not verify the record. Send the information they asked for below."
 		case "approved":
+			if (fulfilment?.releaseMode === "inspection") {
+				return enp
+					? "Approved and made available for inspection. Schedule the inspection."
+					: "Approved. The notary will schedule your inspection of the copy."
+			}
 			return enp
 				? "Approved. Release the reproduction to the principal."
 				: "Approved. The notary will release the reproduction."
+		case "approved_scheduled":
+			return scheduledInspectionStep(enp, fulfilment)
 		case "released":
 			if (enp) return null
+			if (fulfilment?.releaseMode === "inspection") return "Released. Your inspection is complete."
 			return fulfilment?.releaseMode === "electronic"
 				? "Your copy is ready. Download it below."
 				: "Released. Follow the release instructions below."
 		default:
 			return null
 	}
+}
+
+/** RON-147 / RON-161: a scheduled inspection (inspection request or reproduction for inspection). */
+function scheduledInspectionStep(
+	enp: boolean,
+	fulfilment?: Pick<
+		NotarialRecordRequestDetail["review"]["fulfilment"],
+		"attendanceConfirmedAt" | "inspectionEntrySignedAt"
+	>
+): string {
+	if (enp) {
+		if (fulfilment?.inspectionEntrySignedAt) {
+			return "The requester signed the inspection entry. Record the outcome."
+		}
+		return fulfilment?.attendanceConfirmedAt
+			? "The requester confirmed attendance. Hold the inspection, then record the outcome."
+			: "Inspection is scheduled. Waiting for the requester to confirm attendance."
+	}
+	if (!fulfilment?.attendanceConfirmedAt) {
+		return "Your inspection is scheduled. Confirm your attendance below."
+	}
+	return fulfilment.inspectionEntrySignedAt
+		? "Inspection entry signed. The notary will record the outcome."
+		: "At the end of the inspection, sign the inspection entry below."
 }
 
 /** RON-146: the principal answers requirements (inspection) or Unable to Verify (reproduction). */

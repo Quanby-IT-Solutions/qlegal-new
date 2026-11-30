@@ -105,7 +105,8 @@ export function PrincipalInspectionSection({ request }: { request: Request }) {
 	const padRef = React.useRef<SignaturePadRef>(null)
 	const [hasSignature, setHasSignature] = React.useState(false)
 	const [acknowledged, setAcknowledged] = React.useState(false)
-	if (request.kind !== "inspection" || request.status !== "approved_scheduled") return null
+	// RON-161: also a reproduction made available for inspection.
+	if (request.status !== "approved_scheduled") return null
 
 	async function submitEntry() {
 		const imageDataUrl = padRef.current?.getSignatureData()
@@ -413,8 +414,103 @@ export function EnpInspectionFulfilment({
 	)
 }
 
+/**
+ * RON-161: a reproduction approved as "Made available for inspection" goes straight into
+ * scheduling the inspection (the ENP or their ENP Secretary). This issues the Notice of Approval.
+ */
+export function EnpInspectionReleaseSchedule({ request }: { request: Request }) {
+	const [method, setMethod] = React.useState<InspectionArrangement | null>(null)
+	const [date, setDate] = React.useState("")
+	const [time, setTime] = React.useState("")
+	const [venue, setVenue] = React.useState("")
+	const [representative, setRepresentative] = React.useState("")
+	const [bring, setBring] = React.useState("")
+	const [authorizedCopy, setAuthorizedCopy] = React.useState(false)
+	const schedule = useRun(
+		"scheduleInspectionRelease",
+		"Inspection scheduled. The principal was sent the Notice of Approval."
+	)
+	const ready = Boolean(method && date.trim() && time.trim() && venue.trim())
+	return (
+		<ReviewSection
+			title="Schedule the inspection"
+			description="This copy is made available for inspection. Scheduling sends the principal the Notice of Approval; recording the outcome releases the request."
+		>
+			<div className="grid gap-3 sm:grid-cols-2">
+				<ChoiceField
+					id="rel-method"
+					label="Inspection method"
+					options={INSPECTION_ARRANGEMENTS}
+					labels={INSPECTION_METHOD_LABELS}
+					value={method}
+					onChange={setMethod}
+				/>
+				<TextField id="rel-date" label="Date" value={date} onChange={setDate} />
+				<TextField id="rel-time" label="Time" value={time} onChange={setTime} />
+				<TextField
+					id="rel-rep"
+					label="Authorized representative (optional)"
+					value={representative}
+					onChange={setRepresentative}
+				/>
+			</div>
+			<TextField
+				id="rel-venue"
+				label="Venue or virtual meeting details"
+				value={venue}
+				onChange={setVenue}
+				multiline
+			/>
+			<TextField
+				id="rel-bring"
+				label="Documents to bring (optional)"
+				value={bring}
+				onChange={setBring}
+			/>
+			<label htmlFor="rel-copy" className="flex items-start gap-2 text-xs">
+				<Checkbox
+					id="rel-copy"
+					checked={authorizedCopy}
+					onCheckedChange={v => setAuthorizedCopy(Boolean(v))}
+				/>
+				Allow photos, screenshots or copying during the inspection.
+			</label>
+			<Button
+				type="button"
+				size="sm"
+				disabled={schedule.pending || !ready}
+				onClick={() =>
+					void schedule.run({
+						id: request.id,
+						method: method ?? undefined,
+						date,
+						time,
+						venueOrMeeting: venue,
+						authorizedRepresentative: representative,
+						approvedNature: [
+							method === "virtual"
+								? "virtual_inspection_reproduction"
+								: "physical_inspection_reproduction",
+						],
+						authorizedCopy,
+						additionalDocuments: bring,
+					})
+				}
+			>
+				{schedule.pending ? "Scheduling…" : "Schedule inspection"}
+			</Button>
+		</ReviewSection>
+	)
+}
+
 /** RON-147: release the approved reproduction per the Notice of Approval. */
 export function EnpReproductionRelease({ request }: { request: Request }) {
+	const f = request.review.fulfilment
+	if (f.releaseMode === "inspection") return <EnpInspectionReleaseSchedule request={request} />
+	return <EnpPlainReproductionRelease request={request} />
+}
+
+function EnpPlainReproductionRelease({ request }: { request: Request }) {
 	const f = request.review.fulfilment
 	const [instructions, setInstructions] = React.useState(f.releaseInstructions)
 	const release = useRun("releaseReproduction", "Released to the principal.")
