@@ -2,7 +2,34 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import { EdstQuoteAttach } from "./edst-quote-attach"
+import { EdstQuoteAttach, resizeEdstStampDrafts } from "./edst-quote-attach"
+
+describe("resizeEdstStampDrafts", () => {
+	it("copies the last stamp amount and ATC when quantity increases", () => {
+		const next = resizeEdstStampDrafts([{ amountPhp: "30", atcCode: "DS114" }], 2)
+		expect(next).toEqual([
+			{ amountPhp: "30", atcCode: "DS114" },
+			{ amountPhp: "30", atcCode: "DS114" },
+		])
+		expect(next.reduce((sum, stamp) => sum + Number(stamp.amountPhp || 0), 0)).toBe(60)
+	})
+
+	it("seeds empty stamps when growing from an empty list", () => {
+		expect(resizeEdstStampDrafts([], 1)).toEqual([{ amountPhp: "", atcCode: "" }])
+	})
+
+	it("trims stamps when quantity decreases", () => {
+		expect(
+			resizeEdstStampDrafts(
+				[
+					{ amountPhp: "30", atcCode: "DS114" },
+					{ amountPhp: "30", atcCode: "DS114" },
+				],
+				1
+			)
+		).toEqual([{ amountPhp: "30", atcCode: "DS114" }])
+	})
+})
 
 describe("EdstQuoteAttach", () => {
 	it("disables removing stamps below minCount", async () => {
@@ -39,6 +66,28 @@ describe("EdstQuoteAttach", () => {
 
 		await user.click(screen.getByRole("button", { name: "Remove eDST stamp" }))
 		expect(onCountChange).toHaveBeenCalledWith(0)
+	})
+
+	it("copies amount and ATC onto the new stamp when quantity increases", async () => {
+		const user = userEvent.setup()
+		const onCountChange = vi.fn()
+		const onStampsChange = vi.fn()
+		render(
+			<EdstQuoteAttach
+				editable
+				count={1}
+				stamps={[{ amountPhp: "30", atcCode: "DS114" }]}
+				onCountChange={onCountChange}
+				onStampsChange={onStampsChange}
+			/>
+		)
+
+		await user.click(screen.getByRole("button", { name: "Add eDST stamp" }))
+		expect(onCountChange).toHaveBeenCalledWith(2)
+		expect(onStampsChange).toHaveBeenCalledWith([
+			{ amountPhp: "30", atcCode: "DS114" },
+			{ amountPhp: "30", atcCode: "DS114" },
+		])
 	})
 
 	it("accepts letters and numbers and explains the expected format", async () => {
