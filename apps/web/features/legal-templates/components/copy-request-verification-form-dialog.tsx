@@ -29,6 +29,10 @@ import {
 	DOCUMENT_INSTRUMENT_OTHER_VALUE,
 	resolveDocumentInstrumentTitle,
 } from "@/features/legal-templates/lib/document-instrument-options"
+import {
+	CTC_LETTERHEAD_ALT,
+	CTC_LETTERHEAD_LOGOS,
+} from "@/features/legal-templates/lib/ctc-letterhead"
 import { ENF_NAME } from "@/features/legal-templates/lib/notarial-venue"
 import {
 	defaultCopyRequestVerification,
@@ -192,11 +196,8 @@ function PreviewValue({ children }: { children: React.ReactNode }) {
 	return <span className="whitespace-nowrap">{children}</span>
 }
 
-/** RON-140: same letterhead as every CTC PDF (NotarioPH left, Quanby Legal right). */
-export const CTC_LETTERHEAD_LOGOS = {
-	notario: "/ctc/notarioph-header-logo.png",
-	quanby: "/ctc/quanby-legal-header-logo.png",
-} as const
+/** RON-140: same letterhead as every CTC PDF (see lib/ctc-letterhead). */
+export { CTC_LETTERHEAD_LOGOS }
 
 export function CtcLetterhead() {
 	return (
@@ -205,9 +206,9 @@ export function CtcLetterhead() {
 			data-testid="ctc-letterhead"
 		>
 			{/* eslint-disable-next-line @next/next/no-img-element -- static letterhead asset */}
-			<img src={CTC_LETTERHEAD_LOGOS.notario} alt="NotarioPH" className="h-9 w-auto" />
+			<img src={CTC_LETTERHEAD_LOGOS.notario} alt={CTC_LETTERHEAD_ALT.notario} className="h-9 w-auto" />
 			{/* eslint-disable-next-line @next/next/no-img-element -- static letterhead asset */}
-			<img src={CTC_LETTERHEAD_LOGOS.quanby} alt="Quanby Legal" className="h-9 w-auto" />
+			<img src={CTC_LETTERHEAD_LOGOS.quanby} alt={CTC_LETTERHEAD_ALT.quanby} className="h-9 w-auto" />
 		</div>
 	)
 }
