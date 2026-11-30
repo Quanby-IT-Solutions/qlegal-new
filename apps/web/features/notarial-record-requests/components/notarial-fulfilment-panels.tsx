@@ -38,6 +38,7 @@ import {
 	useNotarialReviewActionMutation,
 	type NotarialReviewActionName,
 } from "../api/notarial-record-requests.hooks"
+import { InspectionMeetingJoinButton } from "./inspection-meeting-room"
 import { ChoiceField, ReviewSection } from "./notarial-review-fields"
 
 type Request = NotarialRecordRequestDetail
@@ -119,6 +120,7 @@ export function PrincipalInspectionSection({ request }: { request: Request }) {
 	return (
 		<ReviewSection title="Your inspection">
 			<InspectionScheduleSummary request={request} />
+			<InspectionMeetingJoinButton requestId={request.id} method={f.schedule?.method} />
 			{f.attendanceConfirmedAt ? (
 				<p className="text-xs">Attendance confirmed {formatWhen(f.attendanceConfirmedAt)}.</p>
 			) : (
@@ -264,6 +266,9 @@ export function EnpInspectionFulfilment({ request }: { request: Request }) {
 		<>
 			<ReviewSection title="Scheduled inspection">
 				<InspectionScheduleSummary request={request} />
+				{request.viewerRole === "enp" ? (
+					<InspectionMeetingJoinButton requestId={request.id} method={f.schedule?.method} />
+				) : null}
 				<p className="text-xs">
 					Attendance:{" "}
 					{f.attendanceConfirmedAt

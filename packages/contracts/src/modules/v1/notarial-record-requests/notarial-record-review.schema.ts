@@ -183,6 +183,16 @@ export type GetNotarialReleaseCopyInput = z.input<typeof GetNotarialReleaseCopyI
 export const NotarialReleaseCopySchema = z.object({ filename: z.string(), base64: z.string() })
 export type NotarialReleaseCopy = z.infer<typeof NotarialReleaseCopySchema>
 
+/** RON-157: a join token for the built-in virtual inspection room (principal or ENP only). */
+export const InspectionMeetingJoinSchema = z.object({
+	token: z.string(),
+	livekitUrl: z.string(),
+	roomName: z.string(),
+	displayName: z.string(),
+	participantRole: z.enum(["principal", "enp"]),
+})
+export type InspectionMeetingJoin = z.infer<typeof InspectionMeetingJoinSchema>
+
 /** ENP list (originating ENP, or a secretary viewing for that ENP). */
 export const ListNotarialRequestsForEnpInputSchema = z.object({
 	enpUserId: z.string().min(1).optional(),

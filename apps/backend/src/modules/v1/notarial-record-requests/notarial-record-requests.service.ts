@@ -22,6 +22,7 @@ import {
 	type GetNotarialReleaseCopyInput,
 	type InspectionApprovalNotice,
 	type InspectionDenialNotice,
+	type InspectionMeetingJoin,
 	type InspectionOutcome,
 	type InspectionRequestLetterFields,
 	type MarkInspectionNoShowInput,
@@ -63,6 +64,7 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
@@ -90,6 +92,8 @@ import {
 	enpUseOnlyForPdf,
 	inspectionApprovalNotice,
 	inspectionDenialNotice,
+	inspectionMeetingError,
+	inspectionMeetingRoomName,
 	inspectionOutcomeError,
 	notarialAvailableDocuments,
 	notarialNextStatus,
@@ -135,6 +139,7 @@ export class NotarialRecordRequestsService {
 	constructor(
 		private readonly registry: RegistryService,
 		private readonly tokens: TokensService,
+		private readonly livekit: LiveKitTokenService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
 
@@ -652,6 +657,52 @@ export class NotarialRecordRequestsService {
 				note: mode ? `Released (${mode})` : "Released",
 			}
 		})
+	}
+
+	/**
+	 * RON-157: a LiveKit join token for the built-in virtual inspection room. Only the requesting
+	 * principal and the originating ENP; no liveness or ID check; only while scheduled.
+	 */
+	async joinInspectionMeeting(
+		ctx: QlegalSessionContext | null,
+		input: { id: string }
+	): Promise<InspectionMeetingJoin> {
+		const userId = this.requireUser(ctx)
+		const { row, viewerRole } = await this.loadForViewer(userId, input.id)
+		const approval = row.notices?.inspection_approval as InspectionApprovalNotice | undefined
+		const error = inspectionMeetingError({
+			viewerRole,
+			status: row.status,
+			method: approval?.schedule.method,
+		})
+		if (error) {
+			throw new ORPCError(viewerRole === "secretary" ? "FORBIDDEN" : "BAD_REQUEST", {
+				message: error,
+			})
+		}
+		const livekitUrl = this.livekit.livekitWsUrl()
+		if (!livekitUrl) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", { message: "Video meetings are not configured" })
+		}
+		const participantRole = viewerRole as "principal" | "enp"
+		const displayName =
+			participantRole === "enp"
+				? (approval?.signatory.enpName ?? "ENP")
+				: this.toSummary(row).requesterName || "Requesting party"
+		const roomName = inspectionMeetingRoomName(row.id)
+		let token: string
+		try {
+			token = await this.livekit.mintParticipantToken({
+				roomName,
+				identity: userId,
+				displayName,
+				role: participantRole === "enp" ? "enp" : "client",
+			})
+		} catch (err) {
+			this.logger.warn(`Inspection meeting token for ${row.referenceNo} failed: ${String(err)}`)
+			throw new ORPCError("SERVICE_UNAVAILABLE", { message: "Video meetings are not configured" })
+		}
+		return { token, livekitUrl, roomName, displayName, participantRole }
 	}
 
 	/** Reproduction: a released item as a PDF, generated from the stored record (never a CTC). */

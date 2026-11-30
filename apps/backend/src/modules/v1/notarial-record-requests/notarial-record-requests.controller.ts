@@ -302,6 +302,16 @@ export class NotarialRecordRequestsController {
 		)
 	}
 
+	@Implement(v1.notarialRecordRequests.joinInspectionMeeting)
+	async joinInspectionMeeting(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.joinInspectionMeeting).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.joinInspectionMeeting(ctx, input)
+			}
+		)
+	}
+
 	@Implement(v1.notarialRecordRequests.getReleaseCopy)
 	async getReleaseCopy(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.notarialRecordRequests.getReleaseCopy).handler(

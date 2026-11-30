@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	InspectionMeetingJoin,
 	NotarialRecordDocumentKind,
 	NotarialRecordDocumentPdf,
 	NotarialRecordPrefill,
@@ -123,6 +124,18 @@ export function useEnpNotarialRecordRequestsQuery(enabled: boolean, enpUserId?: 
 		enabled,
 		staleTime: 30 * 1000,
 		refetchOnWindowFocus: true,
+	})
+}
+
+/** RON-157: a join token for the built-in virtual inspection room (principal or ENP). */
+export function useJoinInspectionMeetingQuery(id: string) {
+	return useQuery<InspectionMeetingJoin>({
+		queryKey: ["notarialRecordRequests", "joinInspectionMeeting", id],
+		queryFn: () => client.notarialRecordRequests.joinInspectionMeeting({ id }),
+		staleTime: Infinity,
+		gcTime: 0,
+		retry: false,
+		refetchOnWindowFocus: false,
 	})
 }
 
