@@ -37,6 +37,10 @@ const INTROS: Record<NotarialRecordEmailTemplate, string> = {
 		"The requesting party confirmed they will attend the scheduled inspection.",
 	notarial_inspection_completed:
 		"Your inspection has been recorded as complete. Any copy your notary provided is available on your request page.",
+	notarial_inspection_fee_quote:
+		"Your notary set a fee for your inspection request. Open your request to review and pay it, then upload your proof of payment.",
+	notarial_inspection_payment_confirmed:
+		"Your payment for the inspection request is confirmed. Your notary will now schedule the inspection.",
 	notarial_reproduction_accepted:
 		"Your notary accepted your reproduction request for processing. The Acknowledgment and Acceptance is below and attached as a PDF.",
 	notarial_reproduction_fee_quote:

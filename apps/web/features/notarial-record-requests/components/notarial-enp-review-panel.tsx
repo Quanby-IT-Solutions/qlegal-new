@@ -384,10 +384,15 @@ function FeeQuote({ request }: { request: Request }) {
 	const [instructions, setInstructions] = React.useState("")
 	const send = useAction("sendFeeQuote", "The fee was sent to the principal.")
 	const amount = Number(fee)
+	const inspection = request.kind === "inspection"
 	return (
 		<ReviewSection
-			title="Reproduction fee"
-			description="The principal pays you directly and submits the reference and proof."
+			title={inspection ? "Inspection fee (optional)" : "Reproduction fee"}
+			description={
+				inspection
+					? "Set a fee before approving, or approve without one. The principal pays you directly and submits the reference and proof."
+					: "The principal pays you directly and submits the reference and proof."
+			}
 		>
 			<TextField id="rep-fee" label="Fee (PHP, whole pesos)" value={fee} onChange={setFee} />
 			<TextField
@@ -592,6 +597,10 @@ export function NotarialEnpReviewPanel({ request }: { request: Request }) {
 				</p>
 			) : (
 				<>
+					{panel === "inspection_review" &&
+					(request.status === "received" || request.status === "under_review") ? (
+						<FeeQuote request={request} />
+					) : null}
 					{panel === "inspection_review" ? <InspectionReview request={request} /> : null}
 					{panel === "reproduction_accept" ? <ReproductionAccept request={request} /> : null}
 					{panel === "fee_quote" ? <FeeQuote request={request} /> : null}

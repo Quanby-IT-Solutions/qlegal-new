@@ -21,6 +21,8 @@ export const NOTARIAL_RECORD_EMAIL_TEMPLATES = [
 	"notarial_inspection_declined",
 	"notarial_inspection_attendance_confirmed",
 	"notarial_inspection_completed",
+	"notarial_inspection_fee_quote",
+	"notarial_inspection_payment_confirmed",
 	"notarial_reproduction_accepted",
 	"notarial_reproduction_fee_quote",
 	"notarial_reproduction_payment_confirmed",
@@ -50,6 +52,8 @@ export const NOTARIAL_RECORD_EMAIL_ATTACHMENT: Record<
 	notarial_inspection_declined: "inspection_denial",
 	notarial_inspection_attendance_confirmed: null,
 	notarial_inspection_completed: null,
+	notarial_inspection_fee_quote: null,
+	notarial_inspection_payment_confirmed: null,
 	notarial_reproduction_accepted: "reproduction_acknowledgment",
 	notarial_reproduction_fee_quote: null,
 	notarial_reproduction_payment_confirmed: null,
@@ -69,6 +73,8 @@ export const NOTARIAL_RECORD_EMAIL_SUBJECTS: Record<NotarialRecordEmailTemplate,
 	notarial_inspection_declined: "Notice of Denial — Inspection request",
 	notarial_inspection_attendance_confirmed: "Inspection attendance confirmed",
 	notarial_inspection_completed: "Your inspection is complete",
+	notarial_inspection_fee_quote: "Your inspection request fee",
+	notarial_inspection_payment_confirmed: "Payment confirmed — Inspection request",
 	notarial_reproduction_accepted: "Acknowledgment and Acceptance — Reproduction request",
 	notarial_reproduction_fee_quote: "Your reproduction request fee",
 	notarial_reproduction_payment_confirmed: "Payment confirmed — Reproduction request",
@@ -180,10 +186,18 @@ export function notarialRecordStepEmails(
 			push(principal, "notarial_reproduction_accepted")
 			break
 		case "fee_quote_sent":
-			push(principal, "notarial_reproduction_fee_quote")
+			push(
+				principal,
+				inspection ? "notarial_inspection_fee_quote" : "notarial_reproduction_fee_quote"
+			)
 			break
 		case "payment_confirmed":
-			push(principal, "notarial_reproduction_payment_confirmed")
+			push(
+				principal,
+				inspection
+					? "notarial_inspection_payment_confirmed"
+					: "notarial_reproduction_payment_confirmed"
+			)
 			break
 		case "reproduction_approved":
 			push(principal, "notarial_reproduction_approved")

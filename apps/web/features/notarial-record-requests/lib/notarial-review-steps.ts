@@ -22,7 +22,14 @@ export function enpReviewPanel(
 	const { kind, status, review } = request
 	if (kind === "inspection") {
 		if (status === "approved_scheduled") return "inspection_fulfilment"
-		return status === "received" || status === "under_review" || status === "pending_requirements"
+		// RON-158: an inspection fee is quoted, paid directly and confirmed like reproduction.
+		if (status === "awaiting_payment") {
+			return review.fee?.paymentSubmittedAt ? "confirm_payment" : "none"
+		}
+		return status === "received" ||
+			status === "under_review" ||
+			status === "pending_requirements" ||
+			status === "paid"
 			? "inspection_review"
 			: "none"
 	}
@@ -70,6 +77,19 @@ export function notarialNextStep(
 				return enp
 					? "Waiting for the principal to submit the missing requirements."
 					: "The notary needs more from you. Submit the additional requirements below."
+			case "awaiting_payment":
+				if (paymentSubmitted) {
+					return enp
+						? "The principal sent a payment for the inspection fee. Check it and confirm."
+						: "Payment submitted. Waiting for the notary to confirm it."
+				}
+				return enp
+					? "Waiting for the principal to pay the inspection fee."
+					: "Pay the inspection fee below and submit your payment reference and proof."
+			case "paid":
+				return enp
+					? "Inspection fee paid. Approve and schedule the inspection, or decline."
+					: "Payment confirmed. The notary will schedule your inspection."
 			case "approved_scheduled":
 				if (enp) {
 					if (fulfilment?.inspectionEntrySignedAt) {

@@ -37,7 +37,7 @@ function PaymentSection({ request }: { request: Request }) {
 	}
 
 	return (
-		<ReviewSection title="Reproduction fee">
+		<ReviewSection title={request.kind === "inspection" ? "Inspection fee" : "Reproduction fee"}>
 			<p className="text-sm font-semibold">{formatPhp(fee.feePhp)}</p>
 			<p className="text-xs whitespace-pre-wrap">{fee.paymentInstructions}</p>
 			{fee.notes ? <p className="text-muted-foreground text-xs">{fee.notes}</p> : null}
