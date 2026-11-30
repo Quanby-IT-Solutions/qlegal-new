@@ -458,8 +458,21 @@ describe("qlegal notarial render adapter", () => {
 			notarizationType: "copy_certification",
 		})
 		expect(input.actType).toBe("COPY_CERTIFICATION")
-		// The configured CTC wording (sample text until the official wording is supplied).
+		// The configured CTC wording (temporary until the official wording is supplied).
 		expect(input.clauseText?.copyCertification).toBe(CTC_CERTIFICATE_CLAUSE_TEXT)
+	})
+
+	it("uses temporary CTC wording that certifies a compared, complete copy under both rules (RON-129)", () => {
+		const clause = CTC_CERTIFICATE_CLAUSE_TEXT ?? ""
+		expect(clause.length).toBeGreaterThan(0)
+		expect(clause).toMatch(/^I, the undersigned Electronic Notary Public, HEREBY CERTIFY/)
+		expect(clause).toContain("Electronic Notarial Book")
+		expect(clause).toContain("compared the copy with that original")
+		expect(clause).toContain("true, accurate and complete copy")
+		expect(clause).toContain("A.M. No. 24-10-14-SC")
+		expect(clause).toContain("A.M. No. 02-8-13-SC")
+		// The record details are appended by buildCtcCertificateClause, never baked into the text.
+		expect(clause).not.toMatch(/ENB Entry No\.|Request Reference No\./)
 	})
 
 	it("prints the CTC record details on the certificate page (RON-129)", () => {

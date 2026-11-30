@@ -66,6 +66,7 @@ import {
 import { db } from "@/common/database/database.client"
 import {
 	buildCtcCertificateClause,
+	CTC_INTERIM_CLAUSE_TEXT,
 	ctcCertificateDate,
 	type CtcCertificateContext,
 } from "@/common/notarial/ctc-certificate"
@@ -677,12 +678,11 @@ function pickRegistryAct(
 /**
  * RON-129 — Certified True Copy certificate wording.
  *
- * TODO(RON-129): SAMPLE TEXT ONLY. Replace with the official wording once it is supplied. The
- * record details (original ENB entry no., original notarization date, certification date and
- * request reference) are appended automatically, so the official text should not repeat them.
+ * TODO(RON-129): TEMPORARY WORDING (see CTC_INTERIM_CLAUSE_TEXT in ctc-certificate.ts). Set this
+ * to the official Certification of True Copy text once it is supplied; until then the temporary
+ * wording prints. The record details are appended automatically, so do not repeat them here.
  */
-export const CTC_CERTIFICATE_CLAUSE_TEXT: string | null =
-	"I HEREBY CERTIFY that the foregoing electronic document is a true, exact, complete and unaltered copy of the electronically notarized document recorded in my Electronic Notarial Book, reproduced from the original electronic notarial record in accordance with the Rules on Electronic Notarization (A.M. No. 24-10-14-SC), and issued upon the request of the person named below."
+export const CTC_CERTIFICATE_CLAUSE_TEXT: string | null = CTC_INTERIM_CLAUSE_TEXT
 
 /** Pure mapping. Database rows enter {@link NotarialRenderInput} only through here. */
 export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): NotarialRenderInput {

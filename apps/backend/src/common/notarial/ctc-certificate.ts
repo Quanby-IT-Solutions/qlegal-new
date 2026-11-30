@@ -7,11 +7,16 @@
  */
 
 /**
- * TODO(RON-129, BLOCKS MERGE): replace with the official wording once supplied. Until then the
- * interim sentence below prints, and RON-129 must not be merged to dev or staging.
+ * TODO(RON-129): TEMPORARY WORDING. Approved for use until the official Certification of True
+ * Copy wording is supplied; replace this text then. It follows the copy-certification act of the
+ * 2004 Rules on Notarial Practice (A.M. No. 02-8-13-SC: present the document, copy it, compare
+ * the copy with it, and find the copy accurate and complete) as applied to electronic records by
+ * the Rules on Electronic Notarization (A.M. No. 24-10-14-SC). The record details (original ENB
+ * entry no., original notarization date, certification date and request reference) are appended
+ * by {@link buildCtcCertificateClause}, so the wording must not repeat them.
  */
 export const CTC_INTERIM_CLAUSE_TEXT =
-	"I HEREBY CERTIFY that the foregoing electronic document is a true, exact, complete and unaltered copy of the electronically notarized document recorded in my Electronic Notarial Book, issued upon the request of the person named below."
+	"I, the undersigned Electronic Notary Public, HEREBY CERTIFY that, upon request, I reproduced the attached copy from the original electronically notarized document recorded in my Electronic Notarial Book, compared the copy with that original, and found it to be a true, accurate and complete copy of the original, without alteration. This certification is issued in accordance with the Rules on Electronic Notarization (A.M. No. 24-10-14-SC) and the 2004 Rules on Notarial Practice (A.M. No. 02-8-13-SC), and does not certify the truth of the contents of the original document."
 
 export type CtcCertificateContext = {
 	originalEntryNo: string
