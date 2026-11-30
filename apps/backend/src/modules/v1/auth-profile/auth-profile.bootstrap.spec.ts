@@ -5,7 +5,7 @@ import { effectiveAppRole } from "./lib/effective-app-role"
 
 describe("AuthProfileService.getBootstrap", () => {
 	it("does not await provider side effects on GET", () => {
-		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8")
+		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8").replace(/\r\n/g, "\n")
 		const start = source.indexOf("async getBootstrap(")
 		// End before switchWorkspace (which legitimately calls getProfile after a write).
 		const end = source.indexOf("async switchWorkspace(")
@@ -35,7 +35,7 @@ describe("AuthProfileService.getBootstrap", () => {
 
 describe("AuthProfileService.bootstrapRole ENP Qredits", () => {
 	it("never charges KYC on ENP bootstrap and grants signup bonus instead", () => {
-		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8")
+		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8").replace(/\r\n/g, "\n")
 		const start = source.indexOf("async bootstrapRole(")
 		const end = source.indexOf("async cancelEnpOnboarding(")
 		expect(start).toBeGreaterThan(-1)
@@ -51,7 +51,7 @@ describe("AuthProfileService.bootstrapRole ENP Qredits", () => {
 
 describe("T-008 §3.7 notarization capability on profile and bootstrap", () => {
 	it("computes notarization separately from the label and returns it from both", () => {
-		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8")
+		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8").replace(/\r\n/g, "\n")
 		const profile = source.slice(
 			source.indexOf("async getProfile("),
 			source.indexOf("async getBootstrap(")

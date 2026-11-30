@@ -28,6 +28,7 @@ import {
 
 import { withEnpKeystore } from "./enp-keystore"
 import { assertSealEnvAllowed, createOrgSealSource } from "./seal.provider"
+import * as signingHostConfigModule from "./signing-host.config"
 import { notarialAnchorsConfigured, type SigningHostConfig } from "./signing-host.config"
 import { SigningModule } from "./signing.module"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "./signing.tokens"
@@ -85,11 +86,32 @@ describe("signing host", () => {
 	})
 
 	it("boots with no seal and no anchors", async () => {
-		const moduleRef = await Test.createTestingModule({ imports: [SigningModule] }).compile()
-		const anchors = moduleRef.get<TrustAnchorStore>(TRUST_ANCHORS)
-		expect(notarialAnchorsConfigured(anchors)).toBe(false)
-		expect(moduleRef.get(ORG_SEAL_SOURCE)).toBeNull()
-		await moduleRef.close()
+		// Isolate from the machine: a developer .env (loaded above) may configure anchors or a
+		// seal. Keep the real env wiring but clear exactly what this case says is absent.
+		const fromEnv = signingHostConfigModule.signingHostConfigFromEnv()
+		const spy = jest
+			.spyOn(signingHostConfigModule, "signingHostConfigFromEnv")
+			.mockReturnValue({
+				...fromEnv,
+				trustAnchorsBundle: undefined,
+				trustAnchorsPem: undefined,
+				sealP12Base64: undefined,
+				sealPassphrase: undefined,
+				sealKek: undefined,
+				sealCertificatePem: undefined,
+				sealChainPem: undefined,
+				sealEncryptedPrivateKey: undefined,
+			})
+		try {
+			const moduleRef = await Test.createTestingModule({ imports: [SigningModule] }).compile()
+			expect(spy).toHaveBeenCalled()
+			const anchors = moduleRef.get<TrustAnchorStore>(TRUST_ANCHORS)
+			expect(notarialAnchorsConfigured(anchors)).toBe(false)
+			expect(moduleRef.get(ORG_SEAL_SOURCE)).toBeNull()
+			await moduleRef.close()
+		} finally {
+			spy.mockRestore()
+		}
 	})
 })
 

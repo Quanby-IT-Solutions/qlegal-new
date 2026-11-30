@@ -269,11 +269,11 @@ describe("qsign Postgres fixture schema drift", () => {
 			}),
 		})
 		expect(ddl).toContain("\"completion_status\" text DEFAULT 'completed' NOT NULL")
-		expect(readFileSync(join(SPEC_DIR, SEAL_SPEC), "utf8")).toContain("${registryActsCreateSql()}")
+		expect(readFileSync(join(SPEC_DIR, SEAL_SPEC), "utf8").replace(/\r\n/g, "\n")).toContain("${registryActsCreateSql()}")
 	})
 
 	it("widened seal fixture columns match schema.ts nullability", () => {
-		assertWidenedFixture(schema, readFileSync(join(SPEC_DIR, SEAL_SPEC), "utf8"))
+		assertWidenedFixture(schema, readFileSync(join(SPEC_DIR, SEAL_SPEC), "utf8").replace(/\r\n/g, "\n"))
 	})
 
 	it("fails when enp_profiles.first_name loses NOT NULL in the seal fixture", () => {
@@ -345,14 +345,14 @@ describe("qsign Postgres fixture schema drift", () => {
 	it("every listed quicksign_projects fixture uses the signing_mode fragment", () => {
 		expect(SIGNING_MODE_FIXTURES).toHaveLength(10)
 		for (const file of SIGNING_MODE_FIXTURES) {
-			const source = readFileSync(join(SPEC_DIR, file), "utf8")
+			const source = readFileSync(join(SPEC_DIR, file), "utf8").replace(/\r\n/g, "\n")
 			expect(source).toContain("${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN}")
 			expect(() => assertQuicksignProjectsSigningMode(source)).not.toThrow()
 		}
 	})
 
 	it("fails when a listed fixture drops signing_mode or changes its type, nullability, or default", () => {
-		const source = readFileSync(join(SPEC_DIR, "qsign-signing.terminal.postgres.spec.ts"), "utf8")
+		const source = readFileSync(join(SPEC_DIR, "qsign-signing.terminal.postgres.spec.ts"), "utf8").replace(/\r\n/g, "\n")
 		const missing = source.replace(/\$\{QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN\},?\n/, "")
 		expect(missing).not.toContain("${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN}")
 		expect(() => assertQuicksignProjectsSigningMode(missing)).toThrow(/signing_mode is missing/)
@@ -367,7 +367,7 @@ describe("qsign Postgres fixture schema drift", () => {
 
 	it("every listed appointments fixture uses the column and seeds a real mode", () => {
 		for (const file of APPOINTMENT_SPECS) {
-			const source = readFileSync(join(SPEC_DIR, file), "utf8")
+			const source = readFileSync(join(SPEC_DIR, file), "utf8").replace(/\r\n/g, "\n")
 			expect(source).toContain("${APPOINTMENTS_SESSION_MODE_COLUMN}")
 			const inserts = source.match(/INSERT INTO appointments[\s\S]*?`/g) ?? []
 			expect(inserts.length).toBeGreaterThan(0)
@@ -399,7 +399,7 @@ describe("qsign Postgres fixture schema drift", () => {
 			"DROP TABLE IF EXISTS appointment_documents CASCADE;"
 		)
 		for (const file of MEETING_SPECS) {
-			const source = readFileSync(join(SPEC_DIR, file), "utf8")
+			const source = readFileSync(join(SPEC_DIR, file), "utf8").replace(/\r\n/g, "\n")
 			const drop = source.indexOf("${DROP_APPOINTMENT_DOCUMENTS_SQL}")
 			const appointments = source.indexOf("DROP TABLE IF EXISTS appointments")
 			const files = source.indexOf("DROP TABLE IF EXISTS file_objects")
@@ -413,7 +413,7 @@ describe("qsign Postgres fixture schema drift", () => {
 	})
 
 	it("the seal fixture drops qsign_document_access before its parent tables and creates the migrated table", () => {
-		const source = readFileSync(join(SPEC_DIR, SEAL_SPEC), "utf8")
+		const source = readFileSync(join(SPEC_DIR, SEAL_SPEC), "utf8").replace(/\r\n/g, "\n")
 		const drop = source.indexOf("${DROP_QSIGN_DOCUMENT_ACCESS_SQL}")
 		const projects = source.indexOf("DROP TABLE IF EXISTS quicksign_projects")
 		const files = source.indexOf("DROP TABLE IF EXISTS file_objects")

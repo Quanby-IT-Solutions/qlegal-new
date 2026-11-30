@@ -37,7 +37,7 @@ function contextFor(role: QlegalRole, handler: (...args: never[]) => unknown): E
 }
 
 describe("recording access extension admin actions", () => {
-	const controllerSource = readFileSync(join(__dirname, "appointments.controller.ts"), "utf8")
+	const controllerSource = readFileSync(join(__dirname, "appointments.controller.ts"), "utf8").replace(/\r\n/g, "\n")
 	const contractSource = readFileSync(
 		join(
 			__dirname,
