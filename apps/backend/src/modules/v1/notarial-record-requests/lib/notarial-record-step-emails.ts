@@ -23,7 +23,9 @@ export const NOTARIAL_RECORD_EMAIL_TEMPLATES = [
 	"notarial_inspection_completed",
 	"notarial_inspection_fee_quote",
 	"notarial_inspection_payment_confirmed",
+	"notarial_inspection_no_show",
 	"notarial_reproduction_accepted",
+	"notarial_reproduction_returned",
 	"notarial_reproduction_fee_quote",
 	"notarial_reproduction_payment_confirmed",
 	"notarial_reproduction_approved",
@@ -54,7 +56,9 @@ export const NOTARIAL_RECORD_EMAIL_ATTACHMENT: Record<
 	notarial_inspection_completed: null,
 	notarial_inspection_fee_quote: null,
 	notarial_inspection_payment_confirmed: null,
+	notarial_inspection_no_show: null,
 	notarial_reproduction_accepted: "reproduction_acknowledgment",
+	notarial_reproduction_returned: null,
 	notarial_reproduction_fee_quote: null,
 	notarial_reproduction_payment_confirmed: null,
 	notarial_reproduction_approved: "reproduction_approval",
@@ -75,6 +79,8 @@ export const NOTARIAL_RECORD_EMAIL_SUBJECTS: Record<NotarialRecordEmailTemplate,
 	notarial_inspection_completed: "Your inspection is complete",
 	notarial_inspection_fee_quote: "Your inspection request fee",
 	notarial_inspection_payment_confirmed: "Payment confirmed — Inspection request",
+	notarial_inspection_no_show: "Inspection marked as no-show",
+	notarial_reproduction_returned: "Your reproduction request was returned",
 	notarial_reproduction_accepted: "Acknowledgment and Acceptance — Reproduction request",
 	notarial_reproduction_fee_quote: "Your reproduction request fee",
 	notarial_reproduction_payment_confirmed: "Payment confirmed — Reproduction request",
@@ -97,6 +103,9 @@ export type NotarialRecordStep =
 	| "reproduction_approved"
 	| "reproduction_unable_to_verify"
 	| "reproduction_released"
+	// RON-159
+	| "reproduction_returned"
+	| "inspection_no_show"
 
 export type NotarialRecordStepContext = {
 	kind: NotarialRecordRequestKind
@@ -108,7 +117,7 @@ export type NotarialRecordStepContext = {
 	enpEmail: string | null
 	appUrl: string
 	feePhp?: number | null
-	/** Pending requirements: what is missing (shown in the body). */
+	/** Pending requirements: what is missing; returned / no-show: the ENP's reason or note. */
 	missing?: string | null
 }
 
@@ -207,6 +216,12 @@ export function notarialRecordStepEmails(
 			break
 		case "reproduction_released":
 			push(principal, "notarial_reproduction_released")
+			break
+		case "reproduction_returned":
+			push(principal, "notarial_reproduction_returned")
+			break
+		case "inspection_no_show":
+			push(principal, "notarial_inspection_no_show")
 			break
 	}
 	return out
