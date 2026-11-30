@@ -19,6 +19,7 @@ import {
 	DeclineInspectionInputSchema,
 	EnpUseOnlyInputSchema,
 	GetNotarialReleaseCopyInputSchema,
+	InspectionMeetingJoinSchema,
 	ListNotarialRequestsForEnpInputSchema,
 	MarkInspectionNoShowInputSchema,
 	NotarialRecordRequestEnpSummarySchema,
@@ -298,6 +299,17 @@ export const notarialRecordRequestsContract = {
 		})
 		.input(GetNotarialReleaseCopyInputSchema)
 		.output(NotarialReleaseCopySchema),
+
+	joinInspectionMeeting: oc
+		.route({
+			method: "POST",
+			path: "/notarial-record-requests/{id}/meeting/join",
+			summary:
+				"Inspection: join the built-in video room for a scheduled virtual inspection (principal or originating ENP only) (RON-157)",
+			tags: [TAG],
+		})
+		.input(NotarialRecordRequestIdInputSchema)
+		.output(InspectionMeetingJoinSchema),
 
 	getDocumentPdf: oc
 		.route({

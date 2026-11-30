@@ -207,6 +207,31 @@ export function releaseCopyError(args: {
 	return null
 }
 
+// ── RON-157: built-in video meeting for a virtual inspection ─────────────────────────────
+
+/** One LiveKit room per request; the join token grants only this room. */
+export function inspectionMeetingRoomName(requestId: string): string {
+	return `notarial-inspection-${requestId}`
+}
+
+/**
+ * Why this viewer cannot join the inspection video room now, or null. Only the requesting
+ * principal and the originating ENP join (no secretaries, no liveness / ID check), and only
+ * while a virtual inspection is scheduled.
+ */
+export function inspectionMeetingError(args: {
+	viewerRole: "principal" | "enp" | "secretary"
+	status: string
+	method: string | null | undefined
+}): string | null {
+	if (args.viewerRole !== "principal" && args.viewerRole !== "enp") {
+		return "Only the requesting principal and the notary who notarized this record can join"
+	}
+	if (args.status !== "approved_scheduled") return "There is no scheduled inspection to join"
+	if (args.method !== "virtual") return "This inspection is not virtual"
+	return null
+}
+
 /** Notices issued so far, plus the signed request letter. */
 export function notarialAvailableDocuments(row: {
 	kind: NotarialRecordRequestKind
