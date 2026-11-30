@@ -8,6 +8,8 @@
  *   (commission validity, PTR/IBP/MCLE composites); adds entry-number + email/address aliases.
  */
 
+import { EDST_COUNT_MAX } from "@repo/contracts"
+
 /** `live` = REN/IEN plotting/signing; `presigned` = pre-signed seal application. */
 export type DoconchainStampLayout = "live" | "presigned"
 
@@ -36,14 +38,27 @@ export type DoconchainElectronicNotaryFields = {
 	ipLocation?: string | null
 }
 
-/** BIR eDST stamp printed on the certificate when stamps are attached to the instrument. */
-export type DoconchainEdstStampFields = {
-	header: string
+/** One BIR eDST stamp's amount + ATC on the notarial certificate. */
+export type DoconchainEdstStampUnit = {
 	amountPhp: number
 	atcCode: string
+}
+
+/**
+ * BIR eDST block printed on the certificate when stamps are attached.
+ * Prefer `stamps` (one amount + ATC per stamp). Legacy callers may pass a single
+ * `amountPhp` / `atcCode` pair, which is treated as one stamp.
+ */
+export type DoconchainEdstStampFields = {
+	header: string
 	documentType: string
 	transactionNo?: string | null
 	paidAt?: Date | null
+	/** Preferred: one entry per stamp in certificate order. */
+	stamps?: readonly DoconchainEdstStampUnit[]
+	/** Legacy single stamp when `stamps` is omitted. */
+	amountPhp?: number
+	atcCode?: string
 }
 
 const DEFAULT_PUBLIC_APP_URL = "https://quanbyit.com"
@@ -127,6 +142,17 @@ const CREATE_PROJECT_NOTARY_KEYS = [
 	"edst_document_type",
 ] as const
 
+/** Stamp 2..N amount/ATC slots on DocOnChain multi-stamp certificates. */
+const CREATE_PROJECT_EDST_EXTRA_KEYS: readonly string[] = Array.from(
+	{ length: EDST_COUNT_MAX - 1 },
+	(_, i) => [`edst_amount_paid_${i + 2}`, `edst_atc_code_${i + 2}`] as const
+).flat()
+
+const CREATE_PROJECT_NOTARY_KEYS_ALL: readonly string[] = [
+	...CREATE_PROJECT_NOTARY_KEYS,
+	...CREATE_PROJECT_EDST_EXTRA_KEYS,
+]
+
 const CREATE_PROJECT_SIGNER_KEYS = [
 	"signer_name",
 	"valid_id_type",
@@ -164,7 +190,7 @@ export function toDoconchainCreateProjectStamp(stampJson: string): string {
 			parsed.notary_info && typeof parsed.notary_info === "object"
 				? (parsed.notary_info as Record<string, unknown>)
 				: {}
-		const notary = pickStampStrings(notaryIn, CREATE_PROJECT_NOTARY_KEYS)
+		const notary = pickStampStrings(notaryIn, CREATE_PROJECT_NOTARY_KEYS_ALL)
 		notary.type = "notary"
 		if (!notary.email_address) notary.email_address = stampString(notaryIn.email)
 		if (!notary.business_address) notary.business_address = stampString(notaryIn.address)
@@ -701,32 +727,75 @@ function buildLiveNotaryInfo(
 	}
 }
 
+function formatDcEdstAmountPaid(amountPhp: number): string {
+	if (!(amountPhp > 0)) return ""
+	return `PHP ${amountPhp.toLocaleString("en-US", {
+		minimumFractionDigits: 2,
+		maximumFractionDigits: 2,
+	})}`
+}
+
+function resolveDoconchainEdstUnits(
+	edst: DoconchainEdstStampFields
+): DoconchainEdstStampUnit[] {
+	const fromArray = (edst.stamps ?? [])
+		.filter(
+			stamp =>
+				typeof stamp.amountPhp === "number" &&
+				Number.isFinite(stamp.amountPhp) &&
+				stamp.amountPhp > 0 &&
+				Boolean(str(stamp.atcCode))
+		)
+		.slice(0, EDST_COUNT_MAX)
+		.map(stamp => ({
+			amountPhp: stamp.amountPhp,
+			atcCode: str(stamp.atcCode),
+		}))
+	if (fromArray.length > 0) return fromArray
+	const amountPhp = typeof edst.amountPhp === "number" ? edst.amountPhp : 0
+	const atcCode = str(edst.atcCode)
+	if (amountPhp > 0 && atcCode) return [{ amountPhp, atcCode }]
+	return []
+}
+
 /** Live jurat template expects every eDST key; blank values when no stamps are attached. */
-const EMPTY_EDST_NOTARY_FIELDS = {
-	edst_header: "",
-	edst_amount_paid: "",
-	edst_transaction_no: "",
-	edst_payment_datetime: "",
-	edst_atc_code: "",
-	edst_document_type: "",
-} as const
+function emptyEdstNotaryFields(): Record<string, string> {
+	const fields: Record<string, string> = {
+		edst_header: "",
+		edst_amount_paid: "",
+		edst_transaction_no: "",
+		edst_payment_datetime: "",
+		edst_atc_code: "",
+		edst_document_type: "",
+	}
+	for (let i = 2; i <= EDST_COUNT_MAX; i++) {
+		fields[`edst_amount_paid_${i}`] = ""
+		fields[`edst_atc_code_${i}`] = ""
+	}
+	return fields
+}
+
+const EMPTY_EDST_NOTARY_FIELDS = emptyEdstNotaryFields()
 
 function buildEdstNotaryFields(edst: DoconchainEdstStampFields | null | undefined) {
 	if (!edst) return null
-	return {
-		edst_header: edst.header,
-		edst_amount_paid:
-			edst.amountPhp > 0
-				? `PHP ${edst.amountPhp.toLocaleString("en-US", {
-						minimumFractionDigits: 2,
-						maximumFractionDigits: 2,
-					})}`
-				: "",
-		edst_transaction_no: str(edst.transactionNo),
-		edst_payment_datetime: formatDcEdstPaidAt(edst.paidAt),
-		edst_atc_code: edst.atcCode,
-		edst_document_type: truncateSealField(str(edst.documentType), 48),
+	const units = resolveDoconchainEdstUnits(edst)
+	if (units.length === 0) return null
+
+	const fields = emptyEdstNotaryFields()
+	fields.edst_header = edst.header
+	fields.edst_transaction_no = str(edst.transactionNo)
+	fields.edst_payment_datetime = formatDcEdstPaidAt(edst.paidAt)
+	fields.edst_document_type = truncateSealField(str(edst.documentType), 48)
+
+	for (let i = 0; i < units.length; i++) {
+		const unit = units[i]!
+		const amountKey = i === 0 ? "edst_amount_paid" : `edst_amount_paid_${i + 1}`
+		const atcKey = i === 0 ? "edst_atc_code" : `edst_atc_code_${i + 1}`
+		fields[amountKey] = formatDcEdstAmountPaid(unit.amountPhp)
+		fields[atcKey] = unit.atcCode
 	}
+	return fields
 }
 
 function buildElectronicNotaryBlock(fields: DoconchainElectronicNotaryFields) {

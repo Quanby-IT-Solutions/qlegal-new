@@ -246,7 +246,8 @@ export function SendBookingQuoteDialog({
 	function selectBookedType(fileObjectId: string, typeId: string) {
 		const match = bookedTypes?.find(t => t.id === typeId)
 		const line = lines.find(l => l.fileObjectId === fileObjectId)
-		const stampAmount = line && line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+		const stampAmount =
+			line && line.edstCount > 0 ? sumEdstStampsAmountPhp(line.edstStamps) : 0
 		patchLine(fileObjectId, {
 			enpDocumentTypeId: typeId,
 			feePhp: match
@@ -515,9 +516,10 @@ export function SendBookingQuoteDialog({
 										line.feePhp,
 										isConsultationQuote
 									)
+									const lineStampAmount = sumEdstStampsAmountPhp(line.edstStamps)
 									const dstNote =
-										line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
-											? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document.`
+										line.edstCount > 0 && lineStampAmount > 0
+											? `DST (${formatPhpLabel(lineStampAmount)}) stays on the document.`
 											: null
 									const feeHelper = isConsultationQuote
 										? ZERO_CONSULTATION_FEE_HELPER
@@ -595,10 +597,14 @@ export function SendBookingQuoteDialog({
 																line.edstCount,
 																minEdstCountForNotarialAct(act)
 															)
+															const nextStamps =
+																nextEdstCount !== line.edstCount
+																	? resizeEdstStampDrafts(line.edstStamps, nextEdstCount)
+																	: line.edstStamps
 															patchLine(line.fileObjectId, {
 																notarizationType: act,
 																...(nextEdstCount !== line.edstCount
-																	? { edstCount: nextEdstCount }
+																	? { edstCount: nextEdstCount, edstStamps: nextStamps }
 																	: {}),
 																...(rate !== null && !line.enpDocumentTypeId
 																	? {
@@ -606,7 +612,7 @@ export function SendBookingQuoteDialog({
 																				seedQuotedFeePhp(
 																					rate,
 																					nextEdstCount > 0
-																						? parseEdstAmountPhp(line.edstAmountPhp)
+																						? sumEdstStampsAmountPhp(nextStamps)
 																						: 0
 																				)
 																			),
@@ -686,19 +692,17 @@ export function SendBookingQuoteDialog({
 											<EdstQuoteAttach
 												editable
 												count={line.edstCount}
-												amountPhp={line.edstAmountPhp}
-												atcCode={line.edstAtcCode}
+												stamps={line.edstStamps}
 												feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
 												minCount={minEdstCountForNotarialAct(line.notarizationType)}
 												documentType={selectedBookedType?.name ?? line.label}
 												onCountChange={edstCount => {
-													const previousAmount =
-														line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
-													const nextAmount =
-														edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+													const previousAmount = sumEdstStampsAmountPhp(line.edstStamps)
+													const nextStamps = resizeEdstStampDrafts(line.edstStamps, edstCount)
+													const nextAmount = sumEdstStampsAmountPhp(nextStamps)
 													patchLine(line.fileObjectId, {
 														edstCount,
-														...(edstCount === 0 ? { edstAmountPhp: "", edstAtcCode: "" } : {}),
+														edstStamps: nextStamps,
 														feePhp: String(
 															adjustQuotedFeePhpForEdstAmount(
 																parseQuotedFeePhp(line.feePhp),
@@ -708,23 +712,21 @@ export function SendBookingQuoteDialog({
 														),
 													})
 												}}
-												onAmountChange={edstAmountPhp => {
-													const previousAmount =
-														line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+												onStampsChange={edstStamps => {
+													const previousAmount = sumEdstStampsAmountPhp(line.edstStamps)
+													const nextAmount = sumEdstStampsAmountPhp(edstStamps)
 													patchLine(line.fileObjectId, {
-														edstAmountPhp,
+														edstStamps,
+														edstCount: edstStamps.length,
 														feePhp: String(
 															adjustQuotedFeePhpForEdstAmount(
 																parseQuotedFeePhp(line.feePhp),
 																previousAmount,
-																parseEdstAmountPhp(edstAmountPhp)
+																nextAmount
 															)
 														),
 													})
 												}}
-												onAtcCodeChange={edstAtcCode =>
-													patchLine(line.fileObjectId, { edstAtcCode })
-												}
 											/>
 											{templateReadiness ? (
 												<AttestationTemplateReadinessStatus

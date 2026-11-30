@@ -1,7 +1,12 @@
 import { Logger } from "@nestjs/common"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm"
 
-import { EDST_HEADER, normalizeEdstAtcCode, normalizeEdstCount } from "@repo/contracts"
+import {
+	EDST_HEADER,
+	normalizeEdstAtcCode,
+	normalizeEdstCount,
+	resolveEdstStampsFromRow,
+} from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -160,6 +165,7 @@ async function loadDocumentContext(args: {
 				paidAt: appointmentDocuments.edstPaidAt,
 				amountCentavos: appointmentDocuments.edstAmountCentavos,
 				atcCode: appointmentDocuments.edstAtcCode,
+				edstStamps: appointmentDocuments.edstStamps,
 			})
 			.from(appointmentDocuments)
 			.where(
@@ -182,6 +188,7 @@ async function loadDocumentContext(args: {
 				paidAt: documentReviewRequestFiles.edstPaidAt,
 				amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
 				atcCode: documentReviewRequestFiles.edstAtcCode,
+				edstStamps: documentReviewRequestFiles.edstStamps,
 			})
 			.from(documentReviewRequestFiles)
 			.where(
@@ -213,6 +220,7 @@ async function loadDocumentContext(args: {
 					paidAt: documentReviewRequestFiles.edstPaidAt,
 					amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
 					atcCode: documentReviewRequestFiles.edstAtcCode,
+					edstStamps: documentReviewRequestFiles.edstStamps,
 				})
 				.from(documentReviewRequestFiles)
 				.where(
@@ -232,6 +240,7 @@ async function loadDocumentContext(args: {
 				paidAt: reviewViaQuicksign.paidAt,
 				amountCentavos: reviewViaQuicksign.amountCentavos,
 				atcCode: reviewViaQuicksign.atcCode,
+				edstStamps: reviewViaQuicksign.edstStamps,
 			}
 		: null
 
@@ -663,15 +672,25 @@ export async function resolveDoconchainJuratStampContext(args: {
 		notarizationType: doc.notarizationType,
 		edst:
 			doc.edstCount > 0
-				? {
-						header: EDST_HEADER,
-						amountPhp:
-							typeof receipt?.amountCentavos === "number" ? receipt.amountCentavos / 100 : 0,
-						atcCode: normalizeEdstAtcCode(receipt?.atcCode) ?? "",
-						documentType: doc.documentType || trimmed(args.documentName),
-						transactionNo: receipt?.transactionNo ?? null,
-						paidAt: receipt?.paidAt ?? paidAt,
-					}
+				? (() => {
+						const stamps = resolveEdstStampsFromRow({
+							edstCount: doc.edstCount,
+							edstAmountCentavos: receipt?.amountCentavos ?? null,
+							edstAtcCode: receipt?.atcCode ?? null,
+							edstStamps: receipt?.edstStamps ?? null,
+						})
+						const first = stamps[0]
+						return {
+							header: EDST_HEADER,
+							documentType: doc.documentType || trimmed(args.documentName),
+							transactionNo: receipt?.transactionNo ?? null,
+							paidAt: receipt?.paidAt ?? paidAt,
+							stamps,
+							// Compat mirrors for single-stamp templates / older callers.
+							amountPhp: first?.amountPhp ?? 0,
+							atcCode: first?.atcCode ?? normalizeEdstAtcCode(receipt?.atcCode) ?? "",
+						}
+					})()
 				: null,
 	}
 }

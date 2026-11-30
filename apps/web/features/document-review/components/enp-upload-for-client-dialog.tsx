@@ -121,6 +121,7 @@ export function buildDraftRequest(args: {
 			feePhp: null,
 			feeRemarks: null,
 			edstCount: 0,
+			edstStamps: [],
 			signingMode: signingDetails?.mode ?? "live",
 			expectedSessionSignerCount: seats.expectedSessionSignerCount,
 			sessionSignerRoles: seats.sessionSignerRoles,
