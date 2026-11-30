@@ -556,8 +556,27 @@ export function DocumentReviewQuoteDialog({
 											{isBillingArrangement ? null : (
 												<EdstQuoteAttach
 													count={line.edstCount ?? 0}
-													amountPhp={line.edstAmountPhp}
-													atcCode={line.edstAtcCode}
+													stamps={
+														Array.isArray(line.edstStamps) && line.edstStamps.length > 0
+															? line.edstStamps.map(stamp => ({
+																	amountPhp:
+																		typeof stamp.amountPhp === "number"
+																			? String(stamp.amountPhp)
+																			: (stamp.amountPhp ?? ""),
+																	atcCode: stamp.atcCode ?? "",
+																}))
+															: line.edstCount && line.edstCount > 0
+																? [
+																		{
+																			amountPhp:
+																				typeof line.edstAmountPhp === "number"
+																					? String(line.edstAmountPhp)
+																					: "",
+																			atcCode: line.edstAtcCode ?? "",
+																		},
+																	]
+																: []
+													}
 													documentType={line.documentType ?? line.displayName}
 													feeWaived={(line.feePhp ?? 0) <= 0}
 												/>
