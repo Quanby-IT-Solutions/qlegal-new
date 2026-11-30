@@ -90,6 +90,14 @@ export class NotarialRecordRequestsController {
 		})
 	}
 
+	@Implement(v1.notarialRecordRequests.listForSecretary)
+	async listForSecretary(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.listForSecretary).handler(async ({ context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.listForSecretary(ctx)
+		})
+	}
+
 	@Implement(v1.notarialRecordRequests.get)
 	async get(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.notarialRecordRequests.get).handler(async ({ input, context }) => {

@@ -203,3 +203,13 @@ export const NotarialRecordRequestEnpSummarySchema = NotarialRecordRequestSummar
 	dateOfNotarization: z.string(),
 })
 export type NotarialRecordRequestEnpSummary = z.infer<typeof NotarialRecordRequestEnpSummarySchema>
+
+/** RON-160: the secretary console list (every ENP the secretary covers). */
+export const NotarialRecordRequestSecretarySummarySchema =
+	NotarialRecordRequestEnpSummarySchema.extend({
+		enpUserId: z.string(),
+		enpName: z.string(),
+	})
+export type NotarialRecordRequestSecretarySummary = z.infer<
+	typeof NotarialRecordRequestSecretarySummarySchema
+>

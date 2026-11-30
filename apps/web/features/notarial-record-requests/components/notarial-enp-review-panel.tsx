@@ -565,8 +565,16 @@ function ReproductionDecision({ request }: { request: Request }) {
  * RON-146: the originating ENP's review tools. The ENP's secretary sees the same request
  * read-only (no decisions).
  */
-export function NotarialEnpReviewPanel({ request }: { request: Request }) {
+export function NotarialEnpReviewPanel({
+	request,
+	secretaryCanAct = false,
+}: {
+	request: Request
+	/** RON-160: an ENP Secretary covering this ENP may schedule and prepare the fee quote. */
+	secretaryCanAct?: boolean
+}) {
 	const readOnly = request.viewerRole !== "enp"
+	const secretaryActs = request.viewerRole === "secretary" && secretaryCanAct
 	const panel = enpReviewPanel(request)
 	return (
 		<div className="space-y-3">
@@ -592,9 +600,22 @@ export function NotarialEnpReviewPanel({ request }: { request: Request }) {
 			) : null}
 			<EnpUseOnlyForm request={request} readOnly={readOnly} />
 			{readOnly ? (
-				<p className="text-muted-foreground text-xs">
-					Only the notary who notarized this record can make decisions.
-				</p>
+				<>
+					<p className="text-muted-foreground text-xs">
+						{secretaryActs
+							? "You can schedule the inspection and prepare the fee quote. Only the notary who notarized this record can approve, decline, accept, confirm payment, record the outcome or sign."
+							: "Only the notary who notarized this record can make decisions."}
+					</p>
+					{secretaryActs &&
+					((panel === "inspection_review" &&
+						(request.status === "received" || request.status === "under_review")) ||
+						panel === "fee_quote") ? (
+						<FeeQuote request={request} />
+					) : null}
+					{secretaryActs && panel === "inspection_fulfilment" ? (
+						<EnpInspectionFulfilment request={request} secretary />
+					) : null}
+				</>
 			) : (
 				<>
 					{panel === "inspection_review" &&

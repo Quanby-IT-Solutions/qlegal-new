@@ -72,6 +72,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/secretary/availability": Time04Icon,
 	"/secretary/requests": FileEditIcon,
 	"/secretary/enb-access": Shield01FreeIcons,
+	"/secretary/record-requests": FileEditIcon,
 	"/secretary/registry": BookOpen01Icon,
 	"/secretary/reports": Chart01Icon,
 	"/secretary/messages": Message01FreeIcons,
@@ -84,7 +85,12 @@ const navGroups = [
 	},
 	{
 		label: "Records",
-		hrefs: ["/secretary/enb-access", "/secretary/registry", "/secretary/reports"],
+		hrefs: [
+			"/secretary/enb-access",
+			"/secretary/record-requests",
+			"/secretary/registry",
+			"/secretary/reports",
+		],
 	},
 ] as const
 
@@ -115,6 +121,11 @@ const secretaryPageHeaders = [
 		path: "/secretary/enb-access",
 		title: "ENB access",
 		description: "Read-only ENB access requests for assigned ENPs.",
+	},
+	{
+		path: "/secretary/record-requests",
+		title: "Record requests",
+		description: "Inspection and reproduction requests for assigned ENPs.",
 	},
 	{
 		path: "/secretary/registry",

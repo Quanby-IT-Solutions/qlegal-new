@@ -51,6 +51,12 @@ type Rule = {
 	actor: "enp" | "principal"
 	kinds: NotarialRecordRequestKind[]
 	from: NotarialRecordRequestStatus[]
+	/**
+	 * RON-160: the ENP's ENP Secretary may also run this ENP action (scheduling and preparing the
+	 * fee). Approve, decline, accept (1 Qredit), confirm payment, verify, outcome, release and
+	 * signing stay with the originating ENP.
+	 */
+	secretaryMayAct?: boolean
 }
 
 const OPEN_STATUSES: NotarialRecordRequestStatus[] = [
@@ -92,6 +98,7 @@ const RULES: Record<NotarialReviewAction, Rule> = {
 		actor: "enp",
 		kinds: ["inspection", "reproduction"],
 		from: ["accepted", "under_review"],
+		secretaryMayAct: true,
 	},
 	submitPayment: {
 		actor: "principal",
@@ -107,7 +114,12 @@ const RULES: Record<NotarialReviewAction, Rule> = {
 	approveReproduction: { actor: "enp", kinds: ["reproduction"], from: ["under_verification"] },
 	unableToVerify: { actor: "enp", kinds: ["reproduction"], from: ["under_verification"] },
 	confirmAttendance: { actor: "principal", kinds: ["inspection"], from: ["approved_scheduled"] },
-	rescheduleInspection: { actor: "enp", kinds: ["inspection"], from: ["approved_scheduled"] },
+	rescheduleInspection: {
+		actor: "enp",
+		kinds: ["inspection"],
+		from: ["approved_scheduled"],
+		secretaryMayAct: true,
+	},
 	markNoShow: { actor: "enp", kinds: ["inspection"], from: ["approved_scheduled"] },
 	signInspectionEntry: { actor: "principal", kinds: ["inspection"], from: ["approved_scheduled"] },
 	recordInspectionOutcome: { actor: "enp", kinds: ["inspection"], from: ["approved_scheduled"] },
@@ -116,6 +128,29 @@ const RULES: Record<NotarialReviewAction, Rule> = {
 
 export function notarialReviewActor(action: NotarialReviewAction): "enp" | "principal" {
 	return RULES[action].actor
+}
+
+/**
+ * RON-160: whether this viewer may run the action. The principal's actions are the principal's;
+ * ENP actions are the originating ENP's, plus an ENP Secretary covering that ENP where allowed.
+ */
+export function notarialActorAllowed(
+	action: NotarialReviewAction,
+	viewerRole: "principal" | "enp" | "secretary",
+	secretaryCanActForEnp: boolean
+): boolean {
+	const rule = RULES[action]
+	if (viewerRole === rule.actor) return true
+	return (
+		rule.actor === "enp" &&
+		viewerRole === "secretary" &&
+		Boolean(rule.secretaryMayAct) &&
+		secretaryCanActForEnp
+	)
+}
+
+export function notarialSecretaryMayAct(action: NotarialReviewAction): boolean {
+	return Boolean(RULES[action].secretaryMayAct)
 }
 
 /** Why the action cannot run now, or null when it can. */

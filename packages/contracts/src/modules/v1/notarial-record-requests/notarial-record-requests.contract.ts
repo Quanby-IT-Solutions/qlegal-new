@@ -23,6 +23,7 @@ import {
 	ListNotarialRequestsForEnpInputSchema,
 	MarkInspectionNoShowInputSchema,
 	NotarialRecordRequestEnpSummarySchema,
+	NotarialRecordRequestSecretarySummarySchema,
 	NotarialRecordRequestIdInputSchema,
 	NotarialReleaseCopySchema,
 	RecordInspectionOutcomeInputSchema,
@@ -103,6 +104,16 @@ export const notarialRecordRequestsContract = {
 		})
 		.input(ListNotarialRequestsForEnpInputSchema)
 		.output(z.array(NotarialRecordRequestEnpSummarySchema)),
+
+	listForSecretary: oc
+		.route({
+			method: "GET",
+			path: "/notarial-record-requests/secretary",
+			summary:
+				"Inspection / Reproduction requests for every ENP the secretary covers (secretary console) (RON-160)",
+			tags: [TAG],
+		})
+		.output(z.array(NotarialRecordRequestSecretarySummarySchema)),
 
 	saveEnpUseOnly: oc
 		.route({
