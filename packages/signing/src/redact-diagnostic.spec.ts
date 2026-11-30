@@ -93,15 +93,25 @@ describe("redactDiagnostic", () => {
 		)
 	})
 
-	it("finishes a 100KB repeated key or email within 100ms", () => {
+	it("finishes a 100KB repeated key or email in linear time", () => {
+		// Guards against catastrophic regex backtracking: a quadratic pattern on 100KB takes
+		// seconds, a linear one about a millisecond. A 100ms wall-clock budget on one cold run
+		// flaked under the parallel pre-push suite, so warm up, take the best of three runs and
+		// allow 1s, which still fails any super-linear regression by orders of magnitude.
 		const keys = "x-api-".repeat(Math.ceil(100_000 / "x-api-".length))
 		const emails = "aaaa@bbbb.".repeat(Math.ceil(100_000 / "aaaa@bbbb.".length))
-		const keyStart = performance.now()
-		redactDiagnostic(keys)
-		expect(performance.now() - keyStart).toBeLessThan(100)
-		const emailStart = performance.now()
-		redactDiagnostic(emails)
-		expect(performance.now() - emailStart).toBeLessThan(100)
+		const bestOf = (input: string): number => {
+			redactDiagnostic(input)
+			let best = Number.POSITIVE_INFINITY
+			for (let run = 0; run < 3; run++) {
+				const start = performance.now()
+				redactDiagnostic(input)
+				best = Math.min(best, performance.now() - start)
+			}
+			return best
+		}
+		expect(bestOf(keys)).toBeLessThan(1000)
+		expect(bestOf(emails)).toBeLessThan(1000)
 	})
 
 	it("keeps a long file path and still redacts a real base64 secret", () => {
