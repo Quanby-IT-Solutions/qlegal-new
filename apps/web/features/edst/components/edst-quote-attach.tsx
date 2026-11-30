@@ -31,6 +31,12 @@ function emptyStamp(): EdstQuoteStampDraft {
 	return { amountPhp: "", atcCode: "" }
 }
 
+/** Copy the last stamp so adding quantity keeps amount/ATC totals summing up. */
+function stampFromTemplate(template: EdstQuoteStampDraft | undefined): EdstQuoteStampDraft {
+	if (!template) return emptyStamp()
+	return { amountPhp: template.amountPhp, atcCode: template.atcCode }
+}
+
 /** Resize stamp drafts when the ENP changes the stepper count. */
 export function resizeEdstStampDrafts(
 	stamps: EdstQuoteStampDraft[],
@@ -40,7 +46,11 @@ export function resizeEdstStampDrafts(
 	if (count <= 0) return []
 	if (stamps.length === count) return stamps
 	if (stamps.length > count) return stamps.slice(0, count)
-	return [...stamps, ...Array.from({ length: count - stamps.length }, emptyStamp)]
+	const template = stamps[stamps.length - 1]
+	return [
+		...stamps,
+		...Array.from({ length: count - stamps.length }, () => stampFromTemplate(template)),
+	]
 }
 
 export function EdstQuoteAttach({
@@ -137,10 +147,7 @@ export function EdstQuoteAttach({
 						const amountFieldId = `edst-amount-${index}`
 						const atcFieldId = `edst-atc-${index}`
 						return (
-							<div
-								key={index}
-								className="border-border/60 space-y-3 rounded-lg border p-3"
-							>
+							<div key={index} className="border-border/60 space-y-3 rounded-lg border p-3">
 								<p className="text-xs font-medium">
 									Stamp {index + 1}
 									{edstCount > 1 ? (
@@ -176,9 +183,7 @@ export function EdstQuoteAttach({
 											maxLength={EDST_ATC_CODE_MAX_LENGTH}
 											onChange={event =>
 												patchStamp(index, {
-													atcCode: event.target.value
-														.replace(/[^a-z0-9]/gi, "")
-														.toUpperCase(),
+													atcCode: event.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase(),
 												})
 											}
 										/>
@@ -215,9 +220,7 @@ export function EdstQuoteAttach({
 									key={index}
 									documentType={documentType}
 									amountPhp={amount > 0 ? amount : null}
-									atcCode={
-										stamp.atcCode.trim() ? stamp.atcCode.trim().toUpperCase() : null
-									}
+									atcCode={stamp.atcCode.trim() ? stamp.atcCode.trim().toUpperCase() : null}
 								/>
 							)
 						})}
