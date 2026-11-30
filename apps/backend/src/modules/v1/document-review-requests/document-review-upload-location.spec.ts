@@ -1,5 +1,4 @@
-import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { env } from "@/config/env.config"
@@ -7,6 +6,15 @@ import { env } from "@/config/env.config"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
+
+/** Every non-spec `.ts` file under `dir`, recursively (what `grep -rl --include=*.ts --exclude=*.spec.ts` read). */
+function sourceFilesUnder(dir: string): string[] {
+	return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+		const path = join(dir, entry.name)
+		if (entry.isDirectory()) return sourceFilesUnder(path)
+		return entry.name.endsWith(".ts") && !entry.name.endsWith(".spec.ts") ? [path] : []
+	})
+}
 
 /** Thrown by the stubbed KYC check: reaching it means `create` got past the location guard. */
 class PastGuard extends Error {}
@@ -241,19 +249,9 @@ describe("upload location bypass wiring (source contract)", () => {
 	})
 
 	it("is set in no other non-spec source file", () => {
-		const out = execFileSync(
-			"grep",
-			[
-				"-rln",
-				"skipUploadLocationCheck",
-				"--include=*.ts",
-				"--exclude=*.spec.ts",
-				join(modules, ".."),
-			],
-			{ encoding: "utf8" }
-		)
-			.split("\n")
-			.filter(Boolean)
+		// Walk the source tree with Node instead of grep (not available on Windows).
+		const out = sourceFilesUnder(join(modules, ".."))
+			.filter(file => /skipUploadLocationCheck/.test(readFileSync(file, "utf8")))
 			.map(file => file.replace(/\\/g, "/"))
 			.map(file => file.slice(file.indexOf("/modules/")))
 			.sort()

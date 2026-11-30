@@ -198,6 +198,11 @@ export function useUploadGuide({
 
 	const restart = React.useCallback(() => {
 		interacted.current = true
+		// Drop confirms still queued from the finished run (e.g. the 700 ms auto-confirm of the
+		// appointment time). Firing after the reset, they re-marked a step done in the new run,
+		// so the restarted guide opened at "Step 2" instead of "Step 1".
+		for (const timer of timers.current) window.clearTimeout(timer)
+		timers.current.clear()
 		setConfirmed(
 			previous => new Set([...previous].filter(id => !mySteps.some(step => step.id === id)))
 		)

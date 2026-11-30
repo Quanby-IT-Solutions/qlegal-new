@@ -120,7 +120,8 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByText("eDST PAID")).toBeVisible()
 		expect(screen.getAllByText("25-0000184-0000417").length).toBeGreaterThan(0)
 		expect(screen.getByText("PHP 30.00")).toBeVisible()
-		expect(screen.getByText("DST114")).toBeVisible()
+		// d8ab28b2e: the ATC now shows on each stamp and on the certificate preview too.
+		expect(screen.getAllByText("DST114")[0]).toBeVisible()
 		expect(screen.getByLabelText("eDST transaction no.")).toBeDisabled()
 		expect(screen.getByLabelText("Entry no.")).toHaveValue("15-003-11-2026")
 		expect(screen.getByText("Locked for this document.")).toBeVisible()
@@ -153,8 +154,19 @@ describe("EdstDetailsCard", () => {
 		}
 		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
 
-		expect(screen.getByText(/3 stamps on this document share one BIR receipt/i)).toBeVisible()
-		expect(screen.getByText(/Total for all 3 stamps/i)).toBeVisible()
+		// d8ab28b2e: each stamp has its own amount and ATC; only the receipt fields are shared.
+		expect(
+			screen.getByText(/3 stamps on this document — each has its own amount and ATC/i)
+		).toBeVisible()
+		expect(screen.getByText(/Transaction number and payment time are shared/i)).toBeVisible()
+		expect(
+			screen.getByText(
+				(_, element) =>
+					element?.tagName === "P" &&
+					element.textContent?.replace(/\s+/g, " ").trim() === "Stamp 1 of 3"
+			)
+		).toBeVisible()
+		expect(screen.getByText(/Notarial certificate eDST preview — 3 stamps/i)).toBeVisible()
 		expect(screen.getByText(/Please fill up the BIR eDST Receipt Details/i)).toBeVisible()
 		expect(screen.getByText(/enter the BIR eDST receipt payment details for each document type/i)).toBeVisible()
 	})
