@@ -22,15 +22,20 @@ export function signatureFieldsComplete(
 		signerUserId: string | null
 		quicksignSignerId: string | null
 		role: string
+		/** Locked notary certificate slot — never counts as a hand-placed signature. */
+		purpose?: string | null
 	}[],
 	preSignedSignerIds: ReadonlySet<string>,
 	scope: SigningScope
 ): boolean {
 	const required = signers.filter(signer => !preSignedSignerIds.has(signer.id))
+	// The auto-plotted notary certificate field must not satisfy the ENP's coverage —
+	// they still need at least one hand-placed signature on the document body.
+	const handPlaced = fields.filter(field => !field.purpose)
 	return (
 		required.length > 0 &&
 		required.every(signer =>
-			fields.some(
+			handPlaced.some(
 				field =>
 					field.type === "signature" &&
 					field.role === signer.role &&

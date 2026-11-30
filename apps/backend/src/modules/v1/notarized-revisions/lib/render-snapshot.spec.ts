@@ -48,10 +48,14 @@ function sampleRenderInput(): NotarialRenderInput {
 		edst: {
 			status: "PAID",
 			reference: "BIR-REF-7781",
-			amount: "PHP 250.00",
+			amount: "PHP 75.00",
 			paidAt: new Date("2026-04-15T02:00:00Z"),
-			dsCode: "DS-HOST",
+			dsCode: "DS2114",
 			docType: "Special Power",
+			stamps: [
+				{ amount: "PHP 30.00", dsCode: "DS2114" },
+				{ amount: "PHP 45.00", dsCode: "DS0100" },
+			],
 		},
 		affiants: [
 			{
@@ -105,6 +109,10 @@ describe("T-015 render snapshot", () => {
 		const parsed = parseRenderInput(stored)
 		expect(parsed.notarizedAt.toISOString()).toBe(input.notarizedAt.toISOString())
 		expect(parsed.edst.paidAt?.toISOString()).toBe("2026-04-15T02:00:00.000Z")
+		expect(parsed.edst.stamps).toEqual([
+			{ amount: "PHP 30.00", dsCode: "DS2114" },
+			{ amount: "PHP 45.00", dsCode: "DS0100" },
+		])
 		expect(parsed.sealImage).toBe(SCHEMA_SEAL_PLACEHOLDER)
 		expect(affiantRows(parsed)).toEqual(affiantRows(input))
 		expect(parsed.enb).toEqual(input.enb)

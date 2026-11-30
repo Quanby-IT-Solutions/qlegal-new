@@ -872,6 +872,7 @@ function ViewOnlyLabel() {
  * UI, and an open menu cannot steal digit keystrokes from Fee / schedule fields.
  */
 function DocumentReviewRequestActions({ row }: { row: SecretaryDocumentReview }) {
+	const router = useRouter()
 	const [quoteOpen, setQuoteOpen] = React.useState(false)
 	const [paymentOpen, setPaymentOpen] = React.useState(false)
 	const detailQ = useDocumentReviewRequestQuery(quoteOpen ? row.id : undefined)
