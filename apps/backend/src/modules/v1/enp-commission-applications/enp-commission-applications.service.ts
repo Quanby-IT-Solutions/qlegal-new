@@ -27,6 +27,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
 import { publicAppUrl } from "@/config/env.config"
+import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { CommissionHearingsService } from "@/modules/v1/commission-hearings/commission-hearings.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
@@ -200,13 +201,15 @@ export class EnpCommissionApplicationsService {
 				.from(enpCommissionApplications)
 				.orderBy(desc(enpCommissionApplications.submittedAt))
 		} else {
-			if (ctx.subOrgIds.length === 0) {
+			// T-014 H1: owned orgs + descendants only, never a joined client/ENP firm.
+			const scope = tenantSubOrgIds(ctx) ?? []
+			if (scope.length === 0) {
 				return []
 			}
 			rows = await db
 				.select()
 				.from(enpCommissionApplications)
-				.where(inArray(enpCommissionApplications.subOrgId, ctx.subOrgIds))
+				.where(inArray(enpCommissionApplications.subOrgId, scope))
 				.orderBy(desc(enpCommissionApplications.submittedAt))
 		}
 
@@ -581,7 +584,7 @@ export class EnpCommissionApplicationsService {
 		row: typeof enpCommissionApplications.$inferSelect
 	): void {
 		if (ctx.role === "admin" || ctx.role === "super_admin") return
-		if (ctx.role === "sub_org_admin" && ctx.subOrgIds.includes(row.subOrgId)) return
+		if (ctx.role === "sub_org_admin" && (tenantSubOrgIds(ctx) ?? []).includes(row.subOrgId)) return
 		throw new ORPCError("FORBIDDEN", { message: "Access denied" })
 	}
 

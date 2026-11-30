@@ -49,6 +49,8 @@ interface ConsultationLawyerCardProps {
 	onSelectSlot: (lawyer: NotaryDirectoryEntry, slot: ConsultationSlotSelection) => void
 	/** Opens the chat modal for this professional over the directory. */
 	onChat?: (lawyer: NotaryDirectoryEntry, kind: ConsultationProfessionalKind) => void
+	/** T-014: firm-workspace pool shows the ENP's enterprise name chip (never an email). */
+	showEnterprise?: boolean
 }
 
 export function ConsultationLawyerCard({
@@ -57,6 +59,7 @@ export function ConsultationLawyerCard({
 	purpose = "consultation",
 	onSelectSlot,
 	onChat,
+	showEnterprise = false,
 }: ConsultationLawyerCardProps) {
 	const [bioExpanded, setBioExpanded] = React.useState(false)
 	const displayName = lawyerDisplayName(lawyer)
@@ -131,6 +134,11 @@ export function ConsultationLawyerCard({
 								<Badge variant="default" className="h-6 rounded-full px-2.5 text-xs font-semibold">
 									ENP
 								</Badge>
+							) : null}
+							{showEnterprise && lawyer.enterpriseName ? (
+								<span className="bg-primary/12 text-primary dark:text-foreground inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium">
+									{lawyer.enterpriseName}
+								</span>
 							) : null}
 						</div>
 					</div>

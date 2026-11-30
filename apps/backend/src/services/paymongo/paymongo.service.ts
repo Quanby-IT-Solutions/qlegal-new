@@ -43,7 +43,7 @@ export class PaymongoService {
 			throw new Error("PayMongo is not configured on this server")
 		}
 		this.log.debug(
-			`Creating PayMongo checkout session amountPhp=${input.amountPhp} methods=${(input.paymentMethodTypes ?? ["card"]).join(",")}`
+			`Creating PayMongo checkout session amountPhp=${input.amountPhp} methods=${(input.paymentMethodTypes ?? ["card", "qrph"]).join(",")}`
 		)
 		return createPaymongoCheckoutSession(input)
 	}

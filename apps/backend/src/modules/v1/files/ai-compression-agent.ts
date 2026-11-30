@@ -43,6 +43,16 @@ export function isAiCompressionPurpose(purpose: string): boolean {
 	return COMPRESSIBLE_PURPOSES.has(purpose)
 }
 
+/**
+ * T-013: purposes whose images must stay images. A QChat photo is shown inline and saved under
+ * its own name, so turning it into a PDF broke both; PDF recompression still applies to them.
+ */
+const KEEP_IMAGE_PURPOSES = new Set(["dm_attachment"])
+
+export function keepsImagesAsImages(purpose: string | undefined): boolean {
+	return purpose !== undefined && KEEP_IMAGE_PURPOSES.has(purpose)
+}
+
 function stemFromFileName(name: string): string {
 	const base = name.replace(/^.*[/\\]/, "")
 	return base.replace(/\.(pdf|jpe?g|png)$/i, "") || "document"
@@ -156,12 +166,17 @@ export async function runAiCompressionAgent(args: {
 	mime: string
 	originalName: string
 	originalSizeBytes: number
+	/** Upload purpose; `dm_attachment` keeps images as images (T-013). */
+	purpose?: string
 }): Promise<AiCompressionResult> {
 	const originalBytes = args.originalSizeBytes
 	const mime = args.mime
 
 	if (originalBytes < AI_COMPRESSION_MIN_INPUT_BYTES) {
 		return skipped(originalBytes, "below_min_size", mime)
+	}
+	if (keepsImagesAsImages(args.purpose) && isImageMime(mime, args.originalName)) {
+		return skipped(originalBytes, "image_kept_for_purpose", mime)
 	}
 
 	try {

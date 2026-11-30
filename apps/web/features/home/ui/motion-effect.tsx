@@ -5,6 +5,7 @@ import {
 	AnimatePresence,
 	motion,
 	useInView,
+	useReducedMotion,
 	type HTMLMotionProps,
 	type Transition,
 	type UseInViewOptions,
@@ -52,6 +53,7 @@ function MotionEffect({
 }: MotionEffectProps) {
 	const localRef = React.useRef<HTMLDivElement>(null)
 	React.useImperativeHandle(ref, () => localRef.current!)
+	const shouldReduceMotion = Boolean(useReducedMotion())
 
 	const inViewResult = useInView(localRef, {
 		once: inViewOnce,
@@ -90,17 +92,21 @@ function MotionEffect({
 			<motion.div
 				ref={localRef}
 				data-slot="motion-effect"
-				initial="hidden"
-				animate={isInView ? "visible" : "hidden"}
+				initial={shouldReduceMotion ? "visible" : "hidden"}
+				animate={shouldReduceMotion || isInView ? "visible" : "hidden"}
 				exit="hidden"
 				variants={{
 					hidden: hiddenVariant,
 					visible: visibleVariant,
 				}}
-				transition={{
-					...transition,
-					delay: (transition?.delay ?? 0) + delay,
-				}}
+				transition={
+					shouldReduceMotion
+						? { duration: 0 }
+						: {
+								...transition,
+								delay: (transition?.delay ?? 0) + delay,
+							}
+				}
 				className={className}
 				{...props}
 			>

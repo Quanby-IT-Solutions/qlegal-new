@@ -23,7 +23,7 @@ export class ContractAiController {
 		if (!q?.subOrgIds?.length) {
 			throw new ORPCError("FORBIDDEN", { message: "No organization context for this request" })
 		}
-		return { userId, subOrgIds: q.subOrgIds }
+		return { userId, subOrgIds: q.subOrgIds, viewer: q }
 	}
 
 	@AuditEvent({ eventType: "contract_ai.generate", targetTable: "contract_ai" })
@@ -46,7 +46,7 @@ export class ContractAiController {
 			applyCommonScenario(scenario, "AI Analysis")
 			await applyDelay(scenario, 2000)
 			const ctx = this.requireUserAndOrgs(req, session)
-			return this.service.analyze(ctx.userId, ctx.subOrgIds, input)
+			return this.service.analyze(ctx.userId, ctx.subOrgIds, input, ctx.viewer)
 		})
 	}
 
@@ -58,7 +58,7 @@ export class ContractAiController {
 			applyCommonScenario(scenario, "AI Chat")
 			await applyDelay(scenario, 1000)
 			const ctx = this.requireUserAndOrgs(req, session)
-			return this.service.chat(ctx.userId, ctx.subOrgIds, input)
+			return this.service.chat(ctx.userId, ctx.subOrgIds, input, ctx.viewer)
 		})
 	}
 

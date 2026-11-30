@@ -84,6 +84,18 @@ describe("admin navigation", () => {
 		)
 	})
 
+	it("shows notarized documents backfill only to super admins", () => {
+		expect(getNavItemsByRole("super_admin")).toContainEqual(
+			expect.objectContaining({
+				href: "/admin/notarized-documents",
+				label: "Notarized Documents",
+			})
+		)
+		expect(getNavItemsByRole("admin")).not.toContainEqual(
+			expect.objectContaining({ href: "/admin/notarized-documents" })
+		)
+	})
+
 	it("shows Submit SCP Date only to super admins", () => {
 		expect(getNavItemsByRole("super_admin")).toContainEqual(
 			expect.objectContaining({ href: "/admin/submit-scp-date", label: "Submit SCP Date" })
@@ -124,6 +136,7 @@ describe("admin navigation", () => {
 				"/admin/secretaries",
 				"/admin/branding",
 				"/admin/clients",
+				"/admin/bookings",
 				"/admin/billing-accounts",
 				"/admin/intake",
 				"/admin/payments",
@@ -131,6 +144,13 @@ describe("admin navigation", () => {
 			])
 		)
 		expect(hrefs).not.toContain("/admin/users")
+	})
+
+	it("shows Bookings to enterprise admins only (T-014)", () => {
+		expect(getNavItemsByRole("sub_org_admin").map(item => item.href)).toContain("/admin/bookings")
+		for (const role of ["admin", "super_admin", "operations_admin", "enp", "client"] as const) {
+			expect(getNavItemsByRole(role).map(item => item.href)).not.toContain("/admin/bookings")
+		}
 	})
 })
 

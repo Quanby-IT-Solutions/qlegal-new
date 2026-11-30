@@ -138,7 +138,9 @@ describe("AppointmentsController source contract", () => {
 			)
 		)
 		expect(mutationGate).not.toContain("canViewAppointmentAsUsageOperator")
-		expect(mutationGate).toContain("ctx.userId === row.enpUserId || ctx.userId === row.clientUserId")
+		expect(mutationGate).toContain(
+			"ctx.userId === row.enpUserId || ctx.userId === row.clientUserId"
+		)
 	})
 
 	it("keeps consultation quote holds visible while hiding notarization checkout shells", () => {
@@ -164,13 +166,16 @@ describe("AppointmentsController source contract", () => {
 			serviceSource.indexOf("private appointmentWorkspaceScope(")
 		)
 		expect(scopeFn).toContain('ctx.activeContext === "firm"')
-		expect(scopeFn).toContain("eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)")
+		expect(scopeFn).toContain("this.firmAppointmentWorkspaceScope(ctx.userId, ctx.activeSubOrgId)")
 		expect(scopeFn).toContain("this.personalAppointmentWorkspaceScope()")
 		expect(scopeFn).toContain("guestInviteeAppointmentExists")
-		// Firm branch uses exact match; personal uses non-firm scope helper
+		// Firm branch: exact workspace match, plus (T-014) the ENP's own pool jobs keyed on its firm.
 		expect(scopeFn).toMatch(
-			/ctx\.activeContext === "firm" && ctx\.activeSubOrgId[\s\S]*eq\(appointments\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
+			/ctx\.activeContext === "firm" && ctx\.activeSubOrgId[\s\S]*firmAppointmentWorkspaceScope/
 		)
+		expect(scopeFn).toContain("eq(appointments.workspaceSubOrgId, activeSubOrgId)")
+		expect(scopeFn).toContain("eq(appointments.enpUserId, userId)")
+		expect(scopeFn).toContain("eq(appointments.enpFirmSubOrgId, activeSubOrgId)")
 	})
 
 	it("scopes pending principal IEN quicksign by appointment workspace", () => {
@@ -184,12 +189,20 @@ describe("AppointmentsController source contract", () => {
 	it("stores an externally paid fee on a ₱0 booking quote and still confirms without checkout", () => {
 		const sendQuote = serviceSource.slice(
 			serviceSource.indexOf("async sendBookingQuote("),
-			serviceSource.indexOf("async acceptBookingQuote(")
+			serviceSource.indexOf("async selectBookingQuotePaymentChannel(")
 		)
 		expect(sendQuote).toContain("resolveQuoteExternalPaidFeePhp")
 		expect(sendQuote).toContain("quoteExternalPaidFeePhp")
 		expect(sendQuote).toContain('"waived"')
+		expect(sendQuote).toContain("clientChoosesPayment")
+		expect(sendQuote).toContain("if (!clientChoosesPayment)")
 		expect(sendQuote).toContain("await this.issueQuoteEinvoice(appointmentId)")
+		const selectChannel = serviceSource.slice(
+			serviceSource.indexOf("async selectBookingQuotePaymentChannel("),
+			serviceSource.indexOf("async acceptBookingQuote(")
+		)
+		expect(selectChannel).toContain("resolveClientSelectableQuoteChannels")
+		expect(selectChannel).toContain("await this.issueQuoteEinvoice(appointmentId)")
 		const acceptQuote = serviceSource.slice(
 			serviceSource.indexOf("async acceptBookingQuote("),
 			serviceSource.indexOf("private async emailSignerScheduleChange(")
@@ -200,6 +213,7 @@ describe("AppointmentsController source contract", () => {
 		expect(acceptQuote).toContain("billingCompanyId")
 		expect(acceptQuote).toContain("if (notarialFeePhp <= 0)")
 		expect(acceptQuote).toContain('return this.finalizeBookingQuoteAcceptance(row, "waived")')
+		expect(acceptQuote).toContain("Choose how you will pay this quote before accepting")
 		expect(acceptQuote).toContain("findSucceededMeetingPaymentIntent")
 		expect(acceptQuote).not.toContain("quoteCoveredByWalletCredit")
 	})

@@ -18,6 +18,12 @@ export type ClientRescheduledToastCopy = {
 	actionLabel: "Open"
 }
 
+export type ClientQuoteSentToastCopy = {
+	title: string
+	description: string
+	actionLabel: "Review quote"
+}
+
 /** Meeting time in Asia/Manila, matching the signer-schedule email/QChat label. */
 export function formatAppointmentScheduleLabel(
 	scheduledAt: Date | string | null | undefined
@@ -173,6 +179,20 @@ export function clientAppointmentRescheduledToastCopy(
 			? `${title} is now scheduled for ${scheduleLabel}.`
 			: `${title} was rescheduled. Open the appointment for the updated time.`,
 		actionLabel: "Open",
+	}
+}
+
+/** Client-facing toast when an ENP sends a booking quote. */
+export function clientBookingQuoteSentToastCopy(
+	appointment: Pick<Appointment, "title"> | null | undefined
+): ClientQuoteSentToastCopy {
+	const title = appointment?.title?.trim()
+	return {
+		title: "Quote ready",
+		description: title
+			? `${title} has a quote ready for your review.`
+			: "Your notary sent a quote — review and pay to continue.",
+		actionLabel: "Review quote",
 	}
 }
 

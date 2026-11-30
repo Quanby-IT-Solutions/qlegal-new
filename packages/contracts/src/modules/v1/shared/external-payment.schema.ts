@@ -16,6 +16,9 @@ export const QuotePaymentChannelEnum = z.enum([
 	"waived",
 ])
 
+/** Channels the client may pick after the ENP sends a quote without locking a method. */
+export const ClientSelectableQuotePaymentChannelEnum = z.enum(["paymongo", "external", "cash"])
+
 export const ExternalPaymentMethodEnum = z.enum(["gcash", "maya", "bank_transfer"])
 
 export const EXTERNAL_PAYMENT_METHOD_LABELS: Record<
@@ -91,6 +94,9 @@ export function refineQuotePaymentChannel(
 }
 
 export type QuotePaymentChannel = z.infer<typeof QuotePaymentChannelEnum>
+export type ClientSelectableQuotePaymentChannel = z.infer<
+	typeof ClientSelectableQuotePaymentChannelEnum
+>
 export type ExternalPaymentMethod = z.infer<typeof ExternalPaymentMethodEnum>
 export type ExternalPaymentDetails = z.infer<typeof ExternalPaymentDetailsSchema>
 export type ExternalPaymentProofStatus = z.infer<typeof ExternalPaymentProofStatusEnum>

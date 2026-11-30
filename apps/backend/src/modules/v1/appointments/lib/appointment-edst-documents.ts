@@ -2,10 +2,15 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm"
 
 import {
+	edstStampsToPersistedRows,
 	normalizeEdstAtcCode,
 	normalizeEdstCount,
+	resolveEdstStampsFromRow,
+	resolveUpdateEdstStamps,
+	sumEdstStampsAmountPhp,
 	type AppointmentEdstDocument,
 	type AppointmentEdstDocumentsResponse,
+	type EdstStampRow,
 	type UpdateAppointmentDocumentEdst,
 } from "@repo/contracts"
 import {
@@ -72,6 +77,7 @@ type EdstDocumentRow = {
 	edstPaidAt: Date | null
 	edstAmountCentavos: number | null
 	edstAtcCode: string | null
+	edstStamps: EdstStampRow[] | null
 	edstEntryNumber: string | null
 	notarizationType: string | null
 	quicksignProjectId?: string | null
@@ -82,6 +88,7 @@ type EdstWrite = {
 	edstPaidAt?: Date
 	edstAmountCentavos?: number
 	edstAtcCode?: string | null
+	edstStamps?: EdstStampRow[]
 	edstEntryNumber?: string
 }
 
@@ -94,6 +101,7 @@ const appointmentEdstColumns = {
 	edstPaidAt: appointmentDocuments.edstPaidAt,
 	edstAmountCentavos: appointmentDocuments.edstAmountCentavos,
 	edstAtcCode: appointmentDocuments.edstAtcCode,
+	edstStamps: appointmentDocuments.edstStamps,
 	edstEntryNumber: appointmentDocuments.edstEntryNumber,
 	notarizationType: appointmentDocuments.notarizationType,
 }
@@ -107,6 +115,7 @@ const reviewFileEdstColumns = {
 	edstPaidAt: documentReviewRequestFiles.edstPaidAt,
 	edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
 	edstAtcCode: documentReviewRequestFiles.edstAtcCode,
+	edstStamps: documentReviewRequestFiles.edstStamps,
 	edstEntryNumber: documentReviewRequestFiles.edstEntryNumber,
 	notarizationType: documentReviewRequestFiles.notarizationType,
 	quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
@@ -117,15 +126,20 @@ function toEdstDocument(
 	entry?: { entryNumber: string | null; entryNumberLocked: boolean }
 ): AppointmentEdstDocument {
 	const edstCount = normalizeEdstCount(row.edstCount)
+	const stamps = resolveEdstStampsFromRow(row)
+	const sumPhp = stamps.length > 0 ? sumEdstStampsAmountPhp(stamps) : null
 	const stored = row.edstEntryNumber?.trim() || null
+	const legacyPhp =
+		row.edstAmountCentavos === null ? null : Math.floor(row.edstAmountCentavos / 100)
 	return {
 		fileObjectId: row.fileObjectId,
 		displayName: row.displayName,
 		documentType: row.documentType,
 		edstCount,
-		quotedAmountPhp: row.edstAmountCentavos === null ? 0 : Math.floor(row.edstAmountCentavos / 100),
-		amountPhp: row.edstAmountCentavos === null ? null : row.edstAmountCentavos / 100,
-		atcCode: normalizeEdstAtcCode(row.edstAtcCode),
+		stamps,
+		quotedAmountPhp: sumPhp ?? legacyPhp ?? 0,
+		amountPhp: sumPhp ?? legacyPhp,
+		atcCode: stamps[0]?.atcCode ?? normalizeEdstAtcCode(row.edstAtcCode),
 		transactionNo: row.edstTransactionNo,
 		paidAt: row.edstPaidAt?.toISOString() ?? null,
 		entryNumber: entry?.entryNumber ?? stored,
@@ -133,12 +147,28 @@ function toEdstDocument(
 	}
 }
 
-function receiptValues(input: UpdateAppointmentDocumentEdst): EdstWrite {
+function receiptValues(
+	input: UpdateAppointmentDocumentEdst,
+	expectedCount: number
+): EdstWrite {
+	const stamps = resolveUpdateEdstStamps(input, expectedCount)
+	if (stamps.length === 0) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Enter the eDST amount and ATC code for each stamp.",
+		})
+	}
+	if (expectedCount > 0 && stamps.length !== expectedCount) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: `This document has ${expectedCount} eDST stamp${expectedCount === 1 ? "" : "s"}; provide amount and ATC for each.`,
+		})
+	}
+	const amountPhp = sumEdstStampsAmountPhp(stamps)
 	return {
 		edstTransactionNo: input.transactionNo.trim(),
 		edstPaidAt: new Date(input.paidAt),
-		edstAmountCentavos: Math.round(input.amountPhp * 100),
-		edstAtcCode: normalizeEdstAtcCode(input.atcCode),
+		edstAmountCentavos: amountPhp * 100,
+		edstAtcCode: stamps[0]?.atcCode ?? null,
+		edstStamps: edstStampsToPersistedRows(stamps),
 	}
 }
 
@@ -557,7 +587,7 @@ export async function updateAppointmentDocumentEdst(
 		)
 		const entryNumber = target.edstEntryNumber?.trim() || assigned.get(target.fileObjectId) || null
 		const values: EdstWrite = {
-			...receiptValues(input),
+			...receiptValues(input, normalizeEdstCount(target.edstCount)),
 			...(entryNumber ? { edstEntryNumber: entryNumber } : {}),
 		}
 		await syncEdstColumns(enpUserId, target.fileObjectId, values, tx)
@@ -732,7 +762,7 @@ export async function updateReviewRequestDocumentEdst(
 		)
 		const entryNumber = target.edstEntryNumber?.trim() || assigned.get(target.fileObjectId) || null
 		const values: EdstWrite = {
-			...receiptValues(input),
+			...receiptValues(input, normalizeEdstCount(target.edstCount)),
 			...(entryNumber ? { edstEntryNumber: entryNumber } : {}),
 		}
 		await syncEdstColumns(enpUserId, target.fileObjectId, values, tx)

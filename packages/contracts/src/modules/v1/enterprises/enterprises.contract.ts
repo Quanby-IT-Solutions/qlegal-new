@@ -2,6 +2,27 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	CreateEnterpriseLinkInviteSchema,
+	EnterpriseBookingListSchema,
+	EnterpriseClientInviteIdSchema,
+	EnterpriseClientJoinLinkInputSchema,
+	EnterpriseClientJoinLinkSchema,
+	EnterpriseClientMutationResultSchema,
+	EnterpriseClientSchema,
+	EnterpriseLinkDecisionResultSchema,
+	EnterpriseLinkImpactInputSchema,
+	EnterpriseLinkImpactSchema,
+	EnterpriseLinkInviteIdSchema,
+	EnterpriseLinkInviteResolveSchema,
+	EnterpriseLinkInviteSchema,
+	EnterpriseLinkTokenSchema,
+	EnterpriseUnlinkResultSchema,
+	EnterpriseUnlinkSchema,
+	InviteEnterpriseClientSchema,
+	ListEnterpriseBookingsInputSchema,
+	RemoveEnterpriseClientSchema,
+} from "./enterprise-network.schema.js"
+import {
 	ClaimEnterpriseEnpInviteResultSchema,
 	CreateEnterpriseResultSchema,
 	CreateEnterpriseSchema,
@@ -16,6 +37,7 @@ import {
 	RemoveEnterpriseMemberSchema,
 	ResendEnterpriseAdminInviteResultSchema,
 	SetEnterpriseStatusSchema,
+	TransferEnterpriseMemberResultSchema,
 	TransferEnterpriseMemberSchema,
 } from "./enterprises.schema.js"
 
@@ -83,11 +105,12 @@ export const enterprisesContract = {
 		.route({
 			method: "POST",
 			path: "/enterprises/members/transfer",
-			summary: "Assign an existing ENP to an enterprise",
+			summary:
+				"Assign an ENP to an enterprise (independent or in-tree ENPs move now; others get a consent link)",
 			tags: ["Enterprises"],
 		})
 		.input(TransferEnterpriseMemberSchema)
-		.output(EnterpriseMutationResultSchema),
+		.output(TransferEnterpriseMemberResultSchema),
 
 	removeMember: oc
 		.route({
@@ -129,4 +152,171 @@ export const enterprisesContract = {
 		})
 		.input(EnterpriseEnpInviteTokenSchema)
 		.output(ClaimEnterpriseEnpInviteResultSchema),
+
+	// --- T-014: enterprise clients -------------------------------------------------------------
+
+	listClients: oc
+		.route({
+			method: "GET",
+			path: "/enterprises/{id}/clients",
+			summary: "List an enterprise's clients and client invites",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseIdSchema)
+		.output(z.array(EnterpriseClientSchema)),
+
+	inviteClient: oc
+		.route({
+			method: "POST",
+			path: "/enterprises/clients/invite",
+			summary: "Invite a client to an enterprise by email (they accept with the emailed link)",
+			tags: ["Enterprises"],
+		})
+		.input(InviteEnterpriseClientSchema)
+		.output(EnterpriseClientMutationResultSchema),
+
+	resendClientInvite: oc
+		.route({
+			method: "POST",
+			path: "/enterprises/clients/resend",
+			summary: "Resend a client invite with a fresh link",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseClientInviteIdSchema)
+		.output(EnterpriseClientMutationResultSchema),
+
+	revokeClientInvite: oc
+		.route({
+			method: "POST",
+			path: "/enterprises/clients/revoke",
+			summary: "Revoke a pending client invite",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseClientInviteIdSchema)
+		.output(EnterpriseClientMutationResultSchema),
+
+	removeClient: oc
+		.route({
+			method: "POST",
+			path: "/enterprises/clients/remove",
+			summary: "Remove a client from an enterprise (open jobs keep their workspace)",
+			tags: ["Enterprises"],
+		})
+		.input(RemoveEnterpriseClientSchema)
+		.output(EnterpriseClientMutationResultSchema),
+
+	clientJoinLink: oc
+		.route({
+			method: "POST",
+			path: "/enterprises/client-join-link",
+			summary: "Get or rotate the enterprise client join link / QR",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseClientJoinLinkInputSchema)
+		.output(EnterpriseClientJoinLinkSchema),
+
+	// --- T-014: linking a department under a company --------------------------------------------
+
+	linkImpact: oc
+		.route({
+			method: "GET",
+			path: "/enterprises/{id}/link-impact",
+			summary: "Preview who gains or loses notaries if this enterprise changes parent",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseLinkImpactInputSchema)
+		.output(EnterpriseLinkImpactSchema),
+
+	unlink: oc
+		.route({
+			method: "POST",
+			path: "/enterprises/unlink",
+			summary: "Make an enterprise a root (platform admin, parent release, or child leave)",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseUnlinkSchema)
+		.output(EnterpriseUnlinkResultSchema),
+
+	listLinkInvites: oc
+		.route({
+			method: "GET",
+			path: "/enterprises/{id}/link-invites",
+			summary: "List department link invites sent by this enterprise",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseIdSchema)
+		.output(z.array(EnterpriseLinkInviteSchema)),
+
+	createLinkInvite: oc
+		.route({
+			method: "POST",
+			path: "/enterprises/link-invites",
+			summary: "Invite a root enterprise's admin (by email) to link it under this enterprise",
+			tags: ["Enterprises"],
+		})
+		.input(CreateEnterpriseLinkInviteSchema)
+		.output(EnterpriseLinkInviteSchema),
+
+	resendLinkInvite: oc
+		.route({
+			method: "POST",
+			path: "/enterprises/link-invites/resend",
+			summary: "Resend a department link invite with a fresh link",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseLinkInviteIdSchema)
+		.output(EnterpriseLinkInviteSchema),
+
+	cancelLinkInvite: oc
+		.route({
+			method: "POST",
+			path: "/enterprises/link-invites/cancel",
+			summary: "Cancel a pending department link invite",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseLinkInviteIdSchema)
+		.output(EnterpriseLinkInviteSchema),
+
+	resolveLinkInvite: oc
+		.route({
+			method: "GET",
+			path: "/enterprise-link-invite/{token}",
+			summary: "Resolve a department link invite for the signed-in department owner",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseLinkTokenSchema)
+		.output(EnterpriseLinkInviteResolveSchema),
+
+	acceptLinkInvite: oc
+		.route({
+			method: "POST",
+			path: "/enterprise-link-invite/accept",
+			summary: "Accept a department link invite (signed-in owner of a root enterprise)",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseLinkTokenSchema)
+		.output(EnterpriseLinkDecisionResultSchema),
+
+	declineLinkInvite: oc
+		.route({
+			method: "POST",
+			path: "/enterprise-link-invite/decline",
+			summary: "Decline a department link invite",
+			tags: ["Enterprises"],
+		})
+		.input(EnterpriseLinkTokenSchema)
+		.output(EnterpriseLinkDecisionResultSchema),
+
+	// --- T-014: enterprise admin bookings --------------------------------------------------------
+
+	listBookings: oc
+		.route({
+			method: "GET",
+			path: "/enterprises/bookings",
+			summary:
+				"Bookings for an enterprise admin (department admins: their notaries' pool bookings, booking fields only)",
+			tags: ["Enterprises"],
+		})
+		.input(ListEnterpriseBookingsInputSchema)
+		.output(EnterpriseBookingListSchema),
 }

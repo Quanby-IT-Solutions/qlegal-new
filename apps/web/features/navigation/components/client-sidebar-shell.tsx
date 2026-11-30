@@ -72,13 +72,24 @@ import {
 } from "@/features/navigation/components/header-expiry-warnings"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
+import {
+	SidebarNavBubble,
+	sidebarNavIconClassName,
+	sidebarNavLabelClassName,
+	sidebarNavLinkClassName,
+} from "@/features/navigation/components/sidebar-nav-highlight"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import {
 	isMeetingSessionPath,
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
 import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
-import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
+import {
+	clientNavHelpTextByHref,
+	clientNavItems,
+	isNavItemActive,
+	type NavItem,
+} from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 import { WhatsNewMenu } from "@/features/whats-new/components/whats-new-menu"
 
@@ -151,32 +162,48 @@ function ClientNavLink({
 	onNavigate?: () => void
 }) {
 	const icon = navIconByHref[item.href] ?? Home01Icon
+	const { isMobile } = useSidebar()
+	const helpText = clientNavHelpTextByHref[item.href]
+	const helpId = helpText
+		? `client-nav-help-${item.href.replace(/[^a-z0-9]+/gi, "-")}`
+		: undefined
 
 	return (
 		<SidebarMenuItem id={clientNavTourAnchorByHref[item.href]}>
 			<SidebarMenuButton
 				isActive={isActive}
-				tooltip={item.label}
+				tooltip={{
+					// Shown on hover/focus in the expanded sidebar too; touch devices get the
+					// screen-reader description only.
+					hidden: isMobile,
+					children: helpText ? (
+						<span className="flex flex-col gap-0.5">
+							<span className="font-medium">{item.label}</span>
+							<span className="opacity-80">{helpText}</span>
+						</span>
+					) : (
+						item.label
+					),
+				}}
+				aria-describedby={helpId}
 				render={<Link href={item.href as Route} onClick={onNavigate} />}
-				className={cn(
-					"h-9 rounded-lg transition-all duration-150 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>span]:hidden",
-					isActive
-						? "bg-sidebar-accent/80 text-sidebar-primary ring-sidebar-border font-medium ring-1"
-						: "text-sidebar-foreground/80 hover:text-sidebar-foreground"
-				)}
+				className={sidebarNavLinkClassName}
 			>
+				<SidebarNavBubble isActive={isActive} />
 				<HugeiconsIcon
 					icon={icon}
-					className={cn(
-						"size-4 shrink-0 transition-colors",
-						isActive
-							? "text-primary"
-							: "text-muted-foreground group-hover/menu-button:text-foreground"
-					)}
+					className={sidebarNavIconClassName(isActive)}
 					strokeWidth={isActive ? 2.25 : 2}
 				/>
-				<span>{item.label}</span>
+				<span data-nav-label className={sidebarNavLabelClassName}>
+					{item.label}
+				</span>
 			</SidebarMenuButton>
+			{helpText ? (
+				<span id={helpId} className="sr-only">
+					{helpText}
+				</span>
+			) : null}
 			{item.href === "/qchat" && unreadMsgCount > 0 ? (
 				<SidebarMenuBadge className="bg-primary text-primary-foreground min-w-5 text-[0.625rem] font-semibold">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
@@ -352,7 +379,7 @@ export function ClientSidebarShell({
 				<SidebarProvider
 					defaultOpen
 					className={cn(
-						"client-notarioph bg-background relative",
+						"client-notarioph bg-background relative overflow-x-hidden",
 						fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 					)}
 					style={firmThemeStyle(profile?.firmBranding)}
@@ -381,22 +408,24 @@ export function ClientSidebarShell({
 					<SidebarInset
 						className={cn("relative min-w-0", fullBleedContent && "min-h-0 flex-1 overflow-hidden")}
 					>
-						<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
-							<div className="flex h-14 items-center gap-3 px-4">
-								<SidebarTrigger />
+						<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 min-w-0 shrink-0 overflow-x-hidden border-b backdrop-blur">
+							<div className="flex h-14 min-w-0 items-center gap-1.5 px-3 sm:gap-2 sm:px-4 md:gap-3">
+								<SidebarTrigger className="shrink-0" />
 								<div className="min-w-0 flex-1" />
-								<HeaderExpiryWarningIndicator />
-								<WhatsNewMenu />
-								<NavigationNoticeButton initiallyHidden={phNoticeHidden} />
-								<SiteNotificationsMenu />
-								<ThemeSwitcher />
-								{user ? (
-									<SidebarAccountMenu
-										user={user}
-										profile={profile}
-										role={profile?.role === "enp" ? "enp" : "client"}
-									/>
-								) : null}
+								<div className="flex min-w-0 shrink items-center justify-end gap-1 sm:gap-1.5 md:gap-2">
+									<HeaderExpiryWarningIndicator />
+									<WhatsNewMenu />
+									<NavigationNoticeButton initiallyHidden={phNoticeHidden} />
+									<SiteNotificationsMenu />
+									<ThemeSwitcher />
+									{user ? (
+										<SidebarAccountMenu
+											user={user}
+											profile={profile}
+											role={profile?.role === "enp" ? "enp" : "client"}
+										/>
+									) : null}
+								</div>
 							</div>
 							<HeaderExpiryWarningStrip />
 						</header>

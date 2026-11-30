@@ -20,6 +20,7 @@ import {
 	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
 	sessionUsesVideoMeeting,
+	sumEdstStampsAmountPhp,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -54,21 +55,16 @@ import { AttestationTemplateEditorDialog } from "@/features/appointments/compone
 import { AttestationTemplateReadinessStatus } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
 import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
 import {
-	QuoteEinvoiceRequirementNotice,
-	useEsnappedQuoteBlocked,
-} from "@/features/appointments/components/quote-einvoice-requirement-notice"
-import {
-	QuotePaymentChannelFields,
-	quoteSendPaymentSelection,
-	useQuotePaymentChannelDraft,
-} from "@/features/appointments/components/quote-payment-channel-fields"
+	EnpClientPaymentOptionsPreview,
+	EnpExternalPaymentSetupFields,
+	useEnpExternalPaymentSetup,
+} from "@/features/appointments/components/enp-external-payment-setup"
 import {
 	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
-import { useAvailableBillingCompaniesQuery } from "@/features/client-billing/api/client-billing.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	downloadReviewFile,
@@ -81,7 +77,11 @@ import {
 	quoteDocumentPositionLabel,
 	shouldPaginateQuoteDocuments,
 } from "@/features/document-review/lib/send-quote-document-pages"
-import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
+import {
+	EdstQuoteAttach,
+	resizeEdstStampDrafts,
+	type EdstQuoteStampDraft,
+} from "@/features/edst/components/edst-quote-attach"
 import {
 	consultationQreditCountLabel,
 	useAppointmentQreditPreview,
@@ -89,6 +89,8 @@ import {
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
 import { splitDisplayedNotarialFee } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
+
+import { createPendingFeeRemarksPrefiller } from "@/features/registry/lib/renotarization-handoff"
 
 import {
 	FeeRemarksField,
@@ -114,8 +116,7 @@ interface QuoteLineDraft {
 	feeRemarks: string
 	enpDocumentTypeId: string
 	edstCount: number
-	edstAmountPhp: string
-	edstAtcCode: string
+	edstStamps: EdstQuoteStampDraft[]
 }
 
 interface SendBookingQuoteDialogProps {
@@ -133,11 +134,7 @@ export function SendBookingQuoteDialog({
 }: SendBookingQuoteDialogProps) {
 	const sendQuote = useSendBookingQuoteMutation()
 	const profileQ = useAuthProfileMeQuery()
-	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
-	const altpaynetEnabled = false
 	const isConsultationQuote = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
-	/** Platform PayMongo checkout — consultation quotes only (notarization stays offline/external). */
-	const paymongoEnabled = isConsultationQuote
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
@@ -146,21 +143,10 @@ export function SendBookingQuoteDialog({
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [documentPageIndex, setDocumentPageIndex] = React.useState(0)
-	const paymentChannel = useQuotePaymentChannelDraft({
+	const externalPaymentSetup = useEnpExternalPaymentSetup({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
-		altpaynetEnabled,
-		paymongoEnabled,
 	})
-	const quoteEnpId = appointment?.enpId?.trim() || null
-	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
-		open && Boolean(quoteEnpId),
-		quoteEnpId
-	)
-	const availableCompanies = availableCompaniesQ.data?.items ?? []
-	const canInlineGrant = availableCompaniesQ.data?.canInlineGrant === true
-	const isArrangementChannel =
-		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
@@ -213,17 +199,17 @@ export function SendBookingQuoteDialog({
 			? defaultType.pricePhpSnapshot
 			: (notarialActRateFor(rates, defaultAct) ?? 0)
 		const seededEdstCount = defaultEdstCountForNotarialAct(defaultAct)
+		const seedFeeRemarks = createPendingFeeRemarksPrefiller()
 		setLines(
 			attachments.map(att => ({
 				fileObjectId: att.fileObjectId,
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
 				feePhp: String(seedQuotedFeePhp(seedFeePhp, 0)),
-				feeRemarks: "",
+				feeRemarks: seedFeeRemarks(att.feeRemarks),
 				enpDocumentTypeId: defaultType?.id ?? "",
 				edstCount: seededEdstCount,
-				edstAmountPhp: "",
-				edstAtcCode: "",
+				edstStamps: resizeEdstStampDrafts([], seededEdstCount),
 			}))
 		)
 		setDocumentPageIndex(0)
@@ -294,7 +280,7 @@ export function SendBookingQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!appointment || sendQuote.isPending || esnappedBlocked) return
+		if (!appointment || sendQuote.isPending) return
 		const booking = appointment
 
 		const lineItems: BookingQuoteLineItem[] = []
@@ -321,22 +307,30 @@ export function SendBookingQuoteDialog({
 		}
 
 		for (const line of lines) {
-			const edstAmountPhp = line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
-			const edstAtcCode = line.edstCount > 0 ? normalizeEdstAtcCode(line.edstAtcCode) : null
-			if (line.edstCount > 0 && edstAmountPhp <= 0) {
+			const edstStamps =
+				line.edstCount > 0
+					? line.edstStamps
+							.map(stamp => ({
+								amountPhp: parseEdstAmountPhp(stamp.amountPhp),
+								atcCode: normalizeEdstAtcCode(stamp.atcCode),
+							}))
+							.filter(
+								(stamp): stamp is { amountPhp: number; atcCode: string } =>
+									stamp.amountPhp > 0 && Boolean(stamp.atcCode)
+							)
+					: []
+			if (line.edstCount > 0 && edstStamps.length !== line.edstCount) {
 				showQuoteDocument(line.fileObjectId)
-				toast.error(`${line.label}: Enter the eDST amount paid.`)
+				toast.error(
+					`${line.label}: Enter the amount paid and ATC code for each eDST stamp.`
+				)
 				return
 			}
-			if (line.edstCount > 0 && !edstAtcCode) {
-				showQuoteDocument(line.fileObjectId)
-				toast.error(`${line.label}: Enter the eDST ATC code.`)
-				return
-			}
-			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(
+			const { feePhp, edstCount, edstAmountPhp } = resolveQuotedFeeAndEdst(
 				parseQuotedFeePhp(line.feePhp),
 				line.edstCount,
-				edstAmountPhp
+				0,
+				edstStamps
 			)
 			const feeRemarks = quoteLineFeeRemarksForSubmit({
 				feePhp: line.feePhp,
@@ -349,33 +343,34 @@ export function SendBookingQuoteDialog({
 				feePhp,
 				...(feeRemarks ? { feeRemarks } : {}),
 				edstCount,
-				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
+				...(edstStamps.length > 0
+					? {
+							edstStamps,
+							edstAmountPhp,
+							edstAtcCode: edstStamps[0]!.atcCode,
+						}
+					: {}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}
 
-		const payment = quoteSendPaymentSelection({
-			totalPhp,
-			selection:
-				totalPhp === 0 || needsPaymentChannel || isArrangementChannel
-					? paymentChannel.resolve()
-					: { paymentChannel: "altpaynet" },
-			availableCompanies,
-			isConsultation,
-		})
-		if (!payment.ok) {
-			toast.error(payment.message)
+		const clientPaysOnPlatform = totalPhp > 0
+		const externalSetup = clientPaysOnPlatform
+			? externalPaymentSetup.resolve()
+			: { ok: true as const }
+		if (!externalSetup.ok) {
+			toast.error(externalSetup.message)
 			return
 		}
-
-		const clientPaysOnPlatform =
-			totalPhp > 0 && payment.payment.paymentChannel !== "billing_arrangement"
 
 		sendQuote.mutate(
 			{
 				id: booking.id,
-				...payment.payment,
-				...(payment.billingCompanyId ? { billingCompanyId: payment.billingCompanyId } : {}),
+				// ₱0 → server stores waived; paid → client chooses among ENP payment methods.
+				...(totalPhp === 0 ? { paymentChannel: "waived" as const } : {}),
+				...("externalPayment" in externalSetup && externalSetup.externalPayment
+					? { externalPayment: externalSetup.externalPayment }
+					: {}),
 				notes: notes.trim() || undefined,
 				secretaryName: clientPaysOnPlatform ? secretaryName.trim() : "",
 				secretaryPhone: clientPaysOnPlatform ? secretaryPhone.trim() : "",
@@ -440,20 +435,7 @@ export function SendBookingQuoteDialog({
 		vatApplicable: enpVatRegistered,
 	}).totalPhp
 	const showQreditQuotation = Boolean(appointment)
-	const clientPaysOnPlatform = totalPhp > 0 && !isArrangementChannel
-	const needsPaymentChannel = clientPaysOnPlatform && appointment?.bookingPaymentMethod !== "cash"
-	/** Keep Cash/External visible even when billing is selected so the ENP can switch back. */
-	const showOutrightPayments = totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
-	const allowCashQuote =
-		appointment?.sessionMode === "remote" &&
-		(appointment?.appointmentPurpose ?? "notarization") === "notarization"
-	/** Waive / billing arrangement are notarization-only, so a ₱0 consultation shows no picker. */
-	const showPaymentFields = isConsultationQuote
-		? showOutrightPayments
-		: showOutrightPayments || totalPhp === 0 || isArrangementChannel
-	const esnappedBlocked = useEsnappedQuoteBlocked(
-		needsPaymentChannel && paymentChannel.channel === "altpaynet"
-	)
+	const clientPaysOnPlatform = totalPhp > 0
 	const feeFieldLabel = "Fee (PHP)"
 	const paginateDocuments = shouldPaginateQuoteDocuments(lines.length)
 	const safeDocumentPage = clampQuoteDocumentPage(documentPageIndex, lines.length)
@@ -841,29 +823,34 @@ export function SendBookingQuoteDialog({
 							) : null}
 
 							<p className="text-sm font-medium">
-								{isArrangementChannel
-									? `Platform due: ${formatPhpLabel(0)}`
-									: `Total quoted: ${formatPhpLabel(quotedClientTotalPhp)}`}
+								{`Total quoted: ${formatPhpLabel(quotedClientTotalPhp)}`}
 							</p>
-							{showPaymentFields ? (
-								<QuotePaymentChannelFields
-									state={paymentChannel}
-									disabled={sendQuote.isPending}
-									idPrefix="booking-quote-payment"
-									showOutright={showOutrightPayments}
-									showWaiver={!isConsultationQuote && totalPhp === 0}
-									allowBilling={!isConsultationQuote}
-									allowInlineGrant={canInlineGrant}
-									altpaynetEnabled={altpaynetEnabled}
-									paymongoEnabled={paymongoEnabled}
-									allowCash={allowCashQuote}
-									availableCompanies={availableCompanies}
-									companiesLoading={availableCompaniesQ.isLoading}
-								/>
-							) : null}
-							{paymentChannel.channel === "altpaynet" || !needsPaymentChannel ? (
-								<QuoteEinvoiceRequirementNotice error={sendQuote.error} blocked={esnappedBlocked} />
-							) : null}
+							{clientPaysOnPlatform ? (
+								<>
+									<EnpClientPaymentOptionsPreview
+										isConsultation={isConsultationQuote}
+										allowCash={
+											!isConsultationQuote &&
+											(appointment?.sessionMode === "remote" ||
+												appointment?.sessionMode === "in_person")
+										}
+										paymongoAvailable={isConsultationQuote}
+									/>
+									<EnpExternalPaymentSetupFields
+										state={externalPaymentSetup}
+										disabled={sendQuote.isPending}
+										idPrefix="booking-quote-external"
+									/>
+								</>
+							) : !isConsultationQuote ? (
+								<p className="text-muted-foreground text-xs">
+									₱0 quote — the client only needs to accept. Remarks above are shown to them.
+								</p>
+							) : (
+								<p className="text-muted-foreground text-xs">
+									₱0 consultation — the client only needs to accept.
+								</p>
+							)}
 						</form>
 					)}
 				</div>
@@ -887,7 +874,6 @@ export function SendBookingQuoteDialog({
 								form="send-booking-quote-form"
 								disabled={
 									sendQuote.isPending ||
-									esnappedBlocked ||
 									(!isConsultationQuote &&
 										lines.some(
 											line =>

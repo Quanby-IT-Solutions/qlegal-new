@@ -5,7 +5,7 @@ import {
 } from "./paymongo.client"
 
 /** Methods shown on PayMongo Hosted Checkout (must also be enabled in the dashboard). */
-export const PAYMONGO_QUOTE_PAYMENT_METHOD_TYPES = ["card"] as const
+export const PAYMONGO_QUOTE_PAYMENT_METHOD_TYPES = ["card", "qrph"] as const
 
 export type CreatePaymongoCheckoutSessionInput = {
 	amountPhp: number

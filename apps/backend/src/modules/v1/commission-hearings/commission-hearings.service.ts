@@ -29,6 +29,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
 import { publicAppUrl } from "@/config/env.config"
+import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { normalizeLogicalFileKey } from "@/modules/v1/files/file-storage.adapter"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
@@ -1027,7 +1028,7 @@ export class CommissionHearingsService {
 			.from(enpCommissionApplications)
 			.where(eq(enpCommissionApplications.id, row.applicationId))
 			.limit(1)
-		return Boolean(application && ctx.subOrgIds.includes(application.subOrgId))
+		return Boolean(application && (tenantSubOrgIds(ctx) ?? []).includes(application.subOrgId))
 	}
 
 	private async findSucceededHearingPaymentIntent(hearingRoomId: string) {

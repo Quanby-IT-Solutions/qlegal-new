@@ -457,6 +457,23 @@ export function useAcceptBookingQuoteMutation() {
 	})
 }
 
+export function useSelectBookingQuotePaymentChannelMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			id: string
+			paymentChannel: "paymongo" | "external" | "cash"
+		}) => (orpcClient as any).appointment.selectBookingQuotePaymentChannel(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({ queryKey: ["orpc", "documentReviewRequest"] }),
+				queryClient.invalidateQueries({ queryKey: ["orpc", "documentReview"] }),
+			])
+		},
+	})
+}
+
 function bookingQuotePaymentStatusInput(
 	appointmentId: string,
 	opts?: { paymentOptionCode?: string; tlpeTransactionId?: string; syncFromRemote?: boolean }

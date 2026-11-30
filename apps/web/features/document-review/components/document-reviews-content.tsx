@@ -794,9 +794,12 @@ export function DocumentReviewsContent({
 							{showBookNotarizationActions && (!isEnp || bothSides) ? (
 								<BookNotarizationPageActions
 									purpose={purpose === "consultation" ? "consultation" : "notarization"}
+									label={isEnp ? "Upload for yourself" : undefined}
 								/>
 							) : null}
-							{!hostOwnsToolbar && isEnp && !consultationsOnly && !bothSides ? (
+							{isEnp &&
+							!consultationsOnly &&
+							(bothSides || !hostOwnsToolbar) ? (
 								<EnpUploadForClientDialog />
 							) : null}
 							{!hostOwnsToolbar ? (

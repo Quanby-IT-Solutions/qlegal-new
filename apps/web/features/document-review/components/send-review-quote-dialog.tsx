@@ -33,6 +33,7 @@ import {
 	sessionSignerDisplayNames,
 	sessionSignerSlotsFromRoles,
 	sessionUsesVideoMeeting,
+	sumEdstStampsAmountPhp,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validateNotarialFeeRemarks,
 	validateSessionSignerSlots,
@@ -90,23 +91,19 @@ import {
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
+import { createPendingFeeRemarksPrefiller } from "@/features/registry/lib/renotarization-handoff"
+import {
+	EnpClientPaymentOptionsPreview,
+	EnpExternalPaymentSetupFields,
+	useEnpExternalPaymentSetup,
+} from "@/features/appointments/components/enp-external-payment-setup"
 import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
-import {
-	QuoteEinvoiceRequirementNotice,
-	useEsnappedQuoteBlocked,
-} from "@/features/appointments/components/quote-einvoice-requirement-notice"
-import {
-	QuotePaymentChannelFields,
-	quoteSendPaymentSelection,
-	useQuotePaymentChannelDraft,
-} from "@/features/appointments/components/quote-payment-channel-fields"
 import {
 	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
-import { useAvailableBillingCompaniesQuery } from "@/features/client-billing/api/client-billing.hooks"
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
@@ -240,8 +237,8 @@ interface QuoteLineDraft {
 	signingMode: SigningMode
 	sessionSignerSlots: SessionSignerSlot[]
 	edstCount: number
-	edstAmountPhp: string
-	edstAtcCode: string
+	/** Per-stamp amount + ATC drafts (length matches edstCount). */
+	edstStamps: { amountPhp: string; atcCode: string }[]
 	documentTypeConfirmed: boolean
 	signingStatusConfirmed: boolean
 	/**
@@ -389,10 +386,6 @@ export function SendReviewQuoteDialog({
 	const sendQuote = useSendDocumentReviewQuoteMutation()
 	const sendPending = draft ? draft.pending : sendQuote.isPending
 	const profileQ = useAuthProfileMeQuery()
-	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
-	const altpaynetEnabled = false
-	/** Platform PayMongo — consultation review quotes only; notarization stays offline/external. */
-	const paymongoEnabled = (request?.appointmentPurpose ?? "notarization") === "consultation"
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	const [secretaryName, setSecretaryName] = React.useState("")
@@ -418,21 +411,10 @@ export function SendReviewQuoteDialog({
 		| { kind: "field"; fileObjectId: string; field: QuoteLineField }
 		| null
 	>(null)
-	const paymentChannel = useQuotePaymentChannelDraft({
+	const externalPaymentSetup = useEnpExternalPaymentSetup({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
-		altpaynetEnabled,
-		paymongoEnabled,
 	})
-	const quoteEnpId = request?.enpId?.trim() || null
-	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
-		open && Boolean(quoteEnpId),
-		quoteEnpId
-	)
-	const availableCompanies = availableCompaniesQ.data?.items ?? []
-	const canInlineGrant = availableCompaniesQ.data?.canInlineGrant === true
-	const isArrangementChannel =
-		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
@@ -548,6 +530,7 @@ export function SendReviewQuoteDialog({
 				: undefined
 		// One shared clock for all docs so Autofill does not treat fresh drafts as slot overwrites.
 		const defaultScheduledAt = seededAt ?? new Date().toISOString()
+		const seedFeeRemarks = createPendingFeeRemarksPrefiller()
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const rates = JSON.parse(actRatesKey) as NotarialActRates
 		const fallbackAct = (request.notarizationType ?? defaultAct) as NotarizationType
@@ -618,7 +601,7 @@ export function SendReviewQuoteDialog({
 									)
 								: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, 0)
 						),
-						feeRemarks: f.feeRemarks?.trim() ?? "",
+						feeRemarks: seedFeeRemarks(f.feeRemarks),
 						documentType: documentTypeName,
 						documentTypeSelection: selection,
 						enpDocumentTypeId:
@@ -626,8 +609,13 @@ export function SendReviewQuoteDialog({
 						signingMode,
 						sessionSignerSlots,
 						edstCount: defaultEdstCountForNotarialAct(initialAct),
-						edstAmountPhp: "",
-						edstAtcCode: "",
+						edstStamps:
+							defaultEdstCountForNotarialAct(initialAct) > 0
+								? Array.from({ length: defaultEdstCountForNotarialAct(initialAct) }, () => ({
+										amountPhp: "",
+										atcCode: "",
+									}))
+								: [],
 						documentTypeConfirmed: false,
 						signingStatusConfirmed: false,
 						partySigningStatuses: seedPartySigningStatuses(f.clientSigningDetails?.parties, {
@@ -836,29 +824,23 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
-		const payment = quoteSendPaymentSelection({
-			totalPhp,
-			selection:
-				totalPhp === 0 || totalPhp > 0 || isArrangementChannel
-					? paymentChannel.resolve()
-					: { paymentChannel: "altpaynet" },
-			availableCompanies,
-			isConsultation,
-		})
-		if (!payment.ok) {
-			toast.error(payment.message)
+		const clientPaysOnPlatform = totalPhp > 0
+		const externalSetup = clientPaysOnPlatform
+			? externalPaymentSetup.resolve()
+			: { ok: true as const }
+		if (!externalSetup.ok) {
+			toast.error(externalSetup.message)
 			return
 		}
-
-		const clientPaysOnPlatform =
-			totalPhp > 0 && payment.payment.paymentChannel !== "billing_arrangement"
 		const consultationTimeDecision = isConsultation
 			? resolveConsultationTimeDecision(request.proposedSlots?.[0], consultationMeetingIso)
 			: null
 
 		const quote: DraftQuotePayload = {
-			...payment.payment,
-			...(payment.billingCompanyId ? { billingCompanyId: payment.billingCompanyId } : {}),
+			...(totalPhp === 0 ? { paymentChannel: "waived" as const } : {}),
+			...("externalPayment" in externalSetup && externalSetup.externalPayment
+				? { externalPayment: externalSetup.externalPayment }
+				: {}),
 			quoteProposedSlots: quoteDraft.quoteProposedSlots,
 			clientTimeDecision:
 				consultationTimeDecision?.clientTimeDecision ?? quoteDraft.clientTimeDecision,
@@ -1010,15 +992,29 @@ export function SendReviewQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
-			const edstAmountPhp =
-				!isConsultation && line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
-			const edstAtcCode =
-				!isConsultation && line.edstCount > 0 ? normalizeEdstAtcCode(line.edstAtcCode) : null
+			const edstStamps =
+				!isConsultation && line.edstCount > 0
+					? line.edstStamps
+							.map(stamp => ({
+								amountPhp: parseEdstAmountPhp(stamp.amountPhp),
+								atcCode: normalizeEdstAtcCode(stamp.atcCode),
+							}))
+							.filter(
+								(stamp): stamp is { amountPhp: number; atcCode: string } =>
+									stamp.amountPhp > 0 && Boolean(stamp.atcCode)
+							)
+					: []
 			const resolved = isConsultation
-				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0, edstAmountPhp: 0 }
-				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount, edstAmountPhp)
+				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0, edstAmountPhp: 0, edstStamps: [] }
+				: resolveQuotedFeeAndEdst(
+						parseQuotedFeePhp(line.feePhp),
+						line.edstCount,
+						0,
+						edstStamps
+					)
 			const feePhp = resolved.feePhp
 			const edstCount = resolved.edstCount
+			const edstAmountPhp = resolved.edstAmountPhp
 			const slotsForQuote = HIDE_SCHEDULE_TIMES
 				? scheduleSlotsNow(line.sessionSignerSlots)
 				: !isConsultation &&
@@ -1036,7 +1032,13 @@ export function SendReviewQuoteDialog({
 				feePhp,
 				...(feeRemarks ? { feeRemarks } : {}),
 				edstCount,
-				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
+				...(edstStamps.length > 0
+					? {
+							edstStamps,
+							edstAmountPhp,
+							edstAtcCode: edstStamps[0]!.atcCode,
+						}
+					: {}),
 				documentTypeConfirmed: line.documentTypeConfirmed,
 				...(isConsultation
 					? {}
@@ -1067,9 +1069,6 @@ export function SendReviewQuoteDialog({
 	}
 
 	const isConsultationQuote = (request?.appointmentPurpose ?? "notarization") === "consultation"
-	const allowCashQuote =
-		!isConsultationQuote &&
-		(request?.sessionMode === "remote" || request?.sessionMode === "in_person")
 	const consultationOnlyQuote = isConsultationQuote && lines.length === 0
 
 	const totalPhp = consultationOnlyQuote
@@ -1170,17 +1169,7 @@ export function SendReviewQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation =
 		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
-	const clientPaysOnPlatform = totalPhp > 0 && !isArrangementChannel
-	const needsPaymentChannel = clientPaysOnPlatform
-	/** Keep Cash/External visible even when billing is selected so the ENP can switch back. */
-	const showOutrightPayments = totalPhp > 0
-	/** Waive / billing arrangement are notarization-only, so a ₱0 consultation shows no picker. */
-	const showPaymentFields = isConsultationQuote
-		? showOutrightPayments
-		: showOutrightPayments || totalPhp === 0 || isArrangementChannel
-	const esnappedBlocked = useEsnappedQuoteBlocked(
-		needsPaymentChannel && paymentChannel.channel === "altpaynet"
-	)
+	const clientPaysOnPlatform = totalPhp > 0
 	const consultationFeeHelper = ZERO_CONSULTATION_FEE_HELPER
 	const documentFeeLabel = isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"
 	const consultationFeeLabel = "Consultation fee (PHP)"
@@ -1251,9 +1240,6 @@ export function SendReviewQuoteDialog({
 		) {
 			sessionBlockers.push("Add the meeting address for this in-person session.")
 		}
-		if (esnappedBlocked) {
-			sessionBlockers.push("Complete the required e-Snapped setup before using AltPayNet.")
-		}
 		if (
 			qreditPreviewQ.preview &&
 			qreditPreviewQ.insufficientQredits &&
@@ -1268,7 +1254,6 @@ export function SendReviewQuoteDialog({
 	}, [
 		consultationFeePhp,
 		consultationOnlyQuote,
-		esnappedBlocked,
 		hybridDraft.dirty,
 		hybridDraft.valid,
 		draftSessionSignerCount,
@@ -1518,8 +1503,8 @@ export function SendReviewQuoteDialog({
 													isConsultationQuote
 												)
 												const dstNote =
-													line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
-														? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document.`
+													line.edstCount > 0 && sumEdstStampsAmountPhp(line.edstStamps) > 0
+														? `DST (${formatPhpLabel(sumEdstStampsAmountPhp(line.edstStamps))}) stays on the document.`
 														: null
 												const feeHelper = isConsultationQuote
 													? ZERO_CONSULTATION_FEE_HELPER
@@ -1629,7 +1614,7 @@ export function SendReviewQuoteDialog({
 																			)
 																			const stampAmount =
 																				line.edstCount > 0
-																					? parseEdstAmountPhp(line.edstAmountPhp)
+																					? sumEdstStampsAmountPhp(line.edstStamps)
 																					: 0
 																			const serviceRate =
 																				catalog?.pricePhp ??
@@ -1753,7 +1738,16 @@ export function SendReviewQuoteDialog({
 																						}
 																					: {}),
 																				...(nextEdstCount !== line.edstCount
-																					? { edstCount: nextEdstCount }
+																					? {
+																							edstCount: nextEdstCount,
+																							edstStamps: Array.from(
+																								{ length: nextEdstCount },
+																								(_, i) =>
+																									line.edstStamps[i]
+																										? { ...line.edstStamps[i]! }
+																										: { amountPhp: "", atcCode: "" }
+																							),
+																						}
 																					: {}),
 																				...(rate !== null
 																					? {
@@ -1761,7 +1755,7 @@ export function SendReviewQuoteDialog({
 																								seedQuotedFeePhp(
 																									rate,
 																									nextEdstCount > 0
-																										? parseEdstAmountPhp(line.edstAmountPhp)
+																										? sumEdstStampsAmountPhp(line.edstStamps)
 																										: 0
 																								)
 																							),
@@ -1951,23 +1945,26 @@ export function SendReviewQuoteDialog({
 																	<EdstQuoteAttach
 																		editable
 																		count={line.edstCount}
-																		amountPhp={line.edstAmountPhp}
-																		atcCode={line.edstAtcCode}
+																		stamps={line.edstStamps}
 																		feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
 																		minCount={minEdstCountForNotarialAct(line.notarizationType)}
 																		documentType={line.documentType || line.label}
 																		onCountChange={edstCount => {
-																			const previousAmount =
-																				line.edstCount > 0
-																					? parseEdstAmountPhp(line.edstAmountPhp)
-																					: 0
-																			const nextAmount =
-																				edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+																			const previousAmount = sumEdstStampsAmountPhp(
+																				line.edstStamps
+																			)
+																			const nextStamps =
+																				edstCount <= 0
+																					? []
+																					: Array.from({ length: edstCount }, (_, i) =>
+																							line.edstStamps[i]
+																								? { ...line.edstStamps[i]! }
+																								: { amountPhp: "", atcCode: "" }
+																						)
+																			const nextAmount = sumEdstStampsAmountPhp(nextStamps)
 																			patchLine(line.fileObjectId, {
 																				edstCount,
-																				...(edstCount === 0
-																					? { edstAmountPhp: "", edstAtcCode: "" }
-																					: {}),
+																				edstStamps: nextStamps,
 																				feePhp: String(
 																					adjustQuotedFeePhpForEdstAmount(
 																						parseQuotedFeePhp(line.feePhp),
@@ -1977,25 +1974,23 @@ export function SendReviewQuoteDialog({
 																				),
 																			})
 																		}}
-																		onAmountChange={edstAmountPhp => {
-																			const previousAmount =
-																				line.edstCount > 0
-																					? parseEdstAmountPhp(line.edstAmountPhp)
-																					: 0
+																		onStampsChange={edstStamps => {
+																			const previousAmount = sumEdstStampsAmountPhp(
+																				line.edstStamps
+																			)
+																			const nextAmount = sumEdstStampsAmountPhp(edstStamps)
 																			patchLine(line.fileObjectId, {
-																				edstAmountPhp,
+																				edstStamps,
+																				edstCount: edstStamps.length,
 																				feePhp: String(
 																					adjustQuotedFeePhpForEdstAmount(
 																						parseQuotedFeePhp(line.feePhp),
 																						previousAmount,
-																						parseEdstAmountPhp(edstAmountPhp)
+																						nextAmount
 																					)
 																				),
 																			})
 																		}}
-																		onAtcCodeChange={edstAtcCode =>
-																			patchLine(line.fileObjectId, { edstAtcCode })
-																		}
 																	/>
 																</div>
 															</QuoteSection>
@@ -2077,7 +2072,7 @@ export function SendReviewQuoteDialog({
 											<QuoteClientNotice
 												secretaryName={secretaryName.trim()}
 												secretaryPhone={secretaryPhone.trim()}
-												feeRequired={paymentChannel.channel !== "cash"}
+												feeRequired
 												enpName={profileQ.data?.name}
 												enpPolicy={profileQ.data?.paymentCancellationPolicy}
 											/>
@@ -2158,44 +2153,32 @@ export function SendReviewQuoteDialog({
 										/>
 									</QuoteSection>
 								) : null}
-								{showPaymentFields && request.companyRetainerName?.trim() ? (
-									<div
-										className="border-primary/20 bg-primary/5 rounded-lg border px-3 py-2 text-sm"
-										role="status"
-									>
-										<p className="font-medium">
-											Client noted company retainer: {request.companyRetainerName.trim()}
-										</p>
-										<p className="text-muted-foreground mt-0.5 text-xs">
-											Choose billing arrangement yourself below if this quote should draw from a
-											company retainer.
-										</p>
-									</div>
-								) : null}
-								{showPaymentFields ? (
-									<QuoteSection title="Payment options">
-										<QuotePaymentChannelFields
-											state={paymentChannel}
-											disabled={sendPending}
-											idPrefix="review-quote-payment"
-											showOutright={showOutrightPayments}
-											showWaiver={!isConsultationQuote && totalPhp === 0}
-											allowBilling={!isConsultationQuote}
-											allowInlineGrant={canInlineGrant}
-											altpaynetEnabled={altpaynetEnabled}
-											paymongoEnabled={paymongoEnabled}
-											allowCash={allowCashQuote}
-											availableCompanies={availableCompanies}
-											companiesLoading={availableCompaniesQ.isLoading}
+								{clientPaysOnPlatform ? (
+									<>
+										<EnpClientPaymentOptionsPreview
+											isConsultation={isConsultationQuote}
+											allowCash={
+												!isConsultationQuote &&
+												(request.sessionMode === "remote" ||
+													request.sessionMode === "in_person")
+											}
+											paymongoAvailable={isConsultationQuote}
 										/>
-									</QuoteSection>
-								) : null}
-								{paymentChannel.channel === "altpaynet" || !needsPaymentChannel ? (
-									<QuoteEinvoiceRequirementNotice
-										error={draft ? draft.error : sendQuote.error}
-										blocked={esnappedBlocked}
-									/>
-								) : null}
+										<EnpExternalPaymentSetupFields
+											state={externalPaymentSetup}
+											disabled={sendPending}
+											idPrefix="review-quote-external"
+										/>
+									</>
+								) : !isConsultationQuote ? (
+									<p className="text-muted-foreground text-xs">
+										₱0 quote — the client only needs to accept. Remarks above are shown to them.
+									</p>
+								) : (
+									<p className="text-muted-foreground text-xs">
+										₱0 consultation — the client only needs to accept.
+									</p>
+								)}
 
 								{/*
 								 * Last thing before sending, under the documents and the fee: what the
@@ -2351,21 +2334,10 @@ export function SendReviewQuoteDialog({
 
 					<div className="bg-background flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-6">
 						<p className="text-muted-foreground text-sm leading-none">
-							{isArrangementChannel ? (
-								<>
-									Platform due{" "}
-									<span className="text-foreground text-base font-semibold tabular-nums">
-										{formatPhpLabel(0)}
-									</span>
-								</>
-							) : (
-								<>
-									Total quoted{" "}
-									<span className="text-foreground text-base font-semibold tabular-nums">
-										{formatPhpLabel(showQreditQuotation ? quotedClientTotalPhp : totalPhp)}
-									</span>
-								</>
-							)}
+							Total quoted{" "}
+							<span className="text-foreground text-base font-semibold tabular-nums">
+								{formatPhpLabel(showQreditQuotation ? quotedClientTotalPhp : totalPhp)}
+							</span>
 						</p>
 						<div className="flex shrink-0 flex-row justify-end gap-2">
 							<Button

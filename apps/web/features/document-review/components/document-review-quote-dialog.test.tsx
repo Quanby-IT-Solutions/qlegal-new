@@ -127,7 +127,7 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.getAllByText("₱0").length).toBeGreaterThanOrEqual(1)
 		expect(screen.getByText("Total: ₱0")).toBeVisible()
 		expect(screen.getByTestId("edst-attach")).toHaveTextContent("eDST ×1")
-		expect(screen.getByRole("button", { name: "Accept quote" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Accept" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
 		expect(screen.queryByText(/proof of payment is uploaded/i)).not.toBeInTheDocument()
@@ -246,7 +246,7 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.queryByLabelText("Billing arrangement receipt")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("edst-attach")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Accept quote" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Accept" })).toBeVisible()
 	})
 
 	describe("hybrid signing setup", () => {
@@ -320,7 +320,7 @@ describe("DocumentReviewQuoteDialog", () => {
 				files: [{ ...requestFixture.files[0], feePhp: 0 }],
 			} as unknown as DocumentReviewRequest
 			render(<DocumentReviewQuoteDialog request={freeHybrid} open onOpenChange={vi.fn()} />)
-			const accept = screen.getByRole("button", { name: "Accept quote" })
+			const accept = screen.getByRole("button", { name: "Accept" })
 			expect(accept).toBeDisabled()
 			fireEvent.click(screen.getByRole("checkbox", { name: "I confirm the signing setup" }))
 			expect(accept).not.toBeDisabled()
