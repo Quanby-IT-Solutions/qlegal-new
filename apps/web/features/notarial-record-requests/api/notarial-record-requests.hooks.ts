@@ -170,6 +170,7 @@ export type NotarialReviewActionName =
 	| "signInspectionEntry"
 	| "recordInspectionOutcome"
 	| "releaseReproduction"
+	| "scheduleInspectionRelease"
 
 /** RON-146: one review action on a request; refreshes the request and the lists. */
 export function useNotarialReviewActionMutation(action: NotarialReviewActionName) {

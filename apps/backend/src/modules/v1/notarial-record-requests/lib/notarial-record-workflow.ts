@@ -46,6 +46,8 @@ export type NotarialReviewAction =
 	| "signInspectionEntry"
 	| "recordInspectionOutcome"
 	| "releaseReproduction"
+	// RON-161: a reproduction "Made available for inspection" goes straight into scheduling.
+	| "scheduleInspectionRelease"
 
 type Rule = {
 	actor: "enp" | "principal"
@@ -113,17 +115,36 @@ const RULES: Record<NotarialReviewAction, Rule> = {
 	startVerification: { actor: "enp", kinds: ["reproduction"], from: ["accepted", "paid"] },
 	approveReproduction: { actor: "enp", kinds: ["reproduction"], from: ["under_verification"] },
 	unableToVerify: { actor: "enp", kinds: ["reproduction"], from: ["under_verification"] },
-	confirmAttendance: { actor: "principal", kinds: ["inspection"], from: ["approved_scheduled"] },
+	// RON-161: a reproduction reaches approved_scheduled only through scheduleInspectionRelease.
+	confirmAttendance: {
+		actor: "principal",
+		kinds: ["inspection", "reproduction"],
+		from: ["approved_scheduled"],
+	},
 	rescheduleInspection: {
 		actor: "enp",
-		kinds: ["inspection"],
+		kinds: ["inspection", "reproduction"],
 		from: ["approved_scheduled"],
 		secretaryMayAct: true,
 	},
-	markNoShow: { actor: "enp", kinds: ["inspection"], from: ["approved_scheduled"] },
-	signInspectionEntry: { actor: "principal", kinds: ["inspection"], from: ["approved_scheduled"] },
-	recordInspectionOutcome: { actor: "enp", kinds: ["inspection"], from: ["approved_scheduled"] },
+	markNoShow: { actor: "enp", kinds: ["inspection", "reproduction"], from: ["approved_scheduled"] },
+	signInspectionEntry: {
+		actor: "principal",
+		kinds: ["inspection", "reproduction"],
+		from: ["approved_scheduled"],
+	},
+	recordInspectionOutcome: {
+		actor: "enp",
+		kinds: ["inspection", "reproduction"],
+		from: ["approved_scheduled"],
+	},
 	releaseReproduction: { actor: "enp", kinds: ["reproduction"], from: ["approved"] },
+	scheduleInspectionRelease: {
+		actor: "enp",
+		kinds: ["reproduction"],
+		from: ["approved"],
+		secretaryMayAct: true,
+	},
 }
 
 export function notarialReviewActor(action: NotarialReviewAction): "enp" | "principal" {
@@ -151,6 +172,23 @@ export function notarialActorAllowed(
 
 export function notarialSecretaryMayAct(action: NotarialReviewAction): boolean {
 	return Boolean(RULES[action].secretaryMayAct)
+}
+
+/**
+ * RON-161: a reproduction approved with release mode "Made available for inspection" is released
+ * by scheduling an inspection, not by the plain release; other modes keep the plain release.
+ */
+export function inspectionReleaseError(
+	action: "releaseReproduction" | "scheduleInspectionRelease",
+	releaseMode: string | null | undefined
+): string | null {
+	if (action === "releaseReproduction" && releaseMode === "inspection") {
+		return "This copy is made available for inspection. Schedule the inspection to release it."
+	}
+	if (action === "scheduleInspectionRelease" && releaseMode !== "inspection") {
+		return "Only a reproduction made available for inspection is released by scheduling an inspection"
+	}
+	return null
 }
 
 /** Why the action cannot run now, or null when it can. */
@@ -203,8 +241,12 @@ export function notarialNextStatus(
 		case "markNoShow":
 			return "no_show"
 		case "recordInspectionOutcome":
-			// "Rescheduled" keeps the inspection scheduled; every other outcome closes it.
-			return opts.outcome === "rescheduled" ? "approved_scheduled" : "completed"
+			// "Rescheduled" keeps the inspection scheduled; every other outcome closes it. A
+			// reproduction made available for inspection closes as released (RON-161).
+			if (opts.outcome === "rescheduled") return "approved_scheduled"
+			return row.kind === "reproduction" ? "released" : "completed"
+		case "scheduleInspectionRelease":
+			return "approved_scheduled"
 		case "releaseReproduction":
 			return "released"
 		case "saveEnpUseOnly":

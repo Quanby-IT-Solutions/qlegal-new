@@ -248,6 +248,17 @@ export const notarialRecordRequestsContract = {
 		.input(NotarialRecordRequestIdInputSchema)
 		.output(NotarialRecordRequestDetailSchema),
 
+	scheduleInspectionRelease: oc
+		.route({
+			method: "POST",
+			path: "/notarial-record-requests/{id}/schedule-inspection-release",
+			summary:
+				"Reproduction made available for inspection: schedule the inspection and issue the Notice of Approval (originating ENP or ENP Secretary) (RON-161)",
+			tags: [TAG],
+		})
+		.input(ApproveInspectionInputSchema)
+		.output(NotarialRecordRequestDetailSchema),
+
 	rescheduleInspection: oc
 		.route({
 			method: "POST",

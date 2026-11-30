@@ -36,9 +36,10 @@ describe("notarial record fulfilment (RON-147)", () => {
 		expect(
 			notarialTransitionError("confirmAttendance", { kind: "inspection", status: "under_review" })
 		).not.toBeNull()
+		// RON-161: a reproduction made available for inspection signs too, but only once scheduled.
 		expect(
 			notarialTransitionError("signInspectionEntry", { kind: "reproduction", status: "approved" })
-		).toMatch(/not available/)
+		).toMatch(/moved on/)
 	})
 
 	it("lets only the ENP reschedule, mark no-show, record the outcome and release", () => {

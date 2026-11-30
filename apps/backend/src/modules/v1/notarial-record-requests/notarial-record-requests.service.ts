@@ -100,6 +100,7 @@ import {
 	inspectionMeetingError,
 	inspectionMeetingRoomName,
 	inspectionOutcomeError,
+	inspectionReleaseError,
 	notarialActorAllowed,
 	notarialAvailableDocuments,
 	notarialNextStatus,
@@ -659,13 +660,20 @@ export class NotarialRecordRequestsService {
 				signedOn: formatCtcLetterDate(now),
 			}
 			const rescheduled = input.outcome === "rescheduled"
+			// RON-161: a reproduction made available for inspection closes as released.
+			const releasesReproduction = row.kind === "reproduction" && !rescheduled
 			return {
 				patch: {
 					enpUseOnly,
 					outcomeRecordedAt: now,
 					...(rescheduled ? { attendanceConfirmedAt: null } : {}),
+					...(releasesReproduction ? { releasedAt: now } : {}),
 				},
-				step: rescheduled ? null : "inspection_completed",
+				step: rescheduled
+					? null
+					: releasesReproduction
+						? "reproduction_released"
+						: "inspection_completed",
 				note: input.remarks?.trim() || null,
 				outcome: input.outcome,
 			}
@@ -680,6 +688,8 @@ export class NotarialRecordRequestsService {
 		return this.act(ctx, input.id, "releaseReproduction", async row => {
 			const approval = row.notices?.reproduction_approval as ReproductionApprovalNotice | undefined
 			const mode = approval?.releaseMode ?? null
+			const releaseError = inspectionReleaseError("releaseReproduction", mode)
+			if (releaseError) throw new ORPCError("BAD_REQUEST", { message: releaseError })
 			const instructions = input.instructions?.trim() ?? ""
 			if (mode !== "electronic" && !instructions && !approval?.releaseOther?.trim()) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -690,6 +700,32 @@ export class NotarialRecordRequestsService {
 				patch: { releasedAt: new Date(), releaseInstructions: instructions || null },
 				step: "reproduction_released",
 				note: mode ? `Released (${mode})` : "Released",
+			}
+		})
+	}
+
+	/**
+	 * RON-161: a reproduction approved as "Made available for inspection" goes straight into
+	 * scheduling: issue the inspection Notice of Approval on the same request and move it to
+	 * Approved - Scheduled. Attendance, the video room, the ENB entry and the outcome then follow
+	 * the inspection fulfilment; recording the outcome closes it as released.
+	 */
+	async scheduleInspectionRelease(
+		ctx: QlegalSessionContext | null,
+		input: ApproveInspectionInput
+	): Promise<NotarialRecordRequestDetail> {
+		return this.act(ctx, input.id, "scheduleInspectionRelease", async row => {
+			const approval = row.notices?.reproduction_approval as ReproductionApprovalNotice | undefined
+			const releaseError = inspectionReleaseError(
+				"scheduleInspectionRelease",
+				approval?.releaseMode ?? null
+			)
+			if (releaseError) throw new ORPCError("BAD_REQUEST", { message: releaseError })
+			const notice = inspectionApprovalNotice(await this.noticeContext(row), input)
+			return {
+				patch: { notices: { ...row.notices, inspection_approval: notice } },
+				step: "inspection_approved",
+				note: `Inspection scheduled ${notice.schedule.date} ${notice.schedule.time}`,
 			}
 		})
 	}

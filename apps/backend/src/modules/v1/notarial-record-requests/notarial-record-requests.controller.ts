@@ -272,6 +272,16 @@ export class NotarialRecordRequestsController {
 		)
 	}
 
+	@Implement(v1.notarialRecordRequests.scheduleInspectionRelease)
+	async scheduleInspectionRelease(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.scheduleInspectionRelease).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return this.service.scheduleInspectionRelease(ctx, input)
+			}
+		)
+	}
+
 	@Implement(v1.notarialRecordRequests.markNoShow)
 	async markNoShow(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.notarialRecordRequests.markNoShow).handler(async ({ input, context }) => {
