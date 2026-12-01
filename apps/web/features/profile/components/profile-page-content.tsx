@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
+	formatNotarialCredentialDate,
 	ULAS_NOT_APPLICABLE,
 	type McleStatus,
 	type NotarialActRates,
@@ -13,6 +14,7 @@ import {
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -68,6 +70,7 @@ import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
 import { NotarialCredentialField } from "./notarial-credential-field"
 import { NotarialFieldLabel } from "./notarial-field-label"
 import { PrincipalProfileBento } from "./principal-profile-bento"
+import { IbpDateFields } from "./ibp-date-fields"
 import { ProfileDatePicker } from "./profile-date-picker"
 import { PUBLIC_PAGE_BIONOTE_ANCHOR, PublicPageCard } from "./public-page-card"
 import { SavedSignatureCard } from "./saved-signature-card"
@@ -947,6 +950,7 @@ export function ProfilePageContent({
 										>
 											<ProfileDatePicker
 												id="nc-ptr-date"
+												max={manilaTodayKey()}
 												value={form.ptrDate}
 												onChange={value => update("ptrDate", value)}
 											/>
@@ -971,11 +975,10 @@ export function ProfilePageContent({
 											sample={NOTARIAL_FIELD_HINTS.ibpDate}
 											error={notarialFieldErrors.ibpDate}
 										>
-											<Input
+											<IbpDateFields
 												id="nc-ibp-date"
 												value={form.ibpDate}
-												onChange={e => update("ibpDate", e.target.value)}
-												placeholder="Dec 18, 2024 (for 2025)"
+												onChange={value => update("ibpDate", value)}
 											/>
 										</NotarialCredentialField>
 										<NotarialCredentialField
@@ -1092,6 +1095,7 @@ export function ProfilePageContent({
 										>
 											<ProfileDatePicker
 												id="nc-mcle-date"
+												max={manilaTodayKey()}
 												value={form.mcleDate}
 												onChange={value => update("mcleDate", value)}
 											/>
@@ -1161,6 +1165,7 @@ export function ProfilePageContent({
 										>
 											<ProfileDatePicker
 												id="nc-ulas-date"
+												max={manilaTodayKey()}
 												value={form.ulasDate}
 												onChange={value => update("ulasDate", value)}
 											/>
@@ -1182,13 +1187,13 @@ export function ProfilePageContent({
 									<ReadOnlyField
 										id={tourAnchors.profileNcRollDate}
 										label="Commission start date"
-										value={form.rollDate}
+										value={formatNotarialCredentialDate(form.rollDate)}
 									/>
 									<ReadOnlyField id={tourAnchors.profileNcNpn} label="NPN" value={form.npn} />
 									<ReadOnlyField
 										id={tourAnchors.profileNcExpiry}
 										label="Commission valid until"
-										value={form.commissionExpiry}
+										value={formatNotarialCredentialDate(form.commissionExpiry)}
 									/>
 									<ReadOnlyField
 										id={tourAnchors.profileNcPtr}
@@ -1203,7 +1208,7 @@ export function ProfilePageContent({
 									<ReadOnlyField
 										id={tourAnchors.profileNcPtrDate}
 										label="PTR date"
-										value={form.ptrDate}
+										value={formatNotarialCredentialDate(form.ptrDate)}
 									/>
 									<ReadOnlyField
 										id={tourAnchors.profileNcIbp}
@@ -1213,7 +1218,7 @@ export function ProfilePageContent({
 									<ReadOnlyField
 										id={tourAnchors.profileNcIbpDate}
 										label="IBP date"
-										value={form.ibpDate}
+										value={formatNotarialCredentialDate(form.ibpDate)}
 									/>
 									<ReadOnlyField label="Member of IBP chapter" value={form.ibpChapter} />
 									<ReadOnlyField
@@ -1245,7 +1250,7 @@ export function ProfilePageContent({
 												? "Date of admission"
 												: "Date of MCLE Compliance"
 										}
-										value={form.mcleDate}
+										value={formatNotarialCredentialDate(form.mcleDate)}
 									/>
 									<ReadOnlyField
 										id={tourAnchors.profileNcOffice}
@@ -1259,7 +1264,7 @@ export function ProfilePageContent({
 										label="ULAS compliance no."
 										value={form.ulasCompliance}
 									/>
-									<ReadOnlyField label="Date of ULAS Compliance" value={form.ulasDate} />
+									<ReadOnlyField label="Date of ULAS Compliance" value={formatNotarialCredentialDate(form.ulasDate)} />
 								</div>
 							)
 						}

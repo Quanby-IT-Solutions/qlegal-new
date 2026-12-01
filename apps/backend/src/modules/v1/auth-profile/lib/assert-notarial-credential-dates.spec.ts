@@ -22,7 +22,7 @@ jest.mock("@orpc/server", () => ({
  */
 jest.mock("@repo/contracts", () => {
 	const CALENDAR_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/
-	const ROLL_NUMBER_REGEX = /^\d{1,6}$/
+	const ROLL_NUMBER_REGEX = /^\d+$/
 	const NPN_COMMISSION_REGEX = /^(?:NPN-\d{4}-\d{3,6}|\d{4}-\d{2})$/
 
 	function isCalendarYmd(value: string): boolean {
@@ -47,7 +47,7 @@ jest.mock("@repo/contracts", () => {
 		if (rollNumber && !ROLL_NUMBER_REGEX.test(rollNumber)) {
 			issues.push({
 				field: "rollNumber",
-				message: "Enter a valid Roll of Attorneys number (1–6 digits, e.g. 29395).",
+				message: "Enter a valid Roll of Attorneys number (digits only, e.g. 29395).",
 			})
 		}
 

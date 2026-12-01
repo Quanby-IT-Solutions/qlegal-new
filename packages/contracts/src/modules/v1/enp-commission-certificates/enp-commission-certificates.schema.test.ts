@@ -62,8 +62,10 @@ describe("T-007 commission certificate contracts", () => {
 		it("refuses a malformed NPN or Roll with the panel's words", () => {
 			const npn = AdminVerifyNpnCommissionSchema.safeParse({ npn: "hello" })
 			expect(npn.error?.issues[0]?.message).toBe("Enter an NPN like NPN-2025-012345 or 2019-12.")
-			const roll = AdminVerifyNpnCommissionSchema.safeParse({ npn: "2019-12", rollNo: "1234567" })
-			expect(roll.error?.issues[0]?.message).toBe("Use 1 to 6 digits.")
+			const sevenDigits = AdminVerifyNpnCommissionSchema.safeParse({ npn: "2019-12", rollNo: "1234567" })
+			expect(sevenDigits.success).toBe(true)
+			const roll = AdminVerifyNpnCommissionSchema.safeParse({ npn: "2019-12", rollNo: "12a" })
+			expect(roll.error?.issues[0]?.message).toBe("Use digits only.")
 		})
 	})
 

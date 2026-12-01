@@ -103,7 +103,7 @@ describe("NpnVerifyTool", () => {
 		expect(roll).toHaveFocus()
 		fireEvent.change(roll, { target: { value: "12a" } })
 		verify()
-		expect(screen.getByText("Use 1 to 6 digits.")).toBeInTheDocument()
+		expect(screen.getByText("Use digits only.")).toBeInTheDocument()
 		expect(state.calls).toHaveLength(1)
 		fireEvent.change(roll, { target: { value: "65432" } })
 		verify()

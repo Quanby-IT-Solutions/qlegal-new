@@ -1,7 +1,11 @@
 import { compareCalendarYmd, isCalendarYmd } from "../shared/schemas.js"
+import {
+	FUTURE_MANILA_CALENDAR_DATE_ERROR,
+	isFutureManilaCalendarYmd,
+} from "../../../utils/manila-time.js"
 
-/** Supreme Court Roll of Attorneys number (e.g. `29395`). */
-export const ROLL_NUMBER_REGEX = /^\d{1,6}$/
+/** Supreme Court Roll of Attorneys number — digits only, no length cap (API max is 128). */
+export const ROLL_NUMBER_REGEX = /^\d+$/
 
 /** Notarial Public Number — `NPN-2026-00013` or legacy `0771-25`. */
 export const NPN_COMMISSION_REGEX = /^(?:NPN-\d{4}-\d{3,6}|\d{4}-\d{2})$/
@@ -24,6 +28,18 @@ export type McleStatus = (typeof MCLE_STATUSES)[number]
 
 /** ULAS compliance value printed when the lawyer has no ULAS compliance yet. */
 export const ULAS_NOT_APPLICABLE = "N/A"
+
+/**
+ * Compliant placeholders for admin/dev promote and local seeds when a field is missing.
+ * These must pass `collectNotarialCredentialIssues`.
+ */
+export const NOTARIAL_CREDENTIAL_PLACEHOLDERS = {
+	rollNumber: "0001",
+	commissionNumber: "NPN-2026-00001",
+	ptrNumber: "0000001",
+	ibpNumber: "00001",
+	ulasCompliance: ULAS_NOT_APPLICABLE,
+} as const
 
 const MONTH_TO_INDEX: Record<string, number> = {
 	january: 0,
@@ -52,6 +68,21 @@ const MONTH_TO_INDEX: Record<string, number> = {
 	dec: 11,
 }
 
+const SHORT_MONTHS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec",
+] as const
+
 function resolveMonthToken(token: string): number | undefined {
 	const normalized = token.trim().toLowerCase().replace(/\./g, "")
 	return MONTH_TO_INDEX[normalized] ?? MONTH_TO_INDEX[normalized.slice(0, 3)]
@@ -64,23 +95,81 @@ function isUtcCalendarDate(year: number, monthIndex: number, day: number): boole
 	)
 }
 
-/** IBP membership date for seal (e.g. `Dec 18, 2024 (for 2025)`). */
-export function isValidIbpDate(value: string): boolean {
+function pad2(value: number): string {
+	return String(value).padStart(2, "0")
+}
+
+/** Calendar date as `MMM d, yyyy` (same shape as the profile date picker). */
+export function formatCalendarYmdLong(value: string): string {
+	if (!isCalendarYmd(value)) return value.trim()
+	const [year, month, day] = value.split("-").map(part => Number(part))
+	if (!year || !month || !day) return value.trim()
+	return `${SHORT_MONTHS[month - 1]} ${day}, ${year}`
+}
+
+export type ParsedIbpDate = {
+	year: number
+	monthIndex: number
+	day: number
+	forYear?: number
+}
+
+/** Parse a stored IBP membership date (e.g. `Dec 18, 2024 (for 2025)`). */
+export function parseIbpDate(value: string): ParsedIbpDate | null {
 	const trimmed = value.trim()
 	const match = /^([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})(?:\s+\(for\s+(\d{4})\))?$/.exec(trimmed)
-	if (!match) return false
+	if (!match) return null
 
 	const monthIndex = resolveMonthToken(match[1] ?? "")
-	if (monthIndex === undefined) return false
+	if (monthIndex === undefined) return null
 
 	const day = Number(match[2])
 	const year = Number(match[3])
-	if (!isUtcCalendarDate(year, monthIndex, day)) return false
+	if (!isUtcCalendarDate(year, monthIndex, day)) return null
 
-	const forYear = match[4]
-	if (forYear !== undefined && Number(forYear) < year) return false
+	const forYearToken = match[4]
+	if (forYearToken !== undefined) {
+		const forYear = Number(forYearToken)
+		if (forYear < year) return null
+		return { year, monthIndex, day, forYear }
+	}
 
-	return true
+	return { year, monthIndex, day }
+}
+
+export function ibpDateIssuanceYmd(value: string): string | null {
+	const parsed = parseIbpDate(value)
+	if (!parsed) return null
+	return `${parsed.year}-${pad2(parsed.monthIndex + 1)}-${pad2(parsed.day)}`
+}
+
+/** Compose the stored IBP date text from a calendar day and optional coverage year. */
+export function formatIbpDate(issuanceYmd: string, forYear?: string | number): string {
+	const label = formatCalendarYmdLong(issuanceYmd)
+	if (!isCalendarYmd(issuanceYmd)) return ""
+	const raw = forYear === undefined || forYear === "" ? "" : String(forYear).trim()
+	if (!raw) return label
+	if (!/^\d{4}$/.test(raw)) return label
+	return `${label} (for ${raw})`
+}
+
+/** IBP membership date for seal (e.g. `Dec 18, 2024 (for 2025)`). */
+export function isValidIbpDate(value: string): boolean {
+	return parseIbpDate(value) !== null
+}
+
+/**
+ * View-mode formatter for credential dates: ISO days and IBP long-form strings
+ * both render as `MMM d, yyyy`, with ` (for YYYY)` kept when present.
+ */
+export function formatNotarialCredentialDate(value: string | null | undefined): string {
+	const trimmed = value?.trim() ?? ""
+	if (!trimmed) return ""
+	if (isCalendarYmd(trimmed)) return formatCalendarYmdLong(trimmed)
+	const parsed = parseIbpDate(trimmed)
+	if (!parsed) return trimmed
+	const ymd = ibpDateIssuanceYmd(trimmed)
+	return ymd ? formatIbpDate(ymd, parsed.forYear) : trimmed
 }
 
 /** MCLE compliance note — `Valid until MM/DD/YYYY` or exempt admission wording. */
@@ -137,14 +226,14 @@ export const NOTARIAL_CREDENTIAL_FIELDS = [
 
 export type NotarialCredentialField = (typeof NOTARIAL_CREDENTIAL_FIELDS)[number]
 
-export type NotarialCredentialInput = Partial<Record<NotarialCredentialField, string | undefined>>
+export type NotarialCredentialInput = Partial<Record<NotarialCredentialField, string | null | undefined>>
 
 export type NotarialCredentialIssue = {
 	field: NotarialCredentialField
 	message: string
 }
 
-function trimOptional(value: string | undefined): string {
+function trimOptional(value: string | null | undefined): string {
 	return value?.trim() ?? ""
 }
 
@@ -152,13 +241,21 @@ function pushCalendarDateIssue(
 	issues: NotarialCredentialIssue[],
 	field: NotarialCredentialField,
 	label: string,
-	value: string
+	value: string,
+	options: { disallowFuture?: boolean } = {}
 ) {
 	if (!value) return
 	if (!isCalendarYmd(value)) {
 		issues.push({
 			field,
 			message: `${label} must be a valid date (YYYY-MM-DD).`,
+		})
+		return
+	}
+	if (options.disallowFuture && isFutureManilaCalendarYmd(value)) {
+		issues.push({
+			field,
+			message: FUTURE_MANILA_CALENDAR_DATE_ERROR,
 		})
 	}
 }
@@ -173,7 +270,7 @@ export function collectNotarialCredentialIssues(
 	if (rollNumber && !ROLL_NUMBER_REGEX.test(rollNumber)) {
 		issues.push({
 			field: "rollNumber",
-			message: "Enter a valid Roll of Attorneys number (1–6 digits, e.g. 29395).",
+			message: "Enter a valid Roll of Attorneys number (digits only, e.g. 29395).",
 		})
 	}
 
@@ -221,7 +318,7 @@ export function collectNotarialCredentialIssues(
 	}
 
 	const ptrDate = trimOptional(input.ptrDate)
-	pushCalendarDateIssue(issues, "ptrDate", "PTR date", ptrDate)
+	pushCalendarDateIssue(issues, "ptrDate", "PTR date", ptrDate, { disallowFuture: true })
 
 	const ibpNumber = trimOptional(input.ibpNumber)
 	if (ibpNumber && !IBP_NUMBER_REGEX.test(ibpNumber)) {
@@ -232,11 +329,21 @@ export function collectNotarialCredentialIssues(
 	}
 
 	const ibpDate = trimOptional(input.ibpDate)
-	if (ibpDate && !isValidIbpDate(ibpDate)) {
-		issues.push({
-			field: "ibpDate",
-			message: "Enter a valid IBP date (e.g. Dec 18, 2024 (for 2025)).",
-		})
+	if (ibpDate) {
+		if (!isValidIbpDate(ibpDate)) {
+			issues.push({
+				field: "ibpDate",
+				message: "Enter a valid IBP date (e.g. Dec 18, 2024 (for 2025)).",
+			})
+		} else {
+			const issuanceYmd = ibpDateIssuanceYmd(ibpDate)
+			if (issuanceYmd && isFutureManilaCalendarYmd(issuanceYmd)) {
+				issues.push({
+					field: "ibpDate",
+					message: FUTURE_MANILA_CALENDAR_DATE_ERROR,
+				})
+			}
+		}
 	}
 
 	const ibpChapter = trimOptional(input.ibpChapter)
@@ -274,12 +381,22 @@ export function collectNotarialCredentialIssues(
 	}
 
 	const mcleDate = trimOptional(input.mcleDate)
-	pushCalendarDateIssue(
-		issues,
-		"mcleDate",
-		mcleStatus === "newly_admitted" ? "Date of admission" : "Date of MCLE compliance",
-		mcleDate
-	)
+	const mcleDateLabel = mcleStatus === "newly_admitted" ? "Date of admission" : "Date of MCLE compliance"
+	pushCalendarDateIssue(issues, "mcleDate", mcleDateLabel, mcleDate, { disallowFuture: true })
+
+	if (
+		mcleStatus === "newly_admitted" &&
+		mcleDate &&
+		rollDate &&
+		isCalendarYmd(mcleDate) &&
+		isCalendarYmd(rollDate) &&
+		compareCalendarYmd(mcleDate, rollDate) > 0
+	) {
+		issues.push({
+			field: "mcleDate",
+			message: "Date of admission must be on or before the commission start date.",
+		})
+	}
 
 	const officeAddress = trimOptional(input.officeAddress)
 	if (officeAddress && officeAddress.length < 5) {
@@ -305,8 +422,10 @@ export function collectNotarialCredentialIssues(
 		})
 	}
 
-	// The note and the date are optional; a date that is typed must still be a date.
-	pushCalendarDateIssue(issues, "ulasDate", "ULAS date", trimOptional(input.ulasDate))
+	// The note and the date are optional; a date that is typed must still be a date, and not future.
+	pushCalendarDateIssue(issues, "ulasDate", "ULAS date", trimOptional(input.ulasDate), {
+		disallowFuture: true,
+	})
 
 	return issues
 }

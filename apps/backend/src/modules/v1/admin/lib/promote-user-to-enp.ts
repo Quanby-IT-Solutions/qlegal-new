@@ -53,7 +53,7 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 		courseCompletedAt: existingEnp?.courseCompletedAt ?? now,
 		certificateStatus: "certified" as const,
 		certificateId: existingEnp?.certificateId ?? `ADMIN-ENP-${userId.slice(0, 8)}`,
-		npnCommissionNo: existingEnp?.npnCommissionNo?.trim() || "ADMIN-NPN-0001",
+		npnCommissionNo: existingEnp?.npnCommissionNo?.trim() || "NPN-2026-00001",
 		commissionValidUntil:
 			existingEnp?.commissionValidUntil && existingEnp.commissionValidUntil > now
 				? existingEnp.commissionValidUntil
@@ -63,9 +63,10 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 		scCommissionStatusAdminOverride: true,
 		identityStatus: "verified" as const,
 		identityVerifiedAt: now,
-		rollNo: existingEnp?.rollNo?.trim() || "ADMIN-ROLL-0001",
-		ptrNo: existingEnp?.ptrNo?.trim() || "ADMIN-PTR-0001",
-		ibpNo: existingEnp?.ibpNo?.trim() || "ADMIN-IBP-0001",
+		rollNo: existingEnp?.rollNo?.trim() || "0001",
+		ptrNo: existingEnp?.ptrNo?.trim() || "0000001",
+		ibpNo: existingEnp?.ibpNo?.trim() || "00001",
+		ulasCompliance: existingEnp?.ulasCompliance?.trim() || "N/A",
 		notaryAddress: existingEnp?.notaryAddress?.trim() || "Notarial Office",
 		cityProvince: existingEnp?.cityProvince?.trim() || "Makati City, Metro Manila",
 		directoryBaseFeePhp: existingEnp?.directoryBaseFeePhp ?? 500,

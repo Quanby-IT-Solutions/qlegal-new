@@ -1706,6 +1706,7 @@ export class AuthProfileService {
 				officeAddress: data.officeAddress,
 				commissionArea: data.commissionArea,
 				ulasCompliance: data.ulasCompliance,
+				ulasDate: data.ulasDate ?? undefined,
 			})
 
 			const nextRollYmd =
@@ -1794,7 +1795,7 @@ export class AuthProfileService {
 				enpPatch.ulasNote = data.ulasNote.trim() || null
 			}
 			if (data.ulasDate !== undefined) {
-				enpPatch.ulasDate = parseOptionalProfileDate(data.ulasDate, "ULAS date")
+				enpPatch.ulasDate = parseOptionalProfileDate(data.ulasDate ?? undefined, "ULAS date")
 			}
 			if (data.ulasCompliance !== undefined) {
 				enpPatch.ulasCompliance = data.ulasCompliance.trim() || null
