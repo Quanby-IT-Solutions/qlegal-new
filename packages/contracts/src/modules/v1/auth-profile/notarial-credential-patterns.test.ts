@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest"
 
 import {
 	collectNotarialCredentialIssues,
+	formatIbpDate,
+	formatNotarialCredentialDate,
 	isValidIbpDate,
 	isValidMcleComplianceNote,
+	NOTARIAL_CREDENTIAL_PLACEHOLDERS,
+	parseIbpDate,
 } from "./notarial-credential-patterns.js"
+import { FUTURE_MANILA_CALENDAR_DATE_ERROR } from "../../../utils/manila-time.js"
 
 describe("notarial IBP date and MCLE note", () => {
 	it("rejects trailing junk", () => {
@@ -159,5 +164,92 @@ describe("notarial IBP date and MCLE note", () => {
 				ptrLocation: undefined,
 			})
 		).toEqual([])
+	})
+
+	it("allows a roll number longer than six digits and rejects letters", () => {
+		expect(collectNotarialCredentialIssues({ rollNumber: "1234567" })).toEqual([])
+		expect(collectNotarialCredentialIssues({ rollNumber: "0001" })).toEqual([])
+		expect(
+			collectNotarialCredentialIssues({ rollNumber: "ADMIN-ROLL-0001" }).map(issue => issue.field)
+		).toEqual(["rollNumber"])
+	})
+
+	it("rejects PTR, IBP issuance, MCLE, and ULAS dates after today in Manila", () => {
+		const future = "2099-01-15"
+		expect(
+			collectNotarialCredentialIssues({ ptrDate: future }).map(issue => issue.message)
+		).toEqual([FUTURE_MANILA_CALENDAR_DATE_ERROR])
+		expect(
+			collectNotarialCredentialIssues({ ibpDate: "Jan 15, 2099" }).map(issue => issue.message)
+		).toEqual([FUTURE_MANILA_CALENDAR_DATE_ERROR])
+		expect(
+			collectNotarialCredentialIssues({ mcleDate: future }).map(issue => issue.message)
+		).toEqual([FUTURE_MANILA_CALENDAR_DATE_ERROR])
+		expect(
+			collectNotarialCredentialIssues({ ulasDate: future }).map(issue => issue.message)
+		).toEqual([FUTURE_MANILA_CALENDAR_DATE_ERROR])
+	})
+
+	it("does not reject a future commission start or commission valid-until date", () => {
+		expect(
+			collectNotarialCredentialIssues({
+				rollDate: "2099-01-15",
+				commissionExpiry: "2099-12-31",
+			})
+		).toEqual([])
+	})
+
+	it("requires date of admission on or before the commission start date", () => {
+		expect(
+			collectNotarialCredentialIssues({
+				mcleStatus: "newly_admitted",
+				rollDate: "2026-11-02",
+				mcleDate: "2026-12-01",
+			})
+		).toContainEqual({
+			field: "mcleDate",
+			message: "Date of admission must be on or before the commission start date.",
+		})
+		expect(
+			collectNotarialCredentialIssues({
+				mcleStatus: "newly_admitted",
+				rollDate: "2026-11-02",
+				mcleDate: "2026-11-02",
+			})
+		).toEqual([])
+	})
+
+	it("accepts promote and seed placeholders", () => {
+		expect(
+			collectNotarialCredentialIssues({
+				rollNumber: NOTARIAL_CREDENTIAL_PLACEHOLDERS.rollNumber,
+				commissionNumber: NOTARIAL_CREDENTIAL_PLACEHOLDERS.commissionNumber,
+				ptrNumber: NOTARIAL_CREDENTIAL_PLACEHOLDERS.ptrNumber,
+				ibpNumber: NOTARIAL_CREDENTIAL_PLACEHOLDERS.ibpNumber,
+				ulasCompliance: NOTARIAL_CREDENTIAL_PLACEHOLDERS.ulasCompliance,
+			})
+		).toEqual([])
+	})
+})
+
+describe("IBP date parse, format, and display", () => {
+	it("parses long-form values and composes the stored text", () => {
+		expect(parseIbpDate("December 18, 2024 (for 2025)")).toEqual({
+			year: 2024,
+			monthIndex: 11,
+			day: 18,
+			forYear: 2025,
+		})
+		expect(formatIbpDate("2024-12-18", 2025)).toBe("Dec 18, 2024 (for 2025)")
+		expect(formatIbpDate("2024-12-18")).toBe("Dec 18, 2024")
+	})
+
+	it("formats ISO and IBP values the same way for view mode", () => {
+		expect(formatNotarialCredentialDate("2026-12-01")).toBe("Dec 1, 2026")
+		expect(formatNotarialCredentialDate("December 18, 2024 (for 2025)")).toBe(
+			"Dec 18, 2024 (for 2025)"
+		)
+		expect(formatNotarialCredentialDate("")).toBe("")
+		expect(formatNotarialCredentialDate("not a date")).toBe("not a date")
 	})
 })

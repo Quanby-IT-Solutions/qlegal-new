@@ -827,12 +827,18 @@ export * from "./modules/v1/notarial-record-requests/index.js"
 export * from "./modules/v1/notario-billing/notario-billing.schema.js"
 export {
 	collectNotarialCredentialIssues,
+	formatCalendarYmdLong,
+	formatIbpDate,
+	formatNotarialCredentialDate,
 	IBP_NUMBER_REGEX,
+	ibpDateIssuanceYmd,
 	isValidIbpDate,
 	isValidMcleComplianceNote,
 	MCLE_NUMBER_REGEX,
 	MCLE_STATUSES,
+	NOTARIAL_CREDENTIAL_PLACEHOLDERS,
 	NPN_COMMISSION_REGEX,
+	parseIbpDate,
 	PTR_NUMBER_REGEX,
 	ROLL_NUMBER_REGEX,
 	ULAS_NOT_APPLICABLE,
@@ -840,6 +846,7 @@ export {
 	type NotarialCredentialField,
 	type NotarialCredentialInput,
 	type NotarialCredentialIssue,
+	type ParsedIbpDate,
 } from "./modules/v1/auth-profile/notarial-credential-patterns.js"
 export {
 	ENP_SERVICES,
