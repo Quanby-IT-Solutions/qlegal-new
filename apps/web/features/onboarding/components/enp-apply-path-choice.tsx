@@ -1,10 +1,12 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
 import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
@@ -50,7 +52,16 @@ export function EnpApplyPathChoice({ onChoose }: { onChoose: (path: EnpApplyPath
 					</button>
 				))}
 			</div>
-			<div className="flex justify-center pt-2">
+			<div className="flex flex-col items-center justify-center gap-2 pt-2 sm:flex-row sm:gap-3">
+				<Link
+					href={"/dashboard" as Route}
+					className={buttonVariants({
+						variant: "ghost",
+						className: "text-muted-foreground hover:text-foreground",
+					})}
+				>
+					Back to dashboard
+				</Link>
 				<CancelEnpOnboardingButton
 					variant="ghost"
 					className="text-muted-foreground hover:text-foreground"
@@ -91,7 +102,16 @@ export function EnpCommissionedPath({
 				title="Attach Supreme Court ENP Commission Certificate"
 				description="Upload your Supreme Court ENP Commission Certificate. A Superadmin reviews it before your ENP access turns on."
 			/>
-			<div className="flex justify-center pt-2">
+			<div className="flex flex-col items-center justify-center gap-2 pt-2 sm:flex-row sm:gap-3">
+				<Link
+					href={"/dashboard" as Route}
+					className={buttonVariants({
+						variant: "ghost",
+						className: "text-muted-foreground hover:text-foreground",
+					})}
+				>
+					Back to dashboard
+				</Link>
 				<CancelEnpOnboardingButton
 					variant="ghost"
 					className="text-muted-foreground hover:text-foreground"

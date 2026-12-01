@@ -9,6 +9,10 @@ import { EnpCommissionCertificateCard } from "./enp-commission-certificate-card"
 
 vi.mock("@/features/enp-commission-certificate/api/enp-commission-certificate.hooks", () => ({
 	useUploadEnpCommissionCertificateMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
+	useCancelPendingEnpCommissionCertificateMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
 }))
 vi.mock(
 	"@/features/enp-commission-certificate/components/enp-commission-certificate-file-actions",
@@ -67,6 +71,22 @@ describe("EnpCommissionCertificateCard with a revocation (T-007)", () => {
 			)
 		).toBeInTheDocument()
 		expect(screen.getByText(/on 18 Nov 2026, 8:00 AM \(PHT\)/)).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull()
+		expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
+	})
+
+	it("shows Cancel when a certificate is pending review without revocation", () => {
+		render(
+			<EnpCommissionCertificateCard
+				profile={profile({
+					status: "pending",
+					submittedAt: "2026-12-01T02:59:00.000Z",
+					revocation: null,
+				})}
+			/>
+		)
+		expect(screen.getByText("Pending review")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull()
 	})
 
