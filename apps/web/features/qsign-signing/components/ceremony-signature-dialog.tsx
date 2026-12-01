@@ -28,7 +28,7 @@ import {
 	useSaveSavedSignatureMutation,
 } from "../api/saved-signature.hooks"
 import {
-	defaultCeremonyTextValue,
+	defaultCeremonyNameValue,
 	formatCeremonyDateValue,
 	normalizeCeremonyInitials,
 	todayDateInputValue,
@@ -43,7 +43,7 @@ export type CeremonySignaturePayload = {
 type CeremonySignatureDialogProps = {
 	open: boolean
 	field: SigningUiField | null
-	/** Account / roster display name — prefills TEXT fields (printed name). */
+	/** Account / roster display name — prefills Name fields only. */
 	signerName?: string | null
 	/**
 	 * How many of the signer's other unsigned fields this first mark also fills.
@@ -77,7 +77,8 @@ function readPad(pad: SignaturePadRef | null): CeremonySignaturePayload | null {
 function fieldVerb(type: SigningUiField["type"] | undefined): string {
 	if (type === "INITIAL") return "initials"
 	if (type === "DATE") return "date"
-	if (type === "TEXT") return "text"
+	if (type === "NAME") return "name"
+	if (type === "TEXT" || type === "EMAIL") return "text"
 	return "signature"
 }
 
@@ -91,7 +92,8 @@ function applyLabel(args: {
 	const noun = fieldVerb(args.type)
 	if (!args.ready) {
 		if (args.type === "DATE") return "Choose a date"
-		if (args.type === "TEXT") return "Enter text"
+		if (args.type === "NAME") return "Enter name"
+		if (args.type === "TEXT" || args.type === "EMAIL") return "Enter text"
 		if (args.type === "INITIAL") return "Enter initials"
 		return "Provide signature"
 	}
@@ -123,7 +125,9 @@ export function CeremonySignatureDialog({
 	const fieldType = field?.type
 	const isSignature = fieldType === "SIGNATURE" || fieldType === undefined
 	const isInitials = fieldType === "INITIAL"
-	const isText = fieldType === "TEXT"
+	const isName = fieldType === "NAME"
+	const isText = fieldType === "TEXT" || fieldType === "EMAIL"
+	const isTypedPlainField = isName || isText
 	const isDate = fieldType === "DATE"
 
 	const padRef = useRef<SignaturePadRef>(null)
@@ -154,12 +158,12 @@ export function CeremonySignatureDialog({
 			setReady(false)
 			setSaveForNext(false)
 			setPadKey(current => current + 1)
-			const nextText = isText ? defaultCeremonyTextValue(signerName) : ""
+			const nextText = isName ? defaultCeremonyNameValue(signerName) : ""
 			setTextValue(nextText)
 			setInitialsValue("")
 			setDateValue(todayDateInputValue())
 			if (isDate) setReady(true)
-			if (isText) setReady(nextText.length > 0)
+			if (isTypedPlainField) setReady(nextText.length > 0)
 			if (isInitials) setReady(false)
 		}
 	}
@@ -204,10 +208,10 @@ export function CeremonySignatureDialog({
 				return
 			}
 			payload = { type: "typed", dataUrl: value, clientTimezone: clientTimezone() }
-		} else if (isText) {
+		} else if (isTypedPlainField) {
 			const value = textValue.trim()
 			if (!value) {
-				toast.error("Enter text for this field.")
+				toast.error(isName ? "Enter a name for this field." : "Enter text for this field.")
 				return
 			}
 			payload = { type: "typed", dataUrl: value, clientTimezone: clientTimezone() }
@@ -266,7 +270,9 @@ export function CeremonySignatureDialog({
 					? "Confirm or change the date, then apply it to this field."
 					: isInitials
 						? "Type your initials. They are saved in bold capitals."
-						: "Type the text for this field, then apply it."
+						: isName
+							? "Confirm or edit your printed name, then apply it to this field."
+							: "Type the text for this field, then apply it."
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -337,18 +343,18 @@ export function CeremonySignatureDialog({
 						</div>
 					) : null}
 
-					{open && isText ? (
+					{open && isTypedPlainField ? (
 						<div className="space-y-2">
 							<Label htmlFor="ceremony-text" className="text-sm">
-								{field?.label?.trim() || "Text"}
+								{field?.label?.trim() || (isName ? "Name" : "Text")}
 							</Label>
 							<Input
 								id="ceremony-text"
 								autoFocus
-								autoComplete="name"
+								autoComplete={isName ? "name" : "off"}
 								value={textValue}
 								disabled={signing}
-								placeholder="Printed name"
+								placeholder={isName ? "Printed name" : "Enter text"}
 								className="h-11"
 								onChange={event => {
 									const next = event.target.value
@@ -356,9 +362,9 @@ export function CeremonySignatureDialog({
 									setReady(next.trim().length > 0)
 								}}
 							/>
-							{defaultCeremonyTextValue(signerName) ? (
+							{isName && defaultCeremonyNameValue(signerName) ? (
 								<p className="text-muted-foreground text-xs">
-									Prefills from your account name — edit if this field needs different text.
+									Prefills from your account name — edit if needed.
 								</p>
 							) : null}
 						</div>

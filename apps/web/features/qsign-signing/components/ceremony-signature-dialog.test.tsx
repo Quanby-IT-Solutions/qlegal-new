@@ -138,27 +138,41 @@ describe("ceremony text, initials, and date fields", () => {
 		)
 	})
 
-	it("prefills TEXT fields from the signer name and keeps them editable", async () => {
+	it("prefills Name fields from the signer name and keeps them editable", async () => {
 		const user = userEvent.setup()
 		const onApply = vi.fn(async () => {})
 		render(
 			<CeremonySignatureDialog
 				open
 				signerName="Elena Reyes"
-				field={{ ...field, id: "text-name", type: "TEXT", label: "Printed name" }}
+				field={{ ...field, id: "name-1", type: "NAME", label: "Elena Reyes — Name" }}
 				onOpenChange={vi.fn()}
 				onApply={onApply}
 			/>
 		)
-		const input = screen.getByLabelText("Printed name")
+		const input = screen.getByLabelText("Elena Reyes — Name")
 		expect(input).toHaveValue("Elena Reyes")
-		expect(screen.getByRole("button", { name: "Apply text" })).toBeEnabled()
+		expect(screen.getByRole("button", { name: "Apply name" })).toBeEnabled()
 		await user.clear(input)
 		await user.type(input, "Elena M. Reyes")
-		await user.click(screen.getByRole("button", { name: "Apply text" }))
+		await user.click(screen.getByRole("button", { name: "Apply name" }))
 		expect(onApply).toHaveBeenCalledWith(
 			expect.objectContaining({ type: "typed", dataUrl: "Elena M. Reyes" })
 		)
+	})
+
+	it("does not prefill free-form TEXT fields from the signer name", () => {
+		render(
+			<CeremonySignatureDialog
+				open
+				signerName="Elena Reyes"
+				field={{ ...field, id: "text-1", type: "TEXT", label: "Elena Reyes — Text" }}
+				onOpenChange={vi.fn()}
+				onApply={vi.fn(async () => {})}
+			/>
+		)
+		expect(screen.getByLabelText("Elena Reyes — Text")).toHaveValue("")
+		expect(screen.getByRole("button", { name: "Enter text" })).toBeDisabled()
 	})
 
 	it("forces initials to bold capitals and rejects draw/upload tabs", async () => {

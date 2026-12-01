@@ -72,6 +72,21 @@ describe("ceremony field labels", () => {
 		).toBe("Jane Doe — Initials")
 	})
 
+	it("keeps Name and Text distinct when both persist as API text", () => {
+		const name = toCeremonyField(
+			field({ id: "n-1", role: "principal", type: "text", label: "Name 1" }),
+			"Jane Doe"
+		)
+		const text = toCeremonyField(
+			field({ id: "t-1", role: "principal", type: "text", label: "Text 1" }),
+			"Jane Doe"
+		)
+		expect(name.type).toBe("NAME")
+		expect(name.label).toBe("Jane Doe — Name")
+		expect(text.type).toBe("TEXT")
+		expect(text.label).toBe("Jane Doe — Text")
+	})
+
 	it("names the notary on the locked certificate slot", () => {
 		const ui = toCeremonyField(
 			field({
