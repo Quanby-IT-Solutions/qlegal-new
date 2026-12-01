@@ -33,7 +33,6 @@ import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { assertCtcCertificationAllowed } from "@/modules/v1/document-review-requests/lib/ctc-certification"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { renderSnapshotValues } from "@/modules/v1/notarized-revisions/lib/render-snapshot"
-import { isStampTextFieldsEnabled } from "@/modules/v1/notarized-revisions/lib/revision-flags"
 import { createQsignDocumentAccess } from "@/modules/v1/qsign-document-access/lib/create-qsign-document-access"
 import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry/lib/complete-registry-act-on-qsign-seal"
 import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
@@ -259,8 +258,9 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		if (!original?.length || original.subarray(0, 4).toString("ascii") !== "%PDF") {
 			throw new ORPCError("BAD_REQUEST", { message: "The original PDF is not available." })
 		}
-		// T-015 / QSIGN_STAMP_TEXT_FIELDS: also print the filled text and date fields.
-		const includeTextFields = isStampTextFieldsEnabled()
+		// Filled text/date fields always print on the sealed PDF (same as signatures/initials).
+		// QSIGN_STAMP_TEXT_FIELDS remains for revision diffs / older snapshots that omitted them.
+		const includeTextFields = true
 		const [signatures, renderInput, ceremonyNotaryInk, field] = await Promise.all([
 			loadSealInk(input.tx, input.ctx.scope, input.project, { includeTextFields }),
 			this.loadRenderInput(input),

@@ -14,12 +14,12 @@ describe("T-015 flags", () => {
 		delete mockEnv.QSIGN_DOCUMENT_REVISIONS_ENABLED
 	})
 
-	it("QSIGN_STAMP_TEXT_FIELDS is off unless explicitly 'true' (standard seals unchanged)", () => {
-		expect(isStampTextFieldsEnabled()).toBe(false)
-		mockEnv.QSIGN_STAMP_TEXT_FIELDS = "false"
-		expect(isStampTextFieldsEnabled()).toBe(false)
+	it("QSIGN_STAMP_TEXT_FIELDS defaults on and only turns off when explicitly 'false'", () => {
+		expect(isStampTextFieldsEnabled()).toBe(true)
 		mockEnv.QSIGN_STAMP_TEXT_FIELDS = "true"
 		expect(isStampTextFieldsEnabled()).toBe(true)
+		mockEnv.QSIGN_STAMP_TEXT_FIELDS = "false"
+		expect(isStampTextFieldsEnabled()).toBe(false)
 	})
 
 	it("QSIGN_DOCUMENT_REVISIONS_ENABLED is off unless explicitly 'true'", () => {

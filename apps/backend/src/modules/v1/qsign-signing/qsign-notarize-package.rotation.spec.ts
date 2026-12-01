@@ -70,4 +70,43 @@ describe("loadCeremonySignatures rotation (AD4)", () => {
 		)
 		expect(signatures.map(signature => signature.id)).toEqual(["mine"])
 	})
+
+	it("prints filled text and date fields when includeTextFields is on", async () => {
+		const signatures = await loadCeremonySignatures(
+			txReturning([
+				row({ id: "sig", type: "signature" }),
+				row({
+					id: "text-1",
+					type: "text",
+					signatureType: "typed",
+					signatureValue: "Affidavit of support",
+				}),
+				row({
+					id: "date-1",
+					type: "date",
+					signatureType: "typed",
+					signatureValue: "December 1, 2026",
+				}),
+			]),
+			scope,
+			{ includeTextFields: true }
+		)
+		expect(signatures.map(signature => [signature.id, signature.signatureValue, signature.signatureType])).toEqual([
+			["sig", "Ada Lovelace", "typed"],
+			["text-1", "Affidavit of support", "typed"],
+			["date-1", "December 1, 2026", "typed"],
+		])
+	})
+
+	it("skips text and date fields when includeTextFields is off", async () => {
+		const signatures = await loadCeremonySignatures(
+			txReturning([
+				row({ id: "sig", type: "signature" }),
+				row({ id: "text-1", type: "text", signatureType: "typed", signatureValue: "Hidden" }),
+				row({ id: "date-1", type: "date", signatureType: "typed", signatureValue: "Hidden" }),
+			]),
+			scope
+		)
+		expect(signatures.map(signature => signature.id)).toEqual(["sig"])
+	})
 })
