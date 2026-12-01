@@ -168,3 +168,36 @@ describe("T-015b act rules and publish gates", () => {
 		})
 	})
 })
+
+describe("T-015b kept custom wording on an act switch", () => {
+	const wording = "Sworn before me on {{date}} by the person named below, who is known to me."
+	const kept = { "actType": "JURAT", "clause.text": wording }
+
+	it("save keeps it as a CLAUSE_ACT_MISMATCH warning, publish refuses it", async () => {
+		const { svc, backdrop } = setup(
+			BASE,
+			draft(kept, { acknowledged: ["actType", "clause.text"], clauseForAct: "ACKNOWLEDGMENT" })
+		)
+		expect(await failure(svc.publish(publishInput as never, ACTOR))).toMatchObject({
+			status: "BAD_REQUEST",
+			code: "CLAUSE_ACT_MISMATCH",
+			fieldKey: "clause.text",
+		})
+		expect(backdrop).not.toHaveBeenCalled()
+
+		const warnings = await (
+			svc as unknown as {
+				certificateWarnings: (
+					c: unknown,
+					o: unknown,
+					u: unknown
+				) => Promise<Array<{ code: string }>>
+			}
+		).certificateWarnings(
+			{ base: { snapshot: { input: BASE, layoutVersion: 11 } }, sources: {}, records: RECORDS },
+			draft(kept, { clauseForAct: "ACKNOWLEDGMENT" }),
+			undefined
+		)
+		expect(warnings.map(warning => warning.code)).toContain("CLAUSE_ACT_MISMATCH")
+	})
+})

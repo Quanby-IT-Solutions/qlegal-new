@@ -22,6 +22,7 @@ import type { Response } from "express"
 import {
 	actSwitchRefusal,
 	canonicalRevisionDiffJson,
+	CERTIFICATE_ACT_LABELS,
 	CERTIFICATE_OVERRIDES_VERSION,
 	CLAUSE_MIN_PRINT_SIZE,
 	CLAUSE_TOKEN_DATE,
@@ -30,6 +31,7 @@ import {
 	RevisionOverridesSchema,
 	SWITCHABLE_ACT_TYPES,
 	validateCertificateFields,
+	type CertificateActType,
 	type CertificateEditorState,
 	type DiscardRevisionDraftInput,
 	type NotarizedDocumentDetail,
@@ -506,7 +508,7 @@ export class NotarizedRevisionsService {
 		const parsed = parseOverridesInput(input.overrides)
 		assertAffiantOverrides(parsed, ctx.base.snapshot.input.affiants.length)
 		// T-015b: locked keys, act rules, tokens and formats answer 400 with a code and field key.
-		const overrides = await this.normalizeCertificate(ctx, parsed)
+		const overrides = await this.normalizeCertificate(ctx, parsed, "save")
 		// Schema check of the corrected certificate input (e.g. an emptied name).
 		this.assertRenderable(ctx, overrides)
 		const { pages, unrenderable } = await this.backdropFor(ctx, overrides)
@@ -1019,7 +1021,9 @@ export class NotarizedRevisionsService {
 	 */
 	private async normalizeCertificate(
 		ctx: { base: RevisionBase },
-		overrides: RevisionOverrides
+		overrides: RevisionOverrides,
+		/** Save keeps wording written for another act as a warning; publish refuses it. */
+		mode: "save" | "publish" = "publish"
 	): Promise<RevisionOverrides> {
 		if (!overrides.certificate) return overrides
 		const input = ctx.base.snapshot.input
@@ -1030,7 +1034,7 @@ export class NotarizedRevisionsService {
 			notarizedAt: input.notarizedAt,
 			baseValues: certificateValuesOf(input),
 		})
-		const issue = issues[0]
+		const issue = issues.find(item => mode === "publish" || item.code !== "CLAUSE_ACT_MISMATCH")
 		if (issue) {
 			const listed = (NOTARIZED_REVISION_ERROR_CODES as readonly string[]).includes(issue.code)
 			throw new ORPCError("BAD_REQUEST", {
@@ -1104,6 +1108,19 @@ export class NotarizedRevisionsService {
 					records: ctx.records,
 				})
 			: []
+		const clause = overrides.certificate.fields["clause.text"]
+		const act = (overrides.certificate.fields.actType ??
+			ctx.base.snapshot.input.actType) as CertificateActType
+		if (clause && overrides.certificate.clauseForAct !== act) {
+			const was = overrides.certificate.clauseForAct
+			warnings.push({
+				code: "CLAUSE_ACT_MISMATCH",
+				fieldKey: "clause.text",
+				message: `This wording was written for ${
+					was ? `a ${CERTIFICATE_ACT_LABELS[was]}` : "another act"
+				}. Review it for a ${CERTIFICATE_ACT_LABELS[act]}.`,
+			})
+		}
 		warnings.push(...(await this.certificateFit(ctx, overrides)).map(finding => finding.warning))
 		if (unrenderable) {
 			warnings.push({
