@@ -1,12 +1,22 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import {
 	effectiveLockedEnpForUpload,
+	ENP_CLIENT_INVITE_STORAGE_KEY,
 	resolveLockedEnpFromSearchParams,
 	stripLockedEnpSearchParams,
+	writeEnpClientInviteTarget,
 } from "./enp-client-invite-target"
 
 describe("resolveLockedEnpFromSearchParams", () => {
+	beforeEach(() => {
+		sessionStorage.clear()
+	})
+
+	afterEach(() => {
+		sessionStorage.clear()
+	})
+
 	it("treats a directory or firm pick as a client-selected ENP", () => {
 		const resolved = resolveLockedEnpFromSearchParams(
 			new URLSearchParams({ enpId: "enp-1", enpName: "Atty. Reyes" })
@@ -28,6 +38,19 @@ describe("resolveLockedEnpFromSearchParams", () => {
 		)
 		expect(resolved?.source).toBe("invite")
 		expect(resolved?.inviteToken).toBe("invite-token")
+	})
+
+	it("ignores a stale sessionStorage lock when the URL has no ENP params", () => {
+		writeEnpClientInviteTarget({
+			enpId: "stale-enp",
+			enpDisplayName: "Atty. Stale",
+			inviteToken: "old-invite",
+		})
+		expect(sessionStorage.getItem(ENP_CLIENT_INVITE_STORAGE_KEY)).not.toBeNull()
+		expect(resolveLockedEnpFromSearchParams(new URLSearchParams())).toBeNull()
+		expect(
+			resolveLockedEnpFromSearchParams(new URLSearchParams({ purpose: "notarization" }))
+		).toBeNull()
 	})
 })
 

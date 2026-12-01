@@ -64,21 +64,23 @@ export function bookAppointmentsUploadHref(target: EnpClientInviteTarget): strin
 	return `/transactions?${params.toString()}`
 }
 
+/**
+ * Lock only from explicit URL handoff params (`enpId` + `enpName`).
+ * Do not fall back to sessionStorage — a prior Find a Notary / invite / booking
+ * write would otherwise stick “Your notary” on a later plain Upload a Document.
+ */
 export function resolveLockedEnpFromSearchParams(
 	searchParams: URLSearchParams
 ): ResolvedLockedEnp | null {
 	const enpId = searchParams.get("enpId")?.trim() ?? ""
 	const enpDisplayName = searchParams.get("enpName")?.trim() ?? ""
-	if (enpId && enpDisplayName) {
-		const inviteToken = searchParams.get("enpInviteToken")?.trim() ?? ""
-		return withLockedEnpSource({
-			enpId,
-			enpDisplayName,
-			...(inviteToken ? { inviteToken } : {}),
-		})
-	}
-	const stored = readEnpClientInviteTarget()
-	return stored ? withLockedEnpSource(stored) : null
+	if (!enpId || !enpDisplayName) return null
+	const inviteToken = searchParams.get("enpInviteToken")?.trim() ?? ""
+	return withLockedEnpSource({
+		enpId,
+		enpDisplayName,
+		...(inviteToken ? { inviteToken } : {}),
+	})
 }
 
 /**
