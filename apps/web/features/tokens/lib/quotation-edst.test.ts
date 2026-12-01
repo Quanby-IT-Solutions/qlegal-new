@@ -30,6 +30,15 @@ describe("quotation eDST", () => {
 	it("does not fabricate a line with no stamps", () =>
 		expect(resolveQuotationEdstPhp({ edstCount: 0, edstAmountPhp: "" })).toBe(0))
 
+	it("sums per-stamp draft amounts instead of falling back to ₱30 × count", () => {
+		expect(
+			resolveQuotationEdstPhp({
+				edstCount: 2,
+				edstStamps: [{ amountPhp: "30" }, { amountPhp: "40" }],
+			})
+		).toBe(70)
+	})
+
 	it("sums stored strings, blank drafts, and legacy rows separately", () =>
 		expect(
 			sumQuotedEdstPhp([
@@ -95,6 +104,21 @@ describe("splitDisplayedNotarialFee", () => {
 		).toEqual({ serviceFeePhp: 500, edstFeePhp: 45, inclusiveFeePhp: 545 })
 	})
 
+	it("splits inclusive fee using the stamp sum when drafts differ from ₱30 each", () => {
+		expect(
+			splitDisplayedNotarialFee({
+				inclusiveFeePhp: 370,
+				lines: [
+					{
+						feePhp: "370",
+						edstCount: 2,
+						edstStamps: [{ amountPhp: "30" }, { amountPhp: "40" }],
+					},
+				],
+			})
+		).toEqual({ serviceFeePhp: 300, edstFeePhp: 70, inclusiveFeePhp: 370 })
+	})
+
 	it("leaves several waived documents free and keeps their stamps", () => {
 		const lines = [
 			{ feePhp: 0, edstCount: 1, edstAmountPhp: 40 },
@@ -111,11 +135,13 @@ describe("splitDisplayedNotarialFee", () => {
 			feePhp: 0,
 			edstCount: 1,
 			edstAmountPhp: 40,
+			edstStamps: [],
 		})
 		expect(resolveQuotedFeeAndEdst(0, 2, 55)).toEqual({
 			feePhp: 0,
 			edstCount: 2,
 			edstAmountPhp: 55,
+			edstStamps: [],
 		})
 	})
 

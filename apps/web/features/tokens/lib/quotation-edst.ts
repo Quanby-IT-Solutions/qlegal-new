@@ -1,4 +1,9 @@
-import { legacyEdstFeePhp, parseEdstAmountPhp, parseQuotedFeePhp } from "@repo/contracts"
+import {
+	legacyEdstFeePhp,
+	parseEdstAmountPhp,
+	parseQuotedFeePhp,
+	sumEdstStampsAmountPhp,
+} from "@repo/contracts"
 
 export type QuotationEdstLine = {
 	/** Inclusive notarial fee for this document, when the caller is splitting a quote. */
@@ -9,15 +14,22 @@ export type QuotationEdstLine = {
 	 * null or omitted means an older stored row that never saved an amount.
 	 */
 	edstAmountPhp?: number | string | null
+	/** Per-stamp draft/persisted amounts. When present, their sum is the eDST charge. */
+	edstStamps?: ReadonlyArray<{ amountPhp?: number | string | null } | null | undefined> | null
 }
 
 /**
  * eDST pesos attached to one quoted document.
+ * Prefer the sum of `edstStamps` when that array is present (send-quote drafts).
  * A blank draft string is not an amount yet, so it stays ₱0. null/undefined is the
  * legacy ₱30 × stamp fallback. A typed number or numeric string, including 0, is used
  * as whole pesos — the same granularity the amount field stores.
  */
 export function resolveQuotationEdstPhp(line: QuotationEdstLine): number {
+	const stamps = line.edstStamps
+	if (Array.isArray(stamps) && stamps.length > 0) {
+		return sumEdstStampsAmountPhp(stamps)
+	}
 	const raw = line.edstAmountPhp
 	if (typeof raw === "string") {
 		if (raw.trim() === "") return 0
