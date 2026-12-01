@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common"
 
+import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 
 import { RegistryModule } from "../registry/registry.module"
@@ -11,7 +12,7 @@ import { NotarialRecordRequestsService } from "./notarial-record-requests.servic
 @Module({
 	imports: [RegistryModule, TokensModule],
 	controllers: [NotarialRecordRequestsController],
-	providers: [NotarialRecordRequestsService, LiveKitTokenService],
+	providers: [NotarialRecordRequestsService, LiveKitTokenService, emailAdapterProvider],
 	exports: [NotarialRecordRequestsService],
 })
 export class NotarialRecordRequestsModule {}
