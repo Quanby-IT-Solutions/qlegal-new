@@ -178,6 +178,25 @@ export function sumEdstStampsAmountPhp(
 }
 
 /**
+ * Quoted DST pesos for a document.
+ * One shared draft row is the per-stamp unit amount × `edstCount`.
+ * Multiple rows (legacy) are already a total — sum them as-is.
+ */
+export function edstQuotedAmountPhp(
+	stamps: ReadonlyArray<{ amountPhp?: number | string | null } | null | undefined> | null | undefined,
+	edstCount?: number | null
+): number {
+	const rows = stamps ?? []
+	const sum = sumEdstStampsAmountPhp(rows)
+	if (rows.length === 0) return 0
+	if (rows.length === 1) {
+		const count = normalizeEdstCount(edstCount)
+		return count > 0 ? sum * count : 0
+	}
+	return sum
+}
+
+/**
  * Prefer `edstStamps` when present; otherwise coerce legacy count + single amount/ATC
  * into one stamp (document total).
  */
@@ -334,8 +353,8 @@ export function notarialBookFeePhp(
 /**
  * Resolve quoted fee, stamp count, and DST amount for persistence.
  * ₱0 waives the charged amount but keeps any ENP-attached eDST stamps on the document.
- * Prefer `edstStamps` for amount/ATC (sum). Stamp quantity stays the explicit `edstCount`
- * when set — one shared BIR amount/ATC can cover multiple affixed stamps.
+ * Prefer `edstStamps` for amount/ATC. One shared draft row is per-stamp × `edstCount`;
+ * the resolved amount (and persisted stamp row) is that document DST total for BIR.
  */
 export function resolveQuotedFeeAndEdst(
 	enteredFeePhp: number,
@@ -351,12 +370,17 @@ export function resolveQuotedFeeAndEdst(
 	const countHint = normalizeEdstCount(edstCount)
 	const fromArray = normalizeEdstStampsInput({ edstStamps })
 	if (fromArray.length > 0) {
-		const amount = sumEdstStampsAmountPhp(fromArray)
+		const count = countHint > 0 ? countHint : fromArray.length
+		const amount = edstQuotedAmountPhp(fromArray, count)
+		const stamps: EdstStamp[] =
+			fromArray.length === 1
+				? [{ amountPhp: amount, atcCode: fromArray[0]!.atcCode }]
+				: fromArray
 		return {
 			feePhp: quotedFeePhpWithEdstFloor(enteredFeePhp, amount),
-			edstCount: countHint > 0 ? countHint : fromArray.length,
+			edstCount: count,
 			edstAmountPhp: amount,
-			edstStamps: fromArray,
+			edstStamps: stamps,
 		}
 	}
 	const count = countHint
@@ -384,11 +408,14 @@ export function persistedEdstQuote(input: {
 	const countHint = normalizeEdstCount(input.edstCount)
 	const fromArray = normalizeEdstStampsInput({ edstStamps: input.edstStamps })
 	if (fromArray.length > 0) {
-		const amountPhp = sumEdstStampsAmountPhp(fromArray)
-		// One shared BIR amount/ATC is enough; keep the quote's stamp quantity separately.
+		const count = countHint > 0 ? countHint : fromArray.length
+		// Prefer an already-resolved document total when present; otherwise unit × count.
+		const resolvedTotal = parseEdstAmountPhp(input.edstAmountPhp)
+		const amountPhp =
+			resolvedTotal > 0 ? resolvedTotal : edstQuotedAmountPhp(fromArray, count)
 		const shared = [{ amountPhp, atcCode: fromArray[0]!.atcCode }]
 		return {
-			edstCount: countHint > 0 ? countHint : fromArray.length,
+			edstCount: count,
 			edstAmountCentavos: amountPhp > 0 ? amountPhp * 100 : null,
 			edstAtcCode: shared[0]?.atcCode ?? null,
 			edstStamps: edstStampsToPersistedRows(shared),

@@ -13,6 +13,7 @@ describe("quotation eDST", () => {
 	it("sums per-stamp drafts and never falls back to ₱30 for a blank stamp", () => {
 		expect(resolveQuotationEdstPhp({ edstCount: 1, edstStamps: [{ amountPhp: "" }] })).toBe(0)
 		expect(resolveQuotationEdstPhp({ edstCount: 1, edstStamps: [{ amountPhp: "45" }] })).toBe(45)
+		expect(resolveQuotationEdstPhp({ edstCount: 3, edstStamps: [{ amountPhp: "30" }] })).toBe(90)
 		expect(
 			resolveQuotationEdstPhp({
 				edstCount: 2,

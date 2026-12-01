@@ -325,6 +325,7 @@ export {
 	resolveUpdateEdstStamps,
 	seedQuotedFeePhp,
 	sumEdstStampsAmountPhp,
+	edstQuotedAmountPhp,
 } from "./modules/v1/appointments/edst.schema.js"
 export {
 	appointmentSupportsIenSigning,
