@@ -51,6 +51,7 @@ import { IenSessionLaunchDialog } from "@/features/document-review/components/ie
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { prepareReviewQuicksignSession } from "@/features/document-review/lib/launch-review-quicksign"
+import { reviewIsReadyForEnpIenSession } from "@/features/document-review/lib/review-is-ready-for-enp-ien-session"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import {
 	useSessionStartBlockedByEdst,
@@ -257,6 +258,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			appointmentPreview &&
 			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
 			(appointmentPreview.sessionMode === "hybrid" ||
+				appointmentPreview.sessionMode === "in_person" ||
 				isInPersonQuicksignAppointment(appointmentPreview))
 		),
 		appointmentPreview?.detailsReviewedAt
@@ -450,15 +452,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		appointment.enbSigningStatus === "active" &&
 		!clientEnbManagedInIenFlow
 
-	const isIenInPerson = isInPersonQuicksignAppointment(appointment)
+	// Document-review IEN quote shells are kind "standard" + sessionMode "in_person".
+	// Use the same review predicate as the list/detail pages, not appointment.kind.
+	const isIenInPerson =
+		isInPersonQuicksignAppointment(appointment) ||
+		reviewIsReadyForEnpIenSession(linkedReviewRequest)
 	const edstBlocksOpenIen = isIenInPerson && detailsBlockSessionStart
 	const canOpenIen =
 		isEnpForAppointment &&
-		isIenInPerson &&
 		(appointment.status === "confirmed" || appointment.status === "in_session") &&
-		linkedReviewRequest?.status === "approved" &&
-		linkedReviewRequest.approvedPath === "quicksign" &&
-		Boolean(linkedReviewRequest.activeQuicksignProjectId)
+		reviewIsReadyForEnpIenSession(linkedReviewRequest)
 
 	async function openIenSession() {
 		if (!canOpenIen || ienSessionLaunchOpen || edstBlocksOpenIen || !linkedReviewRequest) {

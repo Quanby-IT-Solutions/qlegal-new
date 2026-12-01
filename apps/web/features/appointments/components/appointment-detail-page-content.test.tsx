@@ -1083,7 +1083,8 @@ describe("AppointmentDetailPageContent", () => {
 			...appointmentFixture,
 			title: "Affidavit of Loss Jaela",
 			status: "confirmed",
-			kind: "quicksign",
+			// Real document-review IEN quote shells stay kind "standard".
+			kind: "standard",
 			sessionMode: "in_person",
 			isVirtual: false,
 			confirmedAt: "2026-12-01T05:11:00.000Z",
@@ -1139,7 +1140,7 @@ describe("AppointmentDetailPageContent", () => {
 		appointmentData = {
 			...appointmentFixture,
 			status: "confirmed",
-			kind: "quicksign",
+			kind: "standard",
 			sessionMode: "in_person",
 			isVirtual: false,
 			confirmedAt: "2026-12-01T05:11:00.000Z",

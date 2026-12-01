@@ -123,6 +123,7 @@ import {
 	documentReviewClaimTokenFrom,
 } from "../lib/document-review-claim-link"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
+import { reviewIsReadyForEnpIenSession } from "../lib/review-is-ready-for-enp-ien-session"
 import {
 	formatSignerScheduleLabel,
 	isSharedRenSignerSchedule,
@@ -769,11 +770,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		activeIenSigningForLiveSign &&
 		clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION
 	)
-	const canOpenIen =
-		isEnp &&
-		request.status === "approved" &&
-		request.approvedPath === "quicksign" &&
-		Boolean(request.activeQuicksignProjectId)
+	const canOpenIen = isEnp && reviewIsReadyForEnpIenSession(request)
 
 	const isApprovedMeeting = request.status === "approved" && request.approvedPath === "meeting"
 	const signerSlots = resolveReviewSessionSignerSlots({
