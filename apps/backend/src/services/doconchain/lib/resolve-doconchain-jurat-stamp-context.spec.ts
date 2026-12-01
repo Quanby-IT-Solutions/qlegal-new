@@ -43,6 +43,13 @@ describe("resolve-doconchain-jurat-stamp-context IEN file fork", () => {
 		)
 	})
 
+	it("loads per-stamp amount and ATC rows for the certificate", () => {
+		expect(source).toMatch(/edstStamps: appointmentDocuments\.edstStamps/)
+		expect(source).toMatch(/edstStamps: documentReviewRequestFiles\.edstStamps/)
+		expect(source).toMatch(/resolveEdstStampsFromRow/)
+		expect(source).toMatch(/stamps,/)
+	})
+
 	it("lists principals and witnesses on the certificate (not only affiants)", () => {
 		expect(source).toMatch(
 			/inArray\(meetingSignatureRequests\.signerRole, \["principal", "witness"\]\)/

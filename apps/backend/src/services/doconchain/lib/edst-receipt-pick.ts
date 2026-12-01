@@ -3,6 +3,8 @@ export type EdstReceiptCandidate = {
 	paidAt: Date | null
 	amountCentavos: number | null
 	atcCode: string | null
+	/** Per-stamp amount + ATC when the quote stored distinct stamps. */
+	edstStamps?: { amountCentavos: number; atcCode: string }[] | null
 }
 
 /** Prefer a BIR receipt that has txn + paid-at over quote-only amount/ATC rows. */

@@ -84,6 +84,11 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
+	EnpClientPaymentOptionsPreview,
+	EnpExternalPaymentSetupFields,
+	useEnpExternalPaymentSetup,
+} from "@/features/appointments/components/enp-external-payment-setup"
+import {
 	FeeRemarksField,
 	quoteLineFeeRemarksForSubmit,
 	showSendQuoteFeeRemarks,
@@ -91,11 +96,6 @@ import {
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
-import {
-	EnpClientPaymentOptionsPreview,
-	EnpExternalPaymentSetupFields,
-	useEnpExternalPaymentSetup,
-} from "@/features/appointments/components/enp-external-payment-setup"
 import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
 import {
 	renRecordingAvailable,
@@ -106,7 +106,10 @@ import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolv
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
-import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
+import {
+	EdstQuoteAttach,
+	resizeEdstStampDrafts,
+} from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import { enpSavedAddressesQueryKey } from "@/features/enp-saved-addresses/api/enp-saved-addresses.hooks"
 import { createPendingFeeRemarksPrefiller } from "@/features/registry/lib/renotarization-handoff"
@@ -614,13 +617,7 @@ export function SendReviewQuoteDialog({
 						signingMode,
 						sessionSignerSlots,
 						edstCount: defaultEdstCountForNotarialAct(initialAct),
-						edstStamps:
-							defaultEdstCountForNotarialAct(initialAct) > 0
-								? Array.from({ length: defaultEdstCountForNotarialAct(initialAct) }, () => ({
-										amountPhp: "",
-										atcCode: "",
-									}))
-								: [],
+						edstStamps: resizeEdstStampDrafts([], defaultEdstCountForNotarialAct(initialAct)),
 						documentTypeConfirmed: false,
 						signingStatusConfirmed: false,
 						partySigningStatuses: seedPartySigningStatuses(f.clientSigningDetails?.parties, {
@@ -1011,12 +1008,7 @@ export function SendReviewQuoteDialog({
 					: []
 			const resolved = isConsultation
 				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0, edstAmountPhp: 0, edstStamps: [] }
-				: resolveQuotedFeeAndEdst(
-						parseQuotedFeePhp(line.feePhp),
-						line.edstCount,
-						0,
-						edstStamps
-					)
+				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount, 0, edstStamps)
 			const feePhp = resolved.feePhp
 			const edstCount = resolved.edstCount
 			const edstAmountPhp = resolved.edstAmountPhp
@@ -1723,6 +1715,10 @@ export function SendReviewQuoteDialog({
 																				line.edstCount,
 																				minEdstCountForNotarialAct(act)
 																			)
+																			const nextEdstStamps =
+																				nextEdstCount !== line.edstCount
+																					? resizeEdstStampDrafts(line.edstStamps, nextEdstCount)
+																					: line.edstStamps
 																			patchLine(line.fileObjectId, {
 																				notarizationType: act,
 																				signingMode: nextSigningMode,
@@ -1748,13 +1744,7 @@ export function SendReviewQuoteDialog({
 																				...(nextEdstCount !== line.edstCount
 																					? {
 																							edstCount: nextEdstCount,
-																							edstStamps: Array.from(
-																								{ length: nextEdstCount },
-																								(_, i) =>
-																									line.edstStamps[i]
-																										? { ...line.edstStamps[i]! }
-																										: { amountPhp: "", atcCode: "" }
-																							),
+																							edstStamps: nextEdstStamps,
 																						}
 																					: {}),
 																				...(rate !== null
@@ -1763,7 +1753,7 @@ export function SendReviewQuoteDialog({
 																								seedQuotedFeePhp(
 																									rate,
 																									nextEdstCount > 0
-																										? sumEdstStampsAmountPhp(line.edstStamps)
+																										? sumEdstStampsAmountPhp(nextEdstStamps)
 																										: 0
 																								)
 																							),
@@ -1958,17 +1948,11 @@ export function SendReviewQuoteDialog({
 																		minCount={minEdstCountForNotarialAct(line.notarizationType)}
 																		documentType={line.documentType || line.label}
 																		onCountChange={edstCount => {
-																			const previousAmount = sumEdstStampsAmountPhp(
-																				line.edstStamps
+																			const previousAmount = sumEdstStampsAmountPhp(line.edstStamps)
+																			const nextStamps = resizeEdstStampDrafts(
+																				line.edstStamps,
+																				edstCount
 																			)
-																			const nextStamps =
-																				edstCount <= 0
-																					? []
-																					: Array.from({ length: edstCount }, (_, i) =>
-																							line.edstStamps[i]
-																								? { ...line.edstStamps[i]! }
-																								: { amountPhp: "", atcCode: "" }
-																						)
 																			const nextAmount = sumEdstStampsAmountPhp(nextStamps)
 																			patchLine(line.fileObjectId, {
 																				edstCount,
@@ -1983,9 +1967,7 @@ export function SendReviewQuoteDialog({
 																			})
 																		}}
 																		onStampsChange={edstStamps => {
-																			const previousAmount = sumEdstStampsAmountPhp(
-																				line.edstStamps
-																			)
+																			const previousAmount = sumEdstStampsAmountPhp(line.edstStamps)
 																			const nextAmount = sumEdstStampsAmountPhp(edstStamps)
 																			patchLine(line.fileObjectId, {
 																				edstStamps,
