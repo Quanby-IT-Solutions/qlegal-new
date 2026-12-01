@@ -5,7 +5,7 @@ export function isDocumentRevisionsEnabled(): boolean {
 	return env.QSIGN_DOCUMENT_REVISIONS_ENABLED === "true"
 }
 
-/** QSIGN_STAMP_TEXT_FIELDS (default false): new seals print filled text/date fields. */
+/** QSIGN_STAMP_TEXT_FIELDS (default true): baseline for revision diffs / older snapshots. Live seals always stamp text/date. */
 export function isStampTextFieldsEnabled(): boolean {
-	return env.QSIGN_STAMP_TEXT_FIELDS === "true"
+	return env.QSIGN_STAMP_TEXT_FIELDS !== "false"
 }

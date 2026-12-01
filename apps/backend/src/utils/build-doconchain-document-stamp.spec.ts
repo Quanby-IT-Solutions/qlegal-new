@@ -390,7 +390,7 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp).not.toHaveProperty("description")
 	})
 
-	it("multiplies one eDST amount by quantity for the single template block", () => {
+	it("sums the eDST stamp amounts into the single template block", () => {
 		const json = buildDoconchainDocumentStampJson(
 			{
 				prefix: null,
@@ -429,7 +429,7 @@ describe("DocOnChain seal date formatting", () => {
 		)
 		const stamp = JSON.parse(json) as { notary_info: Record<string, string> }
 		expect(stamp.notary_info.edst_header).toBe("eDST PAID")
-		expect(stamp.notary_info.edst_amount_paid).toBe("PHP 60.00")
+		expect(stamp.notary_info.edst_amount_paid).toBe("PHP 75.00")
 		expect(stamp.notary_info.edst_atc_code).toBe("DS2114, DS0100")
 		expect(stamp.notary_info).not.toHaveProperty("edst_amount_paid_2")
 		expect(stamp.notary_info).not.toHaveProperty("edst_atc_code_2")
@@ -802,7 +802,7 @@ describe("Create Project document_stamp", () => {
 		const sent = JSON.parse(toDoconchainCreateProjectStamp(raw)) as {
 			notary_info: Record<string, string>
 		}
-		expect(sent.notary_info.edst_amount_paid).toBe("PHP 60.00")
+		expect(sent.notary_info.edst_amount_paid).toBe("PHP 90.00")
 		expect(sent.notary_info.edst_atc_code).toBe("DS2114, DS200")
 		expect(sent.notary_info).not.toHaveProperty("edst_amount_paid_2")
 		expect(sent.notary_info).not.toHaveProperty("edst_atc_code_2")

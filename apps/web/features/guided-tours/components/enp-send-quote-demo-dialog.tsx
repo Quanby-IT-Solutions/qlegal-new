@@ -11,7 +11,7 @@ import {
 	EDST_COUNT_DEFAULT,
 	parseQuotedFeePhp,
 	seedQuotedFeePhp,
-	sumEdstStampsAmountPhp,
+	edstQuotedAmountPhp,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -147,9 +147,9 @@ export function EnpSendQuoteDemoDialog() {
 									stamps={edstStamps}
 									documentType={ienLiveDemo.upload.fileName}
 									onCountChange={nextCount => {
-										const previous = sumEdstStampsAmountPhp(edstStamps)
+										const previous = edstQuotedAmountPhp(edstStamps, edstCount)
 										const nextStamps = resizeEdstStampDrafts(edstStamps, nextCount)
-										const next = sumEdstStampsAmountPhp(nextStamps)
+										const next = edstQuotedAmountPhp(nextStamps, nextCount)
 										setFeePhp(current =>
 											adjustQuotedFeePhpForEdstAmount(parseQuotedFeePhp(current), previous, next)
 										)
@@ -157,13 +157,12 @@ export function EnpSendQuoteDemoDialog() {
 										setEdstCount(nextCount)
 									}}
 									onStampsChange={nextStamps => {
-										const previous = sumEdstStampsAmountPhp(edstStamps)
-										const next = sumEdstStampsAmountPhp(nextStamps)
+										const previous = edstQuotedAmountPhp(edstStamps, edstCount)
+										const next = edstQuotedAmountPhp(nextStamps, edstCount)
 										setFeePhp(current =>
 											adjustQuotedFeePhpForEdstAmount(parseQuotedFeePhp(current), previous, next)
 										)
 										setEdstStamps(nextStamps)
-										setEdstCount(nextStamps.length)
 									}}
 								/>
 							</article>

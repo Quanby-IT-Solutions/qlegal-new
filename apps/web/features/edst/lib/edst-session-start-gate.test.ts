@@ -33,9 +33,18 @@ describe("sessionStartBlockedByIncompleteEdst", () => {
 
 	it("blocks while a stamp has no amount, even with a transaction number and ATC", () => {
 		expect(sessionStartBlockedByIncompleteEdst([{ ...saved, amountPhp: 0 }])).toBe(true)
+		// Shared BIR model: only the total amount matters, not each expanded row.
 		expect(
 			sessionStartBlockedByIncompleteEdst([
-				{ ...saved, edstCount: 2, stamps: [{ amountPhp: 45, atcCode: "DST114" }, { amountPhp: 0, atcCode: "DST114" }] },
+				{
+					...saved,
+					edstCount: 2,
+					amountPhp: 0,
+					stamps: [
+						{ amountPhp: 0, atcCode: "DST114" },
+						{ amountPhp: 0, atcCode: "DST114" },
+					],
+				},
 			])
 		).toBe(true)
 	})

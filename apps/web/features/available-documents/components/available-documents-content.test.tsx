@@ -540,7 +540,9 @@ describe("AvailableDocumentsContent", () => {
 		fireEvent.click(menuItem("Approve"))
 
 		await waitFor(() => {
-			expect(router.push).toHaveBeenCalledWith("/appointments?review=review-deed")
+			expect(router.push).toHaveBeenCalledWith(
+				"/appointments?tab=reviews&review=review-deed"
+			)
 		})
 		expect(claim.mutateAsync).toHaveBeenCalledWith("review-deed")
 		expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Upload approved — send your quote next")

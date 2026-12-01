@@ -17,6 +17,7 @@ import {
 	resolveQsignBackdropTimeoutMs,
 	type QsignBackdropFailure,
 } from "./backdrop-failure"
+import { signingUiTypeFromApiField } from "./signing-field-ui-type"
 
 /** Shown when replaceSigningFields returns 409 after the first signature. */
 export const PLACEMENT_FROZEN_MESSAGE = "Fields can't be changed after the first signature."
@@ -63,13 +64,6 @@ const UI_FIELD_TYPES = {
 	TEXT: "text",
 	NAME: "text",
 	EMAIL: "text",
-} as const
-
-const API_FIELD_TYPES = {
-	signature: "SIGNATURE",
-	initials: "INITIAL",
-	date: "DATE",
-	text: "TEXT",
 } as const
 
 export function isQsignSigningProvider(value: string | null | undefined): boolean {
@@ -280,7 +274,7 @@ function toSigningUiField(
 ): SigningUiField {
 	return {
 		id: field.id,
-		type: API_FIELD_TYPES[field.type],
+		type: signingUiTypeFromApiField(field),
 		label: field.label ?? "",
 		pageNumber: field.page,
 		x: field.x,

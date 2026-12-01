@@ -142,6 +142,47 @@ function ellipsize(text: string, font: PDFFont, size: number, maxWidth: number):
 	return ""
 }
 
+/**
+ * Signer-table cell lines. Prefer wrapping over clipping a legal ID number.
+ *
+ * Identity cells of the form `<type> ID Number: <number>` break before
+ * `ID Number:` when the whole string does not fit, so the number usually lands
+ * intact on the second line. Other cells wrap on spaces. At most two lines fit
+ * the fixed {@link ROW_PITCH}; a leftover overflow is ellipsized on the last
+ * line only.
+ */
+export function fitSignerCellLines(
+	text: string,
+	font: PDFFont,
+	size: number,
+	maxWidth: number,
+	maxLines = 2
+): string[] {
+	if (!text) return [""]
+	if (maxWidth <= 0 || maxLines < 1) return [ellipsize(text, font, size, maxWidth)]
+	if (font.widthOfTextAtSize(text, size) <= maxWidth) return [text]
+
+	const idMarker = "ID Number:"
+	const idAt = text.indexOf(idMarker)
+	let lines: string[] =
+		idAt > 0
+			? [text.slice(0, idAt).trimEnd(), text.slice(idAt).trimStart()].filter(Boolean)
+			: wrapText(text, font, size, maxWidth)
+
+	// Preferred ID break did not help (or was unavailable) — wrap on spaces / hard breaks.
+	if (lines.length === 1 || lines.some(line => font.widthOfTextAtSize(line, size) > maxWidth)) {
+		lines = wrapText(text, font, size, maxWidth)
+	}
+
+	const kept = lines.slice(0, maxLines)
+	return kept.map((line, index) => {
+		const overflowTail = index === kept.length - 1 && lines.length > maxLines
+		return overflowTail || font.widthOfTextAtSize(line, size) > maxWidth
+			? ellipsize(line, font, size, maxWidth)
+			: line
+	})
+}
+
 type Measure = { widthOfTextAtSize(text: string, size: number): number }
 
 /** Standard-font metrics, no document needed, so a refusal precedes any PDF. */
@@ -577,23 +618,31 @@ export function drawCertificateValuesV11(
 
 	// --- signer rows -----------------------------------------------------------
 	const edges = V.table.columnEdges
+	const bodySize = V.table.bodySize
+	const bodyLeading = bodySize + 1.5
 	layout.rects.signerRows.forEach((_row, index) => {
 		const resolved = values.signerRows[index]
 		if (!resolved) return
-		const baselineT = V.table.bodyBaselineT + shiftsOf(layout).top + index * ROW_PITCH
+		const rowBaselineT = V.table.bodyBaselineT + shiftsOf(layout).top + index * ROW_PITCH
 		const cells: Array<[string, number, number]> = [
 			[resolved.name, edges[0]!, edges[1]!],
 			[resolved.identity, edges[1]!, edges[2]!],
 			[resolved.issuance, edges[2]!, edges[3]!],
 		]
 		for (const [raw, left, nextLeft] of cells) {
-			const text = ellipsize(
-				clean(raw, faces.times),
-				faces.times,
-				V.table.bodySize,
-				nextLeft - left - V.table.bodyPadX - 3
-			)
-			drawAt(page, text, faces.times, V.table.bodySize, left + V.table.bodyPadX, baselineT)
+			const maxWidth = nextLeft - left - V.table.bodyPadX - 3
+			const lines = fitSignerCellLines(clean(raw, faces.times), faces.times, bodySize, maxWidth)
+			const firstBaselineT = rowBaselineT - ((lines.length - 1) * bodyLeading) / 2
+			lines.forEach((line, lineIndex) => {
+				drawAt(
+					page,
+					line,
+					faces.times,
+					bodySize,
+					left + V.table.bodyPadX,
+					firstBaselineT + lineIndex * bodyLeading
+				)
+			})
 		}
 	})
 

@@ -2,9 +2,18 @@ import { findIdTypeInNode, isGenericHypervergeValidationModuleName } from "./hyp
 
 export type GovernmentIdExpiryKind = "dated" | "none" | "unknown"
 
+export type FormatGovernmentIdTypeOptions = {
+	/**
+	 * Passport issuing country from OCR (`countryCode` / `countryId` / nationality).
+	 * Non-PH values force "Foreign Passport" instead of "Philippine Passport".
+	 */
+	country?: string | null
+}
+
 /** HyperVerge Philippine document-type codes → display labels. */
 const HYPERVERGE_ID_CODE_LABELS: Readonly<Record<string, string>> = {
 	dl: "LTO Driver's License",
+	/** Resolved via {@link resolvePassportLabel} so foreign OCR countries are not mislabeled. */
 	passport: "Philippine Passport",
 	postalid: "Philippine Postal ID",
 	sss: "Philippine SSS ID",
@@ -30,6 +39,18 @@ const HYPERVERGE_SHORT_CODES = new Set([
 	"unified",
 ])
 
+const PH_COUNTRY_TOKENS = new Set([
+	"ph",
+	"phl",
+	"phil",
+	"philippines",
+	"philipines",
+	"pilipinas",
+	"filipino",
+	"filipina",
+	"republic of the philippines",
+])
+
 function humanizeSnakeOrKebab(raw: string): string {
 	return raw
 		.split(/[_\s-]+/)
@@ -46,10 +67,61 @@ function idTypeTokens(normalized: string): string[] {
 		.filter(Boolean)
 }
 
+export function isPhilippineCountryCode(country: string | null | undefined): boolean {
+	const trimmed = country?.trim().toLowerCase()
+	if (!trimmed) return false
+	if (PH_COUNTRY_TOKENS.has(trimmed)) return true
+	const compact = trimmed.replace(/[^a-z]/g, "")
+	if (PH_COUNTRY_TOKENS.has(compact)) return true
+	return (
+		trimmed.includes("philippines") ||
+		trimmed.includes("pilipinas") ||
+		compact === "ph" ||
+		compact === "phl"
+	)
+}
+
+export function isForeignPassportLabel(typeLabel: string | null | undefined): boolean {
+	const normalized = typeLabel?.trim().toLowerCase() ?? ""
+	return normalized.includes("foreign") && normalized.includes("passport")
+}
+
+/**
+ * Resolve passport display label. Bare `passport` defaults to Philippine (HyperVerge PH
+ * product) unless OCR country is explicitly non-PH.
+ */
+export function resolvePassportLabel(
+	rawNormalized: string,
+	country?: string | null
+): "Philippine Passport" | "Foreign Passport" {
+	if (rawNormalized.includes("foreign")) return "Foreign Passport"
+	if (
+		rawNormalized.includes("philippine") ||
+		rawNormalized.includes("philippines") ||
+		rawNormalized === "phl_passport" ||
+		rawNormalized === "ph_passport" ||
+		rawNormalized.startsWith("phl_passport") ||
+		rawNormalized.startsWith("ph_passport")
+	) {
+		return "Philippine Passport"
+	}
+
+	const countryTrimmed = country?.trim() ?? ""
+	if (countryTrimmed && !isPhilippineCountryCode(countryTrimmed)) {
+		return "Foreign Passport"
+	}
+
+	return "Philippine Passport"
+}
+
 /**
  * Resolve HyperVerge vendor code (with optional `phl_` / `ph_` prefix) to a display label.
  */
-function labelFromHypervergeCode(normalized: string, tokens: string[]): string | null {
+function labelFromHypervergeCode(
+	normalized: string,
+	tokens: string[],
+	options?: FormatGovernmentIdTypeOptions
+): string | null {
 	const withoutCountryPrefix = normalized.replace(/^(phl|ph)[_-]/, "")
 	const candidates = [
 		withoutCountryPrefix,
@@ -59,12 +131,18 @@ function labelFromHypervergeCode(normalized: string, tokens: string[]): string |
 	].filter(Boolean)
 
 	for (const code of candidates) {
+		if (code === "passport" || code === "passport1") {
+			return resolvePassportLabel(normalized.includes("passport") ? normalized : code, options?.country)
+		}
 		const mapped = HYPERVERGE_ID_CODE_LABELS[code]
 		if (mapped) return mapped
 	}
 
 	for (const code of candidates) {
 		if (HYPERVERGE_SHORT_CODES.has(code)) {
+			if (code === "passport1") {
+				return resolvePassportLabel("passport", options?.country)
+			}
 			return humanizeSnakeOrKebab(code)
 		}
 	}
@@ -76,16 +154,22 @@ function labelFromHypervergeCode(normalized: string, tokens: string[]): string |
  * Human-readable government ID label from HyperVerge KYC `documentType` metadata.
  * Accepts free-text names and vendor codes such as `phl_dl` / `dl`.
  */
-export function formatGovernmentIdTypeLabel(raw: string | null | undefined): string | null {
+export function formatGovernmentIdTypeLabel(
+	raw: string | null | undefined,
+	options?: FormatGovernmentIdTypeOptions
+): string | null {
 	const trimmed = raw?.trim()
 	if (!trimmed || isGenericHypervergeValidationModuleName(trimmed)) return null
 	const normalized = trimmed.toLowerCase()
 	const tokens = idTypeTokens(normalized)
 
-	const fromCode = labelFromHypervergeCode(normalized, tokens)
+	if (normalized.includes("passport")) {
+		return resolvePassportLabel(normalized, options?.country)
+	}
+
+	const fromCode = labelFromHypervergeCode(normalized, tokens, options)
 	if (fromCode) return fromCode
 
-	if (normalized.includes("passport")) return "Philippine Passport"
 	if (normalized.includes("driver") || normalized.includes("licen")) {
 		return "LTO Driver's License"
 	}
@@ -133,8 +217,10 @@ const ISSUING_AUTHORITY_BY_LABEL: Readonly<Record<string, string>> = {
 
 /** Issuing agency for a government ID label (HyperVerge rarely returns place of issue for PH IDs). */
 export function governmentIdIssuingAuthority(typeLabel: string | null | undefined): string | null {
+	if (isForeignPassportLabel(typeLabel)) return null
 	const label = formatGovernmentIdTypeLabel(typeLabel)
-	return label ? (ISSUING_AUTHORITY_BY_LABEL[label] ?? null) : null
+	if (!label || isForeignPassportLabel(label)) return null
+	return ISSUING_AUTHORITY_BY_LABEL[label] ?? null
 }
 
 /** True when this ID type commonly has no expiration (e.g. older PhilSys cards). */

@@ -769,12 +769,11 @@ export const env = createEnv({
 		QSIGN_DOCUMENT_REVISIONS_ENABLED: z.enum(["true", "false"]).default("false"),
 
 		/**
-		 * T-015: new seals also print the `text` and `date` fields signers filled (as typed text,
-		 * WinAnsi only). The render snapshot records it, and a corrected copy follows its base.
-		 * Default `"false"`: standard sealing is unchanged until explicitly enabled. A Super Admin
-		 * corrected copy can still opt in per revision.
+		 * T-015: when `"true"`, revision tooling treats text/date stamping as the baseline.
+		 * Live seals always print filled text/date fields; this flag mainly affects older
+		 * snapshots and corrected-copy diffs. Default `"true"`.
 		 */
-		QSIGN_STAMP_TEXT_FIELDS: z.enum(["true", "false"]).default("false"),
+		QSIGN_STAMP_TEXT_FIELDS: z.enum(["true", "false"]).default("true"),
 
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),

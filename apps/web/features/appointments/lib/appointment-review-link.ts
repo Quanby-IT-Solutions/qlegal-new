@@ -1,9 +1,10 @@
 /** Query param that selects one document review on the Appointments page. */
 export const APPOINTMENT_REVIEW_PARAM = "review"
 
+/** Opens the Reviews tab with the given upload selected. */
 export function appointmentReviewHref(reviewRequestId: string): string {
 	const id = reviewRequestId.trim()
-	return `/appointments?${APPOINTMENT_REVIEW_PARAM}=${encodeURIComponent(id)}`
+	return `/appointments?tab=reviews&${APPOINTMENT_REVIEW_PARAM}=${encodeURIComponent(id)}`
 }
 
 export function appointmentReviewIdFrom(

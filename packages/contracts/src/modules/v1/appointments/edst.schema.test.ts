@@ -19,11 +19,33 @@ import {
 	normalizeEdstCount,
 	notarialActRequiresEdst,
 	notarialBookFeePhp,
+	edstQuotedAmountPhp,
 	persistedEdstQuote,
 	quotedFeePhpWithEdstFloor,
 	resolveQuotedFeeAndEdst,
+	resolveUpdateEdstStamps,
 	seedQuotedFeePhp,
 } from "./edst.schema.js"
+
+describe("edstQuotedAmountPhp", () => {
+	it("multiplies one shared unit amount by stamp quantity", () => {
+		expect(edstQuotedAmountPhp([{ amountPhp: 30 }], 3)).toBe(90)
+		expect(edstQuotedAmountPhp([{ amountPhp: "30" }], 1)).toBe(30)
+		expect(edstQuotedAmountPhp([{ amountPhp: 30 }], 0)).toBe(0)
+	})
+
+	it("sums legacy multi-row stamp amounts without re-multiplying", () => {
+		expect(
+			edstQuotedAmountPhp(
+				[
+					{ amountPhp: 30 },
+					{ amountPhp: 45 },
+				],
+				2
+			)
+		).toBe(75)
+	})
+})
 
 describe("notarialActRequiresEdst", () => {
 	it("requires stamps for acknowledgment and jurat only", () => {
@@ -119,12 +141,12 @@ describe("quoted notarial fee includes the ENP-entered DST", () => {
 		})
 	})
 
-	it("lets one shared amount/ATC cover a higher stamp quantity", () => {
-		expect(resolveQuotedFeeAndEdst(100, 3, 0, [{ amountPhp: 60, atcCode: "DS114" }])).toEqual({
+	it("multiplies one shared per-stamp amount by stamp quantity", () => {
+		expect(resolveQuotedFeeAndEdst(100, 3, 0, [{ amountPhp: 30, atcCode: "DS114" }])).toEqual({
 			feePhp: 100,
 			edstCount: 3,
-			edstAmountPhp: 60,
-			edstStamps: [{ amountPhp: 60, atcCode: "DS114" }],
+			edstAmountPhp: 90,
+			edstStamps: [{ amountPhp: 90, atcCode: "DS114" }],
 		})
 	})
 })
@@ -150,6 +172,66 @@ describe("notarialBookFeePhp", () => {
 
 	it("leaves the fee unchanged when no stamps are attached", () => {
 		expect(notarialBookFeePhp(500, 0)).toBe(500)
+	})
+})
+
+describe("resolveUpdateEdstStamps", () => {
+	it("expands one shared stamp to expectedCount identical rows", () => {
+		expect(
+			resolveUpdateEdstStamps(
+				{
+					id: "1",
+					fileObjectId: "file-1",
+					transactionNo: "25-0000184-0000417",
+					paidAt: "2026-08-18T02:31:00.000Z",
+					stamps: [{ amountPhp: 30, atcCode: "DS114" }],
+				},
+				2
+			)
+		).toEqual([
+			{ amountPhp: 30, atcCode: "DS114" },
+			{ amountPhp: 30, atcCode: "DS114" },
+		])
+	})
+
+	it("expands legacy scalar amount/ATC to expectedCount", () => {
+		expect(
+			resolveUpdateEdstStamps(
+				{
+					id: "1",
+					fileObjectId: "file-1",
+					transactionNo: "25-0000184-0000417",
+					paidAt: "2026-08-18T02:31:00.000Z",
+					amountPhp: 30,
+					atcCode: "ds114",
+				},
+				2
+			)
+		).toEqual([
+			{ amountPhp: 30, atcCode: "DS114" },
+			{ amountPhp: 30, atcCode: "DS114" },
+		])
+	})
+
+	it("keeps a full stamps array that already matches expectedCount", () => {
+		expect(
+			resolveUpdateEdstStamps(
+				{
+					id: "1",
+					fileObjectId: "file-1",
+					transactionNo: "25-0000184-0000417",
+					paidAt: "2026-08-18T02:31:00.000Z",
+					stamps: [
+						{ amountPhp: 30, atcCode: "DS114" },
+						{ amountPhp: 45, atcCode: "DS200" },
+					],
+				},
+				2
+			)
+		).toEqual([
+			{ amountPhp: 30, atcCode: "DS114" },
+			{ amountPhp: 45, atcCode: "DS200" },
+		])
 	})
 })
 
@@ -179,6 +261,20 @@ describe("persistedEdstQuote", () => {
 			edstAmountCentavos: 8000,
 			edstAtcCode: "DS200",
 			edstStamps: [{ amountCentavos: 8000, atcCode: "DS200" }],
+		})
+	})
+
+	it("persists per-stamp amount × quantity as the document BIR total", () => {
+		expect(
+			persistedEdstQuote({
+				edstCount: 3,
+				edstStamps: [{ amountPhp: 30, atcCode: "DS114" }],
+			})
+		).toEqual({
+			edstCount: 3,
+			edstAmountCentavos: 9000,
+			edstAtcCode: "DS114",
+			edstStamps: [{ amountCentavos: 9000, atcCode: "DS114" }],
 		})
 	})
 

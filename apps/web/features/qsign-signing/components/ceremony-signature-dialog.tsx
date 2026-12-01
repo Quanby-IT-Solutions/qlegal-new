@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { SignaturePad, type SignaturePadRef, type SigningUiField } from "@repo/signing-ui"
@@ -14,6 +14,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
@@ -26,6 +27,12 @@ import {
 	useSavedSignaturesQuery,
 	useSaveSavedSignatureMutation,
 } from "../api/saved-signature.hooks"
+import {
+	defaultCeremonyNameValue,
+	formatCeremonyDateValue,
+	normalizeCeremonyInitials,
+	todayDateInputValue,
+} from "../lib/ceremony-field-value"
 
 export type CeremonySignaturePayload = {
 	type: "drawn" | "typed" | "uploaded" | "default"
@@ -36,6 +43,8 @@ export type CeremonySignaturePayload = {
 type CeremonySignatureDialogProps = {
 	open: boolean
 	field: SigningUiField | null
+	/** Account / roster display name — prefills Name fields only. */
+	signerName?: string | null
 	/**
 	 * How many of the signer's other unsigned fields this first mark also fills.
 	 * Signatures and initials are counted apart.
@@ -65,8 +74,39 @@ function readPad(pad: SignaturePadRef | null): CeremonySignaturePayload | null {
 	return { type, dataUrl, clientTimezone: clientTimezone() }
 }
 
+function fieldVerb(type: SigningUiField["type"] | undefined): string {
+	if (type === "INITIAL") return "initials"
+	if (type === "DATE") return "date"
+	if (type === "NAME") return "name"
+	if (type === "TEXT" || type === "EMAIL") return "text"
+	return "signature"
+}
+
+function applyLabel(args: {
+	type: SigningUiField["type"] | undefined
+	ready: boolean
+	signing: boolean
+	autoFillCount: number
+}): string {
+	if (args.signing) return "Applying…"
+	const noun = fieldVerb(args.type)
+	if (!args.ready) {
+		if (args.type === "DATE") return "Choose a date"
+		if (args.type === "NAME") return "Enter name"
+		if (args.type === "TEXT" || args.type === "EMAIL") return "Enter text"
+		if (args.type === "INITIAL") return "Enter initials"
+		return "Provide signature"
+	}
+	if (args.autoFillCount > 0) return `Apply to ${args.autoFillCount + 1} fields`
+	if (args.type === "SIGNATURE") return "Apply signature"
+	return `Apply ${noun}`
+}
+
 /**
- * Platform-like apply step: open pad → Apply signature.
+ * Platform-like apply step: open the right control for the field type → Apply.
+ *
+ * Signature keeps draw / type / upload. Initials, text, and date are typed values
+ * only (initials uppercase+bold, date defaults to today).
  *
  * Mobile ceremony shell is `z-[100]` / dock `z-[110]`. Default dialog layers
  * are `z-50` and would open behind the shell — pad looks “missing”.
@@ -75,16 +115,28 @@ function readPad(pad: SignaturePadRef | null): CeremonySignaturePayload | null {
 export function CeremonySignatureDialog({
 	open,
 	field,
+	signerName = null,
 	autoFillCount = 0,
 	redo = false,
 	signing = false,
 	onOpenChange,
 	onApply,
 }: CeremonySignatureDialogProps) {
+	const fieldType = field?.type
+	const isSignature = fieldType === "SIGNATURE" || fieldType === undefined
+	const isInitials = fieldType === "INITIAL"
+	const isName = fieldType === "NAME"
+	const isText = fieldType === "TEXT" || fieldType === "EMAIL"
+	const isTypedPlainField = isName || isText
+	const isDate = fieldType === "DATE"
+
 	const padRef = useRef<SignaturePadRef>(null)
 	const [ready, setReady] = useState(false)
 	const [padKey, setPadKey] = useState(0)
 	const [saveForNext, setSaveForNext] = useState(false)
+	const [textValue, setTextValue] = useState("")
+	const [initialsValue, setInitialsValue] = useState("")
+	const [dateValue, setDateValue] = useState(todayDateInputValue)
 
 	// "Save for next time": signature fields use the saved signature, initials fields
 	// the saved initials. Date and text fields have no saved mark.
@@ -92,12 +144,12 @@ export function CeremonySignatureDialog({
 	const savedQuery = useSavedSignaturesQuery({ enabled: open && savedKind !== null })
 	const saved = savedKind ? (savedQuery.data?.[savedKind] ?? null) : null
 	const savedImage = savedPadImage(saved)
+	const savedTyped = savedTypedText(saved)
 	const saveSaved = useSaveSavedSignatureMutation()
 	const clearSaved = useDeleteSavedSignatureMutation()
 	const kindWord = savedKind === "initials" ? "initials" : "signature"
 
-	// Reset the pad each time the dialog opens or moves to another field. Adjusting state during
-	// render (keyed on what changed) replaces the old reset effect without an extra commit.
+	// Reset the control each time the dialog opens or moves to another field.
 	const resetKey = open ? (field?.id ?? "") : null
 	const [lastResetKey, setLastResetKey] = useState<string | null>(null)
 	if (resetKey !== lastResetKey) {
@@ -106,8 +158,24 @@ export function CeremonySignatureDialog({
 			setReady(false)
 			setSaveForNext(false)
 			setPadKey(current => current + 1)
+			const nextText = isName ? defaultCeremonyNameValue(signerName) : ""
+			setTextValue(nextText)
+			setInitialsValue("")
+			setDateValue(todayDateInputValue())
+			if (isDate) setReady(true)
+			if (isTypedPlainField) setReady(nextText.length > 0)
+			if (isInitials) setReady(false)
 		}
 	}
+
+	// Prefill typed initials once the saved mark loads (query usually finishes after open).
+	useEffect(() => {
+		if (!open || !isInitials) return
+		const typed = normalizeCeremonyInitials(savedTyped ?? "")
+		if (!typed) return
+		setInitialsValue(current => (current.trim() ? current : typed))
+		setReady(current => current || typed.length > 0)
+	}, [open, isInitials, savedTyped])
 
 	// Runs after the mark is applied, so a failed save never blocks signing.
 	async function rememberMark(payload: CeremonySignaturePayload) {
@@ -126,11 +194,39 @@ export function CeremonySignatureDialog({
 	}
 
 	async function handleApply() {
-		const payload = readPad(padRef.current)
-		if (!payload) {
-			toast.error("Please provide a signature using draw, type, upload, or default.")
-			return
+		let payload: CeremonySignaturePayload | null = null
+		if (isSignature) {
+			payload = readPad(padRef.current)
+			if (!payload) {
+				toast.error("Please provide a signature using draw, type, upload, or default.")
+				return
+			}
+		} else if (isInitials) {
+			const value = normalizeCeremonyInitials(initialsValue).trim()
+			if (!value) {
+				toast.error("Enter your initials.")
+				return
+			}
+			payload = { type: "typed", dataUrl: value, clientTimezone: clientTimezone() }
+		} else if (isTypedPlainField) {
+			const value = textValue.trim()
+			if (!value) {
+				toast.error(isName ? "Enter a name for this field." : "Enter text for this field.")
+				return
+			}
+			payload = { type: "typed", dataUrl: value, clientTimezone: clientTimezone() }
+		} else if (isDate) {
+			if (!dateValue) {
+				toast.error("Choose a date.")
+				return
+			}
+			payload = {
+				type: "typed",
+				dataUrl: formatCeremonyDateValue(dateValue),
+				clientTimezone: clientTimezone(),
+			}
 		}
+		if (!payload) return
 		try {
 			await onApply(payload)
 		} catch {
@@ -150,6 +246,9 @@ export function CeremonySignatureDialog({
 					toast.success(`Saved ${kindWord} cleared.`)
 					setPadKey(current => current + 1)
 					setReady(false)
+					if (isInitials) {
+						setInitialsValue("")
+					}
 				},
 				onError: error => {
 					toast.error(getOrpcMutationErrorMessage(error, `Could not clear your saved ${kindWord}.`))
@@ -157,6 +256,23 @@ export function CeremonySignatureDialog({
 			}
 		)
 	}
+
+	const titleNoun = fieldVerb(fieldType)
+	const description = redo
+		? `Create a new ${titleNoun} for this field only. Your other fields keep their marks.`
+		: autoFillCount > 0
+			? `Enter your ${titleNoun} once. It also fills your ${autoFillCount} other ${
+					fieldType === "INITIAL" ? "initials" : "signature"
+				} ${autoFillCount === 1 ? "field" : "fields"} on this document. You can redo any one of them afterwards.`
+			: isSignature
+				? "Create your mark, then apply it to this field. Complete stays off until every field is signed."
+				: isDate
+					? "Confirm or change the date, then apply it to this field."
+					: isInitials
+						? "Type your initials. They are saved in bold capitals."
+						: isName
+							? "Confirm or edit your printed name, then apply it to this field."
+							: "Type the text for this field, then apply it."
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -174,26 +290,24 @@ export function CeremonySignatureDialog({
 			>
 				<DialogHeader className="shrink-0 gap-1 border-b px-4 py-3 pr-12 sm:px-5 sm:py-4">
 					<DialogTitle className="truncate text-base font-semibold sm:text-lg">
-						{field ? `${redo ? "Redo" : "Sign"} ${field.label}` : "Sign field"}
+						{field
+							? `${redo ? "Redo" : isSignature ? "Sign" : "Fill"} ${field.label}`
+							: "Fill field"}
 					</DialogTitle>
 					<DialogDescription className="text-muted-foreground text-xs sm:text-sm">
-						{redo
-							? "Create a new mark for this field only. Your other fields keep their marks."
-							: autoFillCount > 0
-								? `Create your mark once. It also fills your ${autoFillCount} other ${field?.type === "INITIAL" ? "initials" : "signature"} ${autoFillCount === 1 ? "field" : "fields"} on this document. You can redo any one of them afterwards.`
-								: "Create your mark, then apply it to this field. Complete stays off until every field is signed."}
+						{description}
 					</DialogDescription>
 				</DialogHeader>
 
-				{/* Single scroll region so the pad is reachable on short phones. */}
+				{/* Single scroll region so the control is reachable on short phones. */}
 				<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 sm:py-5">
-					{open ? (
+					{open && isSignature ? (
 						<SignaturePad
 							key={padKey}
 							ref={padRef}
 							className="w-full"
 							defaultSignature={savedImage}
-							defaultTypedText={savedTypedText(saved)}
+							defaultTypedText={savedTyped}
 							isLoadingDefaultSignature={savedKind !== null && savedQuery.isLoading}
 							onSignatureChange={hasSignature => {
 								const type = padRef.current?.getSignatureType()
@@ -201,19 +315,103 @@ export function CeremonySignatureDialog({
 							}}
 						/>
 					) : null}
-					{open && savedKind ? (
+
+					{open && isInitials ? (
+						<div className="space-y-2">
+							<Label htmlFor="ceremony-initials" className="text-sm">
+								Initials
+							</Label>
+							<Input
+								id="ceremony-initials"
+								autoFocus
+								autoComplete="off"
+								spellCheck={false}
+								maxLength={12}
+								value={initialsValue}
+								disabled={signing}
+								placeholder="JD"
+								className="h-14 text-center font-sans text-3xl font-bold tracking-[0.2em] uppercase"
+								onChange={event => {
+									const next = normalizeCeremonyInitials(event.target.value)
+									setInitialsValue(next)
+									setReady(next.trim().length > 0)
+								}}
+							/>
+							<p className="text-muted-foreground text-xs">
+								Letters only. Lowercase keys become capitals automatically.
+							</p>
+						</div>
+					) : null}
+
+					{open && isTypedPlainField ? (
+						<div className="space-y-2">
+							<Label htmlFor="ceremony-text" className="text-sm">
+								{field?.label?.trim() || (isName ? "Name" : "Text")}
+							</Label>
+							<Input
+								id="ceremony-text"
+								autoFocus
+								autoComplete={isName ? "name" : "off"}
+								value={textValue}
+								disabled={signing}
+								placeholder={isName ? "Printed name" : "Enter text"}
+								className="h-11"
+								onChange={event => {
+									const next = event.target.value
+									setTextValue(next)
+									setReady(next.trim().length > 0)
+								}}
+							/>
+							{isName && defaultCeremonyNameValue(signerName) ? (
+								<p className="text-muted-foreground text-xs">
+									Prefills from your account name — edit if needed.
+								</p>
+							) : null}
+						</div>
+					) : null}
+
+					{open && isDate ? (
+						<div className="space-y-2">
+							<Label htmlFor="ceremony-date" className="text-sm">
+								Date
+							</Label>
+							<Input
+								id="ceremony-date"
+								type="date"
+								autoFocus
+								value={dateValue}
+								disabled={signing}
+								className="h-11"
+								onChange={event => {
+									const next = event.target.value
+									setDateValue(next)
+									setReady(Boolean(next))
+								}}
+							/>
+							<p className="text-muted-foreground text-xs">
+								Defaults to today
+								{dateValue ? ` · applies as ${formatCeremonyDateValue(dateValue)}` : ""}.
+							</p>
+						</div>
+					) : null}
+
+					{open && savedKind && (isSignature || isInitials) ? (
 						<div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-							<div className="flex items-center gap-2">
-								<Checkbox
-									id="ceremony-save-signature"
-									checked={saveForNext}
-									disabled={signing}
-									onCheckedChange={value => setSaveForNext(value === true)}
-								/>
-								<Label htmlFor="ceremony-save-signature" className="text-sm font-normal">
-									Save this {kindWord} to my profile
-								</Label>
-							</div>
+							{isSignature || (isInitials && initialsValue.trim()) ? (
+								<div className="flex items-center gap-2">
+									<Checkbox
+										id="ceremony-save-signature"
+										checked={saveForNext}
+										disabled={signing}
+										onCheckedChange={value => setSaveForNext(value === true)}
+									/>
+									<Label htmlFor="ceremony-save-signature" className="text-sm font-normal">
+										Save this {kindWord} to my profile
+									</Label>
+								</div>
+							) : (
+								<div />
+							)}
 							{saved ? (
 								<Button
 									type="button"
@@ -246,13 +444,7 @@ export function CeremonySignatureDialog({
 						disabled={signing || !ready}
 						onClick={() => void handleApply()}
 					>
-						{signing
-							? "Applying…"
-							: ready
-								? autoFillCount > 0
-									? `Apply to ${autoFillCount + 1} fields`
-									: "Apply signature"
-								: "Provide signature"}
+						{applyLabel({ type: fieldType, ready, signing, autoFillCount })}
 					</Button>
 				</div>
 			</DialogContent>

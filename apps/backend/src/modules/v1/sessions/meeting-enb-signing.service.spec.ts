@@ -115,9 +115,15 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 	it("resolves qsign ceremony ink for ENB auto-record", () => {
 		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
 		expect(source).toMatch(/resolveQsignPrincipalSignatureDataUrl/)
-		expect(source).toMatch(/qsignRasterSignatureDataUrl/)
+		expect(source).toMatch(/qsignSignatureImageDataUrl/)
 		expect(source).toMatch(/signingDocumentFields/)
 		expect(source).toMatch(/documentUsesQsignLiveSigning/)
+		const resolveQsign = source.slice(
+			source.indexOf("private async resolveQsignPrincipalSignatureDataUrl("),
+			source.indexOf("private async resolveDoconchainPrincipalSignatureDataUrl(")
+		)
+		expect(resolveQsign).toMatch(/signatureType/)
+		expect(resolveQsign).toMatch(/qsignSignatureImageDataUrl/)
 		const resolveEsign = source.slice(
 			source.indexOf("private async resolveEsignPrincipalSignatureDataUrl("),
 			source.indexOf("private async resolveQsignPrincipalSignatureDataUrl(")

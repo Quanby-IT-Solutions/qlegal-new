@@ -5,6 +5,18 @@ import { PenTool, RotateCcw, Save, Type, Upload, User } from "lucide-react"
 import { toast } from "sonner"
 
 import { computeCanvasBackingSize } from "./canvas-size.js"
+import {
+	DEFAULT_INK_CONTRAST_THRESHOLD,
+	MAX_INK_CONTRAST_THRESHOLD,
+	MIN_INK_CONTRAST_THRESHOLD,
+	SIGNATURE_UPLOAD_MAX_BYTES,
+	SignatureUploadError,
+	isAllowedSignatureImageFile,
+	isHeicSignatureFile,
+	loadSignatureUpload,
+	renderProcessedSignature,
+	type PixelImage,
+} from "./remove-signature-background.js"
 import { Button, Input, Label, Tabs, TabsContent, TabsList, TabsTrigger } from "./ui.js"
 
 /** The four ways a signature can be produced, in tab order. */
@@ -85,6 +97,13 @@ export function SignaturePad({
 	const [isDrawing, setIsDrawing] = useState(false)
 	const [signatureText, setSignatureText] = useState("")
 	const [uploadedImage, setUploadedImage] = useState<string | null>(null)
+	const [uploadBusy, setUploadBusy] = useState(false)
+	const [uploadThreshold, setUploadThreshold] = useState(DEFAULT_INK_CONTRAST_THRESHOLD)
+	const [keepOriginalUpload, setKeepOriginalUpload] = useState(false)
+	const [hasProcessedUpload, setHasProcessedUpload] = useState(false)
+	const uploadSourceRef = useRef<PixelImage | null>(null)
+	const originalUploadRef = useRef<string | null>(null)
+	const processedUploadRef = useRef<string | null>(null)
 
 	/**
 	 * Mirrors of the state the imperative handle reports on.
@@ -225,6 +244,11 @@ export function SignaturePad({
 				signatureTextRef.current = ""
 				setUploadedImage(null)
 				uploadedImageRef.current = null
+				uploadSourceRef.current = null
+				originalUploadRef.current = null
+				processedUploadRef.current = null
+				setHasProcessedUpload(false)
+				setKeepOriginalUpload(false)
 				setUseDefaultInDraw(false)
 				useDefaultInDrawRef.current = false
 				notify(false)
@@ -388,42 +412,15 @@ export function SignaturePad({
 		[notify]
 	)
 
-	const scaleImageToFit = (imageDataUrl: string, maxHeight = 200, maxWidth = 800) =>
-		new Promise<string>((resolve, reject) => {
-			const image = new Image()
-			image.onload = () => {
-				const canvas = document.createElement("canvas")
-				const context = canvas.getContext("2d")
-				if (!context) {
-					resolve(imageDataUrl)
-					return
-				}
-
-				const aspectRatio = image.width / image.height
-
-				let newHeight = maxHeight
-				let newWidth = newHeight * aspectRatio
-
-				if (newWidth > maxWidth) {
-					newWidth = maxWidth
-					newHeight = newWidth / aspectRatio
-				}
-
-				canvas.width = newWidth
-				canvas.height = newHeight
-				context.drawImage(image, 0, 0, newWidth, newHeight)
-
-				resolve(canvas.toDataURL("image/png", 1.0))
-			}
-			image.onerror = () => {
-				// Used to resolve with the original bytes. That made an image the
-				// browser cannot decode — an iPhone's default HEIC, most often —
-				// look like a successfully prepared signature, which was then
-				// stored and rendered as a broken image everywhere downstream.
-				reject(new Error("UNREADABLE_IMAGE"))
-			}
-			image.src = imageDataUrl
-		})
+	const commitUpload = useCallback(
+		(processed: string | null, original: string, keepOriginal: boolean) => {
+			const value = keepOriginal || !processed ? original : processed
+			uploadedImageRef.current = value
+			setUploadedImage(value)
+			notify(true)
+		},
+		[notify]
+	)
 
 	const handleFileUpload = useCallback(
 		(event: React.ChangeEvent<HTMLInputElement>) => {
@@ -431,55 +428,106 @@ export function SignaturePad({
 			const file = input.files?.[0]
 			if (!file) return
 
-			const allowedTypes = new Set(["image/png", "image/jpeg", "image/jpg"])
-			if (!allowedTypes.has(file.type)) {
-				const heic =
-					file.type === "image/heic" ||
-					file.type === "image/heif" ||
-					/\.heic$/i.test(file.name)
-				if (heic) {
-					toast.error("That image could not be read", {
-						description:
-							"Photos from an iPhone are often HEIC, which browsers cannot " +
-							"display. Choose a PNG or JPG, or draw your signature instead.",
-					})
-				} else {
-					toast.error("Please choose a PNG or JPG image")
-				}
+			if (isHeicSignatureFile(file) && !isAllowedSignatureImageFile(file)) {
+				toast.error("That image could not be read", {
+					description:
+						"Photos from an iPhone are often HEIC, which browsers cannot " +
+						"display. Choose a PNG or JPG, or draw your signature instead.",
+				})
 				input.value = ""
 				return
 			}
-			const maxBytes = 5 * 1024 * 1024
-			if (file.size > maxBytes) {
+			if (!isAllowedSignatureImageFile(file)) {
+				toast.error("Please choose a PNG or JPG image")
+				input.value = ""
+				return
+			}
+			if (file.size > SIGNATURE_UPLOAD_MAX_BYTES) {
 				toast.error("That image is too large. Please choose a PNG or JPG up to 5 MB.")
 				input.value = ""
 				return
 			}
 
-			const reader = new FileReader()
-			reader.onload = async loaded => {
-				const result = loaded.target?.result as string
-
+			setUploadBusy(true)
+			void (async () => {
 				try {
-					const scaledImage = await scaleImageToFit(result, 200, 800)
-					uploadedImageRef.current = scaledImage
-					setUploadedImage(scaledImage)
-					notify(true)
-				} catch {
-					toast.error("That image could not be read", {
-						description:
-							"Photos from an iPhone are often HEIC, which browsers cannot " +
-							"display. Choose a PNG or JPG, or draw your signature instead.",
-					})
+					const prepared = await loadSignatureUpload(file, DEFAULT_INK_CONTRAST_THRESHOLD)
+					uploadSourceRef.current = prepared.source
+					originalUploadRef.current = prepared.originalDataUrl
+					processedUploadRef.current = prepared.processedDataUrl
+					setUploadThreshold(DEFAULT_INK_CONTRAST_THRESHOLD)
+					setHasProcessedUpload(prepared.processedDataUrl !== null)
+					const keepOriginal = prepared.processedDataUrl === null
+					setKeepOriginalUpload(keepOriginal)
+					if (keepOriginal) {
+						toast.info("No signature was found to isolate. The original image is kept.")
+					}
+					commitUpload(prepared.processedDataUrl, prepared.originalDataUrl, keepOriginal)
+				} catch (error) {
+					const heic =
+						(error instanceof SignatureUploadError && error.code === "HEIC") ||
+						isHeicSignatureFile(file)
+					if (heic) {
+						toast.error("That image could not be read", {
+							description:
+								"Photos from an iPhone are often HEIC, which browsers cannot " +
+								"display. Choose a PNG or JPG, or draw your signature instead.",
+						})
+					} else if (error instanceof SignatureUploadError && error.code === "TOO_LARGE") {
+						toast.error(error.message)
+					} else {
+						toast.error("That image could not be read", {
+							description:
+								error instanceof Error
+									? error.message
+									: "Choose a PNG or JPG, or draw your signature instead.",
+						})
+					}
+					uploadSourceRef.current = null
+					originalUploadRef.current = null
+					processedUploadRef.current = null
 					uploadedImageRef.current = null
 					setUploadedImage(null)
+					setHasProcessedUpload(false)
+					setKeepOriginalUpload(false)
 					notify(false)
 					input.value = ""
+				} finally {
+					setUploadBusy(false)
 				}
-			}
-			reader.readAsDataURL(file)
+			})()
 		},
-		[notify]
+		[commitUpload, notify]
+	)
+
+	const handleUploadThresholdChange = useCallback(
+		(next: number) => {
+			setUploadThreshold(next)
+			const source = uploadSourceRef.current
+			const original = originalUploadRef.current
+			if (!source || !original) return
+			try {
+				const processed = renderProcessedSignature(source, next)
+				processedUploadRef.current = processed
+				setHasProcessedUpload(true)
+				if (!keepOriginalUpload) commitUpload(processed, original, false)
+			} catch {
+				processedUploadRef.current = null
+				setHasProcessedUpload(false)
+				toast.info("No signature was found at this sensitivity.")
+			}
+		},
+		[commitUpload, keepOriginalUpload]
+	)
+
+	const handleKeepOriginalChange = useCallback(
+		(keepOriginal: boolean) => {
+			const original = originalUploadRef.current
+			if (!original) return
+			setKeepOriginalUpload(keepOriginal)
+			commitUpload(processedUploadRef.current, original, keepOriginal)
+		},
+		[commitUpload]
 	)
 
 	const handleTabChange = useCallback(
@@ -751,17 +799,77 @@ export function SignaturePad({
 						type="file"
 						accept="image/png,image/jpeg"
 						onChange={handleFileUpload}
+						disabled={uploadBusy}
 						className="h-11 cursor-pointer"
 					/>
-					<p className="text-muted-foreground text-xs">PNG or JPG, up to 5 MB. A transparent PNG works best.</p>
+					<p className="text-muted-foreground text-xs">
+						PNG or JPG, up to 5 MB. The paper or photo background is removed automatically
+						— you can adjust that, or keep the original.
+					</p>
+					{uploadBusy ? (
+						<p className="text-muted-foreground text-sm">Removing background…</p>
+					) : null}
 					{uploadedImage ? (
-						<div className="bg-muted/30 space-y-3 rounded-xl border p-3">
-							<div className="bg-background flex justify-center rounded-lg p-2 dark:bg-gray-100">
+						<div className="space-y-3 rounded-xl border p-3">
+							<div
+								className="flex justify-center rounded-lg p-2"
+								style={{
+									backgroundColor: "#f4f4f5",
+									backgroundImage:
+										"linear-gradient(45deg,#d4d4d8 25%,transparent 25%),linear-gradient(-45deg,#d4d4d8 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#d4d4d8 75%),linear-gradient(-45deg,transparent 75%,#d4d4d8 75%)",
+									backgroundSize: "16px 16px",
+									backgroundPosition: "0 0,0 8px,8px -8px,-8px 0",
+								}}
+							>
 								<img
 									src={uploadedImage}
-									alt="Uploaded signature"
+									alt={
+										keepOriginalUpload
+											? "Original signature upload"
+											: "Signature with background removed"
+									}
 									className="h-auto max-h-[160px] w-auto max-w-full object-contain"
 								/>
+							</div>
+							<div className="space-y-2">
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<Label htmlFor="signature-bg-sensitivity" className="text-xs">
+										Background removal
+									</Label>
+									<Button
+										type="button"
+										variant={keepOriginalUpload ? "default" : "outline"}
+										size="sm"
+										onClick={() => handleKeepOriginalChange(!keepOriginalUpload)}
+										className="h-10 sm:h-8"
+									>
+										{keepOriginalUpload ? "Using original" : "Keep original"}
+									</Button>
+								</div>
+								<input
+									id="signature-bg-sensitivity"
+									type="range"
+									min={MIN_INK_CONTRAST_THRESHOLD}
+									max={MAX_INK_CONTRAST_THRESHOLD}
+									value={uploadThreshold}
+									disabled={keepOriginalUpload}
+									onChange={event => handleUploadThresholdChange(Number(event.target.value))}
+									className="h-10 w-full min-w-0 accent-current"
+									aria-valuemin={MIN_INK_CONTRAST_THRESHOLD}
+									aria-valuemax={MAX_INK_CONTRAST_THRESHOLD}
+									aria-valuenow={uploadThreshold}
+									aria-label="Background removal sensitivity"
+								/>
+								<div className="text-muted-foreground flex justify-between text-xs">
+									<span>Less</span>
+									<span>More</span>
+								</div>
+								{!hasProcessedUpload && !keepOriginalUpload ? (
+									<p className="text-muted-foreground text-xs">
+										No ink could be isolated at this setting. Keep the original, or try a
+										different sensitivity.
+									</p>
+								) : null}
 							</div>
 							{canSaveAsDefault ? (
 								<div className="flex justify-center">
