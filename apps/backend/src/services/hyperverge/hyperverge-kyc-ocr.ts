@@ -104,6 +104,27 @@ const PLACE_OF_ISSUE_FIELD_KEYS = [
 	"authority",
 ] as const
 
+const COUNTRY_FIELD_KEYS = [
+	"countryCode",
+	"country_code",
+	"countryId",
+	"country_id",
+	"country",
+	"issuingCountry",
+	"issuing_country",
+	"nationality",
+	"nationalityCode",
+	"nationality_code",
+] as const
+
+const NATIONALITY_FIELD_KEYS = [
+	"nationality",
+	"nationalityName",
+	"nationality_name",
+	"citizenOf",
+	"citizen_of",
+] as const
+
 const FULL_NAME_FIELD_KEYS = [
 	"fullName",
 	"full_name",
@@ -615,6 +636,66 @@ export function extractIdIssueDateFromOcr(ocr: Record<string, unknown>): string 
 
 export function extractIdPlaceOfIssueFromOcr(ocr: Record<string, unknown>): string | null {
 	return extractFieldFromOcr(ocr, PLACE_OF_ISSUE_FIELD_KEYS)?.trim() || null
+}
+
+/**
+ * Passport / ID issuing country from OCR (`countryCode`, `countryId`, nationality, MRZ).
+ * Used to distinguish Philippine vs foreign passports when HyperVerge returns `idType: passport`.
+ */
+export function extractIdCountryFromOcr(ocr: Record<string, unknown>): string | null {
+	const direct = extractFieldFromOcr(ocr, COUNTRY_FIELD_KEYS)?.trim()
+	if (direct) return direct
+
+	const mrz = extractFieldFromOcr(ocr, ["mrzString", "mrz_string", "mrz2", "mrz"])
+	if (mrz) {
+		// TD3 passport MRZ line 2: passportNo(9) + check + nationality(3) …
+		const mrz2Nationality = /^[A-Z0-9<]{9}\d([A-Z]{3})/i.exec(mrz.replace(/\s+/g, ""))
+		if (mrz2Nationality?.[1]) return mrz2Nationality[1].toUpperCase()
+		// TD3 line 1: P<XXX… issuing state
+		const mrz1Issuer = /^P[<A-Z]([A-Z]{3})/i.exec(mrz.replace(/\s+/g, ""))
+		if (mrz1Issuer?.[1]) return mrz1Issuer[1].toUpperCase()
+	}
+
+	if (isRecord(ocr.userDetails)) {
+		const fromUserDetails = extractIdCountryFromOcr(ocr.userDetails)
+		if (fromUserDetails) return fromUserDetails
+	}
+	if (isRecord(ocr.mergedFields)) {
+		const fromMerged = extractIdCountryFromOcr(ocr.mergedFields)
+		if (fromMerged) return fromMerged
+	}
+
+	return null
+}
+
+/** Printed nationality (e.g. "REPUBLIC OF CHINA") for certificate place-of-issue fallback. */
+export function extractIdNationalityFromOcr(ocr: Record<string, unknown>): string | null {
+	const direct = extractFieldFromOcr(ocr, NATIONALITY_FIELD_KEYS)?.trim()
+	if (direct) return direct
+	if (isRecord(ocr.userDetails)) {
+		const nested = extractIdNationalityFromOcr(ocr.userDetails)
+		if (nested) return nested
+	}
+	if (isRecord(ocr.mergedFields)) {
+		const nested = extractIdNationalityFromOcr(ocr.mergedFields)
+		if (nested) return nested
+	}
+	return null
+}
+
+/** Country from Logs API (module OCR + `userDetails`). */
+export function extractIdCountryFromLogs(logs: HyperVergeLogsApiResponse): string | null {
+	const ocr = pickOcrFieldsFromLogs(logs)
+	if (ocr) {
+		const fromOcr = extractIdCountryFromOcr(ocr)
+		if (fromOcr) return fromOcr
+	}
+	const result = logs.result
+	if (isRecord(result) && isRecord(result.userDetails)) {
+		const fromUserDetails = extractIdCountryFromOcr(result.userDetails)
+		if (fromUserDetails) return fromUserDetails
+	}
+	return null
 }
 
 /** Parse expiry from Logs API response (module OCR + deep fallback). */

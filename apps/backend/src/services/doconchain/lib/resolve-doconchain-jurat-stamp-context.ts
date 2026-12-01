@@ -27,11 +27,15 @@ import {
 import {
 	formatGovernmentIdTypeLabel,
 	governmentIdIssuingAuthority,
+	isForeignPassportLabel,
 	readHypervergeTransactionDocumentType,
 } from "@/services/hyperverge/government-id-type-label"
 import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
+	extractIdCountryFromLogs,
+	extractIdCountryFromOcr,
 	extractIdIssueDateFromOcr,
+	extractIdNationalityFromOcr,
 	extractIdNumberFromOcr,
 	extractIdPlaceOfIssueFromOcr,
 	extractIdTypeFromLogs,
@@ -79,7 +83,10 @@ function trimmed(value: string | null | undefined): string {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v)
 
-/** `ocr_json` = `{ modules: [{ fieldsExtracted }], mergedFields }`; merged wins over per-side fields. */
+/**
+ * `ocr_json` = `{ modules: [{ fieldsExtracted }], mergedFields, userDetails }`;
+ * merged wins over per-side fields; userDetails fills gaps (e.g. countryId).
+ */
 function flattenKycOcrJson(ocrJson: unknown): Record<string, unknown> | null {
 	if (!isRecord(ocrJson)) return null
 	const out: Record<string, unknown> = {}
@@ -93,6 +100,11 @@ function flattenKycOcrJson(ocrJson: unknown): Record<string, unknown> | null {
 		}
 	}
 	if (isRecord(ocrJson.mergedFields)) Object.assign(out, ocrJson.mergedFields)
+	if (isRecord(ocrJson.userDetails)) {
+		for (const [key, value] of Object.entries(ocrJson.userDetails)) {
+			if (!(key in out) || out[key] == null || out[key] === "") out[key] = value
+		}
+	}
 	return Object.keys(out).length ? out : null
 }
 
@@ -470,10 +482,19 @@ async function loadSignerIdentity(
 				(candidate.userId ? latestTxnByUser.get(candidate.userId) : undefined)
 
 			const evidence = await resolveIdEvidence(txn, kycLogs)
+			const profileIdType = trimmed(client?.governmentIdType ?? enp?.governmentIdType)
+			// Prefer OCR when it shows a foreign passport — stored profiles may still say Philippine Passport.
 			const validIdType =
-				trimmed(client?.governmentIdType ?? enp?.governmentIdType) || evidence.idType
+				(evidence.idType && isForeignPassportLabel(evidence.idType)
+					? evidence.idType
+					: null) ||
+				profileIdType ||
+				evidence.idType
 			const placeOfIssue =
 				(evidence.ocr ? extractIdPlaceOfIssueFromOcr(evidence.ocr) : null) ??
+				(isForeignPassportLabel(validIdType) && evidence.ocr
+					? extractIdNationalityFromOcr(evidence.ocr)
+					: null) ??
 				governmentIdIssuingAuthority(validIdType)
 
 			const clientName = client
@@ -528,12 +549,11 @@ async function resolveIdEvidence(
 }> {
 	const stored = flattenKycOcrJson(txn?.ocrJson)
 	let ocr = stored
-	let idType = formatGovernmentIdTypeLabel(
-		readHypervergeTransactionDocumentType(txn?.rawResponseJson)
-	)
+	let rawIdType = readHypervergeTransactionDocumentType(txn?.rawResponseJson)
 
 	const hvTransactionId = trimmed(txn?.hvTransactionId)
-	const needsLogs = !stored || !extractIdNumberFromOcr(stored) || !idType
+	const needsLogs =
+		!stored || !extractIdNumberFromOcr(stored) || !rawIdType || !(stored && extractIdCountryFromOcr(stored))
 	if (
 		needsLogs &&
 		kycLogs &&
@@ -549,7 +569,11 @@ async function resolveIdEvidence(
 			])
 			const fromLogs = pickOcrFieldsFromLogs(logs)
 			if (fromLogs) ocr = { ...fromLogs, ...(stored ?? {}) }
-			idType ??= formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs))
+			rawIdType ??= extractIdTypeFromLogs(logs)
+			if (ocr && !extractIdCountryFromOcr(ocr)) {
+				const countryFromLogs = extractIdCountryFromLogs(logs)
+				if (countryFromLogs) ocr = { ...ocr, countryCode: countryFromLogs }
+			}
 		} catch (err) {
 			log.warn(
 				`HyperVerge logs lookup failed for jurat signer txn=${hvTransactionId}: ${
@@ -559,7 +583,9 @@ async function resolveIdEvidence(
 		}
 	}
 
-	if (!idType && ocr) idType = formatGovernmentIdTypeLabel(extractIdTypeFromOcr(ocr))
+	if (!rawIdType && ocr) rawIdType = extractIdTypeFromOcr(ocr)
+	const country = ocr ? extractIdCountryFromOcr(ocr) : null
+	const idType = formatGovernmentIdTypeLabel(rawIdType, { country })
 
 	return {
 		ocr,

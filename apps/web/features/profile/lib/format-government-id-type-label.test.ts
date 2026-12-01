@@ -21,6 +21,12 @@ describe("formatGovernmentIdTypeLabel", () => {
 		expect(formatGovernmentIdTypeLabel("phl_philid")).toBe("Philippine National ID")
 	})
 
+	it("labels non-PH passport OCR as Foreign Passport", () => {
+		expect(formatGovernmentIdTypeLabel("passport", { country: "twn" })).toBe("Foreign Passport")
+		expect(formatGovernmentIdTypeLabel("Foreign Passport")).toBe("Foreign Passport")
+		expect(formatGovernmentIdTypeLabel("passport", { country: "phl" })).toBe("Philippine Passport")
+	})
+
 	it("keeps already-friendly labels", () => {
 		expect(formatGovernmentIdTypeLabel("LTO Driver's License")).toBe("LTO Driver's License")
 		expect(formatGovernmentIdTypeLabel("Philippine National ID")).toBe("Philippine National ID")

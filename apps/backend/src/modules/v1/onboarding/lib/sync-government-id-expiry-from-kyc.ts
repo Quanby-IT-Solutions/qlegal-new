@@ -16,6 +16,7 @@ import {
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	extractExpiryDateFromLogs,
+	extractIdCountryFromLogs,
 	extractIdTypeFromLogs,
 	pickOcrFieldsFromLogs,
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
@@ -72,7 +73,9 @@ async function resolveGovernmentIdFromLogs(
 			if (ocr) lastHadOcr = true
 
 			const typeLabel: string | null =
-				formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs)) ?? lastTypeLabel
+				formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs), {
+					country: extractIdCountryFromLogs(logs),
+				}) ?? lastTypeLabel
 			if (typeLabel) lastTypeLabel = typeLabel
 
 			const expiryYmd: string | null = extractExpiryDateFromLogs(logs) ?? lastExpiryYmd
