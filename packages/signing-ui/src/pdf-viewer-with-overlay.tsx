@@ -416,30 +416,45 @@ export function PdfViewerWithOverlay({
 	}
 
 	const getFieldContent = (field: FieldOverlay) => {
+		const asBoldInitials = (value: string) =>
+			field.type === "INITIAL" ? (
+				<span style={{ fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" }}>
+					{value}
+				</span>
+			) : (
+				value
+			)
+
 		if (field.id === currentFieldId && field.previewValue) {
-			if (field.type === "SIGNATURE" && field.previewValue.startsWith("data:image")) {
+			if (
+				(field.type === "SIGNATURE" || field.type === "INITIAL") &&
+				field.previewValue.startsWith("data:image")
+			) {
 				return (
 					<img
 						src={field.previewValue}
-						alt="Signature preview"
+						alt={field.type === "INITIAL" ? "Initials preview" : "Signature preview"}
 						style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
 					/>
 				)
 			}
-			return field.previewValue
+			return asBoldInitials(field.previewValue)
 		}
 
 		if (field.signed && field.signatureValue) {
-			if (field.type === "SIGNATURE" && field.signatureValue.startsWith("data:image")) {
+			if (
+				(field.type === "SIGNATURE" || field.type === "INITIAL") &&
+				field.signatureValue.startsWith("data:image")
+			) {
 				return (
 					<img
 						src={field.signatureValue}
-						alt="Signature"
+						alt={field.type === "INITIAL" ? "Initials" : "Signature"}
 						style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
 					/>
 				)
 			}
-			return field.signatureValue
+			return asBoldInitials(field.signatureValue)
 		}
 
 		return field.label

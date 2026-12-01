@@ -11,8 +11,11 @@ vi.mock("../api/saved-signature.hooks", () => ({
 	useSavedSignaturesQuery: () => query,
 	useSaveSavedSignatureMutation: () => ({ mutateAsync: vi.fn() }),
 	useDeleteSavedSignatureMutation: () => ({ mutate: vi.fn(), isPending: false }),
-	savedSignatureKindForField: (field: SigningUiField | null) =>
-		field?.type === "INITIAL" ? "initials" : "signature",
+	savedSignatureKindForField: (field: SigningUiField | null) => {
+		if (field?.type === "INITIAL") return "initials"
+		if (field?.type === "SIGNATURE") return "signature"
+		return null
+	},
 	savedPadImage: (saved: { signatureType?: string; value: string } | null) =>
 		saved && saved.signatureType !== "typed" ? saved.value : null,
 	savedTypedText: (saved: { signatureType?: string; value: string } | null) =>
@@ -56,24 +59,21 @@ describe("ceremony automatic saved signature selection", () => {
 		)
 	})
 
-		it.each([
+	it.each([
 		["ENP", "drawn", "SIGNATURE"],
 		["ENP", "uploaded", "SIGNATURE"],
 		["principal", "drawn", "SIGNATURE"],
 		["principal", "uploaded", "SIGNATURE"],
-		["ENP", "drawn", "INITIAL"],
-		["principal", "uploaded", "INITIAL"],
 	] as const)(
 		"%s can immediately apply a saved %s %s without Use default",
 		async (role, signatureType, type) => {
 			const user = userEvent.setup()
-			const kind = type === "INITIAL" ? "initials" : "signature"
-			query.data = { [kind]: { signatureType, value: savedImage } }
+			query.data = { signature: { signatureType, value: savedImage } }
 			const onApply = vi.fn(async () => {})
 			render(
 				<CeremonySignatureDialog
 					open
-					field={{ ...field, type, label: `${role} ${kind}` }}
+					field={{ ...field, type, label: `${role} signature` }}
 					onOpenChange={vi.fn()}
 					onApply={onApply}
 				/>
@@ -88,51 +88,114 @@ describe("ceremony automatic saved signature selection", () => {
 		}
 	)
 
-	it.each(["SIGNATURE", "INITIAL"] as const)(
-		"enables Apply when the saved %s arrives after the dialog opens",
-		async type => {
-			query.isLoading = true
-			const props = {
-				open: true,
-				field: { ...field, type },
-				onOpenChange: vi.fn(),
-				onApply: vi.fn(async () => {}),
-			}
-			const { rerender } = render(<CeremonySignatureDialog {...props} />)
-			expect(screen.getByRole("button", { name: "Provide signature" })).toBeDisabled()
-			query.data = {
-				[type === "INITIAL" ? "initials" : "signature"]: {
-					signatureType: "drawn",
-					value: savedImage,
-				},
-			}
-			query.isLoading = false
-			rerender(<CeremonySignatureDialog {...props} />)
-			await waitFor(() =>
-				expect(screen.getByRole("button", { name: "Apply signature" })).toBeEnabled()
-			)
+	it("enables Apply when the saved signature arrives after the dialog opens", async () => {
+		query.isLoading = true
+		const props = {
+			open: true,
+			field,
+			onOpenChange: vi.fn(),
+			onApply: vi.fn(async () => {}),
 		}
-	)
+		const { rerender } = render(<CeremonySignatureDialog {...props} />)
+		expect(screen.getByRole("button", { name: "Provide signature" })).toBeDisabled()
+		query.data = {
+			signature: {
+				signatureType: "drawn",
+				value: savedImage,
+			},
+		}
+		query.isLoading = false
+		rerender(<CeremonySignatureDialog {...props} />)
+		await waitFor(() =>
+			expect(screen.getByRole("button", { name: "Apply signature" })).toBeEnabled()
+		)
+	})
+})
 
-	it("selects the correct saved mark again when moving from a signature to initials", async () => {
+describe("ceremony text, initials, and date fields", () => {
+	beforeEach(() => {
+		query.data = {}
+		query.isLoading = false
+	})
+
+	it("accepts plain text only for TEXT fields", async () => {
 		const user = userEvent.setup()
-		const initialsImage = "data:image/png;base64,aW5pdGlhbHM="
-		query.data = { signature: { value: savedImage }, initials: { value: initialsImage } }
 		const onApply = vi.fn(async () => {})
-		const props = { open: true, onOpenChange: vi.fn(), onApply }
-		const { rerender } = render(<CeremonySignatureDialog {...props} field={field} />)
-		await waitFor(() =>
-			expect(screen.getByRole("button", { name: "Apply signature" })).toBeEnabled()
+		render(
+			<CeremonySignatureDialog
+				open
+				field={{ ...field, id: "text-1", type: "TEXT", label: "Text" }}
+				onOpenChange={vi.fn()}
+				onApply={onApply}
+			/>
 		)
-		rerender(
-			<CeremonySignatureDialog {...props} field={{ ...field, id: "initials-1", type: "INITIAL" }} />
-		)
-		await waitFor(() =>
-			expect(screen.getByRole("button", { name: "Apply signature" })).toBeEnabled()
-		)
-		await user.click(screen.getByRole("button", { name: "Apply signature" }))
+		expect(screen.queryByRole("tab", { name: /draw/i })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Enter text" })).toBeDisabled()
+		await user.type(screen.getByLabelText("Text"), "Affidavit of support")
+		await user.click(screen.getByRole("button", { name: "Apply text" }))
 		expect(onApply).toHaveBeenCalledWith(
-			expect.objectContaining({ type: "default", dataUrl: initialsImage })
+			expect.objectContaining({ type: "typed", dataUrl: "Affidavit of support" })
 		)
+	})
+
+	it("forces initials to bold capitals and rejects draw/upload tabs", async () => {
+		const user = userEvent.setup()
+		const onApply = vi.fn(async () => {})
+		render(
+			<CeremonySignatureDialog
+				open
+				field={{ ...field, id: "ini-1", type: "INITIAL", label: "Initials" }}
+				onOpenChange={vi.fn()}
+				onApply={onApply}
+			/>
+		)
+		expect(screen.queryByRole("tab", { name: /draw/i })).not.toBeInTheDocument()
+		const input = screen.getByLabelText("Initials")
+		await user.type(input, "jd")
+		expect(input).toHaveValue("JD")
+		await user.click(screen.getByRole("button", { name: "Apply initials" }))
+		expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ type: "typed", dataUrl: "JD" }))
+	})
+
+	it("prefills typed saved initials", async () => {
+		query.data = { initials: { signatureType: "typed", value: "er" } }
+		const onApply = vi.fn(async () => {})
+		render(
+			<CeremonySignatureDialog
+				open
+				field={{ ...field, id: "ini-2", type: "INITIAL", label: "Initials" }}
+				onOpenChange={vi.fn()}
+				onApply={onApply}
+			/>
+		)
+		await waitFor(() => expect(screen.getByLabelText("Initials")).toHaveValue("ER"))
+		await waitFor(() =>
+			expect(screen.getByRole("button", { name: "Apply initials" })).toBeEnabled()
+		)
+	})
+
+	it("defaults DATE fields to today and applies a readable date", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true })
+		vi.setSystemTime(new Date(2026, 11, 1, 12, 0, 0))
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+		const onApply = vi.fn(async () => {})
+		render(
+			<CeremonySignatureDialog
+				open
+				field={{ ...field, id: "date-1", type: "DATE", label: "Date" }}
+				onOpenChange={vi.fn()}
+				onApply={onApply}
+			/>
+		)
+		expect(screen.queryByRole("tab", { name: /draw/i })).not.toBeInTheDocument()
+		expect(screen.getByLabelText("Date")).toHaveValue("2026-12-01")
+		await user.click(screen.getByRole("button", { name: "Apply date" }))
+		expect(onApply).toHaveBeenCalledWith(
+			expect.objectContaining({
+				type: "typed",
+				dataUrl: expect.stringMatching(/December.*2026/),
+			})
+		)
+		vi.useRealTimers()
 	})
 })

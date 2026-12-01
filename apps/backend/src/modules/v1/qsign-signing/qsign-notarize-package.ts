@@ -729,6 +729,28 @@ export async function loadCeremonySignatures(
 		}
 		if (field.type !== "signature" && field.type !== "initials") continue
 		if (!field.signatureValue || !field.signatureType) continue
+		// Typed initials (and plain-text leftovers) print as bold capitals, not ink images.
+		if (
+			field.type === "initials" &&
+			(field.signatureType === "typed" || !field.signatureValue.startsWith("data:"))
+		) {
+			const text = await printableFieldText(field.signatureValue)
+			if (!text) continue
+			signatures.push({
+				id: field.id,
+				signatureValue: text.toUpperCase(),
+				signatureType: "typed",
+				x: field.x,
+				y: field.y,
+				width: field.width,
+				height: field.height,
+				pageNumber: field.page,
+				rotation: fieldRotation(field.rotation),
+				fitToBox: true,
+				bold: true,
+			})
+			continue
+		}
 		signatures.push({
 			id: field.id,
 			signatureValue: field.signatureValue,
