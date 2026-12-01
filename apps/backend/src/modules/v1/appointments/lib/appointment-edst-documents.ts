@@ -154,21 +154,19 @@ function receiptValues(
 	const stamps = resolveUpdateEdstStamps(input, expectedCount)
 	if (stamps.length === 0) {
 		throw new ORPCError("BAD_REQUEST", {
-			message: "Enter the eDST amount and ATC code for each stamp.",
+			message: "Enter the eDST amount and ATC code.",
 		})
 	}
-	if (expectedCount > 0 && stamps.length !== expectedCount) {
-		throw new ORPCError("BAD_REQUEST", {
-			message: `This document has ${expectedCount} eDST stamp${expectedCount === 1 ? "" : "s"}; provide amount and ATC for each.`,
-		})
-	}
+	// Stamp quantity (`edstCount`) is metadata from the quote. BIR details are one shared
+	// transaction (amount + ATC + txn + paidAt) for the instrument — not one row per stamp.
 	const amountPhp = sumEdstStampsAmountPhp(stamps)
+	const shared = stamps[0]!
 	return {
 		edstTransactionNo: input.transactionNo.trim(),
 		edstPaidAt: new Date(input.paidAt),
 		edstAmountCentavos: amountPhp * 100,
-		edstAtcCode: stamps[0]?.atcCode ?? null,
-		edstStamps: edstStampsToPersistedRows(stamps),
+		edstAtcCode: shared.atcCode ?? null,
+		edstStamps: edstStampsToPersistedRows([{ amountPhp, atcCode: shared.atcCode }]),
 	}
 }
 

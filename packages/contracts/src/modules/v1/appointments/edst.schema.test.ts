@@ -102,9 +102,9 @@ describe("quoted notarial fee includes the ENP-entered DST", () => {
 		})
 	})
 
-	it("sums per-stamp amounts when edstStamps is provided", () => {
+	it("sums stamp amounts and keeps an explicit stamp quantity", () => {
 		expect(
-			resolveQuotedFeeAndEdst(100, 0, 0, [
+			resolveQuotedFeeAndEdst(100, 2, 0, [
 				{ amountPhp: 30, atcCode: "DS200" },
 				{ amountPhp: 45, atcCode: "DS2114" },
 			])
@@ -116,6 +116,15 @@ describe("quoted notarial fee includes the ENP-entered DST", () => {
 				{ amountPhp: 30, atcCode: "DS200" },
 				{ amountPhp: 45, atcCode: "DS2114" },
 			],
+		})
+	})
+
+	it("lets one shared amount/ATC cover a higher stamp quantity", () => {
+		expect(resolveQuotedFeeAndEdst(100, 3, 0, [{ amountPhp: 60, atcCode: "DS114" }])).toEqual({
+			feePhp: 100,
+			edstCount: 3,
+			edstAmountPhp: 60,
+			edstStamps: [{ amountPhp: 60, atcCode: "DS114" }],
 		})
 	})
 })
@@ -156,7 +165,7 @@ describe("persistedEdstQuote", () => {
 		)
 	})
 
-	it("persists distinct per-stamp amounts and ATCs", () => {
+	it("persists one shared BIR amount/ATC while keeping stamp quantity", () => {
 		expect(
 			persistedEdstQuote({
 				edstCount: 2,
@@ -169,10 +178,7 @@ describe("persistedEdstQuote", () => {
 			edstCount: 2,
 			edstAmountCentavos: 8000,
 			edstAtcCode: "DS200",
-			edstStamps: [
-				{ amountCentavos: 3000, atcCode: "DS200" },
-				{ amountCentavos: 5000, atcCode: "DS2114" },
-			],
+			edstStamps: [{ amountCentavos: 8000, atcCode: "DS200" }],
 		})
 	})
 
