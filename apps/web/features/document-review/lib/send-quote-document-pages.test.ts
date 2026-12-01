@@ -192,6 +192,18 @@ describe("send quote document pages", () => {
 				}
 			)
 		).toMatchObject({ fileObjectId: "doc-b", field: "edstAtc" })
+		// One shared amount/ATC is enough for any stamp quantity.
+		expect(
+			findFirstInvalidQuoteLine(
+				[
+					line("doc-a", {
+						edstCount: 3,
+						edstStamps: [{ amountPhp: "30", atcCode: "DS114" }],
+					}),
+				],
+				{ isConsultation: false }
+			)
+		).toBeNull()
 		expect(
 			findFirstInvalidQuoteLine([line("doc-a"), line("doc-b")], {
 				isConsultation: false,

@@ -119,14 +119,14 @@ export const UpdateAppointmentDocumentEdstSchema = z
 		if (data.amountPhp === undefined) {
 			ctx.addIssue({
 				code: "custom",
-				message: "Enter the eDST amount paid for each stamp.",
+				message: "Enter the eDST amount paid.",
 				path: ["stamps"],
 			})
 		}
 		if (!data.atcCode) {
 			ctx.addIssue({
 				code: "custom",
-				message: "Enter the eDST ATC code for each stamp.",
+				message: "Enter the eDST ATC code.",
 				path: ["stamps"],
 			})
 		}

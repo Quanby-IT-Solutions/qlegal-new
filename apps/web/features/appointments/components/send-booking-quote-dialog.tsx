@@ -320,11 +320,9 @@ export function SendBookingQuoteDialog({
 									stamp.amountPhp > 0 && Boolean(stamp.atcCode)
 							)
 					: []
-			if (line.edstCount > 0 && edstStamps.length !== line.edstCount) {
+			if (line.edstCount > 0 && edstStamps.length === 0) {
 				showQuoteDocument(line.fileObjectId)
-				toast.error(
-					`${line.label}: Enter the amount paid and ATC code for each eDST stamp.`
-				)
+				toast.error(`${line.label}: Enter the eDST amount paid and ATC code.`)
 				return
 			}
 			const { feePhp, edstCount, edstAmountPhp } = resolveQuotedFeeAndEdst(
