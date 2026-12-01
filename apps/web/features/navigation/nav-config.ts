@@ -258,7 +258,7 @@ export const adminNavItems: NavItem[] = [
 	{
 		label: "Audit Trails",
 		shortLabel: "Audit Trails",
-		href: "/audit-trails" as Route,
+		href: "/admin/audit-trails" as Route,
 		roles: ["admin", "super_admin"],
 	},
 	{
