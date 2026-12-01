@@ -452,16 +452,30 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 	const isIenInPerson = isInPersonQuicksignAppointment(appointment)
 	const edstBlocksOpenIen = isIenInPerson && detailsBlockSessionStart
-	const canOpenIen =
-		isEnpForAppointment &&
-		isIenInPerson &&
-		(appointment.status === "confirmed" || appointment.status === "in_session") &&
+	const ienSessionStatusOk =
+		appointment.status === "confirmed" || appointment.status === "in_session"
+	/** Show the control whenever this is a confirmed IEN for the assigned ENP — not only after the linked review finishes loading. */
+	const showOpenIenButton = isEnpForAppointment && isIenInPerson && ienSessionStatusOk
+	const ienReviewReady =
 		linkedReviewRequest?.status === "approved" &&
 		linkedReviewRequest.approvedPath === "quicksign" &&
 		Boolean(linkedReviewRequest.activeQuicksignProjectId)
+	const canOpenIen = showOpenIenButton && ienReviewReady
+	const openIenBlockedReason = !showOpenIenButton
+		? undefined
+		: edstBlocksOpenIen
+			? VIEW_DETAILS_REVIEW_REQUIRED_TITLE
+			: !ienReviewReady
+				? reviewListQ.isPending || linkedReviewQ.isPending
+					? "Loading IEN session…"
+					: "IEN session is not ready yet. Open the linked review from Reviews if this persists."
+				: undefined
 
 	async function openIenSession() {
 		if (!canOpenIen || ienSessionLaunchOpen || edstBlocksOpenIen || !linkedReviewRequest) {
+			if (showOpenIenButton && openIenBlockedReason) {
+				toast.error(openIenBlockedReason)
+			}
 			return
 		}
 		setIenSessionLaunchOpen(true)
@@ -601,17 +615,21 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						: "Start opens at the scheduled meeting time"}
 				</span>
 			) : null}
-			{canOpenIen ? (
+			{showOpenIenButton ? (
 				<Button
 					type="button"
 					onClick={() => void openIenSession()}
-					disabled={ienSessionLaunchOpen || edstBlocksOpenIen}
-					title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
+					disabled={ienSessionLaunchOpen || Boolean(openIenBlockedReason)}
+					title={openIenBlockedReason}
 				>
-					{ienSessionLaunchOpen ? "Opening..." : "Open IEN session"}
+					{ienSessionLaunchOpen
+						? "Opening..."
+						: reviewListQ.isPending || linkedReviewQ.isPending
+							? "Loading IEN…"
+							: "Open IEN session"}
 				</Button>
 			) : null}
-			{canOpenIen && edstBlocksOpenIen ? (
+			{showOpenIenButton && edstBlocksOpenIen ? (
 				<span className="text-muted-foreground text-xs">
 					{VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the
 					session.
@@ -700,13 +718,24 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					</div>
 
 					{isEnpForAppointment ? (
-						<NextStepBanner
-							step={enpAppointmentNextStep(appointment.status, {
+						(() => {
+							const enpStep = enpAppointmentNextStep(appointment.status, {
 								detailsReviewBlocked: detailsBlockSessionStart || edstBlocksStartRen,
 								appointmentPurpose: appointment.appointmentPurpose,
 								ienInPersonQuicksign: isIenInPerson,
-							})}
-						/>
+							})
+							return (
+								<NextStepBanner
+									step={enpStep}
+									onAction={
+										enpStep.action === "Open IEN session"
+											? () => void openIenSession()
+											: undefined
+									}
+									actionDisabled={ienSessionLaunchOpen || Boolean(openIenBlockedReason)}
+								/>
+							)
+						})()
 					) : isClientForAppointment ? (
 						(() => {
 							let clientStep = clientAppointmentNextStep(appointment.status, {
