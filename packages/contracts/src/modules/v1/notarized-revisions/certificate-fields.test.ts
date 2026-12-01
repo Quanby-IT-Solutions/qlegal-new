@@ -8,6 +8,7 @@ import { NOTARIAL_RENDER_ACTS } from "@repo/qsign-contracts/notarial-render"
 import {
 	CERTIFICATE_ACT_TYPES,
 	CERTIFICATE_FIELD_SPECS,
+	certificateCorrectedLine,
 	certificateFieldNamesForParties,
 	certificateFieldSpec,
 	CertificateOverridesSchema,
@@ -307,5 +308,16 @@ describe("diff hash parity", () => {
 		const diff = RevisionDiffSchema.parse(fixture.diff)
 		expect(canonicalRevisionDiffJson(diff)).toBe(fixture.canonical)
 		expect(createHash("sha256").update(fixture.canonical).digest("hex")).toBe(fixture.sha256)
+	})
+})
+
+describe("certificateCorrectedLine (D5)", () => {
+	it("names only, in printed order, one final period", () => {
+		expect(certificateCorrectedLine(["enp.fullName", "actType", "clause.text"])).toBe(
+			"Certificate details corrected: Act type, Notarial wording, ENP name."
+		)
+		expect(certificateCorrectedLine(["enp.ptrNumber"])).toBe("Certificate details corrected: PTR No.")
+		expect(certificateCorrectedLine([])).toBeNull()
+		expect(certificateCorrectedLine(["enb.docNo"])).toBeNull()
 	})
 })

@@ -385,6 +385,14 @@ export function certificateFieldNamesForParties(keys: readonly string[]): string
 	return names
 }
 
+/** D5 party line, or null when no certificate detail changed. */
+export function certificateCorrectedLine(keys: readonly string[]): string | null {
+	const names = certificateFieldNamesForParties(keys)
+	if (names.length === 0) return null
+	const list = names.join(", ")
+	return `Certificate details corrected: ${list}${list.endsWith(".") ? "" : "."}`
+}
+
 export const CertificateOverridesSchema = z
 	.object({
 		v: z.literal(CERTIFICATE_OVERRIDES_VERSION),

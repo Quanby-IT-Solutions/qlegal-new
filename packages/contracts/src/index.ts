@@ -2168,6 +2168,7 @@ export {
 	CLAUSE_TOKEN_DATE,
 	CLAUSE_TOKEN_PAGES,
 	CLAUSE_WARN_PRINT_SIZE,
+	certificateCorrectedLine,
 	clauseTokenIssue,
 	normalizeCertificateValue,
 	RevisionCertificateDiffEntrySchema,
