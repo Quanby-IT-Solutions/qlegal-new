@@ -811,44 +811,26 @@ function buildPresignedNotaryInfo(
 		edst?: DoconchainEdstStampFields | null
 	}
 ) {
+	// Same printed certificate lines as live; keep presigned-only aliases + ENB entry number.
+	const live = buildLiveNotaryInfo(enp, {
+		sealName: args.sealName,
+		roll: args.roll,
+		commission: args.commission,
+		mode: args.mode,
+		mcle: args.mcle,
+		email: args.email,
+		businessAddress: args.businessAddress,
+		notarialBook: args.notarialBook,
+		publicAppUrl: args.publicAppUrl,
+		edst: args.edst,
+	})
 	return {
-		type: "notary",
-		atty_name: args.sealName,
-		roll_no: args.roll,
-		roll_no_date: "",
-		commission_no: args.commission,
-		commission_no_valid_until: formatDcCommissionValidUntil(enp.commissionValidUntil),
-		PTR_no: str(enp.ptrNo),
-		PTR_no_location: truncateSealField(str(enp.ptrLocation), 24),
-		PTR_no_date: formatDcPtrOrMcleDate(enp.ptrDate),
-		IBP_no: str(enp.ibpNo),
-		IBP_no_date: "",
-		IBP_chapter: truncateSealField(str(enp.ibpChapter), 32),
-		email_address: args.email,
-		business_address: args.businessAddress,
+		...live,
 		email: args.email,
 		address: args.businessAddress,
-		MCLE_no_period: args.mcle.MCLE_no_period,
-		MCLE_no: args.mcle.MCLE_no,
 		MCLE_no_date: args.mcle.MCLE_no_date,
-		MCLE_no_date_valid: args.mcle.MCLE_no_date_valid,
-		MCLE_no_date_until: args.mcle.MCLE_no_date_until,
-		ULAS_compliance: truncateSealField(str(enp.ulasCompliance), 48) || "N/A",
-		mode_of_notarization: args.mode,
-		doc_no: str(args.notarialBook?.docNo),
-		page_no: str(args.notarialBook?.pageNo),
-		book_no: str(args.notarialBook?.bookNo),
-		series_of: str(args.notarialBook?.seriesOf),
 		entry_number: args.entryNumber,
 		notarial_entry_number: args.entryNumber,
-		quanby_url:
-			str(args.notarialBook?.quanbyUrl) ||
-			buildDoconchainCommissionStatusUrl({
-				publicAppUrl: args.publicAppUrl,
-				commissionNo: args.commission,
-				rollNo: args.roll,
-			}),
-		...(buildEdstNotaryFields(args.edst) ?? {}),
 	}
 }
 
@@ -888,7 +870,8 @@ export function buildDoconchainDocumentStampJson(
 	const enpRoleNumber = roll || commission
 	const mcle = resolveDoconchainMcleStampFields(enp)
 	const email = truncateSealField(str(enp.email), 48)
-	const businessAddress = truncateSealField(str(enp.notaryAddress), 56)
+	// Full address — do not ellipsize; DocOnChain wraps long business addresses on the cert.
+	const businessAddress = str(enp.notaryAddress)
 
 	const explicit = str(options?.modeOfNotarization)
 	const mode = explicit || resolveDoconchainModeOfNotarization(options?.sessionMode)
