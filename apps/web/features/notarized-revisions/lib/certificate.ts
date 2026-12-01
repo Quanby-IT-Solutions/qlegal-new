@@ -6,6 +6,7 @@ import {
 	type CertificateEditorState,
 	type CertificateOverrides,
 	type RevisionOverrides,
+	type RevisionWarning,
 } from "@repo/contracts"
 
 /**
@@ -213,19 +214,56 @@ export function differsFromRecord(
 	return records.some(record => fold(record.value) !== fold(value))
 }
 
+/**
+ * Keys whose change always needs the confirm tick (techlead, L-5): the act switch and the ENP
+ * identity (C1–C3), even with no Notarial Book act or ENP profile to compare with.
+ */
+export const ALWAYS_CONFIRM_KEYS: readonly string[] = [
+	"actType",
+	"enp.fullName",
+	"enp.rollNumber",
+	"enp.commissionNumber",
+]
+
+/** Whether a changed record-backed row needs its confirm tick (mirror of the server). */
+export function needsConfirmation(
+	state: Pick<CertificateEditorState, "registryActType">,
+	field: CertificateEditorField,
+	value: string
+): boolean {
+	return ALWAYS_CONFIRM_KEYS.includes(field.key) || differsFromRecord(state, field, value)
+}
+
+/**
+ * A finding that stops Publish until the value changes (the server's `blocking` flag; older
+ * servers without it: CERTIFICATE_UNRENDERABLE). Advisory findings (`blocking: false`, e.g. prints
+ * small) never block.
+ */
+export function isBlockingFinding(warning: Pick<RevisionWarning, "code" | "blocking">): boolean {
+	return warning.blocking ?? warning.code === "CERTIFICATE_UNRENDERABLE"
+}
+
+/** Certificate fit findings (can't print / prints small) shown on a row. */
+export function isFitFinding(warning: Pick<RevisionWarning, "code">): boolean {
+	return warning.code === "CERTIFICATE_UNRENDERABLE" || warning.code === "TEXT_OVERFLOW"
+}
+
 export type CertificateSummary = {
 	changed: string[]
 	/** Changed record-backed keys that still need their tick. */
 	unconfirmed: string[]
 	/** Custom wording kept for another act and not yet reviewed. */
 	clauseMismatch: boolean
+	/** Changed keys with a blocking fit finding (can't be printed). */
+	cantPrint: string[]
 }
 
 export function certificateSummary(
 	state: CertificateEditorState | null | undefined,
-	overrides: RevisionOverrides
+	overrides: RevisionOverrides,
+	warnings: readonly RevisionWarning[] = []
 ): CertificateSummary {
-	if (!state) return { changed: [], unconfirmed: [], clauseMismatch: false }
+	if (!state) return { changed: [], unconfirmed: [], clauseMismatch: false, cantPrint: [] }
 	const fields = certificateFields(overrides)
 	const acknowledged = new Set(overrides.certificate?.acknowledged ?? [])
 	const changed: string[] = []
@@ -235,7 +273,7 @@ export function certificateSummary(
 		changed.push(field.key)
 		if (
 			field.tier === "record" &&
-			differsFromRecord(state, field, fields[field.key]!) &&
+			needsConfirmation(state, field, fields[field.key]!) &&
 			!acknowledged.has(field.key)
 		) {
 			unconfirmed.push(field.key)
@@ -244,7 +282,12 @@ export function certificateSummary(
 	const clause = fields["clause.text"]
 	const clauseMismatch =
 		!!clause && overrides.certificate?.clauseForAct !== effectiveActType(overrides, state)
-	return { changed, unconfirmed, clauseMismatch }
+	const cantPrint = changed.filter(key =>
+		warnings.some(
+			warning => warning.fieldKey === key && isFitFinding(warning) && isBlockingFinding(warning)
+		)
+	)
+	return { changed, unconfirmed, clauseMismatch, cantPrint }
 }
 
 export function counterLabel(summary: CertificateSummary): string {
@@ -257,6 +300,10 @@ export function counterLabel(summary: CertificateSummary): string {
 
 /** "Confirm 1 detail in Certificate details." (publish helper). */
 export function publishBlockedCopy(summary: CertificateSummary): string | null {
+	if (summary.cantPrint.length) {
+		const n = summary.cantPrint.length
+		return `Fix ${n} detail${n === 1 ? "" : "s"} that can't be printed in Certificate details.`
+	}
 	if (summary.unconfirmed.length) {
 		const n = summary.unconfirmed.length
 		return `Confirm ${n} detail${n === 1 ? "" : "s"} in Certificate details.`

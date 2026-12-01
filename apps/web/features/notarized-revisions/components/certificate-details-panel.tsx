@@ -34,7 +34,10 @@ import {
 	confirmSentence,
 	differsFromRecord,
 	effectiveActType,
+	isBlockingFinding,
+	isFitFinding,
 	markClauseReviewed,
+	needsConfirmation,
 	RECORD_LABELS,
 	restoreAllCertificate,
 	setAcknowledged,
@@ -79,7 +82,7 @@ export function CertificateDetailsPanel({
 	const restoreRef = React.useRef<HTMLButtonElement>(null)
 	const actRef = React.useRef<HTMLSelectElement>(null)
 	const fields = certificateFields(overrides)
-	const summary = certificateSummary(state, overrides)
+	const summary = certificateSummary(state, overrides, warnings)
 	const act = effectiveActType(overrides, state)
 	const clauseField = state.fields.find(field => field.key === "clause.text")
 	const dateField = state.fields.find(field => field.key === "locked.date")
@@ -198,7 +201,7 @@ export function CertificateDetailsPanel({
 				const changed = rows.filter(field => field.key in fields).length
 				const pending = rows.some(field => summary.unconfirmed.includes(field.key))
 				const blocking = rows.some(field =>
-					warningFor(field.key).some(warning => warning.code === "CERTIFICATE_UNRENDERABLE")
+					warningFor(field.key).some(warning => isFitFinding(warning) && isBlockingFinding(warning))
 				)
 				const expanded = open[section.key] !== false
 				return (
@@ -376,13 +379,12 @@ function FieldRow({
 	const id = fieldId(field.key)
 	const value = certificateValue(overrides, field)
 	const changed = field.key in certificateFields(overrides)
-	const needsTick = field.tier === "record" && changed && differsFromRecord(state, field, value)
+	const needsTick = field.tier === "record" && changed && needsConfirmation(state, field, value)
+	const differs = needsTick && differsFromRecord(state, field, value)
 	const acknowledged = (overrides.certificate?.acknowledged ?? []).includes(field.key)
 	const isAct = field.key === "actType"
 	const actDisabled = isAct && !!state.actOptions.disabledReason
-	const errors = warnings.filter(
-		warning => warning.code === "CERTIFICATE_UNRENDERABLE" || warning.code === "TEXT_OVERFLOW"
-	)
+	const findings = warnings.filter(isFitFinding)
 	const record = field.records.find(item => item.record !== "template")
 	const display = (raw: string) => (isAct ? actLabel(raw) : raw || "—")
 
@@ -427,7 +429,7 @@ function FieldRow({
 					value={value}
 					maxLength={field.max}
 					disabled={disabled}
-					aria-invalid={errors.length ? true : undefined}
+					aria-invalid={findings.some(isBlockingFinding) ? true : undefined}
 					onChange={event => onValue(event.target.value)}
 				/>
 			)}
@@ -465,13 +467,25 @@ function FieldRow({
 			{needsTick ? (
 				<div className="space-y-2 rounded-md bg-amber-500/12 p-2 text-xs">
 					<p className="text-foreground font-medium">
-						{isAct
-							? `Differs from the Notarial Book and Supreme Court record (${actLabel(state.registryActType)}).`
-							: record
-								? `Differs from the ${RECORD_LABELS[record.record] ?? record.record} (${record.value || "blank"}).`
-								: "Differs from the official record."}
+						{differs
+							? isAct
+								? `Differs from the Notarial Book and Supreme Court record (${actLabel(state.registryActType)}).`
+								: record
+									? `Differs from the ${RECORD_LABELS[record.record] ?? record.record} (${record.value || "blank"}).`
+									: "Differs from the official record."
+							: isAct
+								? state.registryActType
+									? `Matches the Notarial Book record (${actLabel(state.registryActType)}).`
+									: "No Notarial Book entry to compare with."
+								: record
+									? `Matches the ${RECORD_LABELS[record.record] ?? record.record}.`
+									: "No ENP profile to compare with."}
 					</p>
-					<p className="text-muted-foreground">That record is not changed by this correction.</p>
+					<p className="text-muted-foreground">
+						{differs
+							? "That record is not changed by this correction."
+							: "This detail always needs your confirmation."}
+					</p>
 					{!groupTick ? (
 						<ConfirmTick
 							id={confirmId(field.key)}
@@ -483,17 +497,8 @@ function FieldRow({
 					) : null}
 				</div>
 			) : null}
-			{errors.map(warning => (
-				<p
-					key={warning.message}
-					role="alert"
-					className={cn(
-						"bg-destructive/10 dark:bg-destructive/20 rounded p-1.5 text-xs",
-						ERROR_TEXT
-					)}
-				>
-					{warning.message}
-				</p>
+			{findings.map(warning => (
+				<FitFinding key={warning.message} warning={warning} />
 			))}
 		</div>
 	)
@@ -566,9 +571,7 @@ function ClauseRow({
 					message: `This wording was written for a ${actLabel(overrides.certificate.clauseForAct)}. Review it for a ${actLabel(act)}.`,
 				}
 			: null)
-	const fit = warnings.find(
-		warning => warning.code === "TEXT_OVERFLOW" || warning.code === "CERTIFICATE_UNRENDERABLE"
-	)
+	const fit = warnings.find(isFitFinding)
 	const set = (text: string) => onChange(setCertificateValue(overrides, state, field, text))
 	const insert = (token: string) => {
 		const area = textRef.current
@@ -626,7 +629,7 @@ function ClauseRow({
 						value={value}
 						maxLength={CLAUSE_TEXT_MAX}
 						disabled={disabled}
-						aria-invalid={fit ? true : undefined}
+						aria-invalid={fit && isBlockingFinding(fit) ? true : undefined}
 						onChange={event => set(event.target.value)}
 					/>
 					<div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -710,16 +713,7 @@ function FitMeter({
 	state: CertificateEditorState
 	warning?: RevisionWarning
 }) {
-	if (warning) {
-		return (
-			<p
-				role="alert"
-				className={cn("bg-destructive/10 dark:bg-destructive/20 rounded p-1.5 text-xs", ERROR_TEXT)}
-			>
-				{warning.message}
-			</p>
-		)
-	}
+	if (warning) return <FitFinding warning={warning} />
 	if (!state.clauseFit) return null
 	if (state.clauseFit.size < 10) {
 		return (
@@ -729,6 +723,33 @@ function FitMeter({
 		)
 	}
 	return <p className="text-foreground text-xs">Fits at {state.clauseFit.size} pt</p>
+}
+
+/**
+ * One fit finding on a row: a blocking one ("Blocks publishing") is an error alert; an advisory
+ * one ("Advisory") is an amber note that never blocks Publish.
+ */
+function FitFinding({ warning }: { warning: RevisionWarning }) {
+	if (isBlockingFinding(warning)) {
+		return (
+			<p
+				role="alert"
+				data-finding="blocking"
+				className={cn("bg-destructive/10 dark:bg-destructive/20 rounded p-1.5 text-xs", ERROR_TEXT)}
+			>
+				<span className="font-semibold">Blocks publishing.</span> {warning.message}
+			</p>
+		)
+	}
+	return (
+		<p
+			role="status"
+			data-finding="advisory"
+			className="text-foreground rounded bg-amber-500/12 p-1.5 text-xs"
+		>
+			<span className="font-semibold">Advisory.</span> {warning.message}
+		</p>
+	)
 }
 
 function LockedRow({

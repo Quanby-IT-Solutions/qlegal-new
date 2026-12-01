@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest"
 import {
 	certificateSummary,
 	counterLabel,
+	differsFromRecord,
+	isBlockingFinding,
 	markClauseReviewed,
+	needsConfirmation,
 	publishBlockedCopy,
 	restoreAllCertificate,
 	setAcknowledged,
@@ -41,7 +44,7 @@ describe("T-015b certificate helpers", () => {
 		expect(next.certificate?.acknowledged).toEqual([])
 	})
 
-	it("matching the record again needs no tick (case and spacing ignored)", () => {
+	it("L-5: an ENP identity change needs its tick even when it matches the profile", () => {
 		const next = setCertificateValue(
 			NO_OVERRIDES,
 			CERT_STATE,
@@ -50,8 +53,55 @@ describe("T-015b certificate helpers", () => {
 		)
 		expect(certificateSummary(CERT_STATE, next)).toMatchObject({
 			changed: ["enp.fullName"],
-			unconfirmed: [],
+			unconfirmed: ["enp.fullName"],
 		})
+		// The row still says it matches (case and spacing ignored).
+		expect(differsFromRecord(CERT_STATE, field("enp.fullName"), "elena  cruz santos")).toBe(false)
+	})
+
+	it("L-5: an act switch needs its tick with no Notarial Book act, or back to the record's act", () => {
+		const bare = { ...CERT_STATE, registryActType: null }
+		expect(needsConfirmation(bare, field("actType"), "JURAT")).toBe(true)
+		const jurat = switchActType(NO_OVERRIDES, bare, field("clause.text"), "JURAT", false)
+		expect(certificateSummary(bare, jurat).unconfirmed).toEqual(["actType"])
+		expect(needsConfirmation(CERT_STATE, field("actType"), "ACKNOWLEDGMENT")).toBe(true)
+		// Other record-backed rows only when they differ from their record.
+		expect(needsConfirmation(CERT_STATE, field("edst.status"), "PAID")).toBe(false)
+		expect(needsConfirmation(CERT_STATE, field("edst.status"), "EXEMPT")).toBe(true)
+	})
+
+	it("gap (b): blocking fit findings block Publish; advisory ones never do", () => {
+		const custom = setCertificateValue(
+			NO_OVERRIDES,
+			CERT_STATE,
+			field("clause.text"),
+			"BEFORE ME, on {{date}}, the persons named below appeared, all {{pages}}."
+		)
+		const reviewed = markClauseReviewed(custom, CERT_STATE)
+		const advisory = {
+			code: "TEXT_OVERFLOW" as const,
+			fieldKey: "clause.text",
+			message: "Text will print small (9.5 pt).",
+			blocking: false,
+		}
+		const refusal = {
+			code: "CERTIFICATE_UNRENDERABLE" as const,
+			fieldKey: "clause.text",
+			message: "Too long to fit.",
+			blocking: true,
+		}
+		expect(isBlockingFinding(advisory)).toBe(false)
+		expect(isBlockingFinding(refusal)).toBe(true)
+		// A server without the flag: CERTIFICATE_UNRENDERABLE blocks, TEXT_OVERFLOW does not.
+		expect(isBlockingFinding({ code: "CERTIFICATE_UNRENDERABLE" })).toBe(true)
+		expect(isBlockingFinding({ code: "TEXT_OVERFLOW" })).toBe(false)
+		const withAdvisory = certificateSummary(CERT_STATE, reviewed, [advisory])
+		expect(withAdvisory.cantPrint).toEqual([])
+		const withRefusal = certificateSummary(CERT_STATE, reviewed, [advisory, refusal])
+		expect(withRefusal.cantPrint).toEqual(["clause.text"])
+		expect(publishBlockedCopy(withRefusal)).toBe(
+			"Fix 1 detail that can't be printed in Certificate details."
+		)
 	})
 
 	it("an act switch with standard wording; keeping custom wording needs a review", () => {

@@ -38,7 +38,12 @@ import {
 	useSaveRevisionDraft,
 	versionPdfUrl,
 } from "../api/notarized-revisions.hooks"
-import { certificateSummary, counterLabel, publishBlockedCopy } from "../lib/certificate"
+import {
+	certificateSummary,
+	counterLabel,
+	isBlockingFinding,
+	publishBlockedCopy,
+} from "../lib/certificate"
 import { revisionDiffIsEmpty } from "../lib/diff-hash"
 import { normalizedOverrides, sameOverrides } from "../lib/overrides"
 import {
@@ -94,6 +99,8 @@ export function RevisionEditor({ revisionId }: { revisionId: string }) {
 }
 
 type SaveState = "idle" | "saving" | "saved" | "error"
+
+const ROW_FIT_KEYS = ["clause.text", "enp.fullName", "enp.rollNumber"]
 
 function LoadedRevisionEditor({
 	state,
@@ -219,11 +226,18 @@ function LoadedRevisionEditor({
 		return () => window.removeEventListener("keydown", onKey)
 	})
 
-	const certificate = certificateSummary(state.certificate, overrides)
+	const certificate = certificateSummary(state.certificate, overrides, warnings)
 	const certificateBlocked = publishBlockedCopy(certificate)
-	const unrenderable = warnings.find(warning => warning.code === "CERTIFICATE_UNRENDERABLE")
+	// The whole certificate can't be drawn (the preview falls back). Wording or an ENP name too
+	// long to print is that row's own finding and shows on the row.
+	const unrenderable = warnings.find(
+		warning =>
+			warning.code === "CERTIFICATE_UNRENDERABLE" && !ROW_FIT_KEYS.includes(warning.fieldKey ?? "")
+	)
+	const blockingFinding = warnings.some(isBlockingFinding)
 	const goToFirst = () => {
 		const key =
+			certificate.cantPrint[0] ??
 			certificate.unconfirmed[0] ??
 			(certificate.clauseMismatch ? "clause.text" : certificate.changed[0])
 		if (!key) return
@@ -243,6 +257,7 @@ function LoadedRevisionEditor({
 		!nameMissing &&
 		!certificateBlocked &&
 		!unrenderable &&
+		!blockingFinding &&
 		!revisionDiffIsEmpty(diff)
 
 	const label =

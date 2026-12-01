@@ -2,7 +2,7 @@ import * as React from "react"
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import type { RevisionOverrides } from "@repo/contracts"
+import type { CertificateEditorState, RevisionOverrides, RevisionWarning } from "@repo/contracts"
 
 import { CERT_STATE, NO_OVERRIDES } from "../lib/certificate-fixture"
 import { CertificateDetailsPanel } from "./certificate-details-panel"
@@ -10,17 +10,21 @@ import { CertificateDetailsPanel } from "./certificate-details-panel"
 function Harness({
 	initial = NO_OVERRIDES,
 	spy,
+	warnings = [],
+	state = CERT_STATE,
 }: {
 	initial?: RevisionOverrides
 	spy?: (o: RevisionOverrides) => void
+	warnings?: RevisionWarning[]
+	state?: CertificateEditorState
 }) {
 	const [overrides, setOverrides] = React.useState(initial)
 	return (
 		<CertificateDetailsPanel
-			state={CERT_STATE}
+			state={state}
 			overrides={overrides}
 			affiants={[]}
-			warnings={[]}
+			warnings={warnings}
 			disabled={false}
 			onChange={next => {
 				spy?.(next)
@@ -119,5 +123,65 @@ describe("T-015b Certificate details panel", () => {
 		expect(screen.getByRole("checkbox", { name: /custom wording is correct/ })).toBeInTheDocument()
 		fireEvent.click(screen.getByRole("button", { name: "Use standard wording" }))
 		expect(screen.getByRole("button", { name: "Customise wording" })).toBeInTheDocument()
+	})
+
+	it("gap (b): a blocking finding reads 'Blocks publishing'; an advisory one reads 'Advisory'", () => {
+		const initial: RevisionOverrides = {
+			...NO_OVERRIDES,
+			certificate: {
+				v: 1,
+				baseActType: "ACKNOWLEDGMENT",
+				fields: { "enp.fullName": "Elena Cruz Santos de la Long Name", "enp.ptrNumber": "PTR-2" },
+				acknowledged: [],
+			},
+		}
+		const { container } = render(
+			<Harness
+				initial={initial}
+				warnings={[
+					{
+						code: "TEXT_OVERFLOW",
+						fieldKey: "enp.ptrNumber",
+						message: "PTR No. prints small.",
+						blocking: false,
+					},
+					{
+						code: "CERTIFICATE_UNRENDERABLE",
+						fieldKey: "enp.fullName",
+						message: "ENP name or roll number is too long to fit. Shorten it.",
+						blocking: true,
+					},
+				]}
+			/>
+		)
+		const blocking = container.querySelector('[data-finding="blocking"]') as HTMLElement
+		const advisory = container.querySelector('[data-finding="advisory"]') as HTMLElement
+		expect(blocking).toHaveAttribute("role", "alert")
+		expect(blocking.textContent).toBe(
+			"Blocks publishing. ENP name or roll number is too long to fit. Shorten it."
+		)
+		expect(advisory).toHaveAttribute("role", "status")
+		expect(advisory.textContent).toBe("Advisory. PTR No. prints small.")
+		expect(screen.getByLabelText("Has an error")).toBeInTheDocument()
+	})
+
+	it("L-5: an act switch with no Notarial Book entry still asks for the confirm tick", () => {
+		render(
+			<Harness
+				state={{ ...CERT_STATE, registryActType: null }}
+				initial={{
+					...NO_OVERRIDES,
+					certificate: {
+						v: 1,
+						baseActType: "ACKNOWLEDGMENT",
+						fields: { actType: "JURAT" },
+						acknowledged: [],
+					},
+				}}
+			/>
+		)
+		expect(screen.getByText("No Notarial Book entry to compare with.")).toBeInTheDocument()
+		expect(screen.getByText("This detail always needs your confirmation.")).toBeInTheDocument()
+		expect(screen.getAllByRole("checkbox").length).toBeGreaterThan(0)
 	})
 })
