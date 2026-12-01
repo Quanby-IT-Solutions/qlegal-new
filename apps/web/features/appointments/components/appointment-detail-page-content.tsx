@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueries, type UseQueryResult } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
+import { toast } from "sonner"
 
 import {
 	appointmentSupportsIenSigning,
@@ -42,8 +43,14 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	useDocumentReviewRequestQuery,
+	useDocumentReviewRequestsQuery,
+} from "@/features/document-review/api/document-review.hooks"
+import { IenSessionLaunchDialog } from "@/features/document-review/components/ien-session-launch-dialog"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
+import { prepareReviewQuicksignSession } from "@/features/document-review/lib/launch-review-quicksign"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import {
 	useSessionStartBlockedByEdst,
@@ -86,7 +93,7 @@ import {
 } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentCancellationDetails } from "./appointment-cancellation-details"
-import { AppointmentDocumentsCard } from "./appointment-documents-card"
+import { AppointmentDocumentsCard, reviewMatchesAppointment } from "./appointment-documents-card"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
 import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
@@ -239,9 +246,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			appointmentPreview.sessionMode === "remote"
 		)
 	)
-	// SE-1: a hybrid session carries an IEN leg, so starting it requires View Details saved.
-	// This is an ENP obligation — clients must not be blocked by unsaved View Details / eDST.
-	const detailsBlockStartHybrid = useSessionStartBlockedByUnreviewedDetails(
+	// SE-1: hybrid sessions and in-person IEN both require View Details / eDST
+	// saved before the ENP can start. Clients must not be blocked by this.
+	const detailsBlockSessionStart = useSessionStartBlockedByUnreviewedDetails(
 		"appointment",
 		appointmentId,
 		Boolean(
@@ -249,16 +256,24 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			sessionStartable &&
 			appointmentPreview &&
 			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
-			appointmentPreview.sessionMode === "hybrid"
+			(appointmentPreview.sessionMode === "hybrid" ||
+				isInPersonQuicksignAppointment(appointmentPreview))
 		),
 		appointmentPreview?.detailsReviewedAt
 	)
+	const reviewListQ = useDocumentReviewRequestsQuery()
+	const linkedReviewId = reviewListQ.data?.find(request =>
+		reviewMatchesAppointment(request, appointmentId)
+	)?.id
+	const linkedReviewQ = useDocumentReviewRequestQuery(linkedReviewId)
+	const linkedReviewRequest = linkedReviewQ.data
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
 	const [clientRescheduleOpen, setClientRescheduleOpen] = React.useState(false)
 	// SE-6: the client's "Open QChat" banner action opens the chat with their ENP.
 	const [clientChatOpen, setClientChatOpen] = React.useState(false)
+	const [ienSessionLaunchOpen, setIenSessionLaunchOpen] = React.useState(false)
 
 	React.useEffect(() => {
 		if (appointmentQ.data?.status !== "confirmed") return
@@ -408,15 +423,15 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	// Pre-session prep for in-house (qsign) documents: signers and fields while the booking
 	// is pending or confirmed. Once the session starts the meeting card owns it, and this
 	// page never opens the meeting.
+	const reviewDocumentCount = linkedReviewRequest?.files?.length ?? 0
+	const documentsCount = Math.max(appointment.documentsCount, reviewDocumentCount)
 	const showPreSessionFields =
 		isEnpForAppointment &&
 		!isConsultation &&
 		showQsignEnpPreSessionPrep(appointment.status) &&
-		appointment.documentsCount > 0
+		documentsCount > 0
 	const showKycHint = usesMeetingLobby && !kycVerified
-	const documentsLabel = `${appointment.documentsCount} ${
-		appointment.documentsCount === 1 ? "document" : "documents"
-	}`
+	const documentsLabel = `${documentsCount} ${documentsCount === 1 ? "document" : "documents"}`
 	const headerScheduleLabel = showPerChildMeetingStarts
 		? "Separate signer meetings"
 		: HIDE_SCHEDULE_TIMES
@@ -434,6 +449,34 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		isClientForAppointment &&
 		appointment.enbSigningStatus === "active" &&
 		!clientEnbManagedInIenFlow
+
+	const isIenInPerson = isInPersonQuicksignAppointment(appointment)
+	const edstBlocksOpenIen = isIenInPerson && detailsBlockSessionStart
+	const canOpenIen =
+		isEnpForAppointment &&
+		isIenInPerson &&
+		(appointment.status === "confirmed" || appointment.status === "in_session") &&
+		linkedReviewRequest?.status === "approved" &&
+		linkedReviewRequest.approvedPath === "quicksign" &&
+		Boolean(linkedReviewRequest.activeQuicksignProjectId)
+
+	async function openIenSession() {
+		if (!canOpenIen || ienSessionLaunchOpen || edstBlocksOpenIen || !linkedReviewRequest) {
+			return
+		}
+		setIenSessionLaunchOpen(true)
+		try {
+			await Promise.all([
+				prepareReviewQuicksignSession(linkedReviewRequest),
+				new Promise(resolve => window.setTimeout(resolve, 1200)),
+			])
+			router.push("/ien-session" as Route)
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not open IEN session")
+		} finally {
+			setIenSessionLaunchOpen(false)
+		}
+	}
 
 	const headerActions = (
 		<>
@@ -487,7 +530,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				</Link>
 			) : null}
 			{showStartAction &&
-			((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockStartHybrid) ? (
+			((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockSessionStart) ? (
 				<TooltipProvider delay={150}>
 					<Tooltip>
 						<TooltipTrigger
@@ -500,7 +543,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							}
 						/>
 						<TooltipContent>
-							{detailsBlockStartHybrid
+							{detailsBlockSessionStart
 								? VIEW_DETAILS_REVIEW_REQUIRED_TITLE
 								: EDST_SESSION_START_BLOCKED_TITLE}
 						</TooltipContent>
@@ -508,7 +551,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				</TooltipProvider>
 			) : null}
 			{showStartAction &&
-			!((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockStartHybrid) ? (
+			!((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockSessionStart) ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
 					{startMeetingLabel}
 				</Link>
@@ -558,6 +601,22 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						: "Start opens at the scheduled meeting time"}
 				</span>
 			) : null}
+			{canOpenIen ? (
+				<Button
+					type="button"
+					onClick={() => void openIenSession()}
+					disabled={ienSessionLaunchOpen || edstBlocksOpenIen}
+					title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
+				>
+					{ienSessionLaunchOpen ? "Opening..." : "Open IEN session"}
+				</Button>
+			) : null}
+			{canOpenIen && edstBlocksOpenIen ? (
+				<span className="text-muted-foreground text-xs">
+					{VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the
+					session.
+				</span>
+			) : null}
 			{showKycHint ? (
 				<span className="text-muted-foreground text-xs">Verify identity on Profile to join</span>
 			) : null}
@@ -566,6 +625,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 	return (
 		<div className="space-y-5">
+			<IenSessionLaunchDialog open={ienSessionLaunchOpen} />
 			<BookingQuoteReviewDialog
 				appointment={appointment}
 				open={quoteReviewOpen}
@@ -642,8 +702,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					{isEnpForAppointment ? (
 						<NextStepBanner
 							step={enpAppointmentNextStep(appointment.status, {
-								detailsReviewBlocked: detailsBlockStartHybrid || edstBlocksStartRen,
+								detailsReviewBlocked: detailsBlockSessionStart || edstBlocksStartRen,
 								appointmentPurpose: appointment.appointmentPurpose,
+								ienInPersonQuicksign: isIenInPerson,
 							})}
 						/>
 					) : isClientForAppointment ? (

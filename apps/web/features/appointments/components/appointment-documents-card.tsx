@@ -8,7 +8,7 @@ import {
 } from "@/features/document-review/api/document-review.hooks"
 import { ReviewDocumentVersionsCard } from "@/features/document-review/components/review-document-versions-card"
 
-function reviewMatchesAppointment(request: DocumentReviewRequest, appointmentId: string): boolean {
+export function reviewMatchesAppointment(request: DocumentReviewRequest, appointmentId: string): boolean {
 	return (
 		request.approvedAppointmentId === appointmentId ||
 		request.quoteAppointmentId === appointmentId ||

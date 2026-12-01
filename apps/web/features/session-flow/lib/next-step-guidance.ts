@@ -33,6 +33,11 @@ export type EnpGuidanceGates = {
 	detailsReviewBlocked: boolean
 	/** Needed so ended/complete consultation copy does not talk about notarized documents. */
 	appointmentPurpose?: Appointment["appointmentPurpose"] | null
+	/**
+	 * Confirmed in-person IEN (quicksign) appointments open the IEN session, not
+	 * the meeting lobby. After eDST is saved the next step is "Open IEN session".
+	 */
+	ienInPersonQuicksign?: boolean
 }
 
 const CLOSED: EnpNextStep = {
@@ -146,8 +151,24 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 		instruction: "Waiting for the client to review and pay your quote.",
 		waitingOnOthers: true,
 	}),
-	confirmed: gates =>
-		gates.detailsReviewBlocked
+	confirmed: gates => {
+		if (gates.ienInPersonQuicksign) {
+			if (gates.detailsReviewBlocked) {
+				return {
+					action: "Save eDST details",
+					instruction:
+						"Review and save the eDST details on this page — the IEN session unlocks after that.",
+					waitingOnOthers: false,
+				}
+			}
+			return {
+				action: "Open IEN session",
+				instruction:
+					"Details are reviewed. Open the IEN session once the signers are with you.",
+				waitingOnOthers: false,
+			}
+		}
+		return gates.detailsReviewBlocked
 			? {
 					action: "Save eDST details",
 					instruction:
@@ -158,7 +179,8 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 					action: "Start session",
 					instruction: "Available once the scheduled window opens.",
 					waitingOnOthers: false,
-				},
+				}
+	},
 	in_session: () => ({
 		action: "Rejoin session",
 		instruction: "The session is live. Rejoin it if you stepped out.",

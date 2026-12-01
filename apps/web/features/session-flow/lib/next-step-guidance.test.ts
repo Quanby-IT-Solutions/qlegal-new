@@ -108,6 +108,25 @@ describe("ENP next-step guidance map", () => {
 		expect(enpAppointmentNextStep("confirmed", openGates).action).toBe("Start session")
 	})
 
+	it("offers Open IEN session on a confirmed in-person IEN appointment once details are reviewed", () => {
+		const step = enpAppointmentNextStep("confirmed", {
+			...openGates,
+			ienInPersonQuicksign: true,
+		})
+		expect(step.action).toBe("Open IEN session")
+		expect(step.instruction).toMatch(/once the signers are with you/i)
+		expect(step.instruction).not.toMatch(/scheduled window/i)
+	})
+
+	it("asks for eDST details before opening a confirmed in-person IEN appointment session", () => {
+		const step = enpAppointmentNextStep("confirmed", {
+			detailsReviewBlocked: true,
+			ienInPersonQuicksign: true,
+		})
+		expect(step.action).toBe("Save eDST details")
+		expect(step.instruction).toMatch(/IEN session unlocks/i)
+	})
+
 	it("marks an ended consultation complete without waiting for a notarized document", () => {
 		const step = enpAppointmentNextStep("ended", {
 			...openGates,
