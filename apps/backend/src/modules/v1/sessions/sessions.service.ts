@@ -659,13 +659,8 @@ export class SessionsService {
 			if (slotGate) return slotGate
 		}
 
-		const guestLiveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
-			mode: "appointment",
-		})
-		if (!guestLiveness.ok) {
-			return { kind: "identity_required", detail: guestLiveness.detail }
-		}
-
+		// Guest/witness session (appointment-scoped) HyperVerge liveness is no longer required
+		// for lobby join. KYC, location, media, and REN attestation remain gated elsewhere.
 		const displayName = await this.loadDisplayName(ctx.userId)
 		const guestIntendedRole = sessionRoom.guestInviteIntendedRole ?? undefined
 

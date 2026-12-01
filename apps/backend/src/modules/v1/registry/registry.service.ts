@@ -174,6 +174,7 @@ import {
 	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 	loadNotarizationDocsForAppointment,
 } from "./lib/reserve-enb-on-quote-paid"
+import { registryActHasSyncablePrincipal } from "./lib/cancelled-act-parties"
 import { sealedActCompletionPromotion } from "./lib/sealed-notarized-enb-act"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
@@ -1839,6 +1840,14 @@ export class RegistryService {
 		if (removedStamps > 0) {
 			this.log.warn(
 				`Purged ${removedStamps} unresolved DocOnChain stamp act(s) for ENP ${enpUserId.slice(0, 8)}…`
+			)
+		}
+
+		const backfilledCancelledParties =
+			await this.backfillCancelledActPartiesFromClient(enpUserId)
+		if (backfilledCancelledParties > 0) {
+			this.log.warn(
+				`Backfilled principal on ${backfilledCancelledParties} cancelled registry act(s) for ENP ${enpUserId.slice(0, 8)}…`
 			)
 		}
 
@@ -4375,9 +4384,19 @@ export class RegistryService {
 			a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey
 		)
 
-		const pendingSyncCount = monthActs.filter(
-			a => a.completionStatus !== "void" && a.scStatus !== "synced" && a.scStatus !== "approved"
-		).length
+		const pendingSyncCount = monthActs.filter(a => {
+			if (a.completionStatus === "void") return false
+			if (a.scStatus === "synced" || a.scStatus === "approved") return false
+			// Cancelled slots with no principal cannot sync; keep them in the book but do not
+			// deadlock monthly SCP upload (the PDF still shows Cancelled).
+			if (
+				a.appointmentStatus === "cancelled" &&
+				!registryActHasSyncablePrincipal(a.parties)
+			) {
+				return false
+			}
+			return true
+		}).length
 
 		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
 		const destinationLabel =
@@ -4762,7 +4781,10 @@ export class RegistryService {
 					enpUserId ? eq(registryActs.enpUserId, enpUserId) : undefined,
 					// Incomplete ENB slots are still Supreme Court / notarial-book records.
 					inArray(registryActs.completionStatus, ["completed", "incomplete"]),
-					or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+					or(
+						isNull(registryActs.appointmentId),
+						inArray(appointments.status, ["ended", "cancelled"])
+					),
 					isNotNull(enpProfiles.rollNo),
 					ne(enpProfiles.rollNo, ""),
 					isNotNull(enpProfiles.npnCommissionNo),
@@ -4900,6 +4922,7 @@ export class RegistryService {
 			.limit(1)
 		// Keep cancelled rows in the monthly book that reserved their Doc No.
 		const bookDate = apt?.scheduledAt ?? now
+		const clientParties = await this.loadClientPrincipalPartiesForAppointment(args.appointmentId)
 
 		const existing = await db
 			.select()
@@ -4947,12 +4970,16 @@ export class RegistryService {
 
 			if (!shouldPublish) continue
 
+			const shouldBackfillParties =
+				clientParties.length > 0 && !registryActHasSyncablePrincipal(row.parties)
+
 			await db
 				.update(registryActs)
 				.set({
 					completionStatus: "incomplete",
 					incompleteReason: reason,
 					executedAt: bookDate,
+					...(shouldBackfillParties ? { parties: clientParties } : {}),
 					updatedAt: now,
 				})
 				.where(eq(registryActs.id, row.id))
@@ -4991,7 +5018,7 @@ export class RegistryService {
 						doc.notarizationType ?? args.notarizationType
 					),
 					title,
-					parties: [],
+					parties: clientParties,
 					executedAt: bookDate,
 					documentUrl: null,
 					bookNo: fields.bookNo,
@@ -5039,7 +5066,7 @@ export class RegistryService {
 				actNumber,
 				actType: registryActTypeForCancelledSession(args.notarizationType),
 				title: args.title.trim() || "Cancelled notarization session",
-				parties: [],
+				parties: clientParties,
 				executedAt: bookDate,
 				documentUrl: null,
 				bookNo,
@@ -5059,6 +5086,101 @@ export class RegistryService {
 			})
 			.returning({ id: registryActs.id })
 		if (row) this.scheduleEnbBackup(row.id)
+	}
+
+	/** Booking client as Principal for cancelled / incomplete ENB slots. */
+	private async loadClientPrincipalPartiesForAppointment(
+		appointmentId: string
+	): Promise<RegistryActParty[]> {
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		const clientUserId = apt?.clientUserId?.trim()
+		if (!clientUserId) return []
+
+		const [profile] = await db
+			.select({
+				email: users.email,
+				name: users.name,
+				firstName: clientProfiles.firstName,
+				lastName: clientProfiles.lastName,
+			})
+			.from(users)
+			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.where(eq(users.id, clientUserId))
+			.limit(1)
+
+		const name =
+			profile?.firstName?.trim() && profile?.lastName?.trim()
+				? `${profile.firstName.trim()} ${profile.lastName.trim()}`
+				: profile?.name?.trim() ||
+					profile?.email?.split("@")[0]?.trim() ||
+					""
+		if (!name) return []
+
+		const addresses = await this.loadScAddressesByUserId([clientUserId])
+		return [
+			{
+				name,
+				role: "Principal",
+				userId: clientUserId,
+				email: profile?.email ?? null,
+				address: addresses.get(clientUserId) ?? null,
+			},
+		]
+	}
+
+	/**
+	 * Older cancelled ENB rows were written with an empty parties list, which blocked SC sync
+	 * and monthly SCP upload. Fill the booking client as Principal when missing.
+	 */
+	private async backfillCancelledActPartiesFromClient(enpUserId: string): Promise<number> {
+		const rows = await db
+			.select({
+				id: registryActs.id,
+				appointmentId: registryActs.appointmentId,
+				parties: registryActs.parties,
+			})
+			.from(registryActs)
+			.innerJoin(appointments, eq(registryActs.appointmentId, appointments.id))
+			.where(
+				and(
+					eq(registryActs.enpUserId, enpUserId),
+					eq(appointments.status, "cancelled"),
+					eq(registryActs.completionStatus, "incomplete"),
+					isNotNull(registryActs.appointmentId)
+				)
+			)
+
+		const needsBackfill = rows.filter(
+			row => row.appointmentId && !registryActHasSyncablePrincipal(row.parties)
+		)
+		if (needsBackfill.length === 0) return 0
+
+		const partiesByAppointment = new Map<string, RegistryActParty[]>()
+		let updated = 0
+		const now = new Date()
+
+		for (const row of needsBackfill) {
+			const appointmentId = row.appointmentId!
+			let parties = partiesByAppointment.get(appointmentId)
+			if (!parties) {
+				parties = await this.loadClientPrincipalPartiesForAppointment(appointmentId)
+				partiesByAppointment.set(appointmentId, parties)
+			}
+			if (parties.length === 0) continue
+
+			await db
+				.update(registryActs)
+				.set({ parties, updatedAt: now })
+				.where(eq(registryActs.id, row.id))
+			this.scheduleEnbBackup(row.id)
+			updated += 1
+		}
+
+		return updated
 	}
 
 	/**

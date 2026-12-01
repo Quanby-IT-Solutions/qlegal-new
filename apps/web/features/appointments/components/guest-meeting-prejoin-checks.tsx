@@ -34,7 +34,6 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 
 import { LobbyGuestKycCheck } from "./lobby-guest-kyc-check"
-import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
 interface GuestMeetingPrejoinChecksProps {
 	appointmentId: string
@@ -70,8 +69,6 @@ export function GuestMeetingPrejoinChecks({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const ok = lobbyOk(lobbyQ.data)
-	/** Only true after LobbyHypervergeLivenessCheck reports verified for this visit. */
-	const [livenessOk, setLivenessOk] = React.useState(false)
 	const [mediaOk, setMediaOk] = React.useState(false)
 	/**
 	 * Only true after this visit's LobbyLocationBlocker reports verified. The parent's `geoOk` can
@@ -98,8 +95,8 @@ export function GuestMeetingPrejoinChecks({
 	const attestationRole = intendedRole === "principal" ? "principal" : "witness"
 	const witnessInvite = intendedRole !== "principal"
 	/**
-	 * A cached profile flag or a finished selfie is not enough. Liveness, acknowledgment, and
-	 * location stay locked until this lobby check is ok and the server reports guestKycComplete.
+	 * A cached profile flag is not enough. Acknowledgment and location stay locked until this
+	 * lobby check is ok and the server reports guestKycComplete.
 	 */
 	const kycComplete = ok?.guestKycComplete === true
 
@@ -180,20 +177,13 @@ export function GuestMeetingPrejoinChecks({
 			return
 		}
 		onAllStepsReady(
-			kycComplete &&
-				livenessOk &&
-				locationVerified &&
-				geoOk &&
-				attestationOk &&
-				mediaOk &&
-				!attestPersistErr
+			kycComplete && locationVerified && geoOk && attestationOk && mediaOk && !attestPersistErr
 		)
 	}, [
 		attestPersistErr,
 		attestationOk,
 		geoOk,
 		kycComplete,
-		livenessOk,
 		locationVerified,
 		mediaOk,
 		onAllStepsReady,
@@ -258,7 +248,7 @@ export function GuestMeetingPrejoinChecks({
 			<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
 			<p className="text-muted-foreground text-sm">
 				{witnessInvite
-					? "Allow your camera and microphone, then complete identity verification, acknowledgment, liveness, and location. You will enter the meeting automatically."
+					? "Allow your camera and microphone, then complete identity verification, acknowledgment, and location. You will enter the meeting automatically."
 					: "Allow your camera and microphone, then complete the checks below. You will enter the meeting automatically."}
 			</p>
 
@@ -272,20 +262,7 @@ export function GuestMeetingPrejoinChecks({
 				/>
 			) : null}
 
-			{/* Always show liveness after KYC — do not skip the card when a prior pass exists. */}
-			{kycComplete ? (
-				<LobbyHypervergeLivenessCheck
-					appointmentId={appointmentId}
-					guestInviteToken={trimmedGuestToken}
-					asGuestInvitee
-					onVerifiedChange={verified => {
-						setLivenessOk(verified)
-						if (verified) refreshLobby()
-					}}
-				/>
-			) : null}
-
-			{kycComplete && livenessOk && attestationNeeded && apt ? (
+			{kycComplete && attestationNeeded && apt ? (
 				<RenSessionAttestationPanel
 					appointmentId={appointmentId}
 					role={attestationRole}
@@ -307,11 +284,12 @@ export function GuestMeetingPrejoinChecks({
 				/>
 			) : null}
 
-			{kycComplete && livenessOk && attestationOk ? (
+			{kycComplete && attestationOk ? (
 				<LobbyLocationBlocker
 					appointmentId={appointmentId}
 					role="guest_signer"
 					livenessVerified
+					requiresPriorLiveness={false}
 					onVerifiedChange={onLocationVerifiedChange}
 				/>
 			) : null}
