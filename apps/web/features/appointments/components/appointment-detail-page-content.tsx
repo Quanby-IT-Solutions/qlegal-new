@@ -89,6 +89,7 @@ import {
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
+	isInPersonIenNotarizationAppointment,
 	isInPersonQuicksignAppointment,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
@@ -258,8 +259,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			appointmentPreview &&
 			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
 			(appointmentPreview.sessionMode === "hybrid" ||
-				appointmentPreview.sessionMode === "in_person" ||
-				isInPersonQuicksignAppointment(appointmentPreview))
+				isInPersonIenNotarizationAppointment(appointmentPreview))
 		),
 		appointmentPreview?.detailsReviewedAt
 	)
@@ -452,11 +452,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		appointment.enbSigningStatus === "active" &&
 		!clientEnbManagedInIenFlow
 
-	// Document-review IEN quote shells are kind "standard" + sessionMode "in_person".
-	// Use the same review predicate as the list/detail pages, not appointment.kind.
-	const isIenInPerson =
-		isInPersonQuicksignAppointment(appointment) ||
-		reviewIsReadyForEnpIenSession(linkedReviewRequest)
+	// Paid IEN quote shells stay kind "standard" + sessionMode "in_person" until Open IEN.
+	// Show the CTA from the appointment shape; enable it with the shared review predicate.
+	const isIenInPerson = isInPersonIenNotarizationAppointment(appointment)
 	const edstBlocksOpenIen = isIenInPerson && detailsBlockSessionStart
 	const ienSessionStatusOk =
 		appointment.status === "confirmed" || appointment.status === "in_session"
