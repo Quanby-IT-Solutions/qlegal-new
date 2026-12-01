@@ -777,6 +777,14 @@ function emptyEdstNotaryFields(): Record<string, string> {
 
 const EMPTY_EDST_NOTARY_FIELDS = emptyEdstNotaryFields()
 
+function edstUnitsShareDetails(units: readonly DoconchainEdstStampUnit[]): boolean {
+	if (units.length <= 1) return true
+	const first = units[0]!
+	return units.every(
+		unit => unit.amountPhp === first.amountPhp && unit.atcCode === first.atcCode
+	)
+}
+
 function buildEdstNotaryFields(edst: DoconchainEdstStampFields | null | undefined) {
 	if (!edst) return null
 	const units = resolveDoconchainEdstUnits(edst)
@@ -787,6 +795,14 @@ function buildEdstNotaryFields(edst: DoconchainEdstStampFields | null | undefine
 	fields.edst_transaction_no = str(edst.transactionNo)
 	fields.edst_payment_datetime = formatDcEdstPaidAt(edst.paidAt)
 	fields.edst_document_type = truncateSealField(str(edst.documentType), 48)
+
+	// Shared quantity model: one stamp graphic with the total amount (not N amount fields).
+	if (units.length > 1 && edstUnitsShareDetails(units)) {
+		const total = units.reduce((sum, unit) => sum + unit.amountPhp, 0)
+		fields.edst_amount_paid = formatDcEdstAmountPaid(total)
+		fields.edst_atc_code = units[0]!.atcCode
+		return fields
+	}
 
 	for (let i = 0; i < units.length; i++) {
 		const unit = units[i]!
