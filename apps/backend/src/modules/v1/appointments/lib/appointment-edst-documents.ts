@@ -159,6 +159,7 @@ function receiptValues(
 	}
 	// Stamp quantity (`edstCount`) is metadata from the quote. BIR details are one shared
 	// transaction (amount + ATC + txn + paidAt) for the instrument — not one row per stamp.
+	// A single stamp is already the document DST total (do not multiply by edstCount).
 	const amountPhp = sumEdstStampsAmountPhp(stamps)
 	const shared = stamps[0]!
 	return {

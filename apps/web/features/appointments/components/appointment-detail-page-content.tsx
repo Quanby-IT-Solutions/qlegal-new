@@ -51,6 +51,7 @@ import { IenSessionLaunchDialog } from "@/features/document-review/components/ie
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { prepareReviewQuicksignSession } from "@/features/document-review/lib/launch-review-quicksign"
+import { reviewIsReadyForEnpIenSession } from "@/features/document-review/lib/review-is-ready-for-enp-ien-session"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import {
 	useSessionStartBlockedByEdst,
@@ -88,6 +89,7 @@ import {
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
+	isInPersonIenNotarizationAppointment,
 	isInPersonQuicksignAppointment,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
@@ -257,7 +259,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			appointmentPreview &&
 			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
 			(appointmentPreview.sessionMode === "hybrid" ||
-				isInPersonQuicksignAppointment(appointmentPreview))
+				isInPersonIenNotarizationAppointment(appointmentPreview))
 		),
 		appointmentPreview?.detailsReviewedAt
 	)
@@ -450,16 +452,15 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		appointment.enbSigningStatus === "active" &&
 		!clientEnbManagedInIenFlow
 
-	const isIenInPerson = isInPersonQuicksignAppointment(appointment)
+	// Paid IEN quote shells stay kind "standard" + sessionMode "in_person" until Open IEN.
+	// Show the CTA from the appointment shape; enable it with the shared review predicate.
+	const isIenInPerson = isInPersonIenNotarizationAppointment(appointment)
 	const edstBlocksOpenIen = isIenInPerson && detailsBlockSessionStart
 	const ienSessionStatusOk =
 		appointment.status === "confirmed" || appointment.status === "in_session"
 	/** Show the control whenever this is a confirmed IEN for the assigned ENP — not only after the linked review finishes loading. */
 	const showOpenIenButton = isEnpForAppointment && isIenInPerson && ienSessionStatusOk
-	const ienReviewReady =
-		linkedReviewRequest?.status === "approved" &&
-		linkedReviewRequest.approvedPath === "quicksign" &&
-		Boolean(linkedReviewRequest.activeQuicksignProjectId)
+	const ienReviewReady = reviewIsReadyForEnpIenSession(linkedReviewRequest)
 	const canOpenIen = showOpenIenButton && ienReviewReady
 	const openIenBlockedReason = !showOpenIenButton
 		? undefined

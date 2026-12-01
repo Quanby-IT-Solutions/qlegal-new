@@ -1083,7 +1083,8 @@ describe("AppointmentDetailPageContent", () => {
 			...appointmentFixture,
 			title: "Affidavit of Loss Jaela",
 			status: "confirmed",
-			kind: "quicksign",
+			// Real document-review IEN quote shells stay kind "standard".
+			kind: "standard",
 			sessionMode: "in_person",
 			isVirtual: false,
 			confirmedAt: "2026-12-01T05:11:00.000Z",
@@ -1118,10 +1119,11 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.getAllByText(/Open IEN session/).length).toBeGreaterThanOrEqual(2)
 		expect(screen.getByText(/Details are reviewed/i)).toBeVisible()
 		expect(screen.queryByText(/Available once the scheduled window opens/i)).not.toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Open IEN session" })).toBeEnabled()
+		const openIenButtons = screen.getAllByRole("button", { name: "Open IEN session" })
+		expect(openIenButtons.every(button => !button.hasAttribute("disabled"))).toBe(true)
 		expect(screen.getByText("1 document")).toBeVisible()
 
-		await userEvent.click(screen.getByRole("button", { name: "Open IEN session" }))
+		await userEvent.click(openIenButtons[0]!)
 		await vi.waitFor(
 			() => {
 				expect(prepareReviewQuicksignSession).toHaveBeenCalledWith(
@@ -1133,13 +1135,58 @@ describe("AppointmentDetailPageContent", () => {
 		)
 	})
 
+	it("offers Open IEN session on a paid in-person shell even when the schedule is still minutes away", async () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			title: "Affidavit of Loss Sample",
+			status: "confirmed",
+			kind: "standard",
+			sessionMode: "in_person",
+			isVirtual: false,
+			confirmedAt: "2026-12-01T13:45:00.000Z",
+			// Schedule is 5 minutes out and canStart is still false — IEN must not wait on the REN window.
+			scheduledAt: "2026-12-01T13:50:00.000Z",
+			documentsCount: 0,
+			canStart: false,
+			detailsReviewedAt: "2026-12-01T13:46:00.000Z",
+		}
+		linkedReview.current = {
+			id: "review_shell",
+			status: "approved",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_123",
+			quoteAppointmentId: "apt_123",
+			activeQuicksignProjectId: "project-shell",
+			notarizationComplete: false,
+			files: [
+				{
+					fileObjectId: "file_sample",
+					documentKey: "doc_1",
+					displayName: "affidavit_of_loss_sample.pdf",
+					sizeBytes: 1200,
+					signingLocked: false,
+					versions: [],
+				},
+			],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getAllByText(/Open IEN session/).length).toBeGreaterThanOrEqual(2)
+		expect(screen.queryByText(/Available once the scheduled window opens/i)).not.toBeInTheDocument()
+		const openIenButtons = screen.getAllByRole("button", { name: "Open IEN session" })
+		expect(openIenButtons.length).toBeGreaterThanOrEqual(1)
+		expect(openIenButtons.every(button => !button.hasAttribute("disabled"))).toBe(true)
+	})
+
 	it("keeps Open IEN session disabled on a confirmed in-person IEN appointment until eDST is saved", () => {
 		profileData = { id: "enp_123", identityStatus: "verified" }
 		edstGate.appointment = true
 		appointmentData = {
 			...appointmentFixture,
 			status: "confirmed",
-			kind: "quicksign",
+			kind: "standard",
 			sessionMode: "in_person",
 			isVirtual: false,
 			confirmedAt: "2026-12-01T05:11:00.000Z",
@@ -1159,7 +1206,11 @@ describe("AppointmentDetailPageContent", () => {
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
 		expect(edstGate.lastDetailsEnabled).toBe(true)
-		expect(screen.getByRole("button", { name: "Open IEN session" })).toBeDisabled()
+		expect(
+			screen.getAllByRole("button", { name: "Open IEN session" }).every(button =>
+				button.hasAttribute("disabled")
+			)
+		).toBe(true)
 		expect(screen.getByText(/Save eDST details/)).toBeVisible()
 		expect(screen.queryByText(/Available once the scheduled window opens/i)).not.toBeInTheDocument()
 	})
