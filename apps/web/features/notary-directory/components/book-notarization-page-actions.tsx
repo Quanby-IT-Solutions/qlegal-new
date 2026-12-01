@@ -174,13 +174,22 @@ export function BookNotarizationPageActions({
 			>
 				{showButton ? (
 					<Button
-						onClick={() =>
-							isConsultation
-								? router.replace(bookAppointmentHref("find-lawyer"), { scroll: false })
-								: pathname === "/transactions"
-									? handleDialogOpened()
-									: setOpen(true)
-						}
+						onClick={() => {
+							if (isConsultation) {
+								router.replace(bookAppointmentHref("find-lawyer"), { scroll: false })
+								return
+							}
+							// Plain Upload must not reuse a leftover invite/directory lock.
+							const hasUrlLock = Boolean(
+								searchParams.get("enpId")?.trim() && searchParams.get("enpName")?.trim()
+							)
+							if (!hasUrlLock) {
+								clearEnpClientInviteTarget()
+								setLockedEnp(null)
+							}
+							if (pathname === "/transactions") handleDialogOpened()
+							else setOpen(true)
+						}}
 						className={cn(block && "w-full", className)}
 					>
 						<HugeiconsIcon

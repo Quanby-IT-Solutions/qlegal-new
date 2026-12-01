@@ -7,7 +7,10 @@ import {
 	PageNoticeButton,
 	showPhNoticeOnFirstCreateVisit,
 } from "@/core/components/enotarization-ph-notice"
-import { resolveLockedEnpFromSearchParams } from "@/features/enp-client-invite/lib/enp-client-invite-target"
+import {
+	clearEnpClientInviteTarget,
+	resolveLockedEnpFromSearchParams,
+} from "@/features/enp-client-invite/lib/enp-client-invite-target"
 
 import { GatedUploadDocumentDialog } from "./gated-upload-document-dialog"
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
@@ -35,8 +38,10 @@ export function CreateTransactionPage() {
 		return () => window.removeEventListener("beforeunload", warn)
 	}, [hasFiles])
 	const cancel = () => {
-		if (!hasFiles || window.confirm("Leave this upload? Your request has not been submitted."))
+		if (!hasFiles || window.confirm("Leave this upload? Your request has not been submitted.")) {
+			clearEnpClientInviteTarget()
 			router.push("/transactions")
+		}
 	}
 	return (
 		<main className="mx-auto w-full max-w-[1900px] space-y-6">
