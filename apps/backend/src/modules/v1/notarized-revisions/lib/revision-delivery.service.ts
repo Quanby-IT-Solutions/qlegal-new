@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { asc, eq, inArray } from "drizzle-orm"
 
+import { certificateCorrectedLine } from "@repo/contracts"
 import {
 	enpProfiles,
 	notarizedDocumentRevisions,
@@ -155,6 +156,7 @@ export class RevisionDeliveryService {
 		if (!pdf?.length) return "retry"
 
 		let failed = 0
+		const certificateLine = certificateCorrectedLine(certificateKeysOf(revision.overrides))
 		const enpKey = enpEmail.toLowerCase()
 		const send = async (to: string, includePasswordNote: boolean) => {
 			const key = to.toLowerCase()
@@ -169,6 +171,7 @@ export class RevisionDeliveryService {
 				// No stored copy of the base password could be reused (local setups only).
 				passwordRotated: !base.passwordCiphertext,
 				recipientIsEnp: Boolean(enpKey) && key === enpKey,
+				certificateLine,
 			})
 			try {
 				await this.email.sendNotarizedRevisionNotice(to, { ...mail, pdf })
@@ -204,6 +207,7 @@ export class RevisionDeliveryService {
 					newCode,
 					previousCode,
 					verifyUrl,
+					certificateLine,
 				})
 				sent.add(key)
 			} catch (error) {
@@ -228,4 +232,10 @@ function uniqueEmails(emails: Array<string | null | undefined>): string[] {
 		if (email) out.set(email.toLowerCase(), email)
 	}
 	return [...out.values()]
+}
+
+/** T-015b: the changed certificate keys of a published draft (names only reach parties). */
+export function certificateKeysOf(overrides: unknown): string[] {
+	const fields = (overrides as { certificate?: { fields?: unknown } } | null)?.certificate?.fields
+	return fields && typeof fields === "object" ? Object.keys(fields) : []
 }

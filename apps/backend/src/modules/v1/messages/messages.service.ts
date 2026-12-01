@@ -518,6 +518,8 @@ export class MessagesService {
 		newCode: string
 		previousCode: string
 		verifyUrl: string
+		/** T-015b (D5): changed certificate field names only, never values. */
+		certificateLine?: string | null
 	}): Promise<boolean> {
 		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
 		const title = args.documentTitle.trim() || "Notarized document"
@@ -525,6 +527,7 @@ export class MessagesService {
 			"Corrected copy issued",
 			"",
 			`A corrected copy of "${title}" was issued.`,
+			...(args.certificateLine ? [args.certificateLine] : []),
 			`Reason: ${args.reason.trim()}`,
 			`New verification code: ${args.newCode}`,
 			args.verifyUrl,
