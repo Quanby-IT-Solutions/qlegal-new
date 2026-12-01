@@ -7,6 +7,7 @@ import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
 	ienInPersonReturnPath,
+	isInPersonIenNotarizationAppointment,
 	isInPersonQuicksignAppointment,
 	isSessionEndedForReschedule,
 	resolveDefaultIenSignDocumentFileId,
@@ -225,6 +226,39 @@ describe("isInPersonQuicksignAppointment", () => {
 		).toBe(false)
 		expect(
 			isInPersonQuicksignAppointment(appointment({ kind: "standard", sessionMode: "in_person" }))
+		).toBe(false)
+	})
+})
+
+describe("isInPersonIenNotarizationAppointment", () => {
+	it("includes the paid in-person quote shell that is still kind=standard", () => {
+		expect(
+			isInPersonIenNotarizationAppointment(
+				appointment({ kind: "standard", sessionMode: "in_person" })
+			)
+		).toBe(true)
+		expect(
+			isInPersonIenNotarizationAppointment(
+				appointment({ kind: "quicksign", sessionMode: "in_person" })
+			)
+		).toBe(true)
+	})
+
+	it("excludes consultations, remote, and hybrid", () => {
+		expect(
+			isInPersonIenNotarizationAppointment(
+				appointment({
+					kind: "standard",
+					sessionMode: "in_person",
+					appointmentPurpose: "consultation",
+				})
+			)
+		).toBe(false)
+		expect(
+			isInPersonIenNotarizationAppointment(appointment({ kind: "standard", sessionMode: "remote" }))
+		).toBe(false)
+		expect(
+			isInPersonIenNotarizationAppointment(appointment({ kind: "standard", sessionMode: "hybrid" }))
 		).toBe(false)
 	})
 })

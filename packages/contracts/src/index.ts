@@ -320,6 +320,7 @@ export {
 	parseQuotedFeePhp,
 	persistedEdstQuote,
 	quotedFeePhpWithEdstFloor,
+	repairBuggyEdstReceiptAmountPhp,
 	resolveEdstStampsFromRow,
 	resolveQuotedFeeAndEdst,
 	resolveUpdateEdstStamps,

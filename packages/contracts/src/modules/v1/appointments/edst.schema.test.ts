@@ -22,6 +22,7 @@ import {
 	edstQuotedAmountPhp,
 	persistedEdstQuote,
 	quotedFeePhpWithEdstFloor,
+	repairBuggyEdstReceiptAmountPhp,
 	resolveQuotedFeeAndEdst,
 	resolveUpdateEdstStamps,
 	seedQuotedFeePhp,
@@ -176,7 +177,7 @@ describe("notarialBookFeePhp", () => {
 })
 
 describe("resolveUpdateEdstStamps", () => {
-	it("expands one shared stamp to expectedCount identical rows", () => {
+	it("keeps one shared stamp as the document BIR total (does not multiply by count)", () => {
 		expect(
 			resolveUpdateEdstStamps(
 				{
@@ -184,17 +185,14 @@ describe("resolveUpdateEdstStamps", () => {
 					fileObjectId: "file-1",
 					transactionNo: "25-0000184-0000417",
 					paidAt: "2026-08-18T02:31:00.000Z",
-					stamps: [{ amountPhp: 30, atcCode: "DS114" }],
+					stamps: [{ amountPhp: 90, atcCode: "DS114" }],
 				},
-				2
+				3
 			)
-		).toEqual([
-			{ amountPhp: 30, atcCode: "DS114" },
-			{ amountPhp: 30, atcCode: "DS114" },
-		])
+		).toEqual([{ amountPhp: 90, atcCode: "DS114" }])
 	})
 
-	it("expands legacy scalar amount/ATC to expectedCount", () => {
+	it("coerces legacy scalar amount/ATC into one stamp", () => {
 		expect(
 			resolveUpdateEdstStamps(
 				{
@@ -202,18 +200,15 @@ describe("resolveUpdateEdstStamps", () => {
 					fileObjectId: "file-1",
 					transactionNo: "25-0000184-0000417",
 					paidAt: "2026-08-18T02:31:00.000Z",
-					amountPhp: 30,
+					amountPhp: 90,
 					atcCode: "ds114",
 				},
-				2
+				3
 			)
-		).toEqual([
-			{ amountPhp: 30, atcCode: "DS114" },
-			{ amountPhp: 30, atcCode: "DS114" },
-		])
+		).toEqual([{ amountPhp: 90, atcCode: "DS114" }])
 	})
 
-	it("keeps a full stamps array that already matches expectedCount", () => {
+	it("keeps a full stamps array as-is", () => {
 		expect(
 			resolveUpdateEdstStamps(
 				{
@@ -232,6 +227,19 @@ describe("resolveUpdateEdstStamps", () => {
 			{ amountPhp: 30, atcCode: "DS114" },
 			{ amountPhp: 45, atcCode: "DS200" },
 		])
+	})
+})
+
+describe("repairBuggyEdstReceiptAmountPhp", () => {
+	it("deflates default ₱30/stamp totals that were multiplied by count on save", () => {
+		expect(repairBuggyEdstReceiptAmountPhp(270, 3)).toBe(90)
+		expect(repairBuggyEdstReceiptAmountPhp(810, 3)).toBe(90)
+		expect(repairBuggyEdstReceiptAmountPhp(480, 4)).toBe(120)
+	})
+
+	it("leaves a correct document total alone", () => {
+		expect(repairBuggyEdstReceiptAmountPhp(90, 3)).toBe(90)
+		expect(repairBuggyEdstReceiptAmountPhp(150, 3)).toBe(150)
 	})
 })
 
