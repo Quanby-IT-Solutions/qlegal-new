@@ -1,6 +1,7 @@
 import {
 	deriveGovernmentIdExpiryKind,
 	formatGovernmentIdTypeLabel,
+	governmentIdIssuingAuthority,
 	isGovernmentIdTypeWithoutExpiry,
 } from "./government-id-type-label"
 
@@ -33,6 +34,24 @@ describe("government-id-type-label", () => {
 			expect(formatGovernmentIdTypeLabel("phl_philid")).toBe("Philippine National ID")
 		})
 
+		it("labels non-PH passport OCR as Foreign Passport", () => {
+			expect(formatGovernmentIdTypeLabel("passport", { country: "twn" })).toBe("Foreign Passport")
+			expect(formatGovernmentIdTypeLabel("passport", { country: "TWN" })).toBe("Foreign Passport")
+			expect(formatGovernmentIdTypeLabel("PASSPORT", { country: "REPUBLIC OF CHINA" })).toBe(
+				"Foreign Passport"
+			)
+			expect(formatGovernmentIdTypeLabel("Foreign Passport")).toBe("Foreign Passport")
+		})
+
+		it("keeps Philippine Passport when country is PH or omitted", () => {
+			expect(formatGovernmentIdTypeLabel("passport", { country: "phl" })).toBe(
+				"Philippine Passport"
+			)
+			expect(formatGovernmentIdTypeLabel("passport", { country: "PH" })).toBe("Philippine Passport")
+			expect(formatGovernmentIdTypeLabel("passport")).toBe("Philippine Passport")
+			expect(formatGovernmentIdTypeLabel("Philippine Passport")).toBe("Philippine Passport")
+		})
+
 		it("humanizes short HyperVerge codes without longer names", () => {
 			expect(formatGovernmentIdTypeLabel("acr")).toBe("Acr")
 			expect(formatGovernmentIdTypeLabel("pid")).toBe("Pid")
@@ -41,6 +60,14 @@ describe("government-id-type-label", () => {
 
 		it("humanizes unknown snake_case codes", () => {
 			expect(formatGovernmentIdTypeLabel("phl_foo_bar")).toBe("Phl Foo Bar")
+		})
+	})
+
+	describe("governmentIdIssuingAuthority", () => {
+		it("returns DFA for Philippine Passport and null for Foreign Passport", () => {
+			expect(governmentIdIssuingAuthority("Philippine Passport")).toBe("DFA")
+			expect(governmentIdIssuingAuthority("Foreign Passport")).toBeNull()
+			expect(governmentIdIssuingAuthority("passport")).toBe("DFA")
 		})
 	})
 

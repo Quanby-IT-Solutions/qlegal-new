@@ -23,6 +23,7 @@ import {
 	persistedEdstQuote,
 	quotedFeePhpWithEdstFloor,
 	resolveQuotedFeeAndEdst,
+	resolveUpdateEdstStamps,
 	seedQuotedFeePhp,
 } from "./edst.schema.js"
 
@@ -171,6 +172,66 @@ describe("notarialBookFeePhp", () => {
 
 	it("leaves the fee unchanged when no stamps are attached", () => {
 		expect(notarialBookFeePhp(500, 0)).toBe(500)
+	})
+})
+
+describe("resolveUpdateEdstStamps", () => {
+	it("expands one shared stamp to expectedCount identical rows", () => {
+		expect(
+			resolveUpdateEdstStamps(
+				{
+					id: "1",
+					fileObjectId: "file-1",
+					transactionNo: "25-0000184-0000417",
+					paidAt: "2026-08-18T02:31:00.000Z",
+					stamps: [{ amountPhp: 30, atcCode: "DS114" }],
+				},
+				2
+			)
+		).toEqual([
+			{ amountPhp: 30, atcCode: "DS114" },
+			{ amountPhp: 30, atcCode: "DS114" },
+		])
+	})
+
+	it("expands legacy scalar amount/ATC to expectedCount", () => {
+		expect(
+			resolveUpdateEdstStamps(
+				{
+					id: "1",
+					fileObjectId: "file-1",
+					transactionNo: "25-0000184-0000417",
+					paidAt: "2026-08-18T02:31:00.000Z",
+					amountPhp: 30,
+					atcCode: "ds114",
+				},
+				2
+			)
+		).toEqual([
+			{ amountPhp: 30, atcCode: "DS114" },
+			{ amountPhp: 30, atcCode: "DS114" },
+		])
+	})
+
+	it("keeps a full stamps array that already matches expectedCount", () => {
+		expect(
+			resolveUpdateEdstStamps(
+				{
+					id: "1",
+					fileObjectId: "file-1",
+					transactionNo: "25-0000184-0000417",
+					paidAt: "2026-08-18T02:31:00.000Z",
+					stamps: [
+						{ amountPhp: 30, atcCode: "DS114" },
+						{ amountPhp: 45, atcCode: "DS200" },
+					],
+				},
+				2
+			)
+		).toEqual([
+			{ amountPhp: 30, atcCode: "DS114" },
+			{ amountPhp: 45, atcCode: "DS200" },
+		])
 	})
 })
 

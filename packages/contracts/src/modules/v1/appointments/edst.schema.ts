@@ -449,14 +449,29 @@ export function resolveUpdateEdstStamps(
 	input: UpdateAppointmentDocumentEdst,
 	expectedCount: number
 ): EdstStamp[] {
+	let stamps: EdstStamp[] = []
 	if (input.stamps && input.stamps.length > 0) {
-		return input.stamps.map(stamp => ({
+		stamps = input.stamps.map(stamp => ({
 			amountPhp: parseEdstAmountPhp(stamp.amountPhp),
 			atcCode: normalizeEdstAtcCode(stamp.atcCode) ?? stamp.atcCode,
 		}))
+	} else {
+		const amountPhp = parseEdstAmountPhp(input.amountPhp)
+		const atcCode = normalizeEdstAtcCode(input.atcCode)
+		if (amountPhp > 0 && atcCode) stamps = [{ amountPhp, atcCode }]
 	}
-	const amountPhp = parseEdstAmountPhp(input.amountPhp)
-	const atcCode = normalizeEdstAtcCode(input.atcCode)
-	if (amountPhp <= 0 || !atcCode) return []
-	return [{ amountPhp, atcCode }]
+
+	// Shared details × quantity: one usable stamp expands to expectedCount identical rows.
+	if (expectedCount > 1 && stamps.length === 1) {
+		const only = stamps[0]!
+		const atcCode = normalizeEdstAtcCode(only.atcCode)
+		if (only.amountPhp > 0 && atcCode) {
+			return Array.from({ length: expectedCount }, () => ({
+				amountPhp: only.amountPhp,
+				atcCode,
+			}))
+		}
+	}
+
+	return stamps
 }
