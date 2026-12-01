@@ -23,6 +23,8 @@ import {
 	CTC_CERTIFICATE_CLAUSE_TEXT,
 	mapQlegalActType,
 	mapQlegalNotarizationMode,
+	mergeQuicksignEdstReceiptSources,
+	type QuicksignEdstReceiptSource,
 	notarialRenderInputFor,
 	NOTARIO_COMPANY_NAME,
 	NOTARIO_PRODUCT_NAME,
@@ -776,6 +778,55 @@ describe("qlegal notarial render adapter", () => {
 		}
 	}, 60_000)
 
+	it("merges a complete review-file eDST receipt over a quote-only appointment document row", () => {
+		const quoteOnly: QuicksignEdstReceiptSource = {
+			transactionNo: null,
+			paidAt: null,
+			amountCentavos: 3000,
+			atcCode: "DS114",
+			edstCount: 1,
+			edstStamps: [],
+			edstEntryNumber: null,
+			documentType: "ORUS-Guide",
+			notarizationType: "acknowledgment",
+		}
+		const savedReview: QuicksignEdstReceiptSource = {
+			transactionNo: "324-155-12-2026",
+			paidAt: PAID_AT,
+			amountCentavos: 4500,
+			atcCode: "DS114",
+			edstCount: 1,
+			edstStamps: [{ amountCentavos: 4500, atcCode: "DS114" }],
+			edstEntryNumber: "324-155-12-2026",
+			documentType: "ORUS-Guide",
+			notarizationType: "acknowledgment",
+		}
+		expect(mergeQuicksignEdstReceiptSources(quoteOnly, savedReview)).toMatchObject({
+			transactionNo: "324-155-12-2026",
+			paidAt: PAID_AT,
+			amountCentavos: 4500,
+			atcCode: "DS114",
+			edstEntryNumber: "324-155-12-2026",
+			documentType: "ORUS-Guide",
+		})
+		expect(mergeQuicksignEdstReceiptSources(null, savedReview)?.transactionNo).toBe(
+			"324-155-12-2026"
+		)
+		expect(mergeQuicksignEdstReceiptSources(quoteOnly, null)?.atcCode).toBe("DS114")
+		const appointmentReceipt = {
+			...quoteOnly,
+			transactionNo: "BIR-REF-7781",
+			paidAt: PAID_AT,
+			amountCentavos: 25000,
+			atcCode: "DS010",
+		}
+		expect(mergeQuicksignEdstReceiptSources(appointmentReceipt, savedReview)).toMatchObject({
+			transactionNo: "BIR-REF-7781",
+			amountCentavos: 25000,
+			atcCode: "DS010",
+		})
+	})
+
 	it("prefills placement from the appointment, the register, eDST and signer identity", async () => {
 		const tables = quicksignTables()
 		const document = tables.appointment_documents?.[0]
@@ -804,6 +855,55 @@ describe("qlegal notarial render adapter", () => {
 			issuance: "15 January 2020 | Cebu City",
 		})
 		expect(placement.prefill.notary?.name).toBe(SEAL_NAME)
+	})
+
+	it("prefills IEN QuickSign eDST from the review file when the appointment row is quote-only", async () => {
+		const tables = quicksignTables()
+		const document = tables.appointment_documents?.[0]
+		if (document) {
+			document.transactionNo = null
+			document.paidAt = null
+			document.edstEntryNumber = null
+			document.amountCentavos = 3000
+			document.atcCode = "DS114"
+			document.documentType = "ORUS-Guide"
+			document.notarizationType = "acknowledgment"
+		}
+		tables.document_review_request_files = [
+			{
+				reviewRequestId: "review-1",
+				transactionNo: "324-155-12-2026",
+				paidAt: PAID_AT,
+				amountCentavos: 4500,
+				atcCode: "DS114",
+				edstCount: 1,
+				edstStamps: [{ amountCentavos: 4500, atcCode: "DS114" }],
+				edstEntryNumber: "324-155-12-2026",
+				documentType: "ORUS-Guide",
+				notarizationType: "acknowledgment",
+				quicksignProjectId: "project-1",
+			},
+		]
+		tables.document_review_requests = [
+			{
+				id: "review-1",
+				sessionMode: "in_person",
+				notarizationType: "acknowledgment",
+			},
+		]
+		installDb(tables)
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		const details = placement.prefill.edstDetails.join(" ")
+		expect(placement.prefill.edstLabel).toBe("eDST PAID")
+		expect(details).toContain("PHP 45.00")
+		expect(details).toContain("324-155-12-2026")
+		expect(details).toContain("14.Oct.2026 09.30")
+		expect(details).toContain("DS114")
+		expect(details).toContain("ORUS-Guide")
+		expect(details).not.toContain("PHP 30.00")
 	})
 
 	it("maps multi-stamp eDST onto the certificate and joins amounts/ATCs on the five lines", async () => {

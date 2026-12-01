@@ -57,8 +57,8 @@ import {
 	settleIenCancellation,
 } from "@/features/quicksign/lib/refresh-after-ien-cancel"
 import {
+	appointmentDetailRefetchInterval,
 	appointmentListNeedsStartWindowPoll,
-	appointmentNeedsStartWindowPoll,
 	appointmentStartWindowRefetchInterval,
 } from "@/features/appointments/lib/appointment-start-window-poll"
 import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refetch-on-socket-reconnect"
@@ -185,14 +185,31 @@ export function useAppointmentQuery(appointmentId: string | undefined) {
 
 	React.useEffect(() => {
 		if (!appointmentId) return
-		return subscribeQlegalEvent("appointments:updated", payload => {
-			if (payload.appointmentId !== appointmentId) return
-			// SE-5: duplicate and out-of-order deliveries are dropped by eventId/version.
-			if (!shouldApplyRealtimeEvent(`appointment:${appointmentId}`, payload)) return
+		const invalidateAppointmentAndLinkedReview = () => {
 			void queryClient.invalidateQueries({
 				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 			})
+			void queryClient.invalidateQueries({
+				queryKey: api.documentReviewRequest.key(),
+			})
+		}
+		const offAppointment = subscribeQlegalEvent("appointments:updated", payload => {
+			if (payload.appointmentId !== appointmentId) return
+			// SE-5: duplicate and out-of-order deliveries are dropped by eventId/version.
+			if (!shouldApplyRealtimeEvent(`appointment:${appointmentId}`, payload)) return
+			invalidateAppointmentAndLinkedReview()
 		})
+		// IEN quote finalize may emit document-review:updated to the ENP without
+		// appointments:updated. Refresh both so eDST + Open IEN appear without a reload.
+		const offReview = subscribeQlegalEvent("document-review:updated", payload => {
+			if (payload.appointmentId !== appointmentId) return
+			if (!shouldApplyRealtimeEvent(`appointment-review:${appointmentId}`, payload)) return
+			invalidateAppointmentAndLinkedReview()
+		})
+		return () => {
+			offAppointment()
+			offReview()
+		}
 	}, [appointmentId, queryClient])
 
 	// SE-5: events emitted while the socket was down are gone; converge on reconnect.
@@ -200,6 +217,9 @@ export function useAppointmentQuery(appointmentId: string | undefined) {
 		if (!appointmentId) return
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+		})
+		void queryClient.invalidateQueries({
+			queryKey: api.documentReviewRequest.key(),
 		})
 	})
 
@@ -209,13 +229,15 @@ export function useAppointmentQuery(appointmentId: string | undefined) {
 		}),
 		enabled: Boolean(appointmentId),
 		staleTime: 15 * 1000,
+		refetchOnWindowFocus: true,
 		// Socket events are the primary refresh path. Poll while disconnected so a
-		// client does not remain stale after an ENP starts a REN offline, and also
-		// while confirmed + !canStart because the start window is time-based and
-		// does not emit appointments:updated.
+		// client does not remain stale after an ENP starts a REN offline, while
+		// confirmed + !canStart (start window is time-based and does not emit),
+		// and while quote_sent — IEN finalize historically notified only the
+		// client/secretary with appointments:updated.
 		refetchInterval: query =>
-			appointmentStartWindowRefetchInterval(
-				appointmentNeedsStartWindowPoll(query.state.data as Appointment | undefined),
+			appointmentDetailRefetchInterval(
+				query.state.data as Appointment | undefined,
 				socketConnected
 			),
 		refetchIntervalInBackground: false,
