@@ -20,6 +20,7 @@ import {
 import type { Response } from "express"
 
 import {
+	ACT_SWITCH_MIN_LAYOUT_VERSION,
 	actSwitchRefusal,
 	canonicalRevisionDiffJson,
 	CERTIFICATE_ACT_LABELS,
@@ -63,7 +64,7 @@ import {
 	formatManilaSwornDate,
 	formatVerificationCode,
 	generateVerificationCode,
-	measureClauseFitV11,
+	measureClauseFit,
 	normalizeVerificationCode,
 } from "@repo/notarial-pdf"
 import type { NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
@@ -1119,6 +1120,7 @@ export class NotarizedRevisionsService {
 				message: `This wording was written for ${
 					was ? `a ${CERTIFICATE_ACT_LABELS[was]}` : "another act"
 				}. Review it for a ${CERTIFICATE_ACT_LABELS[act]}.`,
+				blocking: true,
 			})
 		}
 		warnings.push(...(await this.certificateFit(ctx, overrides)).map(finding => finding.warning))
@@ -1127,6 +1129,7 @@ export class NotarizedRevisionsService {
 				code: "CERTIFICATE_UNRENDERABLE",
 				fieldKey: unrenderable.fieldKey,
 				message: unrenderable.message,
+				blocking: true,
 			})
 		}
 		return warnings
@@ -1152,7 +1155,7 @@ export class NotarizedRevisionsService {
 			acknowledged: overrides.certificate?.acknowledged ?? [],
 			actTypeChange: act ? { from: act.before, to: act.after } : null,
 			clauseCustom: clauseTextValue(effective) !== "",
-			scMetadataMismatch: scMetadataMismatch(diff, ctx.records),
+			scMetadataMismatch: scMetadataMismatch(effective, ctx.records),
 		}
 	}
 
@@ -1175,13 +1178,16 @@ export class NotarizedRevisionsService {
 		const effective = this.effectiveOrNull(ctx, overrides) ?? base
 		const custom = overrides.certificate?.fields["clause.text"] ?? clauseTextValue(base)
 		let clauseFit: CertificateEditorState["clauseFit"] = null
-		if (custom && layoutVersion === 11) {
+		if (custom && layoutVersion >= ACT_SWITCH_MIN_LAYOUT_VERSION) {
 			try {
-				const fit = await measureClauseFitV11(
+				const fit = await measureClauseFit(
 					custom.split(CLAUSE_TOKEN_DATE).join(formatManilaSwornDate(base.notarizedAt)),
-					certificateLayoutForInput(effective, layoutVersion)
+					certificateLayoutForInput(effective, layoutVersion),
+					layoutVersion
 				)
-				clauseFit = { size: fit.size, fits: fit.size >= CLAUSE_MIN_PRINT_SIZE }
+				clauseFit = fit
+					? { size: fit.size, fits: fit.fits && fit.size >= CLAUSE_MIN_PRINT_SIZE }
+					: null
 			} catch {
 				clauseFit = null
 			}

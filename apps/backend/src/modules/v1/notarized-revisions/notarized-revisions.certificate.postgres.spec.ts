@@ -157,7 +157,10 @@ suite("T-015b certificate details (postgres)", () => {
 				acknowledged: certificate.acknowledged,
 				actTypeChange: { from: "ACKNOWLEDGMENT", to: "JURAT" },
 				clauseCustom: false,
-				scMetadataMismatch: scMetadataMismatch(diff, RECORDS),
+				scMetadataMismatch: scMetadataMismatch(
+					applyCertificateOverrides(BASE, certificate),
+					RECORDS
+				),
 			},
 			now: new Date(),
 			...extra,

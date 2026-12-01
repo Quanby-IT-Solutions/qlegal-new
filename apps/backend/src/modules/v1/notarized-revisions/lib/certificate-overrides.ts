@@ -4,6 +4,7 @@ import {
 	actSwitchRefusal,
 	CERTIFICATE_ACT_LABELS,
 	CERTIFICATE_FIELD_SPECS,
+	CERTIFICATE_STAMP_KEY,
 	certificateFieldLabel,
 	certificateFieldOrder,
 	certificateFieldSpec,
@@ -27,7 +28,7 @@ import {
 	clauseKeyForAct,
 	formatManilaSwornDate,
 	juratSnapshotFromNotarialRenderInput,
-	measureClauseFitV11,
+	measureClauseFit,
 	measureNotaryDetailsV11,
 	NotarialRenderError,
 	resolvedCertificateValues,
@@ -136,7 +137,11 @@ export function applyCertificateOverrides(
 		},
 	}
 	const singleStamp = next.edst.stamps?.length === 1 ? next.edst.stamps[0] : undefined
-	for (const [key, value] of Object.entries(fields)) {
+	// Printed order (deterministic whatever order the JSON stored the keys in).
+	const ordered = Object.entries(fields).sort(
+		([a], [b]) => certificateFieldOrder(a) - certificateFieldOrder(b) || a.localeCompare(b)
+	)
+	for (const [key, value] of ordered) {
 		if (!certificateFieldSpec(key)) continue
 		if (key.startsWith("enp.")) {
 			const field = key.slice(4)
@@ -144,7 +149,7 @@ export function applyCertificateOverrides(
 			else next.enp[field as EnpTextField] = value
 			continue
 		}
-		const stamp = /^edst\.stamps\.(\d+)\.(amount|dsCode)$/.exec(key)
+		const stamp = CERTIFICATE_STAMP_KEY.exec(key)
 		if (stamp) {
 			const target = next.edst.stamps?.[Number(stamp[1])]
 			if (target) target[stamp[2] as "amount" | "dsCode"] = nullable(value)
@@ -308,6 +313,27 @@ export function differsFromRecord(
 	return found.length > 0 && found.some(entry => entry.value !== value)
 }
 
+/**
+ * Keys whose change always needs the confirm tick (techlead, L-5): an act switch (A1) and the ENP
+ * identity (C1–C3), even with no ENB act or ENP profile to compare with, or when the new value
+ * happens to match the record.
+ */
+export const ALWAYS_CONFIRM_KEYS: readonly string[] = [
+	"actType",
+	"enp.fullName",
+	"enp.rollNumber",
+	"enp.commissionNumber",
+]
+
+/** Whether a changed record-backed key needs the confirm tick. */
+export function needsConfirmation(
+	key: string,
+	value: string,
+	records: CertificateRecords
+): boolean {
+	return ALWAYS_CONFIRM_KEYS.includes(key) || differsFromRecord(key, value, records)
+}
+
 /** Changed record-backed keys that still need the admin's confirm tick (`ACK_REQUIRED`). */
 export function missingAcknowledgments(
 	certificate: CertificateOverrides | undefined,
@@ -317,7 +343,7 @@ export function missingAcknowledgments(
 	return Object.entries(certificate.fields)
 		.filter(([key, value]) => {
 			const spec = certificateFieldSpec(key)
-			return spec?.tier === "record" && differsFromRecord(key, value, records)
+			return spec?.tier === "record" && needsConfirmation(key, value, records)
 		})
 		.map(([key]) => key)
 		.filter(key => !certificate.acknowledged.includes(key))
@@ -392,22 +418,19 @@ export function computeCertificateDiff(input: {
 	return { certificate: entries, system }
 }
 
-/** `scMetadataMismatch` (A1/A2 only): what a synced act's SC record no longer matches. */
+/**
+ * `scMetadataMismatch` (A1/A2 only) for the audit: what a synced act's SC record no longer
+ * matches, read from the copy being published (effective input) against the registry act, not
+ * from the diff, so wording kept from an earlier correction still counts.
+ */
 export function scMetadataMismatch(
-	diff: Pick<RevisionDiff, "certificate">,
+	effective: NotarialRenderInput,
 	records: Pick<CertificateRecords, "scSynced" | "registryActType">
 ): Array<"actType" | "clause.text"> {
-	if (!records.scSynced) return []
+	if (!records.scSynced || effective.actType === "COPY_CERTIFICATION") return []
 	const out: Array<"actType" | "clause.text"> = []
-	for (const entry of diff.certificate ?? []) {
-		if (
-			entry.key === "actType" &&
-			actDiffersFromRecord(entry.after as CertificateActType, records.registryActType)
-		) {
-			out.push("actType")
-		}
-		if (entry.key === "clause.text" && entry.after !== "") out.push("clause.text")
-	}
+	if (actDiffersFromRecord(effective.actType, records.registryActType)) out.push("actType")
+	if (clauseTextValue(effective) !== "") out.push("clause.text")
 	return out
 }
 
@@ -559,33 +582,43 @@ export function certificateLayoutForInput(
 	)
 }
 
+export type CertificateFitFinding = { warning: RevisionWarning; blocking: boolean }
+
+function finding(warning: RevisionWarning, blocking: boolean): CertificateFitFinding {
+	return { warning: { ...warning, blocking }, blocking }
+}
+
 /**
- * Fit checks for changed certificate values on the v11 layout (§3.3). Each finding carries the
- * field key and whether publish must refuse it. Earlier layouts are checked by composing.
+ * Fit checks for changed certificate values (§3.3). Each finding carries the field key and
+ * whether publish must refuse it (`blocking`, also on the warning so the editor can tell a
+ * refusal from advice):
+ * - custom wording on every clause layout (v7+): below 10 pt warns; below 9 pt, past the
+ *   painter's 6 pt floor, or on a layout with no clause rect refuses (CERTIFICATE_UNRENDERABLE);
+ * - v11 only: ENP name/roll (CERTIFICATE_UNRENDERABLE) and Box C (rows cut with an ellipsis, or
+ *   more wrapped lines than its spare room; TEXT_OVERFLOW).
  */
 export async function certificateFitFindings(input: {
 	effective: NotarialRenderInput
 	certificate: CertificateOverrides | undefined
 	layoutVersion: number
-}): Promise<Array<{ warning: RevisionWarning; blocking: boolean }>> {
+}): Promise<CertificateFitFinding[]> {
 	const fields = input.certificate?.fields ?? {}
 	if (Object.keys(fields).length === 0) return []
-	if (input.layoutVersion !== CERTIFICATE_REFERENCE_LAYOUT_VERSION) return []
-	const out: Array<{ warning: RevisionWarning; blocking: boolean }> = []
+	const out: CertificateFitFinding[] = []
 	let layout: CertificateLayout
 	try {
 		layout = certificateLayoutForInput(input.effective, input.layoutVersion)
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error)
 		return [
-			{
-				warning: {
+			finding(
+				{
 					code: "CERTIFICATE_UNRENDERABLE",
 					fieldKey: "actType",
 					message: `The ${CERTIFICATE_ACT_LABELS[input.effective.actType]} certificate doesn't fit with ${input.effective.affiants.length} signer rows. ${message}`,
 				},
-				blocking: true,
-			},
+				true
+			),
 		]
 	}
 	const custom = fields["clause.text"]
@@ -593,27 +626,45 @@ export async function certificateFitFindings(input: {
 		const printed = custom
 			.split(CLAUSE_TOKEN_DATE)
 			.join(formatManilaSwornDate(input.effective.notarizedAt))
-		const fit = await measureClauseFitV11(printed, layout)
-		if (fit.size < CLAUSE_MIN_PRINT_SIZE) {
-			out.push({
-				warning: {
-					code: "TEXT_OVERFLOW",
-					fieldKey: "clause.text",
-					message: `Too long to fit (needs ${fit.size.toFixed(1)} pt; minimum ${CLAUSE_MIN_PRINT_SIZE} pt). Shorten the wording.`,
-				},
-				blocking: true,
-			})
+		const fit = await measureClauseFit(printed, layout, input.layoutVersion)
+		if (!fit) {
+			out.push(
+				finding(
+					{
+						code: "CERTIFICATE_UNRENDERABLE",
+						fieldKey: "clause.text",
+						message: `This certificate layout prints the standard ${CERTIFICATE_ACT_LABELS[input.effective.actType]} wording only. Clear the custom wording.`,
+					},
+					true
+				)
+			)
+		} else if (!fit.fits || fit.size < CLAUSE_MIN_PRINT_SIZE) {
+			out.push(
+				finding(
+					{
+						code: "CERTIFICATE_UNRENDERABLE",
+						fieldKey: "clause.text",
+						message: fit.fits
+							? `Too long to fit (needs ${fit.size.toFixed(1)} pt; minimum ${CLAUSE_MIN_PRINT_SIZE} pt). Shorten the wording.`
+							: "Too long to fit the clause box at any size. Shorten the wording.",
+					},
+					true
+				)
+			)
 		} else if (fit.size < CLAUSE_WARN_PRINT_SIZE) {
-			out.push({
-				warning: {
-					code: "TEXT_OVERFLOW",
-					fieldKey: "clause.text",
-					message: `Text will print small (${fit.size.toFixed(1)} pt).`,
-				},
-				blocking: false,
-			})
+			out.push(
+				finding(
+					{
+						code: "TEXT_OVERFLOW",
+						fieldKey: "clause.text",
+						message: `Text will print small (${fit.size.toFixed(1)} pt).`,
+					},
+					false
+				)
+			)
 		}
 	}
+	if (input.layoutVersion !== CERTIFICATE_REFERENCE_LAYOUT_VERSION) return out
 	if ("enp.fullName" in fields || "enp.rollNumber" in fields) {
 		try {
 			assertNotaryTextFitsV11(
@@ -622,14 +673,16 @@ export async function certificateFitFindings(input: {
 			)
 		} catch (error) {
 			if (!(error instanceof NotarialRenderError)) throw error
-			out.push({
-				warning: {
-					code: "CERTIFICATE_UNRENDERABLE",
-					fieldKey: "enp.fullName" in fields ? "enp.fullName" : "enp.rollNumber",
-					message: "ENP name or roll number is too long to fit. Shorten it.",
-				},
-				blocking: true,
-			})
+			out.push(
+				finding(
+					{
+						code: "CERTIFICATE_UNRENDERABLE",
+						fieldKey: "enp.fullName" in fields ? "enp.fullName" : "enp.rollNumber",
+						message: "ENP name or roll number is too long to fit. Shorten it.",
+					},
+					true
+				)
+			)
 		}
 	}
 	const detailKeys = DETAIL_ROW_KEYS.flat()
@@ -642,17 +695,35 @@ export async function certificateFitFindings(input: {
 			}
 		).notaryDetails.map(row => row.value)
 		const fit = await measureNotaryDetailsV11(values, layout)
+		const flagged = new Set<string>()
 		for (const row of fit.truncatedRows) {
 			const key = DETAIL_ROW_KEYS[row]?.find(candidate => candidate in fields)
 			if (!key) continue
-			out.push({
-				warning: {
-					code: "TEXT_OVERFLOW",
-					fieldKey: key,
-					message: `${certificateFieldLabel(key)} is too long to fit the notary details box. Shorten it.`,
-				},
-				blocking: true,
-			})
+			flagged.add(key)
+			out.push(
+				finding(
+					{
+						code: "TEXT_OVERFLOW",
+						fieldKey: key,
+						message: `${certificateFieldLabel(key)} is too long to fit the notary details box. Shorten it.`,
+					},
+					true
+				)
+			)
+		}
+		// L-2: more wrapped lines than Box C's spare room push past its floor.
+		if (fit.overflowLines > 0 && flagged.size === 0) {
+			const key = detailKeys.find(candidate => candidate in fields)!
+			out.push(
+				finding(
+					{
+						code: "TEXT_OVERFLOW",
+						fieldKey: key,
+						message: `The notary details box is ${fit.overflowLines} line${fit.overflowLines === 1 ? "" : "s"} too long. Shorten ${certificateFieldLabel(key)} or another notary detail.`,
+					},
+					true
+				)
+			)
 		}
 	}
 	return out

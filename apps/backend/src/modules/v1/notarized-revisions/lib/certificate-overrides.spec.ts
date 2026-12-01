@@ -12,11 +12,13 @@ import { backdropCacheKey } from "../notarized-revisions.service"
 import {
 	applyCertificateOverrides,
 	certificateEditorFields,
+	certificateFitFindings,
 	certificateValuesOf,
 	clauseTextValue,
 	computeCertificateDiff,
 	differsFromRecord,
 	missingAcknowledgments,
+	needsConfirmation,
 	recordMismatchWarnings,
 	scMetadataMismatch,
 	scRecordDiffers,
@@ -64,6 +66,38 @@ describe("T-015b applyCertificateOverrides", () => {
 		expect(clauseTextValue(out)).toBe(text)
 	})
 
+	it("L-1: applies keys in printed order whatever order the JSON stored them in", () => {
+		const twoStamps = {
+			...BASE,
+			edst: {
+				...BASE.edst,
+				stamps: [
+					{ amount: "PHP 100.00", dsCode: "DS1" },
+					{ amount: "PHP 150.00", dsCode: "DS2" },
+				],
+			},
+		}
+		const forward = applyCertificateOverrides(twoStamps, {
+			...cert({}),
+			fields: { "edst.stamps.0.amount": "PHP 101.00", "edst.stamps.1.dsCode": "DS9" },
+		})
+		const backward = applyCertificateOverrides(twoStamps, {
+			...cert({}),
+			fields: { "edst.stamps.1.dsCode": "DS9", "edst.stamps.0.amount": "PHP 101.00" },
+		})
+		expect(backward).toEqual(forward)
+		expect(forward.edst.stamps).toEqual([
+			{ amount: "PHP 101.00", dsCode: "DS1" },
+			{ amount: "PHP 150.00", dsCode: "DS9" },
+		])
+		// A leading-zero index is not a stamp key, so it changes nothing.
+		const padded = applyCertificateOverrides(twoStamps, {
+			...cert({}),
+			fields: { "edst.stamps.01.amount": "PHP 999.00" },
+		})
+		expect(padded.edst.stamps).toEqual(twoStamps.edst.stamps)
+	})
+
 	it("mirrors an eDST amount edit into the single stamp and corrects ENP values", () => {
 		const out = applyCertificateOverrides(
 			BASE,
@@ -90,6 +124,30 @@ describe("T-015b records, diff and SC mismatch", () => {
 		expect(missingAcknowledgments(cert({ actType: "JURAT" }, ["actType"]), RECORDS)).toEqual([])
 	})
 
+	it("L-5: an act switch and C1-C3 always need the tick, with no ENB act or ENP profile", () => {
+		const bare = { ...RECORDS, registryActType: null, enpProfile: null }
+		const identity = cert({
+			"actType": "JURAT",
+			"enp.fullName": "Elena C. Santos",
+			"enp.rollNumber": "ENP-88412",
+			"enp.commissionNumber": "HOST-78",
+		})
+		expect(missingAcknowledgments(identity, bare)).toEqual([
+			"actType",
+			"enp.fullName",
+			"enp.rollNumber",
+			"enp.commissionNumber",
+		])
+		// Even a value that matches the record still needs it (techlead decision).
+		expect(needsConfirmation("enp.rollNumber", "ENP-88421", RECORDS)).toBe(true)
+		expect(differsFromRecord("enp.rollNumber", "ENP-88421", RECORDS)).toBe(false)
+		// Other record-tier details still only when they differ from their record.
+		expect(needsConfirmation("edst.reference", "BIR-1", RECORDS)).toBe(false)
+		expect(missingAcknowledgments(cert({ "edst.reference": "BIR-2" }), bare)).toEqual([
+			"edst.reference",
+		])
+	})
+
 	it("the diff lists names in printed order with title/template/page-count system rows", () => {
 		const { certificate, system } = computeCertificateDiff({
 			base: BASE,
@@ -112,22 +170,41 @@ describe("T-015b records, diff and SC mismatch", () => {
 		expect(JSON.stringify(system)).not.toMatch(/enb|docNo|book/i)
 	})
 
-	it("SC mismatch only for a synced act-type or wording change", () => {
-		const diff = computeCertificateDiff({
-			base: BASE,
-			certificate: cert({ "actType": "JURAT", "enp.ptrNumber": "PTR-2" }),
-			records: RECORDS,
-			sealCardPages: 0,
+	it("SC mismatch only for a synced act-type or wording change, from the effective copy", () => {
+		const jurat = applyCertificateOverrides(
+			BASE,
+			cert({ "actType": "JURAT", "enp.ptrNumber": "PTR-2" })
+		)
+		expect(scMetadataMismatch(jurat, RECORDS)).toEqual(["actType"])
+		expect(scMetadataMismatch(jurat, { ...RECORDS, scSynced: false })).toEqual([])
+		const ptrOnly = applyCertificateOverrides(BASE, cert({ "enp.ptrNumber": "PTR-2" }))
+		expect(scMetadataMismatch(ptrOnly, RECORDS)).toEqual([])
+	})
+
+	it("L-4: wording kept from an earlier correction still counts (not read from this diff)", () => {
+		const text = "Acknowledged before me on {{date}} by the person named, who is known to me."
+		// v2 of the document already printed custom wording; this correction only fixes the PTR.
+		const corrected = applyCertificateOverrides(BASE, cert({ "clause.text": text }))
+		const effective = applyCertificateOverrides(corrected, {
+			...cert({ "enp.ptrNumber": "PTR-2" }),
 		})
-		expect(scMetadataMismatch(diff, RECORDS)).toEqual(["actType"])
-		expect(scMetadataMismatch(diff, { ...RECORDS, scSynced: false })).toEqual([])
-		const ptrOnly = computeCertificateDiff({
-			base: BASE,
+		const diff = computeCertificateDiff({
+			base: corrected,
 			certificate: cert({ "enp.ptrNumber": "PTR-2" }),
 			records: RECORDS,
 			sealCardPages: 0,
 		})
-		expect(scMetadataMismatch(ptrOnly, RECORDS)).toEqual([])
+		expect(diff.certificate.map(entry => entry.key)).toEqual(["enp.ptrNumber"])
+		expect(scMetadataMismatch(effective, RECORDS)).toEqual(["clause.text"])
+		// An act switched back to the record's act no longer differs.
+		const back = applyCertificateOverrides(
+			{ ...BASE, actType: "JURAT" },
+			{
+				...cert({ actType: "ACKNOWLEDGMENT" }),
+				baseActType: "JURAT",
+			}
+		)
+		expect(scMetadataMismatch(back, RECORDS)).toEqual([])
 	})
 
 	it("derives SC record differs from the current copy (no migration)", () => {
@@ -160,6 +237,87 @@ describe("T-015b records, diff and SC mismatch", () => {
 				expect.objectContaining({ code: "RECORD_MISMATCH", fieldKey: "actType" }),
 			])
 		)
+	})
+})
+
+describe("T-015b fit findings (MED-1, gap b)", () => {
+	const fit = (fields: Record<string, string>, layoutVersion: number, base = BASE) => {
+		const certificate = { ...cert(fields), baseActType: base.actType }
+		return certificateFitFindings({
+			effective: applyCertificateOverrides(base, certificate),
+			certificate,
+			layoutVersion,
+		})
+	}
+	const words = (n: number) => `Acknowledged before me on {{date}}. ${"word ".repeat(n).trim()}`
+
+	it("v9: wording that overflows the clause box refuses with CERTIFICATE_UNRENDERABLE", async () => {
+		// 1,500 characters (the maximum) of wording: past the painter's 6 pt floor on v9.
+		const text = words(300).slice(0, 1500)
+		const findings = await fit({ "clause.text": text }, 9)
+		expect(findings).toEqual([
+			{
+				blocking: true,
+				warning: expect.objectContaining({
+					code: "CERTIFICATE_UNRENDERABLE",
+					fieldKey: "clause.text",
+					blocking: true,
+				}),
+			},
+		])
+	})
+
+	it("v7-v10: below 9 pt refuses; between 9 and 10 pt is advisory; short wording is clean", async () => {
+		for (const version of [7, 8, 9, 10]) {
+			const refused = await fit({ "clause.text": words(230) }, version)
+			expect(refused[0]).toMatchObject({
+				blocking: true,
+				warning: { code: "CERTIFICATE_UNRENDERABLE", blocking: true },
+			})
+			expect(await fit({ "clause.text": words(5) }, version)).toEqual([])
+		}
+		// Somewhere between the two the wording prints at 9-9.5 pt: advisory, never blocking.
+		let small: Awaited<ReturnType<typeof fit>> = []
+		for (let n = 40; n <= 120 && small.length === 0; n++) {
+			small = await fit({ "clause.text": words(n) }, 9)
+		}
+		expect(small).toEqual([
+			{
+				blocking: false,
+				warning: expect.objectContaining({ code: "TEXT_OVERFLOW", blocking: false }),
+			},
+		])
+		expect(small[0]!.warning.message).toMatch(/print small/)
+	})
+
+	it("v9 jurat: no clause rect, so custom wording can't print and is refused", async () => {
+		const jurat = { ...BASE, actType: "JURAT" as const }
+		const findings = await fit(
+			{ "clause.text": "Sworn before me on {{date}} by the affiant." },
+			9,
+			jurat
+		)
+		expect(findings[0]).toMatchObject({
+			blocking: true,
+			warning: { code: "CERTIFICATE_UNRENDERABLE", fieldKey: "clause.text" },
+		})
+	})
+
+	it("v11 (L-2): Box C wrapped past its spare lines blocks on the changed detail", async () => {
+		const long = "Unit 1, A Long Building Name, Street, Barangay, City"
+		const findings = await fit(
+			{
+				"enp.businessAddress": long,
+				"enp.email": `${"a".repeat(60)}@notario.example`,
+				"enp.ptrPlace": long,
+				"enp.ibpChapter": long,
+				"enp.ulasCompliance": long,
+			},
+			11
+		)
+		expect(findings.length).toBeGreaterThan(0)
+		expect(findings.every(item => item.blocking && item.warning.blocking === true)).toBe(true)
+		expect(findings[0]!.warning.code).toBe("TEXT_OVERFLOW")
 	})
 })
 
