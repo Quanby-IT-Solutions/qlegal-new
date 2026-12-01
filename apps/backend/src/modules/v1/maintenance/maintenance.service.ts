@@ -152,13 +152,16 @@ export class MaintenanceService {
 
 	/** Read the live maintenance-mode kill switch. Public — no auth. */
 	async getMode(): Promise<MaintenanceStatusDto> {
+		const envOn = process.env.MAINTENANCE_MODE?.toLowerCase() === "true"
 		const [row] = await db
 			.select()
 			.from(maintenanceMode)
 			.where(eq(maintenanceMode.id, MAINTENANCE_MODE_ROW_ID))
 			.limit(1)
 		return {
-			enabled: row?.enabled ?? false,
+			// Env override must match MaintenanceGuard / web proxy effective state so
+			// clients (and the /maintenance auto-restore poller) do not bounce.
+			enabled: envOn || (row?.enabled ?? false),
 			message: row?.message ?? null,
 		}
 	}

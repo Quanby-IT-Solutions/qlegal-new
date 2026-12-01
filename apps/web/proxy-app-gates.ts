@@ -156,6 +156,11 @@ export function resetMfaStatusCacheForTests(): void {
 	mfaStatusCache.clear()
 }
 
+/** Test-only: clears in-memory maintenance status cache between vitest cases. */
+export function resetMaintenanceStatusCacheForTests(): void {
+	maintenanceStatusCache = null
+}
+
 async function isDbMaintenanceOn(): Promise<boolean> {
 	const now = Date.now()
 	if (maintenanceStatusCache && now - maintenanceStatusCache.at < MAINTENANCE_STATUS_TTL_MS) {
@@ -266,8 +271,10 @@ export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> 
 
 	if (!isMaintenanceBypass(pathname)) {
 		const envOn = env.MAINTENANCE_MODE?.toLowerCase() === "true"
-		const dbOn =
-			env.NODE_ENV === "development" || env.NODE_ENV === "test" ? false : await isDbMaintenanceOn()
+		// Always consult the DB kill switch (incl. local/dev) so the admin UI toggle
+		// rewrites to `/maintenance` instead of letting SSR crash on API 503s.
+		// Fail-open inside `isDbMaintenanceOn` keeps a down backend from locking the site.
+		const dbOn = await isDbMaintenanceOn()
 		if (envOn || dbOn) {
 			const next = req.nextUrl.clone()
 			next.pathname = "/maintenance"

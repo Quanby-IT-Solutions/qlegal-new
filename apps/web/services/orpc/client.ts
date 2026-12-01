@@ -4,6 +4,7 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query"
 
 import { v1Contract } from "@repo/contracts"
 
+import { maybeRedirectOnMaintenanceResponse } from "@/core/lib/maintenance-mode-redirect"
 import { getMockScenarioHeader } from "@/core/lib/mock-scenario-header"
 import { env } from "@/env"
 
@@ -20,7 +21,8 @@ export function createOrpcLink(options?: {
 			const mock = getMockScenarioHeader()
 			if (mock) headers.set("X-Mock-Scenario", mock)
 			// Cross-origin (e.g. web :3001 → API :3000): session cookies only flow when credentials are included.
-			return fetch(url, { ...base, headers, credentials: "include" })
+			const response = await fetch(url, { ...base, headers, credentials: "include" })
+			return maybeRedirectOnMaintenanceResponse(response)
 		},
 	})
 }

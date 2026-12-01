@@ -1,7 +1,13 @@
 import type { NextRequest } from "next/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { resetMfaStatusCacheForTests, runAppProxyGates } from "./proxy-app-gates"
+import { env } from "@/env"
+
+import {
+	resetMaintenanceStatusCacheForTests,
+	resetMfaStatusCacheForTests,
+	runAppProxyGates,
+} from "./proxy-app-gates"
 
 vi.mock("@/env", () => ({
 	env: {
@@ -34,25 +40,119 @@ function createRequest(pathname: string, cookie?: string, headers?: Record<strin
 	return { nextUrl, headers: headerMap, cookies } as NextRequest
 }
 
+function jsonResponse(status: number, body: unknown) {
+	return new Response(JSON.stringify(body), {
+		status,
+		headers: { "content-type": "application/json" },
+	})
+}
+
+function mockApiStatus(options?: {
+	maintenance?: { status: number; body: unknown }
+	mfa?: { status: number; body: unknown }
+}) {
+	const maintenance = options?.maintenance ?? { status: 200, body: { enabled: false } }
+	const mfa = options?.mfa ?? { status: 200, body: { enabled: false, mfaVerified: true } }
+
+	vi.stubGlobal(
+		"fetch",
+		vi.fn().mockImplementation((input: RequestInfo | URL) => {
+			const href = String(input)
+			if (href.includes("/maintenance/status")) {
+				return Promise.resolve(jsonResponse(maintenance.status, maintenance.body))
+			}
+			if (href.includes("/email/mfa/status")) {
+				return Promise.resolve(jsonResponse(mfa.status, mfa.body))
+			}
+			return Promise.resolve(jsonResponse(404, { error: "not found" }))
+		})
+	)
+}
+
 function mockMfaStatus(
 	status: number,
 	body: { enabled: boolean; mfaVerified: boolean; adminAllowList?: boolean }
 ) {
-	vi.stubGlobal(
-		"fetch",
-		vi.fn().mockResolvedValue(
-			new Response(JSON.stringify(body), {
-				status,
-				headers: { "content-type": "application/json" },
-			})
-		)
-	)
+	mockApiStatus({ mfa: { status, body } })
+}
+
+function isMaintenanceRewrite(response: Response): boolean {
+	const rewrite = response.headers.get("x-middleware-rewrite")
+	return typeof rewrite === "string" && rewrite.includes("/maintenance")
 }
 
 describe("runAppProxyGates", () => {
 	afterEach(() => {
 		resetMfaStatusCacheForTests()
+		resetMaintenanceStatusCacheForTests()
+		;(env as { MAINTENANCE_MODE?: string }).MAINTENANCE_MODE = "false"
 		vi.unstubAllGlobals()
+	})
+
+	describe("maintenance mode", () => {
+		it("rewrites to /maintenance when MAINTENANCE_MODE env is true", async () => {
+			;(env as { MAINTENANCE_MODE?: string }).MAINTENANCE_MODE = "true"
+			mockApiStatus()
+
+			const response = await runAppProxyGates(createRequest("/dashboard"))
+
+			expect(response.status).toBe(200)
+			expect(isMaintenanceRewrite(response)).toBe(true)
+		})
+
+		it("rewrites to /maintenance when DB status is enabled", async () => {
+			mockApiStatus({ maintenance: { status: 200, body: { enabled: true } } })
+
+			const response = await runAppProxyGates(createRequest("/dashboard"))
+
+			expect(response.status).toBe(200)
+			expect(isMaintenanceRewrite(response)).toBe(true)
+		})
+
+		it("leaves maintenance bypass paths unrewritten when DB status is enabled", async () => {
+			mockApiStatus({ maintenance: { status: 200, body: { enabled: true } } })
+
+			for (const path of ["/maintenance", "/admin/payments", "/login", "/api/v1/health"]) {
+				const response = await runAppProxyGates(createRequest(path))
+				expect(isMaintenanceRewrite(response)).toBe(false)
+			}
+		})
+
+		it("fails open when maintenance status fetch fails", async () => {
+			vi.stubGlobal(
+				"fetch",
+				vi.fn().mockImplementation((input: RequestInfo | URL) => {
+					const href = String(input)
+					if (href.includes("/maintenance/status")) {
+						return Promise.reject(new Error("backend unavailable"))
+					}
+					return Promise.resolve(
+						jsonResponse(200, { enabled: false, mfaVerified: true })
+					)
+				})
+			)
+
+			const response = await runAppProxyGates(
+				createRequest("/dashboard", "better-auth.session_token=abc")
+			)
+
+			expect(response.status).toBe(200)
+			expect(isMaintenanceRewrite(response)).toBe(false)
+		})
+
+		it("fails open when maintenance status HTTP is non-OK", async () => {
+			mockApiStatus({
+				maintenance: { status: 500, body: { error: "boom" } },
+				mfa: { status: 200, body: { enabled: false, mfaVerified: true } },
+			})
+
+			const response = await runAppProxyGates(
+				createRequest("/dashboard", "better-auth.session_token=abc")
+			)
+
+			expect(response.status).toBe(200)
+			expect(isMaintenanceRewrite(response)).toBe(false)
+		})
 	})
 
 	it("denies AUTH-03-style public-path prefix bypasses when MFA is pending", async () => {
@@ -95,7 +195,16 @@ describe("runAppProxyGates", () => {
 	})
 
 	it("continues into the app when MFA status fetch fails", async () => {
-		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("backend unavailable")))
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockImplementation((input: RequestInfo | URL) => {
+				const href = String(input)
+				if (href.includes("/maintenance/status")) {
+					return Promise.resolve(jsonResponse(200, { enabled: false }))
+				}
+				return Promise.reject(new Error("backend unavailable"))
+			})
+		)
 
 		const response = await runAppProxyGates(
 			createRequest("/dashboard", "better-auth.session_token=abc")
@@ -143,7 +252,8 @@ describe("runAppProxyGates", () => {
 		const second = await runAppProxyGates(createRequest("/notarized", cookie))
 
 		expect(second.status).toBe(200)
-		expect(fetch).toHaveBeenCalledTimes(1)
+		// maintenance + MFA on the first navigation; both cached for the second
+		expect(fetch).toHaveBeenCalledTimes(2)
 	})
 
 	it("re-checks MFA status for an unverified session once the short TTL passes", async () => {
@@ -158,7 +268,8 @@ describe("runAppProxyGates", () => {
 			const response = await runAppProxyGates(createRequest("/dashboard", cookie))
 
 			expect(response.status).toBe(200)
-			expect(fetch).toHaveBeenCalledTimes(1)
+			// first nav: maintenance + MFA; after TTL: maintenance (cache expired) + MFA
+			expect(fetch).toHaveBeenCalledTimes(2)
 		} finally {
 			vi.useRealTimers()
 		}
@@ -177,7 +288,10 @@ describe("runAppProxyGates", () => {
 	})
 
 	it("continues on non-OK MFA status HTTP", async () => {
-		mockMfaStatus(503, { enabled: true, mfaVerified: false })
+		mockApiStatus({
+			maintenance: { status: 200, body: { enabled: false } },
+			mfa: { status: 503, body: { enabled: true, mfaVerified: false } },
+		})
 
 		const response = await runAppProxyGates(
 			createRequest("/dashboard", "better-auth.session_token=abc")
@@ -255,6 +369,7 @@ describe("runAppProxyGates", () => {
 			mockMfaStatus(200, { enabled: true, mfaVerified: true, adminAllowList: false })
 			expect((await runAppProxyGates(createRequest("/dashboard", cookie))).status).toBe(200)
 			resetMfaStatusCacheForTests()
+			resetMaintenanceStatusCacheForTests()
 			mockMfaStatus(200, opsStatus)
 			for (const path of ["/dashboard/settings", "/profile"]) {
 				expect((await runAppProxyGates(createRequest(path, cookie))).status).toBe(200)
@@ -276,6 +391,7 @@ describe("runAppProxyGates", () => {
 				mockMfaStatus(200, opsStatus)
 				const response = await runAppProxyGates(createRequest("/admin/payments", cookie))
 				expect(response.status).toBe(307)
+				// /admin bypasses maintenance; new mock spy only sees the post-TTL MFA fetch
 				expect(fetch).toHaveBeenCalledTimes(1)
 			} finally {
 				vi.useRealTimers()

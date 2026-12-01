@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Image from "next/image"
 
+import { MaintenanceAutoRestore } from "@/features/maintenance/components/maintenance-auto-restore"
 import { env } from "@/env"
 
 export const metadata: Metadata = {
@@ -45,6 +46,7 @@ export default async function MaintenancePage() {
 
 	return (
 		<main className="bg-background flex min-h-screen flex-col items-center justify-center gap-6 p-6 text-center">
+			<MaintenanceAutoRestore />
 			<Image
 				src="/under_maintenance.png?v=2"
 				alt="Under maintenance"

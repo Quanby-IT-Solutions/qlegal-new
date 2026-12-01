@@ -31,7 +31,7 @@ function isBypassPath(url: string): boolean {
 	if (/^\/api\/(v\d+\/)?auth\//.test(url)) return true
 	// Email verification + MFA — required to reach an admin session.
 	if (/^\/api\/v\d+\/email\/(verification|mfa)\//.test(url)) return true
-	// The public kill-switch status endpoint (read by web middleware + mobile).
+	// The public kill-switch status endpoint (read by web proxy + mobile).
 	if (/^\/api\/v\d+\/maintenance\/status\b/.test(url)) return true
 	// Admin maintenance management (list/create/cancel/complete/mode toggle).
 	if (/^\/api\/v\d+\/admin\/maintenance\b/.test(url)) return true
@@ -77,7 +77,7 @@ async function readMode(): Promise<{ enabled: boolean; message: string | null }>
  * Global kill switch. When `MAINTENANCE_MODE=true` (env override) or the DB
  * singleton is enabled, returns 503 for all non-admin, non-bypass routes —
  * locking out the API and mobile clients. Web pages are gated separately by
- * `apps/web/middleware.ts`.
+ * `apps/web/proxy.ts`.
  */
 @Injectable()
 export class MaintenanceGuard implements CanActivate {
@@ -96,6 +96,10 @@ export class MaintenanceGuard implements CanActivate {
 		const role = req.qlegalSessionContext?.role
 		if (role && BYPASS_ROLES.has(role)) return true
 
-		throw new ServiceUnavailableException(message ?? "The platform is under maintenance.")
+		throw new ServiceUnavailableException({
+			statusCode: 503,
+			message: message ?? "The platform is under maintenance.",
+			code: "MAINTENANCE_MODE",
+		})
 	}
 }
