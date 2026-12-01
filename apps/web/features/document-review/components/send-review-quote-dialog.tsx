@@ -33,7 +33,7 @@ import {
 	sessionSignerDisplayNames,
 	sessionSignerSlotsFromRoles,
 	sessionUsesVideoMeeting,
-	sumEdstStampsAmountPhp,
+	edstQuotedAmountPhp,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validateNotarialFeeRemarks,
 	validateSessionSignerSlots,
@@ -240,7 +240,7 @@ interface QuoteLineDraft {
 	signingMode: SigningMode
 	sessionSignerSlots: SessionSignerSlot[]
 	edstCount: number
-	/** Per-stamp amount + ATC drafts (length matches edstCount). */
+	/** Shared per-stamp amount + ATC draft; quantity lives in edstCount. */
 	edstStamps: { amountPhp: string; atcCode: string }[]
 	documentTypeConfirmed: boolean
 	signingStatusConfirmed: boolean
@@ -1503,8 +1503,9 @@ export function SendReviewQuoteDialog({
 													isConsultationQuote
 												)
 												const dstNote =
-													line.edstCount > 0 && sumEdstStampsAmountPhp(line.edstStamps) > 0
-														? `DST (${formatPhpLabel(sumEdstStampsAmountPhp(line.edstStamps))}) stays on the document.`
+													line.edstCount > 0 &&
+													edstQuotedAmountPhp(line.edstStamps, line.edstCount) > 0
+														? `DST (${formatPhpLabel(edstQuotedAmountPhp(line.edstStamps, line.edstCount))}) stays on the document.`
 														: null
 												const feeHelper = isConsultationQuote
 													? ZERO_CONSULTATION_FEE_HELPER
@@ -1614,7 +1615,7 @@ export function SendReviewQuoteDialog({
 																			)
 																			const stampAmount =
 																				line.edstCount > 0
-																					? sumEdstStampsAmountPhp(line.edstStamps)
+																					? edstQuotedAmountPhp(line.edstStamps, line.edstCount)
 																					: 0
 																			const serviceRate =
 																				catalog?.pricePhp ??
@@ -1753,7 +1754,7 @@ export function SendReviewQuoteDialog({
 																								seedQuotedFeePhp(
 																									rate,
 																									nextEdstCount > 0
-																										? sumEdstStampsAmountPhp(nextEdstStamps)
+																										? edstQuotedAmountPhp(nextEdstStamps, nextEdstCount)
 																										: 0
 																								)
 																							),
@@ -1948,12 +1949,15 @@ export function SendReviewQuoteDialog({
 																		minCount={minEdstCountForNotarialAct(line.notarizationType)}
 																		documentType={line.documentType || line.label}
 																		onCountChange={edstCount => {
-																			const previousAmount = sumEdstStampsAmountPhp(line.edstStamps)
+																			const previousAmount = edstQuotedAmountPhp(
+																				line.edstStamps,
+																				line.edstCount
+																			)
 																			const nextStamps = resizeEdstStampDrafts(
 																				line.edstStamps,
 																				edstCount
 																			)
-																			const nextAmount = sumEdstStampsAmountPhp(nextStamps)
+																			const nextAmount = edstQuotedAmountPhp(nextStamps, edstCount)
 																			patchLine(line.fileObjectId, {
 																				edstCount,
 																				edstStamps: nextStamps,
@@ -1967,11 +1971,16 @@ export function SendReviewQuoteDialog({
 																			})
 																		}}
 																		onStampsChange={edstStamps => {
-																			const previousAmount = sumEdstStampsAmountPhp(line.edstStamps)
-																			const nextAmount = sumEdstStampsAmountPhp(edstStamps)
+																			const previousAmount = edstQuotedAmountPhp(
+																				line.edstStamps,
+																				line.edstCount
+																			)
+																			const nextAmount = edstQuotedAmountPhp(
+																				edstStamps,
+																				line.edstCount
+																			)
 																			patchLine(line.fileObjectId, {
 																				edstStamps,
-																				edstCount: edstStamps.length,
 																				feePhp: String(
 																					adjustQuotedFeePhpForEdstAmount(
 																						parseQuotedFeePhp(line.feePhp),

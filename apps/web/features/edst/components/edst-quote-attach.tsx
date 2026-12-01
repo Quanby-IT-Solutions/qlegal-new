@@ -8,9 +8,9 @@ import {
 	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_COUNT_MAX,
 	EDST_COUNT_MIN,
+	edstQuotedAmountPhp,
 	normalizeEdstCount,
 	parseEdstAmountPhp,
-	sumEdstStampsAmountPhp,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -37,7 +37,7 @@ function stampFromTemplate(template: EdstQuoteStampDraft | undefined): EdstQuote
 }
 
 /**
- * Stamp quantity can be N, but BIR amount/ATC is always one shared row for the instrument.
+ * Stamp quantity can be N, but the amount/ATC draft is always one shared per-stamp row.
  */
 export function resizeEdstStampDrafts(
 	stamps: EdstQuoteStampDraft[],
@@ -45,8 +45,7 @@ export function resizeEdstStampDrafts(
 ): EdstQuoteStampDraft[] {
 	const count = Math.max(EDST_COUNT_MIN, Math.min(EDST_COUNT_MAX, Math.floor(nextCount)))
 	if (count <= 0) return []
-	const sum = sumEdstStampsAmountPhp(stamps.map(row => ({ amountPhp: row.amountPhp })))
-	const amountPhp = sum > 0 ? String(sum) : (stamps[0]?.amountPhp ?? "")
+	const amountPhp = stamps[0]?.amountPhp ?? ""
 	const atcCode = stamps.find(row => row.atcCode.trim())?.atcCode ?? stamps[0]?.atcCode ?? ""
 	if (stamps.length === 1 && amountPhp === stamps[0]?.amountPhp && atcCode === stamps[0]?.atcCode) {
 		return stamps
@@ -79,13 +78,19 @@ export function EdstQuoteAttach({
 	const edstCount = Math.max(floor, normalizeEdstCount(count))
 	const rows = resizeEdstStampDrafts(stamps, edstCount)
 	const shared = rows[0] ?? emptyStamp()
-	const totalAmount = parseEdstAmountPhp(shared.amountPhp)
-	const displayTotal = totalAmount > 0 ? totalAmount : null
+	const unitAmount = parseEdstAmountPhp(shared.amountPhp)
+	// Editable drafts store a per-stamp unit; read-only quote review already has the document total.
+	const displayTotal = editable
+		? edstQuotedAmountPhp(rows, edstCount)
+		: unitAmount > 0
+			? unitAmount
+			: 0
+	const chargedTotal = displayTotal > 0 ? displayTotal : null
 
 	function setCount(next: number) {
-		const normalized = Math.max(floor, normalizeEdstCount(next))
-		onCountChange?.(normalized)
-		onStampsChange?.(resizeEdstStampDrafts(rows, normalized))
+		// Quantity only — parents resize drafts in onCountChange. Calling onStampsChange
+		// here races with a stale edstCount and undoes the unit × quantity fee update.
+		onCountChange?.(Math.max(floor, normalizeEdstCount(next)))
 	}
 
 	function patchShared(patch: Partial<EdstQuoteStampDraft>) {
@@ -97,9 +102,13 @@ export function EdstQuoteAttach({
 			? "No documentary stamp attached yet."
 			: feeWaived
 				? `${edstCount} DST stamp${edstCount === 1 ? "" : "s"} attached. Not charged because the notarial fee is ₱0.`
-				: displayTotal
-					? `Includes ${formatPhp(displayTotal)} DST in the notarial fee (one BIR amount for ${edstCount} stamp${edstCount === 1 ? "" : "s"}).`
-					: "Enter the BIR amount paid and ATC code once — shared for every stamp on this document."
+				: chargedTotal
+					? editable && edstCount > 1 && unitAmount > 0
+						? `Includes ${formatPhp(chargedTotal)} DST in the notarial fee (${formatPhp(unitAmount)} × ${edstCount} stamps).`
+						: `Includes ${formatPhp(chargedTotal)} DST in the notarial fee (one BIR amount for ${edstCount} stamp${edstCount === 1 ? "" : "s"}).`
+					: editable
+						? "Enter the amount per stamp and ATC code — total DST is amount × quantity."
+						: "Enter the BIR amount paid and ATC code once — shared for every stamp on this document."
 
 	return (
 		<div className="space-y-3">
@@ -146,7 +155,7 @@ export function EdstQuoteAttach({
 					<div className="grid gap-3 sm:grid-cols-2">
 						<div className="space-y-1.5">
 							<Label htmlFor="edst-amount" className="text-xs">
-								Amount paid (PHP)
+								Amount per stamp (PHP)
 							</Label>
 							<Input
 								id="edst-amount"
@@ -155,7 +164,7 @@ export function EdstQuoteAttach({
 								min={1}
 								step={1}
 								value={shared.amountPhp}
-								placeholder="Amount paid"
+								placeholder="Amount per stamp"
 								onChange={event => patchShared({ amountPhp: event.target.value })}
 							/>
 						</div>
@@ -189,14 +198,14 @@ export function EdstQuoteAttach({
 					<div className="flex flex-wrap gap-2">
 						<EdstGraphicStamp
 							index={0}
-							amountPhp={displayTotal}
+							amountPhp={chargedTotal}
 							atcCode={shared.atcCode.trim() ? shared.atcCode.trim().toUpperCase() : null}
 						/>
 					</div>
 					<div className="space-y-2">
 						<EdstTextStamp
 							documentType={documentType}
-							amountPhp={displayTotal}
+							amountPhp={chargedTotal}
 							atcCode={shared.atcCode.trim() ? shared.atcCode.trim().toUpperCase() : null}
 						/>
 					</div>

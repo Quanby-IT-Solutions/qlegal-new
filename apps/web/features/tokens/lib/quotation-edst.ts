@@ -1,8 +1,8 @@
 import {
+	edstQuotedAmountPhp,
 	legacyEdstFeePhp,
 	parseEdstAmountPhp,
 	parseQuotedFeePhp,
-	sumEdstStampsAmountPhp,
 } from "@repo/contracts"
 
 export type QuotationEdstLine = {
@@ -28,13 +28,17 @@ export type QuotationEdstLine = {
  * as whole pesos — the same granularity the amount field stores.
  */
 export function resolveQuotationEdstPhp(line: QuotationEdstLine): number {
-	if (line.edstStamps && line.edstStamps.length > 0) return sumEdstStampsAmountPhp(line.edstStamps)
+	// Persisted document total wins when present (already amount × quantity).
+	if (typeof line.edstAmountPhp === "number" && Number.isFinite(line.edstAmountPhp)) {
+		return parseEdstAmountPhp(line.edstAmountPhp)
+	}
+	// Draft stamps: one shared row is per-stamp × quantity.
+	if (line.edstStamps && line.edstStamps.length > 0) {
+		return edstQuotedAmountPhp(line.edstStamps, line.edstCount)
+	}
 	const raw = line.edstAmountPhp
 	if (typeof raw === "string") {
 		if (raw.trim() === "") return 0
-		return parseEdstAmountPhp(raw)
-	}
-	if (typeof raw === "number" && Number.isFinite(raw)) {
 		return parseEdstAmountPhp(raw)
 	}
 	return legacyEdstFeePhp(line.edstCount ?? 0)

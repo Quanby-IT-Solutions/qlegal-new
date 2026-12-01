@@ -20,7 +20,7 @@ import {
 	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
 	sessionUsesVideoMeeting,
-	sumEdstStampsAmountPhp,
+	edstQuotedAmountPhp,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -247,7 +247,7 @@ export function SendBookingQuoteDialog({
 		const match = bookedTypes?.find(t => t.id === typeId)
 		const line = lines.find(l => l.fileObjectId === fileObjectId)
 		const stampAmount =
-			line && line.edstCount > 0 ? sumEdstStampsAmountPhp(line.edstStamps) : 0
+			line && line.edstCount > 0 ? edstQuotedAmountPhp(line.edstStamps, line.edstCount) : 0
 		patchLine(fileObjectId, {
 			enpDocumentTypeId: typeId,
 			feePhp: match
@@ -516,7 +516,7 @@ export function SendBookingQuoteDialog({
 										line.feePhp,
 										isConsultationQuote
 									)
-									const lineStampAmount = sumEdstStampsAmountPhp(line.edstStamps)
+									const lineStampAmount = edstQuotedAmountPhp(line.edstStamps, line.edstCount)
 									const dstNote =
 										line.edstCount > 0 && lineStampAmount > 0
 											? `DST (${formatPhpLabel(lineStampAmount)}) stays on the document.`
@@ -612,7 +612,7 @@ export function SendBookingQuoteDialog({
 																				seedQuotedFeePhp(
 																					rate,
 																					nextEdstCount > 0
-																						? sumEdstStampsAmountPhp(nextStamps)
+																						? edstQuotedAmountPhp(nextStamps, nextEdstCount)
 																						: 0
 																				)
 																			),
@@ -697,9 +697,12 @@ export function SendBookingQuoteDialog({
 												minCount={minEdstCountForNotarialAct(line.notarizationType)}
 												documentType={selectedBookedType?.name ?? line.label}
 												onCountChange={edstCount => {
-													const previousAmount = sumEdstStampsAmountPhp(line.edstStamps)
+													const previousAmount = edstQuotedAmountPhp(
+														line.edstStamps,
+														line.edstCount
+													)
 													const nextStamps = resizeEdstStampDrafts(line.edstStamps, edstCount)
-													const nextAmount = sumEdstStampsAmountPhp(nextStamps)
+													const nextAmount = edstQuotedAmountPhp(nextStamps, edstCount)
 													patchLine(line.fileObjectId, {
 														edstCount,
 														edstStamps: nextStamps,
@@ -713,11 +716,13 @@ export function SendBookingQuoteDialog({
 													})
 												}}
 												onStampsChange={edstStamps => {
-													const previousAmount = sumEdstStampsAmountPhp(line.edstStamps)
-													const nextAmount = sumEdstStampsAmountPhp(edstStamps)
+													const previousAmount = edstQuotedAmountPhp(
+														line.edstStamps,
+														line.edstCount
+													)
+													const nextAmount = edstQuotedAmountPhp(edstStamps, line.edstCount)
 													patchLine(line.fileObjectId, {
 														edstStamps,
-														edstCount: edstStamps.length,
 														feePhp: String(
 															adjustQuotedFeePhpForEdstAmount(
 																parseQuotedFeePhp(line.feePhp),
