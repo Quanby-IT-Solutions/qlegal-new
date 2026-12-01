@@ -60,6 +60,7 @@ import {
 import { resolveDocumentReviewDetailHref } from "../lib/document-review-detail-route"
 import type { DocumentReviewLayout } from "../lib/document-review-layout"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
+import { reviewIsReadyForEnpIenSession } from "../lib/review-is-ready-for-enp-ien-session"
 import {
 	consumePrincipalReviewApprovedGlow,
 	subscribePrincipalReviewAttention,
@@ -548,11 +549,7 @@ export function DocumentReviewCard({
 		}
 	}, [isEnp, r.id])
 
-	const isApprovedIenQuicksign =
-		!isNotarizationComplete &&
-		r.status === "approved" &&
-		r.approvedPath === "quicksign" &&
-		Boolean(r.activeQuicksignProjectId)
+	const isApprovedIenQuicksign = reviewIsReadyForEnpIenSession(r)
 	const edstBlocksOpenIen = useSessionStartBlockedByUnreviewedDetails(
 		"documentReviewRequest",
 		r.id,
