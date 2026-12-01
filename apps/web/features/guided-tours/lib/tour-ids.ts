@@ -117,7 +117,6 @@ export const tourAnchors = {
 	profileNcOffice: "tour-profile-nc-office",
 	profileNcCommission: "tour-profile-nc-commission",
 	profileScheduleAvailability: "tour-profile-schedule-availability",
-	profileClientReviews: "tour-profile-client-reviews",
 	profileAttestationText: "profile-attestation-text",
 	profileDocumentTypes: "tour-profile-document-types",
 	notarialBookKpiTotal: "tour-nb-kpi-total",

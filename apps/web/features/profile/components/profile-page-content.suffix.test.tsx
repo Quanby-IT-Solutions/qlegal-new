@@ -126,7 +126,6 @@ vi.mock("./enp-notarial-act-rates-card", () => ({ EnpNotarialActRatesCard: () =>
 vi.mock("./enp-profile-bento", () => ({ EnpProfileBento: () => null }))
 vi.mock("./enp-profile-complete-cta", () => ({ EnpProfileCompleteCta: () => null }))
 vi.mock("./enp-qredits-bank-transfer-card", () => ({ EnpQreditsBankTransferCard: () => null }))
-vi.mock("./enp-reviews-card", () => ({ EnpReviewsCard: () => null }))
 vi.mock("./enp-services-provided-card", () => ({ EnpServicesProvidedCard: () => null }))
 vi.mock("./enp-tax-information-card", () => ({ EnpTaxInformationCard: () => null }))
 vi.mock("./lawyer-profile-bento", () => ({ LawyerProfileBento: () => null }))
