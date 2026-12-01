@@ -38,6 +38,7 @@ import {
 	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	EdstCountSchema,
+	EdstStampsSchema,
 	notarialActRequiresEdst,
 } from "./edst.schema.js"
 import { SignerAdmissionModeEnum } from "./signer-admission-mode.js"
@@ -1119,9 +1120,14 @@ const BookingQuoteLineItemBaseSchema = z.object({
 		.optional(),
 	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 	edstCount: EdstCountSchema.optional().default(0),
-	/** Whole pesos paid for the stamps. Required when at least one stamp is attached. */
+	/**
+	 * Preferred: one amount + ATC per stamp. When set, count/amount/ATC mirrors are derived
+	 * (count = length, amount = sum, ATC = first).
+	 */
+	edstStamps: EdstStampsSchema.optional(),
+	/** Whole pesos paid for the stamps (sum). Legacy single total when `edstStamps` is omitted. */
 	edstAmountPhp: z.number().int().positive().max(999_999_999).optional(),
-	/** BIR ATC code. Required when at least one stamp is attached. */
+	/** BIR ATC code. Legacy single code when `edstStamps` is omitted. */
 	edstAtcCode: z
 		.string()
 		.trim()
@@ -1137,7 +1143,8 @@ function refineBookingQuoteLineItem(
 	ctx: z.RefinementCtx,
 	requireEdst: boolean
 ) {
-	const edstCount = data.edstCount ?? 0
+	const stampList = data.edstStamps ?? []
+	const edstCount = stampList.length > 0 ? stampList.length : (data.edstCount ?? 0)
 	if (requireEdst && notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
 		ctx.addIssue({
 			code: "custom",
@@ -1145,7 +1152,31 @@ function refineBookingQuoteLineItem(
 			path: ["edstCount"],
 		})
 	}
-	if (edstCount > 0) {
+	if (stampList.length > 0) {
+		if (data.edstCount !== undefined && data.edstCount !== stampList.length) {
+			ctx.addIssue({
+				code: "custom",
+				message: "eDST stamp count must match the number of stamp amount/ATC rows.",
+				path: ["edstCount"],
+			})
+		}
+		for (const [index, stamp] of stampList.entries()) {
+			if (!stamp.amountPhp || stamp.amountPhp <= 0) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Enter the eDST amount paid for this stamp.",
+					path: ["edstStamps", index, "amountPhp"],
+				})
+			}
+			if (!stamp.atcCode) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Enter the eDST ATC code for this stamp.",
+					path: ["edstStamps", index, "atcCode"],
+				})
+			}
+		}
+	} else if (edstCount > 0) {
 		if (data.edstAmountPhp === undefined) {
 			ctx.addIssue({
 				code: "custom",

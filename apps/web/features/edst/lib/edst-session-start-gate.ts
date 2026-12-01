@@ -3,11 +3,19 @@ import type { AppointmentEdstDocument } from "@repo/contracts"
 export const EDST_SESSION_START_BLOCKED_TITLE =
 	"Save the eDST transaction number, payment date, and ATC code before starting this session."
 
-type EdstReceiptFields = Pick<AppointmentEdstDocument, "transactionNo" | "paidAt" | "atcCode">
+type EdstReceiptFields = Pick<
+	AppointmentEdstDocument,
+	"transactionNo" | "paidAt" | "atcCode" | "edstCount" | "stamps" | "amountPhp"
+>
 
-/** Matches the eDST card's Saved badge: transaction number, payment time, and ATC are stored. */
+/** Matches the eDST card's Saved badge: txn, paid time, and every stamp amount/ATC. */
 export function edstReceiptIsSaved(doc: EdstReceiptFields): boolean {
-	return Boolean(doc.transactionNo?.trim() && doc.paidAt && doc.atcCode?.trim())
+	if (!doc.transactionNo?.trim() || !doc.paidAt) return false
+	const stamps = doc.stamps ?? []
+	if (doc.edstCount > 0 && stamps.length === doc.edstCount) {
+		return stamps.every(stamp => stamp.amountPhp > 0 && Boolean(stamp.atcCode?.trim()))
+	}
+	return Boolean(doc.atcCode?.trim() && (doc.amountPhp ?? 0) > 0)
 }
 
 /**

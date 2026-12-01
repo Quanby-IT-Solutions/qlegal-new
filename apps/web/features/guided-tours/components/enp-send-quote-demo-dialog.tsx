@@ -9,9 +9,9 @@ import { createPortal } from "react-dom"
 import {
 	adjustQuotedFeePhpForEdstAmount,
 	EDST_COUNT_DEFAULT,
-	parseEdstAmountPhp,
 	parseQuotedFeePhp,
 	seedQuotedFeePhp,
+	sumEdstStampsAmountPhp,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -20,7 +20,11 @@ import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { QuoteSigningModeField } from "@/features/document-review/components/quote-signing-mode-field"
-import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
+import {
+	EdstQuoteAttach,
+	resizeEdstStampDrafts,
+	type EdstQuoteStampDraft,
+} from "@/features/edst/components/edst-quote-attach"
 import {
 	getIenLiveDemoSnapshot,
 	isEnpDemoActive,
@@ -40,8 +44,9 @@ export function EnpSendQuoteDemoDialog() {
 	const open = shouldShowEnpSendQuoteDialog(currentTour, currentStep, isNextStepVisible)
 	const [mounted, setMounted] = React.useState(false)
 	const [edstCount, setEdstCount] = React.useState(EDST_COUNT_DEFAULT)
-	const [edstAmountPhp, setEdstAmountPhp] = React.useState("")
-	const [edstAtcCode, setEdstAtcCode] = React.useState("")
+	const [edstStamps, setEdstStamps] = React.useState<EdstQuoteStampDraft[]>(() =>
+		resizeEdstStampDrafts([], EDST_COUNT_DEFAULT)
+	)
 	const [feePhp, setFeePhp] = React.useState(() => seedQuotedFeePhp(ienLiveDemo.quote.feePhp, 0))
 
 	React.useEffect(() => {
@@ -139,33 +144,27 @@ export function EnpSendQuoteDemoDialog() {
 								<EdstQuoteAttach
 									editable
 									count={edstCount}
-									amountPhp={edstAmountPhp}
-									atcCode={edstAtcCode}
+									stamps={edstStamps}
 									documentType={ienLiveDemo.upload.fileName}
 									onCountChange={nextCount => {
-										const previous = edstCount > 0 ? parseEdstAmountPhp(edstAmountPhp) : 0
-										const next = nextCount > 0 ? parseEdstAmountPhp(edstAmountPhp) : 0
+										const previous = sumEdstStampsAmountPhp(edstStamps)
+										const nextStamps = resizeEdstStampDrafts(edstStamps, nextCount)
+										const next = sumEdstStampsAmountPhp(nextStamps)
 										setFeePhp(current =>
 											adjustQuotedFeePhpForEdstAmount(parseQuotedFeePhp(current), previous, next)
 										)
-										if (nextCount === 0) {
-											setEdstAmountPhp("")
-											setEdstAtcCode("")
-										}
+										setEdstStamps(nextStamps)
 										setEdstCount(nextCount)
 									}}
-									onAmountChange={value => {
-										const previous = edstCount > 0 ? parseEdstAmountPhp(edstAmountPhp) : 0
+									onStampsChange={nextStamps => {
+										const previous = sumEdstStampsAmountPhp(edstStamps)
+										const next = sumEdstStampsAmountPhp(nextStamps)
 										setFeePhp(current =>
-											adjustQuotedFeePhpForEdstAmount(
-												parseQuotedFeePhp(current),
-												previous,
-												parseEdstAmountPhp(value)
-											)
+											adjustQuotedFeePhpForEdstAmount(parseQuotedFeePhp(current), previous, next)
 										)
-										setEdstAmountPhp(value)
+										setEdstStamps(nextStamps)
+										setEdstCount(nextStamps.length)
 									}}
-									onAtcCodeChange={setEdstAtcCode}
 								/>
 							</article>
 						</section>
