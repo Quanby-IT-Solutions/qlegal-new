@@ -3223,7 +3223,8 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 		.default(false),
 	/**
 	 * When true, verified ENP/client users must pass HyperVerge liveness once per Asia/Manila day.
-	 * When false (default), daily liveness is not required; signup KYC and guest session liveness stay on.
+	 * When false (default), daily liveness is not required; signup KYC stays on. Guest/witness
+	 * lobby join no longer requires appointment-scoped session liveness.
 	 */
 	dailyLivenessEnabled: t.boolean("daily_liveness_enabled").notNull().default(false),
 	/** Most postpaid Qredits an ENP may owe (unbilled plus unpaid statements) unless their wallet overrides it. */
