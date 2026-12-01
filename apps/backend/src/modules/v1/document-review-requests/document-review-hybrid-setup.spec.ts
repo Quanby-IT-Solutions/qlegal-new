@@ -192,7 +192,15 @@ function makeService() {
 	internals.applyMarketplaceOfferForAccept = jest.fn()
 	internals.buildEnpSessionContext = jest.fn(async () => ({ userId: "enp-1" }))
 	internals.bootstrapRenMeetingQuicksignForAppointment = jest.fn(async () => null)
-	return { service, internals, quoteEinvoice, quoteExternalPayment, quicksign, hybridSignerSetup }
+	return {
+		service,
+		internals,
+		events,
+		quoteEinvoice,
+		quoteExternalPayment,
+		quicksign,
+		hybridSignerSetup,
+	}
 }
 
 function reviewUpdates() {
@@ -955,7 +963,7 @@ describe("finalizeInPersonQuoteAfterOnlinePayment", () => {
 	function prepareIenFinalize() {
 		state.selectByTable.set(documentReviewRequests, [ienRow])
 		state.selectByTable.set(appointments, [confirmedApt])
-		const { service, internals } = makeService()
+		const { service, internals, events } = makeService()
 		internals.loadOrderedReviewFiles = jest.fn(async () => [
 			{ notarizationType: "acknowledgment", feePhp: 500 },
 		])
@@ -970,11 +978,12 @@ describe("finalizeInPersonQuoteAfterOnlinePayment", () => {
 		;(
 			service as unknown as { provisionWitnessInvitesFromSigningDetails: jest.Mock }
 		).provisionWitnessInvitesFromSigningDetails = provisionWitness
-		return { service, approveForQuicksign, provisionWitness, internals }
+		return { service, approveForQuicksign, provisionWitness, internals, events }
 	}
 
 	it("approves the IEN quote and bootstraps QuickSign after paid confirmation", async () => {
-		const { service, approveForQuicksign, provisionWitness, internals } = prepareIenFinalize()
+		const { service, approveForQuicksign, provisionWitness, internals, events } =
+			prepareIenFinalize()
 
 		await expect(service.finalizeInPersonQuoteAfterOnlinePayment("appt-1")).resolves.toBe(true)
 
@@ -992,6 +1001,10 @@ describe("finalizeInPersonQuoteAfterOnlinePayment", () => {
 			appointmentId: "appt-1",
 		})
 		expect(reviewUpdates().some(u => u.approvedAppointmentId === "appt-1")).toBe(true)
+		expect(events.emitToUser).toHaveBeenCalledWith("enp-1", "appointments:updated", {
+			appointmentId: "appt-1",
+			status: "confirmed",
+		})
 	})
 
 	it("returns false when there is no quote_sent in-person review for the appointment", async () => {

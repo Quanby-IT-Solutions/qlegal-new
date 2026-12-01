@@ -3841,6 +3841,10 @@ export class QuicksignService {
 		edstCount: number
 		edstAmountCentavos: number | null
 		edstAtcCode: string | null
+		edstTransactionNo: string | null
+		edstPaidAt: Date | null
+		edstEntryNumber: string | null
+		edstStamps: { amountCentavos: number; atcCode: string }[] | null
 	} | null> {
 		await ensureReviewFileQuicksignLink(projectId)
 
@@ -3853,6 +3857,10 @@ export class QuicksignService {
 				edstCount: documentReviewRequestFiles.edstCount,
 				edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
 				edstAtcCode: documentReviewRequestFiles.edstAtcCode,
+				edstTransactionNo: documentReviewRequestFiles.edstTransactionNo,
+				edstPaidAt: documentReviewRequestFiles.edstPaidAt,
+				edstEntryNumber: documentReviewRequestFiles.edstEntryNumber,
+				edstStamps: documentReviewRequestFiles.edstStamps,
 				reviewRoles: documentReviewRequests.sessionSignerRoles,
 				reviewSlots: documentReviewRequests.sessionSignerSlots,
 				reviewCount: documentReviewRequests.expectedSessionSignerCount,
@@ -3886,6 +3894,10 @@ export class QuicksignService {
 			edstCount: normalizeEdstCount(row.edstCount),
 			edstAmountCentavos: row.edstAmountCentavos ?? null,
 			edstAtcCode: row.edstAtcCode?.trim() || null,
+			edstTransactionNo: row.edstTransactionNo?.trim() || null,
+			edstPaidAt: row.edstPaidAt ?? null,
+			edstEntryNumber: row.edstEntryNumber?.trim() || null,
+			edstStamps: row.edstStamps ?? null,
 		}
 	}
 
@@ -5724,6 +5736,12 @@ export class QuicksignService {
 				edstCount: sessionSignerQuote?.edstCount ?? 0,
 				edstAmountCentavos: sessionSignerQuote?.edstAmountCentavos ?? null,
 				edstAtcCode: sessionSignerQuote?.edstAtcCode ?? null,
+				edstTransactionNo: sessionSignerQuote?.edstTransactionNo ?? null,
+				edstPaidAt: sessionSignerQuote?.edstPaidAt ?? null,
+				edstEntryNumber: sessionSignerQuote?.edstEntryNumber ?? null,
+				...(sessionSignerQuote?.edstStamps && sessionSignerQuote.edstStamps.length > 0
+					? { edstStamps: sessionSignerQuote.edstStamps }
+					: {}),
 				expectedSessionSignerCount,
 				sessionSignerRoles,
 				sessionSignerSlots,
@@ -5745,6 +5763,18 @@ export class QuicksignService {
 											edstAmountCentavos: sessionSignerQuote.edstAmountCentavos,
 											edstAtcCode: sessionSignerQuote.edstAtcCode,
 										}
+									: {}),
+								...(sessionSignerQuote.edstTransactionNo
+									? { edstTransactionNo: sessionSignerQuote.edstTransactionNo }
+									: {}),
+								...(sessionSignerQuote.edstPaidAt
+									? { edstPaidAt: sessionSignerQuote.edstPaidAt }
+									: {}),
+								...(sessionSignerQuote.edstEntryNumber
+									? { edstEntryNumber: sessionSignerQuote.edstEntryNumber }
+									: {}),
+								...(sessionSignerQuote.edstStamps && sessionSignerQuote.edstStamps.length > 0
+									? { edstStamps: sessionSignerQuote.edstStamps }
 									: {}),
 							}
 						: {}),
@@ -6276,6 +6306,12 @@ export class QuicksignService {
 				edstCount: sessionSignerQuote?.edstCount ?? 0,
 				edstAmountCentavos: sessionSignerQuote?.edstAmountCentavos ?? null,
 				edstAtcCode: sessionSignerQuote?.edstAtcCode ?? null,
+				edstTransactionNo: sessionSignerQuote?.edstTransactionNo ?? null,
+				edstPaidAt: sessionSignerQuote?.edstPaidAt ?? null,
+				edstEntryNumber: sessionSignerQuote?.edstEntryNumber ?? null,
+				...(sessionSignerQuote?.edstStamps && sessionSignerQuote.edstStamps.length > 0
+					? { edstStamps: sessionSignerQuote.edstStamps }
+					: {}),
 				expectedSessionSignerCount,
 				sessionSignerRoles,
 				sessionSignerSlots,

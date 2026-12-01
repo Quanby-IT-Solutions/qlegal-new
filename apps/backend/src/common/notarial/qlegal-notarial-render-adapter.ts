@@ -1102,6 +1102,70 @@ function sealRows(rows: LooseNotarialRows | null): QlegalNotarialRows {
 	return { ...rows, enp: rows.enp, act: requireAct(rows.act) }
 }
 
+/**
+ * IEN quote shells often get an `appointment_documents` row at session open
+ * with only the quote amount/ATC. The ENP's saved BIR receipt (transaction no.,
+ * paid-at, amount, ATC, entry no.) lives on the linked review file. A complete
+ * review receipt must not be masked by that incomplete appointment row.
+ */
+export type QuicksignEdstReceiptSource = {
+	transactionNo: string | null
+	paidAt: Date | string | null
+	amountCentavos: number | null
+	atcCode: string | null
+	edstCount: number | null
+	edstStamps: { amountCentavos: number; atcCode: string }[] | null
+	edstEntryNumber: string | null
+	documentType: string | null
+	notarizationType: string | null
+}
+
+function hasEdstReceiptIdentity(
+	row: Pick<QuicksignEdstReceiptSource, "transactionNo" | "paidAt"> | null | undefined
+): boolean {
+	if (!row) return false
+	if (typeof row.transactionNo === "string" && row.transactionNo.trim()) return true
+	return row.paidAt != null && String(row.paidAt).trim() !== ""
+}
+
+function nonemptyReceiptText(value: string | null | undefined): string | null {
+	const text = value?.trim()
+	return text ? text : null
+}
+
+function nonemptyReceiptStamps<T>(stamps: T[] | null | undefined): T[] | null {
+	return Array.isArray(stamps) && stamps.length > 0 ? stamps : null
+}
+
+export function mergeQuicksignEdstReceiptSources<T extends QuicksignEdstReceiptSource>(
+	appointmentDoc: T | null | undefined,
+	reviewFile: T | null | undefined
+): T | null {
+	if (!appointmentDoc) return reviewFile ?? null
+	if (!reviewFile) return appointmentDoc
+
+	const reviewHasReceipt = hasEdstReceiptIdentity(reviewFile)
+	const appointmentHasReceipt = hasEdstReceiptIdentity(appointmentDoc)
+	const preferReview = reviewHasReceipt && !appointmentHasReceipt
+	const primary = preferReview ? reviewFile : appointmentDoc
+	const fallback = preferReview ? appointmentDoc : reviewFile
+
+	return {
+		...appointmentDoc,
+		transactionNo: nonemptyReceiptText(primary.transactionNo) ?? fallback.transactionNo,
+		paidAt: primary.paidAt ?? fallback.paidAt,
+		amountCentavos: primary.amountCentavos ?? fallback.amountCentavos,
+		atcCode: nonemptyReceiptText(primary.atcCode) ?? fallback.atcCode,
+		edstCount: primary.edstCount ?? fallback.edstCount,
+		edstStamps: nonemptyReceiptStamps(primary.edstStamps) ?? fallback.edstStamps,
+		edstEntryNumber: nonemptyReceiptText(primary.edstEntryNumber) ?? fallback.edstEntryNumber,
+		documentType:
+			nonemptyReceiptText(appointmentDoc.documentType) ?? reviewFile.documentType,
+		notarizationType:
+			nonemptyReceiptText(appointmentDoc.notarizationType) ?? reviewFile.notarizationType,
+	}
+}
+
 async function loadQuicksign(
 	projectId: string,
 	notarizedAt: Date,
@@ -1190,7 +1254,7 @@ async function loadQuicksign(
 				.then(rows => rows[0] ?? null)
 		: null
 
-	const receiptSource = appointmentDoc ?? reviewFile
+	const receiptSource = mergeQuicksignEdstReceiptSources(appointmentDoc, reviewFile)
 	let affiantSigners: SignerRow[] = signers.map(signer => ({
 		userId: null,
 		email: signer.email,

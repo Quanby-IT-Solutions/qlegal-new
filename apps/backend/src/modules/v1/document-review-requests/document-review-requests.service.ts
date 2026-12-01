@@ -883,6 +883,10 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			appointmentId,
 			status: "confirmed",
 		})
+		this.events.emitToUser(enpUserId, "appointments:updated", {
+			appointmentId,
+			status: "confirmed",
+		})
 		this.notifySecretaryUsersForEnp(enpUserId, "appointments:updated", {
 			appointmentId,
 			status: "confirmed",
@@ -5018,6 +5022,10 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				.where(eq(documentReviewRequests.id, row.id))
 
 			this.events.emitToUser(row.clientUserId, "appointments:updated", {
+				appointmentId: paidQuoteAppointmentId,
+				status: "confirmed",
+			})
+			this.events.emitToUser(enpUserId, "appointments:updated", {
 				appointmentId: paidQuoteAppointmentId,
 				status: "confirmed",
 			})
@@ -9555,6 +9563,10 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to approve review" })
 		}
 		this.events.emitToUser(row.clientUserId, "appointments:updated", {
+			appointmentId: quoteAppointmentId,
+			status: "confirmed",
+		})
+		this.events.emitToUser(args.enpUserId, "appointments:updated", {
 			appointmentId: quoteAppointmentId,
 			status: "confirmed",
 		})

@@ -307,6 +307,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(finalize).toContain('eq(documentReviewRequests.status, "quote_sent")')
 		expect(finalize).toContain("approveForQuicksign")
 		expect(finalize).toContain("approvedAppointmentId: appointmentId")
+		expect(finalize).toContain('this.events.emitToUser(enpUserId, "appointments:updated"')
 	})
 
 	it("copies BIR eDST receipt fields when promoting review files onto appointment documents", () => {
