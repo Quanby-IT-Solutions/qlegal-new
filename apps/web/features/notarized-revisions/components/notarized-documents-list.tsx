@@ -195,6 +195,7 @@ export function NotarizedDocumentsList() {
 												<ScUploadBadge
 													scUploadStatus={row.scUploadStatus}
 													scStatus={row.scStatus}
+													recordDiffers={row.scRecordDiffers === true}
 												/>
 											</TableCell>
 											<TableCell className="text-xs">{row.enbEntryNumber ?? "—"}</TableCell>
