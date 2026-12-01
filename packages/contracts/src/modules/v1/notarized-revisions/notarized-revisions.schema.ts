@@ -1,5 +1,11 @@
 import { z } from "zod"
 
+import {
+	CertificateEditorStateSchema,
+	CertificateOverridesSchema,
+	RevisionCertificateDiffEntrySchema,
+} from "./certificate-fields.js"
+
 /**
  * T-015: Super Admin corrected copies of sealed QSign packages ("Notarized Documents").
  *
@@ -57,6 +63,8 @@ export const RevisionOverridesSchema = z.object({
 	textOverlays: z.array(RevisionTextOverlaySchema).max(REVISION_TEXT_OVERLAY_MAX).default([]),
 	/** "Also print the text/date fields the signers filled" (only when the base did not). */
 	includeTextFields: z.boolean().optional(),
+	/** T-015b certificate details. Absent on every T-015 draft. */
+	certificate: CertificateOverridesSchema.optional(),
 })
 
 const RevisionDiffOverlayStateSchema = z.object({
@@ -102,6 +110,11 @@ export const RevisionDiffSchema = z.object({
 		 */
 		items: z.array(RevisionDiffOverlayItemSchema).optional(),
 	}),
+	/**
+	 * T-015b certificate details, sorted by spec order then stamp index. Omitted when empty so
+	 * existing diff hashes are unchanged (`canonicalRevisionDiffJson` drops undefined keys).
+	 */
+	certificate: z.array(RevisionCertificateDiffEntrySchema).optional(),
 	/** e.g. a refreshed NRID or the include-text-fields switch. Not counted as an admin edit. */
 	system: z.array(
 		z.object({
@@ -161,6 +174,11 @@ export const NotarizedDocumentRowSchema = z.object({
 	enbEntryNumber: z.string().nullable(),
 	scStatus: z.string().nullable(),
 	scUploadStatus: NotarizedDocumentScUploadStatusSchema,
+	/**
+	 * T-015b: the current copy's act type or wording differs from the Supreme Court record of a
+	 * synced act. The UI applies the badge precedence (failed > pending > differs > synced).
+	 */
+	scRecordDiffers: z.boolean().optional(),
 })
 
 export const NotarizedDocumentsListResultSchema = z.object({
@@ -214,6 +232,16 @@ export const NotarizedDocumentDetailSchema = z.object({
 	scStatus: z.string().nullable(),
 	scUploadStatus: NotarizedDocumentScUploadStatusSchema,
 	scUploadError: z.string().nullable(),
+	/** T-015b: what differs from the Supreme Court record (act type / wording), or null. */
+	scRecordDiffers: z
+		.object({
+			recordActType: z.string(),
+			copyActType: z.string(),
+			actTypeDiffers: z.boolean(),
+			clauseCustom: z.boolean(),
+		})
+		.nullable()
+		.optional(),
 	versions: z.array(NotarizedDocumentVersionSchema),
 	draft: NotarizedRevisionDraftSummarySchema.nullable(),
 })
@@ -241,11 +269,26 @@ export const RevisionAffiantSchema = z.object({
 })
 
 export const RevisionWarningSchema = z.object({
-	code: z.enum(["TEXT_OVERFLOW", "ENB_NAME_MISMATCH"]),
+	code: z.enum([
+		"TEXT_OVERFLOW",
+		"ENB_NAME_MISMATCH",
+		"RECORD_MISMATCH",
+		"CERTIFICATE_UNRENDERABLE",
+		"CLAUSE_ACT_MISMATCH",
+	]),
 	message: z.string(),
 	page: z.number().int().optional(),
 	overlayId: z.string().optional(),
 	affiantIndex: z.number().int().optional(),
+	/** T-015b certificate field the warning is about. */
+	fieldKey: z.string().optional(),
+	record: z.string().optional(),
+	recordValue: z.string().optional(),
+	/**
+	 * T-015b fit findings: true when publish refuses until the value changes (can't be printed);
+	 * false for advisory findings (e.g. prints small). Absent on other warnings.
+	 */
+	blocking: z.boolean().optional(),
 })
 
 export const RevisionEditorStateSchema = z.object({
@@ -276,6 +319,8 @@ export const RevisionEditorStateSchema = z.object({
 	diff: RevisionDiffSchema,
 	warnings: z.array(RevisionWarningSchema),
 	originalVersionAccessId: z.string(),
+	/** T-015b certificate details panel (null when the snapshot can't be read). */
+	certificate: CertificateEditorStateSchema.nullable().optional(),
 })
 
 export const NotarizedRevisionSchema = z.object({
@@ -337,10 +382,19 @@ export const NOTARIZED_REVISION_ERROR_CODES = [
 	"ENTRY_VOIDED",
 	"TEXT_OVERFLOW",
 	"UNSUPPORTED_CHARACTERS",
+	"INVALID_VALUE",
 	"ORIGINAL_UNAVAILABLE",
 	"ORIGINAL_INTEGRITY",
 	"REVISION_BUSY",
 	"NOT_REVISABLE",
+	"CERTIFICATE_UNRENDERABLE",
+	"FIELD_LOCKED",
+	"ACK_REQUIRED",
+	"ENP_IDENTITY_CHANGE",
+	"ACT_TYPE_NOT_ALLOWED",
+	"CLAUSE_ACT_MISMATCH",
+	"CLAUSE_TOKEN_MISSING",
+	"CLAUSE_TOKEN_UNKNOWN",
 ] as const
 
 export type NotarizedRevisionErrorCode = (typeof NOTARIZED_REVISION_ERROR_CODES)[number]

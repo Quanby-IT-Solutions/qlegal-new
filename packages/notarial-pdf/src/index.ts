@@ -57,6 +57,8 @@ export {
 	type StoredCertificateGeometry,
 } from "./certificate-layout.js"
 export { CERTIFICATE_V11 } from "./certificate-layout-v11.js"
+// QLegal host patch (T-015b): the host pre-checks a corrected ENP name/roll.
+export { assertNotaryTextFitsV11 } from "./certificate-v11-render.js"
 export { certificateNotaryPrefill, type CertificateNotaryPrefill } from "./certificate-prefill.js"
 export {
 	certificateDetailValues,
@@ -77,6 +79,20 @@ export {
 	parseNotarialRenderInput,
 	renderNotarialCertificate,
 } from "./render-notarial-certificate.js"
+export {
+	CLAUSE_TOKEN_DATE,
+	CLAUSE_TOKEN_PAGES,
+	clausePageCountText,
+	substituteClauseTokens,
+} from "./clause-tokens.js"
+export {
+	measureClauseFit,
+	measureClauseFitV11,
+	measureNotaryDetailsV11,
+	NOTARY_DETAILS_SPARE_LINES_V11,
+	type ClauseFit,
+	type NotaryDetailsFit,
+} from "./clause-fit.js"
 export {
 	EDST_STATUS_LABELS,
 	NOTARIZATION_MODE_LABELS,

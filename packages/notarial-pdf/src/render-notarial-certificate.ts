@@ -140,6 +140,11 @@ export function juratSnapshotFromNotarialRenderInput(input: NotarialRenderInput)
 		...(certificateNotarialRegistryId(input.notarialRegistryId)
 			? { notarialRegistryId: certificateNotarialRegistryId(input.notarialRegistryId) }
 			: {}),
+		// QLegal host patch (T-015b): custom wording reaches the resolve. CTC keeps its existing
+		// behaviour (its wording is redrawn from the template) until that path is signed off.
+		...(input.actType !== "COPY_CERTIFICATION" && clauseOverrideFor(input)
+			? { clauseOverride: clauseOverrideFor(input) }
+			: {}),
 	}
 }
 

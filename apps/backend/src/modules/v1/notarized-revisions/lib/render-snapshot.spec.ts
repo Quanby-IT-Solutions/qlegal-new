@@ -251,4 +251,21 @@ describe("T-015 render snapshot", () => {
 		)
 		expect(revisionDiffHash(fixture.diff)).toBe(fixture.sha256)
 	})
+
+	it("T-015b: hashes a certificate diff like the web (shared fixture); old hashes unchanged", () => {
+		const fixture = JSON.parse(
+			readFileSync(
+				join(
+					__dirname,
+					"../../../../../../../packages/contracts/src/modules/v1/notarized-revisions/revision-diff-hash-certificate.fixture.json"
+				),
+				"utf8"
+			)
+		)
+		expect(revisionDiffHash(fixture.diff)).toBe(fixture.sha256)
+		const { certificate: _certificate, ...withoutCertificate } = fixture.diff
+		expect(revisionDiffHash({ ...withoutCertificate, certificate: undefined })).toBe(
+			revisionDiffHash(withoutCertificate)
+		)
+	})
 })

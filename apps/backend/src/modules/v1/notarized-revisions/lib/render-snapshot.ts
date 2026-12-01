@@ -113,6 +113,8 @@ export function computeRevisionDiff(input: {
 	base: SnapshotState
 	overrides: RevisionOverrides
 	system?: RevisionDiff["system"]
+	/** T-015b certificate rows (`computeCertificateDiff`), omitted from the diff when empty. */
+	certificate?: RevisionDiff["certificate"]
 }): RevisionDiff {
 	const { base, overrides } = input
 	const before = affiantRows(base.input)
@@ -165,7 +167,13 @@ export function computeRevisionDiff(input: {
 	if (overrides.includeTextFields && !base.fieldTextRendered) {
 		system.push({ field: "includeTextFields", before: "false", after: "true" })
 	}
-	return { affiants, sealCards, textOverlays: { added, removed, changed, items }, system }
+	return {
+		affiants,
+		sealCards,
+		textOverlays: { added, removed, changed, items },
+		...(input.certificate?.length ? { certificate: input.certificate } : {}),
+		system,
+	}
 }
 
 /** The overlay as shown in the diff: rounded box, exact text and size. */
@@ -209,6 +217,7 @@ export function revisionDiffIsEmpty(diff: RevisionDiff): boolean {
 		diff.affiants.length === 0 &&
 		diff.sealCards.length === 0 &&
 		diff.textOverlays.added + diff.textOverlays.removed + diff.textOverlays.changed === 0 &&
+		(diff.certificate?.length ?? 0) === 0 &&
 		!diff.system.some(entry => entry.field === "includeTextFields")
 	)
 }

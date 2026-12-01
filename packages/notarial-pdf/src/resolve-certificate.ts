@@ -20,6 +20,7 @@ import {
 } from "./certificate-layout.js"
 import { resolveCertificatePageV11 } from "./certificate-v11-render.js"
 import { drawClauseParagraphs } from "./clause-paragraphs.js"
+import { substituteClauseTokens } from "./clause-tokens.js"
 import { sanitizeWinAnsi, wrapText } from "./render-jurat.js"
 import {
 	assertRuleISealText,
@@ -128,6 +129,11 @@ export type ResolvedCertificateValues = {
 	 * (JURAT, ACKNOWLEDGMENT, …) after the preview operators are stripped.
 	 */
 	title?: string
+	/**
+	 * QLegal host patch (T-015b): the host's own clause wording, redrawn by the resolve in place
+	 * of the template (v7+). Before this the resolve dropped it and re-printed the template.
+	 */
+	clauseOverride?: string
 }
 
 /**
@@ -809,7 +815,11 @@ export function drawCertificateActValues(
 	// the date; v1-v6 print the jurat sentence as chrome and only the date into
 	// its slot.
 	if (layout.clause && values.clauseOverride) {
-		drawClauseParagraphs(page, layout.rects.swornDate, [[{ text: values.clauseOverride }]], fonts)
+		// QLegal host patch (T-015b): `{{pages}}` is filled from the clause facts.
+		const override = values.clauseFacts
+			? substituteClauseTokens(values.clauseOverride, { totalPages: values.clauseFacts.totalPages })
+			: values.clauseOverride
+		drawClauseParagraphs(page, layout.rects.swornDate, [[{ text: override }]], fonts)
 	} else if (layout.clause) {
 		const facts: ClauseFacts = {
 			// No date yet reads as a blank to be filled, not a missing word.

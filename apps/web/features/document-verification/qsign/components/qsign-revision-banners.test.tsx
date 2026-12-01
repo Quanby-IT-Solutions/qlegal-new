@@ -9,7 +9,7 @@ describe("QsignRevisionBanners", () => {
 		expect(container).toBeEmptyDOMElement()
 	})
 
-	it("shows Superseded by the current code with a link, and no reason or actor", () => {
+	it("shows Superseded / replaced by the current code with a link, and no reason or actor", () => {
 		const revision = {
 			number: 0,
 			originalCode: null,
@@ -22,8 +22,9 @@ describe("QsignRevisionBanners", () => {
 			actor: "Platform administrator",
 		}
 		render(<QsignRevisionBanners revision={revision} />)
-		expect(screen.getByText(/Superseded by QS-CCCCC-CCCCC/)).toBeInTheDocument()
-		expect(screen.getByRole("link", { name: "View current version" })).toHaveAttribute(
+		expect(screen.getByText("Superseded / replaced by QS-CCCCC-CCCCC")).toBeInTheDocument()
+		expect(screen.getByText(/issued on .+ PHT\. This copy remains on record/)).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "View the current copy" })).toHaveAttribute(
 			"href",
 			"/verify/document/QS-CCCCC-CCCCC"
 		)
@@ -47,6 +48,26 @@ describe("QsignRevisionBanners", () => {
 		)
 		expect(screen.getByText("Corrected copy")).toBeInTheDocument()
 		expect(screen.getByText(/This is revision 1 of QS-AAAAA-AAAAA/)).toBeInTheDocument()
+		expect(screen.getByText(/reason for the correction is not shown/)).toBeInTheDocument()
 		expect(screen.queryByText(/Superseded/)).not.toBeInTheDocument()
+	})
+
+	it("an older code in a chain links to the chain head, not the next copy", () => {
+		render(
+			<QsignRevisionBanners
+				revision={{
+					number: 0,
+					originalCode: null,
+					supersededAt: "2026-11-20T02:00:00.000Z",
+					supersededByCode: "QS-BBBBB-BBBBB",
+					currentCode: "QS-DDDDD-DDDDD",
+					issuedAt: "2026-11-01T02:00:00.000Z",
+				}}
+			/>
+		)
+		expect(screen.getByRole("link", { name: "View the current copy" })).toHaveAttribute(
+			"href",
+			"/verify/document/QS-DDDDD-DDDDD"
+		)
 	})
 })

@@ -34,6 +34,7 @@ import {
 } from "@/modules/v1/qsign-signing/qsign-notarize-package"
 import { loadSealInk } from "@/modules/v1/qsign-signing/qsign-seal-ink"
 
+import { applyCertificateOverrides } from "./certificate-overrides"
 import { applyAffiantOverrides } from "./render-snapshot"
 import type { LoadedSnapshot } from "./snapshot-backfill"
 
@@ -172,13 +173,17 @@ export async function loadRevisionSources(
 	})
 }
 
-/** The effective certificate input for a draft: snapshot → affiant corrections → NRID → ink. */
+/**
+ * The effective certificate input for a draft: snapshot → affiant corrections → certificate
+ * details (T-015b; never the ENB entry) → NRID → ink.
+ */
 export function effectiveRenderInput(
 	base: RevisionBase,
 	sources: Pick<RevisionSources, "ceremonyNotaryInk" | "liveNotarialRegistryId">,
 	overrides: RevisionOverrides
 ): NotarialRenderInput {
 	let input = applyAffiantOverrides(base.snapshot.input, overrides.affiants)
+	input = applyCertificateOverrides(input, overrides.certificate)
 	if (sources.liveNotarialRegistryId) {
 		input = { ...input, notarialRegistryId: sources.liveNotarialRegistryId }
 	}

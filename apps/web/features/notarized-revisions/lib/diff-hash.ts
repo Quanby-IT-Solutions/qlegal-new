@@ -16,6 +16,7 @@ export function revisionDiffIsEmpty(diff: RevisionDiff): boolean {
 		diff.affiants.length === 0 &&
 		diff.sealCards.length === 0 &&
 		diff.textOverlays.added + diff.textOverlays.removed + diff.textOverlays.changed === 0 &&
-		!diff.system.some(entry => entry.field === "includeTextFields")
+		!diff.system.some(entry => entry.field === "includeTextFields") &&
+		(diff.certificate?.length ?? 0) === 0
 	)
 }

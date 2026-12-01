@@ -50,6 +50,8 @@ export type PublishCommit = {
 	platformSealed: boolean
 	padesLevel: PadesLevel | null
 	pdfa?: PdfaOutcome
+	/** T-015b `revision_published` certificate fields (absent for T-015 drafts). */
+	certificateAudit?: Record<string, unknown>
 	now: Date
 }
 
@@ -231,6 +233,7 @@ export async function commitRevisionPublish(input: PublishCommit): Promise<Publi
 					padesLevel: input.padesLevel,
 					...(input.pdfa ? { pdfa: input.pdfa } : {}),
 					passwordRotated: !input.password,
+					...(input.certificateAudit ?? {}),
 					actorRole: "super_admin",
 				}),
 				auditRow(projectId, input.actorUserId, "superseded", input.now, {
