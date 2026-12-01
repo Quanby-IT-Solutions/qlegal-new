@@ -76,6 +76,19 @@ export function isInPersonQuicksignAppointment(
 }
 
 /**
+ * ENP "Open IEN session" target: live quicksign IEN, or the paid in-person quote shell.
+ * Quote payment keeps `kind: "standard"` until Open IEN upgrades the appointment to
+ * quicksign + in_session — without this, the detail page shows "Start session" with no CTA.
+ */
+export function isInPersonIenNotarizationAppointment(
+	apt: Pick<Appointment, "kind" | "sessionMode" | "appointmentPurpose">
+): boolean {
+	if (apt.sessionMode !== "in_person") return false
+	if ((apt.appointmentPurpose ?? "notarization") === "consultation") return false
+	return apt.kind === "quicksign" || apt.kind === "standard"
+}
+
+/**
  * Resolve the IEN sign path when someone opens the lobby URL for an in-person QuickSign appointment.
  * Role: ENP → enp, appointment client → principal, otherwise witness (invite guests).
  */

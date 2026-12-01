@@ -88,6 +88,7 @@ import {
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
+	isInPersonIenNotarizationAppointment,
 	isInPersonQuicksignAppointment,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
@@ -257,7 +258,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			appointmentPreview &&
 			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
 			(appointmentPreview.sessionMode === "hybrid" ||
-				isInPersonQuicksignAppointment(appointmentPreview))
+				isInPersonIenNotarizationAppointment(appointmentPreview))
 		),
 		appointmentPreview?.detailsReviewedAt
 	)
@@ -450,7 +451,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		appointment.enbSigningStatus === "active" &&
 		!clientEnbManagedInIenFlow
 
-	const isIenInPerson = isInPersonQuicksignAppointment(appointment)
+	const isIenInPerson = isInPersonIenNotarizationAppointment(appointment)
 	const edstBlocksOpenIen = isIenInPerson && detailsBlockSessionStart
 	const ienSessionStatusOk =
 		appointment.status === "confirmed" || appointment.status === "in_session"

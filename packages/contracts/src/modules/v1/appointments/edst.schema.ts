@@ -233,6 +233,7 @@ export function resolveEdstStampsFromRow(row: {
 	edstAtcCode?: string | null
 	edstStamps?: ReadonlyArray<{ amountCentavos?: number; atcCode?: string }> | null
 }): EdstStamp[] {
+	const count = normalizeEdstCount(row.edstCount ?? 0)
 	const stored = (row.edstStamps ?? [])
 		.map(stamp => {
 			const amountCentavos =
@@ -245,14 +246,22 @@ export function resolveEdstStampsFromRow(row: {
 		})
 		.filter((stamp): stamp is EdstStamp => stamp !== null)
 		.slice(0, EDST_COUNT_MAX)
-	if (stored.length > 0) return stored
+	if (stored.length > 0) {
+		// One shared BIR row may still hold a count-inflated total from buggy receipt saves.
+		if (stored.length === 1 && count > 1) {
+			const only = stored[0]!
+			const repaired = repairBuggyEdstReceiptAmountPhp(only.amountPhp, count)
+			if (repaired !== only.amountPhp) return [{ ...only, amountPhp: repaired }]
+		}
+		return stored
+	}
 
-	const count = normalizeEdstCount(row.edstCount ?? 0)
 	if (count <= 0) return []
-	const amountPhp =
+	const rawAmountPhp =
 		typeof row.edstAmountCentavos === "number" && row.edstAmountCentavos > 0
 			? Math.floor(row.edstAmountCentavos / 100)
 			: 0
+	const amountPhp = repairBuggyEdstReceiptAmountPhp(rawAmountPhp, count)
 	const atcCode = normalizeEdstAtcCode(row.edstAtcCode)
 	if (amountPhp <= 0 || !atcCode) return []
 	return [{ amountPhp, atcCode }]
@@ -444,34 +453,42 @@ export function persistedEdstQuote(input: {
 	}
 }
 
-/** Resolve stamps from an update payload (prefers array; coerces legacy scalars). */
+/**
+ * Resolve stamps from an update payload (prefers array; coerces legacy scalars).
+ *
+ * One stamp row is the document BIR total (quote already did unit × quantity). Do not
+ * expand that row across `edstCount` — older code did, then summed, so each receipt save
+ * multiplied the amount by stamp count (₱90 → ₱270 → ₱810 for 3×₱30).
+ */
 export function resolveUpdateEdstStamps(
 	input: UpdateAppointmentDocumentEdst,
-	expectedCount: number
+	_expectedCount: number
 ): EdstStamp[] {
-	let stamps: EdstStamp[] = []
 	if (input.stamps && input.stamps.length > 0) {
-		stamps = input.stamps.map(stamp => ({
+		return input.stamps.map(stamp => ({
 			amountPhp: parseEdstAmountPhp(stamp.amountPhp),
 			atcCode: normalizeEdstAtcCode(stamp.atcCode) ?? stamp.atcCode,
 		}))
-	} else {
-		const amountPhp = parseEdstAmountPhp(input.amountPhp)
-		const atcCode = normalizeEdstAtcCode(input.atcCode)
-		if (amountPhp > 0 && atcCode) stamps = [{ amountPhp, atcCode }]
 	}
+	const amountPhp = parseEdstAmountPhp(input.amountPhp)
+	const atcCode = normalizeEdstAtcCode(input.atcCode)
+	if (amountPhp > 0 && atcCode) return [{ amountPhp, atcCode }]
+	return []
+}
 
-	// Shared details × quantity: one usable stamp expands to expectedCount identical rows.
-	if (expectedCount > 1 && stamps.length === 1) {
-		const only = stamps[0]!
-		const atcCode = normalizeEdstAtcCode(only.atcCode)
-		if (only.amountPhp > 0 && atcCode) {
-			return Array.from({ length: expectedCount }, () => ({
-				amountPhp: only.amountPhp,
-				atcCode,
-			}))
-		}
+/**
+ * Undo receipt-save inflation for the default ₱30/stamp quote when amount is
+ * `(₱30 × count) × count^k` for k ≥ 1 (one or more buggy saves).
+ */
+export function repairBuggyEdstReceiptAmountPhp(amountPhp: number, edstCount: number): number {
+	const count = normalizeEdstCount(edstCount)
+	const amount = parseEdstAmountPhp(amountPhp)
+	if (count <= 1 || amount <= 0) return amount
+	const correct = EDST_AMOUNT_PHP * count
+	let inflated = correct * count
+	for (let k = 1; k <= 5; k++) {
+		if (amount === inflated) return correct
+		inflated *= count
 	}
-
-	return stamps
+	return amount
 }
