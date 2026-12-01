@@ -78,6 +78,19 @@ export {
 	renderNotarialCertificate,
 } from "./render-notarial-certificate.js"
 export {
+	CLAUSE_TOKEN_DATE,
+	CLAUSE_TOKEN_PAGES,
+	clausePageCountText,
+	substituteClauseTokens,
+} from "./clause-tokens.js"
+export {
+	measureClauseFitV11,
+	measureNotaryDetailsV11,
+	NOTARY_DETAILS_SPARE_LINES_V11,
+	type ClauseFit,
+	type NotaryDetailsFit,
+} from "./clause-fit.js"
+export {
 	EDST_STATUS_LABELS,
 	NOTARIZATION_MODE_LABELS,
 	type EdstStatus,
