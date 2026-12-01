@@ -86,6 +86,7 @@ export {
 	substituteClauseTokens,
 } from "./clause-tokens.js"
 export {
+	measureClauseFit,
 	measureClauseFitV11,
 	measureNotaryDetailsV11,
 	NOTARY_DETAILS_SPARE_LINES_V11,

@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest"
 import { type NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
 
 import { certificateLayout } from "./certificate-layout.js"
-import { measureClauseFitV11, measureNotaryDetailsV11 } from "./clause-fit.js"
+import { measureClauseFit, measureClauseFitV11, measureNotaryDetailsV11 } from "./clause-fit.js"
 import { clausePageCountText, substituteClauseTokens } from "./clause-tokens.js"
 import { composeResolvedNotarizedPdf } from "./compose-resolved-notarized-pdf.js"
 import { juratSnapshotFromNotarialRenderInput } from "./render-notarial-certificate.js"
@@ -138,6 +138,33 @@ describe("juratSnapshotFromNotarialRenderInput carries the custom wording", () =
 				input({ actType: "COPY_CERTIFICATION", clauseText: { copyCertification: "CTC text." } })
 			).clauseOverride
 		).toBeUndefined()
+	})
+})
+
+describe("fit measurement (v7-v10)", () => {
+	it("v9: a short clause prints at the v7 clause size", async () => {
+		const layout = certificateLayout(9, 1, "ACKNOWLEDGMENT")
+		const fit = await measureClauseFit("Acknowledged before me on {{date}}.", layout, 9)
+		expect(fit).toEqual({ size: 10, fits: true, lines: 1 })
+	})
+
+	it("v9: an over-long clause drops below 9 pt, then overflows the painter's 6 pt floor", async () => {
+		const layout = certificateLayout(9, 1, "ACKNOWLEDGMENT")
+		const long = await measureClauseFit("word ".repeat(120).trim(), layout, 9)
+		expect(long!.size).toBeLessThan(9)
+		const huge = await measureClauseFit("lengthy ".repeat(600).trim(), layout, 9)
+		expect(huge!.fits).toBe(false)
+		expect(huge!.size).toBeLessThan(6)
+	})
+
+	it("every v7-v10 clause layout measures; one without a clause rect answers null", async () => {
+		for (const version of [7, 8, 9, 10]) {
+			const layout = certificateLayout(version, 1, "ACKNOWLEDGMENT")
+			expect((await measureClauseFit("word", layout, version))?.fits).toBe(true)
+		}
+		// v9/v10 jurats keep v5's fixed sentence (no clause rect), as do v1-v6.
+		expect(await measureClauseFit("word", certificateLayout(9, 1, "JURAT"), 9)).toBeNull()
+		expect(await measureClauseFit("word", certificateLayout(6, 1), 6)).toBeNull()
 	})
 })
 
