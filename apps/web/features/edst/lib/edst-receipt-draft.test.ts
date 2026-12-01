@@ -4,7 +4,9 @@ import type { AppointmentEdstDocument } from "@repo/contracts"
 
 import {
 	applySharedReceiptFields,
+	certificateEdstAmountPhp,
 	documentOrdinalLabel,
+	documentStampsComplete,
 	draftFromDocument,
 	edstStatusLabel,
 	edstTileStatus,
@@ -12,6 +14,7 @@ import {
 	isDraftReadyToSave,
 	previewChipLabel,
 	quotedAmountPhp,
+	stampsForSave,
 	type EdstReceiptDraft,
 } from "./edst-receipt-draft"
 
@@ -81,6 +84,43 @@ describe("edst receipt drafts", () => {
 		expect(edstTileStatus({ ...baseDocument, amountPhp: null, atcCode: null }, completeDraft)).toBe(
 			"error"
 		)
+	})
+
+	it("expands one shared amount/ATC across edstCount for save", () => {
+		const multi: AppointmentEdstDocument = {
+			...baseDocument,
+			edstCount: 2,
+			stamps: [{ amountPhp: 30, atcCode: "DS114" }],
+			quotedAmountPhp: 30,
+			amountPhp: 30,
+			atcCode: "DS114",
+		}
+		expect(stampsForSave(multi)).toEqual([
+			{ amountPhp: 30, atcCode: "DS114" },
+			{ amountPhp: 30, atcCode: "DS114" },
+		])
+		expect(documentStampsComplete(multi)).toBe(true)
+		expect(certificateEdstAmountPhp(multi)).toBe(60)
+		expect(isDraftCompleteForSave(multi, completeDraft)).toBe(true)
+	})
+
+	it("keeps a full stamps array and uses the sum on the certificate", () => {
+		const multi: AppointmentEdstDocument = {
+			...baseDocument,
+			edstCount: 2,
+			stamps: [
+				{ amountPhp: 30, atcCode: "DS114" },
+				{ amountPhp: 30, atcCode: "DS114" },
+			],
+			quotedAmountPhp: 60,
+			amountPhp: 60,
+			atcCode: "DS114",
+		}
+		expect(stampsForSave(multi)).toEqual([
+			{ amountPhp: 30, atcCode: "DS114" },
+			{ amountPhp: 30, atcCode: "DS114" },
+		])
+		expect(certificateEdstAmountPhp(multi)).toBe(60)
 	})
 
 	it("applies shared transaction and payment time without touching amount or ATC", () => {

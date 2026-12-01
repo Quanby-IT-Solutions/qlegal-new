@@ -6,11 +6,21 @@ import {
 	sessionStartEdstBlockAppliesToViewer,
 } from "./edst-session-start-gate"
 
-const unsaved = { transactionNo: null, paidAt: null, atcCode: "DST114" }
+const unsaved = {
+	transactionNo: null,
+	paidAt: null,
+	atcCode: "DST114",
+	edstCount: 1,
+	stamps: [{ amountPhp: 30, atcCode: "DST114" }],
+	amountPhp: 30,
+}
 const saved = {
 	transactionNo: "123",
 	paidAt: "2026-10-29T01:00:00.000Z",
 	atcCode: "DST114",
+	edstCount: 1,
+	stamps: [{ amountPhp: 30, atcCode: "DST114" }],
+	amountPhp: 30,
 }
 
 describe("sessionStartBlockedByIncompleteEdst", () => {
