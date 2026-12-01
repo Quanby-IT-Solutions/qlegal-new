@@ -9,6 +9,12 @@ import {
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
 } from "@repo/contracts"
 
+import {
+	PASSWORD_PROTECTED_PDF_UPLOAD_MESSAGE,
+	pdfBytesLookEncrypted,
+} from "@/features/appointments/lib/pdf-encryption"
+import { runAiCompressionAgentClient } from "@/features/document-compression/lib/ai-compression-agent"
+
 export const MEETING_DOCUMENT_ACCEPT =
 	".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/jpg"
 
@@ -88,8 +94,6 @@ export function validateMeetingDocumentSourceFile(
 }
 
 async function imageToPdfFile(file: File): Promise<File> {
-	const { runAiCompressionAgentClient } =
-		await import("@/features/document-compression/lib/ai-compression-agent")
 	const { file: optimized } = await runAiCompressionAgentClient(file)
 	if (optimized.type === "application/pdf") return optimized
 
@@ -185,10 +189,74 @@ async function docxToPdfFile(file: File): Promise<File> {
 	})
 }
 
+export const PDF_READ_FAILED_MESSAGE =
+	"Could not read this PDF from your device. If it is open in another app or stored in a cloud folder (OneDrive / Google Drive), save a local copy and try again."
+
+export const DOCUMENT_CONVERSION_FAILED_MESSAGE =
+	"Could not convert this file to PDF on your device. Export it as PDF and try again."
+
+const PDF_MAGIC = "%PDF-"
+
+/** True when the first bytes are the PDF header, regardless of name / MIME. */
+async function fileStartsWithPdfMagic(file: File): Promise<boolean> {
+	try {
+		const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer())
+		return new TextDecoder("latin1").decode(head).includes(PDF_MAGIC)
+	} catch {
+		return false
+	}
+}
+
+function asPdfFile(file: File): File {
+	const named =
+		fileExtension(file.name) === ".pdf" ? file.name : `${stemFromFileName(file.name)}.pdf`
+	if (file.type === "application/pdf" && named === file.name) return file
+	return new File([file], named, {
+		type: "application/pdf",
+		lastModified: file.lastModified,
+	})
+}
+
+/**
+ * PDFs are never converted: they are checked for encryption, offered to the
+ * AI Compression Agent (best effort), and otherwise uploaded as-is.
+ */
+async function preparePdfUpload(file: File, limit: number, limitMb: number): Promise<File> {
+	const normalized = asPdfFile(file)
+
+	let bytes: ArrayBuffer
+	try {
+		bytes = await normalized.arrayBuffer()
+	} catch (readError) {
+		// eslint-disable-next-line no-console -- surface the real cause in devtools
+		console.error("[upload] could not read PDF", readError)
+		throw new MeetingDocumentConversionError(PDF_READ_FAILED_MESSAGE)
+	}
+	if (pdfBytesLookEncrypted(bytes)) {
+		throw new MeetingDocumentConversionError(PASSWORD_PROTECTED_PDF_UPLOAD_MESSAGE)
+	}
+
+	let optimized = normalized
+	try {
+		optimized = (await runAiCompressionAgentClient(normalized)).file
+	} catch (compressionError) {
+		// Compression is optional; a valid PDF must still upload unchanged.
+		// eslint-disable-next-line no-console -- surface the real cause in devtools
+		console.warn("[upload] AI Compression Agent skipped", compressionError)
+		optimized = normalized
+	}
+	if (optimized.size > limit) {
+		throw new MeetingDocumentConversionError(
+			`PDF is larger than ${limitMb}MB after optimization. Use a smaller file.`
+		)
+	}
+	return optimized
+}
+
 /**
  * Returns a PDF File ready for signing upload.
- * PDFs pass through the AI Compression Agent (easy bloat cleanup);
- * images and DOCX are converted in the browser (images via the agent).
+ * PDFs (by MIME, extension, or %PDF- header) pass through unchanged apart from
+ * best-effort AI Compression Agent cleanup; images and DOCX are converted in the browser.
  */
 export async function ensureMeetingDocumentPdf(
 	file: File,
@@ -196,39 +264,16 @@ export async function ensureMeetingDocumentPdf(
 ): Promise<File> {
 	const limit = Math.max(1, Math.floor(maxBytes))
 	const limitMb = Math.max(1, Math.floor(limit / (1024 * 1024)))
-	const sourceError = validateMeetingDocumentSourceFile(file, limit)
+
+	const isPdf =
+		isPdfFile(file) ||
+		(!isDocxFile(file) && !isImageFile(file) && (await fileStartsWithPdfMagic(file)))
+	const sourceError = validateMeetingDocumentSourceFile(isPdf ? asPdfFile(file) : file, limit)
 	if (sourceError) throw new MeetingDocumentConversionError(sourceError)
 
+	if (isPdf) return preparePdfUpload(file, limit, limitMb)
+
 	try {
-		if (isPdfFile(file)) {
-			const normalized =
-				file.type !== "application/pdf"
-					? new File([file], `${stemFromFileName(file.name)}.pdf`, {
-							type: "application/pdf",
-							lastModified: file.lastModified,
-						})
-					: file
-			const { assertPdfNotPasswordProtected, PASSWORD_PROTECTED_PDF_UPLOAD_MESSAGE } =
-				await import("@/features/appointments/lib/pdf-encryption")
-			try {
-				await assertPdfNotPasswordProtected(normalized)
-			} catch (protectedError) {
-				const message =
-					protectedError instanceof Error
-						? protectedError.message
-						: PASSWORD_PROTECTED_PDF_UPLOAD_MESSAGE
-				throw new MeetingDocumentConversionError(message)
-			}
-			const { runAiCompressionAgentClient } =
-				await import("@/features/document-compression/lib/ai-compression-agent")
-			const { file: optimized } = await runAiCompressionAgentClient(normalized)
-			if (optimized.size > limit) {
-				throw new MeetingDocumentConversionError(
-					`PDF is larger than ${limitMb}MB after optimization. Use a smaller file.`
-				)
-			}
-			return optimized
-		}
 		if (isImageFile(file)) {
 			const pdf = await imageToPdfFile(file)
 			if (pdf.size > limit) {
@@ -249,9 +294,9 @@ export async function ensureMeetingDocumentPdf(
 		}
 	} catch (caught) {
 		if (caught instanceof MeetingDocumentConversionError) throw caught
-		throw new MeetingDocumentConversionError(
-			"Could not convert this file to PDF on your device. Export it as PDF and try again."
-		)
+		// eslint-disable-next-line no-console -- surface the real cause in devtools
+		console.error("[upload] client-side PDF conversion failed", caught)
+		throw new MeetingDocumentConversionError(DOCUMENT_CONVERSION_FAILED_MESSAGE)
 	}
 
 	throw new MeetingDocumentConversionError("Upload a PDF, Word (.docx), or image (JPG/PNG).")
