@@ -290,7 +290,7 @@ function expectNoRemarksControls() {
 }
 
 function fillEdst(index: number, amount = "30") {
-	fireEvent.change(screen.getAllByLabelText("Amount paid (PHP)")[index]!, {
+	fireEvent.change(screen.getAllByLabelText("Amount per stamp (PHP)")[index]!, {
 		target: { value: amount },
 	})
 	fireEvent.change(screen.getAllByLabelText("ATC code")[index]!, { target: { value: "DS2114" } })
