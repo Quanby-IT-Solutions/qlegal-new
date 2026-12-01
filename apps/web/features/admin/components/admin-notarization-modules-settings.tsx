@@ -230,7 +230,7 @@ export function AdminNotarizationModulesSettings() {
 						<p className="text-muted-foreground text-xs">
 							{dailyLivenessEnabled
 								? "Verified ENP and client accounts must pass HyperVerge liveness once per Asia/Manila day before sessions."
-								: "Daily liveness is off. Signup KYC and guest/witness session liveness are unchanged."}
+								: "Daily liveness is off. Signup KYC stays on; guest/witness lobby join does not require session liveness."}
 						</p>
 					</div>
 					<Switch
