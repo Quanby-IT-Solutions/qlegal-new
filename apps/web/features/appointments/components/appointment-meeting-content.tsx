@@ -2452,7 +2452,11 @@ export function AppointmentMeetingContent({
 					? enpWaitingForClientEnbMessage({
 							notarizationType: apt?.notarizationType ?? "acknowledgment",
 						})
-					: "All signers — including you — must finish document and notarial book signing"
+					: enbSigningStatus === "active" || enbPendingCount > 0 || myEnbPending.length > 0
+						? "All signers — including you — must finish document and notarial book signing"
+						: ienLiveUsesDoconchainPrincipalSignature
+							? "Wait for all document signatures (including your ENP seal) to finish before ending the session"
+							: "Use Complete notarization to open notarial book signing before ending the session"
 			: notarizedPdfEndSessionGate.blocked
 				? notarizedPdfEndSessionGate.message
 				: "End the meeting for everyone and register completed acts"

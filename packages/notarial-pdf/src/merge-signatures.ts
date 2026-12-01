@@ -46,6 +46,8 @@ export type SignatureToMerge = {
 	 * keep their exact single-line call.
 	 */
 	fitToBox?: boolean
+	/** Typed initials use Helvetica Bold so capitals read as a stamp, not a signature script. */
+	bold?: boolean
 }
 
 export type FieldRotation = 0 | 90 | 180 | 270
@@ -183,9 +185,12 @@ export async function mergeSignatures(
 			// For a rotated field both are measured across the content, and the
 			// baseline offset turns with it.
 			const fontSize = Math.min(placement.height * 0.7, 24)
+			const typedFont = signature.bold
+				? pdf.embedStandardFont(StandardFonts.HelveticaBold)
+				: null
 			if (signature.fitToBox) {
 				fitFont ??= pdf.embedStandardFont(StandardFonts.Helvetica)
-				const font = fitFont
+				const font = typedFont ?? fitFont
 				const layout = fitTextToBox(
 					signature.signatureValue,
 					(text, size) => font.widthOfTextAtSize(text, size),
@@ -214,6 +219,7 @@ export async function mergeSignatures(
 				x: baseline.x,
 				y: baseline.y,
 				size: fontSize,
+				...(typedFont ? { font: typedFont } : {}),
 				color: rgb(0, 0, 0),
 				...(rotation === 0 ? {} : { rotate: degrees(placement.rotateDegrees) }),
 			})

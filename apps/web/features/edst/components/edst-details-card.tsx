@@ -188,10 +188,8 @@ export function EdstDetailsCard({
 		if (!isDraftCompleteForSave(doc, draft) || amountPhp === null) return false
 		setSavingId(doc.fileObjectId)
 		try {
-			const stamps =
-				doc.stamps?.length === doc.edstCount && doc.edstCount > 0
-					? doc.stamps
-					: [{ amountPhp, atcCode: atcCodeFromDocument(doc) }]
+			// One shared BIR amount/ATC for the instrument, even when the quote affixed N stamps.
+			const stamps = [{ amountPhp, atcCode: atcCodeFromDocument(doc) }]
 			const savedDoc = await updateMut.mutateAsync({
 				id,
 				fileObjectId: doc.fileObjectId,

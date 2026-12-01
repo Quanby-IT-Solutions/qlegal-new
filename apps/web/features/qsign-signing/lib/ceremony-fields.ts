@@ -1,12 +1,7 @@
 import type { SigningField } from "@repo/contracts"
 import { numberRepeatedLabels, signerFieldLabel, type SigningUiField } from "@repo/signing-ui"
 
-const API_FIELD_TYPES = {
-	signature: "SIGNATURE",
-	initials: "INITIAL",
-	date: "DATE",
-	text: "TEXT",
-} as const
+import { signingUiTypeFromApiField } from "./signing-field-ui-type"
 
 export type CeremonyRole = "principal" | "witness" | "enp"
 
@@ -78,7 +73,7 @@ export function canRotateCeremonyField(field: Pick<SigningUiField, "type" | "pur
  * certificate slot); without it the stored label is kept.
  */
 export function toCeremonyField(field: SigningField, signerName?: string | null): SigningUiField {
-	const type = API_FIELD_TYPES[field.type]
+	const type = signingUiTypeFromApiField(field)
 	return {
 		id: field.id,
 		type,

@@ -15,6 +15,7 @@ const edstGate = vi.hoisted(() => ({
 	lastDetailsEnabled: undefined as boolean | undefined,
 }))
 const routerPush = vi.hoisted(() => vi.fn())
+const prepareReviewQuicksignSession = vi.hoisted(() => vi.fn())
 const ienSigningTurn = vi.hoisted(() => ({
 	attachments: [] as Array<Record<string, unknown>>,
 	signerStatuses: [] as Array<Record<string, unknown>>,
@@ -51,6 +52,15 @@ vi.mock("@/services/orpc/client", () => ({
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: routerPush, replace: vi.fn(), prefetch: vi.fn() }),
+}))
+
+vi.mock("@/features/document-review/lib/launch-review-quicksign", () => ({
+	prepareReviewQuicksignSession,
+}))
+
+vi.mock("@/features/document-review/components/ien-session-launch-dialog", () => ({
+	IenSessionLaunchDialog: ({ open }: { open: boolean }) =>
+		open ? <div data-testid="ien-session-launch">Opening IEN session</div> : null,
 }))
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
@@ -317,6 +327,8 @@ describe("AppointmentDetailPageContent", () => {
 		linkedReview.current = null
 		ienSigningTurn.attachments = []
 		ienSigningTurn.signerStatuses = []
+		prepareReviewQuicksignSession.mockReset()
+		prepareReviewQuicksignSession.mockResolvedValue({ fromReview: true })
 	})
 
 	it("shows the client's mobile number under their name", () => {
@@ -1063,6 +1075,109 @@ describe("AppointmentDetailPageContent", () => {
 
 		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
+	})
+
+	it("shows Open IEN session on a confirmed in-person IEN appointment after eDST is saved", async () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			title: "Affidavit of Loss Jaela",
+			status: "confirmed",
+			kind: "quicksign",
+			sessionMode: "in_person",
+			isVirtual: false,
+			confirmedAt: "2026-12-01T05:11:00.000Z",
+			scheduledAt: "2026-12-01T05:11:00.000Z",
+			documentsCount: 0,
+			canStart: false,
+			detailsReviewedAt: "2026-12-01T05:20:00.000Z",
+		}
+		linkedReview.current = {
+			id: "review_123",
+			status: "approved",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_123",
+			quoteAppointmentId: "apt_123",
+			activeQuicksignProjectId: "project-1",
+			notarizationComplete: false,
+			files: [
+				{
+					fileObjectId: "file_loss",
+					documentKey: "doc_1",
+					displayName: "Affidavit of Loss.pdf",
+					sizeBytes: 1200,
+					signingLocked: false,
+					versions: [],
+				},
+			],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(edstGate.lastDetailsEnabled).toBe(true)
+		expect(screen.getAllByText(/Open IEN session/).length).toBeGreaterThanOrEqual(2)
+		expect(screen.getByText(/Details are reviewed/i)).toBeVisible()
+		expect(screen.queryByText(/Available once the scheduled window opens/i)).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Open IEN session" })).toBeEnabled()
+		expect(screen.getByText("1 document")).toBeVisible()
+
+		await userEvent.click(screen.getByRole("button", { name: "Open IEN session" }))
+		await vi.waitFor(
+			() => {
+				expect(prepareReviewQuicksignSession).toHaveBeenCalledWith(
+					expect.objectContaining({ id: "review_123", activeQuicksignProjectId: "project-1" })
+				)
+				expect(routerPush).toHaveBeenCalledWith("/ien-session")
+			},
+			{ timeout: 3000 }
+		)
+	})
+
+	it("keeps Open IEN session disabled on a confirmed in-person IEN appointment until eDST is saved", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		edstGate.appointment = true
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			kind: "quicksign",
+			sessionMode: "in_person",
+			isVirtual: false,
+			confirmedAt: "2026-12-01T05:11:00.000Z",
+			documentsCount: 0,
+			canStart: false,
+		}
+		linkedReview.current = {
+			id: "review_123",
+			status: "approved",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_123",
+			activeQuicksignProjectId: "project-1",
+			notarizationComplete: false,
+			files: [{ fileObjectId: "file_loss", displayName: "Affidavit of Loss.pdf" }],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(edstGate.lastDetailsEnabled).toBe(true)
+		expect(screen.getByRole("button", { name: "Open IEN session" })).toBeDisabled()
+		expect(screen.getByText(/Save eDST details/)).toBeVisible()
+		expect(screen.queryByText(/Available once the scheduled window opens/i)).not.toBeInTheDocument()
+	})
+
+	it("does not offer Open IEN session on a confirmed remote REN appointment", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			confirmedAt: "2026-08-10T11:00:00.000Z",
+			canStart: false,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByRole("button", { name: "Open IEN session" })).not.toBeInTheDocument()
+		expect(screen.getByText(/Start session/)).toBeVisible()
+		expect(screen.getByText(/Available once the scheduled window opens/i)).toBeVisible()
 	})
 
 	it("shows Confirm notarial book when ENB signing is still pending for the client", async () => {

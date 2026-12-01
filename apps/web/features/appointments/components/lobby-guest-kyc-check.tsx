@@ -25,7 +25,7 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 interface LobbyGuestKycCheckProps {
 	/** From lobbyCheck.guestKycComplete — successful HyperVerge onboarding on file. */
 	serverKycComplete?: boolean
-	/** When true, parent enables the next step (session liveness). */
+	/** When true, parent enables the next guest lobby steps (attestation / location). */
 	onVerifiedChange: (verified: boolean) => void
 	/** Called after HyperVerge SDK finishes so the parent can refresh lobby status. */
 	onRefreshStatus?: () => void
@@ -69,7 +69,7 @@ export function LobbyGuestKycCheck({
 				<CardDescription>
 					{KYC_VERIFICATION_TEMPORARILY_DISABLED
 						? KYC_VERIFICATION_COMING_SOON_MESSAGE
-						: "As an invited witness, verify your government ID here before the liveness and location checks. You do not need to leave for Profile settings."}
+						: "As an invited witness, verify your government ID here before acknowledgment and location checks. You do not need to leave for Profile settings."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -100,7 +100,7 @@ export function LobbyGuestKycCheck({
 					</Button>
 				) : (
 					<p className="text-sm text-emerald-600 dark:text-emerald-400">
-						Identity verification is on file. Continue with the liveness check below.
+						Identity verification is on file. Continue with the checks below.
 					</p>
 				)}
 				{hv.error ? <p className="text-destructive text-sm break-words">{hv.error}</p> : null}

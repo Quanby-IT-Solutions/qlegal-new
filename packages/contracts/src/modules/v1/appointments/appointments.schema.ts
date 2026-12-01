@@ -1124,8 +1124,8 @@ const BookingQuoteLineItemBaseSchema = z.object({
 	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 	edstCount: EdstCountSchema.optional().default(0),
 	/**
-	 * Preferred: one amount + ATC per stamp. When set, count/amount/ATC mirrors are derived
-	 * (count = length, amount = sum, ATC = first).
+	 * Preferred: shared BIR amount + ATC for the instrument (usually one row). Stamp quantity
+	 * stays in `edstCount`. When multiple rows are sent, amount = sum and ATC = first.
 	 */
 	edstStamps: EdstStampsSchema.optional(),
 	/** Whole pesos paid for the stamps (sum). Legacy single total when `edstStamps` is omitted. */
@@ -1147,7 +1147,12 @@ function refineBookingQuoteLineItem(
 	requireEdst: boolean
 ) {
 	const stampList = data.edstStamps ?? []
-	const edstCount = stampList.length > 0 ? stampList.length : (data.edstCount ?? 0)
+	const edstCount =
+		data.edstCount !== undefined && data.edstCount > 0
+			? data.edstCount
+			: stampList.length > 0
+				? stampList.length
+				: 0
 	if (requireEdst && notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
 		ctx.addIssue({
 			code: "custom",
@@ -1156,7 +1161,13 @@ function refineBookingQuoteLineItem(
 		})
 	}
 	if (stampList.length > 0) {
-		if (data.edstCount !== undefined && data.edstCount !== stampList.length) {
+		// One shared amount/ATC covers any stamp quantity. Only enforce 1:1 when callers
+		// still send a distinct row per stamp.
+		if (
+			stampList.length > 1 &&
+			data.edstCount !== undefined &&
+			data.edstCount !== stampList.length
+		) {
 			ctx.addIssue({
 				code: "custom",
 				message: "eDST stamp count must match the number of stamp amount/ATC rows.",
@@ -1167,14 +1178,14 @@ function refineBookingQuoteLineItem(
 			if (!stamp.amountPhp || stamp.amountPhp <= 0) {
 				ctx.addIssue({
 					code: "custom",
-					message: "Enter the eDST amount paid for this stamp.",
+					message: "Enter the eDST amount paid.",
 					path: ["edstStamps", index, "amountPhp"],
 				})
 			}
 			if (!stamp.atcCode) {
 				ctx.addIssue({
 					code: "custom",
-					message: "Enter the eDST ATC code for this stamp.",
+					message: "Enter the eDST ATC code.",
 					path: ["edstStamps", index, "atcCode"],
 				})
 			}

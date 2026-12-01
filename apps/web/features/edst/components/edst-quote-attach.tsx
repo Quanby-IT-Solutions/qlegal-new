@@ -8,9 +8,9 @@ import {
 	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_COUNT_MAX,
 	EDST_COUNT_MIN,
+	edstQuotedAmountPhp,
 	normalizeEdstCount,
 	parseEdstAmountPhp,
-	sumEdstStampsAmountPhp,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -31,26 +31,26 @@ function emptyStamp(): EdstQuoteStampDraft {
 	return { amountPhp: "", atcCode: "" }
 }
 
-/** Copy the last stamp so adding quantity keeps amount/ATC totals summing up. */
 function stampFromTemplate(template: EdstQuoteStampDraft | undefined): EdstQuoteStampDraft {
 	if (!template) return emptyStamp()
 	return { amountPhp: template.amountPhp, atcCode: template.atcCode }
 }
 
-/** Resize stamp drafts when the ENP changes the stepper count. */
+/**
+ * Stamp quantity can be N, but the amount/ATC draft is always one shared per-stamp row.
+ */
 export function resizeEdstStampDrafts(
 	stamps: EdstQuoteStampDraft[],
 	nextCount: number
 ): EdstQuoteStampDraft[] {
 	const count = Math.max(EDST_COUNT_MIN, Math.min(EDST_COUNT_MAX, Math.floor(nextCount)))
 	if (count <= 0) return []
-	if (stamps.length === count) return stamps
-	if (stamps.length > count) return stamps.slice(0, count)
-	const template = stamps[stamps.length - 1]
-	return [
-		...stamps,
-		...Array.from({ length: count - stamps.length }, () => stampFromTemplate(template)),
-	]
+	const amountPhp = stamps[0]?.amountPhp ?? ""
+	const atcCode = stamps.find(row => row.atcCode.trim())?.atcCode ?? stamps[0]?.atcCode ?? ""
+	if (stamps.length === 1 && amountPhp === stamps[0]?.amountPhp && atcCode === stamps[0]?.atcCode) {
+		return stamps
+	}
+	return [stampFromTemplate({ amountPhp, atcCode })]
 }
 
 export function EdstQuoteAttach({
@@ -77,18 +77,24 @@ export function EdstQuoteAttach({
 	const floor = Math.max(EDST_COUNT_MIN, Math.min(EDST_COUNT_MAX, Math.floor(minCount)))
 	const edstCount = Math.max(floor, normalizeEdstCount(count))
 	const rows = resizeEdstStampDrafts(stamps, edstCount)
-	const totalAmount = sumEdstStampsAmountPhp(rows.map(row => ({ amountPhp: row.amountPhp })))
-	const displayTotal = totalAmount > 0 ? totalAmount : null
+	const shared = rows[0] ?? emptyStamp()
+	const unitAmount = parseEdstAmountPhp(shared.amountPhp)
+	// Editable drafts store a per-stamp unit; read-only quote review already has the document total.
+	const displayTotal = editable
+		? edstQuotedAmountPhp(rows, edstCount)
+		: unitAmount > 0
+			? unitAmount
+			: 0
+	const chargedTotal = displayTotal > 0 ? displayTotal : null
 
 	function setCount(next: number) {
-		const normalized = Math.max(floor, normalizeEdstCount(next))
-		onCountChange?.(normalized)
-		onStampsChange?.(resizeEdstStampDrafts(rows, normalized))
+		// Quantity only — parents resize drafts in onCountChange. Calling onStampsChange
+		// here races with a stale edstCount and undoes the unit × quantity fee update.
+		onCountChange?.(Math.max(floor, normalizeEdstCount(next)))
 	}
 
-	function patchStamp(index: number, patch: Partial<EdstQuoteStampDraft>) {
-		const next = rows.map((row, i) => (i === index ? { ...row, ...patch } : row))
-		onStampsChange?.(next)
+	function patchShared(patch: Partial<EdstQuoteStampDraft>) {
+		onStampsChange?.([{ ...shared, ...patch }])
 	}
 
 	const stampHint =
@@ -96,11 +102,13 @@ export function EdstQuoteAttach({
 			? "No documentary stamp attached yet."
 			: feeWaived
 				? `${edstCount} DST stamp${edstCount === 1 ? "" : "s"} attached. Not charged because the notarial fee is ₱0.`
-				: displayTotal
-					? `Includes ${formatPhp(displayTotal)} DST in the notarial fee (sum of each stamp).`
-					: edstCount === 1
-						? "Enter the amount paid and ATC code for this stamp."
-						: "Enter the amount paid and ATC code for each stamp — they can differ."
+				: chargedTotal
+					? editable && edstCount > 1 && unitAmount > 0
+						? `Includes ${formatPhp(chargedTotal)} DST in the notarial fee (${formatPhp(unitAmount)} × ${edstCount} stamps).`
+						: `Includes ${formatPhp(chargedTotal)} DST in the notarial fee (one BIR amount for ${edstCount} stamp${edstCount === 1 ? "" : "s"}).`
+					: editable
+						? "Enter the amount per stamp and ATC code — total DST is amount × quantity."
+						: "Enter the BIR amount paid and ATC code once — shared for every stamp on this document."
 
 	return (
 		<div className="space-y-3">
@@ -142,88 +150,64 @@ export function EdstQuoteAttach({
 				) : null}
 			</div>
 
-			{editable && edstCount > 0
-				? rows.map((stamp, index) => {
-						const amountFieldId = `edst-amount-${index}`
-						const atcFieldId = `edst-atc-${index}`
-						return (
-							<div key={index} className="border-border/60 space-y-3 rounded-lg border p-3">
-								<p className="text-xs font-medium">
-									Stamp {index + 1}
-									{edstCount > 1 ? (
-										<span className="text-muted-foreground font-normal"> of {edstCount}</span>
-									) : null}
-								</p>
-								<div className="grid gap-3 sm:grid-cols-2">
-									<div className="space-y-1.5">
-										<Label htmlFor={amountFieldId} className="text-xs">
-											Amount paid (PHP)
-										</Label>
-										<Input
-											id={amountFieldId}
-											type="number"
-											inputMode="numeric"
-											min={1}
-											step={1}
-											value={stamp.amountPhp}
-											placeholder="Amount paid"
-											onChange={event => patchStamp(index, { amountPhp: event.target.value })}
-										/>
-									</div>
-									<div className="space-y-1.5">
-										<Label htmlFor={atcFieldId} className="text-xs">
-											ATC code
-										</Label>
-										<Input
-											id={atcFieldId}
-											inputMode="text"
-											pattern="[A-Za-z0-9]*"
-											value={stamp.atcCode}
-											placeholder="e.g. DS2114"
-											maxLength={EDST_ATC_CODE_MAX_LENGTH}
-											onChange={event =>
-												patchStamp(index, {
-													atcCode: event.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase(),
-												})
-											}
-										/>
-										<p className="text-muted-foreground text-xs">
-											Letters and numbers only; no spaces or special characters.
-										</p>
-									</div>
-								</div>
-							</div>
-						)
-					})
-				: null}
+			{editable && edstCount > 0 ? (
+				<div className="border-border/60 space-y-3 rounded-lg border p-3">
+					<div className="grid gap-3 sm:grid-cols-2">
+						<div className="space-y-1.5">
+							<Label htmlFor="edst-amount" className="text-xs">
+								Amount per stamp (PHP)
+							</Label>
+							<Input
+								id="edst-amount"
+								type="number"
+								inputMode="numeric"
+								min={1}
+								step={1}
+								value={shared.amountPhp}
+								placeholder="Amount per stamp"
+								onChange={event => patchShared({ amountPhp: event.target.value })}
+							/>
+						</div>
+						<div className="space-y-1.5">
+							<Label htmlFor="edst-atc" className="text-xs">
+								ATC code
+							</Label>
+							<Input
+								id="edst-atc"
+								inputMode="text"
+								pattern="[A-Za-z0-9]*"
+								value={shared.atcCode}
+								placeholder="e.g. DS2114"
+								maxLength={EDST_ATC_CODE_MAX_LENGTH}
+								onChange={event =>
+									patchShared({
+										atcCode: event.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase(),
+									})
+								}
+							/>
+							<p className="text-muted-foreground text-xs">
+								Letters and numbers only; no spaces or special characters.
+							</p>
+						</div>
+					</div>
+				</div>
+			) : null}
 
 			{edstCount > 0 ? (
 				<div className="space-y-3">
 					<div className="flex flex-wrap gap-2">
-						{rows.map((stamp, index) => {
-							const amount = parseEdstAmountPhp(stamp.amountPhp)
-							return (
-								<EdstGraphicStamp
-									key={index}
-									index={index}
-									amountPhp={amount > 0 ? amount : null}
-									atcCode={stamp.atcCode.trim() ? stamp.atcCode.trim().toUpperCase() : null}
-								/>
-							)
-						})}
+						<EdstGraphicStamp
+							index={0}
+							amountPhp={chargedTotal}
+							atcCode={shared.atcCode.trim() ? shared.atcCode.trim().toUpperCase() : null}
+						/>
 					</div>
 					<div className="space-y-2">
-						{rows.map((stamp, index) => {
-							const amount = parseEdstAmountPhp(stamp.amountPhp)
-							return (
-								<EdstTextStamp
-									key={index}
-									documentType={documentType}
-									amountPhp={amount > 0 ? amount : null}
-									atcCode={stamp.atcCode.trim() ? stamp.atcCode.trim().toUpperCase() : null}
-								/>
-							)
-						})}
+						<EdstTextStamp
+							documentType={documentType}
+							amountPhp={chargedTotal}
+							atcCode={shared.atcCode.trim() ? shared.atcCode.trim().toUpperCase() : null}
+						/>
 					</div>
 				</div>
 			) : editable ? (

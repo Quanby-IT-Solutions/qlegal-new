@@ -768,7 +768,10 @@ function buildEdstNotaryFields(edst: DoconchainEdstStampFields | null | undefine
 	fields.edst_transaction_no = str(edst.transactionNo)
 	fields.edst_payment_datetime = formatDcEdstPaidAt(edst.paidAt)
 	fields.edst_document_type = truncateSealField(str(edst.documentType), 48)
-	fields.edst_amount_paid = formatDcEdstAmountPaid(units[0]!.amountPhp * units.length)
+	// Amount is the BIR total for the instrument (one shared transaction). Legacy rows that
+	// stored one amount per stamp still sum correctly.
+	const amountPaid = units.reduce((sum, unit) => sum + unit.amountPhp, 0)
+	fields.edst_amount_paid = formatDcEdstAmountPaid(amountPaid)
 	fields.edst_atc_code = [...new Set(units.map(unit => unit.atcCode))].join(", ")
 	return fields
 }

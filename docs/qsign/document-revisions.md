@@ -8,7 +8,7 @@ A Super Admin can issue a **corrected copy** of a sealed QSign document from
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `QSIGN_DOCUMENT_REVISIONS_ENABLED` (backend) / `NEXT_PUBLIC_QSIGN_DOCUMENT_REVISIONS_ENABLED` (web) | `false` | Off: every route answers 404 and the nav item and pages are hidden. |
-| `QSIGN_STAMP_TEXT_FIELDS` | `false` | When `true`, new seals also print the text/date fields signers filled (WinAnsi only; long values wrap/clip inside the field box). Off keeps standard sealing unchanged; a corrected copy can still opt in per revision. |
+| `QSIGN_STAMP_TEXT_FIELDS` | `true` | Baseline for revision diffs / older snapshots. Live seals always print filled text/date fields. Set `false` only to treat an older base as “text not rendered” for corrected-copy opt-in. |
 
 ## Who
 

@@ -75,6 +75,7 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { identityStatusForProfile } from "@/modules/v1/auth-profile/lib/identity-status-for-profile"
 import { isDedupeEnrolled } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
 import { profileBrandingFirmId } from "@/modules/v1/auth-profile/lib/profile-branding-firm"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
@@ -951,7 +952,10 @@ export class AuthProfileService {
 		const accountName = accountNameFromRows(canonicalLoaded, userRow.name)
 		const accountDisplayName = composeCanonicalDisplayName(accountName)
 		const effectiveIdentity = resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow })
-		const identityStatus = mapIdentityFromEnp(effectiveIdentity.status)
+		const identityStatus = identityStatusForProfile(
+			userRow.kycBypass,
+			mapIdentityFromEnp(effectiveIdentity.status)
+		)
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
 		const [enpBlockedReference, clientBlockedReference] = await Promise.all([
@@ -1331,6 +1335,7 @@ export class AuthProfileService {
 				platformRole: users.platformRole,
 				complianceAuditAccess: users.complianceAuditAccess,
 				termsAcceptedAt: users.termsAcceptedAt,
+				kycBypass: users.kycBypass,
 				deletedAt: users.deletedAt,
 			})
 			.from(users)
@@ -1462,8 +1467,11 @@ export class AuthProfileService {
 			workspaceFirmSubOrgId: workspace.firmSubOrgId,
 		})
 		const firmBranding = brandingFirmId ? await loadFirmBranding(brandingFirmId) : null
-		const identityStatus = mapIdentityFromEnp(
-			resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status
+		const identityStatus = identityStatusForProfile(
+			userRow.kycBypass,
+			mapIdentityFromEnp(
+				resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status
+			)
 		)
 		const [dailyLiveness, secretaryKind] = await Promise.all([
 			resolveDailyLivenessProfileFields({

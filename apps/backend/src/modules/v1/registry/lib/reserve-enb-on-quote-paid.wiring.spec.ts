@@ -93,4 +93,16 @@ describe("reserve ENB on quote paid wiring", () => {
 			"sealedActCompletionPromotion(row)"
 		)
 	})
+
+	it("writes the booking client as principal on cancelled ENB slots", () => {
+		const registrySource = readFileSync(join(__dirname, "../registry.service.ts"), "utf8")
+		expect(registrySource).toContain("loadClientPrincipalPartiesForAppointment")
+		expect(registrySource).toContain("backfillCancelledActPartiesFromClient")
+		const cancelFrom = registrySource.indexOf("async recordCancelledInSessionAct(")
+		const unfinishedFrom = registrySource.indexOf("async recordEndedWithoutNotarizationAct(")
+		const cancelBody = registrySource.slice(cancelFrom, unfinishedFrom)
+		expect(cancelBody).toContain("loadClientPrincipalPartiesForAppointment")
+		expect(cancelBody).toContain("parties: clientParties")
+		expect(cancelBody).not.toMatch(/parties:\s*\[\s*\]/)
+	})
 })

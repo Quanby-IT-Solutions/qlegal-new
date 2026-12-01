@@ -119,14 +119,14 @@ export const UpdateAppointmentDocumentEdstSchema = z
 		if (data.amountPhp === undefined) {
 			ctx.addIssue({
 				code: "custom",
-				message: "Enter the eDST amount paid for each stamp.",
+				message: "Enter the eDST amount paid.",
 				path: ["stamps"],
 			})
 		}
 		if (!data.atcCode) {
 			ctx.addIssue({
 				code: "custom",
-				message: "Enter the eDST ATC code for each stamp.",
+				message: "Enter the eDST ATC code.",
 				path: ["stamps"],
 			})
 		}
@@ -175,6 +175,25 @@ export function sumEdstStampsAmountPhp(
 		total += parseEdstAmountPhp(stamp.amountPhp)
 	}
 	return total
+}
+
+/**
+ * Quoted DST pesos for a document.
+ * One shared draft row is the per-stamp unit amount × `edstCount`.
+ * Multiple rows (legacy) are already a total — sum them as-is.
+ */
+export function edstQuotedAmountPhp(
+	stamps: ReadonlyArray<{ amountPhp?: number | string | null } | null | undefined> | null | undefined,
+	edstCount?: number | null
+): number {
+	const rows = stamps ?? []
+	const sum = sumEdstStampsAmountPhp(rows)
+	if (rows.length === 0) return 0
+	if (rows.length === 1) {
+		const count = normalizeEdstCount(edstCount)
+		return count > 0 ? sum * count : 0
+	}
+	return sum
 }
 
 /**
@@ -334,7 +353,8 @@ export function notarialBookFeePhp(
 /**
  * Resolve quoted fee, stamp count, and DST amount for persistence.
  * ₱0 waives the charged amount but keeps any ENP-attached eDST stamps on the document.
- * Prefer `edstStamps` (amount = sum, count = length); else legacy count + single amount.
+ * Prefer `edstStamps` for amount/ATC. One shared draft row is per-stamp × `edstCount`;
+ * the resolved amount (and persisted stamp row) is that document DST total for BIR.
  */
 export function resolveQuotedFeeAndEdst(
 	enteredFeePhp: number,
@@ -347,17 +367,23 @@ export function resolveQuotedFeeAndEdst(
 	edstAmountPhp: number
 	edstStamps: EdstStamp[]
 } {
+	const countHint = normalizeEdstCount(edstCount)
 	const fromArray = normalizeEdstStampsInput({ edstStamps })
 	if (fromArray.length > 0) {
-		const amount = sumEdstStampsAmountPhp(fromArray)
+		const count = countHint > 0 ? countHint : fromArray.length
+		const amount = edstQuotedAmountPhp(fromArray, count)
+		const stamps: EdstStamp[] =
+			fromArray.length === 1
+				? [{ amountPhp: amount, atcCode: fromArray[0]!.atcCode }]
+				: fromArray
 		return {
 			feePhp: quotedFeePhpWithEdstFloor(enteredFeePhp, amount),
-			edstCount: fromArray.length,
+			edstCount: count,
 			edstAmountPhp: amount,
-			edstStamps: fromArray,
+			edstStamps: stamps,
 		}
 	}
-	const count = normalizeEdstCount(edstCount)
+	const count = countHint
 	const amount = count > 0 ? parseEdstAmountPhp(edstAmountPhp) : 0
 	return {
 		feePhp: quotedFeePhpWithEdstFloor(enteredFeePhp, amount),
@@ -379,14 +405,20 @@ export function persistedEdstQuote(input: {
 	edstAtcCode: string | null
 	edstStamps: EdstStampRow[]
 } {
+	const countHint = normalizeEdstCount(input.edstCount)
 	const fromArray = normalizeEdstStampsInput({ edstStamps: input.edstStamps })
 	if (fromArray.length > 0) {
-		const amountPhp = sumEdstStampsAmountPhp(fromArray)
+		const count = countHint > 0 ? countHint : fromArray.length
+		// Prefer an already-resolved document total when present; otherwise unit × count.
+		const resolvedTotal = parseEdstAmountPhp(input.edstAmountPhp)
+		const amountPhp =
+			resolvedTotal > 0 ? resolvedTotal : edstQuotedAmountPhp(fromArray, count)
+		const shared = [{ amountPhp, atcCode: fromArray[0]!.atcCode }]
 		return {
-			edstCount: fromArray.length,
+			edstCount: count,
 			edstAmountCentavos: amountPhp > 0 ? amountPhp * 100 : null,
-			edstAtcCode: fromArray[0]?.atcCode ?? null,
-			edstStamps: edstStampsToPersistedRows(fromArray),
+			edstAtcCode: shared[0]?.atcCode ?? null,
+			edstStamps: edstStampsToPersistedRows(shared),
 		}
 	}
 
@@ -417,14 +449,29 @@ export function resolveUpdateEdstStamps(
 	input: UpdateAppointmentDocumentEdst,
 	expectedCount: number
 ): EdstStamp[] {
+	let stamps: EdstStamp[] = []
 	if (input.stamps && input.stamps.length > 0) {
-		return input.stamps.map(stamp => ({
+		stamps = input.stamps.map(stamp => ({
 			amountPhp: parseEdstAmountPhp(stamp.amountPhp),
 			atcCode: normalizeEdstAtcCode(stamp.atcCode) ?? stamp.atcCode,
 		}))
+	} else {
+		const amountPhp = parseEdstAmountPhp(input.amountPhp)
+		const atcCode = normalizeEdstAtcCode(input.atcCode)
+		if (amountPhp > 0 && atcCode) stamps = [{ amountPhp, atcCode }]
 	}
-	const amountPhp = parseEdstAmountPhp(input.amountPhp)
-	const atcCode = normalizeEdstAtcCode(input.atcCode)
-	if (amountPhp <= 0 || !atcCode) return []
-	return [{ amountPhp, atcCode }]
+
+	// Shared details × quantity: one usable stamp expands to expectedCount identical rows.
+	if (expectedCount > 1 && stamps.length === 1) {
+		const only = stamps[0]!
+		const atcCode = normalizeEdstAtcCode(only.atcCode)
+		if (only.amountPhp > 0 && atcCode) {
+			return Array.from({ length: expectedCount }, () => ({
+				amountPhp: only.amountPhp,
+				atcCode,
+			}))
+		}
+	}
+
+	return stamps
 }
