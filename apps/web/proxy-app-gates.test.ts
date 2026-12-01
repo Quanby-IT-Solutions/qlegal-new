@@ -76,9 +76,12 @@ function mockMfaStatus(
 	mockApiStatus({ mfa: { status, body } })
 }
 
-function isMaintenanceRewrite(response: Response): boolean {
-	const rewrite = response.headers.get("x-middleware-rewrite")
-	return typeof rewrite === "string" && rewrite.includes("/maintenance")
+function isMaintenanceRedirect(response: Response): boolean {
+	if (response.status !== 307 && response.status !== 308 && response.status !== 302) {
+		return false
+	}
+	const location = response.headers.get("location")
+	return typeof location === "string" && location.includes("/maintenance")
 }
 
 describe("runAppProxyGates", () => {
@@ -90,31 +93,46 @@ describe("runAppProxyGates", () => {
 	})
 
 	describe("maintenance mode", () => {
-		it("rewrites to /maintenance when MAINTENANCE_MODE env is true", async () => {
+		it("redirects to /maintenance when MAINTENANCE_MODE env is true", async () => {
 			;(env as { MAINTENANCE_MODE?: string }).MAINTENANCE_MODE = "true"
 			mockApiStatus()
 
 			const response = await runAppProxyGates(createRequest("/dashboard"))
 
-			expect(response.status).toBe(200)
-			expect(isMaintenanceRewrite(response)).toBe(true)
+			expect(isMaintenanceRedirect(response)).toBe(true)
+			expect(response.headers.get("location")).toBe("https://app.example.test/maintenance")
 		})
 
-		it("rewrites to /maintenance when DB status is enabled", async () => {
+		it("redirects to /maintenance when DB status is enabled", async () => {
 			mockApiStatus({ maintenance: { status: 200, body: { enabled: true } } })
 
 			const response = await runAppProxyGates(createRequest("/dashboard"))
 
-			expect(response.status).toBe(200)
-			expect(isMaintenanceRewrite(response)).toBe(true)
+			expect(isMaintenanceRedirect(response)).toBe(true)
+			expect(response.headers.get("location")).toBe("https://app.example.test/maintenance")
 		})
 
-		it("leaves maintenance bypass paths unrewritten when DB status is enabled", async () => {
+		it("uses x-forwarded-host for the maintenance redirect behind a reverse proxy", async () => {
+			mockApiStatus({ maintenance: { status: 200, body: { enabled: true } } })
+
+			const response = await runAppProxyGates(
+				createRequest("/dashboard", undefined, {
+					"x-forwarded-host": "notario.ph",
+					"x-forwarded-proto": "https",
+					host: "localhost:3301",
+				})
+			)
+
+			expect(isMaintenanceRedirect(response)).toBe(true)
+			expect(response.headers.get("location")).toBe("https://notario.ph/maintenance")
+		})
+
+		it("leaves maintenance bypass paths alone when DB status is enabled", async () => {
 			mockApiStatus({ maintenance: { status: 200, body: { enabled: true } } })
 
 			for (const path of ["/maintenance", "/admin/payments", "/login", "/api/v1/health"]) {
 				const response = await runAppProxyGates(createRequest(path))
-				expect(isMaintenanceRewrite(response)).toBe(false)
+				expect(isMaintenanceRedirect(response)).toBe(false)
 			}
 		})
 
@@ -137,7 +155,7 @@ describe("runAppProxyGates", () => {
 			)
 
 			expect(response.status).toBe(200)
-			expect(isMaintenanceRewrite(response)).toBe(false)
+			expect(isMaintenanceRedirect(response)).toBe(false)
 		})
 
 		it("fails open when maintenance status HTTP is non-OK", async () => {
@@ -151,7 +169,7 @@ describe("runAppProxyGates", () => {
 			)
 
 			expect(response.status).toBe(200)
-			expect(isMaintenanceRewrite(response)).toBe(false)
+			expect(isMaintenanceRedirect(response)).toBe(false)
 		})
 	})
 

@@ -15,6 +15,37 @@ function nestApiBase(): string {
 	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 }
 
+/**
+ * Absolute URL for proxy redirects. Behind nginx, `req.nextUrl` is often the
+ * internal upstream (`localhost:3301`); using that for `rewrite()` makes Next
+ * treat the destination as an external proxy target and 500s. Prefer public
+ * forwarded host / configured app URL.
+ */
+function publicAbsoluteUrl(req: NextRequest, pathname: string): URL {
+	const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim()
+	const host = forwardedHost || req.headers.get("host")?.split(",")[0]?.trim()
+	const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim()
+	const proto =
+		forwardedProto ||
+		(req.nextUrl.protocol === "https:" || req.nextUrl.protocol === "http:"
+			? req.nextUrl.protocol.replace(":", "")
+			: "https")
+
+	if (host && !host.startsWith("localhost") && !host.startsWith("127.0.0.1")) {
+		return new URL(pathname, `${proto}://${host}`)
+	}
+
+	const appUrl = env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "")
+	if (appUrl) {
+		return new URL(pathname, `${appUrl}/`)
+	}
+
+	const next = req.nextUrl.clone()
+	next.pathname = pathname
+	next.search = ""
+	return next
+}
+
 function isExactPathOrSubpath(pathname: string, allowedPath: string): boolean {
 	return pathname === allowedPath || pathname.startsWith(`${allowedPath}/`)
 }
@@ -276,10 +307,10 @@ export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> 
 		// Fail-open inside `isDbMaintenanceOn` keeps a down backend from locking the site.
 		const dbOn = await isDbMaintenanceOn()
 		if (envOn || dbOn) {
-			const next = req.nextUrl.clone()
-			next.pathname = "/maintenance"
-			next.search = ""
-			return NextResponse.rewrite(next)
+			// Redirect (not rewrite): production nginx terminates TLS and forwards to an
+			// internal host; rewrite to that internal absolute URL 500s, while a real
+			// document request to `/maintenance` returns 200.
+			return NextResponse.redirect(publicAbsoluteUrl(req, "/maintenance"))
 		}
 	}
 
