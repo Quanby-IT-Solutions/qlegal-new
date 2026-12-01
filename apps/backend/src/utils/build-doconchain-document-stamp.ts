@@ -46,8 +46,8 @@ export type DoconchainEdstStampUnit = {
 /**
  * BIR eDST block printed on the certificate when stamps are attached.
  * Prefer `stamps` (one amount + ATC per paid stamp). The DocOnChain jurat template
- * has one eDST block, so its amount uses the first valid stamp amount multiplied
- * by the number of valid stamps, and distinct ATC codes are listed together.
+ * has one eDST block, so its amount is the sum of the valid stamp amounts (one shared
+ * BIR transaction per document), and distinct ATC codes are listed together.
  * Legacy callers may pass a single `amountPhp` / `atcCode` pair.
  */
 export type DoconchainEdstStampFields = {
@@ -725,9 +725,7 @@ function formatDcEdstAmountPaid(amountPhp: number): string {
 	})}`
 }
 
-function resolveDoconchainEdstUnits(
-	edst: DoconchainEdstStampFields
-): DoconchainEdstStampUnit[] {
+function resolveDoconchainEdstUnits(edst: DoconchainEdstStampFields): DoconchainEdstStampUnit[] {
 	const fromArray = (edst.stamps ?? [])
 		.filter(
 			stamp =>
