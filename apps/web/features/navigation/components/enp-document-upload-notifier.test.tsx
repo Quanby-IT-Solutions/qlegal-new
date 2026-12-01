@@ -118,4 +118,19 @@ describe("EnpDocumentUploadNotifier", () => {
 			})
 		)
 	})
+
+	it("opens the Reviews tab with the uploaded review selected", () => {
+		render(<EnpDocumentUploadNotifier />)
+
+		mocks.handlers.get("document-review:pending")?.({ reviewRequestId: "rev-pending-2" })
+
+		const toastArgs = mocks.toastMessage.mock.calls.at(-1)?.[1] as {
+			action?: { onClick?: () => void }
+		}
+		toastArgs.action?.onClick?.()
+
+		expect(mocks.push).toHaveBeenCalledWith(
+			"/appointments?tab=reviews&review=rev-pending-2"
+		)
+	})
 })
