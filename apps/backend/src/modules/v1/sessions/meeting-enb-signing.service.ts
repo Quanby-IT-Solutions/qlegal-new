@@ -10,7 +10,6 @@ import {
 	type MeetingEnbSignatureRequest,
 	type MeetingEnbSigningStatus,
 	type NotarialAttestationActType,
-	type SavedSignature,
 	type SignMeetingEnbEntryInput,
 } from "@repo/contracts"
 import {
@@ -51,6 +50,10 @@ import {
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { reviewFileSigningVerdictForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
+import {
+	qsignSignatureImageDataUrl,
+	savedQsignSignatureToImageData,
+} from "@/modules/v1/sessions/lib/qsign-enb-signature-image"
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
@@ -73,15 +76,6 @@ function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
 }
 
-function savedQsignSignatureToImageData(signature: SavedSignature): string | null {
-	// ENB PDF rendering accepts raster images only. Typed profile marks fall back to the
-	// raster signature captured on the QSign document itself.
-	if (signature.signatureType === "typed") return null
-	const dataUrl = qsignRasterSignatureDataUrl(signature.value)
-	if (!dataUrl || dataUrl.length < 32 || dataUrl.length > 600_000) return null
-	return dataUrl
-}
-
 function parseFileObjectIdFromDescription(description: string | null | undefined): string | null {
 	if (!description?.trim()) return null
 	const segments = description.includes("|") ? description.split("|") : [description]
@@ -91,14 +85,6 @@ function parseFileObjectIdFromDescription(description: string | null | undefined
 			return segment.slice(MEETING_FILE_DEDUPE_PREFIX.length).trim() || null
 		}
 	}
-	return null
-}
-
-/** ENB book PDF only embeds png/jpeg — typed names are not rasterized here. */
-function qsignRasterSignatureDataUrl(value: string): string | null {
-	const trimmed = value.trim()
-	if (!trimmed) return null
-	if (/^data:image\/(png|jpe?g);base64,/i.test(trimmed)) return trimmed
 	return null
 }
 
@@ -2494,7 +2480,7 @@ export class MeetingEnbSigningService {
 		return this.resolveDoconchainPrincipalSignatureDataUrl(args)
 	}
 
-	/** Pull raster ink already stored on qsign ceremony signature fields for this party. */
+	/** Pull ceremony ink (drawn/uploaded raster or typed name) for this party's ENB row. */
 	private async resolveQsignPrincipalSignatureDataUrl(args: {
 		apt: typeof appointments.$inferSelect
 		documentFileId: string
@@ -2503,6 +2489,7 @@ export class MeetingEnbSigningService {
 		const rows = await db
 			.select({
 				signatureValue: signingDocumentFields.signatureValue,
+				signatureType: signingDocumentFields.signatureType,
 				type: signingDocumentFields.type,
 				purpose: signingDocumentFields.purpose,
 				signedAt: signingDocumentFields.signedAt,
@@ -2520,7 +2507,7 @@ export class MeetingEnbSigningService {
 			.orderBy(desc(signingDocumentFields.signedAt), desc(signingDocumentFields.updatedAt))
 
 		for (const row of rows) {
-			const dataUrl = qsignRasterSignatureDataUrl(row.signatureValue ?? "")
+			const dataUrl = qsignSignatureImageDataUrl(row.signatureValue ?? "", row.signatureType)
 			if (!dataUrl || dataUrl.length < 32) continue
 			if (dataUrl.length > 600_000) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -2535,7 +2522,7 @@ export class MeetingEnbSigningService {
 
 		throw new ORPCError("BAD_REQUEST", {
 			message:
-				"Qsign has no drawn/uploaded signature image for this party yet. They can finish the notarial book with the in-app pad, or re-sign the document with a drawn mark.",
+				"Qsign has no signature mark for this party yet. They can finish the notarial book with the in-app pad, or re-sign the document.",
 		})
 	}
 
@@ -2746,7 +2733,7 @@ export class MeetingEnbSigningService {
 	 * Pending ENB rows that still need the in-app pad (pre-signed docs). Live DocOnChain
 	 * rows are auto-recorded on seal and must not get pad invites — but a mixed meeting can
 	 * have both, so we never skip invites for the whole appointment.
-	 * Qsign rows without a png/jpeg ceremony image still need the pad (typed-only ink).
+	 * Qsign rows without a ceremony mark (drawn, uploaded, or typed) still need the pad.
 	 */
 	private async filterPendingThatNeedEnbPad<
 		T extends { signerRole: string; registryActId: string; signerUserId: string },
