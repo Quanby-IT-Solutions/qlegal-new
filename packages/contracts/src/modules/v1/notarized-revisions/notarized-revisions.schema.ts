@@ -284,6 +284,11 @@ export const RevisionWarningSchema = z.object({
 	fieldKey: z.string().optional(),
 	record: z.string().optional(),
 	recordValue: z.string().optional(),
+	/**
+	 * T-015b fit findings: true when publish refuses until the value changes (can't be printed);
+	 * false for advisory findings (e.g. prints small). Absent on other warnings.
+	 */
+	blocking: z.boolean().optional(),
 })
 
 export const RevisionEditorStateSchema = z.object({
@@ -377,6 +382,7 @@ export const NOTARIZED_REVISION_ERROR_CODES = [
 	"ENTRY_VOIDED",
 	"TEXT_OVERFLOW",
 	"UNSUPPORTED_CHARACTERS",
+	"INVALID_VALUE",
 	"ORIGINAL_UNAVAILABLE",
 	"ORIGINAL_INTEGRITY",
 	"REVISION_BUSY",

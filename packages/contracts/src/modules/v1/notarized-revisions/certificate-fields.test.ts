@@ -7,10 +7,14 @@ import { NOTARIAL_RENDER_ACTS } from "@repo/qsign-contracts/notarial-render"
 
 import {
 	CERTIFICATE_ACT_TYPES,
+	CERTIFICATE_ERROR_CODES,
 	CERTIFICATE_FIELD_SPECS,
+	CERTIFICATE_STAMP_KEY,
 	certificateCorrectedLine,
+	certificateCorrectedLineFromDiff,
 	certificateFieldNamesForParties,
 	certificateFieldSpec,
+	certificateKeysFromDiff,
 	CertificateOverridesSchema,
 	validateCertificateFields,
 	type CertificateOverrides,
@@ -267,8 +271,14 @@ describe("overrides and schema compatibility", () => {
 			"CLAUSE_ACT_MISMATCH",
 			"CLAUSE_TOKEN_MISSING",
 			"CLAUSE_TOKEN_UNKNOWN",
+			"INVALID_VALUE",
+			"UNSUPPORTED_CHARACTERS",
 		]) {
 			expect(NOTARIZED_REVISION_ERROR_CODES).toContain(code)
+		}
+		// L-3: every validator code reaches the client as `data.code`.
+		for (const code of CERTIFICATE_ERROR_CODES) {
+			expect(NOTARIZED_REVISION_ERROR_CODES as readonly string[]).toContain(code)
 		}
 		expect(NOTARIZED_REVISION_ERROR_CODES as readonly string[]).not.toContain("ENB_NUMBER_TAKEN")
 	})
@@ -331,5 +341,74 @@ describe("certificateCorrectedLine (D5)", () => {
 		expect(certificateCorrectedLine(["enp.ptrNumber"])).toBe("Certificate details corrected: PTR No.")
 		expect(certificateCorrectedLine([])).toBeNull()
 		expect(certificateCorrectedLine(["enb.docNo"])).toBeNull()
+	})
+})
+
+describe("L-1 eDST stamp keys", () => {
+	it("accepts 0-99 without a leading zero", () => {
+		for (const key of [
+			"edst.stamps.0.amount",
+			"edst.stamps.9.dsCode",
+			"edst.stamps.10.amount",
+			"edst.stamps.99.amount",
+		]) {
+			expect(CERTIFICATE_STAMP_KEY.test(key)).toBe(true)
+		}
+		for (const key of [
+			"edst.stamps.00.amount",
+			"edst.stamps.01.amount",
+			"edst.stamps.100.amount",
+			"edst.stamps.-1.amount",
+		]) {
+			expect(CERTIFICATE_STAMP_KEY.test(key)).toBe(false)
+			expect(certificateFieldSpec(key)).toBeNull()
+		}
+		expect(codes({ "edst.stamps.01.amount": "PHP 31.00" })).toEqual([
+			["FIELD_LOCKED", "edst.stamps.01.amount"],
+		])
+	})
+
+	it("refuses edst.amount together with a stamp amount", () => {
+		expect(codes({ "edst.amount": "PHP 31.00", "edst.stamps.1.amount": "PHP 32.00" })).toEqual([
+			["INVALID_VALUE", "edst.amount"],
+		])
+		expect(codes({ "edst.amount": "PHP 31.00", "edst.stamps.1.dsCode": "DS102" })).toEqual([])
+	})
+
+	it("normalizes keys into printed order (deterministic)", () => {
+		const a = validateCertificateFields(
+			cert(
+				{ "edst.stamps.1.dsCode": "DS102", "actType": "OATH", "edst.stamps.0.amount": "PHP 31.00" },
+				{ acknowledged: [] }
+			),
+			CTX
+		).normalized
+		const b = validateCertificateFields(
+			cert({
+				"edst.stamps.0.amount": "PHP 31.00",
+				"actType": "OATH",
+				"edst.stamps.1.dsCode": "DS102",
+			}),
+			CTX
+		).normalized
+		expect(Object.keys(a.fields)).toEqual([
+			"actType",
+			"edst.stamps.0.amount",
+			"edst.stamps.1.dsCode",
+		])
+		expect(JSON.stringify(a)).toBe(JSON.stringify(b))
+	})
+})
+
+describe("L-7 field names from the diff", () => {
+	it("reads diff.certificate keys; anything else yields none", () => {
+		const diff = { certificate: [{ key: "enp.ptrNumber" }, { key: "actType" }] }
+		expect(certificateKeysFromDiff(diff)).toEqual(["enp.ptrNumber", "actType"])
+		expect(certificateCorrectedLineFromDiff(diff)).toBe(
+			"Certificate details corrected: Act type, PTR No."
+		)
+		expect(certificateKeysFromDiff(null)).toEqual([])
+		expect(certificateKeysFromDiff({ certificate: "x" })).toEqual([])
+		expect(certificateCorrectedLineFromDiff({ affiants: [] })).toBeNull()
 	})
 })

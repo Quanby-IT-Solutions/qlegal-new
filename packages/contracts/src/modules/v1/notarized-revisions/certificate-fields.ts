@@ -342,7 +342,9 @@ export const CERTIFICATE_FIELD_SPECS: readonly CertificateFieldSpec[] = [
 	},
 ]
 
-const STAMP_KEY = /^edst\.stamps\.(\d{1,2})\.(amount|dsCode)$/
+/** `edst.stamps.N.amount|dsCode`, N in 0–99 with no leading zero (one key per stamp). */
+export const CERTIFICATE_STAMP_KEY = /^edst\.stamps\.(0|[1-9]\d?)\.(amount|dsCode)$/
+const STAMP_KEY = CERTIFICATE_STAMP_KEY
 
 /** The spec for a key (stamp keys resolve to their `*` spec), or null for an unknown/locked key. */
 export function certificateFieldSpec(key: string): CertificateFieldSpec | null {
@@ -391,6 +393,23 @@ export function certificateCorrectedLine(keys: readonly string[]): string | null
 	if (names.length === 0) return null
 	const list = names.join(", ")
 	return `Certificate details corrected: ${list}${list.endsWith(".") ? "" : "."}`
+}
+
+/**
+ * Changed certificate keys of a published correction, read from its diff (`diff.certificate`).
+ * The one source for the party Email, Messages and History lines (L-7).
+ */
+export function certificateKeysFromDiff(diff: unknown): string[] {
+	const entries = (diff as { certificate?: unknown } | null | undefined)?.certificate
+	if (!Array.isArray(entries)) return []
+	return entries
+		.map(entry => (entry as { key?: unknown } | null)?.key)
+		.filter((key): key is string => typeof key === "string")
+}
+
+/** {@link certificateCorrectedLine} for a published diff. */
+export function certificateCorrectedLineFromDiff(diff: unknown): string | null {
+	return certificateCorrectedLine(certificateKeysFromDiff(diff))
 }
 
 export const CertificateOverridesSchema = z
@@ -649,7 +668,11 @@ export function validateCertificateFields(
 	const switching =
 		typeof certificate.fields.actType === "string" &&
 		normalizeCertificateValue(certificate.fields.actType) !== (ctx.baseValues.actType ?? "")
-	for (const [key, raw] of Object.entries(certificate.fields)) {
+	// Printed order, so the stored draft (and every later apply) is deterministic.
+	const entries = Object.entries(certificate.fields).sort(
+		([a], [b]) => certificateFieldOrder(a) - certificateFieldOrder(b) || a.localeCompare(b)
+	)
+	for (const [key, raw] of entries) {
 		const spec = certificateFieldSpec(key)
 		if (!spec) {
 			issues.push({ code: "FIELD_LOCKED", fieldKey: key, message: "This detail can't be changed." })
@@ -659,6 +682,17 @@ export function validateCertificateFields(
 		const keep = switching && key === "clause.text" && value !== ""
 		if ((ctx.baseValues[key] ?? "") === value && !keep) continue
 		fields[key] = value
+	}
+	// `edst.amount` mirrors into a single stamp, so it can't be combined with a stamp amount.
+	if (
+		"edst.amount" in fields &&
+		Object.keys(fields).some(key => /^edst\.stamps\.\d+\.amount$/.test(key))
+	) {
+		issues.push({
+			code: "INVALID_VALUE",
+			fieldKey: "edst.amount",
+			message: "Change the eDST amount or a stamp's amount, not both.",
+		})
 	}
 	const effectiveAct = (fields.actType as CertificateActType | undefined) ?? ctx.baseActType
 	for (const [key, value] of Object.entries(fields)) {
