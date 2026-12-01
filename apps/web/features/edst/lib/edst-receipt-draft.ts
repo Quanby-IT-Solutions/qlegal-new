@@ -1,4 +1,8 @@
-import type { AppointmentEdstDocument } from "@repo/contracts"
+import {
+	sumEdstStampsAmountPhp,
+	type AppointmentEdstDocument,
+	type EdstStamp,
+} from "@repo/contracts"
 
 import { isFutureManilaDateTime } from "@/core/lib/manila-date-bounds"
 import { edstReceiptIsSaved } from "@/features/edst/lib/edst-session-start-gate"
@@ -116,16 +120,72 @@ export function isDraftDirty(doc: AppointmentEdstDocument, draft: EdstReceiptDra
 	)
 }
 
-export function documentStampsComplete(doc: AppointmentEdstDocument): boolean {
+/** Shared per-stamp amount + ATC for the instrument (quantity only differs). */
+export function sharedStampFields(doc: AppointmentEdstDocument): {
+	amountPhp: number | null
+	atcCode: string
+} {
 	const stamps = doc.stamps ?? []
-	if (doc.edstCount > 0 && stamps.length === doc.edstCount) {
-		return stamps.every(
-			stamp => stamp.amountPhp > 0 && isAtcValid(stamp.atcCode.trim().toUpperCase())
-		)
+	const firstComplete = stamps.find(
+		stamp => stamp.amountPhp > 0 && isAtcValid(stamp.atcCode.trim().toUpperCase())
+	)
+	if (firstComplete) {
+		return {
+			amountPhp: firstComplete.amountPhp,
+			atcCode: firstComplete.atcCode.trim().toUpperCase(),
+		}
 	}
-	// Legacy scalar rows (no stamps array yet).
 	const amountPhp = quotedAmountPhp(doc)
-	return Boolean(amountPhp !== null && amountPhp > 0 && isAtcValid(atcCodeFromDocument(doc)))
+	const atcCode = atcCodeFromDocument(doc)
+	return {
+		amountPhp: amountPhp !== null && amountPhp > 0 ? amountPhp : null,
+		atcCode,
+	}
+}
+
+/**
+ * Expand shared amount/ATC across `edstCount` for the update payload.
+ * When quoted stamps already match count and are complete, keep them as-is.
+ */
+export function stampsForSave(doc: AppointmentEdstDocument): EdstStamp[] {
+	const count = Math.max(0, doc.edstCount)
+	if (count <= 0) return []
+
+	const stamps = doc.stamps ?? []
+	if (
+		stamps.length === count &&
+		stamps.every(stamp => stamp.amountPhp > 0 && isAtcValid(stamp.atcCode.trim().toUpperCase()))
+	) {
+		return stamps.map(stamp => ({
+			amountPhp: stamp.amountPhp,
+			atcCode: stamp.atcCode.trim().toUpperCase(),
+		}))
+	}
+
+	const shared = sharedStampFields(doc)
+	if (shared.amountPhp === null || shared.amountPhp <= 0 || !isAtcValid(shared.atcCode)) {
+		return []
+	}
+	return Array.from({ length: count }, () => ({
+		amountPhp: shared.amountPhp!,
+		atcCode: shared.atcCode,
+	}))
+}
+
+/** Total amount shown on the notarial certificate (one stamp graphic). */
+export function certificateEdstAmountPhp(doc: AppointmentEdstDocument): number | null {
+	const forSave = stampsForSave(doc)
+	if (forSave.length > 0) return sumEdstStampsAmountPhp(forSave)
+	const quoted = quotedAmountPhp(doc)
+	return quoted !== null && quoted > 0 ? quoted : null
+}
+
+export function documentStampsComplete(doc: AppointmentEdstDocument): boolean {
+	if (doc.edstCount <= 0) {
+		const amountPhp = quotedAmountPhp(doc)
+		return Boolean(amountPhp !== null && amountPhp > 0 && isAtcValid(atcCodeFromDocument(doc)))
+	}
+	return stampsForSave(doc).length === doc.edstCount
 }
 
 export function isDraftCompleteForSave(

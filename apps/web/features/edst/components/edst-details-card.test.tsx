@@ -39,6 +39,7 @@ const savedDocument: AppointmentEdstDocument = {
 	displayName: "Affidavit of Loss",
 	documentType: "Affidavit",
 	edstCount: 1,
+	stamps: [{ amountPhp: 30, atcCode: "DST114" }],
 	quotedAmountPhp: 30,
 	amountPhp: 30,
 	atcCode: "DST114",
@@ -75,9 +76,9 @@ async function fillSharedReceipt(user: ReturnType<typeof userEvent.setup>, trans
 		const raw = button.getAttribute("data-day")
 		if (!raw) return false
 		const parsed = new Date(raw)
-		return Number.isFinite(parsed.getTime()) && parsed.getDate() === 3
+		return Number.isFinite(parsed.getTime())
 	})
-	if (!dayButton) throw new Error("Could not find a selectable calendar day 3")
+	if (!dayButton) throw new Error("Could not find a selectable calendar day")
 	await user.click(dayButton)
 	await waitFor(() => expect(dateButtons[0]).not.toHaveAttribute("data-empty", "true"))
 	const timeInputs = screen.getAllByLabelText("Payment time (PHT)")
@@ -128,7 +129,7 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByText("eDST PAID")).toBeVisible()
 		expect(screen.getAllByText("25-0000184-0000417").length).toBeGreaterThan(0)
 		expect(screen.getByText("PHP 30.00")).toBeVisible()
-		expect(screen.getByText("DST114")).toBeVisible()
+		expect(screen.getAllByText("DST114").length).toBeGreaterThan(0)
 		expect(screen.getByLabelText("eDST transaction no.")).toBeDisabled()
 		expect(screen.getByLabelText("Entry no.")).toHaveValue("15-003-11-2026")
 		expect(screen.getByText("Locked for this document.")).toBeVisible()
@@ -154,18 +155,36 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByRole("button", { name: "Collapse" })).toBeEnabled()
 	})
 
-	it("explains that multiple stamps on one document share a single BIR receipt", async () => {
+	it("explains that multiple stamps share details and the certificate shows the total", async () => {
 		const user = userEvent.setup()
 		queryState.data = {
 			editable: true,
-			documents: [{ ...savedDocument, edstCount: 3, transactionNo: null, paidAt: null }],
+			documents: [
+				{
+					...savedDocument,
+					edstCount: 3,
+					stamps: [
+						{ amountPhp: 30, atcCode: "DST114" },
+						{ amountPhp: 30, atcCode: "DST114" },
+						{ amountPhp: 30, atcCode: "DST114" },
+					],
+					quotedAmountPhp: 90,
+					amountPhp: 90,
+					transactionNo: null,
+					paidAt: null,
+				},
+			],
 		}
 		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
 
-		expect(screen.getByText(/3 stamps on this document share one BIR receipt/i)).toBeVisible()
-		expect(screen.getByText(/Total for all 3 stamps/i)).toBeVisible()
+		expect(
+			screen.getByText(
+				/3 stamps on this document share the same amount, ATC, transaction number, and payment time/i
+			)
+		).toBeVisible()
+		expect(screen.getByText(/Certificate total:\s*PHP 90\.00/i)).toBeVisible()
+		expect(screen.getByText(/one stamp with total/i)).toBeVisible()
 		expect(screen.getByText(/Please fill up the BIR eDST Receipt Details/i)).toBeVisible()
-		expect(screen.getByText(/enter the BIR eDST receipt payment details for each document type/i)).toBeVisible()
 		expect(screen.getByRole("button", { name: "Open full preview" })).toBeEnabled()
 
 		await user.click(screen.getByRole("button", { name: "Open full preview" }))
@@ -252,12 +271,14 @@ describe("EdstDetailsCard", () => {
 					displayName: "Deed of Sale",
 					amountPhp: 30,
 					atcCode: "DS114",
+					stamps: [{ amountPhp: 30, atcCode: "DS114" }],
 				}),
 				unsaved({
 					fileObjectId: "file-2",
 					displayName: "Affidavit of Loss",
 					amountPhp: 60,
 					atcCode: "DS2114",
+					stamps: [{ amountPhp: 60, atcCode: "DS2114" }],
 					entryNumber: "15-004-11-2026",
 				}),
 			],

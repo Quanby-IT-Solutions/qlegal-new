@@ -15,7 +15,7 @@ import { Label } from "@/core/components/ui/label"
 import { isFutureManilaDateTime, manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 import {
-	atcDisplay,
+	certificateEdstAmountPhp,
 	documentCategory,
 	documentOrdinalLabel,
 	EDST_EMPTY_PLACEHOLDER,
@@ -23,7 +23,7 @@ import {
 	edstTileStatus,
 	formatCertificatePaidAt,
 	isDraftCompleteForSave,
-	quotedAmountPhp,
+	sharedStampFields,
 	stampCountLabel,
 	type EdstReceiptDraft,
 } from "@/features/edst/lib/edst-receipt-draft"
@@ -61,8 +61,10 @@ export function EdstReceiptEditor({
 	showNavigation: boolean
 	className?: string
 }) {
-	const amountPhp = quotedAmountPhp(doc)
-	const atcShown = atcDisplay(doc)
+	const shared = sharedStampFields(doc)
+	const perStampAmount = shared.amountPhp
+	const atcShown = shared.atcCode || EDST_EMPTY_PLACEHOLDER
+	const certAmountPhp = certificateEdstAmountPhp(doc)
 	const savedStatus = edstTileStatus(doc, draft)
 	const entryNumber = doc.entryNumber?.trim() ?? ""
 	const paidAtInFuture = isFutureManilaDateTime(draft.paidAt.date, draft.paidAt.time)
@@ -156,8 +158,8 @@ export function EdstReceiptEditor({
 
 			{multiStamp ? (
 				<p className="text-muted-foreground text-xs">
-					{doc.edstCount} stamps on this document — each has its own amount and ATC. Transaction
-					number and payment time are shared for the instrument.
+					{doc.edstCount} stamps on this document share the same amount, ATC, transaction number,
+					and payment time. The notarial certificate shows one stamp with the total.
 				</p>
 			) : null}
 
@@ -193,38 +195,30 @@ export function EdstReceiptEditor({
 					</p>
 				</div>
 
-				{(doc.stamps?.length ? doc.stamps : [{ amountPhp: amountPhp ?? 0, atcCode: atcShown }]).map(
-					(stamp, index) => (
-						<div key={index} className="border-border/60 space-y-3 rounded-lg border p-3 sm:col-span-2">
-							<p className="text-xs font-medium">
-								Stamp {index + 1}
-								{multiStamp ? (
-									<span className="text-muted-foreground font-normal"> of {doc.edstCount}</span>
-								) : null}
-							</p>
-							<div className="grid gap-3 sm:grid-cols-2">
-								<div className="min-w-0 space-y-2">
-									<Label htmlFor={`${idPrefix}-amount-${index}`}>Amount paid (PHP)</Label>
-									<Input
-										id={`${idPrefix}-amount-${index}`}
-										readOnly
-										value={
-											stamp.amountPhp > 0 ? String(stamp.amountPhp) : EDST_EMPTY_PLACEHOLDER
-										}
-									/>
-								</div>
-								<div className="min-w-0 space-y-2">
-									<Label htmlFor={`${idPrefix}-atc-${index}`}>ATC code</Label>
-									<Input
-										id={`${idPrefix}-atc-${index}`}
-										readOnly
-										value={stamp.atcCode?.trim().toUpperCase() || EDST_EMPTY_PLACEHOLDER}
-									/>
-								</div>
-							</div>
-						</div>
-					)
-				)}
+				<div className="min-w-0 space-y-2">
+					<Label htmlFor={`${idPrefix}-amount`}>Amount paid (PHP)</Label>
+					<Input
+						id={`${idPrefix}-amount`}
+						readOnly
+						value={
+							perStampAmount !== null && perStampAmount > 0
+								? String(perStampAmount)
+								: EDST_EMPTY_PLACEHOLDER
+						}
+					/>
+					{multiStamp ? (
+						<p className="text-muted-foreground text-xs">
+							Per stamp. Certificate total:{" "}
+							{certAmountPhp !== null && certAmountPhp > 0
+								? `PHP ${certAmountPhp.toFixed(2)}`
+								: EDST_EMPTY_PLACEHOLDER}
+						</p>
+					) : null}
+				</div>
+				<div className="min-w-0 space-y-2">
+					<Label htmlFor={`${idPrefix}-atc`}>ATC code</Label>
+					<Input id={`${idPrefix}-atc`} readOnly value={atcShown} />
+				</div>
 				<div className="space-y-2 sm:col-span-2">
 					<Label htmlFor={`${idPrefix}-txn`}>eDST transaction no.</Label>
 					<Input
@@ -263,52 +257,32 @@ export function EdstReceiptEditor({
 			</div>
 
 			{(() => {
-				const previewStamps =
-					doc.stamps?.length === doc.edstCount && doc.edstCount > 0
-						? doc.stamps
-						: doc.stamps?.length
-							? doc.stamps
-							: Array.from({ length: Math.max(1, doc.edstCount) }, (_, i) =>
-									i === 0
-										? { amountPhp: amountPhp ?? 0, atcCode: atcShown === "—" ? "" : atcShown }
-										: { amountPhp: 0, atcCode: "" }
-								)
 				const paidAtLabel = formatCertificatePaidAt(draft.paidAt.date, draft.paidAt.time)
 				const txn = draft.transactionNo.trim() || null
+				const atc =
+					atcShown !== EDST_EMPTY_PLACEHOLDER ? atcShown : null
 				return (
 					<div className="bg-muted/40 space-y-3 rounded-md border border-dashed p-3">
 						<p className="text-muted-foreground text-xs font-medium">
 							Notarial certificate eDST preview
-							{previewStamps.length > 1
-								? ` — ${previewStamps.length} stamps`
-								: null}
+							{multiStamp ? " — one stamp with total" : null}
 						</p>
 						<div className="flex flex-wrap gap-2">
-							{previewStamps.map((stamp, stampIndex) => (
-								<EdstGraphicStamp
-									key={stampIndex}
-									index={stampIndex}
-									amountPhp={stamp.amountPhp > 0 ? stamp.amountPhp : null}
-									atcCode={stamp.atcCode?.trim() ? stamp.atcCode.trim().toUpperCase() : null}
-									transactionNo={txn}
-									paidAt={paidAtLabel === "—" ? null : paidAtLabel}
-								/>
-							))}
+							<EdstGraphicStamp
+								index={0}
+								amountPhp={certAmountPhp}
+								atcCode={atc}
+								transactionNo={txn}
+								paidAt={paidAtLabel === "—" ? null : paidAtLabel}
+							/>
 						</div>
-						<div className="space-y-2">
-							{previewStamps.map((stamp, stampIndex) => (
-								<EdstTextStamp
-									key={stampIndex}
-									documentType={doc.documentType || label}
-									amountPhp={stamp.amountPhp > 0 ? stamp.amountPhp : null}
-									atcCode={
-										stamp.atcCode?.trim() ? stamp.atcCode.trim().toUpperCase() : null
-									}
-									transactionNo={txn}
-									paidAt={paidAtLabel === "—" ? null : paidAtLabel}
-								/>
-							))}
-						</div>
+						<EdstTextStamp
+							documentType={doc.documentType || label}
+							amountPhp={certAmountPhp}
+							atcCode={atc}
+							transactionNo={txn}
+							paidAt={paidAtLabel === "—" ? null : paidAtLabel}
+						/>
 					</div>
 				)
 			})()}

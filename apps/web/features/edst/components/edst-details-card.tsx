@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { AppointmentEdstDocument } from "@repo/contracts"
+import { sumEdstStampsAmountPhp, type AppointmentEdstDocument } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -40,6 +40,7 @@ import { EdstSharedDetails } from "@/features/edst/components/edst-shared-detail
 import {
 	applySharedReceiptFields,
 	atcCodeFromDocument,
+	stampsForSave,
 	documentCategory,
 	documentLabel,
 	documentOrdinalLabel,
@@ -192,14 +193,11 @@ export function EdstDetailsCard({
 	}
 
 	async function saveDocument(doc: AppointmentEdstDocument, draft: EdstReceiptDraft) {
-		const amountPhp = quotedAmountPhp(doc)
-		if (!isDraftCompleteForSave(doc, draft) || amountPhp === null) return false
+		const stamps = stampsForSave(doc)
+		if (!isDraftCompleteForSave(doc, draft) || stamps.length === 0) return false
+		const amountPhp = sumEdstStampsAmountPhp(stamps)
 		setSavingId(doc.fileObjectId)
 		try {
-			const stamps =
-				doc.stamps?.length === doc.edstCount && doc.edstCount > 0
-					? doc.stamps
-					: [{ amountPhp, atcCode: atcCodeFromDocument(doc) }]
 			const savedDoc = await updateMut.mutateAsync({
 				id,
 				fileObjectId: doc.fileObjectId,
@@ -207,7 +205,7 @@ export function EdstDetailsCard({
 				paidAt: paidAtIso(draft.paidAt),
 				stamps,
 				amountPhp,
-				atcCode: atcCodeFromDocument(doc),
+				atcCode: stamps[0]?.atcCode ?? atcCodeFromDocument(doc),
 			})
 			setDraft(doc.fileObjectId, { ...draftFromDocument(savedDoc), saveError: null })
 			const label = documentLabel(
@@ -245,14 +243,11 @@ export function EdstDetailsCard({
 		try {
 			for (const { doc } of queue) {
 				const draft = drafts[doc.fileObjectId] ?? draftFromDocument(doc)
-				const amountPhp = quotedAmountPhp(doc)
-				if (amountPhp === null) continue
+				const stamps = stampsForSave(doc)
+				if (stamps.length === 0) continue
+				const amountPhp = sumEdstStampsAmountPhp(stamps)
 				setSavingId(doc.fileObjectId)
 				try {
-					const stamps =
-						doc.stamps?.length === doc.edstCount && doc.edstCount > 0
-							? doc.stamps
-							: [{ amountPhp, atcCode: atcCodeFromDocument(doc) }]
 					const savedDoc = await updateMut.mutateAsync({
 						id,
 						fileObjectId: doc.fileObjectId,
@@ -260,7 +255,7 @@ export function EdstDetailsCard({
 						paidAt: paidAtIso(draft.paidAt),
 						stamps,
 						amountPhp,
-						atcCode: atcCodeFromDocument(doc),
+						atcCode: stamps[0]?.atcCode ?? atcCodeFromDocument(doc),
 					})
 					setDraft(doc.fileObjectId, { ...draftFromDocument(savedDoc), saveError: null })
 					succeeded += 1
