@@ -1,6 +1,9 @@
 import {
 	extractExpiryDateFromLogs,
 	extractExpiryDateFromOcr,
+	extractIdCountryFromLogs,
+	extractIdCountryFromOcr,
+	extractIdNationalityFromOcr,
 	extractIdTypeFromLogs,
 	extractLegalNameFromLogs,
 	extractLegalNameFromOcr,
@@ -113,6 +116,62 @@ describe("hyperverge-kyc-ocr", () => {
 			expect(findExpiryDateInNode({ invalidDateOfExpiry: "no", doe: "13-08-2035" })).toBe(
 				"2035-08-13"
 			)
+		})
+	})
+
+	describe("extractIdCountryFromOcr", () => {
+		it("reads countryCode / countryId / nationality", () => {
+			expect(extractIdCountryFromOcr({ countryCode: { value: "TWN" } })).toBe("TWN")
+			expect(extractIdCountryFromOcr({ countryId: "twn" })).toBe("twn")
+			expect(extractIdCountryFromOcr({ nationality: { value: "REPUBLIC OF CHINA" } })).toBe(
+				"REPUBLIC OF CHINA"
+			)
+		})
+
+		it("reads issuing state from passport MRZ", () => {
+			expect(
+				extractIdCountryFromOcr({
+					mrzString: {
+						value:
+							"P<TWNLEE<<CHAO<CHIN<<<<<<<<<<<<<<<<<<<<<<<<<3601961039TWN7102062M3112098L120680522<<<<96",
+					},
+				})
+			).toBe("TWN")
+		})
+
+		it("reads nested userDetails on persisted ocr_json", () => {
+			expect(
+				extractIdCountryFromOcr({
+					modules: [],
+					userDetails: { countryId: "twn", idType: "passport" },
+				})
+			).toBe("twn")
+		})
+	})
+
+	describe("extractIdNationalityFromOcr", () => {
+		it("returns printed nationality", () => {
+			expect(
+				extractIdNationalityFromOcr({ nationality: { value: "REPUBLIC OF CHINA" } })
+			).toBe("REPUBLIC OF CHINA")
+		})
+	})
+
+	describe("extractIdCountryFromLogs", () => {
+		it("reads userDetails.countryId when module OCR has no country", () => {
+			const logs = {
+				status: "success",
+				result: {
+					userDetails: { countryId: "twn", idType: "passport" },
+					results: [
+						{
+							module: "id_validation",
+							fieldsExtracted: { documentType: "passport" },
+						},
+					],
+				},
+			}
+			expect(extractIdCountryFromLogs(logs)).toBe("twn")
 		})
 	})
 

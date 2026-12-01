@@ -14,7 +14,10 @@ import {
 	readHypervergeTransactionDocumentType,
 } from "@/services/hyperverge/government-id-type-label"
 import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import { extractIdTypeFromLogs } from "@/services/hyperverge/hyperverge-kyc-ocr"
+import {
+	extractIdCountryFromLogs,
+	extractIdTypeFromLogs,
+} from "@/services/hyperverge/hyperverge-kyc-ocr"
 import {
 	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
@@ -33,17 +36,25 @@ async function resolveIdTypeFromTxn(
 	kycLogs: HypervergeKycLogsService,
 	txn: Pick<KycTxnRow, "hvTransactionId" | "rawResponseJson">
 ): Promise<string | null> {
-	const fromRaw = formatGovernmentIdTypeLabel(
-		readHypervergeTransactionDocumentType(txn.rawResponseJson)
-	)
-	if (fromRaw) return fromRaw
-	if (isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)) return null
+	if (isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)) {
+		return formatGovernmentIdTypeLabel(
+			readHypervergeTransactionDocumentType(txn.rawResponseJson)
+		)
+	}
 
 	try {
 		const logs = await kycLogs.getKycLogs(txn.hvTransactionId)
-		return formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs))
+		const country = extractIdCountryFromLogs(logs)
+		const fromLogs = formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs), { country })
+		if (fromLogs) return fromLogs
+		return formatGovernmentIdTypeLabel(
+			readHypervergeTransactionDocumentType(txn.rawResponseJson),
+			{ country }
+		)
 	} catch {
-		return null
+		return formatGovernmentIdTypeLabel(
+			readHypervergeTransactionDocumentType(txn.rawResponseJson)
+		)
 	}
 }
 
