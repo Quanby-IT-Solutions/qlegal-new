@@ -4887,102 +4887,98 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		}
 
 		if (sessionUsesVideoMeeting(row.sessionMode)) {
-			if (feeTotal > 0) {
-				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
-				const [apt] = await db
-					.select()
-					.from(appointments)
-					.where(eq(appointments.id, quoteAppointmentId))
-					.limit(1)
-				if (!apt || apt.status !== "confirmed") {
-					throw new ORPCError("BAD_REQUEST", {
-						message: "Complete payment before accepting this quote",
-					})
-				}
-				await this.ensureConsultationDocumentsLinkedToAppointment(row, quoteAppointmentId)
-				this.enqueueCalendarSync(quoteAppointmentId)
-				const enpCtx = await this.buildEnpSessionContext(enpUserId)
-				const bootstrapTargets = [quoteAppointmentId]
-				let activeQuicksignProjectId: string | null = null
-				for (const targetId of bootstrapTargets) {
-					const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
-						enpCtx,
-						row,
-						targetId,
-						primaryNotarizationType
-					)
-					if (!activeQuicksignProjectId && projectId) activeQuicksignProjectId = projectId
-					if (projectId) await pruneOrphanAppointmentDocumentLinks(targetId)
-				}
-				const now = new Date()
-				await db
-					.update(documentReviewRequests)
+			// Always promote the send-quote shell (paid or ₱0). Creating a second meeting and
+			// deleting the shell 404s anyone still on /appointments/{quoteShellId}.
+			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(
+				row,
+				input.selectedSlot,
+				feeTotal <= 0 ? { allowZeroFee: true } : undefined
+			)
+			let [apt] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, quoteAppointmentId))
+				.limit(1)
+			if (feeTotal <= 0 && apt && apt.status !== "confirmed") {
+				const confirmedAt = new Date()
+				;[apt] = await db
+					.update(appointments)
 					.set({
-						status: "approved",
-						approvedPath: "meeting",
-						approvedAppointmentId: apt.id,
-						activeQuicksignProjectId,
-						respondedAt: now,
-						...this.hybridSetupLockPatch(row, now),
-						updatedAt: now,
+						status: "confirmed",
+						canStart: true,
+						scheduledAt,
+						confirmedAt,
+						bookingPaymentMethod: "waived",
+						quotePaymentChannel: "waived",
+						updatedAt: confirmedAt,
 					})
-					.where(eq(documentReviewRequests.id, reviewId))
-				// Paid but the finalize hook never moved the review off quote_sent, so it will not run
-				// again: invite the hybrid participants here (idempotent, never throws).
-				if (row.sessionMode === "hybrid") {
-					await this.provisionHybridParticipantsAfterFinalize({
-						reviewId,
-						parentAppointmentId: apt.id,
-					})
-				}
-				await this.provisionWitnessInvitesFromSigningDetails({
+					.where(eq(appointments.id, quoteAppointmentId))
+					.returning()
+			}
+			if (!apt || apt.status !== "confirmed") {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Complete payment before accepting this quote",
+				})
+			}
+			await this.ensureConsultationDocumentsLinkedToAppointment(row, quoteAppointmentId)
+			this.enqueueCalendarSync(quoteAppointmentId)
+			const enpCtx = await this.buildEnpSessionContext(enpUserId)
+			const bootstrapTargets = [quoteAppointmentId]
+			let activeQuicksignProjectId: string | null = null
+			for (const targetId of bootstrapTargets) {
+				const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
+					enpCtx,
+					row,
+					targetId,
+					primaryNotarizationType
+				)
+				if (!activeQuicksignProjectId && projectId) activeQuicksignProjectId = projectId
+				if (projectId) await pruneOrphanAppointmentDocumentLinks(targetId)
+			}
+			const now = new Date()
+			await db
+				.update(documentReviewRequests)
+				.set({
+					status: "approved",
+					approvedPath: "meeting",
+					approvedAppointmentId: apt.id,
+					activeQuicksignProjectId,
+					respondedAt: now,
+					...this.hybridSetupLockPatch(row, now),
+					updatedAt: now,
+				})
+				.where(eq(documentReviewRequests.id, reviewId))
+			// Paid but the finalize hook never moved the review off quote_sent, so it will not run
+			// again: invite the hybrid participants here (idempotent, never throws).
+			if (row.sessionMode === "hybrid") {
+				await this.provisionHybridParticipantsAfterFinalize({
 					reviewId,
-					appointmentId: apt.id,
+					parentAppointmentId: apt.id,
 				})
-				const [approved] = await db
-					.select()
-					.from(documentReviewRequests)
-					.where(eq(documentReviewRequests.id, reviewId))
-					.limit(1)
-				if (!approved) {
-					throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to approve review" })
-				}
-				this.events.emitToUser(enpUserId, "document-review:updated", {
-					reviewRequestId: row.id,
-					status: "approved",
-					appointmentId: apt.id,
-				})
-				this.notifySecretaryUsersForEnp(enpUserId, "document-review:updated", {
-					reviewRequestId: row.id,
-					status: "approved",
-					appointmentId: apt.id,
-				})
-				return this.buildAcceptQuoteResponseForApproved(approved)
 			}
-
-			const result = await this.createRenMeetingFromReview(row, {
-				scheduledAt,
-				durationMinutes: quoteDurationMinutes,
-				notarizationType: primaryNotarizationType,
-				notes: row.quoteNotes,
+			await this.provisionWitnessInvitesFromSigningDetails({
+				reviewId,
+				appointmentId: apt.id,
 			})
-
-			if (!result.appointment) {
-				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
+			const [approved] = await db
+				.select()
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.id, reviewId))
+				.limit(1)
+			if (!approved) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to approve review" })
 			}
-
 			this.events.emitToUser(enpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
 				status: "approved",
-				appointmentId: result.appointment.id,
+				appointmentId: apt.id,
 			})
 			this.notifySecretaryUsersForEnp(enpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
 				status: "approved",
-				appointmentId: result.appointment.id,
+				appointmentId: apt.id,
 			})
-
-			return result
+			return this.buildAcceptQuoteResponseForApproved(approved)
 		}
 
 		const enpCtx = await this.buildEnpSessionContext(enpUserId)
@@ -5891,6 +5887,100 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		const now = new Date()
 
 		const enpUserId = requireAssignedEnpUserId(row)
+		// sendQuote always creates a quote shell; promote it in place so the ENP/client URL
+		// (/appointments/{quoteAppointmentId}) does not 404 after acceptance.
+		if (row.quoteAppointmentId) {
+			const quoteAppointmentId = row.quoteAppointmentId
+			const [existing] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, quoteAppointmentId))
+				.limit(1)
+			if (existing) {
+				if ((row.appointmentPurpose ?? "notarization") === "notarization") {
+					await assertNotarizationSlotsOpen({
+						enpId: enpUserId,
+						starts: [input.scheduledAt.toISOString()],
+						holdMinutes: input.durationMinutes,
+						sessionMode: row.sessionMode,
+						excludeReviewId: row.id,
+						excludeAppointmentId: quoteAppointmentId,
+					})
+				}
+				if (existing.status !== "confirmed") {
+					await db
+						.update(appointments)
+						.set({
+							status: "confirmed",
+							canStart: true,
+							scheduledAt: input.scheduledAt,
+							durationMinutes: input.durationMinutes,
+							notes: input.notes ?? existing.notes,
+							notarizationType: input.notarizationType,
+							confirmedAt: now,
+							bookingPaymentMethod: existing.bookingPaymentMethod ?? "waived",
+							quotePaymentChannel: existing.quotePaymentChannel ?? "waived",
+							updatedAt: now,
+						})
+						.where(eq(appointments.id, quoteAppointmentId))
+				} else {
+					await db
+						.update(appointments)
+						.set({
+							scheduledAt: input.scheduledAt,
+							durationMinutes: input.durationMinutes,
+							canStart: true,
+							notes: input.notes ?? existing.notes,
+							updatedAt: now,
+						})
+						.where(eq(appointments.id, quoteAppointmentId))
+				}
+				await this.ensureConsultationDocumentsLinkedToAppointment(row, quoteAppointmentId)
+				this.enqueueCalendarSync(quoteAppointmentId)
+				const enpCtx = await this.buildEnpSessionContext(enpUserId)
+				const activeQuicksignProjectId = await this.bootstrapRenMeetingQuicksignForAppointment(
+					enpCtx,
+					row,
+					quoteAppointmentId,
+					input.notarizationType
+				)
+				if (activeQuicksignProjectId) {
+					await pruneOrphanAppointmentDocumentLinks(quoteAppointmentId)
+				}
+				await tryReserveEnbEntriesForPaidQuote(quoteAppointmentId)
+				const [updated] = await db
+					.update(documentReviewRequests)
+					.set({
+						status: "approved",
+						approvedPath: "meeting",
+						approvedAppointmentId: quoteAppointmentId,
+						activeQuicksignProjectId,
+						quoteScheduledAt: input.scheduledAt,
+						respondedAt: now,
+						...this.hybridSetupLockPatch(row, now),
+						updatedAt: now,
+					})
+					.where(eq(documentReviewRequests.id, row.id))
+					.returning()
+				if (!updated) {
+					throw new ORPCError("INTERNAL_SERVER_ERROR", {
+						message: "Failed to update review request",
+					})
+				}
+				if (row.sessionMode === "hybrid") {
+					await this.provisionHybridParticipantsAfterFinalize({
+						reviewId: row.id,
+						parentAppointmentId: quoteAppointmentId,
+					})
+				}
+				await this.provisionWitnessInvitesFromSigningDetails({
+					reviewId: row.id,
+					appointmentId: quoteAppointmentId,
+				})
+				return this.buildAcceptQuoteResponseForApproved(updated)
+			}
+		}
+
 		if ((row.appointmentPurpose ?? "notarization") === "notarization") {
 			await assertNotarizationSlotsOpen({
 				enpId: enpUserId,

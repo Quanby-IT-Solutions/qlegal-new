@@ -5,20 +5,16 @@ import { describe, expect, it, vi } from "vitest"
 import { EdstQuoteAttach, resizeEdstStampDrafts } from "./edst-quote-attach"
 
 describe("resizeEdstStampDrafts", () => {
-	it("copies the last stamp amount and ATC when quantity increases", () => {
+	it("keeps one shared amount/ATC row when quantity increases", () => {
 		const next = resizeEdstStampDrafts([{ amountPhp: "30", atcCode: "DS114" }], 2)
-		expect(next).toEqual([
-			{ amountPhp: "30", atcCode: "DS114" },
-			{ amountPhp: "30", atcCode: "DS114" },
-		])
-		expect(next.reduce((sum, stamp) => sum + Number(stamp.amountPhp || 0), 0)).toBe(60)
+		expect(next).toEqual([{ amountPhp: "30", atcCode: "DS114" }])
 	})
 
-	it("seeds empty stamps when growing from an empty list", () => {
+	it("seeds an empty shared stamp when growing from an empty list", () => {
 		expect(resizeEdstStampDrafts([], 1)).toEqual([{ amountPhp: "", atcCode: "" }])
 	})
 
-	it("trims stamps when quantity decreases", () => {
+	it("collapses multiple rows into one shared amount when quantity is set", () => {
 		expect(
 			resizeEdstStampDrafts(
 				[
@@ -27,7 +23,7 @@ describe("resizeEdstStampDrafts", () => {
 				],
 				1
 			)
-		).toEqual([{ amountPhp: "30", atcCode: "DS114" }])
+		).toEqual([{ amountPhp: "60", atcCode: "DS114" }])
 	})
 })
 
@@ -68,7 +64,7 @@ describe("EdstQuoteAttach", () => {
 		expect(onCountChange).toHaveBeenCalledWith(0)
 	})
 
-	it("copies amount and ATC onto the new stamp when quantity increases", async () => {
+	it("keeps one shared amount/ATC when quantity increases", async () => {
 		const user = userEvent.setup()
 		const onCountChange = vi.fn()
 		const onStampsChange = vi.fn()
@@ -84,10 +80,7 @@ describe("EdstQuoteAttach", () => {
 
 		await user.click(screen.getByRole("button", { name: "Add eDST stamp" }))
 		expect(onCountChange).toHaveBeenCalledWith(2)
-		expect(onStampsChange).toHaveBeenCalledWith([
-			{ amountPhp: "30", atcCode: "DS114" },
-			{ amountPhp: "30", atcCode: "DS114" },
-		])
+		expect(onStampsChange).toHaveBeenCalledWith([{ amountPhp: "30", atcCode: "DS114" }])
 	})
 
 	it("accepts letters and numbers and explains the expected format", async () => {

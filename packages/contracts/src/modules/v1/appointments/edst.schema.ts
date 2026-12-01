@@ -334,7 +334,8 @@ export function notarialBookFeePhp(
 /**
  * Resolve quoted fee, stamp count, and DST amount for persistence.
  * ₱0 waives the charged amount but keeps any ENP-attached eDST stamps on the document.
- * Prefer `edstStamps` (amount = sum, count = length); else legacy count + single amount.
+ * Prefer `edstStamps` for amount/ATC (sum). Stamp quantity stays the explicit `edstCount`
+ * when set — one shared BIR amount/ATC can cover multiple affixed stamps.
  */
 export function resolveQuotedFeeAndEdst(
 	enteredFeePhp: number,
@@ -347,17 +348,18 @@ export function resolveQuotedFeeAndEdst(
 	edstAmountPhp: number
 	edstStamps: EdstStamp[]
 } {
+	const countHint = normalizeEdstCount(edstCount)
 	const fromArray = normalizeEdstStampsInput({ edstStamps })
 	if (fromArray.length > 0) {
 		const amount = sumEdstStampsAmountPhp(fromArray)
 		return {
 			feePhp: quotedFeePhpWithEdstFloor(enteredFeePhp, amount),
-			edstCount: fromArray.length,
+			edstCount: countHint > 0 ? countHint : fromArray.length,
 			edstAmountPhp: amount,
 			edstStamps: fromArray,
 		}
 	}
-	const count = normalizeEdstCount(edstCount)
+	const count = countHint
 	const amount = count > 0 ? parseEdstAmountPhp(edstAmountPhp) : 0
 	return {
 		feePhp: quotedFeePhpWithEdstFloor(enteredFeePhp, amount),
@@ -379,14 +381,17 @@ export function persistedEdstQuote(input: {
 	edstAtcCode: string | null
 	edstStamps: EdstStampRow[]
 } {
+	const countHint = normalizeEdstCount(input.edstCount)
 	const fromArray = normalizeEdstStampsInput({ edstStamps: input.edstStamps })
 	if (fromArray.length > 0) {
 		const amountPhp = sumEdstStampsAmountPhp(fromArray)
+		// One shared BIR amount/ATC is enough; keep the quote's stamp quantity separately.
+		const shared = [{ amountPhp, atcCode: fromArray[0]!.atcCode }]
 		return {
-			edstCount: fromArray.length,
+			edstCount: countHint > 0 ? countHint : fromArray.length,
 			edstAmountCentavos: amountPhp > 0 ? amountPhp * 100 : null,
-			edstAtcCode: fromArray[0]?.atcCode ?? null,
-			edstStamps: edstStampsToPersistedRows(fromArray),
+			edstAtcCode: shared[0]?.atcCode ?? null,
+			edstStamps: edstStampsToPersistedRows(shared),
 		}
 	}
 
