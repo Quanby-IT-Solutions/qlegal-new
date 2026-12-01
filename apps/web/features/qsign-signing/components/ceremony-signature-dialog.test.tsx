@@ -138,6 +138,29 @@ describe("ceremony text, initials, and date fields", () => {
 		)
 	})
 
+	it("prefills TEXT fields from the signer name and keeps them editable", async () => {
+		const user = userEvent.setup()
+		const onApply = vi.fn(async () => {})
+		render(
+			<CeremonySignatureDialog
+				open
+				signerName="Elena Reyes"
+				field={{ ...field, id: "text-name", type: "TEXT", label: "Printed name" }}
+				onOpenChange={vi.fn()}
+				onApply={onApply}
+			/>
+		)
+		const input = screen.getByLabelText("Printed name")
+		expect(input).toHaveValue("Elena Reyes")
+		expect(screen.getByRole("button", { name: "Apply text" })).toBeEnabled()
+		await user.clear(input)
+		await user.type(input, "Elena M. Reyes")
+		await user.click(screen.getByRole("button", { name: "Apply text" }))
+		expect(onApply).toHaveBeenCalledWith(
+			expect.objectContaining({ type: "typed", dataUrl: "Elena M. Reyes" })
+		)
+	})
+
 	it("forces initials to bold capitals and rejects draw/upload tabs", async () => {
 		const user = userEvent.setup()
 		const onApply = vi.fn(async () => {})

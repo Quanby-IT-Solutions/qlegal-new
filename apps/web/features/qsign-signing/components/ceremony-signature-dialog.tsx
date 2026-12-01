@@ -28,6 +28,7 @@ import {
 	useSaveSavedSignatureMutation,
 } from "../api/saved-signature.hooks"
 import {
+	defaultCeremonyTextValue,
 	formatCeremonyDateValue,
 	normalizeCeremonyInitials,
 	todayDateInputValue,
@@ -42,6 +43,8 @@ export type CeremonySignaturePayload = {
 type CeremonySignatureDialogProps = {
 	open: boolean
 	field: SigningUiField | null
+	/** Account / roster display name — prefills TEXT fields (printed name). */
+	signerName?: string | null
 	/**
 	 * How many of the signer's other unsigned fields this first mark also fills.
 	 * Signatures and initials are counted apart.
@@ -110,6 +113,7 @@ function applyLabel(args: {
 export function CeremonySignatureDialog({
 	open,
 	field,
+	signerName = null,
 	autoFillCount = 0,
 	redo = false,
 	signing = false,
@@ -150,11 +154,13 @@ export function CeremonySignatureDialog({
 			setReady(false)
 			setSaveForNext(false)
 			setPadKey(current => current + 1)
-			setTextValue("")
+			const nextText = isText ? defaultCeremonyTextValue(signerName) : ""
+			setTextValue(nextText)
 			setInitialsValue("")
 			setDateValue(todayDateInputValue())
 			if (isDate) setReady(true)
-			if (isText || isInitials) setReady(false)
+			if (isText) setReady(nextText.length > 0)
+			if (isInitials) setReady(false)
 		}
 	}
 
@@ -334,15 +340,15 @@ export function CeremonySignatureDialog({
 					{open && isText ? (
 						<div className="space-y-2">
 							<Label htmlFor="ceremony-text" className="text-sm">
-								Text
+								{field?.label?.trim() || "Text"}
 							</Label>
 							<Input
 								id="ceremony-text"
 								autoFocus
-								autoComplete="off"
+								autoComplete="name"
 								value={textValue}
 								disabled={signing}
-								placeholder="Enter text"
+								placeholder="Printed name"
 								className="h-11"
 								onChange={event => {
 									const next = event.target.value
@@ -350,6 +356,11 @@ export function CeremonySignatureDialog({
 									setReady(next.trim().length > 0)
 								}}
 							/>
+							{defaultCeremonyTextValue(signerName) ? (
+								<p className="text-muted-foreground text-xs">
+									Prefills from your account name — edit if this field needs different text.
+								</p>
+							) : null}
 						</div>
 					) : null}
 

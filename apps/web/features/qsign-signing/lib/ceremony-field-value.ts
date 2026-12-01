@@ -25,3 +25,11 @@ export function formatCeremonyDateValue(yyyyMmDd: string): string {
 export function normalizeCeremonyInitials(value: string): string {
 	return value.toUpperCase().replace(/[^A-Z.\s-]/g, "").slice(0, 12)
 }
+
+/**
+ * Default typed value for a ceremony TEXT field.
+ * Placement has no separate Name type — Text slots are usually the printed name.
+ */
+export function defaultCeremonyTextValue(signerName?: string | null): string {
+	return signerName?.trim() ?? ""
+}

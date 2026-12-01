@@ -1038,6 +1038,7 @@ function CeremonyBody({
 			<CeremonySignatureDialog
 				open={Boolean(activeField)}
 				field={activeField}
+				signerName={signer.name}
 				redo={redoing}
 				autoFillCount={
 					activeField && !redoing ? autoFillCount(api.fields, activeField.id, signer.role) : 0
