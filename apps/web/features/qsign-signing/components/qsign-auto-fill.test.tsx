@@ -232,7 +232,8 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 			(await screen.findAllByRole("button", { name: "Sign Maria Santos — Initials 1" }))[0]!
 		)
 		expect(await screen.findByText(/also fills your 1 other initials field/)).toBeInTheDocument()
-		await typeMark(user, "MS")
+		// Initials use their own capitals-only input (acd968248), not the signature Type tab.
+		await user.type(await screen.findByLabelText("Initials"), "ms")
 		await user.click(await screen.findByRole("button", { name: "Apply to 2 fields" }))
 		await waitFor(() => expect(viewerFields()).toBe("p-1:signed,p-2:signed,p-3:signed"))
 		expect(autoFillSigningFields.mock.calls[0]?.[0]).toMatchObject({ fieldId: "p-2" })

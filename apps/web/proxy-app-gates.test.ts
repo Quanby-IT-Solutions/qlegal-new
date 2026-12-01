@@ -99,9 +99,29 @@ describe("runAppProxyGates", () => {
 		try {
 			const crl = await runAppProxyGates(createRequest("/crl/quanby-signing-ca.crl"))
 			expect(crl.headers.get("x-middleware-rewrite")).toBeNull()
+			expect(crl.status).toBe(200)
 
 			const page = await runAppProxyGates(createRequest("/dashboard"))
-			expect(page.headers.get("x-middleware-rewrite")).toContain("/maintenance")
+			expect(page.status).toBe(307)
+			expect(page.headers.get("location")).toBe("https://app.example.test/maintenance")
+		} finally {
+			mutableEnv.MAINTENANCE_MODE = "false"
+		}
+	})
+
+	it("lets admin and legacy audit-trails paths through while maintenance mode is on", async () => {
+		const mutableEnv = env as { MAINTENANCE_MODE?: string }
+		mutableEnv.MAINTENANCE_MODE = "true"
+		try {
+			const admin = await runAppProxyGates(createRequest("/admin/notarized-documents"))
+			expect(admin.status).toBe(200)
+			expect(admin.headers.get("location")).toBeNull()
+
+			const audit = await runAppProxyGates(createRequest("/admin/audit-trails"))
+			expect(audit.status).toBe(200)
+
+			const legacy = await runAppProxyGates(createRequest("/audit-trails"))
+			expect(legacy.status).toBe(200)
 		} finally {
 			mutableEnv.MAINTENANCE_MODE = "false"
 		}

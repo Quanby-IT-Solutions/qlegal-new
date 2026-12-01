@@ -172,7 +172,7 @@ function confirmVisibleDocument() {
 			name: "I confirm that I have corrected and updated the Client Signing Status.",
 		})
 	)
-	fireEvent.change(screen.getByLabelText("Amount paid (PHP)"), { target: { value: "30" } })
+	fireEvent.change(screen.getByLabelText("Amount per stamp (PHP)"), { target: { value: "30" } })
 	fireEvent.change(screen.getByLabelText("ATC code"), { target: { value: "DS2114" } })
 }
 

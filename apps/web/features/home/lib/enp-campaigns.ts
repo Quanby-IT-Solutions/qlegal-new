@@ -1,5 +1,10 @@
 /** Campaign artwork and QR destinations supplied by NotarioPH.
- * Campaign IDs were verified against both live public directories on 2026-11-19.
+ * Every professional below was verified on 2026-12-01 to appear in both live public directories
+ * (`/appointments/directory?purpose=notarization` and `?purpose=consultation`), and each poster's
+ * QR code was decoded to confirm it points at the same professional as its links.
+ *
+ * Posters with the "Online Legal Consultation" artwork are consultation-only. Atty. Labor has both
+ * a notarization poster and a consultation poster, so each poster is limited to its own tab.
  */
 export type CampaignService = "notarization" | "consultation"
 
@@ -16,7 +21,43 @@ export interface EnpCampaign {
 
 export const enpCampaigns: readonly EnpCampaign[] = [
 	{
-		src: "/enp-campaigns/enp-campaign-1.webp",
+		src: "/enp-campaigns/enp-campaign-coronado-consultation.webp",
+		name: "Atty. Coronado",
+		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DBT5iXZjNSIF4WS6A3yRGaulPQyGX5OXl",
+		services: ["consultation"],
+		notarizationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DBT5iXZjNSIF4WS6A3yRGaulPQyGX5OXl%26purpose%3Dnotarization",
+		consultationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DBT5iXZjNSIF4WS6A3yRGaulPQyGX5OXl",
+		width: 1024,
+		height: 1024,
+	},
+	{
+		src: "/enp-campaigns/enp-campaign-valendez-consultation.webp",
+		name: "Atty. Valendez",
+		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DseRRJ0cwUbMGBzNyhp1irmJGCcljLSsI",
+		services: ["consultation"],
+		notarizationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DseRRJ0cwUbMGBzNyhp1irmJGCcljLSsI%26purpose%3Dnotarization",
+		consultationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DseRRJ0cwUbMGBzNyhp1irmJGCcljLSsI",
+		width: 1024,
+		height: 1024,
+	},
+	{
+		src: "/enp-campaigns/enp-campaign-labor-consultation.webp",
+		name: "Atty. Labor",
+		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DzYC4zZ6qNZUHSJxV1EOtvAdajv0ruWWs",
+		services: ["consultation"],
+		notarizationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DzYC4zZ6qNZUHSJxV1EOtvAdajv0ruWWs%26purpose%3Dnotarization",
+		consultationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DzYC4zZ6qNZUHSJxV1EOtvAdajv0ruWWs",
+		width: 1024,
+		height: 1024,
+	},
+	{
+		src: "/enp-campaigns/enp-campaign-talip.webp",
 		name: "Atty. Talip",
 		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DGutbCtj3ECxZTjOriZO4EEMQ8Zby6mBx",
 		services: ["notarization", "consultation"],
@@ -24,11 +65,11 @@ export const enpCampaigns: readonly EnpCampaign[] = [
 			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DGutbCtj3ECxZTjOriZO4EEMQ8Zby6mBx%26purpose%3Dnotarization",
 		consultationHref:
 			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DGutbCtj3ECxZTjOriZO4EEMQ8Zby6mBx",
-		width: 1664,
-		height: 1664,
+		width: 1024,
+		height: 1024,
 	},
 	{
-		src: "/enp-campaigns/enp-campaign-2.webp",
+		src: "/enp-campaigns/enp-campaign-parrenas.webp",
 		name: "Atty. Parreñas",
 		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DTTJeYwNp3Dx45hGyDdjH3jI1qbqoS6AE",
 		services: ["notarization", "consultation"],
@@ -36,11 +77,11 @@ export const enpCampaigns: readonly EnpCampaign[] = [
 			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DTTJeYwNp3Dx45hGyDdjH3jI1qbqoS6AE%26purpose%3Dnotarization",
 		consultationHref:
 			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DTTJeYwNp3Dx45hGyDdjH3jI1qbqoS6AE",
-		width: 1664,
-		height: 1664,
+		width: 1024,
+		height: 1024,
 	},
 	{
-		src: "/enp-campaigns/enp-campaign-3.webp",
+		src: "/enp-campaigns/enp-campaign-paulino.webp",
 		name: "Atty. Paulino",
 		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DOupBVpvFxVzvaoektP4jzz9duaIFRAxj",
 		services: ["notarization", "consultation"],
@@ -48,11 +89,11 @@ export const enpCampaigns: readonly EnpCampaign[] = [
 			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DOupBVpvFxVzvaoektP4jzz9duaIFRAxj%26purpose%3Dnotarization",
 		consultationHref:
 			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DOupBVpvFxVzvaoektP4jzz9duaIFRAxj",
-		width: 1664,
-		height: 1664,
+		width: 1024,
+		height: 1024,
 	},
 	{
-		src: "/enp-campaigns/enp-campaign-4.webp",
+		src: "/enp-campaigns/enp-campaign-malik.webp",
 		name: "Atty. Malik",
 		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DlwOyXeWLtRZ2njBpMFYp7B0jnd4b8H53",
 		services: ["notarization", "consultation"],
@@ -60,11 +101,11 @@ export const enpCampaigns: readonly EnpCampaign[] = [
 			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DlwOyXeWLtRZ2njBpMFYp7B0jnd4b8H53%26purpose%3Dnotarization",
 		consultationHref:
 			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DlwOyXeWLtRZ2njBpMFYp7B0jnd4b8H53",
-		width: 1664,
-		height: 1664,
+		width: 1024,
+		height: 1024,
 	},
 	{
-		src: "/enp-campaigns/enp-campaign-5.webp",
+		src: "/enp-campaigns/enp-campaign-balunday.webp",
 		name: "Atty. Balunday",
 		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DsNE094TyEoInpVLYHK5KpSeRknGsVB9q",
 		services: ["notarization", "consultation"],
@@ -72,8 +113,8 @@ export const enpCampaigns: readonly EnpCampaign[] = [
 			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DsNE094TyEoInpVLYHK5KpSeRknGsVB9q%26purpose%3Dnotarization",
 		consultationHref:
 			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DsNE094TyEoInpVLYHK5KpSeRknGsVB9q",
-		width: 1664,
-		height: 1664,
+		width: 1024,
+		height: 1024,
 	},
 	{
 		src: "/enp-campaigns/enp-campaign-6.webp",
@@ -124,6 +165,54 @@ export const enpCampaigns: readonly EnpCampaign[] = [
 		height: 1024,
 	},
 	{
+		src: "/enp-campaigns/enp-campaign-castillo.webp",
+		name: "Atty. Castillo",
+		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DV3LMOUj0JuPong9oT9CdquFxL4OnTN3T",
+		services: ["notarization", "consultation"],
+		notarizationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DV3LMOUj0JuPong9oT9CdquFxL4OnTN3T%26purpose%3Dnotarization",
+		consultationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DV3LMOUj0JuPong9oT9CdquFxL4OnTN3T",
+		width: 1024,
+		height: 1024,
+	},
+	{
+		src: "/enp-campaigns/enp-campaign-tubog.webp",
+		name: "Atty. Tubog",
+		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DomZKZtKCCikvSXWtOb0Q8UAczbW4Lm3l",
+		services: ["notarization", "consultation"],
+		notarizationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DomZKZtKCCikvSXWtOb0Q8UAczbW4Lm3l%26purpose%3Dnotarization",
+		consultationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DomZKZtKCCikvSXWtOb0Q8UAczbW4Lm3l",
+		width: 1024,
+		height: 1024,
+	},
+	{
+		src: "/enp-campaigns/enp-campaign-wee.webp",
+		name: "Atty. Wee",
+		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3D1yV0WtHewfYhKgoLzRDaFwQMixlwVmQ6",
+		services: ["notarization", "consultation"],
+		notarizationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3D1yV0WtHewfYhKgoLzRDaFwQMixlwVmQ6%26purpose%3Dnotarization",
+		consultationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3D1yV0WtHewfYhKgoLzRDaFwQMixlwVmQ6",
+		width: 1024,
+		height: 1024,
+	},
+	{
+		src: "/enp-campaigns/enp-campaign-ramos.webp",
+		name: "Atty. Ramos",
+		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DLGojK19hsMWbE8EdFx1mT4vPltIrZ7pZ",
+		services: ["notarization", "consultation"],
+		notarizationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DLGojK19hsMWbE8EdFx1mT4vPltIrZ7pZ%26purpose%3Dnotarization",
+		consultationHref:
+			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DLGojK19hsMWbE8EdFx1mT4vPltIrZ7pZ",
+		width: 1024,
+		height: 1024,
+	},
+	{
 		src: "/enp-campaigns/enp-campaign-10.webp",
 		name: "Atty. Osial",
 		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3Dbb8MvkOhJLxjosKAWf8sm1nL9RnRezBW",
@@ -139,7 +228,7 @@ export const enpCampaigns: readonly EnpCampaign[] = [
 		src: "/enp-campaigns/enp-campaign-11.webp",
 		name: "Atty. Labor",
 		href: "https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DzYC4zZ6qNZUHSJxV1EOtvAdajv0ruWWs",
-		services: ["notarization", "consultation"],
+		services: ["notarization"],
 		notarizationHref:
 			"https://notario.ph/login?redirect=%2Fconsultation%3Fchat%3DzYC4zZ6qNZUHSJxV1EOtvAdajv0ruWWs%26purpose%3Dnotarization",
 		consultationHref:
