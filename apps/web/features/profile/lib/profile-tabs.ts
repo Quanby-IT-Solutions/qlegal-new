@@ -1,7 +1,6 @@
 export const ENP_JUMP_HASHES = [
 	"practice-readiness",
 	"your-details",
-	"client-feedback",
 	"consultation-booking",
 	"notarial-act",
 	"signature",
@@ -25,11 +24,6 @@ export const ENP_JUMP_SECTIONS: EnpJumpSection[] = [
 		hash: "your-details",
 		headingId: "enp-profile-details",
 		label: "Your Details",
-	},
-	{
-		hash: "client-feedback",
-		headingId: "enp-profile-feedback",
-		label: "Client Feedback",
 	},
 	{
 		hash: "consultation-booking",
@@ -87,8 +81,6 @@ const ANCHOR_TO_HASH: Record<string, EnpJumpHash> = {
 	"tour-profile-nc-office": "your-details",
 	"tour-profile-nc-commission": "your-details",
 	"enp-profile-details": "your-details",
-	"tour-profile-client-reviews": "client-feedback",
-	"enp-profile-feedback": "client-feedback",
 	"tour-profile-schedule-availability": "consultation-booking",
 	"enp-profile-schedule": "consultation-booking",
 	"profile-attestation-text": "notarial-act",

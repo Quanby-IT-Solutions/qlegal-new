@@ -61,7 +61,6 @@ import { EnpNotarialActRatesCard } from "./enp-notarial-act-rates-card"
 import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { EnpQreditsBankTransferCard } from "./enp-qredits-bank-transfer-card"
-import { EnpReviewsCard } from "./enp-reviews-card"
 import { EnpServicesProvidedCard } from "./enp-services-provided-card"
 import { EnpTaxInformationCard } from "./enp-tax-information-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
@@ -1306,7 +1305,6 @@ export function ProfilePageContent({
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
-				reviewsCard={<EnpReviewsCard />}
 			/>
 		)
 	}
@@ -1354,7 +1352,6 @@ export function ProfilePageContent({
 				}
 				publicPageCard={<PublicPageCard userId={profile.id} />}
 				paymentPolicyCard={<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />}
-				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
 						<AttestationTemplateProfileCard />

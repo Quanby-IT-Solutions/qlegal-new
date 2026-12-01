@@ -144,7 +144,6 @@ vi.mock("./enp-profile-complete-cta", () => ({
 vi.mock("./enp-qredits-bank-transfer-card", () => ({
 	EnpQreditsBankTransferCard: () => <div>Qredits bank transfer</div>,
 }))
-vi.mock("./enp-reviews-card", () => ({ EnpReviewsCard: () => <div>Client reviews</div> }))
 vi.mock("./enp-services-provided-card", () => ({
 	EnpServicesProvidedCard: () => <div>Services provided</div>,
 }))
@@ -238,7 +237,8 @@ describe("Profile page jump buttons", () => {
 		expect(screen.getByText("Practice readiness")).toBeInTheDocument()
 		expect(screen.getByText("Your details")).toBeInTheDocument()
 		expect(screen.getByText("Consultation booking")).toBeInTheDocument()
-		expect(screen.getByText("Client reviews")).toBeInTheDocument()
+		expect(screen.queryByText("Client reviews")).not.toBeInTheDocument()
+		expect(screen.queryByText("Client feedback")).not.toBeInTheDocument()
 		expect(screen.queryByRole("navigation", { name: "Profile sections" })).not.toBeInTheDocument()
 	})
 
@@ -250,7 +250,10 @@ describe("Profile page jump buttons", () => {
 		expect(screen.getByRole("button", { name: "Signature" })).toBeInTheDocument()
 		expect(document.getElementById("enp-profile-readiness")).toHaveTextContent("Practice readiness")
 		expect(document.getElementById("enp-profile-details")).toHaveTextContent("Your details")
-		expect(document.getElementById("enp-profile-feedback")).toHaveTextContent("Client feedback")
+		expect(document.getElementById("enp-profile-feedback")).toBeNull()
+		expect(screen.queryByRole("button", { name: "Client Feedback" })).not.toBeInTheDocument()
+		expect(screen.queryByText("Client feedback")).not.toBeInTheDocument()
+		expect(screen.queryByText("Client reviews")).not.toBeInTheDocument()
 		expect(document.getElementById("enp-profile-schedule")).toHaveTextContent("Availability")
 		expect(document.getElementById("enp-profile-toolkit")).toHaveTextContent("Notarial Act")
 		expect(document.getElementById("enp-profile-signature")).toHaveTextContent("Signature")

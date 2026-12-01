@@ -67,9 +67,10 @@ async function fillSharedReceipt(user: ReturnType<typeof userEvent.setup>, trans
 		const raw = button.getAttribute("data-day")
 		if (!raw) return false
 		const parsed = new Date(raw)
-		return Number.isFinite(parsed.getTime()) && parsed.getDate() === 3
+		// Payment date is capped at today (Manila). Hardcoding day 3 fails on the 1st or 2nd.
+		return Number.isFinite(parsed.getTime())
 	})
-	if (!dayButton) throw new Error("Could not find a selectable calendar day 3")
+	if (!dayButton) throw new Error("Could not find a selectable calendar day")
 	await user.click(dayButton)
 	await waitFor(() => expect(dateButtons[0]).not.toHaveAttribute("data-empty", "true"))
 	const timeInputs = screen.getAllByLabelText("Payment time (PHT)")
