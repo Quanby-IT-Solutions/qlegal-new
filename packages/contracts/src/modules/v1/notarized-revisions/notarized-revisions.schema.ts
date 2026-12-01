@@ -274,6 +274,7 @@ export const RevisionWarningSchema = z.object({
 		"ENB_NAME_MISMATCH",
 		"RECORD_MISMATCH",
 		"CERTIFICATE_UNRENDERABLE",
+		"CLAUSE_ACT_MISMATCH",
 	]),
 	message: z.string(),
 	page: z.number().int().optional(),

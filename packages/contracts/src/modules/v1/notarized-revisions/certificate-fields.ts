@@ -644,6 +644,11 @@ export function validateCertificateFields(
 		})
 	}
 	const fields: Record<string, string> = {}
+	// Kept custom wording on an act switch stays in the draft even when it equals the base's:
+	// otherwise the switch would fall back to the new act's standard wording.
+	const switching =
+		typeof certificate.fields.actType === "string" &&
+		normalizeCertificateValue(certificate.fields.actType) !== (ctx.baseValues.actType ?? "")
 	for (const [key, raw] of Object.entries(certificate.fields)) {
 		const spec = certificateFieldSpec(key)
 		if (!spec) {
@@ -651,7 +656,8 @@ export function validateCertificateFields(
 			continue
 		}
 		const value = normalizeCertificateValue(raw)
-		if ((ctx.baseValues[key] ?? "") === value) continue
+		const keep = switching && key === "clause.text" && value !== ""
+		if ((ctx.baseValues[key] ?? "") === value && !keep) continue
 		fields[key] = value
 	}
 	const effectiveAct = (fields.actType as CertificateActType | undefined) ?? ctx.baseActType

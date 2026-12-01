@@ -104,6 +104,18 @@ describe("validateCertificateFields", () => {
 		expect(old.issues[0]?.message).toContain("prints only the jurat wording")
 	})
 
+	it("keeps custom wording equal to the base's on an act switch (keep my custom wording)", () => {
+		const ctx = { ...CTX, baseValues: { ...CTX.baseValues, "clause.text": WORDING } }
+		const kept = validateCertificateFields(
+			cert({ "actType": "OATH", "clause.text": WORDING }, { clauseForAct: "OATH" }),
+			ctx
+		)
+		expect(kept.issues).toEqual([])
+		expect(kept.normalized.fields["clause.text"]).toBe(WORDING)
+		const unchanged = validateCertificateFields(cert({ "clause.text": WORDING }), ctx)
+		expect(unchanged.normalized.fields).toEqual({})
+	})
+
 	it("a replayed draft for another base act is refused", () => {
 		expect(codes({}, { baseActType: "OATH" })[0]).toEqual(["ACT_TYPE_NOT_ALLOWED", "actType"])
 	})
