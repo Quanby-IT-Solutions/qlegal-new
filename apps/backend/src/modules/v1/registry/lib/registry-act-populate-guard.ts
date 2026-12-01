@@ -65,6 +65,23 @@ export function isSealedQsignProject(project: {
 }
 
 /**
+ * A notarization whose signing package is finished: a sealed QSIGN project, or a
+ * DocOnChain / DocuSign project already marked completed. Mid-session registry
+ * sync must publish these to the book without waiting for End Session / Done.
+ */
+export function isCompletedNotarizationProject(project: {
+	signingProvider?: string | null
+	status?: string | null
+	notarizedFileObjectId?: string | null
+	sealedAt?: Date | string | null
+	completedAt?: Date | string | null
+}): boolean {
+	if (isSealedQsignProject(project)) return true
+	if (project.status !== "completed") return false
+	return Boolean(project.notarizedFileObjectId?.trim() || project.completedAt)
+}
+
+/**
  * When duplicate QuickSign rows exist for one document (shell without DocOnChain UUID +
  * live project with UUID), prefer the row that can actually drive registry populate.
  */
