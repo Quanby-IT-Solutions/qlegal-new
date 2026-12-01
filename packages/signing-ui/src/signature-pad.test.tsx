@@ -6,14 +6,37 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SignaturePadRef } from "./signature-pad"
 
 const toastError = vi.fn()
+const toastInfo = vi.fn()
 vi.mock("sonner", () => ({
-	toast: { error: (...args: unknown[]) => toastError(...args), success: vi.fn(), info: vi.fn() },
+	toast: {
+		error: (...args: unknown[]) => toastError(...args),
+		success: vi.fn(),
+		info: (...args: unknown[]) => toastInfo(...args),
+	},
 }))
+
+const loadSignatureUpload = vi.fn()
+const renderProcessedSignature = vi.fn()
+vi.mock("./remove-signature-background", async importOriginal => {
+	const actual = await importOriginal<typeof import("./remove-signature-background")>()
+	return {
+		...actual,
+		loadSignatureUpload: (...args: unknown[]) => loadSignatureUpload(...args),
+		renderProcessedSignature: (...args: unknown[]) => renderProcessedSignature(...args),
+	}
+})
 
 const { SignaturePad } = await import("./signature-pad")
 
 const DEFAULT_SIGNATURE = "data:image/png;base64,SAVED"
 const DRAWN_DATA_URL = "data:image/png;base64,DRAWN"
+const ORIGINAL_UPLOAD = "data:image/png;base64,ORIGINAL"
+const PROCESSED_UPLOAD = "data:image/png;base64,PROCESSED"
+const UPLOAD_SOURCE = {
+	data: new Uint8ClampedArray(4),
+	width: 1,
+	height: 1,
+}
 
 /**
  * jsdom has no 2D context and no canvas encoder, so every pixel path in the pad
@@ -170,18 +193,57 @@ describe("SignaturePad typed signatures", () => {
 })
 
 describe("SignaturePad uploads", () => {
+	beforeEach(() => {
+		loadSignatureUpload.mockReset()
+		renderProcessedSignature.mockReset()
+		loadSignatureUpload.mockResolvedValue({
+			source: UPLOAD_SOURCE,
+			originalDataUrl: ORIGINAL_UPLOAD,
+			processedDataUrl: PROCESSED_UPLOAD,
+		})
+		renderProcessedSignature.mockReturnValue(PROCESSED_UPLOAD)
+	})
+
 	it("selects a successfully uploaded mark immediately", async () => {
-		stubImageDecode(true)
 		const user = userEvent.setup()
 		const { ref, onSignatureChange } = renderPad()
 		await user.click(tab("Upload"))
 		dropFile(new File(["image"], "signature.png", { type: "image/png" }))
 		await waitFor(() => expect(ref.current?.getSignatureType()).toBe("uploaded"))
-		expect(ref.current?.getSignatureData()).toBe(DRAWN_DATA_URL)
+		expect(ref.current?.getSignatureData()).toBe(PROCESSED_UPLOAD)
 		expect(onSignatureChange).toHaveBeenLastCalledWith(true)
+		expect(screen.getByAltText("Signature with background removed")).toBeInTheDocument()
+		expect(screen.getByLabelText("Background removal sensitivity")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Keep original" })).toBeInTheDocument()
 	})
 
-	/** `scaleImageToFit` goes through an `Image`, which jsdom never loads. */
+	it("can keep the original photo instead of the keyed image", async () => {
+		const user = userEvent.setup()
+		const { ref } = renderPad()
+		await user.click(tab("Upload"))
+		dropFile(new File(["image"], "signature.png", { type: "image/png" }))
+		await waitFor(() => expect(ref.current?.getSignatureData()).toBe(PROCESSED_UPLOAD))
+
+		await user.click(screen.getByRole("button", { name: "Keep original" }))
+		expect(ref.current?.getSignatureData()).toBe(ORIGINAL_UPLOAD)
+		expect(screen.getByAltText("Original signature upload")).toBeInTheDocument()
+		expect(screen.getByLabelText("Background removal sensitivity")).toBeDisabled()
+	})
+
+	it("re-keys the upload when the sensitivity slider moves", async () => {
+		renderProcessedSignature.mockReturnValue("data:image/png;base64,REKEYED")
+		const user = userEvent.setup()
+		const { ref } = renderPad()
+		await user.click(tab("Upload"))
+		dropFile(new File(["image"], "signature.png", { type: "image/png" }))
+		await waitFor(() => expect(ref.current?.getSignatureData()).toBe(PROCESSED_UPLOAD))
+
+		fireEvent.change(screen.getByLabelText("Background removal sensitivity"), { target: { value: "28" } })
+		expect(renderProcessedSignature).toHaveBeenCalled()
+		expect(ref.current?.getSignatureData()).toBe("data:image/png;base64,REKEYED")
+	})
+
+	/** Used when a decode failure is simulated without going through loadSignatureUpload. */
 	function stubImageDecode(succeed: boolean) {
 		class StubImage {
 			onload: (() => void) | null = null
