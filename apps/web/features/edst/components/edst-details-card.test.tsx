@@ -148,26 +148,21 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByRole("button", { name: "Collapse" })).toBeEnabled()
 	})
 
-	it("explains that multiple stamps on one document share a single BIR receipt", () => {
+	it("explains that multiple stamps share one BIR amount, ATC, and receipt", () => {
 		queryState.data = {
 			editable: true,
 			documents: [{ ...savedDocument, edstCount: 3, transactionNo: null, paidAt: null }],
 		}
 		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
 
-		// d8ab28b2e: each stamp has its own amount and ATC; only the receipt fields are shared.
-		expect(
-			screen.getByText(/3 stamps on this document — each has its own amount and ATC/i)
-		).toBeVisible()
-		expect(screen.getByText(/Transaction number and payment time are shared/i)).toBeVisible()
 		expect(
 			screen.getByText(
-				(_, element) =>
-					element?.tagName === "P" &&
-					element.textContent?.replace(/\s+/g, " ").trim() === "Stamp 1 of 3"
+				/3 stamps on this document — amount, ATC, transaction number, and payment time are one shared BIR transaction/i
 			)
 		).toBeVisible()
-		expect(screen.getByText(/Notarial certificate eDST preview — 3 stamps/i)).toBeVisible()
+		expect(screen.queryByText(/Stamp 1 of 3/i)).not.toBeInTheDocument()
+		expect(screen.getByText(/Notarial certificate eDST preview/i)).toBeVisible()
+		expect(screen.queryByText(/preview — 3 stamps/i)).not.toBeInTheDocument()
 		expect(screen.getByText(/Please fill up the BIR eDST Receipt Details/i)).toBeVisible()
 		expect(screen.getByText(/enter the BIR eDST receipt payment details for each document type/i)).toBeVisible()
 	})

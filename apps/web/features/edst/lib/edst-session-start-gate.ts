@@ -8,12 +8,13 @@ type EdstReceiptFields = Pick<
 	"transactionNo" | "paidAt" | "atcCode" | "edstCount" | "stamps" | "amountPhp"
 >
 
-/** Matches the eDST card's Saved badge: txn, paid time, and every stamp amount/ATC. */
+/** Matches the eDST card's Saved badge: txn, paid time, and shared amount/ATC. */
 export function edstReceiptIsSaved(doc: EdstReceiptFields): boolean {
 	if (!doc.transactionNo?.trim() || !doc.paidAt) return false
 	const stamps = doc.stamps ?? []
-	if (doc.edstCount > 0 && stamps.length === doc.edstCount) {
-		return stamps.every(stamp => stamp.amountPhp > 0 && Boolean(stamp.atcCode?.trim()))
+	if (stamps.length > 0) {
+		const amountPhp = stamps.reduce((sum, stamp) => sum + (stamp.amountPhp || 0), 0)
+		return amountPhp > 0 && Boolean(stamps[0]?.atcCode?.trim())
 	}
 	return Boolean(doc.atcCode?.trim() && (doc.amountPhp ?? 0) > 0)
 }

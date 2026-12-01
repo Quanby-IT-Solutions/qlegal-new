@@ -114,10 +114,11 @@ export function isDraftDirty(doc: AppointmentEdstDocument, draft: EdstReceiptDra
 
 export function documentStampsComplete(doc: AppointmentEdstDocument): boolean {
 	const stamps = doc.stamps ?? []
-	if (doc.edstCount > 0 && stamps.length === doc.edstCount) {
-		return stamps.every(
-			stamp => stamp.amountPhp > 0 && isAtcValid(stamp.atcCode.trim().toUpperCase())
-		)
+	if (stamps.length > 0) {
+		// One shared amount/ATC is enough for any stamp quantity on the quote.
+		const amountPhp = stamps.reduce((sum, stamp) => sum + (stamp.amountPhp || 0), 0)
+		const atc = stamps[0]?.atcCode?.trim().toUpperCase() ?? ""
+		return amountPhp > 0 && isAtcValid(atc)
 	}
 	// Legacy scalar rows (no stamps array yet).
 	const amountPhp = quotedAmountPhp(doc)
