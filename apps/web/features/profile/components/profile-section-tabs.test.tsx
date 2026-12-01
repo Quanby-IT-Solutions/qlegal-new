@@ -30,7 +30,7 @@ describe("ProfileSectionTabs jump buttons", () => {
 		expect(screen.getByRole("navigation", { name: "Profile sections" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Practice Readiness" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Your Details" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Client Feedback" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Client Feedback" })).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Consultation Booking" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Notarial Act" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Signature" })).toBeInTheDocument()

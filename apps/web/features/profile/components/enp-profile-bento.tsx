@@ -7,7 +7,6 @@ import {
 	File01Icon,
 	QuillWrite01Icon,
 	UserIcon,
-	UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -65,7 +64,6 @@ export function EnpProfileBento({
 	bionoteCard,
 	publicPageCard,
 	paymentPolicyCard,
-	reviewsCard,
 	attestationCard,
 	documentTypesCard,
 	actRatesCard,
@@ -88,7 +86,6 @@ export function EnpProfileBento({
 	/** Link to the public page `/u/{id}`; shown to ENPs and lawyers, not clients. */
 	publicPageCard?: ReactNode
 	paymentPolicyCard?: ReactNode
-	reviewsCard: ReactNode
 	attestationCard: ReactNode
 	documentTypesCard: ReactNode
 	actRatesCard?: ReactNode
@@ -179,19 +176,6 @@ export function EnpProfileBento({
 					{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
 					{paymentPolicyCard ? <BentoCell>{paymentPolicyCard}</BentoCell> : null}
 				</div>
-			</section>
-
-			<section
-				className={sectionClassName}
-				aria-labelledby="enp-profile-feedback"
-				data-profile-jump="client-feedback"
-			>
-				<SectionLabel icon={UserMultiple02Icon} hint="Ratings and comments from completed sessions">
-					<span id="enp-profile-feedback" tabIndex={-1} className="outline-none">
-						Client feedback
-					</span>
-				</SectionLabel>
-				<BentoCell>{reviewsCard}</BentoCell>
 			</section>
 
 			<section

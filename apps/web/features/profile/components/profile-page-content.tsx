@@ -1354,7 +1354,6 @@ export function ProfilePageContent({
 				}
 				publicPageCard={<PublicPageCard userId={profile.id} />}
 				paymentPolicyCard={<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />}
-				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
 						<AttestationTemplateProfileCard />

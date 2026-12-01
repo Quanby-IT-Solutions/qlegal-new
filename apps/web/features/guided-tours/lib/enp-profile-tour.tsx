@@ -175,15 +175,6 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...sectionStepOptions,
-			side: "top",
-			icon: tourIcon.chat,
-			title: "Client Reviews",
-			content:
-				"Client feedback from completed sessions will appear here, with your average rating and star breakdown.",
-			selector: `#${tourAnchors.profileClientReviews}`,
-		},
-		{
-			...sectionStepOptions,
 			icon: tourIcon.creditCard,
 			title: "Document types & fees",
 			content:
