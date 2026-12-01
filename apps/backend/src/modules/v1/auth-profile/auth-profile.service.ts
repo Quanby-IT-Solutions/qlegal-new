@@ -6,7 +6,7 @@ import {
 	NotFoundException,
 } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
 import { claimPendingSubOrgAdminInvite } from "@repo/auth"
 import {
@@ -835,6 +835,72 @@ export class AuthProfileService {
 		return this.getProfile(
 			userId,
 			qlegalRoleFromProfiles(userRow.platformRole, undefined, clientRow)
+		)
+	}
+
+	/**
+	 * Applicant withdraws a certificate still waiting for Superadmin review. Clears the pending
+	 * file pointer; if a revocation is still active the status returns to `revoked`, otherwise
+	 * `none`, so they can upload again.
+	 */
+	async cancelPendingEnpCommissionCertificate(userId: string): Promise<UserProfileDto> {
+		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		const [enp] = await db
+			.select({
+				status: enpProfiles.commissionCertificateStatus,
+				revision: enpProfiles.commissionCertificateRevision,
+				revokedAt: enpProfiles.commissionCertificateRevokedAt,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		if (!enp) throw new NotFoundException("No ENP profile found")
+		if (enp.status !== "pending") {
+			throw new BadRequestException(
+				"Only a certificate pending review can be cancelled. Refresh the page and try again."
+			)
+		}
+
+		const now = new Date()
+		const nextStatus = enp.revokedAt ? ("revoked" as const) : ("none" as const)
+		const [updated] = await db
+			.update(enpProfiles)
+			.set({
+				commissionCertificateFileObjectId: null,
+				commissionCertificateStatus: nextStatus,
+				commissionCertificateSubmittedAt: null,
+				commissionCertificateReviewedAt: null,
+				commissionCertificateReviewedByUserId: null,
+				commissionCertificateRejectionReason: null,
+				commissionCertificateUploadedByUserId: null,
+				commissionCertificateRevision: sql`${enpProfiles.commissionCertificateRevision} + 1`,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(enpProfiles.userId, userId),
+					eq(enpProfiles.commissionCertificateStatus, "pending"),
+					eq(enpProfiles.commissionCertificateRevision, enp.revision ?? 0)
+				)
+			)
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) {
+			throw new BadRequestException(
+				"Your certificate status changed while cancelling. Refresh the page and try again."
+			)
+		}
+
+		const [clientRow] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		const [enpAfter] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		return this.getProfile(
+			userId,
+			qlegalRoleFromProfiles(userRow.platformRole, enpAfter, clientRow)
 		)
 	}
 

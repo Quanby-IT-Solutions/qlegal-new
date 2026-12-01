@@ -104,6 +104,23 @@ export class AuthProfileController {
 		})
 	}
 
+	@Implement(v1.authProfile.cancelPendingEnpCommissionCertificate)
+	async cancelPendingEnpCommissionCertificate(
+		@Req() req: Request,
+		@Session() session: UserSession
+	) {
+		return implement(v1.authProfile.cancelPendingEnpCommissionCertificate).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Profile")
+			await applyDelay(scenario)
+			return runOrpcHandler(() => this.service.cancelPendingEnpCommissionCertificate(userId))
+		})
+	}
+
 	@Implement(v1.authProfile.update)
 	async updateProfile(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.authProfile.update).handler(async ({ input, context }) => {
