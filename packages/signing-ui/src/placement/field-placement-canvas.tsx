@@ -35,7 +35,7 @@ import { Document } from "@repo/signing-ui/pdf"
 
 import { clampDocumentZoom, DOCUMENT_ZOOM_MAX, DOCUMENT_ZOOM_MIN } from "../document-zoom.js"
 import { nextRotation, rotatedContentStyle } from "../field-rotation.js"
-import { computeFitScale } from "../fit-scale.js"
+import { AUTO_FIT_MOBILE_BREAKPOINT, computeFitScale, defaultFitScale } from "../fit-scale.js"
 import { PdfZoomPageLayers } from "../pdf-zoom-page-layers.js"
 import { useDocumentZoomGestures } from "../use-document-zoom-gestures.js"
 import { useIsMobile } from "../use-mobile.js"
@@ -464,7 +464,7 @@ export function FieldPlacementCanvas({
 	 * that scrolled out of reach — neither the phone layout nor the desktop
 	 * one. The full-screen shell is the right answer for that whole range.
 	 */
-	const isMobile = useIsMobile(1280)
+	const isMobile = useIsMobile(AUTO_FIT_MOBILE_BREAKPOINT)
 	const {
 		visualScale: pageScale,
 		liveRatio,
@@ -670,7 +670,7 @@ export function FieldPlacementCanvas({
 
 		// Mobile always fills width. Desktop fills width too, but never above
 		// 100% — large monitors keep the default, smaller panes scale down.
-		const next = isMobile ? fitScale : Math.min(1, fitScale)
+		const next = defaultFitScale(fitScale, isMobile)
 		commitFit(next)
 	}, [isMobile, pageSize, commitFit])
 
