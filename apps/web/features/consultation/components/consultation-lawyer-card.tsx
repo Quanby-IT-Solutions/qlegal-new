@@ -20,6 +20,7 @@ import {
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
 import { formatDirectoryLocation } from "@/core/lib/directory-location"
+import { resolveProfilePhotoSrc } from "@/core/lib/profile-photo-url"
 import { cn } from "@/core/lib/utils"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
@@ -64,6 +65,7 @@ export function ConsultationLawyerCard({
 	const [bioExpanded, setBioExpanded] = React.useState(false)
 	const displayName = lawyerDisplayName(lawyer)
 	const initials = `${lawyer.firstName.charAt(0)}${lawyer.lastName.charAt(0)}`.toUpperCase() || "?"
+	const avatarSrc = resolveProfilePhotoSrc(lawyer.avatarUrl)
 	const specializations = lawyer.legalSpecializations ?? []
 	const isNotarization = purpose === "notarization"
 	const bionote =
@@ -77,8 +79,8 @@ export function ConsultationLawyerCard({
 		<article className="bg-card border-border/70 grid overflow-hidden rounded-2xl border shadow-sm lg:grid-cols-[188px_minmax(0,1fr)_minmax(360px,0.88fr)]">
 			<div className="flex min-h-full min-w-0 flex-row flex-wrap items-center justify-center gap-4 border-b p-4 sm:p-5 lg:flex-col lg:justify-start lg:border-r lg:border-b-0">
 				<Avatar className="ring-border/60 size-24 shrink-0 rounded-2xl ring-1 after:hidden sm:size-32">
-					{lawyer.avatarUrl ? (
-						<AvatarImage src={lawyer.avatarUrl} alt="" className="rounded-2xl object-cover" />
+					{avatarSrc ? (
+						<AvatarImage src={avatarSrc} alt="" className="rounded-2xl object-cover" />
 					) : null}
 					<AvatarFallback className="bg-primary/10 text-primary rounded-2xl text-3xl font-semibold">
 						{initials}

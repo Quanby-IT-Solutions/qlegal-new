@@ -1402,12 +1402,21 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 		}, 120_000)
 
 		it.each(["remote", "hybrid"])(
-			"%s: marks the plot as before (no full-plot check, no meeting copy)",
+			"%s: full-plot check without meeting copy; ENP body field optional",
 			async mode => {
 				await prepare()
 				await setSession(mode)
 				await client.query(`UPDATE ${SCHEMA}.quicksign_projects SET plot_completed_at = NULL`)
 				await client.query(`DELETE FROM ${SCHEMA}.signing_document_fields WHERE id = 'f-wit'`)
+				await expect((await markService()).markPlotComplete(null, "qs-1")).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+				})
+				await client.query(
+					`INSERT INTO ${SCHEMA}.signing_document_fields
+						(id, quicksign_project_id, quicksign_signer_id, role, type, page, x, y, width, height)
+					 VALUES ('f-wit', 'qs-1', 's-wit', 'witness', 'signature', 2, 0.4, 0.5, 0.2, 0.05);
+					 DELETE FROM ${SCHEMA}.signing_document_fields WHERE id = 'f-enp'`
+				)
 				await (await markService()).markPlotComplete(null, "qs-1")
 				expect(await meetingFields()).toBe(0)
 				const row = await client.query(

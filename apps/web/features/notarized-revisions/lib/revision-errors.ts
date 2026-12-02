@@ -28,6 +28,19 @@ const ERROR_COPY: Partial<Record<NotarizedRevisionErrorCode, string>> = {
 		"The original file is missing or unreadable, so a corrected copy cannot be built.",
 	REVISION_BUSY: "This document is busy. Try again in a moment.",
 	NOT_REVISABLE: "Only sealed QSign packages with a QS code can be corrected.",
+	FIELD_LOCKED: "This detail can't be changed in a corrected copy.",
+	ACT_TYPE_NOT_ALLOWED:
+		"This act type can't be switched. Certified True Copy and older certificate layouts keep their act; only the details can be corrected.",
+	ACK_REQUIRED:
+		"Confirm every changed detail that differs from an official record before publishing.",
+	CERTIFICATE_UNRENDERABLE:
+		"The certificate can't be generated with these details. Shorten or change the highlighted detail.",
+	ENP_IDENTITY_CHANGE:
+		"This number belongs to another ENP. A corrected copy can only fix a typo for the same ENP.",
+	CLAUSE_ACT_MISMATCH:
+		"The custom wording was written for another act. Review it for the new act type, or use the standard wording.",
+	CLAUSE_TOKEN_MISSING: "The custom wording must include {{date}}.",
+	CLAUSE_TOKEN_UNKNOWN: "The custom wording has a placeholder that isn't supported.",
 }
 
 /** User-facing copy for a revision API error. */

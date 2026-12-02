@@ -7,6 +7,8 @@ import { Alert02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import type { NotarizedDocumentDetail } from "@repo/contracts"
+
 import { PageHeader } from "@/core/components/page-header"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -26,7 +28,7 @@ import {
 import { useCreateRevisionDraft, useNotarizedDocumentQuery } from "../api/notarized-revisions.hooks"
 import { revisionErrorMessage } from "../lib/revision-errors"
 import { scUploadPhrase, shortSha256, signatureStatusLabel } from "../lib/revision-labels"
-import { RetryScReuploadButton } from "./sc-upload-status"
+import { RetryScReuploadButton, ScRecordDiffersBadge } from "./sc-upload-status"
 import { VersionHistory } from "./version-history"
 
 export function NotarizedDocumentDetailView({ projectId }: { projectId: string }) {
@@ -133,6 +135,16 @@ export function NotarizedDocumentDetailView({ projectId }: { projectId: string }
 				</div>
 			) : null}
 
+			{detail.scRecordDiffers &&
+			detail.scUploadStatus !== "reupload_failed" &&
+			detail.scUploadStatus !== "reupload_pending" ? (
+				<ScRecordDiffersBanner
+					differs={detail.scRecordDiffers}
+					notarialRegistryId={detail.notarialRegistryId}
+					reuploadedAt={current?.sealedAt ?? null}
+				/>
+			) : null}
+
 			{detail.linkedProjectCount > 0 ? (
 				<p className="text-muted-foreground text-sm">
 					This package is also linked to {detail.linkedProjectCount} other project
@@ -164,7 +176,14 @@ export function NotarizedDocumentDetailView({ projectId }: { projectId: string }
 							<Row label="Signature">{signatureStatusLabel(current)}</Row>
 							<Row label="Date of notarization">{formatManilaDate(detail.notarizedAt)}</Row>
 							<Row label="Supreme Court">
-								{scUploadPhrase(detail.scUploadStatus, detail.scStatus)}
+								<span className="inline-flex flex-wrap items-center gap-2">
+									{scUploadPhrase(detail.scUploadStatus, detail.scStatus)}
+									{detail.scRecordDiffers &&
+									detail.scUploadStatus !== "reupload_failed" &&
+									detail.scUploadStatus !== "reupload_pending" ? (
+										<ScRecordDiffersBadge />
+									) : null}
+								</span>
 							</Row>
 						</dl>
 					</CardContent>
@@ -184,6 +203,49 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 		<div className="flex flex-col gap-0.5">
 			<dt className="text-muted-foreground">{label}</dt>
 			<dd>{children}</dd>
+		</div>
+	)
+}
+
+/** T-015b design §8: why the Supreme Court's record no longer matches this copy. */
+function ScRecordDiffersBanner({
+	differs,
+	notarialRegistryId,
+	reuploadedAt,
+}: {
+	differs: NonNullable<NotarizedDocumentDetail["scRecordDiffers"]>
+	notarialRegistryId: string | null
+	reuploadedAt: string | Date | null
+}) {
+	const copyWording = differs.clauseCustom ? "custom wording" : "standard wording"
+	return (
+		<div
+			role="status"
+			className="flex items-start gap-2 rounded-lg bg-amber-500/12 px-4 py-3 text-sm"
+		>
+			<HugeiconsIcon
+				icon={Alert02Icon}
+				strokeWidth={2}
+				className="text-foreground mt-0.5 size-4 shrink-0"
+				aria-hidden
+			/>
+			<div className="space-y-1">
+				<p className="text-foreground font-medium">Supreme Court record differs from this copy.</p>
+				<p className="text-muted-foreground">
+					The corrected PDF was re-uploaded automatically
+					{notarialRegistryId ? ` to NRN ${notarialRegistryId}` : ""}
+					{reuploadedAt ? ` on ${formatManilaDateTime(String(reuploadedAt))}` : ""} (same NRN as the
+					original). The Supreme Court&apos;s own record is not changed, and still lists: Act type{" "}
+					{differs.recordActType}; standard wording.
+				</p>
+				<p className="text-muted-foreground">
+					This copy shows: Act type {differs.copyActType}; {copyWording}.
+				</p>
+				<p className="text-muted-foreground">
+					This indicator appears only when act type or clause wording changes. It stays until the
+					Supreme Court updates its own record. It does not block the monthly Notarial Book.
+				</p>
+			</div>
 		</div>
 	)
 }

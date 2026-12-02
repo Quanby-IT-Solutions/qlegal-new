@@ -79,6 +79,11 @@ import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import { resolveIenClientSigningTurn } from "../lib/ien-client-signing-turn"
 import {
+	appointmentUiStatusAfterQuotePayment,
+	appointmentWaitingForQuotePayment,
+	linkedReviewShowsQuotePaid,
+} from "../lib/linked-review-shows-quote-paid"
+import {
 	appointmentStatusDisplayLabel,
 	isAppointmentRescheduledWaiting,
 	NOTARIZATION_TYPE_LABELS,
@@ -269,6 +274,11 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	)?.id
 	const linkedReviewQ = useDocumentReviewRequestQuery(linkedReviewId)
 	const linkedReviewRequest = linkedReviewQ.data
+	const quotePaidByReview = linkedReviewShowsQuotePaid(linkedReviewRequest)
+	const waitingForQuotePayment = appointmentWaitingForQuotePayment(
+		appointmentPreview,
+		linkedReviewRequest
+	)
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
@@ -278,12 +288,23 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const [ienSessionLaunchOpen, setIenSessionLaunchOpen] = React.useState(false)
 
 	React.useEffect(() => {
-		if (appointmentQ.data?.status !== "confirmed") return
-		const intervalId = window.setInterval(() => {
-			void appointmentQ.refetch()
-		}, 10_000)
+		const status = appointmentQ.data?.status
+		if (status !== "confirmed" && status !== "quote_sent") return
+		const intervalId = window.setInterval(
+			() => {
+				void appointmentQ.refetch()
+			},
+			status === "quote_sent" ? 5_000 : 10_000
+		)
 		return () => window.clearInterval(intervalId)
 	}, [appointmentQ])
+
+	// The review query already polls while quote_sent. When it flips to approved,
+	// pull a fresh appointment so the waiting screen is not stuck on stale status.
+	React.useEffect(() => {
+		if (appointmentQ.data?.status !== "quote_sent" || !quotePaidByReview) return
+		void appointmentQ.refetch()
+	}, [appointmentQ, quotePaidByReview])
 
 	if (appointmentQ.isPending) {
 		return <LoadingState message="Loading appointment..." />
@@ -307,6 +328,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			/>
 		)
 	}
+	const uiStatus = appointmentUiStatusAfterQuotePayment(appointment.status, linkedReviewRequest)
 
 	const usesMeetingLobby = canAccessMeetingLobby(appointment, {
 		viewerUserId: profile?.id,
@@ -329,7 +351,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	// a billing arrangement, a saved credit, a cancellation's money, or a finished session's
 	// receipt. Otherwise the details take the full width.
 	const showPaymentCard =
-		(appointment.status === "quote_sent" && !isClientForAppointment) ||
+		(waitingForQuotePayment && !isClientForAppointment) ||
 		(typeof appointment.quoteExternalPaidFeePhp === "number" &&
 			appointment.quoteExternalPaidFeePhp > 0) ||
 		Boolean(appointment.appliedSavedPaymentCredit) ||
@@ -419,7 +441,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const showEdstDetails =
 		isEnpForAppointment &&
 		!isConsultation &&
-		(appointment.status === "confirmed" ||
+		(uiStatus === "confirmed" ||
 			appointment.status === "in_session" ||
 			appointment.status === "ended")
 	// Pre-session prep for in-house (qsign) documents: signers and fields while the booking
@@ -456,8 +478,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	// Show the CTA from the appointment shape; enable it with the shared review predicate.
 	const isIenInPerson = isInPersonIenNotarizationAppointment(appointment)
 	const edstBlocksOpenIen = isIenInPerson && detailsBlockSessionStart
-	const ienSessionStatusOk =
-		appointment.status === "confirmed" || appointment.status === "in_session"
+	const ienSessionStatusOk = uiStatus === "confirmed" || appointment.status === "in_session"
 	/** Show the control whenever this is a confirmed IEN for the assigned ENP — not only after the linked review finishes loading. */
 	const showOpenIenButton = isEnpForAppointment && isIenInPerson && ienSessionStatusOk
 	const ienReviewReady = reviewIsReadyForEnpIenSession(linkedReviewRequest)
@@ -495,7 +516,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 	const headerActions = (
 		<>
-			{appointment.status === "quote_sent" ? (
+			{waitingForQuotePayment ? (
 				<Button type="button" onClick={() => setQuoteReviewOpen(true)}>
 					Review quote
 				</Button>
@@ -524,7 +545,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				/>
 			) : null}
 			{isEnpForAppointment &&
-			appointment.status === "quote_sent" &&
+			waitingForQuotePayment &&
 			quoteRequiresClientPayment({
 				quotePaymentChannel: appointment.quotePaymentChannel,
 				quoteExternalPaidFeePhp: appointment.quoteExternalPaidFeePhp,
@@ -695,7 +716,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									variant={
 										isAppointmentRescheduledWaiting(appointment)
 											? "outline"
-											: STATUS_VARIANT[appointment.status]
+											: STATUS_VARIANT[uiStatus]
 									}
 									className={
 										isAppointmentRescheduledWaiting(appointment)
@@ -703,9 +724,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 											: undefined
 									}
 								>
-									{appointmentStatusDisplayLabel(appointment)}
+									{appointmentStatusDisplayLabel({ ...appointment, status: uiStatus })}
 								</Badge>
-								{appointment.status === "confirmed" ? (
+								{uiStatus === "confirmed" ? (
 									<AppointmentQuotePaymentHoldNotice
 										appointmentId={appointment.id}
 										status={appointment.status}
@@ -720,7 +741,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 					{isEnpForAppointment ? (
 						(() => {
-							const enpStep = enpAppointmentNextStep(appointment.status, {
+							const enpStep = enpAppointmentNextStep(uiStatus, {
 								detailsReviewBlocked: detailsBlockSessionStart || edstBlocksStartRen,
 								appointmentPurpose: appointment.appointmentPurpose,
 								ienInPersonQuicksign: isIenInPerson,
@@ -772,7 +793,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				</div>
 			</header>
 
-			{appointment.status === "quote_sent" && appointment.quoteExpiresAt ? (
+			{waitingForQuotePayment && appointment.quoteExpiresAt ? (
 				<QuotePaymentCountdown
 					className="min-w-0"
 					quoteSentAt={appointment.quoteSentAt}
@@ -905,7 +926,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							<CardDescription>Current payment, receipt, and notary change status.</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-3">
-							{appointment.status === "quote_sent" && !isClientForAppointment ? (
+							{waitingForQuotePayment && !isClientForAppointment ? (
 								<ExternalPaymentReviewCard appointmentId={appointment.id} />
 							) : null}
 							{typeof appointment.quoteExternalPaidFeePhp === "number" &&

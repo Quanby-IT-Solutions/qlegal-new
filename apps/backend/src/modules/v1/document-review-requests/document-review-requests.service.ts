@@ -883,6 +883,10 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			appointmentId,
 			status: "confirmed",
 		})
+		this.events.emitToUser(enpUserId, "appointments:updated", {
+			appointmentId,
+			status: "confirmed",
+		})
 		this.notifySecretaryUsersForEnp(enpUserId, "appointments:updated", {
 			appointmentId,
 			status: "confirmed",
@@ -1681,12 +1685,15 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 						consultationQuote?.durationMinutes ?? renSessionDurationMinutes ?? null,
 					quoteFeePhp: consultationQuote?.feePhp ?? null,
 					/**
-					 * Directed / assigned uploads: 30-minute quote-send window.
+					 * Direct client→ENP bookings: no quote-send deadline (already booked that ENP).
+					 * Assigned without a direct booking marker: 30-minute quote-send window.
 					 * Unclaimed open-pool uploads: 24-hour Available Documents retention.
 					 */
-					offersOpenUntil: targetEnpId
-						? documentReviewQuoteSendExpiresAt(now)
-						: documentReviewOpenPoolExpiresAt(now),
+					offersOpenUntil: !targetEnpId
+						? documentReviewOpenPoolExpiresAt(now)
+						: directEnpBooking
+							? null
+							: documentReviewQuoteSendExpiresAt(now),
 					signerAdmissionMode,
 					createdAt: now,
 					updatedAt: now,
@@ -5021,6 +5028,10 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				appointmentId: paidQuoteAppointmentId,
 				status: "confirmed",
 			})
+			this.events.emitToUser(enpUserId, "appointments:updated", {
+				appointmentId: paidQuoteAppointmentId,
+				status: "confirmed",
+			})
 			if (row.enpUserId) {
 				this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", {
 					appointmentId: paidQuoteAppointmentId,
@@ -6687,7 +6698,9 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 							offersOpenUntil:
 								row.status === "open" && !row.enpUserId
 									? documentReviewOpenPoolExpiresAt(row.createdAt)
-									: documentReviewQuoteSendExpiresAt(now),
+									: row.directEnpUserId
+										? null
+										: documentReviewQuoteSendExpiresAt(now),
 						}
 					: {}),
 				...(requestSeats && requestSigningMode
@@ -9558,6 +9571,10 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			appointmentId: quoteAppointmentId,
 			status: "confirmed",
 		})
+		this.events.emitToUser(args.enpUserId, "appointments:updated", {
+			appointmentId: quoteAppointmentId,
+			status: "confirmed",
+		})
 		this.notifySecretaryUsersForEnp(args.enpUserId, "appointments:updated", {
 			appointmentId: quoteAppointmentId,
 			status: "confirmed",
@@ -9903,24 +9920,25 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				}
 
 				/**
-				 * Live IEN: ENP seal (project completed) finishes notarization — do not wait on ENB.
-				 * RON-129: a Certified True Copy is certified by the ENP alone — no principal ENB
-				 * confirmation either, so the seal finishes it.
+				 * Pre-signed IEN (non-CTC): wait for principal/witness ENB confirmation.
+				 * Live IEN / CTC: seal finishes the PDF, but "Completed" / "recorded" wait until
+				 * Done (or seal→auto-publish) ends the appointment and publishes the book entry.
+				 * Otherwise the review list hides Open IEN while the ENP still needs Done.
 				 */
-				const requiresEnb = files.some(
+				const requiresEnbConfirm = files.some(
 					file =>
 						file.notarizationType !== CTC_NOTARIZATION_TYPE &&
 						projectById.get(file.quicksignProjectId?.trim() ?? "")?.signingMode === "pre_signed"
 				)
-				if (!requiresEnb) {
-					result.set(row.id, true)
-					continue
-				}
 
 				const allAppointmentsComplete = linkedAptIds.every(aptId => {
 					const apt = aptById.get(aptId)
 					if (!apt) return false
-					if (apt.kind === "quicksign" && apt.sessionMode === "in_person") {
+					if (
+						requiresEnbConfirm &&
+						apt.kind === "quicksign" &&
+						apt.sessionMode === "in_person"
+					) {
 						// Appointment may end before principals finish ENB confirmation — wait on ENB.
 						return apt.enbSigningStatus === "completed"
 					}
@@ -10421,6 +10439,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 						status: quicksignProjects.status,
 						signingMode: quicksignProjects.signingMode,
 						appointmentId: quicksignProjects.appointmentId,
+						documentFileObjectId: quicksignProjects.documentFileObjectId,
 						completedAt: quicksignProjects.completedAt,
 						resultFileId: fileObjects.id,
 						checksum: fileObjects.sha256,
@@ -10489,6 +10508,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 					status: ready ? "completed" : "pending",
 					fileId: ready ? result!.resultFileId : null,
 					appointmentId: ready ? result!.appointmentId : null,
+					signingDocumentFileId: ready ? (result!.documentFileObjectId ?? null) : null,
 					checksumSha256: ready ? result!.checksum : null,
 					sizeBytes: ready ? result!.size : null,
 					completedAt: ready ? dateToIsoOrEpoch(result!.completedAt ?? result!.archivedAt) : null,

@@ -37,6 +37,7 @@ const UPLOAD_SOURCE = {
 	width: 1,
 	height: 1,
 }
+const UPLOAD_ANALYSIS = { kind: "opaque" as const, source: UPLOAD_SOURCE }
 
 /**
  * jsdom has no 2D context and no canvas encoder, so every pixel path in the pad
@@ -198,6 +199,7 @@ describe("SignaturePad uploads", () => {
 		renderProcessedSignature.mockReset()
 		loadSignatureUpload.mockResolvedValue({
 			source: UPLOAD_SOURCE,
+			analysis: UPLOAD_ANALYSIS,
 			originalDataUrl: ORIGINAL_UPLOAD,
 			processedDataUrl: PROCESSED_UPLOAD,
 		})
@@ -215,6 +217,9 @@ describe("SignaturePad uploads", () => {
 		expect(screen.getByAltText("Signature with background removed")).toBeInTheDocument()
 		expect(screen.getByLabelText("Background removal sensitivity")).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Keep original" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true")
+		expect(screen.getByText(/Photograph on plain paper in even light/)).toBeInTheDocument()
+		expect(loadSignatureUpload).toHaveBeenCalledWith(expect.any(File), 50, "auto")
 	})
 
 	it("can keep the original photo instead of the keyed image", async () => {
@@ -238,9 +243,45 @@ describe("SignaturePad uploads", () => {
 		dropFile(new File(["image"], "signature.png", { type: "image/png" }))
 		await waitFor(() => expect(ref.current?.getSignatureData()).toBe(PROCESSED_UPLOAD))
 
-		fireEvent.change(screen.getByLabelText("Background removal sensitivity"), { target: { value: "28" } })
-		expect(renderProcessedSignature).toHaveBeenCalled()
-		expect(ref.current?.getSignatureData()).toBe("data:image/png;base64,REKEYED")
+		const slider = screen.getByLabelText("Background removal sensitivity")
+		fireEvent.change(slider, { target: { value: "70" } })
+		fireEvent.change(slider, { target: { value: "80" } })
+		// Debounced: nothing is re-keyed until the slider settles, then once.
+		expect(renderProcessedSignature).not.toHaveBeenCalled()
+		await waitFor(() => expect(ref.current?.getSignatureData()).toBe("data:image/png;base64,REKEYED"))
+		expect(renderProcessedSignature).toHaveBeenCalledTimes(1)
+		expect(renderProcessedSignature).toHaveBeenCalledWith(UPLOAD_ANALYSIS, 80, "auto")
+	})
+
+	it("re-colours the ink from the chips", async () => {
+		renderProcessedSignature.mockReturnValue("data:image/png;base64,BLUE")
+		const user = userEvent.setup()
+		const { ref } = renderPad()
+		await user.click(tab("Upload"))
+		dropFile(new File(["image"], "signature.png", { type: "image/png" }))
+		await waitFor(() => expect(ref.current?.getSignatureData()).toBe(PROCESSED_UPLOAD))
+
+		await user.click(screen.getByRole("button", { name: "Blue" }))
+		expect(renderProcessedSignature).toHaveBeenCalledWith(UPLOAD_ANALYSIS, 50, "blue")
+		expect(ref.current?.getSignatureData()).toBe("data:image/png;base64,BLUE")
+		expect(screen.getByRole("button", { name: "Blue" })).toHaveAttribute("aria-pressed", "true")
+	})
+
+	it("disables the slider for an image that is already transparent", async () => {
+		loadSignatureUpload.mockResolvedValue({
+			source: UPLOAD_SOURCE,
+			analysis: { kind: "transparent", source: UPLOAD_SOURCE },
+			originalDataUrl: ORIGINAL_UPLOAD,
+			processedDataUrl: PROCESSED_UPLOAD,
+		})
+		const user = userEvent.setup()
+		const { ref } = renderPad()
+		await user.click(tab("Upload"))
+		dropFile(new File(["image"], "signature.png", { type: "image/png" }))
+		await waitFor(() => expect(ref.current?.getSignatureData()).toBe(PROCESSED_UPLOAD))
+
+		expect(screen.getByLabelText("Background removal sensitivity")).toBeDisabled()
+		expect(screen.getByText(/already has a transparent background/)).toBeInTheDocument()
 	})
 
 	/** Used when a decode failure is simulated without going through loadSignatureUpload. */

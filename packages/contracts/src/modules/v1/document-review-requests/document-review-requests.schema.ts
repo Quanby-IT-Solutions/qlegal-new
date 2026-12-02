@@ -114,7 +114,8 @@ export {
 export type { DocumentUploadLimitMb } from "./document-upload-limit.js"
 
 /**
- * How long an assigned ENP has to send a quote after approving / being booked.
+ * How long an assigned ENP has to send a quote after approving from the open pool.
+ * Direct client→ENP bookings have no quote-send deadline.
  * Open-pool availability uses {@link DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS} instead.
  */
 export const DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS = 30 * 60 * 1000
@@ -229,6 +230,11 @@ export const DmsNotarizedResultSchema = z
 		completedAt: z.string().nullable(),
 		fileId: z.string().nullable(),
 		appointmentId: z.string().nullable(),
+		/**
+		 * QuickSign/appointment document file id used by `/sessions/meetings/.../notarized-pdf`.
+		 * Differs from the review upload file when IEN copied the PDF into the signing project.
+		 */
+		signingDocumentFileId: z.string().nullable().optional(),
 		checksumSha256: z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)

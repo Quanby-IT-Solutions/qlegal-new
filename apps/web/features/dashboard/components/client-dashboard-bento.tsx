@@ -78,8 +78,6 @@ import {
 	FlatAccentStat,
 	type ClientStatTone,
 } from "./dashboard-flat-accent"
-import { SignerInviteBanner } from "./signer-invite-banner"
-
 const CLOSED_APPOINTMENT = new Set<Appointment["status"]>(["cancelled", "declined"])
 const CLOSED_REVIEW = new Set<DocumentReviewRequest["status"]>([
 	"cancelled",
@@ -552,12 +550,6 @@ export function ClientActivityBento({
 					</Link>
 				</div>
 			</div>
-
-			<SignerInviteBanner
-				appointments={appointments}
-				profile={profile}
-				signingStates={signingStates}
-			/>
 
 			<div id="client-overview-stats" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
 				<StatCard

@@ -32,6 +32,7 @@ import {
 	drawClauseParagraphs,
 	type ClauseMetrics,
 } from "./clause-paragraphs.js"
+import { substituteClauseTokens } from "./clause-tokens.js"
 import { NotarialRenderError } from "./errors.js"
 import { sanitizeWinAnsi, wrapText } from "./render-jurat.js"
 import type {
@@ -590,10 +591,14 @@ export function drawCertificateValuesV11(
 	if (values.clauseOverride) {
 		// The host's own wording replaces the act's whole template, as in v8-v10:
 		// it is set into the opening rect and the closing region stays blank.
+		// QLegal host patch (T-015b): `{{pages}}` is filled from the clause facts.
+		const override = values.clauseFacts
+			? substituteClauseTokens(values.clauseOverride, { totalPages: values.clauseFacts.totalPages })
+			: values.clauseOverride
 		drawClauseParagraphs(
 			page,
 			layout.rects.swornDate,
-			[[{ text: values.clauseOverride }]],
+			[[{ text: override }]],
 			clauseFaces,
 			V11_CLAUSE_METRICS
 		)
@@ -817,6 +822,8 @@ export function resolveCertificatePageV11(
 			edstDetails: values.edstDetails,
 			swornDate: values.swornDate,
 			...(values.clauseFacts ? { clauseFacts: values.clauseFacts } : {}),
+			// QLegal host patch (T-015b): a corrected copy's custom wording survives the resolve.
+			...(values.clauseOverride ? { clauseOverride: values.clauseOverride } : {}),
 			signedStamp: values.signedStamp,
 			ipLocation: values.ipLocation,
 			signerRows: values.signerRows,

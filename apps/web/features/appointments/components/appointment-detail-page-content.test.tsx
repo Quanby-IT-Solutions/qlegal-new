@@ -296,7 +296,7 @@ vi.mock("./appointment-payment-receipt-disclosure", () => ({
 }))
 
 vi.mock("@/features/edst/components/edst-details-card", () => ({
-	EdstDetailsCard: () => null,
+	EdstDetailsCard: () => <div data-testid="edst-details-card" />,
 }))
 
 vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
@@ -1075,6 +1075,57 @@ describe("AppointmentDetailPageContent", () => {
 
 		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
+	})
+
+	it("switches from Quote sent to eDST + Open IEN when the linked review is approved, even if the appointment query is still quote_sent", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "quote_sent",
+			kind: "standard",
+			sessionMode: "in_person",
+			isVirtual: false,
+			documentsCount: 0,
+		}
+		linkedReview.current = {
+			id: "review_123",
+			status: "quote_sent",
+			quoteAppointmentId: "apt_123",
+			approvedPath: null,
+			approvedAppointmentId: null,
+			activeQuicksignProjectId: null,
+			notarizationComplete: false,
+			files: [{ fileObjectId: "file_1", displayName: "Affidavit.pdf" }],
+		}
+
+		const { rerender } = render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText("Quote sent")).toBeVisible()
+		expect(screen.getByText(/Waiting for the client to review and pay your quote/i)).toBeVisible()
+		expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Open IEN session" })).not.toBeInTheDocument()
+		expect(screen.queryByTestId("edst-details-card")).not.toBeInTheDocument()
+
+		// Payment updates the review first (that query already polls). Appointment cache lags.
+		linkedReview.current = {
+			id: "review_123",
+			status: "approved",
+			quoteAppointmentId: "apt_123",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_123",
+			activeQuicksignProjectId: "project-1",
+			notarizationComplete: false,
+			files: [{ fileObjectId: "file_1", displayName: "Affidavit.pdf" }],
+		}
+		rerender(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByText(/Waiting for the client to review and pay your quote/i)).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Review quote" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Send payment notice" })).not.toBeInTheDocument()
+		expect(screen.getByTestId("edst-details-card")).toBeVisible()
+		expect(screen.getAllByRole("button", { name: "Open IEN session" }).length).toBeGreaterThanOrEqual(1)
+		expect(screen.getByText("Confirmed")).toBeVisible()
 	})
 
 	it("shows Open IEN session on a confirmed in-person IEN appointment after eDST is saved", async () => {

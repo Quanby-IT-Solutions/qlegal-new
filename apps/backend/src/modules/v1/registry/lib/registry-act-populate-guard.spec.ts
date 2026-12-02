@@ -1,4 +1,5 @@
 import {
+	isCompletedNotarizationProject,
 	MID_SESSION_INCOMPLETE_REASON,
 	pickQuicksignProjectForRegistryPopulate,
 	registryActNeedsMeetingPopulate,
@@ -110,5 +111,62 @@ describe("pickQuicksignProjectForRegistryPopulate", () => {
 
 	it("returns null for an empty list", () => {
 		expect(pickQuicksignProjectForRegistryPopulate([])).toBeNull()
+	})
+})
+
+
+describe("isCompletedNotarizationProject", () => {
+	const sealed = {
+		signingProvider: "qsign" as const,
+		status: "completed",
+		notarizedFileObjectId: "file-1",
+		sealedAt: new Date("2026-12-01T16:00:00.000Z"),
+		completedAt: new Date("2026-12-01T16:00:00.000Z"),
+	}
+
+	it("is true for a sealed QSIGN project", () => {
+		expect(isCompletedNotarizationProject(sealed)).toBe(true)
+	})
+
+	it("is true for a completed DocOnChain project even before End Session", () => {
+		expect(
+			isCompletedNotarizationProject({
+				signingProvider: "doconchain",
+				status: "completed",
+				notarizedFileObjectId: "file-1",
+				sealedAt: null,
+				completedAt: new Date("2026-12-01T16:00:00.000Z"),
+			})
+		).toBe(true)
+		expect(
+			isCompletedNotarizationProject({
+				signingProvider: "doconchain",
+				status: "completed",
+				notarizedFileObjectId: null,
+				sealedAt: null,
+				completedAt: new Date("2026-12-01T16:00:00.000Z"),
+			})
+		).toBe(true)
+	})
+
+	it("is false while signing is still in progress", () => {
+		expect(
+			isCompletedNotarizationProject({
+				signingProvider: "doconchain",
+				status: "pending_signatures",
+				notarizedFileObjectId: null,
+				sealedAt: null,
+				completedAt: null,
+			})
+		).toBe(false)
+		expect(
+			isCompletedNotarizationProject({
+				signingProvider: "qsign",
+				status: "completed",
+				notarizedFileObjectId: null,
+				sealedAt: null,
+				completedAt: null,
+			})
+		).toBe(false)
 	})
 })

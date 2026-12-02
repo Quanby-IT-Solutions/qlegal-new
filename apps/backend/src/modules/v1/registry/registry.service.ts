@@ -163,11 +163,17 @@ import {
 	monthlyBookUploadGateFromRows,
 } from "./lib/monthly-book-upload-gate"
 import {
+	isCompletedNotarizationProject,
 	isSealedQsignProject,
 	MID_SESSION_INCOMPLETE_REASON,
 	pickQuicksignProjectForRegistryPopulate,
 	registryActNeedsMeetingPopulate,
 } from "./lib/registry-act-populate-guard"
+import {
+	notarialBookCompletedVisibilityWhere,
+	notarialBookListVisibilityWhere,
+	shouldKeepNotarialBookRow,
+} from "./lib/registry-act-book-visibility"
 import {
 	canVoidRegistryAct,
 	meetingSyncCompletionPatch,
@@ -1303,7 +1309,8 @@ export class RegistryService {
 				// UUID. Everything below that asks DocOnChain or DocuSign is skipped for it.
 				const isSealedQsign = isSealedQsignProject(project)
 				// A sealed QSIGN package is itself the end of the ceremony, so its entry is published.
-				const publishToNotarialBook = publishWhenSessionEnded || isSealedQsign
+				const publishToNotarialBook =
+					publishWhenSessionEnded || isCompletedNotarizationProject(project)
 				if (!projectUuid && project.signingMode !== "pre_signed" && !isSealedQsign) {
 					skipped++
 					continue
@@ -2468,22 +2475,9 @@ export class RegistryService {
 			.where(
 				and(
 					eq(registryActs.enpUserId, enpUserId),
-					// Hide mid-session drafts that are still in progress. Ended acts, cancelled
-					// sessions (no-show and similar), and recorded incomplete acts stay in the book.
-					or(
-						eq(appointments.status, "ended"),
-						eq(appointments.status, "cancelled"),
-						and(
-							isNull(registryActs.appointmentId),
-							or(
-								ne(registryActs.completionStatus, "incomplete"),
-								and(
-									isNotNull(registryActs.incompleteReason),
-									ne(registryActs.incompleteReason, MID_SESSION_INCOMPLETE_REASON)
-								)
-							)
-						)
-					)
+					// Hide mid-session reserved drafts. Completed/void IEN and REN acts are
+					// listed even while the appointment is still in_session or confirmed.
+					notarialBookListVisibilityWhere()
 				)
 			)
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
@@ -2496,9 +2490,12 @@ export class RegistryService {
 		const visibleRows = rows.filter(({ row, appointmentStatus }) => {
 			if (!canonicalRowIds.has(row.id)) return false
 			if (shouldHideUnresolvedStampAct(row, appointmentStatus ?? null)) return false
-			// Cancelled reserved slots stay visible even when principals are still Pending.
-			if (appointmentStatus === "cancelled") return true
-			return !isPendingPrincipalBookEntry(row)
+			return shouldKeepNotarialBookRow({
+				completionStatus: row.completionStatus,
+				appointmentStatus: appointmentStatus ?? null,
+				hideUnresolvedStamp: false,
+				pendingPrincipal: isPendingPrincipalBookEntry(row),
+			})
 		})
 
 		const resolvedParties = await Promise.all(
@@ -2579,13 +2576,12 @@ export class RegistryService {
 		const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1)
 		const visibilityWhere = and(
 			eq(registryActs.enpUserId, enpUserId),
-			eq(registryActs.completionStatus, "completed"),
-			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended"))
+			notarialBookCompletedVisibilityWhere()
 		)
 		const pendingScWhere = and(
 			eq(registryActs.enpUserId, enpUserId),
 			inArray(registryActs.completionStatus, ["completed", "incomplete"]),
-			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+			notarialBookListVisibilityWhere(),
 			inArray(registryActs.scStatus, [
 				"draft",
 				"pending_upload",
@@ -2598,7 +2594,7 @@ export class RegistryService {
 		const syncedWhere = and(
 			eq(registryActs.enpUserId, enpUserId),
 			inArray(registryActs.completionStatus, ["completed", "incomplete"]),
-			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+			notarialBookListVisibilityWhere(),
 			inArray(registryActs.scStatus, ["synced", "approved"])
 		)
 
@@ -5031,6 +5027,10 @@ export class RegistryService {
 
 			if (!submit.ok) {
 				return { actId, success: false, error: submit.error ?? "SC sync failed" }
+			}
+			// Incomplete ENB slots are Supreme Court registry records without a notarized PDF.
+			if (row.completionStatus === "incomplete") {
+				return { actId, success: true, error: null }
 			}
 			if (submit.upload?.status === "failed" || submit.upload?.status === "missing_pdf") {
 				const reason =

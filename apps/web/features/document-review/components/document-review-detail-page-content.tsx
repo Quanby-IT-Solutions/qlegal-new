@@ -48,6 +48,8 @@ import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/compon
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
+import { notarizationCompleteBlocksCancel } from "@/features/appointments/lib/meeting-client-no-show"
+import { QuicksignNotarizedPdfActions } from "@/features/quicksign/components/quicksign-notarized-pdf-actions"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
@@ -1105,10 +1107,22 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{request.status === "quote_sent" ? "Cancel quote" : "Decline"}
 								</Button>
 							) : null}
-							{!isEnp && approvedMeeting ? (
+							{!isEnp &&
+							approvedMeeting &&
+							!request.notarizationComplete &&
+							!notarizationCompleteBlocksCancel({
+								appointmentPurpose: approvedMeeting.appointmentPurpose,
+								enbSigningStatus: approvedMeeting.enbSigningStatus,
+							}) ? (
 								<ClientCancelAppointmentButton appointment={approvedMeeting} />
 							) : null}
-							{isAssignedEnp && approvedMeeting ? (
+							{isAssignedEnp &&
+							approvedMeeting &&
+							!request.notarizationComplete &&
+							!notarizationCompleteBlocksCancel({
+								appointmentPurpose: approvedMeeting.appointmentPurpose,
+								enbSigningStatus: approvedMeeting.enbSigningStatus,
+							}) ? (
 								<EnpCancelAppointmentButton
 									appointment={approvedMeeting}
 									onCancelled={() => {
@@ -1349,6 +1363,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								const selected = selectedPreview?.fileObjectId === row.fileObjectId
 								const showReplace =
 									uploadViewer !== "other" && !request.ctc && row.latest && !row.removedReason
+								const sourceFile = request.files.find(file => file.fileObjectId === row.fileObjectId)
+								const notarizedReady =
+									sourceFile?.notarizedResult?.status === "completed" &&
+									Boolean(sourceFile.notarizedResult.appointmentId) &&
+									Boolean(
+										sourceFile.notarizedResult.signingDocumentFileId ?? sourceFile.fileObjectId
+									)
 								return (
 									<li
 										key={row.fileObjectId}
@@ -1412,6 +1433,22 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 															? (uploadClosedReason ?? undefined)
 															: "Available after the client has paid the quote"
 													}
+												/>
+											</div>
+										) : null}
+										{notarizedReady && sourceFile?.notarizedResult?.appointmentId ? (
+											<div className="w-full min-w-0 sm:ml-auto sm:w-auto">
+												<QuicksignNotarizedPdfActions
+													// Project URL is ENP-only; clients use the meeting document route.
+													quicksignProjectId={isEnp ? sourceFile.quicksignProjectId : null}
+													appointmentId={sourceFile.notarizedResult.appointmentId}
+													documentFileId={
+														sourceFile.notarizedResult.signingDocumentFileId ??
+														row.fileObjectId
+													}
+													documentTitle={row.displayName ?? "Document"}
+													registrySynced
+													canAccessNotarized
 												/>
 											</div>
 										) : null}

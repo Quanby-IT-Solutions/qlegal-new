@@ -28,6 +28,7 @@ import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
 import { Skeleton } from "@/core/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { formatManilaDateTime } from "@/features/document-verification/qsign/lib/format"
 
 import {
@@ -37,6 +38,12 @@ import {
 	useSaveRevisionDraft,
 	versionPdfUrl,
 } from "../api/notarized-revisions.hooks"
+import {
+	certificateSummary,
+	counterLabel,
+	isBlockingFinding,
+	publishBlockedCopy,
+} from "../lib/certificate"
 import { revisionDiffIsEmpty } from "../lib/diff-hash"
 import { normalizedOverrides, sameOverrides } from "../lib/overrides"
 import {
@@ -46,6 +53,7 @@ import {
 } from "../lib/revision-errors"
 import { autosaveLabel } from "../lib/revision-labels"
 import { AffiantForm } from "./affiant-form"
+import { CertificateDetailsPanel } from "./certificate-details-panel"
 import { DraftPreviewDialog } from "./draft-preview-dialog"
 import { PublishRevisionDialog } from "./publish-revision-dialog"
 import { RevisionCanvas } from "./revision-canvas"
@@ -92,6 +100,8 @@ export function RevisionEditor({ revisionId }: { revisionId: string }) {
 
 type SaveState = "idle" | "saving" | "saved" | "error"
 
+const ROW_FIT_KEYS = ["clause.text", "enp.fullName", "enp.rollNumber"]
+
 function LoadedRevisionEditor({
 	state,
 	onReload,
@@ -102,7 +112,12 @@ function LoadedRevisionEditor({
 	const router = useRouter()
 	const save = useSaveRevisionDraft()
 	const discard = useDiscardRevisionDraft()
-	const backdrop = useRevisionPdf(revisionBackdropUrl(state.revisionId))
+	// T-015b: certificate edits redraw the certificate page, so the backdrop reloads after a save.
+	const [backdropKey, setBackdropKey] = React.useState(0)
+	const backdrop = useRevisionPdf(revisionBackdropUrl(state.revisionId), backdropKey)
+	const [tab, setTab] = React.useState<string>("layout")
+	const [highlightKey, setHighlightKey] = React.useState<string | null>(null)
+	const [focusKey, setFocusKey] = React.useState<{ key: string; at: number } | null>(null)
 	const detailHref = `/admin/notarized-documents/${encodeURIComponent(state.projectId)}` as Route
 
 	const [overrides, setOverrides] = React.useState<RevisionOverrides>(state.overrides)
@@ -147,6 +162,12 @@ function LoadedRevisionEditor({
 				{ revisionId: state.revisionId, draftVersion, overrides: sending },
 				{
 					onSuccess: result => {
+						if (
+							JSON.stringify(sending.certificate ?? null) !==
+							JSON.stringify(saved.certificate ?? null)
+						) {
+							setBackdropKey(key => key + 1)
+						}
 						setDraftVersion(result.draftVersion)
 						setDiff(result.diff)
 						setWarnings(result.warnings)
@@ -205,7 +226,27 @@ function LoadedRevisionEditor({
 		return () => window.removeEventListener("keydown", onKey)
 	})
 
-	const overflow = warnings.some(warning => warning.code === "TEXT_OVERFLOW")
+	const certificate = certificateSummary(state.certificate, overrides, warnings)
+	const certificateBlocked = publishBlockedCopy(certificate)
+	// The whole certificate can't be drawn (the preview falls back). Wording or an ENP name too
+	// long to print is that row's own finding and shows on the row.
+	const unrenderable = warnings.find(
+		warning =>
+			warning.code === "CERTIFICATE_UNRENDERABLE" && !ROW_FIT_KEYS.includes(warning.fieldKey ?? "")
+	)
+	const blockingFinding = warnings.some(isBlockingFinding)
+	const goToFirst = () => {
+		const key =
+			certificate.cantPrint[0] ??
+			certificate.unconfirmed[0] ??
+			(certificate.clauseMismatch ? "clause.text" : certificate.changed[0])
+		if (!key) return
+		setTab("certificate")
+		setFocusKey({ key, at: Date.now() })
+	}
+	const overflow = warnings.some(
+		warning => warning.code === "TEXT_OVERFLOW" && warning.fieldKey === undefined
+	)
 	const enbMismatch = warnings.filter(warning => warning.code === "ENB_NAME_MISMATCH")
 	const canPublish =
 		!locked &&
@@ -214,6 +255,9 @@ function LoadedRevisionEditor({
 		saveState !== "error" &&
 		!overflow &&
 		!nameMissing &&
+		!certificateBlocked &&
+		!unrenderable &&
+		!blockingFinding &&
 		!revisionDiffIsEmpty(diff)
 
 	const label =
@@ -268,6 +312,37 @@ function LoadedRevisionEditor({
 						Publish corrected copy…
 					</Button>
 				</div>
+				{state.certificate ? (
+					<div className="flex w-full flex-wrap items-center justify-end gap-2 text-xs">
+						<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							className={
+								certificate.unconfirmed.length
+									? "text-foreground border-foreground/40 border bg-amber-500/12"
+									: undefined
+							}
+							aria-label={`${counterLabel(certificate)} Go to Certificate details.`}
+							onClick={goToFirst}
+							disabled={certificate.changed.length === 0}
+						>
+							{counterLabel(certificate)}
+						</Button>
+						{certificateBlocked ? (
+							<span className="text-muted-foreground">
+								{certificateBlocked}{" "}
+								<button
+									type="button"
+									className="text-foreground underline underline-offset-2"
+									onClick={goToFirst}
+								>
+									Go to the first unconfirmed row
+								</button>
+							</span>
+						) : null}
+					</div>
+				) : null}
 			</div>
 
 			{narrow ? (
@@ -327,6 +402,16 @@ function LoadedRevisionEditor({
 				</div>
 			) : null}
 
+			{unrenderable ? (
+				<p
+					role="alert"
+					className="bg-destructive/10 dark:bg-destructive/20 rounded-md p-3 text-sm text-red-700 dark:text-red-300"
+				>
+					The certificate can&apos;t be generated with these details. {unrenderable.message} The
+					last good preview is shown.
+				</p>
+			) : null}
+
 			{overflow ? (
 				<p
 					role="alert"
@@ -348,41 +433,79 @@ function LoadedRevisionEditor({
 					onUndo={undo}
 					onRedo={redo}
 					onCommit={commit}
+					regions={state.certificate?.certificateRegions}
+					highlightKey={tab === "certificate" ? highlightKey : null}
+					onRegionClick={key => {
+						setTab("certificate")
+						setFocusKey({ key, at: Date.now() })
+					}}
 				/>
-				<aside className="space-y-4" aria-label="Signer details">
-					<div className="space-y-1">
-						<h2 className="text-base font-semibold">Signer details</h2>
-						<p className="text-muted-foreground text-xs">
-							Correct names and ID details on the certificate. Signers cannot be added or removed,
-							and signatures are locked.
-						</p>
-					</div>
-					<AffiantForm
-						affiants={state.affiants}
-						overrides={overrides}
-						disabled={locked}
-						onChange={commit}
-					/>
-					{!state.fieldTextRendered ? (
-						<div className="flex items-start gap-2">
-							<Checkbox
-								id="revision-include-text"
-								checked={overrides.includeTextFields === true}
-								disabled={locked}
-								onCheckedChange={value =>
-									commit({ ...overrides, includeTextFields: value === true ? true : undefined })
-								}
-							/>
-							<Label htmlFor="revision-include-text" className="leading-snug font-normal">
-								Also print the text and date fields the signers filled in
-							</Label>
-						</div>
-					) : null}
-					<p className="text-sm">
-						<Link className="underline underline-offset-2" href={detailHref}>
-							Back to document
-						</Link>
-					</p>
+				<aside className="space-y-4" aria-label="Correction tools">
+					<Tabs value={tab} onValueChange={value => setTab(String(value))}>
+						<TabsList className="w-full">
+							<TabsTrigger value="layout">Page layout</TabsTrigger>
+							<TabsTrigger value="certificate" disabled={!state.certificate}>
+								Certificate details
+							</TabsTrigger>
+						</TabsList>
+						<TabsContent value="layout" className="space-y-4 pt-3">
+							{state.certificate ? (
+								<p className="text-muted-foreground text-xs">
+									Signer names and ID details are in Certificate details.
+								</p>
+							) : (
+								<>
+									<div className="space-y-1">
+										<h2 className="text-base font-semibold">Signer details</h2>
+										<p className="text-muted-foreground text-xs">
+											Correct names and ID details on the certificate. Signers cannot be added or
+											removed, and signatures are locked.
+										</p>
+									</div>
+									<AffiantForm
+										affiants={state.affiants}
+										overrides={overrides}
+										disabled={locked}
+										onChange={commit}
+									/>
+								</>
+							)}
+							{!state.fieldTextRendered ? (
+								<div className="flex items-start gap-2">
+									<Checkbox
+										id="revision-include-text"
+										checked={overrides.includeTextFields === true}
+										disabled={locked}
+										onCheckedChange={value =>
+											commit({ ...overrides, includeTextFields: value === true ? true : undefined })
+										}
+									/>
+									<Label htmlFor="revision-include-text" className="leading-snug font-normal">
+										Also print the text and date fields the signers filled in
+									</Label>
+								</div>
+							) : null}
+							<p className="text-sm">
+								<Link className="underline underline-offset-2" href={detailHref}>
+									Back to document
+								</Link>
+							</p>
+						</TabsContent>
+						<TabsContent value="certificate" className="pt-3">
+							{state.certificate ? (
+								<CertificateDetailsPanel
+									state={state.certificate}
+									overrides={overrides}
+									affiants={state.affiants}
+									warnings={warnings}
+									disabled={locked}
+									onChange={commit}
+									onHighlight={setHighlightKey}
+									focusKey={focusKey}
+								/>
+							) : null}
+						</TabsContent>
+					</Tabs>
 				</aside>
 			</div>
 
@@ -402,6 +525,8 @@ function LoadedRevisionEditor({
 				diff={diff}
 				platformSealConfigured={state.platformSealConfigured}
 				scReuploadExpected={state.scReuploadExpected}
+				certificate={state.certificate}
+				revisionNumber={state.revisionNumber}
 				onPublished={() => {
 					setPublished(true)
 					setPublishOpen(false)

@@ -13,6 +13,9 @@ type IenSessionReview = Pick<
  * Document-review IEN quote appointments are created as `kind: "standard"` with
  * `sessionMode: "in_person"` (see ensureQuoteAppointmentForRow). Do not gate this
  * on `appointment.kind === "quicksign"`.
+ *
+ * `notarizationComplete` stays false until the linked appointment is published/ended
+ * (Done or seal→auto-publish), so Open IEN remains available as the path back to Done.
  */
 export function reviewIsReadyForEnpIenSession(
 	request: IenSessionReview | null | undefined

@@ -46,20 +46,20 @@ describe("qsignPlotFieldsComplete (T-012 T4)", () => {
 		).toBe(false)
 	})
 
-	it("rejects when the ENP has no field, including when no notary row exists yet", () => {
+	it("passes when clients have fields even without an ENP body field", () => {
 		expect(
 			qsignPlotFieldsComplete("p1", signers, [
 				signature("s-principal", "principal"),
 				signature("s-witness", "witness"),
 			])
-		).toBe(false)
+		).toBe(true)
 		expect(
 			qsignPlotFieldsComplete(
 				"p1",
 				signers.filter(signer => signer.role !== "notary"),
 				[signature("s-principal", "principal"), signature("s-witness", "witness")]
 			)
-		).toBe(false)
+		).toBe(true)
 	})
 
 	it("does not require fields from a party who already signed", () => {
@@ -69,7 +69,7 @@ describe("qsignPlotFieldsComplete (T-012 T4)", () => {
 				signers.map(signer =>
 					signer.id === "s-witness" ? { ...signer, signedAt: new Date() } : signer
 				),
-				[signature("s-principal", "principal"), signature("s-notary", "notary")]
+				[signature("s-principal", "principal")]
 			)
 		).toBe(true)
 	})
@@ -116,9 +116,10 @@ describe("IEN-only gates in quicksign.service (T-012, Ken)", () => {
 		)
 	})
 
-	it("runs the full-plot check and meeting copy for QSign IEN plots", () => {
+	it("runs the full-plot check for all QSign modes; meeting copy stays IEN-only", () => {
 		const mark = method("markPlotComplete")
-		expect(mark).toContain("if (ienFieldPlot) await this.assertQsignPlotComplete(")
+		expect(mark).toContain("await this.assertQsignPlotComplete(row.id)")
+		expect(mark).not.toContain("if (ienFieldPlot) await this.assertQsignPlotComplete(")
 		expect(mark).toContain("if (ienFieldPlot && appointmentId) {")
 	})
 

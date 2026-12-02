@@ -153,30 +153,9 @@ function QLearnCertificationCourseStep() {
 					new tab. Work through every module, then complete the <strong>Final Quiz</strong> at the
 					bottom of the course. When you return here, progress syncs automatically if QLearn shows
 					you passed.
-					<br />
-					<br />
-					Open the course on{" "}
-					<a
-						href="https://qlearns.com"
-						target="_blank"
-						rel="noopener noreferrer"
-						className="text-primary underline-offset-4 hover:underline"
-					>
-						qlearns.com
-					</a>{" "}
-					— your account is synced and you should be signed in automatically when the course opens.
-					If something doesn&apos;t work, contact support.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-5">
-				{progress ? (
-					<p className="text-muted-foreground text-sm">
-						QLearn progress: {progress.progressPercent}% · {progress.completion}
-						{progress.passed ? " · passed" : ""}
-						{courseComplete && syncCompletion.isPending ? " · syncing…" : ""}
-					</p>
-				) : null}
-
 				{courseComplete ? (
 					<div className="border-primary/30 bg-primary/5 space-y-3 rounded-lg border p-4">
 						<p className="text-sm font-medium">
