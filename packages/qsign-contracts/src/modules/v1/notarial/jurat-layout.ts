@@ -234,6 +234,59 @@ export function layoutNeedsParcelCount(layout: string | null | undefined): boole
 /** Largest parcel count the certificate prints. */
 export const MAX_PARCEL_COUNT = 999
 
+// ------------------------------------------------------------ instruments ----
+
+/**
+ * Instruments whose certificate is not their act's default one.
+ *
+ * QLegal host patch. A host that knows the instrument (not only the act)
+ * passes it with the render input, and the certificate takes the instrument's
+ * clause and template. The next contract type goes here: its act, its clause,
+ * the layout key it shares with {@link NOTARIAL_LAYOUTS}, and whether its
+ * parties sign on the left margin of the certificate page.
+ */
+export const NOTARIAL_INSTRUMENTS = ["CONTRACT_AFFECTING_LAND"] as const
+
+export type NotarialInstrument = (typeof NOTARIAL_INSTRUMENTS)[number]
+
+export type NotarialInstrumentInfo = {
+	/** The document type's name, as the upload and quote pickers show it. */
+	label: string
+	/** The act the instrument is notarized with. Any other act keeps its own certificate. */
+	act: NotarialAct
+	clause: CertificateClauseKey
+	layout: NotarialLayoutKey
+	/** The parties' signature slots run down the certificate page's left margin. */
+	marginSignatures: boolean
+}
+
+export const NOTARIAL_INSTRUMENT_INFO = {
+	CONTRACT_AFFECTING_LAND: {
+		label: "Contract Affecting Land",
+		act: "ACKNOWLEDGMENT",
+		clause: "ACKNOWLEDGMENT_LAND",
+		layout: "LAND_CONTRACT_ACKNOWLEDGMENT",
+		marginSignatures: true,
+	},
+} as const satisfies Record<NotarialInstrument, NotarialInstrumentInfo>
+
+export function isNotarialInstrument(
+	value: string | null | undefined
+): value is NotarialInstrument {
+	return typeof value === "string" && (NOTARIAL_INSTRUMENTS as readonly string[]).includes(value)
+}
+
+/** Whether a clause's certificate page carries the parties' left-margin signature slots. */
+export function clauseHasMarginSignatures(
+	clause: CertificateClauseKey | null | undefined
+): boolean {
+	return NOTARIAL_INSTRUMENTS.some(
+		key =>
+			NOTARIAL_INSTRUMENT_INFO[key].marginSignatures &&
+			NOTARIAL_INSTRUMENT_INFO[key].clause === clause
+	)
+}
+
 // ------------------------------------------------------------ jurat only ----
 
 /** Layout keys whose act is JURAT. `notarial-layouts.test.ts` checks the list. */
@@ -269,6 +322,13 @@ export type ClauseFacts = {
 	totalPages: number
 	/** Parcels of land. Read only by ACKNOWLEDGMENT_LAND. */
 	parcels: number
+	/**
+	 * ACKNOWLEDGMENT_LAND only: the text printed in the pages blank, before
+	 * the number in parentheses. Absent or blank prints the count in words.
+	 */
+	pagesInWords?: string
+	/** ACKNOWLEDGMENT_LAND only: the text in the parcels blank. Absent prints the count in words. */
+	parcelsInWords?: string
 	/**
 	 * Persons in the identity table (the affiants). Exactly 1 prints the
 	 * singular, gender-neutral wording ("the person named below", "the same
@@ -337,6 +397,20 @@ const blank = (text: string): ClauseSegment => ({ text, bold: true, underline: t
 
 const PAGE_NOUN = (n: number) => (n === 1 ? "page" : "pages")
 
+/** Longest text a land blank prints; longer input is cut, never wrapped past the reservation. */
+export const COUNT_WORDS_MAX_LENGTH = 40
+
+/**
+ * "three (3)" as two filled blanks, the text and the number, with the
+ * parentheses left plain. `words` is the host's text for the first blank;
+ * absent or blank, the count is spelled out.
+ */
+function countBlanks(words: string | undefined, count: number): ClauseSegment[] {
+	const text =
+		words?.replace(/\s+/g, " ").trim().slice(0, COUNT_WORDS_MAX_LENGTH) || countWord(count)
+	return [blank(text), plain(" ("), blank(String(count)), plain(")")]
+}
+
 /** One person in the identity table: the clause speaks of "the person", not "the persons". */
 export function clauseIsSingular(facts: Pick<ClauseFacts, "signerCount">): boolean {
 	return facts.signerCount === 1
@@ -402,14 +476,18 @@ export function certificateClause(
 								? "The affiant is known to me to be the same person who executed the foregoing instrument and acknowledged that the same is their free act and voluntary deed. This instrument, consisting of "
 								: "They are known to me to be the same persons who executed the foregoing instrument and acknowledged that the same is their free act and voluntary deed. This instrument, consisting of "
 						),
-						blank(`${countWord(pages)} (${pages})`),
+						// The land template's blanks are two fields each: the text on the
+						// line, then the number in parentheses (QLegal host patch).
+						...(land
+							? countBlanks(facts.pagesInWords, pages)
+							: [blank(`${countWord(pages)} (${pages})`)]),
 						plain(
 							` ${PAGE_NOUN(pages)}, including this page where the acknowledgment is written, has been signed by the parties and their instrumental witnesses${land ? ", and sealed with my notarial seal" : ""}.`
 						),
 						...(land
 							? [
 									plain(" The instrument involves "),
-									blank(`${countWord(parcels)} (${parcels})`),
+									...countBlanks(facts.parcelsInWords, parcels),
 									plain(` ${parcels === 1 ? "parcel" : "parcels"} of land.`),
 								]
 							: []),

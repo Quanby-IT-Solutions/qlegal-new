@@ -7,6 +7,7 @@ import { PDFDocument } from "pdf-lib"
 import {
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	certificateLayout,
+	clauseKeyForRenderInput,
 	enpCommissionVerifyUrl,
 	loadNotarialAssets,
 	renderNotarialFrame,
@@ -25,15 +26,15 @@ import {
 	mapQlegalActType,
 	mapQlegalNotarizationMode,
 	mergeQuicksignEdstReceiptSources,
-	type QuicksignEdstReceiptSource,
 	notarialRenderInputFor,
 	NOTARIO_COMPANY_NAME,
-	pickRegistryActForDocument,
 	NOTARIO_PRODUCT_NAME,
+	pickRegistryActForDocument,
 	prepareQlegalNotarialCertificate,
 	qlegalRowsToNotarialRenderInput,
 	renderQlegalNotarialCertificate,
 	type QlegalNotarialRows,
+	type QuicksignEdstReceiptSource,
 } from "./qlegal-notarial-render-adapter"
 
 jest.mock("@/common/database/database.client", () => ({
@@ -497,6 +498,32 @@ describe("qlegal notarial render adapter", () => {
 		expect(clause).toContain("Date of certification: November 25, 2026")
 		expect(clause).toContain("Request Reference No.: CTC-20261123-ABCDEF")
 		expect(clause.startsWith(CTC_CERTIFICATE_CLAUSE_TEXT ?? "")).toBe(true)
+	})
+
+	it("selects the Contract Affecting Land certificate from the receipt's document type", async () => {
+		const plain = baseRows()
+		const land = (documentType: string, notarizationType = "acknowledgment") =>
+			baseRows({
+				notarizationType,
+				receipt: plain.receipt && { ...plain.receipt, documentType, notarizationType },
+			})
+		const input = qlegalRowsToNotarialRenderInput(land("Contract Affecting Land"))
+		expect(input.instrument).toBe("CONTRACT_AFFECTING_LAND")
+		expect(clauseKeyForRenderInput(input)).toBe("ACKNOWLEDGMENT_LAND")
+		const lines = await certificateLines(land("Contract Affecting Land"))
+		const text = lines
+			.map(line => line.text)
+			.join(" ")
+			.replace(/\s+/g, " ")
+			.replace(/\(\s+/g, "(")
+			.replace(/\s+\)/g, ")")
+		expect(text).toContain("parcel of land")
+		// Every other type keeps its act's own certificate.
+		expect(qlegalRowsToNotarialRenderInput(plain).instrument).toBeUndefined()
+		expect(clauseKeyForRenderInput(qlegalRowsToNotarialRenderInput(plain))).toBe("ACKNOWLEDGMENT")
+		// The land certificate is an acknowledgment: a jurat keeps the jurat.
+		const jurat = qlegalRowsToNotarialRenderInput(land("Contract Affecting Land", "jurat"))
+		expect(clauseKeyForRenderInput(jurat)).toBe("JURAT")
 	})
 
 	it("builds NotarialRenderInput from an ENP profile, registry act, eDST receipt, and KYC", () => {

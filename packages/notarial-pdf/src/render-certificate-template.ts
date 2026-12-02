@@ -40,6 +40,9 @@ import {
 	drawCertificateChromeV11,
 	drawCertificateQrsV11,
 	drawCertificateValuesV11,
+	drawMarginSignatureStripV11,
+	inCertificateBody,
+	type MarginSignatureLabel,
 } from "./certificate-v11-render.js"
 import {
 	drawReferenceScPortals,
@@ -221,7 +224,20 @@ export type CertificatePrefill = {
 	 * certificate page being composed. Ignored on v3-v6. `signerCount` picks
 	 * the singular wording for one affiant; omitted, the printed rows decide.
 	 */
-	clauseFacts?: { totalPages: number; parcels: number; signerCount?: number }
+	clauseFacts?: {
+		totalPages: number
+		parcels: number
+		signerCount?: number
+		/** Land acknowledgment: the text in the pages and parcels blanks. */
+		pagesInWords?: string
+		parcelsInWords?: string
+	}
+	/**
+	 * QLegal host patch: the caption beside each left-margin signature slot,
+	 * top to bottom. Read only by a layout with margin slots; absent captions
+	 * read "Principal".
+	 */
+	marginSignatureLabels?: readonly MarginSignatureLabel[]
 	/** `Digitally signed on …` and `IP Geolocation: …`, as of composition. */
 	signedStamp: string
 	ipLocation: string
@@ -361,44 +377,14 @@ async function composeCertificateV11(
 		helveticaBold: fonts.helveticaBold,
 	}
 	const courtSeal = await pdf.embedPng(loadNotarialAssets().supremeCourtSeal)
-	drawCertificateChromeV11(page, faces, layout)
+	// A scaled body (the land acknowledgment) is drawn under its `cm`; the
+	// footer portals, the margin strip and the QR symbols are page space.
+	inCertificateBody(page, layout, body => drawCertificateChromeV11(page, faces, body))
 	await drawReferenceScPortals(pdf, page)
-	drawCertificateValuesV11(
-		page,
-		faces,
-		layout,
-		{
-			enbEntry: prefill.enbEntry,
-			...(prefill.notarialRegistryId ? { notarialRegistryId: prefill.notarialRegistryId } : {}),
-			edstLabel: prefill.edstLabel,
-			edstDetails: prefill.edstDetails,
-			swornDate: prefill.swornDate,
-			...(prefill.clauseFacts ? { clauseFacts: prefill.clauseFacts } : {}),
-			...(prefill.clauseOverride ? { clauseOverride: prefill.clauseOverride } : {}),
-			signedStamp: prefill.signedStamp,
-			ipLocation: prefill.ipLocation,
-			signerRows: Array.from({ length: layout.signerCapacity }, (_unused, index) => {
-				const detailed = prefill.signerDetails?.[index]
-				if (detailed) return detailed
-				const name = prefill.notary ? prefill.signers[index] : undefined
-				return name ? { name, identity: "", issuance: "" } : null
-			}),
-			notary: prefill.notary
-				? {
-						name: prefill.notary.name,
-						rollLines: [
-							`Roll of Attorneys No. ${prefill.notary.rollNumber}`,
-							...V3_NOTARY_STATIC_LINES,
-						],
-						details: CERTIFICATE_DETAIL_LABELS.map((label, index) => ({
-							label,
-							value: prefill.notary?.details[index] ?? "",
-						})),
-					}
-				: null,
-		},
-		courtSeal
+	inCertificateBody(page, layout, body =>
+		drawCertificateValuesV11(page, faces, body, v11Values(body, prefill), courtSeal)
 	)
+	drawMarginSignatureStripV11(page, faces, layout, prefill.marginSignatureLabels)
 	drawCertificateQrsV11(page, layout, prefill.verifyBaseUrl, {
 		commissionUrl: prefill.notary
 			? enpCommissionVerifyUrl(
@@ -408,6 +394,43 @@ async function composeCertificateV11(
 				)
 			: "",
 	})
+}
+
+/** What composition prints into the body: every value registration knows. */
+function v11Values(
+	layout: CertificateLayout,
+	prefill: CertificatePrefill
+): Parameters<typeof drawCertificateValuesV11>[3] {
+	return {
+		enbEntry: prefill.enbEntry,
+		...(prefill.notarialRegistryId ? { notarialRegistryId: prefill.notarialRegistryId } : {}),
+		edstLabel: prefill.edstLabel,
+		edstDetails: prefill.edstDetails,
+		swornDate: prefill.swornDate,
+		...(prefill.clauseFacts ? { clauseFacts: prefill.clauseFacts } : {}),
+		...(prefill.clauseOverride ? { clauseOverride: prefill.clauseOverride } : {}),
+		signedStamp: prefill.signedStamp,
+		ipLocation: prefill.ipLocation,
+		signerRows: Array.from({ length: layout.signerCapacity }, (_unused, index) => {
+			const detailed = prefill.signerDetails?.[index]
+			if (detailed) return detailed
+			const name = prefill.notary ? prefill.signers[index] : undefined
+			return name ? { name, identity: "", issuance: "" } : null
+		}),
+		notary: prefill.notary
+			? {
+					name: prefill.notary.name,
+					rollLines: [
+						`Roll of Attorneys No. ${prefill.notary.rollNumber}`,
+						...V3_NOTARY_STATIC_LINES,
+					],
+					details: CERTIFICATE_DETAIL_LABELS.map((label, index) => ({
+						label,
+						value: prefill.notary?.details[index] ?? "",
+					})),
+				}
+			: null,
+	}
 }
 
 function pending(

@@ -10,7 +10,7 @@ import {
 	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	certificateLayout,
 	certificateLayoutVersionForClause,
-	clauseKeyForAct,
+	clauseKeyForRenderInput,
 	composeResolvedNotarizedPdf,
 	describeFrameSkips,
 	drawRevisionNotice,
@@ -19,6 +19,7 @@ import {
 	generateVerificationCode,
 	juratSnapshotFromNotarialRenderInput,
 	mergeSignatures,
+	notarialLayoutForRenderInput,
 	NotarialRenderError,
 	renderNotarialCertificate,
 	stampNotarialDocumentPages,
@@ -263,16 +264,12 @@ export async function composeQsignUnsignedPackage(
 		: await sanitizePdfBytes(input.originalPdf, "complete")
 	const merged = await mergeSignatures(original, input.signatures)
 	const overlaid = await withTextOverlays(merged.bytes, input.textOverlays)
-	const layoutVersion =
-		input.layoutVersion ??
-		certificateLayoutVersionForClause(clauseKeyForAct(input.renderInput.actType))
+	// The instrument's clause when it has one (a Contract Affecting Land acknowledgment).
+	const clause = clauseKeyForRenderInput(input.renderInput)
+	const layoutVersion = input.layoutVersion ?? certificateLayoutVersionForClause(clause)
 	const certificateBytes = await renderNotarialCertificate(input.renderInput, { layoutVersion })
 	const appended = await appendCertificate(overlaid.bytes, certificateBytes)
-	const layout = certificateLayout(
-		layoutVersion,
-		input.renderInput.affiants.length,
-		clauseKeyForAct(input.renderInput.actType)
-	)
+	const layout = certificateLayout(layoutVersion, input.renderInput.affiants.length, clause)
 	const code = input.verificationCode ?? generateVerificationCode()
 	// Only v11 stamps the reference header and seal card on uploaded pages. A
 	// v10 (or older) package renders exactly as it did at 4759584: the
@@ -286,7 +283,13 @@ export async function composeQsignUnsignedPackage(
 		certificatePages: appended.certificatePages,
 		layoutVersion: layout.version,
 		signerCount: input.renderInput.affiants.length,
-		notarialLayout: layoutKeyForAct(input.renderInput.actType),
+		notarialLayout:
+			notarialLayoutForRenderInput(input.renderInput) ?? layoutKeyForAct(input.renderInput.actType),
+		...(input.renderInput.parcelCount ? { parcelCount: input.renderInput.parcelCount } : {}),
+		...(input.renderInput.pagesInWords ? { pagesInWords: input.renderInput.pagesInWords } : {}),
+		...(input.renderInput.parcelsInWords
+			? { parcelsInWords: input.renderInput.parcelsInWords }
+			: {}),
 		// v11 stamps the reference header and seal card after resolve, so the
 		// signature covers them. v10 and older keep the registration frame.
 		pageFrame: referenceFrame ? "qsign-reference" : "registration",

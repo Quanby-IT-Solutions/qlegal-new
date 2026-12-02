@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { COUNT_WORDS_MAX_LENGTH, NOTARIAL_INSTRUMENTS } from "./jurat-layout.js"
+
 /**
  * What a host hands `@repo/notarial-pdf` to render one notarial act.
  *
@@ -152,6 +154,15 @@ export const NotarialRenderInputSchema = z.object({
 	ipLocation: z.string().nullable().optional(),
 	mode: NotarialRenderModeSchema,
 	parcelCount: z.number().int().positive().optional(),
+	/**
+	 * QLegal host patch: the instrument, when its certificate differs from the
+	 * act's (see `NOTARIAL_INSTRUMENTS`). Absent: the act's own certificate.
+	 */
+	instrument: z.enum(NOTARIAL_INSTRUMENTS).optional(),
+	/** Land acknowledgment: text for the pages blank. Absent: the page count in words. */
+	pagesInWords: z.string().trim().max(COUNT_WORDS_MAX_LENGTH).optional(),
+	/** Land acknowledgment: text for the parcels blank. Absent: the parcel count in words. */
+	parcelsInWords: z.string().trim().max(COUNT_WORDS_MAX_LENGTH).optional(),
 	/**
 	 * Live Notarial Registry ID (`NRID-…`) from the Supreme Court sync.
 	 * Absent until a real id exists. A stub id is not a value.

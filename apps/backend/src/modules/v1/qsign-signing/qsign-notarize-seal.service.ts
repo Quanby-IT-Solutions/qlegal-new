@@ -10,7 +10,7 @@ import {
 	registryActs,
 	signingAuditEvents,
 } from "@repo/db/schema"
-import { clauseKeyForAct, type FrameSkipReport } from "@repo/notarial-pdf"
+import { clauseKeyForRenderInput, type FrameSkipReport } from "@repo/notarial-pdf"
 import {
 	PdfSanitizeError,
 	type CertificateSource,
@@ -272,7 +272,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		const layoutVersion = certificateLayoutVersionForNotaryField(
 			field,
 			sealedInput.affiants.length,
-			clauseKeyForAct(sealedInput.actType)
+			clauseKeyForRenderInput(sealedInput)
 		)
 		// Every read on `tx` is done. What is left is PDF work with no connection, so it can be
 		// abandoned at the cap without leaving a query running on a transaction that has rolled

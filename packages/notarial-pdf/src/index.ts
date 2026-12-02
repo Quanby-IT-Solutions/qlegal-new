@@ -56,9 +56,16 @@ export {
 	type Rect,
 	type StoredCertificateGeometry,
 } from "./certificate-layout.js"
-export { CERTIFICATE_V11 } from "./certificate-layout-v11.js"
+export {
+	CERTIFICATE_V11,
+	// QLegal host patch: the land acknowledgment's left-margin signature strip.
+	CERTIFICATE_V11_MARGIN,
+	mapRectToPage,
+	marginSignatureFieldBoxes,
+	type CertificateBodyTransform,
+} from "./certificate-layout-v11.js"
 // QLegal host patch (T-015b): the host pre-checks a corrected ENP name/roll.
-export { assertNotaryTextFitsV11 } from "./certificate-v11-render.js"
+export { assertNotaryTextFitsV11, type MarginSignatureLabel } from "./certificate-v11-render.js"
 export { certificateNotaryPrefill, type CertificateNotaryPrefill } from "./certificate-prefill.js"
 export {
 	certificateDetailValues,
@@ -73,9 +80,11 @@ export { composeResolvedNotarizedPdf } from "./compose-resolved-notarized-pdf.js
 export { CertificateLayoutOverflowError, NotarialRenderError } from "./errors.js"
 export {
 	clauseKeyForAct,
+	clauseKeyForRenderInput,
 	clauseOverrideFor,
 	enbEntryFor,
 	juratSnapshotFromNotarialRenderInput,
+	notarialLayoutForRenderInput,
 	parseNotarialRenderInput,
 	renderNotarialCertificate,
 } from "./render-notarial-certificate.js"
