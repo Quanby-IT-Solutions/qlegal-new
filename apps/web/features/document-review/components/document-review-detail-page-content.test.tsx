@@ -144,6 +144,8 @@ vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 		isPending: false,
 	}),
 	useSaveHybridParticipantsMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useRemoveDocumentReviewFileMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useReplaceDocumentReviewFileMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDocumentReviewRequestQuery: () => ({
 		data: requestData,
 		isPending: requestPending,
@@ -656,6 +658,58 @@ describe("DocumentReviewDetailPageContent", () => {
 		).toBeVisible()
 		expect(screen.queryByText("Status")).not.toBeInTheDocument()
 		expect(screen.queryByText(/\d+ of \d+ steps/)).not.toBeInTheDocument()
+	})
+
+	describe("client replace and remove before the quote", () => {
+		const secondFile = {
+			...requestFixture.files[0]!,
+			fileObjectId: "file_456",
+			displayName: "deed.pdf",
+			sortOrder: 1,
+		}
+
+		function renderAsClient(overrides: Partial<typeof requestFixture>) {
+			profileData = { id: "client_123", role: "user" }
+			requestData = { ...requestFixture, ...overrides }
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+		}
+
+		it("offers Replace and Remove on every document while the request is pending", () => {
+			renderAsClient({
+				status: "pending",
+				files: [requestFixture.files[0]!, secondFile],
+			})
+
+			expect(screen.getByRole("button", { name: "Replace affidavit.pdf" })).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Remove affidavit.pdf" })).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Remove deed.pdf" })).toBeEnabled()
+		})
+
+		it("keeps Remove off the only document and explains why", () => {
+			renderAsClient({ status: "open", enpId: null, enpName: null })
+
+			expect(screen.getByRole("button", { name: "Replace affidavit.pdf" })).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Remove affidavit.pdf" })).toBeDisabled()
+		})
+
+		it("does not offer Remove once the quote is sent", () => {
+			renderAsClient({ status: "quote_sent", files: [requestFixture.files[0]!, secondFile] })
+
+			expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument()
+		})
+
+		it("does not offer Remove to the ENP", () => {
+			profileData = { id: "enp_123", role: "enp" }
+			requestData = {
+				...requestFixture,
+				enpId: "enp_123",
+				status: "pending",
+				files: [requestFixture.files[0]!, secondFile],
+			}
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument()
+		})
 	})
 
 	it("shows the hybrid signing setup read-only for the client while the quote is open", () => {
