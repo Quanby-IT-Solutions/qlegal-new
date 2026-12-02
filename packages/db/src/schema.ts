@@ -1597,6 +1597,68 @@ export const fileObjects = createTable(
 	]
 )
 
+/** One prior digital signature found in an uploaded PDF (see `presignedPdfEvidence`). */
+export type PresignedPdfSignatureRecord = {
+	type: "Sig" | "DocTimeStamp"
+	subFilter: string | null
+	signerName: string | null
+	issuer: string | null
+	issuerOrganization: string | null
+	/** ISO 8601 (UTC), from the CMS signingTime or the signature's `/M`. */
+	signingTime: string | null
+	reason: string | null
+	provider: string | null
+	certification: boolean
+	docMdpPermission: 1 | 2 | 3 | null
+	coversWholeFile: boolean
+}
+
+/**
+ * Evidence for a PDF that was already digitally signed elsewhere (Dropbox Sign, DocuSign, Adobe
+ * Acrobat Sign, …) when it was uploaded for notarization. The untouched original bytes are kept
+ * beside the upload (`original_s3_key`, same bucket) with their SHA-256, and the signatures the
+ * file carried are recorded as read from it (not validated). Certified (DocMDP) files are noted.
+ */
+export const presignedPdfEvidence = createTable(
+	"presigned_pdf_evidence",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		fileObjectId: t
+			.text("file_object_id")
+			.notNull()
+			.unique()
+			.references(() => fileObjects.id, { onDelete: "cascade" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "restrict" }),
+		originalS3Key: t.text("original_s3_key").notNull(),
+		originalSha256: t.text("original_sha256").notNull(),
+		originalSizeBytes: t.bigint("original_size_bytes", { mode: "number" }).notNull(),
+		signatureCount: t.integer("signature_count").notNull(),
+		certified: t.boolean("certified").notNull().default(false),
+		docMdpPermission: t.integer("docmdp_permission"),
+		provider: t.text("provider"),
+		signatures: t
+			.jsonb("signatures")
+			.$type<PresignedPdfSignatureRecord[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
+		/** Set by the application (JS Date) when the upload was inspected. */
+		detectedAt: t.timestamp("detected_at").notNull(),
+	}),
+	t => [
+		index("presigned_pdf_evidence_sub_org_id_idx").on(t.subOrgId),
+		check(
+			"presigned_pdf_evidence_docmdp_permission_chk",
+			sql`${t.docMdpPermission} IS NULL OR ${t.docMdpPermission} BETWEEN 1 AND 3`
+		),
+	]
+)
+
 /**
  * Durable, at-least-once queue for ClamAV scans.  Keeping this in Postgres means
  * uploads remain scan-able across worker deploys and Redis outages.

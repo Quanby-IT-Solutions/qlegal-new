@@ -50,6 +50,7 @@ jest.mock("@repo/db/schema", () => {
 		fileObjects: table,
 		fileScanJobs: table,
 		paymentIntents: table,
+		presignedPdfEvidence: table,
 		quicksignProjects: table,
 		subOrgs: table,
 		users: table,
@@ -60,7 +61,12 @@ jest.mock("@repo/contracts", () => {
 	const ren = jest.requireActual(
 		"../../../../../../packages/contracts/src/modules/v1/appointments/ren-recording-preference.ts"
 	)
+	// Upload type sniffing and pre-signed PDF detection run on every document upload.
+	const pdfInspect = jest.requireActual(
+		"../../../../../../packages/contracts/src/utils/pdf-inspect.ts"
+	)
 	return {
+		...pdfInspect,
 		canAccessRenSessionRecording: ren.canAccessRenSessionRecording,
 	}
 })

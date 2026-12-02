@@ -5,6 +5,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 
+import { pdfIsEncrypted } from "@repo/contracts"
+
 const execFileAsync = promisify(execFile)
 
 let resolvedQpdfBinary: string | undefined
@@ -71,10 +73,15 @@ export async function resolveQpdfBinary(): Promise<string> {
 	)
 }
 
-/** True when the PDF declares standard encryption (DocOnChain `document_password`). */
-export function pdfBufferLooksEncrypted(bytes: Buffer): boolean {
+/**
+ * True when the PDF is encrypted (DocOnChain `document_password`, or any open- or owner-password
+ * PDF): a trailer on the `startxref` / `/Prev` chain, or a cross-reference stream dictionary,
+ * declares `/Encrypt`. A page that merely mentions the text `/Encrypt` is not encrypted. Only when
+ * no trailer can be read at all does this fall back to the old text scan (see `pdfIsEncrypted`).
+ */
+export function pdfBufferLooksEncrypted(bytes: Buffer | Uint8Array): boolean {
 	if (!bytes.length) return false
-	return bytes.includes(Buffer.from("/Encrypt"))
+	return pdfIsEncrypted(bytes)
 }
 
 /**

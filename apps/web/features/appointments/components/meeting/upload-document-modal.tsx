@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import {
+	PRESIGNED_PDF_NOTICE,
 	validateNotarialFeeRemarks,
 	type Appointment,
 	type AppointmentBookedDocumentType,
@@ -27,16 +28,13 @@ import {
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
 import {
-	consumePendingNotarialFeeRemarks,
-	peekPendingNotarialFeeRemarks,
-} from "@/features/registry/lib/renotarization-handoff"
-import {
 	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
 	MEETING_DOCUMENT_HINT,
 	validateMeetingDocumentSourceFile,
 } from "@/features/appointments/lib/convert-file-to-pdf"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { isPdfByContent, pdfFileHasPriorSignature } from "@/features/appointments/lib/presigned-pdf"
 import { validateMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 import {
 	DOCUMENT_INSTRUMENT_OPTIONS,
@@ -44,6 +42,10 @@ import {
 	isDocumentInstrumentSelectionValid,
 	resolveDocumentInstrumentTitle,
 } from "@/features/legal-templates/lib/document-instrument-options"
+import {
+	consumePendingNotarialFeeRemarks,
+	peekPendingNotarialFeeRemarks,
+} from "@/features/registry/lib/renotarization-handoff"
 
 function formatPhp(amount: number): string {
 	return `₱${Math.floor(amount).toLocaleString("en-PH")}`
@@ -103,6 +105,7 @@ export function UploadDocumentModal({
 	const [formError, setFormError] = React.useState<string | null>(null)
 	const [isConverting, setIsConverting] = React.useState(false)
 	const [convertedFrom, setConvertedFrom] = React.useState<string | null>(null)
+	const [hasPriorSignature, setHasPriorSignature] = React.useState(false)
 	const inputRef = React.useRef<HTMLInputElement>(null)
 	const convertGenRef = React.useRef(0)
 
@@ -119,6 +122,7 @@ export function UploadDocumentModal({
 		setFormError(null)
 		setIsConverting(false)
 		setConvertedFrom(null)
+		setHasPriorSignature(false)
 	}
 
 	React.useEffect(() => {
@@ -164,6 +168,7 @@ export function UploadDocumentModal({
 		const gen = ++convertGenRef.current
 		setFileError(null)
 		setConvertedFrom(null)
+		setHasPriorSignature(false)
 		if (!next) {
 			setFile(null)
 			setIsConverting(false)
@@ -177,12 +182,14 @@ export function UploadDocumentModal({
 			return
 		}
 
-		const needsConvert = !(
-			next.type.toLowerCase() === "application/pdf" || /\.pdf$/i.test(next.name)
-		)
+		const needsConvert =
+			!(next.type.toLowerCase() === "application/pdf" || /\.pdf$/i.test(next.name)) &&
+			!(await isPdfByContent(next))
+		if (gen !== convertGenRef.current) return
 		setIsConverting(needsConvert)
 		try {
 			const pdf = await ensureMeetingDocumentPdf(next)
+			const priorSignature = !needsConvert && (await pdfFileHasPriorSignature(pdf))
 			if (gen !== convertGenRef.current) return
 			const err = validateMeetingDocumentFile(pdf)
 			if (err) {
@@ -191,6 +198,7 @@ export function UploadDocumentModal({
 				return
 			}
 			setFile(pdf)
+			setHasPriorSignature(priorSignature)
 			if (needsConvert) setConvertedFrom(next.name)
 			if (!isEnp && !documentName.trim()) {
 				const base = next.name.replace(/\.(pdf|docx|jpe?g|png)$/i, "")
@@ -344,6 +352,11 @@ export function UploadDocumentModal({
 						{fileError ? (
 							<p className="text-destructive text-xs" role="alert">
 								{fileError}
+							</p>
+						) : null}
+						{hasPriorSignature && file && !fileError ? (
+							<p className="text-muted-foreground text-xs" role="status">
+								{PRESIGNED_PDF_NOTICE}
 							</p>
 						) : null}
 					</div>

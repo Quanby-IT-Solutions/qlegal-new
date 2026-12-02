@@ -8,6 +8,7 @@ import {
 	bytesForUploadLimitMb,
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
+	PRESIGNED_PDF_NOTICE,
 	type DocumentUploadLimitMb,
 } from "@repo/contracts"
 
@@ -20,6 +21,7 @@ import {
 	MEETING_DOCUMENT_HINT_NO_TOTAL_LIMIT,
 	meetingDocumentHintForLimitMb,
 } from "@/features/appointments/lib/convert-file-to-pdf"
+import { pdfFileHasPriorSignature } from "@/features/appointments/lib/presigned-pdf"
 import {
 	uploadDocumentReviewFile,
 	uploadOpenDocumentFile,
@@ -331,6 +333,7 @@ export function DocumentsUploadStep({
 							: `Added ${pdf.name}`
 					)
 				}
+				if (await pdfFileHasPriorSignature(pdf)) toast.info(PRESIGNED_PDF_NOTICE)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : "Upload failed"
 				if (!skipTotalUploadLimit && isUploadSizeLimitError(msg) && canUpgrade) {
