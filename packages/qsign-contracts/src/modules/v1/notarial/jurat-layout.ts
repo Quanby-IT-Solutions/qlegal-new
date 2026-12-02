@@ -243,7 +243,8 @@ export const MAX_PARCEL_COUNT = 999
  * passes it with the render input, and the certificate takes the instrument's
  * clause and template. The next contract type goes here: its act, its clause,
  * the layout key it shares with {@link NOTARIAL_LAYOUTS}, and whether the
- * ENP plots fields on its certificate page.
+ * ENP plots fields on its certificate page (which keeps a wide, empty left
+ * margin for rotated signatures).
  */
 export const NOTARIAL_INSTRUMENTS = ["CONTRACT_AFFECTING_LAND"] as const
 
@@ -263,6 +264,11 @@ export type NotarialInstrumentInfo = {
 	 */
 	certificateFields: boolean
 	/**
+	 * The certificate body is drawn smaller to leave a wide left margin, empty
+	 * and unmarked, where the ENP plots the parties' rotated signatures.
+	 */
+	wideLeftMargin: boolean
+	/**
 	 * Text fields the ENP must plot on the certificate page and fill before the
 	 * act is sealed: one for each blank the clause leaves empty.
 	 */
@@ -276,6 +282,7 @@ export const NOTARIAL_INSTRUMENT_INFO = {
 		clause: "ACKNOWLEDGMENT_LAND",
 		layout: "LAND_CONTRACT_ACKNOWLEDGMENT",
 		certificateFields: true,
+		wideLeftMargin: true,
 		// Pages and parcels; each one's text and number go in the ENP's own field.
 		certificateTextFields: 2,
 	},
@@ -291,6 +298,11 @@ export function isNotarialInstrument(
 function instrumentForClause(clause: CertificateClauseKey | null | undefined) {
 	const key = NOTARIAL_INSTRUMENTS.find(item => NOTARIAL_INSTRUMENT_INFO[item].clause === clause)
 	return key ? NOTARIAL_INSTRUMENT_INFO[key] : null
+}
+
+/** Whether this clause's certificate page keeps the wide, empty left margin. */
+export function clauseHasWideLeftMargin(clause: CertificateClauseKey | null | undefined): boolean {
+	return instrumentForClause(clause)?.wideLeftMargin ?? false
 }
 
 /** Whether the ENP plots fields on this clause's certificate page. */

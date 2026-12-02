@@ -8,6 +8,7 @@ import {
 	composeQsignUnsignedPackage,
 	splitCertificatePageInk,
 } from "./qsign-notarize-package"
+import { offPageMessage } from "./qsign-signing.placement"
 
 /**
  * Contract Affecting Land: the ENP plots fields on the certificate page itself. Their ink goes
@@ -166,5 +167,25 @@ describe("Contract Affecting Land certificate fields", () => {
 		).toBeNull()
 		// Other acts require none.
 		expect(certificateTextFieldsMessage([], content, 0)).toBeNull()
+	})
+
+	it("accepts a rotated signature plotted flush with the certificate page's left edge", () => {
+		const A4 = { width: 595, height: 842 }
+		const margin = {
+			role: "notary" as const,
+			type: "signature" as const,
+			quicksignSignerId: "notary-1",
+			signerUserId: null,
+			label: "Margin signature",
+			page: 3,
+			x: 0,
+			y: 140,
+			width: 60,
+			height: 150,
+			rotation: 270 as const,
+		}
+		expect(offPageMessage([margin], [A4, A4, A4])).toBeNull()
+		// Past the page edge is still refused.
+		expect(offPageMessage([{ ...margin, x: -5 }], [A4, A4, A4])).not.toBeNull()
 	})
 })

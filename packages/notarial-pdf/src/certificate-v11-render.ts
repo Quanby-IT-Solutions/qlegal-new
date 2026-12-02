@@ -1,4 +1,7 @@
 import {
+	concatTransformationMatrix,
+	popGraphicsState,
+	pushGraphicsState,
 	rgb,
 	StandardFontEmbedder,
 	StandardFonts,
@@ -16,6 +19,7 @@ import {
 	BORDER,
 	CERTIFICATE_V11,
 	CLAUSE_PARAGRAPH_GAP,
+	mapRectToPage,
 	rectT,
 	ROW_PITCH,
 	shiftFor,
@@ -206,7 +210,8 @@ export function assertNotaryTextFitsV11(
 	input: { fullName: string; rollNumber: string },
 	layout: CertificateLayout
 ): void {
-	const room = layout.rects.notaryIdentity.width
+	// The card is drawn in the body's own units; a scaled body scales the text with it.
+	const room = (layout.body?.base ?? layout).rects.notaryIdentity.width
 	const bold = measureFont(StandardFonts.TimesRomanBold)
 	const roman = measureFont(StandardFonts.TimesRoman)
 	const floor = V.card.nameSize * 0.75
@@ -773,9 +778,14 @@ export function resolveCertificatePageV11(
 	layout: CertificateLayout
 ): Rect[] {
 	const faces = v11Faces(fonts)
+	// The text-strip reads page space; erasing and drawing happen in the body's
+	// own units, under its `cm` when the body is scaled (see `inCertificateBody`).
 	const { rects } = layout
+	const titleRect = layout.body
+		? mapRectToPage(certificateTitleRectV11(), layout.body)
+		: certificateTitleRectV11()
 	stripTextInPageRects(page, [
-		certificateTitleRectV11(),
+		titleRect,
 		rects.swornDate,
 		...(rects.clauseClosing ? [rects.clauseClosing] : []),
 		rects.signedStamp,
@@ -789,6 +799,28 @@ export function resolveCertificatePageV11(
 	])
 
 	const painted: Rect[] = []
+	inCertificateBody(page, layout, body => {
+		resolveBodyV11(page, values, faces, images, body, painted)
+	})
+	if (values.verifyUrl) {
+		drawCertificateQrsV11(page, layout, values.verifyUrl, {
+			link: true,
+			commissionUrl: values.commissionVerifyUrl,
+		})
+	}
+	return layout.body ? painted.map(rect => mapRectToPage(rect, layout.body!)) : painted
+}
+
+/** The act's erase-and-draw, in the body's own units. */
+function resolveBodyV11(
+	page: PDFPage,
+	values: ResolvedCertificateValues,
+	faces: V11Faces,
+	images: ResolvedCertificateImages | null,
+	layout: CertificateLayout,
+	painted: Rect[]
+): void {
+	const { rects } = layout
 	const erase = (rect: Rect) => {
 		page.drawRectangle({ ...rect, color: PAPER })
 		painted.push(rect)
@@ -836,14 +868,36 @@ export function resolveCertificatePageV11(
 		},
 		images?.supremeCourtSeal ?? null
 	)
-	if (values.verifyUrl) {
-		drawCertificateQrsV11(page, layout, values.verifyUrl, {
-			link: true,
-			commissionUrl: values.commissionVerifyUrl,
-		})
-	}
 	if (images?.signature) {
 		page.drawImage(images.signature, fitInkInSlotV11(images.signature, rects.signature))
 	}
-	return painted
+}
+
+// ------------------------------------------------ the wide left margin ---
+
+/**
+ * Run `draw` with the layout the body is drawn in: the layout itself, or,
+ * when the body is scaled to leave a wide left margin, its unmapped base under
+ * the body's `cm`. The graphics state is restored afterwards, so nothing
+ * drawn after it (the QR links, the frame) is scaled.
+ */
+export function inCertificateBody(
+	page: PDFPage,
+	layout: CertificateLayout,
+	draw: (body: CertificateLayout) => void
+): void {
+	const body = layout.body
+	if (!body) {
+		draw(layout)
+		return
+	}
+	page.pushOperators(
+		pushGraphicsState(),
+		concatTransformationMatrix(body.scale, 0, 0, body.scale, body.dx, body.dy)
+	)
+	try {
+		draw(body.base)
+	} finally {
+		page.pushOperators(popGraphicsState())
+	}
 }

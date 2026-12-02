@@ -608,3 +608,111 @@ export function layoutV11(
 		},
 	}
 }
+
+// ------------------------------------------------ the wide left margin ---
+
+/**
+ * QLegal host patch: a wide, empty left margin.
+ *
+ * An instrument affecting land is signed by the parties on the left margin of
+ * the certificate page as well (the Supreme Court's Template 2, "Contract
+ * Affecting Land"), and the ENP plots those rotated signatures there. v11's
+ * boxes run from margin to margin, so a clause with the wide margin draws the
+ * whole v11 body at {@link CERTIFICATE_V11_MARGIN.scale}, anchored at the
+ * top-right corner of box A, and the freed left margin stays empty: nothing is
+ * printed or pre-placed in it. Nothing inside the body moves relative to
+ * anything else: the renderers draw the unchanged base layout under one `cm`,
+ * and every rect the layout returns is mapped to the page, so the notary's
+ * locked field, the act's white-outs and the merge all land on what is printed.
+ */
+export const CERTIFICATE_V11_MARGIN = {
+	/** The body's scale. 0.9 frees 54 pt; the clause sets at 10.1 pt. */
+	scale: 0.9,
+} as const
+
+const M = CERTIFICATE_V11_MARGIN
+
+/** The `cm` that maps the base body onto the page: x' = scale·x + dx, y' = scale·y + dy. */
+export type CertificateBodyTransform = { scale: number; dx: number; dy: number }
+
+/** Anchored at box A's top-right corner, so the page header and the right margin stay. */
+export function marginBodyTransform(): CertificateBodyTransform {
+	const s = M.scale
+	return { scale: s, dx: BOX_RIGHT * (1 - s), dy: yOf(V.a.t0) * (1 - s) }
+}
+
+export function mapRectToPage(rect: Rect, transform: CertificateBodyTransform): Rect {
+	const { scale, dx, dy } = transform
+	return {
+		x: dx + scale * rect.x,
+		y: dy + scale * rect.y,
+		width: scale * rect.width,
+		height: scale * rect.height,
+	}
+}
+
+function isRect(value: unknown): value is Rect {
+	if (!value || typeof value !== "object") return false
+	const r = value as Record<string, unknown>
+	return (
+		typeof r.x === "number" &&
+		typeof r.y === "number" &&
+		typeof r.width === "number" &&
+		typeof r.height === "number"
+	)
+}
+
+/** Every rect under `value` (a rect, an array, or a record of either), mapped. */
+function mapRects<T>(value: T, transform: CertificateBodyTransform): T {
+	if (isRect(value)) return mapRectToPage(value, transform) as T
+	if (Array.isArray(value)) return value.map(item => mapRects(item, transform)) as T
+	if (value && typeof value === "object") {
+		return Object.fromEntries(
+			Object.entries(value).map(([key, item]) => [key, mapRects(item, transform)])
+		) as T
+	}
+	return value
+}
+
+/**
+ * The left edge of the body on the page, in pt: everything left of it is the
+ * empty margin the ENP plots in (the page edge is x = 0).
+ */
+export function wideLeftMarginWidth(): number {
+	const { scale, dx } = marginBodyTransform()
+	return dx + scale * BOX_LEFT
+}
+
+/**
+ * The base v11 layout with its body scaled into the page, leaving the wide
+ * left margin empty.
+ *
+ * `body.base` is the unmapped layout the renderers draw under the `cm`;
+ * everything else is in page space.
+ */
+export function withWideLeftMargin(base: CertificateLayout): CertificateLayout {
+	const transform = marginBodyTransform()
+	const map = (y: number) => transform.dy + transform.scale * y
+	const mapX = (x: number) => transform.dx + transform.scale * x
+	const { shifts, containers, scLinkTop } = base.bounds
+	return {
+		...base,
+		rects: mapRects(base.rects, transform),
+		bounds: {
+			left: mapX(base.bounds.left),
+			right: mapX(base.bounds.right),
+			top: map(base.bounds.top),
+			bottom: map(base.bounds.bottom),
+			contentWidth: transform.scale * base.bounds.contentWidth,
+			swornTop: map(base.bounds.swornTop),
+			tableTop: map(base.bounds.tableTop),
+			notaryTop: map(base.bounds.notaryTop),
+			detailsTop: map(base.bounds.detailsTop),
+			// The footer is not part of the body.
+			scLinkTop,
+			...(containers ? { containers: containers.map(rect => mapRectToPage(rect, transform)) } : {}),
+			...(shifts ? { shifts } : {}),
+		},
+		body: { ...transform, base },
+	}
+}

@@ -56,7 +56,14 @@ export {
 	type Rect,
 	type StoredCertificateGeometry,
 } from "./certificate-layout.js"
-export { CERTIFICATE_V11 } from "./certificate-layout-v11.js"
+export {
+	CERTIFICATE_V11,
+	// QLegal host patch: the land acknowledgment's wide, empty left margin.
+	CERTIFICATE_V11_MARGIN,
+	mapRectToPage,
+	wideLeftMarginWidth,
+	type CertificateBodyTransform,
+} from "./certificate-layout-v11.js"
 // QLegal host patch (T-015b): the host pre-checks a corrected ENP name/roll.
 export { assertNotaryTextFitsV11 } from "./certificate-v11-render.js"
 export { certificateNotaryPrefill, type CertificateNotaryPrefill } from "./certificate-prefill.js"
