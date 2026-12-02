@@ -243,9 +243,7 @@ describe("composition and the act print the same wording", () => {
 				.map(segment => segment.text)
 				.join("")
 		// QLegal host patch: the ENP plots and fills the land blanks; nothing is auto-filled.
-		expect(text("ACKNOWLEDGMENT_LAND")).toContain(
-			"involves ______________ (____) parcel(s) of land"
-		)
+		expect(text("ACKNOWLEDGMENT_LAND")).toContain("involves ______________ (__) parcel(s) of land")
 		expect(text("ACKNOWLEDGMENT_LAND")).not.toContain("two (2)")
 		expect(text("ACKNOWLEDGMENT")).not.toContain("parcel")
 		expect(text("ACKNOWLEDGMENT")).toContain("three (3) pages")

@@ -425,12 +425,13 @@ const blank = (text: string): ClauseSegment => ({ text, bold: true, underline: t
 const PAGE_NOUN = (n: number) => (n === 1 ? "page" : "pages")
 
 /**
- * The land template's empty count blank, "______ (__)": a line for the text and one inside the
- * printed parentheses for the number. Nothing is printed in either; the ENP plots a required text
- * field over each, so a filled blank reads "three (3)" with the parentheses printed once (QLegal
- * host patch).
+ * The land template's empty count blank, "______ (__)": a line for the text and two underscores
+ * inside the printed parentheses for the number (short enough that a single digit leaves little
+ * leftover line, wide enough that two- and three-digit counts still fit in the plotted field).
+ * Nothing is printed in either; the ENP plots a required text field over each, so a filled blank
+ * reads "three (3)" with the parentheses printed once (QLegal host patch).
  */
-export const LAND_COUNT_BLANK = "______________ (____)"
+export const LAND_COUNT_BLANK = "______________ (__)"
 
 /** One person in the identity table: the clause speaks of "the person", not "the persons". */
 export function clauseIsSingular(facts: Pick<ClauseFacts, "signerCount">): boolean {

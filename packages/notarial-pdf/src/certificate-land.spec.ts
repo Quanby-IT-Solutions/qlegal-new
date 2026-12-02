@@ -129,8 +129,11 @@ describe("the land clause leaves its blanks empty", () => {
 				parcels,
 			}).closing[0]!
 			const sentence = text(paragraph)
+			expect(LAND_COUNT_BLANK).toBe("______________ (__)")
 			expect(sentence).toContain(EMPTY_PAGES)
 			expect(sentence).toContain(EMPTY_PARCELS)
+			expect(sentence).toContain("______________ (__)")
+			expect(sentence).not.toContain("(____)")
 			// No count in words or digits, no "one (1)" default.
 			expect(sentence).not.toMatch(/\(\d+\)/)
 			expect(sentence).not.toMatch(/\b(one|two|three|seven|twelve)\b/)
@@ -235,6 +238,9 @@ describe("the composed and sealed land certificate", () => {
 		// The page chrome (header, frame) is the body's, never the margin's.
 		expect(page.rects.filter(rect => rect.x < margin - 1).length).toBe(0)
 		const words = flat(extractPdfText(Buffer.from(bytes)))
+		expect(words).toContain("______________ (__) pages")
+		expect(words).toContain("______________ (__) parcel(s)")
+		expect(words).not.toContain("(____)")
 		expect(words).not.toMatch(/consisting of (one|two) \(/)
 	})
 
