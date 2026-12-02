@@ -5,6 +5,9 @@ import type { DocumentField, Recipient, SigningUiField } from "@repo/signing-ui"
 import {
 	placementPreviewLegend,
 	placementPreviewOverlays,
+	PLOT_PREVIEW_SAMPLE_INITIALS,
+	PLOT_PREVIEW_SAMPLE_SIGNATURE,
+	plotPreviewSampleForType,
 	signedAppearanceOverlays,
 } from "./preview-overlays"
 
@@ -92,12 +95,51 @@ describe("placementPreviewOverlays", () => {
 			interactive: false,
 		})
 		expect(overlays[0]?.label).toContain("Alamil Client")
+		// Both the client's and the ENP's signature fields get the same sample mark.
+		expect(overlays[0]?.previewValue).toBe(PLOT_PREVIEW_SAMPLE_SIGNATURE)
 		expect(overlays[1]).toMatchObject({
 			position: { x: 300, y: 500, pageNumber: 2 },
 			color: "#EF4444",
 			rotation: 90,
 			interactive: false,
+			previewValue: PLOT_PREVIEW_SAMPLE_SIGNATURE,
+			signed: false,
 		})
+	})
+
+	it("puts a sample mark in every signature and initials field, including the certificate slot, but not in name or date fields", () => {
+		const overlays = placementPreviewOverlays(
+			[
+				documentField({ id: "sig", type: "SIGNATURE" }),
+				documentField({ id: "ini", type: "INITIAL", recipientId: "enp-1" }),
+				documentField({
+					id: "cert",
+					type: "SIGNATURE",
+					recipientId: "enp-1",
+					purpose: "notary_certificate_signature",
+				}),
+				documentField({ id: "name", type: "NAME" }),
+				documentField({ id: "date", type: "DATE", recipientId: "enp-1" }),
+			],
+			recipients
+		)
+		expect(overlays.find(field => field.id === "sig")?.previewValue).toBe(
+			PLOT_PREVIEW_SAMPLE_SIGNATURE
+		)
+		expect(overlays.find(field => field.id === "ini")?.previewValue).toBe(
+			PLOT_PREVIEW_SAMPLE_INITIALS
+		)
+		expect(overlays.find(field => field.id === "cert")?.previewValue).toBe(
+			PLOT_PREVIEW_SAMPLE_SIGNATURE
+		)
+		expect(overlays.find(field => field.id === "name")?.previewValue).toBeUndefined()
+		expect(overlays.find(field => field.id === "date")?.previewValue).toBeUndefined()
+	})
+
+	it("the sample is a wide handwritten-looking SVG, never saved as a real signature", () => {
+		expect(PLOT_PREVIEW_SAMPLE_SIGNATURE.startsWith("data:image/svg+xml")).toBe(true)
+		expect(plotPreviewSampleForType("SIGNATURE")).toBe(PLOT_PREVIEW_SAMPLE_SIGNATURE)
+		expect(plotPreviewSampleForType("NAME")).toBeUndefined()
 	})
 
 	it("labels the locked notary certificate slot as the certificate", () => {
