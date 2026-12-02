@@ -160,10 +160,15 @@ export const NotarialBackdropSchema = z.object({
 	 */
 	certificateFieldable: z.boolean().optional(),
 	/**
-	 * Text fields the ENP must plot for themselves on the certificate page (the
-	 * clause's empty pages and parcels blanks) and fill before the seal.
+	 * Text fields the ENP needs on the certificate page (the clause's empty pages
+	 * and parcels blanks), placed for them, and filled before the seal.
 	 */
 	certificateTextFieldsRequired: z.number().int().nonnegative().optional(),
+	/**
+	 * Contract Affecting Land: this open placed the certificate's blank text fields or the
+	 * principals' margin signatures for the ENP, so a field list read before it is stale.
+	 */
+	certificateFieldsPlaced: z.boolean().optional(),
 	/** Frame parts left off a page in this preview. Empty when every page got its frame. */
 	frameSkips: z.array(FrameSkipSchema).default([]),
 })

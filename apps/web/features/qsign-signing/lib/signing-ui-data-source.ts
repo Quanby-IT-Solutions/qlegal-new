@@ -189,6 +189,8 @@ export type QsignNotarialBackdrop = {
 	certificateFieldable?: boolean
 	/** Text fields the ENP must plot for themselves on the certificate (land blanks). */
 	certificateTextFieldsRequired?: number
+	/** Contract Affecting Land: this open placed certificate fields; re-read the field list. */
+	certificateFieldsPlaced?: boolean
 	/** Frame parts (header, seal card, page label) this preview leaves off a page, and why. */
 	frameSkips: FrameSkip[]
 	release: () => void
@@ -249,6 +251,7 @@ export async function loadQsignNotarialBackdropOutcome(
 				...(backdrop.certificateTextFieldsRequired
 					? { certificateTextFieldsRequired: backdrop.certificateTextFieldsRequired }
 					: {}),
+				...(backdrop.certificateFieldsPlaced ? { certificateFieldsPlaced: true } : {}),
 				frameSkips: backdrop.frameSkips ?? [],
 				release: () => URL.revokeObjectURL(url),
 			},
