@@ -8,6 +8,7 @@ import {
 	ChevronDown,
 	ChevronUp,
 	Circle,
+	Eye,
 	FileStack,
 	LayoutTemplate,
 	LetterTextIcon,
@@ -226,6 +227,12 @@ interface FieldPlacementCanvasProps {
 	/** Host validation for the completion action. */
 	doneDisabled?: boolean
 	doneDisabledReason?: string
+	/**
+	 * Opens the host's read-only preview of the placed fields. When set, a Preview
+	 * button sits beside the completion action. It is optional and never gates
+	 * `onDone`.
+	 */
+	onPreview?: () => void
 	/** Null starts with no field tool selected. */
 	initialFieldType?: FieldType | null
 	isSaving?: boolean
@@ -432,6 +439,7 @@ export function FieldPlacementCanvas({
 	doneLabel = "Done",
 	doneDisabled = false,
 	doneDisabledReason,
+	onPreview,
 	initialFieldType = "SIGNATURE",
 	isSaving: isSavingProp = false,
 }: FieldPlacementCanvasProps) {
@@ -1884,7 +1892,7 @@ export function FieldPlacementCanvas({
 		return (
 			<div className={isRail ? "flex h-full min-h-0 flex-col gap-3" : "space-y-5"}>
 				<section className="space-y-2">
-					<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wide">
+					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
 						Who
 					</p>
 					{recipientsWithColors.length === 0 ? (
@@ -2090,7 +2098,7 @@ export function FieldPlacementCanvas({
 				</section>
 
 				<section className="space-y-2">
-					<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wide">
+					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
 						What
 					</p>
 					{!selectedRecipient ? (
@@ -2141,7 +2149,7 @@ export function FieldPlacementCanvas({
 									onClick={() => handleFieldTypeSelect(fieldType.value)}
 								>
 									<Icon className="size-5 shrink-0" aria-hidden />
-									<span className="w-full truncate text-[10px] font-medium leading-none">
+									<span className="w-full truncate text-[10px] leading-none font-medium">
 										{fieldType.label}
 									</span>
 								</button>
@@ -2158,7 +2166,7 @@ export function FieldPlacementCanvas({
 							aria-expanded={layoutsOpen}
 							onClick={() => setLayoutsOpen(open => !open)}
 						>
-							<span className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wide">
+							<span className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
 								Layouts
 							</span>
 							{layoutsOpen ? (
@@ -2178,7 +2186,7 @@ export function FieldPlacementCanvas({
 						aria-expanded={fieldsListOpen}
 						onClick={() => setFieldsListOpen(open => !open)}
 					>
-						<span className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wide">
+						<span className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
 							Fields ({fieldsByPage.length})
 						</span>
 						{fieldsListOpen ? (
@@ -2339,7 +2347,7 @@ export function FieldPlacementCanvas({
 						{/* Which page this is. The pager used to answer that; a
 						    continuous scroll has to say it on the page itself. */}
 						{numPages > 1 && (
-							<span className="bg-background/90 text-muted-foreground pointer-events-none absolute bottom-2 right-2 rounded-full border px-2 py-0.5 text-[11px] tabular-nums shadow-sm backdrop-blur-sm">
+							<span className="bg-background/90 text-muted-foreground pointer-events-none absolute right-2 bottom-2 rounded-full border px-2 py-0.5 text-[11px] tabular-nums shadow-sm backdrop-blur-sm">
 								Page {pageNumber}
 							</span>
 						)}
@@ -2439,7 +2447,7 @@ export function FieldPlacementCanvas({
 											// carry its own name in the box, which read as a
 											// different KIND of thing and, at 90x28, as a label
 											// with a box drawn round it.
-											className={`flex size-full select-none items-center justify-center gap-1.5 overflow-hidden rounded-sm border-2 border-dashed px-1 text-xs font-medium ${
+											className={`flex size-full items-center justify-center gap-1.5 overflow-hidden rounded-sm border-2 border-dashed px-1 text-xs font-medium select-none ${
 												isPlacingField ? "pointer-events-none" : "pointer-events-auto"
 											}`}
 											// The notary's palette colour, not a hardcoded blue:
@@ -2493,13 +2501,13 @@ export function FieldPlacementCanvas({
 								>
 									{/* Main field area */}
 									<div
-										className={`relative flex size-full items-center justify-center border-2 border-dashed bg-opacity-20 text-xs font-medium transition-all hover:border-solid hover:bg-opacity-30 ${
+										className={`bg-opacity-20 hover:bg-opacity-30 relative flex size-full items-center justify-center border-2 border-dashed text-xs font-medium transition-all hover:border-solid ${
 											isDragging && draggedField?.id === field.id
-												? "cursor-grabbing border-solid bg-opacity-40 shadow-lg"
+												? "bg-opacity-40 cursor-grabbing border-solid shadow-lg"
 												: "cursor-grab hover:cursor-grab"
 										} ${
 											isResizing && draggedField?.id === field.id
-												? "border-solid bg-opacity-40"
+												? "bg-opacity-40 border-solid"
 												: ""
 										}`}
 										style={{
@@ -2534,7 +2542,7 @@ export function FieldPlacementCanvas({
 									>
 										{/* The label turns with the field (AD4); the box does not. */}
 										<span
-											className="pointer-events-none flex select-none items-center justify-center px-1 text-center"
+											className="pointer-events-none flex items-center justify-center px-1 text-center select-none"
 											data-testid={`field-label-${field.id}`}
 											data-rotation={field.rotation ?? 0}
 											style={rotatedContentStyle(field.rotation, {
@@ -2747,12 +2755,12 @@ export function FieldPlacementCanvas({
 					{/* No back arrow — Done / dock own exit, same as desktop prepare. */}
 					<div className="flex items-center gap-1 px-3 py-2.5">
 						<div className="min-w-0 flex-1 px-1">
-							<p className="truncate text-sm font-semibold leading-tight">
+							<p className="truncate text-sm leading-tight font-semibold">
 								{documentName ?? "Position fields"}
 							</p>
 							{/* The count, not a position: the pages run down one scroll, so
 							    there is no "page 2 of 5" to be on. */}
-							<p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums leading-none">
+							<p className="text-muted-foreground mt-0.5 text-[11px] leading-none tabular-nums">
 								{numPages || 1} {(numPages || 1) === 1 ? "page" : "pages"}
 								<span className="text-muted-foreground/70"> · {Math.round(pageScale * 100)}%</span>
 							</p>
@@ -2768,7 +2776,7 @@ export function FieldPlacementCanvas({
 								disabled={pageScale <= DOCUMENT_ZOOM_MIN}
 								aria-label="Zoom out"
 							>
-								<span className="text-base font-semibold leading-none">−</span>
+								<span className="text-base leading-none font-semibold">−</span>
 							</Button>
 							<Button
 								variant="ghost"
@@ -2790,7 +2798,7 @@ export function FieldPlacementCanvas({
 								disabled={pageScale >= DOCUMENT_ZOOM_MAX}
 								aria-label="Zoom in"
 							>
-								<span className="text-base font-semibold leading-none">+</span>
+								<span className="text-base leading-none font-semibold">+</span>
 							</Button>
 						</div>
 					</div>
@@ -2893,7 +2901,7 @@ export function FieldPlacementCanvas({
 						}}
 					>
 						<span
-							className="bg-muted-foreground/50 absolute left-1/2 top-1/2 h-1.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
+							className="bg-muted-foreground/50 absolute top-1/2 left-1/2 h-1.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
 							aria-hidden
 						/>
 					</button>
@@ -2947,7 +2955,7 @@ export function FieldPlacementCanvas({
 									<ChevronUp className="text-muted-foreground mt-1 size-4 shrink-0" aria-hidden />
 								</button>
 							) : null}
-							<div className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-0.5">
+							<div className="flex shrink-0 items-center gap-2 px-3 pt-0.5 pb-2">
 								<div className="flex shrink-0 items-center gap-0.5">
 									<Button
 										variant="ghost"
@@ -2983,6 +2991,19 @@ export function FieldPlacementCanvas({
 									</span>
 									<ChevronUp className="size-3.5 shrink-0 opacity-70" aria-hidden />
 								</Button>
+								{onPreview ? (
+									<Button
+										type="button"
+										variant="outline"
+										size="icon"
+										className="size-11 shrink-0 rounded-full"
+										onClick={onPreview}
+										aria-label="Preview"
+										title="Preview where the fields sit on the document"
+									>
+										<Eye className="size-4" />
+									</Button>
+								) : null}
 								{onDone && (
 									<CompletionTooltip
 										reason={doneDisabled ? doneDisabledReason : undefined}
@@ -3038,7 +3059,7 @@ export function FieldPlacementCanvas({
 
 				{/* Floating dock over the PDF — kept inside the stage so it
 				    never sits under a parent overflow clip. */}
-				<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-4 pt-3 md:px-4 md:pb-5">
+				<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-3 pt-3 pb-4 md:px-4 md:pb-5">
 					<div className="bg-card/95 border-border animate-in fade-in slide-in-from-bottom-3 pointer-events-auto flex max-w-full flex-col gap-2 rounded-2xl border px-3 py-2 shadow-lg backdrop-blur-md duration-300 ease-out sm:flex-row sm:items-center sm:gap-3">
 						<div className="flex flex-wrap items-center justify-center gap-1.5">
 							<Button
@@ -3116,6 +3137,18 @@ export function FieldPlacementCanvas({
 							>
 								{placementHint}
 							</p>
+						) : null}
+						{onPreview ? (
+							<Button
+								type="button"
+								variant="outline"
+								className="h-9 w-full gap-1.5 rounded-full px-4 sm:w-auto sm:shrink-0"
+								onClick={onPreview}
+								title="Preview where the fields sit on the document"
+							>
+								<Eye className="size-4 shrink-0" />
+								<span className="truncate">Preview</span>
+							</Button>
 						) : null}
 						{onDone ? (
 							<CompletionTooltip

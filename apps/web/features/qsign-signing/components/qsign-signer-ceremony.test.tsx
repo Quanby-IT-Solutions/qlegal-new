@@ -23,6 +23,8 @@ const acceptSigningAssent = vi.fn(async () => ({
 }))
 /** Whether the fake server has the ENP's field signed, so a reload after signing shows it. */
 let enpSigned = false
+/** Ink the fake server holds for the principal's field once they finished; undefined while unsigned. */
+let principalInk: string | undefined
 const toastWarning = vi.hoisted(() => vi.fn())
 const toastError = vi.hoisted(() => vi.fn())
 
@@ -141,7 +143,8 @@ vi.mock("@/services/orpc/client", () => ({
 					width: 40,
 					height: 16,
 					rotation: 0,
-					signed: false,
+					signed: Boolean(principalInk),
+					signatureValue: principalInk,
 				},
 			]),
 			autoFillSigningFields: (...args: unknown[]) => autoFillSigningFields(...args),
@@ -235,6 +238,7 @@ describe("QsignSignerCeremony", () => {
 		toastError.mockReset()
 		autoFillSigningFields.mockReset()
 		enpSigned = false
+		principalInk = undefined
 		backdropEnv.timeoutMs = undefined
 		completeSigning.mockResolvedValue({ ok: true })
 		autoFillSigningFields.mockImplementation(async (input: { fieldId: string }) => {
@@ -957,6 +961,131 @@ describe("QsignSignerCeremony", () => {
 				)
 			)
 			expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+		})
+	})
+
+	describe("signed-document preview", () => {
+		const PREVIEW_BUTTON = "Preview signed document"
+
+		function previewDialog() {
+			return screen.getByTestId("qsign-document-preview")
+		}
+
+		it("offers no preview until a field is signed", async () => {
+			const user = userEvent.setup()
+			renderEnp(false)
+			await acceptConsent(user)
+
+			expect(screen.queryByRole("button", { name: PREVIEW_BUTTON })).toBeNull()
+			expect(screen.queryByTestId("qsign-document-preview")).toBeNull()
+		})
+
+		it("the ENP's preview shows the principal's completed signature and the ENP's own applied one", async () => {
+			principalInk = "data:image/png;base64,QQ=="
+			const user = userEvent.setup()
+			renderEnp(false)
+			await applyTypedSignature(user)
+
+			await user.click(screen.getAllByRole("button", { name: PREVIEW_BUTTON })[0]!)
+
+			const viewer = within(previewDialog()).getByTestId("qsign-pdf-viewer")
+			// The same composed document the ceremony shows, with both marks drawn read-only.
+			expect(viewer).toHaveTextContent("blob:notarial-backdrop")
+			const fields = viewer.getAttribute("data-fields") ?? ""
+			expect(fields).toContain("field-principal:r:ink")
+			expect(fields).toContain("field-enp:r:ink")
+			// The mock writes ":i" for interactive and ":ink" for a signature value, so a bare
+			// ":i" check would also match ink. Every field in the preview must be read-only.
+			expect(fields.split(",").every(field => field.includes(":r"))).toBe(true)
+		})
+
+		it("a principal's preview shows their own ink and leaves the ENP's field as a placeholder", async () => {
+			const signing = (
+				orpcClient as unknown as {
+					qsignSigning: { listSigningFields: ReturnType<typeof vi.fn> }
+				}
+			).qsignSigning
+			signing.listSigningFields.mockResolvedValueOnce([
+				{
+					id: "field-enp",
+					role: "notary",
+					type: "signature",
+					quicksignSignerId: "notary-1",
+					signerUserId: null,
+					label: "ENP signature",
+					page: 1,
+					x: 10,
+					y: 10,
+					width: 40,
+					height: 16,
+					rotation: 0,
+					signed: false,
+				},
+				{
+					id: "field-principal",
+					role: "principal",
+					type: "signature",
+					quicksignSignerId: "signer-1",
+					signerUserId: null,
+					label: "Principal signature",
+					page: 1,
+					x: 10,
+					y: 40,
+					width: 40,
+					height: 16,
+					rotation: 0,
+					signed: true,
+					signatureValue: "data:image/png;base64,QQ==",
+				},
+			])
+			const user = userEvent.setup()
+			render(
+				<QsignSignerCeremony
+					scope={scope}
+					signer={{ id: "principal-user", name: "Juan Dela Cruz", role: "principal" }}
+					fieldOwnerId="signer-1"
+				/>
+			)
+			const open = (await screen.findAllByRole("button", { name: PREVIEW_BUTTON }))[0]!
+			await user.click(open)
+
+			const fields =
+				within(previewDialog()).getByTestId("qsign-pdf-viewer").getAttribute("data-fields") ?? ""
+			expect(fields).toContain("field-principal:r:ink")
+			expect(fields).toContain("field-enp:r")
+			expect(fields).not.toContain("field-enp:r:ink")
+		})
+
+		it("never gates Complete signature: signing finishes without opening the preview", async () => {
+			const user = userEvent.setup()
+			renderEnp(false)
+			await applyTypedSignature(user)
+
+			// The button is there, and untouched.
+			expect(screen.getAllByRole("button", { name: PREVIEW_BUTTON }).length).toBeGreaterThan(0)
+			await user.click(screen.getByRole("button", { name: "Review & complete" }))
+			const tools = screen.getByRole("dialog", { name: "Signing tools" })
+			expect(within(tools).getByRole("button", { name: "Complete signature" })).toBeEnabled()
+			await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
+
+			await waitFor(() => expect(completeSigning).toHaveBeenCalledTimes(1))
+			expect(screen.queryByTestId("qsign-document-preview")).toBeNull()
+		})
+
+		it("opening and closing the preview changes nothing about Complete signature", async () => {
+			const user = userEvent.setup()
+			renderEnp(false)
+			await applyTypedSignature(user)
+
+			await user.click(screen.getAllByRole("button", { name: PREVIEW_BUTTON })[0]!)
+			await user.click(within(previewDialog()).getByRole("button", { name: "Close preview" }))
+			await waitFor(() => expect(screen.queryByTestId("qsign-document-preview")).toBeNull())
+
+			expect(autoFillSigningFields).toHaveBeenCalledTimes(1)
+			expect(completeSigning).not.toHaveBeenCalled()
+			await user.click(screen.getByRole("button", { name: "Review & complete" }))
+			const tools = screen.getByRole("dialog", { name: "Signing tools" })
+			expect(within(tools).getByRole("button", { name: "Complete signature" })).toBeEnabled()
 		})
 	})
 })
