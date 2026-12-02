@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { computeFitScale } from "./fit-scale.js"
+import { computeCappedFitWidthScale, computeFitScale } from "./fit-scale.js"
 
 /** US Letter at 72dpi, the usual case. */
 const LETTER = { width: 612, height: 792 }
@@ -98,5 +98,25 @@ describe("computeFitScale", () => {
 			344 / 792,
 			5
 		)
+	})
+})
+
+describe("computeCappedFitWidthScale", () => {
+	it("shrinks to fit a pane narrower than the page", () => {
+		expect(computeCappedFitWidthScale(344, LETTER.width)).toBeCloseTo(344 / 612, 5)
+	})
+
+	it("never enlarges past 100% when the pane is wider than the page", () => {
+		expect(computeCappedFitWidthScale(1200, LETTER.width)).toBe(1)
+	})
+
+	it("stays at 100% when the pane matches the page", () => {
+		expect(computeCappedFitWidthScale(LETTER.width, LETTER.width)).toBe(1)
+	})
+
+	it("returns 100% when the pane or page size is not usable yet", () => {
+		expect(computeCappedFitWidthScale(0, LETTER.width)).toBe(1)
+		expect(computeCappedFitWidthScale(800, 0)).toBe(1)
+		expect(computeCappedFitWidthScale(-10, LETTER.width)).toBe(1)
 	})
 })

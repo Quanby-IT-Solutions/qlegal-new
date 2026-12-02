@@ -123,6 +123,20 @@ describe("ScrollablePdfPreview", () => {
 		expect(pdf.pages[2]!.render).not.toHaveBeenCalled()
 	})
 
+	it("does not enlarge pages past 100% when the pane is wider than the page", async () => {
+		const pdf = fakeDocument()
+		pdfjs.getDocument.mockReturnValue({
+			promise: Promise.resolve(pdf),
+			destroy: vi.fn(async () => undefined),
+		})
+		render(<ScrollablePdfPreview src="blob:document" title="Document preview" />)
+		await waitFor(() => expect(pdf.pages[0]!.render).toHaveBeenCalled())
+		// Container is 824px minus 24px padding = 800, page is 600px at 100%.
+		expect(pdf.pages[0]!.render).toHaveBeenCalledWith(
+			expect.objectContaining({ viewport: expect.objectContaining({ width: 600 }) })
+		)
+	})
+
 	it("cancels in-flight rendering and destroys the document when closed", async () => {
 		const pdf = fakeDocument(1)
 		let finish!: () => void
