@@ -53,17 +53,3 @@ export function computeFitScale(input: {
 
 	return fitScale >= MIN_FIT_SCALE ? fitScale : null
 }
-
-/**
- * Fit-to-width scale that never enlarges the page past 100%.
- *
- * Finished-document previews should be WYSIWYG: shrink when the pane is
- * narrower than the page, but keep actual size on a wide pane. User-controlled
- * zoom multiplies on top of this default.
- */
-export function computeCappedFitWidthScale(availableWidth: number, pageWidth: number): number {
-	if (!(availableWidth > 0) || !(pageWidth > 0)) {
-		return 1
-	}
-	return Math.min(1, availableWidth / pageWidth)
-}

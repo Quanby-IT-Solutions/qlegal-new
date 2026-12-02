@@ -33,12 +33,7 @@ export {
 	rotatedContentStyle,
 	type FieldRotation,
 } from "./field-rotation.js"
-export {
-	computeCappedFitWidthScale,
-	computeFitScale,
-	type FitMode,
-	type Size,
-} from "./fit-scale.js"
+export { computeFitScale, type FitMode, type Size } from "./fit-scale.js"
 export { Document, Page, DEFAULT_PDF_WORKER_SRC, type PdfDocumentProps } from "./pdf-document.js"
 export {
 	PdfViewerWithOverlay,

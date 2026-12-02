@@ -2,11 +2,7 @@
 
 import * as React from "react"
 
-import {
-	applyZoomScrollAnchor,
-	computeCappedFitWidthScale,
-	useDocumentZoomGestures,
-} from "@repo/signing-ui"
+import { applyZoomScrollAnchor, useDocumentZoomGestures } from "@repo/signing-ui"
 
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
@@ -107,10 +103,8 @@ export function PasswordUnlockedPdfPreview({
 					if (cancelled) break
 					const page = await doc.getPage(pageNumber)
 					const baseViewport = page.getViewport({ scale: 1 })
-					const paneWidth = scrollWidth || container.clientWidth
-					// p-3 on the pages container; never enlarge past 100% (WYSIWYG).
-					const availableWidth = Math.max(0, paneWidth - 24) || baseViewport.width
-					const fitScale = computeCappedFitWidthScale(availableWidth, baseViewport.width)
+					const width = scrollWidth || container.clientWidth || baseViewport.width
+					const fitScale = Math.max(1, width / baseViewport.width)
 					const viewport = page.getViewport({ scale: fitScale * zoom })
 					const canvas = document.createElement("canvas")
 					canvas.width = Math.floor(viewport.width)

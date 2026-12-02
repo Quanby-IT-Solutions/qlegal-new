@@ -3,8 +3,6 @@
 import * as React from "react"
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist"
 
-import { computeCappedFitWidthScale } from "@repo/signing-ui"
-
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 
@@ -47,7 +45,6 @@ function PdfPreviewDocument({
 }) {
 	const [document, setDocument] = React.useState<PDFDocumentProxy | null>(null)
 	const [aspectRatio, setAspectRatio] = React.useState(1 / Math.SQRT2)
-	const [pageWidth, setPageWidth] = React.useState(0)
 	const [error, setError] = React.useState(false)
 	const [width, setWidth] = React.useState(0)
 	const scrollRef = React.useRef<HTMLDivElement>(null)
@@ -68,7 +65,6 @@ function PdfPreviewDocument({
 				if (cancelled) return
 				const viewport = firstPage.getViewport({ scale: 1 })
 				setAspectRatio(viewport.width / viewport.height)
-				setPageWidth(viewport.width)
 				firstPage.cleanup()
 				setDocument(pdf)
 			} catch {
@@ -143,7 +139,6 @@ function PdfPreviewDocument({
 								pdf={document}
 								pageNumber={index + 1}
 								width={Math.max(0, width - 24)}
-								defaultPageWidth={pageWidth}
 								defaultAspectRatio={aspectRatio}
 								scrollRef={scrollRef}
 							/>
@@ -167,14 +162,12 @@ function PdfPreviewPage({
 	pdf,
 	pageNumber,
 	width,
-	defaultPageWidth,
 	defaultAspectRatio,
 	scrollRef,
 }: {
 	pdf: PDFDocumentProxy
 	pageNumber: number
 	width: number
-	defaultPageWidth: number
 	defaultAspectRatio: number
 	scrollRef: React.RefObject<HTMLDivElement | null>
 }) {
@@ -182,9 +175,7 @@ function PdfPreviewPage({
 	const canvasRef = React.useRef<HTMLCanvasElement>(null)
 	const [visible, setVisible] = React.useState(pageNumber === 1)
 	const [ratio, setRatio] = React.useState(defaultAspectRatio)
-	const [nativeWidth, setNativeWidth] = React.useState(defaultPageWidth)
 	const [status, setStatus] = React.useState<"loading" | "ready" | "error">("loading")
-	const displayWidth = nativeWidth > 0 ? Math.min(width, nativeWidth) : width
 
 	React.useEffect(() => {
 		const element = pageRef.current
@@ -234,10 +225,7 @@ function PdfPreviewPage({
 				}
 				const base = page.getViewport({ scale: 1 })
 				setRatio(base.width / base.height)
-				setNativeWidth(base.width)
-				const viewport = page.getViewport({
-					scale: computeCappedFitWidthScale(width, base.width),
-				})
+				const viewport = page.getViewport({ scale: width / base.width })
 				const scale = Math.min(
 					window.devicePixelRatio || 1,
 					2,
@@ -272,12 +260,8 @@ function PdfPreviewPage({
 	return (
 		<div
 			ref={pageRef}
-			className="relative mx-auto overflow-hidden bg-white shadow-sm"
-			style={{
-				width: displayWidth || undefined,
-				maxWidth: "100%",
-				aspectRatio: ratio,
-			}}
+			className="relative w-full overflow-hidden bg-white shadow-sm"
+			style={{ aspectRatio: ratio }}
 		>
 			{visible ? (
 				<canvas
