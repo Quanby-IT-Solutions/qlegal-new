@@ -1264,13 +1264,7 @@ export class QsignSigningService {
 			await this.assertCeremonyOpen(tx, scope)
 			await this.assertPlacementWindow(tx, scope, document.actor)
 			const fields = await tx.select().from(signingDocumentFields).where(scopeFilter(scope))
-			const requiredSigners = document.signers.some(signer => signer.role === "notary")
-				? document.signers
-				: [
-						...document.signers,
-						{ id: document.enpUserId, userId: document.enpUserId, role: "notary" as const },
-					]
-			if (!signatureFieldsComplete(requiredSigners, fields, preSigned, scope)) {
+			if (!signatureFieldsComplete(document.signers, fields, preSigned, scope)) {
 				throw new ORPCError("BAD_REQUEST", { message: PLOTTING_INCOMPLETE_MESSAGE })
 			}
 			await this.assertFieldsConfirmed(tx, scope, true)
