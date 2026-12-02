@@ -3213,8 +3213,8 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	postpaidBillingEnabled: t.boolean("postpaid_billing_enabled").notNull().default(true),
 	/**
 	 * When true, ENPs may pay open monthly postpaid statements (bank transfer / Billeroo invoice).
-	 * When false they still see usage and statements but cannot start payment. Default off until
-	 * superadmin enables collection.
+	 * When false they still see usage and statements but cannot pay in-app (settle via separately
+	 * sent billing statements). Default off until superadmin enables collection.
 	 */
 	postpaidStatementPaymentEnabled: t
 		.boolean("postpaid_statement_payment_enabled")

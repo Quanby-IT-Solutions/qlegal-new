@@ -121,11 +121,13 @@ describe("PostpaidBillingCard", () => {
 
 		expect(screen.getByText("Postpaid")).toBeInTheDocument()
 		expect(screen.getByText("View usage")).toBeInTheDocument()
-		expect(screen.getByText(/Payment is not available yet/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/Pay this statement using the billing statement sent separately/i)
+		).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /Pay by bank transfer/i })).not.toBeInTheDocument()
 	})
 
-	it("still shows an in-flight proof panel when statement payment is off", () => {
+	it("hides the in-flight proof panel and bank details when statement payment is off", () => {
 		summaryData = summary({
 			statementPaymentsEnabled: false,
 			openStatement: {
@@ -142,8 +144,11 @@ describe("PostpaidBillingCard", () => {
 		})
 		render(<PostpaidBillingCard />)
 
-		expect(screen.getByText("Proof panel")).toBeInTheDocument()
-		expect(screen.queryByText(/Payment is not available yet/i)).not.toBeInTheDocument()
+		expect(screen.queryByText("Proof panel")).not.toBeInTheDocument()
+		expect(
+			screen.getByText(/Pay this statement using the billing statement sent separately/i)
+		).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /Pay by bank transfer/i })).not.toBeInTheDocument()
 	})
 
 	it("shows a loading shell while the summary is pending", () => {
