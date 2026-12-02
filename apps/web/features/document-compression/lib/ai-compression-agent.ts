@@ -2,7 +2,12 @@
  * AI Compression Agent (Ver 1) — client-side.
  * Marketing name for easy PDF bloat cleanup + phone-photo → compressed PDF.
  * Not a trained model; deterministic resize / re-encode / pdf-lib rewrite.
+ *
+ * A PDF that already carries a digital signature is never rewritten (`signed_pdf`): any re-save
+ * would invalidate the signature it was uploaded with.
  */
+
+import { pdfHasSignature } from "@repo/contracts"
 
 export const AI_COMPRESSION_AGENT_NAME = "AI Compression Agent"
 export const AI_COMPRESSION_AGENT_VERSION = "1.0.0"
@@ -210,6 +215,18 @@ export async function runAiCompressionAgentClient(
 				},
 			}
 		} else if (isPdfFile(file)) {
+			if (pdfHasSignature(new Uint8Array(await file.arrayBuffer()))) {
+				return {
+					file,
+					report: {
+						...baseReport,
+						status: "skipped",
+						finalBytes: originalBytes,
+						savedBytes: 0,
+						reason: "signed_pdf",
+					},
+				}
+			}
 			optimized = await compressPdfFile(file)
 		} else {
 			return {

@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import {
 	bytesForUploadLimitMb,
+	PRESIGNED_PDF_NOTICE,
 	type DocumentReviewRequest,
 	type ReplacementSignerStatus,
 } from "@repo/contracts"
@@ -15,17 +16,18 @@ import {
 	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
 } from "@/features/appointments/lib/convert-file-to-pdf"
+import { pdfFileHasPriorSignature } from "@/features/appointments/lib/presigned-pdf"
 import {
 	uploadDocumentReviewFile,
 	uploadOpenDocumentFile,
 } from "@/features/appointments/lib/upload-appointment-file"
 
+import { useReplaceDocumentReviewFileMutation } from "../api/document-review.hooks"
 import {
 	isReplacementChangesSessionSignersError,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID,
 	replacementChangesSessionSignersToastMessage,
 } from "../lib/replacement-changes-session-signers"
-import { useReplaceDocumentReviewFileMutation } from "../api/document-review.hooks"
 import {
 	replacementRequiresUnsigned,
 	replacementSigners,
@@ -37,9 +39,7 @@ export function clientCanReplaceReviewFiles(
 	request: Pick<DocumentReviewRequest, "status"> & { ctc?: DocumentReviewRequest["ctc"] },
 	isEnp: boolean
 ): boolean {
-	return (
-		!isEnp && !request.ctc && (request.status === "open" || request.status === "pending")
-	)
+	return !isEnp && !request.ctc && (request.status === "open" || request.status === "pending")
 }
 
 interface ReplaceReviewFileButtonProps {
@@ -99,14 +99,11 @@ export function ReplaceReviewFileButton({
 				signerStatuses,
 			})
 			toast.success(`Replaced ${displayName ?? "document"} with ${pdf.name}`)
+			if (await pdfFileHasPriorSignature(pdf)) toast.info(PRESIGNED_PDF_NOTICE)
 			setPendingFile(null)
 		} catch (e) {
 			toast.error(
-				replacementChangesSessionSignersToastMessage(
-					e,
-					"client",
-					"Could not replace document"
-				),
+				replacementChangesSessionSignersToastMessage(e, "client", "Could not replace document"),
 				{
 					id: isReplacementChangesSessionSignersError(e)
 						? REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID
