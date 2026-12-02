@@ -183,6 +183,21 @@ describe("REN pre-signed qsign Docs scenarios", () => {
 		cleanup()
 	})
 
+	it("hides Edit before signers are added and fields are plotted; shows Edit after fields are saved", () => {
+		renderPresigned({ presignedEnpDoconchain: true, hasDoconchainProject: true })
+		expect(screen.queryByRole("button", { name: "Edit signature fields" })).toBeNull()
+		expect(screen.queryByRole("button", { name: /plot signature fields/i })).toBeNull()
+		expect(screen.getByRole("button", { name: "Add Signers" })).toBeInTheDocument()
+		cleanup()
+
+		signersState.signersConfirmedAt = "2026-11-16T05:00:00.000Z"
+		placementState.fieldCount = 2
+		renderPresigned({ presignedEnpDoconchain: true, hasDoconchainProject: true })
+		expect(screen.getByRole("button", { name: "Edit signature fields" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /plot signature fields/i })).toBeNull()
+		expect(screen.getByText("2 fields placed")).toBeInTheDocument()
+	})
+
 	it("Scenario A — after initiate (qsign, no DC UUID): Plot is visible for ENP", () => {
 		signersState.signersConfirmedAt = "2026-11-16T05:00:00.000Z"
 		renderPresigned({ presignedEnpDoconchain: true, hasDoconchainProject: true })
