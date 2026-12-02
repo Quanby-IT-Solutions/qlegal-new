@@ -4,10 +4,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import {
 	Calendar,
 	CheckIcon,
-	CheckSquare,
 	ChevronDown,
 	ChevronUp,
-	Circle,
 	Eye,
 	FileStack,
 	LayoutTemplate,
@@ -52,10 +50,13 @@ import {
 } from "./cross-page-drag.js"
 import {
 	createLocalFieldId,
+	isPlaceableFieldType,
 	isPlaceholderEmail,
 	isServerOwnedField,
 	recipientColorAt,
 	signerFieldLabel,
+	UNSAVABLE_FIELD_TYPES_NOTICE,
+	unsavableLayoutSkipMessage,
 	type DocumentField,
 	type FieldType,
 	type Recipient,
@@ -328,18 +329,6 @@ const FIELD_TYPES = [
 		icon: Mail,
 		defaultSize: { width: 200, height: 40 },
 	},
-	{
-		value: "CHECKBOX",
-		label: "Checkbox",
-		icon: CheckSquare,
-		defaultSize: { width: 20, height: 20 },
-	},
-	{
-		value: "RADIO",
-		label: "Radio",
-		icon: Circle,
-		defaultSize: { width: 20, height: 20 },
-	},
 ] as const
 
 /**
@@ -515,7 +504,9 @@ export function FieldPlacementCanvas({
 	const pendingSaveFieldsRef = useRef<DocumentField[] | null>(null)
 	/** Shared in-flight save promise so callers coalesce instead of stacking PUTs. */
 	const saveInFlightRef = useRef<Promise<void> | null>(null)
-	const [selectedFieldType, setSelectedFieldType] = useState<string>(initialFieldType ?? "")
+	const [selectedFieldType, setSelectedFieldType] = useState<string>(
+		initialFieldType && isPlaceableFieldType(initialFieldType) ? initialFieldType : ""
+	)
 	/**
 	 * The first recipient a field can actually be placed for.
 	 *
@@ -801,7 +792,14 @@ export function FieldPlacementCanvas({
 								// redundant: the input schema has no `purpose`, so the row
 								// would come back as a second, unlocked, hand-placed copy of
 								// the notary's signature box.
-								const savable = next.filter(field => !isServerOwnedField(field))
+								// Radio and Checkbox are dropped the same way: the API
+								// rejects them, and silently removing them from the working
+								// copy would hide leftover layout data. They stay visible
+								// until the user deletes them; only the save payload omits
+								// them, so the rest of the set can still be persisted.
+								const savable = next.filter(
+									field => !isServerOwnedField(field) && isPlaceableFieldType(field.type)
+								)
 								const measured = pageSizeRef.current
 								await onSaveFields(
 									measured
@@ -1013,10 +1011,14 @@ export function FieldPlacementCanvas({
 			return
 		}
 
+		const fieldType = FIELD_TYPES.find(ft => ft.value === fieldTypeValue)
+		if (!fieldType) {
+			return
+		}
+
 		setSelectedFieldType(fieldTypeValue)
 		setIsPlacingField(true)
-		const fieldType = FIELD_TYPES.find(ft => ft.value === fieldTypeValue)
-		toast.info(`Click on the document to place a ${fieldType?.label.toLowerCase()} field`)
+		toast.info(`Click on the document to place a ${fieldType.label.toLowerCase()} field`)
 	}
 
 	/**
@@ -1606,12 +1608,17 @@ export function FieldPlacementCanvas({
 				pageCount: Math.min(numPages || 1, fieldablePageCount ?? Number.POSITIVE_INFINITY),
 			})
 
-			if (result.fields.length === 0) {
+			const unsavable = result.fields.filter(field => !isPlaceableFieldType(field.type))
+			const placeable = result.fields.filter(field => isPlaceableFieldType(field.type))
+
+			if (placeable.length === 0) {
 				toast.error("Nothing could be placed from that layout", {
 					description:
-						result.unfilledRoles.length > 0
-							? `No recipient for: ${result.unfilledRoles.join(", ")}`
-							: undefined,
+						unsavable.length > 0
+							? unsavableLayoutSkipMessage(unsavable.length)
+							: result.unfilledRoles.length > 0
+								? `No recipient for: ${result.unfilledRoles.join(", ")}`
+								: undefined,
 				})
 				return
 			}
@@ -1622,19 +1629,21 @@ export function FieldPlacementCanvas({
 			// dropping the notary's locked slot from the working copy would make
 			// it vanish from the canvas until the next refetch even though the
 			// server never lost it.
-			commitFields([...fields.filter(isServerOwnedField), ...(result.fields as DocumentField[])])
+			// Radio/Checkbox entries are skipped rather than placed, so auto-save
+			// of the rest is not blocked. The stored layout itself is not changed.
+			commitFields([...fields.filter(isServerOwnedField), ...(placeable as DocumentField[])])
 			setIsApplyLayoutOpen(false)
 
 			const pageMissing = result.skipped.find(entry => entry.reason === "PAGE_MISSING")?.count ?? 0
-			toast.success(
-				`Placed ${result.fields.length} ${result.fields.length === 1 ? "field" : "fields"}`,
-				{
-					description:
-						pageMissing > 0
-							? `${pageMissing} skipped — this document has fewer pages than the layout.`
-							: "Press Ctrl+Z to undo.",
-				}
-			)
+			const details = [
+				pageMissing > 0
+					? `${pageMissing} skipped — this document has fewer pages than the layout.`
+					: null,
+				unsavable.length > 0 ? unsavableLayoutSkipMessage(unsavable.length) : null,
+			].filter((part): part is string => part !== null)
+			toast.success(`Placed ${placeable.length} ${placeable.length === 1 ? "field" : "fields"}`, {
+				description: details.length > 0 ? details.join(" ") : "Press Ctrl+Z to undo.",
+			})
 		} catch (error) {
 			toast.error(saveFailureMessage(error, "Could not apply the layout"))
 		} finally {
@@ -1887,12 +1896,23 @@ export function FieldPlacementCanvas({
 	 * `rail` = compact desktop column. `sheet` = mobile bottom sheet ordered
 	 * Who → What → Layouts → List.
 	 */
+	const unsavablePlottedFields = plottedFields.filter(field => !isPlaceableFieldType(field.type))
+
 	const renderTools = (mode: "rail" | "sheet") => {
 		const isRail = mode === "rail"
 		return (
 			<div className={isRail ? "flex h-full min-h-0 flex-col gap-3" : "space-y-5"}>
+				{unsavablePlottedFields.length > 0 ? (
+					<p
+						role="status"
+						data-testid="unsavable-fields-notice"
+						className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+					>
+						{UNSAVABLE_FIELD_TYPES_NOTICE}
+					</p>
+				) : null}
 				<section className="space-y-2">
-					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+					<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wide">
 						Who
 					</p>
 					{recipientsWithColors.length === 0 ? (
@@ -2098,7 +2118,7 @@ export function FieldPlacementCanvas({
 				</section>
 
 				<section className="space-y-2">
-					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+					<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wide">
 						What
 					</p>
 					{!selectedRecipient ? (
@@ -2149,7 +2169,7 @@ export function FieldPlacementCanvas({
 									onClick={() => handleFieldTypeSelect(fieldType.value)}
 								>
 									<Icon className="size-5 shrink-0" aria-hidden />
-									<span className="w-full truncate text-[10px] leading-none font-medium">
+									<span className="w-full truncate text-[10px] font-medium leading-none">
 										{fieldType.label}
 									</span>
 								</button>
@@ -2166,7 +2186,7 @@ export function FieldPlacementCanvas({
 							aria-expanded={layoutsOpen}
 							onClick={() => setLayoutsOpen(open => !open)}
 						>
-							<span className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+							<span className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wide">
 								Layouts
 							</span>
 							{layoutsOpen ? (
@@ -2186,7 +2206,7 @@ export function FieldPlacementCanvas({
 						aria-expanded={fieldsListOpen}
 						onClick={() => setFieldsListOpen(open => !open)}
 					>
-						<span className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+						<span className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wide">
 							Fields ({fieldsByPage.length})
 						</span>
 						{fieldsListOpen ? (
@@ -2347,7 +2367,7 @@ export function FieldPlacementCanvas({
 						{/* Which page this is. The pager used to answer that; a
 						    continuous scroll has to say it on the page itself. */}
 						{numPages > 1 && (
-							<span className="bg-background/90 text-muted-foreground pointer-events-none absolute right-2 bottom-2 rounded-full border px-2 py-0.5 text-[11px] tabular-nums shadow-sm backdrop-blur-sm">
+							<span className="bg-background/90 text-muted-foreground pointer-events-none absolute bottom-2 right-2 rounded-full border px-2 py-0.5 text-[11px] tabular-nums shadow-sm backdrop-blur-sm">
 								Page {pageNumber}
 							</span>
 						)}
@@ -2447,7 +2467,7 @@ export function FieldPlacementCanvas({
 											// carry its own name in the box, which read as a
 											// different KIND of thing and, at 90x28, as a label
 											// with a box drawn round it.
-											className={`flex size-full items-center justify-center gap-1.5 overflow-hidden rounded-sm border-2 border-dashed px-1 text-xs font-medium select-none ${
+											className={`flex size-full select-none items-center justify-center gap-1.5 overflow-hidden rounded-sm border-2 border-dashed px-1 text-xs font-medium ${
 												isPlacingField ? "pointer-events-none" : "pointer-events-auto"
 											}`}
 											// The notary's palette colour, not a hardcoded blue:
@@ -2501,13 +2521,13 @@ export function FieldPlacementCanvas({
 								>
 									{/* Main field area */}
 									<div
-										className={`bg-opacity-20 hover:bg-opacity-30 relative flex size-full items-center justify-center border-2 border-dashed text-xs font-medium transition-all hover:border-solid ${
+										className={`relative flex size-full items-center justify-center border-2 border-dashed bg-opacity-20 text-xs font-medium transition-all hover:border-solid hover:bg-opacity-30 ${
 											isDragging && draggedField?.id === field.id
-												? "bg-opacity-40 cursor-grabbing border-solid shadow-lg"
+												? "cursor-grabbing border-solid bg-opacity-40 shadow-lg"
 												: "cursor-grab hover:cursor-grab"
 										} ${
 											isResizing && draggedField?.id === field.id
-												? "bg-opacity-40 border-solid"
+												? "border-solid bg-opacity-40"
 												: ""
 										}`}
 										style={{
@@ -2542,7 +2562,7 @@ export function FieldPlacementCanvas({
 									>
 										{/* The label turns with the field (AD4); the box does not. */}
 										<span
-											className="pointer-events-none flex items-center justify-center px-1 text-center select-none"
+											className="pointer-events-none flex select-none items-center justify-center px-1 text-center"
 											data-testid={`field-label-${field.id}`}
 											data-rotation={field.rotation ?? 0}
 											style={rotatedContentStyle(field.rotation, {
@@ -2755,12 +2775,12 @@ export function FieldPlacementCanvas({
 					{/* No back arrow — Done / dock own exit, same as desktop prepare. */}
 					<div className="flex items-center gap-1 px-3 py-2.5">
 						<div className="min-w-0 flex-1 px-1">
-							<p className="truncate text-sm leading-tight font-semibold">
+							<p className="truncate text-sm font-semibold leading-tight">
 								{documentName ?? "Position fields"}
 							</p>
 							{/* The count, not a position: the pages run down one scroll, so
 							    there is no "page 2 of 5" to be on. */}
-							<p className="text-muted-foreground mt-0.5 text-[11px] leading-none tabular-nums">
+							<p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums leading-none">
 								{numPages || 1} {(numPages || 1) === 1 ? "page" : "pages"}
 								<span className="text-muted-foreground/70"> · {Math.round(pageScale * 100)}%</span>
 							</p>
@@ -2776,7 +2796,7 @@ export function FieldPlacementCanvas({
 								disabled={pageScale <= DOCUMENT_ZOOM_MIN}
 								aria-label="Zoom out"
 							>
-								<span className="text-base leading-none font-semibold">−</span>
+								<span className="text-base font-semibold leading-none">−</span>
 							</Button>
 							<Button
 								variant="ghost"
@@ -2798,7 +2818,7 @@ export function FieldPlacementCanvas({
 								disabled={pageScale >= DOCUMENT_ZOOM_MAX}
 								aria-label="Zoom in"
 							>
-								<span className="text-base leading-none font-semibold">+</span>
+								<span className="text-base font-semibold leading-none">+</span>
 							</Button>
 						</div>
 					</div>
@@ -2807,6 +2827,15 @@ export function FieldPlacementCanvas({
 						<div className="bg-primary text-primary-foreground animate-in fade-in slide-in-from-top-1 px-4 py-2.5 text-center text-xs font-semibold duration-200 ease-out">
 							{placementHint}
 						</div>
+					) : null}
+					{unsavablePlottedFields.length > 0 && !toolsExpanded ? (
+						<p
+							role="status"
+							data-testid="unsavable-fields-notice"
+							className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-[11px] text-amber-950"
+						>
+							{UNSAVABLE_FIELD_TYPES_NOTICE}
+						</p>
 					) : null}
 				</header>
 
@@ -2901,7 +2930,7 @@ export function FieldPlacementCanvas({
 						}}
 					>
 						<span
-							className="bg-muted-foreground/50 absolute top-1/2 left-1/2 h-1.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
+							className="bg-muted-foreground/50 absolute left-1/2 top-1/2 h-1.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
 							aria-hidden
 						/>
 					</button>
@@ -2955,7 +2984,7 @@ export function FieldPlacementCanvas({
 									<ChevronUp className="text-muted-foreground mt-1 size-4 shrink-0" aria-hidden />
 								</button>
 							) : null}
-							<div className="flex shrink-0 items-center gap-2 px-3 pt-0.5 pb-2">
+							<div className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-0.5">
 								<div className="flex shrink-0 items-center gap-0.5">
 									<Button
 										variant="ghost"
@@ -3059,7 +3088,7 @@ export function FieldPlacementCanvas({
 
 				{/* Floating dock over the PDF — kept inside the stage so it
 				    never sits under a parent overflow clip. */}
-				<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-3 pt-3 pb-4 md:px-4 md:pb-5">
+				<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-4 pt-3 md:px-4 md:pb-5">
 					<div className="bg-card/95 border-border animate-in fade-in slide-in-from-bottom-3 pointer-events-auto flex max-w-full flex-col gap-2 rounded-2xl border px-3 py-2 shadow-lg backdrop-blur-md duration-300 ease-out sm:flex-row sm:items-center sm:gap-3">
 						<div className="flex flex-wrap items-center justify-center gap-1.5">
 							<Button

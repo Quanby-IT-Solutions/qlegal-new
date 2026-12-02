@@ -1,9 +1,11 @@
 import { useEffect } from "react"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { SigningUiDataSource } from "../types.js"
+import { UNSAVABLE_FIELD_TYPES_NOTICE } from "./field-model.js"
 import { FieldPlacementEditor } from "./field-placement-editor.js"
 
 vi.mock("@repo/signing-ui/pdf", () => ({
@@ -78,6 +80,11 @@ function source(): SigningUiDataSource & { saveFields: ReturnType<typeof vi.fn> 
 			},
 		]),
 	}
+}
+
+async function openToolsIfNeeded(user: ReturnType<typeof userEvent.setup>) {
+	const openSheet = screen.queryByRole("button", { name: "Open tools sheet" })
+	if (openSheet) await user.click(openSheet)
 }
 
 describe("FieldPlacementEditor", () => {
@@ -382,5 +389,179 @@ describe("FieldPlacementEditor", () => {
 		fetchSpy.mockRestore()
 		xhrSpy.mockRestore()
 		storageSpy.mockRestore()
+	})
+
+	it("offers only savable field types in the picker", async () => {
+		const user = userEvent.setup()
+		render(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={[recipient]}
+				dataSource={source()}
+				initialFieldType={null}
+			/>
+		)
+		await openToolsIfNeeded(user)
+		for (const name of [
+			/^signature$/i,
+			/^initial$/i,
+			/^name$/i,
+			/^date$/i,
+			/^text$/i,
+			/^email$/i,
+		]) {
+			expect(screen.getByRole("button", { name })).toBeInTheDocument()
+		}
+		expect(screen.queryByRole("button", { name: /^checkbox$/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /^radio$/i })).not.toBeInTheDocument()
+	})
+
+	it("renders leftover Radio and Checkbox fields without deleting them, and leaves them off the save payload", async () => {
+		const user = userEvent.setup()
+		const dataSource = source()
+		const leftover = {
+			id: "f-box",
+			type: "CHECKBOX" as const,
+			label: "Checkbox 1",
+			required: false,
+			options: [] as string[],
+			position: { x: 40, y: 40, pageNumber: 1 },
+			size: { width: 20, height: 20 },
+			recipientId: "role-1",
+		}
+		render(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={[recipient]}
+				existingFields={[leftover]}
+				dataSource={dataSource}
+				initialFieldType={null}
+			/>
+		)
+
+		expect(screen.getByTestId("field-label-f-box")).toHaveTextContent("CHECKBOX")
+		expect(screen.getByTestId("unsavable-fields-notice")).toHaveTextContent(
+			UNSAVABLE_FIELD_TYPES_NOTICE
+		)
+		await openToolsIfNeeded(user)
+		await user.click(screen.getByRole("button", { name: /^fields \(/i }))
+		expect(screen.getByText("Elena — Checkbox")).toBeInTheDocument()
+		expect(
+			screen.getAllByRole("button", { name: /delete elena — checkbox/i }).length
+		).toBeGreaterThan(0)
+		expect(dataSource.saveFields).not.toHaveBeenCalled()
+
+		await user.click(screen.getByRole("button", { name: /^date$/i }))
+		await user.click(screen.getByTestId("pdf-page"))
+		await waitFor(() => expect(dataSource.saveFields).toHaveBeenCalled())
+		const saved = dataSource.saveFields.mock.calls.at(-1)![1] as Array<{ id: string; type: string }>
+		expect(saved.some(field => field.type === "DATE")).toBe(true)
+		expect(saved.some(field => field.id === "f-box" || field.type === "CHECKBOX")).toBe(false)
+		expect(screen.getByTestId("field-label-f-box")).toBeInTheDocument()
+		expect(screen.getByTestId("unsavable-fields-notice")).toBeInTheDocument()
+	})
+
+	it("skips Radio and Checkbox fields when applying a layout, without changing the saved layout", async () => {
+		const user = userEvent.setup()
+		vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+			x: 0,
+			y: 0,
+			top: 0,
+			left: 0,
+			bottom: 800,
+			right: 600,
+			width: 600,
+			height: 800,
+			toJSON() {},
+		})
+		const success = vi.spyOn(toast, "success")
+		const layoutFields = [
+			{
+				type: "SIGNATURE",
+				label: "Sign",
+				required: true,
+				options: [] as string[],
+				roleIndex: 0,
+				pageNumber: 1,
+				x: 72,
+				y: 140,
+				width: 160,
+				height: 48,
+			},
+			{
+				type: "CHECKBOX",
+				label: "Agree",
+				required: false,
+				options: [] as string[],
+				roleIndex: 0,
+				pageNumber: 1,
+				x: 72,
+				y: 220,
+				width: 20,
+				height: 20,
+			},
+			{
+				type: "RADIO",
+				label: "Choice",
+				required: false,
+				options: [] as string[],
+				roleIndex: 0,
+				pageNumber: 1,
+				x: 120,
+				y: 220,
+				width: 20,
+				height: 20,
+			},
+		]
+		const dataSource = source()
+		dataSource.saveLayout = vi.fn(async () => {})
+		dataSource.listLayouts = vi.fn(async () => [
+			{
+				id: "layout-legacy",
+				name: "Old affidavit",
+				layout: {
+					roles: [{ index: 0, label: "Principal" }],
+					fields: layoutFields,
+					sourcePage: { width: 612, height: 792 },
+				},
+			},
+		])
+		render(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={[recipient]}
+				existingFields={[]}
+				dataSource={dataSource}
+				initialFieldType={null}
+			/>
+		)
+		await openToolsIfNeeded(user)
+		await user.click(screen.getByRole("button", { name: /layouts/i }))
+		await user.click(screen.getByRole("button", { name: /apply a layout/i }))
+		await user.click(screen.getByRole("button", { name: /^apply layout$/i }))
+
+		await waitFor(() =>
+			expect(success).toHaveBeenCalledWith(
+				"Placed 1 field",
+				expect.objectContaining({
+					description: expect.stringContaining("The saved layout was not changed."),
+				})
+			)
+		)
+		expect(screen.getByTestId(/field-label-/)).toHaveTextContent("SIGNATURE")
+		expect(screen.queryByText("CHECKBOX")).not.toBeInTheDocument()
+		expect(screen.queryByText("RADIO")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("unsavable-fields-notice")).not.toBeInTheDocument()
+		expect(dataSource.listLayouts).toHaveBeenCalled()
+		const listed = await dataSource.listLayouts!()
+		expect(listed[0]?.layout.fields.map(field => field.type)).toEqual([
+			"SIGNATURE",
+			"CHECKBOX",
+			"RADIO",
+		])
+		expect(layoutFields.map(field => field.type)).toEqual(["SIGNATURE", "CHECKBOX", "RADIO"])
 	})
 })

@@ -24,7 +24,7 @@ export type FieldType =
 	| "CHECKBOX"
 	| "RADIO"
 
-/** Every field type, in palette order. */
+/** Every known field type, including legacy Radio and Checkbox. */
 export const FIELD_TYPE_VALUES: readonly FieldType[] = [
 	"SIGNATURE",
 	"INITIAL",
@@ -35,6 +35,43 @@ export const FIELD_TYPE_VALUES: readonly FieldType[] = [
 	"CHECKBOX",
 	"RADIO",
 ]
+
+/**
+ * Field types the plotting picker may offer.
+ *
+ * Radio and Checkbox stay in {@link FieldType} so a legacy layout or draft can
+ * still be labelled and rendered, but they are not placeable: the API only
+ * persists signature, initials, date, and text (Name and Email save as text).
+ */
+export const PLACEABLE_FIELD_TYPE_VALUES = [
+	"SIGNATURE",
+	"INITIAL",
+	"NAME",
+	"DATE",
+	"TEXT",
+	"EMAIL",
+] as const satisfies readonly FieldType[]
+
+export type PlaceableFieldType = (typeof PLACEABLE_FIELD_TYPE_VALUES)[number]
+
+/** Whether this type can be offered in the picker and sent on save. */
+export function isPlaceableFieldType(type: string): type is PlaceableFieldType {
+	return (PLACEABLE_FIELD_TYPE_VALUES as readonly string[]).includes(type)
+}
+
+/**
+ * Shown when a working copy still has Radio or Checkbox fields. Those fields
+ * are left on the canvas — never silently deleted — but they are omitted from
+ * the save payload because the API rejects them.
+ */
+export const UNSAVABLE_FIELD_TYPES_NOTICE =
+	"Radio and Checkbox fields cannot be saved. Use signature, initials, date, or text. They are still shown and have not been deleted — remove them yourself if you don't need them. They are left out when saving."
+
+/** Skip wording when a saved layout still carries Radio or Checkbox fields. */
+export function unsavableLayoutSkipMessage(count: number): string {
+	const noun = count === 1 ? "field was" : "fields were"
+	return `${count} Radio/Checkbox ${noun} skipped because those types cannot be saved. The saved layout was not changed.`
+}
 
 /**
  * Server-owned field roles. Mirrors `DocumentFieldPurposeSchema`.
