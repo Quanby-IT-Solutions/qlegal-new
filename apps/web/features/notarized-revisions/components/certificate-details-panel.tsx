@@ -1,7 +1,15 @@
 "use client"
 
 import * as React from "react"
-import { LockIcon } from "@hugeicons/core-free-icons"
+import {
+	Alert02Icon,
+	AlertCircleIcon,
+	ArrowDown01Icon,
+	ArrowRight01Icon,
+	LockIcon,
+	Notification03Icon,
+	PencilEdit02Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
@@ -27,34 +35,44 @@ import { cn } from "@/core/lib/utils"
 
 import {
 	actLabel,
+	attentionItems,
 	CERTIFICATE_SECTIONS,
 	certificateFields,
 	certificateSummary,
 	certificateValue,
 	confirmSentence,
 	differsFromRecord,
+	displayCertificateValue,
 	effectiveActType,
 	isBlockingFinding,
 	isFitFinding,
+	lockedFieldCount,
 	markClauseReviewed,
 	needsConfirmation,
 	RECORD_LABELS,
 	restoreAllCertificate,
+	sectionSummary,
 	setAcknowledged,
 	setCertificateValue,
 	switchActType,
+	type AttentionItem,
 	type CertificateSectionKey,
 } from "../lib/certificate"
+import { AFFIANT_FIELDS, affiantValue, type AffiantField } from "../lib/overrides"
+import { AFFIANT_FIELD_LABELS } from "../lib/revision-labels"
 import { ActSwitchDialog } from "./act-switch-dialog"
-import { AffiantForm } from "./affiant-form"
+import { AffiantForm, affiantInputId, signerKey } from "./affiant-form"
 
 const ERROR_TEXT = "text-red-700 dark:text-red-300"
 
-/** T-015b "Certificate details" tab (design §2-§6). */
+type FocusTarget = { key: string; target?: "confirm" | "field"; at: number }
+
+/** T-015b "Certificate details" tab (design §2-§6; sidebar UX option A + click-on-page). */
 export function CertificateDetailsPanel({
 	state,
 	overrides,
 	affiants,
+	originalAffiants,
 	warnings,
 	disabled,
 	onChange,
@@ -64,41 +82,40 @@ export function CertificateDetailsPanel({
 	state: CertificateEditorState
 	overrides: RevisionOverrides
 	affiants: RevisionAffiant[]
+	/** Signer rows on the original sealed copy (Restore original). */
+	originalAffiants?: RevisionAffiant[]
 	warnings: RevisionWarning[]
 	disabled: boolean
 	onChange: (next: RevisionOverrides) => void
 	/** Hover/focus a row: highlight its printed region (never moves focus). */
 	onHighlight?: (key: string | null) => void
-	/** Set by the header counter: scroll to and focus this row's tick or input. */
+	/** Set by the header counter or a page region: open, scroll to and focus this row. */
 	focusKey?: { key: string; at: number } | null
 }) {
 	const [query, setQuery] = React.useState("")
 	const [changedOnly, setChangedOnly] = React.useState(false)
 	const [restoreOpen, setRestoreOpen] = React.useState(false)
 	const [switchTo, setSwitchTo] = React.useState<CertificateActType | null>(null)
-	const [open, setOpen] = React.useState<Record<string, boolean>>(() =>
-		Object.fromEntries(CERTIFICATE_SECTIONS.map(section => [section.key, true]))
-	)
+	// Sections, rows and the locked disclosure follow their default (open when there is a change
+	// or a finding) until the user toggles them.
+	const [sectionOpen, setSectionOpen] = React.useState<Record<string, boolean>>({})
+	const [rowOpen, setRowOpen] = React.useState<Record<string, boolean>>({})
+	const [showUnchanged, setShowUnchanged] = React.useState<Record<string, boolean>>({})
+	const [lockedOpen, setLockedOpen] = React.useState<boolean | null>(null)
+	const [selectedKey, setSelectedKey] = React.useState<string | null>(null)
+	const [pendingFocus, setPendingFocus] = React.useState<FocusTarget | null>(null)
 	const restoreRef = React.useRef<HTMLButtonElement>(null)
 	const actRef = React.useRef<HTMLSelectElement>(null)
 	const fields = certificateFields(overrides)
 	const summary = certificateSummary(state, overrides, warnings)
+	const attention = attentionItems(state, overrides, warnings)
 	const act = effectiveActType(overrides, state)
 	const clauseField = state.fields.find(field => field.key === "clause.text")
 	const dateField = state.fields.find(field => field.key === "locked.date")
-
-	React.useEffect(() => {
-		if (!focusKey) return
-		const section = state.fields.find(field => field.key === focusKey.key)?.section
-		if (section) setOpen(current => ({ ...current, [section]: true }))
-		window.requestAnimationFrame(() => {
-			const target =
-				document.getElementById(confirmId(focusKey.key)) ??
-				document.getElementById(fieldId(focusKey.key))
-			target?.scrollIntoView({ block: "center", behavior: "smooth" })
-			target?.focus({ preventScroll: true })
-		})
-	}, [focusKey, state.fields])
+	const lockedRows = state.fields.filter(field => field.tier === "locked")
+	const lockedCount = lockedFieldCount(state)
+	const filtering = changedOnly || query.trim() !== ""
+	const signerChanged = summary.signers ?? []
 
 	const matches = (field: CertificateEditorField) => {
 		if (changedOnly && !(field.key in fields)) return false
@@ -109,9 +126,77 @@ export function CertificateDetailsPanel({
 			certificateValue(overrides, field).toLowerCase().includes(q)
 		)
 	}
+	const signerMatches = (affiant: RevisionAffiant, field: AffiantField) => {
+		if (changedOnly && !signerChanged.includes(signerKey(affiant.index, field))) return false
+		const q = query.trim().toLowerCase()
+		if (!q) return true
+		return (
+			(AFFIANT_FIELD_LABELS[field] ?? field).toLowerCase().includes(q) ||
+			affiantValue(overrides, affiant, field).toLowerCase().includes(q)
+		)
+	}
 	const warningFor = (key: string) => warnings.filter(warning => warning.fieldKey === key)
+	const hasFinding = (key: string) => warningFor(key).some(isFitFinding)
+	const needsAttention = (key: string) =>
+		key in fields || hasFinding(key) || attention.some(item => item.key === key)
 	const set = (field: CertificateEditorField, value: string) =>
 		onChange(setCertificateValue(overrides, state, field, value))
+
+	// Open whatever holds the row, then focus it once it is on screen (effect below).
+	const reveal = React.useCallback(
+		(key: string, target?: FocusTarget["target"]) => {
+			setSelectedKey(key)
+			if (key.startsWith("signer.")) {
+				setSectionOpen(current => ({ ...current, signers: true }))
+				setRowOpen(current => ({ ...current, [key]: true }))
+			} else {
+				const field = state.fields.find(item => item.key === key)
+				if (!field) return
+				if (field.tier === "locked") setLockedOpen(true)
+				else {
+					setSectionOpen(current => ({ ...current, [field.section]: true }))
+					setShowUnchanged(current => ({ ...current, [field.section]: true }))
+					setRowOpen(current => ({ ...current, [key]: true }))
+				}
+			}
+			setQuery("")
+			setChangedOnly(false)
+			setPendingFocus({ key, target, at: Date.now() })
+		},
+		[state.fields]
+	)
+
+	React.useEffect(() => {
+		if (focusKey) reveal(focusKey.key)
+	}, [focusKey, reveal])
+
+	React.useEffect(() => {
+		if (!pendingFocus) return
+		const { key, target: prefer } = pendingFocus
+		const [, index, signerField] = key.split(".")
+		const target = key.startsWith("signer.")
+			? document.getElementById(affiantInputId(Number(index), signerField as AffiantField))
+			: prefer === "field"
+				? (document.getElementById(fieldId(key)) ?? firstControl(key))
+				: (document.getElementById(confirmId(key)) ??
+					document.getElementById(fieldId(key)) ??
+					document.getElementById(lockedId(key.startsWith("enb.") ? "enb" : key)) ??
+					firstControl(key))
+		target?.scrollIntoView?.({ block: "center", behavior: scrollBehavior() })
+		target?.focus({ preventScroll: true })
+		setPendingFocus(null)
+	}, [pendingFocus])
+
+	const resetDisclosure = () => {
+		setSectionOpen({})
+		setLockedOpen(null)
+	}
+	const openRow = (key: string, open: boolean) =>
+		setRowOpen(current => ({ ...current, [key]: open }))
+	const collapseRow = (key: string) => {
+		openRow(key, false)
+		window.requestAnimationFrame(() => document.getElementById(rowId(key))?.focus())
+	}
 
 	const edstConfirm = summary.unconfirmed.filter(key => key.startsWith("edst."))
 	const edstTickKeys = Object.keys(fields).filter(key => {
@@ -122,23 +207,103 @@ export function CertificateDetailsPanel({
 			differsFromRecord(state, field, fields[key]!)
 		)
 	})
+	const visibleLocked = changedOnly ? [] : lockedRows.filter(matches)
+	const lockedExpanded = lockedOpen ?? (query.trim() !== "" && visibleLocked.length > 0)
+
+	const renderRow = (field: CertificateEditorField) => {
+		const expanded = rowOpen[field.key] ?? needsAttention(field.key)
+		if (!expanded) {
+			return (
+				<CompactRow
+					key={field.key}
+					field={field}
+					value={certificateValue(overrides, field)}
+					tags={rowTags(field.key)}
+					onOpen={() => {
+						openRow(field.key, true)
+						setPendingFocus({ key: field.key, target: "field", at: Date.now() })
+					}}
+					onHighlight={onHighlight}
+				/>
+			)
+		}
+		return field.key === "clause.text" ? (
+			<ClauseRow
+				key={field.key}
+				state={state}
+				field={field}
+				overrides={overrides}
+				act={act}
+				dateText={dateField?.current ?? ""}
+				warnings={warningFor(field.key)}
+				disabled={disabled}
+				selected={selectedKey === field.key}
+				onChange={onChange}
+				onCollapse={() => collapseRow(field.key)}
+				onHighlight={onHighlight}
+			/>
+		) : (
+			<FieldRow
+				key={field.key}
+				state={state}
+				field={field}
+				overrides={overrides}
+				warnings={warningFor(field.key)}
+				disabled={disabled}
+				selected={selectedKey === field.key}
+				selectRef={field.key === "actType" ? actRef : undefined}
+				onValue={value => {
+					if (field.key === "actType") {
+						if (value !== act) setSwitchTo(value as CertificateActType)
+						return
+					}
+					set(field, value)
+				}}
+				onAck={on => onChange(setAcknowledged(overrides, state, [field.key], on))}
+				groupTick={field.key.startsWith("edst.")}
+				onCollapse={() => collapseRow(field.key)}
+				onHighlight={onHighlight}
+			/>
+		)
+	}
+
+	// Tags on a compact row: text, never colour alone.
+	const rowTags = (key: string): RowTag[] => {
+		const tags: RowTag[] = []
+		const items = attention.filter(item => item.key === key)
+		if (items.some(item => item.kind === "blocking")) tags.push("Blocks publishing")
+		else if (items.some(item => item.kind === "advisory")) tags.push("Advisory")
+		if (
+			items.some(item => item.kind === "confirm") ||
+			(key.startsWith("edst.") && edstConfirm.includes(key))
+		)
+			tags.push("Confirm")
+		if (key in fields) tags.push("Changed")
+		return tags
+	}
 
 	return (
-		<div className="space-y-3" aria-label="Certificate details">
+		<div className="flex min-h-0 flex-1 flex-col gap-3" aria-label="Certificate details">
 			<div className="space-y-2">
 				<Input
 					type="search"
 					aria-label="Find a field"
 					placeholder="Find a field"
 					value={query}
-					onChange={event => setQuery(event.target.value)}
+					onChange={event => {
+						setQuery(event.target.value)
+						resetDisclosure()
+					}}
 				/>
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<div className="flex items-center gap-2">
 						<Checkbox
 							id="certificate-changed-only"
 							checked={changedOnly}
-							onCheckedChange={value => setChangedOnly(value === true)}
+							onCheckedChange={value => {
+								setChangedOnly(value === true)
+								resetDisclosure()
+							}}
 						/>
 						<Label htmlFor="certificate-changed-only" className="font-normal">
 							Show changed only
@@ -193,114 +358,191 @@ export function CertificateDetailsPanel({
 				) : null}
 			</div>
 
-			{CERTIFICATE_SECTIONS.map(section => {
-				const rows = state.fields.filter(field => field.section === section.key)
-				const visible = rows.filter(matches)
-				const showSigners = section.key === "signers" && !changedOnly && !query.trim()
-				if (!visible.length && !showSigners) return null
-				const changed = rows.filter(field => field.key in fields).length
-				const pending = rows.some(field => summary.unconfirmed.includes(field.key))
-				const blocking = rows.some(field =>
-					warningFor(field.key).some(warning => isFitFinding(warning) && isBlockingFinding(warning))
-				)
-				const expanded = open[section.key] !== false
-				return (
-					<section
-						key={section.key}
-						className="bg-card rounded-lg border"
-						aria-labelledby={`cert-section-${section.key}`}
-					>
-						<h3 className="m-0">
-							<button
-								id={`cert-section-${section.key}`}
-								type="button"
-								aria-expanded={expanded}
-								className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm font-semibold"
-								onClick={() => setOpen(current => ({ ...current, [section.key]: !expanded }))}
-							>
-								<span className="flex items-center gap-2">
-									{section.title}
-									{blocking ? (
-										<span
-											className="bg-destructive size-2 rounded-full"
-											aria-label="Has an error"
-										/>
-									) : pending ? (
-										<span
-											className="size-2 rounded-full bg-amber-700"
-											aria-label="Needs confirmation"
+			<div
+				role="region"
+				aria-label="Certificate details fields"
+				tabIndex={0}
+				className="focus-visible:ring-ring min-h-0 flex-1 scroll-pt-2 space-y-3 overflow-y-auto rounded-md outline-none focus-visible:ring-2 xl:pr-1"
+			>
+				<AttentionList items={attention} onGo={item => reveal(item.key, itemTarget(item))} />
+
+				{CERTIFICATE_SECTIONS.map(section => {
+					const rows = state.fields.filter(
+						field => field.section === section.key && field.tier !== "locked"
+					)
+					const isSigners = section.key === "signers"
+					const visible = rows.filter(matches)
+					const signerRows = isSigners
+						? affiants.flatMap(affiant =>
+								AFFIANT_FIELDS.filter(field => signerMatches(affiant, field)).map(field =>
+									signerKey(affiant.index, field)
+								)
+							)
+						: []
+					if (!visible.length && !signerRows.length) return null
+					const sectionSigners = isSigners ? signerChanged : []
+					const changed = rows.filter(field => field.key in fields).length + sectionSigners.length
+					const items = attention.filter(item => rows.some(field => field.key === item.key))
+					const counts = {
+						blocking: items.filter(item => item.kind === "blocking").length,
+						confirm: items.filter(item => item.kind === "confirm").length,
+						advisory: items.filter(item => item.kind === "advisory").length,
+					}
+					const status = [
+						counts.blocking ? `${counts.blocking} blocking` : "",
+						counts.confirm ? `${counts.confirm} to confirm` : "",
+						counts.advisory ? `${counts.advisory} advisory` : "",
+					]
+						.filter(Boolean)
+						.join(" · ")
+					const hasAttention = changed > 0 || rows.some(field => needsAttention(field.key))
+					const expanded = sectionOpen[section.key] ?? (filtering || hasAttention)
+					const line = isSigners
+						? `${affiants.length} signer${affiants.length === 1 ? "" : "s"} · ${affiants
+								.map(affiant => affiantValue(overrides, affiant, "fullName"))
+								.join(", ")}`
+						: sectionSummary(state, overrides, section.key)
+					const busy = visible.filter(field => needsAttention(field.key))
+					const quiet = visible.filter(field => !needsAttention(field.key))
+					const collapseQuiet =
+						!filtering && busy.length > 0 && quiet.length > 0 && !showUnchanged[section.key]
+					const bodyId = `cert-section-body-${section.key}`
+					return (
+						<section
+							key={section.key}
+							className="bg-card rounded-lg border"
+							aria-labelledby={`cert-section-${section.key}`}
+						>
+							<h3 className="m-0">
+								<button
+									id={`cert-section-${section.key}`}
+									type="button"
+									aria-expanded={expanded}
+									aria-controls={bodyId}
+									className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
+									onClick={() =>
+										setSectionOpen(current => ({ ...current, [section.key]: !expanded }))
+									}
+								>
+									<HugeiconsIcon
+										icon={expanded ? ArrowDown01Icon : ArrowRight01Icon}
+										strokeWidth={2}
+										className="size-4 shrink-0"
+										aria-hidden
+									/>
+									<span className="shrink-0 font-semibold">{section.title}</span>{" "}
+									<span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+										{status || line}
+									</span>
+									{counts.blocking ? (
+										<span className="bg-destructive size-2 shrink-0 rounded-full" aria-hidden />
+									) : counts.confirm ? (
+										<span className="size-2 shrink-0 rounded-full bg-amber-700" aria-hidden />
+									) : null}
+									{changed ? (
+										<Badge variant="secondary" className="shrink-0">
+											{changed} changed
+										</Badge>
+									) : null}
+								</button>
+							</h3>
+							{expanded ? (
+								<div id={bodyId} className="space-y-2 border-t p-3">
+									{isSigners && signerRows.length ? (
+										<AffiantForm
+											affiants={affiants}
+											originalAffiants={originalAffiants}
+											overrides={overrides}
+											disabled={disabled}
+											onChange={onChange}
+											compact
+											isOpen={key => rowOpen[key]}
+											onOpenChange={openRow}
+											visible={signerMatches}
 										/>
 									) : null}
+									{(collapseQuiet ? busy : visible).map(renderRow)}
+									{collapseQuiet ? (
+										<button
+											type="button"
+											className="text-foreground flex items-center gap-1 text-xs underline underline-offset-2"
+											onClick={() =>
+												setShowUnchanged(current => ({ ...current, [section.key]: true }))
+											}
+										>
+											<HugeiconsIcon
+												icon={ArrowDown01Icon}
+												strokeWidth={2}
+												className="size-3"
+												aria-hidden
+											/>
+											Show {quiet.length} unchanged field{quiet.length === 1 ? "" : "s"}
+										</button>
+									) : null}
+									{section.key === "edst" && edstTickKeys.length ? (
+										<ConfirmTick
+											id={confirmId(edstTickKeys[0]!)}
+											sentence={confirmSentence("edst.status")}
+											checked={edstConfirm.length === 0}
+											disabled={disabled}
+											onChange={on => onChange(setAcknowledged(overrides, state, edstTickKeys, on))}
+										/>
+									) : null}
+								</div>
+							) : null}
+						</section>
+					)
+				})}
+
+				{lockedCount > 0 && (visibleLocked.length > 0 || !filtering) ? (
+					<section className="bg-card rounded-lg border" aria-labelledby="cert-locked">
+						<h3 className="m-0">
+							<button
+								id="cert-locked"
+								type="button"
+								aria-expanded={lockedExpanded}
+								aria-controls="cert-locked-body"
+								className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
+								onClick={() => setLockedOpen(!lockedExpanded)}
+							>
+								<HugeiconsIcon
+									icon={lockedExpanded ? ArrowDown01Icon : ArrowRight01Icon}
+									strokeWidth={2}
+									className="size-4 shrink-0"
+									aria-hidden
+								/>
+								<HugeiconsIcon
+									icon={LockIcon}
+									strokeWidth={2}
+									className="size-4 shrink-0"
+									aria-hidden
+								/>
+								<span className="shrink-0 font-semibold">
+									{lockedCount} locked field{lockedCount === 1 ? "" : "s"}
+								</span>{" "}
+								<span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+									Can&apos;t be edited here
 								</span>
-								{changed ? <Badge variant="secondary">{changed} changed</Badge> : null}
 							</button>
 						</h3>
-						{expanded ? (
-							<div className="space-y-3 border-t p-3">
-								{showSigners ? (
-									<AffiantForm
-										affiants={affiants}
-										overrides={overrides}
-										disabled={disabled}
-										onChange={onChange}
-									/>
-								) : null}
-								{section.key === "enb" ? (
-									<EnbGroup rows={visible} onHighlight={onHighlight} />
-								) : (
-									visible.map(field =>
-										field.tier === "locked" ? (
+						{lockedExpanded ? (
+							<div id="cert-locked-body" className="space-y-2 border-t p-3">
+								{CERTIFICATE_SECTIONS.map(section => {
+									const rows = visibleLocked.filter(field => field.section === section.key)
+									if (!rows.length) return null
+									return section.key === "enb" ? (
+										<EnbGroup key={section.key} rows={rows} onHighlight={onHighlight} />
+									) : (
+										rows.map(field => (
 											<LockedRow key={field.key} field={field} onHighlight={onHighlight} />
-										) : field.key === "clause.text" ? (
-											<ClauseRow
-												key={field.key}
-												state={state}
-												field={field}
-												overrides={overrides}
-												act={act}
-												dateText={dateField?.current ?? ""}
-												warnings={warningFor(field.key)}
-												disabled={disabled}
-												onChange={onChange}
-												onHighlight={onHighlight}
-											/>
-										) : (
-											<FieldRow
-												key={field.key}
-												state={state}
-												field={field}
-												overrides={overrides}
-												warnings={warningFor(field.key)}
-												disabled={disabled}
-												selectRef={field.key === "actType" ? actRef : undefined}
-												onValue={value => {
-													if (field.key === "actType") {
-														if (value !== act) setSwitchTo(value as CertificateActType)
-														return
-													}
-													set(field, value)
-												}}
-												onAck={on => onChange(setAcknowledged(overrides, state, [field.key], on))}
-												groupTick={field.key.startsWith("edst.")}
-												onHighlight={onHighlight}
-											/>
-										)
+										))
 									)
-								)}
-								{section.key === "edst" && edstTickKeys.length ? (
-									<ConfirmTick
-										id={confirmId(edstTickKeys[0]!)}
-										sentence={confirmSentence("edst.status")}
-										checked={edstConfirm.length === 0}
-										disabled={disabled}
-										onChange={on => onChange(setAcknowledged(overrides, state, edstTickKeys, on))}
-									/>
-								) : null}
+								})}
 							</div>
 						) : null}
 					</section>
-				)
-			})}
+				) : null}
+			</div>
 
 			<ActSwitchDialog
 				state={state}
@@ -323,6 +565,159 @@ export function CertificateDetailsPanel({
 	)
 }
 
+const itemTarget = (item: AttentionItem): FocusTarget["target"] =>
+	item.kind === "confirm" && item.key !== "clause.text" ? "confirm" : "field"
+
+function scrollBehavior(): ScrollBehavior {
+	return typeof window !== "undefined" &&
+		window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+		? "auto"
+		: "smooth"
+}
+
+/** First input, select, textarea or button inside a row (wording before "Customise"). */
+function firstControl(key: string): HTMLElement | null {
+	const row = Array.from(document.querySelectorAll<HTMLElement>("[data-field-key]")).find(
+		element => element.dataset.fieldKey === key
+	)
+	return row?.querySelector<HTMLElement>("textarea, input, select, button") ?? null
+}
+
+/** "Needs attention": every blocking, advisory and to-confirm item, each a real button. */
+function AttentionList({
+	items,
+	onGo,
+}: {
+	items: AttentionItem[]
+	onGo: (item: AttentionItem) => void
+}) {
+	return (
+		<section className="bg-card rounded-lg border" aria-labelledby="cert-attention">
+			<h3
+				id="cert-attention"
+				className="m-0 flex items-center gap-2 px-3 py-2 text-sm font-semibold"
+			>
+				<HugeiconsIcon
+					icon={Notification03Icon}
+					strokeWidth={2}
+					className="size-4 shrink-0"
+					aria-hidden
+				/>
+				Needs attention
+				<Badge variant="outline" className="tabular-nums">
+					{items.length}
+				</Badge>
+			</h3>
+			{items.length ? (
+				<ul className="m-0 list-none divide-y border-t p-0">
+					{items.map(item => (
+						<li
+							key={`${item.kind}-${item.key}-${item.message}`}
+							data-attention={item.kind}
+							className={cn(
+								"flex items-start gap-2 px-3 py-2 text-xs",
+								item.kind === "blocking" &&
+									cn("bg-destructive/10 dark:bg-destructive/20", ERROR_TEXT),
+								item.kind === "advisory" && "text-foreground bg-amber-500/12",
+								item.kind === "confirm" && "text-foreground"
+							)}
+						>
+							<HugeiconsIcon
+								icon={item.kind === "confirm" ? AlertCircleIcon : Alert02Icon}
+								strokeWidth={2}
+								className="mt-0.5 size-3.5 shrink-0"
+								aria-hidden
+							/>
+							<p className="m-0 min-w-0 flex-1">
+								{item.kind === "blocking" ? (
+									<span className="font-semibold">Blocks publishing. </span>
+								) : item.kind === "advisory" ? (
+									<span className="font-semibold">Advisory. </span>
+								) : null}
+								{item.message}
+							</p>
+							<button
+								type="button"
+								className="shrink-0 font-medium underline underline-offset-2"
+								aria-label={`${item.kind === "confirm" ? "Confirm" : "Go to field"}: ${item.label}`}
+								onClick={() => onGo(item)}
+							>
+								{item.kind === "confirm" ? "Confirm" : "Go to field"}
+							</button>
+						</li>
+					))}
+				</ul>
+			) : (
+				<p className="text-muted-foreground m-0 border-t px-3 py-2 text-xs">
+					Nothing to fix or confirm.
+				</p>
+			)}
+		</section>
+	)
+}
+
+type RowTag = "Blocks publishing" | "Advisory" | "Confirm" | "Changed"
+
+/** Unchanged field as one line (label, value, pencil); selecting it opens the real input. */
+function CompactRow({
+	field,
+	value,
+	tags,
+	onOpen,
+	onHighlight,
+}: {
+	field: CertificateEditorField
+	value: string
+	tags: RowTag[]
+	onOpen: () => void
+	onHighlight?: (key: string | null) => void
+}) {
+	const shown = displayCertificateValue(field.key, value)
+	return (
+		<button
+			id={rowId(field.key)}
+			type="button"
+			aria-expanded={false}
+			aria-label={[field.label, shown, ...tags, "edit"].join(", ")}
+			data-field-key={field.key}
+			className={cn(
+				"hover:bg-muted/40 flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm",
+				tags.length > 0 && "border-l-2 border-amber-700"
+			)}
+			onClick={onOpen}
+			onMouseEnter={() => onHighlight?.(field.key)}
+			onMouseLeave={() => onHighlight?.(null)}
+			onFocus={() => onHighlight?.(field.key)}
+		>
+			<span className="min-w-0 flex-1">
+				<span className="text-muted-foreground block text-xs">{field.label}</span>
+				<span className="text-foreground block truncate">{shown}</span>
+			</span>
+			{tags.map(tag => (
+				<span
+					key={tag}
+					className={cn(
+						"shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium",
+						tag === "Blocks publishing" &&
+							cn("bg-destructive/10 dark:bg-destructive/20", ERROR_TEXT),
+						tag === "Advisory" && "text-foreground bg-amber-500/12",
+						tag === "Confirm" && "text-foreground border-foreground/40 border bg-amber-500/12",
+						tag === "Changed" && "bg-secondary text-secondary-foreground"
+					)}
+				>
+					{tag}
+				</span>
+			))}
+			<HugeiconsIcon
+				icon={PencilEdit02Icon}
+				strokeWidth={2}
+				className="text-muted-foreground size-4 shrink-0"
+				aria-hidden
+			/>
+		</button>
+	)
+}
+
 function certificateValueByKey(
 	state: CertificateEditorState,
 	overrides: RevisionOverrides,
@@ -334,6 +729,8 @@ function certificateValueByKey(
 
 const fieldId = (key: string) => `cert-field-${key.replace(/[^\w-]/g, "-")}`
 const confirmId = (key: string) => `cert-confirm-${key.replace(/[^\w-]/g, "-")}`
+const rowId = (key: string) => `cert-row-${key.replace(/[^\w-]/g, "-")}`
+const lockedId = (key: string) => `cert-locked-${key.replace(/[^\w-]/g, "-")}`
 
 function SourceChips({ field }: { field: CertificateEditorField }) {
 	const records = [...new Set(field.records.map(record => record.record))]
@@ -363,6 +760,8 @@ function FieldRow({
 	onValue,
 	onAck,
 	groupTick,
+	selected = false,
+	onCollapse,
 	onHighlight,
 }: {
 	state: CertificateEditorState
@@ -374,6 +773,10 @@ function FieldRow({
 	onValue: (value: string) => void
 	onAck: (on: boolean) => void
 	groupTick: boolean
+	/** Opened from the page or "Needs attention". */
+	selected?: boolean
+	/** Escape: back to the compact row. */
+	onCollapse?: () => void
 	onHighlight?: (key: string | null) => void
 }) {
 	const id = fieldId(field.key)
@@ -391,13 +794,20 @@ function FieldRow({
 	return (
 		<div
 			data-field-key={field.key}
+			data-selected={selected ? "true" : undefined}
 			className={cn(
 				"space-y-1 rounded-md",
-				changed && "bg-muted/40 border-l-2 border-amber-700 p-2"
+				changed && "bg-muted/40 border-l-2 border-amber-700 p-2",
+				selected && "ring-ring p-2 ring-2"
 			)}
 			onMouseEnter={() => onHighlight?.(field.key)}
 			onMouseLeave={() => onHighlight?.(null)}
 			onFocus={() => onHighlight?.(field.key)}
+			onKeyDown={event => {
+				if (event.key !== "Escape" || !onCollapse) return
+				event.stopPropagation()
+				onCollapse()
+			}}
 		>
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<Label htmlFor={id}>{field.label}</Label>
@@ -544,7 +954,9 @@ function ClauseRow({
 	dateText,
 	warnings,
 	disabled,
+	selected = false,
 	onChange,
+	onCollapse,
 	onHighlight,
 }: {
 	state: CertificateEditorState
@@ -554,7 +966,9 @@ function ClauseRow({
 	dateText: string
 	warnings: RevisionWarning[]
 	disabled: boolean
+	selected?: boolean
 	onChange: (next: RevisionOverrides) => void
+	onCollapse?: () => void
 	onHighlight?: (key: string | null) => void
 }) {
 	const id = fieldId(field.key)
@@ -587,13 +1001,20 @@ function ClauseRow({
 	return (
 		<div
 			data-field-key={field.key}
+			data-selected={selected ? "true" : undefined}
 			className={cn(
 				"space-y-1 rounded-md",
-				changed && "bg-muted/40 border-l-2 border-amber-700 p-2"
+				changed && "bg-muted/40 border-l-2 border-amber-700 p-2",
+				selected && "ring-ring p-2 ring-2"
 			)}
 			onMouseEnter={() => onHighlight?.(field.key)}
 			onMouseLeave={() => onHighlight?.(null)}
 			onFocus={() => onHighlight?.(field.key)}
+			onKeyDown={event => {
+				if (event.key !== "Escape" || !onCollapse) return
+				event.stopPropagation()
+				onCollapse()
+			}}
 		>
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<Label htmlFor={customising ? id : undefined}>{field.label}</Label>
@@ -761,6 +1182,8 @@ function LockedRow({
 }) {
 	return (
 		<div
+			id={lockedId(field.key)}
+			tabIndex={-1}
 			data-field-key={field.key}
 			className="bg-muted/30 space-y-0.5 rounded-md p-2 text-sm"
 			onMouseEnter={() => onHighlight?.(field.key)}
@@ -797,7 +1220,12 @@ function EnbGroup({
 	return (
 		<div className="space-y-2">
 			{numbers.length ? (
-				<div className="bg-muted/30 space-y-2 rounded-md p-2 text-sm" data-field-key="enb">
+				<div
+					id={lockedId("enb")}
+					tabIndex={-1}
+					className="bg-muted/30 space-y-2 rounded-md p-2 text-sm"
+					data-field-key="enb"
+				>
 					<dl className="grid grid-cols-2 gap-2">
 						{numbers.map(field => (
 							<div

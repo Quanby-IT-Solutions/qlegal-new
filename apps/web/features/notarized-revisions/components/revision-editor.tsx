@@ -239,7 +239,8 @@ function LoadedRevisionEditor({
 		const key =
 			certificate.cantPrint[0] ??
 			certificate.unconfirmed[0] ??
-			(certificate.clauseMismatch ? "clause.text" : certificate.changed[0])
+			(certificate.clauseMismatch ? "clause.text" : certificate.changed[0]) ??
+			certificate.signers?.[0]
 		if (!key) return
 		setTab("certificate")
 		setFocusKey({ key, at: Date.now() })
@@ -325,7 +326,7 @@ function LoadedRevisionEditor({
 							}
 							aria-label={`${counterLabel(certificate)} Go to Certificate details.`}
 							onClick={goToFirst}
-							disabled={certificate.changed.length === 0}
+							disabled={certificate.changed.length + (certificate.signers?.length ?? 0) === 0}
 						>
 							{counterLabel(certificate)}
 						</Button>
@@ -421,7 +422,11 @@ function LoadedRevisionEditor({
 				</p>
 			) : null}
 
-			<div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+			{/* From xl the editor fills the window under the admin header: the page and the aside
+			    each scroll inside, so the page stays on screen while the aside is edited (sidebar
+			    UX §4 Alt A). The shell's main is overflow-x-hidden, which defeats position: sticky.
+			    Below xl the aside stacks under the page as before. */}
+			<div className="grid gap-4 xl:h-[calc(100dvh-6rem)] xl:grid-cols-[minmax(0,1fr)_24rem] xl:grid-rows-[minmax(0,1fr)]">
 				<RevisionCanvas
 					backdrop={backdrop}
 					pages={state.pages}
@@ -434,21 +439,27 @@ function LoadedRevisionEditor({
 					onRedo={redo}
 					onCommit={commit}
 					regions={state.certificate?.certificateRegions}
+					regionFields={state.certificate?.fields}
+					regionHints={tab === "certificate"}
 					highlightKey={tab === "certificate" ? highlightKey : null}
 					onRegionClick={key => {
 						setTab("certificate")
 						setFocusKey({ key, at: Date.now() })
 					}}
 				/>
-				<aside className="space-y-4" aria-label="Correction tools">
-					<Tabs value={tab} onValueChange={value => setTab(String(value))}>
+				<aside className="flex min-h-0 flex-col" aria-label="Correction tools">
+					<Tabs
+						value={tab}
+						onValueChange={value => setTab(String(value))}
+						className="min-h-0 flex-1"
+					>
 						<TabsList className="w-full">
 							<TabsTrigger value="layout">Page layout</TabsTrigger>
 							<TabsTrigger value="certificate" disabled={!state.certificate}>
 								Certificate details
 							</TabsTrigger>
 						</TabsList>
-						<TabsContent value="layout" className="space-y-4 pt-3">
+						<TabsContent value="layout" className="min-h-0 flex-1 space-y-4 overflow-y-auto pt-3">
 							{state.certificate ? (
 								<p className="text-muted-foreground text-xs">
 									Signer names and ID details are in Certificate details.
@@ -464,6 +475,7 @@ function LoadedRevisionEditor({
 									</div>
 									<AffiantForm
 										affiants={state.affiants}
+										originalAffiants={state.originalAffiants}
 										overrides={overrides}
 										disabled={locked}
 										onChange={commit}
@@ -491,12 +503,13 @@ function LoadedRevisionEditor({
 								</Link>
 							</p>
 						</TabsContent>
-						<TabsContent value="certificate" className="pt-3">
+						<TabsContent value="certificate" className="flex min-h-0 flex-1 flex-col pt-3">
 							{state.certificate ? (
 								<CertificateDetailsPanel
 									state={state.certificate}
 									overrides={overrides}
 									affiants={state.affiants}
+									originalAffiants={state.originalAffiants}
 									warnings={warnings}
 									disabled={locked}
 									onChange={commit}
