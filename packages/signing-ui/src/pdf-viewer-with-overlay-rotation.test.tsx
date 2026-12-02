@@ -141,3 +141,62 @@ describe("signing view — signer rotates their own mark (AD4)", () => {
 		expect(screen.getByTestId("rotate-field-f1")).toBeInTheDocument()
 	})
 })
+
+describe("signing view — a placed signature fits inside its field", () => {
+	function expectContained(image: HTMLElement) {
+		// Full size of the wrapper, never larger than it can shrink to, aspect kept, centred.
+		expect(image.style.width).toBe("100%")
+		expect(image.style.height).toBe("100%")
+		expect(image.style.minWidth).toBe("0px")
+		expect(image.style.minHeight).toBe("0px")
+		expect(image.style.objectFit).toBe("contain")
+		expect(image.style.objectPosition).toBe("center")
+		// The old max-width/max-height pair could not resolve against an auto-height parent.
+		expect(image.style.maxWidth).toBe("")
+		expect(image.style.maxHeight).toBe("")
+	}
+
+	it("gives an upright signed image the whole field and contains it (uploaded or drawn alike)", () => {
+		renderOverlay([overlay({ signed: true, signatureValue: SIGNATURE_PNG })])
+		const content = screen.getByTestId("signing-field-content-f1")
+		expect(content.style.position).toBe("absolute")
+		expect(content.style.display).toBe("flex")
+		expect(content.style.alignItems).toBe("center")
+		expect(content.style.justifyContent).toBe("center")
+		// No inner padding: the seal has none, so the preview must not shrink the ink further.
+		expect(content.style.padding).toBe("0px")
+		// Upright: no turn.
+		expect(content.style.transform).toBe("")
+		expectContained(screen.getByAltText("Signature"))
+	})
+
+	it("contains the live preview before the signature is saved", () => {
+		renderOverlay([overlay({ previewValue: SIGNATURE_PNG })], "f1")
+		expect(screen.getByTestId("signing-field-content-f1").style.display).toBe("flex")
+		expectContained(screen.getByAltText("Signature preview"))
+	})
+
+	it("contains the ink-only signed-appearance preview too", () => {
+		renderOverlay([
+			overlay({ signed: true, signatureValue: SIGNATURE_PNG, inkOnly: true, interactive: false }),
+		])
+		expectContained(screen.getByAltText("Signature"))
+	})
+
+	it("contains a rotated signature inside the already turned, swapped-size wrapper", () => {
+		renderOverlay([overlay({ rotation: 90, signed: true, signatureValue: SIGNATURE_PNG })])
+		const content = screen.getByTestId("signing-field-content-f1")
+		// 160x40 box → 40x160 content frame, turned: the image is contained in THAT frame, the
+		// same frame mergeSignatures uses, so preview and seal letterbox identically.
+		expect(content.style.width).toBe("40px")
+		expect(content.style.height).toBe("160px")
+		expect(content.style.transform).toContain("rotate(90deg)")
+		expect(content.style.padding).toBe("0px")
+		expectContained(screen.getByAltText("Signature"))
+	})
+
+	it("leaves text-only fields exactly as they were: no wrapper style", () => {
+		renderOverlay([overlay({ signed: true, signatureValue: "Maria Santos" })])
+		expect(screen.getByTestId("signing-field-content-f1").getAttribute("style")).toBeNull()
+	})
+})
