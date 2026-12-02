@@ -739,11 +739,11 @@ export function FieldPlacementCanvas({
 	 * Whether a field may be plotted for this recipient id.
 	 *
 	 * Any recipient on the document, the notary included: on a real affidavit
-	 * the notary also signs the jurat block on the source page, so the
+	 * the notary may also sign the jurat block on the source page, so the
 	 * initiator may place fields for them. What stays off limits is the locked
 	 * certificate slot (server-owned) and layout-template ROLES, which keep
-	 * excluding the notary — see `plottableRecipients`. A notarized document
-	 * also NEEDS one notary signature in its body before release.
+	 * excluding the notary — see `plottableRecipients`. ENP body signature is
+	 * optional — the locked certificate slot covers notarization.
 	 */
 	const isPlottableRecipient = useCallback(
 		(recipientId: string) => recipientsWithColors.some(recipient => recipient.id === recipientId),

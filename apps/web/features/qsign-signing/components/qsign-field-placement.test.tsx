@@ -157,9 +157,9 @@ describe("QsignFieldPlacement", () => {
 	it.each([
 		["empty document", [], true],
 		["only ENP signature", ["enp"], true],
-		["only client signature", ["signer-1"], true],
+		["only client signature", ["signer-1"], false],
 		["ENP and client signatures", ["enp", "signer-1"], false],
-		["only locked certificate for ENP plus client", ["enp-cert", "signer-1"], true],
+		["only locked certificate for ENP plus client", ["enp-cert", "signer-1"], false],
 	])("gates completion for %s", async (_name, signerIds, disabled) => {
 		listSigningFields.mockResolvedValue(
 			signerIds.map(id => {
@@ -198,7 +198,7 @@ describe("QsignFieldPlacement", () => {
 		expect(editor).toHaveAttribute("data-initial-type", "none")
 		expect(editor).toHaveAttribute(
 			"data-done-reason",
-			expect.stringContaining("ENP and every client")
+			expect.stringContaining("every client who still needs to sign")
 		)
 	})
 

@@ -281,10 +281,12 @@ export function QsignFieldPlacement({
 	)
 	const recipients = React.useMemo(() => toRecipients(placeableSigners), [placeableSigners])
 	const existingFields = React.useMemo(() => toExistingFields(fields), [fields])
-	// Locked certificate slot does not count — ENP must still plot a body signature.
+	// ENP body signature is optional — locked certificate slot covers notarization.
+	// Non-notary parties who still sign each need a hand-placed signature.
+	const requiredSigners = placeableSigners.filter(signer => signer.role !== "notary")
 	const signaturesComplete =
 		placeableSigners.length > 0 &&
-		placeableSigners.every(signer =>
+		requiredSigners.every(signer =>
 			(workingFields ?? existingFields).some(
 				field =>
 					field.type === "SIGNATURE" &&
@@ -353,7 +355,7 @@ export function QsignFieldPlacement({
 						initialFieldType={null}
 						onFieldsChange={handleWorkingFieldsChange}
 						doneDisabled={completionDisabled}
-						doneDisabledReason="Finish plotting signature fields for the ENP and every client who still needs to sign."
+						doneDisabledReason="Finish plotting signature fields for every client who still needs to sign."
 						signersFixed
 						fieldablePageCount={backdrop?.contentPageCount}
 						dataSource={dataSource}

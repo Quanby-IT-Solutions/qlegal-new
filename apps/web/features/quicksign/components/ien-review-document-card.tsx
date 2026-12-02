@@ -1752,6 +1752,7 @@ export function IenReviewDocumentCard({
 									fill
 									className="h-full"
 									doneLabel="Complete plotting"
+									requireSignaturesToComplete
 									onSaved={() => void projectQ.refetch()}
 									onRegisterFlush={flush => {
 										placementFlushRef.current = flush
