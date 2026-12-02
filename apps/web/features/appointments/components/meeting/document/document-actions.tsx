@@ -483,6 +483,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		allSignersDone,
 		showPlotFields,
 		canEditFields: canEditQsignFields(placementStatus),
+		placedFieldCount: isQsignPlacement ? placedFieldCount : 0,
 	})
 	const qsignFieldsPlaced = isQsignPlacement && placedFieldCount > 0
 	const showConfirmFields =
