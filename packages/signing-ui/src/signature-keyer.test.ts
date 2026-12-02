@@ -7,9 +7,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	analyzeSignaturePixels,
 	BLACK_INK,
 	BLUE_INK,
-	analyzeSignaturePixels,
 	isTransparentSignatureSource,
 	maskThresholds,
 	renderSignatureInk,
@@ -46,7 +46,11 @@ function seededNoise(seed: number): () => number {
 	}
 }
 
-function key(source: PixelImage, strength = 50, mode: "auto" | "black" | "blue" = "auto"): KeyedSignature {
+function key(
+	source: PixelImage,
+	strength = 50,
+	mode: "auto" | "black" | "blue" = "auto"
+): KeyedSignature {
 	const keyed = renderSignatureInk(analyzeSignaturePixels(source), strength, mode)
 	if (!keyed) throw new Error("expected ink")
 	return keyed
@@ -83,7 +87,8 @@ describe("signature keyer", () => {
 	it("drops paper grain and keeps the stroke", () => {
 		const noise = seededNoise(7)
 		const source = image(320, 200, (x, y) => {
-			const stroke = Math.abs(y - (100 + Math.round(20 * Math.sin(x / 30)))) <= 1 && x >= 40 && x <= 280
+			const stroke =
+				Math.abs(y - (100 + Math.round(20 * Math.sin(x / 30)))) <= 1 && x >= 40 && x <= 280
 			return stroke ? gray(40) : gray(200 + Math.round((noise() - 0.5) * 24))
 		})
 		const keyed = key(source)
@@ -92,7 +97,8 @@ describe("signature keyer", () => {
 		let paperPixels = 0
 		for (let y = 0; y < 200; y++) {
 			for (let x = 0; x < 320; x++) {
-				const nearStroke = Math.abs(y - (100 + Math.round(20 * Math.sin(x / 30)))) <= 3 && x >= 38 && x <= 282
+				const nearStroke =
+					Math.abs(y - (100 + Math.round(20 * Math.sin(x / 30)))) <= 3 && x >= 38 && x <= 282
 				if (nearStroke) continue
 				paperPixels++
 				if (alphaAt(keyed, x, y) > 0) strayInk++
@@ -181,12 +187,26 @@ describe("signature keyer", () => {
 	})
 
 	it("keeps a signature that runs off the edge when it is the only ink", () => {
-		const source = image(300, 200, (x, y) => (y >= 99 && y <= 101 && x <= 160 ? gray(30) : gray(232)))
+		const source = image(300, 200, (x, y) =>
+			y >= 99 && y <= 101 && x <= 160 ? gray(30) : gray(232)
+		)
 		const keyed = key(source)
 
 		expect(keyed.bounds.x).toBe(0)
 		expect(alphaAt(keyed, 0, 100)).toBeGreaterThan(128)
 		expect(alphaAt(keyed, 150, 100)).toBeGreaterThan(128)
+	})
+
+	it("drops a solid dark blob but keeps a straight stroke that also fills its bounding box", () => {
+		const source = image(300, 200, (x, y) => {
+			if (x >= 20 && x <= 70 && y >= 20 && y <= 70) return gray(40) // 51x51 solid patch
+			return y >= 140 && y <= 142 && x >= 90 && x <= 260 ? gray(30) : gray(235)
+		})
+		const keyed = key(source)
+
+		expect(alphaAt(keyed, 45, 45)).toBe(0)
+		expect(keyed.bounds.x).toBeGreaterThanOrEqual(70)
+		expect(alphaAt(keyed, 170, 141)).toBeGreaterThan(128)
 	})
 
 	it("finds no ink on blank or grainy paper", () => {

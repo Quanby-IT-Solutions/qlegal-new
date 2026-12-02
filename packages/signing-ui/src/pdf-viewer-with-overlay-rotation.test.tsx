@@ -141,3 +141,38 @@ describe("signing view — signer rotates their own mark (AD4)", () => {
 		expect(screen.getByTestId("rotate-field-f1")).toBeInTheDocument()
 	})
 })
+
+describe("signing view — sample and saved marks stay inside the field", () => {
+	it("draws an unsigned sample (plotting preview) even when the field is not current", () => {
+		renderOverlay([overlay({ previewValue: SIGNATURE_PNG, signed: false })])
+		const image = screen.getByAltText("Signature preview")
+		expect(image).toHaveAttribute("src", SIGNATURE_PNG)
+		expect(image).toHaveStyle({ objectFit: "contain", width: "100%", height: "100%" })
+		const content = screen.getByTestId("signing-field-content-f1")
+		// Upright marks fill the field box (inset 0) so the 100% image fit can resolve,
+		// and overflow is clipped at the border.
+		expect(content.style.position).toBe("absolute")
+		expect(content.style.inset).toMatch(/^0/)
+		expect(content.className).toContain("overflow-hidden")
+	})
+
+	it("contain-fits a saved signature the same way", () => {
+		renderOverlay([overlay({ signed: true, signatureValue: SIGNATURE_PNG })])
+		const image = screen.getByAltText("Signature")
+		expect(image).toHaveStyle({ objectFit: "contain", width: "100%", height: "100%" })
+	})
+
+	it("does not treat a name field's text as a signature image", () => {
+		renderOverlay([
+			overlay({
+				id: "name",
+				type: "NAME",
+				label: "Name",
+				previewValue: "Elena Cruz",
+				signed: false,
+			}),
+		])
+		expect(screen.queryByAltText("Signature preview")).toBeNull()
+		expect(screen.getByText("Name")).toBeInTheDocument()
+	})
+})
