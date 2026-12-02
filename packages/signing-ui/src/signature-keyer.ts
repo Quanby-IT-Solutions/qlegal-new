@@ -422,6 +422,10 @@ export function buildInkMask(mask: Grid, thresholds: MaskThresholds): KeptMask |
 	}
 	const reference = Math.max(hi + 0.05, histogramQuantile(data, 0.9, survivor))
 
+	// A solid blob (shadow patch, desk, thumb) is thick both ways. A straight pen stroke also fills
+	// its bounding box, so fill alone cannot tell them apart: without a thickness test any
+	// axis-aligned stroke longer than 0.5% of the image area / its width was dropped as a "blob".
+	const blobMinSide = Math.max(4, Math.round(Math.max(width, height) * 0.025))
 	const faintRatio = lerp(0.35, 0.55, t)
 	for (const c of components.values()) {
 		if (!c.keep) continue
@@ -429,7 +433,7 @@ export function buildInkMask(mask: Grid, thresholds: MaskThresholds): KeptMask |
 		const boxH = c.maxY - c.minY + 1
 		const fill = c.area / (boxW * boxH)
 		if (c.maxD < faintRatio * reference) c.keep = false
-		else if (c.area >= n * 0.005 && fill >= 0.5) c.keep = false
+		else if (c.area >= n * 0.005 && fill >= 0.5 && Math.min(boxW, boxH) >= blobMinSide) c.keep = false
 	}
 
 	const touches = (c: Component) => c.minX === 0 || c.minY === 0 || c.maxX === width - 1 || c.maxY === height - 1
