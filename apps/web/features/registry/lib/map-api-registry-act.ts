@@ -150,7 +150,9 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 			scSync === "failed"
 				? (api.scSubmittedAt ?? api.scSyncedAt ?? timestampIso(api.updatedAt))
 				: null,
-		pdfUploadPending: !api.documentUrl?.trim(),
+		// Incomplete slots have no notarized PDF by design — do not flag them as upload-pending.
+		pdfUploadPending:
+			(api.completionStatus ?? "completed") !== "incomplete" && !api.documentUrl?.trim(),
 		commissionInactive: false,
 		enbAccessRequests: api.enbAccessRequests ?? [],
 		storageExpiresAt: api.storageExpiresAt ?? "",

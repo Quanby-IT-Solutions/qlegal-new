@@ -6,6 +6,7 @@ import type { PublicProfile } from "@repo/contracts"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Card } from "@/core/components/ui/card"
+import { resolveProfilePhotoSrc } from "@/core/lib/profile-photo-url"
 import { accountRoleBadgeLabel } from "@/features/profile/lib/account-role-badge"
 
 import { formatCommissionValidUntil, publicProfileInitials } from "../lib/public-profile-format"
@@ -28,6 +29,7 @@ export function PublicProfileHeader({
 	const validUntil = profile.commission
 		? formatCommissionValidUntil(profile.commission.validUntil)
 		: null
+	const photoSrc = resolveProfilePhotoSrc(profile.photoUrl)
 
 	return (
 		<Card className="gap-0 py-0">
@@ -41,7 +43,7 @@ export function PublicProfileHeader({
 					aria-label={profile.displayName}
 					className="ring-card -mt-11 size-22 ring-4 md:-mt-[60px] md:size-30"
 				>
-					{profile.photoUrl ? <AvatarImage src={profile.photoUrl} alt="" /> : null}
+					{photoSrc ? <AvatarImage src={photoSrc} alt="" /> : null}
 					<AvatarFallback className="text-2xl md:text-4xl">
 						{publicProfileInitials(profile.displayName)}
 					</AvatarFallback>
