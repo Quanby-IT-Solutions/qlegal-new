@@ -30,4 +30,9 @@ describe("reviewIsReadyForEnpIenSession", () => {
 		expect(reviewIsReadyForEnpIenSession(null)).toBe(false)
 		expect(reviewIsReadyForEnpIenSession(undefined)).toBe(false)
 	})
+
+	it("stays true while sealed-but-unpublished so Done remains reachable", () => {
+		// Backend notarizationComplete waits for appointment ended; until then Open IEN stays up.
+		expect(reviewIsReadyForEnpIenSession({ ...ready, notarizationComplete: false })).toBe(true)
+	})
 })

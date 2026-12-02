@@ -1064,7 +1064,7 @@ export function DocumentReviewCard({
 											? "This remote notarization session is finished. Notarized documents are available in Signed."
 											: "Your remote notarization is finished. Your notarized documents have been sent to your email."
 										: isEnp
-											? "All documents in this request have been notarized and recorded."
+											? "All documents in this request have been notarized and published to your notarial book."
 											: "Your in-person notarization is finished. Your notarized documents have been sent to your email."}
 							</p>
 							{!isConsultation && r.quicksignQueue && r.quicksignQueue.totalDocuments > 1 ? (
