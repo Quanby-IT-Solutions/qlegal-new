@@ -10,6 +10,7 @@ import {
 } from "pdf-lib"
 
 import { resolvePlaceholder } from "./plain-placeholder.js"
+import { flattenPriorSignatures } from "./prior-signatures.js"
 import { CertificateError } from "./types.js"
 
 /** Stable codes a client can switch on. The messages below are safe to show a user. */
@@ -33,6 +34,22 @@ export type PdfLimits = {
 	 */
 	maxMs?: number
 }
+
+/**
+ * What to do with a PDF that already carries digital signatures.
+ *
+ * - `keep` (default): return it untouched. Right for a file this platform signed and is now
+ *   countersigning or sealing (the ENP signature, then the platform seal): a re-save would break
+ *   the earlier signature.
+ * - `flatten`: the file was signed ELSEWHERE (Dropbox Sign, DocuSign, Adobe Acrobat Sign) and this
+ *   is the working copy it is sealed from. The untouched upload is kept as evidence
+ *   (`<key>.signed-original`); the working copy is rewritten like any other PDF, with each prior
+ *   signature flattened (see `flattenPriorSignatures`), so the signing placeholder never has to
+ *   extend a cross-reference stream or a foreign signature form.
+ */
+export type PriorSignatureHandling = "keep" | "flatten"
+
+export type SanitizeOptions = PdfLimits & { priorSignatures?: PriorSignatureHandling }
 
 export const PDF_UNUSUAL_STRUCTURE_MESSAGE =
 	"This file has an unusual structure. Export it as a new PDF and re-upload it."
@@ -122,16 +139,19 @@ function hasPdfHeader(pdf: Uint8Array): boolean {
  * Either way the output has no page transitions, no document or page actions and no JavaScript
  * (see {@link stripUnneededKeys}): nothing in them is part of what gets sealed.
  *
- * - Already signed: returned untouched. A re-save would invalidate the signature.
+ * - Already signed: returned untouched (a re-save would invalidate the signature), unless
+ *   `priorSignatures: "flatten"` asks for the working copy of a file signed elsewhere, which is
+ *   rewritten with its prior signatures flattened (see {@link PriorSignatureHandling}).
  * - Encrypted (signed or not), corrupt, or no pages: `PdfSanitizeError` with a user-facing message.
  *
  * Deterministic: sanitizing the output again returns the same bytes, so the upload, the preview
  * backdrop and Complete all see one document.
  */
 export async function sanitizePdfForSigning(
-	pdf: Uint8Array,
-	limits: PdfLimits = {}
+	input: Uint8Array,
+	limits: SanitizeOptions = {}
 ): Promise<SanitizedPdf> {
+	let pdf = input
 	if (!hasPdfHeader(pdf)) throw new PdfSanitizeError("PDF_UNREADABLE")
 	// Size first: it is known before any parsing, so a huge file never costs a parse.
 	if (limits.maxBytes !== undefined && pdf.length > limits.maxBytes) {
@@ -141,7 +161,8 @@ export async function sanitizePdfForSigning(
 		// A signed file is never rewritten, but an encrypted one is still refused: nothing
 		// downstream decrypts it. Open- and owner-password files alike (parsed trailer, not text).
 		if (await signedPdfIsEncrypted(pdf)) throw new PdfSanitizeError("PDF_ENCRYPTED")
-		return { bytes: pdf, changed: false }
+		if (limits.priorSignatures !== "flatten") return { bytes: pdf, changed: false }
+		pdf = await flattenedWorkingCopy(pdf, limits)
 	}
 
 	const clock = startClock(limits.maxMs)
@@ -163,7 +184,7 @@ export async function sanitizePdfForSigning(
 	}
 	if (bytes) {
 		clock.check()
-		return { bytes, changed: true }
+		return { bytes: assertNoPriorSignature(bytes, pdf !== input), changed: true }
 	}
 
 	try {
@@ -171,11 +192,37 @@ export async function sanitizePdfForSigning(
 		const rebuilt = await rebuildDocument(pdf, limits, clock)
 		const finalized = await finalizeForSigning(rebuilt)
 		clock.check()
-		return { bytes: finalized, changed: true }
+		return { bytes: assertNoPriorSignature(finalized, pdf !== input), changed: true }
 	} catch (cause) {
 		if (cause instanceof PdfSanitizeError) throw cause
 		throw new PdfSanitizeError("PDF_UNUSUAL_STRUCTURE", { cause })
 	}
+}
+
+/**
+ * The working copy of a PDF signed elsewhere: its prior signatures flattened (appearance kept,
+ * fields, widgets, signature dictionaries, `/Perms` and `/DSS` removed), saved with a classic
+ * cross-reference table. The caller then repairs it like any unsigned upload.
+ */
+async function flattenedWorkingCopy(pdf: Uint8Array, limits: PdfLimits): Promise<Uint8Array> {
+	const document = await loadChecked(pdf)
+	assertPageCap(document.getPageCount(), limits.maxPages)
+	try {
+		flattenPriorSignatures(document)
+		return await document.save({ useObjectStreams: false })
+	} catch (cause) {
+		throw new PdfSanitizeError("PDF_UNUSUAL_STRUCTURE", { cause })
+	}
+}
+
+/** A flattened working copy must not still look signed: the placeholder would extend the old one. */
+function assertNoPriorSignature(bytes: Uint8Array, flattened: boolean): Uint8Array {
+	if (flattened && hasPdfSignature(bytes)) {
+		throw new PdfSanitizeError("PDF_UNUSUAL_STRUCTURE", {
+			cause: new Error("a prior signature survived flattening"),
+		})
+	}
+	return bytes
 }
 
 function assertPageCap(pageCount: number, maxPages: number | undefined): void {

@@ -23,4 +23,5 @@ files; they never regenerate them.
 | `incremental-over-encrypted.pdf` | Classic incremental update over the file above whose new trailer omits `/Encrypt`; still encrypted via `/Prev`. |
 | `mentions-encrypt.pdf` | Unencrypted; page text contains the literal `/Encrypt` (the old raw byte scan flagged it). |
 | `docusign-like-xrefstream-signed.pdf` | Cross-reference-stream file signed by CN "Maria Santos", O "DocuSign, Inc." (test issuer "DocuSign Test Signing CA"), `/Reason` "Signed with DocuSign". |
+| `signed-visible-xrefstream.pdf` | Cross-reference-stream file with a VISIBLE signature (widget at 100 600 300 660 on page 1, with an appearance stream), signer CN "Juan Dela Cruz". Its flattened working copy must draw that appearance where it was. |
 | `dropbox-signed-bundle.zip` | ZIP holding a signed PDF plus an audit-trail PDF, stored uncompressed, as some e-sign services download. Must get the "upload only the signed PDF" message, never be unpacked. |
