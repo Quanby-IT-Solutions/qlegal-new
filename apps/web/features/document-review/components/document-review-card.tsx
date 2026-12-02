@@ -72,6 +72,7 @@ import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
+import { RemoveReviewFileButton } from "./remove-review-file-button"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import { shouldShowSessionRecord } from "../lib/session-record"
 import { CtcDecisionPanel } from "./ctc-decision-panel"
@@ -342,6 +343,14 @@ function ReviewFileGroup({
 											) : null}
 											{!removedReason && replaceRequest ? (
 												<ReplaceReviewFileButton
+													request={replaceRequest}
+													fileObjectId={f.fileObjectId}
+													displayName={f.displayName}
+													disabled={anyBusy}
+												/>
+											) : null}
+											{!removedReason && replaceRequest ? (
+												<RemoveReviewFileButton
 													request={replaceRequest}
 													fileObjectId={f.fileObjectId}
 													displayName={f.displayName}

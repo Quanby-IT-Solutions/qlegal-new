@@ -6733,7 +6733,9 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 	}
 
 	/**
-	 * Assigned ENP removes one document from the quote without deleting the stored file.
+	 * Removes one document without deleting the stored file (soft remove, audited on the file row).
+	 * - Assigned ENP: while the request is open, pending, or quoted.
+	 * - Client: only before the notary sends a quote (open or pending), the same window as replaceFile.
 	 * At least one non-removed document must remain.
 	 */
 	async removeFile(
@@ -6748,14 +6750,22 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			.where(eq(documentReviewRequests.id, input.id))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
-		if (!row.enpUserId || row.enpUserId !== ctx.userId) {
+		const isAssignedEnp = Boolean(row.enpUserId) && row.enpUserId === ctx.userId
+		const isClientRemoval = !isAssignedEnp && row.clientUserId === ctx.userId
+		if (!isAssignedEnp && !isClientRemoval) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can remove a document from this request",
+				message: "Only the client or the assigned ENP can remove a document from this request",
 			})
 		}
 		// RON-150: the CTC copy is the server-made ENB copy and is never removed.
 		assertNotCtcSourceCopy(row)
-		if (row.status !== "open" && row.status !== "pending" && row.status !== "quote_sent") {
+		if (isClientRemoval) {
+			if (row.status !== "open" && row.status !== "pending") {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Documents can only be removed before the notary sends a quote",
+				})
+			}
+		} else if (row.status !== "open" && row.status !== "pending" && row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Documents can only be removed while the request is open, pending, or quoted",
 			})
@@ -6791,6 +6801,31 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			)
 
 		const remaining = await this.loadOrderedReviewFiles(row.id)
+		// Client removal: offers priced the old document set, and the signer seats follow the
+		// documents that remain (same rules as replaceFile).
+		let withdrawnOfferEnpIds: string[] = []
+		let remainingSeats: ReturnType<typeof persistedRequestSignerFields> | null = null
+		if (isClientRemoval) {
+			withdrawnOfferEnpIds = (
+				await db
+					.update(documentReviewOffers)
+					.set({ status: "withdrawn", updatedAt: now })
+					.where(
+						and(
+							eq(documentReviewOffers.reviewRequestId, row.id),
+							eq(documentReviewOffers.status, "active")
+						)
+					)
+					.returning({ enpUserId: documentReviewOffers.enpUserId })
+			).map(offer => offer.enpUserId)
+			remainingSeats = persistedRequestSignerFields(
+				remaining.map(f => ({
+					signingMode: f.signingMode,
+					expectedSessionSignerCount: f.expectedSessionSignerCount,
+					clientSigningDetails: f.clientSigningDetails ?? null,
+				}))
+			)
+		}
 		if (row.quoteAppointmentId && row.sessionMode !== "in_person") {
 			await this.restageQuoteShellDocuments(row, remaining)
 		} else if (row.quoteAppointmentId) {
@@ -6823,14 +6858,41 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 
 		const [updated] = await db
 			.update(documentReviewRequests)
-			.set({ updatedAt: now })
+			.set({
+				updatedAt: now,
+				...(isClientRemoval && withdrawnOfferEnpIds.length > 0
+					? {
+							offersOpenUntil:
+								row.status === "open" && !row.enpUserId
+									? documentReviewOpenPoolExpiresAt(row.createdAt)
+									: row.directEnpUserId
+										? null
+										: documentReviewQuoteSendExpiresAt(now),
+						}
+					: {}),
+				...(remainingSeats
+					? {
+							signingMode: remaining.some(f => f.signingMode === "pre_signed")
+								? ("pre_signed" as const)
+								: ("live" as const),
+							expectedSessionSignerCount: remainingSeats.expectedSessionSignerCount,
+							sessionSignerRoles: remainingSeats.sessionSignerRoles,
+						}
+					: {}),
+			})
 			.where(eq(documentReviewRequests.id, row.id))
 			.returning()
 
 		const payload = { reviewRequestId: row.id, status: row.status }
 		this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
-		this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
-		this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+		const notifyEnpIds = new Set(withdrawnOfferEnpIds)
+		if (row.enpUserId) notifyEnpIds.add(row.enpUserId)
+		for (const enpUserId of notifyEnpIds) {
+			this.events.emitToUser(enpUserId, "document-review:updated", payload)
+		}
+		if (row.enpUserId) {
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+		}
 
 		return (await this.shapeMany([updated ?? row], { viewerUserId: ctx.userId }))[0]!
 	}

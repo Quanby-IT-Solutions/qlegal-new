@@ -363,7 +363,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/files/{fileObjectId}/remove",
 			summary:
-				"Assigned ENP soft-removes one document from an open, pending, or quoted request. The stored file is kept.",
+				"Assigned ENP soft-removes one document from an open, pending, or quoted request; the client can do the same before a quote is sent. The stored file is kept.",
 			tags: ["Document Review Requests"],
 		})
 		.input(RemoveDocumentReviewFileSchema)

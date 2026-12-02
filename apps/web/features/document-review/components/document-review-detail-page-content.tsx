@@ -146,6 +146,8 @@ import { CtcDecisionPanel } from "./ctc-decision-panel"
 import { CtcPaymentSection, scrollToCtcPaymentSection } from "./ctc-payment-section"
 import { PublicPoolCancelDialog, type PublicPoolCancelAction } from "./public-pool-cancel-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
+import { RemoveReviewFileButton } from "./remove-review-file-button"
+import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import {
 	DOCUMENT_REVIEW_REPLACE_ADVISORY,
 	ReplaceReviewFileVersionButton,
@@ -592,6 +594,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: "other"
 		: "client"
 	const canUploadVersions = canUploadReviewFileVersion(request, uploadViewer)
+	// Before the notary sends a quote the client swaps or removes a document directly
+	// (replaceFile / removeFile); versions only open after the quote is paid.
+	const clientEditsDocuments =
+		uploadViewer === "client" && clientCanReplaceReviewFiles(request, isEnp)
 	// Once the latest document is with the signing provider, or the session is over, it is final.
 	const uploadClosedReason = (() => {
 		if (approvedMeeting?.status === "cancelled") return "The session was cancelled"
@@ -1330,12 +1336,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 										: `${CTC_SOURCE_COPY_LOCKED_NOTE} ${CTC_UNCERTIFIED_PREVIEW_NOTE}`
 									: isEnp
 									? "Review the document beside the client’s government ID."
-									: canUploadVersions
+									: clientEditsDocuments
+										? "You can replace or remove a document until the notary sends a quote."
+										: canUploadVersions
 										? "The ENP and the client can upload new versions. Only the highlighted latest version is signed."
 										: "The ENP and the client can upload new versions after the client has paid the quote."}
 							</CardDescription>
 						</div>
-						{uploadViewer !== "other" && !request.ctc ? (
+						{uploadViewer !== "other" && !request.ctc && !clientEditsDocuments ? (
 							<UploadReviewFileVersionButton
 								request={request}
 								documents={request.files.map(file => ({
@@ -1420,7 +1428,20 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 												) : null}
 											</div>
 										</button>
-										{showReplace ? (
+										{clientEditsDocuments && row.latest && !row.removedReason ? (
+											<div className="flex w-full shrink-0 justify-end gap-2 sm:w-auto">
+												<ReplaceReviewFileButton
+													request={request}
+													fileObjectId={row.fileObjectId}
+													displayName={row.displayName}
+												/>
+												<RemoveReviewFileButton
+													request={request}
+													fileObjectId={row.fileObjectId}
+													displayName={row.displayName}
+												/>
+											</div>
+										) : showReplace ? (
 											<div className="flex w-full shrink-0 justify-end sm:w-auto">
 												<ReplaceReviewFileVersionButton
 													request={request}
