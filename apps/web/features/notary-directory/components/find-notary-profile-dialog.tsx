@@ -18,6 +18,7 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Separator } from "@/core/components/ui/separator"
+import { resolveProfilePhotoSrc } from "@/core/lib/profile-photo-url"
 import { cn } from "@/core/lib/utils"
 import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import { formatFullDateLabel } from "@/features/profile/lib/enp-sample-schedule"
@@ -57,6 +58,7 @@ export function FindNotaryProfileDialog({
 }: FindNotaryProfileDialogProps) {
 	const [selectedSlot, setSelectedSlot] = React.useState<FindNotarySelectedSlot | null>(null)
 	const isBooking = mode === "book"
+	const avatarSrc = resolveProfilePhotoSrc(notary?.avatarUrl)
 
 	React.useEffect(() => {
 		if (!open) {
@@ -145,7 +147,7 @@ export function FindNotaryProfileDialog({
 									<div className="shrink-0 space-y-4 px-5 pt-6 pr-12 pb-4 md:pr-5">
 										<div className="flex items-start gap-3">
 											<Avatar className="size-16 shrink-0 after:hidden sm:size-20">
-												{notary.avatarUrl ? <AvatarImage src={notary.avatarUrl} alt="" /> : null}
+												{avatarSrc ? <AvatarImage src={avatarSrc} alt="" /> : null}
 												<AvatarFallback className="bg-primary/10 text-primary text-lg font-semibold">
 													{notary.initials}
 												</AvatarFallback>

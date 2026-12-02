@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { EnbEntrySchema } from "../compliance-audit/compliance-audit.schema.js"
 import { ActTypeEnum, PaymentIntentStatusEnum } from "../shared/enums.js"
+import { isNotarialPrincipalRole } from "../shared/notarial-party-role.js"
 import { TimestampFields } from "../shared/schemas.js"
 
 export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete", "void"])
@@ -45,15 +46,28 @@ export const UpsertProtestProceedingsSchema = z.object({
 	otherFacts: z.string().max(5000).optional(),
 })
 
-export const RecordIncompleteActSchema = z.object({
-	title: z.string().min(1).max(500),
-	actType: ActTypeEnum.default("other"),
-	parties: z.array(z.object({ name: z.string(), role: z.string() })).default([]),
-	executedAt: z.string().optional(),
-	appointmentId: z.string().min(1).optional(),
-	incompleteReason: z.string().min(1).max(2000),
-	incompleteCircumstances: z.string().min(1).max(5000),
-})
+export const RecordIncompleteActSchema = z
+	.object({
+		title: z.string().min(1).max(500),
+		actType: ActTypeEnum.default("other"),
+		parties: z.array(z.object({ name: z.string().min(1).max(255), role: z.string().min(1).max(120) })),
+		executedAt: z.string().optional(),
+		appointmentId: z.string().min(1).optional(),
+		incompleteReason: z.string().min(1).max(2000),
+		incompleteCircumstances: z.string().min(1).max(5000),
+	})
+	.refine(
+		data =>
+			data.parties.some(party => {
+				const name = party.name.trim()
+				if (!name || name.toLowerCase() === "pending") return false
+				return isNotarialPrincipalRole(party.role)
+			}),
+		{
+			message: "At least one principal name is required before recording an incomplete act",
+			path: ["parties"],
+		}
+	)
 
 export const CtcPaymentMethodEnum = z.enum(["cash", "online"])
 

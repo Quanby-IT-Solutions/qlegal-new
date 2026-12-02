@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
+import { resolveProfilePhotoSrc } from "@/core/lib/profile-photo-url"
 import { cn } from "@/core/lib/utils"
 
 import {
@@ -174,13 +175,14 @@ export function FindNotaryCard({
 	onRate,
 }: FindNotaryCardProps) {
 	const isList = layout === "list"
+	const avatarSrc = resolveProfilePhotoSrc(notary.avatarUrl)
 
 	if (isList) {
 		return (
 			<article className="border-border/70 bg-card flex flex-col gap-3 rounded-xl border p-3.5 shadow-xs transition-shadow hover:shadow-sm sm:flex-row sm:items-center sm:gap-4 sm:p-4">
 				<div className="flex min-w-0 flex-1 items-start gap-3">
 					<Avatar className="ring-border/60 size-12 shrink-0 ring-1 after:hidden">
-						{notary.avatarUrl ? <AvatarImage src={notary.avatarUrl} alt="" /> : null}
+						{avatarSrc ? <AvatarImage src={avatarSrc} alt="" /> : null}
 						<AvatarFallback className="bg-primary/10 text-primary text-sm font-semibold">
 							{notary.initials}
 						</AvatarFallback>
@@ -236,7 +238,7 @@ export function FindNotaryCard({
 			<div className="flex min-w-0 flex-1 flex-col gap-3.5 p-4 pb-3">
 				<div className="flex items-start gap-3">
 					<Avatar className="ring-border/60 size-14 shrink-0 ring-1 after:hidden">
-						{notary.avatarUrl ? <AvatarImage src={notary.avatarUrl} alt="" /> : null}
+						{avatarSrc ? <AvatarImage src={avatarSrc} alt="" /> : null}
 						<AvatarFallback className="bg-primary/10 text-primary text-sm font-semibold">
 							{notary.initials}
 						</AvatarFallback>

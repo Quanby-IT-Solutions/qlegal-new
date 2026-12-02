@@ -5,6 +5,7 @@ import {
 	CtcComplianceFormSchema,
 	DecideEnbAccessRequestSchema,
 	ProtestProceedingsSchema,
+	RecordIncompleteActSchema,
 	SubmitVirtualEnbAccessRequestSchema,
 } from "./enb-compliance.schema"
 
@@ -169,5 +170,32 @@ describe("ProtestProceedingsSchema", () => {
 			expect(result.data.createdAt).toBeInstanceOf(Date)
 			expect(result.data.updatedAt).toBeInstanceOf(Date)
 		}
+	})
+})
+
+describe("RecordIncompleteActSchema", () => {
+	const base = {
+		title: "Affidavit — session aborted",
+		actType: "jurat" as const,
+		incompleteReason: "Unstable network connection",
+		incompleteCircumstances: "Video conference kept disconnecting",
+	}
+
+	it("requires at least one named principal", () => {
+		expect(RecordIncompleteActSchema.safeParse({ ...base, parties: [] }).success).toBe(false)
+		expect(
+			RecordIncompleteActSchema.safeParse({
+				...base,
+				parties: [{ name: "Pending", role: "Principal" }],
+			}).success
+		).toBe(false)
+	})
+
+	it("accepts an incomplete act with a principal name", () => {
+		const result = RecordIncompleteActSchema.safeParse({
+			...base,
+			parties: [{ name: "Juan Dela Cruz", role: "Principal" }],
+		})
+		expect(result.success).toBe(true)
 	})
 })
