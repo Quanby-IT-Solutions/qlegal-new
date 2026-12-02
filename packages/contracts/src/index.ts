@@ -737,6 +737,28 @@ export {
 } from "./utils/enb-entry-number.js"
 export { formatEnbEntryRequested } from "./utils/enb-entry-requested.js"
 export {
+	bytesLookLikePdf,
+	bytesLookLikeZip,
+	declaresZip,
+	detectSignatureProvider,
+	inspectPriorPdfSignatures,
+	parsePdfDate,
+	pdfEncryptionState,
+	pdfHasSignature,
+	pdfIsEncrypted,
+	PRESIGNED_PDF_NOTICE,
+	ZIP_UPLOAD_MESSAGE,
+	type PdfEncryptionState,
+	type PriorPdfSignature,
+	type PriorPdfSignatureSummary,
+	type PriorSignatureProvider,
+} from "./utils/pdf-inspect.js"
+export {
+	summarizeCmsSigner,
+	type CmsName,
+	type CmsSignerSummary,
+} from "./utils/pdf-signature-cms.js"
+export {
 	FUTURE_MANILA_CALENDAR_DATE_ERROR,
 	isFutureManilaCalendarYmd,
 	manilaBookYearKey,

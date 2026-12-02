@@ -17,6 +17,21 @@ import { usePdfZoomRaster } from "./use-pdf-zoom-raster.js"
 
 const ZOOM_STEP = 0.1
 
+/**
+ * A placed signature fits INSIDE its field: the whole image is visible, its aspect ratio kept,
+ * centred, with empty space at the sides rather than a crop. mergeSignatures draws the sealed
+ * PDF the same way (containFit). The wrapper around it is given the field's full size, because
+ * percentage sizes only resolve against a definite parent.
+ */
+const SIGNATURE_IMAGE_FIT_STYLE: React.CSSProperties = {
+	width: "100%",
+	height: "100%",
+	minWidth: 0,
+	minHeight: 0,
+	objectFit: "contain",
+	objectPosition: "center",
+}
+
 export interface FieldOverlay {
 	id: string
 	type: string
@@ -449,7 +464,7 @@ export function PdfViewerWithOverlay({
 					<img
 						src={field.previewValue}
 						alt={field.type === "INITIAL" ? "Initials preview" : "Signature preview"}
-						style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+						style={SIGNATURE_IMAGE_FIT_STYLE}
 					/>
 				)
 			}
@@ -465,7 +480,7 @@ export function PdfViewerWithOverlay({
 					<img
 						src={field.signatureValue}
 						alt={field.type === "INITIAL" ? "Initials" : "Signature"}
-						style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+						style={SIGNATURE_IMAGE_FIT_STYLE}
 					/>
 				)
 			}
@@ -692,8 +707,10 @@ export function PdfViewerWithOverlay({
 																// style at all); a rotated one lays its content out
 																// across the box and turns it, so a sideways signature
 																// previews the way the merged PDF will draw it.
+																// A signature image always gets the box's full size (upright too), so the
+																// <img> below can contain-fit it: aspect kept, centred, nothing clipped.
 																style={
-																	field.rotation
+																	field.rotation || showsImage
 																		? {
 																				...rotatedContentStyle(field.rotation, {
 																					width: field.size.width * scale,
@@ -702,6 +719,7 @@ export function PdfViewerWithOverlay({
 																				display: "flex",
 																				alignItems: "center",
 																				justifyContent: "center",
+																				...(showsImage ? { padding: 0 } : {}),
 																			}
 																		: undefined
 																}

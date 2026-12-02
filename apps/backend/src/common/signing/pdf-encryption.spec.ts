@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
 import { pdfBytesMentionEncrypt, pdfIsEncrypted, pdfTrailerEncrypted } from "./pdf-encryption"
 
 function classicPdf(trailerExtra: string): Buffer {
@@ -23,10 +26,34 @@ describe("pdf-encryption", () => {
 		expect(pdfIsEncrypted(pdf)).toBe(true)
 	})
 
-	it("the byte check alone is enough to refuse", () => {
+	it("a document that only mentions /Encrypt is not refused (parsed trailer, not text)", () => {
 		const pdf = Buffer.concat([classicPdf(""), Buffer.from("% /Encrypt\n", "latin1")])
+		expect(pdfBytesMentionEncrypt(pdf)).toBe(true)
 		expect(pdfTrailerEncrypted(pdf)).toBe(false)
+		expect(pdfIsEncrypted(pdf)).toBe(false)
+	})
+
+	it("with no readable trailer, a mention still refuses (safe side)", () => {
+		const pdf = Buffer.from("%PDF-1.7\n1 0 obj\n<< /Encrypt 2 0 R >>\nendobj\n", "latin1")
 		expect(pdfIsEncrypted(pdf)).toBe(true)
+	})
+
+	it.each([
+		["enc-owner-aes256.pdf", true],
+		["xrefstream-enc-owner-aes256.pdf", true],
+		["incremental-over-encrypted.pdf", true],
+		["signed-then-encrypted.pdf", true],
+		["mentions-encrypt.pdf", false],
+		["signed-approval.pdf", false],
+	])("fixture %s: encrypted=%s", (name, encrypted) => {
+		const bytes = readFileSync(
+			join(
+				__dirname,
+				"../../../../../packages/contracts/src/utils/__fixtures__/presigned-pdf",
+				name
+			)
+		)
+		expect(pdfIsEncrypted(bytes)).toBe(encrypted)
 	})
 
 	it("garbage is not reported as encrypted", () => {

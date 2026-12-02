@@ -779,7 +779,7 @@ export function RegistryExpandPanel({
 				</div>
 			) : null}
 
-			{act.scSync === "failed" && act.scFailureReason ? (
+			{act.scSync === "failed" && act.scFailureReason && act.nrid === "—" ? (
 				<div className="bg-destructive/10 border-destructive/20 rounded-lg border p-4">
 					<div className="flex flex-wrap items-center gap-2">
 						<Badge variant="destructive" className="text-[0.625rem]">
@@ -792,8 +792,7 @@ export function RegistryExpandPanel({
 						) : null}
 					</div>
 					<p className="text-destructive mt-2 break-words text-sm leading-relaxed">
-						We couldn&apos;t sync this act with the Supreme Court registry. Please try again later
-						or contact support if the problem persists.
+						{act.scFailureReason}
 					</p>
 				</div>
 			) : null}

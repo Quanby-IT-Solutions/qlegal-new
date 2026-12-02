@@ -632,13 +632,27 @@ function rowToAct(
 	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode } =
 		parseRegistryActDescription(row.description)
 	const storage = deriveRegistryStorageValidation(row.storageExpiresAt, now)
+	// Live NRID means the Supreme Court already has the registry row. Never surface that as Failed
+	// just because SoftCopy PDF upload is missing (normal for incomplete ENB slots).
+	const liveScRef = hasLiveScExternalRef(row.scExternalRef)
+	const scStatus =
+		liveScRef && (row.scStatus === "sync_failed" || row.scStatus === "draft")
+			? "synced"
+			: row.scStatus
+	const completionStatus = row.completionStatus ?? "completed"
+	// Older web builds disabled SC Sync whenever `documentUrl` was empty. Incomplete ENB slots
+	// never have a notarized PDF — expose a non-empty sentinel so Retry stays clickable until
+	// those clients pick up the incomplete-aware Sync button.
+	const documentUrl =
+		row.documentUrl?.trim() ||
+		(completionStatus === "incomplete" ? "incomplete-enb-no-notarized-pdf" : null)
 
 	return {
 		id: row.id,
 		enpId: row.enpUserId,
 		actNumber: row.actNumber,
 		entryNumber: entryNumberForRow(row),
-		completionStatus: row.completionStatus ?? "completed",
+		completionStatus,
 		incompleteReason: row.incompleteReason ?? null,
 		incompleteCircumstances: row.incompleteCircumstances ?? null,
 		voidRequestReason: row.voidRequestReason ?? null,
@@ -650,15 +664,15 @@ function rowToAct(
 		title: row.title,
 		parties,
 		executedAt: executedAtToIso(row.executedAt),
-		documentUrl: row.documentUrl ?? null,
+		documentUrl,
 		documentFileObjectId,
 		doconchainProjectUuid,
 		doconchainDocumentCode,
 		documentPassword: null,
-		scStatus: row.scStatus,
+		scStatus,
 		scSubmittedAt: toIso(row.scSubmittedAt),
 		scSyncedAt: toIso(row.scSyncedAt),
-		scRejectionReason: row.scRejectionReason ?? null,
+		scRejectionReason: liveScRef ? null : (row.scRejectionReason ?? null),
 		scExternalRef: row.scExternalRef ?? null,
 		scEnvironment: row.scEnvironment ?? null,
 		appointmentId: row.appointmentId ?? null,

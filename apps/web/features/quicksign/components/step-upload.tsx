@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import type { QuicksignErrorCode } from "@repo/contracts"
+import { PRESIGNED_PDF_NOTICE, type QuicksignErrorCode } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -14,6 +14,7 @@ import {
 	MEETING_DOCUMENT_HINT,
 	validateMeetingDocumentSourceFile,
 } from "@/features/appointments/lib/convert-file-to-pdf"
+import { isPdfByContent, pdfFileHasPriorSignature } from "@/features/appointments/lib/presigned-pdf"
 import { validateMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 
 import type { UploadPayload } from "../lib/fixtures"
@@ -62,12 +63,14 @@ export function StepUpload({
 	const [isDraggingOver, setIsDraggingOver] = React.useState(false)
 	const [isConverting, setIsConverting] = React.useState(false)
 	const [convertedFrom, setConvertedFrom] = React.useState<string | null>(null)
+	const [hasPriorSignature, setHasPriorSignature] = React.useState(false)
 	const convertGenRef = React.useRef(0)
 
 	async function applyFiles(fileList: FileList | null) {
 		const gen = ++convertGenRef.current
 		setFileError(null)
 		setConvertedFrom(null)
+		setHasPriorSignature(false)
 		if (!fileList || fileList.length === 0) return
 		if (fileList.length > 1) {
 			setFileError("QuickSign supports one document at a time.")
@@ -94,10 +97,12 @@ export function StepUpload({
 			return
 		}
 
-		const converting = needsClientPdfConversion(file)
+		const converting = needsClientPdfConversion(file) && !(await isPdfByContent(file))
+		if (gen !== convertGenRef.current) return
 		setIsConverting(converting)
 		try {
 			const pdf = await ensureMeetingDocumentPdf(file)
+			const priorSignature = !converting && (await pdfFileHasPriorSignature(pdf))
 			if (gen !== convertGenRef.current) return
 			const err = validateMeetingDocumentFile(pdf)
 			if (err) {
@@ -109,6 +114,7 @@ export function StepUpload({
 				file: pdf,
 				fileName: pdf.name.replace(/\.pdf$/i, ""),
 			})
+			setHasPriorSignature(priorSignature)
 			if (converting) setConvertedFrom(file.name)
 		} catch (e) {
 			if (gen !== convertGenRef.current) return
@@ -128,6 +134,7 @@ export function StepUpload({
 		})
 		setFileError(null)
 		setConvertedFrom(null)
+		setHasPriorSignature(false)
 		setIsConverting(false)
 		if (inputRef.current) inputRef.current.value = ""
 	}
@@ -194,6 +201,12 @@ export function StepUpload({
 				{fileError ? (
 					<p className="text-destructive text-sm" role="alert">
 						{fileError}
+					</p>
+				) : null}
+
+				{hasPriorSignature && upload.file ? (
+					<p className="text-muted-foreground text-xs" role="status">
+						{PRESIGNED_PDF_NOTICE}
 					</p>
 				) : null}
 

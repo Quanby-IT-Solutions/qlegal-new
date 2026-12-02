@@ -21,12 +21,14 @@ import { db } from "@/common/database/database.client"
 import {
 	certificatePrefillForPlacement,
 	CTC_CERTIFICATE_CLAUSE_TEXT,
+	enbDisplayFromEntryNumber,
 	mapQlegalActType,
 	mapQlegalNotarizationMode,
 	mergeQuicksignEdstReceiptSources,
 	type QuicksignEdstReceiptSource,
 	notarialRenderInputFor,
 	NOTARIO_COMPANY_NAME,
+	pickRegistryActForDocument,
 	NOTARIO_PRODUCT_NAME,
 	prepareQlegalNotarialCertificate,
 	qlegalRowsToNotarialRenderInput,
@@ -1037,6 +1039,103 @@ describe("qlegal notarial render adapter", () => {
 		})
 	})
 
+	// BC-14: IEN reserves the entry on the review upload's file, a different file from the
+	// QuickSign document, so the appointment holds an orphan reservation and the real act.
+	function ienTwoActs(): Row[] {
+		return [
+			{
+				actNumber: "14",
+				actType: "jurat",
+				title: "Affidavit",
+				pageNo: "8",
+				bookNo: "10",
+				entryNumber: "14-008-10-2026",
+				executedAt: new Date("2026-10-15T02:00:00.000Z"),
+				appointmentId: "appt-1",
+				description: "qlegal-file:review-file",
+				completionStatus: "incomplete",
+			},
+			{
+				actNumber: "15",
+				actType: "jurat",
+				title: "Affidavit",
+				pageNo: "9",
+				bookNo: "10",
+				entryNumber: "15-009-10-2026",
+				executedAt: new Date("2026-10-15T02:00:00.000Z"),
+				appointmentId: "appt-1",
+				description: "qlegal-file:file-1",
+				completionStatus: "completed",
+			},
+		]
+	}
+
+	it("BC-14: meeting placement prints the act on the book for this document when the appointment has two", async () => {
+		const tables = meetingTables()
+		tables.registry_acts = ienTwoActs()
+		const document = tables.appointment_documents?.[0]
+		if (document) document.edstEntryNumber = null
+		installDb(tables)
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(placement.prefill.enbEntry).toBe("15 - 9 - 10 - 2026")
+	})
+
+	it("BC-14: quicksign placement prefers the document's act over the orphan on the receipt entry", async () => {
+		const tables = quicksignTables()
+		tables.registry_acts = ienTwoActs()
+		const document = tables.appointment_documents?.[0]
+		if (document) document.edstEntryNumber = "14-008-10-2026"
+		installDb(tables)
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(placement.prefill.enbEntry).toBe("15 - 9 - 10 - 2026")
+	})
+
+	it("BC-14: meeting placement shows the entry locked on the linked IEN review receipt before any act", async () => {
+		const tables = meetingTables()
+		delete tables.registry_acts
+		const document = tables.appointment_documents?.[0]
+		if (document) document.edstEntryNumber = null
+		tables.document_review_request_files = [
+			{
+				reviewRequestId: "review-1",
+				transactionNo: "BIR-REF-7781",
+				paidAt: PAID_AT,
+				amountCentavos: 25000,
+				atcCode: "DS010",
+				edstCount: 1,
+				edstStamps: [],
+				edstEntryNumber: "14-008-10-2026",
+				documentType: "Affidavit",
+				notarizationType: "jurat",
+			},
+		]
+		installDb(tables)
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(placement.prefill.enbEntry).toBe("14 - 8 - 10 - 2026")
+	})
+
+	it("BC-14: the sealed meeting certificate takes the document's act, not the orphan", async () => {
+		const tables = meetingTables()
+		tables.registry_acts = ienTwoActs()
+		const document = tables.appointment_documents?.[0]
+		if (document) document.edstEntryNumber = null
+		installDb(tables)
+		const sealed = await notarialRenderInputFor(
+			{ kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(sealed.enb.display).toBe("15 - 9 - 10 - 2026")
+	})
+
 	it("returns 404 when the QuickSign project does not exist", async () => {
 		installDb({})
 		const error = await prepareQlegalNotarialCertificate(
@@ -1135,5 +1234,105 @@ describe("qlegal notarial render adapter: pre-signed (attestation path) affiants
 		installDb(tables)
 		const error = await notarialRenderInputFor(ref, options).catch(caught => caught)
 		expect(String((error as Error).message)).toContain("At least one affiant is required")
+	})
+})
+
+describe("pickRegistryActForDocument (BC-14)", () => {
+	const at = new Date("2026-12-02T03:16:00.000Z")
+	const act = (overrides: Record<string, unknown>) => ({
+		actNumber: "1",
+		actType: "jurat",
+		title: "Affidavit",
+		pageNo: "1",
+		bookNo: "12",
+		entryNumber: "1-001-12-2026",
+		executedAt: at,
+		appointmentId: "appt-1",
+		description: null,
+		completionStatus: "completed",
+		...overrides,
+	})
+	const orphan = act({
+		actNumber: "14",
+		entryNumber: "14-008-12-2026",
+		description: "qlegal-file:review-file",
+		completionStatus: "incomplete",
+	})
+	const real = act({
+		actNumber: "15",
+		entryNumber: "15-009-12-2026",
+		description: "qlegal-file:qs-file|qlegal-mode:live",
+	})
+
+	it("prefers the act marked for the document over the receipt entry's orphan", () => {
+		expect(
+			pickRegistryActForDocument([orphan, real], {
+				entryNumber: "14-008-12-2026",
+				appointmentId: "appt-1",
+				documentFileObjectId: "qs-file",
+			})
+		).toBe(real)
+	})
+
+	it("finds the document's act with no entry on the receipt (the blank ENB box)", () => {
+		expect(
+			pickRegistryActForDocument([orphan, real], {
+				entryNumber: null,
+				appointmentId: "appt-1",
+				documentFileObjectId: "qs-file",
+			})
+		).toBe(real)
+	})
+
+	it("falls back to the receipt entry when no act is marked for the document yet", () => {
+		expect(
+			pickRegistryActForDocument([orphan], {
+				entryNumber: "14-008-12-2026",
+				appointmentId: "appt-1",
+				documentFileObjectId: "qs-file",
+			})
+		).toBe(orphan)
+	})
+
+	it("never takes another document's act as the only act on the appointment", () => {
+		expect(
+			pickRegistryActForDocument([real], {
+				entryNumber: null,
+				appointmentId: "appt-1",
+				documentFileObjectId: "other-file",
+			})
+		).toBeNull()
+		const unmarked = act({ description: null })
+		expect(
+			pickRegistryActForDocument([unmarked], {
+				entryNumber: null,
+				appointmentId: "appt-1",
+				documentFileObjectId: "other-file",
+			})
+		).toBe(unmarked)
+	})
+
+	it("skips a voided act marked for the document", () => {
+		const voided = act({ description: "qlegal-file:qs-file", completionStatus: "void" })
+		expect(
+			pickRegistryActForDocument([voided, real], {
+				entryNumber: null,
+				appointmentId: "appt-1",
+				documentFileObjectId: "qs-file",
+			})
+		).toBe(real)
+	})
+})
+
+describe("enbDisplayFromEntryNumber (BC-14)", () => {
+	it("shows a locked receipt entry the way the act prints it", () => {
+		expect(enbDisplayFromEntryNumber("14-008-12-2026")).toBe("14 - 8 - 12 - 2026")
+		expect(enbDisplayFromEntryNumber(" 327-001-01-2027 ")).toBe("327 - 1 - 1 - 2027")
+	})
+
+	it("is blank for no entry or a malformed one", () => {
+		expect(enbDisplayFromEntryNumber(null)).toBe("")
+		expect(enbDisplayFromEntryNumber("")).toBe("")
+		expect(enbDisplayFromEntryNumber("14-8-12-2026")).toBe("")
 	})
 })

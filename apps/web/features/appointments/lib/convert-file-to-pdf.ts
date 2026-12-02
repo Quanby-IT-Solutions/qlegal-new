@@ -7,8 +7,11 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import {
 	bytesForUploadLimitMb,
+	declaresZip,
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
+	pdfHasSignature,
+	ZIP_UPLOAD_MESSAGE,
 } from "@repo/contracts"
 
 import {
@@ -17,8 +20,12 @@ import {
 } from "@/features/appointments/lib/pdf-encryption"
 import { runAiCompressionAgentClient } from "@/features/document-compression/lib/ai-compression-agent"
 
+/**
+ * `.zip` is listed so a Dropbox Sign / DocuSign download bundle can be picked and answered with
+ * {@link ZIP_UPLOAD_MESSAGE} instead of being hidden by the picker. ZIPs are never uploaded.
+ */
 export const MEETING_DOCUMENT_ACCEPT =
-	".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/jpg"
+	".pdf,.docx,.jpg,.jpeg,.png,.zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/jpg,application/zip,application/x-zip-compressed"
 
 /** Default free-tier aggregate / per-file cap for principal / review document uploads. */
 export const MEETING_DOCUMENT_MAX_BYTES = bytesForUploadLimitMb(DOCUMENT_UPLOAD_LIMIT_BASE_MB)
@@ -80,7 +87,21 @@ function isImageFile(file: File): boolean {
 	)
 }
 
-/** Validates a user-picked source file before optional client-side conversion. */
+/** A name or MIME that says nothing about the type: no extension, or a generic binary type. */
+function declaresNoKnownType(file: File): boolean {
+	const mime = file.type.toLowerCase()
+	const genericMime =
+		mime === "" || mime === "application/octet-stream" || mime === "binary/octet-stream"
+	return genericMime && fileExtension(file.name) === ""
+}
+
+/**
+ * Validates a user-picked source file before optional client-side conversion.
+ *
+ * Synchronous, so it can only judge the name and MIME: a file that declares no type at all (an
+ * extension-less Dropbox download, `application/octet-stream`) is let through here and typed by
+ * its bytes in {@link ensureMeetingDocumentPdf}. A `.zip` gets {@link ZIP_UPLOAD_MESSAGE}.
+ */
 export function validateMeetingDocumentSourceFile(
 	file: File,
 	maxBytes: number = MEETING_DOCUMENT_MAX_BYTES
@@ -89,7 +110,8 @@ export function validateMeetingDocumentSourceFile(
 	const limitMb = Math.max(1, Math.floor(limit / (1024 * 1024)))
 	if (file.size <= 0) return "File is empty."
 	if (file.size > limit) return `File must be ${limitMb}MB or smaller.`
-	if (!isPdfFile(file) && !isDocxFile(file) && !isImageFile(file)) {
+	if (declaresZip(file.name, file.type)) return ZIP_UPLOAD_MESSAGE
+	if (!isPdfFile(file) && !isDocxFile(file) && !isImageFile(file) && !declaresNoKnownType(file)) {
 		return "Upload a PDF, Word (.docx), or image (JPG/PNG)."
 	}
 	return null
@@ -348,7 +370,8 @@ function asPdfFile(file: File): File {
 
 /**
  * PDFs are never converted: they are checked for encryption, offered to the
- * AI Compression Agent (best effort), and otherwise uploaded as-is.
+ * AI Compression Agent (best effort), and otherwise uploaded as-is. A PDF that already carries a
+ * digital signature skips the agent entirely, so its signed bytes reach the server unchanged.
  */
 async function preparePdfUpload(file: File, limit: number, limitMb: number): Promise<File> {
 	const normalized = asPdfFile(file)
@@ -363,6 +386,13 @@ async function preparePdfUpload(file: File, limit: number, limitMb: number): Pro
 	}
 	if (pdfBytesLookEncrypted(bytes)) {
 		throw new MeetingDocumentConversionError(PASSWORD_PROTECTED_PDF_UPLOAD_MESSAGE)
+	}
+	if (pdfHasSignature(new Uint8Array(bytes))) {
+		// Any rewrite would invalidate the existing signature; the size cap still applies.
+		if (normalized.size > limit) {
+			throw new MeetingDocumentConversionError(`File must be ${limitMb}MB or smaller.`)
+		}
+		return normalized
 	}
 
 	let optimized = normalized
@@ -384,7 +414,8 @@ async function preparePdfUpload(file: File, limit: number, limitMb: number): Pro
 
 /**
  * Returns a PDF File ready for signing upload.
- * The format is taken from the file's leading bytes first, then its name / MIME.
+ * The format is taken from the file's leading bytes first, then its name / MIME: any file whose
+ * bytes start with `%PDF` is a PDF, whatever it is called (an extension-less download included).
  * PDFs pass through unchanged apart from best-effort AI Compression Agent cleanup;
  * JPG/PNG images and DOCX are converted in the browser.
  */
@@ -416,6 +447,10 @@ export async function ensureMeetingDocumentPdf(
 	}
 	if (sniffed === "pdf" || (sniffed === "unknown" && isPdfFile(file))) {
 		return preparePdfUpload(file, limit, limitMb)
+	}
+	// A DOCX is a ZIP too; anything else that is a ZIP (or says it is) is a download bundle.
+	if ((sniffed === "zip" && !isDocxFile(file)) || declaresZip(file.name, file.type)) {
+		throw new MeetingDocumentConversionError(ZIP_UPLOAD_MESSAGE)
 	}
 	if (sniffed === "jpeg" || sniffed === "png" || isImageFile(file)) {
 		const kind: RasterKind | null = sniffed === "jpeg" || sniffed === "png" ? sniffed : null

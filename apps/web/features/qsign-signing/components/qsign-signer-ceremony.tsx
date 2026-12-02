@@ -38,6 +38,7 @@ import { QSIGN_ASSENT_VERSION_ID } from "../lib/assent"
 import { rawPdfBlocked, type QsignBackdropFailure } from "../lib/backdrop-failure"
 import {
 	autoFillCount,
+	ceremonyRoleMayRotate,
 	fieldsForCeremony,
 	peerFieldsForCeremony,
 	toCeremonyFields,
@@ -637,7 +638,9 @@ export function QsignSignerCeremony({
 								onCompleteFailed={setSealFailure}
 								beforeSign={readOnly ? undefined : beforeSign}
 								onClearField={readOnly ? undefined : clearField}
-								onRotateField={readOnly ? undefined : rotateField}
+								onRotateField={
+									readOnly || !ceremonyRoleMayRotate(signer.role) ? undefined : rotateField
+								}
 								waitingForText={waitingForText}
 								turnNotice={
 									notaryGate

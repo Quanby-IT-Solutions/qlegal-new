@@ -33,6 +33,7 @@ import {
 	setSealCard,
 	upsertOverlay,
 } from "../lib/overrides"
+import { CertificateRegions, type CertificateRegionField } from "./certificate-regions"
 import { RevisionPdfDocument, RevisionPdfPage, type LoadedPdf } from "./revision-pdf"
 import { SealCardBox } from "./seal-card-box"
 import { TextOverlayBox } from "./text-overlay-box"
@@ -57,6 +58,8 @@ export function RevisionCanvas({
 	onCommit,
 	regions,
 	highlightKey,
+	regionFields,
+	regionHints,
 	onRegionClick,
 }: {
 	backdrop: LoadedPdf
@@ -75,6 +78,10 @@ export function RevisionCanvas({
 	regions?: Record<string, { page: number; x: number; y: number; width: number; height: number }>
 	/** T-015b: the field row being hovered or focused. */
 	highlightKey?: string | null
+	/** T-015b: certificate rows (labels and tiers) for the region buttons' names. */
+	regionFields?: CertificateRegionField[]
+	/** T-015b: dashed outline on editable printed fields (Certificate details tab). */
+	regionHints?: boolean
 	/** T-015b: a printed region was clicked; focus its row. */
 	onRegionClick?: (key: string) => void
 }) {
@@ -254,7 +261,7 @@ export function RevisionCanvas({
 
 			<div
 				ref={stageRef}
-				className="bg-muted/40 relative min-h-[60vh] overflow-auto rounded-lg border p-4"
+				className="bg-muted/40 relative min-h-[60vh] overflow-auto rounded-lg border p-4 xl:min-h-0 xl:flex-1"
 			>
 				<p className="sr-only">DRAFT REVISION – NOT VALID</p>
 				{backdrop.status === "loading" ? (
@@ -303,31 +310,17 @@ export function RevisionCanvas({
 										</TooltipTrigger>
 										<TooltipContent>Signatures are locked</TooltipContent>
 									</Tooltip>
-									{page.isCertificate && regions && !adding
-										? Object.entries(regions)
-												.filter(([, region]) => region.page === page.page)
-												.map(([key, region]) => (
-													<button
-														key={key}
-														type="button"
-														tabIndex={-1}
-														aria-hidden
-														data-region-key={key}
-														className={
-															highlightKey === key
-																? "ring-ring absolute rounded-sm ring-2"
-																: "absolute rounded-sm"
-														}
-														style={{
-															left: region.x * scale,
-															top: region.y * scale,
-															width: region.width * scale,
-															height: region.height * scale,
-														}}
-														onClick={() => onRegionClick?.(key)}
-													/>
-												))
-										: null}
+									{page.isCertificate && regions && !adding ? (
+										<CertificateRegions
+											page={page.page}
+											scale={scale}
+											regions={regions}
+											fields={regionFields}
+											highlightKey={highlightKey}
+											hints={regionHints}
+											onRegionClick={onRegionClick}
+										/>
+									) : null}
 									{page.sealCardMovable && page.sealCardDefault && sealPosition ? (
 										<SealCardBox
 											position={sealPosition}

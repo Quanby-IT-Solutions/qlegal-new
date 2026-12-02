@@ -66,6 +66,18 @@ export function canRotateCeremonyField(field: Pick<SigningUiField, "type" | "pur
 }
 
 /**
+ * Whether this ceremony role gets a rotate control at all (BC-14).
+ *
+ * Only the ENP. A client's plotted signature keeps the orientation the ENP
+ * placed it with: no rotate control on the overlay or in the field list, and
+ * the server refuses the call for anyone but the notary. Turning the phone
+ * only re-lays the page out; it never changes a field's stored rotation.
+ */
+export function ceremonyRoleMayRotate(role: CeremonyRole): boolean {
+	return role === "enp"
+}
+
+/**
  * One API row as the ceremony draws it.
  *
  * `signerName` is whose field it is. With it the label reads

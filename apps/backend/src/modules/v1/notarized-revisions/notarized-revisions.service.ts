@@ -477,6 +477,7 @@ export class NotarizedRevisionsService {
 			baseCode: formatVerificationCode(ctx.base.access.verificationCode),
 			notarizedAt: ctx.base.snapshot.input.notarizedAt.toISOString(),
 			affiants: affiantRows(ctx.base.snapshot.input),
+			originalAffiants: affiantRows(ctx.original),
 			enbPartyNames: ctx.enbPartyNames,
 			pages,
 			overrides,

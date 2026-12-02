@@ -1,7 +1,12 @@
 import { BadRequestException, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 
-import { describePdfSanitizeFailure, PdfSanitizeError, sanitizePdfForSigning } from "@repo/signing"
+import {
+	describePdfSanitizeFailure,
+	PdfSanitizeError,
+	sanitizePdfForSigning,
+	type PriorSignatureHandling,
+} from "@repo/signing"
 
 import { pdfLimits, StepTimeoutError, withTimeout, type PdfLimitSettings } from "./pdf-limits"
 
@@ -30,7 +35,12 @@ export async function sanitizePdfBytes(
 		// rebuild stops at the cap), and this race gives up on a single stage that never returns.
 		return (
 			await withTimeout(
-				sanitizePdfForSigning(bytes, { maxBytes, maxPages, maxMs: sanitizeMs }),
+				sanitizePdfForSigning(bytes, {
+					maxBytes,
+					maxPages,
+					maxMs: sanitizeMs,
+					priorSignatures: priorSignatureHandling(stage),
+				}),
 				sanitizeMs
 			)
 		).bytes
@@ -47,6 +57,16 @@ export async function sanitizePdfBytes(
 		}
 		throw error
 	}
+}
+
+/**
+ * Every caller reads the client's uploaded document. At upload a PDF signed elsewhere is stored as
+ * it came (it is the evidence, byte for byte); the backdrop and Complete work on a copy with those
+ * prior signatures flattened, which is what gets the notarial seal. Both stages flatten the same
+ * way, so the backdrop is still the document that is sealed.
+ */
+function priorSignatureHandling(stage: "upload" | "backdrop" | "complete"): PriorSignatureHandling {
+	return stage === "upload" ? "keep" : "flatten"
 }
 
 /** A 400 body of `{ code, message }`, which the HTTP filter returns as `error.details.code`. */

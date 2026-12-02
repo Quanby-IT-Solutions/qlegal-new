@@ -8,12 +8,10 @@ import { describe, expect, it } from "vitest"
 
 import {
 	BLACK_INK,
-	BLUE_INK,
 	analyzeSignaturePixels,
 	isTransparentSignatureSource,
 	maskThresholds,
 	renderSignatureInk,
-	resolveInkColor,
 	type KeyedSignature,
 	type PixelImage,
 } from "./signature-keyer"
@@ -46,8 +44,8 @@ function seededNoise(seed: number): () => number {
 	}
 }
 
-function key(source: PixelImage, strength = 50, mode: "auto" | "black" | "blue" = "auto"): KeyedSignature {
-	const keyed = renderSignatureInk(analyzeSignaturePixels(source), strength, mode)
+function key(source: PixelImage): KeyedSignature {
+	const keyed = renderSignatureInk(analyzeSignaturePixels(source))
 	if (!keyed) throw new Error("expected ink")
 	return keyed
 }
@@ -162,22 +160,19 @@ describe("signature keyer", () => {
 		expect(alphaAt(keyed, 150, 60)).toBeGreaterThan(128)
 	})
 
-	it("colours blue pens dark blue and neutral pens near-black, with RGB filled under transparency", () => {
+	it("outputs near-black ink, including under transparent pixels, for any pen colour", () => {
 		const stroke = (ink: Rgba) =>
 			image(240, 160, (x, y) => (y >= 78 && y <= 81 && x >= 40 && x <= 200 ? ink : gray(245)))
 
-		const blue = key(stroke([30, 60, 170, 255]))
-		expect(blue.inkColor).toEqual(BLUE_INK)
-		const neutral = key(stroke([28, 28, 30, 255]))
-		expect(neutral.inkColor).toEqual(BLACK_INK)
-		expect(key(stroke([30, 60, 170, 255]), 50, "black").inkColor).toEqual(BLACK_INK)
-		expect(key(stroke([28, 28, 30, 255]), 50, "blue").inkColor).toEqual(BLUE_INK)
-
-		const { data } = blue.image
-		for (let i = 0; i < data.length; i += 4) {
-			expect([data[i], data[i + 1], data[i + 2]]).toEqual([...BLUE_INK])
+		for (const source of [stroke([30, 60, 170, 255]), stroke([28, 28, 30, 255]), stroke([200, 40, 40, 255])]) {
+			const keyed = key(source)
+			expect(keyed.inkColor).toEqual(BLACK_INK)
+			const { data } = keyed.image
+			for (let i = 0; i < data.length; i += 4) {
+				expect([data[i], data[i + 1], data[i + 2]]).toEqual([...BLACK_INK])
+			}
+			expect(Array.from(data).some((value, i) => i % 4 === 3 && value === 0)).toBe(true)
 		}
-		expect(Array.from(data).some((value, i) => i % 4 === 3 && value === 0)).toBe(true)
 	})
 
 	it("keeps a signature that runs off the edge when it is the only ink", () => {
@@ -187,6 +182,18 @@ describe("signature keyer", () => {
 		expect(keyed.bounds.x).toBe(0)
 		expect(alphaAt(keyed, 0, 100)).toBeGreaterThan(128)
 		expect(alphaAt(keyed, 150, 100)).toBeGreaterThan(128)
+	})
+
+	it("drops a solid dark blob but keeps a straight stroke that also fills its bounding box", () => {
+		const source = image(300, 200, (x, y) => {
+			if (x >= 20 && x <= 70 && y >= 20 && y <= 70) return gray(40) // 51x51 solid patch
+			return y >= 140 && y <= 142 && x >= 90 && x <= 260 ? gray(30) : gray(235)
+		})
+		const keyed = key(source)
+
+		expect(alphaAt(keyed, 45, 45)).toBe(0)
+		expect(keyed.bounds.x).toBeGreaterThanOrEqual(70)
+		expect(alphaAt(keyed, 170, 141)).toBeGreaterThan(128)
 	})
 
 	it("finds no ink on blank or grainy paper", () => {
@@ -203,7 +210,7 @@ describe("signature keyer", () => {
 		expect(isTransparentSignatureSource(source)).toBe(true)
 		const analysis = analyzeSignaturePixels(source)
 		expect(analysis.kind).toBe("transparent")
-		const keyed = renderSignatureInk(analysis, 100, "auto")
+		const keyed = renderSignatureInk(analysis)
 		expect(keyed?.inkColor).toEqual(BLACK_INK)
 		expect(keyed && alphaAt(keyed, 100, 50)).toBe(255)
 	})
@@ -212,19 +219,9 @@ describe("signature keyer", () => {
 		expect(isTransparentSignatureSource(image(50, 50, () => gray(200)))).toBe(false)
 	})
 
-	it("raises both hysteresis thresholds as the slider moves towards More", () => {
-		const less = maskThresholds(0.02, 0.02, 0)
-		const mid = maskThresholds(0.02, 0.02, 50)
-		const more = maskThresholds(0.02, 0.02, 100)
-		expect(less.hi).toBeLessThan(mid.hi)
-		expect(mid.hi).toBeLessThan(more.hi)
-		expect(less.lo).toBeLessThan(more.lo)
+	it("uses a mid-strength hysteresis floor at the fixed default", () => {
+		const mid = maskThresholds(0.02, 0.02)
 		expect(mid.lo).toBeLessThan(mid.hi)
-	})
-
-	it("darkens other coloured pens instead of forcing them black", () => {
-		const red = resolveInkColor("auto", [200, 40, 40])
-		expect(red).not.toEqual(BLACK_INK)
-		expect(red[0]).toBeGreaterThan(red[2])
+		expect(mid.strength).toBe(0.5)
 	})
 })

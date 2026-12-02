@@ -1318,13 +1318,51 @@ describe("qsign signing placement", () => {
 		expect(state.inserts).toEqual([])
 	})
 
-	it("stores a signer's rotation on their own field, signed or not, without touching the ink", async () => {
+	// BC-14: a client cannot alter the orientation of a plotted signature.
+	it("refuses every client rotation, signed or not, and writes nothing", async () => {
 		ownerProject()
 		state.user = { email: "ada@example.com" }
-		state.fields = [signedField()]
-		const rotated = await service().rotateSigningField("principal-1", {
+		for (const fieldRow of [
+			signedField(),
+			signedField({
+				signedAt: new Date("2026-01-01T00:00:00.000Z"),
+				signatureValue: "Ada Lovelace",
+				signatureType: "typed",
+			}),
+		]) {
+			state.fields = [fieldRow]
+			await expect(
+				service().rotateSigningField("principal-1", {
+					scope: quicksignScope,
+					fieldId: "field-1",
+					rotation: 90,
+				})
+			).rejects.toMatchObject({
+				code: "FORBIDDEN",
+				message: "Only the notary can change the orientation of a plotted signature.",
+			})
+		}
+		expect(state.updates).toEqual([])
+		expect(state.inserts).toEqual([])
+	})
+
+	function notaryRotationSetup(fields: Row[]): void {
+		ownerProject()
+		// The notary row first: the fake ignores WHERE, and the completed check reads one row.
+		state.signers = [
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+		]
+		state.user = { email: "enp@example.com" }
+		state.fields = fields
+	}
+	const notaryOwned = { role: "notary", quicksignSignerId: "notary-1" }
+
+	it("ENP: stores the notary's rotation on their own field without touching the ink", async () => {
+		notaryRotationSetup([signedField({ id: "enp-sig", ...notaryOwned })])
+		const rotated = await service().rotateSigningField("enp-1", {
 			scope: quicksignScope,
-			fieldId: "field-1",
+			fieldId: "enp-sig",
 			rotation: 90,
 		})
 		expect(rotated.rotation).toBe(90)
@@ -1334,93 +1372,41 @@ describe("qsign signing placement", () => {
 				values: { rotation: 90, updatedAt: expect.any(Date) },
 			},
 		])
-
-		state.updates = []
-		state.fields = [
-			signedField({
-				rotation: 90,
-				signedAt: new Date("2026-01-01T00:00:00.000Z"),
-				signatureValue: "Ada Lovelace",
-				signatureType: "typed",
-			}),
-		]
-		const signed = await service().rotateSigningField("principal-1", {
-			scope: quicksignScope,
-			fieldId: "field-1",
-			rotation: 180,
-		})
-		expect(signed).toMatchObject({ rotation: 180, signed: true, signatureValue: "Ada Lovelace" })
-		expect(state.updates).toEqual([
-			{
-				table: "signing_document_fields",
-				values: { rotation: 180, updatedAt: expect.any(Date) },
-			},
-		])
 		expect(state.inserts).toEqual([])
 	})
 
-	it("writes nothing when the rotation is unchanged", async () => {
-		ownerProject()
-		state.user = { email: "ada@example.com" }
-		state.fields = [signedField({ rotation: 270 })]
-		const rotated = await service().rotateSigningField("principal-1", {
+	it("ENP: writes nothing when the rotation is unchanged", async () => {
+		notaryRotationSetup([signedField({ id: "enp-sig", rotation: 270, ...notaryOwned })])
+		const rotated = await service().rotateSigningField("enp-1", {
 			scope: quicksignScope,
-			fieldId: "field-1",
+			fieldId: "enp-sig",
 			rotation: 270,
 		})
 		expect(rotated.rotation).toBe(270)
 		expect(state.updates).toEqual([])
 	})
 
-	it("refuses to rotate someone else's field, the locked certificate slot, or after completing", async () => {
-		ownerProject()
-		state.user = { email: "ada@example.com" }
-		state.fields = [signedField({ id: "field-2", quicksignSignerId: "signer-2" })]
+	it("ENP: refuses the locked certificate slot", async () => {
+		notaryRotationSetup([
+			signedField({ id: "cert", purpose: "notary_certificate_signature", ...notaryOwned }),
+		])
 		await expect(
-			service().rotateSigningField("principal-1", {
+			service().rotateSigningField("enp-1", {
 				scope: quicksignScope,
-				fieldId: "field-2",
-				rotation: 90,
-			})
-		).rejects.toMatchObject({ code: "FORBIDDEN" })
-
-		state.fields = [signedField({ purpose: "notary_certificate_signature" })]
-		await expect(
-			service().rotateSigningField("principal-1", {
-				scope: quicksignScope,
-				fieldId: "field-1",
+				fieldId: "cert",
 				rotation: 90,
 			})
 		).rejects.toMatchObject({ code: "BAD_REQUEST" })
-
-		state.fields = [signedField()]
-		state.signers = [
-			{
-				id: "signer-1",
-				role: "principal",
-				email: "ada@example.com",
-				signedAt: new Date("2026-01-01T00:00:00.000Z"),
-			},
-		]
-		await expect(
-			service().rotateSigningField("principal-1", {
-				scope: quicksignScope,
-				fieldId: "field-1",
-				rotation: 90,
-			})
-		).rejects.toMatchObject({ code: "CONFLICT" })
 		expect(state.updates).toEqual([])
 	})
 
 	it("refuses to rotate on a cancelled QuickSign project", async () => {
-		ownerProject()
+		notaryRotationSetup([signedField({ id: "enp-sig", ...notaryOwned })])
 		state.project = { ...state.project, status: "cancelled", cancelReason: "Wrong terms" }
-		state.user = { email: "ada@example.com" }
-		state.fields = [signedField()]
 		await expect(
-			service().rotateSigningField("principal-1", {
+			service().rotateSigningField("enp-1", {
 				scope: quicksignScope,
-				fieldId: "field-1",
+				fieldId: "enp-sig",
 				rotation: 90,
 			})
 		).rejects.toMatchObject({ code: "CONFLICT", status: 409 })

@@ -532,7 +532,17 @@ describe("certificate of completion", () => {
 			expect(identity?.serial).not.toBe(sealSummary.serialNumber)
 			expect(identity?.issuer).toContain("Quanby Signing CA")
 
-			const marked = Buffer.concat([Buffer.from(sealed.bytes), Buffer.from("\n% /Encrypt\n")])
+			// An incremental update whose trailer declares /Encrypt: encrypted by the parsed trailer
+			// check, while the signed revision and its CMS stay byte-identical.
+			const sealedBuffer = Buffer.from(sealed.bytes)
+			const xrefAt = sealedBuffer.length + 1
+			const marked = Buffer.concat([
+				sealedBuffer,
+				Buffer.from(
+					`\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 /Encrypt 99 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`,
+					"latin1"
+				),
+			])
 			expect(pdfBufferLooksEncrypted(marked)).toBe(true)
 			expect(signingCertificateFromPackage(marked)?.serial).toBe(enpSummary.serialNumber)
 
