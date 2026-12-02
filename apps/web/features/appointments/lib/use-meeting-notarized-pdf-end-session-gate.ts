@@ -10,6 +10,7 @@ import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	documentNotarizedPdfFetchable,
+	notarizedPdfStoredOrQsignReady,
 	isDocumentSigningCompleteForNotarizedPdf,
 	REN_END_SESSION_NOTARIZED_PDF_MESSAGE,
 	renEndSessionNotarizedPdfGate,
@@ -52,11 +53,13 @@ export function useMeetingNotarizedPdfEndSessionGate(
 				state: { data: ListMeetingDocumentSignersResult | undefined }
 			}) => {
 				const data = query.state.data
-				if (!data?.doconchainProjectUuid) return false
+				if (!data) return false
+				const hasSigningProject =
+					Boolean(data.doconchainProjectUuid?.trim()) || data.signingProvider === "qsign"
+				if (!hasSigningProject) return false
 				if (data.doconchainDeclined) return false
-				// Same as live: keep polling until vault storage is reported so View/prefetch
-				// and End Session can clear. Do not stop early on pre_signed notarizedPdfReady.
-				if (data.completed && !data.notarizedStoredInDb) return 4_000
+				const pdfAvailable = notarizedPdfStoredOrQsignReady(data)
+				if (data.completed && !pdfAvailable) return 4_000
 				return false
 			},
 		})),
@@ -85,6 +88,8 @@ export function useMeetingNotarizedPdfEndSessionGate(
 				fileObjectId: att.fileObjectId,
 				signingMode: att.signingMode,
 				attachmentHasDoconchainProject: Boolean(att.doconchainProjectUuid?.trim()),
+				attachmentHasQsignProject:
+					Boolean(att.quicksignProjectId?.trim()) && att.signingProvider === "qsign",
 				signers: signers
 					? {
 							completed: signers.completed,
@@ -95,6 +100,7 @@ export function useMeetingNotarizedPdfEndSessionGate(
 							notarizedStoredInDb: signers.notarizedStoredInDb,
 							notarizedPdfReady: signers.notarizedPdfReady,
 							signingMode: signers.signingMode,
+							signingProvider: signers.signingProvider,
 						}
 					: null,
 			}

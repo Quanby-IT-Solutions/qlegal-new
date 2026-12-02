@@ -56,9 +56,7 @@ describe("reserve ENB on quote paid wiring", () => {
 		expect(registrySource).toContain("recordEndedWithoutNotarizationAct")
 		expect(appointmentsSource).toContain("recordEndedWithoutNotarizationAct")
 		expect(appointmentsSource).toContain("sessionDocumentsNotarized")
-		expect(appointmentsSource).toMatch(
-			/status === "ended"[\s\S]*recordEndedWithoutNotarizationAct/
-		)
+		expect(appointmentsSource).toMatch(/status === "ended"[\s\S]*recordEndedWithoutNotarizationAct/)
 	})
 
 	it("cancel and reserve read IEN review-file eDST when the payment shell has no meeting docs", () => {
@@ -94,5 +92,17 @@ describe("reserve ENB on quote paid wiring", () => {
 		expect(registrySource.slice(unfinishedFrom, voidFrom)).toContain(
 			"sealedActCompletionPromotion(row)"
 		)
+	})
+
+	it("writes the booking client as principal on cancelled ENB slots", () => {
+		const registrySource = readFileSync(join(__dirname, "../registry.service.ts"), "utf8")
+		expect(registrySource).toContain("loadClientPrincipalPartiesForAppointment")
+		expect(registrySource).toContain("backfillCancelledActPartiesFromClient")
+		const cancelFrom = registrySource.indexOf("async recordCancelledInSessionAct(")
+		const unfinishedFrom = registrySource.indexOf("async recordEndedWithoutNotarizationAct(")
+		const cancelBody = registrySource.slice(cancelFrom, unfinishedFrom)
+		expect(cancelBody).toContain("loadClientPrincipalPartiesForAppointment")
+		expect(cancelBody).toContain("parties: clientParties")
+		expect(cancelBody).not.toMatch(/parties:\s*\[\s*\]/)
 	})
 })

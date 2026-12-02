@@ -27,8 +27,14 @@ jest.mock("@/config/env.config", () => ({
 		SESSION_LOCATION_TOKEN_TTL_MIN: 5,
 		SESSION_UPLOAD_LOCATION_TOKEN_TTL_MIN: 30,
 		NODE_ENV: "test",
+		SESSION_DEV_RELAX_LOCATION: undefined as string | undefined,
 	},
 }))
+
+const testEnv = env as {
+	NODE_ENV: string
+	SESSION_DEV_RELAX_LOCATION: string | undefined
+}
 
 const APPOINTMENT_ID = "11111111-1111-1111-1111-111111111111"
 const USER_ID = "enp-user-1"
@@ -75,6 +81,8 @@ describe("LocationVerificationService.verifyLocation", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		testEnv.NODE_ENV = "test"
+		testEnv.SESSION_DEV_RELAX_LOCATION = undefined
 		;(env as { SESSION_VPN_GATE_MODE: string }).SESSION_VPN_GATE_MODE = "gps_first"
 		service = new LocationVerificationService()
 
@@ -389,6 +397,35 @@ describe("LocationVerificationService.verifyLocation", () => {
 
 		const ipApiDetails = auditPayload().ipApiDetails as IpApiCheckResult
 		expect(ipApiDetails.isHosting).toBe(true)
+	})
+
+	it("skips geocoding in development when the relax flag is set, and still runs it in production", async () => {
+		testEnv.NODE_ENV = "development"
+		testEnv.SESSION_DEV_RELAX_LOCATION = "true"
+
+		const relaxed = await service.verifyLocation(ctx, request(), {
+			...MANILA,
+			appointmentId: APPOINTMENT_ID,
+		})
+		expect(relaxed.allowed).toBe(true)
+		expect(relaxed.reason).toBe("in_philippines")
+		expect(getCountryFromCoordinates).not.toHaveBeenCalled()
+		expect(checkIpApi).not.toHaveBeenCalled()
+
+		const upload = await service.verifyUploadLocation(ctx, request(), MANILA)
+		expect(upload.allowed).toBe(true)
+		expect(getCountryFromCoordinates).not.toHaveBeenCalled()
+
+		testEnv.NODE_ENV = "production"
+		testEnv.SESSION_DEV_RELAX_LOCATION = "true"
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi())
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
+		const production = await service.verifyLocation(ctx, request(), {
+			...MANILA,
+			appointmentId: APPOINTMENT_ID,
+		})
+		expect(getCountryFromCoordinates).toHaveBeenCalled()
+		expect(production.allowed).toBe(true)
 	})
 
 	it("writes an audit row for a clean, a flagged, and an inconclusive quick check", async () => {

@@ -7,6 +7,8 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { CTC_STAGE_LABELS } from "@repo/contracts"
+
 import { cn } from "@/core/lib/utils"
 import type { ClientTransactionStatus } from "@/features/notary-directory/lib/client-transaction-rows"
 
@@ -70,6 +72,37 @@ export const STATUS_PILL: Record<
 		label: "Cancelled",
 		className: "bg-rose-100 text-rose-900 dark:bg-rose-500/20 dark:text-rose-100",
 		icon: Cancel01Icon,
+	},
+	// Certified True Copy (RON-128): the official stage labels.
+	ctc_received: {
+		label: CTC_STAGE_LABELS.received,
+		className: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100",
+		icon: Clock01Icon,
+	},
+	ctc_under_review: {
+		label: CTC_STAGE_LABELS.under_review,
+		className: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100",
+		icon: File01Icon,
+	},
+	ctc_awaiting_payment: {
+		label: CTC_STAGE_LABELS.approved_awaiting_payment,
+		className: "bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-100",
+		icon: File01Icon,
+	},
+	ctc_denied: {
+		label: CTC_STAGE_LABELS.denied,
+		className: "bg-rose-100 text-rose-900 dark:bg-rose-500/20 dark:text-rose-100",
+		icon: Cancel01Icon,
+	},
+	ctc_paid_ready: {
+		label: CTC_STAGE_LABELS.paid_ready,
+		className: "bg-indigo-100 text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-100",
+		icon: Clock01Icon,
+	},
+	ctc_released: {
+		label: CTC_STAGE_LABELS.certified_released,
+		className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100",
+		icon: CheckmarkCircle02Icon,
 	},
 }
 

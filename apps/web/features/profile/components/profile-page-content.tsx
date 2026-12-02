@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
+	formatNotarialCredentialDate,
 	ULAS_NOT_APPLICABLE,
 	type McleStatus,
 	type NotarialActRates,
@@ -13,6 +14,7 @@ import {
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -26,8 +28,8 @@ import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
 import { EnpClientInviteQrCard } from "@/features/enp-client-invite/components/enp-client-invite-qr-card"
+import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -42,6 +44,8 @@ import {
 import { mcleCertificateLine } from "@/features/profile/lib/mcle-certificate-line"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
+import { activateProfileFocusTarget } from "@/features/profile/lib/profile-section-jump"
+import { profileAnchorForFocus } from "@/features/profile/lib/profile-tabs"
 import {
 	getNotarialFormFieldErrors,
 	NOTARIAL_FIELD_DOM_IDS,
@@ -57,7 +61,6 @@ import { EnpNotarialActRatesCard } from "./enp-notarial-act-rates-card"
 import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { EnpQreditsBankTransferCard } from "./enp-qredits-bank-transfer-card"
-import { EnpReviewsCard } from "./enp-reviews-card"
 import { EnpServicesProvidedCard } from "./enp-services-provided-card"
 import { EnpTaxInformationCard } from "./enp-tax-information-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
@@ -66,8 +69,10 @@ import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
 import { NotarialCredentialField } from "./notarial-credential-field"
 import { NotarialFieldLabel } from "./notarial-field-label"
 import { PrincipalProfileBento } from "./principal-profile-bento"
+import { IbpDateFields } from "./ibp-date-fields"
 import { ProfileDatePicker } from "./profile-date-picker"
 import { PUBLIC_PAGE_BIONOTE_ANCHOR, PublicPageCard } from "./public-page-card"
+import { SavedSignatureCard } from "./saved-signature-card"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -368,7 +373,9 @@ export function ProfilePageContent({
 	const [savedFormSnapshot, setSavedFormSnapshot] =
 		React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
-	const requireUlas = profile ? !isConsultationOnlyAccount(profile) : false
+
+	const isConsultationOnly = profile ? isConsultationOnlyAccount(profile) : false
+	const requireUlas = profile ? !isConsultationOnly : false
 	const certificateMcleLine = mcleCertificateLine({
 		status: form.mcleStatus,
 		number: form.mcleNumber,
@@ -396,6 +403,7 @@ export function ProfilePageContent({
 	const openNotarialCredentials = React.useCallback(() => {
 		setNotarialEditing(true)
 		scrollToProfileSection("profile-notarial-credentials")
+		activateProfileFocusTarget("notarial")
 	}, [scrollToProfileSection])
 
 	React.useEffect(() => {
@@ -412,24 +420,14 @@ export function ProfilePageContent({
 		) {
 			return
 		}
-		const targetId =
-			focus === "esnapped"
-				? "profile-esnapped"
-				: focus === "kyc"
-					? "profile-kyc-verification"
-					: focus === "liveness"
-						? "profile-daily-liveness"
-						: focus === "notarial"
-							? "profile-notarial-credentials"
-							: focus === "attestation"
-								? "profile-attestation-text"
-								: focus === "wallet"
-									? "profile-wallet"
-									: focus === "commission-certificate"
-										? "profile-commission-certificate"
-										: "profile-tokens"
+		const targetId = profileAnchorForFocus(focus) ?? "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
-		scrollToProfileSection(targetId)
+		requestAnimationFrame(() => {
+			requestAnimationFrame(() => {
+				scrollToProfileSection(targetId)
+				activateProfileFocusTarget(focus)
+			})
+		})
 	}, [searchParams, scrollToProfileSection])
 
 	function refetchProfile() {
@@ -951,6 +949,7 @@ export function ProfilePageContent({
 										>
 											<ProfileDatePicker
 												id="nc-ptr-date"
+												max={manilaTodayKey()}
 												value={form.ptrDate}
 												onChange={value => update("ptrDate", value)}
 											/>
@@ -975,11 +974,10 @@ export function ProfilePageContent({
 											sample={NOTARIAL_FIELD_HINTS.ibpDate}
 											error={notarialFieldErrors.ibpDate}
 										>
-											<Input
+											<IbpDateFields
 												id="nc-ibp-date"
 												value={form.ibpDate}
-												onChange={e => update("ibpDate", e.target.value)}
-												placeholder="Dec 18, 2024 (for 2025)"
+												onChange={value => update("ibpDate", value)}
 											/>
 										</NotarialCredentialField>
 										<NotarialCredentialField
@@ -1096,6 +1094,7 @@ export function ProfilePageContent({
 										>
 											<ProfileDatePicker
 												id="nc-mcle-date"
+												max={manilaTodayKey()}
 												value={form.mcleDate}
 												onChange={value => update("mcleDate", value)}
 											/>
@@ -1165,6 +1164,7 @@ export function ProfilePageContent({
 										>
 											<ProfileDatePicker
 												id="nc-ulas-date"
+												max={manilaTodayKey()}
 												value={form.ulasDate}
 												onChange={value => update("ulasDate", value)}
 											/>
@@ -1186,13 +1186,13 @@ export function ProfilePageContent({
 									<ReadOnlyField
 										id={tourAnchors.profileNcRollDate}
 										label="Commission start date"
-										value={form.rollDate}
+										value={formatNotarialCredentialDate(form.rollDate)}
 									/>
 									<ReadOnlyField id={tourAnchors.profileNcNpn} label="NPN" value={form.npn} />
 									<ReadOnlyField
 										id={tourAnchors.profileNcExpiry}
 										label="Commission valid until"
-										value={form.commissionExpiry}
+										value={formatNotarialCredentialDate(form.commissionExpiry)}
 									/>
 									<ReadOnlyField
 										id={tourAnchors.profileNcPtr}
@@ -1207,7 +1207,7 @@ export function ProfilePageContent({
 									<ReadOnlyField
 										id={tourAnchors.profileNcPtrDate}
 										label="PTR date"
-										value={form.ptrDate}
+										value={formatNotarialCredentialDate(form.ptrDate)}
 									/>
 									<ReadOnlyField
 										id={tourAnchors.profileNcIbp}
@@ -1217,7 +1217,7 @@ export function ProfilePageContent({
 									<ReadOnlyField
 										id={tourAnchors.profileNcIbpDate}
 										label="IBP date"
-										value={form.ibpDate}
+										value={formatNotarialCredentialDate(form.ibpDate)}
 									/>
 									<ReadOnlyField label="Member of IBP chapter" value={form.ibpChapter} />
 									<ReadOnlyField
@@ -1249,7 +1249,7 @@ export function ProfilePageContent({
 												? "Date of admission"
 												: "Date of MCLE Compliance"
 										}
-										value={form.mcleDate}
+										value={formatNotarialCredentialDate(form.mcleDate)}
 									/>
 									<ReadOnlyField
 										id={tourAnchors.profileNcOffice}
@@ -1263,7 +1263,7 @@ export function ProfilePageContent({
 										label="ULAS compliance no."
 										value={form.ulasCompliance}
 									/>
-									<ReadOnlyField label="Date of ULAS Compliance" value={form.ulasDate} />
+									<ReadOnlyField label="Date of ULAS Compliance" value={formatNotarialCredentialDate(form.ulasDate)} />
 								</div>
 							)
 						}
@@ -1305,7 +1305,6 @@ export function ProfilePageContent({
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
-				reviewsCard={<EnpReviewsCard />}
 			/>
 		)
 	}
@@ -1353,7 +1352,6 @@ export function ProfilePageContent({
 				}
 				publicPageCard={<PublicPageCard userId={profile.id} />}
 				paymentPolicyCard={<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />}
-				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
 						<AttestationTemplateProfileCard />
@@ -1380,6 +1378,7 @@ export function ProfilePageContent({
 						<EnpClientInviteQrCard className="flex h-full flex-col" />
 					)
 				}
+				signatureCard={<SavedSignatureCard />}
 			/>
 		)
 	}
@@ -1394,7 +1393,7 @@ export function ProfilePageContent({
 			personalInformationCard={personalInformationCard}
 			accountTypeCard={accountTypeCard}
 			identityCard={
-				isClient || isEnpLike ? (
+				(isClient || isEnpLike) && profile.role !== "sub_org_admin" ? (
 					<div className="flex flex-col gap-4 lg:gap-3">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
@@ -1404,6 +1403,7 @@ export function ProfilePageContent({
 					</div>
 				) : undefined
 			}
+			signatureCard={<SavedSignatureCard />}
 			walletCard={
 				isClient ? (
 					<div

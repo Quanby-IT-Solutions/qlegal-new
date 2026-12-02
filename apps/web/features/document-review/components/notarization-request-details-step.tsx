@@ -5,7 +5,6 @@ import * as React from "react"
 import { notarialActRequiresUnsigned, PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH } from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
-import { Button } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
@@ -18,11 +17,6 @@ import { Label } from "@/core/components/ui/label"
 import { manilaDateTimeLocalToIso, manilaNowDateTimeLocal } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 import { TakenSchedulesForDay } from "@/features/appointments/components/taken-schedules-for-day"
-import { CopyRequestVerificationFormDialog } from "@/features/legal-templates/components/copy-request-verification-form-dialog"
-import {
-	defaultCopyRequestVerification,
-	type CopyRequestVerificationData,
-} from "@/features/legal-templates/types"
 
 import type { WizardNotarizationType } from "../lib/constants"
 import {
@@ -73,8 +67,6 @@ export function NotarizationDocumentInfoFields({
 	notarizationType,
 	disabled = false,
 	showErrors = false,
-	/** Prefills the Copy Request letter when the booking already has an ENP. */
-	enpName,
 	guideKey,
 	holdPurposeError = false,
 }: {
@@ -102,25 +94,6 @@ export function NotarizationDocumentInfoFields({
 	const purposeError =
 		showFieldErrors && !purposeHeld ? fieldErrors.purposeOfNotarization : undefined
 	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
-	const isCopyRequest = value.notarizationType === "copy_certification"
-	const [copyFormOpen, setCopyFormOpen] = React.useState(false)
-	const [copyFormData, setCopyFormData] = React.useState<CopyRequestVerificationData>(() => ({
-		...defaultCopyRequestVerification,
-		enpName: enpName?.trim() ?? "",
-	}))
-
-	React.useEffect(() => {
-		const nextEnp = enpName?.trim() ?? ""
-		if (!nextEnp) return
-		setCopyFormData(current =>
-			current.enpName.trim() ? current : { ...current, enpName: nextEnp }
-		)
-	}, [enpName])
-
-	React.useEffect(() => {
-		if (!isCopyRequest) setCopyFormOpen(false)
-	}, [isCopyRequest])
-
 	return (
 		<div className="space-y-4">
 			<NotarialCategoryField
@@ -158,28 +131,6 @@ export function NotarizationDocumentInfoFields({
 					</JuratUnsignedReminder>
 				) : null}
 			</div>
-			{isCopyRequest ? (
-				<div className="bg-muted/40 space-y-2 rounded-lg border px-3 py-3">
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						You should already have uploaded the notarized document. Fill out this Copy Request
-						letter next — the preview updates as you type — then submit as usual.
-					</p>
-					<Button
-						type="button"
-						variant="secondary"
-						disabled={disabled}
-						onClick={() => setCopyFormOpen(true)}
-					>
-						Fill out Form
-					</Button>
-				</div>
-			) : null}
-			<CopyRequestVerificationFormDialog
-				open={isCopyRequest && copyFormOpen}
-				onOpenChange={setCopyFormOpen}
-				value={copyFormData}
-				onChange={setCopyFormData}
-			/>
 			<div className="space-y-1.5" data-guide-field={anchor("purpose")}>
 				<Label htmlFor={`${idPrefix}purpose`}>Purpose of notarization or notarial request</Label>
 				<Input

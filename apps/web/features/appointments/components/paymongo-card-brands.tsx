@@ -5,12 +5,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
 
-/** Compact Visa / Mastercard / JCB marks for PayMongo card checkout. */
+/** Compact Visa / Mastercard / JCB (+ QR Ph text) marks for PayMongo checkout. */
 export function PaymongoCardBrandMarks({ className }: { className?: string }) {
 	return (
 		<span
 			className={cn("inline-flex items-center gap-1.5", className)}
-			aria-label="Visa, Mastercard, and JCB"
+			aria-label="Visa, Mastercard, JCB, and QR Ph"
 		>
 			<span className="bg-background inline-flex h-5 items-center rounded border px-1.5">
 				<svg viewBox="0 0 36 12" className="h-2.5 w-7" aria-hidden="true">
@@ -35,12 +35,15 @@ export function PaymongoCardBrandMarks({ className }: { className?: string }) {
 			<span className="bg-background text-foreground inline-flex h-5 items-center rounded border px-1.5 text-[9px] font-bold tracking-wide">
 				JCB
 			</span>
+			<span className="bg-background text-foreground inline-flex h-5 items-center rounded border px-1.5 text-[9px] font-bold tracking-wide">
+				QR Ph
+			</span>
 		</span>
 	)
 }
 
 export function PaymongoCardMethodLabel({
-	title = "Credit / Debit Card",
+	title = "Card or QR Ph",
 	subtitle,
 	className,
 }: {

@@ -97,6 +97,36 @@ describe("LobbyLocationBlocker", () => {
 		vi.mocked(isTrustedServerIpForWebrtc).mockReturnValue(false)
 	})
 
+	it("says the acknowledgment is next when liveness is complete and the pipeline is held", () => {
+		mockUseQuickVpnCheck.mockReturnValue({
+			vpnCheckResult: null,
+			browserPublicIp: null,
+			isChecking: false,
+			performVpnCheck,
+			resetVpnCheck,
+		})
+		mockUseGeolocation.mockReturnValue({
+			position: null,
+			bestPosition: null,
+			error: null,
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		} as ReturnType<typeof useGeolocation>)
+		render(
+			<LobbyLocationBlocker
+				appointmentId="apt-1"
+				role="client"
+				livenessVerified
+				pipelineEnabled={false}
+				onVerifiedChange={vi.fn()}
+			/>
+		)
+		expect(screen.getByText("Waiting for the acknowledgment…")).toBeTruthy()
+		expect(screen.queryByText("Waiting for liveness verification…")).toBeNull()
+		expect(performVpnCheck).not.toHaveBeenCalled()
+	})
+
 	it("submits a low-accuracy fix for Philippines verification", async () => {
 		mockUseQuickVpnCheckPassed()
 		const geoState = {

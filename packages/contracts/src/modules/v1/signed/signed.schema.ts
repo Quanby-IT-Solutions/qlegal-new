@@ -7,12 +7,12 @@ import {
 } from "../appointments/appointments.schema.js"
 import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
 import {
-	CtcComplianceFormSchema,
 	CtcPaymentMethodEnum,
 	EnbAccessRequestOutcomeEnum,
 	type CtcPaymentMethod,
 } from "../registry/enb-compliance.schema.js"
 import { PaymentIntentStatusEnum } from "../shared/enums.js"
+import { SignedDocumentCtcReviewSchema } from "./ctc-request.schema.js"
 
 export type { CtcPaymentMethod }
 
@@ -67,25 +67,30 @@ export const SignedDocumentSchema = z.object({
 	 * seal's QR carries; clients use it to prefill Verify. Null until the entry records one.
 	 */
 	doconchainDocumentCode: z.string().nullable().optional(),
+	/**
+	 * QuickSign (qsign) seal verification code, `QS-XXXXX-XXXXX`, when this document was
+	 * sealed on our own verify page. Keys the "Who can view" setting.
+	 */
+	qsignVerificationCode: z.string().nullable().optional(),
+	/** T-015: set (> 0) when a Super Admin issued a corrected copy; the code above is the current one. */
+	qsignRevisionNumber: z.number().int().optional(),
 	/** Sealed notarized PDF open-password (from DocOnChain / QuickSign project). */
 	documentPassword: z.string().nullable(),
-	/** Latest certified true copy request for this document, if any. */
+	/**
+	 * Legacy ENB-access certified true copy request (pre-RON-124 flow). Read-only; new requests
+	 * appear in `ctcReview`.
+	 */
 	ctcRequest: SignedDocumentCtcRequestSchema.nullable(),
+	/** Latest Certified True Copy request (RON-124 flow) for this document, if any. */
+	ctcReview: SignedDocumentCtcReviewSchema.nullable().default(null),
 	/** Client void request / ENP void status for this document's registry entry. */
 	voidRequest: SignedDocumentVoidRequestSchema.nullable(),
-})
-
-export const RequestCertifiedTrueCopySchema = z.object({
-	appointmentId: z.string().uuid(),
-	documentFileId: z.string().min(1),
-	requesterAddress: z.string().min(1).max(1000),
-	signatureImageData: z
-		.string()
-		.min(32)
-		.max(600_000)
-		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL"),
-	/** Requester-completed ENB compliance form (template fields). */
-	enbCompliance: CtcComplianceFormSchema,
+	/**
+	 * How this document appears for the current user.
+	 * `owner` is the booking client. `invited_signer` is an assigned principal who
+	 * was invited to sign this document. Witnesses are not included.
+	 */
+	viewerRelation: z.enum(["owner", "invited_signer"]),
 })
 
 export const RequestVoidDocumentSchema = z.object({
@@ -135,7 +140,6 @@ export const CreateCtcPaymentInputSchema = CtcRequestIdSchema.extend({
 export type SignedDocument = z.infer<typeof SignedDocumentSchema>
 export type SignedDocumentCtcRequest = z.infer<typeof SignedDocumentCtcRequestSchema>
 export type SignedDocumentVoidRequest = z.infer<typeof SignedDocumentVoidRequestSchema>
-export type RequestCertifiedTrueCopy = z.infer<typeof RequestCertifiedTrueCopySchema>
 export type RequestVoidDocument = z.infer<typeof RequestVoidDocumentSchema>
 export type CtcPaymentStatus = z.infer<typeof CtcPaymentStatusSchema>
 export type CreateCtcPaymentResult = z.infer<typeof CreateCtcPaymentResultSchema>

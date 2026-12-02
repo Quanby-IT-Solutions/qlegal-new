@@ -336,6 +336,14 @@ export interface CopyRequestVerificationData {
 	address: string
 	email: string
 	contactNumber: string
+	/** The principal's e-signature on the letter (RON-127). Required before submitting a CTC. */
+	signature?: CopyRequestSignature | null
+}
+
+export interface CopyRequestSignature {
+	/** data:image/png;base64,… */
+	imageDataUrl: string
+	signatureType: "drawn" | "typed" | "uploaded" | "default"
 }
 
 export const defaultCopyRequestVerification: CopyRequestVerificationData = {

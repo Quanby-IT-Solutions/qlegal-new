@@ -7,10 +7,32 @@ vi.mock("./meeting/invite-guest-dialog", () => ({
 	InviteGuestDialog: () => null,
 }))
 
+vi.mock("./correct-guest-invite-email-dialog", () => ({
+	CorrectGuestInviteEmailDialog: () => null,
+}))
+
 const participants = vi.hoisted(() => ({ data: [] as unknown[] }))
 
-vi.mock("@/features/appointments/api/meeting.hooks", () => ({
-	useMeetingSignerParticipantsQuery: () => participants,
+vi.mock("@tanstack/react-query", async () => {
+	const actual = await vi.importActual<typeof import("@tanstack/react-query")>("@tanstack/react-query")
+	return {
+		...actual,
+		// Like TanStack Query: results go through `combine` when the caller passes one.
+		useQueries: ({ combine }: { combine?: (results: Array<{ data: unknown }>) => unknown }) => {
+			const results = [{ data: participants.data }]
+			return combine ? combine(results) : results
+		},
+	}
+})
+
+vi.mock("@/services/orpc/client", () => ({
+	orpc: {
+		session: {
+			listMeetingSignerParticipants: {
+				queryOptions: () => ({ queryKey: ["listMeetingSignerParticipants"], queryFn: async () => [] }),
+			},
+		},
+	},
 }))
 
 describe("AppointmentGuestInviteActions", () => {
@@ -72,7 +94,43 @@ describe("AppointmentGuestInviteActions", () => {
 		expect(screen.getAllByRole("button", { name: "Invite Client" })).toHaveLength(1)
 		expect(screen.getByText("Client 2")).toBeVisible()
 		expect(screen.queryByText("Client 1")).not.toBeInTheDocument()
-		expect(screen.getByText("Ana Cruz")).toBeVisible()
+		expect(screen.getByText(/Ana Cruz/)).toBeVisible()
+		expect(screen.getByTestId("correct-guest-invite-list-ana@example.com")).toBeVisible()
+		participants.data = []
+	})
+
+	it("offers Edit email for an account-linked invite before the session", () => {
+		participants.data = [
+			{
+				userId: "guest-ricardo",
+				displayName: "Ricardo Hermogino",
+				email: "ricardohermoginojr@gmail.com",
+				role: "guest_signer",
+				intendedSignerRole: "principal",
+				pendingJoin: false,
+			},
+		]
+
+		render(
+			<AppointmentGuestInviteActions
+				appointment={{
+					id: "apt_pre_session",
+					sessionMode: "remote",
+					appointmentPurpose: "notarization",
+					status: "confirmed",
+					sessionSignerSlots: [
+						{ role: "enp", scheduledAt: "2026-09-08T08:10:00.000Z" },
+						{ role: "principal", scheduledAt: "2026-09-08T08:10:00.000Z" },
+						{ role: "principal", scheduledAt: "2026-09-08T10:00:00.000Z" },
+					],
+				}}
+			/>
+		)
+
+		expect(screen.getByText(/Ricardo Hermogino/)).toBeVisible()
+		expect(
+			screen.getByTestId("correct-guest-invite-list-ricardohermoginojr@gmail.com")
+		).toBeVisible()
 		participants.data = []
 	})
 
@@ -136,6 +194,7 @@ describe("AppointmentGuestInviteActions", () => {
 
 		expect(screen.getAllByRole("button", { name: "Invite Witness" })).toHaveLength(1)
 		expect(screen.getAllByText("ana@example.com").length).toBeGreaterThan(0)
+		expect(screen.getByTestId("correct-guest-invite-ana@example.com")).toBeVisible()
 		participants.data = []
 	})
 })

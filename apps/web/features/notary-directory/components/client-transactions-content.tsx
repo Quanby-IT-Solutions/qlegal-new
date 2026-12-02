@@ -83,12 +83,18 @@ import {
 import { cn } from "@/core/lib/utils"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
+import { useGuestInviteSigningStates } from "@/features/appointments/components/ien-guest-session-status-card"
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
 import { canClientCancelAppointment } from "@/features/appointments/lib/can-client-cancel-appointment"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { viewerIsIenGuestInvitee } from "@/features/appointments/lib/meeting-access"
 import { useCancelDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
+import {
+	PublicPoolCancelDialog,
+	type PublicPoolCancelAction,
+} from "@/features/document-review/components/public-pool-cancel-dialog"
 import { clampPage } from "@/features/document-review/lib/document-review-pagination"
 import { openReviewFile } from "@/features/document-review/lib/review-file-actions"
 import type { SessionModeTab } from "@/features/document-review/lib/review-session-mode-tabs"
@@ -155,6 +161,12 @@ const STATUS_FILTERS: { value: ClientTransactionStatus | "all"; label: string }[
 	{ value: "cancelled", label: "Cancelled" },
 	{ value: "pending", label: "For Review" },
 	{ value: "quote_sent", label: "Quote sent" },
+	{ value: "ctc_received", label: "CTC · Received" },
+	{ value: "ctc_under_review", label: "CTC · Under Review" },
+	{ value: "ctc_awaiting_payment", label: "CTC · Approved (Awaiting Payment)" },
+	{ value: "ctc_denied", label: "CTC · Denied" },
+	{ value: "ctc_paid_ready", label: "CTC · Paid / Ready for Certification" },
+	{ value: "ctc_released", label: "CTC · Certified / Released" },
 ]
 
 const DATE_FILTERS: { value: ClientDateFilter; label: string }[] = [
@@ -260,11 +272,11 @@ export function ClientTransactionsContent({
 		const next = !policyCardsVisible
 		setPolicyCardsVisible(next)
 		const value = next ? "shown" : "hidden"
-		document.cookie =
-			"qlegal_transaction_policies=" +
-			value +
-			"; Path=/; Max-Age=31536000; SameSite=Lax" +
-			(window.location.protocol === "https:" ? "; Secure" : "")
+		document.cookie = `qlegal_transaction_policies=${
+			value
+		}; Path=/; Max-Age=31536000; SameSite=Lax${
+			window.location.protocol === "https:" ? "; Secure" : ""
+		}`
 		try {
 			localStorage.setItem("qlegal_transaction_policies", value)
 		} catch {
@@ -402,7 +414,7 @@ export function ClientTransactionsContent({
 							<>
 								Paid platform fees, applicable eDST, and notarial service fees are non-refundable.
 								You may reschedule or apply your service payment to another booking with the same
-								ENP. Review your ENP's Payment Instructions &amp; Policy in Review Quote.
+								ENP. Review your ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
 							</>
 						}
 					/>
@@ -809,7 +821,7 @@ export function ClientTransactionsContent({
 						<p>
 							Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You
 							may reschedule or apply your service payment to another booking with the same ENP.
-							Review your ENP's Payment Instructions &amp; Policy in Review Quote.
+							Review your ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
 						</p>
 						<p>
 							If the ENP or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted
@@ -1079,7 +1091,20 @@ function TransactionActions({
 	const [recordingPending, setRecordingPending] = React.useState(false)
 
 	const invitee = row.viewerIsGuestInvitee
-	const joinHref = invitee && row.appointment ? guestInviteJoinHref(row.appointment) : null
+	const signingStateList = React.useMemo(
+		() => (invitee && row.appointment ? [row.appointment] : []),
+		[invitee, row.appointment]
+	)
+	const signingState = useGuestInviteSigningStates(signingStateList).get(row.appointment?.id ?? "")
+	// An in-person signer who already signed has no signing left to open, nor does one the
+	// notary has not assigned to a document yet ("waiting").
+	const inviteeHasNoIenSigningToOpen =
+		Boolean(row.appointment && viewerIsIenGuestInvitee(row.appointment)) &&
+		(signingState === "signed" || signingState === "notarized" || signingState === "waiting")
+	const joinHref =
+		invitee && row.appointment && !inviteeHasNoIenSigningToOpen
+			? guestInviteJoinHref(row.appointment)
+			: null
 	const completed = row.status === "completed"
 	const sessionClosed = completed || row.status === "incomplete"
 	const canCancelAppointment =
@@ -1219,6 +1244,8 @@ function TransactionActions({
 				<CancelUploadDialog
 					uploadId={row.uploadId}
 					title={row.title}
+					isPublicPoolUpload={row.isPublicPoolUpload === true}
+					hasAssignedEnp={row.hasAssignedEnp === true}
 					open={cancelUploadOpen}
 					onOpenChange={setCancelUploadOpen}
 				/>
@@ -1315,24 +1342,46 @@ function WhenCell({ start }: { start: Date | null }) {
 function CancelUploadDialog({
 	uploadId,
 	title,
+	isPublicPoolUpload,
+	hasAssignedEnp,
 	open,
 	onOpenChange,
 }: {
 	uploadId: string
 	title: string
+	isPublicPoolUpload: boolean
+	hasAssignedEnp: boolean
 	open: boolean
 	onOpenChange: (open: boolean) => void
 }) {
 	const cancel = useCancelDocumentReviewRequestMutation()
 
-	async function confirm() {
+	async function confirm(poolAction?: PublicPoolCancelAction) {
 		try {
-			await cancel.mutateAsync(uploadId)
-			toast.success("Upload cancelled")
+			await cancel.mutateAsync({ id: uploadId, poolAction })
+			toast.success(
+				poolAction === "return_to_pool"
+					? "Upload is available in the public pool"
+					: poolAction === "cancel_completely"
+						? "Upload cancelled completely"
+						: "Upload cancelled"
+			)
 			onOpenChange(false)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not cancel this upload"))
 		}
+	}
+
+	if (isPublicPoolUpload) {
+		return (
+			<PublicPoolCancelDialog
+				open={open}
+				onOpenChange={onOpenChange}
+				hasAssignedEnp={hasAssignedEnp}
+				pending={cancel.isPending}
+				onConfirm={poolAction => void confirm(poolAction)}
+			/>
+		)
 	}
 
 	return (

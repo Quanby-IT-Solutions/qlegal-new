@@ -22,6 +22,7 @@ import {
 	shouldRetryDoconchainGenerateTokenWithJson,
 } from "./doconchain-generate-token-retry.js"
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
+import { isDoconchainVaultViewLink } from "./doconchain-link-guards.js"
 import {
 	buildDoconchainCreateProjectMultipart,
 	buildDoconchainMultipartBody,
@@ -80,7 +81,6 @@ import {
 	resolveDoconchainApiCredentialsForEmail,
 	resolveDoconchainApiCredentialsForSubOrganization,
 } from "./lib/resolve-doconchain-api-credentials.js"
-import { isDoconchainVaultViewLink } from "./doconchain-link-guards.js"
 import {
 	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,
@@ -1032,8 +1032,6 @@ export class DoconchainAdapterService {
 
 		const emailPrimary = enpEmail.trim()
 
-		let lastTokenFailure: string | undefined
-
 		const minted = await this.mintAndCacheTokenForEmail(
 			emailPrimary,
 			baseUrl,
@@ -1048,7 +1046,7 @@ export class DoconchainAdapterService {
 			}
 			return minted.token
 		}
-		lastTokenFailure = minted.failure
+		const lastTokenFailure = minted.failure
 		this.log.warn(
 			`DC token failed for ${emailPrimary}: ${minted.failure.replace(/^[^:]+:\s*/, "")}`
 		)
@@ -1059,7 +1057,6 @@ export class DoconchainAdapterService {
 		if (
 			useSubOrgCredentials &&
 			!options?.forceParentCredentials &&
-			lastTokenFailure != null &&
 			/401|E_UNAUTHORIZED_ACCESS/i.test(lastTokenFailure)
 		) {
 			this.log.warn(

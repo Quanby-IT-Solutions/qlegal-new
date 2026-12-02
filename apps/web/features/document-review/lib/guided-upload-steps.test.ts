@@ -190,6 +190,16 @@ describe("deriveGuidedSteps", () => {
 		expect(list).not.toContain("a:s0-role")
 	})
 
+	it("an extra signer's email step comes before their name and role (QUA-762)", () => {
+		const d = doc("a", {
+			draft: draft => ({ ...changePartyType(draft, "multiple"), mode: "in_person" }),
+		})
+		const list = ids({ docs: [d] })
+		expect(list.indexOf("a:s1-email")).toBeLessThan(list.indexOf("a:s1-name"))
+		expect(list.indexOf("a:s1-name")).toBeLessThan(list.indexOf("a:s1-role"))
+		expect(list).not.toContain("a:s0-email")
+	})
+
 	it("a witness has no capacity step", () => {
 		const d = doc("a", {
 			draft: draft => {

@@ -53,9 +53,7 @@ export const PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS = PH_NOTARIAL_DOCUMENT_TYPES.map(
  * Instrument / PH document category alone must not hide the signing-status choice;
  * only the selected notarial act does.
  */
-export function notarialActRequiresUnsigned(
-	notarizationType: string | null | undefined
-): boolean {
+export function notarialActRequiresUnsigned(notarizationType: string | null | undefined): boolean {
 	return notarizationType === "jurat"
 }
 

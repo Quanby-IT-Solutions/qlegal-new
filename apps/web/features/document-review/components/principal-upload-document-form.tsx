@@ -1228,6 +1228,8 @@ export function PrincipalUploadDocumentForm({
 					: { durationMinutes: sessionDurationMinutes }),
 				...(appointmentPurpose === "consultation" ? {} : { uploadLimitMb }),
 			})
+			// Drop invite/directory lock so the next plain Upload is open-pool again.
+			clearEnpClientInviteTarget()
 			// Close immediately after create resolves — do not wait on navigation compile.
 			onSubmitted?.()
 			toast.success(
@@ -1445,7 +1447,6 @@ export function PrincipalUploadDocumentForm({
 						uploadLimitMb={uploadLimitMb}
 						allowUploadLimitChoice={!isConsultation}
 						onUploadLimitChange={setUploadLimitMb}
-						showNotarialRequestUploadNotice={!isConsultation}
 					/>
 				)}
 			</ClientUploadPhoneGate>
@@ -1903,6 +1904,7 @@ export function PrincipalUploadDocumentForm({
 													})
 												}
 												uploaderNameEditable
+												accountEmailSearch
 												uploader={uploader}
 												notarizationType="acknowledgment"
 												lockedMode={lockedDocumentMode}

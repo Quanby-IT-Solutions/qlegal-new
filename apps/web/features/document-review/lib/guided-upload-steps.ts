@@ -105,7 +105,7 @@ function docSteps(
 
 	add({
 		id: `${f}:act`,
-		label: `${prefix}Notarial act / request`,
+		label: `${prefix}Notarial act`,
 		hint: "Acknowledgment is preselected: confirm or change it",
 		kind: "confirm",
 		valid: true,
@@ -166,6 +166,18 @@ function docSteps(
 		const at = (field: string) => draftErr[`signers.${i}.${field}`]
 		const a = (field: string) => `${key}-s${i}-${field}`
 		const id = (field: string) => `${f}:s${i}-${field}`
+		// QUA-762: email is the first field on an added signer's card.
+		if (!signer.isUploader) {
+			add({
+				id: id("email"),
+				label: `${prefix}${who}: email`,
+				hint: "Search their account or type their email, then press Enter or Continue",
+				kind: "text",
+				valid: !at("email"),
+				canContinue: true,
+				anchor: a("email"),
+			})
+		}
 		add({
 			id: id("name"),
 			label: `${prefix}${signer.isUploader ? "Your full legal name" : `${who}: full legal name`}`,
@@ -188,15 +200,6 @@ function docSteps(
 				canContinue: false,
 				anchor: a("role"),
 				autoKey: signer.role ?? undefined,
-			})
-			add({
-				id: id("email"),
-				label: `${prefix}${who}: email`,
-				hint: "Type it, then press Enter or Continue",
-				kind: "text",
-				valid: !at("email"),
-				canContinue: true,
-				anchor: a("email"),
 			})
 		}
 		if (signer.role === "client" && !signerUsesRen(draft, signer)) {

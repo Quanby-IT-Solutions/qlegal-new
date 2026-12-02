@@ -41,7 +41,7 @@ export function DmsConnectionsCard() {
 				{connections.data?.items.length === 0 ? (
 					<p className="text-muted-foreground text-sm">No DMS accounts are connected.</p>
 				) : null}
-				{connections.data?.items.map((item) => (
+				{connections.data?.items.map(item => (
 					<div
 						key={item.id}
 						className="flex flex-col justify-between gap-3 rounded-md border p-3 sm:flex-row sm:items-center"
@@ -62,7 +62,7 @@ export function DmsConnectionsCard() {
 						<Button
 							variant="outline"
 							nativeButton={false}
-							render={<a href={"/connect/dms-documents/" + encodeURIComponent(item.id)} />}
+							render={<a href={`/connect/dms-documents/${encodeURIComponent(item.id)}`} />}
 						>
 							{item.capabilities.includes("documents:stage")
 								? "Manage upload permission"

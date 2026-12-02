@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { env } from "@/env"
+
 import { resetMfaStatusCacheForTests, runAppProxyGates } from "./proxy-app-gates"
 
 vi.mock("@/env", () => ({
@@ -76,6 +78,53 @@ describe("runAppProxyGates", () => {
 
 		expect(response.status).toBe(200)
 		expect(fetchSpy).not.toHaveBeenCalled()
+	})
+
+	it("lets the CRL distribution point through without an MFA check, even with a session cookie", async () => {
+		const fetchSpy = vi.fn()
+		vi.stubGlobal("fetch", fetchSpy)
+
+		const response = await runAppProxyGates(
+			createRequest("/crl/quanby-signing-ca.crl", "better-auth.session_token=abc")
+		)
+
+		expect(response.status).toBe(200)
+		expect(response.headers.get("x-middleware-rewrite")).toBeNull()
+		expect(fetchSpy).not.toHaveBeenCalled()
+	})
+
+	it("keeps the CRL distribution point reachable while maintenance mode is on", async () => {
+		const mutableEnv = env as { MAINTENANCE_MODE?: string }
+		mutableEnv.MAINTENANCE_MODE = "true"
+		try {
+			const crl = await runAppProxyGates(createRequest("/crl/quanby-signing-ca.crl"))
+			expect(crl.headers.get("x-middleware-rewrite")).toBeNull()
+			expect(crl.status).toBe(200)
+
+			const page = await runAppProxyGates(createRequest("/dashboard"))
+			expect(page.status).toBe(307)
+			expect(page.headers.get("location")).toBe("https://app.example.test/maintenance")
+		} finally {
+			mutableEnv.MAINTENANCE_MODE = "false"
+		}
+	})
+
+	it("lets admin and legacy audit-trails paths through while maintenance mode is on", async () => {
+		const mutableEnv = env as { MAINTENANCE_MODE?: string }
+		mutableEnv.MAINTENANCE_MODE = "true"
+		try {
+			const admin = await runAppProxyGates(createRequest("/admin/notarized-documents"))
+			expect(admin.status).toBe(200)
+			expect(admin.headers.get("location")).toBeNull()
+
+			const audit = await runAppProxyGates(createRequest("/admin/audit-trails"))
+			expect(audit.status).toBe(200)
+
+			const legacy = await runAppProxyGates(createRequest("/audit-trails"))
+			expect(legacy.status).toBe(200)
+		} finally {
+			mutableEnv.MAINTENANCE_MODE = "false"
+		}
 	})
 
 	it("allows password reset pages without checking MFA status", async () => {

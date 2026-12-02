@@ -43,6 +43,24 @@ const BOOKING_PATH =
 	"/transactions?enpId=enp-1&enpName=Atty.+Test&upload=1&schedule=2026-10-26T09:30"
 
 describe("navigateToMfa", () => {
+	it.each([
+		"/appointments/appointment-1/meeting?guest=invite%2Bopaque%2Ftoken%3D",
+		"/appointments/appointment-1/qsign-sign?recipientId=slot-2&inviteToken=invite%2Bopaque%2Ftoken%3D&documentFileId=document-1",
+		"/quicksign?recipientId=slot-2&inviteToken=invite%2Bopaque%2Ftoken%3D&projectId=project-1",
+	])("returns a newly registered invitee to the exact invitation after MFA: %s", async path => {
+		clearStoredRedirect()
+		const router = makeRouter()
+		mocks.emailMfaStatus.mockResolvedValue({ mfaVerified: false })
+		await navigateToMfa(router, path)
+		expect(router.replace).toHaveBeenLastCalledWith("/mfa")
+		mocks.authProfileMe.mockResolvedValue({
+			role: "client",
+			termsAcceptedAt: "2026-01-01",
+			identityStatus: "verified",
+		})
+		await navigateAfterAuth(router)
+		expect(router.replace).toHaveBeenLastCalledWith(path)
+	})
 	beforeEach(() => {
 		clearStoredRedirect()
 		mocks.emailMfaStatus.mockReset()

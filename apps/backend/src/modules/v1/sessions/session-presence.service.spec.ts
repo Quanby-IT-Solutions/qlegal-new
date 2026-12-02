@@ -91,6 +91,14 @@ jest.mock("./lib/is-assigned-meeting-signer", () => ({
 	isMeetingSigningParticipant: jest.fn(),
 }))
 
+jest.mock("@/modules/v1/platform-modules/lib/daily-liveness-module", () => ({
+	isDailyLivenessModuleEnabled: jest.fn().mockResolvedValue(true),
+}))
+
+jest.mock("./lib/is-dev-session-liveness-bypass", () => ({
+	isDevSessionLivenessBypass: jest.fn().mockResolvedValue(false),
+}))
+
 const { assertPresenceAccess, hasFreshEnpPresenceAnchor } =
 	require("./session-presence.service") as typeof import("./session-presence.service")
 const { isSessionRoomGuestForAppointment } =

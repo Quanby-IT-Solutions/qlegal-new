@@ -330,8 +330,20 @@ describe("deriveWizardStepFromProject", () => {
 		)
 	})
 
-	it("uses upload when doconchain uuid is missing", () => {
+	it("uses upload when no qsign provider and no DocOnChain uuid", () => {
 		expect(deriveWizardStepFromProject(stubProject({ doconchainProjectUuid: null }))).toBe("upload")
+	})
+
+	it("advances past upload for a qsign project without a DocOnChain uuid", () => {
+		expect(
+			deriveWizardStepFromProject(
+				stubProject({
+					doconchainProjectUuid: null,
+					signingProvider: "qsign",
+					status: "pending_signatures",
+				})
+			)
+		).toBe("create_meeting")
 	})
 
 	it("respects persisted step for the same project", () => {

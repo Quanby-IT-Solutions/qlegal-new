@@ -4,8 +4,12 @@ import { appointmentReviewHref, appointmentReviewIdFrom } from "./appointment-re
 
 describe("appointment review deep link", () => {
 	it("points at Appointments with the review selected", () => {
-		expect(appointmentReviewHref("review-deed")).toBe("/appointments?review=review-deed")
-		expect(appointmentReviewHref("review 1")).toBe("/appointments?review=review%201")
+		expect(appointmentReviewHref("review-deed")).toBe(
+			"/appointments?tab=reviews&review=review-deed"
+		)
+		expect(appointmentReviewHref("review 1")).toBe(
+			"/appointments?tab=reviews&review=review%201"
+		)
 	})
 
 	it("reads the review id back from the query", () => {

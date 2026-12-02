@@ -27,9 +27,7 @@ describe("admin ENP postpaid monthly usage", () => {
 		expect(serviceSource).toContain("adminListEnpPeriods")
 		expect(serviceSource).toContain("adminListEnpUsage")
 		expect(serviceSource).toContain("personalWorkspaceForUser")
-		expect(serviceSource).toMatch(
-			/adminListEnpUsage[\s\S]*?allowWaiveRequests:\s*false/
-		)
+		expect(serviceSource).toMatch(/adminListEnpUsage[\s\S]*?allowWaiveRequests:\s*false/)
 		expect(serviceSource).toContain("adminExportEnpStatementCsv")
 		expect(serviceSource).toContain("adminExportEnpStatementPdf")
 		expect(serviceSource).toContain("buildStatementInvoiceForWallet")

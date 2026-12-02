@@ -47,8 +47,8 @@ import {
 } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
-import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lobby-routes"
-import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
+import { useGuestInviteSigningStates } from "@/features/appointments/components/ien-guest-session-status-card"
+import { viewerSessionEntry } from "@/features/appointments/lib/viewer-session-entry"
 import { firmDashboardWelcome } from "@/features/dashboard/lib/firm-dashboard-welcome"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { GatedUploadDocumentDialog } from "@/features/document-review/components/gated-upload-document-dialog"
@@ -62,6 +62,7 @@ import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appoin
 import {
 	clientStatusFromAppointment,
 	isSyntheticClientTransactionTitle,
+	clientStatusFromCtcStage,
 	type ClientTransactionStatus,
 } from "@/features/notary-directory/lib/client-transaction-rows"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
@@ -75,8 +76,8 @@ import {
 	FlatAccentCta,
 	FlatAccentNote,
 	FlatAccentStat,
+	type ClientStatTone,
 } from "./dashboard-flat-accent"
-
 const CLOSED_APPOINTMENT = new Set<Appointment["status"]>(["cancelled", "declined"])
 const CLOSED_REVIEW = new Set<DocumentReviewRequest["status"]>([
 	"cancelled",
@@ -218,6 +219,7 @@ function documentBuckets(reviews: DocumentReviewRequest[], appointments: Appoint
  * "Completed" when notarization (or a consultation) actually finished.
  */
 function reviewStatus(review: DocumentReviewRequest): ClientTransactionStatus {
+	if (review.ctc) return clientStatusFromCtcStage(review.ctc.stage)
 	switch (review.status) {
 		case "approved":
 			if (isConsultationOnlyPurpose(review.appointmentPurpose)) return "completed"
@@ -319,7 +321,7 @@ function StatCard({
 	detail,
 	loading,
 	tone,
-	valueColor = "ink",
+	valueColor,
 }: {
 	href: Route
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
@@ -327,8 +329,8 @@ function StatCard({
 	value: number
 	detail: React.ReactNode
 	loading?: boolean
-	tone: SurfaceTone
-	valueColor?: "ink" | "red"
+	tone: ClientStatTone
+	valueColor?: "ink" | "red" | "tone"
 }) {
 	return (
 		<FlatAccentStat
@@ -463,6 +465,17 @@ export function ClientActivityBento({
 	const reviews = reviewsQ.data ?? []
 	const recordingCount = ((recordingsQ.data as MeetingRecording[] | undefined) ?? []).length
 	const pendingSignatures = pendingQ.data?.items.length ?? 0
+	// Invited guest principal / witness rows: which still need the viewer's signature.
+	const signingStates = useGuestInviteSigningStates(appointments)
+	const pendingInvites = appointments
+		.filter(
+			appointment =>
+				appointment.viewerIsGuestInvitee === true && signingStates.get(appointment.id) === "sign"
+		)
+		.map(appointment =>
+			viewerSessionEntry(appointment, { userId: profile.id, role: profile.role })
+		)
+		.filter((entry): entry is NonNullable<typeof entry> => entry !== null)
 	const identityBlocked = isIdentityBlockedAsDuplicate(profile)
 	const identityNeedsAction = identityBlocked || profile.identityStatus !== "verified"
 	const openQuotes = appointmentStatusCounts
@@ -470,7 +483,8 @@ export function ClientActivityBento({
 		: appointments.filter(
 				appointment => appointment.status === "pending" || appointment.status === "quote_sent"
 			).length
-	const actionCount = (identityNeedsAction ? 1 : 0) + openQuotes + pendingSignatures
+	const actionCount =
+		(identityNeedsAction ? 1 : 0) + openQuotes + pendingSignatures + pendingInvites.length
 	const documents = documentBuckets(reviews, appointments)
 	const appointmentCounts = appointmentSummary(appointmentStatusCounts, appointments)
 	const shownAppointments = upcomingAppointments(appointments)
@@ -490,9 +504,11 @@ export function ClientActivityBento({
 	const bookNotarizationHref = bookAppointmentHref("find-notary") as Route
 	const actionHref: Route = identityNeedsAction
 		? kycHref
-		: pendingSignatures > 0
-			? signingHref
-			: appointmentsHref
+		: pendingInvites[0]
+			? pendingInvites[0].href
+			: pendingSignatures > 0
+				? signingHref
+				: appointmentsHref
 	const supportHref = isNotarioPh ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`
 
 	return (
@@ -539,8 +555,8 @@ export function ClientActivityBento({
 				<StatCard
 					href={actionHref}
 					icon={Alert02FreeIcons}
-					tone="crimson"
-					valueColor="red"
+					tone="action"
+					valueColor={actionCount > 0 ? "red" : "ink"}
 					label="Action Required"
 					value={actionCount}
 					loading={appointmentsLoading || pendingQ.isPending}
@@ -555,7 +571,7 @@ export function ClientActivityBento({
 				<StatCard
 					href={uploadsHref}
 					icon={File01Icon}
-					tone="navy"
+					tone="documents"
 					label="Document Progress"
 					value={documents.total}
 					loading={appointmentsLoading || reviewsQ.isPending}
@@ -574,7 +590,7 @@ export function ClientActivityBento({
 				<StatCard
 					href={appointmentsHref}
 					icon={Calendar03Icon}
-					tone="teal"
+					tone="appointments"
 					label="Appointments"
 					value={appointmentCounts.total}
 					loading={appointmentsLoading}
@@ -590,7 +606,7 @@ export function ClientActivityBento({
 				<StatCard
 					href={"/recordings" as Route}
 					icon={Video01Icon}
-					tone="teal"
+					tone="recordings"
 					label="Session Recordings"
 					value={recordingCount}
 					loading={recordingsQ.isPending}
@@ -623,7 +639,13 @@ export function ClientActivityBento({
 						<ul>
 							{shownAppointments.map(appointment => {
 								const detailsHref = `/appointments/${appointment.id}` as Route
-								const canJoin = canAccessMeetingLobby(appointment, { viewerUserId: profile.id })
+								const signingState = signingStates.get(appointment.id)
+								const entry = viewerSessionEntry(appointment, {
+									userId: profile.id,
+									role: profile.role,
+									viewerSigned: signingState === "signed" || signingState === "notarized",
+									viewerAwaitingAssignment: signingState === "waiting",
+								})
 								const place = sessionUsesVideoMeeting(appointment.sessionMode)
 									? appointment.sessionMode === "hybrid"
 										? "Hybrid"
@@ -669,15 +691,15 @@ export function ClientActivityBento({
 													{format(new Date(appointment.scheduledAt), "h:mm a")}
 												</p>
 											)}
-											{canJoin ? (
+											{entry && entry.kind !== "waiting" ? (
 												<Link
-													href={appointmentLobbyPath(appointment.id, profile.role)}
+													href={entry.href}
 													className={cn(
 														buttonVariants({ size: "sm" }),
 														"w-full sm:w-auto sm:min-w-28"
 													)}
 												>
-													Join Session
+													{entry.kind === "sign" ? "Sign document" : "Join Session"}
 												</Link>
 											) : (
 												<Link

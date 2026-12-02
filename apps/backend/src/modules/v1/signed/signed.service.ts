@@ -1,36 +1,59 @@
 import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, exists, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm"
 
 import type {
-	CreateCtcPaymentResult,
 	CtcPaymentStatus,
-	EnbAccessRequest,
-	MeetingPaymentBrands,
+	CtcRecordPrefill,
+	CtcRecordRef,
 	RegistryAct,
-	RequestCertifiedTrueCopy,
 	RequestVoidDocument,
 	SignedDocument,
+	SignedDocumentCtcReview,
+	SubmitCtcRequest,
+	SubmitCtcRequestResult,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
+	documentReviewRequests,
 	enbAccessRequests,
 	enpProfiles,
 	fileObjects,
 	meetingSignatureRequests,
 	paymentIntents,
 	quicksignProjects,
+	quicksignSigners,
+	users,
 } from "@repo/db/schema"
+import { formatVerificationCode } from "@repo/notarial-pdf"
 
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
+import { ctcDenialReasonSummary } from "@/modules/v1/document-review-requests/lib/ctc-decision"
+import { FilesService } from "@/modules/v1/files/files.service"
+import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
+import { findQsignDocumentAccessForDocuments } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
+import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { CtcPaymentService } from "./ctc-payment.service"
+import {
+	applyCtcRecordPrefill,
+	buildCtcRecordPrefill,
+	CTC_OPEN_STAGES,
+	ctcSupportingFileIds,
+	normalizeCtcSupportingFiles,
+	type CtcSourceRecord,
+	type CtcSupportingFilesStored,
+} from "./lib/ctc-request"
+import { CTC_INELIGIBLE_MESSAGES, ctcEligibilityOf } from "./lib/ctc-eligibility"
+import { shouldRevealSignedDocumentPassword } from "./lib/signed-document-access"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -47,12 +70,52 @@ function fileNameFromS3Key(key: string): string {
 	return parts[parts.length - 1] ?? key
 }
 
+function assignedPrincipalOnDocumentExists(userId: string) {
+	return exists(
+		db
+			.select({ id: sql`1` })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointments.id),
+					eq(meetingSignatureRequests.documentFileObjectId, appointmentDocuments.fileObjectId),
+					eq(meetingSignatureRequests.signerUserId, userId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+	)
+}
+
+function quicksignAssignedPrincipalOnDocumentExists(userId: string) {
+	return exists(
+		db
+			.select({ id: sql`1` })
+			.from(quicksignSigners)
+			.innerJoin(quicksignProjects, eq(quicksignProjects.id, quicksignSigners.projectId))
+			.innerJoin(users, eq(users.id, userId))
+			.where(
+				and(
+					eq(quicksignSigners.role, "principal"),
+					sql`lower(${quicksignSigners.email}) = lower(${users.email})`,
+					eq(quicksignProjects.documentFileObjectId, appointmentDocuments.fileObjectId),
+					or(
+						eq(quicksignProjects.appointmentId, appointments.id),
+						eq(quicksignProjects.enpUserId, appointments.enpUserId)
+					)
+				)
+			)
+	)
+}
+
 @Injectable()
 export class SignedService {
 	constructor(
 		private readonly registry: RegistryService,
 		private readonly ctcPayment: CtcPaymentService,
-		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService
+		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
+		private readonly notarizedArchive: NotarizedPdfArchiveService,
+		private readonly files: FilesService,
+		private readonly documentReviews: DocumentReviewRequestsService
 	) {}
 
 	private async assertClientAccess(ctx: QlegalSessionContext): Promise<void> {
@@ -104,6 +167,7 @@ export class SignedService {
 		const rows = await db
 			.select({
 				appointmentId: appointments.id,
+				clientUserId: appointments.clientUserId,
 				fileObjectId: appointmentDocuments.fileObjectId,
 				displayName: appointmentDocuments.displayName,
 				documentType: appointmentDocuments.documentType,
@@ -135,7 +199,13 @@ export class SignedService {
 					eq(sigAgg.documentFileObjectId, appointmentDocuments.fileObjectId)
 				)
 			)
-			.where(eq(appointments.clientUserId, ctx.userId))
+			.where(
+				or(
+					eq(appointments.clientUserId, ctx.userId),
+					assignedPrincipalOnDocumentExists(ctx.userId),
+					quicksignAssignedPrincipalOnDocumentExists(ctx.userId)
+				)
+			)
 			.orderBy(desc(appointments.createdAt), desc(appointmentDocuments.createdAt))
 
 		const candidateRows = rows.filter(r => (r.totalCount ?? 0) >= 1)
@@ -289,6 +359,56 @@ export class SignedService {
 			}))
 		)
 
+		// RON-124: latest Certified True Copy request per ENB record for this principal.
+		const ctcReviewByAct = new Map<string, SignedDocumentCtcReview>()
+		const actIds = [
+			...new Set(
+				[...registryMeta.values()].map(m => m.registryActId).filter((id): id is string => !!id)
+			),
+		]
+		if (actIds.length > 0) {
+			const reviewRows = await db
+				.select({
+					id: documentReviewRequests.id,
+					actId: documentReviewRequests.ctcRegistryActId,
+					stage: documentReviewRequests.ctcStage,
+					referenceNo: documentReviewRequests.ctcReferenceNo,
+					createdAt: documentReviewRequests.createdAt,
+					ctcDenialReasons: documentReviewRequests.ctcDenialReasons,
+					ctcDenialOtherReason: documentReviewRequests.ctcDenialOtherReason,
+					hasLetter: sql<boolean>`${documentReviewRequests.ctcLetter} is not null`,
+				})
+				.from(documentReviewRequests)
+				.where(
+					and(
+						eq(documentReviewRequests.clientUserId, ctx.userId),
+						inArray(documentReviewRequests.ctcRegistryActId, actIds),
+						isNotNull(documentReviewRequests.ctcStage)
+					)
+				)
+				.orderBy(desc(documentReviewRequests.createdAt))
+			for (const row of reviewRows) {
+				if (!row.actId || !row.stage || !row.referenceNo || ctcReviewByAct.has(row.actId)) continue
+				ctcReviewByAct.set(row.actId, {
+					reviewRequestId: row.id,
+					referenceNo: row.referenceNo,
+					stage: row.stage,
+					requestedAt: row.createdAt.toISOString(),
+					...(row.stage === "denied"
+						? {
+								denialReason: ctcDenialReasonSummary(row),
+								denialLetterAvailable: Boolean(row.hasLetter),
+							}
+						: {}),
+				})
+			}
+		}
+
+		// QuickSign seals on our own verify page: their code keys the "Who can view" setting.
+		const qsignAccessByDoc = await findQsignDocumentAccessForDocuments(enpIds, [
+			...new Set(completedRows.map(r => r.fileObjectId)),
+		])
+
 		const seen = new Set<string>()
 		const out: SignedDocument[] = []
 
@@ -303,6 +423,16 @@ export class SignedService {
 			const completedAt = qs?.completedAt ?? r.lastSignedAt ?? r.docLinkedAt ?? new Date()
 			const ctc = ctcByDocKey.get(dedupeKey)
 			const meta = registryMeta.get(dedupeKey)
+			const qsignAccess = qsignAccessByDoc.get(`${r.enpUserId}:${r.fileObjectId}`)
+			// QuickSign seals keep the PDF password encrypted on the access row (not on the
+			// project), so reveal it for the booking client and for invited principals,
+			// like the ENB does for the ENP. The helper returns null when the key cannot
+			// open it. Witnesses are not listed here and never receive the password.
+			const viewerRelation = r.clientUserId === ctx.userId ? "owner" : "invited_signer"
+			const documentPassword = shouldRevealSignedDocumentPassword(viewerRelation)
+				? (qs?.documentPassword ??
+					(qsignAccess ? revealQsignDocumentPassword(qsignAccess.passwordCiphertext) : null))
+				: null
 
 			out.push({
 				id: dedupeKey,
@@ -318,7 +448,14 @@ export class SignedService {
 				registryEntryHint: entryHints.get(dedupeKey) ?? null,
 				registryActId: meta?.registryActId ?? null,
 				doconchainDocumentCode: meta?.doconchainDocumentCode ?? null,
-				documentPassword: qs?.documentPassword ?? null,
+				qsignVerificationCode: qsignAccess
+					? formatVerificationCode(qsignAccess.verificationCode)
+					: null,
+				...(qsignAccess && qsignAccess.revisionNumber > 0
+					? { qsignRevisionNumber: qsignAccess.revisionNumber }
+					: {}),
+				documentPassword,
+				viewerRelation,
 				ctcRequest: ctc
 					? (() => {
 							const paymentStatus = succeededCtcRequestIds.has(ctc.id)
@@ -340,6 +477,7 @@ export class SignedService {
 							}
 						})()
 					: null,
+				ctcReview: meta?.registryActId ? (ctcReviewByAct.get(meta.registryActId) ?? null) : null,
 				voidRequest: meta?.voidRequest ?? null,
 			})
 		}
@@ -348,13 +486,198 @@ export class SignedService {
 		return out
 	}
 
-	async requestCertifiedTrueCopy(
+	/** RON-127: Copy Request letter fields prefilled from the chosen ENB record. */
+	async getCtcRequestPrefill(
 		ctx: QlegalSessionContext | null,
-		input: RequestCertifiedTrueCopy
-	): Promise<EnbAccessRequest> {
+		input: CtcRecordRef
+	): Promise<CtcRecordPrefill> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
-		return this.registry.createPrincipalCertifiedTrueCopyRequest(ctx.userId, input)
+		const source = await this.registry.resolveCtcSourceRecord(ctx.userId, input)
+		// RON-152: refuse an uncopyable record now, before the letter, uploads and e-signature.
+		await this.loadCopyableCtcSourceBytes(source)
+		return this.buildCtcPrefill(ctx.userId, source)
+	}
+
+	/** RON-152: the sealed PDF bytes of a copyable record, or a clear BAD_REQUEST with the reason. */
+	private async loadCopyableCtcSourceBytes(source: CtcSourceRecord): Promise<Buffer> {
+		const bytes = source.quicksignProjectId
+			? await this.notarizedArchive.awaitResolvedNotarizedPdfBytes(source.quicksignProjectId, {
+					retryDelaysMs: [0],
+				})
+			: null
+		const eligibility = ctcEligibilityOf({
+			quicksignProjectId: source.quicksignProjectId,
+			bytes,
+			looksEncrypted: b => pdfBufferLooksEncrypted(Buffer.from(b)),
+		})
+		if (!eligibility.eligible || !bytes) {
+			const reason = eligibility.eligible ? "pdf_unavailable" : eligibility.reason
+			throw new ORPCError("BAD_REQUEST", {
+				message: CTC_INELIGIBLE_MESSAGES[reason],
+				data: { ctcEligibility: reason },
+			})
+		}
+		return Buffer.from(bytes)
+	}
+
+	/**
+	 * RON-127: a signed-in principal submits an e-signed Copy Request letter for an existing ENB
+	 * record, with the required supporting files. The request goes only to the ENP on the registry
+	 * act. The record-derived letter fields are always taken from the record, never the client.
+	 */
+	async submitCtcRequest(
+		ctx: QlegalSessionContext | null,
+		input: SubmitCtcRequest
+	): Promise<SubmitCtcRequestResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.assertClientAccess(ctx)
+		const clientUserId = ctx.userId
+
+		const [client] = await db
+			.select({ identityStatus: clientProfiles.identityStatus })
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, clientUserId))
+			.limit(1)
+		if (client?.identityStatus !== "verified") {
+			throw new ORPCError("FORBIDDEN", {
+				message:
+					"Complete identity verification on your Profile before requesting a certified true copy",
+			})
+		}
+
+		const source = await this.registry.resolveCtcSourceRecord(clientUserId, input)
+		const open = await db
+			.select({ id: documentReviewRequests.id })
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.clientUserId, clientUserId),
+					eq(documentReviewRequests.ctcRegistryActId, source.act.id),
+					inArray(documentReviewRequests.ctcStage, [...CTC_OPEN_STAGES]),
+					// RON-149: a closed review never blocks a new request, even before its stage is repaired.
+					notInArray(documentReviewRequests.status, ["cancelled", "declined", "rejected"])
+				)
+			)
+			.limit(1)
+		if (open.length > 0) {
+			throw new ORPCError("CONFLICT", {
+				message: "You already have an open Certified True Copy request for this document",
+			})
+		}
+
+		const supportingFiles = normalizeCtcSupportingFiles(input.supportingFiles)
+		await this.assertCtcSupportingFilesOwned(clientUserId, supportingFiles)
+
+		const prefill = await this.buildCtcPrefill(clientUserId, source)
+		const letter = applyCtcRecordPrefill(input.letter, prefill)
+		const copy = await this.storeCtcSourceCopy(clientUserId, source)
+
+		const title = source.documentDisplayName || source.act.title
+		return this.documentReviews.createCtcRequest({
+			clientUserId,
+			workspaceSubOrgId: ctx.activeSubOrgId ?? null,
+			enpUserId: source.act.enpUserId,
+			registryActId: source.act.id,
+			title: `Certified True Copy – ${title}`,
+			copyFileObjectId: copy.fileObjectId,
+			copyDisplayName: title,
+			letter,
+			supportingFiles,
+		})
+	}
+
+	private async buildCtcPrefill(
+		clientUserId: string,
+		source: CtcSourceRecord
+	): Promise<CtcRecordPrefill> {
+		const [[enp], [client]] = await Promise.all([
+			db
+				.select({
+					prefix: enpProfiles.prefix,
+					firstName: enpProfiles.firstName,
+					lastName: enpProfiles.lastName,
+					suffix: enpProfiles.suffix,
+					npnCommissionNo: enpProfiles.npnCommissionNo,
+				})
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, source.act.enpUserId))
+				.limit(1),
+			db
+				.select({
+					firstName: clientProfiles.firstName,
+					middleName: clientProfiles.middleName,
+					lastName: clientProfiles.lastName,
+					phoneE164: clientProfiles.phoneE164,
+					homeStreet: clientProfiles.homeStreet,
+					barangay: clientProfiles.barangay,
+					cityProvince: clientProfiles.cityProvince,
+					email: users.email,
+				})
+				.from(clientProfiles)
+				.innerJoin(users, eq(users.id, clientProfiles.userId))
+				.where(eq(clientProfiles.userId, clientUserId))
+				.limit(1),
+		])
+		return buildCtcRecordPrefill({
+			act: source.act,
+			entryNumber: source.entryNumber,
+			enpName: enp ? formatEnpName(enp) : "ENP",
+			commissionNo: enp?.npnCommissionNo ?? null,
+			client: client ?? null,
+		})
+	}
+
+	/** Every supporting file must be the principal's own upload made for this request's ENP. */
+	private async assertCtcSupportingFilesOwned(
+		clientUserId: string,
+		files: CtcSupportingFilesStored
+	): Promise<void> {
+		const ids = ctcSupportingFileIds(files)
+		const rows = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					inArray(fileObjects.id, ids),
+					eq(fileObjects.ownerUserId, clientUserId),
+					eq(fileObjects.purpose, "appointment_attachment"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+		if (rows.length !== ids.length) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "One of the supporting files was not found. Upload it again.",
+			})
+		}
+	}
+
+	/**
+	 * Fresh server-side copy of the record's sealed notarized PDF, stored byte for byte as the
+	 * review file the ENP certifies. The original record is never modified.
+	 */
+	private async storeCtcSourceCopy(
+		clientUserId: string,
+		source: CtcSourceRecord
+	): Promise<{ fileObjectId: string }> {
+		const unavailable = new ORPCError("BAD_REQUEST", {
+			message: CTC_INELIGIBLE_MESSAGES.pdf_unavailable,
+			data: { ctcEligibility: "pdf_unavailable" },
+		})
+		const bytes = await this.loadCopyableCtcSourceBytes(source)
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, source.act.enpUserId))
+			.limit(1)
+		if (!enp?.subOrgId) throw unavailable
+		return this.files.uploadNotarizedPdfBuffer({
+			subOrgId: enp.subOrgId,
+			ownerUserId: clientUserId,
+			buffer: bytes,
+			originalName: `CTC-source-${source.entryNumber || source.act.id}.pdf`,
+			purpose: "appointment_attachment",
+		})
 	}
 
 	async requestVoid(
@@ -373,34 +696,6 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		return this.ctcPayment.getPaymentStatus(ctx, requestId)
-	}
-
-	async listCtcPaymentBrands(
-		ctx: QlegalSessionContext | null,
-		requestId: string
-	): Promise<MeetingPaymentBrands> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		await this.assertClientAccess(ctx)
-		return this.ctcPayment.listPaymentBrands(ctx, requestId)
-	}
-
-	async createCtcPayment(
-		ctx: QlegalSessionContext | null,
-		requestId: string,
-		paymentOptionCode?: string
-	): Promise<CreateCtcPaymentResult> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		await this.assertClientAccess(ctx)
-		return this.ctcPayment.createPayment(ctx, requestId, paymentOptionCode)
-	}
-
-	async simulateCtcPayment(
-		ctx: QlegalSessionContext | null,
-		requestId: string
-	): Promise<CtcPaymentStatus> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		await this.assertClientAccess(ctx)
-		return this.ctcPayment.simulatePayment(ctx, requestId)
 	}
 }
 

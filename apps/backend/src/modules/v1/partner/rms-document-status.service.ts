@@ -36,12 +36,9 @@ export function rmsWebUrl() {
 }
 export function rmsToken(row: Pick<Row, "id" | "rmsDetails">) {
 	if (!row.rmsDetails?.fingerprint) throw new Error("RMS metadata missing")
-	return (
-		"qlh_" +
-		createHmac("sha256", env.BETTER_AUTH_SECRET)
-			.update(row.id + row.rmsDetails.fingerprint)
-			.digest("base64url")
-	)
+	return `qlh_${createHmac("sha256", env.BETTER_AUTH_SECRET)
+		.update(row.id + row.rmsDetails.fingerprint)
+		.digest("base64url")}`
 }
 @Injectable()
 export class RmsDocumentStatusService {
@@ -106,7 +103,7 @@ export class RmsDocumentStatusService {
 				expiresAt: row.expiresAt.toISOString(),
 				actionUrl:
 					status === "action_required"
-						? rmsWebUrl() + "/rms-handoff/" + encodeURIComponent(rmsToken(row))
+						? `${rmsWebUrl()}/rms-handoff/${encodeURIComponent(rmsToken(row))}`
 						: null,
 			})
 			if (changed) {
@@ -179,7 +176,7 @@ export class RmsDocumentStatusService {
 			base.pathname.replace(/\/$/, "") !== "/api/v1"
 		)
 			return
-		const url = new URL(base.href.replace(/\/$/, "") + "/integrations/notario/status-events")
+		const url = new URL(`${base.href.replace(/\/$/, "")}/integrations/notario/status-events`)
 		if (
 			url.username ||
 			url.password ||
@@ -222,14 +219,14 @@ export class RmsDocumentStatusService {
 				const response = await fetch(url, {
 					method: "POST",
 					headers: {
-						"Authorization": "Bearer " + key,
+						"Authorization": `Bearer ${key}`,
 						"Content-Type": "application/json",
 					},
 					body,
 					redirect: "error",
 					signal: AbortSignal.timeout(10_000),
 				})
-				delivered = response.ok && (await response.json()).ok === true
+				delivered = response.ok && ((await response.json()) as { ok?: unknown }).ok === true
 				const retry = response.headers.get("retry-after")
 				if (retry) {
 					const n = Number(retry)

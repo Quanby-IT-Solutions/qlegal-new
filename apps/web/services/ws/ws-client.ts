@@ -124,6 +124,13 @@ export type QlegalServerToClientEvents = {
 	"document-review:pending": (payload: { reviewRequestId: string; clientId: string }) => void
 	/** ENP inbox: client posted an open upload (no notary assigned yet) */
 	"document-review:open": (payload: { reviewRequestId: string; clientId: string }) => void
+	/** ENP: directed (QR / directory) upload failed before a review was created */
+	"document-review:failed-upload-attempt": (payload: {
+		attemptId: string
+		clientId: string
+		clientName?: string | null
+		viaQrInvite?: boolean
+	}) => void
 	/** Client: ENP approved, rejected, or the request was cancelled */
 	"document-review:updated": (payload: {
 		reviewRequestId: string
@@ -179,6 +186,17 @@ export type QlegalServerToClientEvents = {
 	"session:enb-signing": (payload: MeetingEnbSigningWsEvent) => void
 	/** Live session: document signing order or signer status changed */
 	"session:meeting-signing-updated": (payload: MeetingSigningWsEvent) => void
+	/**
+	 * This account's access to one signing ceremony was withdrawn, because the ENP
+	 * corrected the signer's email (QUA-712). Only the ceremony is revoked — the
+	 * recipient stays signed in to the rest of the product.
+	 */
+	"session:signer-access-revoked": (payload: {
+		recipientId: string
+		quicksignProjectId: string
+		appointmentId: string | null
+		accessGeneration: number
+	}) => void
 	/** Live session: ENP 30-minute meeting token block charged / timer extended */
 	"session:meeting-time-block": (payload: SessionMeetingTimeBlockWsEvent) => void
 	/** Enterprise queued 1:1: full queue snapshot for waiting UI / ENP panel */
@@ -407,6 +425,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("enb-access:payment-updated")
 	forward("document-review:pending")
 	forward("document-review:open")
+	forward("document-review:failed-upload-attempt")
 	forward("document-review:updated")
 	forward("sessions:guest-invited")
 	forward("session:chat")
@@ -416,6 +435,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("session:ended")
 	forward("session:enb-signing")
 	forward("session:meeting-signing-updated")
+	forward("session:signer-access-revoked")
 	forward("session:meeting-time-block")
 	forward("session:signer-queue-updated")
 	forward("session:signer-notarization-ready")

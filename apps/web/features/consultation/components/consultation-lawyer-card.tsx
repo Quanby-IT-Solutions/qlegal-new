@@ -20,6 +20,7 @@ import {
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
 import { formatDirectoryLocation } from "@/core/lib/directory-location"
+import { resolveProfilePhotoSrc } from "@/core/lib/profile-photo-url"
 import { cn } from "@/core/lib/utils"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
@@ -49,6 +50,8 @@ interface ConsultationLawyerCardProps {
 	onSelectSlot: (lawyer: NotaryDirectoryEntry, slot: ConsultationSlotSelection) => void
 	/** Opens the chat modal for this professional over the directory. */
 	onChat?: (lawyer: NotaryDirectoryEntry, kind: ConsultationProfessionalKind) => void
+	/** T-014: firm-workspace pool shows the ENP's enterprise name chip (never an email). */
+	showEnterprise?: boolean
 }
 
 export function ConsultationLawyerCard({
@@ -57,10 +60,12 @@ export function ConsultationLawyerCard({
 	purpose = "consultation",
 	onSelectSlot,
 	onChat,
+	showEnterprise = false,
 }: ConsultationLawyerCardProps) {
 	const [bioExpanded, setBioExpanded] = React.useState(false)
 	const displayName = lawyerDisplayName(lawyer)
 	const initials = `${lawyer.firstName.charAt(0)}${lawyer.lastName.charAt(0)}`.toUpperCase() || "?"
+	const avatarSrc = resolveProfilePhotoSrc(lawyer.avatarUrl)
 	const specializations = lawyer.legalSpecializations ?? []
 	const isNotarization = purpose === "notarization"
 	const bionote =
@@ -74,8 +79,8 @@ export function ConsultationLawyerCard({
 		<article className="bg-card border-border/70 grid overflow-hidden rounded-2xl border shadow-sm lg:grid-cols-[188px_minmax(0,1fr)_minmax(360px,0.88fr)]">
 			<div className="flex min-h-full min-w-0 flex-row flex-wrap items-center justify-center gap-4 border-b p-4 sm:p-5 lg:flex-col lg:justify-start lg:border-r lg:border-b-0">
 				<Avatar className="ring-border/60 size-24 shrink-0 rounded-2xl ring-1 after:hidden sm:size-32">
-					{lawyer.avatarUrl ? (
-						<AvatarImage src={lawyer.avatarUrl} alt="" className="rounded-2xl object-cover" />
+					{avatarSrc ? (
+						<AvatarImage src={avatarSrc} alt="" className="rounded-2xl object-cover" />
 					) : null}
 					<AvatarFallback className="bg-primary/10 text-primary rounded-2xl text-3xl font-semibold">
 						{initials}
@@ -131,6 +136,11 @@ export function ConsultationLawyerCard({
 								<Badge variant="default" className="h-6 rounded-full px-2.5 text-xs font-semibold">
 									ENP
 								</Badge>
+							) : null}
+							{showEnterprise && lawyer.enterpriseName ? (
+								<span className="bg-primary/12 text-primary dark:text-foreground inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium">
+									{lawyer.enterpriseName}
+								</span>
 							) : null}
 						</div>
 					</div>

@@ -60,6 +60,10 @@ import { orpc } from "@/services/orpc/client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { FeeRemarksField } from "@/features/appointments/components/external-paid-quote-statement"
+import {
+	attachmentNeedsSigningProjectInitiation,
+	isInitiatedQsignAttachment,
+} from "@/features/appointments/lib/attachment-signing-project-gate"
 import { canUploadMeetingDocuments } from "@/features/appointments/lib/consultation-meeting-access"
 import {
 	canDownloadSessionChargesReceipt,
@@ -81,6 +85,7 @@ import { useNotarizedPdfPrefetch } from "@/features/appointments/lib/use-notariz
 import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpLocationAnchorCard } from "@/features/quicksign/components/enp-location-anchor-card"
+import { createPendingFeeRemarksPrefiller } from "@/features/registry/lib/renotarization-handoff"
 import { env } from "@/env"
 
 import {
@@ -119,8 +124,6 @@ import { UploadDocumentModal } from "./upload-document-modal"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
-function noopAnchorReady(_ready: boolean) {}
-
 function formatBytes(bytes: number | undefined): string {
 	if (!bytes || bytes <= 0) return "Unknown size"
 	if (bytes < 1024) return `${bytes} B`
@@ -147,10 +150,6 @@ function parseFeePhpInput(raw: string): number | null {
 function feeDraftFromFeePhp(feePhp: number | null | undefined): string {
 	if (feePhp === null || feePhp === undefined || !Number.isFinite(feePhp) || feePhp < 0) return ""
 	return String(Math.floor(feePhp))
-}
-
-function attachmentNeedsSigningProjectInitiation(att: AppointmentAttachment): boolean {
-	return !att.doconchainProjectUuid?.trim()
 }
 
 function resolveInitiationFeePhp(
@@ -567,14 +566,17 @@ function DocumentInstrumentCard({
 	const serverProjectUuid = attachment.doconchainProjectUuid?.trim() ?? null
 	const signerProjectUuid = signersResult?.doconchainProjectUuid?.trim() ?? null
 	const hasDoconchainProject = Boolean(serverProjectUuid || signerProjectUuid)
-	const hasSigningProject = hasDoconchainProject || Boolean(attachment.quicksignProjectId?.trim())
+	// Usable qsign = project id + signingProvider qsign. Bare quicksignProjectId can be an
+	// incomplete draft (provider null) that still needs Initiate to stamp qsign.
+	const isQsignDocument = isInitiatedQsignAttachment(attachment)
+	const hasSigningProject = hasDoconchainProject || isQsignDocument
 	const isPreSigned =
 		attachment.signingMode === "pre_signed" || signersResult?.signingMode === "pre_signed"
-	/** Pre-signed acknowledgment/oath: ENP plots and signs the notarial seal in DocOnChain. */
-	const presignedEnpDoconchain = isPreSigned
+	/** Pre-signed acknowledgment/oath: ENP plots and signs the notarial seal (qsign). */
+	const presignedNeedsEnpSeal = isPreSigned && (hasDoconchainProject || isQsignDocument)
 	const needsDcProjectInitiation =
 		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject
-	const showDocumentActions = hasDoconchainProject
+	const showDocumentActions = hasDoconchainProject || isQsignDocument
 	const signingComplete =
 		signersResult?.doconchainDeclined !== true &&
 		(signersResult?.completed === true ||
@@ -583,12 +585,15 @@ function DocumentInstrumentCard({
 				signersResult.signedCount === signersResult.totalCount))
 	const documentPassword = signersResult?.documentPassword?.trim() || null
 	const notarizedPdfExpected =
-		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfLocked
+		signingComplete &&
+		(!isPreSigned || hasDoconchainProject || isQsignDocument) &&
+		!notarizedPdfLocked
 	const sealedPdfStored = signersResult?.notarizedStoredInDb === true
-	// Same as live: only auto-prefetch once vault storage reports ready. Until then keep
-	// View clickable so the user gets the 10s Pending… cooldown on not-ready (not
-	// "Preparing seal…" locked from early pre_signed prefetch).
-	const notarizedPdfFetchable = notarizedPdfExpected && sealedPdfStored
+	// Prefetch only once the vault has the file, or a qsign seal reports ready.
+	// Pre-signed mode alone must not lock View on "Preparing seal…".
+	const notarizedPdfFetchable =
+		notarizedPdfExpected &&
+		(sealedPdfStored || (isQsignDocument && signersResult?.notarizedPdfReady === true))
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -601,10 +606,10 @@ function DocumentInstrumentCard({
 	const showNotarizedPassword = signingComplete && !notarizedPdfLocked && Boolean(documentPassword)
 
 	React.useEffect(() => {
-		if (signingComplete && (!isPreSigned || hasDoconchainProject)) {
+		if (signingComplete && (!isPreSigned || hasDoconchainProject || isQsignDocument)) {
 			invalidateNotarizedPdfClientCache(notarizedPdfBase)
 		}
-	}, [signingComplete, isPreSigned, hasDoconchainProject, notarizedPdfBase])
+	}, [signingComplete, isPreSigned, hasDoconchainProject, isQsignDocument, notarizedPdfBase])
 
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, signersQ.dataUpdatedAt)
@@ -999,8 +1004,8 @@ function DocumentInstrumentCard({
 							<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 								<p className="text-xs leading-relaxed">
 									{isPreSigned
-										? "Pre-signed document — create the Blockchain project, then plot your notary signature fields and sign. Only the ENP signs in Blockchain."
-										: "Unsigned document — create the Blockchain project, then assign signers and sign during the session."}
+										? "Pre-signed document — initiate signing, then plot your notary signature fields and sign in QSign. Only the ENP signs here."
+										: "Unsigned document — initiate signing, then assign signers and sign during the session."}
 								</p>
 								<Button
 									type="button"
@@ -1037,7 +1042,7 @@ function DocumentInstrumentCard({
 							<div className="flex flex-wrap items-center gap-2">
 								{signersStatusLoading ? (
 									<p className="text-muted-foreground text-xs">Loading…</p>
-								) : signingComplete && (!isPreSigned || hasDoconchainProject) ? (
+								) : signingComplete && (!isPreSigned || hasDoconchainProject || isQsignDocument) ? (
 									notarizedPdfLocked ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											{isClientViewer
@@ -1228,11 +1233,11 @@ function DocumentInstrumentCard({
 								</DialogContent>
 							</Dialog>
 
-							{presignedEnpDoconchain && hasDoconchainProject && !signingComplete && isEnp ? (
+							{presignedNeedsEnpSeal && !signingComplete && isEnp ? (
 								<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
 									{(signersResult?.liveToSignCount ?? 0) > 0
 										? "Mixed document: Pre-signed parties are viewers (ENB + attestation only). Unsigned parties sign on Blockchain in order, then you sign last."
-										: "Plot your notary signature fields on this pre-signed document, then sign in Blockchain. Pre-signed principals are viewers only (ENB + attestation)."}
+										: "Plot your notary signature fields on this pre-signed document, then sign in QSign. The principal's signature is already on the uploaded PDF."}
 								</p>
 							) : null}
 
@@ -1240,7 +1245,8 @@ function DocumentInstrumentCard({
 								<DocumentActions
 									meetingId={meetingId}
 									documentId={attachment.fileObjectId}
-									hasDoconchainProject={hasSigningProject}
+									hasDoconchainProject={hasSigningProject || isQsignDocument}
+									documentName={docName}
 									participants={participants}
 									participantsLoaded={participantsLoaded}
 									isEnp={isEnp}
@@ -1261,7 +1267,8 @@ function DocumentInstrumentCard({
 									isPlottingPending={documentPlotting.isPlottingPending}
 									isInPersonQuickSign={isInPersonQuickSign}
 									isPreSigned={isPreSigned}
-									presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
+									presignedEnpDoconchain={presignedNeedsEnpSeal}
+									treatAsQsign={isQsignDocument}
 									sessionMode={sessionMode}
 									clientUserId={clientUserId}
 									clientAppearanceMode={clientAppearanceMode}
@@ -1297,7 +1304,7 @@ function DocumentInstrumentCard({
 							downloadPdfSourceUrl={notarizedDownloadHref}
 							downloadFilename={notarizedDownloadName}
 							documentPassword={documentPassword}
-							displayName={docName}
+							displayName={notarizedDownloadName}
 							description={notarizedPreviewDescription}
 							kyc={previewKycPanel}
 						/>
@@ -1375,6 +1382,8 @@ export function SessionDocumentsPanel({
 		total: number
 		name: string
 	} | null>(null)
+	const [hybridEnpAnchorOpen, setHybridEnpAnchorOpen] = React.useState(false)
+	const [hybridEnpAnchorReady, setHybridEnpAnchorReady] = React.useState(false)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const appointment = aptQ.data as Appointment | undefined
 	const isConsultationViewOnly =
@@ -1526,10 +1535,12 @@ export function SessionDocumentsPanel({
 	function openInitiateAllFlow() {
 		const fees: Record<string, string> = {}
 		const remarks: Record<string, string> = {}
+		const seedFeeRemarks = createPendingFeeRemarksPrefiller()
 		for (const att of pendingInitiationDocs) {
 			const resolved = resolveInitiationFeePhp(att, bookedTypes)
 			fees[att.fileObjectId] = feeDraftFromFeePhp(resolved)
-			if (att.feeRemarks) remarks[att.fileObjectId] = att.feeRemarks
+			const seeded = seedFeeRemarks(att.feeRemarks)
+			if (seeded) remarks[att.fileObjectId] = seeded
 		}
 		setInitiateAllFees(fees)
 		setInitiateAllRemarks(remarks)
@@ -1753,12 +1764,37 @@ export function SessionDocumentsPanel({
 						</div>
 					) : null}
 					{showHybridEnpAnchor ? (
-						<EnpLocationAnchorCard
-							appointmentId={appointmentId}
-							returnPath={`/appointments/${appointmentId}/meeting`}
-							enabled
-							onReady={noopAnchorReady}
-						/>
+						<>
+							<div className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+								<div className="space-y-1">
+									<p className="text-sm font-medium">ENP signing location</p>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										{hybridEnpAnchorReady
+											? "Your signing location is ready for in-person participants."
+											: "Confirm your signing location so in-person participants can verify their presence."}
+									</p>
+								</div>
+								<Button
+									type="button"
+									size="sm"
+									variant={hybridEnpAnchorReady ? "outline" : "default"}
+									className="shrink-0"
+									onClick={() => setHybridEnpAnchorOpen(true)}
+								>
+									{hybridEnpAnchorReady ? "Review location" : "Confirm location"}
+								</Button>
+							</div>
+							<EnpLocationAnchorCard
+								appointmentId={appointmentId}
+								returnPath={`/appointments/${appointmentId}/meeting`}
+								enabled
+								open={hybridEnpAnchorOpen}
+								onOpenChange={setHybridEnpAnchorOpen}
+								continueToEnpSeal={false}
+								onContinueToEnpSeal={() => setHybridEnpAnchorOpen(false)}
+								onReady={setHybridEnpAnchorReady}
+							/>
+						</>
 					) : null}
 					{!isConsultationViewOnly ? (
 						<details className="bg-muted/40 rounded-md border px-3 py-2">
@@ -1767,7 +1803,7 @@ export function SessionDocumentsPanel({
 							</summary>
 							<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
 								<li>
-									<span className="font-medium">Initiate signing:</span> create the Blockchain
+									<span className="font-medium">Initiate signing:</span> create the QSign
 									project for each document using its Initiate Signing Process button. Pre-signed
 									uploads still need this step before plotting.
 								</li>
@@ -1786,8 +1822,7 @@ export function SessionDocumentsPanel({
 					{showInitiateAllButton ? (
 						<div className="rounded-md border border-dashed px-3 py-2.5">
 							<p className="text-muted-foreground mb-2 text-xs leading-relaxed">
-								Create all signing projects (live and pre-signed) before plotting or signing to avoid
-								DocOnChain display issues.
+								Create all signing projects before plotting or signing.
 							</p>
 							<Button
 								type="button"

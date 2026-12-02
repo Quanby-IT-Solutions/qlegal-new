@@ -6,16 +6,19 @@ import { usePathname, useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { Appointment } from "@repo/contracts"
+import type { Appointment, ListMeetingDocumentSignersResult } from "@repo/contracts"
 
+import { authClient } from "@/services/better-auth/auth-client"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lobby-routes"
 import {
 	clientAppointmentCancelledToastCopy,
 	clientAppointmentRescheduledToastCopy,
+	clientBookingQuoteSentToastCopy,
 	clientRenSessionReadyToastCopy,
 } from "@/features/appointments/lib/client-appointment-lifecycle-toast"
+import { viewerSessionEntry } from "@/features/appointments/lib/viewer-session-entry"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -28,6 +31,30 @@ function markAlerted(key: string): boolean {
 	recentAlertKeys.add(key)
 	window.setTimeout(() => recentAlertKeys.delete(key), RECENT_ALERT_TTL_MS)
 	return true
+}
+
+/**
+ * False when the viewer has nothing left to sign on this document (signed, finished, or not a
+ * signer), so a "signing is open" prompt would only reopen a finished ceremony.
+ */
+async function viewerStillSigns(
+	appointmentId: string,
+	documentId: string,
+	viewerUserId: string | null
+): Promise<boolean> {
+	if (!viewerUserId) return true
+	try {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+		const result = (await (orpcClient as any).session.listMeetingDocumentSigners({
+			meetingId: appointmentId,
+			documentId,
+		})) as ListMeetingDocumentSignersResult
+		if (result.completed) return false
+		const mine = result.signers.find(signer => signer.userId === viewerUserId)
+		return Boolean(mine && mine.status !== "signed")
+	} catch {
+		return true
+	}
 }
 
 async function fetchAppointment(appointmentId: string): Promise<Appointment | null> {
@@ -53,29 +80,46 @@ function invalidateAppointment(
 }
 
 /**
- * Client-only global listener: toast when an ENP cancels a booking, reschedules a
- * meeting, starts a REN session, or initiates document signing — even if the client
- * is not on the detail page. Never mounts for ENP roles (see site-nav).
+ * Client-only global listener: toast when an ENP cancels a booking, sends a quote,
+ * reschedules a meeting, starts a REN session, or initiates document signing — even
+ * if the client is not on the detail page. Never mounts for ENP roles (see site-nav).
  */
 export function ClientAppointmentLifecycleNotifier() {
 	const router = useRouter()
 	const pathname = usePathname()
 	const queryClient = useQueryClient()
+	const { data: session } = authClient.useSession()
+	const viewerUserId = session?.user?.id ?? null
 
 	React.useEffect(() => {
 		const openTransactions = () => {
 			router.push("/transactions" as Route)
 		}
 
-		const openLobby = (appointmentId: string) => {
-			router.push(appointmentLobbyPath(appointmentId, "client"))
+		/**
+		 * The viewer's own next step: `/ien-sign` for in-person (IEN) signers — booking client or
+		 * invited guest — the lobby for video participants, the appointment page when neither applies.
+		 */
+		const sessionTarget = (appointmentId: string, appointment: Appointment | null) => {
+			if (!appointment) {
+				return { href: appointmentLobbyPath(appointmentId, "client"), ien: false }
+			}
+			const entry = viewerSessionEntry(appointment, { userId: viewerUserId, role: "client" })
+			if (!entry) {
+				return {
+					href: `/appointments/${encodeURIComponent(appointmentId)}` as Route,
+					ien: false,
+				}
+			}
+			return { href: entry.href, ien: entry.kind === "sign" }
 		}
 
 		const onMeetingPath = (appointmentId: string) => {
 			const path = pathname ?? ""
 			return (
 				path.includes(`/appointments/${appointmentId}/meeting`) ||
-				path.includes(`/appointments/${appointmentId}/lobby`)
+				path.includes(`/appointments/${appointmentId}/lobby`) ||
+				path.includes(`/appointments/${appointmentId}/ien-sign`)
 			)
 		}
 
@@ -104,6 +148,27 @@ export function ClientAppointmentLifecycleNotifier() {
 						description: copy.description,
 						duration: 14_000,
 						action: { label: copy.actionLabel, onClick: openTransactions },
+					})
+				})
+				return
+			}
+
+			if (payload.status === "quote_sent") {
+				const key = `quote:${appointmentId}`
+				if (!markAlerted(key)) return
+				invalidateAppointment(queryClient, appointmentId)
+
+				void fetchAppointment(appointmentId).then(appointment => {
+					const copy = clientBookingQuoteSentToastCopy(appointment)
+					const href = `/appointments/${encodeURIComponent(appointmentId)}` as Route
+					toast.message(copy.title, {
+						id: `appointment-quote-${appointmentId}`,
+						description: copy.description,
+						duration: 12_000,
+						action: {
+							label: copy.actionLabel,
+							onClick: () => router.push(href),
+						},
 					})
 				})
 				return
@@ -144,13 +209,14 @@ export function ClientAppointmentLifecycleNotifier() {
 				invalidateAppointment(queryClient, appointmentId)
 
 				void fetchAppointment(appointmentId).then(appointment => {
+					const target = sessionTarget(appointmentId, appointment)
 					const copy = clientRenSessionReadyToastCopy(
 						appointment ?? {
 							title: "Session",
 							appointmentPurpose: "notarization",
 							sessionMode: "remote",
 						},
-						"join"
+						target.ien ? "ien_signing" : "join"
 					)
 					toast.message(copy.title, {
 						id: `appointment-join-${appointmentId}`,
@@ -158,7 +224,7 @@ export function ClientAppointmentLifecycleNotifier() {
 						duration: 14_000,
 						action: {
 							label: copy.actionLabel,
-							onClick: () => openLobby(appointmentId),
+							onClick: () => router.push(target.href),
 						},
 					})
 				})
@@ -173,14 +239,27 @@ export function ClientAppointmentLifecycleNotifier() {
 			if (onMeetingPath(appointmentId)) return
 			invalidateAppointment(queryClient, appointmentId)
 
-			void fetchAppointment(appointmentId).then(appointment => {
+			const documentId = payload.documentFileObjectId?.trim() || null
+			void fetchAppointment(appointmentId).then(async appointment => {
+				const target = sessionTarget(appointmentId, appointment)
+				// Nothing left to open (finished, or not this viewer's session): no prompt.
+				if (appointment && !target.ien && !target.href.endsWith("/lobby")) return
+				// Every signature on the document fires this event. In-person signers who already
+				// signed get no "signing is open" prompt back to a ceremony they finished.
+				if (
+					target.ien &&
+					documentId &&
+					!(await viewerStillSigns(appointmentId, documentId, viewerUserId))
+				) {
+					return
+				}
 				const copy = clientRenSessionReadyToastCopy(
 					appointment ?? {
 						title: "Session",
 						appointmentPurpose: "notarization",
 						sessionMode: "remote",
 					},
-					"signing"
+					target.ien ? "ien_signing" : "signing"
 				)
 				toast.message(copy.title, {
 					id: `appointment-signing-${appointmentId}`,
@@ -188,7 +267,7 @@ export function ClientAppointmentLifecycleNotifier() {
 					duration: 14_000,
 					action: {
 						label: copy.actionLabel,
-						onClick: () => openLobby(appointmentId),
+						onClick: () => router.push(target.href),
 					},
 				})
 			})
@@ -198,7 +277,7 @@ export function ClientAppointmentLifecycleNotifier() {
 			offUpdated()
 			offSigning()
 		}
-	}, [pathname, queryClient, router])
+	}, [pathname, queryClient, router, viewerUserId])
 
 	return null
 }

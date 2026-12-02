@@ -439,12 +439,7 @@ export async function mintPresignedDoconchainAccessLink(
 					token,
 					projectUuid: args.projectUuid,
 				})
-				return materializeDoconchainPlotLinkForClient(
-					dc,
-					raw,
-					ownerEmail,
-					args.projectUuid
-				)
+				return materializeDoconchainPlotLinkForClient(dc, raw, ownerEmail, args.projectUuid)
 			} catch (e) {
 				lastError = e
 				const msg = e instanceof Error ? e.message : String(e)

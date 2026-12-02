@@ -207,6 +207,9 @@ services:
       - DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
       # NPN/Roll pair-hash HMAC key for SC lookup audit rows; required in production, 32+ chars.
       - SC_NPN_LOOKUP_HASH_SECRET=${SC_NPN_LOOKUP_HASH_SECRET}
+      # T-015 notarized document revisions (Super Admin editor) and stamp text/date fields; both off unless "true".
+      - QSIGN_DOCUMENT_REVISIONS_ENABLED=${QSIGN_DOCUMENT_REVISIONS_ENABLED:-false}
+      - QSIGN_STAMP_TEXT_FIELDS=${QSIGN_STAMP_TEXT_FIELDS:-false}
     deploy:
       resources:
         limits:

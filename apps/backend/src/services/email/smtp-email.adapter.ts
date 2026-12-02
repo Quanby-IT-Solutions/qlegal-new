@@ -114,6 +114,13 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		await this.deliver(to, payload.subject, payload.text, { html: payload.html })
 	}
 
+	async sendSignerEmailCorrectionNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		await this.deliver(to, payload.subject, payload.text, { html: payload.html })
+	}
+
 	async sendEnbSigningInvite(to: string, payload: { subject: string; html: string; text: string }) {
 		await this.deliver(to, payload.subject, payload.text, { html: payload.html })
 	}
@@ -142,7 +149,26 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		})
 	}
 
+	async sendNotarizedRevisionNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string; filename: string; pdf: Buffer }
+	) {
+		await this.deliver(to, payload.subject, payload.text, {
+			html: payload.html,
+			attachments: [
+				{ filename: payload.filename, content: payload.pdf, contentType: "application/pdf" },
+			],
+		})
+	}
+
 	async sendDocumentPasswordNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		await this.deliver(to, payload.subject, payload.text, { html: payload.html })
+	}
+
+	async sendDocumentVerificationNotice(
 		to: string,
 		payload: { subject: string; html: string; text: string }
 	) {

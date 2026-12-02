@@ -57,6 +57,35 @@ export function presignedAnnotationsFromSigningDetails(
 	return out
 }
 
+/**
+ * Who is already signed when a pre-signed file is assigned.
+ * QSign uses the parties on the uploaded PDF. Other pre-signed files use viewer rules.
+ */
+export function preSignedAssignmentAlreadySigned(args: {
+	qsignPartyIds: ReadonlySet<string> | null
+	isPreSigned: boolean
+	role: string
+	userId: string
+	enpUserId: string
+	isToSign: boolean
+	participationRole?: "signer" | "viewer" | null
+}): boolean {
+	if (args.qsignPartyIds) {
+		return (
+			args.isPreSigned &&
+			args.role !== "notary" &&
+			args.userId !== args.enpUserId &&
+			args.qsignPartyIds.has(args.userId)
+		)
+	}
+	return isViewerAssignment({
+		isEnp: args.userId === args.enpUserId || args.role === "notary",
+		isPreSignedDocument: args.isPreSigned,
+		isToSign: args.isToSign,
+		participationRole: args.participationRole,
+	})
+}
+
 export function isViewerAssignment(args: {
 	isEnp: boolean
 	isPreSignedDocument: boolean

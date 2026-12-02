@@ -1,10 +1,11 @@
 import {
 	enpRemarksForNotarialBook,
+	formatPartyGovernmentIdEvidence,
 	notarialFeeReasonDisplay,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
-	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	notarialBookLocationLines,
 	parseDocumentNoFromActNumber,
-	resolvePartyGovernmentIdType,
+	resolvePartyGovernmentId,
 	type EnbAccessRequest,
 	type RegistryAct as RegistryActApi,
 } from "@repo/contracts"
@@ -147,9 +148,13 @@ export interface RegistryAct {
 		name: string
 		role: "principal" | "witness"
 		governmentIdType: string
+		governmentIdNumber?: string | null
 	}[]
 	witnesses: string[]
+	/** Detail-view place: lobby geolocation, else the appointment's location, else the Philippines statement. */
 	location: string
+	/** `appointments.location` of the linked appointment. */
+	appointmentLocation?: string | null
 	/** Stored `document_url` on the registry act, when set. */
 	documentUrl: string
 	/** Meeting-sourced acts: file object id used to resolve DocOnChain notarized PDF. */
@@ -160,6 +165,13 @@ export interface RegistryAct {
 	documentCode: string | null
 	/** Password for opening the sealed notarized PDF. */
 	documentPassword: string | null
+	/**
+	 * QuickSign seals only: verification code (`QS-XXXXX-XXXXX`) of the in-house document
+	 * access gate. When set, View opens `/verify/document/{code}` instead of the raw PDF.
+	 */
+	qsignVerificationCode?: string | null
+	/** T-015: > 0 when a corrected copy was issued; the code above is the current one. */
+	qsignRevisionNumber?: number
 	/** ENB inspect/copy and CTC requests linked to this registry entry. */
 	enbAccessRequests: EnbAccessRequest[]
 	/** Free/paid ENB PDF storage entitlement end (ISO). */
@@ -301,19 +313,15 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 			...a.principals.map(p => {
 				const name = p.name.trim()
 				if (!name) return null
-				const idType =
-					resolvePartyGovernmentIdType(
-						a.partyIdentityEvidence,
-						name,
-						"principal",
-						principalNames
-					) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+				const idType = formatPartyGovernmentIdEvidence(
+					resolvePartyGovernmentId(a.partyIdentityEvidence, name, "principal", principalNames)
+				)
 				return `${name}: ${idType}`
 			}),
 			...witnessNames.map(name => {
-				const idType =
-					resolvePartyGovernmentIdType(a.partyIdentityEvidence, name, "witness", witnessNames) ??
-					NOTARIAL_BOOK_ID_TYPE_MISSING
+				const idType = formatPartyGovernmentIdEvidence(
+					resolvePartyGovernmentId(a.partyIdentityEvidence, name, "witness", witnessNames)
+				)
 				return `${name}: ${idType}`
 			}),
 		]
@@ -328,16 +336,13 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 					`${r.requestType}${r.certifiedTrueCopy ? " (CTC)" : ""}: ${r.requesterName} — ${r.outcome}`
 			)
 			.join(" | ")
-		const listed = a.location?.trim() ?? ""
-		const place =
-			a.notarizationLocation?.trim() ||
-			(listed && listed !== "—" && listed !== "-" && !listed.startsWith("Book ") ? listed : "") ||
-			""
-		const philippinesStatement = /embassy|consular|honorary consul|extraterritorial/i.test(place)
-			? `Party is abroad (${place})`
-			: place
-				? `All parties are within the Philippines; ${place}`
-				: "All parties are within the Philippines"
+		// The same resolver as the registry detail, the book PDF and the print view (QUA-622).
+		const philippinesStatement = notarialBookLocationLines({
+			notarizationLocation: a.notarizationLocation,
+			appointmentLocation: a.appointmentLocation,
+			listedLocation: a.location,
+			partySigningLocations: a.partySigningLocations,
+		}).join("; ")
 		return [
 			displayEntryNumber(a),
 			scNotarialActLabel(a.actType),

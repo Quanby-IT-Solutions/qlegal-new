@@ -42,6 +42,7 @@ function currentReturnPath(): string {
 /**
  * Session surfaces (REN lobby, IEN, hearing) start today's daily pass when it is missing.
  * A pass covers the rest of the Asia/Manila day — no new selfie per meeting.
+ * Hidden entirely when the daily-liveness platform module is off (`dailyLivenessRequired` false).
  */
 export function DailyLivenessSessionGate({
 	onVerifiedChange,
@@ -51,20 +52,24 @@ export function DailyLivenessSessionGate({
 	description = DEFAULT_DESCRIPTION,
 }: DailyLivenessSessionGateProps) {
 	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data
+	const profileLoaded = Boolean(profile)
+	const required = profile?.dailyLivenessRequired === true
+
 	const statusQ = useDailyLivenessStatusQuery({
-		enabled: true,
+		enabled: required,
 		staleTime: 5 * 1000,
 	})
 	const startMut = useStartDailyLivenessMutation()
 	const [lastError, setLastError] = React.useState<string | null>(null)
 	const [confirmedComplete, setConfirmedComplete] = React.useState(false)
 
-	const profile = profileQ.data
-	const required = profile?.dailyLivenessRequired !== false
 	const fromProfile = profile?.dailyLivenessComplete === true
 	const fromStatus = statusQ.data?.isVerified === true
-	const loading = (profileQ.isLoading && !profile) || (statusQ.isLoading && !statusQ.data)
-	const isVerified = !required || fromProfile || fromStatus || confirmedComplete
+	const loading =
+		(profileQ.isLoading && !profile) || (required && statusQ.isLoading && !statusQ.data)
+	const isVerified =
+		(profileLoaded && !required) || fromProfile || fromStatus || confirmedComplete
 	const canStartHere = profile?.role === "enp" || profile?.role === "client"
 	const starting = startMut.isPending
 
@@ -73,7 +78,7 @@ export function DailyLivenessSessionGate({
 	}, [isVerified, onVerifiedChange])
 
 	async function runDailyLiveness() {
-		if (loading || isVerified || starting || !canStartHere) return
+		if (loading || isVerified || starting || !canStartHere || !required) return
 		setLastError(null)
 		try {
 			const result = await startMut.mutateAsync({
@@ -99,6 +104,14 @@ export function DailyLivenessSessionGate({
 			setLastError(msg)
 			toast.error(msg)
 		}
+	}
+
+	if (profileLoaded && !required) {
+		return null
+	}
+
+	if (!profileLoaded) {
+		return null
 	}
 
 	return (

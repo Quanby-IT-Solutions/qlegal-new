@@ -7,8 +7,7 @@ export const ENP_FULL_CANCELLATION_ENTRY_TYPE = "enp_full_cancellation" as const
 export const CLIENT_CANCELLATION_POLICY =
 	"After payment, whether or not the session has started, the platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. That includes leaving after an outage in the middle of a session. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between you and the ENP or lawyer. The platform does not decide or issue that refund."
 
-export const CLIENT_CANCEL_BEFORE_PAYMENT =
-	"You can cancel before payment with no charge."
+export const CLIENT_CANCEL_BEFORE_PAYMENT = "You can cancel before payment with no charge."
 
 /** Same rule, for terms, FAQ, and notices that are not speaking to the client as "you". */
 export const CLIENT_CANCELLATION_POLICY_THIRD_PERSON =

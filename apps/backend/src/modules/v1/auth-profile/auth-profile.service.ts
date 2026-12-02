@@ -1,6 +1,12 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
+import {
+	BadRequestException,
+	ForbiddenException,
+	Injectable,
+	Logger,
+	NotFoundException,
+} from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
 import { claimPendingSubOrgAdminInvite } from "@repo/auth"
 import {
@@ -69,7 +75,9 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { identityStatusForProfile } from "@/modules/v1/auth-profile/lib/identity-status-for-profile"
 import { isDedupeEnrolled } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
+import { profileBrandingFirmId } from "@/modules/v1/auth-profile/lib/profile-branding-firm"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
 import { resolveDoconchainName } from "@/modules/v1/auth-profile/lib/resolve-doconchain-name"
 import { resolveEffectiveIdentityStatus } from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
@@ -324,6 +332,28 @@ function applicantCommissionUploadedForYouAt(
 	const by = enp.commissionCertificateUploadedByUserId
 	if (!by || by === userId || !enp.commissionCertificateReviewedAt) return null
 	return enp.commissionCertificateReviewedAt.toISOString()
+}
+
+/** T-014: staff accounts never attach to an enterprise as its notary (as transferMember/DocOnChain). */
+export const STAFF_FIRM_ENP_MESSAGE = "Staff accounts can't join an enterprise as its notary."
+
+type AuthProfileTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/**
+ * T-014: lock the account row (FOR UPDATE, the same lock every promotion/join takes) and refuse a
+ * firm attach for a staff account, so a concurrent promotion can't slip in between check and write.
+ */
+async function lockAccountForFirmEnpAttach(tx: AuthProfileTx, userId: string): Promise<void> {
+	const [account] = await tx
+		.select({ platformRole: users.platformRole, deletedAt: users.deletedAt })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+		.for("update")
+	if (!account || account.deletedAt) throw new NotFoundException("User profile not found")
+	if (account.platformRole && account.platformRole !== "none") {
+		throw new ForbiddenException(STAFF_FIRM_ENP_MESSAGE)
+	}
 }
 
 @Injectable()
@@ -595,9 +625,13 @@ export class AuthProfileService {
 				!isEnpOnboardingComplete(enpBefore) &&
 				!enpBefore.onboardingPartnerLocked
 			) {
+				if (userRow.platformRole && userRow.platformRole !== "none") {
+					throw new ForbiddenException(STAFF_FIRM_ENP_MESSAGE)
+				}
 				const now = new Date()
 				const previousSubOrgId = enpBefore.subOrgId
 				await db.transaction(async tx => {
+					await lockAccountForFirmEnpAttach(tx, userId)
 					let personalId = previousSubOrgId
 					const [personalOrg] = await tx
 						.select({ id: subOrgs.id, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
@@ -647,6 +681,12 @@ export class AuthProfileService {
 			)
 		}
 
+		const isStaff = Boolean(userRow.platformRole && userRow.platformRole !== "none")
+		// T-014: refuse a staff account's firm pick before any write (client profile, KYC).
+		if (isStaff && input.enpOnboardingSubOrgId?.trim()) {
+			throw new ForbiddenException(STAFF_FIRM_ENP_MESSAGE)
+		}
+
 		await this.ensureClientProfile(userId)
 
 		const kyc = await assertProfileKycVerified(userId, "client", "applyEnp")
@@ -662,7 +702,11 @@ export class AuthProfileService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		const identitySeed = enpIdentitySeedFromClient(clientBeforeEnp ?? null, now)
-		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
+		// T-014: a staff account's pending DocOnChain firm claim is skipped (as attachEnpUserToFirm
+		// does); an explicitly chosen firm was refused with 403 above.
+		const firmClaim = isStaff
+			? null
+			: await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
 		const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(input.enpOnboardingSubOrgId)
 		if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
@@ -675,6 +719,7 @@ export class AuthProfileService {
 			let firmSubOrgId: string | null = null
 
 			if (firmClaim || selectedSubOrg) {
+				await lockAccountForFirmEnpAttach(tx, userId)
 				firmSubOrgId = firmClaim?.qlegalSubOrgId ?? selectedSubOrg!.id
 				const [personal] = await tx
 					.insert(subOrgs)
@@ -794,6 +839,72 @@ export class AuthProfileService {
 		)
 	}
 
+	/**
+	 * Applicant withdraws a certificate still waiting for Superadmin review. Clears the pending
+	 * file pointer; if a revocation is still active the status returns to `revoked`, otherwise
+	 * `none`, so they can upload again.
+	 */
+	async cancelPendingEnpCommissionCertificate(userId: string): Promise<UserProfileDto> {
+		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		const [enp] = await db
+			.select({
+				status: enpProfiles.commissionCertificateStatus,
+				revision: enpProfiles.commissionCertificateRevision,
+				revokedAt: enpProfiles.commissionCertificateRevokedAt,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		if (!enp) throw new NotFoundException("No ENP profile found")
+		if (enp.status !== "pending") {
+			throw new BadRequestException(
+				"Only a certificate pending review can be cancelled. Refresh the page and try again."
+			)
+		}
+
+		const now = new Date()
+		const nextStatus = enp.revokedAt ? ("revoked" as const) : ("none" as const)
+		const [updated] = await db
+			.update(enpProfiles)
+			.set({
+				commissionCertificateFileObjectId: null,
+				commissionCertificateStatus: nextStatus,
+				commissionCertificateSubmittedAt: null,
+				commissionCertificateReviewedAt: null,
+				commissionCertificateReviewedByUserId: null,
+				commissionCertificateRejectionReason: null,
+				commissionCertificateUploadedByUserId: null,
+				commissionCertificateRevision: sql`${enpProfiles.commissionCertificateRevision} + 1`,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(enpProfiles.userId, userId),
+					eq(enpProfiles.commissionCertificateStatus, "pending"),
+					eq(enpProfiles.commissionCertificateRevision, enp.revision ?? 0)
+				)
+			)
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) {
+			throw new BadRequestException(
+				"Your certificate status changed while cancelling. Refresh the page and try again."
+			)
+		}
+
+		const [clientRow] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		const [enpAfter] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		return this.getProfile(
+			userId,
+			qlegalRoleFromProfiles(userRow.platformRole, enpAfter, clientRow)
+		)
+	}
+
 	async getProfile(
 		userId: string,
 		_qlegalRole: QlegalRole,
@@ -841,7 +952,10 @@ export class AuthProfileService {
 		const accountName = accountNameFromRows(canonicalLoaded, userRow.name)
 		const accountDisplayName = composeCanonicalDisplayName(accountName)
 		const effectiveIdentity = resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow })
-		const identityStatus = mapIdentityFromEnp(effectiveIdentity.status)
+		const identityStatus = identityStatusForProfile(
+			userRow.kycBypass,
+			mapIdentityFromEnp(effectiveIdentity.status)
+		)
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
 		const [enpBlockedReference, clientBlockedReference] = await Promise.all([
@@ -893,8 +1007,13 @@ export class AuthProfileService {
 
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
-		const firmBranding =
-			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
+		const brandingFirmId = profileBrandingFirmId({
+			role,
+			ownedFirmId,
+			workspaceActiveContext: workspace.activeContext,
+			workspaceFirmSubOrgId: workspace.firmSubOrgId,
+		})
+		const firmBranding = brandingFirmId ? await loadFirmBranding(brandingFirmId) : null
 		const subOrgName = firmBranding?.name ?? workspace.availableContexts.firm?.name ?? null
 		const workspaceFields = {
 			activeContext: workspace.activeContext,
@@ -1216,6 +1335,7 @@ export class AuthProfileService {
 				platformRole: users.platformRole,
 				complianceAuditAccess: users.complianceAuditAccess,
 				termsAcceptedAt: users.termsAcceptedAt,
+				kycBypass: users.kycBypass,
 				deletedAt: users.deletedAt,
 			})
 			.from(users)
@@ -1340,11 +1460,18 @@ export class AuthProfileService {
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 		})
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
-		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
-		const firmBranding =
-			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
-		const identityStatus = mapIdentityFromEnp(
-			resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status
+		const brandingFirmId = profileBrandingFirmId({
+			role,
+			ownedFirmId,
+			workspaceActiveContext: workspace.activeContext,
+			workspaceFirmSubOrgId: workspace.firmSubOrgId,
+		})
+		const firmBranding = brandingFirmId ? await loadFirmBranding(brandingFirmId) : null
+		const identityStatus = identityStatusForProfile(
+			userRow.kycBypass,
+			mapIdentityFromEnp(
+				resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status
+			)
 		)
 		const [dailyLiveness, secretaryKind] = await Promise.all([
 			resolveDailyLivenessProfileFields({
@@ -1587,6 +1714,7 @@ export class AuthProfileService {
 				officeAddress: data.officeAddress,
 				commissionArea: data.commissionArea,
 				ulasCompliance: data.ulasCompliance,
+				ulasDate: data.ulasDate ?? undefined,
 			})
 
 			const nextRollYmd =
@@ -1675,7 +1803,7 @@ export class AuthProfileService {
 				enpPatch.ulasNote = data.ulasNote.trim() || null
 			}
 			if (data.ulasDate !== undefined) {
-				enpPatch.ulasDate = parseOptionalProfileDate(data.ulasDate, "ULAS date")
+				enpPatch.ulasDate = parseOptionalProfileDate(data.ulasDate ?? undefined, "ULAS date")
 			}
 			if (data.ulasCompliance !== undefined) {
 				enpPatch.ulasCompliance = data.ulasCompliance.trim() || null

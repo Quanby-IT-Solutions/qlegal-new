@@ -8,6 +8,17 @@ import { toast } from "sonner"
 import type { UserProfile } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+	AlertDialogTrigger,
+} from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -19,7 +30,10 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { useUploadEnpCommissionCertificateMutation } from "@/features/enp-commission-certificate/api/enp-commission-certificate.hooks"
+import {
+	useCancelPendingEnpCommissionCertificateMutation,
+	useUploadEnpCommissionCertificateMutation,
+} from "@/features/enp-commission-certificate/api/enp-commission-certificate.hooks"
 import { EnpCommissionCertificateFileActions } from "@/features/enp-commission-certificate/components/enp-commission-certificate-file-actions"
 import { EnpCommissionRevokedNotice } from "@/features/enp-commission-certificate/components/enp-commission-revoked-notice"
 import {
@@ -48,9 +62,11 @@ export function EnpCommissionCertificateCard({
 	description?: string
 }) {
 	const upload = useUploadEnpCommissionCertificateMutation()
+	const cancelPending = useCancelPendingEnpCommissionCertificateMutation()
 	const inputRef = React.useRef<HTMLInputElement>(null)
 	const [file, setFile] = React.useState<File | null>(null)
 	const [error, setError] = React.useState<string | null>(null)
+	const [cancelOpen, setCancelOpen] = React.useState(false)
 
 	const certificate = profile.enpCommissionCertificate
 	const status = certificate?.status ?? "none"
@@ -173,6 +189,54 @@ export function EnpCommissionCertificateCard({
 				<div className="flex flex-wrap items-center justify-end gap-3">
 					{certificate?.fileObjectId ? (
 						<EnpCommissionCertificateFileActions fileObjectId={certificate.fileObjectId} />
+					) : null}
+					{status === "pending" ? (
+						<AlertDialog open={cancelOpen} onOpenChange={setCancelOpen}>
+							<AlertDialogTrigger
+								render={
+									<Button
+										type="button"
+										variant="outline"
+										disabled={cancelPending.isPending}
+									>
+										Cancel
+									</Button>
+								}
+							/>
+							<AlertDialogContent>
+								<AlertDialogHeader>
+									<AlertDialogTitle>Cancel certificate review?</AlertDialogTitle>
+									<AlertDialogDescription>
+										This withdraws your pending submission. The {brand.shortName} team will not
+										review this file, and you can upload a different certificate afterward.
+									</AlertDialogDescription>
+								</AlertDialogHeader>
+								<AlertDialogFooter>
+									<AlertDialogCancel>Keep pending</AlertDialogCancel>
+									<AlertDialogAction
+										variant="destructive"
+										disabled={cancelPending.isPending}
+										onClick={() => {
+											void cancelPending
+												.mutateAsync()
+												.then(() => {
+													setCancelOpen(false)
+													toast.success("Certificate submission cancelled")
+												})
+												.catch((e: unknown) => {
+													const msg =
+														e instanceof Error
+															? e.message
+															: "Could not cancel the submission. Try again."
+													toast.error(msg)
+												})
+										}}
+									>
+										{cancelPending.isPending ? "Cancelling…" : "Yes, cancel submission"}
+									</AlertDialogAction>
+								</AlertDialogFooter>
+							</AlertDialogContent>
+						</AlertDialog>
 					) : null}
 					{canUpload ? (
 						<Button

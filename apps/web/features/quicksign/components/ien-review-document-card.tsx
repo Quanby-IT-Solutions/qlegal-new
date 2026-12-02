@@ -12,17 +12,28 @@ import { toast } from "sonner"
 import {
 	nonEnpSessionSignerSlots,
 	syncEnpScheduledAtFromNonEnpSigners,
+	type DocumentSigningPartyDetail,
 	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
-	type DocumentSigningPartyDetail,
 	type QuicksignProject,
 	type SessionSignerRole,
 	type SessionSignerSlot,
 	type SigningMode,
+	type SigningScope,
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -52,13 +63,27 @@ import {
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
-import { clampScheduleToNotPast } from "@/features/appointments/components/session-signer-roles-field"
+import { attestationSignerCountFromSigners } from "@/features/appointments/lib/attestation-signer-count"
 import {
 	closeDoconchainTab,
 	openDoconchainPendingTab,
 } from "@/features/appointments/lib/open-doconchain-plot-window"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { QsignFieldPlacement } from "@/features/qsign-signing/components/qsign-field-placement"
+import {
+	notifyQsignWorkDone,
+	notifyQsignWorkOpened,
+	openQsignWorkTab,
+	QSIGN_WORK_POPUP_BLOCKED,
+	subscribeQsignWorkDone,
+	watchQsignWorkTab,
+} from "@/features/qsign-signing/lib/qsign-work-tab"
+import {
+	isQsignSigningProvider,
+	placementSignersFromQuicksign,
+} from "@/features/qsign-signing/lib/signing-ui-data-source"
 
 import {
 	useFinalizeQuicksignMutation,
@@ -82,9 +107,23 @@ import {
 	shouldShowIenLiveSigningPanel,
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
+import { resolveIenDocumentPrincipal } from "../lib/ien-document-principal"
+import { isIenSinglePlotSession, resolveIenEnpCeremonyTarget } from "../lib/ien-enp-ceremony-target"
+import { resolveIenDocumentSteps } from "../lib/ien-enp-signing-steps"
+import {
+	formatIenReviewPartySummary,
+	resolveIenReviewPartyEmail,
+	savedIenReviewSignerCounts,
+	splitIenReviewPartyName,
+} from "../lib/ien-review-add-signers"
+import {
+	clearIenSessionDeepLinkAction,
+	isIenSessionDeepLinkTarget,
+	readIenSessionDeepLink,
+} from "../lib/ien-session-deep-link"
+import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
-import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
-import { formatIenReviewPartySummary, savedIenReviewSignerCounts } from "../lib/ien-review-add-signers"
+import { IenDocumentPreview } from "./ien-document-preview"
 import {
 	formatQuoteSignerRoleSummary,
 	IenQuoteSignerFields,
@@ -92,6 +131,8 @@ import {
 	quoteEditableSignerSlots,
 	quoteSignersMatchQuoteCounts,
 } from "./ien-quote-signer-fields"
+import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
+import { IenSessionStepper } from "./ien-session-stepper"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 import { normalizedWitnessPayloads } from "./quicksign-witness-editor"
 
@@ -107,6 +148,25 @@ function buildIenRoleSignUrl(
 
 function buildIenPrincipalSignUrl(appointmentId: string, documentFileId: string): string {
 	return buildIenRoleSignUrl(appointmentId, documentFileId, "principal")
+}
+
+function buildIenQsignSigningHref(input: {
+	projectId: string
+	appointmentId: string | null
+	documentFileId: string
+	documentTitle: string
+	scope: SigningScope
+}): string {
+	const sessionId = input.appointmentId ?? input.projectId
+	const params = new URLSearchParams({
+		scope: input.scope.kind,
+		sessionId,
+		projectId: input.projectId,
+		documentFileId: input.documentFileId,
+		documentTitle: input.documentTitle,
+	})
+	if (input.scope.kind === "meeting") params.set("appointmentId", input.scope.appointmentId)
+	return `/ien-session/sign?${params.toString()}`
 }
 
 function signatoryPayloadsFromProject(
@@ -138,6 +198,9 @@ type QuoteSignerFormState = {
 	additionalEnps: WitnessPayload[]
 	witnesses: WitnessPayload[]
 }
+
+type IenDocumentStage = ReturnType<typeof resolveIenDocumentSteps>["steps"][number]["key"]
+type EnpLocationDialogAction = "setup" | "continue-to-enp"
 
 function payloadFromMeetingSigner(signer: {
 	email: string
@@ -250,11 +313,14 @@ interface IenReviewDocumentCardProps {
 	projectId: string
 	documentIndex: number
 	documentTitle: string
+	edstReviewRequestId?: string | null
 	principal: SignerPayload
 	sessionSignerRoles: SessionSignerRole[]
 	sessionSignerSlots?: SessionSignerSlot[]
 	reviewParties?: DocumentSigningPartyDetail[]
 	signingMode?: SigningMode | null
+	/** The review request's session mode (T-012: IEN-only single plot before Prepare). */
+	reviewSessionMode?: string | null
 	notarizationType: NotarizationType
 	meeting: MeetingPayload
 	onStatusChange?: () => void
@@ -271,11 +337,13 @@ export function IenReviewDocumentCard({
 	projectId,
 	documentIndex,
 	documentTitle,
+	edstReviewRequestId = null,
 	principal,
 	sessionSignerRoles,
 	sessionSignerSlots: quoteSessionSignerSlots = [],
 	reviewParties = [],
 	signingMode: reviewSigningMode = null,
+	reviewSessionMode = null,
 	notarizationType,
 	meeting,
 	onStatusChange,
@@ -286,6 +354,9 @@ export function IenReviewDocumentCard({
 	const [additionalPrincipals, setAdditionalPrincipals] = React.useState<WitnessPayload[]>([])
 	const [additionalEnps, setAdditionalEnps] = React.useState<WitnessPayload[]>([])
 	const [enpAnchorReady, setEnpAnchorReady] = React.useState(false)
+	const [enpLocationDialogOpen, setEnpLocationDialogOpen] = React.useState(false)
+	const [enpLocationDialogAction, setEnpLocationDialogAction] =
+		React.useState<EnpLocationDialogAction>("setup")
 	const [witnesses, setWitnesses] = React.useState<WitnessPayload[]>([])
 	const [quoteSignersDirty, setQuoteSignersDirty] = React.useState(false)
 	const [quoteSignersPersisted, setQuoteSignersPersisted] = React.useState(false)
@@ -295,8 +366,11 @@ export function IenReviewDocumentCard({
 	const quoteSignersSnapshotRef = React.useRef<QuoteSignerFormState | null>(null)
 	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
-	/** Optimistic: DocOnChain can clear project.plotCompletedAt after a successful plot. */
-	const [localPlotCompletedAt, setLocalPlotCompletedAt] = React.useState<string | null>(null)
+	const [qsignPlacementActive, setQsignPlacementActive] = React.useState(false)
+	const [qsignSignTabOpen, setQsignSignTabOpen] = React.useState(false)
+	const [selectedStage, setSelectedStage] = React.useState<IenDocumentStage | null>(null)
+	const placementFlushRef = React.useRef<(() => Promise<void>) | null>(null)
+	const qsignSignTabWatchStopRef = React.useRef<(() => void) | null>(null)
 
 	const profileQ = useAuthProfileMeQuery()
 	const projectQ = useQuicksignProjectQuery(projectId)
@@ -319,8 +393,9 @@ export function IenReviewDocumentCard({
 			lastName: parts.slice(1).join(" "),
 		}
 	}, [profileQ.data])
-	const isPreSigned =
-		project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
+	const plotDone = Boolean(project?.plotCompletedAt)
+	const isPreSigned = project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
+	const liveQsign = isQsignSigningProvider(project?.signingProvider) && !isPreSigned
 	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
 	const reviewSignersReadyForPlot = Boolean(project?.signersConfirmedAt)
 	const reviewSignerEmails = (project?.signatories ?? [])
@@ -333,13 +408,10 @@ export function IenReviewDocumentCard({
 	const inviteLinksSent = Boolean(
 		project?.principalSigningInviteSentAt || finalizeResult?.signingLinksSent
 	)
-	const linksSent = isPreSigned ? appointmentPrepared : inviteLinksSent
-	const projectPlotDone = Boolean(project?.plotCompletedAt)
-	const presignedUsesDoconchainSeal =
-		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
-	const plotReady =
-		Boolean(project?.doconchainProjectUuid?.trim()) &&
-		(project?.status === "draft" || project?.status === "pending_signatures" || projectPlotDone)
+	const linksSent = inviteLinksSent
+	const presignedUsesEnpSeal =
+		isPreSigned && Boolean(project?.plotCompletedAt && hasQuicksignSigningProject(project))
+	const plotReady = isQuicksignPlotReady(project)
 	const savedWitnessCount = witnessesFromProject(project).length
 	const savedAdditionalPrincipalCount = signatoryPayloadsFromProject(project, "principal", {
 		skipFirst: true,
@@ -375,15 +447,63 @@ export function IenReviewDocumentCard({
 		witnesses,
 	})
 
-	const principalLabel =
-		[principal.firstName, principal.lastName].filter(Boolean).join(" ").trim() || principal.email
-
 	const appointmentId = finalizeResult?.appointmentId ?? project?.appointmentId ?? null
 	const documentFileId = finalizeResult?.documentFileId ?? project?.documentFileId ?? null
+	const placementSigners = React.useMemo(
+		() => placementSignersFromQuicksign(project?.signatories, { preSigned: isPreSigned }),
+		[isPreSigned, project?.signatories]
+	)
 	const anchorReturnPath = "/ien-session"
 
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
 	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
+	// T-012 (IEN only): as on the server, the linked appointment's mode, else the review's.
+	const sessionMode = appointmentId ? appointmentQ.data?.sessionMode : reviewSessionMode
+	/** T-012 (IEN only): signers stay editable until Send; a change asks to re-plot. */
+	const ienSinglePlot = isIenSinglePlotSession(liveQsign, sessionMode)
+	const [replotPrompt, setReplotPrompt] = React.useState<{
+		resolve: (confirmed: boolean) => void
+	} | null>(null)
+	const confirmReplotIfPlotted = React.useCallback(
+		() =>
+			ienSinglePlot && plotDone
+				? new Promise<boolean>(resolve => setReplotPrompt({ resolve }))
+				: Promise.resolve(true),
+		[ienSinglePlot, plotDone]
+	)
+	const settleReplotPrompt = (confirmed: boolean) => {
+		replotPrompt?.resolve(confirmed)
+		setReplotPrompt(null)
+	}
+	// T-012: no quicksign fallback once a live IEN document is linked; the ENP action waits instead.
+	const enpCeremony = resolveIenEnpCeremonyTarget({
+		projectId,
+		projectLoaded: project !== undefined,
+		projectLoadError: projectQ.isError,
+		loadError: appointmentQ.isError || profileQ.isError,
+		liveQsign,
+		appointmentId,
+		sessionMode,
+		plotCompletedAt: project?.plotCompletedAt,
+		documentFileId,
+		enpProfileId: profileQ.data?.id,
+		notarySignerId: project?.signatories?.find(s => s.role === "notary")?.id,
+	})
+	// Until the project loads the provider is unknown, so the ENP action waits too.
+	const enpCeremonyQsign = !project || isQsignSigningProvider(project.signingProvider)
+	const enpCeremonyLoading = enpCeremonyQsign && enpCeremony.status === "loading"
+	const enpCeremonyError = enpCeremonyQsign && enpCeremony.status === "error"
+	// A failed query keeps isError while it refetches; one Retry at a time.
+	const enpCeremonyRetrying =
+		(appointmentQ.isError && appointmentQ.isFetching) ||
+		(profileQ.isError && profileQ.isFetching) ||
+		(projectQ.isError && projectQ.isFetching)
+	const retryEnpCeremony = () => {
+		if (enpCeremonyRetrying) return
+		if (appointmentQ.isError) void appointmentQ.refetch()
+		if (profileQ.isError) void profileQ.refetch()
+		if (projectQ.isError) void projectQ.refetch()
+	}
 	const sourceSignerSlots = React.useMemo(() => {
 		const fromAppointment = appointmentQ.data?.sessionSignerSlots
 		if (fromAppointment && fromAppointment.length > 0) return fromAppointment as SessionSignerSlot[]
@@ -421,6 +541,7 @@ export function IenReviewDocumentCard({
 		}
 	)
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+	const attestationSignerCount = attestationSignerCountFromSigners(meetingSigners?.signers)
 
 	const onSigningStatusChange = React.useCallback(() => {
 		void meetingSignersQ.refetch()
@@ -428,6 +549,65 @@ export function IenReviewDocumentCard({
 		void refetchEnbSigning()
 		onStatusChange?.()
 	}, [meetingSignersQ, onStatusChange, projectQ, refetchEnbSigning])
+	const qsignWorkSessionId = appointmentId ?? projectId
+	const qsignSignDocumentId = documentFileId ?? project?.documentFileId ?? ""
+
+	React.useEffect(() => {
+		return subscribeQsignWorkDone(qsignWorkSessionId, message => {
+			if (message.documentId !== qsignSignDocumentId || message.kind !== "sign") return
+			setQsignSignTabOpen(false)
+			onSigningStatusChange()
+		})
+	}, [onSigningStatusChange, qsignSignDocumentId, qsignWorkSessionId])
+
+	React.useEffect(() => {
+		if (!qsignSignTabOpen) return
+		const refresh = () => {
+			void meetingSignersQ.refetch()
+			void projectQ.refetch()
+		}
+		const onVisibility = () => {
+			if (document.visibilityState === "visible") refresh()
+		}
+		window.addEventListener("focus", refresh)
+		document.addEventListener("visibilitychange", onVisibility)
+		return () => {
+			window.removeEventListener("focus", refresh)
+			document.removeEventListener("visibilitychange", onVisibility)
+		}
+	}, [meetingSignersQ, projectQ, qsignSignTabOpen])
+
+	React.useEffect(
+		() => () => {
+			qsignSignTabWatchStopRef.current?.()
+			qsignSignTabWatchStopRef.current = null
+		},
+		[]
+	)
+
+	const trackQsignSignTab = React.useCallback(
+		(tab: Window) => {
+			qsignSignTabWatchStopRef.current?.()
+			notifyQsignWorkOpened({
+				meetingId: qsignWorkSessionId,
+				documentId: qsignSignDocumentId,
+				kind: "sign",
+			})
+			setQsignSignTabOpen(true)
+			qsignSignTabWatchStopRef.current = watchQsignWorkTab(tab, () => {
+				qsignSignTabWatchStopRef.current = null
+				notifyQsignWorkDone({
+					meetingId: qsignWorkSessionId,
+					documentId: qsignSignDocumentId,
+					kind: "sign",
+				})
+				setQsignSignTabOpen(false)
+				onSigningStatusChange()
+			})
+			tab.focus()
+		},
+		[onSigningStatusChange, qsignSignDocumentId, qsignWorkSessionId]
+	)
 
 	useMeetingSigningUpdatedSync(appointmentId ?? undefined, documentFileId ?? undefined, {
 		enabled: linksSent && Boolean(appointmentId && documentFileId),
@@ -449,6 +629,26 @@ export function IenReviewDocumentCard({
 	)
 	const meetingPrincipal = meetingPrincipals[0]
 	const meetingNotary = meetingSigners?.signers.find(s => s.role === "notary")
+
+	/**
+	 * This document's own principal for the header. The `principal` prop is the session-level
+	 * signer (the resumed project's first principal), so on a multi-document session it named the
+	 * live document's principal on every card, including a pre-signed document whose declared
+	 * principal is someone else.
+	 */
+	const documentPrincipal = React.useMemo(
+		() =>
+			resolveIenDocumentPrincipal({
+				meetingPrincipal,
+				projectPrincipal: signatoryPayloadsFromProject(project, "principal")[0],
+				reviewParties,
+				fallback: principal,
+			}),
+		[meetingPrincipal, principal, project, reviewParties]
+	)
+	const principalLabel =
+		[documentPrincipal.firstName, documentPrincipal.lastName].filter(Boolean).join(" ").trim() ||
+		documentPrincipal.email
 
 	const sessionStartedAtMs = React.useMemo(() => {
 		const raw = appointmentQ.data?.confirmedAt ?? appointmentQ.data?.createdAt
@@ -542,18 +742,47 @@ export function IenReviewDocumentCard({
 		const fromMeetingAdditionalPrincipals = meetingPrincipals.slice(1).map(payloadFromMeetingSigner)
 		const fromMeetingWitnesses = meetingWitnesses.map(payloadFromMeetingSigner)
 		const fromMeetingAdditionalEnps = meetingAdditionalEnps.map(payloadFromMeetingSigner)
+		// Before the IEN appointment is prepared, meeting signers do not exist yet.
+		// Hydrate the ENP's confirmation form from the identities already captured in
+		// the accepted quote instead of asking the ENP to enter them again.
+		const fromQuoteAdditionalPrincipals = reviewParties
+			.filter(party => party.partyIndex > 0 && party.role !== "witness")
+			.map(party => {
+				const names = splitIenReviewPartyName(party)
+				return {
+					email: resolveIenReviewPartyEmail(party),
+					firstName: names.firstName,
+					lastName: names.lastName,
+				}
+			})
+		const fromQuoteWitnesses = reviewParties
+			.filter(party => party.partyIndex > 0 && party.role === "witness")
+			.map(party => {
+				const names = splitIenReviewPartyName(party)
+				return {
+					email: resolveIenReviewPartyEmail(party),
+					firstName: names.firstName,
+					lastName: names.lastName,
+				}
+			})
 		const fromFinalizeWitnesses =
 			finalizeResult?.witnessSignerStatuses?.map(payloadFromFinalizeWitnessStatus) ?? []
 
 		const nextWitnesses = pickQuoteSignerPayloads(
 			fromProjectWitnesses,
-			fromMeetingWitnesses.length > 0 ? fromMeetingWitnesses : fromFinalizeWitnesses,
+			fromMeetingWitnesses.length > 0
+				? fromMeetingWitnesses
+				: fromFinalizeWitnesses.length > 0
+					? fromFinalizeWitnesses
+					: fromQuoteWitnesses,
 			snapshot?.witnesses,
 			slots.witnessCount
 		)
 		const nextAdditionalPrincipals = pickQuoteSignerPayloads(
 			fromProjectAdditionalPrincipals,
-			fromMeetingAdditionalPrincipals,
+			fromMeetingAdditionalPrincipals.length > 0
+				? fromMeetingAdditionalPrincipals
+				: fromQuoteAdditionalPrincipals,
 			snapshot?.additionalPrincipals,
 			slots.additionalPrincipalCount
 		)
@@ -599,6 +828,7 @@ export function IenReviewDocumentCard({
 		meetingAdditionalEnps,
 		meetingPrincipals,
 		meetingWitnesses,
+		reviewParties,
 		project,
 		quoteSignersDirty,
 		quoteSignersPersisted,
@@ -612,7 +842,7 @@ export function IenReviewDocumentCard({
 		localEnpSigned: enpSignCompletion.localEnpSigned,
 		projectSigningComplete: project?.signingComplete,
 		meetingCompleted: meetingSigners?.completed,
-		presignedUsesDoconchainSeal,
+		presignedUsesDoconchainSeal: presignedUsesEnpSeal,
 		enpSignedValidForPresignedSeal,
 		projectNotarySignedAt: project?.signatories?.find(s => s.role === "notary")?.signedAt,
 		meetingNotarySignedAt: meetingNotary?.signedAt,
@@ -636,32 +866,16 @@ export function IenReviewDocumentCard({
 		inviteLinksSent,
 		meetingSigners: meetingSigners?.signers,
 	})
-	React.useEffect(() => {
-		const serverAt = meetingSigners?.plotCompletedAt ?? project?.plotCompletedAt
-		if (!serverAt) return
-		setLocalPlotCompletedAt(prev => prev ?? String(serverAt))
-	}, [meetingSigners?.plotCompletedAt, project?.plotCompletedAt])
-	React.useEffect(() => {
-		// Presigned session already past plotting (links/attestation) — lock plot as done.
-		if (!isPreSigned) return
-		if (!(effectiveLinksSent || inviteLinksSent)) return
-		setLocalPlotCompletedAt(prev => prev ?? new Date().toISOString())
-	}, [effectiveLinksSent, inviteLinksSent, isPreSigned])
-	/**
-	 * Plot is done when any of: optimistic local confirm, project/meeting timestamp,
-	 * or (presigned) signing links / session already advanced past the plot step.
-	 * DocOnChain recreate can null `project.plotCompletedAt` after a successful plot.
-	 */
-	const plotDone = Boolean(
-		localPlotCompletedAt ||
-			meetingSigners?.plotCompletedAt ||
-			project?.plotCompletedAt ||
-			(isPreSigned && (effectiveLinksSent || inviteLinksSent))
-	)
 	const partyAttestationsQ = useListAppointmentIenAttestationsQuery(
 		appointmentId ?? null,
 		documentFileId ?? null,
-		{ enabled: Boolean(isPreSigned && effectiveLinksSent && !enpSigned) }
+		{
+			// Live docs too: the ENP's "once per session" certification copy depends on it.
+			enabled: Boolean(
+				(isPreSigned && effectiveLinksSent && !enpSigned) ||
+				(!isPreSigned && !enpSigned && appointmentId && documentFileId)
+			),
+		}
 	)
 	const partyAttestationsData = partyAttestationsQ.data as ListIenAttestationsResponse | undefined
 	const partyAttestations = partyAttestationsData?.partyAttestations ?? []
@@ -701,7 +915,9 @@ export function IenReviewDocumentCard({
 	 */
 	const signersLocked = isPreSigned
 		? Boolean(enpSigned || enbSigningActive || enbSigningComplete)
-		: Boolean(principalSigned || signingComplete || enpSigned)
+		: Boolean(
+				principalSigned || signingComplete || enpSigned || (ienSinglePlot && effectiveLinksSent)
+			)
 	const quoteSignersSaveDisabled =
 		signersLocked ||
 		setQuoteSignersMutation.isPending ||
@@ -714,6 +930,42 @@ export function IenReviewDocumentCard({
 			(quoteSignersReadyForPlot || quoteSignersPersisted))
 	const canAccessNotarized = isPreSigned ? enpSigned : signingComplete
 	const documentSigningComplete = signingComplete
+	const documentSteps = resolveIenDocumentSteps({
+		isPreSigned: Boolean(isPreSigned),
+		signersReady: !quoteSignersDirty && !quoteSignersBlockPlot && !reviewSignersBlockPlot,
+		plotDone,
+		linksSent: effectiveLinksSent,
+		partiesDone: isPreSigned
+			? partyAttestationsComplete && partiesDocumentComplete
+			: partiesDocumentComplete,
+		enpSigned,
+	})
+	const activeStage =
+		selectedStage ?? documentSteps.steps[documentSteps.currentIndex]?.key ?? ("enp" as const)
+	const activeStepIndex = Math.max(
+		0,
+		documentSteps.steps.findIndex(step => step.key === activeStage)
+	)
+	const activeStep = documentSteps.steps[activeStepIndex]
+	const activeStepDescription = {
+		witnesses: appointmentId
+			? "Review the signers and adjust pending signing times here, even for urgent sessions."
+			: "Confirm the parties and schedules before continuing.",
+		plot: "Place each signer’s fields in the right spot on the document.",
+		parties: isPreSigned
+			? "Set the signing location so parties can verify presence and attest."
+			: "Choose the signing location, then share a link with each party.",
+		enp: "Review the document and sign it as the ENP.",
+	}[activeStage]
+	const showEnpLocationAnchor =
+		Boolean(appointmentId && documentFileId && !enpSigned) &&
+		(activeStage === "parties" || activeStage === "enp")
+
+	React.useEffect(() => {
+		if (!selectedStage) return
+		if (documentSteps.steps.find(step => step.key === selectedStage)?.state !== "locked") return
+		setSelectedStage(null)
+	}, [documentSteps.steps, selectedStage])
 	const headlinePhase = resolveIenDocumentHeadlinePhase({
 		plotDone,
 		clientDone: isPreSigned
@@ -794,7 +1046,7 @@ export function IenReviewDocumentCard({
 			{
 				key: "principal",
 				role: "principal",
-				name: principalLabel || principal.email || "Principal",
+				name: principalLabel || documentPrincipal.email || "Principal",
 				signUrl: principalSignUrl,
 			},
 		]
@@ -880,7 +1132,7 @@ export function IenReviewDocumentCard({
 		isPreSigned,
 		meetingPrincipals,
 		meetingWitnesses,
-		principal.email,
+		documentPrincipal.email,
 		principalLabel,
 		principalSignUrl,
 		project,
@@ -971,6 +1223,7 @@ export function IenReviewDocumentCard({
 			toast.error("Complete every signer field from your quote (name and email).")
 			return
 		}
+		if (!(await confirmReplotIfPlotted())) return
 
 		try {
 			const savedState: QuoteSignerFormState = {
@@ -992,7 +1245,11 @@ export function IenReviewDocumentCard({
 			void projectQ.refetch()
 			onStatusChange?.()
 			if (plotDone) {
-				toast.success("Signers saved. Re-open the plotter to place their signature fields.")
+				toast.success(
+					ienSinglePlot
+						? "Signers saved. If you changed who signs, plot their signature fields again."
+						: "Signers saved. Re-open the plotter to place their signature fields."
+				)
 			} else {
 				toast.success("Signers saved for this document.")
 			}
@@ -1007,6 +1264,7 @@ export function IenReviewDocumentCard({
 		witnesses: { firstName: string; lastName: string; email: string }[]
 		presignedViewers: { firstName: string; lastName: string; email: string }[]
 	}) {
+		if (!(await confirmReplotIfPlotted())) return
 		await setQuoteSignersMutation.mutateAsync({
 			id: projectId,
 			additionalPrincipals: input.additionalPrincipals,
@@ -1020,32 +1278,34 @@ export function IenReviewDocumentCard({
 		void projectQ.refetch()
 		onStatusChange?.()
 		toast.success(
-			plotDone
-				? "Signers saved. Re-open the plotter so DocOnChain roles match this document."
-				: "Signers saved. To-sign parties will plot as Signers, presigned parties as Viewers, and you sign last."
+			plotDone && ienSinglePlot
+				? "Signers saved. If you changed who signs, plot their signature fields again."
+				: plotDone
+					? "Signers saved. Re-open the plotter so DocOnChain roles match this document."
+					: "Signers saved. To-sign parties will plot as Signers, presigned parties as Viewers, and you sign last."
 		)
 	}
 
 	async function handleUpdateSchedules() {
 		if (!appointmentId || !schedulesDirty || !draftSignerSlots.length) return
-		const clamped = draftSignerSlots.map(slot => ({
+		const sessionSignerSlots = draftSignerSlots.map(slot => ({
 			...slot,
-			scheduledAt: clampScheduleToNotPast(slot.scheduledAt.trim()),
+			scheduledAt: slot.scheduledAt.trim(),
 		}))
-		const sessionSignerSlots =
-			nonEnpSessionSignerSlots(clamped).length > 0
-				? syncEnpScheduledAtFromNonEnpSigners(clamped)
-				: clamped
-		if (sessionSignerSlots.some(slot => !slot.scheduledAt || !slot.role)) {
+		const normalizedSlots =
+			nonEnpSessionSignerSlots(sessionSignerSlots).length > 0
+				? syncEnpScheduledAtFromNonEnpSigners(sessionSignerSlots)
+				: sessionSignerSlots
+		if (normalizedSlots.some(slot => !slot.scheduledAt || !slot.role)) {
 			toast.error("Each signer needs a valid schedule before updating.")
 			return
 		}
 		try {
 			await rescheduleSlotsMutation.mutateAsync({
 				id: appointmentId,
-				sessionSignerSlots,
+				sessionSignerSlots: normalizedSlots,
 			})
-			setDraftSignerSlots(sessionSignerSlots)
+			setDraftSignerSlots(normalizedSlots)
 			setSchedulesDirty(false)
 			void appointmentQ.refetch()
 			void meetingSignersQ.refetch()
@@ -1080,8 +1340,8 @@ export function IenReviewDocumentCard({
 		if (effectiveLinksSent) {
 			return
 		}
-		if (!isPreSigned && appointmentId && !enpAnchorReady) {
-			toast.error("Set the ENP signing location before sending signing links.")
+		if (appointmentId && !enpAnchorReady) {
+			openEnpLocationDialog("setup")
 			return
 		}
 
@@ -1091,7 +1351,10 @@ export function IenReviewDocumentCard({
 				additionalEnps: additionalEnps.map(s => ({ ...s })),
 				witnesses: witnesses.map(s => ({ ...s })),
 			}
-			const prepareOnly = !isPreSigned && !appointmentId
+			// First prepare the appointment for every signing mode. Pre-signed
+			// attestation invites go out only on the later Send sign links action,
+			// after the ENP has verified the signing location.
+			const prepareOnly = !appointmentId
 			const result = (await finalizeMeeting.mutateAsync({
 				id: projectId,
 				scheduledAt: buildScheduledAtIso(meeting.date, meeting.time),
@@ -1117,11 +1380,17 @@ export function IenReviewDocumentCard({
 			void projectQ.refetch()
 			onStatusChange?.()
 			if (isPreSigned) {
-				toast.success(
-					result.signingLinksSent
-						? `Session created for document ${documentIndex}. Attestation links were sent to the signers — you can sign & seal once everyone attests.`
-						: `Session created for document ${documentIndex}, but attestation links were not sent. Try Send sign links again.`
-				)
+				if (prepareOnly) {
+					toast.success(
+						`Session prepared for document ${documentIndex}. Confirm your signing location before sending attestation links.`
+					)
+				} else {
+					toast.success(
+						result.signingLinksSent
+							? `Attestation links sent for document ${documentIndex}. You can sign and seal once everyone attests.`
+							: `Session ready for document ${documentIndex}, but attestation links were not sent. Try Send sign links again.`
+					)
+				}
 			} else if (!result.signingLinksSent) {
 				toast.success(
 					`Session prepared for document ${documentIndex}. Capture your ENP signing location before sending links.`
@@ -1196,11 +1465,46 @@ export function IenReviewDocumentCard({
 			return false
 		}
 		const ok = await plotting.handleConfirmPlotDone()
-		if (ok) {
-			setLocalPlotCompletedAt(new Date().toISOString())
-			onStatusChange?.()
-		}
+		if (ok) onStatusChange?.()
 		return ok
+	}
+
+	async function handleInlinePlotDone() {
+		const complete = await handleConfirmPlotDone()
+		if (!complete) return
+		placementFlushRef.current = null
+		setQsignPlacementActive(false)
+		setSelectedStage("parties")
+		onStatusChange?.()
+	}
+
+	const refetchProject = projectQ.refetch
+	const handleStageChange = React.useCallback(
+		(stage: IenDocumentStage) => {
+			const finishNavigation = () => {
+				placementFlushRef.current = null
+				setQsignPlacementActive(false)
+				setSelectedStage(stage)
+				if (qsignPlacementActive) {
+					void refetchProject()
+					onStatusChange?.()
+				}
+			}
+			const flush = placementFlushRef.current
+			if (!qsignPlacementActive || !flush) {
+				finishNavigation()
+				return
+			}
+			void flush()
+				.then(finishNavigation)
+				.catch(() => toast.error("Could not save the fields before changing steps."))
+		},
+		[onStatusChange, qsignPlacementActive, refetchProject]
+	)
+
+	function openEnpLocationDialog(action: EnpLocationDialogAction = "setup") {
+		setEnpLocationDialogAction(action)
+		setEnpLocationDialogOpen(true)
 	}
 
 	async function handlePlotClick() {
@@ -1214,6 +1518,10 @@ export function IenReviewDocumentCard({
 		}
 		if (quoteSignersBlockPlot) {
 			toast.error("Complete and save all quote signer slots before plotting.")
+			return
+		}
+		if (isQsignSigningProvider(project?.signingProvider)) {
+			setQsignPlacementActive(true)
 			return
 		}
 
@@ -1251,6 +1559,38 @@ export function IenReviewDocumentCard({
 	}
 
 	function openEnpSign() {
+		if (!enpAnchorReady) {
+			openEnpLocationDialog("setup")
+			return
+		}
+		if (enpCeremonyQsign) {
+			if (enpCeremony.status === "error") {
+				retryEnpCeremony()
+				toast.error("Could not load the session document. Trying again.")
+				return
+			}
+			if (enpCeremony.status !== "ready") {
+				toast.info("Loading the session document. Try again in a moment.")
+				return
+			}
+			const href = buildIenQsignSigningHref({
+				projectId,
+				appointmentId,
+				documentFileId: qsignSignDocumentId,
+				documentTitle,
+				scope: enpCeremony.scope,
+			})
+			const tab = openQsignWorkTab(
+				href,
+				`qsign-ien-sign-${qsignWorkSessionId}-${qsignSignDocumentId}`
+			)
+			if (!tab) {
+				toast.error(QSIGN_WORK_POPUP_BLOCKED)
+				return
+			}
+			trackQsignSignTab(tab)
+			return
+		}
 		if (!enpSignUrl.trim()) {
 			toast.error("Signing link is not ready yet. Try again in a moment.")
 			return
@@ -1260,593 +1600,827 @@ export function IenReviewDocumentCard({
 
 	const sendLoading =
 		finalizeMeeting.isPending || setQuoteSignersMutation.isPending || initiateSigning.isPending
+	const sendButtonLabel =
+		isPreSigned && sendLoading
+			? appointmentPrepared
+				? "Sending sign links…"
+				: "Preparing signing session…"
+			: appointmentPrepared
+				? "Send sign links"
+				: "Prepare signing session"
 
 	React.useEffect(() => {
-		// Pre-signed: after plotting completes, immediately create the session so the ENP can sign & seal.
-		// This avoids an extra click ("Create session") and matches the intended presigned flow.
+		// Pre-signed: after plotting + location/attestation, create the session so the ENP can sign & seal.
 		if (!isPreSigned) {
 			presignedAutoSessionRef.current = false
 			return
 		}
 		if (!plotDone || effectiveLinksSent || sendLoading) return
+		if (appointmentId && !enpAnchorReady) return
 		if (presignedAutoSessionRef.current) return
 
 		presignedAutoSessionRef.current = true
 		void handleSendSignLink()
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: we only auto-trigger on state edge
-	}, [effectiveLinksSent, isPreSigned, plotDone, sendLoading])
+	}, [appointmentId, effectiveLinksSent, enpAnchorReady, isPreSigned, plotDone, sendLoading])
+
+	// /ien-session?appointmentId=…&documentFileId=…&action=enp-sign (ENP email / old ENP page):
+	// scroll to and highlight the card, then select the ENP step when signing is ready. The ENP
+	// opens the standalone signing tab from its button so the browser recognizes a user gesture.
+	const [deepLink] = React.useState(readIenSessionDeepLink)
+	const deepLinkTarget = isIenSessionDeepLinkTarget(deepLink, { appointmentId, documentFileId })
+	const deepLinkCardRef = React.useRef<HTMLDivElement>(null)
+	const deepLinkScrolledRef = React.useRef(false)
+	const deepLinkStageSelectedRef = React.useRef(false)
+	React.useEffect(() => {
+		if (!deepLinkTarget || deepLinkScrolledRef.current) return
+		deepLinkScrolledRef.current = true
+		deepLinkCardRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" })
+	}, [deepLinkTarget])
+	const deepLinkEnpSignReady =
+		isQsignSigningProvider(project?.signingProvider) &&
+		(isPreSigned ? effectiveLinksSent : plotDone) &&
+		(!isPreSigned || enpAnchorReady) &&
+		enpReadyToSign &&
+		enpCeremony.status === "ready"
+	React.useEffect(() => {
+		if (!deepLinkTarget || deepLink?.action !== "enp-sign" || deepLinkStageSelectedRef.current)
+			return
+		if (enpSigned) {
+			deepLinkStageSelectedRef.current = true
+			clearIenSessionDeepLinkAction()
+			return
+		}
+		if (!deepLinkEnpSignReady) return
+		deepLinkStageSelectedRef.current = true
+		clearIenSessionDeepLinkAction()
+		handleStageChange("enp")
+	}, [deepLink?.action, deepLinkEnpSignReady, deepLinkTarget, enpSigned, handleStageChange])
 
 	return (
-		// Single wrapper: the parent panel lays cards out in a grid, and a fragment would split
-		// the location anchor card and the document card into separate grid cells.
 		<div className="min-w-0">
-			{!isPreSigned && appointmentId && !effectiveLinksSent ? (
-				<EnpLocationAnchorCard
-					appointmentId={appointmentId}
-					returnPath={anchorReturnPath}
-					enabled
-					onReady={setEnpAnchorReady}
-					className="mb-3"
-				/>
-			) : null}
-			{isPreSigned &&
-			appointmentId &&
-			effectiveLinksSent &&
-			!enpSigned &&
-			!partyAttestationsComplete ? (
-				<EnpLocationAnchorCard
-					appointmentId={appointmentId}
-					returnPath={anchorReturnPath}
-					enabled
-					onReady={setEnpAnchorReady}
-					className="mb-3"
-				/>
-			) : null}
+			{/* One always-mounted live region, so a branch that first renders while loading is announced. */}
+			<span role="status" aria-live="polite" className="sr-only">
+				{enpCeremonyLoading
+					? "Loading the session document."
+					: enpCeremonyError
+						? "Could not load the session document."
+						: ""}
+			</span>
 			<div
+				ref={deepLinkCardRef}
+				data-deep-link-target={deepLinkTarget || undefined}
 				className={cn(
-					"space-y-3 rounded-lg border p-3",
-					signingComplete
-						? "border-emerald-500/40 bg-emerald-500/10"
-						: effectiveLinksSent
-							? "border-emerald-500/30 bg-emerald-500/5"
-							: null
+					"scroll-mt-4 space-y-4",
+					deepLinkTarget && !signingComplete && "ring-primary/60 ring-2"
 				)}
 			>
-				<div className="space-y-2">
-					<div className="flex flex-wrap items-start justify-between gap-2">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-							Document {documentIndex}
-						</p>
-						<div className="flex flex-wrap gap-1.5">
-							{savedAdditionalPrincipalCount > 0 ? (
-								<Badge variant="outline" className="text-[0.625rem] font-normal">
-									{savedAdditionalPrincipalCount + 1} client
-									{savedAdditionalPrincipalCount + 1 === 1 ? "" : "s"}
-								</Badge>
-							) : null}
-							{savedWitnessCount > 0 ? (
-								<Badge variant="outline" className="text-[0.625rem] font-normal">
-									{savedWitnessCount} witness{savedWitnessCount === 1 ? "" : "es"}
-								</Badge>
-							) : null}
-							{savedAdditionalEnpCount > 0 ? (
-								<Badge variant="outline" className="text-[0.625rem] font-normal">
-									{savedAdditionalEnpCount + 1} ENP{savedAdditionalEnpCount + 1 === 1 ? "" : "s"}
-								</Badge>
-							) : null}
-							{plotDone && !signingComplete ? (
-								<Badge variant="secondary" className="text-[0.625rem] font-normal">
-									Plotted
-								</Badge>
-							) : null}
-							{effectiveLinksSent && !enpSigned ? (
-								<Badge className="gap-1 text-[0.625rem] font-normal">
-									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
-									{isPreSigned ? "Session ready" : "Links sent"}
-								</Badge>
-							) : null}
-							{signingComplete ? (
-								<Badge className="gap-1 bg-emerald-600 text-[0.625rem] font-normal text-white hover:bg-emerald-600">
-									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
-									Notarized
-								</Badge>
-							) : enpSigned ? (
-								<Badge className="gap-1 text-[0.625rem] font-normal">
-									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
-									ENP signed
-								</Badge>
-							) : null}
-						</div>
-					</div>
-					<p
-						className="text-sm leading-snug font-medium [overflow-wrap:anywhere] wrap-break-word"
-						title={documentTitle}
-					>
-						{documentTitle}
-					</p>
-					<p className="text-muted-foreground text-[0.6875rem] leading-snug wrap-break-word">
-						Principal: {principalLabel || "—"}
-						{principal.email ? ` (${principal.email})` : null}
-					</p>
+				<div className="bg-background rounded-2xl border px-4 py-3">
+					<IenSessionStepper {...documentSteps} onSelectedStageChange={handleStageChange} />
 				</div>
-
-				<Collapsible
-					id={tourAnchors.ienAddWitnesses}
-					open={quoteSignersSectionCollapsible ? quoteSignersExpanded : true}
-					onOpenChange={open => {
-						if (quoteSignersSectionCollapsible) setQuoteSignersExpanded(open)
-					}}
-					className="space-y-2 rounded-md border border-dashed p-2.5"
-				>
-					{quoteSignersSectionCollapsible ? (
-						<CollapsibleTrigger className="group flex w-full items-start justify-between gap-2 text-left">
-							<div className="min-w-0 space-y-1">
-								<p className="text-xs font-medium">Signers for this document</p>
-								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-									{useReviewAddSigners
-										? formatIenReviewPartySummary(reviewParties, savedReviewSignerCounts)
-										: formatQuoteSignerRoleSummary(sessionSignerRoles)}{" "}
-									{effectiveLinksSent
-										? "Signing links sent — expand to review signers."
-										: useReviewAddSigners && reviewSignersReadyForPlot
-											? "Signers saved — expand to review or edit."
-											: useReviewAddSigners
-												? "Add or confirm signers, then plot."
-												: "Signers saved — expand to review or edit."}
-								</p>
-								{savedSignersSummary ? (
-									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-										{savedSignersSummary}
-									</p>
-								) : null}
-							</div>
-							<HugeiconsIcon
-								icon={ArrowDown01Icon}
-								strokeWidth={2}
-								className="text-muted-foreground mt-0.5 size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
-							/>
-						</CollapsibleTrigger>
-					) : (
-						<p className="text-xs font-medium">Signers for this document</p>
-					)}
-					<CollapsibleContent className="space-y-2">
-						{useReviewAddSigners ? (
-							<IenReviewAddSignersControl
-								parties={reviewParties}
-								party0Email={principal.email}
-								enp={{
-									userId: profileQ.data?.id ?? `qs-enp:${sessionEnp.email || "self"}`,
-									email: sessionEnp.email,
-									firstName: sessionEnp.firstName,
-									lastName: sessionEnp.lastName,
-									displayName:
-										[sessionEnp.firstName, sessionEnp.lastName].filter(Boolean).join(" ") ||
-										sessionEnp.email,
-								}}
-								savedEmails={reviewSignerEmails}
-								signersConfirmedAt={project?.signersConfirmedAt}
-								plotDone={plotDone}
-								disabled={signersLocked || plotDone}
-								saving={setQuoteSignersMutation.isPending}
-								onSave={handleSaveReviewSigners}
-							/>
-						) : null}
-						{useReviewAddSigners ? null : (
-						<IenQuoteSignerFields
-							sessionSignerRoles={sessionSignerRoles}
-							sessionEnp={sessionEnp}
-							primaryPrincipal={principal}
-							additionalPrincipals={additionalPrincipals}
-							additionalEnps={additionalEnps}
-							witnesses={witnesses}
-							disabled={signersLocked || setQuoteSignersMutation.isPending}
-							hideRoleSummary={quoteSignersSectionCollapsible}
-							idPrefix={`ien-doc-${documentIndex}`}
-							sessionSignerSlots={displaySignerSlots}
-							schedulesEditable={schedulesEditable}
-							slotSignedByIndex={slotSignedByIndex}
-							onSessionSignerSlotsChange={next => {
-								setDraftSignerSlots(next)
-								setSchedulesDirty(true)
-								setQuoteSignersExpanded(true)
-							}}
-							onAdditionalPrincipalsChange={next => {
-								setAdditionalPrincipals(
-									padSignersToCount(next, quoteSlots.additionalPrincipalCount)
-								)
-								setQuoteSignersDirty(true)
-								setQuoteSignersPersisted(false)
-								setQuoteSignersExpanded(true)
-							}}
-							onAdditionalEnpsChange={next => {
-								setAdditionalEnps(padSignersToCount(next, quoteSlots.additionalEnpCount))
-								setQuoteSignersDirty(true)
-								setQuoteSignersPersisted(false)
-								setQuoteSignersExpanded(true)
-							}}
-							onWitnessesChange={next => {
-								setWitnesses(padSignersToCount(next, quoteSlots.witnessCount))
-								setQuoteSignersDirty(true)
-								setQuoteSignersPersisted(false)
-								setQuoteSignersExpanded(true)
-							}}
-						/>
-						)}
-						{!HIDE_SCHEDULE_TIMES && displaySignerSlots.length > 0 ? (
-							<div className="space-y-1.5">
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									className="w-full sm:w-auto"
-									disabled={
-										!schedulesEditable ||
-										!schedulesDirty ||
-										rescheduleSlotsMutation.isPending ||
-										draftSignerSlots.length === 0
-									}
-									onClick={() => void handleUpdateSchedules()}
-								>
-									{rescheduleSlotsMutation.isPending && <Spinner className="mr-2" />}
-									Update schedules
-								</Button>
-								{!appointmentId ? (
-									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-										Schedules were set on Send Quote. Prepare the session to reschedule signers.
-									</p>
-								) : schedulesDirty ? (
-									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-										Save to update signing windows. Signers who already received links get a
-										Messages update.
-									</p>
-								) : (
-									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-										Pending signers can be rescheduled. Signed signers show “Signed — locked” and
-										cannot be rescheduled.
-									</p>
-								)}
-							</div>
-						) : null}
-						{!useReviewAddSigners && editableQuoteSignerCount > 0 ? (
-							<>
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									className="w-full sm:w-auto"
-									disabled={quoteSignersSaveDisabled}
-									onClick={() => void handleSaveQuoteSigners()}
-								>
-									{setQuoteSignersMutation.isPending && <Spinner className="mr-2" />}
-									Save signers
-								</Button>
-								{quoteSignersDirty ? (
-									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-										{isPreSigned
-											? "Save signers before sealing so they receive signing links in Messages."
-											: "Save signers before plotting so their fields appear in the signature plotter."}
-									</p>
-								) : quoteSignersReadyForPlot || quoteSignersPersisted ? (
-									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-										Signers saved for this document.
-									</p>
-								) : !quoteSignersReadyForPlot ? (
-									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-										Complete all {editableQuoteSignerCount} editable signer slot
-										{editableQuoteSignerCount === 1 ? "" : "s"} from your quote, then save.
-									</p>
-								) : null}
-							</>
-						) : null}
-					</CollapsibleContent>
-				</Collapsible>
-
-				{!plotDone || isPreSigned || !effectiveLinksSent ? (
-					<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-						{/* Never show Plot after it succeeded or the session moved to attestation / seal. */}
-						{!plotDone ? (
-							<Button
-								type="button"
-								size="sm"
-								variant="default"
-								className="sm:flex-1"
-								disabled={
-									!plotReady ||
-									plotting.isPlottingPending ||
-									sendLoading ||
-									quoteSignersDirty ||
-									quoteSignersBlockPlot ||
-									reviewSignersBlockPlot
-								}
-								onClick={() => void handlePlotClick()}
-							>
-								{plotting.isPlottingPending && <Spinner className="mr-2" />}
-								Plot signature
-							</Button>
-						) : null}
-
-						{isPreSigned ? (
-							enpSigned ? (
-								<Button type="button" size="sm" variant="outline" className="sm:flex-1" disabled>
-									<HugeiconsIcon
-										icon={CheckmarkCircle02Icon}
-										className="mr-1.5 size-3.5"
-										strokeWidth={2}
-									/>
-									ENP signed
-								</Button>
-							) : effectiveLinksSent && enpSignUrl && enpReadyToSign ? (
-								<Button
-									type="button"
-									size="sm"
-									variant="default"
-									className="sm:flex-1"
-									onClick={openEnpSign}
-								>
-									Sign &amp; seal (ENP)
-								</Button>
-							) : effectiveLinksSent && enpSignUrl ? (
-								<Button type="button" size="sm" variant="default" className="sm:flex-1" disabled>
-									<Spinner className="mr-2" />
-									Waiting for client attestation
-								</Button>
-							) : (
-								<Button
-									type="button"
-									size="sm"
-									variant="default"
-									className="sm:flex-1"
-									disabled={
-										!plotDone ||
-										sendLoading ||
-										quoteSignersDirty ||
-										quoteSignersBlockPlot ||
-										reviewSignersBlockPlot
-									}
-									onClick={() => void handleSendSignLink()}
-								>
-									{sendLoading && <Spinner className="mr-2" />}
-									{sendLoading ? "Creating signing link…" : "Create signing link"}
-								</Button>
-							)
-						) : !effectiveLinksSent ? (
-							<Button
-								type="button"
-								size="sm"
-								variant="default"
-								className="sm:flex-1"
-								disabled={
-									!plotDone ||
-									sendLoading ||
-									quoteSignersDirty ||
-									quoteSignersBlockPlot ||
-									reviewSignersBlockPlot ||
-									(appointmentPrepared && !enpAnchorReady)
-								}
-								onClick={() => void handleSendSignLink()}
-							>
-								{sendLoading && <Spinner className="mr-2" />}
-								{appointmentPrepared ? "Send sign links" : "Prepare signing session"}
-							</Button>
-						) : null}
+				<div className="bg-background flex min-w-0 items-center gap-3 rounded-2xl border px-4 py-3">
+					<div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold">
+						{documentIndex}
 					</div>
-				) : null}
-
-				{isPreSigned && effectiveLinksSent && !enpSigned && partyAttestations.length > 0 ? (
-					<div className="space-y-2 border-t pt-3">
-						<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
-							Signer attestation
-						</p>
-						<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-							Each principal and witness received an attestation link by email and Messages. They
-							confirm today&apos;s liveness and their location near your signing location, check the
-							attestation, then click Done. Sign &amp; seal unlocks once everyone has attested.
-						</p>
-						{partyAttestations.map(party => (
-							<div
-								key={`${party.role}:${party.userId}`}
-								className="flex items-center justify-between gap-2 rounded-md border p-2.5"
-							>
-								<p className="text-xs font-medium">
-									{party.role === "principal" ? "Principal" : "Witness"}: {party.name}
-								</p>
-								{party.attested ? (
-									<Badge className="gap-1 text-[0.625rem] font-normal">
-										<HugeiconsIcon
-											icon={CheckmarkCircle02Icon}
-											className="size-3"
-											strokeWidth={2}
-										/>
-										Attested
-									</Badge>
-								) : (
-									<Badge variant="outline" className="text-[0.625rem] font-normal">
-										Waiting
-									</Badge>
-								)}
-							</div>
-						))}
-					</div>
-				) : null}
-
-				{showLiveSigningPanel ? (
-					<div className="space-y-2.5 border-t pt-3">
-						<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
-							Signing links for this document
-						</p>
-						{signerLinks.map(link => (
-							<div key={link.key} className="space-y-1.5">
-								{(() => {
-									const signed = isSignerLinkSigned(link)
-									const isWitness = link.role === "witness"
-									const waitingOnPrincipal = isWitness && !principalSigned && !signed
-									const showWitnessHandoff = isWitness && principalSigned && !signed
-
-									if (signed) {
-										return (
-											<div className="flex items-center justify-between gap-2 rounded-md border p-2.5">
-												<p className="text-xs font-medium">
-													{link.role === "principal" ? "Principal" : "Witness"}: {link.name}
-												</p>
-												<Badge className="gap-1 text-[0.625rem] font-normal">
-													<HugeiconsIcon
-														icon={CheckmarkCircle02Icon}
-														className="size-3"
-														strokeWidth={2}
-													/>
-													Signed
-												</Badge>
-											</div>
-										)
-									}
-
-									if (waitingOnPrincipal) {
-										return (
-											<div className="rounded-md border border-dashed p-2.5">
-												<p className="text-xs font-medium">Witness: {link.name}</p>
-												<p className="text-muted-foreground mt-1 text-[0.6875rem] leading-snug">
-													QR code, direct link, email, and Messages invite unlock after the
-													principal finishes signing.
-												</p>
-											</div>
-										)
-									}
-
-									if (isWitness && !showWitnessHandoff) {
-										return null
-									}
-
-									return (
-										<>
-											<p className="text-xs font-medium">
-												{link.role === "principal" ? "Principal" : "Witness"}: {link.name}
-											</p>
-											<EnbPrincipalHandoffPanel
-												signUrl={link.signUrl}
-												principalLabel={link.name}
-												qrLabel={`QR code for ${link.name} to sign the document`}
-												showOpenButton={false}
-											/>
-										</>
-									)
-								})()}
-							</div>
-						))}
-						{enpSigned ? (
-							<div className="flex items-center justify-between gap-2 rounded-md border p-2.5">
-								<p className="text-xs font-medium">ENP (notary): You</p>
-								<Badge className="gap-1 text-[0.625rem] font-normal">
-									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
-									Signed
-								</Badge>
-							</div>
-						) : enpReadyToSign && enpSignUrl ? (
-							<div className="space-y-1.5">
-								<p className="text-xs font-medium">ENP (notary)</p>
-								<div className="flex flex-col gap-2 sm:flex-row">
-									<Button type="button" size="sm" className="sm:flex-1" onClick={openEnpSign}>
-										Sign as notary (ENP)
-									</Button>
-									<Button
-										type="button"
-										size="sm"
-										variant="outline"
-										className="sm:w-auto"
-										onClick={() => {
-											navigator.clipboard
-												.writeText(enpSignUrl)
-												.then(() => toast.success("ENP signing link copied."))
-												.catch(() => toast.error("Could not copy the ENP signing link."))
-										}}
-									>
-										Copy link
-									</Button>
-								</div>
-								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-									Everyone assigned to this document has signed. Apply your notary seal and
-									certificate.
-								</p>
-							</div>
-						) : effectiveLinksSent && principalSigned && hasWitnesses && !witnessesSigned ? (
-							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-								Share the witness QR / link below (or from email &amp; Messages). Sign as notary
-								unlocks after witnesses finish this document.
+					<div className="min-w-0 flex-1 space-y-1">
+						<div className="flex flex-wrap items-center gap-2">
+							<p className="truncate text-sm font-medium" title={documentTitle}>
+								{documentTitle}
 							</p>
-						) : effectiveLinksSent && principalSigned && !partiesDocumentComplete ? (
-							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-								Waiting for all assigned parties to finish signing this document before you can seal
-								as ENP.
-							</p>
-						) : effectiveLinksSent && partiesDocumentComplete && !enpSigned ? (
-							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-								Document signing is done. Open Sign as notary (ENP) above. Notarial book (ENB)
-								confirmations can continue separately below.
-							</p>
-						) : effectiveLinksSent ? (
-							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-								ENP signing unlocks after the principal
-								{hasWitnesses ? " and all witnesses" : ""} finish signing this document.
-							</p>
-						) : null}
-						{!signingComplete ? (
-							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-								Order: parties sign their assigned documents → you seal as ENP. Notarial book (ENB)
-								confirmations run separately (any order once a party finished their documents).
-								Witness document links unlock after the principal finishes every document.
-							</p>
-						) : null}
-					</div>
-				) : null}
-
-				{isPreSigned && effectiveLinksSent && enpSigned ? (
-					<div className="flex items-center justify-between gap-2 border-t pt-3">
-						<p className="text-xs font-medium">ENP (notary): You</p>
-						<Badge className="gap-1 text-[0.625rem] font-normal">
-							<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
-							Signed
-						</Badge>
-					</div>
-				) : null}
-
-				{isPreSigned && enbSigningActive && !enbSigningComplete ? (
-					<div
-						className="flex items-start gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 px-2.5 py-2"
-						role="status"
-					>
-						<HugeiconsIcon
-							icon={Message01FreeIcons}
-							className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-500"
-							strokeWidth={2}
-							aria-hidden
-						/>
-						<div className="min-w-0">
-							<p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-								ENB signing sent
-							</p>
-							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-								The principal{hasWitnesses ? " and witnesses" : ""} received the notarial book link
-								by email and Messages to sign the notarial book.
-							</p>
+							<Badge variant="secondary" className="text-[0.625rem] font-normal">
+								Document {documentIndex}
+							</Badge>
 						</div>
+						<p className="text-muted-foreground truncate text-[0.6875rem]">
+							Principal: {principalLabel || "—"}
+							{documentPrincipal.email && documentPrincipal.email !== principalLabel
+								? ` (${documentPrincipal.email})`
+								: null}
+						</p>
 					</div>
-				) : null}
+					<div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+						{savedAdditionalPrincipalCount > 0 ? (
+							<Badge variant="outline" className="text-[0.625rem] font-normal">
+								{savedAdditionalPrincipalCount + 1} client
+								{savedAdditionalPrincipalCount + 1 === 1 ? "" : "s"}
+							</Badge>
+						) : null}
+						{savedWitnessCount > 0 ? (
+							<Badge variant="outline" className="text-[0.625rem] font-normal">
+								{savedWitnessCount} witness{savedWitnessCount === 1 ? "" : "es"}
+							</Badge>
+						) : null}
+						{savedAdditionalEnpCount > 0 ? (
+							<Badge variant="outline" className="text-[0.625rem] font-normal">
+								{savedAdditionalEnpCount + 1} ENP{savedAdditionalEnpCount + 1 === 1 ? "" : "s"}
+							</Badge>
+						) : null}
+						{plotDone && !signingComplete ? (
+							<Badge variant="secondary" className="text-[0.625rem] font-normal">
+								Plotted
+							</Badge>
+						) : null}
+						{effectiveLinksSent && !enpSigned ? (
+							<Badge className="gap-1 text-[0.625rem] font-normal">
+								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
+								{isPreSigned ? "Session ready" : "Links sent"}
+							</Badge>
+						) : null}
+						{signingComplete ? (
+							<Badge className="gap-1 bg-emerald-600 text-[0.625rem] font-normal text-white hover:bg-emerald-600">
+								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
+								Notarized
+							</Badge>
+						) : enpSigned ? (
+							<Badge className="gap-1 text-[0.625rem] font-normal">
+								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
+								ENP signed
+							</Badge>
+						) : null}
+					</div>
+				</div>
+				<div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
+					<div className="min-w-0">
+						{activeStage === "plot" &&
+						qsignPlacementActive &&
+						isQsignSigningProvider(project?.signingProvider) ? (
+							<div className="h-[min(72vh,820px)] min-h-[28rem] overflow-hidden rounded-2xl border">
+								<QsignFieldPlacement
+									scope={{ kind: "quicksign", quicksignProjectId: projectId }}
+									signers={placementSigners}
+									documentName={documentTitle}
+									fill
+									className="h-full"
+									doneLabel="Complete plotting"
+									requireSignaturesToComplete
+									onSaved={() => void projectQ.refetch()}
+									onRegisterFlush={flush => {
+										placementFlushRef.current = flush
+									}}
+									onDone={() => void handleInlinePlotDone()}
+								/>
+							</div>
+						) : (
+							<IenDocumentPreview
+								documentFileId={documentFileId ?? project?.documentFileId}
+								documentName={documentTitle}
+							/>
+						)}
+					</div>
+					<div className="min-w-0 space-y-4">
+						<section className="bg-background overflow-hidden rounded-2xl border">
+							<header className="border-border space-y-1 border-b px-4 py-3.5">
+								<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
+									Step {activeStepIndex + 1} of {documentSteps.steps.length}
+								</p>
+								<h3 className="text-sm font-semibold">{activeStep?.label}</h3>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									{activeStepDescription}
+								</p>
+							</header>
+							<div className="space-y-4 p-4">
+								{activeStage === "parties" && appointmentId ? (
+									<div className="space-y-2 border-b pb-4">
+										<div className="flex items-start justify-between gap-3">
+											<div className="space-y-1">
+												<p className="text-xs font-medium">Signing location and ENP attestation</p>
+												<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+													{enpAnchorReady
+														? "Your notarial certification and signing location are ready for this session."
+														: "Confirm your notarial certification and signing location so parties can verify their presence."}
+												</p>
+											</div>
+											<Badge
+												variant={enpAnchorReady ? "default" : "outline"}
+												className="shrink-0 text-[0.625rem] font-normal"
+											>
+												{enpAnchorReady ? "Ready" : "Required"}
+											</Badge>
+										</div>
+										<Button
+											type="button"
+											size="sm"
+											variant="outline"
+											className="w-full"
+											onClick={() => openEnpLocationDialog("setup")}
+										>
+											{enpAnchorReady
+												? "Review location and attestation"
+												: "Confirm location and attestation"}
+										</Button>
+									</div>
+								) : null}
 
-				{canAccessNotarized && appointmentId && documentFileId ? (
-					<div className="space-y-2 border-t border-green-500/20 pt-3">
-						<QuicksignNotarizedPdfActions
-							quicksignProjectId={projectId}
-							appointmentId={appointmentId}
-							documentFileId={documentFileId}
-							documentTitle={documentTitle}
-							registrySynced={project?.registrySynced ?? false}
-							registryActId={project?.registryActId ?? null}
-							canAccessNotarized
-							isPreSigned={isPreSigned && !presignedUsesDoconchainSeal}
-							documentPassword={project?.documentPassword ?? null}
-						/>
+								{activeStage === "witnesses" ? (
+									<Collapsible
+										id={tourAnchors.ienAddWitnesses}
+										open={quoteSignersSectionCollapsible ? quoteSignersExpanded : true}
+										onOpenChange={open => {
+											if (quoteSignersSectionCollapsible) setQuoteSignersExpanded(open)
+										}}
+										className="space-y-3 border-b pb-4"
+									>
+										{quoteSignersSectionCollapsible ? (
+											<CollapsibleTrigger className="group flex w-full items-start justify-between gap-2 text-left">
+												<div className="min-w-0 space-y-1">
+													<p className="text-xs font-medium">Signers for this document</p>
+													<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+														{useReviewAddSigners
+															? formatIenReviewPartySummary(reviewParties, savedReviewSignerCounts)
+															: formatQuoteSignerRoleSummary(sessionSignerRoles)}{" "}
+														{effectiveLinksSent
+															? "Signing links sent — expand to review signers."
+															: useReviewAddSigners && reviewSignersReadyForPlot
+																? "Signers saved — expand to review or edit."
+																: useReviewAddSigners
+																	? "Add or confirm signers, then plot."
+																	: "Signers saved — expand to review or edit."}
+													</p>
+													{savedSignersSummary ? (
+														<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+															{savedSignersSummary}
+														</p>
+													) : null}
+												</div>
+												<HugeiconsIcon
+													icon={ArrowDown01Icon}
+													strokeWidth={2}
+													className="text-muted-foreground mt-0.5 size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
+												/>
+											</CollapsibleTrigger>
+										) : (
+											<p className="text-xs font-medium">Signers for this document</p>
+										)}
+										<CollapsibleContent className="space-y-2">
+											{!isPreSigned && ienSinglePlot && effectiveLinksSent ? (
+												<p className="text-muted-foreground text-xs">
+													Signers can&apos;t be changed after signing links are sent.
+												</p>
+											) : null}
+											{useReviewAddSigners ? (
+												<IenReviewAddSignersControl
+													parties={reviewParties}
+													party0Email={
+														reviewParties.find(party => party.partyIndex === 0)?.email?.trim() ||
+														documentPrincipal.email ||
+														principal.email
+													}
+													enp={{
+														userId: profileQ.data?.id ?? `qs-enp:${sessionEnp.email || "self"}`,
+														email: sessionEnp.email,
+														firstName: sessionEnp.firstName,
+														lastName: sessionEnp.lastName,
+														displayName:
+															[sessionEnp.firstName, sessionEnp.lastName]
+																.filter(Boolean)
+																.join(" ") || sessionEnp.email,
+													}}
+													savedEmails={reviewSignerEmails}
+													signersConfirmedAt={project?.signersConfirmedAt}
+													disabled={signersLocked || plotDone}
+													saving={setQuoteSignersMutation.isPending}
+													onSave={handleSaveReviewSigners}
+												/>
+											) : null}
+											{useReviewAddSigners ? null : (
+												<IenQuoteSignerFields
+													sessionSignerRoles={sessionSignerRoles}
+													sessionEnp={sessionEnp}
+													primaryPrincipal={principal}
+													additionalPrincipals={additionalPrincipals}
+													additionalEnps={additionalEnps}
+													witnesses={witnesses}
+													disabled={signersLocked || setQuoteSignersMutation.isPending}
+													hideRoleSummary={quoteSignersSectionCollapsible}
+													idPrefix={`ien-doc-${documentIndex}`}
+													sessionSignerSlots={displaySignerSlots}
+													schedulesEditable={schedulesEditable}
+													allowAnyScheduleTime={Boolean(appointmentId)}
+													slotSignedByIndex={slotSignedByIndex}
+													onSessionSignerSlotsChange={next => {
+														setDraftSignerSlots(next)
+														setSchedulesDirty(true)
+														setQuoteSignersExpanded(true)
+													}}
+													onAdditionalPrincipalsChange={next => {
+														setAdditionalPrincipals(
+															padSignersToCount(next, quoteSlots.additionalPrincipalCount)
+														)
+														setQuoteSignersDirty(true)
+														setQuoteSignersPersisted(false)
+														setQuoteSignersExpanded(true)
+													}}
+													onAdditionalEnpsChange={next => {
+														setAdditionalEnps(
+															padSignersToCount(next, quoteSlots.additionalEnpCount)
+														)
+														setQuoteSignersDirty(true)
+														setQuoteSignersPersisted(false)
+														setQuoteSignersExpanded(true)
+													}}
+													onWitnessesChange={next => {
+														setWitnesses(padSignersToCount(next, quoteSlots.witnessCount))
+														setQuoteSignersDirty(true)
+														setQuoteSignersPersisted(false)
+														setQuoteSignersExpanded(true)
+													}}
+												/>
+											)}
+											{!HIDE_SCHEDULE_TIMES && displaySignerSlots.length > 0 ? (
+												<div className="space-y-1.5">
+													<Button
+														type="button"
+														size="sm"
+														variant="outline"
+														className="w-full sm:w-auto"
+														disabled={
+															!schedulesEditable ||
+															!schedulesDirty ||
+															rescheduleSlotsMutation.isPending ||
+															draftSignerSlots.length === 0
+														}
+														onClick={() => void handleUpdateSchedules()}
+													>
+														{rescheduleSlotsMutation.isPending && <Spinner className="mr-2" />}
+														Update schedules
+													</Button>
+													{!appointmentId ? (
+														<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+															Schedules were set on Send Quote. Prepare the session to reschedule
+															signers.
+														</p>
+													) : schedulesDirty ? (
+														<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+															Save to update signing windows. Signers who already received links get
+															a Messages update.
+														</p>
+													) : (
+														<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+															Pending signers can be rescheduled. Signed signers show “Signed —
+															locked” and cannot be rescheduled.
+														</p>
+													)}
+												</div>
+											) : null}
+											{!useReviewAddSigners && editableQuoteSignerCount > 0 ? (
+												<>
+													<Button
+														type="button"
+														size="sm"
+														variant="outline"
+														className="w-full sm:w-auto"
+														disabled={quoteSignersSaveDisabled}
+														onClick={() => void handleSaveQuoteSigners()}
+													>
+														{setQuoteSignersMutation.isPending && <Spinner className="mr-2" />}
+														Save signers
+													</Button>
+													{quoteSignersDirty ? (
+														<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+															{isPreSigned
+																? "Save signers before sealing so they receive signing links in Messages."
+																: "Save signers before plotting so their fields appear in the signature plotter."}
+														</p>
+													) : quoteSignersReadyForPlot || quoteSignersPersisted ? (
+														<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+															Signers saved for this document.
+														</p>
+													) : !quoteSignersReadyForPlot ? (
+														<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+															Complete all {editableQuoteSignerCount} editable signer slot
+															{editableQuoteSignerCount === 1 ? "" : "s"} from your quote, then
+															save.
+														</p>
+													) : null}
+												</>
+											) : null}
+										</CollapsibleContent>
+									</Collapsible>
+								) : null}
+
+								{activeStage === "plot" ? (
+									<div className="space-y-3 border-b pb-4">
+										<div>
+											<p className="text-sm font-medium">Document fields</p>
+											<p className="text-muted-foreground text-xs">
+												{plotDone
+													? "Signature fields are placed for this document."
+													: "Place each signer’s signature field in the document preview."}
+											</p>
+										</div>
+										{!plotDone ? (
+											isQsignSigningProvider(project?.signingProvider) && qsignPlacementActive ? (
+												<Button
+													type="button"
+													size="sm"
+													variant="outline"
+													className="w-full"
+													onClick={() => handleStageChange("plot")}
+												>
+													Done
+												</Button>
+											) : (
+												<Button
+													type="button"
+													size="sm"
+													className="w-full"
+													disabled={
+														!plotReady ||
+														plotting.isPlottingPending ||
+														sendLoading ||
+														quoteSignersDirty ||
+														quoteSignersBlockPlot ||
+														reviewSignersBlockPlot
+													}
+													onClick={() => void handlePlotClick()}
+												>
+													{plotting.isPlottingPending && <Spinner className="mr-2" />}
+													{isQsignSigningProvider(project?.signingProvider)
+														? "Place signature field"
+														: "Plot signature fields"}
+												</Button>
+											)
+										) : (
+											<p className="text-muted-foreground text-xs">
+												Fields are plotted for this document.
+											</p>
+										)}
+									</div>
+								) : null}
+
+								{activeStage === "parties" && !effectiveLinksSent ? (
+									<div className="space-y-3 border-b pb-4">
+										<Button
+											type="button"
+											size="sm"
+											variant="default"
+											className="sm:flex-1"
+											disabled={
+												!plotDone ||
+												sendLoading ||
+												quoteSignersDirty ||
+												quoteSignersBlockPlot ||
+												reviewSignersBlockPlot ||
+												(Boolean(appointmentId) && !enpAnchorReady)
+											}
+											onClick={() => void handleSendSignLink()}
+										>
+											{sendLoading && <Spinner className="mr-2" />}
+											{sendButtonLabel}
+										</Button>
+										{appointmentId && !enpAnchorReady ? (
+											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+												Confirm signing location and ENP attestation above before sending
+												links.
+											</p>
+										) : null}
+									</div>
+								) : null}
+
+								{activeStage === "enp" ? (
+									<div className="space-y-3 border-b pb-4">
+										{enpSigned ? (
+											<p className="text-xs font-medium">
+												This document has been signed and sealed.
+											</p>
+										) : enpReadyToSign &&
+										  (isQsignSigningProvider(project?.signingProvider) || enpSignUrl) ? (
+											<>
+												<div className="space-y-1">
+													<p className="text-sm font-medium">Ready to sign document</p>
+													<p className="text-muted-foreground text-xs leading-relaxed">
+														Review the document and sign it as the ENP to complete the session.
+													</p>
+												</div>
+												<div className="flex flex-col gap-2 sm:flex-row">
+													<Button
+														type="button"
+														size="sm"
+														className="aria-disabled:opacity-50"
+														disabled={enpCeremonyLoading || enpCeremonyError}
+														onClick={openEnpSign}
+													>
+														{qsignSignTabOpen ? "Continue signing" : "Sign document"}
+													</Button>
+													{enpSignUrl ? (
+														<Button
+															type="button"
+															size="sm"
+															variant="outline"
+															disabled={!enpAnchorReady}
+															onClick={() => {
+																navigator.clipboard
+																	.writeText(enpSignUrl)
+																	.then(() => toast.success("ENP signing link copied."))
+																	.catch(() => toast.error("Could not copy the ENP signing link."))
+															}}
+														>
+															Copy link
+														</Button>
+													) : null}
+												</div>
+												{enpCeremonyError ? (
+													<EnpCeremonyRetry
+														onRetry={retryEnpCeremony}
+														pending={enpCeremonyRetrying}
+													/>
+												) : null}
+											</>
+										) : (
+											<p className="text-muted-foreground text-xs">
+												Complete party signing before sealing this document.
+											</p>
+										)}
+									</div>
+								) : null}
+
+								{activeStage === "parties" &&
+								isPreSigned &&
+								effectiveLinksSent &&
+								!enpSigned &&
+								partyAttestations.length > 0 ? (
+									<div className="space-y-3 border-b pb-4">
+										<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
+											Signer attestation
+										</p>
+										<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+											Each principal and witness received an attestation link by email and Messages.
+											They confirm today&apos;s liveness and their location near your signing
+											location, check the attestation, then click Done. Sign &amp; seal unlocks once
+											everyone has attested.
+										</p>
+										{partyAttestations.map(party => (
+											<div
+												key={`${party.role}:${party.userId}`}
+												className="border-border/60 flex items-center justify-between gap-2 border-b py-2.5 last:border-0"
+											>
+												<p className="text-xs font-medium">
+													{party.role === "principal" ? "Principal" : "Witness"}: {party.name}
+												</p>
+												{party.attested ? (
+													<Badge className="gap-1 text-[0.625rem] font-normal">
+														<HugeiconsIcon
+															icon={CheckmarkCircle02Icon}
+															className="size-3"
+															strokeWidth={2}
+														/>
+														Attested
+													</Badge>
+												) : (
+													<Badge variant="outline" className="text-[0.625rem] font-normal">
+														Waiting
+													</Badge>
+												)}
+											</div>
+										))}
+									</div>
+								) : null}
+
+								{activeStage === "parties" && showLiveSigningPanel ? (
+									<div className="space-y-3 border-b pb-4">
+										<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
+											Signing links for this document
+										</p>
+										{signerLinks.map(link => (
+											<div key={link.key} className="space-y-1.5">
+												{(() => {
+													const signed = isSignerLinkSigned(link)
+													const isWitness = link.role === "witness"
+													const waitingOnPrincipal = isWitness && !principalSigned && !signed
+													const showWitnessHandoff = isWitness && principalSigned && !signed
+
+													if (signed) {
+														return (
+															<div className="border-border/60 flex items-center justify-between gap-2 border-b py-2.5 last:border-0">
+																<p className="text-xs font-medium">
+																	{link.role === "principal" ? "Principal" : "Witness"}: {link.name}
+																</p>
+																<Badge className="gap-1 text-[0.625rem] font-normal">
+																	<HugeiconsIcon
+																		icon={CheckmarkCircle02Icon}
+																		className="size-3"
+																		strokeWidth={2}
+																	/>
+																	Signed
+																</Badge>
+															</div>
+														)
+													}
+
+													if (waitingOnPrincipal) {
+														return (
+															<div className="border-l-2 border-dashed py-2 pl-3">
+																<p className="text-xs font-medium">Witness: {link.name}</p>
+																<p className="text-muted-foreground mt-1 text-[0.6875rem] leading-snug">
+																	QR code, direct link, email, and Messages invite unlock after the
+																	principal finishes signing.
+																</p>
+															</div>
+														)
+													}
+
+													if (isWitness && !showWitnessHandoff) {
+														return null
+													}
+
+													return (
+														<>
+															<p className="text-xs font-medium">
+																{link.role === "principal" ? "Principal" : "Witness"}: {link.name}
+															</p>
+															<EnbPrincipalHandoffPanel
+																signUrl={link.signUrl}
+																principalLabel={link.name}
+																qrLabel={`QR code for ${link.name} to sign the document`}
+																showOpenButton={false}
+															/>
+														</>
+													)
+												})()}
+											</div>
+										))}
+										{effectiveLinksSent && principalSigned && hasWitnesses && !witnessesSigned ? (
+											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+												Share the witness QR / link below (or from email &amp; Messages). Wait for
+												witnesses to finish this document.
+											</p>
+										) : effectiveLinksSent && principalSigned && !partiesDocumentComplete ? (
+											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+												Waiting for all assigned parties to finish signing this document.
+											</p>
+										) : effectiveLinksSent ? (
+											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+												Party signing status updates here as each signer completes the document.
+											</p>
+										) : null}
+										{!signingComplete ? (
+											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+												Order: parties sign their assigned documents → you seal as ENP. Notarial
+												book (ENB) confirmations run separately (any order once a party finished
+												their documents). Witness document links unlock after the principal finishes
+												every document.
+											</p>
+										) : null}
+									</div>
+								) : null}
+
+								{activeStage === "enp" && isPreSigned && effectiveLinksSent && enpSigned ? (
+									<div className="flex items-center justify-between gap-2 border-b pb-4">
+										<p className="text-xs font-medium">ENP (notary): You</p>
+										<Badge className="gap-1 text-[0.625rem] font-normal">
+											<HugeiconsIcon
+												icon={CheckmarkCircle02Icon}
+												className="size-3"
+												strokeWidth={2}
+											/>
+											Signed
+										</Badge>
+									</div>
+								) : null}
+
+								{activeStage === "enp" && isPreSigned && enbSigningActive && !enbSigningComplete ? (
+									<div
+										className="flex items-start gap-2 rounded-xl bg-emerald-500/10 px-3 py-2.5"
+										role="status"
+									>
+										<HugeiconsIcon
+											icon={Message01FreeIcons}
+											className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-500"
+											strokeWidth={2}
+											aria-hidden
+										/>
+										<div className="min-w-0">
+											<p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+												ENB signing sent
+											</p>
+											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+												The principal{hasWitnesses ? " and witnesses" : ""} received the notarial
+												book link by email and Messages to sign the notarial book.
+											</p>
+										</div>
+									</div>
+								) : null}
+
+								{activeStage === "enp" && canAccessNotarized && appointmentId && documentFileId ? (
+									<div className="space-y-2">
+										<QuicksignNotarizedPdfActions
+											quicksignProjectId={projectId}
+											appointmentId={appointmentId}
+											documentFileId={documentFileId}
+											documentTitle={documentTitle}
+											registrySynced={project?.registrySynced ?? false}
+											registryActId={project?.registryActId ?? null}
+											canAccessNotarized
+											isPreSigned={isPreSigned && !presignedUsesEnpSeal}
+											documentPassword={project?.documentPassword ?? null}
+										/>
+									</div>
+								) : null}
+								{activeStage === "witnesses" ? (
+									<div className="space-y-2 pt-1">
+										<Button
+											type="button"
+											className="w-full"
+											disabled={documentSteps.steps[1]?.state === "locked"}
+											onClick={() => handleStageChange("plot")}
+										>
+											Continue to plot fields <span aria-hidden>›</span>
+										</Button>
+										<p className="text-muted-foreground text-center text-[0.625rem]">
+											You can review previous steps at any time.
+										</p>
+									</div>
+								) : activeStage === "plot" ? (
+									<div className="space-y-2 pt-1">
+										<Button
+											type="button"
+											className="w-full"
+											disabled={!plotDone || documentSteps.steps[2]?.state === "locked"}
+											onClick={() => handleStageChange("parties")}
+										>
+											Continue to parties sign <span aria-hidden>›</span>
+										</Button>
+										<p className="text-muted-foreground text-center text-[0.625rem]">
+											{plotDone
+												? "You can review previous steps at any time."
+												: "Place a signature field first."}
+										</p>
+									</div>
+								) : activeStage === "parties" && effectiveLinksSent ? (
+									<div className="space-y-2 pt-1">
+										{partiesDocumentComplete ? (
+											<Button
+												type="button"
+												className="w-full"
+												disabled={documentSteps.steps[3]?.state === "locked"}
+												onClick={() =>
+													showEnpLocationAnchor
+														? openEnpLocationDialog("continue-to-enp")
+														: handleStageChange("enp")
+												}
+											>
+												Continue to ENP seal <span aria-hidden>›</span>
+											</Button>
+										) : (
+											<div className="text-primary border-primary/20 bg-primary/5 rounded-lg border px-3 py-2 text-center text-xs font-medium">
+												Signing links sent
+											</div>
+										)}
+										<p className="text-muted-foreground text-center text-[0.625rem]">
+											{documentSteps.steps[3]?.state === "locked"
+												? isPreSigned
+													? "The ENP seal unlocks after required parties attest and any live signatures are complete."
+													: "The ENP seal unlocks after the parties finish signing."
+												: "You can review previous steps at any time."}
+										</p>
+									</div>
+								) : null}
+								{activeStage === "enp" && !enpSigned && enpReadyToSign ? (
+									<p className="text-muted-foreground text-center text-[0.625rem]">
+										This action will be recorded in your session.
+									</p>
+								) : null}
+								{activeStage !== "enp" ? null : (
+									<p className="text-muted-foreground text-center text-[0.625rem]">
+										You can review previous steps at any time.
+									</p>
+								)}
+							</div>
+						</section>
+						{activeStage === "enp" && documentIndex === 1 && edstReviewRequestId ? (
+							<EdstDetailsCard
+								source="documentReviewRequest"
+								id={edstReviewRequestId}
+								collapseWhenSaved
+							/>
+						) : null}
 					</div>
-				) : null}
+				</div>
 			</div>
+
+			{showEnpLocationAnchor && appointmentId ? (
+				<EnpLocationAnchorCard
+					appointmentId={appointmentId}
+					documentFileId={documentFileId ?? undefined}
+					requireEnpAttestation
+					notarizationType={notarizationType}
+					signerCount={attestationSignerCount}
+					returnPath={anchorReturnPath}
+					enabled
+					open={enpLocationDialogOpen}
+					onOpenChange={open => {
+						setEnpLocationDialogOpen(open)
+						if (!open) setEnpLocationDialogAction("setup")
+					}}
+					continueToEnpSeal={enpLocationDialogAction === "continue-to-enp"}
+					onContinueToEnpSeal={() => {
+						setEnpLocationDialogOpen(false)
+						setEnpLocationDialogAction("setup")
+						handleStageChange("enp")
+					}}
+					onReady={setEnpAnchorReady}
+				/>
+			) : null}
 
 			<SignConfirmDialog
 				open={enpSignCompletion.signConfirmOpen}
@@ -1866,6 +2440,50 @@ export function IenReviewDocumentCard({
 				isConfirming={plotting.isConfirmingPlot}
 				onConfirm={() => void handleConfirmPlotDone()}
 			/>
+
+			<AlertDialog
+				open={Boolean(replotPrompt)}
+				onOpenChange={open => {
+					if (!open) settleReplotPrompt(false)
+				}}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Change signers?</AlertDialogTitle>
+						<AlertDialogDescription>
+							Signature fields are already plotted for {documentTitle}. If you add or remove a
+							signer, the plotted fields are cleared and you will need to plot them again before
+							sending signing links.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel onClick={() => settleReplotPrompt(false)}>Cancel</AlertDialogCancel>
+						<AlertDialogAction variant="destructive" onClick={() => settleReplotPrompt(true)}>
+							Save signers
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</div>
+	)
+}
+
+/** The ENP ceremony target could not load (appointment or profile query failed). */
+function EnpCeremonyRetry({ onRetry, pending }: { onRetry: () => void; pending: boolean }) {
+	return (
+		<p className="text-xs text-red-700 dark:text-red-300">
+			Could not load the session document.{" "}
+			<Button
+				type="button"
+				variant="link"
+				size="sm"
+				className="h-auto p-0 text-xs"
+				disabled={pending}
+				aria-busy={pending || undefined}
+				onClick={onRetry}
+			>
+				{pending ? "Retrying…" : "Retry"}
+			</Button>
+		</p>
 	)
 }

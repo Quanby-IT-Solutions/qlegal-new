@@ -21,7 +21,7 @@ jest.mock("@/modules/v1/platform-modules/lib/postpaid-billing-module", () => ({
 	isPostpaidStatementPaymentEnabled: jest.fn(async () => true),
 	assertPostpaidStatementPaymentEnabled: jest.fn(async () => undefined),
 	POSTPAID_STATEMENT_PAYMENT_DISABLED_MESSAGE:
-		"Postpaid statement payment is not available yet. You can still view your usage.",
+		"Pay this statement using the billing statement sent separately. You can still view your usage.",
 	POSTPAID_DEFAULT_CREDIT_LIMIT_TOKENS: 1000,
 }))
 jest.mock("@/modules/v1/tokens/tokens.service", () => ({
@@ -1332,7 +1332,10 @@ describe("PostpaidService waive requests", () => {
 				},
 			],
 			[{ n: 1 }],
-			[{ decidedAt: new Date("2026-11-05T04:00:00Z") }, { decidedAt: new Date("2026-10-02T04:00:00Z") }]
+			[
+				{ decidedAt: new Date("2026-11-05T04:00:00Z") },
+				{ decidedAt: new Date("2026-10-02T04:00:00Z") },
+			]
 		)
 
 		await expect(
@@ -1608,7 +1611,11 @@ describe("PostpaidService admin decisions: CAS and audit (T-008 §3.3)", () => {
 		const { svc } = makeService()
 		results.push([waiveRequest({ status: "rejected" })])
 		const e = await svc
-			.adminApproveWaiveRequest({ requestId: "wr-1", actorUserId: "ops-1", expectedStatus: "pending" })
+			.adminApproveWaiveRequest({
+				requestId: "wr-1",
+				actorUserId: "ops-1",
+				expectedStatus: "pending",
+			})
 			.catch((err: unknown) => err)
 		expect(conflictStatus(e)).toBe("rejected")
 	})

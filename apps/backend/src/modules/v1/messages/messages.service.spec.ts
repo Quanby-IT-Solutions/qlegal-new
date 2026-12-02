@@ -1,3 +1,7 @@
+// messages.service reaches the real env schema through files.service -> quote-external-payment
+// -> quote-einvoice -> billeroo, and turbo's test task forwards only DATABASE_URL.
+import "@/test-support/signing-spec-env"
+
 import type { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 

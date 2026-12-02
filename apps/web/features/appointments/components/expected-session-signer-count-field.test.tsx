@@ -39,9 +39,9 @@ describe("ExpectedSessionSignerCountField", () => {
 		expect(onChange).toHaveBeenCalledWith(3)
 	})
 
-	it("clamps out-of-range values to the allowed range", () => {
+	it("keeps an existing value above the usual maximum in the options", () => {
 		render(<ExpectedSessionSignerCountField value={999} onChange={() => {}} audience="enp" />)
 
-		expect(screen.getByRole("combobox")).toHaveTextContent("100 signers")
+		expect(screen.getByRole("combobox")).toHaveTextContent("999 signers")
 	})
 })

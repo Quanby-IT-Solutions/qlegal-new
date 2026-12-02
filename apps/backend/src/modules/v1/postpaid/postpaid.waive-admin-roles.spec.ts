@@ -38,9 +38,7 @@ describe("postpaid waive admin roles", () => {
 		expect(schemaSource).toContain("monthKey")
 		expect(schemaSource).toContain("AdminPostpaidWaiveRequestsMonthKeySchema")
 		expect(serviceSource).toContain("periodFromMonthKey")
-		expect(serviceSource).toMatch(
-			/adminListWaiveRequests[\s\S]*?postpaidWaiveRequests\.decidedAt/
-		)
+		expect(serviceSource).toMatch(/adminListWaiveRequests[\s\S]*?postpaidWaiveRequests\.decidedAt/)
 		expect(serviceSource).toMatch(/adminListWaiveRequests[\s\S]*?months/)
 	})
 })

@@ -13,7 +13,7 @@ export const PartnerLinkCreateSchema = z.object({
 		.trim()
 		.email()
 		.max(254)
-		.transform((value) => value.toLowerCase()),
+		.transform(value => value.toLowerCase()),
 	idempotencyKey: z.string().uuid(),
 })
 export const PartnerLinkRequestSchema = z.object({
@@ -42,7 +42,7 @@ export const PartnerLinkConfirmSchema = PartnerLinkIdSchema.extend({
 		.trim()
 		.min(1)
 		.max(64)
-		.transform((value) => value.toUpperCase()),
+		.transform(value => value.toUpperCase()),
 	idempotencyKey: z.string().uuid(),
 })
 export const PartnerConnectionSchema = z.object({

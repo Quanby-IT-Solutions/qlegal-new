@@ -26,6 +26,14 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 		this.log.debug(payload.text)
 	}
 
+	async sendSignerEmailCorrectionNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		this.log.log(`[email:signer_email_correction] to=${to} subject=${payload.subject}`)
+		this.log.debug(payload.text)
+	}
+
 	async sendEnbSigningInvite(to: string, payload: { subject: string; html: string; text: string }) {
 		this.log.log(`[email:enb_signing_invite] to=${to} subject=${payload.subject}`)
 		this.log.debug(payload.text)
@@ -48,11 +56,28 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 		)
 	}
 
+	async sendNotarizedRevisionNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string; filename: string; pdf: Buffer }
+	) {
+		this.log.log(
+			`[email:notarized_revision] to=${to} subject=${payload.subject} attachment=${payload.filename} (${payload.pdf.length} bytes)`
+		)
+	}
+
 	async sendDocumentPasswordNotice(
 		to: string,
 		payload: { subject: string; html: string; text: string }
 	) {
 		this.log.log(`[email:document_password] to=${to} subject=${payload.subject}`)
+		this.log.debug(payload.text)
+	}
+
+	async sendDocumentVerificationNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		this.log.log(`[email:document_verification] to=${to} subject=${payload.subject}`)
 		this.log.debug(payload.text)
 	}
 

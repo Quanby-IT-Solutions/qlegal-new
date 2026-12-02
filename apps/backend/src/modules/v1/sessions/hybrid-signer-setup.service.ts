@@ -1,10 +1,15 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 
-import { type HybridSignerSetup, type SaveHybridSignerSetupInput } from "@repo/contracts"
+import {
+	hybridSigningPartyGuestsFromSigningDetails,
+	type HybridSignerSetup,
+	type SaveHybridSignerSetupInput,
+} from "@repo/contracts"
 import {
 	appointments,
+	documentReviewRequestFiles,
 	documentReviewRequests,
 	meetingSignatureRequests,
 	sessionRoomGuestInvites,
@@ -19,6 +24,7 @@ import { QuicksignService } from "../quicksign/quicksign.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import {
 	buildHybridSetupSlots,
+	expandGuestRolesForPartyGuests,
 	hybridSignerSeats,
 	validateHybridGuests,
 	type HybridGuestInviteRow,
@@ -63,7 +69,14 @@ export class HybridSignerSetupService {
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, args.reviewId))
 			.limit(1)
-		if (!review || review.sessionMode !== "hybrid" || (review.participants?.length ?? 0) === 0) {
+		if (!review || review.sessionMode !== "hybrid") {
+			return
+		}
+		if ((review.participants?.length ?? 0) === 0) {
+			await this.provisionPendingGuestsFromSigningDetails({
+				reviewId: args.reviewId,
+				appointmentId: args.appointmentId,
+			})
 			return
 		}
 
@@ -147,12 +160,24 @@ export class HybridSignerSetupService {
 			)
 	}
 
-	/** Qchat copy of a REN participant's meeting link; skipped when they have no account. */
+	/**
+	 * After a hybrid quote is paid: if the client named extra signers on the documents
+	 * instead of request-level hybrid participants, register them as pending guests.
+	 * No email is sent until the notary sets IEN or REN. Safe to call more than once.
+	 */
 	async getSetup(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
 	): Promise<HybridSignerSetup> {
 		const { apt, viewerRole } = await this.loadForViewer(ctx, appointmentId)
+		if (!(await this.isReviewManaged(apt.id))) {
+			try {
+				await this.provisionPendingGuestsFromSigningDetails({ appointmentId: apt.id })
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				this.log.error(`Hybrid upload-party carry-over failed appointment=${apt.id}: ${message}`)
+			}
+		}
 		return this.shapeSetup(apt, viewerRole)
 	}
 
@@ -188,11 +213,23 @@ export class HybridSignerSetupService {
 			})
 		}
 
-		const { guestRoles } = hybridSignerSeats(apt)
-		const guests = input.guests.map(guest => ({
-			...guest,
-			email: guest.email.trim().toLowerCase(),
-		}))
+		const partyGuests = await this.loadSigningPartyGuestsForAppointment(apt)
+		const alreadySignedEmails = new Set(
+			partyGuests
+				.filter(guest => guest.attendsSession === false && guest.email)
+				.map(guest => guest.email as string)
+		)
+		const { guestRoles: quotedGuestRoles } = hybridSignerSeats(apt)
+		const guestRoles = expandGuestRolesForPartyGuests(
+			quotedGuestRoles,
+			partyGuests.filter(guest => guest.attendsSession !== false)
+		)
+		const guests = input.guests
+			.map(guest => ({
+				...guest,
+				email: guest.email.trim().toLowerCase(),
+			}))
+			.filter(guest => !alreadySignedEmails.has(guest.email))
 		const seatError = validateHybridGuests(guestRoles, guests)
 		if (seatError) throw new ORPCError("BAD_REQUEST", { message: seatError })
 
@@ -335,6 +372,116 @@ export class HybridSignerSetupService {
 		return { apt, viewerRole }
 	}
 
+	/**
+	 * Registers extra signers named at document upload as pending hybrid guests.
+	 * Used when notarization requests no longer send request-level hybrid participants.
+	 * Already-invited emails are left alone, and nothing is emailed.
+	 */
+	private async provisionPendingGuestsFromSigningDetails(args: {
+		appointmentId: string
+		reviewId?: string
+	}): Promise<void> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, args.appointmentId))
+			.limit(1)
+		if (!apt) return
+
+		const review = await this.loadHybridReviewForCarryOver(args.appointmentId, args.reviewId)
+		if (!review) return
+
+		const reservedEmails = await this.loadPartyEmails(apt)
+		const partyGuests = await this.loadSigningPartyGuests(review.id, reservedEmails)
+		if (partyGuests.length === 0) return
+
+		const room = await this.sessions.prepareGuestInviteRoom(apt.id)
+		const existing = await this.loadInvites(room.id)
+		const existingEmails = new Set(existing.map(invite => invite.inviteeEmail))
+		for (const guest of partyGuests) {
+			if (guest.attendsSession === false || !guest.email) continue
+			if (existingEmails.has(guest.email)) continue
+			try {
+				await this.sessions.registerGuestAwaitingAppearance(room.id, apt.enpUserId, {
+					recipientEmail: guest.email,
+					intendedRole: guest.intendedRole,
+				})
+				existingEmails.add(guest.email)
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				this.log.error(
+					`Pending hybrid guest from upload failed appointment=${apt.id} email=${guest.email}: ${message}`
+				)
+			}
+		}
+	}
+
+	/** A hybrid review whose signers live on the documents, not on hybridParticipants. */
+	private async loadHybridReviewForCarryOver(
+		appointmentId: string,
+		reviewId?: string
+	): Promise<{ id: string } | null> {
+		const [review] = reviewId
+			? await db
+					.select({
+						id: documentReviewRequests.id,
+						sessionMode: documentReviewRequests.sessionMode,
+						participants: documentReviewRequests.hybridParticipants,
+					})
+					.from(documentReviewRequests)
+					.where(eq(documentReviewRequests.id, reviewId))
+					.limit(1)
+			: await db
+					.select({
+						id: documentReviewRequests.id,
+						sessionMode: documentReviewRequests.sessionMode,
+						participants: documentReviewRequests.hybridParticipants,
+					})
+					.from(documentReviewRequests)
+					.where(
+						or(
+							eq(documentReviewRequests.approvedAppointmentId, appointmentId),
+							eq(documentReviewRequests.quoteAppointmentId, appointmentId)
+						)
+					)
+					.limit(1)
+		if (!review || review.sessionMode !== "hybrid") return null
+		if ((review.participants?.length ?? 0) > 0) return null
+		return { id: review.id }
+	}
+
+	private async loadSigningPartyGuestsForAppointment(apt: AppointmentRow) {
+		const [review] = await db
+			.select({ id: documentReviewRequests.id })
+			.from(documentReviewRequests)
+			.where(
+				or(
+					eq(documentReviewRequests.approvedAppointmentId, apt.id),
+					eq(documentReviewRequests.quoteAppointmentId, apt.id)
+				)
+			)
+			.limit(1)
+		if (!review) return []
+		const reservedEmails = await this.loadPartyEmails(apt)
+		return this.loadSigningPartyGuests(review.id, reservedEmails)
+	}
+
+	private async loadSigningPartyGuests(reviewId: string, reservedEmails: Set<string>) {
+		const files = await db
+			.select({ clientSigningDetails: documentReviewRequestFiles.clientSigningDetails })
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, reviewId),
+					isNull(documentReviewRequestFiles.removedAt)
+				)
+			)
+			.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
+		return hybridSigningPartyGuestsFromSigningDetails(files, null).filter(
+			guest => !guest.email || !reservedEmails.has(guest.email)
+		)
+	}
+
 	private async shapeSetup(
 		apt: AppointmentRow,
 		viewerRole: "client" | "enp"
@@ -345,11 +492,13 @@ export class HybridSignerSetupService {
 			.where(eq(sessionRooms.appointmentId, apt.id))
 			.limit(1)
 		const invites = room ? await this.loadInvites(room.id) : []
+		const partyGuests = await this.loadSigningPartyGuestsForAppointment(apt)
 		const seats = hybridSignerSeats(apt)
 		const slots = buildHybridSetupSlots({
 			...seats,
 			clientAppearanceMode: apt.clientAppearanceMode ?? null,
 			invites,
+			partyGuests,
 		})
 		return {
 			appointmentId: apt.id,

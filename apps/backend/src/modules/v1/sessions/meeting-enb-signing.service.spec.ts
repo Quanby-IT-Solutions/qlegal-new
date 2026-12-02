@@ -100,6 +100,7 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 		expect(method.slice(openingIdx)).toMatch(/enbSigningStatus:\s*"active"/)
 
 		// Pre-signed exclusion is hard-coded in shouldRecordDoconchainPrincipalSignature.
+		// Live qsign is included (parity with DocOnChain UUID path).
 		const shouldRecord = source.slice(
 			source.indexOf("private async shouldRecordDoconchainPrincipalSignature("),
 			source.indexOf("private async appointmentUsesIenLiveDoconchainPrincipalSignature(")
@@ -107,6 +108,33 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 		expect(shouldRecord).toMatch(/isPreSignedMeetingDocument/)
 		expect(shouldRecord).toMatch(/signingMode === "pre_signed"/)
 		expect(shouldRecord).toMatch(/return false/)
+		expect(shouldRecord).toMatch(/signingProvider === "qsign"/)
+		expect(shouldRecord).toMatch(/documentUsesQsignLiveSigning/)
+	})
+
+	it("resolves qsign ceremony ink for ENB auto-record", () => {
+		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
+		expect(source).toMatch(/resolveQsignPrincipalSignatureDataUrl/)
+		expect(source).toMatch(/qsignSignatureImageDataUrl/)
+		expect(source).toMatch(/signingDocumentFields/)
+		expect(source).toMatch(/documentUsesQsignLiveSigning/)
+		const resolveQsign = source.slice(
+			source.indexOf("private async resolveQsignPrincipalSignatureDataUrl("),
+			source.indexOf("private async resolveDoconchainPrincipalSignatureDataUrl(")
+		)
+		expect(resolveQsign).toMatch(/signatureType/)
+		expect(resolveQsign).toMatch(/qsignSignatureImageDataUrl/)
+		const resolveEsign = source.slice(
+			source.indexOf("private async resolveEsignPrincipalSignatureDataUrl("),
+			source.indexOf("private async resolveQsignPrincipalSignatureDataUrl(")
+		)
+		expect(resolveEsign).toMatch(/signingProvider === "qsign"/)
+		expect(resolveEsign).toMatch(/resolveQsignPrincipalSignatureDataUrl/)
+		const padStart = source.indexOf("private async filterPendingThatNeedEnbPad<")
+		expect(padStart).toBeGreaterThan(-1)
+		const padFilter = source.slice(padStart, padStart + 1800)
+		expect(padFilter).toMatch(/resolveQsignPrincipalSignatureDataUrl/)
+		expect(padFilter).toMatch(/documentUsesQsignLiveSigning/)
 	})
 
 	it("reopens false completed ENB before pad sign and always notifies pad-needed after sign", () => {
@@ -166,5 +194,30 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 
 		expect(method).toMatch(/ensurePresignedInvitedPartiesAsMeetingSigners/)
 		expect(method).toMatch(/isPreSignedMeetingDocument/)
+	})
+
+	it("finalizes DocOnChain IEN after seal for hybrid as well as pure in-person", () => {
+		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
+		const start = source.indexOf("async finalizeDoconchainIenAfterEnpSeal(")
+		const end = source.indexOf("async resolveIenNotarialBookReadiness(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+		expect(method).toMatch(/appointmentSupportsIenSigning\(apt\)/)
+		expect(method).not.toMatch(/sessionMode !== "in_person"/)
+	})
+	it("stamps each ENB request with the ENP-confirmed preSignedForSigner flag", () => {
+		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
+		expect(source).toMatch(/private async attachPreSignedForSigner\(/)
+		expect(source).toMatch(/resolveEnpConfirmedPreSignedForSigner/)
+		expect(source).toMatch(/reviewFileSigningVerdictForAppointmentFile/)
+		expect(source).toMatch(/preSignedForSigner:/)
+		const start = source.indexOf("private async loadAllRequests(")
+		const end = source.indexOf("private async emitSigningUpdate(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		expect(source.slice(start, end)).toMatch(
+			/return this\.attachPreSignedForSigner\(appointmentId, mapped\)/
+		)
 	})
 })

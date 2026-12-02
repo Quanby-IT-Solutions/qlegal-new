@@ -924,6 +924,16 @@ export const chatbotDocumentUploads = createTable("chatbot_document_uploads", t 
 // PHASE 0 — Foundations (D1)
 // ============================================================================
 
+/**
+ * Why a client/ENP pair was allowed when a job was created (T-014):
+ * `same_firm`, `enterprise_pool` (ENP's firm sits under the client's firm), `independent`
+ * (neither in a firm), or `intake` (enterprise intake engagement).
+ */
+export type JobPairingBasis = "same_firm" | "enterprise_pool" | "independent" | "intake"
+
+/** Max enterprise tree depth in levels (root = 1). Mirrors the `sub_orgs_prevent_cycle` trigger. */
+export const ENTERPRISE_MAX_DEPTH = 3
+
 export const subOrgs = createTable(
 	"sub_orgs",
 	t => ({
@@ -1275,6 +1285,17 @@ export const firmClientInvites = createTable(
 		invitedByEnpUserId: t
 			.text("invited_by_enp_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
+		/** Platform or enterprise admin who sent the invite (T-014). */
+		invitedByUserId: t
+			.text("invited_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Set when an admin revokes a pending invite; a revoked invite can't be accepted or claimed. */
+		revokedAt: t.timestamp("revoked_at"),
+		/**
+		 * T-014 MED1: 'admin' (admin-sent, may be auto-claimed once the email is proven) or 'qr'
+		 * (anonymous QR submit, claimed only through the emailed link). NULL = legacy, link-only.
+		 */
+		source: t.text("source").$type<"admin" | "qr">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -1283,6 +1304,99 @@ export const firmClientInvites = createTable(
 		index("firm_client_invites_email_idx").on(t.email),
 		index("firm_client_invites_invited_by_enp_user_id_idx").on(t.invitedByEnpUserId),
 		uniqueIndex("firm_client_invites_token_hash_unique").on(t.tokenHash),
+		uniqueIndex("firm_client_invites_pending_sub_org_email_uidx")
+			.on(t.subOrgId, sql`lower(${t.email})`)
+			.where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
+	]
+)
+
+/**
+ * Enterprise-admin request to place a root enterprise (the child) under a parent (T-014).
+ * It becomes a link only when the child's owner accepts while signed in.
+ */
+export const enterpriseLinkInvites = createTable(
+	"enterprise_link_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		parentSubOrgId: t
+			.text("parent_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/** Null until accepted when the invite was sent by email only. */
+		childSubOrgId: t.text("child_sub_org_id").references(() => subOrgs.id, { onDelete: "cascade" }),
+		inviteeEmail: t.text("invitee_email").notNull(),
+		tokenHash: t.text("token_hash").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<"pending" | "accepted" | "declined" | "cancelled" | "expired">(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedByUserId: t
+			.text("decided_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enterprise_link_invites_token_hash_unique").on(t.tokenHash),
+		index("enterprise_link_invites_parent_sub_org_id_idx").on(t.parentSubOrgId),
+		index("enterprise_link_invites_child_sub_org_id_idx").on(t.childSubOrgId),
+		uniqueIndex("enterprise_link_invites_pending_parent_email_uidx")
+			.on(t.parentSubOrgId, sql`lower(${t.inviteeEmail})`)
+			.where(sql`${t.status} = 'pending'`),
+	]
+)
+
+/**
+ * T-014 F3: one-time consent for an ENP in another enterprise to move to `subOrgId`.
+ * Public path `/join/enterprise/{token}` (same page as the standing link); only the bound ENP
+ * can claim it, once, before `expiresAt`. A newer transfer for the same ENP revokes it.
+ */
+export const enterpriseEnpTransferConsents = createTable(
+	"enterprise_enp_transfer_consents",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		inviteeEmail: t.text("invitee_email").notNull(),
+		fromSubOrgId: t.text("from_sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+		tokenHash: t.text("token_hash").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<"pending" | "accepted" | "revoked" | "expired">(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enterprise_enp_transfer_consents_token_hash_unique").on(t.tokenHash),
+		index("enterprise_enp_transfer_consents_sub_org_id_idx").on(t.subOrgId),
+		uniqueIndex("enterprise_enp_transfer_consents_pending_enp_target_uidx")
+			.on(t.enpUserId, t.subOrgId)
+			.where(sql`${t.status} = 'pending'`),
 	]
 )
 
@@ -1765,6 +1879,42 @@ export const enpClientDirectory = createTable(
 		uniqueIndex("enp_client_directory_enp_client_uidx").on(t.enpUserId, t.clientUserId),
 		index("enp_client_directory_enp_user_id_idx").on(t.enpUserId),
 		index("enp_client_directory_client_user_id_idx").on(t.clientUserId),
+	]
+)
+
+/**
+ * Directed client upload (QR / directory pick) that failed before a review was created.
+ * Lets the ENP follow up when a schedule conflict or similar block loses the lead.
+ */
+export const enpFailedUploadAttempts = createTable(
+	"enp_failed_upload_attempts",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		clientUserId: t.text("client_user_id").references(() => users.id, { onDelete: "set null" }),
+		clientName: t.text("client_name"),
+		clientEmail: t.text("client_email"),
+		title: t.text("title"),
+		proposedSlots: t
+			.jsonb("proposed_slots")
+			.$type<string[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
+		failureCode: t.text("failure_code").notNull(),
+		failureMessage: t.text("failure_message").notNull(),
+		viaQrInvite: t.boolean("via_qr_invite").notNull().default(false),
+		sessionMode: t.text("session_mode"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("enp_failed_upload_attempts_enp_user_id_idx").on(t.enpUserId),
+		index("enp_failed_upload_attempts_created_at_idx").on(t.createdAt),
 	]
 )
 
@@ -2398,7 +2548,6 @@ export const partnerDocumentReturns = createTable(
 		index("partner_document_returns_due_idx").on(t.status, t.nextAttemptAt),
 	]
 )
-
 
 /** Certificate snapshots and receipts survive backend restarts and replica changes. */
 export const partnerDocumentCertificateReturns = createTable(
@@ -3064,13 +3213,19 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	postpaidBillingEnabled: t.boolean("postpaid_billing_enabled").notNull().default(true),
 	/**
 	 * When true, ENPs may pay open monthly postpaid statements (bank transfer / Billeroo invoice).
-	 * When false they still see usage and statements but cannot start payment. Default off until
-	 * superadmin enables collection.
+	 * When false they still see usage and statements but cannot pay in-app (settle via separately
+	 * sent billing statements). Default off until superadmin enables collection.
 	 */
 	postpaidStatementPaymentEnabled: t
 		.boolean("postpaid_statement_payment_enabled")
 		.notNull()
 		.default(false),
+	/**
+	 * When true, verified ENP/client users must pass HyperVerge liveness once per Asia/Manila day.
+	 * When false (default), daily liveness is not required; signup KYC stays on. Guest/witness
+	 * lobby join no longer requires appointment-scoped session liveness.
+	 */
+	dailyLivenessEnabled: t.boolean("daily_liveness_enabled").notNull().default(false),
 	/** Most postpaid Qredits an ENP may owe (unbilled plus unpaid statements) unless their wallet overrides it. */
 	postpaidDefaultCreditLimitTokens: t
 		.integer("postpaid_default_credit_limit_tokens")
@@ -3552,6 +3707,8 @@ export type ClientTokenLedgerEntryType =
 	| "ren_reschedule"
 	| "enp_full_cancellation"
 	| "enp_reschedule"
+	/** RON-146: 1 Qredit when the originating ENP accepts a reproduction request. */
+	| "notarial_request_processing"
 	| "voucher_redeem"
 	| "billeroo_sync"
 	| "postpaid_settlement"
@@ -4213,6 +4370,12 @@ export const appointments = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
+		/** The ENP's firm when the job was created (T-014); keeps pool jobs visible to the ENP's firm. */
+		enpFirmSubOrgId: t
+			.text("enp_firm_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "set null" }),
+		/** Why this client/ENP pair was allowed at create (T-014). Null on jobs created before T-014. */
+		pairingBasis: t.text("pairing_basis").$type<JobPairingBasis>(),
 		title: t.text("title").notNull(),
 		description: t.text("description"),
 		status: t
@@ -4306,12 +4469,14 @@ export const appointments = createTable(
 		 * `external` means the client pays the ENP directly; `cash` means the client pays the notary
 		 * in cash; `billing_arrangement` is ₱0 on the platform and paid outside QLegal; `waived`
 		 * collects nothing and records ₱0 on the notarial book.
+		 * Null = ENP left the method open for the client to choose after quote send.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
-			.notNull()
 			.default("altpaynet")
-			.$type<"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
+			.$type<
+				"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived" | null
+			>(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t
 			.text("booking_payment_method")
@@ -4391,6 +4556,7 @@ export const appointments = createTable(
 		index("appointments_client_user_id_idx").on(t.clientUserId),
 		index("appointments_enp_user_id_idx").on(t.enpUserId),
 		index("appointments_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
+		index("appointments_enp_firm_sub_org_id_idx").on(t.enpFirmSubOrgId),
 		index("appointments_status_idx").on(t.status),
 		index("appointments_scheduled_at_idx").on(t.scheduledAt),
 		index("appointments_kind_idx").on(t.kind),
@@ -4667,6 +4833,25 @@ export const quicksignProjects = createTable(
 		completedAt: t.timestamp("completed_at"),
 		/** Set after principal/witness notarized PDF delivery emails are sent. */
 		notarizedPdfEmailedAt: t.timestamp("notarized_pdf_emailed_at"),
+		/**
+		 * Who runs signing for this project. Null means legacy resolution from existing columns.
+		 * New writes pass a JS Date for timestamps; this column is text.
+		 */
+		signingProvider: t.text("signing_provider").$type<"doconchain" | "docusign" | "qsign" | null>(),
+		/** SHA-256 of the stored notarized PDF package. Null until qsign seals it. */
+		notarizedPdfSha256: t.text("notarized_pdf_sha256"),
+		sealedAt: t.timestamp("sealed_at"),
+		/**
+		 * T-015: the first sealed package, kept before any corrected copy moves
+		 * `notarizedFileObjectId` (which stays THE current pointer every reader joins through).
+		 */
+		originalNotarizedFileObjectId: t
+			.text("original_notarized_file_object_id")
+			.references((): AnyPgColumn => fileObjects.id, { onDelete: "restrict" }),
+		/** T-015: 0 for the original; N after the Nth published corrected copy. */
+		currentRevisionNumber: t.integer("current_revision_number").notNull().default(0),
+		/** T-015: when the latest corrected copy was published. Null for the original. */
+		revisedAt: t.timestamp("revised_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -4676,6 +4861,10 @@ export const quicksignProjects = createTable(
 		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
 		index("quicksign_projects_appointment_id_idx").on(t.appointmentId),
 		index("quicksign_projects_doconchain_remote_status_idx").on(t.doconchainRemoteStatus),
+		check(
+			"quicksign_projects_signing_provider_chk",
+			sql`${t.signingProvider} IS NULL OR ${t.signingProvider} IN ('doconchain', 'docusign', 'qsign')`
+		),
 	]
 )
 
@@ -4695,13 +4884,34 @@ export const quicksignSigners = createTable(
 		email: t.text("email").notNull(),
 		role: t.text("role").notNull().$type<"principal" | "witness" | "notary">().default("principal"),
 		sequenceOrder: t.integer("sequence_order").notNull().default(1),
+		/**
+		 * The platform user this signer is for, written when a meeting roster syncs
+		 * meeting_signature_requests onto the project. A meeting-scope Complete uses it
+		 * to stamp `signedAt` here. Null for standalone QuickSign signers and for rows
+		 * created before this column existed. Never derive it from `email`.
+		 */
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
 		signedAt: t.timestamp("signed_at"),
+		/**
+		 * Bumped every time this slot is reassigned to a different email (QUA-711).
+		 * Ceremony access is only ever granted on the current generation: an invite
+		 * token minted for an earlier one can never verify again, because the stored
+		 * hash binds the generation (see `lib/signer-invite-token.ts`).
+		 */
+		accessGeneration: t.integer("access_generation").notNull().default(1),
+		/**
+		 * Hash of the current invite secret, never the secret itself. Null for slots
+		 * that have not been issued a token. Compared with a constant-time helper.
+		 */
+		inviteTokenHash: t.text("invite_token_hash"),
+		inviteTokenIssuedAt: t.timestamp("invite_token_issued_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("quicksign_signers_project_id_idx").on(t.projectId),
 		index("quicksign_signers_email_idx").on(t.email),
+		index("quicksign_signers_project_user_idx").on(t.projectId, t.userId),
 	]
 )
 
@@ -4853,17 +5063,706 @@ export const meetingSignatureRequests = createTable(
 		signedAt: t.timestamp("signed_at"),
 		/** When this signer is allowed to open their signing link (IEN schedule gate). */
 		scheduledAt: t.timestamp("scheduled_at"),
+		/** Null means legacy resolution from existing columns. */
+		signingProvider: t.text("signing_provider").$type<"doconchain" | "docusign" | "qsign" | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("meeting_sig_req_appt_doc_idx").on(t.appointmentId, t.documentFileObjectId),
+		check(
+			"meeting_sig_req_signing_provider_chk",
+			sql`${t.signingProvider} IS NULL OR ${t.signingProvider} IN ('doconchain', 'docusign', 'qsign')`
+		),
 		uniqueIndex("meeting_sig_req_meeting_doc_signer_uidx").on(
 			t.appointmentId,
 			t.documentFileObjectId,
 			t.signerUserId
 		),
 	]
+)
+
+/** Placed signature, initials, date, or text box for an in-house signing ceremony. */
+export const signingDocumentFields = createTable(
+	"signing_document_fields",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		quicksignProjectId: t
+			.text("quicksign_project_id")
+			.references(() => quicksignProjects.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		documentFileObjectId: t
+			.text("document_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		quicksignSignerId: t
+			.text("quicksign_signer_id")
+			.references(() => quicksignSigners.id, { onDelete: "cascade" }),
+		signerUserId: t.text("signer_user_id").references(() => users.id, { onDelete: "restrict" }),
+		role: t.text("role").notNull().$type<"principal" | "witness" | "notary">(),
+		type: t.text("type").notNull().$type<"signature" | "initials" | "date" | "text">(),
+		page: t.integer("page").notNull(),
+		x: t.doublePrecision("x").notNull(),
+		y: t.doublePrecision("y").notNull(),
+		width: t.doublePrecision("width").notNull(),
+		height: t.doublePrecision("height").notNull(),
+		rotation: t.integer("rotation").notNull().default(0),
+		label: t.text("label"),
+		/**
+		 * Server-owned slot role. `notary_certificate_signature` is the locked ink
+		 * rectangle on the composed certificate page — placement cannot move it.
+		 */
+		purpose: t.text("purpose").$type<"notary_certificate_signature" | null>(),
+		signatureValue: t.text("signature_value"),
+		signatureType: t.text("signature_type"),
+		signedAt: t.timestamp("signed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("signing_document_fields_quicksign_project_id_idx").on(t.quicksignProjectId),
+		index("signing_document_fields_appointment_doc_idx").on(
+			t.appointmentId,
+			t.documentFileObjectId
+		),
+		index("signing_document_fields_quicksign_signer_id_idx").on(t.quicksignSignerId),
+		index("signing_document_fields_signer_user_id_idx").on(t.signerUserId),
+		check("signing_document_fields_role_chk", sql`${t.role} IN ('principal', 'witness', 'notary')`),
+		check(
+			"signing_document_fields_type_chk",
+			sql`${t.type} IN ('signature', 'initials', 'date', 'text')`
+		),
+		check(
+			"signing_document_fields_purpose_chk",
+			sql`${t.purpose} IS NULL OR ${t.purpose} IN ('notary_certificate_signature')`
+		),
+		check(
+			"signing_document_fields_scope_chk",
+			sql`(
+				(${t.quicksignProjectId} IS NOT NULL AND ${t.appointmentId} IS NULL AND ${t.documentFileObjectId} IS NULL)
+				OR (${t.quicksignProjectId} IS NULL AND ${t.appointmentId} IS NOT NULL AND ${t.documentFileObjectId} IS NOT NULL)
+			)`
+		),
+		check(
+			"signing_document_fields_signer_chk",
+			sql`(${t.quicksignSignerId} IS NOT NULL) <> (${t.signerUserId} IS NOT NULL)`
+		),
+		uniqueIndex("signing_document_fields_qs_purpose_uidx")
+			.on(t.quicksignProjectId, t.purpose)
+			.where(sql`${t.purpose} IS NOT NULL AND ${t.quicksignProjectId} IS NOT NULL`),
+		uniqueIndex("signing_document_fields_meeting_purpose_uidx")
+			.on(t.appointmentId, t.documentFileObjectId, t.purpose)
+			.where(
+				sql`${t.purpose} IS NOT NULL AND ${t.appointmentId} IS NOT NULL AND ${t.documentFileObjectId} IS NOT NULL`
+			),
+	]
+)
+
+/**
+ * Append-only ceremony audit. metadata must not store secrets, keys, or passphrases.
+ * Scope ids are deliberately not foreign keys, so audit rows outlive deletion of the
+ * project, appointment, or file. actor_user_id stays a foreign key with ON DELETE SET NULL.
+ */
+export const signingAuditEvents = createTable(
+	"signing_audit_events",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		quicksignProjectId: t.text("quicksign_project_id"),
+		appointmentId: t.text("appointment_id"),
+		documentFileObjectId: t.text("document_file_object_id"),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		event: t.text("event").notNull().$type<
+			| "field_placed"
+			| "field_signed"
+			| "field_cleared"
+			| "fields_batch_signed"
+			| "assent_accepted"
+			| "declined"
+			| "completed"
+			| "notarized"
+			| "sealed"
+			| "fields_confirmed"
+			/** The seal rolled back. Written after the transaction, keyed by incident id (QUA-724). */
+			| "seal_failed"
+			/** A mistyped signer address was corrected and the old recipient revoked (QUA-711). */
+			| "signer_email_corrected"
+			/** T-015: a Super Admin published a corrected copy of a sealed package. */
+			| "revision_published"
+			/** T-015: a draft correction was discarded (admin-only History). */
+			| "revision_discarded"
+			/** T-015: the package was superseded by a corrected copy. */
+			| "superseded"
+		>(),
+		assentVersionId: t.text("assent_version_id"),
+		clientTimezone: t.text("client_timezone"),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("signing_audit_events_quicksign_project_id_idx").on(t.quicksignProjectId),
+		index("signing_audit_events_appointment_doc_idx").on(t.appointmentId, t.documentFileObjectId),
+		index("signing_audit_events_actor_user_id_idx").on(t.actorUserId),
+		index("signing_audit_events_created_at_idx").on(t.createdAt),
+		check(
+			"signing_audit_events_event_chk",
+			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed', 'fields_confirmed', 'seal_failed', 'signer_email_corrected', 'revision_published', 'revision_discarded', 'superseded')`
+		),
+		check(
+			"signing_audit_events_scope_chk",
+			sql`(
+				(${t.quicksignProjectId} IS NOT NULL AND ${t.appointmentId} IS NULL AND ${t.documentFileObjectId} IS NULL)
+				OR (${t.quicksignProjectId} IS NULL AND ${t.appointmentId} IS NOT NULL AND ${t.documentFileObjectId} IS NOT NULL)
+			)`
+		),
+	]
+)
+
+/**
+ * A signer's saved mark for "Save for next time" in the qsign ceremony: at most one
+ * signature and one initials per user. `value_ciphertext` is the drawn/uploaded image
+ * data URL or typed text, sealed with the app envelope key (AES-256-GCM,
+ * DATA_ENCRYPTION_KEY); plaintext is never stored. Separate from the ENP's ENB ledger
+ * signature (`enp_profiles.ledger_signature_image_data`).
+ */
+export const userSavedSignatures = createTable(
+	"user_saved_signatures",
+	t => ({
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		kind: t.text("kind").notNull().$type<"signature" | "initials">(),
+		signatureType: t.text("signature_type").notNull().$type<"drawn" | "typed" | "uploaded">(),
+		valueCiphertext: t.text("value_ciphertext").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.userId, t.kind] }),
+		check("user_saved_signatures_kind_chk", sql`${t.kind} IN ('signature', 'initials')`),
+		check(
+			"user_saved_signatures_signature_type_chk",
+			sql`${t.signatureType} IN ('drawn', 'typed', 'uploaded')`
+		),
+	]
+)
+
+/**
+ * Per-package access gate for a qsign-sealed document (one row per sealed PDF).
+ *
+ * `verificationCode` is the canonical 10-symbol code (no `QS-` prefix or dashes) the
+ * certificate QR and its PDF link point at: `{origin}/verify/document/QS-XXXXX-XXXXX`.
+ * The open-password is kept twice: `passwordHash` (better-auth scrypt) is the only thing
+ * the unlock endpoint compares against, and `passwordCiphertext` is an AES-256-GCM
+ * envelope under `DATA_ENCRYPTION_KEY` so the ENB can show and copy it to its own ENP.
+ * The sealed PDF itself is never encrypted or re-saved; that would break its signatures.
+ */
+export const qsignDocumentAccess = createTable(
+	"qsign_document_access",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		verificationCode: t.text("verification_code").notNull(),
+		notarizedFileObjectId: t
+			.text("notarized_file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "cascade" }),
+		/** The project the seal ran for; every project sharing the package resolves to this row. */
+		primaryQuicksignProjectId: t
+			.text("primary_quicksign_project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "cascade" }),
+		/** Meeting ceremony scope, so history can read meeting-scoped signing events. */
+		appointmentId: t.text("appointment_id"),
+		documentFileObjectId: t.text("document_file_object_id"),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		/** SHA-256 hex of the sealed package, as published at seal time. */
+		sha256: t.text("sha256").notNull(),
+		passwordHash: t.text("password_hash").notNull(),
+		/** Null only when `DATA_ENCRYPTION_KEY` was unset outside production at seal time. */
+		passwordCiphertext: t.text("password_ciphertext"),
+		sealedAt: t.timestamp("sealed_at").notNull(),
+		/**
+		 * The principal's consent for verifiers (non-parties) to open the full document:
+		 * `always` (default, also for rows sealed before this setting existed), `24h` / `1w`
+		 * (open until `verifierViewExpiresAt`, then treated as off) or `off`. Parties and the
+		 * ENP keep access through their own sign-in whatever this says.
+		 */
+		verifierViewMode: t
+			.text("verifier_view_mode")
+			.notNull()
+			.default("always")
+			.$type<"always" | "24h" | "1w" | "off">(),
+		verifierViewExpiresAt: t.timestamp("verifier_view_expires_at"),
+		verifierViewChangedAt: t.timestamp("verifier_view_changed_at"),
+		verifierViewChangedByUserId: t
+			.text("verifier_view_changed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** T-015: 0 for the sealed original, N for the Nth corrected copy. */
+		revisionNumber: t.integer("revision_number").notNull().default(0),
+		/** T-015: the original's access row for every corrected copy (flat chain); null on the original. */
+		rootAccessId: t
+			.text("root_access_id")
+			.references((): AnyPgColumn => qsignDocumentAccess.id, { onDelete: "restrict" }),
+		/** T-015: set once a corrected copy replaced this version. Rows are never deleted. */
+		supersededAt: t.timestamp("superseded_at"),
+		supersededByAccessId: t
+			.text("superseded_by_access_id")
+			.references((): AnyPgColumn => qsignDocumentAccess.id, { onDelete: "restrict" }),
+		/** T-015: the Super Admin's reason. Never returned by public verification. */
+		supersedeReason: t.text("supersede_reason"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("qsign_document_access_verification_code_uidx").on(t.verificationCode),
+		uniqueIndex("qsign_document_access_notarized_file_uidx").on(t.notarizedFileObjectId),
+		index("qsign_document_access_primary_project_idx").on(t.primaryQuicksignProjectId),
+		index("qsign_document_access_enp_user_id_idx").on(t.enpUserId),
+		index("qsign_document_access_root_access_id_idx").on(t.rootAccessId),
+		index("qsign_document_access_superseded_by_idx").on(t.supersededByAccessId),
+		check(
+			"qsign_document_access_verifier_view_mode_chk",
+			sql`${t.verifierViewMode} IN ('always', '24h', '1w', 'off')`
+		),
+	]
+)
+
+/** T-015: one seal-card override, top-left of the card in displayed page space (PDF pt). */
+export type QsignSealCardPosition = { x: number; y: number }
+
+/** T-015: one free-text overlay on a content page (displayed space, top-left origin, PDF pt). */
+export type QsignTextOverlay = {
+	id: string
+	page: number
+	x: number
+	y: number
+	width: number
+	height: number
+	text: string
+	fontSize: number
+}
+
+/**
+ * T-015: the frozen certificate data of one sealed version (one row per `qsign_document_access`
+ * row). `render_input` is the serialized `NotarialRenderInput` (dates as ISO strings, the schema
+ * seal placeholder omitted). `seal_cards` / `text_overlays` are that version's effective state.
+ */
+export const qsignRenderSnapshots = createTable(
+	"qsign_render_snapshots",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accessId: t
+			.text("access_id")
+			.notNull()
+			.references(() => qsignDocumentAccess.id, { onDelete: "restrict" }),
+		primaryQuicksignProjectId: t
+			.text("primary_quicksign_project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "restrict" }),
+		source: t.text("source").notNull().$type<"seal" | "backfill" | "revision">(),
+		renderInput: t.jsonb("render_input").$type<Record<string, unknown>>().notNull(),
+		layoutVersion: t.integer("layout_version").notNull(),
+		signerCount: t.integer("signer_count").notNull(),
+		notarizedAt: t.timestamp("notarized_at").notNull(),
+		fieldTextRendered: t.boolean("field_text_rendered").notNull().default(false),
+		sealCards: t
+			.jsonb("seal_cards")
+			.$type<Record<string, QsignSealCardPosition>>()
+			.notNull()
+			.default({}),
+		textOverlays: t.jsonb("text_overlays").$type<QsignTextOverlay[]>().notNull().default([]),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("qsign_render_snapshots_access_uidx").on(t.accessId),
+		index("qsign_render_snapshots_project_idx").on(t.primaryQuicksignProjectId),
+		check(
+			"qsign_render_snapshots_source_chk",
+			sql`${t.source} IN ('seal', 'backfill', 'revision')`
+		),
+	]
+)
+
+/** T-015: the edits a draft carries. Signer ink is never part of it. */
+export type NotarizedRevisionOverrides = {
+	affiants?: Array<{
+		index: number
+		fullName?: string
+		idType?: string
+		idNumber?: string
+		issuedOn?: string
+		issuedPlace?: string
+	}>
+	sealCards?: Record<string, QsignSealCardPosition>
+	textOverlays?: QsignTextOverlay[]
+	includeTextFields?: boolean
+}
+
+/** T-015: what changed, computed by the server at publish (and shown in the confirm dialog). */
+export type NotarizedRevisionDiff = {
+	affiants: Array<{ index: number; field: string; before: string; after: string }>
+	sealCards: Array<{
+		page: number
+		before: QsignSealCardPosition | null
+		after: QsignSealCardPosition | null
+	}>
+	textOverlays: { added: number; removed: number; changed: number }
+	system: Array<{ field: string; before: string | null; after: string | null }>
+}
+
+/**
+ * T-015: a Super Admin's corrected copy of a sealed QSign package. `draft` -> `published` |
+ * `discarded`; at most one open draft per project. Published rows are never deleted.
+ */
+export const notarizedDocumentRevisions = createTable(
+	"notarized_document_revisions",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		primaryQuicksignProjectId: t
+			.text("primary_quicksign_project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "restrict" }),
+		baseAccessId: t
+			.text("base_access_id")
+			.notNull()
+			.references(() => qsignDocumentAccess.id, { onDelete: "restrict" }),
+		revisionNumber: t.integer("revision_number").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("draft")
+			.$type<"draft" | "published" | "discarded">(),
+		reason: t.text("reason"),
+		overrides: t.jsonb("overrides").$type<NotarizedRevisionOverrides>().notNull().default({}),
+		diff: t.jsonb("diff").$type<NotarizedRevisionDiff>(),
+		draftVersion: t.integer("draft_version").notNull().default(0),
+		resultFileObjectId: t
+			.text("result_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		resultAccessId: t
+			.text("result_access_id")
+			.references(() => qsignDocumentAccess.id, { onDelete: "restrict" }),
+		resultSha256: t.text("result_sha256"),
+		platformSealed: t.boolean("platform_sealed"),
+		padesLevel: t.text("pades_level"),
+		pdfaStatus: t.text("pdfa_status"),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		publishedByUserId: t
+			.text("published_by_user_id")
+			.references(() => users.id, { onDelete: "restrict" }),
+		publishedAt: t.timestamp("published_at"),
+		discardedAt: t.timestamp("discarded_at"),
+		deliveredAt: t.timestamp("delivered_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("notarized_document_revisions_project_idx").on(t.primaryQuicksignProjectId),
+		uniqueIndex("notarized_document_revisions_project_number_uidx")
+			.on(t.primaryQuicksignProjectId, t.revisionNumber)
+			.where(sql`${t.status} = 'published'`),
+		uniqueIndex("notarized_document_revisions_one_draft_uidx")
+			.on(t.primaryQuicksignProjectId)
+			.where(sql`${t.status} = 'draft'`),
+		index("notarized_document_revisions_created_by_idx").on(t.createdByUserId),
+		check(
+			"notarized_document_revisions_status_chk",
+			sql`${t.status} IN ('draft', 'published', 'discarded')`
+		),
+		check(
+			"notarized_document_revisions_published_chk",
+			sql`${t.status} <> 'published' OR (
+				${t.reason} IS NOT NULL AND length(btrim(${t.reason})) >= 10
+				AND ${t.resultFileObjectId} IS NOT NULL
+				AND ${t.resultAccessId} IS NOT NULL
+				AND ${t.resultSha256} IS NOT NULL
+				AND ${t.publishedByUserId} IS NOT NULL
+				AND ${t.publishedAt} IS NOT NULL
+			)`
+		),
+	]
+)
+
+/**
+ * Every open, view, download and password attempt on a qsign-sealed document, by anyone:
+ * signed-in users of any role and guests arriving by QR or link. Append-only.
+ */
+export const qsignDocumentAccessEvents = createTable(
+	"qsign_document_access_events",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accessId: t
+			.text("access_id")
+			.notNull()
+			.references(() => qsignDocumentAccess.id, { onDelete: "cascade" }),
+		event: t
+			.text("event")
+			.notNull()
+			.$type<
+				| "password_failed"
+				| "password_verified"
+				| "opened"
+				| "viewed"
+				| "downloaded"
+				| "certificate_downloaded"
+				| "view_setting_changed"
+			>(),
+		/** Where the access came from (verify page, ENB, QuickSign, meeting, compliance). */
+		channel: t
+			.text("channel")
+			.notNull()
+			.$type<"verify_page" | "enb" | "quicksign" | "meeting" | "compliance" | "dashboard">(),
+		actorKind: t.text("actor_kind").notNull().$type<"user" | "guest">(),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		/** Document role (enp, principal, witness) when known, else the app role, else `guest`. */
+		actorRole: t.text("actor_role").notNull(),
+		actorName: t.text("actor_name"),
+		actorEmail: t.text("actor_email"),
+		/** Random id minted at unlock; ties a guest's views to one password entry. */
+		accessSessionId: t.text("access_session_id"),
+		ipAddress: t.text("ip_address"),
+		userAgent: t.text("user_agent"),
+		/** From edge headers only (cf-ipcountry and similar); no geo-IP lookup. */
+		country: t.text("country"),
+		region: t.text("region"),
+		city: t.text("city"),
+		/** Event detail, e.g. `view_setting_changed`: `{ from, to, expiresAt, previousExpiresAt }`. */
+		metadata: t.jsonb("metadata").$type<Record<string, unknown>>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("qsign_document_access_events_access_created_idx").on(t.accessId, t.createdAt),
+		index("qsign_document_access_events_actor_user_id_idx").on(t.actorUserId),
+		check(
+			"qsign_document_access_events_event_chk",
+			sql`${t.event} IN ('password_failed', 'password_verified', 'opened', 'viewed', 'downloaded', 'certificate_downloaded', 'view_setting_changed')`
+		),
+		check(
+			"qsign_document_access_events_channel_chk",
+			sql`${t.channel} IN ('verify_page', 'enb', 'quicksign', 'meeting', 'compliance', 'dashboard')`
+		),
+		check("qsign_document_access_events_actor_kind_chk", sql`${t.actorKind} IN ('user', 'guest')`),
+	]
+)
+
+/**
+ * The parts of a declared verifier identity (SC QR V3 "Verify Your Identity") kept beside
+ * the type / full name / email columns: stored in `qsign_verification_code_requests
+ * .verifier_identity` and as `metadata.identity` on access and verification events.
+ */
+export type QsignVerifierIdentityDetails = {
+	organizationName: string | null
+	givenName: string
+	middleName: string | null
+	surname: string
+	/** ISO time the "information is accurate" confirmation was ticked. */
+	confirmedAt: string
+}
+
+/**
+ * Public (Tier 1) verification trail for qsign-sealed documents, aligned with the Supreme
+ * Court "Uniform Verification - Electronically Notarized Document" proposal (QR V3).
+ *
+ * One row per verification step. `sessionId` (`V-YYYYMMDD-XXXXX`, PHT date) is minted at
+ * the QR scan / code entry and is carried by every later step of the same verification
+ * (the Tier 2 email code, the full-document view), so one session reads as one trail.
+ * Scans of unknown codes are kept too (`accessId` null, `scannedCode` as entered).
+ * Append-only; location comes from edge headers only (no geo-IP lookup).
+ */
+export const qsignVerificationEvents = createTable(
+	"qsign_verification_events",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		sessionId: t.text("session_id").notNull(),
+		/** Null when the scanned code matched no sealed document. */
+		accessId: t
+			.text("access_id")
+			.references(() => qsignDocumentAccess.id, { onDelete: "set null" }),
+		/** The code as scanned or typed (normalized when well-formed), max 64 chars. */
+		scannedCode: t.text("scanned_code").notNull(),
+		/**
+		 * Tier 1 scans (`scan_*`), the Tier 2 email one-time-code steps (`code_*`,
+		 * `access_denied` when the principal's view setting refused the verifier) and the
+		 * document-password steps on the verify page (`password_*`).
+		 */
+		event: t
+			.text("event")
+			.notNull()
+			.$type<
+				| "scan_verified"
+				| "scan_not_found"
+				| "code_sent"
+				| "code_valid"
+				| "code_invalid"
+				| "access_denied"
+				| "password_valid"
+				| "password_invalid"
+			>(),
+		/** How the verifier arrived: QR / printed link, typed on /verify/document, or ENB View. */
+		channel: t.text("channel").notNull().$type<"qr_link" | "manual_entry" | "enb">(),
+		/** Signed-in user, when the verifier happened to have a session. */
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		ipAddress: t.text("ip_address"),
+		userAgent: t.text("user_agent"),
+		/** Parsed from the User-Agent: `desktop` / `mobile` / `tablet` / `bot` / `unknown`. */
+		deviceType: t.text("device_type"),
+		browser: t.text("browser"),
+		os: t.text("os"),
+		country: t.text("country"),
+		region: t.text("region"),
+		city: t.text("city"),
+		/** Tier 2 and password steps: who asked (as they declared it). */
+		verifierType: t
+			.text("verifier_type")
+			.$type<"private_individual" | "company" | "government_agency">(),
+		verifierName: t.text("verifier_name"),
+		/** Tier 2 only: lowercased email the one-time code went to. */
+		verifierEmail: t.text("verifier_email"),
+		/**
+		 * Event details (e.g. code request id, attempts left, denial reason) and, on Tier 2 and
+		 * password steps, `identity`: the declared organization / agency, name parts and the
+		 * confirmation time ({@link QsignVerifierIdentityDetails}).
+		 */
+		metadata: t.jsonb("metadata").$type<Record<string, unknown>>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("qsign_verification_events_access_created_idx").on(t.accessId, t.createdAt),
+		index("qsign_verification_events_session_id_idx").on(t.sessionId),
+		index("qsign_verification_events_created_at_idx").on(t.createdAt),
+		check(
+			"qsign_verification_events_event_chk",
+			sql`${t.event} IN ('scan_verified', 'scan_not_found', 'code_sent', 'code_valid', 'code_invalid', 'access_denied', 'password_valid', 'password_invalid')`
+		),
+		check(
+			"qsign_verification_events_channel_chk",
+			sql`${t.channel} IN ('qr_link', 'manual_entry', 'enb')`
+		),
+		check(
+			"qsign_verification_events_verifier_type_chk",
+			sql`${t.verifierType} IS NULL OR ${t.verifierType} IN ('private_individual', 'company', 'government_agency')`
+		),
+	]
+)
+
+/**
+ * Tier 2 verification: one email one-time-code request per verifier and document.
+ *
+ * Only an HMAC of the 6-digit code is stored (keyed from BETTER_AUTH_SECRET and bound to
+ * the row id). A resend replaces the hash and restarts the 72-hour validity and the
+ * attempt counter. A correct code stays usable until `expires_at` so the verifier can
+ * reopen the document; each success mints a short view token.
+ */
+export const qsignVerificationCodeRequests = createTable(
+	"qsign_verification_code_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** PR1 verification session (`V-YYYYMMDD-XXXXX`) every event of this request is logged under. */
+		sessionId: t.text("session_id").notNull(),
+		accessId: t
+			.text("access_id")
+			.notNull()
+			.references(() => qsignDocumentAccess.id, { onDelete: "cascade" }),
+		verifierType: t
+			.text("verifier_type")
+			.notNull()
+			.$type<"private_individual" | "company" | "government_agency">(),
+		verifierName: t.text("verifier_name").notNull(),
+		/** Lowercased. */
+		verifierEmail: t.text("verifier_email").notNull(),
+		/**
+		 * The rest of the "Verify Your Identity" form: organization / agency name and the
+		 * name parts. Null on requests made before the form asked for them.
+		 */
+		verifierIdentity: t.jsonb("verifier_identity").$type<QsignVerifierIdentityDetails>(),
+		/** When the verifier ticked the accuracy attestation. */
+		attestedAt: t.timestamp("attested_at").notNull(),
+		codeHash: t.text("code_hash").notNull(),
+		/** Wrong guesses against the current code (reset on resend). */
+		attempts: t.integer("attempts").notNull().default(0),
+		sendCount: t.integer("send_count").notNull().default(1),
+		lastSentAt: t.timestamp("last_sent_at").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		/** First correct code entry. */
+		verifiedAt: t.timestamp("verified_at"),
+		/** When the principal(s) were emailed that this verifier viewed the document. */
+		principalNotifiedAt: t.timestamp("principal_notified_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("qsign_verification_code_requests_access_email_idx").on(t.accessId, t.verifierEmail),
+		index("qsign_verification_code_requests_session_id_idx").on(t.sessionId),
+		index("qsign_verification_code_requests_created_at_idx").on(t.createdAt),
+		check(
+			"qsign_verification_code_requests_verifier_type_chk",
+			sql`${t.verifierType} IN ('private_individual', 'company', 'government_agency')`
+		),
+	]
+)
+
+/**
+ * Platform-custodied ENP signing certificate (qsign managed custody).
+ *
+ * The leaf is issued by the Quanby Signing CA and its private key is stored
+ * only as AES-256-GCM ciphertext (`wrapPkcs8`); the KEK lives in the backend
+ * environment and never in this table. One active row per ENP — completion
+ * signs with this material so the ENP never uploads a .p12.
+ */
+export const enpSigningCertificates = createTable(
+	"enp_signing_certificates",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.unique()
+			.references(() => users.id, { onDelete: "cascade" }),
+		certificatePem: t.text("certificate_pem").notNull(),
+		/** Issuing CA then root, concatenated PEM blocks. */
+		chainPem: t.text("chain_pem").notNull(),
+		/** wrapPkcs8 output: version, IV, tag, ciphertext — base64. */
+		encryptedPrivateKey: t.text("encrypted_private_key").notNull(),
+		serialNumber: t.text("serial_number").notNull(),
+		subject: t.text("subject").notNull(),
+		validUntil: t.timestamp("valid_until").notNull(),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("enp_signing_certificates_valid_until_idx").on(t.validUntil)]
 )
 
 /**
@@ -5026,9 +5925,16 @@ export const registryActs = createTable(
 		/** Which SC API the act was synced to (from `SUPREME_COURT_API_URL` at sync time). */
 		scEnvironment: t.text("sc_environment").$type<"production" | "staging" | "legacy" | "stub">(),
 		/** SC `/upload/presign` → S3 PUT → `/upload/confirm` result for the notarized PDF. */
-		scUploadStatus: t
-			.text("sc_upload_status")
-			.$type<"pending" | "uploaded" | "failed" | "missing_pdf">(),
+		scUploadStatus: t.text("sc_upload_status").$type<
+			| "pending"
+			| "uploaded"
+			| "failed"
+			| "missing_pdf"
+			/** T-015: a corrected copy was published; the current PDF is re-sent on the same NRN. */
+			| "reupload_pending"
+			/** T-015: that re-upload was refused. Does not block the monthly book. */
+			| "reupload_failed"
+		>(),
 		scUploadError: t.text("sc_upload_error"),
 		scUploadedAt: t.timestamp("sc_uploaded_at"),
 		scUploadedFileKeys: t.text("sc_uploaded_file_keys").array(),
@@ -5216,6 +6122,115 @@ export const enbAccessRequests = createTable(
 	]
 )
 
+/** RON-144 / RON-145: the e-signed request letter, stored as the record of truth. */
+export type NotarialRecordRequestLetterStored = {
+	/** Template A (inspection) or Template B (reproduction) letter fields, as submitted. */
+	fields: Record<string, unknown>
+	signature: { imageDataUrl: string; signatureType: "drawn" | "typed" | "uploaded" }
+	signedAt: string
+}
+
+/** RON-144 / RON-145: supporting uploads (identity, authority and record lookup only). */
+export type NotarialRecordRequestSupportingFiles = {
+	validIdFileObjectId: string
+	actingOnBehalf: boolean
+	authorityFileObjectId: string | null
+	otherFileObjectIds: string[]
+}
+
+/**
+ * RON-142 — Inspection (Template A) and Reproduction (Template B) requests about an existing ENB
+ * entry. Started only by the record's principal from Notarized, routed only to the originating
+ * ENP (`registry_acts.enp_user_id`). Never offered to the ENP pool.
+ */
+export const notarialRecordRequests = createTable(
+	"notarial_record_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		kind: t.text("kind").notNull().$type<"inspection" | "reproduction">(),
+		status: t.text("status").notNull().default("received"),
+		referenceNo: t.text("reference_no").notNull(),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		registryActId: t
+			.text("registry_act_id")
+			.notNull()
+			.references(() => registryActs.id, { onDelete: "restrict" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		documentFileId: t.text("document_file_id").notNull(),
+		documentTitle: t.text("document_title").notNull(),
+		letter: t.jsonb("letter").notNull().$type<NotarialRecordRequestLetterStored>(),
+		supportingFiles: t
+			.jsonb("supporting_files")
+			.notNull()
+			.$type<NotarialRecordRequestSupportingFiles>(),
+		/** RON-146: the FOR QUANBY LEGAL / ENP USE ONLY block (printed on the ENP's copy). */
+		enpUseOnly: t.jsonb("enp_use_only").$type<Record<string, unknown>>(),
+		/** RON-146: issued notices keyed by document kind (the builder input, as issued). */
+		notices: t
+			.jsonb("notices")
+			.notNull()
+			.default(sql`'{}'::jsonb`)
+			.$type<Record<string, Record<string, unknown>>>(),
+		/** RON-146: what the ENP asked for (pending requirements / unable to verify). */
+		requirementsNote: t.text("requirements_note"),
+		/** RON-146: the principal's answers to a requirements request, newest last. */
+		principalResponses: t
+			.jsonb("principal_responses")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<Array<{ at: string; note: string; fileObjectIds: string[] }>>(),
+		/** RON-146: the 1 Qredit platform processing charge (reproduction, on Accept). */
+		qreditChargedAt: t.timestamp("qredit_charged_at"),
+		/** RON-146: optional ENP processing fee (reproduction). */
+		feePhp: t.integer("fee_php"),
+		feeNotes: t.text("fee_notes"),
+		feePaymentInstructions: t.text("fee_payment_instructions"),
+		feeQuotedAt: t.timestamp("fee_quoted_at"),
+		paymentReference: t.text("payment_reference"),
+		paymentProofFileObjectId: t.text("payment_proof_file_object_id"),
+		paymentSubmittedAt: t.timestamp("payment_submitted_at"),
+		paidAt: t.timestamp("paid_at"),
+		/** RON-147: inspection fulfilment and reproduction release. */
+		attendanceConfirmedAt: t.timestamp("attendance_confirmed_at"),
+		/** The separate, dated ENB access entry the requester e-signed for this inspection. */
+		inspectionEntryId: t
+			.text("inspection_entry_id")
+			.references((): AnyPgColumn => enbAccessRequests.id, { onDelete: "set null" }),
+		inspectionEntrySignedAt: t.timestamp("inspection_entry_signed_at"),
+		outcomeRecordedAt: t.timestamp("outcome_recorded_at"),
+		releaseInstructions: t.text("release_instructions"),
+		releasedAt: t.timestamp("released_at"),
+		/** Status changes, newest last: `{ at, status, byUserId, note? }`. */
+		history: t
+			.jsonb("history")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<
+				Array<{ at: string; status: string; byUserId: string | null; note?: string | null }>
+			>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("notarial_record_requests_reference_no_uidx").on(t.referenceNo),
+		index("notarial_record_requests_client_user_id_idx").on(t.clientUserId),
+		index("notarial_record_requests_enp_user_id_idx").on(t.enpUserId),
+		index("notarial_record_requests_registry_act_id_idx").on(t.registryActId),
+	]
+)
+
 /** Rule 24-10-14-SC (e): full protest proceedings for drafts, bills, notes. */
 export const registryProtestProceedings = createTable("registry_protest_proceedings", t => ({
 	registryActId: t
@@ -5289,6 +6304,15 @@ export const appointmentDocuments = createTable(
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
 		/** BIR ATC code the ENP entered when attaching the stamps. */
 		edstAtcCode: t.text("edst_atc_code"),
+		/**
+		 * Per-stamp amount (centavos) + ATC. Empty for legacy rows that only have the scalar
+		 * amount/ATC columns. New quotes always write this array.
+		 */
+		edstStamps: t
+			.jsonb("edst_stamps")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ amountCentavos: number; atcCode: string }[]>(),
 		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
 		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote. */
@@ -5308,6 +6332,16 @@ export const appointmentDocuments = createTable(
 		 * Set when a recording-access-extension bank transfer is confirmed.
 		 */
 		accessUntil: t.timestamp("access_until"),
+		/**
+		 * Qsign field placement review. Set when the ENP's assigned secretary places or
+		 * changes this document's signer fields; the ENP must confirm before signing opens.
+		 */
+		qsignFieldsSecretaryEditedAt: t.timestamp("qsign_fields_secretary_edited_at"),
+		/** User id of that secretary (no FK, like the audit trail: users are soft-deleted). */
+		qsignFieldsSecretaryEditedBy: t.text("qsign_fields_secretary_edited_by"),
+		/** Last ENP "Confirm fields". Stale when older than the last secretary edit. */
+		qsignFieldsConfirmedAt: t.timestamp("qsign_fields_confirmed_at"),
+		qsignFieldsConfirmedBy: t.text("qsign_fields_confirmed_by"),
 		/**
 		 * Session recordings only: the meeting run (`session_rooms.recording_session_seq`) this file
 		 * was recorded in. Null on other documents and on recordings from before runs were tracked
@@ -5331,6 +6365,59 @@ export const appointmentDocuments = createTable(
 // flow at /book-appointments; this is the "Upload Document" quick-action path.
 // ============================================================================
 
+/** Name, address and email lines of a CTC letter's addressee or signatory. */
+export type CtcLetterParty = { name: string; address: string; email: string }
+
+/**
+ * A Certified True Copy Approval or Denial letter as issued (RON-125). Option keys are stored;
+ * the official labels are printed from `@repo/contracts`.
+ */
+export type CtcLetterSnapshot = {
+	kind: "approval" | "denial"
+	issuedAt: string
+	dateLabel: string
+	referenceNo: string
+	to: CtcLetterParty
+	dateOfRequest: string
+	details: {
+		enpName: string
+		commissionNo: string
+		dateOfNotarization: string
+		documentType: string
+		principals: string
+		enf: string
+		enbEntryNo: string
+	}
+	approval?: {
+		commissionVerification: string[]
+		commissionValidFrom: string | null
+		commissionValidTo: string | null
+		recordVerification: string[]
+		recordsApproved: string[]
+		recordsApprovedOther: string | null
+		attachments: string[]
+	}
+	denial?: {
+		reasons: string[]
+		otherReason: string | null
+		explanation: string
+		requirements: string[]
+	}
+	signatory: CtcLetterParty
+}
+
+/** The short CTC release notice (RON-125 / RON-129). */
+export type CtcReleaseNoticeSnapshot = {
+	issuedAt: string
+	referenceNo: string
+	to: CtcLetterParty
+	documentTitle: string
+	modeOfRelease: string
+	dateOfRelease: string
+	downloadUrl: string
+	signatory: CtcLetterParty
+}
+
 export const documentReviewRequests = createTable(
 	"document_review_requests",
 	t => ({
@@ -5349,6 +6436,12 @@ export const documentReviewRequests = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
+		/** The ENP's firm when the ENP was chosen or assigned (T-014). */
+		enpFirmSubOrgId: t
+			.text("enp_firm_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "set null" }),
+		/** Why this client/ENP pair was allowed (T-014). Null before T-014 or while unassigned. */
+		pairingBasis: t.text("pairing_basis").$type<JobPairingBasis>(),
 		dmsBatchId: t.uuid("dms_batch_id"),
 		dmsSubmissionHash: t.text("dms_submission_hash"),
 		title: t.text("title").notNull(),
@@ -5409,13 +6502,17 @@ export const documentReviewRequests = createTable(
 		clientRecordingRequested: t.boolean("client_recording_requested").notNull().default(false),
 		/** ENP opted into LiveKit room recording when sending the quote. */
 		enpRecordingRequested: t.boolean("enp_recording_requested").notNull().default(false),
-		status: t
-			.text("status")
-			.notNull()
-			.default("pending")
-			.$type<
-				"open" | "pending" | "quote_sent" | "approved" | "rejected" | "declined" | "cancelled"
-			>(),
+		status: t.text("status").notNull().default("pending").$type<
+			| "open"
+			| "pending"
+			| "quote_sent"
+			/** Certified True Copy: paid, waiting for the ENP to approve or deny (RON-125). */
+			| "awaiting_enp_approval"
+			| "approved"
+			| "rejected"
+			| "declined"
+			| "cancelled"
+		>(),
 		/** Optional ISO timestamps the client suggests; ENP is not forced to pick one */
 		proposedSlots: t
 			.jsonb("proposed_slots")
@@ -5450,6 +6547,71 @@ export const documentReviewRequests = createTable(
 		/** Reviewer-proposed alternative when the client time is rejected. */
 		quoteReviewerProposedSlot: t.timestamp("quote_reviewer_proposed_slot"),
 		rejectionReason: t.text("rejection_reason"),
+		/**
+		 * Certified True Copy decision (RON-125). A paid CTC review waits in
+		 * `awaiting_enp_approval` until the ENP approves (signing starts) or denies (no refund).
+		 * `ctcSelectedSlot` keeps the client's accepted slot so approval resumes the same schedule.
+		 */
+		ctcSelectedSlot: t.text("ctc_selected_slot"),
+		ctcDecision: t.text("ctc_decision").$type<"approved" | "denied">(),
+		ctcDecidedAt: t.timestamp("ctc_decided_at"),
+		ctcDecidedByUserId: t.text("ctc_decided_by_user_id"),
+		ctcDenialReasons: t.jsonb("ctc_denial_reasons").$type<string[]>(),
+		ctcDenialOtherReason: t.text("ctc_denial_other_reason"),
+		ctcDenialExplanation: t.text("ctc_denial_explanation"),
+		/**
+		 * Certified True Copy lifecycle (RON-124). Null for every non-CTC review. Tracked apart from
+		 * the generic `status` so the CTC order (approve, then quote, then pay) cannot be confused
+		 * with the booking flow.
+		 */
+		ctcStage: t
+			.text("ctc_stage")
+			.$type<
+				| "received"
+				| "under_review"
+				| "approved_awaiting_payment"
+				| "denied"
+				| "paid_ready"
+				| "certified_released"
+				| "cancelled"
+			>(),
+		/** The ENB record the CTC is a copy of. The request is routed to that act's ENP only. */
+		ctcRegistryActId: t
+			.text("ctc_registry_act_id")
+			.references(() => registryActs.id, { onDelete: "set null" }),
+		/** Request Reference No. printed on the letters and the certificate page. */
+		ctcReferenceNo: t.text("ctc_reference_no"),
+		/**
+		 * RON-150: the server-made ENB copy this CTC certifies, pinned at creation. The seal refuses a
+		 * CTC whose review file is not this file object with this sha256.
+		 */
+		ctcSourceFileObjectId: t.text("ctc_source_file_object_id"),
+		ctcSourceSha256: t.text("ctc_source_sha256"),
+		/** Required supporting uploads (identity and record lookup only; never certified). */
+		ctcSupportingFiles: t.jsonb("ctc_supporting_files").$type<{
+			validIdFileObjectId: string
+			actingOnBehalf: boolean
+			authorityFileObjectId: string | null
+			principalCopyFileObjectId: string | null
+		}>(),
+		/** ENP inputs on approval: verification results and records approved for release (RON-125). */
+		ctcApprovalDetails: t.jsonb("ctc_approval_details").$type<{
+			commissionVerification: string[]
+			commissionValidFrom: string | null
+			commissionValidTo: string | null
+			recordVerification: string[]
+			recordsApproved: string[]
+			recordsApprovedOther: string | null
+			additionalAttachments: string[]
+		}>(),
+		/** Numbered requirements for resubmission on a denial (RON-125). */
+		ctcDenialRequirements: t.jsonb("ctc_denial_requirements").$type<string[]>(),
+		/** The issued Approval or Denial letter, frozen at decision time; never rewritten (RON-125). */
+		ctcLetter: t.jsonb("ctc_letter").$type<CtcLetterSnapshot>(),
+		/** The short release notice (Mode and Date of Release, download) sent on release (RON-129). */
+		ctcReleaseNotice: t.jsonb("ctc_release_notice").$type<CtcReleaseNoticeSnapshot>(),
+		/** When the certified copy was released to the principal (RON-129). */
+		ctcReleasedAt: t.timestamp("ctc_released_at"),
 		/** When the client declines an ENP quote (REN). */
 		declineReason: t.text("decline_reason"),
 		/** When the ENP sent a per-document quote to the client (REN). */
@@ -5495,13 +6657,14 @@ export const documentReviewRequests = createTable(
 		/**
 		 * How a sent quote is collected. `paymongo` uses platform PayMongo links; `cash` is paid
 		 * to the notary; `billing_arrangement` draws from a company monthly retainer; `waived`
-		 * collects nothing.
+		 * collects nothing. Null = client still needs to choose a method.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
-			.notNull()
 			.default("altpaynet")
-			.$type<"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
+			.$type<
+				"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived" | null
+			>(),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")
@@ -5582,10 +6745,13 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_requests_direct_enp_user_id_idx").on(t.directEnpUserId),
 		index("document_review_requests_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
+		index("document_review_requests_enp_firm_sub_org_id_idx").on(t.enpFirmSubOrgId),
 		index("document_review_requests_status_idx").on(t.status),
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
 		index("document_review_requests_quote_appointment_id_idx").on(t.quoteAppointmentId),
 		index("document_review_requests_approved_appointment_id_idx").on(t.approvedAppointmentId),
+		index("document_review_requests_ctc_registry_act_id_idx").on(t.ctcRegistryActId),
+		uniqueIndex("document_review_requests_ctc_reference_no_uidx").on(t.ctcReferenceNo),
 		index("document_review_requests_open_pool_retention_idx").on(
 			t.status,
 			t.enpUserId,
@@ -5933,6 +7099,28 @@ export const documentReviewRequestFiles = createTable(
 		feePhp: t.integer("fee_php"),
 		/** ENP note for the notarial book. Required when the quoted fee is ₱0. */
 		feeRemarks: t.text("fee_remarks"),
+		/**
+		 * RON-127 — Certified True Copy: the Copy Request letter the principal e-signed at
+		 * submission (fields, signature image, `signedAt`). The PDF is rendered on request.
+		 */
+		ctcRequestLetter: t.jsonb("ctc_request_letter").$type<{
+			dateOfRequest: string
+			requestingPartyName: string
+			enpName: string
+			dateOfNotarization: string
+			commissionNo: string
+			documentType: string
+			principals: string
+			enfName: string
+			enbDocEntryNo: string
+			purpose: string
+			attachments: string
+			address: string
+			email: string
+			contactNumber: string
+			signature: { imageDataUrl: string; signatureType: "drawn" | "typed" | "uploaded" | "default" }
+			signedAt: string
+		}>(),
 		/** BIR eDST stamps the ENP attached when sending the quote. */
 		edstCount: t.integer("edst_count").notNull().default(0),
 		/** BIR eDST receipt details; kept in sync with `appointment_documents` by file. */
@@ -5941,6 +7129,14 @@ export const documentReviewRequestFiles = createTable(
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
 		/** BIR ATC code the ENP entered when attaching the stamps. */
 		edstAtcCode: t.text("edst_atc_code"),
+		/**
+		 * Per-stamp amount (centavos) + ATC. Kept in sync with `appointment_documents` by file.
+		 */
+		edstStamps: t
+			.jsonb("edst_stamps")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ amountCentavos: number; atcCode: string }[]>(),
 		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
 		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
@@ -6928,12 +8124,27 @@ export const sessionRoomGuestInvites = createTable(
 		intendedRole: t.text("intended_role").$type<"principal" | "witness">(),
 		/** Hybrid sessions: in-person vs remote appearance chosen at invite time. */
 		appearanceMode: t.text("appearance_mode").$type<"in_person" | "remote" | null>(),
+		/**
+		 * SHA-256 of this invite's own meeting link secret (`?guest=`). Only the hash is stored;
+		 * the raw token is emailed once. Binds the link to this row's email.
+		 */
+		inviteTokenHash: t.text("invite_token_hash"),
+		inviteTokenExpiresAt: t.timestamp("invite_token_expires_at"),
+		/** First successful guest join through this invite. */
+		acceptedAt: t.timestamp("accepted_at"),
+		/** Account that accepted (joined with) this invite; the seat is bound to it. */
+		acceptedByUserId: t
+			.text("accepted_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
 		uniqueIndex("session_room_guest_invites_room_email_uidx").on(t.sessionRoomId, t.inviteeEmail),
 		index("session_room_guest_invites_user_id_idx").on(t.inviteeUserId),
+		uniqueIndex("session_room_guest_invites_invite_token_hash_uidx")
+			.on(t.inviteTokenHash)
+			.where(sql`${t.inviteTokenHash} IS NOT NULL`),
 	]
 )
 
@@ -7432,6 +8643,7 @@ export const relations = defineRelations(
 		hypervergeTransactions,
 		clientProfiles,
 		enpClientDirectory,
+		enpFailedUploadAttempts,
 		enpProfiles,
 		integrationApiKeys,
 		integrationUserLinks,
@@ -7517,6 +8729,9 @@ export const relations = defineRelations(
 		ienNotarialAttestations,
 		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
+		signingDocumentFields,
+		signingAuditEvents,
+		enpSigningCertificates,
 		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
@@ -8382,11 +9597,23 @@ export const relations = defineRelations(
 			}),
 			signers: r.many.quicksignSigners(),
 			documentTypes: r.many.quicksignProjectDocumentTypes(),
+			signingFields: r.many.signingDocumentFields({
+				from: r.quicksignProjects.id,
+				to: r.signingDocumentFields.quicksignProjectId,
+			}),
+			signingAuditEvents: r.many.signingAuditEvents({
+				from: r.quicksignProjects.id,
+				to: r.signingAuditEvents.quicksignProjectId,
+			}),
 		},
 		quicksignSigners: {
 			project: r.one.quicksignProjects({
 				from: r.quicksignSigners.projectId,
 				to: r.quicksignProjects.id,
+			}),
+			signingFields: r.many.signingDocumentFields({
+				from: r.quicksignSigners.id,
+				to: r.signingDocumentFields.quicksignSignerId,
 			}),
 		},
 		quicksignProjectDocumentTypes: {
@@ -8410,6 +9637,46 @@ export const relations = defineRelations(
 			}),
 			signer: r.one.users({
 				from: r.meetingSignatureRequests.signerUserId,
+				to: r.users.id,
+			}),
+		},
+		signingDocumentFields: {
+			quicksignProject: r.one.quicksignProjects({
+				from: r.signingDocumentFields.quicksignProjectId,
+				to: r.quicksignProjects.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.signingDocumentFields.appointmentId,
+				to: r.appointments.id,
+			}),
+			documentFile: r.one.fileObjects({
+				from: r.signingDocumentFields.documentFileObjectId,
+				to: r.fileObjects.id,
+			}),
+			quicksignSigner: r.one.quicksignSigners({
+				from: r.signingDocumentFields.quicksignSignerId,
+				to: r.quicksignSigners.id,
+			}),
+			signer: r.one.users({
+				from: r.signingDocumentFields.signerUserId,
+				to: r.users.id,
+			}),
+		},
+		signingAuditEvents: {
+			quicksignProject: r.one.quicksignProjects({
+				from: r.signingAuditEvents.quicksignProjectId,
+				to: r.quicksignProjects.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.signingAuditEvents.appointmentId,
+				to: r.appointments.id,
+			}),
+			documentFile: r.one.fileObjects({
+				from: r.signingAuditEvents.documentFileObjectId,
+				to: r.fileObjects.id,
+			}),
+			actor: r.one.users({
+				from: r.signingAuditEvents.actorUserId,
 				to: r.users.id,
 			}),
 		},
@@ -8858,6 +10125,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		hypervergeTransactions,
 		clientProfiles,
 		enpClientDirectory,
+		enpFailedUploadAttempts,
 		enpProfiles,
 		integrationApiKeys,
 		integrationUserLinks,
@@ -8943,6 +10211,9 @@ export const schema: Record<string, unknown> = Object.assign(
 		ienNotarialAttestations,
 		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
+		signingDocumentFields,
+		signingAuditEvents,
+		enpSigningCertificates,
 		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,

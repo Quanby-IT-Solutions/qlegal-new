@@ -449,7 +449,7 @@ export function AdminEnpNotarialBooksContent() {
 			})
 			openNotarialRegisterPrintWindow(html)
 			if (!book.ledgerSignatureImageData) {
-				toast.info("This ENP has no ledger signature on file. The certification box will be blank.")
+				toast.info("This ENP has no ENP Digital Signature on file. The certification box will be blank.")
 			}
 		} catch (error) {
 			const message = error instanceof Error ? error.message : "Could not open the ledger"

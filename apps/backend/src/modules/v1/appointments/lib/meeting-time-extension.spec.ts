@@ -6,16 +6,34 @@ import {
 import { REN_MEETING_BLOCK_MS, REN_MEETING_EXTENSION_PHP } from "./ren-meeting-extension"
 
 describe("resolveMeetingTimeExtensionPolicy", () => {
-	it("applies OFW time multiplier to consultation extension Qredits", () => {
+	it("keeps free consultation extensions at ₱0 client with proportional Qredits", () => {
+		expect(
+			resolveMeetingTimeExtensionPolicy({
+				appointmentPurpose: "consultation",
+				durationMinutes: 30,
+				sessionFeePhp: 0,
+				isInPhilippines: false,
+				timeMultiplier: 0.5,
+			})
+		).toEqual({
+			blockMinutes: 30,
+			blockMs: 30 * 60_000,
+			extensionPhp: 0,
+			tokens: 2.5,
+			isConsultation: true,
+		})
+	})
+
+	it("still applies OFW time multiplier on paid overseas consultation extensions", () => {
 		const policy = resolveMeetingTimeExtensionPolicy({
 			appointmentPurpose: "consultation",
 			durationMinutes: 30,
-			sessionFeePhp: 0,
+			sessionFeePhp: 50,
 			isInPhilippines: false,
 			timeMultiplier: 0.5,
 		})
 		expect(policy.tokens).toBe(2.5)
-		expect(policy.extensionPhp).toBe(0)
+		expect(policy.extensionPhp).toBe(50)
 	})
 
 	it("keeps REN at +30 min / ₱50 / 1 Qredit when the quote fee is positive", () => {
@@ -101,12 +119,13 @@ describe("resolveMeetingTimeExtensionPolicy", () => {
 		expect(policy.extensionPhp).toBe(50)
 	})
 
-	it("grants a free consultation extension with Qredits only", () => {
+	it("charges free consultation extensions at ₱0 with proportional Qredits for quoted duration", () => {
 		const policy = resolveMeetingTimeExtensionPolicy({
 			appointmentPurpose: "consultation",
 			durationMinutes: 60,
 			sessionFeePhp: 0,
 		})
+		expect(policy.blockMinutes).toBe(60)
 		expect(policy.extensionPhp).toBe(0)
 		expect(policy.tokens).toBe(2)
 	})

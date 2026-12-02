@@ -43,6 +43,7 @@ import { maintenanceContract } from "./maintenance/maintenance.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
 import { notarioBillingContract } from "./notario-billing/notario-billing.contract.js"
 import { notarizationLogsContract } from "./notarization-logs/notarization-logs.contract.js"
+import { notarizedRevisionsContract } from "./notarized-revisions/notarized-revisions.contract.js"
 import { notificationReadStateContract } from "./notification-read-state/notification-read-state.contract.js"
 import { onboardingPartnersContract } from "./onboarding-partners/onboarding-partners.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
@@ -55,6 +56,7 @@ import { partnerConnectContract, partnerContract } from "./partner/partner.contr
 import { paymentsContract } from "./payments/payments.contract.js"
 import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
 import { publicProfileContract } from "./public-profile/public-profile.contract.js"
+import { qsignSigningContract } from "./qsign-signing/qsign-signing.contract.js"
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
 import { registryContract } from "./registry/registry.contract.js"
 import { salesEventContract } from "./sales-events/sales-events.contract.js"
@@ -62,6 +64,7 @@ import { salesLeadContract } from "./sales-leads/sales-leads.contract.js"
 import { secretaryContract } from "./secretary/secretary.contract.js"
 import { staffConsultationsContract } from "./staff-consultations/staff-consultations.contract.js"
 import { sessionsContract } from "./sessions/sessions.contract.js"
+import { notarialRecordRequestsContract } from "./notarial-record-requests/notarial-record-requests.contract.js"
 import { signedContract } from "./signed/signed.contract.js"
 import { subOrgAdminInviteContract } from "./sub-org-admin-invite/sub-org-admin-invite.contract.js"
 import { subOrgTokensContract } from "./sub-org-tokens/sub-org-tokens.contract.js"
@@ -106,9 +109,11 @@ export type V1Contract = {
 	ienAttestation: typeof ienAttestationContract
 	session: typeof sessionsContract
 	quicksign: typeof quicksignContract
+	qsignSigning: typeof qsignSigningContract
 	registry: typeof registryContract
 	enbAccess: typeof enbAccessContract
 	signed: typeof signedContract
+	notarialRecordRequests: typeof notarialRecordRequestsContract
 	message: typeof messagesContract
 	contractAi: typeof contractAiContract
 	contractCopilot: typeof contractCopilotContract
@@ -142,6 +147,7 @@ export type V1Contract = {
 	livekitUsage: typeof livekitUsageContract
 	consultationLogs: typeof consultationLogsContract
 	notarizationLogs: typeof notarizationLogsContract
+	notarizedRevisions: typeof notarizedRevisionsContract
 	notarioBilling: typeof notarioBillingContract
 	wallet: typeof walletContract
 	tokens: typeof tokensContract
@@ -180,9 +186,11 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		ienAttestation: ienAttestationContract,
 		session: sessionsContract,
 		quicksign: quicksignContract,
+		qsignSigning: qsignSigningContract,
 		registry: registryContract,
 		enbAccess: enbAccessContract,
 		signed: signedContract,
+		notarialRecordRequests: notarialRecordRequestsContract,
 		message: messagesContract,
 		contractAi: contractAiContract,
 		contractCopilot: contractCopilotContract,
@@ -216,6 +224,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		livekitUsage: livekitUsageContract,
 		consultationLogs: consultationLogsContract,
 		notarizationLogs: notarizationLogsContract,
+		notarizedRevisions: notarizedRevisionsContract,
 		notarioBilling: notarioBillingContract,
 		wallet: walletContract,
 		tokens: tokensContract,

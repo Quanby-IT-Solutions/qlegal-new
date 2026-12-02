@@ -14,10 +14,12 @@ import { Switch } from "@/core/components/ui/switch"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	useAppointmentsModuleStatusQuery,
+	useDailyLivenessModuleStatusQuery,
 	useEnpApproveLimitStatusQuery,
 	useNotarizeModuleStatusQuery,
 	useQueuedSignerAdmissionStatusQuery,
 	useSetAppointmentsModuleMutation,
+	useSetDailyLivenessModuleMutation,
 	useSetEnpApproveLimitMutation,
 	useSetNotarizeModuleMutation,
 	useSetQueuedSignerAdmissionMutation,
@@ -29,10 +31,12 @@ export function AdminNotarizationModulesSettings() {
 	const appointmentsQ = useAppointmentsModuleStatusQuery()
 	const approveLimitQ = useEnpApproveLimitStatusQuery()
 	const queuedAdmissionQ = useQueuedSignerAdmissionStatusQuery()
+	const dailyLivenessQ = useDailyLivenessModuleStatusQuery()
 	const setNotarize = useSetNotarizeModuleMutation()
 	const setAppointments = useSetAppointmentsModuleMutation()
 	const setApproveLimit = useSetEnpApproveLimitMutation()
 	const setQueuedAdmission = useSetQueuedSignerAdmissionMutation()
+	const setDailyLiveness = useSetDailyLivenessModuleMutation()
 	const isSuperAdmin = profileQ.data?.role === "super_admin"
 
 	if (profileQ.isPending) return null
@@ -42,6 +46,7 @@ export function AdminNotarizationModulesSettings() {
 	const appointmentsEnabled = appointmentsQ.data?.enabled ?? false
 	const approveLimitEnabled = approveLimitQ.data?.enabled ?? false
 	const queuedAdmissionEnabled = queuedAdmissionQ.data?.enabled ?? false
+	const dailyLivenessEnabled = dailyLivenessQ.data?.enabled ?? false
 
 	const applyNotarize = (nextEnabled: boolean) => {
 		void setNotarize
@@ -95,6 +100,22 @@ export function AdminNotarizationModulesSettings() {
 			})
 			.catch((err: unknown) => {
 				const text = err instanceof Error ? err.message : "Could not update queued signer admission"
+				toast.error(text)
+			})
+	}
+
+	const applyDailyLiveness = (nextEnabled: boolean) => {
+		void setDailyLiveness
+			.mutateAsync({ enabled: nextEnabled })
+			.then(() => {
+				toast.success(
+					nextEnabled
+						? "Daily liveness enabled for ENP and client accounts"
+						: "Daily liveness disabled"
+				)
+			})
+			.catch((err: unknown) => {
+				const text = err instanceof Error ? err.message : "Could not update daily liveness"
 				toast.error(text)
 			})
 	}
@@ -195,6 +216,28 @@ export function AdminNotarizationModulesSettings() {
 						disabled={queuedAdmissionQ.isPending || setQueuedAdmission.isPending}
 						onCheckedChange={applyQueuedAdmission}
 						aria-label="Toggle queued one-at-a-time on send-quote"
+					/>
+				</div>
+
+				<div className="flex items-center justify-between gap-4 rounded-md border p-3">
+					<div className="space-y-0.5">
+						<div className="flex items-center gap-2">
+							<p className="text-sm font-semibold">Daily liveness</p>
+							<Badge variant={dailyLivenessEnabled ? "default" : "secondary"}>
+								{dailyLivenessEnabled ? "ON" : "OFF"}
+							</Badge>
+						</div>
+						<p className="text-muted-foreground text-xs">
+							{dailyLivenessEnabled
+								? "Verified ENP and client accounts must pass HyperVerge liveness once per Asia/Manila day before sessions."
+								: "Daily liveness is off. Signup KYC stays on; guest/witness lobby join does not require session liveness."}
+						</p>
+					</div>
+					<Switch
+						checked={dailyLivenessEnabled}
+						disabled={dailyLivenessQ.isPending || setDailyLiveness.isPending}
+						onCheckedChange={applyDailyLiveness}
+						aria-label="Toggle daily liveness for ENP and client accounts"
 					/>
 				</div>
 			</CardContent>

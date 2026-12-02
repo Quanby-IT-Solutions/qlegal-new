@@ -52,10 +52,16 @@ import {
 	SessionSignerRolesSchema,
 	SessionSignerSlotsSchema,
 } from "../shared/schemas.js"
+import { CtcStageEnum, CtcSupportingFilesSchema } from "../signed/ctc-request.schema.js"
 import {
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	isConsultationDurationMinutes,
 } from "./consultation-duration.js"
+import {
+	CtcDecisionSchema,
+	CtcRequestLetterInputSchema,
+	CtcRequestLetterSchema,
+} from "./ctc-decision.schema.js"
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DocumentUploadLimitMbSchema,
@@ -108,7 +114,8 @@ export {
 export type { DocumentUploadLimitMb } from "./document-upload-limit.js"
 
 /**
- * How long an assigned ENP has to send a quote after approving / being booked.
+ * How long an assigned ENP has to send a quote after approving from the open pool.
+ * Direct client→ENP bookings have no quote-send deadline.
  * Open-pool availability uses {@link DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS} instead.
  */
 export const DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS = 30 * 60 * 1000
@@ -130,8 +137,7 @@ export const DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS = 24 * 60 * 60 * 1000
  * When to email the client a completeness follow-up while the upload is still
  * in the open pool (halfway through the retention window).
  */
-export const DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS =
-	12 * 60 * 60 * 1000
+export const DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS = 12 * 60 * 60 * 1000
 
 export function documentReviewOpenPoolExpiresAt(from: Date = new Date()): Date {
 	return new Date(from.getTime() + DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS)
@@ -143,9 +149,8 @@ export function isOpenPoolUploadWithinRetention(
 	nowMs: number,
 	retentionMs: number = DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS
 ): boolean {
-	if (createdAt == null) return false
-	const createdMs =
-		createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt))
+	if (createdAt === null || createdAt === undefined) return false
+	const createdMs = createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt))
 	if (!Number.isFinite(createdMs)) return false
 	return createdMs + retentionMs > nowMs
 }
@@ -187,6 +192,8 @@ export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
 	"pending",
 	"quote_sent",
+	/** Certified True Copy: paid, waiting for the ENP to approve or deny (RON-125). */
+	"awaiting_enp_approval",
 	"approved",
 	"rejected",
 	"declined",
@@ -223,6 +230,11 @@ export const DmsNotarizedResultSchema = z
 		completedAt: z.string().nullable(),
 		fileId: z.string().nullable(),
 		appointmentId: z.string().nullable(),
+		/**
+		 * QuickSign/appointment document file id used by `/sessions/meetings/.../notarized-pdf`.
+		 * Differs from the review upload file when IEN copied the PDF into the signing project.
+		 */
+		signingDocumentFileId: z.string().nullable().optional(),
 		checksumSha256: z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)
@@ -442,6 +454,13 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	principalCapacity: AttestationPrincipalCapacityEnum.nullable().optional(),
 	signedAt: z.string().trim().nullable(),
 	signedLocation: z.string().trim().nullable(),
+	/**
+	 * QUA-762: an added signer whose email had no QLegal account when the uploader added
+	 * them ("No account found, add as new signer"). They are invited at this email with
+	 * the normal signing invitation, which is bound to the invited address. Missing on
+	 * older rows and on signers picked from a registered account.
+	 */
+	pendingInvite: z.boolean().optional(),
 })
 
 const DocumentSigningDetailsObjectSchema = z.object({
@@ -626,9 +645,118 @@ export function witnessPartyEmailErrors(
 	return errors
 }
 
+/**
+ * Whether an added upload party still needs to attend the hybrid session.
+ * Pre-signed parties do not attend. `to_sign` parties do.
+ * Legacy pre-signed documents without a per-party status keep the quoted rule:
+ * added principals already signed; witnesses still attend.
+ */
+export function partyAttendsHybridSession(
+	detailsMode: string | null | undefined,
+	party: { role?: string | null; signingStatus?: string | null }
+): boolean {
+	if (party.signingStatus === "pre_signed") return false
+	if (party.signingStatus === "to_sign") return true
+	if (detailsMode === "pre_signed") {
+		return guestInviteRoleForSigningParty(party.role) === "witness"
+	}
+	return true
+}
+
 export type AdditionalPartyInvite = {
 	email: string
 	intendedRole: "principal" | "witness"
+}
+
+type SigningPartyGuestRow = SigningPartyEmailRow & {
+	name?: string | null
+	firstName?: string | null
+	middleName?: string | null
+	lastName?: string | null
+	suffix?: string | null
+	principalCapacity?: "individual" | "representative" | null
+	appearanceMode?: "in_person" | "remote" | null
+	signingStatus?: "pre_signed" | "to_sign" | null
+}
+
+export type HybridSigningPartyGuest = {
+	email: string | null
+	intendedRole: "principal" | "witness"
+	name: string | null
+	principalCapacity: "individual" | "representative" | null
+	appearanceMode: "in_person" | "remote" | null
+	signingStatus: "pre_signed" | "to_sign" | null
+	attendsSession: boolean
+}
+
+function hybridPartyDedupeKey(
+	email: string | null,
+	intendedRole: "principal" | "witness",
+	name: string | null,
+	fileIndex: number,
+	partyIndex: number
+): string {
+	if (email) return `email:${email}`
+	const named = name?.trim().toLowerCase() ?? ""
+	if (named) return `noemail:${intendedRole}:${named}`
+	return `anon:${fileIndex}:${partyIndex}`
+}
+
+/**
+ * Additional upload parties for hybrid signer setup: email, role, legal name, capacity, IEN/REN,
+ * and whether they still attend. Unique across files, omitting the booking client.
+ * Legacy ENP parties are witnesses. Parties without an email are still included.
+ */
+export function hybridSigningPartyGuestsFromSigningDetails(
+	files: ReadonlyArray<{
+		clientSigningDetails?: {
+			mode?: string | null
+			parties?: ReadonlyArray<SigningPartyGuestRow>
+		} | null
+	}>,
+	clientEmail?: string | null
+): HybridSigningPartyGuest[] {
+	const reserved = clientEmail?.trim().toLowerCase() ?? ""
+	const seen = new Set<string>()
+	const guests: HybridSigningPartyGuest[] = []
+	files.forEach((file, fileIndex) => {
+		const details = file.clientSigningDetails
+		const detailsMode = details?.mode ?? null
+		const parties = details?.parties ?? []
+		parties.forEach((party, index) => {
+			if (index === 0) return
+			const intendedRole = guestInviteRoleForSigningParty(party.role)
+			if (!intendedRole) return
+			const email = normalizeWitnessEmail(party.email)
+			if (email && (email === reserved || seen.has(`email:${email}`))) return
+			const name = signingPartyDisplayName(party) || null
+			const key = hybridPartyDedupeKey(email, intendedRole, name, fileIndex, index)
+			if (seen.has(key)) return
+			seen.add(key)
+			const principalCapacity =
+				party.principalCapacity === "individual" || party.principalCapacity === "representative"
+					? party.principalCapacity
+					: null
+			const appearanceMode =
+				party.appearanceMode === "in_person" || party.appearanceMode === "remote"
+					? party.appearanceMode
+					: null
+			const signingStatus =
+				party.signingStatus === "pre_signed" || party.signingStatus === "to_sign"
+					? party.signingStatus
+					: null
+			guests.push({
+				email,
+				intendedRole,
+				name,
+				principalCapacity,
+				appearanceMode,
+				signingStatus,
+				attendsSession: partyAttendsHybridSession(detailsMode, party),
+			})
+		})
+	})
+	return guests
 }
 
 /** Unique client and witness invites across a review's files. Legacy ENP parties are witnesses. */
@@ -638,22 +766,9 @@ export function additionalPartyInvitesFromSigningDetails(
 	}>,
 	clientEmail?: string | null
 ): AdditionalPartyInvite[] {
-	const reserved = clientEmail?.trim().toLowerCase() ?? ""
-	const seen = new Set<string>()
-	const invites: AdditionalPartyInvite[] = []
-	for (const file of files) {
-		const parties = file.clientSigningDetails?.parties ?? []
-		parties.forEach((party, index) => {
-			if (index === 0) return
-			const intendedRole = guestInviteRoleForSigningParty(party.role)
-			if (!intendedRole) return
-			const email = normalizeWitnessEmail(party.email)
-			if (!email || email === reserved || seen.has(email)) return
-			seen.add(email)
-			invites.push({ email, intendedRole })
-		})
-	}
-	return invites
+	return hybridSigningPartyGuestsFromSigningDetails(files, clientEmail).flatMap(guest =>
+		guest.email ? [{ email: guest.email, intendedRole: guest.intendedRole }] : []
+	)
 }
 
 /** Unique witness emails across a review's files, omitting the booking client. */
@@ -820,9 +935,7 @@ export const REPLACEMENT_CHANGES_SESSION_SIGNERS =
 export const REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP =
 	"This change affects who signs during the session. Update the quote first, then replace the document."
 
-export function replacementChangesSessionSignersMessage(
-	viewer: "client" | "assigned-enp"
-): string {
+export function replacementChangesSessionSignersMessage(viewer: "client" | "assigned-enp"): string {
 	return viewer === "assigned-enp"
 		? REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP
 		: REPLACEMENT_CHANGES_SESSION_SIGNERS
@@ -1016,6 +1129,15 @@ export const DocumentReviewRequestFileSchema = z.object({
 	notarizedResult: DmsNotarizedResultSchema.optional(),
 	dmsReference: DmsDocumentReferenceSchema.nullable().optional(),
 	dmsMetadata: DmsDocumentMetadataSchema.nullable().optional(),
+	/**
+	 * Certified True Copy (RON-127): the signed Copy Request letter, without the signature
+	 * image (open the PDF for that). Null for every other act.
+	 */
+	ctcRequestLetter: CtcRequestLetterSchema.omit({ signature: true })
+		.extend({ signatureType: CtcRequestLetterInputSchema.shape.signature.shape.signatureType })
+		.nullable()
+		.optional()
+		.default(null),
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
 	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
@@ -1033,9 +1155,19 @@ export const DocumentReviewRequestFileSchema = z.object({
 	feeRemarks: z.string().nullable().optional().default(null),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.default(0),
-	/** Whole pesos the ENP entered for those stamps. Null until they type an amount. */
+	/** Per-stamp amounts and ATC codes. Empty for legacy rows. */
+	edstStamps: z
+		.array(
+			z.object({
+				amountPhp: z.number().int().positive(),
+				atcCode: z.string(),
+			})
+		)
+		.optional()
+		.default([]),
+	/** Sum of stamp amounts (whole pesos). Null until typed. */
 	edstAmountPhp: z.number().nonnegative().nullable().optional(),
-	/** BIR ATC code the ENP entered. Null until they type one. */
+	/** First stamp ATC (compat). Null until typed. */
 	edstAtcCode: z.string().nullable().optional(),
 	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
 	signingMode: SigningModeEnum.default("live"),
@@ -1157,6 +1289,23 @@ export const DocumentReviewRequestSchema = z.object({
 		.default("no_client_time"),
 	reviewerProposedSlot: z.string().nullable().default(null),
 	rejectionReason: z.string().nullable(),
+	/** True when any document is a Certified True Copy: payment is followed by an ENP decision. */
+	requiresCtcDecision: z.boolean().default(false),
+	/** The ENP's Certified True Copy decision; null until decided (RON-125). */
+	ctcDecision: CtcDecisionSchema.nullable().default(null),
+	/**
+	 * Certified True Copy request (RON-124). Null for every non-CTC review. Routed only to the ENP
+	 * who notarized `registryActId`; never offered to the ENP pool.
+	 */
+	ctc: z
+		.object({
+			stage: CtcStageEnum,
+			referenceNo: z.string(),
+			registryActId: z.string().nullable(),
+			supportingFiles: CtcSupportingFilesSchema.nullable(),
+		})
+		.nullable()
+		.default(null),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
 	/** Absolute payment deadline. Null until the ENP starts one. */
@@ -1204,6 +1353,14 @@ export const DocumentReviewRequestSchema = z.object({
 		.nullable()
 		.optional()
 		.default(null),
+	/** Pre-signed IEN document that still needs this principal's attestation. */
+	pendingIenAttestation: z
+		.object({
+			appointmentId: z.string(),
+			documentFileId: z.string(),
+		})
+		.nullable()
+		.optional(),
 	/**
 	 * IEN QuickSign: appointment whose electronic notarial book (ENB) still needs this
 	 * viewer's confirmation. Drives the in-app Confirm notarial book CTA (not only QChat).
@@ -1509,6 +1666,11 @@ export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+export const CancelDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
+	/** Pool uploads can be returned to the marketplace or withdrawn permanently. */
+	poolAction: z.enum(["return_to_pool", "cancel_completely"]).optional(),
+})
+
 /** Claim an open upload. `claimToken` is optional and comes from the client's QR / share link. */
 export const ClaimDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
 	claimToken: z.string().trim().min(1).optional(),
@@ -1592,7 +1754,11 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	 * session, so whether it was given has to survive the click.
 	 */
 	professionalAcknowledgmentAccepted: z.boolean().optional(),
-	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/**
+	 * Optional. Omit so the client picks among the ENP's available methods.
+	 * ₱0 quotes are stored as `waived` by the server when omitted.
+	 */
+	paymentChannel: QuotePaymentChannelEnum.optional(),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
 	/**
@@ -1662,6 +1828,25 @@ export const EnpClientSchema = z.object({
 
 export const ListEnpClientsInputSchema = z.object({
 	q: z.string().trim().max(120).optional(),
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+
+/** Directed (QR / directory) upload that failed before a review was created. */
+export const EnpFailedUploadAttemptSchema = z.object({
+	id: z.string().min(1),
+	clientUserId: z.string().min(1).nullable(),
+	clientName: z.string().nullable(),
+	clientEmail: z.string().nullable(),
+	title: z.string().nullable(),
+	proposedSlots: z.array(z.string()),
+	failureCode: z.string().min(1),
+	failureMessage: z.string().min(1),
+	viaQrInvite: z.boolean(),
+	sessionMode: z.string().nullable(),
+	createdAt: z.string().datetime(),
+})
+
+export const ListEnpFailedUploadAttemptsInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(100).default(50),
 })
 
@@ -1824,6 +2009,7 @@ export const PrepareDocumentReviewQuicksignSigningResponseSchema = z.object({
 
 export type DocumentReviewRequest = z.infer<typeof DocumentReviewRequestSchema>
 export type DocumentReviewRequestFile = z.infer<typeof DocumentReviewRequestFileSchema>
+export type CancelDocumentReviewRequest = z.infer<typeof CancelDocumentReviewRequestSchema>
 export type DocumentReviewQuicksignQueue = z.infer<typeof DocumentReviewQuicksignQueueSchema>
 export type CreateDocumentReviewRequest = z.infer<typeof CreateDocumentReviewRequestSchema>
 export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewRequestSchema>
@@ -1831,6 +2017,8 @@ export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewReq
 export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
 export type EnpClient = z.infer<typeof EnpClientSchema>
 export type ListEnpClientsInput = z.infer<typeof ListEnpClientsInputSchema>
+export type EnpFailedUploadAttempt = z.infer<typeof EnpFailedUploadAttemptSchema>
+export type ListEnpFailedUploadAttemptsInput = z.infer<typeof ListEnpFailedUploadAttemptsInputSchema>
 export type CreateEnpInitiatedDocumentReview = z.infer<
 	typeof CreateEnpInitiatedDocumentReviewSchema
 >

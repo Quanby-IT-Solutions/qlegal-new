@@ -95,7 +95,16 @@ function OnboardingFrame({
 			{showPartnerGroupCard ? <EnpOnboardingPartnerCard profile={profile} /> : null}
 			{children}
 			{profile.onboardingStep === "professional_profile" ? null : (
-				<div className="flex justify-center pt-2">
+				<div className="flex flex-col items-center justify-center gap-2 pt-2 sm:flex-row sm:gap-3">
+					<Link
+						href={"/dashboard" as Route}
+						className={buttonVariants({
+							variant: "ghost",
+							className: "text-muted-foreground hover:text-foreground",
+						})}
+					>
+						Back to dashboard
+					</Link>
 					<CancelEnpOnboardingButton
 						variant="ghost"
 						className="text-muted-foreground hover:text-foreground"
@@ -304,7 +313,17 @@ export function RealOnboardingFlow() {
 			{(step === "professional_profile" || step === "certification_course") && (
 				<>
 					{step === "professional_profile" ? (
-						<div className="flex justify-center pt-2">
+						<div className="flex flex-col items-center justify-center gap-3 pt-2 sm:flex-row">
+							<Link
+								href={"/dashboard" as Route}
+								className={buttonVariants({
+									variant: "outline",
+									size: "lg",
+									className: "min-h-11",
+								})}
+							>
+								Back to dashboard
+							</Link>
 							<CancelEnpOnboardingButton variant="outline" size="lg" className="min-h-11" />
 						</div>
 					) : null}

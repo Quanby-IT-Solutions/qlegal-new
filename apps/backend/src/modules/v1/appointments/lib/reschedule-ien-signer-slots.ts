@@ -62,7 +62,7 @@ export function sessionSlotRoleOccurrenceIndex(
 export function formatIenScheduleLabel(
 	scheduledAt: Date | string | null | undefined
 ): string | null {
-	if (scheduledAt == null) return null
+	if (scheduledAt === null || scheduledAt === undefined) return null
 	const date = scheduledAt instanceof Date ? scheduledAt : new Date(scheduledAt)
 	if (Number.isNaN(date.getTime())) return null
 	return date.toLocaleString("en-PH", {

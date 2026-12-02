@@ -4,6 +4,7 @@ import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import {
 	buildClientTransactionRows,
+	clientStatusFromCtcStage,
 	isSyntheticClientTransactionTitle,
 	clientStatusFromAppointment,
 	clientTransactionsLocation,
@@ -178,6 +179,39 @@ describe("buildClientTransactionRows", () => {
 		expect(row?.status).toBe("scheduled")
 	})
 
+	it("keeps confirmed/in_session IEN as scheduled until the appointment ends via Done", () => {
+		expect(
+			clientStatusFromAppointment(
+				appointment({
+					id: "apt-ien-enb",
+					status: "confirmed",
+					sessionMode: "in_person",
+					enbSigningStatus: "completed",
+				})
+			)
+		).toBe("scheduled")
+		expect(
+			clientStatusFromAppointment(
+				appointment({
+					id: "apt-ien-session-enb",
+					status: "in_session",
+					sessionMode: "in_person",
+					enbSigningStatus: "completed",
+				})
+			)
+		).toBe("in_session")
+		expect(
+			clientStatusFromAppointment(
+				appointment({
+					id: "apt-ien-ended-enb",
+					status: "ended",
+					sessionMode: "in_person",
+					enbSigningStatus: "completed",
+				})
+			)
+		).toBe("completed")
+	})
+
 	it("labels a confirmed booking as rescheduled until the new start window opens", () => {
 		expect(
 			clientStatusFromAppointment(
@@ -270,6 +304,46 @@ describe("buildClientTransactionRows", () => {
 		expect(row?.kind).toBe("consultation")
 		expect(row?.status).toBe("quote_sent")
 		expect(row?.amountPhp).toBe(50)
+	})
+})
+
+describe("Certified True Copy status (RON-128)", () => {
+	const ctc = (stage: NonNullable<DocumentReviewRequest["ctc"]>["stage"]) => ({
+		stage,
+		referenceNo: "CTC-20261123-ABCDEF",
+		registryActId: "act-1",
+		supportingFiles: null,
+	})
+
+	it("maps every stage, and never shows a denial as Cancelled", () => {
+		expect(clientStatusFromCtcStage("received")).toBe("ctc_received")
+		expect(clientStatusFromCtcStage("under_review")).toBe("ctc_under_review")
+		expect(clientStatusFromCtcStage("approved_awaiting_payment")).toBe("ctc_awaiting_payment")
+		expect(clientStatusFromCtcStage("denied")).toBe("ctc_denied")
+		expect(clientStatusFromCtcStage("paid_ready")).toBe("ctc_paid_ready")
+		expect(clientStatusFromCtcStage("certified_released")).toBe("ctc_released")
+		expect(clientStatusFromCtcStage("cancelled")).toBe("cancelled")
+		const [denied] = buildClientTransactionRows(
+			[],
+			[upload({ id: "up-1", status: "rejected", ctc: ctc("denied") })]
+		)
+		expect(denied?.status).toBe("ctc_denied")
+	})
+
+	it("shows the CTC stage on the quote appointment row, not Scheduled", () => {
+		const rows = buildClientTransactionRows(
+			[appointment({ id: "apt-ctc", status: "confirmed", sessionMode: "in_person" })],
+			[
+				upload({
+					id: "up-ctc",
+					status: "approved",
+					quoteAppointmentId: "apt-ctc",
+					ctc: ctc("paid_ready"),
+				}),
+			]
+		)
+		expect(rows).toHaveLength(1)
+		expect(rows[0]?.status).toBe("ctc_paid_ready")
 	})
 })
 

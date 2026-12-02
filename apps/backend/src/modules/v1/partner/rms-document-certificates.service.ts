@@ -103,7 +103,7 @@ export class RmsDocumentCertificatesService {
 					new Blob([new Uint8Array(bytes)], { type: "application/pdf" }),
 					metadata.fileName
 				)
-				const response = await fetch(config.url.href + "/certificate", {
+				const response = await fetch(`${config.url.href}/certificate`, {
 					method: "POST",
 					body: form,
 					redirect: "error",

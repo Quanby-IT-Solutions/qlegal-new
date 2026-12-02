@@ -28,8 +28,6 @@ type IenReviewAddSignersControlProps = {
 	enp: IenReviewEnpIdentity
 	savedEmails: string[]
 	signersConfirmedAt?: string | null
-	/** When true, stop nudging the ENP to plot again. */
-	plotDone?: boolean
 	disabled?: boolean
 	saving?: boolean
 	onSave: (input: IenReviewSetQuoteSignersInput) => void | Promise<void>
@@ -41,7 +39,6 @@ export function IenReviewAddSignersControl({
 	enp,
 	savedEmails,
 	signersConfirmedAt,
-	plotDone = false,
 	disabled = false,
 	saving = false,
 	onSave,
@@ -116,9 +113,9 @@ export function IenReviewAddSignersControl({
 			</Button>
 			{signersConfirmedAt ? (
 				<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-					{plotDone
-						? "Signers saved. Checked parties who still need to sign are Signers, checked already-signed parties are Viewers, unchecked parties are not included, and you sign last."
-						: "Signers saved. Plot signature to place fields — checked parties who still need to sign are Signers, checked already-signed parties are Viewers, unchecked parties are not included, and you sign last."}
+					Signers saved. Plot signature to place fields — checked parties who still need
+					to sign are Signers, checked presigned parties are Viewers, unchecked parties
+					are not included, and you sign last.
 				</p>
 			) : (
 				<p className="text-muted-foreground text-[0.6875rem] leading-snug">
@@ -133,6 +130,7 @@ export function IenReviewAddSignersControl({
 				clientUserId={clientUserId}
 				maxSignerCount={maxSignerCount}
 				sessionSignerCap={participants.length}
+				allowEnpOnly
 				isOpen={isOpen}
 				onOpenChange={setIsOpen}
 				isEnp

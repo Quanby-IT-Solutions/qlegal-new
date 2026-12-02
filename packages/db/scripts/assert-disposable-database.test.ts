@@ -30,7 +30,7 @@ describe("isDisposableDatabaseName", () => {
 })
 
 describe("assertSeedDatabaseUrl", () => {
-	for (const databaseName of ["q-legal-new", "turbo-template"]) {
+	for (const databaseName of ["q-legal-new", "turbo-template", "qlegal_local"]) {
 		it(`accepts the named local development database ${databaseName}`, () => {
 			assert.doesNotThrow(() =>
 				assertSeedDatabaseUrl(`postgres://postgres:postgres@localhost:5432/${databaseName}`)
@@ -48,6 +48,15 @@ describe("assertSeedDatabaseUrl", () => {
 		assert.throws(
 			() => assertSeedDatabaseUrl("postgres://postgres:postgres@prod.example.com:5432/q-legal-new"),
 			/non-local database host "prod.example.com"/
+		)
+	})
+
+	it("allows a remote host when ALLOW_REMOTE_SEED is set", () => {
+		assert.doesNotThrow(() =>
+			assertSeedDatabaseUrl(
+				"postgres://postgres:postgres@prod.example.com:5432/postgres",
+				"1"
+			)
 		)
 	})
 

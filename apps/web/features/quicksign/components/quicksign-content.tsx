@@ -56,9 +56,11 @@ import {
 	type WitnessPayload,
 	type WizardStep,
 } from "../lib/fixtures"
+import { pickDeepLinkedProject, readIenSessionDeepLink } from "../lib/ien-session-deep-link"
 import { exitIenSession } from "../lib/ien-session-exit"
 import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/quicksign-error"
 import { resolveQuickSignPageMode, type QuickSignPageMode } from "../lib/quicksign-page-mode"
+import { hasQuicksignSigningProject } from "../lib/quicksign-plot-ready"
 import {
 	buildQuickSignStateFromProject,
 	clearPersistedQuicksignSession,
@@ -68,6 +70,7 @@ import {
 	mergeQuickSignStateFromProject,
 	persistedSessionIsIenFromReview,
 	pickResumableProject,
+	primeQuicksignProjectResume,
 	resolveIenReviewWizardStep,
 	savePersistedQuicksignSession,
 } from "../lib/quicksign-session"
@@ -112,11 +115,18 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 	const setWitnesses = useSetQuicksignWitnessesMutation()
 	const setSigningMode = useSetQuicksignSigningModeMutation(state.projectId)
 	const advanceReviewQuicksign = useAdvanceDocumentReviewQuicksignMutation()
-
 	React.useEffect(() => {
 		// Do not block restore on the review list — IEN branding / bootstrap can proceed from
 		// sessionStorage, and review queue metadata merges when the list arrives.
 		if (sessionReady || projectsQ.isPending) return
+
+		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
+		// /ien-session?appointmentId=…&documentFileId=… (ENP email / old ENP page): open that
+		// appointment's session, like Resume on the sessions list, instead of the last one here.
+		if (ienSessionMode) {
+			const deepLinked = pickDeepLinkedProject(projects, readIenSessionDeepLink())
+			if (deepLinked) primeQuicksignProjectResume(deepLinked.id, { ienFromReview: true })
+		}
 
 		let reviewBootstrap = loadReviewQuicksignBootstrap()
 		let persisted = loadPersistedQuicksignSession()
@@ -129,7 +139,6 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 			clearPersistedQuicksignSession()
 			persisted = null
 		}
-		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
 		const resumable = pickResumableProject(projects, persisted)
 		const reviews = reviewListQ.data ?? []
 
@@ -220,7 +229,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 			})
 		}
 		setSessionReady(true)
-	}, [projectsQ.isPending, projectsQ.data, reviewListQ.data, sessionReady])
+	}, [ienSessionMode, projectsQ.isPending, projectsQ.data, reviewListQ.data, sessionReady])
 
 	React.useEffect(() => {
 		if (
@@ -403,7 +412,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 				enpDocumentTypeIds: state.documentTypeIds,
 			})
 
-			if (!project.doconchainProjectUuid) {
+			if (!hasQuicksignSigningProject(project)) {
 				throw new Error("Signing project was not created. Try again.")
 			}
 
@@ -459,7 +468,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 						enpDocumentTypeIds: state.documentTypeIds,
 					})
 				: await retryDc.mutateAsync(state.projectId!)
-			if (!project.doconchainProjectUuid) {
+			if (!hasQuicksignSigningProject(project)) {
 				throw new Error("Signing project was not created. Try again.")
 			}
 			applyProjectSuccess(project.id)
@@ -743,7 +752,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 		ienFromReview: state.ienFromReview,
 		pendingIenChrome,
 	})
-	const { showAsIenSession, showStandaloneWizard } = pageMode
+	const { showAsIenSession, showStandaloneWizard, showWizardProgress } = pageMode
 
 	return (
 		<div className="space-y-4">
@@ -835,7 +844,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 					</p>
 				)}
 
-				{sessionReady && !state.meetingCreated && (
+				{sessionReady && showWizardProgress && !state.meetingCreated && (
 					<nav
 						aria-label="Wizard progress"
 						className={

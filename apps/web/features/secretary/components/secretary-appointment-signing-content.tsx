@@ -7,7 +7,7 @@ import { ArrowLeft01Icon, Loading03Icon, MapsIcon } from "@hugeicons/core-free-i
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { AppointmentAttachment } from "@repo/contracts"
+import type { AppointmentAttachment, ListMeetingDocumentSignersResult } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -25,20 +25,27 @@ import { useAppointmentQuery } from "@/features/appointments/api/appointments.ho
 import {
 	useAppointmentAttachmentsQuery,
 	useCreateMeetingDocumentProjectMutation,
+	useListMeetingDocumentSignersQuery,
 	useMeetingSignerParticipantsQuery,
 } from "@/features/appointments/api/meeting.hooks"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
+import { placedFieldsText } from "@/features/appointments/components/meeting/document/add-signers-visibility"
 import { DocumentActions } from "@/features/appointments/components/meeting/document/document-actions"
 import type { SignerParticipant } from "@/features/appointments/components/meeting/document/meeting-signer-types"
 import { DynamicPlotConfirmDialog } from "@/features/appointments/components/meeting/meeting-dynamic-panels"
+import {
+	attachmentNeedsSigningProjectInitiation,
+	isInitiatedQsignAttachment,
+} from "@/features/appointments/lib/attachment-signing-project-gate"
 import { meetingDocumentDisplayName } from "@/features/appointments/lib/export-session-charges"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
+import { useFieldPlacementStatusQuery } from "@/features/qsign-signing/api/field-placement.hooks"
 import { appointmentStatusLabel } from "@/features/secretary/lib/secretary-requests-view"
 
-/** DocOnChain UUID is required before signers/plot — a QuickSign draft alone is not enough. */
+/** True until a DocOnChain UUID or a qsign-stamped project exists. */
 function needsSigningProject(att: AppointmentAttachment): boolean {
-	return !att.doconchainProjectUuid?.trim()
+	return attachmentNeedsSigningProjectInitiation(att)
 }
 
 function SecretarySigningDocumentCard({
@@ -74,10 +81,25 @@ function SecretarySigningDocumentCard({
 }) {
 	const docName = meetingDocumentDisplayName(attachment, index)
 	const hasDcProject = Boolean(attachment.doconchainProjectUuid?.trim())
+	const signersQ = useListMeetingDocumentSignersQuery(appointmentId, attachment.fileObjectId, {
+		pollWhileSigning: false,
+	})
+	const isQsignDocument = isInitiatedQsignAttachment(attachment)
 	const isPreSigned = attachment.signingMode === "pre_signed"
 	const showCreateProject = needsSigningProject(attachment)
 	const feeSet =
 		attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp >= 0
+	const placementScope = React.useMemo(
+		() => ({
+			kind: "meeting" as const,
+			appointmentId,
+			documentFileObjectId: attachment.fileObjectId,
+		}),
+		[appointmentId, attachment.fileObjectId]
+	)
+	// Refetches on window focus, so a Save and close in the plot tab updates the count.
+	const placementQ = useFieldPlacementStatusQuery(placementScope, { enabled: isQsignDocument })
+	const placement = isQsignDocument ? placementQ.data : undefined
 
 	return (
 		<Card>
@@ -90,11 +112,22 @@ function SecretarySigningDocumentCard({
 							{attachment.signingMode ? ` · ${attachment.signingMode}` : null}
 						</CardDescription>
 					</div>
-					{hasDcProject ? (
-						<Badge variant="secondary">Signing project ready</Badge>
-					) : (
-						<Badge variant="outline">Needs signing project</Badge>
-					)}
+					<div className="flex flex-wrap items-center gap-1.5">
+						{hasDcProject || isQsignDocument ? (
+							<Badge variant="secondary">Signing project ready</Badge>
+						) : (
+							<Badge variant="outline">Needs signing project</Badge>
+						)}
+						{placement ? (
+							placement.locked ? (
+								<Badge variant="secondary">Signing started</Badge>
+							) : placement.fieldCount > 0 ? (
+								<Badge variant="secondary">{placedFieldsText(placement.fieldCount)}</Badge>
+							) : (
+								<Badge variant="outline">No fields yet</Badge>
+							)
+						) : null}
+					</div>
 				</div>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -135,7 +168,8 @@ function SecretarySigningDocumentCard({
 					<DocumentActions
 						meetingId={appointmentId}
 						documentId={attachment.fileObjectId}
-						hasDoconchainProject={hasDcProject}
+						hasDoconchainProject={hasDcProject || isQsignDocument}
+						documentName={docName}
 						participants={participants}
 						participantsLoaded={participantsLoaded}
 						isEnp={false}
@@ -153,11 +187,13 @@ function SecretarySigningDocumentCard({
 						isPlottingThisDocument={documentPlotting.plottingDocumentId === attachment.fileObjectId}
 						isPlottingPending={Boolean(documentPlotting.plottingDocumentId)}
 						isPreSigned={isPreSigned}
-						presignedEnpDoconchain={isPreSigned && hasDcProject}
+						presignedEnpDoconchain={isPreSigned && (hasDcProject || isQsignDocument)}
+						treatAsQsign={isQsignDocument}
 						sessionMode={sessionMode}
 						clientUserId={clientUserId}
 						expectedSessionSignerCount={expectedSessionSignerCount}
 						documentExpectedSessionSignerCount={attachment.expectedSessionSignerCount}
+						plotReturnTo="secretary"
 					/>
 				)}
 			</CardContent>

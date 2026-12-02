@@ -9,6 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
+	CTC_STAGE_LABELS,
 	nonEnpSessionSignerSlots,
 	quoteRequiresClientPayment,
 	sessionUsesVideoMeeting,
@@ -42,10 +43,13 @@ import {
 	useAppointmentQuery,
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { useEnpAnchorStatusQuery } from "@/features/appointments/api/session-presence.hooks"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
+import { notarizationCompleteBlocksCancel } from "@/features/appointments/lib/meeting-client-no-show"
+import { QuicksignNotarizedPdfActions } from "@/features/quicksign/components/quicksign-notarized-pdf-actions"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
@@ -90,10 +94,14 @@ import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refet
 import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
+	CERTIFY_CTC_ACTION,
 	clientReviewNextStep,
 	CONFIRM_NOTARIAL_BOOK_ACTION,
+	ctcClientPaymentStep,
 	enpReviewNextStep,
 	OPEN_QCHAT_ACTION,
+	PAY_CTC_FEE_ACTION,
+	VERIFY_PRESENCE_AND_SIGN_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
 
 import {
@@ -102,6 +110,7 @@ import {
 	useDocumentReviewClientKycIdQuery,
 	useDocumentReviewRequestQuery,
 } from "../api/document-review.hooks"
+import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { assignedEnpRoleLabel } from "../lib/client-enp-decision"
 import {
 	formatBytes,
@@ -116,6 +125,7 @@ import {
 	documentReviewClaimTokenFrom,
 } from "../lib/document-review-claim-link"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
+import { reviewIsReadyForEnpIenSession } from "../lib/review-is-ready-for-enp-ien-session"
 import {
 	formatSignerScheduleLabel,
 	isSharedRenSignerSchedule,
@@ -127,21 +137,26 @@ import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { ContactDetailsCard } from "./contact-details-card"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
-import { SessionRecord } from "./session-record"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
+import { CTC_UNCERTIFIED_PREVIEW_NOTE, CtcCertifiedCopyButton } from "./ctc-certified-copy"
+import { CtcDecisionPanel } from "./ctc-decision-panel"
+import { CtcPaymentSection, scrollToCtcPaymentSection } from "./ctc-payment-section"
+import { PublicPoolCancelDialog, type PublicPoolCancelAction } from "./public-pool-cancel-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import {
 	DOCUMENT_REVIEW_REPLACE_ADVISORY,
 	ReplaceReviewFileVersionButton,
 } from "./replace-review-file-version-button"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+import { SessionRecord } from "./session-record"
 import { SigningPartyStatusList } from "./signing-party-status-list"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
 	canUploadReviewFileVersion,
+	CTC_SOURCE_COPY_LOCKED_NOTE,
 	UploadReviewFileVersionButton,
 } from "./upload-review-file-version-button"
 
@@ -281,6 +296,23 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const profileQ = useAuthProfileMeQuery()
 	const requestPreview = requestQ.data
 	const profile = profileQ.data as UserProfile | undefined
+	const activeIenSigningPreview = requestPreview?.activeIenSigning ?? null
+	const pendingIenAttestationPreview = requestPreview?.pendingIenAttestation ?? null
+	const pendingIenAttestationMatchesActive = Boolean(
+		pendingIenAttestationPreview &&
+		(!activeIenSigningPreview ||
+			(activeIenSigningPreview.appointmentId === pendingIenAttestationPreview.appointmentId &&
+				activeIenSigningPreview.documentFileId === pendingIenAttestationPreview.documentFileId))
+	)
+	const clientIenSigningPreview =
+		requestPreview?.clientId === profile?.id
+			? pendingIenAttestationMatchesActive
+				? pendingIenAttestationPreview
+				: activeIenSigningPreview
+			: null
+	const ienEnpAnchorQ = useEnpAnchorStatusQuery(clientIenSigningPreview?.appointmentId, {
+		enabled: Boolean(clientIenSigningPreview?.appointmentId),
+	})
 	const edstGateViewerIsAssignedEnp = Boolean(
 		profile?.id &&
 		requestPreview?.clientId !== profile.id &&
@@ -321,6 +353,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
 	const [credentialsGateOpen, setCredentialsGateOpen] = React.useState(false)
 	const [declineOpen, setDeclineOpen] = React.useState(false)
+	const [cancelDialogOpen, setCancelDialogOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const [chatOpen, setChatOpen] = React.useState(false)
 	const [selectedFileId, setSelectedFileId] = React.useState<string | null>(null)
@@ -463,8 +496,94 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	}
 
 	const totalPhp = requestTotalPhp(request)
+	const activeIenSigning = request.activeIenSigning
+	// Prefer the review's signer-specific ENB target. If it has not refreshed yet, mirror the
+	// appointment page only when this approved IEN appointment is the client's and ENB is active.
+	const approvedActiveEnbAppointmentId =
+		request.approvedPath === "quicksign" &&
+		approvedMeeting &&
+		approvedMeeting.clientId === request.clientId &&
+		approvedMeeting.enbSigningStatus === "active"
+			? approvedMeeting.id
+			: null
+	const pendingEnbSignAppointmentId =
+		request.pendingEnbSignAppointmentId ?? approvedActiveEnbAppointmentId
+	const pendingIenAttestation = request.pendingIenAttestation ?? null
+	const canAttestPreSignedDocument = Boolean(
+		!isEnp &&
+		!request.notarizationComplete &&
+		pendingIenAttestation &&
+		(!activeIenSigning ||
+			(activeIenSigning.appointmentId === pendingIenAttestation.appointmentId &&
+				activeIenSigning.documentFileId === pendingIenAttestation.documentFileId))
+	)
+	const enbHandledInIenFlow = Boolean(
+		!isEnp && request.approvedPath === "quicksign" && pendingEnbSignAppointmentId
+	)
 	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
-	const clientStep = isEnp ? null : clientReviewNextStep(request)
+	let clientStep = isEnp ? null : clientReviewNextStep({ ...request, pendingEnbSignAppointmentId })
+	if (
+		clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION &&
+		!ienEnpAnchorQ.data?.anchorFresh
+	) {
+		clientStep = {
+			...clientStep,
+			instruction: "Your ENP needs to verify the signing location before you can continue.",
+			waitingOnOthers: true,
+		}
+	}
+	if (enbHandledInIenFlow && clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION) {
+		clientStep = {
+			action: null,
+			instruction:
+				"Your notarial book step is handled in the IEN signing flow after your attestation and location check.",
+			waitingOnOthers: true,
+		}
+	}
+	const ctcPaymentOpen = Boolean(
+		request.ctc?.stage === "approved_awaiting_payment" &&
+			request.status === "quote_sent" &&
+			request.quoteAppointmentId
+	)
+	if (!isEnp && ctcPaymentOpen) {
+		// RON-141: a CTC has no session — point the banner at the payment section.
+		clientStep = ctcClientPaymentStep(externalPaymentPending)
+	}
+	if (canAttestPreSignedDocument) {
+		clientStep = {
+			action: VERIFY_PRESENCE_AND_SIGN_ACTION,
+			instruction:
+				"Your pre-signed document still needs your attestation. Verify your presence to continue.",
+			waitingOnOthers: false,
+		}
+	}
+	const clientStepAction = (() => {
+		if (clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION && pendingEnbSignAppointmentId) {
+			return () => router.push(`/appointments/${pendingEnbSignAppointmentId}/enb-sign` as Route)
+		}
+		if (
+			clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION &&
+			(canAttestPreSignedDocument || activeIenSigning)
+		) {
+			const target = canAttestPreSignedDocument ? pendingIenAttestation : activeIenSigning
+			if (!target) return undefined
+			return () =>
+				router.push(
+					buildIenSignHref({
+						appointmentId: target.appointmentId,
+						documentFileId: target.documentFileId,
+						role: "principal",
+					}) as Route
+				)
+		}
+		if (clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId) {
+			return () => setChatOpen(true)
+		}
+		if (clientStep?.action === PAY_CTC_FEE_ACTION) {
+			return scrollToCtcPaymentSection
+		}
+		return undefined
+	})()
 	const chatPeerName = isEnp ? request.clientName : (request.enpName ?? "ENP")
 	const showChatButton = Boolean(chatPeerId) && request.status !== "open"
 	const uploadViewer: "client" | "assigned-enp" | "other" = isEnp
@@ -605,8 +724,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		(isAssignedEnp || isClientForApprovedMeeting) &&
 		(approvedMeeting.status === "confirmed" || approvedMeeting.status === "in_session")
 	)
+	// RON-125/126: a Certified True Copy is denied with the official letter, not declined.
 	const canDeclineReview =
 		isEnp &&
+		!request.ctc &&
 		(request.status === "open" || request.status === "pending" || request.status === "quote_sent")
 	const viewerIsAssignedEnp = Boolean(profile?.id && profile.id === request.enpId)
 	const showClientStartIen =
@@ -641,18 +762,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const ienSignCurrentIndex = (() => {
 		const activeId = activeIenSigningForLiveSign?.documentFileId
 		if (!activeId) return 1
-		const matched = ienSignDocuments.findIndex(doc =>
-			documentMatchesActiveSigning(doc, activeId)
-		)
+		const matched = ienSignDocuments.findIndex(doc => documentMatchesActiveSigning(doc, activeId))
 		return matched >= 0 ? matched + 1 : 1
 	})()
 	const showClientIenSignActions = showClientStartIen && ienSignDocuments.length > 0
 	const multipleIenDocuments = showClientIenSignActions && ienSignDocuments.length > 1
-	const canOpenIen =
-		isEnp &&
-		request.status === "approved" &&
-		request.approvedPath === "quicksign" &&
-		Boolean(request.activeQuicksignProjectId)
+	const signIenOwnsPresenceAction = Boolean(
+		showClientIenSignActions &&
+		activeIenSigningForLiveSign &&
+		clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION
+	)
+	const canOpenIen = isEnp && reviewIsReadyForEnpIenSession(request)
 
 	const isApprovedMeeting = request.status === "approved" && request.approvedPath === "meeting"
 	const signerSlots = resolveReviewSessionSignerSlots({
@@ -673,14 +793,22 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: "") ||
 		null
 
-	async function cancelRequest() {
+	async function cancelRequest(poolAction?: PublicPoolCancelAction) {
 		try {
-			const updated = await cancelMutation.mutateAsync(request.id)
-			toast.success(
-				updated.status === "open"
-					? "Cancelled — upload returned to the open pool for other notaries"
-					: "Request cancelled"
-			)
+			const updated = await cancelMutation.mutateAsync({ id: request.id, poolAction })
+			if (poolAction === "return_to_pool") {
+				toast.success("Upload is available in the public pool")
+				setCancelDialogOpen(false)
+			} else if (poolAction === "cancel_completely") {
+				toast.success("Upload cancelled completely")
+				setCancelDialogOpen(false)
+			} else {
+				toast.success(
+					updated.status === "open"
+						? "Cancelled — upload returned to the open pool for other notaries"
+						: "Request cancelled"
+				)
+			}
 			await requestQ.refetch()
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Cancellation failed")
@@ -752,7 +880,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				request={request}
 				open={sendQuoteOpen}
 				onOpenChange={setSendQuoteOpen}
-				onSent={() => void requestQ.refetch()}
+				onSent={sent => {
+					const appointmentPath = appointmentPathAfterQuoteSent(sent.quoteAppointmentId)
+					if (appointmentPath) {
+						router.push(appointmentPath as Route)
+						return
+					}
+					void requestQ.refetch()
+				}}
 			/>
 			{profile ? (
 				<NotarialCredentialsRequiredDialog
@@ -766,6 +901,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				open={declineOpen}
 				onOpenChange={setDeclineOpen}
 				onSuccess={() => router.push("/appointments?tab=reviews" as Route)}
+			/>
+			<PublicPoolCancelDialog
+				open={cancelDialogOpen}
+				onOpenChange={setCancelDialogOpen}
+				hasAssignedEnp={Boolean(request.enpId)}
+				pending={cancelMutation.isPending}
+				onConfirm={poolAction => void cancelRequest(poolAction)}
 			/>
 
 			<header className="min-w-0 space-y-4">
@@ -790,10 +932,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				<div className="min-w-0 space-y-3">
 					<div className="min-w-0 space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl leading-tight font-semibold text-pretty">
-								{request.title}
-							</h1>
-							{isMeetingStopped(approvedMeeting) ? (
+							<h1 className="text-2xl leading-tight font-semibold text-pretty">{request.title}</h1>
+							{request.ctc ? (
+								// RON-128: a Certified True Copy shows its own stage, never "Cancelled".
+								<Badge variant={request.ctc.stage === "denied" ? "destructive" : "outline"}>
+									{CTC_STAGE_LABELS[request.ctc.stage]}
+								</Badge>
+							) : isMeetingStopped(approvedMeeting) ? (
 								<Badge variant="outline" className="border-destructive/40 text-destructive">
 									Cancelled
 								</Badge>
@@ -807,6 +952,25 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								</Badge>
 							)}
 						</div>
+						<CtcDecisionPanel request={request} viewerIsAssignedEnp={isAssignedProvider} />
+						{request.ctc?.stage === "certified_released" &&
+						(isRequestClient || isAssignedProvider) ? (
+							// RON-151: the sealed certified copy, not the uncertified source preview.
+							<div>
+								<CtcCertifiedCopyButton
+									reviewRequestId={request.id}
+									referenceNo={request.ctc.referenceNo}
+								/>
+							</div>
+						) : null}
+						{isRequestClient && ctcPaymentOpen && request.quoteAppointmentId ? (
+							// RON-141: choose a method, then pay (direct-payment proof or AltPayNet).
+							<CtcPaymentSection
+								quoteAppointmentId={request.quoteAppointmentId}
+								feePhp={request.quoteTotalPhp ?? null}
+								paymentStatus={quotePaymentStatus}
+							/>
+						) : null}
 						<p className="text-muted-foreground text-sm">
 							{request.enpName
 								? request.enpName
@@ -842,10 +1006,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							appointmentPurpose: request.appointmentPurpose,
 							entries: request.participantsTimeline,
 						}) ? (
-							<SessionRecord
-								entries={request.participantsTimeline ?? []}
-								className="max-w-2xl"
-							/>
+							<SessionRecord entries={request.participantsTimeline ?? []} className="max-w-2xl" />
 						) : null}
 					</div>
 
@@ -856,21 +1017,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								step={enpReviewNextStep(request, {
 									detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
 								})}
+								onAction={request.ctc && canOpenIen ? () => void openIenSession() : undefined}
+								actionDisabled={request.ctc ? quicksignBusy || edstBlocksOpenIen : undefined}
 							/>
-						) : profile?.id === request.clientId ? (
+						) : profile?.id === request.clientId && !signIenOwnsPresenceAction ? (
 							<NextStepBanner
 								className="w-full min-w-0"
 								step={clientStep}
-								onAction={
-									clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION &&
-									request.pendingEnbSignAppointmentId
-										? () =>
-												router.push(
-													`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route
-												)
-										: clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId
-											? () => setChatOpen(true)
-											: undefined
+								onAction={clientStepAction}
+								actionDisabled={
+									clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION &&
+									!ienEnpAnchorQ.data?.anchorFresh
 								}
 							/>
 						) : null
@@ -878,9 +1035,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
-							{!isEnp && request.pendingEnbSignAppointmentId ? (
+							{!isEnp && pendingEnbSignAppointmentId && !enbHandledInIenFlow ? (
 								<Link
-									href={`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route}
+									href={`/appointments/${pendingEnbSignAppointmentId}/enb-sign` as Route}
 									className={buttonVariants()}
 								>
 									{CONFIRM_NOTARIAL_BOOK_ACTION}
@@ -902,7 +1059,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									Waiting for the ENP&apos;s approval
 								</span>
 							) : null}
-							{isRequestClient && request.status === "quote_sent" && !externalPaymentPending ? (
+							{isRequestClient &&
+							request.status === "quote_sent" &&
+							!externalPaymentPending &&
+							!request.ctc ? (
 								<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
 									Review quote
 								</Button>
@@ -927,12 +1087,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{claimMutation.isPending ? "Approving…" : "Approve"}
 								</Button>
 							) : null}
-							{!isEnp && request.status === "pending" && request.enpId ? (
+							{!isEnp && request.status === "pending" && request.enpId && !request.ctc ? (
 								<span className="text-muted-foreground text-sm">
 									{`${request.enpName ?? `Your ${assignedEnpRoleLabel(request)}`} approved this upload and will send a quote next.`}
 								</span>
 							) : null}
-							{isEnp && request.status === "pending" ? (
+							{isEnp && request.status === "pending" && !request.ctc ? (
 								<Button type="button" onClick={openSendQuote}>
 									Send quote
 								</Button>
@@ -947,16 +1107,42 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{request.status === "quote_sent" ? "Cancel quote" : "Decline"}
 								</Button>
 							) : null}
-							{!isEnp && approvedMeeting ? (
+							{!isEnp &&
+							approvedMeeting &&
+							!request.notarizationComplete &&
+							!notarizationCompleteBlocksCancel({
+								appointmentPurpose: approvedMeeting.appointmentPurpose,
+								enbSigningStatus: approvedMeeting.enbSigningStatus,
+							}) ? (
 								<ClientCancelAppointmentButton appointment={approvedMeeting} />
 							) : null}
-							{isAssignedEnp && approvedMeeting ? (
+							{isAssignedEnp &&
+							approvedMeeting &&
+							!request.notarizationComplete &&
+							!notarizationCompleteBlocksCancel({
+								appointmentPurpose: approvedMeeting.appointmentPurpose,
+								enbSigningStatus: approvedMeeting.enbSigningStatus,
+							}) ? (
 								<EnpCancelAppointmentButton
 									appointment={approvedMeeting}
 									onCancelled={() => {
 										void approvedMeetingQ.refetch()
 										void requestQ.refetch()
 									}}
+								/>
+							) : null}
+							{isAssignedEnp &&
+							request.status === "quote_sent" &&
+							request.quoteAppointmentId &&
+							quoteRequiresClientPayment({
+								quotePaymentChannel: request.quotePaymentChannel,
+								quoteExternalPaidFeePhp: request.quoteExternalPaidFeePhp,
+								quoteTotalPhp: request.quoteTotalPhp ?? 0,
+							}) ? (
+								<QuotePaymentDeadlineControl
+									inline
+									appointmentId={request.quoteAppointmentId}
+									quoteExpiresAt={request.quoteExpiresAt}
 								/>
 							) : null}
 							{showIenSigningLink && approvedMeetingHref ? (
@@ -977,6 +1163,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									documents={ienSignDocuments}
 									activeIenSigning={activeIenSigningForLiveSign}
 									currentIndex={ienSignCurrentIndex}
+									actionDisabled={!ienEnpAnchorQ.data?.anchorFresh}
 									layout="single"
 								/>
 							) : null}
@@ -1048,7 +1235,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									disabled={quicksignBusy || edstBlocksOpenIen}
 									title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
 								>
-									{quicksignBusy ? "Opening..." : "Open IEN session"}
+									{quicksignBusy
+										? "Opening..."
+										: request.ctc
+											? CERTIFY_CTC_ACTION
+											: "Open IEN session"}
 								</Button>
 							) : null}
 							{canOpenIen && edstBlocksOpenIen ? (
@@ -1062,7 +1253,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									type="button"
 									variant="outline"
 									className="hover:border-destructive hover:text-destructive"
-									onClick={() => void cancelRequest()}
+									onClick={() => {
+										if (!request.directEnpUserId && request.initiatedBy !== "enp") {
+											setCancelDialogOpen(true)
+											return
+										}
+										void cancelRequest()
+									}}
 									disabled={cancelMutation.isPending}
 								>
 									Cancel
@@ -1082,28 +1279,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 			</header>
 
-			{request.status === "quote_sent" ? (
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-					<QuotePaymentCountdown
-						className="min-w-0 flex-1"
-						quoteSentAt={request.quoteSentAt}
-						quoteExpiresAt={request.quoteExpiresAt}
-						paused={quotePaymentTimerPaused(quotePaymentStatus)}
-					/>
-					{isAssignedEnp &&
-					request.quoteAppointmentId &&
-					quoteRequiresClientPayment({
-						quotePaymentChannel: request.quotePaymentChannel,
-						quoteExternalPaidFeePhp: request.quoteExternalPaidFeePhp,
-						quoteTotalPhp: request.quoteTotalPhp ?? 0,
-					}) ? (
-						<QuotePaymentDeadlineControl
-							appointmentId={request.quoteAppointmentId}
-							quoteExpiresAt={request.quoteExpiresAt}
-							align="end"
-						/>
-					) : null}
-				</div>
+			{request.status === "quote_sent" && request.quoteExpiresAt ? (
+				<QuotePaymentCountdown
+					className="min-w-0"
+					quoteSentAt={request.quoteSentAt}
+					quoteExpiresAt={request.quoteExpiresAt}
+					paused={quotePaymentTimerPaused(quotePaymentStatus)}
+				/>
 			) : null}
 
 			{showClientIenSignActions && multipleIenDocuments ? (
@@ -1111,6 +1293,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					documents={ienSignDocuments}
 					activeIenSigning={activeIenSigningForLiveSign}
 					currentIndex={ienSignCurrentIndex}
+					actionDisabled={!ienEnpAnchorQ.data?.anchorFresh}
 					layout="list"
 				/>
 			) : null}
@@ -1141,14 +1324,18 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<div className="min-w-0 space-y-1.5">
 							<CardTitle>Documents</CardTitle>
 							<CardDescription>
-								{isEnp
+								{request.ctc
+									? request.ctc.stage === "certified_released"
+										? CTC_SOURCE_COPY_LOCKED_NOTE
+										: `${CTC_SOURCE_COPY_LOCKED_NOTE} ${CTC_UNCERTIFIED_PREVIEW_NOTE}`
+									: isEnp
 									? "Review the document beside the client’s government ID."
 									: canUploadVersions
 										? "The ENP and the client can upload new versions. Only the highlighted latest version is signed."
 										: "The ENP and the client can upload new versions after the client has paid the quote."}
 							</CardDescription>
 						</div>
-						{uploadViewer !== "other" ? (
+						{uploadViewer !== "other" && !request.ctc ? (
 							<UploadReviewFileVersionButton
 								request={request}
 								documents={request.files.map(file => ({
@@ -1174,7 +1361,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<ul className="grid min-w-0 gap-2">
 							{previewRows.map(row => {
 								const selected = selectedPreview?.fileObjectId === row.fileObjectId
-								const showReplace = uploadViewer !== "other" && row.latest && !row.removedReason
+								const showReplace =
+									uploadViewer !== "other" && !request.ctc && row.latest && !row.removedReason
+								const sourceFile = request.files.find(file => file.fileObjectId === row.fileObjectId)
+								const notarizedReady =
+									sourceFile?.notarizedResult?.status === "completed" &&
+									Boolean(sourceFile.notarizedResult.appointmentId) &&
+									Boolean(
+										sourceFile.notarizedResult.signingDocumentFileId ?? sourceFile.fileObjectId
+									)
 								return (
 									<li
 										key={row.fileObjectId}
@@ -1238,6 +1433,22 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 															? (uploadClosedReason ?? undefined)
 															: "Available after the client has paid the quote"
 													}
+												/>
+											</div>
+										) : null}
+										{notarizedReady && sourceFile?.notarizedResult?.appointmentId ? (
+											<div className="w-full min-w-0 sm:ml-auto sm:w-auto">
+												<QuicksignNotarizedPdfActions
+													// Project URL is ENP-only; clients use the meeting document route.
+													quicksignProjectId={isEnp ? sourceFile.quicksignProjectId : null}
+													appointmentId={sourceFile.notarizedResult.appointmentId}
+													documentFileId={
+														sourceFile.notarizedResult.signingDocumentFileId ??
+														row.fileObjectId
+													}
+													documentTitle={row.displayName ?? "Document"}
+													registrySynced
+													canAccessNotarized
 												/>
 											</div>
 										) : null}

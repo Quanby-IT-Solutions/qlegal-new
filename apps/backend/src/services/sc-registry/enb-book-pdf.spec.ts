@@ -153,6 +153,51 @@ describe("Electronic Notarial Book ENP remarks", () => {
 	})
 })
 
+describe("Electronic Notarial Book ENP Digital Signature", () => {
+	const header = {
+		enpName: "Atty. Ana Cruz",
+		rollNumber: "12345",
+		notaryPublicNumber: "NPN-1",
+		commissionValidUntil: null,
+		notaryFacilityNumber: "ENF-1",
+		bookNumber: 10,
+		year: 2026,
+		month: 10,
+	}
+
+	beforeEach(() => {
+		jest.mocked(mapRegistryActTypeToSc).mockReturnValue("acknowledgments")
+		jest.mocked(resolveModeOfNotarization).mockReturnValue("REN")
+	})
+
+	it("prints a typed profile signature in the certification box", async () => {
+		const pdf = await buildEnbBookPdf([], {
+			...header,
+			enpSignatureTypedText: "Atty. Ana Cruz",
+		})
+		const text = pdfTextOperands(inflatePdfStreams(pdf)).join(" ")
+		expect(text).toContain("Atty. Ana Cruz")
+		expect(text).toContain("ENP Digital Signature - Atty. Ana Cruz")
+	})
+
+	it("labels the box when a raster signature is embedded", async () => {
+		const pdf = await buildEnbBookPdf([], {
+			...header,
+			enpSignatureImageData:
+				"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+		})
+		const text = pdfTextOperands(inflatePdfStreams(pdf)).join(" ")
+		expect(text).toContain("ENP Digital Signature - Atty. Ana Cruz")
+	})
+
+	it("leaves the box untitled when no signature is available", async () => {
+		const pdf = await buildEnbBookPdf([], header)
+		const text = pdfTextOperands(inflatePdfStreams(pdf)).join(" ")
+		expect(text).toContain("ENP Digital Signature")
+		expect(text).not.toContain("ENP Digital Signature - Atty. Ana Cruz")
+	})
+})
+
 describe("Electronic Notarial Book facility name", () => {
 	const pageWidth = 841.89 - 48
 
@@ -342,6 +387,35 @@ describe("Electronic Notarial Book principal column", () => {
 		)
 	})
 
+	it("prints the ID number after the ID type for a principal and a witness (QUA-621)", () => {
+		const row = act({
+			parties: [
+				{ name: "Maria Santos", role: "principal", address: address("1 Rizal St") },
+				{ name: "Liza Cruz", role: "witness", address: address("9 Bonifacio St") },
+			],
+			partyIdentityEvidence: [
+				{
+					name: "Maria Santos",
+					role: "principal",
+					governmentIdType: "Philippine National ID",
+					governmentIdNumber: "CRN-2026-00012345",
+				},
+				{
+					name: "Liza Cruz",
+					role: "witness",
+					governmentIdType: "Philippine Passport",
+					governmentIdNumber: "P1234567A",
+				},
+			],
+		} as Partial<RegistryAct>)
+		expect(partiesWithEvidence(row, false)).toBe(
+			"Maria Santos, 1 Rizal St, Brgy 1, Pasay (Philippine National ID, No. CRN-2026-00012345)"
+		)
+		expect(partiesWithEvidence(row, true)).toBe(
+			"Liza Cruz, 9 Bonifacio St, Brgy 1, Pasay (Philippine Passport, No. P1234567A)"
+		)
+	})
+
 	it("lists each of several principals with their own address and ID type", () => {
 		const row = act({
 			parties: [
@@ -371,9 +445,7 @@ describe("Electronic Notarial Book principal column", () => {
 	it("keeps a witness address placeholder so the cell matches the HTML register", () => {
 		const row = act({
 			parties: [{ name: "Ben Reyes", role: "witness", address: null }],
-			partyIdentityEvidence: [
-				{ name: "Ben Reyes", role: "witness", governmentIdType: "UMID" },
-			],
+			partyIdentityEvidence: [{ name: "Ben Reyes", role: "witness", governmentIdType: "UMID" }],
 		} as Partial<RegistryAct>)
 		expect(partiesWithEvidence(row, true)).toBe("Ben Reyes, — (UMID)")
 	})

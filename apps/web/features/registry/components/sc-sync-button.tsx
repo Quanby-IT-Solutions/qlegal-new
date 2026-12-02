@@ -8,7 +8,7 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/tooltip"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
-import { isCancelledRegistryAct, type RegistryAct } from "../lib/fixtures"
+import type { RegistryAct } from "../lib/fixtures"
 
 interface ScSyncButtonProps {
 	act: RegistryAct
@@ -19,10 +19,6 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 	const [loading, setLoading] = React.useState(false)
 
 	const hasLiveNrid = act.nrid !== "—" && !act.nrid.startsWith("NRID-STUB-")
-
-	if (isCancelledRegistryAct(act)) {
-		return <span className="text-muted-foreground text-xs">—</span>
-	}
 
 	if (act.scSync === "synced" || hasLiveNrid) {
 		return (
@@ -67,7 +63,12 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 		)
 	}
 
-	if (act.pdfUploadPending && !act.documentFileObjectId) {
+	// Incomplete ENB slots are registered with SC without a notarized PDF by design.
+	if (
+		act.completionStatus !== "incomplete" &&
+		act.pdfUploadPending &&
+		!act.documentFileObjectId
+	) {
 		return (
 			<Tooltip>
 				<TooltipTrigger

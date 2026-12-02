@@ -12,6 +12,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 
 type IenAppointmentShape = {
 	id: string
@@ -195,6 +196,7 @@ export async function linkIenWitnessMeetingSignatureRequestsIfNeeded(
 				signingOrder: (maxOrder?.signingOrder ?? 0) + 1,
 				status: "pending",
 				scheduledAt: fallbackSchedule,
+				signingProvider: defaultSigningProviderForNewProjects(),
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -255,6 +257,7 @@ export async function ensureIenWitnessMeetingSignatureRequest(args: {
 			signingOrder: (maxOrder?.signingOrder ?? 0) + 1,
 			status: "pending",
 			scheduledAt: apt?.scheduledAt ?? null,
+			signingProvider: defaultSigningProviderForNewProjects(),
 			createdAt: now,
 			updatedAt: now,
 		})

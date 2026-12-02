@@ -4,10 +4,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
+	CtcRecordPrefill,
+	CtcRecordRef,
 	MeetingPaymentBrands,
-	RequestCertifiedTrueCopy,
 	RequestVoidDocument,
 	SignedDocument,
+	SubmitCtcRequest,
+	SubmitCtcRequestResult,
 } from "@repo/contracts"
 
 import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
@@ -59,15 +62,25 @@ export function useSignedCtcPaymentReturnFromAltPayNet(onSynced?: (requestId: st
 	useTlpePaymentReturnRefetch(refetchList, "/notarized")
 }
 
-export function useRequestCertifiedTrueCopyMutation() {
+/** RON-127: Copy Request letter fields prefilled from the chosen ENB record. */
+export function useCtcRequestPrefillQuery(ref: CtcRecordRef | null) {
+	return useQuery<CtcRecordPrefill>({
+		...api.signed.getCtcRequestPrefill.queryOptions({
+			input: ref ?? { appointmentId: "__skip__", documentFileId: "__skip__" },
+		}),
+		enabled: Boolean(ref),
+		staleTime: 0,
+		retry: false,
+	})
+}
+
+/** RON-127: submit the e-signed Copy Request to the ENP who notarized the record. */
+export function useSubmitCtcRequestMutation() {
 	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: (input: RequestCertifiedTrueCopy) =>
-			(orpcClient as any).signed.requestCertifiedTrueCopy(input),
+	return useMutation<SubmitCtcRequestResult, Error, SubmitCtcRequest>({
+		mutationFn: (input: SubmitCtcRequest) => (orpcClient as any).signed.submitCtcRequest(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
-			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
-			await queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() })
 		},
 	})
 }
@@ -95,46 +108,6 @@ export function useCtcPaymentStatusQuery(requestId: string | undefined) {
 		refetchInterval: query => {
 			if (query.state.fetchStatus === "fetching") return false
 			return unpaidTlpePaymentPollMs(query.state.data as CtcPaymentStatus | undefined)
-		},
-	})
-}
-
-export function useCtcPaymentBrandsQuery(requestId: string | undefined) {
-	return useQuery<MeetingPaymentBrands>({
-		...api.signed.listCtcPaymentBrands.queryOptions({
-			input: { requestId: requestId ?? "__skip__" },
-		}),
-		enabled: Boolean(requestId),
-		staleTime: 60 * 1000,
-	})
-}
-
-export function useCreateCtcPaymentMutation(requestId: string) {
-	const queryClient = useQueryClient()
-	return useMutation<CreateCtcPaymentResult, Error, { paymentOptionCode?: string } | undefined>({
-		mutationFn: (input?: { paymentOptionCode?: string }) =>
-			(orpcClient as any).signed.createCtcPayment({
-				requestId,
-				paymentOptionCode: input?.paymentOptionCode,
-			}),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: api.signed.getCtcPaymentStatus.key({ input: { requestId } }),
-			})
-			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
-		},
-	})
-}
-
-export function useSimulateCtcPaymentMutation(requestId: string) {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: () => (orpcClient as any).signed.simulateCtcPayment({ requestId }),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: api.signed.getCtcPaymentStatus.key({ input: { requestId } }),
-			})
-			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
 		},
 	})
 }

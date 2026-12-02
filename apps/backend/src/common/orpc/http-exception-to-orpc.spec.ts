@@ -1,7 +1,11 @@
-import { HttpException } from "@nestjs/common"
+import { HttpException, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 
-import { rethrowOrpcAsHttpException } from "./http-exception-to-orpc"
+import { rethrowOrpcAsHttpException, runOrpcHandler } from "./http-exception-to-orpc"
+
+jest.mock("@sentry/nestjs", () => ({
+	captureException: jest.fn(),
+}))
 
 describe("rethrowOrpcAsHttpException", () => {
 	it("turns a forbidden oRPC error into an HTTP exception with the same message", () => {
@@ -21,5 +25,13 @@ describe("rethrowOrpcAsHttpException", () => {
 	it("rethrows errors that are not oRPC errors", () => {
 		const error = new Error("database down")
 		expect(() => rethrowOrpcAsHttpException(error)).toThrow(error)
+	})
+
+	it("logs an unexpected handler error instead of only reporting it", async () => {
+		const errorSpy = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
+		const boom = new Error("Notary signature is missing")
+		await expect(runOrpcHandler(async () => Promise.reject(boom))).rejects.toBe(boom)
+		expect(errorSpy).toHaveBeenCalledWith("Error: Notary signature is missing")
+		errorSpy.mockRestore()
 	})
 })

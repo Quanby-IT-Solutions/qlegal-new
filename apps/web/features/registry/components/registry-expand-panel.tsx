@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
 import { Copy01Icon, Download04FreeIcons, Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -28,6 +29,9 @@ import {
 	registryNotarizedPdfFetchOptions,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { QsignVerificationTrail } from "@/features/document-verification/qsign/components/qsign-verification-trail"
+import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
+import { RevisedBadge } from "@/features/notarized-revisions/components/revised-badge"
 import { env } from "@/env"
 
 import {
@@ -43,7 +47,13 @@ import {
 	REGISTRY_SC_ENVIRONMENT_LABELS,
 	type RegistryAct,
 } from "../lib/fixtures"
+import { formatRegistryDateTime, formatRegistryShortDate } from "../lib/format-registry-date-time"
 import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
+import { partyIdLines } from "../lib/party-id-lines"
+import {
+	formatRenotarizationFeeRemarks,
+	setPendingNotarialFeeRemarks,
+} from "../lib/renotarization-handoff"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { EnbSignaturePreview } from "./enb-signature-preview"
 import { ProtestProceedingsForm } from "./protest-proceedings-form"
@@ -51,28 +61,6 @@ import {
 	RegistryStorageStatusBadge,
 	RegistryUpgradeStorageButton,
 } from "./registry-storage-controls"
-
-function formatRegistryDateTime(iso: string): string {
-	const date = new Date(iso)
-	if (Number.isNaN(date.getTime())) return iso
-	return date.toLocaleString(undefined, {
-		month: "short",
-		day: "2-digit",
-		year: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	})
-}
-
-function formatShortDate(iso: string): string {
-	const date = new Date(iso)
-	if (Number.isNaN(date.getTime())) return iso
-	return date.toLocaleDateString(undefined, {
-		month: "short",
-		day: "2-digit",
-		year: "numeric",
-	})
-}
 
 function copyToClipboard(value: string, label: string) {
 	void navigator.clipboard.writeText(value)
@@ -91,7 +79,7 @@ function DetailRow({
 	return (
 		<div className={cn("min-w-0 space-y-0.5", className)}>
 			<p className="text-muted-foreground text-xs">{label}</p>
-			<p className="break-words text-sm font-medium leading-relaxed">{value}</p>
+			<p className="whitespace-pre-line break-words text-sm font-medium leading-relaxed">{value}</p>
 		</div>
 	)
 }
@@ -138,19 +126,24 @@ export function RegistryExpandPanel({
 	act,
 	accessRequests = [],
 	onReviewAccessRequest,
+	onClose,
 	variant = "inline",
 }: {
 	act: RegistryAct
 	accessRequests?: EnbAccessRequest[]
 	onReviewAccessRequest?: (request: EnbAccessRequest) => void
+	/** Close the enclosing detail dialog before navigating away. */
+	onClose?: () => void
 	/** `dialog` drops the nested page chrome used for the old table expand. */
 	variant?: "inline" | "dialog"
 }) {
+	const router = useRouter()
 	const refreshNotarizedDocument = useRegistryRefreshNotarizedDocumentMutation()
 	const voidActMutation = useVoidRegistryActMutation()
 	const [documentCode, setDocumentCode] = useState<string | null>(act.documentCode)
 	const [openingPdf, setOpeningPdf] = useState(false)
 	const [voidConfirmOpen, setVoidConfirmOpen] = useState(false)
+	const [trailOpen, setTrailOpen] = useState(false)
 	const [voidReason, setVoidReason] = useState("")
 
 	useEffect(() => {
@@ -167,6 +160,8 @@ export function RegistryExpandPanel({
 	const principalNames =
 		act.principals.length > 0 ? act.principals.map(p => p.name).join(", ") : "—"
 	const witnessNames = act.witnesses.length > 0 ? act.witnesses.join(", ") : "None"
+	const principalIdLines = partyIdLines(act, "principal")
+	const witnessIdLines = partyIdLines(act, "witness")
 	const bookPage = (() => {
 		const doc = displayDocNo(act)
 		const page = act.pageNo?.trim()
@@ -220,7 +215,18 @@ export function RegistryExpandPanel({
 		}
 	}
 
+	// QuickSign seals carry our own verification code; DocOnChain acts keep the refresh path.
+	const qsignCode = act.qsignVerificationCode?.trim() || null
+	const qsignVerifyHref = qsignCode
+		? `/verify/document/${encodeURIComponent(qsignCode)}?via=enb`
+		: null
+	const shownCode = qsignCode ?? documentCode
+
 	const loadVerificationCode = async () => {
+		if (qsignCode) {
+			copyToClipboard(qsignCode, "Verification code")
+			return
+		}
 		if (documentCode?.trim()) {
 			copyToClipboard(documentCode.trim(), "Verification code")
 			return
@@ -380,6 +386,21 @@ export function RegistryExpandPanel({
 							<span className="font-medium">Circumstances:</span> {act.incompleteCircumstances}
 						</p>
 					) : null}
+					<div className="mt-3">
+						<Button
+							type="button"
+							size="sm"
+							onClick={() => {
+								setPendingNotarialFeeRemarks(
+									formatRenotarizationFeeRemarks(displayEntryNumber(act))
+								)
+								onClose?.()
+								router.push("/appointments/create")
+							}}
+						>
+							Renotarization
+						</Button>
+					</div>
 				</div>
 			) : act.completionStatus === "incomplete" ? (
 				<div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
@@ -489,6 +510,12 @@ export function RegistryExpandPanel({
 			<div className="bg-background grid min-w-0 gap-4 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3">
 				<DetailRow label="Principal(s)" value={principalNames} />
 				<DetailRow label="Witnesses" value={witnessNames} />
+				{principalIdLines.length > 0 ? (
+					<DetailRow label="Principal ID" value={principalIdLines.join("\n")} />
+				) : null}
+				{witnessIdLines.length > 0 ? (
+					<DetailRow label="Witness ID" value={witnessIdLines.join("\n")} />
+				) : null}
 				<DetailRow label="Doc / page / book" value={bookPage} />
 				<DetailRow label="Date & time" value={formatRegistryDateTime(act.executedAt)} />
 				{act.location ? <DetailRow label="Location" value={act.location} /> : null}
@@ -526,7 +553,8 @@ export function RegistryExpandPanel({
 								<div className="space-y-0.5">
 									<p className="wrap-break-word text-sm font-medium">{att.signerName}</p>
 									<p className="text-muted-foreground text-xs">
-										{IEN_ATTESTATION_ROLE_LABELS[att.role]} · {formatShortDate(att.confirmedAt)}
+										{IEN_ATTESTATION_ROLE_LABELS[att.role]} ·{" "}
+										{formatRegistryShortDate(att.confirmedAt)}
 									</p>
 								</div>
 								<div className="bg-background max-h-32 overflow-y-auto overflow-x-hidden rounded-md border px-3 py-2">
@@ -568,7 +596,7 @@ export function RegistryExpandPanel({
 								<div className="min-w-0 flex-1 space-y-0.5">
 									<p className="wrap-break-word text-sm font-medium">{sig.signerName}</p>
 									<p className="text-muted-foreground text-xs capitalize">
-										{sig.signerRole ?? "signer"} · {formatShortDate(sig.signedAt)}
+										{sig.signerRole ?? "signer"} · {formatRegistryShortDate(sig.signedAt)}
 									</p>
 								</div>
 							</li>
@@ -610,7 +638,7 @@ export function RegistryExpandPanel({
 										{request.lawfulPurpose}
 									</p>
 									<p className="text-muted-foreground text-xs">
-										Requested {formatShortDate(request.requestedAt)}
+										Requested {formatRegistryShortDate(request.requestedAt)}
 									</p>
 								</div>
 								{request.outcome === "pending" && onReviewAccessRequest ? (
@@ -633,11 +661,12 @@ export function RegistryExpandPanel({
 			{/* Notarized document */}
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
 				<p className="text-sm font-medium">Notarized document</p>
-				{documentCode ? (
+				{shownCode ? (
 					<p className="text-muted-foreground wrap-break-word font-mono text-xs">
-						Verification: {documentCode}
+						Verification: {shownCode}
 					</p>
 				) : null}
+				{act.qsignRevisionNumber ? <RevisedBadge code={qsignCode} /> : null}
 				<div className="flex min-w-0 flex-wrap gap-2">
 					<Button
 						type="button"
@@ -650,7 +679,7 @@ export function RegistryExpandPanel({
 						{refreshNotarizedDocument.isPending ? (
 							<HugeiconsIcon icon={Loading03Icon} className="mr-2 size-4 animate-spin" />
 						) : null}
-						{documentCode ? "Copy verification code" : "Load verification code"}
+						{shownCode ? "Copy verification code" : "Load verification code"}
 					</Button>
 					{canOpenPdf ? (
 						act.storageStatus === "expired" ? (
@@ -679,14 +708,17 @@ export function RegistryExpandPanel({
 							</>
 						)
 					) : null}
-					{documentCode ? (
+					{shownCode ? (
 						<Button
 							size="sm"
 							variant="outline"
 							nativeButton={false}
 							render={
 								<a
-									href={`/verify/document?code=${encodeURIComponent(documentCode)}`}
+									href={
+										qsignVerifyHref ??
+										`/verify/document?code=${encodeURIComponent(shownCode)}`
+									}
 									target="_blank"
 									rel="noopener noreferrer"
 								/>
@@ -718,6 +750,34 @@ export function RegistryExpandPanel({
 					) : null}
 				</div>
 			</div>
+
+			{qsignCode && !isVoid ? (
+				<div className="bg-background min-w-0 rounded-lg border p-4">
+					<QsignViewSettingControl code={qsignCode} via="enb" />
+				</div>
+			) : null}
+
+			{qsignCode ? (
+				<div className="bg-background min-w-0 rounded-lg border p-4">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<div>
+							<p className="text-sm font-medium">Verification trail</p>
+							<p className="text-muted-foreground text-xs">
+								Who scanned, asked for a code, or viewed this document. Exportable for the SC.
+							</p>
+						</div>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() => setTrailOpen(open => !open)}
+						>
+							{trailOpen ? "Hide" : "Show"}
+						</Button>
+					</div>
+					{trailOpen ? <QsignVerificationTrail code={qsignCode} className="mt-3" /> : null}
+				</div>
+			) : null}
 
 			{act.scSync === "failed" && act.scFailureReason ? (
 				<div className="bg-destructive/10 border-destructive/20 rounded-lg border p-4">

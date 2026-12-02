@@ -21,8 +21,14 @@ export async function resolveDocumentStorageLabels(args: {
 	subOrgId: string
 	/** Prefer this user's ENP/client name when multiple people share the sub-org. */
 	preferredUserId?: string
+	/**
+	 * Read on this executor instead of the global pool. Callers that hold a signing transaction
+	 * pass it so the lookup does not take a second connection (QUA-633).
+	 */
+	executor?: Pick<typeof db, "select">
 }): Promise<{ orgName: string; personName: string }> {
-	const [org] = await db
+	const x = args.executor ?? db
+	const [org] = await x
 		.select({ name: subOrgs.name, ownerId: subOrgs.ownerId })
 		.from(subOrgs)
 		.where(eq(subOrgs.id, args.subOrgId))
@@ -30,7 +36,7 @@ export async function resolveDocumentStorageLabels(args: {
 
 	const orgName = org?.name?.trim() || "Workspace"
 
-	const enps = await db
+	const enps = await x
 		.select({
 			userId: enpProfiles.userId,
 			prefix: enpProfiles.prefix,
@@ -51,7 +57,7 @@ export async function resolveDocumentStorageLabels(args: {
 		return { orgName, personName: "Shared ENPs" }
 	}
 
-	const clients = await db
+	const clients = await x
 		.select({
 			userId: clientProfiles.userId,
 			firstName: clientProfiles.firstName,
@@ -72,7 +78,7 @@ export async function resolveDocumentStorageLabels(args: {
 	}
 
 	if (org?.ownerId) {
-		const [owner] = await db
+		const [owner] = await x
 			.select({ name: users.name })
 			.from(users)
 			.where(and(eq(users.id, org.ownerId), isNull(users.deletedAt)))

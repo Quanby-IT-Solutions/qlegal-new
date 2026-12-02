@@ -16,6 +16,15 @@ const AUTH_GATE_PATHS = [
 export function sanitizePostLoginRedirect(value: string | null | undefined): string | null {
 	if (!value) return null
 	const trimmed = value.trim()
+	// Invitation tokens are opaque. Decoding the entire local URL would turn
+	// an escaped '+' into query-string whitespace when the URL is opened again.
+	if (
+		(/^\/appointments\/[^/?#]+\/(meeting|lobby|qsign-sign)\?/.test(trimmed) ||
+			trimmed.startsWith("/quicksign?")) &&
+		!/[\\\r\n\t]/.test(trimmed)
+	) {
+		return trimmed
+	}
 	const candidates = [trimmed]
 	try {
 		const decoded = decodeURIComponent(trimmed)

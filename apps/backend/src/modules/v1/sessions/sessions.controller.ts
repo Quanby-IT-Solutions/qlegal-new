@@ -95,8 +95,13 @@ export class SessionsController {
 	@Implement(v1.session.lobbyCheck)
 	async lobbyCheck(@Session() session: UserSession) {
 		return implement(v1.session.lobbyCheck).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			/**
+			 * Invite links are public until the invitee signs in. Let the service return its
+			 * discriminated `unauthenticated` result so the public meeting page can preserve
+			 * the invite URL and redirect to sign-in. Throwing here was surfaced as a 403 and
+			 * caused the pre-join query to loop while authentication was being established.
+			 */
+			const qlegal = session.user?.id ? resolveQlegalContext(context, session) : null
 			return this.service.lobbyCheck(qlegal, input)
 		})
 	}
@@ -212,6 +217,17 @@ export class SessionsController {
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.inviteSessionGuest(qlegal, input)
 		})
+	}
+
+	@Implement(v1.session.correctSessionGuestInviteEmail)
+	async correctSessionGuestInviteEmail(@Session() session: UserSession) {
+		return implement(v1.session.correctSessionGuestInviteEmail).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.correctSessionGuestInviteEmail(qlegal, input)
+			}
+		)
 	}
 
 	@Implement(v1.session.getHybridSignerSetup)

@@ -1,12 +1,14 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
+import { appointmentReviewHref } from "@/features/appointments/lib/appointment-review-link"
 import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { availableDocumentsHref } from "@/features/available-documents/lib/available-documents-route"
 import {
@@ -101,9 +103,11 @@ export function EnpDocumentUploadNotifier() {
 					: "A client uploaded documents for your review."
 
 			const destination =
-				kind === "open" ? availableDocumentsHref(reviewRequestId) : "/appointments"
+				kind === "open"
+					? availableDocumentsHref(reviewRequestId)
+					: appointmentReviewHref(reviewRequestId)
 			const openDestination = () => {
-				router.push(destination as "/appointments")
+				router.push(destination as Route)
 			}
 
 			toast.message("New client document upload", {
@@ -157,10 +161,34 @@ export function EnpDocumentUploadNotifier() {
 		const offPending = subscribeQlegalEvent("document-review:pending", payload => {
 			alertUpload("pending", payload.reviewRequestId)
 		})
+		const offFailedAttempt = subscribeQlegalEvent(
+			"document-review:failed-upload-attempt",
+			payload => {
+				const prefs = loadNotificationPreferences()
+				if (!prefs.documentUpdates) return
+				if (!markAlerted(`failed-${payload.attemptId}`)) return
+
+				void queryClient.invalidateQueries({
+					queryKey: api.documentReviewRequest.listFailedUploadAttempts.key(),
+				})
+
+				const clientLabel = payload.clientName?.trim() || "A client"
+				const description = payload.viaQrInvite
+					? `${clientLabel} tried to upload via your QR code, but it did not go through.`
+					: `${clientLabel} tried to upload to you, but it did not go through.`
+
+				toast.message("Client upload did not go through", {
+					id: `failed-upload-${payload.attemptId}`,
+					description,
+					duration: 12_000,
+				})
+			}
+		)
 
 		return () => {
 			offOpen()
 			offPending()
+			offFailedAttempt()
 		}
 	}, [activeContext, queryClient, router])
 

@@ -4,8 +4,33 @@ import { PUBLIC_PROFILE_NOT_FOUND_MESSAGE, PublicProfileSchema } from "@repo/con
 import { enpProfiles, subOrgs, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
 
 import { PublicProfileService } from "./public-profile.service"
+
+/**
+ * Opt-in like the other Postgres suites: set T005_TEST_DATABASE_URL (forwarded by Turbo) to a
+ * disposable database. CI's unit job sets a placeholder DATABASE_URL with no Postgres behind
+ * it, so DATABASE_URL alone must not enable this suite. The real env module requires four
+ * variables at import; the other three get fake defaults when absent.
+ */
+jest.mock("@/config/env.config", () => {
+	if (!process.env.T005_TEST_DATABASE_URL) {
+		return {
+			env: {
+				DATABASE_URL: "postgres://127.0.0.1:5432/qlegal_skipped_test",
+				DATABASE_POOL_MAX: 1,
+			},
+		}
+	}
+	process.env.DATABASE_URL = process.env.T005_TEST_DATABASE_URL
+	process.env.CORS_ORIGINS ??= "http://test.invalid"
+	process.env.BETTER_AUTH_TRUSTED_ORIGINS ??= "http://test.invalid"
+	process.env.BETTER_AUTH_SECRET ??= "test-only-not-a-secret"
+	return jest.requireActual("@/config/env.config")
+})
+
+const suite = process.env.T005_TEST_DATABASE_URL ? describe : describe.skip
 
 /**
  * Seeds real rows, including a unique email and fee, and reads them back through the anonymous
@@ -59,6 +84,17 @@ async function wipe() {
 }
 
 beforeAll(async () => {
+	const databaseUrl = new URL(env.DATABASE_URL)
+	const databaseName = databaseUrl.pathname.replace(/^\//, "")
+	const local =
+		databaseUrl.hostname === "127.0.0.1" ||
+		databaseUrl.hostname === "localhost" ||
+		databaseUrl.hostname === "::1"
+	if (!local || !databaseName.endsWith("_test")) {
+		throw new Error(
+			`Sentinel suite requires a local throwaway database, got ${databaseUrl.hostname}/${databaseName}`
+		)
+	}
 	await wipe()
 	await db.insert(users).values(
 		USER_IDS.map(id => ({
@@ -149,7 +185,7 @@ beforeAll(async () => {
 
 afterAll(wipe)
 
-describe("publicProfile.get seeded allow-list", () => {
+suite("publicProfile.get seeded allow-list", () => {
 	it("does not return the seeded email, fee, phone, address, TIN or commission number", async () => {
 		const profile = await service().get(IDS.soloUser)
 		const json = JSON.stringify(profile)
@@ -235,7 +271,7 @@ describe("publicProfile.get seeded allow-list", () => {
 	})
 })
 
-describe("publicProfile.online seeded not-found parity", () => {
+suite("publicProfile.online seeded not-found parity", () => {
 	it("returns only isOnline for an eligible page", async () => {
 		await expect(service().online(IDS.soloUser)).resolves.toEqual({ isOnline: false })
 		await expect(service().online(IDS.firmUser)).resolves.toEqual({ isOnline: false })

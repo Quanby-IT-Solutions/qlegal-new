@@ -124,6 +124,8 @@ export function IenAttestationPrompt({
 	onAcknowledgedChange,
 	disabled = false,
 	compact = false,
+	/** Grow with the attestation text instead of scrolling inside a capped box (e.g. location dialog). */
+	expandText = false,
 	hideDocumentTitle = false,
 	hideHeading = false,
 	unframed = false,
@@ -147,6 +149,8 @@ export function IenAttestationPrompt({
 	disabled?: boolean
 	/** Tighter layout for dense forms and dialogs. */
 	compact?: boolean
+	/** Grow with the attestation text instead of scrolling inside a capped box (e.g. location dialog). */
+	expandText?: boolean
 	/** Hide document title when it is already shown elsewhere on the page. */
 	hideDocumentTitle?: boolean
 	/** Hide the act heading and instructional hint when the surrounding card already labels the step. */
@@ -225,12 +229,17 @@ export function IenAttestationPrompt({
 
 			<div
 				className={cn(
-					"bg-muted/40 overflow-y-auto rounded-lg border px-3 py-2",
-					isBanner
-						? "max-h-20"
-						: compact
-							? "bg-background max-h-28 px-2.5 py-1.5"
-							: "bg-background max-h-56 min-h-36 flex-1"
+					"bg-muted/40 rounded-lg border px-3 py-2",
+					expandText
+						? "bg-background"
+						: "overflow-y-auto",
+					!expandText &&
+						(isBanner
+							? "max-h-20"
+							: compact
+								? "bg-background max-h-28 px-2.5 py-1.5"
+								: "bg-background max-h-56 min-h-36 flex-1"),
+					expandText && compact ? "px-2.5 py-1.5" : null
 				)}
 			>
 				{editable ? (

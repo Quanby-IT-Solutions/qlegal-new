@@ -20,6 +20,7 @@ import {
 	useInPersonQuicksignSessionsQuery,
 } from "@/features/quicksign/api/quicksign.hooks"
 import { formatQuicksignProjectLabel } from "@/features/quicksign/lib/quicksign-error"
+import { hasQuicksignSigningProject } from "@/features/quicksign/lib/quicksign-plot-ready"
 import {
 	deriveWizardStepFromProject,
 	primeQuicksignProjectResume,
@@ -44,7 +45,7 @@ function projectIsFinished(project: QuicksignProject): boolean {
 function projectStatusLabel(project: QuicksignProject): string {
 	if (projectIsFinished(project)) return "Notarized"
 	if (project.appointmentId) return "Signing in progress"
-	if (!project.doconchainProjectUuid?.trim()) return "Draft"
+	if (!hasQuicksignSigningProject(project)) return "Draft"
 	if (!project.plotCompletedAt) return "Plot signatures"
 	return "Ready to finalize"
 }

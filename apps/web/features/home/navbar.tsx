@@ -35,7 +35,7 @@ export function Navbar({
 	items?: NavbarItem[]
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
-	const shouldReduceMotion = useReducedMotion()
+	const shouldReduceMotion = Boolean(useReducedMotion())
 
 	useEffect(() => {
 		const handleScroll = () => setIsScrolled(window.scrollY > 24)
@@ -46,12 +46,13 @@ export function Navbar({
 
 	return (
 		<motion.header
-			initial={shouldReduceMotion ? false : { opacity: 0, y: -16 }}
+			data-landing-navbar
+			initial={shouldReduceMotion ? false : { opacity: 0, y: -10 }}
 			animate={{ opacity: 1, y: 0 }}
 			transition={
 				shouldReduceMotion
 					? { duration: 0 }
-					: { type: "spring", stiffness: 160, damping: 22, delay: 0.05 }
+					: { type: "tween", duration: 0.4, ease: "easeOut" }
 			}
 			className={cn(
 				"fixed inset-x-0 top-0 z-50 border-b transition-[background-color,border-color,backdrop-filter,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
@@ -115,7 +116,7 @@ export function Navbar({
 								href={signInHref() as Route}
 								className={cn(
 									buttonVariants({ variant: "outline", size: "sm" }),
-									"hidden border-[var(--brand-navy)]/25 font-medium 2xl:inline-flex"
+									"hidden font-medium 2xl:inline-flex"
 								)}
 							>
 								Sign In
@@ -123,8 +124,8 @@ export function Navbar({
 							<Link
 								href={createAccountHref() as Route}
 								className={cn(
-									buttonVariants({ size: "sm" }),
-									"hidden bg-[var(--brand-royal)] font-medium hover:bg-[var(--brand-royal)]/90 2xl:inline-flex"
+									buttonVariants({ variant: "default", size: "sm" }),
+									"hidden font-medium 2xl:inline-flex"
 								)}
 							>
 								Create Free Account
@@ -196,7 +197,7 @@ export function Navbar({
 													href={signInHref() as Route}
 													className={cn(
 														buttonVariants({ variant: "outline", size: "lg" }),
-														"h-12 justify-start text-base font-medium"
+														"h-12 w-full justify-center text-base font-medium"
 													)}
 												/>
 											}
@@ -209,8 +210,8 @@ export function Navbar({
 												<Link
 													href={createAccountHref() as Route}
 													className={cn(
-														buttonVariants({ size: "lg" }),
-														"h-12 justify-start bg-[var(--brand-royal)] text-base font-medium hover:bg-[var(--brand-royal)]/90"
+														buttonVariants({ variant: "default", size: "lg" }),
+														"h-12 w-full justify-center text-base font-medium"
 													)}
 												/>
 											}

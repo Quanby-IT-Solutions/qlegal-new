@@ -91,7 +91,6 @@ describe("assertEnpCanNotarize", () => {
 			"roll_no",
 			"npn_commission_no",
 			"commission_valid_until",
-			"sc_commission_status",
 		]) {
 			expect(rendered).toContain(column)
 		}

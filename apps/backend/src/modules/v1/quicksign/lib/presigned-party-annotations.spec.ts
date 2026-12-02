@@ -1,6 +1,7 @@
 import {
 	isViewerAssignment,
 	presignedAnnotationsFromSigningDetails,
+	preSignedAssignmentAlreadySigned,
 } from "./presigned-party-annotations"
 
 const details = {
@@ -96,6 +97,52 @@ describe("isViewerAssignment", () => {
 				isPreSignedDocument: true,
 				isToSign: false,
 				participationRole: "viewer",
+			})
+		).toBe(false)
+	})
+})
+
+describe("preSignedAssignmentAlreadySigned", () => {
+	const base = {
+		isPreSigned: true,
+		role: "witness",
+		userId: "witness-1",
+		enpUserId: "enp-1",
+		isToSign: false,
+		participationRole: "signer" as const,
+	}
+
+	it("uses the uploaded qsign party ids instead of the viewer rule", () => {
+		expect(
+			preSignedAssignmentAlreadySigned({
+				...base,
+				qsignPartyIds: new Set(["witness-1"]),
+			})
+		).toBe(true)
+		expect(
+			preSignedAssignmentAlreadySigned({
+				...base,
+				userId: "added-later",
+				qsignPartyIds: new Set(["witness-1"]),
+			})
+		).toBe(false)
+		expect(
+			isViewerAssignment({
+				isEnp: false,
+				isPreSignedDocument: true,
+				isToSign: false,
+				participationRole: "signer",
+			})
+		).toBe(true)
+	})
+
+	it("falls back to the viewer rule when there is no qsign party set", () => {
+		expect(preSignedAssignmentAlreadySigned({ ...base, qsignPartyIds: null })).toBe(true)
+		expect(
+			preSignedAssignmentAlreadySigned({
+				...base,
+				qsignPartyIds: null,
+				isToSign: true,
 			})
 		).toBe(false)
 	})

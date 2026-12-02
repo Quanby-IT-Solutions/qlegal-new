@@ -52,10 +52,10 @@ describe("UpdateMeetingDocumentFeeInputSchema", () => {
 })
 
 describe("resolveQuoteExternalPaidFeePhp", () => {
-	it("requires a positive external fee when the platform total is ₱0", () => {
-		expect(() =>
+	it("treats a ₱0 platform total without an outside fee as Accept/waived (null)", () => {
+		expect(
 			resolveQuoteExternalPaidFeePhp({ platformTotalPhp: 0, externalPaidFeePhp: undefined })
-		).toThrow(EXTERNAL_PAID_FEE_REQUIRED_MESSAGE)
+		).toBeNull()
 		expect(resolveQuoteExternalPaidFeePhp({ platformTotalPhp: 0, externalPaidFeePhp: 1500 })).toBe(
 			1500
 		)
@@ -155,7 +155,7 @@ describe("resolveConsultationPlatformFeePhp", () => {
 })
 
 describe("SendBookingQuoteSchema external paid fee", () => {
-	it("treats a ₱0 quote with the default channel as a quote statement", () => {
+	it("allows a ₱0 quote without a payment channel (client Accept)", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
 			...SECRETARY,
@@ -163,7 +163,7 @@ describe("SendBookingQuoteSchema external paid fee", () => {
 		})
 		expect(result.success).toBe(true)
 		if (result.success) {
-			expect(result.data.paymentChannel).toBe("altpaynet")
+			expect(result.data.paymentChannel).toBeUndefined()
 			expect(result.data.externalPaidFeePhp).toBeUndefined()
 		}
 	})
@@ -238,7 +238,7 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 		})
 		expect(result.success).toBe(true)
 		if (result.success) {
-			expect(result.data.paymentChannel).toBe("altpaynet")
+			expect(result.data.paymentChannel).toBeUndefined()
 			expect(result.data.externalPaidFeePhp).toBeUndefined()
 			expect(result.data.quoteFeeRemarks).toBeUndefined()
 		}
@@ -331,7 +331,7 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 		})
 		expect(result.success).toBe(true)
 		if (result.success) {
-			expect(result.data.paymentChannel).toBe("altpaynet")
+			expect(result.data.paymentChannel).toBeUndefined()
 			expect(result.data.externalPaidFeePhp).toBeUndefined()
 		}
 	})

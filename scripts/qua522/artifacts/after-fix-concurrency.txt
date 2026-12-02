@@ -1,0 +1,344 @@
+  console.log
+    QUA522_TRIAL mode=injected scope=quicksign trial=1 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_RESULT mode=injected scope=quicksign trials=1 unions=0 singles=1 failures=0
+
+      at expectOneSet (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:353:11)
+
+  console.log
+    QUA522_TRIAL mode=injected scope=meeting trial=1 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_RESULT mode=injected scope=meeting trials=1 unions=0 singles=1 failures=0
+
+      at expectOneSet (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:353:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=1 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=2 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=3 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=4 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=5 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=6 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=7 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=8 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=9 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=10 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=11 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=12 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=13 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=14 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=15 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=16 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=17 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=18 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=19 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=20 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=21 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=22 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=23 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=24 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=25 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=26 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=27 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=28 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=29 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=quicksign trial=30 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_RESULT mode=uninstrumented scope=quicksign trials=30 unions=0 singles=30 failures=0
+
+      at expectOneSet (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:353:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=1 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=2 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=3 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=4 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=5 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=6 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=7 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=8 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=9 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=10 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=11 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=12 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=13 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=14 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=15 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=16 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=17 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=18 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=19 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=20 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=21 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=22 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=23 stored=SetB left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=24 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=25 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=26 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=27 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=28 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=29 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_TRIAL mode=uninstrumented scope=meeting trial=30 stored=SetA left=fulfilled right=fulfilled
+
+      at logTrial (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:331:11)
+
+  console.log
+    QUA522_RESULT mode=uninstrumented scope=meeting trials=30 unions=0 singles=30 failures=0
+
+      at expectOneSet (modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts:353:11)
+
+PASS src/modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts
+  replaceSigningFields concurrency on Postgres
+    ✓ quicksign scope, timing-injected delete overlap stores exactly one caller's set (1287 ms)
+    ✓ meeting scope, timing-injected delete overlap stores exactly one caller's set (1229 ms)
+    ✓ quicksign scope, uninstrumented overlap stores exactly one caller's set (323 ms)
+    ✓ meeting scope, uninstrumented overlap stores exactly one caller's set (298 ms)
+    ✓ refuses a replace once a field has signature_value or signed_at and leaves that row (11 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       5 passed, 5 total
+Snapshots:   0 total
+Time:        3.903 s
+Ran all test suites matching src/modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?

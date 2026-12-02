@@ -113,6 +113,7 @@ jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
 	...jest.requireActual("@/modules/v1/sub-orgs/lib/firm-scope"),
 	firmSubOrgIdForEnpUser: jest.fn(async () => null),
 	assertSameFirmOrIndependent: jest.fn(async () => undefined),
+	resolveEnpInitiatedPoolWorkspace: jest.fn(async () => null),
 }))
 jest.mock("./lib/enp-clients.js", () => ({
 	listEnpClients: jest.fn(async () => []),

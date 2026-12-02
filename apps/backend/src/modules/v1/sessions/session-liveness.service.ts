@@ -30,13 +30,19 @@ import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { applyLivenessDecisionFromHypervergeOutput } from "@/modules/v1/onboarding/lib/apply-liveness-from-hyperverge-output"
+import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
 import {
 	hasSuccessfulHypervergeKyc,
 	isProfileIdentityVerified,
 } from "@/modules/v1/sessions/lib/guest-identity-verified"
+import {
+	findGuestInviteByToken,
+	GUEST_INVITE_ACCOUNT_MISMATCH_CODE,
+	GUEST_INVITE_ACCOUNT_MISMATCH_MESSAGE,
+} from "@/modules/v1/sessions/lib/guest-invite-binding"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
-import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { isMeetingSigningParticipant } from "@/modules/v1/sessions/lib/is-assigned-meeting-signer"
+import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
@@ -190,15 +196,28 @@ export class SessionLivenessService {
 			if (await hasMeetingInviteForUser(room.id, userId, apt.sessionMode)) return apt
 		}
 
+		/**
+		 * The room's guest link token is shared by every invite, so it is never enough on its
+		 * own: invitees were already let in above by account id or email. A valid token held
+		 * by any other account is refused with the account-mismatch code.
+		 */
 		const token = guestInviteToken?.trim()
-		if (token && room) {
-			const ok = await this.verifyGuestInviteToken(room.id, token)
-			if (ok) return apt
-		}
+		const validLinkWithoutInvite =
+			token && room
+				? (await this.verifyGuestInviteToken(room.id, token)) ||
+					Boolean(await findGuestInviteByToken(room.id, token))
+				: false
 
 		// IEN witnesses and additional to-sign principals complete liveness on the
 		// sign page without joining a LiveKit room.
 		if (await isMeetingSigningParticipant(apt, userId)) return apt
+
+		if (validLinkWithoutInvite) {
+			throw new ORPCError("FORBIDDEN", {
+				message: GUEST_INVITE_ACCOUNT_MISMATCH_MESSAGE,
+				data: { code: GUEST_INVITE_ACCOUNT_MISMATCH_CODE },
+			})
+		}
 
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 	}
@@ -309,6 +328,7 @@ export class SessionLivenessService {
 	}
 
 	async hasDailyLivenessPass(userId: string): Promise<boolean> {
+		if (!(await isDailyLivenessModuleEnabled())) return true
 		if (await isDevSessionLivenessBypass(userId)) return true
 		const today = manilaCalendarDate()
 		const [row] = await db
@@ -326,6 +346,14 @@ export class SessionLivenessService {
 	}
 
 	async getDailyLivenessStatus(userId: string): Promise<StatusDto> {
+		if (!(await isDailyLivenessModuleEnabled())) {
+			return {
+				isVerified: true,
+				verifiedAt: new Date().toISOString(),
+				transactionId: "DAILY_LIVENESS_MODULE_OFF",
+				decision: null,
+			}
+		}
 		if (await isDevSessionLivenessBypass(userId)) {
 			return {
 				isVerified: true,

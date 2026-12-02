@@ -37,6 +37,13 @@ export type ClientTransactionStatus =
 	| "cancelled"
 	| "pending"
 	| "quote_sent"
+	/** Certified True Copy stages (RON-128). A denial is never shown as "Cancelled". */
+	| "ctc_received"
+	| "ctc_under_review"
+	| "ctc_awaiting_payment"
+	| "ctc_denied"
+	| "ctc_paid_ready"
+	| "ctc_released"
 export type ClientDateFilter = "all" | "upcoming" | "past" | "week" | "month"
 
 export type ClientTransactionRow = {
@@ -61,6 +68,9 @@ export type ClientTransactionRow = {
 	/** Viewer is on this booking only as an invited guest principal/witness. */
 	viewerIsGuestInvitee: boolean
 	viewerInviteRole: "principal" | "witness" | null
+	/** True for client uploads that can return to the public ENP pool. */
+	isPublicPoolUpload?: boolean
+	hasAssignedEnp?: boolean
 }
 
 /**
@@ -74,9 +84,28 @@ export function isSyntheticClientTransactionTitle(title: string | null | undefin
 	return SYNTHETIC_CLIENT_TRANSACTION_TITLE.test(title?.trim() ?? "")
 }
 
-/** Join / sign destination for an invited guest principal or witness. */
+/**
+ * True while an invited guest still has something to do: the booking is not cancelled,
+ * declined or ended and the notarial book is not complete. After that a "Join" or "Open
+ * signing" link only leads to an access-denied or "session ended" page.
+ */
+export function guestInviteIsOpen(
+	appointment: Pick<Appointment, "viewerIsGuestInvitee" | "status" | "enbSigningStatus">
+): boolean {
+	if (appointment.viewerIsGuestInvitee !== true) return false
+	if (
+		appointment.status === "ended" ||
+		appointment.status === "cancelled" ||
+		appointment.status === "declined"
+	) {
+		return false
+	}
+	return appointment.enbSigningStatus !== "completed"
+}
+
+/** Join / sign destination for an invited guest principal or witness; null once the invite is closed. */
 export function guestInviteJoinHref(appointment: Appointment): string | null {
-	if (appointment.viewerIsGuestInvitee !== true) return null
+	if (!guestInviteIsOpen(appointment)) return null
 	const role =
 		appointment.viewerInviteRole === "principal" || appointment.viewerInviteRole === "witness"
 			? appointment.viewerInviteRole
@@ -168,12 +197,16 @@ export function clientStatusFromAppointment(
 ): ClientTransactionStatus {
 	switch (appointment.status) {
 		case "confirmed":
-			return appointment.rescheduledAt != null && appointment.canStart === false
+			return appointment.rescheduledAt !== null &&
+				appointment.rescheduledAt !== undefined &&
+				appointment.canStart === false
 				? "rescheduled"
 				: "scheduled"
 		case "in_session":
 			return "in_session"
 		case "ended":
+			// Completed only after the appointment has ended (ENP Done / publish to book)
+			// and notarization work is finished.
 			return isClientEndedAppointmentComplete(appointment, opts) ? "completed" : "incomplete"
 		case "cancelled":
 		case "declined":
@@ -185,12 +218,37 @@ export function clientStatusFromAppointment(
 	}
 }
 
+/** RON-128: the principal sees the CTC stage, never the underlying booking status. */
+export function clientStatusFromCtcStage(
+	stage: NonNullable<DocumentReviewRequest["ctc"]>["stage"]
+): ClientTransactionStatus {
+	switch (stage) {
+		case "received":
+			return "ctc_received"
+		case "under_review":
+			return "ctc_under_review"
+		case "approved_awaiting_payment":
+			return "ctc_awaiting_payment"
+		case "denied":
+			return "ctc_denied"
+		case "paid_ready":
+			return "ctc_paid_ready"
+		case "certified_released":
+			return "ctc_released"
+		// RON-149: a cancelled CTC reads as cancelled, never its old stage.
+		case "cancelled":
+			return "cancelled"
+	}
+}
+
 function clientStatusFromUpload(
 	status: DocumentReviewRequest["status"]
 ): ClientTransactionStatus | null {
 	switch (status) {
 		case "open":
 		case "pending":
+		// Legacy pre-RON-124 CTC rows only; a current CTC shows its stage instead.
+		case "awaiting_enp_approval":
 			return "pending"
 		case "quote_sent":
 			return "quote_sent"
@@ -237,9 +295,11 @@ function rowFromAppointment(
 		enpName: appointment.enpName?.trim() || "Unassigned",
 		start: parseDate(appointment.scheduledAt),
 		amountPhp: typeof appointment.quoteTotalPhp === "number" ? appointment.quoteTotalPhp : null,
-		status: clientStatusFromAppointment(appointment, {
-			notarizationComplete: linkedUpload?.notarizationComplete,
-		}),
+		status: linkedUpload?.ctc
+			? clientStatusFromCtcStage(linkedUpload.ctc.stage)
+			: clientStatusFromAppointment(appointment, {
+					notarizationComplete: linkedUpload?.notarizationComplete,
+				}),
 		notarizationType: appointment.notarizationType,
 		notes: notes || null,
 		viewerIsGuestInvitee: appointment.viewerIsGuestInvitee === true,
@@ -251,7 +311,9 @@ function rowFromAppointment(
 }
 
 function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | null {
-	const status = clientStatusFromUpload(upload.status) ?? "scheduled"
+	const status = upload.ctc
+		? clientStatusFromCtcStage(upload.ctc.stage)
+		: (clientStatusFromUpload(upload.status) ?? "scheduled")
 	// Do not drop approved uploads here. buildClientTransactionRows already skips an upload
 	// when its linked appointment is in the list; if that appointment is staging-excluded or
 	// outside the page window, hiding the upload too makes the booking vanish from Transactions.
@@ -283,6 +345,8 @@ function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | nu
 		start: uploadStart(upload),
 		viewerIsGuestInvitee: false,
 		viewerInviteRole: null,
+		isPublicPoolUpload: !upload.directEnpUserId && upload.initiatedBy !== "enp",
+		hasAssignedEnp: Boolean(upload.enpId),
 		amountPhp,
 		status,
 		notarizationType: upload.notarizationType,
@@ -301,6 +365,11 @@ export function buildClientTransactionRows(
 		const linkedId = upload.approvedAppointmentId?.trim()
 		if (linkedId && !uploadByAppointmentId.has(linkedId)) {
 			uploadByAppointmentId.set(linkedId, upload)
+		}
+		// RON-128: a CTC's quote appointment carries its stage before the copy is certified.
+		const ctcQuoteId = upload.ctc ? upload.quoteAppointmentId?.trim() : undefined
+		if (ctcQuoteId && !uploadByAppointmentId.has(ctcQuoteId)) {
+			uploadByAppointmentId.set(ctcQuoteId, upload)
 		}
 	}
 	const rows = appointments

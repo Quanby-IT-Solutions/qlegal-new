@@ -1,7 +1,4 @@
-import {
-	FEE_OTHER_REMARKS_REQUIRED_MESSAGE,
-	FEE_REMARKS_REQUIRED_MESSAGE,
-} from "@repo/contracts"
+import { FEE_OTHER_REMARKS_REQUIRED_MESSAGE, FEE_REMARKS_REQUIRED_MESSAGE } from "@repo/contracts"
 import {
 	documentReviewOffers,
 	documentReviewRequestFiles,
@@ -133,8 +130,8 @@ function makeService() {
 }
 
 const slots = [
-	{ role: "enp" as const, scheduledAt: "2026-12-01T02:00:00.000Z" },
-	{ role: "principal" as const, scheduledAt: "2026-12-01T02:00:00.000Z" },
+	{ role: "enp" as const, scheduledAt: "2099-06-15T02:00:00.000Z" },
+	{ role: "principal" as const, scheduledAt: "2099-06-15T02:00:00.000Z" },
 ]
 
 function line(fileObjectId: string, feePhp: number, feeRemarks?: string) {

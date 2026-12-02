@@ -441,6 +441,17 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.selectBookingQuotePaymentChannel)
+	async selectBookingQuotePaymentChannel(@Session() session: UserSession) {
+		return implement(v1.appointment.selectBookingQuotePaymentChannel).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.selectBookingQuotePaymentChannel(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.appointment.acceptBookingQuote)
 	async acceptBookingQuote(@Session() session: UserSession) {
 		return implement(v1.appointment.acceptBookingQuote).handler(async ({ input, context }) => {
@@ -916,10 +927,7 @@ export class AppointmentsController {
 		return implement(v1.appointment.adminConfirmRecordingAccessExtension).handler(
 			async ({ input, context }) => {
 				const qlegal = resolveQlegalContext(context, session)
-				return this.recordingAccessExtensions.adminConfirm(
-					input.paymentIntentId,
-					qlegal.userId
-				)
+				return this.recordingAccessExtensions.adminConfirm(input.paymentIntentId, qlegal.userId)
 			}
 		)
 	}

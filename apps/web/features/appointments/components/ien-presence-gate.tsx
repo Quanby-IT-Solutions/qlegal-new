@@ -18,6 +18,7 @@ import {
 } from "@/features/appointments/api/session-presence.hooks"
 import { DailyLivenessSessionGate } from "@/features/appointments/components/daily-liveness-session-gate"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	LobbyLocationBlocker,
 	type VerifiedLobbyLocation,
@@ -51,6 +52,8 @@ interface IenPresenceGateProps {
 	/** Persist attestation (and any other prep) before opening DocOnChain. */
 	onBeforeGateOpen?: () => Promise<boolean>
 	onBack?: () => void
+	/** Text of the onBack button. */
+	backLabel?: string
 	/**
 	 * `manual`: once acknowledgment, liveness and location all pass, show a Done button instead of
 	 * opening automatically (pre-signed attestation — nothing is signed on this page).
@@ -91,11 +94,14 @@ export function IenPresenceGate({
 	attestation = null,
 	onBeforeGateOpen,
 	onBack,
+	backLabel = "Back to meeting",
 	completion = "auto",
 	target = "document",
 }: IenPresenceGateProps) {
 	const manual = completion === "manual"
 	const forNotarialBook = target === "notarial_book"
+	const profileQ = useAuthProfileMeQuery()
+	const dailyLivenessRequired = profileQ.data?.dailyLivenessRequired === true
 	const openingCopy = forNotarialBook
 		? "Verification complete — opening the notarial book…"
 		: "Verification complete — opening document to sign…"
@@ -104,6 +110,7 @@ export function IenPresenceGate({
 	const [verifiedLocation, setVerifiedLocation] = React.useState<VerifiedLobbyLocation | null>(null)
 	const [captureError, setCaptureError] = React.useState<string | null>(null)
 	const [capturingPresence, setCapturingPresence] = React.useState(false)
+	const [presenceCaptureRecorded, setPresenceCaptureRecorded] = React.useState(false)
 	const [preparingOpen, setPreparingOpen] = React.useState(false)
 
 	const capturePresence = useCapturePresenceMutation()
@@ -116,9 +123,22 @@ export function IenPresenceGate({
 		enabled: acknowledgmentOk && livenessVerified,
 	})
 	const presence = presenceStatusQ.data as PresenceStatusResult | undefined
+	const presenceChecksComplete = Boolean(
+		presence?.gateOpen &&
+		livenessVerified &&
+		lobbyLocationVerified &&
+		verifiedLocation &&
+		presenceCaptureRecorded
+	)
 
 	const finishGateOpen = React.useCallback(async () => {
-		if (gateFiredRef.current || preparingOpen) return
+		if (
+			gateFiredRef.current ||
+			preparingOpen ||
+			!acknowledgmentOk ||
+			!presenceChecksComplete
+		)
+			return
 		gateFiredRef.current = true
 		setPreparingOpen(true)
 		try {
@@ -138,13 +158,20 @@ export function IenPresenceGate({
 				getOrpcMutationErrorMessage(error, "Could not open the document. Please try again.")
 			)
 		}
-	}, [onBeforeGateOpen, onGateOpen, preparingOpen])
+	}, [
+		acknowledgmentOk,
+		onBeforeGateOpen,
+		onGateOpen,
+		preparingOpen,
+		presenceChecksComplete,
+	])
 
 	const recordPresenceCapture = React.useCallback(
 		(forceRetry = false) => {
 			if (!verifiedLocation) return
 			if (captureAttemptedRef.current && !forceRetry) return
 			captureAttemptedRef.current = true
+			setPresenceCaptureRecorded(false)
 			setCaptureError(null)
 			setCapturingPresence(true)
 
@@ -156,7 +183,9 @@ export function IenPresenceGate({
 						longitude: verifiedLocation.longitude,
 						accuracyMeters: verifiedLocation.accuracyMeters,
 					})
-					await presenceStatusQ.refetch()
+					const statusResult = await presenceStatusQ.refetch()
+					if (statusResult.isError) throw statusResult.error
+					setPresenceCaptureRecorded(true)
 				} catch (error) {
 					setCaptureError(
 						getOrpcMutationErrorMessage(
@@ -175,9 +204,9 @@ export function IenPresenceGate({
 
 	React.useEffect(() => {
 		if (manual) return
-		if (!presence?.gateOpen || !acknowledgmentOk) return
+		if (!presenceChecksComplete || !acknowledgmentOk) return
 		void finishGateOpen()
-	}, [manual, presence?.gateOpen, acknowledgmentOk, finishGateOpen])
+	}, [manual, presenceChecksComplete, acknowledgmentOk, finishGateOpen])
 
 	const { refetch: refetchPresenceStatus } = presenceStatusQ
 	const waitingOnEnpLocation =
@@ -191,7 +220,7 @@ export function IenPresenceGate({
 		return () => window.clearInterval(timer)
 	}, [refetchPresenceStatus, waitingOnEnpLocation])
 
-	const readyToComplete = Boolean(presence?.gateOpen && acknowledgmentOk)
+	const readyToComplete = Boolean(presenceChecksComplete && acknowledgmentOk)
 
 	React.useEffect(() => {
 		if (!lobbyLocationVerified) return
@@ -202,17 +231,29 @@ export function IenPresenceGate({
 	const showAttestation = Boolean(attestation)
 	const blockedCopy = presenceBlockedCopy(presence, role)
 
-	const roleHint = manual
-		? "Check the attestation, confirm today's liveness and your location near the ENP, then click Done."
-		: forNotarialBook
-			? "Confirm today's liveness and your location near the ENP. Then check the attestation and sign the notarial book."
-			: role === "enp"
-				? showAttestation
-					? "Acknowledge the notarial certification, then confirm today's liveness and location before signing as notary (ENP)."
-					: "Confirm today's liveness and location before signing as notary (ENP)."
-				: showAttestation
-					? "Acknowledge the statement, then confirm today's liveness and location before opening the document."
-					: "Confirm today's liveness and location before opening the document."
+	const roleHint = dailyLivenessRequired
+		? manual
+			? "Check the attestation, confirm today's liveness and your location near the ENP, then click Done."
+			: forNotarialBook
+				? "Confirm today's liveness and your location near the ENP. Then check the attestation and sign the notarial book."
+				: role === "enp"
+					? showAttestation
+						? "Acknowledge the notarial certification, then confirm today's liveness and location before signing as notary (ENP)."
+						: "Confirm today's liveness and location before signing as notary (ENP)."
+					: showAttestation
+						? "Acknowledge the statement, then confirm today's liveness and location before opening the document."
+						: "Confirm today's liveness and location before opening the document."
+		: manual
+			? "Check the attestation, confirm your location near the ENP, then click Done."
+			: forNotarialBook
+				? "Confirm your location near the ENP. Then check the attestation and sign the notarial book."
+				: role === "enp"
+					? showAttestation
+						? "Acknowledge the notarial certification, then confirm your location before signing as notary (ENP)."
+						: "Confirm your location before signing as notary (ENP)."
+					: showAttestation
+						? "Acknowledge the statement, then confirm your location before opening the document."
+						: "Confirm your location before opening the document."
 
 	return (
 		<div className="mx-auto w-full max-w-2xl px-3 py-5 sm:px-4">
@@ -252,7 +293,8 @@ export function IenPresenceGate({
 
 				<div
 					className={cn(
-						"grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-stretch",
+						"grid grid-cols-1 gap-3 sm:items-stretch",
+						dailyLivenessRequired && "sm:grid-cols-2",
 						!acknowledgmentOk && "pointer-events-none opacity-50"
 					)}
 				>
@@ -264,7 +306,14 @@ export function IenPresenceGate({
 					<LobbyLocationBlocker
 						appointmentId={appointmentId}
 						role={role === "enp" ? "enp" : "client"}
-						livenessVerified={acknowledgmentOk && livenessVerified}
+						livenessVerified={livenessVerified}
+						pipelineEnabled={acknowledgmentOk && livenessVerified}
+						requiresPriorLiveness={dailyLivenessRequired}
+						awaitingLivenessMessage={
+							dailyLivenessRequired
+								? "Complete today's liveness above first. Location access will be requested after that."
+								: "Allow location access to continue."
+						}
 						onVerifiedChange={setLobbyLocationVerified}
 						onVerifiedLocationChange={setVerifiedLocation}
 						geolocationTimeoutMs={60_000}
@@ -299,7 +348,7 @@ export function IenPresenceGate({
 					</div>
 				) : null}
 
-				{!manual && presence?.gateOpen && acknowledgmentOk && !preparingOpen ? (
+				{!manual && presenceChecksComplete && acknowledgmentOk && !preparingOpen ? (
 					<div className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
 						<Spinner className="size-4" />
 						{openingCopy}
@@ -330,7 +379,7 @@ export function IenPresenceGate({
 				{onBack ? (
 					<div className="pt-1">
 						<Button type="button" variant="ghost" size="sm" className="-ml-2" onClick={onBack}>
-							Back to meeting
+							{backLabel}
 						</Button>
 					</div>
 				) : null}

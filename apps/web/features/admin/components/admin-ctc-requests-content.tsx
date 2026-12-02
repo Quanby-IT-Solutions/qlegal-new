@@ -24,6 +24,8 @@ import {
 } from "@/core/components/ui/table"
 import { useAdminCtcRequestsQuery } from "@/features/admin/api/admin.hooks"
 
+import { AdminCtcReviewRequestsCard } from "./admin-ctc-review-requests-card"
+
 type OutcomeFilter = "all" | "pending" | "granted" | "refused"
 
 function formatDateTime(value: string | null): string {
@@ -47,7 +49,18 @@ function paymentLabel(row: AdminCtcRequest): string {
 	return row.ctcPaymentStatus ? `Online (${row.ctcPaymentStatus})` : "Online"
 }
 
+/** RON-124: current requests (read-only oversight) above the legacy ENB-access requests. */
 export function AdminCtcRequestsContent() {
+	return (
+		<div className="space-y-6">
+			<AdminCtcReviewRequestsCard />
+			<LegacyCtcRequestsCard />
+		</div>
+	)
+}
+
+/** Requests made before RON-124 on the ENB-access flow. Read-only; never migrated. */
+function LegacyCtcRequestsCard() {
 	const [outcome, setOutcome] = React.useState<OutcomeFilter>("all")
 	const [offset, setOffset] = React.useState(0)
 	const limit = 50
@@ -66,9 +79,9 @@ export function AdminCtcRequestsContent() {
 		<Card>
 			<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
 				<div>
-					<CardTitle>Certified true copy requests</CardTitle>
+					<CardTitle>Earlier certified true copy requests</CardTitle>
 					<p className="text-muted-foreground mt-1 text-sm">
-						System-wide CTC requests between clients and Electronic Notaries Public.
+						Read-only. Requests made on the previous ENB-access flow.
 					</p>
 				</div>
 				<Select

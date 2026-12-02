@@ -6,7 +6,7 @@ import { VerifyDocumentContent } from "@/features/document-verification/componen
 
 export const metadata: Metadata = {
 	title: "Verify Notarized Document",
-	description: `Verify the authenticity of a notarized document issued through ${brand.shortName} using blockchain verification.`,
+	description: `Verify the authenticity of a notarized document issued through ${brand.shortName} against its sealed records.`,
 	alternates: { canonical: "/verify/document" },
 }
 

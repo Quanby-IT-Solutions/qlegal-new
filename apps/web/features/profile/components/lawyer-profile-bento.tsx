@@ -5,7 +5,6 @@ import {
 	Calendar03Icon,
 	CheckmarkCircle02Icon,
 	UserIcon,
-	UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -42,7 +41,7 @@ function BentoCell({ className, children }: { className?: string; children: Reac
 
 /**
  * Lawyer profile layout — bento sections with a clear job each:
- * readiness → account details / feedback → consultation schedule.
+ * readiness → account details → consultation schedule.
  */
 export function LawyerProfileBento({
 	profile,
@@ -56,7 +55,6 @@ export function LawyerProfileBento({
 	publicPageCard,
 	servicesCard,
 	specializationsCard,
-	reviewsCard,
 	className,
 }: {
 	profile: UserProfile
@@ -72,7 +70,6 @@ export function LawyerProfileBento({
 	/** Notarization, consultation, or both. */
 	servicesCard?: ReactNode
 	specializationsCard?: ReactNode
-	reviewsCard: ReactNode
 	className?: string
 }) {
 	return (
@@ -118,28 +115,13 @@ export function LawyerProfileBento({
 				<SectionLabel icon={UserIcon} hint="Personal details and credentials clients trust">
 					<span id="lawyer-profile-details">Your details</span>
 				</SectionLabel>
-				<div className="grid items-start gap-4 lg:grid-cols-12">
-					<div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
-						<BentoCell>{personalInformationCard}</BentoCell>
-						{publicPageCard ? <BentoCell>{publicPageCard}</BentoCell> : null}
-						{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
-						{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
-						{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
-						{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
-					</div>
-					<aside className="min-w-0 lg:col-span-5">
-						<div className="mb-3 flex items-center gap-2 lg:hidden">
-							<HugeiconsIcon
-								icon={UserMultiple02Icon}
-								className="text-muted-foreground size-3.5"
-								strokeWidth={2}
-							/>
-							<p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-								Client feedback
-							</p>
-						</div>
-						<BentoCell className="lg:sticky lg:top-24">{reviewsCard}</BentoCell>
-					</aside>
+				<div className="flex min-w-0 flex-col gap-4">
+					<BentoCell>{personalInformationCard}</BentoCell>
+					{publicPageCard ? <BentoCell>{publicPageCard}</BentoCell> : null}
+					{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
+					{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
+					{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
+					{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
 				</div>
 			</section>
 

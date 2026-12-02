@@ -3,7 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
 	shouldSplitRenIntoChildMeetings,
 	type AcceptDocumentReviewQuote,
+	type ApproveCtcReview,
 	type ApproveDocumentReviewRequest,
+	type DenyCtcReview,
+	type SendCtcReviewQuote,
+	type CancelDocumentReviewRequest,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
@@ -141,12 +145,77 @@ export function useRejectDocumentReviewRequestMutation() {
 	})
 }
 
+/** RON-125: the originating ENP approves a Certified True Copy request (Approval letter). */
+export function useApproveCtcReviewMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: ApproveCtcReview) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.approveCtc(input) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+/** RON-125: the originating ENP denies a Certified True Copy request (Denial letter, no fee). */
+export function useDenyCtcReviewMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DenyCtcReview) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.denyCtc(input) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+/** RON-127: fetch the principal's e-signed Copy Request letter and open it in a new tab. */
+export async function openCtcRequestLetterPdf(input: { id: string; fileObjectId: string }) {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+	const res = (await (orpcClient as any).documentReviewRequest.getCtcRequestLetterPdf(input)) as {
+		filename: string
+		base64: string
+	}
+	const bytes = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0))
+	const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }))
+	window.open(url, "_blank", "noopener")
+	setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+/** RON-126: the originating ENP sends the fee quote for an approved Certified True Copy. */
+export function useSendCtcQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SendCtcReviewQuote) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.sendCtcQuote(input) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+/** RON-125: open the issued Approval or Denial letter in a new tab. */
+export async function openCtcLetterPdf(input: { id: string }) {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+	const res = (await (orpcClient as any).documentReviewRequest.getCtcLetterPdf(input)) as {
+		filename: string
+		base64: string
+	}
+	const bytes = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0))
+	const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }))
+	window.open(url, "_blank", "noopener")
+	setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
 export function useCancelDocumentReviewRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (id: string) =>
+		mutationFn: async (input: CancelDocumentReviewRequest) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-			(orpcClient as any).documentReviewRequest.cancel({ id }) as Promise<DocumentReviewRequest>,
+			(orpcClient as any).documentReviewRequest.cancel(input) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},

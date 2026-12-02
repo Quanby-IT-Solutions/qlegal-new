@@ -7,6 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
 	normalizeSessionSignerRoles,
 	normalizeSessionSignerRolesForSigningMode,
+	type Appointment,
 	type DocumentReviewRequestFile,
 	type DocumentSigningPartyDetail,
 	type MeetingEnbSigningStatus,
@@ -17,6 +18,7 @@ import {
 
 import { Spinner } from "@/core/components/ui/spinner"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useMeetingEnbSigningStatusQuery } from "@/features/appointments/api/meeting.hooks"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
 import { useQuicksignProjectsQuery } from "@/features/quicksign/api/quicksign.hooks"
@@ -49,6 +51,9 @@ interface IenReviewDocumentsPanelProps {
 	onAllLinksSentChange?: (allSent: boolean) => void
 	onAppointmentIdsChange?: (appointmentIds: string[]) => void
 	onHeadlinePhaseChange?: (phase: IenSessionHeadlinePhase) => void
+	/** True after ENP Done published every appointment (status ended). */
+	onNotarialBookPublishedChange?: (published: boolean) => void
+	onPlotterOpenChange?: (open: boolean) => void
 }
 
 function resolveDocumentTitle(
@@ -94,6 +99,24 @@ function EnbAppointmentStatusProbe({
 	return null
 }
 
+/** Tracks whether Done already ended this appointment (publish to notarial book). */
+function AppointmentEndedProbe({
+	appointmentId,
+	onEnded,
+}: {
+	appointmentId: string
+	onEnded: (appointmentId: string, ended: boolean) => void
+}) {
+	const appointmentQ = useAppointmentQuery(appointmentId)
+	const ended = (appointmentQ.data as Appointment | undefined)?.status === "ended"
+
+	React.useEffect(() => {
+		onEnded(appointmentId, ended)
+	}, [appointmentId, ended, onEnded])
+
+	return null
+}
+
 export function IenReviewDocumentsPanel({
 	reviewRequestId,
 	principal,
@@ -103,6 +126,7 @@ export function IenReviewDocumentsPanel({
 	onAllLinksSentChange,
 	onAppointmentIdsChange,
 	onHeadlinePhaseChange,
+	onNotarialBookPublishedChange,
 }: IenReviewDocumentsPanelProps) {
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
 	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(() => new Set())
@@ -112,6 +136,7 @@ export function IenReviewDocumentsPanel({
 	const [enbStatusByAppointment, setEnbStatusByAppointment] = React.useState<
 		Record<string, MeetingEnbSigningStatus["status"] | undefined>
 	>({})
+	const [endedByAppointment, setEndedByAppointment] = React.useState<Record<string, boolean>>({})
 
 	const rows = React.useMemo((): ReviewDocumentRow[] => {
 		const review = reviewQ.data
@@ -208,12 +233,15 @@ export function IenReviewDocumentsPanel({
 		appointmentIds.every(id => enbStatusByAppointment[id] === "completed")
 
 	/**
-	 * Live IEN: ENP seal on every document finishes notarization (ENB is automatic / separate).
-	 * Pre-signed IEN: also wait until ENB signing is finished.
+	 * Session-local "ready for Done": every document sealed (live), or sealed + ENB done
+	 * (pre-signed). Review-list `notarizationComplete` still waits until appointments end.
 	 */
 	const notarizationComplete = isPreSignedReview
 		? allDocumentsSealed && allEnbComplete
 		: allDocumentsSealed
+
+	const notarialBookPublished =
+		appointmentIds.length > 0 && appointmentIds.every(id => endedByAppointment[id] === true)
 
 	const headlinePhase = React.useMemo(() => {
 		const phases = rows.map(row => phaseByProject[row.projectId] ?? "plotting")
@@ -237,6 +265,10 @@ export function IenReviewDocumentsPanel({
 	React.useEffect(() => {
 		onAllLinksSentChange?.(allLinksSent)
 	}, [allLinksSent, onAllLinksSentChange])
+
+	React.useEffect(() => {
+		onNotarialBookPublishedChange?.(notarialBookPublished)
+	}, [notarialBookPublished, onNotarialBookPublishedChange])
 
 	const appointmentIdsKey = appointmentIds.join(",")
 	React.useEffect(() => {
@@ -267,6 +299,13 @@ export function IenReviewDocumentsPanel({
 		[]
 	)
 
+	const handleAppointmentEnded = React.useCallback((appointmentId: string, ended: boolean) => {
+		setEndedByAppointment(current => {
+			if (current[appointmentId] === ended) return current
+			return { ...current, [appointmentId]: ended }
+		})
+	}, [])
+
 	if (reviewQ.isLoading || (rows.length > 0 && projectsQ.isLoading)) {
 		return (
 			<div className="text-muted-foreground flex items-center gap-2 text-xs">
@@ -295,16 +334,39 @@ export function IenReviewDocumentsPanel({
 	return (
 		<div className="space-y-3">
 			{appointmentIds.map(appointmentId => (
-				<EnbAppointmentStatusProbe
-					key={appointmentId}
-					appointmentId={appointmentId}
-					onStatus={handleEnbStatus}
-				/>
+				<React.Fragment key={appointmentId}>
+					<EnbAppointmentStatusProbe appointmentId={appointmentId} onStatus={handleEnbStatus} />
+					<AppointmentEndedProbe
+						appointmentId={appointmentId}
+						onEnded={handleAppointmentEnded}
+					/>
+				</React.Fragment>
 			))}
 
-			{notarizationComplete ? (
+			{notarialBookPublished ? (
 				<div
-					className="flex items-start gap-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5"
+					className="flex items-start gap-2.5 rounded-2xl bg-emerald-500/10 px-4 py-3"
+					role="status"
+				>
+					<HugeiconsIcon
+						icon={CheckmarkCircle02Icon}
+						className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-500"
+						strokeWidth={2}
+						aria-hidden
+					/>
+					<div className="min-w-0">
+						<p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+							Completed — synced to notarial book
+						</p>
+						<p className="text-muted-foreground text-xs leading-snug">
+							Entries are in your electronic notarial book. Download the sealed PDFs below or
+							return to Appointments.
+						</p>
+					</div>
+				</div>
+			) : notarizationComplete ? (
+				<div
+					className="flex items-start gap-2.5 rounded-2xl bg-emerald-500/10 px-4 py-3"
 					role="status"
 				>
 					<HugeiconsIcon
@@ -321,14 +383,14 @@ export function IenReviewDocumentsPanel({
 						</p>
 						<p className="text-muted-foreground text-xs leading-snug">
 							{isPreSignedReview
-								? "All documents are sealed and ENB signing is finished. You can download the sealed PDFs or press Done."
-								: "You sealed every document as ENP. Notarization is finished — download the sealed PDFs below or return to Appointments."}
+								? "All documents are sealed and ENB signing is finished. Press Done to publish the entries to your notarial book."
+								: "You sealed every document as ENP. Press Done to publish the entries to your notarial book."}
 						</p>
 					</div>
 				</div>
 			) : allDocumentsSealed && isPreSignedReview && !allEnbComplete ? (
 				<div
-					className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5"
+					className="flex items-start gap-2.5 rounded-2xl bg-amber-500/10 px-4 py-3"
 					role="status"
 				>
 					<div className="min-w-0">
@@ -343,34 +405,27 @@ export function IenReviewDocumentsPanel({
 				</div>
 			) : null}
 
-			<div className="max-h-[min(75vh,900px)] overflow-auto pr-1">
-				<div
-					className={
-						rows.length > 1
-							? "grid gap-4 md:grid-cols-2"
-							: // Match one column of the 2-col layout so a lone card doesn't stretch full width
-								"w-full max-w-xl"
-					}
-				>
-					{rows.map(row => (
-						<IenReviewDocumentCard
-							key={row.projectId}
-							projectId={row.projectId}
-							documentIndex={row.documentIndex}
-							documentTitle={row.documentTitle}
-							principal={principal}
-							sessionSignerRoles={row.sessionSignerRoles}
-							sessionSignerSlots={row.sessionSignerSlots}
-							reviewParties={row.reviewParties}
-							signingMode={row.signingMode}
-							notarizationType={row.notarizationType}
-							meeting={meeting}
-							onStatusChange={handleStatusChange}
-							onDocumentCompleteChange={handleDocumentCompleteChange}
-							onSessionPhaseChange={handleSessionPhaseChange}
-						/>
-					))}
-				</div>
+			<div className="grid w-full grid-cols-1 gap-8">
+				{rows.map(row => (
+					<IenReviewDocumentCard
+						key={row.projectId}
+						projectId={row.projectId}
+						documentIndex={row.documentIndex}
+						documentTitle={row.documentTitle}
+						edstReviewRequestId={row.documentIndex === 1 ? reviewRequestId : null}
+						principal={principal}
+						sessionSignerRoles={row.sessionSignerRoles}
+						sessionSignerSlots={row.sessionSignerSlots}
+						reviewParties={row.reviewParties}
+						signingMode={row.signingMode}
+						reviewSessionMode={reviewQ.data?.sessionMode}
+						notarizationType={row.notarizationType}
+						meeting={meeting}
+						onStatusChange={handleStatusChange}
+						onDocumentCompleteChange={handleDocumentCompleteChange}
+						onSessionPhaseChange={handleSessionPhaseChange}
+					/>
+				))}
 			</div>
 		</div>
 	)

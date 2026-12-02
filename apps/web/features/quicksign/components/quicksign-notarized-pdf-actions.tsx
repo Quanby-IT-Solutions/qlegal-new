@@ -50,7 +50,10 @@ interface QuicksignNotarizedPdfActionsProps {
 
 	canAccessNotarized: boolean
 
-	/** Pre-signed uploads use the original PDF instead of a DocOnChain sealed copy. */
+	/**
+	 * Legacy pre-signed uploads (no DocOnChain seal) serve the original PDF. QSign pre-signed
+	 * documents serve the sealed QSign package, so the copy below follows the provider.
+	 */
 
 	isPreSigned?: boolean
 
@@ -99,6 +102,10 @@ export function QuicksignNotarizedPdfActions({
 		pollWhileSigning: !isPreSigned,
 	})
 	useMeetingSigningUpdatedSync(appointmentId, documentFileId)
+	// Copy only: a QSign pre-signed document is delivered as the sealed QSign package.
+	const servesOriginalUpload =
+		isPreSigned &&
+		(meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signingProvider !== "qsign"
 
 	const profileQ = useAuthProfileMeQuery()
 	const viewerRole = profileQ.data?.role ?? null
@@ -113,7 +120,7 @@ export function QuicksignNotarizedPdfActions({
 	/** ENP/secretary review the client's ID; everyone else with a known role sees the notary ID. */
 	const showClientKycInPreview =
 		previewOpen && (viewerRole === "enp" || viewerRole === "secretary")
-	const showEnpKycInPreview = previewOpen && viewerRole != null && !showClientKycInPreview
+	const showEnpKycInPreview = previewOpen && viewerRole !== null && !showClientKycInPreview
 
 	const enpKycQ = useMeetingEnpKycIdQuery(appointmentId, {
 		enabled: showEnpKycInPreview,
@@ -214,7 +221,7 @@ export function QuicksignNotarizedPdfActions({
 					? isPreSigned
 						? "Finishing session setup…"
 						: "Syncing signature status…"
-					: isPreSigned
+					: servesOriginalUpload
 						? "Pre-signed document is ready — use View or Download."
 						: !sealedPdfStored
 							? NOTARIZED_PDF_PROCESSING_MESSAGE
@@ -224,7 +231,7 @@ export function QuicksignNotarizedPdfActions({
 			{canAccessNotarized ? (
 				<>
 					<DocumentPasswordCopy password={documentPassword} />
-					{!isPreSigned && !sealedPdfStored ? (
+					{!servesOriginalUpload && !sealedPdfStored ? (
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							You can also try View again shortly while it finishes processing.
 						</p>
@@ -234,7 +241,7 @@ export function QuicksignNotarizedPdfActions({
 							type="button"
 							size="sm"
 							title={
-								isPreSigned
+								servesOriginalUpload
 									? "Open the pre-signed document uploaded by the principal"
 									: "Sealed notarized PDF with electronic notarial certificate"
 							}
@@ -281,7 +288,7 @@ export function QuicksignNotarizedPdfActions({
 				downloadPdfSourceUrl={notarizedDownloadHref}
 				downloadFilename={notarizedDownloadName}
 				documentPassword={documentPassword}
-				displayName={docName}
+				displayName={servesOriginalUpload ? docName : notarizedDownloadName}
 				description={previewDescription}
 				kyc={previewKyc}
 				viewerHash="#view=FitH"

@@ -32,6 +32,11 @@ export const RegistryPartyIdentityEvidenceSchema = z.object({
 	name: z.string(),
 	role: RegistryEnbSignerRoleEnum,
 	governmentIdType: z.string(),
+	/**
+	 * ID number HyperVerge captured for the same identity check (`ocr_json`). Omitted when none was
+	 * captured or on responses written before this field existed. Never log it.
+	 */
+	governmentIdNumber: z.string().nullable().optional(),
 })
 
 /** Principal or witness home address. Never the notary's office address. */
@@ -75,8 +80,18 @@ export const RegistryActSchema = z.object({
 	doconchainProjectUuid: z.string().nullable(),
 	/** DOC Verify code from DocOnChain vault (`description` may include `qlegal-dc-code:{code}`). */
 	doconchainDocumentCode: z.string().nullable(),
-	/** Password for opening the sealed notarized PDF (from linked DocOnChain project). */
+	/**
+	 * Password for the sealed document. DocOnChain: opens the PDF. qsign: opens our
+	 * verification page (decrypted server-side for the ENP's own notarial book only).
+	 */
 	documentPassword: z.string().nullable(),
+	/**
+	 * qsign-sealed documents: the persisted verification code in display form
+	 * (`QS-XXXXX-XXXXX`); the ENB View opens `/verify/document/{code}`. Null otherwise.
+	 */
+	qsignVerificationCode: z.string().nullable().optional(),
+	/** T-015: set (> 0) when a Super Admin issued a corrected copy; the code above is the current one. */
+	qsignRevisionNumber: z.number().int().optional(),
 	scStatus: ScStatusEnum,
 	scSubmittedAt: z.string().nullable(),
 	scSyncedAt: z.string().nullable(),
@@ -109,6 +124,8 @@ export const RegistryActSchema = z.object({
 	feeRemarks: z.string().nullable().default(null),
 	/** Lobby geolocation (reverse-geocoded) for linked appointment, when verified. */
 	notarizationLocation: z.string().nullable(),
+	/** `appointments.location` of the linked appointment (the place the client gave). */
+	appointmentLocation: z.string().nullable().optional(),
 	/**
 	 * Places the client entered for each signer. Used when no session location was verified.
 	 * Session verification still wins over these.
@@ -280,9 +297,17 @@ export const RegistryExportContextSchema = z.object({
 })
 export type RegistryExportContext = z.infer<typeof RegistryExportContextSchema>
 
+export const EnpDigitalSignatureSourceSchema = z.enum(["ledger", "profile"])
+
 export const EnpLedgerSignatureSchema = z.object({
+	/** The signature stored on the ENP profile for the notarial register. */
 	imageData: z.string().nullable(),
 	updatedAt: z.string().nullable(),
+	/** Owner's profile saved signature, as an image or SVG data URL when typed. */
+	profileImageData: z.string().nullable().default(null),
+	/** Ledger image when present, otherwise the profile saved signature. */
+	resolvedImageData: z.string().nullable().default(null),
+	resolvedSource: EnpDigitalSignatureSourceSchema.nullable().default(null),
 })
 export type EnpLedgerSignature = z.infer<typeof EnpLedgerSignatureSchema>
 

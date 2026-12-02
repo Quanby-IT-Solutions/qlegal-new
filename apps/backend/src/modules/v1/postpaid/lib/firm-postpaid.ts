@@ -5,14 +5,14 @@ import {
 	clientTokenWallets,
 	enpProfiles,
 	postpaidStatements,
-	subOrgTokenWallets,
 	subOrgs,
+	subOrgTokenWallets,
 	type PostpaidBillingScope,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { enpInFirm } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { loadPostpaidDefaultCreditLimitTokens } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
+import { enpInFirm } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import {
 	computePostpaidHeadroom,
@@ -171,10 +171,7 @@ export async function ensureFirmTokenWalletRow(
 }
 
 /** Suspend every ENP firm-workspace wallet for this firm. */
-export async function suspendFirmMemberWallets(
-	firmSubOrgId: string,
-	now: Date
-): Promise<string[]> {
+export async function suspendFirmMemberWallets(firmSubOrgId: string, now: Date): Promise<string[]> {
 	const memberIds = await listFirmEnpUserIds(firmSubOrgId)
 	if (memberIds.length === 0) return []
 	const lifted = await db
@@ -192,9 +189,7 @@ export async function suspendFirmMemberWallets(
 }
 
 /** Clear suspension on firm-member firm wallets when no overdue firm statement remains. */
-export async function liftFirmMemberSuspensionsIfClear(
-	firmSubOrgId: string
-): Promise<string[]> {
+export async function liftFirmMemberSuspensionsIfClear(firmSubOrgId: string): Promise<string[]> {
 	const [stillOverdue] = await db
 		.select({ id: postpaidStatements.id })
 		.from(postpaidStatements)

@@ -1,0 +1,62 @@
+{
+	"name": "@repo/qsign-contracts",
+	"version": "0.0.1",
+	"description": "Vendored qsign contract modules (field geometry, jurat layout, notarial render, seal limits, signature value).",
+	"author": "",
+	"private": true,
+	"license": "UNLICENSED",
+	"type": "module",
+	"exports": {
+		"./field-geometry": {
+			"types": "./dist/modules/v1/field-layouts/field-geometry.d.ts",
+			"import": "./dist/modules/v1/field-layouts/field-geometry.js",
+			"default": "./dist/modules/v1/field-layouts/field-geometry.js"
+		},
+		"./jurat-layout": {
+			"types": "./dist/modules/v1/notarial/jurat-layout.d.ts",
+			"import": "./dist/modules/v1/notarial/jurat-layout.js",
+			"default": "./dist/modules/v1/notarial/jurat-layout.js"
+		},
+		"./notarial-render": {
+			"types": "./dist/modules/v1/notarial/notarial-render-input.d.ts",
+			"import": "./dist/modules/v1/notarial/notarial-render-input.js",
+			"default": "./dist/modules/v1/notarial/notarial-render-input.js"
+		},
+		"./seal-limits": {
+			"types": "./dist/modules/v1/me/seal-limits.d.ts",
+			"import": "./dist/modules/v1/me/seal-limits.js",
+			"default": "./dist/modules/v1/me/seal-limits.js"
+		},
+		"./signature-value": {
+			"types": "./dist/modules/v1/signing/signature-value.d.ts",
+			"import": "./dist/modules/v1/signing/signature-value.js",
+			"default": "./dist/modules/v1/signing/signature-value.js"
+		}
+	},
+	"scripts": {
+		"build": "tsc",
+		"dev": "tsc --watch",
+		"format": "prettier --check \"src/**/*.ts\"",
+		"format:fix": "prettier --write \"src/**/*.ts\"",
+		"lint": "eslint --flag unstable_native_nodejs_ts_config \"src/**/*.ts\" --fix",
+		"typecheck": "tsc --noEmit",
+		"test": "vitest run",
+		"test:cov": "vitest run --coverage",
+		"test:watch": "vitest"
+	},
+	"dependencies": {
+		"zod": "catalog:"
+	},
+	"devDependencies": {
+		"@repo/eslint-config": "workspace:*",
+		"@repo/prettier-config": "workspace:*",
+		"@repo/tsconfig": "workspace:*",
+		"@types/node": "catalog:",
+		"@vitest/coverage-v8": "^4.1.12",
+		"eslint": "catalog:",
+		"prettier": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "^4.1.12"
+	},
+	"prettier": "@repo/prettier-config"
+}

@@ -1,10 +1,17 @@
-import { useEffect, useRef } from "react"
-import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query"
+import { useCallback, useEffect, useRef } from "react"
+import {
+	useMutation,
+	useQueries,
+	useQuery,
+	useQueryClient,
+	type Query,
+} from "@tanstack/react-query"
 
 import type {
 	AppointmentAttachment,
 	CreateMeetingPaymentResult,
 	ExternalPaymentDetails,
+	ListMeetingDocumentSignersResult,
 	MeetingClientKycId,
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
@@ -675,10 +682,45 @@ export function useListMeetingDocumentSignerAssignmentsQuery(
 	})
 }
 
+const NOTARY_PRESENCE_POLL_MS = 5_000
+/** How often an invited signer's page re-reads the signer list until the notary assigns them. */
+export const SIGNER_ASSIGNMENT_POLL_MS = 10_000
+
+function listsSigner(data: unknown, userId: string): boolean {
+	const signers = (data as ListMeetingDocumentSignersResult | undefined)?.signers
+	return Boolean(signers?.some(signer => signer.userId === userId))
+}
+
+/**
+ * Re-reads every signers list of a meeting (all documents). Used when LiveKit reports the
+ * ENP joining or leaving, so the notary-presence gate updates without waiting for a poll.
+ */
+export function useRefetchMeetingSigners(meetingId: string | undefined) {
+	const queryClient = useQueryClient()
+	return useCallback(() => {
+		if (!meetingId) return
+		void queryClient.invalidateQueries({
+			queryKey: api.session.listMeetingDocumentSigners.key({ input: { meetingId } }),
+		})
+	}, [meetingId, queryClient])
+}
+
 export function useListMeetingDocumentSignersQuery(
 	meetingId: string | undefined,
 	documentId: string | undefined,
-	options?: { pollWhileSigning?: boolean }
+	options?: {
+		pollWhileSigning?: boolean
+		/**
+		 * Non-notary signers: re-read while the server reports the meeting's ENP is not
+		 * connected, so signing unlocks when they join and locks again if they leave.
+		 */
+		pollNotaryPresence?: boolean
+		/**
+		 * Invited signers: re-read until this user appears in the signer list, so a page opened
+		 * before the notary assigns them updates on its own.
+		 */
+		pollUntilSignerUserId?: string | null
+	}
 ) {
 	// DocOnChain status arrives on the completed webhook, which fetches the sealed file and
 	// pushes session:meeting-signing-updated. The short refresh below only rereads our database
@@ -705,6 +747,16 @@ export function useListMeetingDocumentSignersQuery(
 						signingMode?: string
 				  }
 				| undefined
+			if (
+				options?.pollNotaryPresence &&
+				(data as { notaryPresent?: boolean; signingProvider?: string | null } | undefined)
+					?.signingProvider === "qsign" &&
+				(data as { notaryPresent?: boolean } | undefined)?.notaryPresent === false
+			) {
+				return NOTARY_PRESENCE_POLL_MS
+			}
+			const awaitedSigner = options?.pollUntilSignerUserId
+			if (awaitedSigner && !listsSigner(data, awaitedSigner)) return SIGNER_ASSIGNMENT_POLL_MS
 			if (!data?.doconchainProjectUuid) return false
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
 			// Database read only — keep polling until vault storage is reported (live and
@@ -715,6 +767,45 @@ export function useListMeetingDocumentSignersQuery(
 	})
 
 	return syncedQ
+}
+
+/**
+ * The appointment documents that list `userId` as a signer, in `documentIds` order, with the
+ * ones they still have to sign first. Each document's signer list is re-read every 10 s until
+ * the user appears on it, so a page opened before the notary assigns them picks it up.
+ */
+export function useViewerAssignedMeetingDocuments(args: {
+	appointmentId: string | undefined
+	documentIds: readonly string[]
+	userId: string | null | undefined
+	enabled: boolean
+}): { documentIds: string[]; loading: boolean } {
+	const { appointmentId, userId } = args
+	const active = Boolean(args.enabled && appointmentId && userId)
+	const ids = active ? args.documentIds : []
+	const queries = useQueries({
+		queries: ids.map(documentId => ({
+			...api.session.listMeetingDocumentSigners.queryOptions({
+				input: { meetingId: appointmentId, documentId },
+			}),
+			staleTime: 5_000,
+			refetchInterval: (query: { state: { data: unknown } }) =>
+				userId && listsSigner(query.state.data, userId) ? false : SIGNER_ASSIGNMENT_POLL_MS,
+		})),
+	})
+	const pending: string[] = []
+	const signed: string[] = []
+	ids.forEach((documentId, index) => {
+		const data = queries[index]?.data as ListMeetingDocumentSignersResult | undefined
+		const mine = data?.signers?.filter(signer => signer.userId === userId) ?? []
+		if (mine.length === 0) return
+		if (mine.every(signer => signer.status === "signed")) signed.push(documentId)
+		else pending.push(documentId)
+	})
+	return {
+		documentIds: [...pending, ...signed],
+		loading: queries.some(query => query.isPending),
+	}
 }
 
 /** ENP government ID images for in-meeting document preview (participants only). */

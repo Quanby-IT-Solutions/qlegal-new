@@ -27,4 +27,5 @@ export const ENTERPRISE_SECRETARY_HREFS: ReadonlySet<string> = new Set([
 	"/secretary",
 	"/secretary/availability",
 	"/secretary/requests",
+	"/secretary/record-requests",
 ])

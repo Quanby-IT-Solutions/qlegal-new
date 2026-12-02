@@ -29,9 +29,14 @@ import { useRegisterMutation } from "../api/register.hooks"
 import { RegisterSchema } from "../api/register.schema"
 
 export function RegisterForm({ className, ...props }: React.ComponentProps<"div">) {
-	const { mutateAsync: register, isPending, isError, error } = useRegisterMutation()
 	const searchParams = useSearchParams()
 	const redirectTo = readPostLoginRedirectFromQuery(searchParams)
+	const {
+		mutateAsync: register,
+		isPending,
+		isError,
+		error,
+	} = useRegisterMutation({ postAuthRedirectPath: redirectTo })
 	const loginHref = (
 		redirectTo ? `/login?redirect=${encodeURIComponent(redirectTo)}` : "/login"
 	) as Route

@@ -59,7 +59,8 @@ export function classifyDmParticipant(user: {
 	// approval qualifies it for the ENP portal.
 	if (
 		user.hasEnpProfile &&
-		(user.courseCompletedAt != null || user.commissionCertificateStatus === "approved")
+		((user.courseCompletedAt !== null && user.courseCompletedAt !== undefined) ||
+			user.commissionCertificateStatus === "approved")
 	)
 		return "enp"
 	if (user.hasClientProfile) return "client"
@@ -195,7 +196,7 @@ async function hasActiveSecretaryClientConnection(
 		(await hasAssignedAppointmentClient(secretaryUserId, clientUserId)) ||
 		(await hasAssignedDocumentReviewClient(secretaryUserId, clientUserId)) ||
 		(await hasAssignedEnbAccessClient(secretaryUserId, clientUserId)) ||
-		(await hasAssignedQuicksignPrincipalClient(secretaryUserId, clientUserId))
+		hasAssignedQuicksignPrincipalClient(secretaryUserId, clientUserId)
 	)
 }
 

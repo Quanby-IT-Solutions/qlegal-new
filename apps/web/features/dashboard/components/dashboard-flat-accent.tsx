@@ -12,8 +12,10 @@ import { cn } from "@/core/lib/utils"
  * Approved v2 flat-accent chrome for the client and ENP overview cards.
  *
  * Accent is carried by a tinted tile, a tinted chevron, and label dots.
- * Surfaces stay flat: white (the theme card), a hairline border, and a
- * light shadow. No top rule, no left rail, no gradient, no glow.
+ * Classic navy/teal/crimson surfaces stay flat: white (the theme card), a
+ * hairline border, and a light shadow. No top rule, no left rail, no
+ * gradient, no glow. Client and ENP overview stats opt into tinted
+ * `ClientStatTone` surfaces; other navy/teal/crimson users are unchanged.
  *
  * `--flat-accent` is one of the brand tokens (`--brand-navy` #0B2A68,
  * `--brand-royal` #2F6BFF, `--brand-red` #D71920). A few mixes are darker
@@ -26,6 +28,31 @@ import { cn } from "@/core/lib/utils"
  * Light classes are unchanged. Dark primary fills use `--flat-btn`
  * (#2F63E8 on NotarioPH). Dark ok/dim dots clear 3:1 on #0A1C3D.
  */
+export type ClientStatTone = "action" | "documents" | "appointments" | "recordings"
+
+export function isClientStatTone(
+	tone: SurfaceTone | ClientStatTone
+): tone is ClientStatTone {
+	return (
+		tone === "action" ||
+		tone === "documents" ||
+		tone === "appointments" ||
+		tone === "recordings"
+	)
+}
+
+/** Opt-in tinted surfaces for the client and ENP overview stats. */
+const clientStatClass: Record<ClientStatTone, string> = {
+	action:
+		"[--flat-accent:#B42323] dark:[--flat-accent-ink:#F28B8B] dark:[--flat-surface:#3A1E2B] bg-[#FDEEEE] border-[color-mix(in_srgb,#B42323_14%,#FDEEEE)] hover:bg-[#FDEEEE] dark:bg-[#3A1E2B] dark:border-[color-mix(in_srgb,#F28B8B_18%,#3A1E2B)] dark:hover:bg-[#3A1E2B]",
+	documents:
+		"[--flat-accent:#1F4FB8] dark:[--flat-accent-ink:#8FB4F5] dark:[--flat-surface:#182D5E] bg-[#EDF3FE] border-[color-mix(in_srgb,#1F4FB8_14%,#EDF3FE)] hover:bg-[#EDF3FE] dark:bg-[#182D5E] dark:border-[color-mix(in_srgb,#8FB4F5_18%,#182D5E)] dark:hover:bg-[#182D5E]",
+	appointments:
+		"[--flat-accent:#5A3A9E] dark:[--flat-accent-ink:#B9A5F0] dark:[--flat-surface:#261F55] bg-[#F3EFFB] border-[color-mix(in_srgb,#5A3A9E_14%,#F3EFFB)] hover:bg-[#F3EFFB] dark:bg-[#261F55] dark:border-[color-mix(in_srgb,#B9A5F0_18%,#261F55)] dark:hover:bg-[#261F55]",
+	recordings:
+		"[--flat-accent:#1C6E64] dark:[--flat-accent-ink:#7FD4C8] dark:[--flat-surface:#133A47] bg-[#EAF6F4] border-[color-mix(in_srgb,#1C6E64_14%,#EAF6F4)] hover:bg-[#EAF6F4] dark:bg-[#133A47] dark:border-[color-mix(in_srgb,#7FD4C8_18%,#133A47)] dark:hover:bg-[#133A47]",
+}
+
 const toneClass: Record<SurfaceTone, string> = {
 	navy: "[--flat-accent:var(--brand-navy,#0b2a68)] dark:[--flat-accent-ink:var(--flat-navy,#8fb0ff)]",
 	teal: "[--flat-accent:var(--brand-royal,#2f6bff)] dark:[--flat-accent-ink:var(--flat-blue,#7aa2ff)]",
@@ -88,29 +115,32 @@ export function FlatAccentStat({
 	tone,
 	label,
 	value,
-	valueColor = "ink",
+	valueColor,
 	valueSize = "default",
 	children,
 }: {
 	href: Route
 	icon: HugeIcon
-	tone: SurfaceTone
+	tone: SurfaceTone | ClientStatTone
 	label: string
 	value: React.ReactNode
-	/** Red is the only number color in the approved design. Everything else stays ink. */
-	valueColor?: "ink" | "red"
+	/** `red` is brand-red on classic tones. Tinted client cards use `tone` ink, or `red` for a pending Action Required count. */
+	valueColor?: "ink" | "red" | "tone"
 	valueSize?: "default" | "money"
 	children: React.ReactNode
 }) {
+	const tinted = isClientStatTone(tone)
+	const resolvedValueColor = valueColor ?? (tinted ? "tone" : "ink")
 	return (
 		<Link
 			href={href}
 			className={cn(
 				flatAccentSurfaceClass,
-				toneClass[tone],
+				tinted ? clientStatClass[tone] : toneClass[tone],
 				focusRing,
-				"hover:bg-card flex h-full min-h-[188px] min-w-0 flex-col p-[22px] transition-shadow",
-				"hover:shadow-[0_2px_6px_rgba(15,27,51,0.06)]"
+				"flex h-full min-h-[188px] min-w-0 flex-col p-[22px] transition-shadow",
+				"hover:shadow-[0_2px_6px_rgba(15,27,51,0.06)]",
+				!tinted && "hover:bg-card"
 			)}
 		>
 			<div className="flex items-center gap-3">
@@ -124,9 +154,11 @@ export function FlatAccentStat({
 				className={cn(
 					"mt-5 mb-3.5 leading-none font-semibold tracking-[-0.6px] break-words tabular-nums",
 					valueSize === "money" ? "text-[28px] sm:text-[30px]" : "text-[32px] sm:text-[34px]",
-					valueColor === "red"
-						? "text-[var(--brand-red,#d71920)] dark:text-[color-mix(in_srgb,var(--brand-red,#d71920)_62%,white)]"
-						: "text-foreground"
+					resolvedValueColor === "ink"
+						? "text-foreground"
+						: tinted || resolvedValueColor === "tone"
+							? "text-[var(--flat-accent)] dark:text-[var(--flat-accent-ink,var(--flat-accent))]"
+							: "text-[var(--brand-red,#d71920)] dark:text-[color-mix(in_srgb,var(--brand-red,#d71920)_62%,white)]"
 				)}
 			>
 				{value}

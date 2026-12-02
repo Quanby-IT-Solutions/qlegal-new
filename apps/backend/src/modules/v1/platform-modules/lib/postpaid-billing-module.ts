@@ -7,7 +7,7 @@ import { db } from "@/common/database/database.client"
 import { PLATFORM_MODULE_FLAGS_ROW_ID } from "./commission-applications-module"
 
 export const POSTPAID_STATEMENT_PAYMENT_DISABLED_MESSAGE =
-	"Postpaid statement payment is not available yet. You can still view your usage."
+	"Pay this statement using the billing statement sent separately. You can still view your usage."
 
 function isMissingRelationError(error: unknown): boolean {
 	const msg = error instanceof Error ? error.message : String(error)

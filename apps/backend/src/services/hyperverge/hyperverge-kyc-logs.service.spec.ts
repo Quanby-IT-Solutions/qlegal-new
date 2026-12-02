@@ -1,4 +1,8 @@
+import { Logger } from "@nestjs/common"
+
 import {
+	HV_LOGS_HTTP,
+	HV_LOGS_RATE_LIMIT,
 	HypervergeKycLogsService,
 	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
@@ -487,6 +491,78 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 		await expect(service.getKycLogs("tid-auth")).rejects.toThrow(/401/)
 		expect(global.fetch).toHaveBeenCalledTimes(1)
 		expect(mockMarkNotFound).not.toHaveBeenCalled()
+	})
+
+	it("logs only status, code, and transaction id when the Logs API returns a body", async () => {
+		const secret = "PII-SECRET-hv-body-9f3c-do-not-log"
+		const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+		const log = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined)
+		const error = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
+		const debug = jest.spyOn(Logger.prototype, "debug").mockImplementation(() => undefined)
+		const verbose = jest.spyOn(Logger.prototype, "verbose").mockImplementation(() => undefined)
+		const logged = () =>
+			[warn, log, error, debug, verbose].flatMap(spy =>
+				spy.mock.calls.map(args => args.map(arg => String(arg)).join(" "))
+			)
+		try {
+			global.fetch = jest.fn(async () =>
+				jsonResponse(500, {
+					status: "failure",
+					message: secret,
+					result: { raw: secret, documentNumber: "P1234567" },
+				})
+			) as unknown as typeof fetch
+
+			let thrown: Error | undefined
+			try {
+				await service.getKycLogs("tid-pii-500")
+			} catch (caught) {
+				thrown = caught as Error
+			}
+			expect(thrown).toBeInstanceOf(Error)
+			expect(thrown?.message).toContain("status=500")
+			expect(thrown?.message).toContain(`code=${HV_LOGS_HTTP}`)
+			expect(thrown?.message).toContain("transactionId=tid-pii-500")
+			expect(logged().join("\n")).toContain("status=500")
+			expect(logged().join("\n")).toContain(`code=${HV_LOGS_HTTP}`)
+			expect(logged().join("\n")).toContain("transactionId=tid-pii-500")
+			for (const line of [thrown?.message ?? "", ...logged()]) {
+				expect(line).not.toContain(secret)
+				expect(line).not.toContain("P1234567")
+			}
+
+			warn.mockClear()
+			log.mockClear()
+			error.mockClear()
+			debug.mockClear()
+			verbose.mockClear()
+			global.fetch = jest.fn(async () =>
+				jsonResponse(429, { status: "failure", message: secret, documentNumber: "P1234567" })
+			) as unknown as typeof fetch
+			let rateError: Error | undefined
+			try {
+				await service.getKycLogs("tid-pii-429")
+			} catch (caught) {
+				rateError = caught as Error
+			}
+			expect(rateError).toBeInstanceOf(HypervergeRateLimitError)
+			expect(rateError?.message).toContain("status=429")
+			expect(rateError?.message).toContain(`code=${HV_LOGS_RATE_LIMIT}`)
+			expect(rateError?.message).toContain("transactionId=tid-pii-429")
+			expect(logged().join("\n")).toContain("status=429")
+			expect(logged().join("\n")).toContain(`code=${HV_LOGS_RATE_LIMIT}`)
+			expect(logged().join("\n")).toContain("transactionId=tid-pii-429")
+			for (const line of [rateError?.message ?? "", ...logged()]) {
+				expect(line).not.toContain(secret)
+				expect(line).not.toContain("P1234567")
+			}
+		} finally {
+			warn.mockRestore()
+			log.mockRestore()
+			error.mockRestore()
+			debug.mockRestore()
+			verbose.mockRestore()
+		}
 	})
 
 	it("marks the transaction not-found when both endpoints miss it, so the next call is free", async () => {

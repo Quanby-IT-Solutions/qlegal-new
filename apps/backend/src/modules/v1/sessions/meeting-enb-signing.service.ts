@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
 
 import {
+	appointmentSupportsIenSigning,
 	enbSignatureAckTextFor,
 	formatEnbEntryNumber,
 	requiresNotarialAttestation,
@@ -22,11 +23,11 @@ import {
 	quicksignProjects,
 	registryActs,
 	sessionRooms,
+	signingDocumentFields,
 	users,
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { assertAppointmentNotarizationNotFrozen } from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
@@ -37,14 +38,22 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
+import { assertAppointmentNotarizationNotFrozen } from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
+import { QsignSavedSignatureService } from "@/modules/v1/qsign-signing/qsign-saved-signature.service"
+import { resolveEnpConfirmedPreSignedForSigner } from "@/modules/v1/quicksign/lib/enp-confirmed-pre-signed-for-signer"
 import { hasUnfinishedIenReviewQueueDocuments } from "@/modules/v1/quicksign/lib/ien-review-queue-unfinished-docs"
 import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
+import { reviewFileSigningVerdictForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
+import {
+	qsignSignatureImageDataUrl,
+	savedQsignSignatureToImageData,
+} from "@/modules/v1/sessions/lib/qsign-enb-signature-image"
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
@@ -124,8 +133,107 @@ export class MeetingEnbSigningService {
 		private readonly appointments: AppointmentsService,
 		@Inject(forwardRef(lazyMeetingSignersService))
 		private readonly meetingSigners: MeetingSignersService,
-		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
+		@Inject(forwardRef(() => QsignSavedSignatureService))
+		private readonly qsignSavedSignatures: QsignSavedSignatureService
 	) {}
+
+	/**
+	 * Apply a principal's opted-in QSign profile mark to ENP-confirmed pre-signed IEN entries.
+	 * Keep the normal invite path for witnesses, missing marks, or principals who have not
+	 * completed the required IEN attestation.
+	 */
+	async autoApplySavedQsignPrincipalEnbSignatures(appointmentId: string): Promise<number> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (
+			!apt ||
+			!this.isIenQuicksignAppointment(apt) ||
+			(apt.status !== "confirmed" && apt.status !== "in_session" && apt.status !== "ended")
+		) {
+			return 0
+		}
+
+		const pending = (await this.loadAllRequests(appointmentId)).filter(
+			request =>
+				request.status === "pending" &&
+				request.signerRole === "principal" &&
+				request.preSignedForSigner
+		)
+		if (!pending.length) return 0
+		const actRows = await db
+			.select({ id: registryActs.id, description: registryActs.description })
+			.from(registryActs)
+			.where(inArray(registryActs.id, [...new Set(pending.map(request => request.registryActId))]))
+		const fileIdByAct = new Map(
+			actRows.map(act => [act.id, parseFileObjectIdFromDescription(act.description)])
+		)
+
+		let signedCount = 0
+		const now = new Date()
+		for (const request of pending) {
+			if (await this.pendingEntriesRequirePresence(apt, request.signerUserId, [request])) continue
+
+			const saved = (await this.qsignSavedSignatures.getSavedSignatures(request.signerUserId))
+				.signature
+			let signatureImageData = saved ? savedQsignSignatureToImageData(saved) : null
+			const fileId = fileIdByAct.get(request.registryActId)
+			if (!signatureImageData && fileId) {
+				try {
+					signatureImageData = await this.resolveQsignPrincipalSignatureDataUrl({
+						apt,
+						documentFileId: fileId,
+						signerUserId: request.signerUserId,
+					})
+				} catch {
+					// Keep the invite path when QSign has no usable raster mark yet.
+				}
+			}
+			if (!signatureImageData) continue
+
+			const updated = await db
+				.update(meetingEnbSignatureRequests)
+				.set({
+					status: "signed",
+					signatureAcknowledgment: enbSignatureAckTextFor({
+						notarizationType: apt.notarizationType ?? "acknowledgment",
+						role: "principal",
+					}),
+					signatureImageData,
+					signedAt: now,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(meetingEnbSignatureRequests.id, request.id),
+						eq(meetingEnbSignatureRequests.status, "pending")
+					)
+				)
+				.returning({ id: meetingEnbSignatureRequests.id })
+			if (updated.length > 0) signedCount += 1
+		}
+
+		if (signedCount === 0) return 0
+		const [freshApt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (freshApt) {
+			await this.maybeCompleteSigning(freshApt)
+			const [latestApt] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			const status = await this.buildStatus(latestApt ?? freshApt, apt.enpUserId)
+			await this.emitSigningUpdate(appointmentId, status)
+		}
+		return signedCount
+	}
 
 	async getStatus(
 		ctx: QlegalSessionContext | null,
@@ -177,7 +285,7 @@ export class MeetingEnbSigningService {
 			})
 		}
 
-		if (!(await this.isEnbSigningFullyComplete(appointmentId, apt.enpUserId))) {
+		if (!(await this.isEnbSigningReadyToEndSession(apt))) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
 					apt.enbSigningStatus === "active"
@@ -924,7 +1032,7 @@ export class MeetingEnbSigningService {
 
 		if (recorded > 0) {
 			this.log.log(
-				`ENB auto-recorded ${recorded} DocOnChain signature(s) onto notarial book appointment=${appointmentId}`
+				`ENB auto-recorded ${recorded} e-sign signature(s) onto notarial book appointment=${appointmentId}`
 			)
 		}
 
@@ -1136,14 +1244,8 @@ export class MeetingEnbSigningService {
 		)
 		const usesDoconchainEnb = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
 		/** Live DocOnChain image-lag may finish later; pre-signed pad rows must stay active. */
-		const canEarlyCompleteDoconchainEnb = async () => {
-			if (!usesDoconchainEnb || !docsCompleteIncludingNotary) return false
-			if (await this.hasMissingEnbCoverageForSealedDocuments(apt)) return false
-			const pending = rows.filter(r => r.status === "pending")
-			if (!pending.length) return true
-			const padNeeded = await this.filterPendingThatNeedEnbPad(apt, pending)
-			return padNeeded.length === 0
-		}
+		const canEarlyCompleteDoconchainEnb = () =>
+			this.canCompleteLiveDoconchainEnbWithoutPad(apt, rows)
 
 		if (!rows.length) {
 			if (apt.enbSigningStatus === "active") {
@@ -1246,7 +1348,8 @@ export class MeetingEnbSigningService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!apt) return
-		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
+		// Pure IEN QuickSign, or hybrid after the booking is linked as quicksign.
+		if (!appointmentSupportsIenSigning(apt) || apt.kind !== "quicksign") return
 		if (!(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt))) return
 
 		// Already in the notarial book — only backfill ENB signature images, skip heavy re-sync.
@@ -1294,11 +1397,7 @@ export class MeetingEnbSigningService {
 				.where(eq(appointments.id, appointmentId))
 		}
 
-		const [after] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
+		// Appointment stays open until the ENP presses Done (publishIenToNotarialBook).
 		void this.continueDoconchainEnbSignatureBackfill(appointmentId).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`IEN ENB signature backfill appointment=${appointmentId}: ${msg.slice(0, 200)}`)
@@ -1451,7 +1550,8 @@ export class MeetingEnbSigningService {
 			(await this.isEnbSigningFullyComplete(workingApt.id, workingApt.enpUserId)) ||
 			(ienLiveUsesDoconchainPrincipalSignature &&
 				workingApt.enbSigningStatus === "completed" &&
-				padNeededPending.length === 0)
+				padNeededPending.length === 0 &&
+				(await this.canCompleteLiveDoconchainEnbWithoutPad(workingApt, allPending)))
 		const canEndSession =
 			enbSigningRecorded && (await this.areSealedNotarizedPdfsStored(workingApt.id))
 		const myPendingRequiresPresence = await this.pendingEntriesRequirePresence(
@@ -1493,7 +1593,7 @@ export class MeetingEnbSigningService {
 		userId: string,
 		pending: { registryActId: string }[]
 	): Promise<boolean> {
-		if (!pending.length || apt.kind !== "quicksign" || apt.sessionMode !== "in_person") {
+		if (!pending.length || apt.kind !== "quicksign" || !appointmentSupportsIenSigning(apt)) {
 			return false
 		}
 		for (const row of pending) {
@@ -1760,7 +1860,7 @@ export class MeetingEnbSigningService {
 			.where(eq(meetingEnbSignatureRequests.appointmentId, appointmentId))
 			.orderBy(asc(meetingEnbSignatureRequests.createdAt))
 
-		return rows.map(r => ({
+		const mapped: MeetingEnbSignatureRequest[] = rows.map(r => ({
 			id: r.id,
 			appointmentId: r.appointmentId,
 			registryActId: r.registryActId,
@@ -1773,7 +1873,73 @@ export class MeetingEnbSigningService {
 			signatureAcknowledgment: r.signatureAcknowledgment ?? null,
 			signatureImageData: r.signatureImageData ?? null,
 			signedAt: r.signedAt?.toISOString() ?? null,
+			preSignedForSigner: false,
 		}))
+		return this.attachPreSignedForSigner(appointmentId, mapped)
+	}
+
+	/**
+	 * Stamp each ENB request with the ENP's confirmed pre-signed verdict for that
+	 * signer. The Sign ENB pad uses this flag only ? never the client's upload claim.
+	 */
+	private async attachPreSignedForSigner(
+		appointmentId: string,
+		requests: MeetingEnbSignatureRequest[]
+	): Promise<MeetingEnbSignatureRequest[]> {
+		if (requests.length === 0) return requests
+
+		const actIds = [...new Set(requests.map(r => r.registryActId))]
+		const acts = await db
+			.select({ id: registryActs.id, description: registryActs.description })
+			.from(registryActs)
+			.where(inArray(registryActs.id, actIds))
+		const fileIdByAct = new Map(
+			acts.map(act => [act.id, parseFileObjectIdFromDescription(act.description)])
+		)
+
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+
+		const emailByUserId = await this.loadUserEmails([...new Set(requests.map(r => r.signerUserId))])
+
+		const reviewByFile = new Map<
+			string,
+			Awaited<ReturnType<typeof reviewFileSigningVerdictForAppointmentFile>>
+		>()
+		const preSignedDocByFile = new Map<string, boolean>()
+
+		const result: MeetingEnbSignatureRequest[] = []
+		for (const request of requests) {
+			const fileId = fileIdByAct.get(request.registryActId) ?? null
+			if (!fileId) {
+				result.push({ ...request, preSignedForSigner: false })
+				continue
+			}
+			if (!reviewByFile.has(fileId)) {
+				reviewByFile.set(
+					fileId,
+					await reviewFileSigningVerdictForAppointmentFile(appointmentId, fileId)
+				)
+			}
+			const reviewFile = reviewByFile.get(fileId) ?? null
+			if (!reviewFile && !preSignedDocByFile.has(fileId)) {
+				preSignedDocByFile.set(fileId, await isPreSignedMeetingDocument(appointmentId, fileId))
+			}
+			result.push({
+				...request,
+				preSignedForSigner: resolveEnpConfirmedPreSignedForSigner({
+					reviewFile,
+					isPreSignedDocument: preSignedDocByFile.get(fileId) === true,
+					signerUserId: request.signerUserId,
+					clientUserId: apt?.clientUserId ?? null,
+					emailByUserId,
+				}),
+			})
+		}
+		return result
 	}
 
 	private async emitSigningUpdate(appointmentId: string, status: MeetingEnbSigningStatus) {
@@ -1902,6 +2068,53 @@ export class MeetingEnbSigningService {
 	}
 
 	/**
+	 * Live DocOnChain signatures already satisfy the party-signature step in the ENB. If
+	 * copying a signature image from DocOnChain is delayed, do not make the signer repeat
+	 * the signature on the in-app pad. Pre-signed rows still require that pad.
+	 */
+	private async canCompleteLiveDoconchainEnbWithoutPad(
+		apt: typeof appointments.$inferSelect,
+		// Only status + the pad-filter keys are read, so accept DB rows or the pending-entry DTO.
+		rows?: { status: string; signerRole: string; registryActId: string; signerUserId: string }[]
+	): Promise<boolean> {
+		const liveDoconchain = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
+		if (!liveDoconchain) return false
+
+		const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
+		if (
+			progress.assignedPrincipalCount === 0 ||
+			progress.documentSignedPrincipalCount < progress.assignedPrincipalCount
+		) {
+			return false
+		}
+		if (
+			!(await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
+				includeNotary: true,
+			}))
+		) {
+			return false
+		}
+		if (await this.hasMissingEnbCoverageForSealedDocuments(apt)) return false
+
+		const requests = rows ?? (await this.loadAllRequests(apt.id))
+		const pending = requests.filter(r => r.status === "pending")
+		const padNeeded = await this.filterPendingThatNeedEnbPad(apt, pending)
+		return padNeeded.length === 0
+	}
+
+	/**
+	 * ENB status/readiness must agree with the live-signing completion rule used when the
+	 * appointment is marked completed, while preserving strict pad signing for pre-signed docs.
+	 */
+	private async isEnbSigningReadyToEndSession(
+		apt: typeof appointments.$inferSelect
+	): Promise<boolean> {
+		if (await this.isEnbSigningFullyComplete(apt.id, apt.enpUserId)) return true
+		if (apt.enbSigningStatus !== "completed") return false
+		return this.canCompleteLiveDoconchainEnbWithoutPad(apt)
+	}
+
+	/**
 	 * True when a sealed notarizable document still lacks ENB rows for its signed principals /
 	 * witnesses — e.g. live doc finished first in a mixed meeting before the pre-signed act exists.
 	 */
@@ -1969,7 +2182,7 @@ export class MeetingEnbSigningService {
 	): Promise<typeof appointments.$inferSelect> {
 		if (apt.enbSigningStatus !== "completed") return apt
 
-		const fullyComplete = await this.isEnbSigningFullyComplete(apt.id, apt.enpUserId)
+		const fullyComplete = await this.isEnbSigningReadyToEndSession(apt)
 		if (fullyComplete) return apt
 
 		const now = new Date()
@@ -2071,6 +2284,7 @@ export class MeetingEnbSigningService {
 				status: quicksignProjects.status,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				signingProvider: quicksignProjects.signingProvider,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -2089,6 +2303,7 @@ export class MeetingEnbSigningService {
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				signingProvider: quicksignProjects.signingProvider,
 			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.appointmentId, appointmentId))
@@ -2100,6 +2315,7 @@ export class MeetingEnbSigningService {
 				status: byAppointment.status,
 				signingMode: byAppointment.signingMode,
 				doconchainProjectUuid: byAppointment.doconchainProjectUuid,
+				signingProvider: byAppointment.signingProvider,
 			}
 		}
 
@@ -2109,6 +2325,7 @@ export class MeetingEnbSigningService {
 				status: quicksignProjects.status,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				signingProvider: quicksignProjects.signingProvider,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -2122,8 +2339,38 @@ export class MeetingEnbSigningService {
 		return row
 	}
 
+	/** Live in-app qsign (no DocOnChain UUID) — same ENB auto-record treatment as live e-sign. */
+	private async documentUsesQsignLiveSigning(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<boolean> {
+		const [qs] = await db
+			.select({ signingProvider: quicksignProjects.signingProvider })
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.appointmentId, appointmentId),
+					eq(quicksignProjects.documentFileObjectId, documentFileId)
+				)
+			)
+			.limit(1)
+		if (qs?.signingProvider === "qsign") return true
+
+		const [req] = await db
+			.select({ signingProvider: meetingSignatureRequests.signingProvider })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+				)
+			)
+			.limit(1)
+		return req?.signingProvider === "qsign"
+	}
+
 	/**
-	 * IEN/REN live meetings: ENB records the signature already applied on DocOnChain.
+	 * IEN/REN live meetings: ENB records the signature already applied on DocOnChain / qsign.
 	 * Pre-signed IEN/REN are excluded — parties never sign on DocOnChain, so they use the in-app pad.
 	 * Commission hearings are excluded.
 	 */
@@ -2146,6 +2393,8 @@ export class MeetingEnbSigningService {
 		if (await isPreSignedMeetingDocument(apt.id, documentFileId)) return false
 		const qs = await this.loadMeetingDoconchainProject(apt.enpUserId, documentFileId, apt.id)
 		if (qs?.signingMode === "pre_signed") return false
+		if (qs?.signingProvider === "qsign") return true
+		if (await this.documentUsesQsignLiveSigning(apt.id, documentFileId)) return true
 		return Boolean(qs?.doconchainProjectUuid?.trim())
 	}
 
@@ -2183,6 +2432,13 @@ export class MeetingEnbSigningService {
 			args.documentFileId,
 			args.apt.id
 		)
+		if (
+			qs?.signingProvider === "qsign" ||
+			(await this.documentUsesQsignLiveSigning(args.apt.id, args.documentFileId))
+		) {
+			return this.resolveQsignPrincipalSignatureDataUrl(args)
+		}
+
 		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		if (!projectUuid) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -2222,6 +2478,52 @@ export class MeetingEnbSigningService {
 		}
 
 		return this.resolveDoconchainPrincipalSignatureDataUrl(args)
+	}
+
+	/** Pull ceremony ink (drawn/uploaded raster or typed name) for this party's ENB row. */
+	private async resolveQsignPrincipalSignatureDataUrl(args: {
+		apt: typeof appointments.$inferSelect
+		documentFileId: string
+		signerUserId: string
+	}): Promise<string> {
+		const rows = await db
+			.select({
+				signatureValue: signingDocumentFields.signatureValue,
+				signatureType: signingDocumentFields.signatureType,
+				type: signingDocumentFields.type,
+				purpose: signingDocumentFields.purpose,
+				signedAt: signingDocumentFields.signedAt,
+			})
+			.from(signingDocumentFields)
+			.where(
+				and(
+					eq(signingDocumentFields.appointmentId, args.apt.id),
+					eq(signingDocumentFields.documentFileObjectId, args.documentFileId),
+					eq(signingDocumentFields.signerUserId, args.signerUserId),
+					eq(signingDocumentFields.type, "signature"),
+					isNull(signingDocumentFields.purpose)
+				)
+			)
+			.orderBy(desc(signingDocumentFields.signedAt), desc(signingDocumentFields.updatedAt))
+
+		for (const row of rows) {
+			const dataUrl = qsignSignatureImageDataUrl(row.signatureValue ?? "", row.signatureType)
+			if (!dataUrl || dataUrl.length < 32) continue
+			if (dataUrl.length > 600_000) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Qsign signature image is too large to store in the notarial book",
+				})
+			}
+			this.log.log(
+				`ENB: recorded qsign signature for ${args.signerUserId} appointment=${args.apt.id}`
+			)
+			return dataUrl
+		}
+
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"Qsign has no signature mark for this party yet. They can finish the notarial book with the in-app pad, or re-sign the document.",
+		})
 	}
 
 	private async resolveDoconchainPrincipalSignatureDataUrl(args: {
@@ -2372,7 +2674,7 @@ export class MeetingEnbSigningService {
 	}
 
 	private isIenQuicksignAppointment(apt: typeof appointments.$inferSelect): boolean {
-		return apt.kind === "quicksign" && apt.sessionMode === "in_person"
+		return apt.kind === "quicksign" && appointmentSupportsIenSigning(apt)
 	}
 
 	/** Hybrid meetings require in_session; IEN QuickSign also allows ended until ENB completes. */
@@ -2431,26 +2733,42 @@ export class MeetingEnbSigningService {
 	 * Pending ENB rows that still need the in-app pad (pre-signed docs). Live DocOnChain
 	 * rows are auto-recorded on seal and must not get pad invites — but a mixed meeting can
 	 * have both, so we never skip invites for the whole appointment.
+	 * Qsign rows without a ceremony mark (drawn, uploaded, or typed) still need the pad.
 	 */
-	private async filterPendingThatNeedEnbPad(
-		apt: typeof appointments.$inferSelect,
-		pending: (typeof meetingEnbSignatureRequests.$inferSelect)[]
-	): Promise<(typeof meetingEnbSignatureRequests.$inferSelect)[]> {
-		const out: (typeof meetingEnbSignatureRequests.$inferSelect)[] = []
+	private async filterPendingThatNeedEnbPad<
+		T extends { signerRole: string; registryActId: string; signerUserId: string },
+	>(apt: typeof appointments.$inferSelect, pending: T[]): Promise<T[]> {
+		const out: T[] = []
 		for (const row of pending) {
-			if (row.signerRole !== "principal" && row.signerRole !== "witness") continue
+			const signerRole =
+				row.signerRole === "principal" || row.signerRole === "witness" ? row.signerRole : null
+			if (!signerRole) continue
 			const [act] = await db
 				.select({ description: registryActs.description })
 				.from(registryActs)
 				.where(eq(registryActs.id, row.registryActId))
 				.limit(1)
 			const fileId = parseFileObjectIdFromDescription(act?.description)
-			const useDoconchain = await this.shouldRecordDoconchainPrincipalSignature(
+			const useAutoRecord = await this.shouldRecordDoconchainPrincipalSignature(
 				apt,
 				fileId,
-				row.signerRole
+				signerRole
 			)
-			if (!useDoconchain) out.push(row)
+			if (!useAutoRecord) {
+				out.push(row)
+				continue
+			}
+			if (fileId && (await this.documentUsesQsignLiveSigning(apt.id, fileId))) {
+				try {
+					await this.resolveQsignPrincipalSignatureDataUrl({
+						apt,
+						documentFileId: fileId,
+						signerUserId: row.signerUserId,
+					})
+				} catch {
+					out.push(row)
+				}
+			}
 		}
 		return out
 	}
@@ -2464,6 +2782,7 @@ export class MeetingEnbSigningService {
 		apt: typeof appointments.$inferSelect,
 		opts?: { forceResend?: boolean }
 	): Promise<void> {
+		await this.autoApplySavedQsignPrincipalEnbSignatures(apt.id)
 		const all = await this.loadAllRequests(apt.id)
 		const pending = all.filter(r => r.status === "pending")
 		if (!pending.length) return

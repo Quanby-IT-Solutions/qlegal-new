@@ -33,6 +33,11 @@ export type EnpGuidanceGates = {
 	detailsReviewBlocked: boolean
 	/** Needed so ended/complete consultation copy does not talk about notarized documents. */
 	appointmentPurpose?: Appointment["appointmentPurpose"] | null
+	/**
+	 * Confirmed in-person IEN (quicksign) appointments open the IEN session, not
+	 * the meeting lobby. After eDST is saved the next step is "Open IEN session".
+	 */
+	ienInPersonQuicksign?: boolean
 }
 
 const CLOSED: EnpNextStep = {
@@ -41,10 +46,17 @@ const CLOSED: EnpNextStep = {
 	waitingOnOthers: false,
 }
 
+/** ENP action on a paid Certified True Copy (RON-125); screens bind it to Approve / Deny. */
+export const CTC_DECISION_ACTION = "Approve or deny"
+
+/** RON-154: ENP action on a paid Certified True Copy; the ENP certifies alone (no signers). */
+export const CERTIFY_CTC_ACTION = "Certify the copy"
+
 type ReviewGuidanceInput = Pick<
 	DocumentReviewRequest,
 	"status" | "approvedPath" | "notarizationComplete" | "appointmentPurpose"
->
+> &
+	Partial<Pick<DocumentReviewRequest, "ctc">>
 
 const ENP_REVIEW_GUIDANCE: Record<
 	DocumentReviewRequest["status"],
@@ -65,6 +77,12 @@ const ENP_REVIEW_GUIDANCE: Record<
 		instruction: "Waiting for the client to review and pay your quote.",
 		waitingOnOthers: true,
 	}),
+	awaiting_enp_approval: () => ({
+		action: CTC_DECISION_ACTION,
+		instruction:
+			"The client paid for this Certified True Copy request. Approve it to start certification, or deny it with reasons.",
+		waitingOnOthers: false,
+	}),
 	approved: (request, gates) => {
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		if (request.notarizationComplete) {
@@ -82,6 +100,14 @@ const ENP_REVIEW_GUIDANCE: Record<
 					action: "Review View Details",
 					instruction:
 						"Open View Details and save the eDST details — the IEN session unlocks after that.",
+					waitingOnOthers: false,
+				}
+			}
+			if (request.ctc) {
+				return {
+					action: CERTIFY_CTC_ACTION,
+					instruction:
+						"Payment is confirmed. Certify the fresh ENB copy yourself — no signers are needed. It is released to the principal once sealed.",
 					waitingOnOthers: false,
 				}
 			}
@@ -125,8 +151,24 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 		instruction: "Waiting for the client to review and pay your quote.",
 		waitingOnOthers: true,
 	}),
-	confirmed: gates =>
-		gates.detailsReviewBlocked
+	confirmed: gates => {
+		if (gates.ienInPersonQuicksign) {
+			if (gates.detailsReviewBlocked) {
+				return {
+					action: "Save eDST details",
+					instruction:
+						"Review and save the eDST details on this page — the IEN session unlocks after that.",
+					waitingOnOthers: false,
+				}
+			}
+			return {
+				action: "Open IEN session",
+				instruction:
+					"Details are reviewed. Open the IEN session once the signers are with you.",
+				waitingOnOthers: false,
+			}
+		}
+		return gates.detailsReviewBlocked
 			? {
 					action: "Save eDST details",
 					instruction:
@@ -137,7 +179,8 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 					action: "Start session",
 					instruction: "Available once the scheduled window opens.",
 					waitingOnOthers: false,
-				},
+				}
+	},
 	in_session: () => ({
 		action: "Rejoin session",
 		instruction: "The session is live. Rejoin it if you stepped out.",
@@ -183,8 +226,31 @@ function closedWithReason(outcome: string, reason: string | null | undefined): N
 	}
 }
 
+/** RON-141: principal action on an approved Certified True Copy with a sent fee quote. */
+export const PAY_CTC_FEE_ACTION = "Pay fee quote"
+
+/** RON-141: CTC wording for the principal while the fee quote is open (no booking session). */
+export function ctcClientPaymentStep(proofSubmitted: boolean): NextStep {
+	return proofSubmitted
+		? {
+				action: null,
+				instruction:
+					"Payment proof sent. Waiting for your notary to confirm it before they certify the copy.",
+				waitingOnOthers: true,
+			}
+		: {
+				action: PAY_CTC_FEE_ACTION,
+				instruction:
+					"Your Certified True Copy fee quote is ready. Choose a payment method and pay it so your notary can certify the copy.",
+				waitingOnOthers: false,
+			}
+}
+
 /** SE-6: the action label screens bind to their QChat control. */
 export const OPEN_QCHAT_ACTION = "Open QChat"
+
+/** Client action when an in-person QuickSign document is ready for presence verification. */
+export const VERIFY_PRESENCE_AND_SIGN_ACTION = "Verify presence and sign"
 
 /** Principal still owes an electronic notarial book confirmation (IEN). */
 export const CONFIRM_NOTARIAL_BOOK_ACTION = "Confirm notarial book"
@@ -220,6 +286,12 @@ const CLIENT_REVIEW_GUIDANCE: Record<
 		instruction: "Your quote is ready. Review and pay it to confirm the session.",
 		waitingOnOthers: false,
 	}),
+	awaiting_enp_approval: () => ({
+		action: null,
+		instruction:
+			"Payment received. Waiting for the ENP to approve your Certified True Copy request. You will get an email with the decision.",
+		waitingOnOthers: true,
+	}),
 	approved: request => {
 		if (request.pendingEnbSignAppointmentId) {
 			return {
@@ -238,12 +310,14 @@ const CLIENT_REVIEW_GUIDANCE: Record<
 		}
 		if (request.approvedPath === "quicksign") {
 			// SE-6: the signing link lands in QChat the moment the ENP sends it
-			// (activeIenSigning.linksSentAt). Once the client signs, the project
-			// completes and activeIenSigning drops back to null, so this stops showing.
+			// (activeIenSigning.linksSentAt). Link directly to the signing flow so the client can
+			// complete presence verification and signing without first opening QChat. Once the
+			// client signs, the project completes and activeIenSigning drops back to null.
 			if (request.activeIenSigning) {
 				return {
-					action: OPEN_QCHAT_ACTION,
-					instruction: "Your session link is in QChat. Open it to verify presence and sign.",
+					action: VERIFY_PRESENCE_AND_SIGN_ACTION,
+					instruction:
+						"Your signing session is ready. Verify your presence, then sign the document.",
 					waitingOnOthers: false,
 				}
 			}
@@ -311,6 +385,13 @@ const CLIENT_APPOINTMENT_GUIDANCE: Record<
 				waitingOnOthers: false,
 			}
 		}
+		if (appointment.verifiedIenEnpTurn === true) {
+			return {
+				action: null,
+				instruction: "You have signed. Your ENP is next to sign and seal the document.",
+				waitingOnOthers: true,
+			}
+		}
 		return {
 			action: "Join session",
 			instruction: "Your session is live. Join it from this page.",
@@ -361,6 +442,8 @@ type ClientAppointmentGuidanceInput = Pick<
 > & {
 	/** Linked document-review upload finished notarization (same signal as the transactions list). */
 	notarizationComplete?: boolean | null
+	/** True only when live IEN signer statuses verify the ENP's seal is next. */
+	verifiedIenEnpTurn?: boolean | null
 }
 
 export function clientAppointmentNextStep(

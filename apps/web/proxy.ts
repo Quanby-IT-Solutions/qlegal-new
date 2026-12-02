@@ -91,7 +91,14 @@ export async function proxy(req: NextRequest) {
 			return unsupportedBrowserResponse()
 		}
 
-		if (!pathname.startsWith("/_next/") && !pathname.startsWith("/api/")) {
+		// `/crl/*` is the CRL distribution point in issued certificates. Validators
+		// (Acrobat, Windows, OpenSSL) send arbitrary user agents; never answer them
+		// with the unsupported-browser page.
+		if (
+			!pathname.startsWith("/_next/") &&
+			!pathname.startsWith("/api/") &&
+			!pathname.startsWith("/crl/")
+		) {
 			const unsupported = detectUnsupportedBrowser(ua)
 			if (unsupported) return unsupportedBrowserResponse(unsupported)
 		}

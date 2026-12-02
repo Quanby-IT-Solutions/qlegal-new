@@ -27,6 +27,7 @@ import {
 	type UpsertAttestationTemplate,
 } from "@repo/contracts"
 import {
+	appointmentDocuments,
 	appointments,
 	clientProfiles,
 	enpNotarialAttestationTemplates,
@@ -41,14 +42,10 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { markQsignPreSignedPartiesSigned } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
-import {
-	confirmedToSignForAttestation,
-	partyRequiresIenAttestation,
-	partyRequiresLiveSignatureOnPreSignedDocument,
-	reviewSigningStatusForEmail,
-} from "./lib/pre-signed-party-attestation-filter"
+import { resolveGuestInviteIntendedRoleForAppointment } from "@/modules/v1/sessions/lib/guest-invite-intended-role"
 import {
 	findSignerSlotScheduledAt,
 	formatSignerScheduleNotOpenMessage,
@@ -62,7 +59,14 @@ import {
 } from "@/modules/v1/sessions/session-presence.service"
 
 import {
+	confirmedToSignForAttestation,
+	partyRequiresIenAttestation,
+	partyRequiresLiveSignatureOnPreSignedDocument,
+	reviewSigningStatusForEmail,
+} from "./lib/pre-signed-party-attestation-filter"
+import {
 	formatAttestationDate,
+	joinPrincipalNames,
 	resolveAttestationPlaceholders,
 } from "./lib/resolve-attestation-placeholders"
 
@@ -403,7 +407,22 @@ export class IenAttestationService {
 		await this.assertCanViewAppointmentAttestations(ctx, apt, documentFileId)
 
 		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
-		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
+		const response = await this.buildListResponse(
+			project,
+			await this.loadAttestationRows(project.id),
+			apt
+		)
+		// The assigned ENP certifies once per session: tell the web it need not ask again.
+		if (ctx.userId === apt.enpUserId) {
+			response.viewerEnpSessionAttested = Boolean(
+				await this.findEnpSessionAttestation(apt.id, ctx.userId)
+			)
+			// Heals a pre-signed document whose parties attested before the hand-off existed.
+			if (response.partyAttestationsComplete === true) {
+				await this.handOffPreSignedQsignDocumentToEnp(apt, documentFileId, project)
+			}
+		}
+		return response
 	}
 
 	async recordAppointmentAttestation(
@@ -499,7 +518,10 @@ export class IenAttestationService {
 				},
 			})
 
-		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
+		const rows = await this.loadAttestationRows(project.id)
+		if (role !== "enp")
+			await this.handOffPreSignedQsignDocumentToEnp(apt, documentFileId, project, rows)
+		return this.buildListResponse(project, rows, apt)
 	}
 
 	async previewAppointmentAttestation(
@@ -641,6 +663,7 @@ export class IenAttestationService {
 					acknowledgmentText,
 				},
 			})
+		await this.handOffPreSignedQsignDocumentToEnp(apt, documentFileId, project)
 	}
 
 	async resolveSignUrl(
@@ -820,10 +843,235 @@ export class IenAttestationService {
 			}
 		}
 		if (rows.some(r => r.userId === args.signerUserId && r.role === role)) return
+		// ENP: one notarial certification per IEN session. A certification the ENP already
+		// recorded on another document of this appointment covers this one (it is carried
+		// onto this document so its registry/ENB audit still has a row). Principals and
+		// witnesses keep the per-document rule.
+		if (
+			role === "enp" &&
+			(await this.carryEnpSessionAttestation({
+				apt: args.apt,
+				projectId: project.id,
+				signingMode: project.signingMode,
+				documentFileId: args.documentFileId,
+				enpUserId: args.signerUserId,
+			}))
+		) {
+			return
+		}
 
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Acknowledge the notarial certification before signing this document",
 		})
+	}
+
+	/**
+	 * The QuickSign-project copy of a document (pre-signed IEN documents are signed and sealed
+	 * there, not on the meeting copy): the appointment's ENP owes the same notarial
+	 * certification as on the meeting copy, on this document or carried from this session.
+	 * Projects with no IEN appointment, and every other signer, keep the project's own rules.
+	 */
+	async assertEnpAttestationBeforeQuicksignSign(args: {
+		quicksignProjectId: string
+		signerUserId: string
+	}): Promise<void> {
+		const [project] = await db
+			.select({
+				appointmentId: quicksignProjects.appointmentId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				enpUserId: quicksignProjects.enpUserId,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, args.quicksignProjectId))
+			.limit(1)
+		if (!project?.appointmentId || !project.documentFileObjectId) return
+		if (args.signerUserId !== project.enpUserId) return
+		const apt = await this.loadAppointmentOptional(project.appointmentId)
+		if (!apt || apt.kind !== "quicksign" || apt.enpUserId !== args.signerUserId) return
+		await this.assertUserAttestationBeforeMeetingSign({
+			apt,
+			documentFileId: project.documentFileObjectId,
+			signerUserId: args.signerUserId,
+		})
+	}
+
+	/**
+	 * QSign pre-signed: once every party kept on the document has attested, the parties who
+	 * signed the upload are stamped signed (the ENP signs last against those rows) and the ENP
+	 * gets their turn: the "your turn" email with the /ien-session link, and a signing-updated
+	 * event so open cards refetch. DocOnChain and live documents are untouched. Idempotent: the
+	 * stamps skip signed rows and the email is claimed once. Never fails the caller.
+	 */
+	/**
+	 * RON-129: the meeting document's own act decides — a mixed upload keeps attestation for its
+	 * other documents. Falls back to the appointment's act when the document has none.
+	 */
+	private async isCtcDocument(apt: AppointmentRow, documentFileId: string): Promise<boolean> {
+		const [doc] = await db
+			.select({ notarizationType: appointmentDocuments.notarizationType })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, apt.id),
+					eq(appointmentDocuments.fileObjectId, documentFileId)
+				)
+			)
+			.limit(1)
+		return (doc?.notarizationType ?? apt.notarizationType) === "copy_certification"
+	}
+
+	async handOffPreSignedQsignDocumentToEnp(
+		apt: AppointmentRow,
+		documentFileId: string,
+		project: typeof quicksignProjects.$inferSelect,
+		rows?: (typeof ienNotarialAttestations.$inferSelect)[]
+	): Promise<boolean> {
+		if (project.signingMode !== "pre_signed" || project.signingProvider !== "qsign") return false
+		if (project.status === "completed" || project.status === "cancelled") return false
+		try {
+			const attestationRows = rows ?? (await this.loadAttestationRows(project.id))
+			const parties = await this.listPreSignedPartyAttestations(
+				apt,
+				documentFileId,
+				attestationRows
+			)
+			// RON-129: a Certified True Copy has no attesting parties; it goes straight to the ENP.
+			if (parties.some(party => !party.attested)) return false
+			if (!parties.length && !(await this.isCtcDocument(apt, documentFileId))) return false
+			const stamped = await markQsignPreSignedPartiesSigned({
+				projectId: project.id,
+				appointmentId: apt.id,
+				documentFileId,
+			})
+			if (stamped === 0 && project.enpSigningInviteSentAt) return false
+			await this.meetingSigners.afterPreSignedPartiesAttested({
+				appointmentId: apt.id,
+				documentFileObjectId: documentFileId,
+				quicksignProjectId: project.id,
+				signingUpdated: stamped > 0,
+			})
+			return true
+		} catch (error) {
+			this.log.warn(
+				`Pre-signed ENP hand-off for project ${project.id}: ${
+					error instanceof Error ? error.message.slice(0, 240) : String(error)
+				}`
+			)
+			return false
+		}
+	}
+
+	/**
+	 * "individual" or "multiple" for one document's attestation templates: its principals
+	 * (affiants), not witnesses or the notary. Distinct principal users on the document's
+	 * meeting signature requests, else the QuickSign project's principal slots (before
+	 * the requests exist). Matches the web's count for preview/record.
+	 */
+	async resolveDocumentAttestationSignerCount(
+		appointmentId: string,
+		documentFileId: string,
+		projectId?: string | null
+	): Promise<AttestationSignerCount> {
+		const requests = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+		let principals = new Set(
+			requests.map(row => row.signerUserId?.trim()).filter((id): id is string => Boolean(id))
+		).size
+		if (principals === 0 && projectId) {
+			const slots = await db
+				.select({ role: quicksignSigners.role })
+				.from(quicksignSigners)
+				.where(eq(quicksignSigners.projectId, projectId))
+			principals = slots.filter(slot => slot.role === "principal").length
+		}
+		return principals > 1 ? "multiple" : "individual"
+	}
+
+	/** The ENP's most recent notarial certification anywhere in this IEN session (appointment). */
+	async findEnpSessionAttestation(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<typeof ienNotarialAttestations.$inferSelect | null> {
+		const [row] = await db
+			.select()
+			.from(ienNotarialAttestations)
+			.where(
+				and(
+					eq(ienNotarialAttestations.appointmentId, appointmentId),
+					eq(ienNotarialAttestations.role, "enp"),
+					eq(ienNotarialAttestations.userId, enpUserId)
+				)
+			)
+			.orderBy(desc(ienNotarialAttestations.confirmedAt))
+			.limit(1)
+		return row ?? null
+	}
+
+	/**
+	 * Session-level ENP certification: copies the ENP's earlier certification from another
+	 * document of the same appointment onto this document's project. The statement is
+	 * resolved for this document (its principal); when that still has blanks the ENP filled
+	 * by hand, the ENP's confirmed text is kept. confirmedAt stays the original moment the
+	 * ENP acknowledged. Returns false when the ENP has not certified anything this session.
+	 */
+	private async carryEnpSessionAttestation(args: {
+		apt: AppointmentRow
+		projectId: string
+		signingMode: SigningMode
+		documentFileId: string
+		enpUserId: string
+	}): Promise<boolean> {
+		const prior = await this.findEnpSessionAttestation(args.apt.id, args.enpUserId)
+		if (!prior) return false
+
+		let acknowledgmentText = prior.acknowledgmentText
+		try {
+			const resolved = await this.resolveAttestationText({
+				enpUserId: args.apt.enpUserId,
+				notarizationType: args.apt.notarizationType,
+				sessionMode: args.apt.sessionMode,
+				role: "enp",
+				signingMode: args.signingMode,
+				appointmentId: args.apt.id,
+				documentFileId: args.documentFileId,
+				signerUserId: args.enpUserId,
+				principalUserId: args.apt.clientUserId,
+				// This document's own variant: one principal or several, whatever document A had.
+				signerCount: await this.resolveDocumentAttestationSignerCount(
+					args.apt.id,
+					args.documentFileId,
+					args.projectId
+				),
+			})
+			if (resolved.trim() && !/\{\{[A-Z0-9_]+\}\}/.test(resolved)) acknowledgmentText = resolved
+		} catch {
+			// No template for this document: keep the text the ENP confirmed this session.
+		}
+
+		await db
+			.insert(ienNotarialAttestations)
+			.values({
+				quicksignProjectId: args.projectId,
+				appointmentId: args.apt.id,
+				documentFileObjectId: args.documentFileId,
+				role: "enp",
+				userId: args.enpUserId,
+				signerEmail: prior.signerEmail,
+				signerName: prior.signerName,
+				acknowledgmentText,
+				confirmedAt: prior.confirmedAt,
+				createdAt: new Date(),
+			})
+			.onConflictDoNothing()
+		return true
 	}
 
 	/**
@@ -837,6 +1085,9 @@ export class IenAttestationService {
 		documentFileId: string,
 		rows: (typeof ienNotarialAttestations.$inferSelect)[]
 	): Promise<{ userId: string; role: "principal" | "witness"; name: string; attested: boolean }[]> {
+		// RON-129: a Certified True Copy is certified by the ENP alone. The principal e-signed the
+		// Copy Request letter at submission, so no party attests or verifies presence here.
+		if (await this.isCtcDocument(apt, documentFileId)) return []
 		const assigned = await db
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
@@ -881,12 +1132,22 @@ export class IenAttestationService {
 		if (
 			clientUserId &&
 			clientUserId !== apt.enpUserId &&
-			!parties.some(p => p.role === "principal")
+			!parties.some(p => p.userId === clientUserId && p.role === "principal")
 		) {
-			parties.unshift({ userId: clientUserId, role: "principal", status: "pending", signingOrder: null })
+			parties.unshift({
+				userId: clientUserId,
+				role: "principal",
+				status: "pending",
+				signingOrder: null,
+			})
 		}
 
-		const required = await this.filterPreSignedPartiesByRoleNeed(apt, documentFileId, parties, "attest")
+		const required = await this.filterPreSignedPartiesByRoleNeed(
+			apt,
+			documentFileId,
+			parties,
+			"attest"
+		)
 
 		return Promise.all(
 			required.map(async party => ({
@@ -907,7 +1168,14 @@ export class IenAttestationService {
 			status: string | null
 			signingOrder?: number | null
 		}[]
-	): Promise<{ userId: string; role: "principal" | "witness"; status: string | null; signingOrder?: number | null }[]> {
+	): Promise<
+		{
+			userId: string
+			role: "principal" | "witness"
+			status: string | null
+			signingOrder?: number | null
+		}[]
+	> {
 		return this.filterPreSignedPartiesByRoleNeed(apt, documentFileId, parties, "live-sign")
 	}
 
@@ -921,12 +1189,14 @@ export class IenAttestationService {
 			signingOrder?: number | null
 		}[],
 		need: "attest" | "live-sign"
-	): Promise<{
-		userId: string
-		role: "principal" | "witness"
-		status: string | null
-		signingOrder?: number | null
-	}[]> {
+	): Promise<
+		{
+			userId: string
+			role: "principal" | "witness"
+			status: string | null
+			signingOrder?: number | null
+		}[]
+	> {
 		if (!parties.length) return []
 		const [details, qsSigners, emailRows, enpOrder, project] = await Promise.all([
 			reviewFileSigningDetailsForAppointmentFile(apt.id, documentFileId),
@@ -977,8 +1247,15 @@ export class IenAttestationService {
 				.then(rows => rows[0] ?? null),
 		])
 		const reviewParties =
-			(details as { parties?: Array<{ email?: string | null; partyIndex?: number | null; signingStatus?: string | null }> } | null)
-				?.parties ?? []
+			(
+				details as {
+					parties?: Array<{
+						email?: string | null
+						partyIndex?: number | null
+						signingStatus?: string | null
+					}>
+				} | null
+			)?.parties ?? []
 		const emailByUserId = new Map(emailRows.map(row => [row.id, row.email?.trim() ?? ""]))
 		const qsByEmail = new Map(
 			qsSigners.map(signer => [signer.email.trim().toLowerCase(), signer] as const)
@@ -1251,6 +1528,7 @@ export class IenAttestationService {
 		content: string,
 		args: {
 			enpUserId: string
+			role?: IenAttestationRole
 			appointmentId?: string | null
 			documentFileId: string
 			signerUserId: string
@@ -1269,14 +1547,51 @@ export class IenAttestationService {
 			.where(eq(clientProfiles.userId, principalUserId))
 			.limit(1)
 		const now = new Date()
+		// The ENP's "multiple" certification names every principal of the document.
+		const principalName =
+			(args.role === "enp" && args.signerCount === "multiple"
+				? await this.resolveDocumentPrincipalNames(args.appointmentId, args.documentFileId)
+				: null) ?? (await this.resolveSignerDisplayName(principalUserId, "principal"))
 		return resolveAttestationPlaceholders(content, {
 			notarizationDate: formatAttestationDate(now),
-			principalName: await this.resolveSignerDisplayName(principalUserId, "principal"),
+			principalName,
 			enpName: await this.resolveSignerDisplayName(args.enpUserId, "enp"),
 			idUsedForVerification:
 				principal?.governmentIdType?.trim() || "competent evidence of identity",
 			enpSigningDate: formatAttestationDate(now),
 		})
+	}
+
+	/**
+	 * Every principal of one document, in signing order, joined for {{PRINCIPAL_NAME}}
+	 * ("A and B", "A, B and C"). Null when the document has fewer than two principals.
+	 */
+	private async resolveDocumentPrincipalNames(
+		appointmentId: string | null | undefined,
+		documentFileId: string
+	): Promise<string | null> {
+		if (!appointmentId) return null
+		const rows = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+		const userIds = [
+			...new Set(
+				rows.map(row => row.signerUserId?.trim()).filter((id): id is string => Boolean(id))
+			),
+		]
+		if (userIds.length < 2) return null
+		const names = await Promise.all(
+			userIds.map(userId => this.resolveSignerDisplayName(userId, "principal"))
+		)
+		return joinPrincipalNames(names)
 	}
 
 	private async resolvePrincipalUserId(
@@ -1420,6 +1735,11 @@ export class IenAttestationService {
 				.select({ role: quicksignSigners.role })
 				.from(quicksignSigners)
 				.where(eq(quicksignSigners.projectId, project.id))
+			const signerCount = await this.resolveDocumentAttestationSignerCount(
+				apt.id,
+				input.documentFileId,
+				project.id
+			)
 			if (
 				signers.some(s => s.role === "witness") &&
 				witnessAttestationApplies(apt.notarizationType)
@@ -1433,7 +1753,7 @@ export class IenAttestationService {
 					sessionMode: apt.sessionMode,
 					signingMode: project.signingMode,
 					role,
-					signerCount: (signers.length > 1 ? "multiple" : "individual") as AttestationSignerCount,
+					signerCount,
 					principalCapacity: "individual" as const,
 				}
 				keys.set(this.templateKey(key), key)
@@ -1471,6 +1791,18 @@ export class IenAttestationService {
 			.where(eq(users.id, userId))
 			.limit(1)
 		const userEmail = user?.email?.trim().toLowerCase()
+
+		/**
+		 * Lobby-time invitees often have no MSR / quicksign signer row yet (ENP assigns
+		 * document signers after join). Authorize from the guest invite intended role.
+		 */
+		const guestInviteRole = await resolveGuestInviteIntendedRoleForAppointment(
+			apt.id,
+			userId,
+			userEmail
+		)
+		if (guestInviteRole) return guestInviteRole
+
 		if (userEmail) {
 			const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
 			const signers = await db

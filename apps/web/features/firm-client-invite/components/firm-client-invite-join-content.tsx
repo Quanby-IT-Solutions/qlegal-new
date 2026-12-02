@@ -64,12 +64,13 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 	const reduceMotion = useReducedMotion()
 	const resolveQ = useFirmClientInviteResolveQuery(token)
 	const acceptM = useAcceptFirmClientInviteMutation()
-	const { data: session } = authClient.useSession()
+	const { data: session, isPending: sessionPending } = authClient.useSession()
 
 	const [firstName, setFirstName] = React.useState("")
 	const [lastName, setLastName] = React.useState("")
 	const [email, setEmail] = React.useState("")
 	const [doneMessage, setDoneMessage] = React.useState<string | null>(null)
+	const [checkEmail, setCheckEmail] = React.useState<string | null>(null)
 	const emailPrefillApplied = React.useRef(false)
 	const namePrefillApplied = React.useRef(false)
 
@@ -78,6 +79,13 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 	const lockedEmail = invite?.email?.trim() || sessionEmail
 	const joinedAsSignedInUser =
 		Boolean(sessionEmail) && email.trim().toLowerCase() === sessionEmail.toLowerCase()
+	const inviteEmail = invite?.email?.trim() || ""
+	const wrongAccount =
+		Boolean(sessionEmail) &&
+		Boolean(inviteEmail) &&
+		inviteEmail.toLowerCase() !== sessionEmail.toLowerCase()
+	// §7.3: an email invite opened while signed out asks the invitee to sign in first.
+	const signInToAccept = !sessionPending && !sessionEmail && invite?.kind === "email"
 
 	React.useEffect(() => {
 		if (!lockedEmail || emailPrefillApplied.current) return
@@ -96,29 +104,58 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 		namePrefillApplied.current = true
 	}, [session?.user?.name])
 
+	async function submitAccept(values: { firstName: string; lastName: string; email: string }) {
+		try {
+			const result = await acceptM.mutateAsync({ token, ...values })
+			if (result.status === "joined") {
+				setDoneMessage(`You joined ${result.orgName}.`)
+				toast.success(`You joined ${result.orgName}.`)
+			} else if (result.status === "check_email") {
+				setCheckEmail(values.email)
+			} else {
+				toast.message(result.message)
+			}
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Failed to join organization"))
+		}
+	}
+
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!firstName.trim() || !lastName.trim() || !email.trim()) {
 			toast.error("Please fill in all fields")
 			return
 		}
-		try {
-			const result = await acceptM.mutateAsync({
-				token,
-				firstName: firstName.trim(),
-				lastName: lastName.trim(),
-				email: email.trim(),
-			})
-			setDoneMessage(result.message)
-			toast.success(result.message)
-		} catch (err) {
-			toast.error(getOrpcMutationErrorMessage(err, "Failed to join organization"))
-		}
+		await submitAccept({
+			firstName: firstName.trim(),
+			lastName: lastName.trim(),
+			email: email.trim(),
+		})
+	}
+
+	/** §7.1: signed in, the session account is the only one that can join. */
+	async function handleSignedInJoin() {
+		const parts = (session?.user?.name?.trim() || sessionEmail.split("@")[0] || "Client")
+			.split(/\s+/)
+			.filter(Boolean)
+		await submitAccept({
+			firstName: parts[0] ?? "Client",
+			lastName: parts.slice(1).join(" ") || (parts[0] ?? "Client"),
+			email: sessionEmail,
+		})
+	}
+
+	async function switchAccount() {
+		await authClient.signOut()
+		window.location.assign(joinLoginHref)
 	}
 
 	const formDisabled = !invite || acceptM.isPending
 	const registerHref = "/register?redirect=%2Fdashboard" as Route
 	const loginHref = "/login?redirect=%2Fdashboard" as Route
+	const joinRedirect = encodeURIComponent(`/join/firm/${token}`)
+	const joinLoginHref = `/login?redirect=${joinRedirect}` as Route
+	const joinRegisterHref = `/register?redirect=${joinRedirect}` as Route
 
 	return (
 		<div className="relative flex min-h-screen flex-col overflow-hidden">
@@ -169,8 +206,8 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 								{invite ? (
 									<p className="text-muted-foreground mx-auto max-w-sm text-sm leading-relaxed">
 										Enter your details to join{" "}
-										<span className="text-foreground font-medium">{invite.orgName}</span> on Quanby
-										Legal.
+										<span className="text-foreground font-medium">{invite.orgName}</span> on{" "}
+										{brand.shortName}.
 									</p>
 								) : null}
 							</div>
@@ -209,7 +246,7 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 													href={registerHref}
 													className={cn(buttonVariants({ size: "lg" }), "h-11 w-full text-base")}
 												>
-													Create Quanby account
+													Create {brand.shortName} account
 												</Link>
 												<Link
 													href={loginHref}
@@ -229,6 +266,97 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 											invite.
 										</p>
 									)}
+								</div>
+							) : checkEmail ? (
+								<div className="bg-primary/8 space-y-3 rounded-2xl px-4 py-5 text-center">
+									<p className="text-foreground text-sm font-medium">
+										Check {checkEmail} to confirm.
+									</p>
+									<p className="text-muted-foreground text-sm leading-relaxed">
+										We sent a link to join {invite?.orgName ?? "this enterprise"}. If you already
+										have an account, the email asks you to sign in to accept. We haven&apos;t added
+										anyone yet.
+									</p>
+									<Button
+										variant="outline"
+										disabled={acceptM.isPending}
+										onClick={() =>
+											void submitAccept({
+												firstName: firstName.trim(),
+												lastName: lastName.trim(),
+												email: checkEmail,
+											})
+										}
+									>
+										Resend email
+									</Button>
+								</div>
+							) : !invite || sessionPending ? null : wrongAccount ? (
+								<div className="space-y-3 text-center">
+									<p className="text-foreground text-sm font-medium">
+										This invite is for another email.
+									</p>
+									<p className="text-muted-foreground text-sm leading-relaxed">
+										You&apos;re signed in as {sessionEmail}. This invite is for {inviteEmail}. Sign
+										in with that account to accept.
+									</p>
+									<Button variant="outline" className="w-full" onClick={() => void switchAccount()}>
+										Sign out and switch account
+									</Button>
+								</div>
+							) : sessionEmail ? (
+								<div className="space-y-4 text-center">
+									<p className="text-foreground text-sm font-medium">
+										Join {invite.orgName} as {sessionEmail}?
+									</p>
+									<p className="text-muted-foreground text-sm leading-relaxed">
+										You&apos;re signed in. Confirm to join this enterprise as a client. This will
+										not change any other account.
+									</p>
+									<div className="flex gap-2.5">
+										<Link
+											href={"/dashboard" as Route}
+											className={cn(
+												buttonVariants({ variant: "outline", size: "lg" }),
+												"h-11 flex-1"
+											)}
+										>
+											Cancel
+										</Link>
+										<Button
+											size="lg"
+											className="h-11 flex-1"
+											disabled={acceptM.isPending}
+											onClick={() => void handleSignedInJoin()}
+										>
+											{acceptM.isPending ? "Joining…" : "Join organization"}
+										</Button>
+									</div>
+								</div>
+							) : signInToAccept ? (
+								<div className="space-y-4 text-center">
+									<p className="text-foreground text-sm font-medium">Sign in to accept.</p>
+									<p className="text-muted-foreground text-sm leading-relaxed">
+										This invite is for {inviteEmail} to join {invite.orgName}. Sign in with that
+										account to continue. Nobody is added until you accept.
+									</p>
+									<div className="flex flex-col gap-2.5">
+										<Link
+											href={joinLoginHref}
+											className={cn(buttonVariants({ size: "lg" }), "h-11 w-full text-base")}
+										>
+											Sign in to accept
+										</Link>
+										<Link
+											href={joinRegisterHref}
+											className={cn(
+												buttonVariants({ variant: "outline", size: "lg" }),
+												"h-11 w-full text-base"
+											)}
+										>
+											New here? Create {brand.shortName} account
+										</Link>
+									</div>
 								</div>
 							) : (
 								<form className="space-y-4" onSubmit={e => void handleSubmit(e)}>

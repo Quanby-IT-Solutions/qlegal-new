@@ -7,6 +7,7 @@ import { IenPresenceGate } from "./ien-presence-gate"
 
 const mocks = vi.hoisted(() => ({
 	presenceStatus: undefined as PresenceStatusResult | undefined,
+	dailyLivenessRequired: true,
 	dailyLivenessVerified: false,
 	refetchPresenceStatus: vi.fn(),
 	capturePresence: vi.fn(),
@@ -30,7 +31,7 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 		data: {
 			id: "u1",
 			role: "client",
-			dailyLivenessRequired: true,
+			dailyLivenessRequired: mocks.dailyLivenessRequired,
 			dailyLivenessComplete: mocks.dailyLivenessVerified,
 		},
 		isLoading: false,
@@ -51,12 +52,18 @@ vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({
 	LobbyLocationBlocker: ({
 		livenessVerified,
+		pipelineEnabled,
 		geolocationTimeoutMs,
 	}: {
 		livenessVerified: boolean
+		pipelineEnabled?: boolean
 		geolocationTimeoutMs?: number
 	}) => (
-		<div data-testid="location-gate" data-geolocation-timeout-ms={geolocationTimeoutMs ?? ""}>
+		<div
+			data-testid="location-gate"
+			data-geolocation-timeout-ms={geolocationTimeoutMs ?? ""}
+			data-pipeline={pipelineEnabled === false ? "held" : "on"}
+		>
 			{livenessVerified ? "Location unlocked" : "Location locked"}
 		</div>
 	),
@@ -90,6 +97,7 @@ function presenceStatus(overrides: Partial<PresenceStatusResult> = {}): Presence
 describe("IenPresenceGate", () => {
 	beforeEach(() => {
 		mocks.presenceStatus = undefined
+		mocks.dailyLivenessRequired = true
 		mocks.dailyLivenessVerified = false
 		mocks.refetchPresenceStatus.mockResolvedValue(undefined)
 		mocks.capturePresence.mockReset()
@@ -125,5 +133,44 @@ describe("IenPresenceGate", () => {
 			"data-geolocation-timeout-ms",
 			"60000"
 		)
+	})
+
+	it("keeps the location pipeline held when the acknowledgment is unchecked", () => {
+		mocks.dailyLivenessVerified = true
+		render(
+			<IenPresenceGate
+				appointmentId="apt-1"
+				role="principal"
+				returnPath="/sign"
+				onGateOpen={vi.fn()}
+				attestation={{
+					role: "principal",
+					notarizationType: "acknowledgment",
+					attestationText: "I acknowledge this document.",
+					acknowledged: false,
+					onAcknowledgedChange: vi.fn(),
+					alreadyRecorded: false,
+				}}
+			/>
+		)
+		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location unlocked")
+		expect(screen.getByTestId("location-gate")).toHaveAttribute("data-pipeline", "held")
+	})
+
+	it("hides today's liveness and unlocks location when daily liveness is not required", () => {
+		mocks.dailyLivenessRequired = false
+		mocks.dailyLivenessVerified = false
+		render(
+			<IenPresenceGate
+				appointmentId="apt-1"
+				role="principal"
+				returnPath="/sign"
+				onGateOpen={vi.fn()}
+			/>
+		)
+		expect(screen.queryByText("Today's liveness")).toBeNull()
+		expect(screen.queryByRole("button", { name: "Start liveness" })).toBeNull()
+		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location unlocked")
+		expect(screen.getByText(/confirm your location before opening the document/i)).toBeTruthy()
 	})
 })

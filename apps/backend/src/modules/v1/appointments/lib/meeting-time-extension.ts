@@ -9,7 +9,12 @@ import {
 	renExtensionClientPhpPerBlock,
 } from "./ren-meeting-extension"
 
-export type MeetingTimeExtensionPurpose = "consultation" | "notarization" | string | null | undefined
+export type MeetingTimeExtensionPurpose =
+	| "consultation"
+	| "notarization"
+	| string
+	| null
+	| undefined
 
 export type MeetingTimeExtensionPolicy = {
 	/** Minutes added when the ENP extends once. */
@@ -25,6 +30,7 @@ export type MeetingTimeExtensionPolicy = {
 /**
  * REN keeps fixed +30 min / ₱50 / 1 Qredit.
  * Consultation reuses the quoted duration and full session fee (and proportional Qredits).
+ * Free consult client extensions are parked — policy stays ₱0 / proportional Qredits if re-enabled later.
  */
 export function resolveMeetingTimeExtensionPolicy(input: {
 	appointmentPurpose?: MeetingTimeExtensionPurpose

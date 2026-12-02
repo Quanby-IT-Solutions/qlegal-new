@@ -188,7 +188,7 @@ export function AdminCommerceModulesSettings() {
 						<p className="text-muted-foreground text-xs">
 							{statementPayEnabled
 								? "ENPs can pay open monthly statements by bank transfer."
-								: "ENPs can see usage and statements but cannot start payment."}
+								: "ENPs can see usage and statements but cannot pay in-app; they settle via separately sent billing statements."}
 						</p>
 					</div>
 					<Switch

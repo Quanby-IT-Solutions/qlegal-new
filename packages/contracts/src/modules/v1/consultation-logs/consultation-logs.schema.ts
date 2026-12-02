@@ -19,6 +19,7 @@ export const ConsultationLogDrrStatusSchema = z.enum([
 	"open",
 	"pending",
 	"quote_sent",
+	"awaiting_enp_approval",
 	"approved",
 	"rejected",
 	"declined",

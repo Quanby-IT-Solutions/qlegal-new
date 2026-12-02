@@ -1,0 +1,33 @@
+QUA-522 replaceSigningFields concurrency evidence
+Postgres 16.15 at postgres://qlegal_qua522@127.0.0.1:5432/qlegal_qua522
+The spec applies its own tables (real FKs). No database mocks. FilesService is stubbed.
+Jest: apps/backend src/modules/v1/qsign-signing/qsign-signing.replace.concurrency.spec.ts
+QUA522_UNINSTRUMENTED_TRIALS=30
+
+Before: notario-qsign bceb19026cd77fc415ba6dfb55fb4fa7069d298f (unfixed service).
+Log: before-bceb190-concurrency.txt
+Exit code: 1
+Tests: 4 failed, 4 total (the signed-field case was added with the fix and is not in this run).
+
+Timing-injected (statement-level BEFORE DELETE trigger, pg_sleep(0.4), returns NULL, changes no row data):
+  QUA522_RESULT mode=injected scope=quicksign trials=1 unions=1 singles=0 failures=1
+  QUA522_RESULT mode=injected scope=meeting trials=1 unions=1 singles=0 failures=1
+  Both calls fulfilled. Stored labels were SetA and SetB together.
+
+Uninstrumented (no trigger):
+  QUA522_RESULT mode=uninstrumented scope=quicksign trials=30 unions=30 singles=0 failures=30
+  QUA522_RESULT mode=uninstrumented scope=meeting trials=30 unions=30 singles=0 failures=30
+  Every trial stored both callers' labels.
+
+After: fixed sources in this commit, same database and trial counts.
+Log: after-fix-concurrency.txt
+Exit code: 0
+Tests: 5 passed, 5 total.
+
+Timing-injected:
+  QUA522_RESULT mode=injected scope=quicksign trials=1 unions=0 singles=1 failures=0
+  QUA522_RESULT mode=injected scope=meeting trials=1 unions=0 singles=1 failures=0
+
+Uninstrumented:
+  QUA522_RESULT mode=uninstrumented scope=quicksign trials=30 unions=0 singles=30 failures=0
+  QUA522_RESULT mode=uninstrumented scope=meeting trials=30 unions=0 singles=30 failures=0

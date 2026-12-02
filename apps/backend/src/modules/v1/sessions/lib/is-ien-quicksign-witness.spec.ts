@@ -56,6 +56,10 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
+jest.mock("@/common/signing/default-signing-provider", () => ({
+	defaultSigningProviderForNewProjects: jest.fn().mockReturnValue(null),
+}))
+
 function mockSelectChain(rows: unknown[], opts?: { thenableWhere?: boolean }) {
 	const limit = jest.fn().mockResolvedValue(rows)
 	const orderBy = jest.fn().mockReturnValue({ limit })

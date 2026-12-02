@@ -495,7 +495,9 @@ export function splitPostpaidDebit(input: {
 	const spend = Math.max(0, Math.floor(input.tokens))
 	const available = Math.max(0, Math.floor(input.availableTokens))
 	const cap =
-		input.maxFromBalance == null ? available : Math.max(0, Math.floor(input.maxFromBalance))
+		input.maxFromBalance === null || input.maxFromBalance === undefined
+			? available
+			: Math.max(0, Math.floor(input.maxFromBalance))
 	const debitedFromBalance = Math.min(spend, available, cap)
 	return { debitedFromBalance, postpaidTokens: spend - debitedFromBalance }
 }
@@ -581,15 +583,13 @@ export async function atomicApplyPostpaidDebit(
 			.where(eq(subOrgs.id, workspaceSubOrgId))
 			.limit(1)
 		if (ws?.kind === "firm") {
-			const { loadFirmPostpaidHeadroom } = await import(
-				"@/modules/v1/postpaid/lib/firm-postpaid"
-			)
+			const { loadFirmPostpaidHeadroom } = await import("@/modules/v1/postpaid/lib/firm-postpaid")
 			const firmHeadroom = await loadFirmPostpaidHeadroom(tx, workspaceSubOrgId)
 			// Accrual is about to add postpaidTokens to firm unbilled; compare against remaining.
 			if (postpaidTokens > firmHeadroom.remainingTokens) return null
 		} else {
 			const [limit, statementTokens] = await Promise.all([
-				before.postpaidCreditLimitTokens == null
+				before.postpaidCreditLimitTokens === null || before.postpaidCreditLimitTokens === undefined
 					? loadPostpaidDefaultCreditLimitTokens(tx)
 					: Promise.resolve(before.postpaidCreditLimitTokens),
 				loadUnpaidStatementTokens(tx, input.userId, workspaceSubOrgId),
@@ -836,10 +836,7 @@ export async function atomicApplySessionTokenDebit(
 		tokenDebt: base.tokenDebt,
 	})
 
-	const { fromBonus, fromPurchased } = splitBonusFirst(
-		pool.bonusTokens,
-		applied.debitedFromBalance
-	)
+	const { fromBonus, fromPurchased } = splitBonusFirst(pool.bonusTokens, applied.debitedFromBalance)
 
 	if (before) {
 		await tx

@@ -42,6 +42,8 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { CorrectEmailButton } from "@/features/appointments/components/correct-email-button"
+import { CorrectGuestInviteEmailDialog } from "@/features/appointments/components/correct-guest-invite-email-dialog"
 import {
 	InviteGuestDialog,
 	type GuestInviteRole,
@@ -121,6 +123,8 @@ export type SignerManagementModalProps = {
 	maxSignerCount?: number
 	/** Max participants for the session (includes notary and principal), from the quote. */
 	sessionSignerCap?: number
+	/** A pre-signed document may be sealed by the ENP alone when no live party remains. */
+	allowEnpOnly?: boolean
 	signerAdmissionMode?: SignerAdmissionMode
 	/** Seat times from the quote. Selection order pairs people to these seats. */
 	sessionSignerSlots?: SessionSignerSlot[]
@@ -145,6 +149,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	clientAppearanceMode,
 	maxSignerCount = 99,
 	sessionSignerCap = 99,
+	allowEnpOnly = false,
 	signerAdmissionMode,
 	sessionSignerSlots,
 	isOpen,
@@ -161,6 +166,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	const [inviteDialogOpen, setInviteDialogOpen] = React.useState(false)
 	const [inviteDefaultRole, setInviteDefaultRole] = React.useState<GuestInviteRole>("witness")
 	const [inviteLockRole, setInviteLockRole] = React.useState(false)
+	const [correctInviteEmail, setCorrectInviteEmail] = React.useState<string | null>(null)
 	const queryClient = useQueryClient()
 	const wasOpenRef = React.useRef(false)
 
@@ -305,7 +311,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			toast.error("Wait until invited people join (or have an account) before assigning them.")
 			return
 		}
-		if (nonEnp.length === 0) {
+		if (nonEnp.length === 0 && !allowEnpOnly) {
 			toast.error("Select at least one signer besides the ENP (notary).")
 			return
 		}
@@ -316,9 +322,10 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			nextRoles[id] = defaultRoleForParticipant(p, nextRoles[id])
 		}
 		setRoles(nextRoles)
-		setOrderedUserIds(buildSigningOrder(withEnp, scheduleOrderOptions(nextRoles)))
-		setStep("roles")
-	}, [selectedUserIds, roles, enpUserId, participants, scheduleOrderOptions])
+		const nextOrder = buildSigningOrder(withEnp, scheduleOrderOptions(nextRoles))
+		setOrderedUserIds(nextOrder)
+		setStep(allowEnpOnly && nonEnp.length === 0 ? "order" : "roles")
+	}, [allowEnpOnly, selectedUserIds, roles, enpUserId, participants, scheduleOrderOptions])
 
 	const goNextFromRoles = React.useCallback(() => {
 		setOrderedUserIds(buildSigningOrder(selectedUserIds, scheduleOrderOptions(roles)))
@@ -419,7 +426,9 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				? `This session is capped at ${sessionSignerCap} participants from your quote. Select who signs this document.`
 				: "Invite anyone who must sign as Witness or Principal before you select them on this document."
 			: step === "select"
-				? `Choose who must sign this instrument (up to ${maxSignerCount} signers including the notary).`
+				? allowEnpOnly
+					? `The principal already signed. Select any additional parties who still need to sign, or leave ENP only to seal this document (up to ${maxSignerCount} signers).`
+					: `Choose who must sign this instrument (up to ${maxSignerCount} signers including the notary).`
 				: step === "roles"
 					? isHybrid
 						? "Roles from document upload or invite stay locked. Assign each signer IEN (signing link) or REN (meeting link)."
@@ -498,7 +507,15 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 					{step === "select" ? (
 						<div className="space-y-3">
-							{!canInviteParticipants ? (
+							{allowEnpOnly ? (
+								<Alert className="border-border bg-muted/40">
+									<AlertTitle className="text-sm">Pre-signed document</AlertTitle>
+									<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
+										The principal has already signed this upload. The ENP can seal it alone, or you can
+										select any additional parties who still need to sign.
+									</AlertDescription>
+								</Alert>
+							) : !canInviteParticipants ? (
 								<Alert className="border-border bg-muted/40">
 									<AlertTitle className="text-sm">Parties from this document</AlertTitle>
 									<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
@@ -586,11 +603,32 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											})()}
 											{isEnpParticipant ? (
 												<span className="text-muted-foreground text-xs">ENP · signs last</span>
-											) : pending ? (
-												<span className="text-muted-foreground text-xs">
-													{inviteRole
-														? `${inviteRole === "principal" ? "Principal" : "Witness"} · waiting to join`
-														: "Invited · waiting to join"}
+											) : pending || p.role === "guest_signer" ? (
+												<span className="flex shrink-0 flex-col items-end gap-1">
+													<span className="text-muted-foreground text-xs">
+														{pending
+															? inviteRole
+																? `${inviteRole === "principal" ? "Principal" : "Witness"} · waiting to join`
+																: "Invited · waiting to join"
+															: inviteRole
+																? `${inviteRole === "principal" ? "Principal" : "Witness"} · invited`
+																: "Invited"}
+													</span>
+													{appointmentId ? (
+														<span
+															onClick={e => {
+																e.preventDefault()
+																e.stopPropagation()
+															}}
+															onKeyDown={e => e.stopPropagation()}
+														>
+															<CorrectEmailButton
+																data-testid={`correct-guest-invite-select-${p.email}`}
+																title={`Edit email for ${p.email}`}
+																onClick={() => setCorrectInviteEmail(p.email)}
+															/>
+														</span>
+													) : null}
 												</span>
 											) : inviteRole ? (
 												<span className="text-muted-foreground text-xs capitalize">
@@ -814,6 +852,23 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 					lockRole={inviteLockRole}
 					sessionMode={sessionMode}
 					title={inviteDefaultRole === "principal" ? "Invite Principal" : "Invite Witness"}
+				/>
+			) : null}
+
+			{appointmentId && correctInviteEmail ? (
+				<CorrectGuestInviteEmailDialog
+					open
+					onOpenChange={open => {
+						if (!open) setCorrectInviteEmail(null)
+					}}
+					appointmentId={appointmentId}
+					currentEmail={correctInviteEmail}
+					roleLabel={
+						participants.find(p => p.email === correctInviteEmail)?.intendedSignerRole ===
+						"principal"
+							? "Client"
+							: "Witness"
+					}
 				/>
 			) : null}
 		</>

@@ -51,6 +51,7 @@ import {
 } from "./lib/location-verification"
 import { decidePhilippinesLocation } from "./lib/philippines-location-decision"
 import { checkVpnStatus, type ProxyCheckIpData, type VpnCheckResult } from "./lib/proxycheck-client"
+import { isSessionDevRelaxLocation } from "./lib/session-dev-relax-location"
 import { UPLOAD_LOCATION_AUDIT_EVENT } from "./lib/upload-location-guard"
 import {
 	decideGpsFirstVerify,
@@ -233,6 +234,14 @@ export class LocationVerificationService {
 	}
 
 	private async runVerification(params: VerificationRunParams): Promise<VerifyLocationResult> {
+		if (isSessionDevRelaxLocation(env.NODE_ENV, env.SESSION_DEV_RELAX_LOCATION)) {
+			return {
+				allowed: true,
+				reason: "in_philippines",
+				details: { isInPhilippines: true, countryCode: "PH" },
+			}
+		}
+
 		const { ctx, req, latitude, longitude, accuracyMeters, browserPublicIp, target, scope } = params
 		const userId = ctx.userId
 		const role = mapRoleForLocation(ctx.role)
@@ -1375,7 +1384,7 @@ export async function getRecentAllowedLocationAudit(
 	userId: string,
 	appointmentId: string
 ): Promise<{ payload: SessionLocationAuditPayload; occurredAt: Date } | null> {
-	if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_LOCATION === "true") {
+	if (isSessionDevRelaxLocation(env.NODE_ENV, env.SESSION_DEV_RELAX_LOCATION)) {
 		return {
 			occurredAt: new Date(),
 			payload: {

@@ -14,6 +14,7 @@ import {
 	shouldAutoStartRenRoomRecording,
 	signerUsesIenSigningPath,
 	signerUsesVideoMeeting,
+	type CorrectSessionGuestInviteEmailInput,
 	type ExternalPaymentDetails,
 	type InviteSessionGuestInput,
 	type JoinTokenPayload,
@@ -34,6 +35,7 @@ import {
 	hypervergeTransactions,
 	livekitParticipantSessions,
 	livenessValidations,
+	pendingGuestInviteQchatMessages,
 	sessionMessages,
 	sessionRoomGuestInvites,
 	sessionRoomGuests,
@@ -42,11 +44,6 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import {
-	assertAppointmentNotarizationNotFrozen,
-	isAppointmentNotarizationFrozen,
-	NOTARIZATION_UNAVAILABLE_MESSAGE,
-} from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
@@ -64,9 +61,28 @@ import {
 	meetingTimeRecipientIds,
 } from "@/modules/v1/appointments/lib/ren-extension-request"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
+import {
+	assertAppointmentNotarizationNotFrozen,
+	isAppointmentNotarizationFrozen,
+	NOTARIZATION_UNAVAILABLE_MESSAGE,
+} from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
+import {
+	bindGuestInviteOnJoin,
+	checkGuestInviteBinding,
+	evaluatePerInviteToken,
+	findGuestInviteByToken,
+	GUEST_INVITE_ACCOUNT_MISMATCH_CODE,
+	GUEST_INVITE_ACCOUNT_MISMATCH_MESSAGE,
+	GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_CODE,
+	GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_MESSAGE,
+	mintGuestInviteLinkToken,
+	type PerInviteTokenVerdict,
+} from "@/modules/v1/sessions/lib/guest-invite-binding"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
+import { resolveGuestInviteIntendedRoleForUser } from "@/modules/v1/sessions/lib/guest-invite-intended-role"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
+import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
@@ -82,22 +98,46 @@ import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-en
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { activeSessionConflictMessage } from "./lib/active-session-guard"
-import { meetingEndsAtAfterPauseResume } from "./lib/meeting-timer-pause"
 import {
 	loadReviewManagedParticipants,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
+import { meetingEndsAtAfterPauseResume } from "./lib/meeting-timer-pause"
 import { isRecordingClaim, RECORDING_CLAIM_PREFIX } from "./lib/recording-claim"
 import {
 	egressEndedAt,
 	egressHasEndedAt,
 	priorEgressMinutesAfterClosingSegment,
 } from "./lib/recording-egress-minutes"
+import { relinkMeetingSignerEmail } from "./lib/relink-meeting-signer-email"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 import { SessionSignerQueueService } from "./session-signer-queue.service"
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
+}
+
+/** Lobby result for a per-invite link that does not admit the signed-in account. */
+function perInviteVerdictToLobbyResult(
+	verdict: Exclude<PerInviteTokenVerdict, { kind: "match" }>
+): LobbyCheckResult {
+	switch (verdict.kind) {
+		case "expired":
+			return { kind: "guest_invite_expired" }
+		case "invalid":
+			return { kind: "guest_invite_invalid" }
+		case "mismatch":
+			return {
+				kind: "guest_invite_wrong_account",
+				...(verdict.invitedEmailMasked ? { invitedEmailMasked: verdict.invitedEmailMasked } : {}),
+				inviteeHasAccount: verdict.inviteeHasAccount,
+			}
+		case "bound_to_other_account":
+			return {
+				kind: "guest_invite_bound_to_other_account",
+				...(verdict.invitedEmailMasked ? { invitedEmailMasked: verdict.invitedEmailMasked } : {}),
+			}
+	}
 }
 
 function signerSchedulesShareOneTime(
@@ -568,6 +608,8 @@ export class SessionsService {
 			if (!isLegacyCommissionHearingAppointment) {
 				await assertSameFirmOrIndependent(apt.clientUserId, apt.enpUserId, {
 					jobWorkspaceSubOrgId: apt.workspaceSubOrgId,
+					jobPairingBasis: apt.pairingBasis,
+					jobEnpFirmSubOrgId: apt.enpFirmSubOrgId,
 				})
 			}
 			if (!(isLegacyCommissionHearingAppointment && isClient)) {
@@ -602,18 +644,51 @@ export class SessionsService {
 				livekitRoomName: sessionRoom.livekitRoomName,
 				participantRole: role,
 				displayName,
+				// A party who opens a guest invite link enters as themselves; the UI points
+				// them to their own lobby instead of the guest pipeline.
+				...(input.guestInviteToken?.trim() ? { openedGuestInviteLink: true } : {}),
 				...lobbyMeta,
 			}
 		}
 
 		const inviteToken = input.guestInviteToken?.trim()
-		if (inviteToken) {
+		/** Set when the link carries this invite's own token (bound to one email). */
+		const perInvite = inviteToken ? await findGuestInviteByToken(sessionRoom.id, inviteToken) : null
+		if (perInvite) {
+			const verdict = await evaluatePerInviteToken(perInvite, {
+				userId: ctx.userId,
+				sessionMode: apt.sessionMode,
+			})
+			if (verdict.kind !== "match") return perInviteVerdictToLobbyResult(verdict)
+		} else if (inviteToken) {
 			const guestOk = await this.verifyGuestInvite(sessionRoom, inviteToken)
 			if (guestOk === "ok" && apt.sessionMode === "hybrid") {
 				// The room token is shared, so a valid token alone must not admit a guest the ENP
 				// has since moved to in-person (IEN) signing.
 				if (await this.hasHybridInPersonInviteForUser(sessionRoom.id, ctx.userId)) {
 					return { kind: "guest_invite_invalid" }
+				}
+			}
+			if (guestOk === "ok") {
+				/**
+				 * The room token is shared by every invite on the room, so it only proves the
+				 * visitor holds a link for this meeting. The signed-in account must also be one
+				 * of the room's invitees (by account id or email); otherwise a different signed-in
+				 * user could enter as themselves with someone else's link.
+				 */
+				const binding = await checkGuestInviteBinding({
+					sessionRoomId: sessionRoom.id,
+					userId: ctx.userId,
+					sessionMode: apt.sessionMode,
+				})
+				if (binding.kind === "mismatch") {
+					return {
+						kind: "guest_invite_wrong_account",
+						...(binding.invitedEmailMasked
+							? { invitedEmailMasked: binding.invitedEmailMasked }
+							: {}),
+						inviteeHasAccount: binding.inviteeHasAccount,
+					}
 				}
 			}
 			if (guestOk !== "ok") {
@@ -656,15 +731,25 @@ export class SessionsService {
 			if (slotGate) return slotGate
 		}
 
-		const guestLiveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
-			mode: "appointment",
-		})
-		if (!guestLiveness.ok) {
-			return { kind: "identity_required", detail: guestLiveness.detail }
-		}
-
+		// Guest/witness session (appointment-scoped) HyperVerge liveness is no longer required
+		// for lobby join. KYC, location, media, and REN attestation remain gated elsewhere.
 		const displayName = await this.loadDisplayName(ctx.userId)
-		const guestIntendedRole = sessionRoom.guestInviteIntendedRole ?? undefined
+		const perInviteRole =
+			perInvite?.intendedRole === "principal" || perInvite?.intendedRole === "witness"
+				? perInvite.intendedRole
+				: undefined
+		/**
+		 * Prefer this guest's invite row over the room-level default. Multi-party rooms
+		 * mix principals and witnesses; the room default alone would mis-label invitees
+		 * who open from Transactions without a per-invite token.
+		 */
+		const inviteRowRole =
+			perInviteRole ??
+			(await resolveGuestInviteIntendedRoleForUser(sessionRoom.id, ctx.userId, {
+				roomFallback: sessionRoom.guestInviteIntendedRole,
+			}))
+		const guestIntendedRole =
+			inviteRowRole ?? sessionRoom.guestInviteIntendedRole ?? undefined
 
 		return {
 			kind: "ok",
@@ -723,6 +808,18 @@ export class SessionsService {
 			appointmentId: input.appointmentId,
 			guestInviteToken: input.guestInviteToken,
 		})
+		if (lobby.kind === "guest_invite_wrong_account") {
+			throw new ORPCError("FORBIDDEN", {
+				message: GUEST_INVITE_ACCOUNT_MISMATCH_MESSAGE,
+				data: { code: GUEST_INVITE_ACCOUNT_MISMATCH_CODE },
+			})
+		}
+		if (lobby.kind === "guest_invite_bound_to_other_account") {
+			throw new ORPCError("FORBIDDEN", {
+				message: GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_MESSAGE,
+				data: { code: GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_CODE },
+			})
+		}
 		if (lobby.kind !== "ok") {
 			const detail = "detail" in lobby ? lobby.detail : undefined
 			throw new ORPCError("FORBIDDEN", {
@@ -743,7 +840,40 @@ export class SessionsService {
 			.limit(1)
 		if (!room) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
 
+		const [apt] = await db
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, input.appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		// Never seat an account that is not an invitee of this room, whatever the lobby said.
+		const binding = await checkGuestInviteBinding({
+			sessionRoomId: room.id,
+			userId: ctx!.userId,
+			sessionMode: apt.sessionMode,
+		})
+		if (binding.kind !== "match") {
+			throw new ORPCError("FORBIDDEN", {
+				message: GUEST_INVITE_ACCOUNT_MISMATCH_MESSAGE,
+				data: { code: GUEST_INVITE_ACCOUNT_MISMATCH_CODE },
+			})
+		}
+
 		await this.assertRecentAllowedLocation(ctx!.userId, input.appointmentId)
+
+		// Bind the invite to this account (first join wins; never takes over another's seat).
+		const perInvite = await findGuestInviteByToken(room.id, input.guestInviteToken)
+		const bound = await bindGuestInviteOnJoin({
+			sessionRoomId: room.id,
+			userId: ctx!.userId,
+			...(perInvite ? { inviteId: perInvite.id } : {}),
+		})
+		if (!bound) {
+			throw new ORPCError("FORBIDDEN", {
+				message: GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_MESSAGE,
+				data: { code: GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_CODE },
+			})
+		}
 
 		await db
 			.insert(sessionRoomGuests)
@@ -1538,6 +1668,141 @@ export class SessionsService {
 	}
 
 	/**
+	 * Correct a mistyped guest-invite email before the invitee joins the meeting.
+	 * Keeps the seat (role / appearance), moves the invite row to the new address,
+	 * revokes the old address's invite match, and resends the join link.
+	 */
+	async correctSessionGuestInviteEmail(
+		ctx: QlegalSessionContext | null,
+		input: CorrectSessionGuestInviteEmailInput
+	): Promise<{
+		guestInviteToken: string
+		expiresAt: string
+		joinMeetingUrl: string
+		inviteKind: "meeting" | "signing"
+		previousEmail: string
+		newEmail: string
+	}> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const currentEmail = input.currentEmail.trim().toLowerCase()
+		const newEmail = input.newEmail.trim().toLowerCase()
+		if (currentEmail === newEmail) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Enter a different email address than the one already invited.",
+			})
+		}
+
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, input.appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		if (ctx.userId !== apt.enpUserId) {
+			const canSecretaryAct = await secretaryCanActForEnp(ctx.userId, apt.enpUserId)
+			if (!canSecretaryAct) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP or secretary can correct a guest invite email",
+				})
+			}
+		}
+		if (apt.status !== "confirmed" && apt.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Guest invites can only be corrected while the appointment is confirmed or in session",
+			})
+		}
+		if (!sessionUsesVideoMeeting(apt.sessionMode)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Guest invites are only available for remote or hybrid meetings",
+			})
+		}
+
+		const room = await this.prepareGuestInviteRoom(apt.id)
+		const existing = await this.findGuestInviteForEmail(room.id, currentEmail)
+		if (!existing) {
+			throw new ORPCError("NOT_FOUND", {
+				message: "No guest invite was found for that email on this session",
+			})
+		}
+
+		// Account-linked invites get a session_room_guests row at invite time so the
+		// person can open the lobby — that is not "joined". Detach the old seat when
+		// correcting; deliverGuestInvite re-provisions the new address.
+		const conflicting = await this.findGuestInviteForEmail(room.id, newEmail)
+		if (conflicting && conflicting.id !== existing.id) {
+			throw new ORPCError("CONFLICT", {
+				message: "That email already has a guest invite on this session",
+			})
+		}
+
+		const [newUser] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(sql`lower(${users.email}) = ${newEmail}`)
+			.limit(1)
+		const now = new Date()
+		await relinkMeetingSignerEmail(apt.id, undefined, { oldEmail: currentEmail, newEmail })
+		if (existing.inviteeUserId && existing.inviteeUserId !== newUser?.id) {
+			await db
+				.delete(sessionRoomGuests)
+				.where(
+					and(
+						eq(sessionRoomGuests.sessionRoomId, room.id),
+						eq(sessionRoomGuests.userId, existing.inviteeUserId)
+					)
+				)
+		}
+		await db
+			.update(sessionRoomGuestInvites)
+			.set({
+				inviteeEmail: newEmail,
+				inviteeUserId: newUser?.id ?? null,
+				// The old address's link and acceptance must never carry over to the new address.
+				inviteTokenHash: null,
+				inviteTokenExpiresAt: null,
+				acceptedAt: null,
+				acceptedByUserId: null,
+				updatedAt: now,
+			})
+			.where(eq(sessionRoomGuestInvites.id, existing.id))
+
+		await db
+			.update(pendingGuestInviteQchatMessages)
+			.set({ recipientEmail: newEmail })
+			.where(
+				and(
+					eq(pendingGuestInviteQchatMessages.recipientEmail, currentEmail),
+					isNull(pendingGuestInviteQchatMessages.deliveredAt)
+				)
+			)
+
+		void input.reason
+
+		const intendedRole =
+			existing.intendedRole === "principal" || existing.intendedRole === "witness"
+				? existing.intendedRole
+				: "witness"
+		const appearanceMode =
+			existing.appearanceMode === "in_person" || existing.appearanceMode === "remote"
+				? existing.appearanceMode
+				: undefined
+		const delivered = await this.deliverGuestInvite(apt, room.id, ctx.userId, {
+			recipientEmail: newEmail,
+			intendedRole,
+			appearanceMode,
+			sendEmail: input.sendEmail ?? true,
+		})
+
+		return {
+			...delivered,
+			previousEmail: currentEmail,
+			newEmail,
+		}
+	}
+
+	/**
 	 * Hybrid: registers an invite whose IEN/REN mode the ENP has not set yet. Nothing is emailed;
 	 * the link goes out when the ENP assigns a mode.
 	 */
@@ -1762,10 +2027,6 @@ export class SessionsService {
 			input.intendedRole === "principal" || input.intendedRole === "witness"
 				? input.intendedRole
 				: "witness"
-		const joinMeetingUrl = minted
-			? this.buildGuestMeetingUrl(apt.id, minted.token)
-			: await this.buildHybridInPersonSigningInviteUrl(apt.id, intendedRole)
-		const token = minted?.token ?? ""
 		const expiresAt =
 			minted?.expiresAt ?? computeGuestInviteExpiresAt({ scheduledAt: slotScheduledAt })
 
@@ -1776,6 +2037,17 @@ export class SessionsService {
 			input.intendedRole,
 			input.appearanceMode
 		)
+
+		// Meeting invitees get their own link secret, bound to this email's invite row. The room
+		// token above stays valid only for signed-in invitees (see lobbyCheck).
+		const perInviteToken = minted
+			? await this.issuePerInviteLinkToken(sessionRoomId, input.recipientEmail, expiresAt)
+			: null
+		const linkToken = perInviteToken ?? minted?.token ?? null
+		const joinMeetingUrl = linkToken
+			? this.buildGuestMeetingUrl(apt.id, linkToken)
+			: await this.buildHybridInPersonSigningInviteUrl(apt.id, intendedRole)
+		const token = linkToken ?? ""
 
 		if (input.sendEmail ?? true) {
 			const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
@@ -2303,6 +2575,26 @@ export class SessionsService {
 		return date && !Number.isNaN(date.getTime()) ? date : apt.scheduledAt
 	}
 
+	/** Stores a fresh per-invite link hash on the email's invite row and returns the raw token. */
+	private async issuePerInviteLinkToken(
+		sessionRoomId: string,
+		recipientEmail: string,
+		expiresAt: Date
+	): Promise<string | null> {
+		const { token, hash } = mintGuestInviteLinkToken()
+		const updated = await db
+			.update(sessionRoomGuestInvites)
+			.set({ inviteTokenHash: hash, inviteTokenExpiresAt: expiresAt, updatedAt: new Date() })
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
+					eq(sessionRoomGuestInvites.inviteeEmail, recipientEmail.trim().toLowerCase())
+				)
+			)
+			.returning({ id: sessionRoomGuestInvites.id })
+		return updated.length > 0 ? token : null
+	}
+
 	private async mintGuestInviteToken(
 		sessionRoomId: string,
 		intendedRole?: SessionGuestIntendedRole,
@@ -2502,11 +2794,18 @@ export class SessionsService {
 	private async findGuestInviteForEmail(
 		sessionRoomId: string,
 		inviteeEmail: string
-	): Promise<{ intendedRole: string | null; appearanceMode: string | null } | null> {
+	): Promise<{
+		id: string
+		inviteeUserId: string | null
+		intendedRole: string | null
+		appearanceMode: string | null
+	} | null> {
 		const emailNorm = inviteeEmail.trim().toLowerCase()
 		if (!emailNorm) return null
 		const [row] = await db
 			.select({
+				id: sessionRoomGuestInvites.id,
+				inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
 				intendedRole: sessionRoomGuestInvites.intendedRole,
 				appearanceMode: sessionRoomGuestInvites.appearanceMode,
 			})
@@ -2592,6 +2891,9 @@ export class SessionsService {
 		}
 
 		if (options.mode === "daily") {
+			if (!(await isDailyLivenessModuleEnabled())) {
+				return { ok: true }
+			}
 			const today = manilaCalendarDate()
 			const [passed] = await db
 				.select({ id: dailyLivenessValidations.id })

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	defaultTypeForNotarialCategory,
+	NOTARIAL_ACT_TYPE_OPTIONS,
 	notarialCategoryForType,
 	optionsForNotarialCategory,
 	signingModesAllowedForNotarialAct,
@@ -24,15 +25,33 @@ describe("notarial-category", () => {
 			"signature_witnessing",
 		])
 		expect(optionsForNotarialCategory("request").map(o => o.value)).toEqual([
-			"copy_certification",
 			"inspection_request",
 			"reproduction_request",
 		])
-		expect(defaultTypeForNotarialCategory("request")).toBe("copy_certification")
+		expect(defaultTypeForNotarialCategory("request")).toBe("inspection_request")
+	})
+
+	it("never offers a Certified True Copy on a blank upload (RON-127)", () => {
+		const offered = [
+			...optionsForNotarialCategory("act"),
+			...optionsForNotarialCategory("request"),
+		].map(o => o.value as string)
+		expect(offered).not.toContain("copy_certification")
 	})
 
 	it("allows only Unsigned (live) for Jurat", () => {
 		expect(signingModesAllowedForNotarialAct("jurat")).toEqual(["live"])
 		expect(signingModesAllowedForNotarialAct("acknowledgment")).toEqual(["live", "pre_signed"])
+	})
+})
+
+describe("NotarialCategoryField (RON-143)", () => {
+	it("offers only the four notarial acts for new work", () => {
+		expect(NOTARIAL_ACT_TYPE_OPTIONS.map(o => o.value)).toEqual([
+			"acknowledgment",
+			"jurat",
+			"oath_affirmation",
+			"signature_witnessing",
+		])
 	})
 })

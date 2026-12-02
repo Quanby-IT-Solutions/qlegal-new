@@ -1,14 +1,11 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
-import { randomUUID } from "node:crypto"
 import { and, eq, sql } from "drizzle-orm"
 import type { Response } from "express"
 
 import type { VerifyDocumentResult } from "@repo/contracts"
 import { appointments, enpProfiles, quicksignProjects, registryActs, users } from "@repo/db/schema"
 
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
-import { doconchainDevMockOnFailure, doconchainOrgEmailFallback } from "@/config/env.config"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import {
 	formatDcCommissionValidUntil,
@@ -18,14 +15,21 @@ import {
 } from "@/utils/build-doconchain-document-stamp"
 
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
-const CERTIFICATE_ACCESS_TTL_MS = 15 * 60 * 1000
+const MEETING_DC_CODE_PREFIX = "qlegal-dc-code:"
 
-type CertificateAccessEntry = {
-	token: string
-	projectUuid: string | null
-	verificationUuid: string | null
-	certificateUrl: string | null
-	expiresAt: number
+function escapeLikePattern(value: string): string {
+	return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_")
+}
+
+function parseDocumentCodeFromActDescription(description: string | null | undefined): string | null {
+	if (!description?.trim()) return null
+	for (const segment of description.split("|")) {
+		const trimmed = segment.trim()
+		if (trimmed.startsWith(MEETING_DC_CODE_PREFIX)) {
+			return trimmed.slice(MEETING_DC_CODE_PREFIX.length).trim() || null
+		}
+	}
+	return null
 }
 
 export type VerifyEnpCommissionStatusResult = {
@@ -65,9 +69,6 @@ function parseProjectUuidFromActDescription(description: string | null | undefin
 @Injectable()
 export class VerifyService {
 	private readonly log = new Logger(VerifyService.name)
-	private readonly certificateAccess = new Map<string, CertificateAccessEntry>()
-
-	constructor(private readonly dc: DoconchainAdapterService) {}
 
 	async verifyDocument(input: {
 		code?: string
@@ -95,256 +96,51 @@ export class VerifyService {
 			}
 		}
 
-		let registryContext = await this.loadRegistryContext({
+		// QSign / local ledger only: QS codes are handled on `/verify/document/{code}`; non-QS
+		// vault codes must already be on the notarial register (prod backfill). No live
+		// DocOnChain authenticity call.
+		if (!code) {
+			throw new BadRequestException(
+				"Provide a document code. To verify by file, upload the PDF on the verify page."
+			)
+		}
+
+		const local = await this.verifyFromLocalLedger({
+			code,
+			actNumber,
+			projectUuid: projectUuidInput,
+			now,
+			nowIso,
+		})
+		if (local) return local
+
+		const registryContext = await this.loadRegistryContext({
 			actNumber,
 			projectUuid: projectUuidInput,
 			code,
 		})
-		const tokenEmail = registryContext.enpEmail ?? doconchainOrgEmailFallback() ?? null
-
-		if (!tokenEmail) {
-			return this.failureResult({
-				now,
-				nowIso,
-				verificationStatus: "unavailable",
-				reason:
-					"Could not determine which notary performed this act. Provide an act number or contact support.",
-				message: "Verification is temporarily unavailable.",
-				registryContext,
-			})
-		}
-
-		const devMock = doconchainDevMockOnFailure()
-		const tokenOpts = {
-			allowOrgFallback: true,
-			allowMock: devMock || !this.dc.isConfigured(),
-		} as const
-
-		let token: string
-		try {
-			token = await this.dc.getAccessToken(tokenEmail, tokenOpts)
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`Verify: DocOnChain token failed for ${tokenEmail}: ${msg.slice(0, 200)}`)
-			return this.failureResult({
-				now,
-				nowIso,
-				verificationStatus: "unavailable",
-				reason: "Could not connect to DocOnChain verification.",
-				message: msg.slice(0, 240),
-				registryContext,
-			})
-		}
-
-		let resolved = await this.dc.resolveDoconchainVerifyUserUuid(token)
-		// Memory-cached opaque tokens skip auth/verify; another remint can revoke them while this
-		// process still serves the dead Bearer. Remint once on 401 from GET /my/profile.
-		if (!resolved.uuid && resolved.unauthorized) {
-			this.log.warn(
-				`Verify: DocOnChain /my/profile 401 for ${tokenEmail}; clearing token cache and reminting once`
-			)
-			await this.dc.clearTokenCacheForEmail(tokenEmail)
-			try {
-				token = await this.dc.getAccessToken(tokenEmail, tokenOpts)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Verify: DocOnChain remint after profile 401 failed for ${tokenEmail}: ${msg.slice(0, 200)}`
-				)
-				return this.failureResult({
-					now,
-					nowIso,
-					verificationStatus: "unavailable",
-					reason: "Could not connect to DocOnChain verification.",
-					message: msg.slice(0, 240),
-					registryContext,
-				})
-			}
-			resolved = await this.dc.resolveDoconchainVerifyUserUuid(token)
-		}
-
-		const userUuid = resolved.uuid
-		if (!userUuid) {
-			return this.failureResult({
-				now,
-				nowIso,
-				verificationStatus: "unavailable",
-				reason:
-					"Could not resolve DocOnChain user uuid (GET /my/profile). Ensure the notary/org token is valid, or set DOCONCHAIN_VERIFY_USER_UUID.",
-				message:
-					"Document verification could not determine the DocOnChain account for this document.",
-				registryContext,
-			})
-		}
-
-		const dcResult = await this.dc.verifyDocumentAuthenticity({
-			token,
-			userUuid,
-			code,
-			pdf: input.pdf,
-			filename: input.filename,
-			allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
+		return this.failureResult({
+			now,
+			nowIso,
+			verificationStatus: "not_found",
+			reason:
+				"No sealed document matches this code in the local notarial ledger. Confirm the code, or upload the notarized PDF.",
+			message: "Document not found in the sealed records on this platform.",
+			registryContext,
+			documentCode: code,
 		})
-
-		const verifiedAt = dcResult.verifiedAt ?? nowIso
-
-		if (dcResult.ok) {
-			const doconchainVerificationUuid = dcResult.verificationUuid?.trim() || null
-			let doconchainProjectUuid =
-				dcResult.projectUuid?.trim() ||
-				projectUuidInput ||
-				registryContext.doconchainProjectUuid ||
-				null
-
-			let doconchainDetails: VerifyDocumentResult["doconchainDetails"] = null
-			let certificateAccessKey: string | null = null
-			let hasCertificateOfCompletion = false
-			let certificateUrl: string | null = null
-
-			if (!token.startsWith("mock_dc_token_") && doconchainVerificationUuid) {
-				const show = await this.dc.fetchDoconchainVerificationDetails({
-					token,
-					verificationUuid: doconchainVerificationUuid,
-				})
-				doconchainProjectUuid = doconchainProjectUuid || show.projectUuid?.trim() || null
-				doconchainDetails = {
-					documentName: show.documentName,
-					verificationDate: show.verificationDate,
-					projectName: show.projectName,
-					projectReferenceNumber: show.projectReferenceNumber,
-					projectUuid: show.projectUuid,
-					doconchainStatus: show.status,
-					signers: show.signers,
-				}
-
-				if (doconchainProjectUuid) {
-					const passport = await this.dc.fetchProjectPassportCertificateUrl({
-						token,
-						projectUuid: doconchainProjectUuid,
-					})
-					certificateUrl = passport.certificateUrl
-				}
-
-				if (certificateUrl) {
-					certificateAccessKey = this.issueCertificateAccess({
-						token,
-						projectUuid: doconchainProjectUuid,
-						verificationUuid: doconchainVerificationUuid,
-						certificateUrl,
-					})
-					hasCertificateOfCompletion = true
-				} else if (doconchainProjectUuid) {
-					this.log.warn(
-						`Verify: passport certificate_url missing for project ${doconchainProjectUuid.slice(0, 12)}`
-					)
-				}
-			}
-
-			// A code alone finds no register entry up front: the lookup reads an act number or a
-			// project uuid. DocOnChain has now named the project, so read the register by it, or
-			// the notary, the act number and the date come back empty for a sealed document.
-			if (!registryContext.actId && doconchainProjectUuid) {
-				registryContext = await this.loadRegistryContext({ projectUuid: doconchainProjectUuid })
-			}
-
-			return {
-				isValid: true,
-				verificationStatus: dcResult.status,
-				documentId: registryContext.actId,
-				documentCode: dcResult.documentCode,
-				actNumber: registryContext.actNumber,
-				title: registryContext.title ?? doconchainDetails?.projectName ?? null,
-				enpName: registryContext.enpName,
-				executedAt: registryContext.executedAt,
-				verifiedAt,
-				reason: null,
-				message: dcResult.message,
-				doconchainProjectUuid,
-				doconchainVerificationUuid,
-				certificateAccessKey,
-				hasCertificateOfCompletion,
-				doconchainDetails,
-				createdAt: now,
-				updatedAt: now,
-			}
-		}
-
-		return {
-			isValid: false,
-			verificationStatus: dcResult.status,
-			documentId: registryContext.actId,
-			documentCode: dcResult.documentCode ?? code ?? null,
-			actNumber: registryContext.actNumber,
-			title: registryContext.title,
-			enpName: registryContext.enpName,
-			executedAt: registryContext.executedAt,
-			verifiedAt,
-			reason: dcResult.message,
-			message: dcResult.message,
-			doconchainProjectUuid:
-				dcResult.projectUuid?.trim() || projectUuidInput || registryContext.doconchainProjectUuid,
-			doconchainVerificationUuid: dcResult.verificationUuid?.trim() || null,
-			certificateAccessKey: null,
-			hasCertificateOfCompletion: false,
-			doconchainDetails: null,
-			createdAt: now,
-			updatedAt: now,
-		}
 	}
 
 	async streamCertificateOfCompletion(
-		accessKey: string,
-		res: Response,
-		opts?: { download?: boolean }
+		_accessKey: string,
+		_res: Response,
+		_opts?: { download?: boolean }
 	): Promise<void> {
-		const key = accessKey.trim()
-		if (!key) throw new NotFoundException("Certificate access key is required.")
-
-		const entry = this.certificateAccess.get(key)
-		if (!entry || Date.now() > entry.expiresAt) {
-			this.certificateAccess.delete(key)
-			throw new NotFoundException(
-				"Certificate access expired. Verify the document again to view the Certificate of Completion."
-			)
-		}
-
-		const ok = await this.dc.streamCertificateOfCompletionToResponse(res, {
-			token: entry.token,
-			projectUuid: entry.projectUuid,
-			verificationUuid: entry.verificationUuid,
-			certificateUrl: entry.certificateUrl,
-			asAttachment: opts?.download === true,
-		})
-		if (!ok) {
-			throw new NotFoundException(
-				"Could not load the Certificate of Completion PDF from DocOnChain."
-			)
-		}
-	}
-
-	private issueCertificateAccess(args: {
-		token: string
-		projectUuid: string | null
-		verificationUuid: string | null
-		certificateUrl: string
-	}): string {
-		const key = randomUUID()
-		this.certificateAccess.set(key, {
-			token: args.token,
-			projectUuid: args.projectUuid,
-			verificationUuid: args.verificationUuid,
-			certificateUrl: args.certificateUrl,
-			expiresAt: Date.now() + CERTIFICATE_ACCESS_TTL_MS,
-		})
-		if (this.certificateAccess.size > 500) this.pruneCertificateAccess()
-		return key
-	}
-
-	private pruneCertificateAccess(): void {
-		const now = Date.now()
-		for (const [key, entry] of this.certificateAccess) {
-			if (entry.expiresAt <= now) this.certificateAccess.delete(key)
-		}
+		// Document authenticity no longer mints DocOnChain passport access keys. QS seals use
+		// `/document-access/{code}/certificate-of-completion` instead.
+		throw new NotFoundException(
+			"Certificate of Completion is not available from this legacy verify endpoint. Use the QS verification page for documents sealed on this platform."
+		)
 	}
 
 	private failureResult(args: {
@@ -354,12 +150,13 @@ export class VerifyService {
 		reason: string
 		message: string
 		registryContext: Awaited<ReturnType<VerifyService["loadRegistryContext"]>>
+		documentCode?: string | null
 	}): VerifyDocumentResult {
 		return {
 			isValid: false,
 			verificationStatus: args.verificationStatus,
 			documentId: args.registryContext.actId,
-			documentCode: null,
+			documentCode: args.documentCode ?? null,
 			actNumber: args.registryContext.actNumber,
 			title: args.registryContext.title,
 			enpName: args.registryContext.enpName,
@@ -375,6 +172,101 @@ export class VerifyService {
 			createdAt: args.now,
 			updatedAt: args.now,
 		}
+	}
+
+	/**
+	 * Local ledger path for DocOnChain-era vault codes stored as `qlegal-dc-code:…` on the
+	 * registry act (and optionally an archived sealed PDF on the QuickSign project). Returns
+	 * null when the code is not on file.
+	 */
+	private async verifyFromLocalLedger(args: {
+		code: string
+		actNumber?: string
+		projectUuid?: string
+		now: Date
+		nowIso: string
+	}): Promise<VerifyDocumentResult | null> {
+		const act = await this.findActByDocumentCode(args.code)
+		if (!act) return null
+
+		if (args.actNumber && act.actNumber !== args.actNumber) {
+			this.log.warn(
+				`Verify local ledger: code ${args.code.slice(0, 12)}… matches act ${act.actNumber} but request sent ${args.actNumber}`
+			)
+			return null
+		}
+
+		const storedCode = parseDocumentCodeFromActDescription(act.description) ?? args.code
+		const doconchainProjectUuid =
+			parseProjectUuidFromActDescription(act.description) ??
+			(args.projectUuid?.trim() || null)
+
+		if (
+			args.projectUuid?.trim() &&
+			doconchainProjectUuid &&
+			args.projectUuid.trim() !== doconchainProjectUuid
+		) {
+			return null
+		}
+
+		let title = act.title
+		let hasArchive = false
+		if (doconchainProjectUuid) {
+			const [project] = await db
+				.select({
+					title: quicksignProjects.title,
+					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				})
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.doconchainProjectUuid, doconchainProjectUuid))
+				.limit(1)
+			if (project?.title?.trim()) title = project.title.trim()
+			hasArchive = Boolean(project?.notarizedFileObjectId)
+		}
+
+		const enpName = await this.loadEnpDisplayName(act.enpUserId)
+
+		return {
+			isValid: true,
+			verificationStatus: "verified",
+			documentId: act.id,
+			documentCode: storedCode,
+			actNumber: act.actNumber,
+			title,
+			enpName,
+			executedAt: act.executedAt.toISOString(),
+			verifiedAt: args.nowIso,
+			reason: null,
+			message: hasArchive
+				? "Verified against the local sealed document ledger."
+				: "Verified against the notarial register (document code on file).",
+			doconchainProjectUuid,
+			doconchainVerificationUuid: null,
+			certificateAccessKey: null,
+			hasCertificateOfCompletion: false,
+			doconchainDetails: null,
+			createdAt: args.now,
+			updatedAt: args.now,
+		}
+	}
+
+	private async findActByDocumentCode(
+		code: string
+	): Promise<typeof registryActs.$inferSelect | null> {
+		const trimmed = code.trim()
+		if (!trimmed) return null
+		const needle = `${MEETING_DC_CODE_PREFIX}${escapeLikePattern(trimmed)}`
+		const rows = await db
+			.select()
+			.from(registryActs)
+			.where(sql`${registryActs.description} LIKE ${`%${needle}%`} ESCAPE '\\'`)
+			.limit(25)
+		const lower = trimmed.toLowerCase()
+		return (
+			rows.find(
+				row => parseDocumentCodeFromActDescription(row.description)?.toLowerCase() === lower
+			) ?? null
+		)
 	}
 
 	private async loadRegistryContext(input: {
@@ -417,6 +309,8 @@ export class VerifyService {
 				.where(sql`${registryActs.description} LIKE ${`%${needle}%`}`)
 				.limit(1)
 			actRow = row
+		} else if (input.code?.trim()) {
+			actRow = (await this.findActByDocumentCode(input.code.trim())) ?? undefined
 		}
 
 		if (!actRow && input.projectUuid) {

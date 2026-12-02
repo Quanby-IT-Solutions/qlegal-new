@@ -21,6 +21,7 @@ import { V1Module } from "@/modules/v1/v1.module"
 
 import { ORPCCommonModule } from "./common/orpc/orpc.module"
 import { SessionModule } from "./common/session/session.module"
+import { SigningModule } from "./common/signing/signing.module"
 import { env } from "./config/env.config"
 import { DoconchainModule } from "./services/doconchain/doconchain.module"
 import { DocusignModule } from "./services/docusign/docusign.module"
@@ -55,6 +56,7 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		SessionModule,
 		DoconchainModule,
 		DocusignModule,
+		SigningModule,
 		LmsModule,
 		ScRegistryModule,
 		// oRPC setup

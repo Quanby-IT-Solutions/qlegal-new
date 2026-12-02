@@ -2,12 +2,12 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import { ArrowDown01Icon, File01Icon } from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, File01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { CtcComplianceForm, SignedDocument, UserProfile } from "@repo/contracts"
+import type { NotarialRecordRequestSummary, SignedDocument, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -26,9 +26,16 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { RevisedBadge } from "@/features/notarized-revisions/components/revised-badge"
+import { useMyNotarialRecordRequestsQuery } from "@/features/notarial-record-requests/api/notarial-record-requests.hooks"
+import {
+	hasOpenNotarialRequest,
+	NotarialRequestStatusBadges,
+} from "@/features/notarial-record-requests/components/notarial-request-status-badges"
+import { RequestInspectionDialog } from "@/features/notarial-record-requests/components/request-inspection-dialog"
+import { RequestReproductionDialog } from "@/features/notarial-record-requests/components/request-reproduction-dialog"
 
 import {
-	useRequestCertifiedTrueCopyMutation,
 	useRequestVoidDocumentMutation,
 	useSignedCtcPaymentReturnFromAltPayNet,
 	useSignedDocumentsQuery,
@@ -40,10 +47,19 @@ import {
 	resolveNotarizedHighlight,
 	type NotarizedHighlightTarget,
 } from "../lib/notarized-highlight"
+import {
+	NOTARIZED_INVITEE_EMPTY_COPY,
+	NOTARIZED_LIST_TABS,
+	NOTARIZED_OWNER_EMPTY_COPY,
+	defaultNotarizedListTab,
+	partitionSignedDocuments,
+	type NotarizedListTab,
+} from "../lib/notarized-tabs"
 import { NotarizedHighlight } from "./notarized-highlight"
-import { defaultRequesterAddress, defaultRequesterName, RequestCtcModal } from "./request-ctc-modal"
+import { RequestCtcDialog } from "./request-ctc-dialog"
 import { RequestVoidDialog } from "./request-void-dialog"
 import {
+	CtcReviewStatusBadge,
 	CtcStatusBadge,
 	SignedDocumentActions,
 	VoidRequestStatusBadge,
@@ -51,6 +67,22 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const signedApi = orpc as any
+
+const NOTARIZED_TAB_ICONS: Record<NotarizedListTab, typeof File01Icon> = {
+	owner: File01Icon,
+	invited_signer: PencilEdit02Icon,
+}
+
+const notarizedTabSelectedClass =
+	"bg-[#0047ff] text-white hover:bg-[#003bd6] hover:text-white dark:bg-[#2563eb] dark:hover:bg-[#1d4ed8] border border-transparent shadow-sm"
+
+function InvitedToSignBadge() {
+	return (
+		<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-medium">
+			Invited to sign
+		</Badge>
+	)
+}
 
 function formatCompletedAt(iso: string): string {
 	try {
@@ -109,11 +141,23 @@ export function SignedContent() {
 
 	useSignedCtcPaymentReturnFromAltPayNet()
 	const listQ = useSignedDocumentsQuery(Boolean(isPrincipal && !profileQ.isPending))
-	const requestCtc = useRequestCertifiedTrueCopyMutation()
 	const requestVoid = useRequestVoidDocumentMutation()
 	const [page, setPage] = React.useState(1)
 	const [ctcTarget, setCtcTarget] = React.useState<SignedDocument | null>(null)
 	const [voidTarget, setVoidTarget] = React.useState<SignedDocument | null>(null)
+	// RON-144: Inspection / Reproduction requests by registry act, for status and gating.
+	const notarialQ = useMyNotarialRecordRequestsQuery(Boolean(isPrincipal && !profileQ.isPending))
+	const [inspectionTarget, setInspectionTarget] = React.useState<SignedDocument | null>(null)
+	const [reproductionTarget, setReproductionTarget] = React.useState<SignedDocument | null>(null)
+	const notarialByAct = React.useMemo(() => {
+		const map = new Map<string, NotarialRecordRequestSummary[]>()
+		for (const request of notarialQ.data ?? []) {
+			const list = map.get(request.registryActId) ?? []
+			list.push(request)
+			map.set(request.registryActId, list)
+		}
+		return map
+	}, [notarialQ.data])
 	const [voidAttachmentUploading, setVoidAttachmentUploading] = React.useState(false)
 
 	React.useEffect(() => {
@@ -140,11 +184,36 @@ export function SignedContent() {
 		() => (Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []),
 		[listQ.data]
 	)
-	const grouped = React.useMemo(() => groupByAppointment(signedDocuments), [signedDocuments])
+	const { owner: ownerDocuments, invitedSigner: invitedSignerDocuments } = React.useMemo(
+		() => partitionSignedDocuments(signedDocuments),
+		[signedDocuments]
+	)
 	const highlight = React.useMemo(
 		() => resolveNotarizedHighlight(parseNotarizedHighlightSearch(searchParams), signedDocuments),
 		[searchParams, signedDocuments]
 	)
+	const highlightedRelation = React.useMemo(() => {
+		if (highlight.kind !== "session" && highlight.kind !== "document") return null
+		const match = signedDocuments.find(doc => {
+			if (doc.appointmentId !== highlight.appointmentId) return false
+			if (highlight.kind === "document") return doc.documentFileId === highlight.documentFileId
+			return true
+		})
+		return match?.viewerRelation ?? null
+	}, [highlight, signedDocuments])
+	const suggestedTab = defaultNotarizedListTab({
+		ownerCount: ownerDocuments.length,
+		invitedSignerCount: invitedSignerDocuments.length,
+		highlightedRelation,
+	})
+	const [userTab, setUserTab] = React.useState<NotarizedListTab | null>(null)
+	const activeTab = userTab ?? suggestedTab
+	const visibleDocuments =
+		activeTab === "invited_signer" ? invitedSignerDocuments : ownerDocuments
+	const grouped = React.useMemo(() => groupByAppointment(visibleDocuments), [visibleDocuments])
+	React.useEffect(() => {
+		setPage(1)
+	}, [activeTab])
 
 	const pageSize = 8
 	const currentPage = Math.min(page, Math.max(1, Math.ceil(grouped.length / pageSize)))
@@ -154,33 +223,6 @@ export function SignedContent() {
 		const index = grouped.findIndex(group => group.appointmentId === highlight.appointmentId)
 		if (index >= 0) setPage(Math.floor(index / pageSize) + 1)
 	}, [highlight, grouped])
-
-	async function submitCtcRequest(input: {
-		requesterAddress: string
-		enbCompliance: CtcComplianceForm
-		signatureImageData: string
-	}) {
-		if (!ctcTarget) return
-		try {
-			await requestCtc.mutateAsync({
-				appointmentId: ctcTarget.appointmentId,
-				documentFileId: ctcTarget.documentFileId,
-				requesterAddress: input.requesterAddress,
-				enbCompliance: input.enbCompliance,
-				signatureImageData: input.signatureImageData,
-			})
-			if (input.enbCompliance.paymentMethod === "online") {
-				toast.success(
-					"Certified true copy request sent. Pay from this page after your notary approves."
-				)
-			} else {
-				toast.success("Certified true copy request sent to your notary.")
-			}
-			setCtcTarget(null)
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not submit your request."))
-		}
-	}
 
 	async function submitVoidRequest(reason: string, file: File | null) {
 		if (!voidTarget) return
@@ -252,24 +294,78 @@ export function SignedContent() {
 		)
 	}
 
-	if (grouped.length === 0) {
-		return (
-			<Card>
-				<CardContent className="text-muted-foreground py-10 text-sm">
-					Signed documents will appear here after your notarization session is complete.
-				</CardContent>
-			</Card>
-		)
+	const tabCounts: Record<NotarizedListTab, number> = {
+		owner: ownerDocuments.length,
+		invited_signer: invitedSignerDocuments.length,
 	}
 
 	return (
 		<div className="space-y-4">
-			<div className="bg-muted/30 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
-				<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-					Certified true copy requests are paid online on this page.
-				</p>
-				<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
+			<div
+				role="tablist"
+				aria-label="Notarized documents"
+				className="grid w-full min-w-0 grid-cols-2 gap-1.5 sm:w-auto sm:inline-grid"
+			>
+				{NOTARIZED_LIST_TABS.map(tab => {
+					const selected = activeTab === tab.key
+					const count = tabCounts[tab.key]
+					return (
+						<button
+							key={tab.key}
+							type="button"
+							role="tab"
+							aria-selected={selected}
+							onClick={() => setUserTab(tab.key)}
+							className={cn(
+								"inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors",
+								selected
+									? notarizedTabSelectedClass
+									: cn(
+											"border-border bg-card text-foreground border",
+											"hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_6%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_12%,transparent)]"
+										)
+							)}
+						>
+							<HugeiconsIcon
+								icon={NOTARIZED_TAB_ICONS[tab.key]}
+								className="size-3.5 shrink-0"
+								aria-hidden
+							/>
+							{tab.label}
+							<span
+								className={cn(
+									"tabular-nums rounded-full px-1.5 py-px text-[10px] font-semibold",
+									selected ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
+								)}
+							>
+								{count}
+							</span>
+						</button>
+					)
+				})}
 			</div>
+			{activeTab === "owner" ? (
+				<div className="bg-muted/30 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
+					<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
+						Certified true copy requests are paid online on this page.
+					</p>
+					<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
+				</div>
+			) : (
+				<div className="flex justify-end">
+					<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
+				</div>
+			)}
+			{grouped.length === 0 ? (
+				<Card>
+					<CardContent className="text-muted-foreground py-10 text-sm">
+						{activeTab === "invited_signer"
+							? NOTARIZED_INVITEE_EMPTY_COPY
+							: NOTARIZED_OWNER_EMPTY_COPY}
+					</CardContent>
+				</Card>
+			) : (
+				<>
 
 			<div className="grid items-start gap-4 md:grid-cols-2 lg:hidden">
 				{pageGroups.map(group => (
@@ -279,6 +375,9 @@ export function SignedContent() {
 						highlight={highlight}
 						onRequestCtc={setCtcTarget}
 						onRequestVoid={setVoidTarget}
+						onRequestInspection={setInspectionTarget}
+						onRequestReproduction={setReproductionTarget}
+						notarialByAct={notarialByAct}
 					/>
 				))}
 			</div>
@@ -301,6 +400,9 @@ export function SignedContent() {
 								highlight={highlight}
 								onRequestCtc={setCtcTarget}
 								onRequestVoid={setVoidTarget}
+								onRequestInspection={setInspectionTarget}
+								onRequestReproduction={setReproductionTarget}
+								notarialByAct={notarialByAct}
 							/>
 						))}
 					</tbody>
@@ -313,19 +415,27 @@ export function SignedContent() {
 				onPageChange={setPage}
 				variant="flat"
 			/>
+				</>
+			)}
 
-			<RequestCtcModal
-				open={Boolean(ctcTarget)}
+			<RequestCtcDialog
+				document={ctcTarget}
 				onOpenChange={open => !open && setCtcTarget(null)}
-				documentTitle={ctcTarget?.documentTitle ?? ""}
-				documentType={ctcTarget?.documentType}
-				enpName={ctcTarget?.enpName ?? "your notary"}
-				entryHint={ctcTarget?.registryEntryHint}
-				requesterName={defaultRequesterName(profile)}
-				defaultAddress={defaultRequesterAddress(profile)}
 				kycVerified={kycVerified}
-				isSubmitting={requestCtc.isPending}
-				onSubmit={submitCtcRequest}
+			/>
+
+			<RequestInspectionDialog
+				document={inspectionTarget}
+				onOpenChange={open => !open && setInspectionTarget(null)}
+				kycVerified={kycVerified}
+				onRequestCertifiedTrueCopy={setCtcTarget}
+			/>
+
+			<RequestReproductionDialog
+				document={reproductionTarget}
+				onOpenChange={open => !open && setReproductionTarget(null)}
+				kycVerified={kycVerified}
+				onRequestCertifiedTrueCopy={setCtcTarget}
 			/>
 
 			<RequestVoidDialog
@@ -346,12 +456,18 @@ function SignedSessionCard({
 	highlight,
 	onRequestCtc,
 	onRequestVoid,
+	onRequestInspection,
+	onRequestReproduction,
+	notarialByAct,
 }: {
 	group: GroupedSigned
 	initiallyOpen?: boolean
 	highlight: NotarizedHighlightTarget
 	onRequestCtc: (doc: SignedDocument) => void
 	onRequestVoid: (doc: SignedDocument) => void
+	onRequestInspection?: (doc: SignedDocument) => void
+	onRequestReproduction?: (doc: SignedDocument) => void
+	notarialByAct?: ReadonlyMap<string, NotarialRecordRequestSummary[]>
 }) {
 	const sessionHighlighted =
 		highlight.kind === "session" && highlight.appointmentId === group.appointmentId
@@ -380,6 +496,9 @@ function SignedSessionCard({
 								<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-medium">
 									QuickSign
 								</Badge>
+							) : null}
+							{group.documents[0]?.viewerRelation === "invited_signer" ? (
+								<InvitedToSignBadge />
 							) : null}
 							<Badge variant="secondary" className="h-5 px-1.5 text-[0.625rem] font-medium">
 								{group.documents.length} {group.documents.length === 1 ? "document" : "documents"}
@@ -426,6 +545,9 @@ function SignedSessionCard({
 													<p className="text-sm leading-snug font-medium break-words">
 														{doc.documentTitle}
 													</p>
+													{doc.qsignRevisionNumber ? (
+														<RevisedBadge code={doc.qsignVerificationCode} />
+													) : null}
 													{doc.documentType ? (
 														<p className="text-muted-foreground text-xs">{doc.documentType}</p>
 													) : null}
@@ -437,12 +559,24 @@ function SignedSessionCard({
 												</div>
 											</div>
 											<div className="space-y-3 border-t pt-4">
-												{(doc.ctcRequest || doc.voidRequest) && (
+												{(doc.ctcRequest ||
+													doc.ctcReview ||
+													doc.voidRequest ||
+													Boolean(doc.registryActId && notarialByAct?.get(doc.registryActId)?.length)) && (
 													<div className="flex flex-wrap gap-1.5">
-														{doc.ctcRequest ? <CtcStatusBadge ctc={doc.ctcRequest} /> : null}
+														{doc.ctcReview ? (
+															<CtcReviewStatusBadge review={doc.ctcReview} />
+														) : doc.ctcRequest ? (
+															<CtcStatusBadge ctc={doc.ctcRequest} />
+														) : null}
 														{doc.voidRequest ? (
 															<VoidRequestStatusBadge voidRequest={doc.voidRequest} />
 														) : null}
+														<NotarialRequestStatusBadges
+															requests={
+																doc.registryActId ? notarialByAct?.get(doc.registryActId) : undefined
+															}
+														/>
 													</div>
 												)}
 
@@ -451,11 +585,37 @@ function SignedSessionCard({
 													documentFileId={doc.documentFileId}
 													documentTitle={doc.documentTitle}
 													documentPassword={doc.documentPassword}
+													viewerRelation={doc.viewerRelation}
+													qsignVerificationCode={doc.qsignVerificationCode ?? null}
 													ctcRequest={doc.ctcRequest}
+													ctcReview={doc.ctcReview ?? null}
+													canRequestCtc={Boolean(doc.registryActId)}
 													voidRequest={doc.voidRequest}
-													canRequestVoid={Boolean(doc.registryActId)}
+													canRequestVoid={
+														doc.viewerRelation === "owner" && Boolean(doc.registryActId)
+													}
 													onRequestCertifiedTrueCopy={() => onRequestCtc(doc)}
 													onRequestVoid={() => onRequestVoid(doc)}
+													canRequestInspection={
+														doc.viewerRelation === "owner" &&
+														Boolean(doc.registryActId) &&
+														Boolean(onRequestInspection) &&
+														!hasOpenNotarialRequest(
+															doc.registryActId ? notarialByAct?.get(doc.registryActId) : undefined,
+															"inspection"
+														)
+													}
+													onRequestInspection={() => onRequestInspection?.(doc)}
+													canRequestReproduction={
+														doc.viewerRelation === "owner" &&
+														Boolean(doc.registryActId) &&
+														Boolean(onRequestReproduction) &&
+														!hasOpenNotarialRequest(
+															doc.registryActId ? notarialByAct?.get(doc.registryActId) : undefined,
+															"reproduction"
+														)
+													}
+													onRequestReproduction={() => onRequestReproduction?.(doc)}
 												/>
 											</div>
 										</div>
@@ -506,6 +666,11 @@ function SignedSessionTableRow(props: React.ComponentProps<typeof SignedSessionC
 							<p className="text-muted-foreground text-xs">
 								{group.documents.length} {group.documents.length === 1 ? "document" : "documents"}
 							</p>
+							{group.documents[0]?.viewerRelation === "invited_signer" ? (
+								<div className="mt-1">
+									<InvitedToSignBadge />
+								</div>
+							) : null}
 						</div>
 					</div>
 				</td>

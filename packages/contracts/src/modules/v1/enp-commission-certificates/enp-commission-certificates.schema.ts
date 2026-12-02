@@ -170,11 +170,7 @@ export const AdminVerifyNpnCommissionSchema = z.object({
 		.string()
 		.transform(normalizeNpnForLookup)
 		.pipe(z.string().regex(NPN_COMMISSION_REGEX, "Enter an NPN like NPN-2025-012345 or 2019-12.")),
-	rollNo: z
-		.string()
-		.trim()
-		.regex(ROLL_NUMBER_REGEX, "Use 1 to 6 digits.")
-		.optional(),
+	rollNo: z.string().trim().regex(ROLL_NUMBER_REGEX, "Use digits only.").optional(),
 })
 
 /**

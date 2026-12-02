@@ -7,10 +7,13 @@ import {
 } from "./edst-session-start-gate"
 
 const unsaved = { transactionNo: null, paidAt: null, atcCode: "DST114" }
+// d8ab28b2e: a receipt is saved only once every stamp also has its amount (and ATC).
 const saved = {
 	transactionNo: "123",
 	paidAt: "2026-10-29T01:00:00.000Z",
 	atcCode: "DST114",
+	edstCount: 1,
+	amountPhp: 45,
 }
 
 describe("sessionStartBlockedByIncompleteEdst", () => {
@@ -26,6 +29,24 @@ describe("sessionStartBlockedByIncompleteEdst", () => {
 
 	it("allows start once every stamped document is saved", () => {
 		expect(sessionStartBlockedByIncompleteEdst([saved])).toBe(false)
+	})
+
+	it("blocks while a stamp has no amount, even with a transaction number and ATC", () => {
+		expect(sessionStartBlockedByIncompleteEdst([{ ...saved, amountPhp: 0 }])).toBe(true)
+		// Shared BIR model: only the total amount matters, not each expanded row.
+		expect(
+			sessionStartBlockedByIncompleteEdst([
+				{
+					...saved,
+					edstCount: 2,
+					amountPhp: 0,
+					stamps: [
+						{ amountPhp: 0, atcCode: "DST114" },
+						{ amountPhp: 0, atcCode: "DST114" },
+					],
+				},
+			])
+		).toBe(true)
 	})
 })
 

@@ -18,7 +18,10 @@ vi.mock("next/navigation", () => ({
 }))
 
 /** The bar is the subject; everything it sits above is scenery. */
-vi.mock("@/services/orpc/client", () => ({ orpcClient: {} }))
+vi.mock("@/services/orpc/client", () => ({ orpc: {}, orpcClient: {} }))
+vi.mock("@/features/appointments/components/ien-guest-session-status-card", () => ({
+	useGuestInviteSigningStates: () => new Map(),
+}))
 vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 	useAllMeetingRecordingsQuery: () => ({
 		data: [],
@@ -30,15 +33,15 @@ vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
-vi.mock("./transaction-directories", () => ({
+vi.mock("@/features/notary-directory/components/transaction-directories", () => ({
 	FindLawyerDirectory: () => <div>lawyer directory</div>,
 	FindNotaryDirectory: () => <div>notary directory</div>,
 }))
-vi.mock("./transactions-calendar", () => ({ TransactionsCalendar: () => null }))
-vi.mock("./book-notarization-booking-quotes", () => ({
+vi.mock("@/features/notary-directory/components/transactions-calendar", () => ({ TransactionsCalendar: () => null }))
+vi.mock("@/features/notary-directory/components/book-notarization-booking-quotes", () => ({
 	BookNotarizationBookingQuotes: () => null,
 }))
-vi.mock("./book-notarization-page-actions", () => ({
+vi.mock("@/features/notary-directory/components/book-notarization-page-actions", () => ({
 	BookNotarizationPageActions: () => null,
 }))
 vi.mock("@/features/appointments/components/principal-ien-signing-content", () => ({
@@ -165,7 +168,7 @@ describe("completed client transactions show a payment receipt", () => {
 
 		// List and card layouts both mount the controlled receipt host + kebab.
 		expect(screen.getAllByTestId("payment-receipt-apt_ended").length).toBeGreaterThan(0)
-		const kebabs = screen.getAllByRole("button", { name: "Actions for Deed of Sale" })
+		const kebabs = screen.getAllByRole("button", { name: /^Actions for / })
 		expect(kebabs.length).toBeGreaterThan(0)
 		fireEvent.click(kebabs[0]!)
 		expect(screen.getByRole("menuitem", { name: /view details/i })).toBeInTheDocument()

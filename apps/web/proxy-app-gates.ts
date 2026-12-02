@@ -34,6 +34,8 @@ const MFA_BYPASS_PATHS = [
 	"/oauth/callback",
 	"/mfa",
 	"/verify-email",
+	// CRL distribution point for the Quanby Signing CA; fetched anonymously.
+	"/crl",
 ]
 
 function isAllowedPath(pathname: string): boolean {
@@ -51,6 +53,8 @@ const MAINTENANCE_BYPASS_PREFIXES = [
 	"/unsupported-browser",
 	"/unsupported-browser.html",
 	"/admin",
+	// Legacy admin Audit Trails URL (redirects to `/admin/audit-trails`).
+	"/audit-trails",
 	"/warehouse",
 	"/accounting",
 	"/sales",
@@ -67,6 +71,7 @@ const MAINTENANCE_BYPASS_PREFIXES = [
 	"/oauth",
 	"/sso",
 	"/onboarding",
+	"/crl",
 ]
 
 function isMaintenanceBypass(pathname: string): boolean {
@@ -269,10 +274,13 @@ export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> 
 		const dbOn =
 			env.NODE_ENV === "development" || env.NODE_ENV === "test" ? false : await isDbMaintenanceOn()
 		if (envOn || dbOn) {
+			// Redirect (not rewrite): rewriting non-/maintenance URLs to the maintenance
+			// page 500s on document/RSC requests in production Next, while a hard
+			// navigation to `/maintenance` renders correctly.
 			const next = req.nextUrl.clone()
 			next.pathname = "/maintenance"
 			next.search = ""
-			return NextResponse.rewrite(next)
+			return NextResponse.redirect(next)
 		}
 	}
 

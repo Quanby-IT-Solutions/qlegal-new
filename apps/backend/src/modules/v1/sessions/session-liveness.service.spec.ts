@@ -34,6 +34,7 @@ jest.mock("@repo/db/schema", () => {
 		hypervergeTransactions: table,
 		livenessValidations: table,
 		dailyLivenessValidations: table,
+		sessionRoomGuestInvites: table,
 		sessionRoomGuests: table,
 		sessionRooms: table,
 		subOrgs: table,
@@ -56,6 +57,10 @@ jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => (
 
 jest.mock("@/modules/v1/sessions/lib/is-dev-session-liveness-bypass", () => ({
 	isDevSessionLivenessBypass: jest.fn().mockResolvedValue(false),
+}))
+
+jest.mock("@/modules/v1/platform-modules/lib/daily-liveness-module", () => ({
+	isDailyLivenessModuleEnabled: jest.fn().mockResolvedValue(true),
 }))
 
 jest.mock("@/modules/v1/sessions/lib/is-assigned-meeting-signer", () => ({
@@ -253,10 +258,28 @@ describe("SessionLivenessService guest access with a stale invite link", () => {
 		mockHasMeetingInvite.mockResolvedValueOnce(false)
 		// Token verify path: room invite token row that does not match the provided token.
 		mockSelectLimitOnce([{ hash: "00", exp: new Date(Date.now() + 60_000) }])
+		// Per-invite lookup: a stale token is no invite's own secret either.
+		mockSelectLimitOnce([])
 
 		await expect(
 			service.getSessionLivenessStatus(guestUserId, appointmentId, "stale-token")
 		).rejects.toMatchObject({ code: "FORBIDDEN" })
+	})
+
+	it("refuses a non-invitee holding a live per-invite link with the mismatch code", async () => {
+		mockGuestWithoutRosterRow()
+		mockHasMeetingInvite.mockResolvedValueOnce(false)
+		// Room token does not match...
+		mockSelectLimitOnce([{ hash: "00", exp: new Date(Date.now() + 60_000) }])
+		// ...but the link is some invite's own secret, held by an account that was not invited.
+		mockSelectLimitOnce([{ id: "invite-1", inviteeEmail: "witness@example.com" }])
+
+		await expect(
+			service.getSessionLivenessStatus(guestUserId, appointmentId, "someone-elses-link")
+		).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			data: { code: "GUEST_INVITE_ACCOUNT_MISMATCH" },
+		})
 	})
 
 	it("lets a logged-in invitee through without a guest link (Transactions lobby)", async () => {

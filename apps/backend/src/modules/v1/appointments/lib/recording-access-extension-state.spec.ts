@@ -77,8 +77,10 @@ describe("recording-access-extension-state", () => {
 		expect(next.status).toBe("pending")
 		expect(next.metadata.proofFileObjectId).toBeNull()
 		expect(next.metadata.rejectionReason).toBe("Wrong amount")
-		expect(recordingAccessExtensionSummary({ ...current, status: "pending", metadata: next.metadata })
-			?.proofStatus).toBe("rejected")
+		expect(
+			recordingAccessExtensionSummary({ ...current, status: "pending", metadata: next.metadata })
+				?.proofStatus
+		).toBe("rejected")
 	})
 
 	it("allows confirm only when processing with proof", () => {

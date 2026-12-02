@@ -2,6 +2,7 @@ import {
 	CLIENT_NO_SHOW_CANCEL_REASON,
 	ENP_NO_SHOW_CANCEL_REASON,
 	sessionUsesVideoMeeting,
+	signerUsesIenSigningPath,
 	type Appointment,
 	type MeetingPaymentStatus,
 } from "@repo/contracts"
@@ -13,7 +14,8 @@ export const MEETING_ENDED_BY_NOTARY_STORAGE_KEY = "qlegal-meeting-ended-by-nota
  * True when the participant may open the lobby and join the LiveKit room.
  * Confirmed bookings always get a lobby path (ENP starts session from there); `canStart` is only a time-window hint from the API.
  * Pure in-person IEN appointments never use a LiveKit lobby.
- * Hybrid booking clients who chose IEN also skip the lobby (they use `/ien-sign`).
+ * Hybrid booking clients who chose IEN also skip the lobby (they use `/ien-sign`), and so do
+ * hybrid guest invitees whose seat is in-person.
  */
 export function canAccessMeetingLobby(
 	apt: Appointment,
@@ -21,7 +23,36 @@ export function canAccessMeetingLobby(
 ): boolean {
 	if (!sessionUsesVideoMeeting(apt.sessionMode)) return false
 	if (viewerIsHybridIenBookingClient(apt, opts?.viewerUserId)) return false
+	if (viewerIsHybridIenGuestInvitee(apt)) return false
 	return apt.status === "confirmed" || (apt.status === "in_session" && apt.canRejoin)
+}
+
+/**
+ * Invited guest principal or witness on a hybrid session whose seat is in-person (IEN). They
+ * sign at `/ien-sign` and are never admitted to the LiveKit room, so the lobby would only
+ * answer "You do not have access to this session."
+ */
+export function viewerIsHybridIenGuestInvitee(
+	apt: Pick<Appointment, "sessionMode" | "viewerIsGuestInvitee" | "viewerAppearanceMode">
+): boolean {
+	return (
+		apt.sessionMode === "hybrid" &&
+		apt.viewerIsGuestInvitee === true &&
+		signerUsesIenSigningPath(apt.sessionMode, apt.viewerAppearanceMode)
+	)
+}
+
+/**
+ * Invited guest principal or witness who signs on `/ien-sign`: any guest on a pure in-person
+ * (IEN) booking, or a hybrid guest whose seat is in-person.
+ */
+export function viewerIsIenGuestInvitee(
+	apt: Pick<Appointment, "sessionMode" | "viewerIsGuestInvitee" | "viewerAppearanceMode">
+): boolean {
+	return (
+		apt.viewerIsGuestInvitee === true &&
+		signerUsesIenSigningPath(apt.sessionMode, apt.viewerAppearanceMode)
+	)
 }
 
 /** Booking principal on a hybrid session who chose in-person (IEN) appearance. */
@@ -42,6 +73,19 @@ export function isInPersonQuicksignAppointment(
 	apt: Pick<Appointment, "kind" | "sessionMode">
 ): boolean {
 	return apt.kind === "quicksign" && apt.sessionMode === "in_person"
+}
+
+/**
+ * ENP "Open IEN session" target: live quicksign IEN, or the paid in-person quote shell.
+ * Quote payment keeps `kind: "standard"` until Open IEN upgrades the appointment to
+ * quicksign + in_session — without this, the detail page shows "Start session" with no CTA.
+ */
+export function isInPersonIenNotarizationAppointment(
+	apt: Pick<Appointment, "kind" | "sessionMode" | "appointmentPurpose">
+): boolean {
+	if (apt.sessionMode !== "in_person") return false
+	if ((apt.appointmentPurpose ?? "notarization") === "consultation") return false
+	return apt.kind === "quicksign" || apt.kind === "standard"
 }
 
 /**
@@ -94,15 +138,30 @@ export function ienInPersonReturnPath(args: { isEnp: boolean; appointmentId: str
 }
 
 /**
- * Post-sign / "back" target from IEN sign. Pure in-person QuickSign never uses `/meeting`.
- * Hybrid and remote sessions still return to the video meeting route.
+ * Post-sign / "back" target from IEN sign (and qsign-sign fallback when the tab cannot close).
+ *
+ * Anyone finishing `/ien-sign` (pure IEN or hybrid in-person) goes to the appointment
+ * detail page (ENP → `/ien-session`) — never `/meeting`, which is LiveKit-only.
+ * Hybrid booking clients who chose IEN also skip `/meeting` even if they landed on
+ * `/qsign-sign`. Remote video parties still return to `/meeting`.
  */
 export function appointmentSessionReturnPath(args: {
 	appointmentId: string
-	appointment?: Pick<Appointment, "kind" | "sessionMode"> | null
+	appointment?: Pick<
+		Appointment,
+		"kind" | "sessionMode" | "clientAppearanceMode" | "clientId"
+	> | null
 	isEnp: boolean
+	/** Set when leaving `/ien-sign` (includes hybrid in-person principals/witnesses). */
+	fromIenSign?: boolean
+	viewerUserId?: string | null
 }): string {
-	if (args.appointment && isInPersonQuicksignAppointment(args.appointment)) {
+	if (
+		args.fromIenSign ||
+		(args.appointment && isInPersonQuicksignAppointment(args.appointment)) ||
+		(args.appointment &&
+			viewerIsHybridIenBookingClient(args.appointment, args.viewerUserId ?? null))
+	) {
 		return ienInPersonReturnPath({ isEnp: args.isEnp, appointmentId: args.appointmentId })
 	}
 	return `/appointments/${args.appointmentId}/meeting`
@@ -110,24 +169,33 @@ export function appointmentSessionReturnPath(args: {
 
 /**
  * Pick the document an IEN signer should sign when the sign link has no `documentFileId`
- * (e.g. the hybrid booking client's "Open signing link" button).
+ * (e.g. hybrid "Open signing" from Transactions).
  *
- * - A document assigned to the viewer wins (only when exactly one, unless the viewer is the
- *   hybrid IEN booking client, who takes the first assigned one).
- * - The hybrid IEN booking client otherwise falls back to the oldest appointment document,
- *   mirroring the backend invite link (`sendHybridClientIenSigningLink`).
- * - Anyone else gets `null` (keep the "Waiting for document assignment" card).
+ * - A document assigned to the viewer wins (only when exactly one, unless appointment-document
+ *   fallback is allowed, which takes the first assigned one).
+ * - With fallback (the hybrid booking client), use the oldest appointment document when nothing
+ *   is assigned yet — same idea as `sendHybridClientIenSigningLink`. The server treats the
+ *   booking client as the principal before any assignment.
+ * - Without fallback, `null` keeps the "Waiting for document assignment" card. Invited guests
+ *   never get the fallback: the server refuses their attestation until the notary assigns them.
  */
 export function resolveDefaultIenSignDocumentFileId(args: {
 	isHybridIenBookingClient: boolean
+	/**
+	 * Opt another viewer into the appointment-document fallback. `/ien-sign` passes it for the
+	 * hybrid booking client only; not for invited guests (see above).
+	 */
+	allowAppointmentDocumentFallback?: boolean
 	/** Documents with a pending signature request for this viewer + role on this appointment. */
 	assignedDocumentFileIds: readonly string[]
 	/** Appointment documents (any order). */
 	attachments: readonly { fileObjectId?: string | null; linkedAt?: string | null }[]
 }): string | null {
+	const allowFallback =
+		args.isHybridIenBookingClient || args.allowAppointmentDocumentFallback === true
 	const assigned = [...new Set(args.assignedDocumentFileIds.map(id => id.trim()).filter(Boolean))]
 	if (assigned.length === 1) return assigned[0]!
-	if (!args.isHybridIenBookingClient) return null
+	if (!allowFallback) return null
 	if (assigned.length > 0) return assigned[0]!
 
 	const docs = args.attachments

@@ -11,6 +11,8 @@ import {
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
 	TOKEN_PURCHASE_PRESETS_PHP,
+	TokenBalanceSchema,
+	TokenLedgerEntryTypeEnum,
 } from "./tokens.schema.js"
 
 describe("Qredit purchase packs", () => {
@@ -111,5 +113,70 @@ describe("external Qredit purchase inputs", () => {
 			page: 1,
 			pageSize: 20,
 		})
+	})
+})
+
+describe("TokenBalanceSchema fractional Qredits", () => {
+	const fractionalBalance = {
+		availableTokens: 2.5,
+		tokenDebt: 0,
+		fromCancellationTokens: 0,
+		bonusTokens: 2.5,
+		pendingApprovalTokens: 0,
+		billerooAvailableVouchers: null,
+		outstandingDebts: [],
+		recentLedger: [
+			{
+				id: "led-1",
+				amountTokens: -2.5,
+				balanceAfterTokens: 0,
+				entryType: "session_time" as const,
+				paymentIntentId: null,
+				appointmentId: "apt-1",
+				createdAt: "2026-11-25T00:00:00.000Z",
+			},
+		],
+		postpaid: {
+			active: true,
+			enabled: true,
+			suspended: false,
+			unbilledTokens: 7.5,
+			unbilledPhp: 375,
+			creditLimitTokens: 1000,
+			remainingTokens: 992.5,
+			nearLimit: false,
+		},
+	}
+
+	it("accepts 1-decimal wallet and ledger amounts (OFW promo)", () => {
+		const parsed = TokenBalanceSchema.parse(fractionalBalance)
+		expect(parsed.availableTokens).toBe(2.5)
+		expect(parsed.postpaid?.remainingTokens).toBe(992.5)
+		expect(parsed.recentLedger[0]?.amountTokens).toBe(-2.5)
+	})
+
+	it("rejects negative availableTokens", () => {
+		expect(
+			TokenBalanceSchema.safeParse({ ...fractionalBalance, availableTokens: -1 }).success
+		).toBe(false)
+	})
+
+	it("accepts admin_grant ledger entries", () => {
+		expect(TokenLedgerEntryTypeEnum.safeParse("admin_grant").success).toBe(true)
+		expect(
+			TokenBalanceSchema.safeParse({
+				...fractionalBalance,
+				recentLedger: [
+					{
+						id: "led-2",
+						amountTokens: 10,
+						balanceAfterTokens: 12.5,
+						entryType: "admin_grant",
+						paymentIntentId: null,
+						createdAt: "2026-11-25T00:00:00.000Z",
+					},
+				],
+			}).success
+		).toBe(true)
 	})
 })

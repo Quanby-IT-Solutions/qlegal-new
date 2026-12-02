@@ -27,6 +27,11 @@ import {
 import { useEdstDocumentsQuery } from "@/features/edst/api/edst.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { sessionStartBlockedByIncompleteEdst } from "@/features/edst/lib/edst-session-start-gate"
+import { QsignFieldPlacement } from "@/features/qsign-signing/components/qsign-field-placement"
+import {
+	isQsignSigningProvider,
+	placementSignersFromQuicksign,
+} from "@/features/qsign-signing/lib/signing-ui-data-source"
 
 import {
 	useInitiateQuicksignSigningMutation,
@@ -39,6 +44,8 @@ import {
 	ienSessionHeadlineTitle,
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
+import { isIenSinglePlotSession } from "../lib/ien-enp-ceremony-target"
+import { isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { IenReviewDocumentsPanel } from "./ien-review-documents-panel"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -61,6 +68,8 @@ interface StepPlotFieldsProps {
 	onContinue: () => void
 	onStartAnother: () => void
 	onBack?: () => void
+	onIenProgressChange?: (phase: IenSessionHeadlinePhase, allLinksSent: boolean) => void
+	onIenPlotterOpenChange?: (open: boolean) => void
 }
 
 function reviewInitiatedStorageKey(reviewRequestId: string) {
@@ -101,6 +110,8 @@ export function StepPlotFields({
 	onContinue,
 	onStartAnother,
 	onBack,
+	onIenProgressChange,
+	onIenPlotterOpenChange,
 }: StepPlotFieldsProps) {
 	const queryClient = useQueryClient()
 	const [allReviewInitiated, setAllReviewInitiated] = React.useState(() => {
@@ -110,6 +121,7 @@ export function StepPlotFields({
 	const [allLinksSent, setAllLinksSent] = React.useState(false)
 	const [headlinePhase, setHeadlinePhase] = React.useState<IenSessionHeadlinePhase>("plotting")
 	const [reviewAppointmentIds, setReviewAppointmentIds] = React.useState<string[]>([])
+	const [notarialBookPublished, setNotarialBookPublished] = React.useState(false)
 	const autoInitiateAttemptedRef = React.useRef(false)
 	const [autoInitiateFailed, setAutoInitiateFailed] = React.useState(false)
 	const publishToNotarialBook = usePublishIenToNotarialBookMutation()
@@ -120,6 +132,10 @@ export function StepPlotFields({
 	})
 	const sessionEdstIncomplete = sessionStartBlockedByIncompleteEdst(sessionEdstQ.data?.documents)
 	const sessionEdstHasDocuments = (sessionEdstQ.data?.documents?.length ?? 0) > 0
+
+	React.useEffect(() => {
+		if (ienFromReview) onIenProgressChange?.(headlinePhase, allLinksSent)
+	}, [allLinksSent, headlinePhase, ienFromReview, onIenProgressChange])
 
 	const plotting = useQuicksignPlotting(projectId)
 	const initiateSigning = useInitiateQuicksignSigningMutation()
@@ -133,9 +149,18 @@ export function StepPlotFields({
 	const isReviewQueueFlow = ienFromReview || Boolean(reviewQueue)
 	const multiDocReview = Boolean(reviewQueue && reviewQueue.totalDocuments > 1)
 	const isPreSignedReview = signingMode === "pre_signed"
-	const projectStatus = (projectQ.data as QuicksignProject | undefined)?.status
-	const projectUuid = (projectQ.data as QuicksignProject | undefined)?.doconchainProjectUuid
+	const project = projectQ.data as QuicksignProject | undefined
+	const projectStatus = project?.status
+	const projectUuid = project?.doconchainProjectUuid
 	const projectLoaded = projectQ.isSuccess
+	const isQsignPlacement = isQsignSigningProvider(project?.signingProvider)
+	const ienReviewPlotsOnCard =
+		isReviewQueueFlow &&
+		Boolean(reviewQueue) &&
+		isIenSinglePlotSession(
+			isQsignPlacement && !isPreSignedReview && project?.signingMode !== "pre_signed",
+			reviewDetailQ.data?.sessionMode
+		)
 
 	const allReviewDocumentsPlotReady = React.useMemo(() => {
 		const files = reviewDetailQ.data?.files
@@ -150,7 +175,7 @@ export function StepPlotFields({
 			const project = projectById.get(qsId)
 			if (!project) return false
 			if (project.plotCompletedAt || project.appointmentId) return true
-			return Boolean(project.doconchainProjectUuid?.trim()) && project.status === "draft"
+			return isQuicksignPlotReady(project)
 		})
 	}, [multiDocReview, projectsQ.data, reviewDetailQ.data])
 
@@ -175,6 +200,7 @@ export function StepPlotFields({
 	])
 
 	const needsInitiate =
+		!isQsignPlacement &&
 		isReviewQueueFlow &&
 		!plotCompletedAt &&
 		!allReviewInitiated &&
@@ -182,6 +208,7 @@ export function StepPlotFields({
 		(!projectUuid?.trim() || projectStatus === "pending_signatures")
 
 	const signingProjectReady =
+		isQsignPlacement ||
 		!isReviewQueueFlow ||
 		Boolean(plotCompletedAt) ||
 		(multiDocReview ? allReviewDocumentsPlotReady : allReviewInitiated) ||
@@ -202,6 +229,24 @@ export function StepPlotFields({
 		? headlinePhase
 		: "plotting"
 	const sessionComplete = sessionPhase === "complete"
+
+	const handlePlacementSaved = React.useCallback(
+		(result: { plotCompletedAt: string | null }) => {
+			if (result.plotCompletedAt) {
+				queryClient.setQueryData(
+					api.quicksign.get.queryKey({ input: { id: projectId } }),
+					(prev: { plotCompletedAt?: string | null } | undefined) =>
+						prev
+							? { ...prev, plotCompletedAt: prev.plotCompletedAt ?? result.plotCompletedAt }
+							: prev
+				)
+			}
+			void queryClient.invalidateQueries({
+				queryKey: api.quicksign.get.key({ input: { id: projectId } }),
+			})
+		},
+		[projectId, queryClient]
+	)
 
 	const invalidateProject = React.useCallback(async () => {
 		await queryClient.invalidateQueries({
@@ -314,7 +359,15 @@ export function StepPlotFields({
 			)
 			const pending = results.filter(r => !r.ended)
 			if (pending.length === 0) {
+				setNotarialBookPublished(true)
 				toast.success("Notarization complete — the entries are now in your notarial book.")
+				return
+			}
+			if (pending.every(result => result.reason?.includes("not in session."))) {
+				toast.info(
+					"This appointment is not ready to publish yet. Finish sealing and ENB sync first.",
+					{ duration: 10000 }
+				)
 				return
 			}
 			const reasons = [...new Set(pending.map(r => r.reason).filter(Boolean))]
@@ -338,71 +391,62 @@ export function StepPlotFields({
 
 	return (
 		<>
-			{showSessionEdst && sessionEdstHasDocuments && sessionEdstIncomplete ? (
-				<EdstDetailsCard source="documentReviewRequest" id={reviewRequestId} />
+			{showSessionEdst && sessionEdstHasDocuments && !showReviewDocumentsPanel ? (
+				<EdstDetailsCard source="documentReviewRequest" id={reviewRequestId} collapseWhenSaved />
 			) : null}
 			<Card
 				className={
-					showReviewDocumentsPanel
-						? multiDocReview
+					ienFromReview
+						? "text-foreground w-full gap-4 rounded-none bg-transparent py-0 ring-0"
+						: showReviewDocumentsPanel
 							? "w-full"
-							: "mx-auto w-full max-w-xl"
-						: ienFromReview
-							? "mx-auto w-full max-w-4xl"
-							: "mx-auto max-w-lg"
+							: isQsignPlacement
+								? "mx-auto w-full max-w-6xl"
+								: "mx-auto max-w-lg"
 				}
 			>
-				<CardHeader>
-					<CardTitle>{ienSessionHeadlineTitle(sessionPhase)}</CardTitle>
-					{reviewQueue ? (
-						showReviewDocumentsPanel || isPreSignedReview ? (
-							<MultiDocBadge totalDocuments={reviewQueue.totalDocuments} />
-						) : (
-							<ReviewQueueBadge reviewQueue={reviewQueue} />
-						)
-					) : null}
-					<CardDescription>
-						{sessionComplete ? (
-							<>
-								Your document is notarized. An email copy is sent to{" "}
-								<strong>{signerEmail || "the principal"}</strong>.
-							</>
-						) : showReviewDocumentsPanel ? (
-							<>
-								{isPreSignedReview ? (
-									<>Add any witnesses, plot notary fields, and sign as ENP.</>
-								) : (
-									<>
-										Add any witnesses, then plot the fields. Once notarization is done, an email
-										copy will be sent to <strong>{signerEmail || "the principal"}</strong>.
-									</>
-								)}
-							</>
-						) : (
-							<>
-								{isPreSignedReview ? (
-									<>
-										Principal pre-signed the document <strong>{documentTitle || projectRef}</strong>
-										.
-										{multiDocReview
-											? " Initiate all documents, then plot notary fields and sign as ENP for each document."
-											: " Principal is required to attest."}
-									</>
-								) : (
-									<>
-										Place signature and date fields on{" "}
-										<strong>{documentTitle || projectRef}</strong> for{" "}
-										<strong>{signerEmail || "each signer"}</strong>
-										{multiDocReview
-											? ", then initiate every document."
-											: ", then continue to send signing links."}
-									</>
-								)}
-							</>
-						)}
-					</CardDescription>
-				</CardHeader>
-				<CardContent className="space-y-4">
+				{showReviewDocumentsPanel ? null : (
+					<CardHeader className={ienFromReview ? "px-0" : undefined}>
+						<CardTitle>{ienSessionHeadlineTitle(sessionPhase)}</CardTitle>
+						{reviewQueue ? (
+							showReviewDocumentsPanel || isPreSignedReview ? (
+								<MultiDocBadge totalDocuments={reviewQueue.totalDocuments} />
+							) : (
+								<ReviewQueueBadge reviewQueue={reviewQueue} />
+							)
+						) : null}
+						<CardDescription>
+							{sessionComplete ? (
+								<>
+									Your document is notarized. An email copy is sent to{" "}
+									<strong>{signerEmail || "the principal"}</strong>.
+								</>
+							) : (
+								<>
+									{isPreSignedReview ? (
+										<>
+											Principal pre-signed the document{" "}
+											<strong>{documentTitle || projectRef}</strong>.
+											{multiDocReview
+												? " Initiate all documents, then plot notary fields and sign as ENP for each document."
+												: " Principal is required to attest."}
+										</>
+									) : (
+										<>
+											Place signature and date fields on{" "}
+											<strong>{documentTitle || projectRef}</strong> for{" "}
+											<strong>{signerEmail || "each signer"}</strong>
+											{multiDocReview
+												? ", then initiate every document."
+												: ", then continue to send signing links."}
+										</>
+									)}
+								</>
+							)}
+						</CardDescription>
+					</CardHeader>
+				)}
+				<CardContent className={ienFromReview ? "space-y-4 px-0" : "space-y-4"}>
 					{multiDocReview && !showReviewDocumentsPanel ? (
 						<p className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-xs leading-relaxed">
 							{`This review has ${reviewQueue!.totalDocuments} documents. Signing projects are prepared automatically. After that, plot and send links for each file.`}
@@ -488,6 +532,8 @@ export function StepPlotFields({
 							onAllLinksSentChange={setAllLinksSent}
 							onAppointmentIdsChange={setReviewAppointmentIds}
 							onHeadlinePhaseChange={setHeadlinePhase}
+							onNotarialBookPublishedChange={setNotarialBookPublished}
+							onPlotterOpenChange={onIenPlotterOpenChange}
 						/>
 					) : needsInitiate ? null : (
 						<>
@@ -501,26 +547,39 @@ export function StepPlotFields({
 								{needsInitiate
 									? multiDocReview
 										? " After initiating, plot and send links for each document below."
-										: " After initiating the signing project, open the field editor and plot fields for every signer."
+										: " After initiating the signing project, open the field editor and plot fields for every signer who still signs (parties who already signed the upload need none)."
 									: " Open the field editor, plot fields for the principal"}
 								{!needsInitiate && signerEmail ? ` (${signerEmail})` : ""}
 								{!needsInitiate ? " and any witnesses, then confirm below." : ""}
 							</p>
 
-							<Button
-								type="button"
-								className="w-full"
-								disabled={
-									(!signingProjectReady && isReviewQueueFlow) ||
-									plotLoading ||
-									isLoading ||
-									initiateLoading
-								}
-								onClick={() => void plotting.handlePlotClick()}
-							>
-								{plotLoading && <Spinner className="mr-2" />}
-								{plotLoading ? "Preparing plotter…" : "Open signature plotter"}
-							</Button>
+							{/* T-012 (Q6, IEN only): an IEN review session plots only on its document card. */}
+							{ienReviewPlotsOnCard ? null : isQsignPlacement &&
+							  !(isReviewQueueFlow && reviewQueue) ? (
+								<QsignFieldPlacement
+									scope={{ kind: "quicksign", quicksignProjectId: projectId }}
+									signers={placementSignersFromQuicksign(project?.signatories, {
+										preSigned: project?.signingMode === "pre_signed",
+									})}
+									documentName={documentTitle || projectRef}
+									onSaved={handlePlacementSaved}
+								/>
+							) : (
+								<Button
+									type="button"
+									className="w-full"
+									disabled={
+										(!signingProjectReady && isReviewQueueFlow) ||
+										plotLoading ||
+										isLoading ||
+										initiateLoading
+									}
+									onClick={() => void plotting.handlePlotClick()}
+								>
+									{plotLoading && <Spinner className="mr-2" />}
+									{plotLoading ? "Preparing plotter…" : "Open signature plotter"}
+								</Button>
+							)}
 						</>
 					)}
 
@@ -530,7 +589,9 @@ export function StepPlotFields({
 						</p>
 					) : null}
 
-					<div className="flex items-center justify-between gap-2">
+					<div
+						className={`flex items-center gap-2 ${onBack || !ienFromReview ? "justify-between" : "justify-end"}`}
+					>
 						{onBack ? (
 							<Button
 								type="button"
@@ -540,7 +601,7 @@ export function StepPlotFields({
 							>
 								Back
 							</Button>
-						) : (
+						) : !ienFromReview ? (
 							<Button
 								type="button"
 								variant="outline"
@@ -549,18 +610,33 @@ export function StepPlotFields({
 							>
 								Exit
 							</Button>
-						)}
+						) : null}
 						{showReviewDocumentsPanel ? (
-							<Button
-								type="button"
-								disabled={
-									!allLinksSent || isLoading || initiateLoading || publishToNotarialBook.isPending
-								}
-								onClick={() => void handleDone()}
-							>
-								{publishToNotarialBook.isPending && <Spinner className="mr-2" />}
-								Done
-							</Button>
+							notarialBookPublished ? (
+								<div
+									className="flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1.5"
+									role="status"
+								>
+									<span className="size-1.5 shrink-0 rounded-full bg-emerald-600 dark:bg-emerald-500" />
+									<span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+										Completed · synced to notarial book
+									</span>
+								</div>
+							) : (
+								<Button
+									type="button"
+									disabled={
+										!allLinksSent ||
+										isLoading ||
+										initiateLoading ||
+										publishToNotarialBook.isPending
+									}
+									onClick={() => void handleDone()}
+								>
+									{publishToNotarialBook.isPending && <Spinner className="mr-2" />}
+									Done
+								</Button>
+							)
 						) : autoPrepareReviewDocs && needsInitiate && !sessionEdstIncomplete ? null : (
 							<Button
 								type="button"
@@ -584,15 +660,7 @@ export function StepPlotFields({
 				</CardContent>
 			</Card>
 
-			{showSessionEdst && sessionEdstHasDocuments && !sessionEdstIncomplete ? (
-				<EdstDetailsCard
-					source="documentReviewRequest"
-					id={reviewRequestId}
-					collapseWhenSaved
-				/>
-			) : null}
-
-			{!showReviewDocumentsPanel ? (
+			{!showReviewDocumentsPanel && !isQsignPlacement ? (
 				<PlotConfirmDialog
 					open={Boolean(plotting.plotConfirmOpen)}
 					onOpenChange={open => {

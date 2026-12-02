@@ -18,6 +18,12 @@ export type ClientRescheduledToastCopy = {
 	actionLabel: "Open"
 }
 
+export type ClientQuoteSentToastCopy = {
+	title: string
+	description: string
+	actionLabel: "Review quote"
+}
+
 /** Meeting time in Asia/Manila, matching the signer-schedule email/QChat label. */
 export function formatAppointmentScheduleLabel(
 	scheduledAt: Date | string | null | undefined
@@ -133,10 +139,18 @@ export function clientAppointmentCancelledToastCopy(
 
 export function clientRenSessionReadyToastCopy(
 	appointment: Pick<Appointment, "title" | "appointmentPurpose" | "sessionMode">,
-	kind: "join" | "signing"
+	kind: "join" | "signing" | "ien_signing"
 ): ClientSessionReadyToastCopy {
 	const title = appointment.title?.trim() || "Session"
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
+	// In-person (IEN) signers never join the video room: send them to their signing page.
+	if (kind === "ien_signing") {
+		return {
+			title: "Your signing is open",
+			description: `${title} is ready. Open the signing page to sign in person.`,
+			actionLabel: "Proceed to Signing",
+		}
+	}
 	if (kind === "signing") {
 		return {
 			title: "Document signing is ready",
@@ -173,6 +187,20 @@ export function clientAppointmentRescheduledToastCopy(
 			? `${title} is now scheduled for ${scheduleLabel}.`
 			: `${title} was rescheduled. Open the appointment for the updated time.`,
 		actionLabel: "Open",
+	}
+}
+
+/** Client-facing toast when an ENP sends a booking quote. */
+export function clientBookingQuoteSentToastCopy(
+	appointment: Pick<Appointment, "title"> | null | undefined
+): ClientQuoteSentToastCopy {
+	const title = appointment?.title?.trim()
+	return {
+		title: "Quote ready",
+		description: title
+			? `${title} has a quote ready for your review.`
+			: "Your notary sent a quote — review and pay to continue.",
+		actionLabel: "Review quote",
 	}
 }
 

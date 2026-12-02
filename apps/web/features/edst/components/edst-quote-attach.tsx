@@ -8,6 +8,7 @@ import {
 	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_COUNT_MAX,
 	EDST_COUNT_MIN,
+	edstQuotedAmountPhp,
 	normalizeEdstCount,
 	parseEdstAmountPhp,
 } from "@repo/contracts"
@@ -17,17 +18,46 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { EdstGraphicStamp, EdstTextStamp } from "@/features/edst/components/edst-stamp"
 
+export type EdstQuoteStampDraft = {
+	amountPhp: string
+	atcCode: string
+}
+
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
+function emptyStamp(): EdstQuoteStampDraft {
+	return { amountPhp: "", atcCode: "" }
+}
+
+function stampFromTemplate(template: EdstQuoteStampDraft | undefined): EdstQuoteStampDraft {
+	if (!template) return emptyStamp()
+	return { amountPhp: template.amountPhp, atcCode: template.atcCode }
+}
+
+/**
+ * Stamp quantity can be N, but the amount/ATC draft is always one shared per-stamp row.
+ */
+export function resizeEdstStampDrafts(
+	stamps: EdstQuoteStampDraft[],
+	nextCount: number
+): EdstQuoteStampDraft[] {
+	const count = Math.max(EDST_COUNT_MIN, Math.min(EDST_COUNT_MAX, Math.floor(nextCount)))
+	if (count <= 0) return []
+	const amountPhp = stamps[0]?.amountPhp ?? ""
+	const atcCode = stamps.find(row => row.atcCode.trim())?.atcCode ?? stamps[0]?.atcCode ?? ""
+	if (stamps.length === 1 && amountPhp === stamps[0]?.amountPhp && atcCode === stamps[0]?.atcCode) {
+		return stamps
+	}
+	return [stampFromTemplate({ amountPhp, atcCode })]
+}
+
 export function EdstQuoteAttach({
 	count,
-	amountPhp = null,
-	atcCode = "",
+	stamps,
 	onCountChange,
-	onAmountChange,
-	onAtcCodeChange,
+	onStampsChange,
 	documentType,
 	editable = false,
 	/** When the notarial fee is ₱0, stamps stay attached but are not added to the fee. */
@@ -36,28 +66,35 @@ export function EdstQuoteAttach({
 	minCount = EDST_COUNT_MIN,
 }: {
 	count: number
-	/** Whole pesos, or the in-progress text while the ENP is typing. */
-	amountPhp?: number | string | null
-	atcCode?: string | null
+	stamps: EdstQuoteStampDraft[]
 	onCountChange?: (count: number) => void
-	onAmountChange?: (amountPhp: string) => void
-	onAtcCodeChange?: (atcCode: string) => void
+	onStampsChange?: (stamps: EdstQuoteStampDraft[]) => void
 	documentType?: string | null
 	editable?: boolean
 	feeWaived?: boolean
 	minCount?: number
 }) {
-	const amountFieldId = React.useId()
-	const atcFieldId = React.useId()
 	const floor = Math.max(EDST_COUNT_MIN, Math.min(EDST_COUNT_MAX, Math.floor(minCount)))
 	const edstCount = Math.max(floor, normalizeEdstCount(count))
-	const enteredAmount = parseEdstAmountPhp(amountPhp)
-	const displayAmount = enteredAmount > 0 ? enteredAmount : null
-	const displayAtc = atcCode?.trim() ? atcCode.trim().toUpperCase() : null
-	const amountInput = typeof amountPhp === "number" ? String(amountPhp) : (amountPhp ?? "")
+	const rows = resizeEdstStampDrafts(stamps, edstCount)
+	const shared = rows[0] ?? emptyStamp()
+	const unitAmount = parseEdstAmountPhp(shared.amountPhp)
+	// Editable drafts store a per-stamp unit; read-only quote review already has the document total.
+	const displayTotal = editable
+		? edstQuotedAmountPhp(rows, edstCount)
+		: unitAmount > 0
+			? unitAmount
+			: 0
+	const chargedTotal = displayTotal > 0 ? displayTotal : null
 
 	function setCount(next: number) {
+		// Quantity only — parents resize drafts in onCountChange. Calling onStampsChange
+		// here races with a stale edstCount and undoes the unit × quantity fee update.
 		onCountChange?.(Math.max(floor, normalizeEdstCount(next)))
+	}
+
+	function patchShared(patch: Partial<EdstQuoteStampDraft>) {
+		onStampsChange?.([{ ...shared, ...patch }])
 	}
 
 	const stampHint =
@@ -65,9 +102,13 @@ export function EdstQuoteAttach({
 			? "No documentary stamp attached yet."
 			: feeWaived
 				? `${edstCount} DST stamp${edstCount === 1 ? "" : "s"} attached. Not charged because the notarial fee is ₱0.`
-				: displayAmount
-					? `Includes ${formatPhp(displayAmount)} DST in the notarial fee.`
-					: "Enter the amount paid and ATC code for this document."
+				: chargedTotal
+					? editable && edstCount > 1 && unitAmount > 0
+						? `Includes ${formatPhp(chargedTotal)} DST in the notarial fee (${formatPhp(unitAmount)} × ${edstCount} stamps).`
+						: `Includes ${formatPhp(chargedTotal)} DST in the notarial fee (one BIR amount for ${edstCount} stamp${edstCount === 1 ? "" : "s"}).`
+					: editable
+						? "Enter the amount per stamp and ATC code — total DST is amount × quantity."
+						: "Enter the BIR amount paid and ATC code once — shared for every stamp on this document."
 
 	return (
 		<div className="space-y-3">
@@ -110,40 +151,44 @@ export function EdstQuoteAttach({
 			</div>
 
 			{editable && edstCount > 0 ? (
-				<div className="grid gap-3 sm:grid-cols-2">
-					<div className="space-y-1.5">
-						<Label htmlFor={amountFieldId} className="text-xs">
-							Amount paid (PHP)
-						</Label>
-						<Input
-							id={amountFieldId}
-							type="number"
-							inputMode="numeric"
-							min={1}
-							step={1}
-							value={amountInput}
-							placeholder="Amount paid"
-							onChange={event => onAmountChange?.(event.target.value)}
-						/>
-					</div>
-					<div className="space-y-1.5">
-						<Label htmlFor={atcFieldId} className="text-xs">
-							ATC code
-						</Label>
-						<Input
-							id={atcFieldId}
-							inputMode="text"
-							pattern="[A-Za-z0-9]*"
-							value={atcCode ?? ""}
-							placeholder="e.g. DS2114"
-							maxLength={EDST_ATC_CODE_MAX_LENGTH}
-							onChange={event =>
-								onAtcCodeChange?.(event.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase())
-							}
-						/>
-						<p className="text-muted-foreground text-xs">
-							Letters and numbers only; no spaces or special characters.
-						</p>
+				<div className="border-border/60 space-y-3 rounded-lg border p-3">
+					<div className="grid gap-3 sm:grid-cols-2">
+						<div className="space-y-1.5">
+							<Label htmlFor="edst-amount" className="text-xs">
+								Amount per stamp (PHP)
+							</Label>
+							<Input
+								id="edst-amount"
+								type="number"
+								inputMode="numeric"
+								min={1}
+								step={1}
+								value={shared.amountPhp}
+								placeholder="Amount per stamp"
+								onChange={event => patchShared({ amountPhp: event.target.value })}
+							/>
+						</div>
+						<div className="space-y-1.5">
+							<Label htmlFor="edst-atc" className="text-xs">
+								ATC code
+							</Label>
+							<Input
+								id="edst-atc"
+								inputMode="text"
+								pattern="[A-Za-z0-9]*"
+								value={shared.atcCode}
+								placeholder="e.g. DS2114"
+								maxLength={EDST_ATC_CODE_MAX_LENGTH}
+								onChange={event =>
+									patchShared({
+										atcCode: event.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase(),
+									})
+								}
+							/>
+							<p className="text-muted-foreground text-xs">
+								Letters and numbers only; no spaces or special characters.
+							</p>
+						</div>
 					</div>
 				</div>
 			) : null}
@@ -151,20 +196,19 @@ export function EdstQuoteAttach({
 			{edstCount > 0 ? (
 				<div className="space-y-3">
 					<div className="flex flex-wrap gap-2">
-						{Array.from({ length: edstCount }, (_, index) => (
-							<EdstGraphicStamp
-								key={index}
-								index={index}
-								amountPhp={displayAmount}
-								atcCode={displayAtc}
-							/>
-						))}
+						<EdstGraphicStamp
+							index={0}
+							amountPhp={chargedTotal}
+							atcCode={shared.atcCode.trim() ? shared.atcCode.trim().toUpperCase() : null}
+						/>
 					</div>
-					<EdstTextStamp
-						documentType={documentType}
-						amountPhp={displayAmount}
-						atcCode={displayAtc}
-					/>
+					<div className="space-y-2">
+						<EdstTextStamp
+							documentType={documentType}
+							amountPhp={chargedTotal}
+							atcCode={shared.atcCode.trim() ? shared.atcCode.trim().toUpperCase() : null}
+						/>
+					</div>
 				</div>
 			) : editable ? (
 				<p className="text-muted-foreground text-xs">

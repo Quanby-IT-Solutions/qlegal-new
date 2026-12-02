@@ -22,6 +22,21 @@ Sentry.init({
 		databaseQueryData: false,
 		queues: false,
 	},
+	// Browser extensions (Urban VPN's executors/200.js reads M_ID) throw on focus
+	// and poll. Those frames are not this app. Drop the event when every frame
+	// is an extension script.
+	beforeSend(event) {
+		const frames = event.exception?.values?.flatMap(value => value.stacktrace?.frames ?? []) ?? []
+		const filenames = frames.map(frame => frame.filename ?? "")
+		const extensionFrame = (name: string) =>
+			name.startsWith("chrome-extension://") ||
+			name.startsWith("moz-extension://") ||
+			name.startsWith("safari-extension://") ||
+			name.startsWith("edge-extension://") ||
+			/^(?:chrome-extension|moz-extension):\/\/[^/]+\/executors\/200\.js(?:$|\?)/.test(name)
+		if (filenames.length > 0 && filenames.every(extensionFrame)) return null
+		return event
+	},
 })
 /* eslint-enable no-restricted-properties */
 

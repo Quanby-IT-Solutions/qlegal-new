@@ -34,7 +34,9 @@ const mockEnv = env as {
 const mockKycBypassed = isKycBypassed as jest.Mock
 
 function mockSelectEmail(email: string | null) {
-	const limit = jest.fn().mockResolvedValue(email == null ? [] : [{ email }])
+	const limit = jest
+		.fn()
+		.mockResolvedValue(email === null || email === undefined ? [] : [{ email }])
 	const where = jest.fn().mockReturnValue({ limit })
 	const from = jest.fn().mockReturnValue({ where })
 	mockDb.select.mockReturnValueOnce({ from })

@@ -17,6 +17,7 @@ jest.mock("@repo/db/schema", () => {
 	const table = new Proxy({}, { get: (_target, property) => String(property) })
 	return {
 		appointments: table,
+		documentReviewRequestFiles: table,
 		documentReviewRequests: table,
 		meetingSignatureRequests: table,
 		sessionRoomGuestInvites: table,
@@ -92,6 +93,7 @@ describe("HybridSignerSetupService.saveSetup", () => {
 		internals.deliverClientIenLink = jest.fn().mockResolvedValue(undefined)
 		internals.shapeSetup = jest.fn().mockResolvedValue({ locked: false })
 		internals.isReviewManaged = jest.fn().mockResolvedValue(false)
+		internals.loadSigningPartyGuestsForAppointment = jest.fn().mockResolvedValue([])
 	})
 
 	const witnessGuest = (appearanceMode?: "in_person" | "remote") => ({
@@ -237,6 +239,74 @@ describe("HybridSignerSetupService.saveSetup", () => {
 		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
 	})
 
+	it("accepts more upload signers than the quoted guest seats", async () => {
+		arrange("enp", { ...baseApt, sessionSignerRoles: ["enp", "principal", "witness"] })
+		internals.loadSigningPartyGuestsForAppointment = jest.fn().mockResolvedValue([
+			{ email: "p2@qlegal.local", intendedRole: "principal", attendsSession: true },
+			{ email: "p3@qlegal.local", intendedRole: "principal", attendsSession: true },
+			{ email: "w1@qlegal.local", intendedRole: "witness", attendsSession: true },
+			{ email: "w2@qlegal.local", intendedRole: "witness", attendsSession: true },
+		])
+		const { db } = jest.requireMock("@/common/database/database.client") as {
+			db: { update: jest.Mock }
+		}
+		db.update.mockReturnValue({
+			set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+		})
+
+		await expect(
+			service.saveSetup(ctxFor("enp-1"), {
+				appointmentId: "apt-1",
+				guests: [
+					{ role: "principal", email: "p2@qlegal.local", appearanceMode: "in_person" },
+					{ role: "principal", email: "p3@qlegal.local", appearanceMode: "remote" },
+					{ role: "witness", email: "w1@qlegal.local", appearanceMode: "in_person" },
+					{ role: "witness", email: "w2@qlegal.local", appearanceMode: "remote" },
+				],
+			})
+		).resolves.toEqual({ locked: false })
+		expect(sessions.deliverGuestInvite).toHaveBeenCalledTimes(4)
+	})
+
+	it("drops already-signed upload parties from the save payload so they are not emailed", async () => {
+		arrange("enp")
+		internals.loadSigningPartyGuestsForAppointment = jest.fn().mockResolvedValue([
+			{
+				email: "signed@qlegal.local",
+				intendedRole: "principal",
+				attendsSession: false,
+				signingStatus: "pre_signed",
+			},
+			{ email: "witness@example.com", intendedRole: "witness", attendsSession: true },
+		])
+		const { db } = jest.requireMock("@/common/database/database.client") as {
+			db: { update: jest.Mock }
+		}
+		db.update.mockReturnValue({
+			set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+		})
+
+		await expect(
+			service.saveSetup(ctxFor("enp-1"), {
+				appointmentId: "apt-1",
+				guests: [
+					{ role: "principal", email: "signed@qlegal.local", appearanceMode: "in_person" },
+					{ role: "witness", email: "witness@example.com", appearanceMode: "remote" },
+				],
+			})
+		).resolves.toEqual({ locked: false })
+		expect(sessions.deliverGuestInvite).toHaveBeenCalledTimes(1)
+		expect(sessions.deliverGuestInvite).toHaveBeenCalledWith(
+			expect.anything(),
+			"room-1",
+			"enp-1",
+			expect.objectContaining({
+				recipientEmail: "witness@example.com",
+				appearanceMode: "remote",
+			})
+		)
+	})
+
 	describe("review-managed appointments (participants set on the quote)", () => {
 		const reviewInvite = {
 			inviteeEmail: "witness@example.com",
@@ -356,6 +426,8 @@ describe("HybridSignerSetupService.shapeSetup lock state", () => {
 		db.select.mockReturnValue({
 			from: () => ({ where: () => ({ limit: jest.fn().mockResolvedValue([]) }) }),
 		})
+		const internals = service as unknown as Record<string, jest.Mock>
+		internals.loadSigningPartyGuestsForAppointment = jest.fn().mockResolvedValue([])
 
 		const setup = await (
 			service as unknown as {
@@ -377,6 +449,7 @@ describe("HybridSignerSetupService.shapeSetup reviewManaged", () => {
 		const service = new HybridSignerSetupService({} as never, {} as never)
 		const internals = service as unknown as Record<string, jest.Mock>
 		internals.isReviewManaged = jest.fn().mockResolvedValue(reviewManaged)
+		internals.loadSigningPartyGuestsForAppointment = jest.fn().mockResolvedValue([])
 		db.select.mockReturnValue({
 			from: () => ({ where: () => ({ limit: jest.fn().mockResolvedValue([]) }) }),
 		})
@@ -413,6 +486,7 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 	let sessions: {
 		prepareGuestInviteRoom: jest.Mock
 		deliverGuestInvite: jest.Mock
+		registerGuestAwaitingAppearance: jest.Mock
 		removeGuestInvite: jest.Mock
 	}
 	let internals: Record<string, jest.Mock>
@@ -447,6 +521,7 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 			deliverGuestInvite: jest
 				.fn()
 				.mockResolvedValue({ joinMeetingUrl: "https://app.test/meet/apt-1?guest=tok" }),
+			registerGuestAwaitingAppearance: jest.fn().mockResolvedValue(undefined),
 			removeGuestInvite: jest.fn().mockResolvedValue(undefined),
 		}
 		service = new HybridSignerSetupService(sessions as never, {} as never)
@@ -580,12 +655,115 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 		expect(where).toHaveBeenCalled()
 	})
 
-	it("does nothing for reviews without hybrid participants", async () => {
-		queueSelects([{ participants: [], sessionMode: "hybrid" }])
+	it("registers pending guests from upload signing details when hybrid participants are empty", async () => {
+		const apt = { ...paidApt, sessionSignerRoles: ["enp", "principal", "principal"] }
+		queueSelects([{ participants: [], sessionMode: "hybrid" }], [apt])
+		internals.loadHybridReviewForCarryOver = jest.fn().mockResolvedValue({ id: "rev-1" })
+		internals.loadPartyEmails = jest
+			.fn()
+			.mockResolvedValue(new Set(["client@qlegal.local", "enp@qlegal.local"]))
+		internals.loadSigningPartyGuests = jest.fn().mockResolvedValue([
+			{
+				email: "principal2@qlegal.local",
+				intendedRole: "principal",
+				name: "Ana Reyes",
+				principalCapacity: "individual",
+			},
+		])
+		sessions.registerGuestAwaitingAppearance = jest.fn().mockResolvedValue(undefined)
 
 		await provision()
 
-		expect(sessions.prepareGuestInviteRoom).not.toHaveBeenCalled()
+		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+		expect(sessions.registerGuestAwaitingAppearance).toHaveBeenCalledWith(
+			"room-1",
+			"enp-1",
+			expect.objectContaining({
+				recipientEmail: "principal2@qlegal.local",
+				intendedRole: "principal",
+			})
+		)
+	})
+
+	it("does not re-register or email upload parties that already have an invite", async () => {
+		const apt = { ...paidApt, sessionSignerRoles: ["enp", "principal", "principal"] }
+		queueSelects([{ participants: [], sessionMode: "hybrid" }], [apt])
+		internals.loadHybridReviewForCarryOver = jest.fn().mockResolvedValue({ id: "rev-1" })
+		internals.loadPartyEmails = jest.fn().mockResolvedValue(new Set(["client@qlegal.local"]))
+		internals.loadSigningPartyGuests = jest.fn().mockResolvedValue([
+			{
+				email: "principal2@qlegal.local",
+				intendedRole: "principal",
+				name: "Ana Reyes",
+				principalCapacity: "individual",
+			},
+		])
+		internals.loadInvites = jest.fn().mockResolvedValue([
+			{
+				inviteeEmail: "principal2@qlegal.local",
+				inviteeUserId: null,
+				intendedRole: "principal",
+				appearanceMode: null,
+				updatedAt: new Date(),
+			},
+		])
+		sessions.registerGuestAwaitingAppearance = jest.fn().mockResolvedValue(undefined)
+
+		await provision()
+		queueSelects([{ participants: [], sessionMode: "hybrid" }], [apt])
+		await provision()
+
+		expect(sessions.registerGuestAwaitingAppearance).not.toHaveBeenCalled()
+		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+	})
+
+	it("registers every attending upload signer past the quoted three-seat cap and skips pre-signed ones", async () => {
+		const apt = { ...paidApt, sessionSignerRoles: ["enp", "principal", "witness"] }
+		queueSelects([{ participants: [], sessionMode: "hybrid" }], [apt])
+		internals.loadHybridReviewForCarryOver = jest.fn().mockResolvedValue({ id: "rev-1" })
+		internals.loadPartyEmails = jest.fn().mockResolvedValue(new Set(["client@qlegal.local"]))
+		internals.loadSigningPartyGuests = jest.fn().mockResolvedValue([
+			{
+				email: "p2@qlegal.local",
+				intendedRole: "principal",
+				appearanceMode: "in_person",
+				attendsSession: true,
+			},
+			{
+				email: "p3@qlegal.local",
+				intendedRole: "principal",
+				appearanceMode: "remote",
+				attendsSession: true,
+			},
+			{
+				email: "p4@qlegal.local",
+				intendedRole: "principal",
+				appearanceMode: "in_person",
+				attendsSession: true,
+			},
+			{
+				email: "w2@qlegal.local",
+				intendedRole: "witness",
+				appearanceMode: "remote",
+				attendsSession: true,
+			},
+			{
+				email: "signed@qlegal.local",
+				intendedRole: "principal",
+				signingStatus: "pre_signed",
+				attendsSession: false,
+			},
+			{ email: null, intendedRole: "witness", name: "No Email", attendsSession: true },
+		])
+		sessions.registerGuestAwaitingAppearance = jest.fn().mockResolvedValue(undefined)
+
+		await provision()
+
+		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+		expect(sessions.registerGuestAwaitingAppearance).toHaveBeenCalledTimes(4)
+		expect(
+			sessions.registerGuestAwaitingAppearance.mock.calls.map(call => call[2].recipientEmail)
+		).toEqual(["p2@qlegal.local", "p3@qlegal.local", "p4@qlegal.local", "w2@qlegal.local"])
 	})
 
 	it("does nothing for non-hybrid reviews", async () => {

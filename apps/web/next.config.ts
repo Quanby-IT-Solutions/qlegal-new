@@ -5,6 +5,7 @@ import path from "node:path"
 import { withSentryConfig } from "@sentry/nextjs/config"
 
 import "./env"
+
 import { portalRedirectRules } from "./features/navigation/lib/portal-route-redirects"
 
 /** Nest origin for dev API proxy (server-side only; default Nest listen address). */
@@ -48,6 +49,9 @@ const contentSecurityPolicyReportOnly = [
 	"connect-src 'self' https: wss: ws:",
 	"media-src 'self' blob: https:",
 	"frame-src 'self' https:",
+	// Same-origin workers, including the pdf.js 5.4.296 file at
+	// `/pdf.worker-5.4.296.min.mjs` used by @repo/signing-ui. The app's pdf.js 6.x
+	// worker stays at `/pdf.worker.min.mjs`.
 	"worker-src 'self' blob:",
 	"manifest-src 'self'",
 	// upgrade-insecure-requests is ignored (and console-errors) in Report-Only CSP.
@@ -114,6 +118,7 @@ const config: NextConfig = {
 		"@cla404/full-calendar-availability",
 		"@repo/auth",
 		"@repo/contracts",
+		"@repo/signing-ui",
 		"@t3-oss/env-core",
 		"@t3-oss/env-nextjs",
 		"nextstepjs",
@@ -146,7 +151,7 @@ const config: NextConfig = {
 		 */
 		turbopackFileSystemCacheForDev: false,
 		/**
-		 * Low-memory production build (the 16 GB staging host has no swap; `next build --webpack`
+		 * Low-memory production build (the 16 GB staging host has 8 GB swap; `next build --webpack`
 		 * was OOM-killed at ~12.8 GB RSS). `webpackMemoryOptimizations` trades slightly slower
 		 * compiles for a smaller webpack heap/cache. `cpus: 1` stops Next from spawning one
 		 * static-generation/compile worker per core, each with its own copy of the module graph.
@@ -173,6 +178,43 @@ const config: NextConfig = {
 
 	// Dev compile/route indicator. Set `false` for demos if it clashes with branding.
 	devIndicators: { position: "bottom-left" },
+
+	/**
+	 * Next's webpack re-wraps pdfjs-dist 5.4.296 and throws
+	 * `Object.defineProperty called on non-object`, so react-pdf's import
+	 * rejects and the plotter stays on "Loading document...". Load that build
+	 * as a static module instead. The app's pdf.js 6.x imports are not redirected.
+	 */
+	webpack: webpackConfig => {
+		const pdfjsBrowser = path.join(monorepoRoot, "apps/web/lib/pdfjs-dist-browser.mjs")
+		type ResolveData = { request?: string; context?: string }
+		type ModuleFactory = {
+			hooks: {
+				beforeResolve: {
+					tap: (name: string, callback: (data: ResolveData | undefined) => void) => void
+				}
+			}
+		}
+		webpackConfig.plugins.push({
+			apply(compiler: {
+				hooks: {
+					normalModuleFactory: {
+						tap: (name: string, callback: (factory: ModuleFactory) => void) => void
+					}
+				}
+			}) {
+				compiler.hooks.normalModuleFactory.tap("Pdfjs5296BrowserBuild", factory => {
+					factory.hooks.beforeResolve.tap("Pdfjs5296BrowserBuild", resolveData => {
+						if (!resolveData || resolveData.request !== "pdfjs-dist") return
+						const context = resolveData.context ?? ""
+						if (!context.includes("react-pdf@10")) return
+						resolveData.request = pdfjsBrowser
+					})
+				})
+			},
+		})
+		return webpackConfig
+	},
 }
 
 /**

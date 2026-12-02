@@ -7,6 +7,7 @@ import {
 	BoundedJsonRecordSchema,
 	compareCalendarYmd,
 	documentSigningInputFromUnknown,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	expectedSessionSignerCountForDocumentSigning,
 	ExpectedSessionSignerCountSchema,
 	HexColorSchema,

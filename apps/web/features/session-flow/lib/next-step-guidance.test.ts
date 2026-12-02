@@ -6,11 +6,31 @@ import {
 	clientAppointmentNextStep,
 	clientReviewNextStep,
 	CONFIRM_NOTARIAL_BOOK_ACTION,
+	CERTIFY_CTC_ACTION,
+	ctcClientPaymentStep,
 	enpAppointmentNextStep,
+	PAY_CTC_FEE_ACTION,
 	enpReviewNextStep,
+	VERIFY_PRESENCE_AND_SIGN_ACTION,
 } from "./next-step-guidance"
 
 const openGates = { detailsReviewBlocked: false }
+
+describe("CTC fee quote guidance (RON-141)", () => {
+	it("asks the principal to pay with CTC wording, not session wording", () => {
+		const step = ctcClientPaymentStep(false)
+		expect(step.action).toBe(PAY_CTC_FEE_ACTION)
+		expect(step.instruction).toMatch(/Certified True Copy/)
+		expect(step.instruction).not.toMatch(/session/i)
+		expect(step.waitingOnOthers).toBe(false)
+	})
+
+	it("waits on the notary once a payment proof is submitted", () => {
+		const step = ctcClientPaymentStep(true)
+		expect(step.action).toBeNull()
+		expect(step.waitingOnOthers).toBe(true)
+	})
+})
 
 describe("ENP next-step guidance map", () => {
 	it("has an ENP entry for every review lifecycle status", () => {
@@ -88,6 +108,25 @@ describe("ENP next-step guidance map", () => {
 		expect(enpAppointmentNextStep("confirmed", openGates).action).toBe("Start session")
 	})
 
+	it("offers Open IEN session on a confirmed in-person IEN appointment once details are reviewed", () => {
+		const step = enpAppointmentNextStep("confirmed", {
+			...openGates,
+			ienInPersonQuicksign: true,
+		})
+		expect(step.action).toBe("Open IEN session")
+		expect(step.instruction).toMatch(/once the signers are with you/i)
+		expect(step.instruction).not.toMatch(/scheduled window/i)
+	})
+
+	it("asks for eDST details before opening a confirmed in-person IEN appointment session", () => {
+		const step = enpAppointmentNextStep("confirmed", {
+			detailsReviewBlocked: true,
+			ienInPersonQuicksign: true,
+		})
+		expect(step.action).toBe("Save eDST details")
+		expect(step.instruction).toMatch(/IEN session unlocks/i)
+	})
+
 	it("marks an ended consultation complete without waiting for a notarized document", () => {
 		const step = enpAppointmentNextStep("ended", {
 			...openGates,
@@ -163,7 +202,7 @@ describe("client next-step guidance map", () => {
 		expect(clientAppointmentNextStep("quote_sent", baseAppointment).action).toBe("Review quote")
 	})
 
-	it("points at QChat once the IEN signing link was sent, until signing completes (SE-6)", () => {
+	it("offers direct presence verification once the IEN signing link was sent", () => {
 		const linkSent = clientReviewNextStep({
 			...baseReview,
 			status: "approved",
@@ -174,8 +213,8 @@ describe("client next-step guidance map", () => {
 				linksSentAt: "2026-11-02T01:00:00.000Z",
 			},
 		})
-		expect(linkSent.action).toBe("Open QChat")
-		expect(linkSent.instruction).toMatch(/session link is in QChat/)
+		expect(linkSent.action).toBe(VERIFY_PRESENCE_AND_SIGN_ACTION)
+		expect(linkSent.instruction).toMatch(/signing session is ready/)
 		expect(linkSent.waitingOnOthers).toBe(false)
 
 		const beforeLink = clientReviewNextStep({
@@ -203,6 +242,37 @@ describe("client next-step guidance map", () => {
 			enbSigningStatus: "active",
 		})
 		expect(ended.action).toBe(CONFIRM_NOTARIAL_BOOK_ACTION)
+
+		const inSession = clientAppointmentNextStep("in_session", {
+			...baseAppointment,
+			enbSigningStatus: "active",
+			verifiedIenEnpTurn: true,
+		})
+		expect(inSession.action).toBe(CONFIRM_NOTARIAL_BOOK_ACTION)
+	})
+
+	it("waits for the ENP to sign and seal after a verified IEN client turn", () => {
+		const step = clientAppointmentNextStep("in_session", {
+			...baseAppointment,
+			verifiedIenEnpTurn: true,
+		})
+
+		expect(step).toEqual({
+			action: null,
+			instruction: "You have signed. Your ENP is next to sign and seal the document.",
+			waitingOnOthers: true,
+		})
+	})
+
+	it("keeps current in-session guidance when the IEN ENP turn is false or unknown", () => {
+		for (const verifiedIenEnpTurn of [false, undefined]) {
+			const step = clientAppointmentNextStep("in_session", {
+				...baseAppointment,
+				verifiedIenEnpTurn,
+			})
+			expect(step.action).toBe("Join session")
+			expect(step.instruction).toBe("Your session is live. Join it from this page.")
+		}
 	})
 
 	it("says the session link arrives in QChat once a meeting is approved", () => {
@@ -280,5 +350,36 @@ describe("client next-step guidance map", () => {
 		})
 		expect(step.waitingOnOthers).toBe(false)
 		expect(step.instruction).toMatch(/consultation is complete/i)
+	})
+})
+
+describe("CTC ENP next step (RON-154)", () => {
+	it("at Paid / Ready the ENP certifies alone, with no signers or session wording", () => {
+		const step = enpReviewNextStep(
+			{
+				status: "approved",
+				approvedPath: "quicksign",
+				notarizationComplete: false,
+				appointmentPurpose: "notarization",
+				ctc: { stage: "paid_ready" } as never,
+			},
+			openGates
+		)
+		expect(step.action).toBe(CERTIFY_CTC_ACTION)
+		expect(step.instruction).not.toMatch(/signers are with you|IEN session/)
+		expect(step.instruction).toMatch(/no signers/)
+	})
+
+	it("keeps the IEN session wording for ordinary QuickSign requests", () => {
+		const step = enpReviewNextStep(
+			{
+				status: "approved",
+				approvedPath: "quicksign",
+				notarizationComplete: false,
+				appointmentPurpose: "notarization",
+			},
+			openGates
+		)
+		expect(step.action).toBe("Open IEN session")
 	})
 })

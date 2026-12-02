@@ -40,9 +40,7 @@ import {
 	isDoconchainUnauthorizedError,
 	shouldRejoinEnpAfterDoconchainTokenFailure,
 } from "./lib/ensure-doconchain-enp-project-access"
-import { assertDoconchainCertificateStampHasPartySigners } from "./lib/assert-doconchain-certificate-stamp-signers"
 import {
-	countDoconchainCertificatePartyCandidates,
 	resolveDoconchainJuratStampContext,
 	type DoconchainPendingAffiant,
 } from "./lib/resolve-doconchain-jurat-stamp-context"
@@ -264,20 +262,6 @@ export class DoconchainProjectProvisionService {
 				`DC notarial template ${args.logContext} template=${notarialTemplate} documentType=${jurat?.documentType || args.documentName} notarizationType=${jurat?.notarizationType ?? "—"} pages=${certificatePageCount ?? "—"}`
 			)
 		}
-		// Certificate `signers` are immutable after Create Project. Refuse empty tables when
-		// principals/witnesses are already assigned (pre-signed used to seal with signers: []).
-		const expectedPartyCount = await countDoconchainCertificatePartyCandidates({
-			enpUserId: args.enpUserId,
-			fileObjectId: args.fileObjectId,
-			appointmentId: args.appointmentId,
-			pendingAffiants: args.pendingAffiants,
-		})
-		assertDoconchainCertificateStampHasPartySigners({
-			notarialTemplate,
-			expectedPartyCount,
-			resolvedSignerCount: jurat?.signers.length ?? 0,
-			logContext: args.logContext,
-		})
 		const docStamp = buildDoconchainStampJsonFromEnpRow(enp, {
 			sessionMode: args.sessionMode,
 			layout: stampLayout,

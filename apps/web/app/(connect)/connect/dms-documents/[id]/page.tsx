@@ -12,7 +12,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 	const { id } = await params
 	const auth = await resolveProtectedSession()
 	if (auth.kind === "unauthenticated")
-		redirect("/login?redirect=" + encodeURIComponent("/connect/dms-documents/" + id))
+		redirect(`/login?redirect=${encodeURIComponent(`/connect/dms-documents/${id}`)}`)
 	const content = <DmsDocumentConsent id={id} />
 	return auth.kind === "recoverable" ? (
 		<SessionRecoveryShell>{content}</SessionRecoveryShell>

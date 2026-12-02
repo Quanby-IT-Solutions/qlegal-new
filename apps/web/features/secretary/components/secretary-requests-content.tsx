@@ -64,6 +64,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
 import { SendReviewQuoteDialog } from "@/features/document-review/components/send-review-quote-dialog"
+import { appointmentPathAfterQuoteSent } from "@/features/document-review/lib/appointment-path-after-quote-sent"
 import {
 	REVIEW_STATUS_VARIANT,
 	reviewStatusLabel,
@@ -624,7 +625,7 @@ export function EnpFilter({
 					{enps.map(enp => (
 						<CommandItem
 							key={enp.id}
-							value={enp.id + " " + enp.name + " " + enp.email}
+							value={`${enp.id} ${enp.name} ${enp.email}`}
 							onSelect={() => onValueChange(enp.id)}
 						>
 							<span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-full text-xs">
@@ -871,6 +872,7 @@ function ViewOnlyLabel() {
  * UI, and an open menu cannot steal digit keystrokes from Fee / schedule fields.
  */
 function DocumentReviewRequestActions({ row }: { row: SecretaryDocumentReview }) {
+	const router = useRouter()
 	const [quoteOpen, setQuoteOpen] = React.useState(false)
 	const [paymentOpen, setPaymentOpen] = React.useState(false)
 	const detailQ = useDocumentReviewRequestQuery(quoteOpen ? row.id : undefined)
@@ -900,7 +902,11 @@ function DocumentReviewRequestActions({ row }: { row: SecretaryDocumentReview })
 				request={detailQ.data ?? null}
 				open={quoteOpen}
 				onOpenChange={setQuoteOpen}
-				onSent={() => setQuoteOpen(false)}
+				onSent={sent => {
+					setQuoteOpen(false)
+					const appointmentPath = appointmentPathAfterQuoteSent(sent.quoteAppointmentId)
+					if (appointmentPath) router.push(appointmentPath as Route)
+				}}
 			/>
 			{row.quoteAppointmentId ? (
 				<Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>

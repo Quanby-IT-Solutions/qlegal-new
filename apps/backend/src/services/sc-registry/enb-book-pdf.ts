@@ -4,12 +4,13 @@ import {
 	ENB_FACILITY_NAME,
 	enpRemarksForNotarialBook,
 	formatFeesCharged,
+	formatPartyGovernmentIdEvidence,
 	isNotarialNotaryRole,
 	isNotarialWitnessRole,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
-	NOTARIAL_BOOK_ID_TYPE_MISSING,
 	notarialBookDocumentStatusLines,
-	resolvePartyGovernmentIdType,
+	notarialBookLocationLines,
+	resolvePartyGovernmentId,
 	type RegistryAct,
 } from "@repo/contracts"
 
@@ -26,8 +27,10 @@ export type EnbBookPdfHeader = {
 	bookNumber: number
 	year: number
 	month: number
-	/** ENP ledger signature (PNG/JPEG data URL) printed in the certification box. */
+	/** ENP Digital Signature image (PNG/JPEG data URL) printed in the certification box. */
 	enpSignatureImageData?: string | null
+	/** Used when the resolved signature is a typed name that cannot be embedded as an image. */
+	enpSignatureTypedText?: string | null
 	/**
 	 * Platform/facility named in the header and certification. Defaults to the Quanby
 	 * Legal book string so existing callers and tests stay on that wording.
@@ -246,17 +249,17 @@ export function partiesWithEvidence(act: RegistryAct, witness: boolean): string 
 	return parties
 		.map(party => {
 			const name = party.name.trim()
-			const idType =
-				resolvePartyGovernmentIdType(
+			const idType = formatPartyGovernmentIdEvidence(
+				resolvePartyGovernmentId(
 					act.partyIdentityEvidence,
 					name,
 					role,
 					parties.map(p => p.name.trim())
-				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+				)
+			)
 			// Same placeholders as the HTML register: principals say "Address not on file",
 			// witnesses keep an em dash so the cell is never blank in one export and filled in another.
-			const address =
-				formatPartyAddress(party) ?? (witness ? "—" : NOTARIAL_BOOK_ADDRESS_MISSING)
+			const address = formatPartyAddress(party) ?? (witness ? "—" : NOTARIAL_BOOK_ADDRESS_MISSING)
 			return `${name}, ${address} (${idType})`
 		})
 		.join("; ")
@@ -290,27 +293,13 @@ export function documentDescription(
 	return title ? `${title}\n${status}` : status
 }
 
-function partySigningPlace(act: RegistryAct): string {
-	const places: string[] = []
-	const seen = new Set<string>()
-	for (const raw of act.partySigningLocations ?? []) {
-		const place = raw.trim()
-		if (!place || seen.has(place)) continue
-		seen.add(place)
-		places.push(place)
-	}
-	return places.join("; ")
-}
-
-/** Same location rules as the HTML register so the cell is never blank in one export only. */
-function partiesLocation(act: RegistryAct): string {
-	const location = act.notarizationLocation?.trim() || partySigningPlace(act) || ""
-	if (/embassy|consular|honorary consul|extraterritorial/i.test(location)) {
-		return `Party is abroad (${location})`
-	}
-	return location
-		? `All parties are within the Philippines; ${location}`
-		: "All parties are within the Philippines"
+/** The same resolver as the registry detail, the print view and the CSV (QUA-622). */
+export function partiesLocation(act: RegistryAct): string {
+	return notarialBookLocationLines({
+		notarizationLocation: act.notarizationLocation,
+		appointmentLocation: act.appointmentLocation,
+		partySigningLocations: act.partySigningLocations,
+	}).join("; ")
 }
 
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
@@ -509,6 +498,7 @@ export async function buildEnbBookPdf(
 	const doc = await PDFDocument.create()
 	const font = await doc.embedFont(StandardFonts.Helvetica)
 	const bold = await doc.embedFont(StandardFonts.HelveticaBold)
+	const signatureItalic = await doc.embedFont(StandardFonts.TimesRomanItalic)
 	const monthName = new Date(header.year, header.month - 1, 1).toLocaleString("en-US", {
 		month: "long",
 	})
@@ -690,6 +680,7 @@ export async function buildEnbBookPdf(
 		borderWidth: 0.5,
 	})
 	const signature = await embedSignatureImage(doc, header.enpSignatureImageData)
+	const typedSignature = toWinAnsi(header.enpSignatureTypedText?.trim() ?? "")
 	if (signature) {
 		const scale = Math.min(
 			(sigBoxWidth - 8) / signature.width,
@@ -704,9 +695,23 @@ export async function buildEnbBookPdf(
 			width: w,
 			height: h,
 		})
+	} else if (typedSignature) {
+		let size = 13
+		while (size > 7 && signatureItalic.widthOfTextAtSize(typedSignature, size) > sigBoxWidth - 10) {
+			size -= 0.5
+		}
+		const textWidth = signatureItalic.widthOfTextAtSize(typedSignature, size)
+		page.drawText(typedSignature, {
+			x: sigX + (sigBoxWidth - textWidth) / 2,
+			y: y - sigBoxHeight / 2 - size / 3,
+			size,
+			font: signatureItalic,
+			color: rgb(0.07, 0.07, 0.07),
+		})
 	}
+	const hasSignature = Boolean(signature || typedSignature)
 	const sigCaption = toWinAnsi(
-		signature ? `ENP Digital Signature - ${header.enpName}` : "ENP Digital Signature"
+		hasSignature ? `ENP Digital Signature - ${header.enpName}` : "ENP Digital Signature"
 	)
 	page.drawText(sigCaption, {
 		x: sigX + (sigBoxWidth - font.widthOfTextAtSize(sigCaption, 6)) / 2,

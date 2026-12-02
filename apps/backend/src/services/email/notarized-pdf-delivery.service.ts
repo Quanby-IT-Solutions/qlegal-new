@@ -1,8 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 
 import {
-	appointmentDocuments,
 	appointments,
 	enpProfiles,
 	meetingSignatureRequests,
@@ -16,10 +15,20 @@ import { isDoconchainProjectCompleted } from "@/services/doconchain/doconchain-p
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
+import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
+import {
+	findQsignDocumentAccessForProject,
+	qsignDocumentVerifyUrl,
+} from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 
 import { buildDocumentPasswordNoticeEmail } from "./document-password-notice-email"
 import { EMAIL_ADAPTER, type EmailAdapter } from "./email-adapter"
 import { buildNotarizedPdfDeliveryEmail } from "./notarized-pdf-delivery-email"
+import {
+	resolveDeliveryRecipients,
+	resolveLinkedAppointmentId,
+	resolvePrincipalUserId,
+} from "./notarized-pdf-recipients"
 
 /** Background retry schedule (~30 min total); sealed PDF often lags DocOnChain completion. */
 const DELIVERY_RETRY_DELAYS_MS = [
@@ -121,6 +130,7 @@ export class NotarizedPdfDeliveryService {
 				status: quicksignProjects.status,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				signingProvider: quicksignProjects.signingProvider,
 				appointmentId: quicksignProjects.appointmentId,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				documentPassword: quicksignProjects.documentPassword,
@@ -130,15 +140,21 @@ export class NotarizedPdfDeliveryService {
 			.where(eq(quicksignProjects.id, projectId))
 			.limit(1)
 
-		if (!row?.doconchainProjectUuid?.trim()) return "abort"
+		if (!row) return "abort"
+		const qsign = row.signingProvider === "qsign"
+		if (!qsign && !row.doconchainProjectUuid?.trim()) return "abort"
+		// DocOnChain keeps its stored plaintext unchanged. A qsign seal stores only a hash and
+		// an encrypted copy of its verification-page password, decrypted here to send it.
+		const qsignAccess = qsign ? await this.qsignDeliveryAccess(projectId) : null
+		const passwordRow = qsignAccess ? { ...row, documentPassword: qsignAccess.password } : row
 		if (row.notarizedPdfEmailedAt) {
 			// PDF emails already sent (possibly before the Quanby Legal DM feature existed, or in a
 			// prior run). Ensure the password DM is posted idempotently so REN/IEN threads aren't missed.
-			await this.postDocumentPasswordDm(row)
+			await this.postDocumentPasswordDm(passwordRow)
 			return "done"
 		}
 
-		const projectUuid = row.doconchainProjectUuid.trim()
+		const projectUuid = row.doconchainProjectUuid?.trim() ?? ""
 		const enp = await this.loadEnpRow(row.enpUserId)
 		if (!enp?.email) return "abort"
 
@@ -146,13 +162,13 @@ export class NotarizedPdfDeliveryService {
 			row,
 			enp.email,
 			projectUuid,
-			opts.checkDoconchainStatus
+			qsign ? false : opts.checkDoconchainStatus
 		)
 		if (!signingComplete) return "retry"
 
 		// Post the Quanby Legal password DM as soon as signing is complete — independent of the
 		// sealed-PDF fetch below (which can lag for REN live meetings). Idempotent via content dedupe.
-		await this.postDocumentPasswordDm(row)
+		await this.postDocumentPasswordDm(passwordRow)
 
 		const recipients = await this.resolveDeliveryRecipients(row, enp.email)
 		const passwordRecipients = uniqueRecipientEmails([enp.email, ...recipients.principals])
@@ -167,7 +183,8 @@ export class NotarizedPdfDeliveryService {
 			return "abort"
 		}
 
-		const documentPassword = row.documentPassword?.trim() || undefined
+		const documentPassword = passwordRow.documentPassword?.trim() || undefined
+		const verifyUrl = qsignAccess?.verifyUrl
 		if (!documentPassword) {
 			this.log.warn(
 				`Notarized PDF delivery: missing document_password for project ${projectId} — password emails skipped`
@@ -189,6 +206,7 @@ export class NotarizedPdfDeliveryService {
 				documentTitle: row.title,
 				enpName,
 				documentPassword,
+				...(verifyUrl ? { verifyUrl } : {}),
 			})
 			for (const to of passwordRecipients) {
 				try {
@@ -207,6 +225,7 @@ export class NotarizedPdfDeliveryService {
 				documentTitle: row.title,
 				enpName,
 				documentPassword,
+				...(verifyUrl ? { verifyUrl } : {}),
 			})
 			try {
 				await this.email.sendNotarizedPdfDelivery(to, {
@@ -258,25 +277,7 @@ export class NotarizedPdfDeliveryService {
 		appointmentId: string | null
 		documentFileObjectId: string
 	}): Promise<string | null> {
-		const linked = row.appointmentId?.trim()
-		if (linked) return linked
-
-		const fileId = row.documentFileObjectId?.trim()
-		if (!fileId) return null
-
-		const [docLink] = await db
-			.select({ appointmentId: appointmentDocuments.appointmentId })
-			.from(appointmentDocuments)
-			.where(eq(appointmentDocuments.fileObjectId, fileId))
-			.limit(1)
-		if (docLink?.appointmentId?.trim()) return docLink.appointmentId
-
-		const [sigLink] = await db
-			.select({ appointmentId: meetingSignatureRequests.appointmentId })
-			.from(meetingSignatureRequests)
-			.where(eq(meetingSignatureRequests.documentFileObjectId, fileId))
-			.limit(1)
-		return sigLink?.appointmentId?.trim() || null
+		return resolveLinkedAppointmentId(row)
 	}
 
 	private async isSigningComplete(
@@ -332,71 +333,26 @@ export class NotarizedPdfDeliveryService {
 		},
 		enpEmail: string
 	): Promise<{ principals: string[]; witnesses: string[] }> {
-		const enpNorm = enpEmail.trim().toLowerCase()
-		const principals = new Map<string, string>()
-		const witnesses = new Map<string, string>()
+		return resolveDeliveryRecipients(row, enpEmail)
+	}
 
-		const qsSigners = await db
-			.select({ email: quicksignSigners.email, role: quicksignSigners.role })
-			.from(quicksignSigners)
-			.where(eq(quicksignSigners.projectId, row.id))
-
-		for (const s of qsSigners) {
-			const email = s.email.trim()
-			if (!email || email.toLowerCase() === enpNorm) continue
-			if (s.role === "principal") principals.set(email.toLowerCase(), email)
-			else if (s.role === "witness") witnesses.set(email.toLowerCase(), email)
-		}
-
-		const appointmentId = await this.resolveLinkedAppointmentId(row)
-		if (appointmentId) {
-			const meetingSigners = await db
-				.select({
-					signerUserId: meetingSignatureRequests.signerUserId,
-					signerRole: meetingSignatureRequests.signerRole,
-				})
-				.from(meetingSignatureRequests)
-				.where(
-					and(
-						eq(meetingSignatureRequests.appointmentId, appointmentId),
-						eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId)
-					)
-				)
-
-			const principalWitness = meetingSigners.filter(
-				s => s.signerRole === "principal" || s.signerRole === "witness"
+	/**
+	 * The qsign verification-page password (decrypted server-side) and its link, or null when
+	 * the project has no access row yet or the stored copy cannot be opened.
+	 */
+	private async qsignDeliveryAccess(
+		projectId: string
+	): Promise<{ password: string; verifyUrl: string } | null> {
+		const access = await findQsignDocumentAccessForProject(projectId)
+		if (!access) return null
+		const password = revealQsignDocumentPassword(access.passwordCiphertext)
+		if (!password) {
+			this.log.warn(
+				`Notarized PDF delivery: qsign access password unavailable for project ${projectId} (no DATA_ENCRYPTION_KEY copy)`
 			)
-			const userIds = principalWitness.map(s => s.signerUserId)
-			if (userIds.length > 0) {
-				const userRows = await db
-					.select({ id: users.id, email: users.email })
-					.from(users)
-					.where(inArray(users.id, userIds))
-				const roleByUserId = new Map(principalWitness.map(s => [s.signerUserId, s.signerRole]))
-				for (const u of userRows) {
-					const email = u.email?.trim()
-					if (!email || email.toLowerCase() === enpNorm) continue
-					const role = roleByUserId.get(u.id)
-					if (role === "principal") principals.set(email.toLowerCase(), email)
-					else if (role === "witness") witnesses.set(email.toLowerCase(), email)
-				}
-			}
-
-			if (principals.size === 0) {
-				const [clientRow] = await db
-					.select({ email: users.email })
-					.from(appointments)
-					.innerJoin(users, eq(users.id, appointments.clientUserId))
-					.where(eq(appointments.id, appointmentId))
-					.limit(1)
-				const clientEmail = clientRow?.email?.trim()
-				if (clientEmail && clientEmail.toLowerCase() !== enpNorm) {
-					principals.set(clientEmail.toLowerCase(), clientEmail)
-				}
-			}
+			return null
 		}
-
-		return { principals: [...principals.values()], witnesses: [...witnesses.values()] }
+		return { password, verifyUrl: qsignDocumentVerifyUrl(access.verificationCode) }
 	}
 
 	/** Idempotently post the Quanby Legal password DM (ENP + principal threads) for a project. */
@@ -456,60 +412,7 @@ export class NotarizedPdfDeliveryService {
 		appointmentId: string | null
 		documentFileObjectId: string
 	}): Promise<string | null> {
-		const appointmentId = await this.resolveLinkedAppointmentId(row)
-		if (appointmentId) {
-			// Prefer the document principal signer (covers proxy / multi-party meetings).
-			const [principalSigner] = await db
-				.select({ signerUserId: meetingSignatureRequests.signerUserId })
-				.from(meetingSignatureRequests)
-				.where(
-					and(
-						eq(meetingSignatureRequests.appointmentId, appointmentId),
-						eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId),
-						eq(meetingSignatureRequests.signerRole, "principal")
-					)
-				)
-				.limit(1)
-			if (principalSigner?.signerUserId?.trim()) return principalSigner.signerUserId
-
-			const [appt] = await db
-				.select({ clientUserId: appointments.clientUserId })
-				.from(appointments)
-				.where(eq(appointments.id, appointmentId))
-				.limit(1)
-			if (appt?.clientUserId?.trim()) return appt.clientUserId
-		} else {
-			// Signature rows without a file→appointment document link (rare race).
-			const [principalByFile] = await db
-				.select({ signerUserId: meetingSignatureRequests.signerUserId })
-				.from(meetingSignatureRequests)
-				.where(
-					and(
-						eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId),
-						eq(meetingSignatureRequests.signerRole, "principal")
-					)
-				)
-				.limit(1)
-			if (principalByFile?.signerUserId?.trim()) return principalByFile.signerUserId
-		}
-
-		const principalSigners = await db
-			.select({ email: quicksignSigners.email })
-			.from(quicksignSigners)
-			.where(and(eq(quicksignSigners.projectId, row.id), eq(quicksignSigners.role, "principal")))
-
-		for (const signer of principalSigners) {
-			const email = signer.email.trim().toLowerCase()
-			if (!email) continue
-			const [user] = await db
-				.select({ id: users.id })
-				.from(users)
-				.where(sql`lower(${users.email}) = ${email}`)
-				.limit(1)
-			if (user?.id) return user.id
-		}
-
-		return null
+		return resolvePrincipalUserId(row)
 	}
 
 	private async loadEnpRow(enpUserId: string) {

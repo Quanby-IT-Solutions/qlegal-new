@@ -1,0 +1,15 @@
+{
+	"extends": "@repo/tsconfig/pkg",
+	"compilerOptions": {
+		"baseUrl": "./",
+		"rootDir": "./src",
+		"outDir": "./dist",
+		"lib": ["ES2022", "DOM", "DOM.Iterable"],
+		"jsx": "react-jsx",
+		"types": ["node", "vitest/globals"],
+		"paths": {
+			"@repo/signing-ui/pdf": ["./src/pdf-document.tsx"]
+		}
+	},
+	"include": ["src/**/*"]
+}

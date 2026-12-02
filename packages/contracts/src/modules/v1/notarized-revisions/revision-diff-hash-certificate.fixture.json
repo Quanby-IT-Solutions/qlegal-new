@@ -1,0 +1,121 @@
+{
+	"diff": {
+		"affiants": [],
+		"sealCards": [],
+		"textOverlays": {
+			"added": 0,
+			"removed": 0,
+			"changed": 0,
+			"items": []
+		},
+		"certificate": [
+			{
+				"key": "actType",
+				"section": "act",
+				"label": "Act type",
+				"tier": "record",
+				"before": "JURAT",
+				"after": "ACKNOWLEDGMENT",
+				"records": [
+					{
+						"record": "enb",
+						"value": "JURAT"
+					},
+					{
+						"record": "sc",
+						"value": "JURAT"
+					}
+				],
+				"acknowledged": true
+			},
+			{
+				"key": "clause.text",
+				"section": "act",
+				"label": "Notarial wording",
+				"tier": "record",
+				"before": "",
+				"after": "BEFORE ME, on {{date}}, the persons named below acknowledged this instrument of {{pages}} pages.",
+				"records": [
+					{
+						"record": "template",
+						"value": "ACKNOWLEDGMENT"
+					}
+				],
+				"acknowledged": true
+			},
+			{
+				"key": "enp.fullName",
+				"section": "notary",
+				"label": "ENP name",
+				"tier": "record",
+				"before": "MARIA L SANTOS",
+				"after": "MARIA L. SANTOS",
+				"records": [
+					{
+						"record": "enp_profile",
+						"value": "MARIA L SANTOS"
+					}
+				],
+				"acknowledged": true,
+				"sealCardPages": 2
+			},
+			{
+				"key": "enp.ptrPlace",
+				"section": "notary",
+				"label": "PTR place",
+				"tier": "editable",
+				"before": "Makati",
+				"after": "Makati City"
+			},
+			{
+				"key": "edst.stamps.1.amount",
+				"section": "edst",
+				"label": "eDST amount (stamp 2)",
+				"tier": "record",
+				"before": "PHP 30.00",
+				"after": "PHP 45.00",
+				"records": [
+					{
+						"record": "edst_receipt",
+						"value": "PHP 30.00"
+					}
+				],
+				"acknowledged": true
+			},
+			{
+				"key": "session.ipLocation",
+				"section": "session",
+				"label": "IP geolocation",
+				"tier": "record",
+				"before": "Makati City, Metro Manila, Philippines",
+				"after": "Pasig City, Metro Manila, Philippines",
+				"records": [
+					{
+						"record": "session_audit",
+						"value": "Makati City, Metro Manila, Philippines"
+					}
+				],
+				"acknowledged": true
+			}
+		],
+		"system": [
+			{
+				"field": "certificate.title",
+				"before": "JURAT",
+				"after": "ACKNOWLEDGMENT"
+			},
+			{
+				"field": "certificate.clauseTemplate",
+				"before": "JURAT",
+				"after": "custom"
+			},
+			{
+				"field": "certificate.pageCountLine",
+				"before": "absent",
+				"after": "present"
+			}
+		]
+	},
+	"canonical": "{\"affiants\":[],\"certificate\":[{\"acknowledged\":true,\"after\":\"ACKNOWLEDGMENT\",\"before\":\"JURAT\",\"key\":\"actType\",\"label\":\"Act type\",\"records\":[{\"record\":\"enb\",\"value\":\"JURAT\"},{\"record\":\"sc\",\"value\":\"JURAT\"}],\"section\":\"act\",\"tier\":\"record\"},{\"acknowledged\":true,\"after\":\"BEFORE ME, on {{date}}, the persons named below acknowledged this instrument of {{pages}} pages.\",\"before\":\"\",\"key\":\"clause.text\",\"label\":\"Notarial wording\",\"records\":[{\"record\":\"template\",\"value\":\"ACKNOWLEDGMENT\"}],\"section\":\"act\",\"tier\":\"record\"},{\"acknowledged\":true,\"after\":\"MARIA L. SANTOS\",\"before\":\"MARIA L SANTOS\",\"key\":\"enp.fullName\",\"label\":\"ENP name\",\"records\":[{\"record\":\"enp_profile\",\"value\":\"MARIA L SANTOS\"}],\"sealCardPages\":2,\"section\":\"notary\",\"tier\":\"record\"},{\"after\":\"Makati City\",\"before\":\"Makati\",\"key\":\"enp.ptrPlace\",\"label\":\"PTR place\",\"section\":\"notary\",\"tier\":\"editable\"},{\"acknowledged\":true,\"after\":\"PHP 45.00\",\"before\":\"PHP 30.00\",\"key\":\"edst.stamps.1.amount\",\"label\":\"eDST amount (stamp 2)\",\"records\":[{\"record\":\"edst_receipt\",\"value\":\"PHP 30.00\"}],\"section\":\"edst\",\"tier\":\"record\"},{\"acknowledged\":true,\"after\":\"Pasig City, Metro Manila, Philippines\",\"before\":\"Makati City, Metro Manila, Philippines\",\"key\":\"session.ipLocation\",\"label\":\"IP geolocation\",\"records\":[{\"record\":\"session_audit\",\"value\":\"Makati City, Metro Manila, Philippines\"}],\"section\":\"session\",\"tier\":\"record\"}],\"sealCards\":[],\"system\":[{\"after\":\"ACKNOWLEDGMENT\",\"before\":\"JURAT\",\"field\":\"certificate.title\"},{\"after\":\"custom\",\"before\":\"JURAT\",\"field\":\"certificate.clauseTemplate\"},{\"after\":\"present\",\"before\":\"absent\",\"field\":\"certificate.pageCountLine\"}],\"textOverlays\":{\"added\":0,\"changed\":0,\"items\":[],\"removed\":0}}",
+	"sha256": "fdc155d0a176db9f69002d34519cfec9cea8cbf66f38157f22b6451735e9dc8b"
+}

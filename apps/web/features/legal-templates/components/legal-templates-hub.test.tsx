@@ -381,8 +381,10 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		expect(screen.getByLabelText("Make")).toHaveValue("")
 		expect(
-			localStorage.getItem("qlegal:legal-template:deed-of-absolute-sale-motor-vehicle")
-		).toBeNull()
+			JSON.parse(
+				localStorage.getItem("qlegal:legal-template:deed-of-absolute-sale-motor-vehicle") ?? "null"
+			)
+		).toEqual(defaultDeedOfAbsoluteSaleMotorVehicle)
 	})
 
 	it("stops saving new documents once all five slots are used", async () => {
@@ -418,16 +420,29 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("button", { name: /^acknowledgment\s*2$/i })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: /^jurat\s*1$/i })).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: /Filters/ }))
+		const filters = screen.getByRole("dialog")
+		expect(
+			within(filters).getByRole("button", { name: /^acknowledgment\s*2$/i })
+		).toBeInTheDocument()
+		expect(within(filters).getByRole("button", { name: /^jurat\s*1$/i })).toBeInTheDocument()
 
-		await user.click(screen.getByRole("button", { name: /^jurat/i }))
+		await user.click(within(filters).getByRole("button", { name: /^jurat/i }))
+		await user.click(within(filters).getByRole("button", { name: "Done" }))
 		expect(screen.getByRole("button", { name: /affidavit of loss/i })).toBeInTheDocument()
 
-		await user.click(screen.getByRole("button", { name: /^oath and affirmation/i }))
+		await user.click(screen.getByRole("button", { name: /Filters/ }))
+		const oathFilters = screen.getByRole("dialog")
+		await user.click(within(oathFilters).getByRole("button", { name: /^oath and affirmation/i }))
+		await user.click(within(oathFilters).getByRole("button", { name: "Done" }))
 		expect(screen.getByText(/no oath and affirmation templates yet/i)).toBeInTheDocument()
 
-		await user.click(screen.getByRole("button", { name: /^acknowledgment/i }))
+		await user.click(screen.getByRole("button", { name: /Filters/ }))
+		const acknowledgmentFilters = screen.getByRole("dialog")
+		await user.click(
+			within(acknowledgmentFilters).getByRole("button", { name: /^acknowledgment/i })
+		)
+		await user.click(within(acknowledgmentFilters).getByRole("button", { name: "Done" }))
 		await user.click(
 			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
 		)

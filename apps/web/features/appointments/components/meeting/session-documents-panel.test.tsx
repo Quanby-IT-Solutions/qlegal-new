@@ -1,5 +1,6 @@
 import type * as ReactQuery from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import type { Appointment, AppointmentAttachment, MeetingPaymentStatus } from "@repo/contracts"
@@ -204,8 +205,12 @@ describe("SessionDocumentsPanel document cards", () => {
 			isPending: false,
 			variables: undefined,
 		} as never)
+		const user = userEvent.setup()
 		renderMeetingDocuments(unpaidStatus)
-		fireEvent.change(screen.getByLabelText("Remarks"), {
+		// Free text is only offered behind "Other"; the presets are stored as-is.
+		await user.click(screen.getByRole("combobox", { name: "Remarks" }))
+		await user.click(await screen.findByRole("option", { name: "Other" }))
+		fireEvent.change(screen.getByLabelText("Required remarks"), {
 			target: { value: "First line\nSecond line" },
 		})
 		fireEvent.click(screen.getByRole("button", { name: "Save" }))

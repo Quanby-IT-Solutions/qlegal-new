@@ -21,6 +21,25 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(listMethod).toMatch(/scheduleMeetingDocumentCompletionJobs/)
 	})
 
+	it("surfaces invited slots that no account has joined from, so a typo is correctable", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async listMeetingDocumentSigners(")
+		const end = source.indexOf("private async syncMeetingSignaturesFromDoconchain(")
+		const listMethod = source.slice(start, end)
+
+		// meeting_signature_requests.signer_user_id is NOT NULL, so a mistyped
+		// address with no account behind it never lands there. The ENP still has
+		// to see it to fix it, so the slots are read straight off the project.
+		expect(listMethod).toMatch(/unlinkedSigners/)
+		expect(listMethod).toMatch(/rosterUserIds/)
+		// Signed slots and the notary's own slot are never offered for correction.
+		expect(listMethod).toMatch(/slot\.role === "notary" \|\| slot\.signedAt/)
+		// Display-only: it must not feed the counts or the turn order.
+		expect(listMethod).not.toMatch(/signedCount\s*\+\s*unlinkedSigners/)
+		expect(listMethod).not.toMatch(/totalCount\s*\+\s*unlinkedSigners/)
+		expect(listMethod).not.toMatch(/currentMeetingRosterTurnIds\([^)]*unlinked/)
+	})
+
 	it("marks plotting complete when DocOnChain says the project was already sent", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("private async runGenerateMeetingDocumentPlotLink(")
@@ -78,6 +97,22 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/needsLiveJoin && !participantIds\.has/)
 	})
 
+	it("stores the assigned user on each quicksign signer row it rewrites, never from email (QUA-657)", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		// Rows built from the roster carry the roster's user; caller-supplied rows carry theirs.
+		expect(method).toMatch(/signedAt:[^]*?userId: s\.userId,\s*\},\s*\]/)
+		expect(method).toMatch(
+			/db\.insert\(quicksignSigners\)\.values\(\{[^]*?userId: s\.userId \?\? null,/
+		)
+		expect(method).not.toMatch(/userId:[^\n]*email/i)
+	})
+
 	it("reorders pending signers in place without deleting MSR or clearing plot", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("async reorderMeetingDocumentSigners(")
@@ -123,23 +158,9 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/quicksignProject\.doconchainProjectUuid\?\.trim\(\)/)
 		expect(method).toMatch(/recreateDraftDoconchainProjectForMeetingDocument/)
 		expect(method).toMatch(/every principal\/witness appears on the notarial cert/)
-	})
-
-	it("rebuilds the DocOnChain draft after pre-signed assign so the certificate stamp lists parties", () => {
-		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
-		const start = source.indexOf("async setMeetingDocumentSigners(")
-		const end = source.indexOf("async reorderMeetingDocumentSigners(")
-		expect(start).toBeGreaterThan(-1)
-		expect(end).toBeGreaterThan(start)
-		const method = source.slice(start, end)
-
-		expect(method).toMatch(
-			/Certificate signers are baked into Create Project\. Rebuilding the draft after every/
-		)
-		expect(method).toMatch(/isPreSigned && presignedHasDoconchainProject\(quicksignProject\)/)
-		expect(method).toMatch(/recreateDraftDoconchainProjectForMeetingDocument/)
-		expect(method).toMatch(/Could not refresh the notarial certificate for the assigned signers/)
-		expect(method).toMatch(/Skipping pre-signed DC stamp rebuild for completed project/)
+		// qsign initiate stamps signingProvider only — assign must not demand a DC UUID.
+		expect(method).toMatch(/isQsignSigningProject/)
+		expect(method).toMatch(/isPreSigned && isQsignProject/)
 	})
 
 	it("rebuilds the draft before first plot when more than one party signer is assigned", () => {
@@ -174,6 +195,19 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(
 			/if \(opts\.completed\)[\s\S]*scheduleArchiveToS3\(qs\.id, \{\s*force: true/
 		)
+	})
+
+	it("serves meeting notarized PDF for qsign without a DocOnChain project UUID", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async streamMeetingDocumentNotarizedPdf(")
+		const end = source.indexOf("async streamMeetingDocumentIntegratedNotarizedBundle(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/isQsignSigningProject/)
+		expect(method).toMatch(/archiveWithoutDoconchain/)
+		expect(method).toMatch(/preSignedArchiveOnly \|\| isQsign/)
 	})
 })
 

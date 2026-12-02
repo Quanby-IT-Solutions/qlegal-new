@@ -1,9 +1,79 @@
 import {
+	presignedHasDoconchainProject,
+	presignedNeedsEnpSealCeremony,
 	presignedRequiresEnpDoconchainSigning,
 	resolveQuicksignSigningModeFromReview,
 } from "./resolve-quicksign-signing-mode"
 
+describe("presignedNeedsEnpSealCeremony", () => {
+	it("returns true for qsign pre-signed without a DocOnChain UUID", () => {
+		expect(
+			presignedNeedsEnpSealCeremony({
+				signingMode: "pre_signed",
+				signingProvider: "qsign",
+				doconchainProjectUuid: null,
+			})
+		).toBe(true)
+	})
+
+	it("returns true for legacy DocOnChain pre-signed", () => {
+		expect(
+			presignedNeedsEnpSealCeremony({
+				signingMode: "pre_signed",
+				doconchainProjectUuid: "uuid-123",
+			})
+		).toBe(true)
+	})
+
+	it("returns false for archive-only pre-signed", () => {
+		expect(
+			presignedNeedsEnpSealCeremony({
+				signingMode: "pre_signed",
+				signingProvider: null,
+				doconchainProjectUuid: null,
+			})
+		).toBe(false)
+	})
+
+	it("returns false for live signing", () => {
+		expect(
+			presignedNeedsEnpSealCeremony({
+				signingMode: "live",
+				signingProvider: "qsign",
+			})
+		).toBe(false)
+	})
+})
+
+describe("presignedHasDoconchainProject", () => {
+	it("only returns true when a DocOnChain UUID is present", () => {
+		expect(
+			presignedHasDoconchainProject({
+				signingMode: "pre_signed",
+				doconchainProjectUuid: "uuid-123",
+			})
+		).toBe(true)
+		expect(
+			presignedHasDoconchainProject({
+				signingMode: "pre_signed",
+				doconchainProjectUuid: null,
+			})
+		).toBe(false)
+	})
+})
+
 describe("presignedRequiresEnpDoconchainSigning", () => {
+	it("returns true when qsign pre-signed plot is complete", () => {
+		expect(
+			presignedRequiresEnpDoconchainSigning({
+				signingMode: "pre_signed",
+				signingProvider: "qsign",
+				doconchainProjectUuid: null,
+				plotCompletedAt: new Date(),
+			})
+		).toBe(true)
+	})
+
 	it("returns true when pre-signed with DC project and plot complete", () => {
 		expect(
 			presignedRequiresEnpDoconchainSigning({

@@ -14,6 +14,7 @@ describe("resolveQuickSignPageMode", () => {
 		expect(mode).toEqual({
 			showAsIenSession: true,
 			showStandaloneWizard: false,
+			showWizardProgress: false,
 			shouldRedirectToAppointments: true,
 			title: "IEN Session",
 			description: "Performing in-person electronic notarization with the principal.",
@@ -31,6 +32,7 @@ describe("resolveQuickSignPageMode", () => {
 
 		expect(mode.showAsIenSession).toBe(true)
 		expect(mode.showStandaloneWizard).toBe(false)
+		expect(mode.showWizardProgress).toBe(false)
 		expect(mode.shouldRedirectToAppointments).toBe(false)
 		expect(mode.title).toBe("IEN Session")
 	})
@@ -45,6 +47,7 @@ describe("resolveQuickSignPageMode", () => {
 
 		expect(mode.showAsIenSession).toBe(false)
 		expect(mode.showStandaloneWizard).toBe(true)
+		expect(mode.showWizardProgress).toBe(true)
 		expect(mode.shouldRedirectToAppointments).toBe(false)
 		expect(mode.title).toBe("QuickSign")
 	})

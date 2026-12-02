@@ -4,9 +4,11 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm"
 import { clientProfiles, enpProfiles, subOrgs, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 
 import { firmLogoUrl } from "./lib/firm-scope"
+import { canListSubOrgMembers } from "./lib/sub-org-members-access"
 
 type SubOrgDto = V1Outputs["subOrg"]["list"][number]
 type SubOrgMemberDto = V1Outputs["subOrg"]["members"][number]
@@ -68,9 +70,9 @@ export class SubOrgsService {
 
 	async getMembersForUser(
 		subOrgId: string,
-		allowedSubOrgIds: string[]
+		ctx: QlegalSessionContext | null
 	): Promise<SubOrgMemberDto[]> {
-		if (!allowedSubOrgIds.includes(subOrgId)) {
+		if (!canListSubOrgMembers(ctx, subOrgId)) {
 			throw new ForbiddenException("You do not have access to this sub-organization")
 		}
 		const [org] = await db

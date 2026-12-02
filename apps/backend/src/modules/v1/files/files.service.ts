@@ -10,7 +10,7 @@ import {
 } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
-import { stat, unlink, writeFile } from "node:fs/promises"
+import { readFile, stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
@@ -37,16 +37,21 @@ import {
 	enpProfiles,
 	fileObjects,
 	fileScanJobs,
+	notarizedDocumentRevisions,
 	paymentIntents,
+	qsignDocumentAccess,
 	quicksignProjects,
 	subOrgs,
 	users,
 } from "@repo/db/schema"
+import { PdfSanitizeError } from "@repo/signing"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { pdfSanitizeToHttp, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
+import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { assertEnpCanNotarize } from "@/modules/v1/appointments/lib/assert-enp-can-notarize"
 import { resolveRecordingAccessUntil } from "@/modules/v1/appointments/lib/recording-access-extension-state"
 import {
@@ -89,8 +94,13 @@ import {
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
 import { dmFileUrlSqlPattern } from "./lib/dm-file-url"
+import { downloadFileName, signedUrlResponseOverrides } from "./lib/file-response-headers"
+import { fileTenantScope } from "./lib/file-tenant-scope"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
-import { withSniffedCommissionCertificateMime } from "./sniff-upload-mime"
+import {
+	withSniffedCommissionCertificateMime,
+	withSniffedDmAttachmentMime,
+} from "./sniff-upload-mime"
 
 export type FileUploadResult = {
 	fileObjectId: string
@@ -156,6 +166,20 @@ function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null 
 	return mime.startsWith("video/")
 }
 
+/** T-013: presigned-GET response type and disposition for a `file_objects` row. */
+function signedResponseOverrides(row: {
+	id: string
+	s3Key: string
+	purpose: string | null
+	mime: string | null
+}) {
+	return signedUrlResponseOverrides({
+		mime: row.mime,
+		...(shouldForceVideoMp4(row) ? { forcedContentType: "video/mp4" } : {}),
+		fileName: downloadFileName({ s3Key: row.s3Key, mime: row.mime, fileId: row.id }),
+	})
+}
+
 /** T-009 L-d: a non-staff viewer asked for a signed URL to a staff-owned file. */
 export const STAFF_FILE_NO_SIGNED_URL_MESSAGE = "This file can't be opened here."
 
@@ -215,23 +239,51 @@ export class FilesService {
 				"Legal template uploads must use the ENP legal-template upload endpoint"
 			)
 		}
-		assertMimeAllowedForBucket(bucket, args.file.mimetype)
-		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
+		// T-013: a QChat attachment is stored and served as what its bytes are; SVG, HTML and
+		// anything else off the allow-list is refused whatever the client called it.
+		let file = args.file
+		if (purpose === "dm_attachment") {
+			try {
+				file = await withSniffedDmAttachmentMime(args.file)
+			} catch (error) {
+				await unlink(args.file.path).catch(() => undefined)
+				throw error
+			}
+		}
+		assertMimeAllowedForBucket(bucket, file.mimetype)
+		assertMimeAllowedForPurpose(purpose, file.mimetype)
 		assertFileSizeForBucket(bucket, args.file.size)
 		assertFileSizeForPurpose(purpose, args.file.size)
 
 		let uploadPath = args.file.path
-		let uploadMime = args.file.mimetype
+		let uploadMime = file.mimetype
 		let uploadSize = args.file.size
 		let uploadOriginalName = args.file.originalname
 		let compressionReport: AiCompressionReport | undefined
 		let compressedTempPath: string | undefined
 
+		if (purpose === "qs_original" && args.file.mimetype === "application/pdf") {
+			// Repair or refuse before anything is stored, so the preview, the placement backdrop and
+			// Complete all read the same bytes. An encrypted or corrupt file is a 400, not a 500
+			// later at Complete. Local temp file only.
+			try {
+				const sanitized = await sanitizePdfBytes(await readFile(args.file.path), "upload")
+				await writeFile(args.file.path, sanitized)
+				uploadSize = sanitized.length
+				assertFileSizeForBucket(bucket, uploadSize)
+				assertFileSizeForPurpose(purpose, uploadSize)
+			} catch (error) {
+				await unlink(args.file.path).catch(() => undefined)
+				if (error instanceof PdfSanitizeError) throw pdfSanitizeToHttp(error)
+				throw error
+			}
+		}
+
 		const compression = await this.compressionAgent.optimizeUpload({
 			filePath: args.file.path,
-			mime: args.file.mimetype,
+			mime: file.mimetype,
 			originalName: args.file.originalname,
-			originalSizeBytes: args.file.size,
+			originalSizeBytes: uploadSize,
 			purpose,
 		})
 
@@ -284,7 +336,7 @@ export class FilesService {
 						key: `${s3Key}.original`,
 						subOrgId: args.subOrgId,
 						filePath: args.file.path,
-						contentType: args.file.mimetype,
+						contentType: file.mimetype,
 					})
 				} catch (error) {
 					this.logger.warn(
@@ -1416,7 +1468,10 @@ export class FilesService {
 		return row ?? null
 	}
 
-	/** Sub-org member, file owner, or appointment ENP/client linked to this file. */
+	/**
+	 * Uploader, the file's job parties (appointment / review / QuickSign ENP, client, secretary),
+	 * a firm admin of the file's org, or a platform admin (T-014: not any member of the org).
+	 */
 	async getActiveRecordForUser(fileId: string, ctx: QlegalSessionContext) {
 		const [row] = await db
 			.select()
@@ -1427,10 +1482,18 @@ export class FilesService {
 		if (!row) {
 			return null
 		}
-		if (ctx.subOrgIds.includes(row.subOrgId)) {
+		if (fileTenantScope(ctx).includes(row.subOrgId)) {
 			return row
 		}
 		if (row.ownerUserId === ctx.userId) {
+			return row
+		}
+		// A secretary handles their ENP's own uploads (the ENP's practice files), not the firm's.
+		if (
+			ctx.role === "secretary" &&
+			row.ownerUserId &&
+			(await secretaryCanActForEnp(ctx.userId, row.ownerUserId))
+		) {
 			return row
 		}
 
@@ -1534,7 +1597,10 @@ export class FilesService {
 				if (ctx.role === "admin" || ctx.role === "super_admin" || ctx.role === "maxwell") {
 					return row
 				}
-				if (ctx.role === "sub_org_admin" && ctx.subOrgIds.includes(application.subOrgId)) {
+				if (
+					ctx.role === "sub_org_admin" &&
+					(tenantSubOrgIds(ctx) ?? []).includes(application.subOrgId)
+				) {
 					return row
 				}
 			}
@@ -1691,7 +1757,7 @@ export class FilesService {
 			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
-			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+			...signedResponseOverrides(row),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -1762,7 +1828,7 @@ export class FilesService {
 			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
-			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+			...signedResponseOverrides(row),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -1793,7 +1859,7 @@ export class FilesService {
 			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
-			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+			...signedResponseOverrides(row),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -1807,13 +1873,15 @@ export class FilesService {
 			await this.assertSessionRecordingAccessNotExpired(fileId)
 		}
 		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
+		// T-013: the name a non-inline type is saved under (`Content-Disposition`).
+		const fileName = downloadFileName({ s3Key: row.s3Key, mime: row.mime, fileId: row.id })
 		if (shouldForceVideoMp4(row)) {
-			return { ...opened, contentType: "video/mp4" }
+			return { ...opened, contentType: "video/mp4", fileName }
 		}
 		if (typeof row.mime === "string" && row.mime.trim().length > 0) {
-			return { ...opened, contentType: row.mime.trim() }
+			return { ...opened, contentType: row.mime.trim(), fileName }
 		}
-		return opened
+		return { ...opened, fileName }
 	}
 
 	/** Blocks download/view when the recording's access window has elapsed. */
@@ -1846,8 +1914,12 @@ export class FilesService {
 		return this.storage.openReadStream(row.bucket, row.s3Key)
 	}
 
-	async openDownloadStreamById(fileId: string) {
-		const [row] = await db
+	/**
+	 * `executor` reads the `file_objects` row on the caller's transaction instead of a second pool
+	 * connection (QUA-633). The storage read itself never touches the database.
+	 */
+	async openDownloadStreamById(fileId: string, executor: Pick<typeof db, "select"> = db) {
+		const [row] = await executor
 			.select()
 			.from(fileObjects)
 			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
@@ -2022,30 +2094,99 @@ export class FilesService {
 		return { fileObjectId: row!.id }
 	}
 
-	/** Persist a sealed notarized PDF (from DocOnChain) under the ENP sub-org. */
+	/**
+	 * Persist a sealed notarized PDF under the ENP sub-org.
+	 *
+	 * Pass `tx` to insert `file_objects` and `file_scan_jobs` on the caller's
+	 * transaction. A rollback then removes the row. The storage object may
+	 * remain with no row, which is not servable. Timestamps are JavaScript
+	 * dates. The temp file is removed in `finally`.
+	 */
 	async uploadNotarizedPdfBuffer(args: {
 		subOrgId: string
 		ownerUserId: string
 		buffer: Buffer
 		originalName: string
+		/** The caller's open transaction: the labels are read on it and the rows are written on it. */
+		tx?: Pick<typeof db, "insert"> & { select?: typeof db.select }
+		/**
+		 * `appointment_attachment` stores a Certified True Copy source (RON-127): the record's sealed
+		 * PDF, byte for byte (no compression), as the review file the ENP certifies.
+		 */
+		purpose?: "qs_signed" | "appointment_attachment"
 	}): Promise<{ fileObjectId: string }> {
 		const tmpPath = join(os.tmpdir(), `notarized-${randomUUID()}.pdf`)
-		const file = {
-			path: tmpPath,
-			mimetype: "application/pdf",
-			size: args.buffer.length,
-			originalname: safeOriginalFileName(
-				args.originalName.endsWith(".pdf") ? args.originalName : `${args.originalName}.pdf`
-			),
-		} as Express.Multer.File
-		await writeFile(tmpPath, args.buffer)
-		return this.uploadMultipart({
-			subOrgId: args.subOrgId,
-			userId: args.ownerUserId,
-			file,
-			rawBucket: "qlegal-documents",
-			rawPurpose: "qs_signed",
-		})
+		const originalName = safeOriginalFileName(
+			args.originalName.endsWith(".pdf") ? args.originalName : `${args.originalName}.pdf`
+		)
+		const purpose = args.purpose ?? "qs_signed"
+		try {
+			await writeFile(tmpPath, args.buffer)
+			assertMimeAllowedForBucket("qlegal-documents", "application/pdf")
+			assertMimeAllowedForPurpose(purpose, "application/pdf")
+			assertFileSizeForBucket("qlegal-documents", args.buffer.length)
+			assertFileSizeForPurpose(purpose, args.buffer.length)
+
+			const sha256 = await sha256File(tmpPath)
+			const objectId = randomUUID()
+			const labels = await resolveDocumentStorageLabels({
+				subOrgId: args.subOrgId,
+				preferredUserId: args.ownerUserId,
+				executor: args.tx?.select ? (args.tx as Pick<typeof db, "select">) : undefined,
+			})
+			const s3Key = buildDocumentStorageKey({
+				orgName: labels.orgName,
+				personName: labels.personName,
+				subOrgId: args.subOrgId,
+				objectId,
+				originalName,
+			})
+			await this.storage.putObjectFromFile({
+				bucket: "qlegal-documents",
+				key: s3Key,
+				subOrgId: args.subOrgId,
+				filePath: tmpPath,
+				contentType: "application/pdf",
+			})
+
+			const now = new Date()
+			const insertRow = async (writer: Pick<typeof db, "insert">) => {
+				const [created] = await writer
+					.insert(fileObjects)
+					.values({
+						id: objectId,
+						subOrgId: args.subOrgId,
+						ownerUserId: args.ownerUserId,
+						bucket: "qlegal-documents",
+						s3Key,
+						mime: "application/pdf",
+						sizeBytes: args.buffer.length,
+						sha256,
+						purpose,
+						virusScanStatus: "pending",
+						createdAt: now,
+					})
+					.returning({ id: fileObjects.id })
+				await writer.insert(fileScanJobs).values({
+					fileObjectId: created!.id,
+					availableAt: now,
+					createdAt: now,
+					updatedAt: now,
+				})
+				return created!.id
+			}
+
+			const fileObjectId = args.tx
+				? await insertRow(args.tx)
+				: await db.transaction(transaction => insertRow(transaction))
+			return { fileObjectId }
+		} finally {
+			try {
+				await unlink(tmpPath)
+			} catch {
+				// The temp file is already gone, or the write never created it.
+			}
+		}
 	}
 
 	async uploadKycImageBuffer(args: {
@@ -2076,11 +2217,14 @@ export class FilesService {
 		})
 	}
 
-	async readStoredFileBuffer(fileId: string): Promise<Buffer> {
-		const { stream } = await this.openDownloadStreamById(fileId)
-		const chunks: Buffer[] = []
+	async readStoredFileBuffer(
+		fileId: string,
+		executor?: Pick<typeof db, "select">
+	): Promise<Buffer> {
+		const { stream } = await this.openDownloadStreamById(fileId, executor)
+		const chunks: Uint8Array[] = []
 		for await (const chunk of stream) {
-			chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+			chunks.push(Buffer.isBuffer(chunk) ? new Uint8Array(chunk) : Buffer.from(String(chunk)))
 		}
 		return Buffer.concat(chunks)
 	}
@@ -2101,8 +2245,58 @@ export class FilesService {
 		await finished(stream.pipe(res))
 	}
 
+	/**
+	 * T-015: drop a sealed or corrected copy this caller just stored when its transaction did not
+	 * commit (nothing points at it). Best effort, like the private discard it wraps.
+	 */
+	async discardOrphanUpload(fileObjectId: string): Promise<void> {
+		// T-015 Guard L1: an "orphan" that is in fact a notarized record is never discarded.
+		await this.assertNotNotarizedRecord(fileObjectId)
+		await this.discardStoredUpload(fileObjectId)
+	}
+
+	/**
+	 * T-015 §5.3: a notarized record is never deleted. Refuses the original a sealed project was
+	 * notarized from, every sealed or corrected package, and the first sealed package.
+	 */
+	async assertNotNotarizedRecord(fileId: string): Promise<void> {
+		const [project] = await db
+			.select({ id: quicksignProjects.id })
+			.from(quicksignProjects)
+			.where(
+				or(
+					and(
+						eq(quicksignProjects.documentFileObjectId, fileId),
+						sql`${quicksignProjects.sealedAt} IS NOT NULL`
+					),
+					eq(quicksignProjects.notarizedFileObjectId, fileId),
+					eq(quicksignProjects.originalNotarizedFileObjectId, fileId)
+				)
+			)
+			.limit(1)
+		const [access] = project
+			? [project]
+			: await db
+					.select({ id: qsignDocumentAccess.id })
+					.from(qsignDocumentAccess)
+					.where(eq(qsignDocumentAccess.notarizedFileObjectId, fileId))
+					.limit(1)
+		const [revision] =
+			project || access
+				? [project ?? access]
+				: await db
+						.select({ id: notarizedDocumentRevisions.id })
+						.from(notarizedDocumentRevisions)
+						.where(eq(notarizedDocumentRevisions.resultFileObjectId, fileId))
+						.limit(1)
+		if (project || access || revision) {
+			throw new ForbiddenException("Notarized records cannot be deleted.")
+		}
+	}
+
 	/** Remove an unlinked duplicate upload (system-only; no user session). */
 	async softDeleteById(fileId: string): Promise<void> {
+		await this.assertNotNotarizedRecord(fileId)
 		await db
 			.update(fileObjects)
 			.set({ deletedAt: new Date() })
@@ -2111,18 +2305,19 @@ export class FilesService {
 
 	/**
 	 * Guard HIGH (T-008): being able to open a file (as a chat participant, an appointment party,
-	 * a secretary…) is not the right to delete it. Only its uploader, or a member of the
-	 * sub-organization that owns it (the tenancy scope), may. Both in-app callers delete the
-	 * ENP's own meeting upload or recording (appointments.service.ts), which the ENP owns.
+	 * a secretary…) is not the right to delete it. Only its uploader, a firm admin of the org that
+	 * owns it, or a platform admin may (T-014: not any member of that org). Both in-app callers
+	 * delete the ENP's own meeting upload or recording (appointments.service.ts), which the ENP owns.
 	 */
 	async softDelete(fileId: string, ctx: QlegalSessionContext): Promise<void> {
 		const row = await this.getActiveRecordForUser(fileId, ctx)
 		if (!row) {
 			throw new NotFoundException()
 		}
-		if (row.ownerUserId !== ctx.userId && !ctx.subOrgIds.includes(row.subOrgId)) {
+		if (row.ownerUserId !== ctx.userId && !fileTenantScope(ctx).includes(row.subOrgId)) {
 			throw new ForbiddenException("Only the person who uploaded this file can delete it.")
 		}
+		await this.assertNotNotarizedRecord(fileId)
 		const updated = await db
 			.update(fileObjects)
 			.set({ deletedAt: new Date() })

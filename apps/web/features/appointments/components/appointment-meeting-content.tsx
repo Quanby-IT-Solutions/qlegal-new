@@ -123,8 +123,14 @@ import {
 	shouldShowEnpWaitingForClientEnb,
 } from "@/features/appointments/lib/enb-signing-ux"
 import { EXTENSION_CASH_REJECTED_NOTICE } from "@/features/appointments/lib/extension-cash-rejection"
-import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
-import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import {
+	guestJoinFailureOutcome,
+	isGuestInviteAccountMismatch,
+} from "@/features/appointments/lib/guest-join-failure"
+import {
+	buildGuestMeetingPath,
+	buildGuestSignupPath,
+} from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
 import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
 import { canCancelRenInSessionAppointment } from "@/features/appointments/lib/ren-in-session-cancel"
@@ -219,6 +225,7 @@ import {
 	useRenExtendOfferOpen,
 } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
+import { NotaryPresenceRefetch } from "./meeting/notary-presence-refetch"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
 import {
@@ -446,7 +453,7 @@ export function AppointmentMeetingContent({
 	const isMeetingTimeBilling = apt !== undefined && apt.sessionMode !== "in_person"
 	const unfinishedChoiceQ = useUnfinishedExtensionChoiceQuery(
 		appointmentId,
-		(isEnp || isClient) && !isConsultation && isMeetingTimeBilling
+		(isEnp || isClient) && isMeetingTimeBilling && !isConsultation
 	)
 	const createClientExtension = useCreateClientExtensionRequestMutation()
 	const rejectClientExtension = useRejectClientExtensionRequestMutation()
@@ -758,8 +765,10 @@ export function AppointmentMeetingContent({
 	const zeroQuoteRenExtension = paymentStatus?.breakdown?.notarialFeePhp === 0
 	zeroQuoteRenExtensionRef.current = zeroQuoteRenExtension
 	const extensionUnit = resolveExtensionDisplayUnit({
-		extensionBlockMinutes: paymentStatus?.extensionBlockMinutes,
-		extensionFeePerBlockPhp: paymentStatus?.extensionFeePerBlockPhp,
+		extensionBlockMinutes:
+			unfinishedChoiceQ.data?.blockMinutes ?? paymentStatus?.extensionBlockMinutes,
+		extensionFeePerBlockPhp:
+			unfinishedChoiceQ.data?.clientFeePhp ?? paymentStatus?.extensionFeePerBlockPhp,
 		extensionFeeOwedPhp: paymentStatus?.extensionFeeOwedPhp,
 		durationMinutes: apt?.durationMinutes,
 		isConsultation,
@@ -1405,7 +1414,11 @@ export function AppointmentMeetingContent({
 			? buildGuestMeetingPath(appointmentId, guestInviteToken.trim())
 			: (`/appointments/${appointmentId}/lobby` as const)
 		savePostLoginRedirect(returnPath)
-		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
+		router.replace(
+			(guestInviteToken?.trim()
+				? buildGuestSignupPath(appointmentId, guestInviteToken.trim())
+				: `/login?redirect=${encodeURIComponent(returnPath)}`) as Route
+		)
 	}, [appointmentId, guestInviteToken, isGuestInvite, router, session?.user?.id, sessionPending])
 
 	const preparedRef = React.useRef(false)
@@ -1490,6 +1503,17 @@ export function AppointmentMeetingContent({
 					}
 					await prepareGuestJoin()
 				} catch (e) {
+					if (isGuestInviteAccountMismatch(e)) {
+						// Wrong account for this invite: never retry; reopen the checks so the
+						// account-mismatch screen (from a fresh lobby check) replaces the meeting.
+						guestPreparedRef.current = true
+						clearJoinPayload(appointmentId)
+						if (cancelled) return
+						setGuestGeoOk(false)
+						setGuestPrejoinReady(false)
+						void queryClient.invalidateQueries({ queryKey: api.session.lobbyCheck.key() })
+						return
+					}
 					const outcome = guestJoinFailureOutcome(e)
 					// A refused join stays refused: keep the guard so only a manual retry asks again.
 					guestPreparedRef.current = outcome.keepAttemptGuard
@@ -2375,8 +2399,12 @@ export function AppointmentMeetingContent({
 		!enbSigningComplete &&
 		(enbSigningData?.pendingCount ?? 0) > 0
 	const showExtendSessionAction =
-		isEnp && isMeetingTimeBilling && extendOfferOpen && !paymentStatus?.extensionPaymentPending
-	const showEnpFaultExtension = showExtendSessionAction && !isConsultation
+		isEnp &&
+		!isConsultation &&
+		isMeetingTimeBilling &&
+		extendOfferOpen &&
+		!paymentStatus?.extensionPaymentPending
+	const showEnpFaultExtension = showExtendSessionAction
 	const extensionControls = renExtensionControls({
 		isClient,
 		isEnp,
@@ -2424,7 +2452,11 @@ export function AppointmentMeetingContent({
 					? enpWaitingForClientEnbMessage({
 							notarizationType: apt?.notarizationType ?? "acknowledgment",
 						})
-					: "All signers — including you — must finish document and notarial book signing"
+					: enbSigningStatus === "active" || enbPendingCount > 0 || myEnbPending.length > 0
+						? "All signers — including you — must finish document and notarial book signing"
+						: ienLiveUsesDoconchainPrincipalSignature
+							? "Wait for all document signatures (including your ENP seal) to finish before ending the session"
+							: "Use Complete notarization to open notarial book signing before ending the session"
 			: notarizedPdfEndSessionGate.blocked
 				? notarizedPdfEndSessionGate.message
 				: "End the meeting for everyone and register completed acts"
@@ -2860,6 +2892,9 @@ export function AppointmentMeetingContent({
 								onEnpJoined={() => setEnpHasJoinedRoom(true)}
 							/>
 						) : null}
+						{!isEnp ? (
+							<NotaryPresenceRefetch meetingId={appointmentId} enpUserId={apt?.enpId} />
+						) : null}
 						<div className={meetingVideoSidebarGridClassName}>
 							<div data-lk-theme="default" className={meetingVideoColumnClassName}>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[0.625rem] text-white/70">
@@ -3159,6 +3194,11 @@ export function AppointmentMeetingContent({
 				notarizationType={apt?.notarizationType ?? "acknowledgment"}
 				sessionMode={apt?.sessionMode ?? "remote"}
 				useDoconchainPrincipalSignature={false}
+				autoSignSavedSignature={Boolean(
+					apt?.sessionMode === "in_person" &&
+					enbModalPending[0]?.signerRole === "principal" &&
+					enbModalPending[0]?.preSignedForSigner
+				)}
 				onSign={(requestId, acknowledgment, signatureImageData) =>
 					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
 				}

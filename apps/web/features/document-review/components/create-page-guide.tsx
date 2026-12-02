@@ -36,7 +36,7 @@ const steps = [
 ]
 function targetFor(index: number) {
 	const candidates = document.querySelectorAll<HTMLElement>(
-		'[data-create-guide="' + steps[index]!.target + '"]'
+		`[data-create-guide="${steps[index]!.target}"]`
 	)
 	return (
 		Array.from(candidates).find(element => element.getClientRects().length > 0) ??
@@ -59,7 +59,7 @@ export function CreatePageGuide({ kind }: { kind: Kind }) {
 	} | null>(null)
 	const launcher = React.useRef<HTMLButtonElement>(null)
 	const card = React.useRef<HTMLDivElement>(null)
-	const key = "create-page-spotlight-v1:" + kind
+	const key = `create-page-spotlight-v1:${kind}`
 	const maskId = React.useId().replace(/:/g, "")
 	React.useEffect(() => {
 		try {
@@ -228,7 +228,7 @@ export function CreatePageGuide({ kind }: { kind: Kind }) {
 								height="100%"
 								fill="black"
 								fillOpacity="0.65"
-								mask={"url(#" + maskId + ")"}
+								mask={`url(#${maskId})`}
 							/>
 							{geometry && (
 								<rect

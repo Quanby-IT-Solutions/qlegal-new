@@ -57,20 +57,9 @@ vi.mock("@/features/appointments/components/ren-session-attestation-panel", () =
 	useRenLobbyAttestationState: () => ({ acknowledged: false, onAcknowledgedChange: vi.fn() }),
 }))
 
-/** KYC and liveness pass instantly from cached state, as they do for a returning guest. */
+/** KYC passes instantly from cached state, as it does for a returning guest. */
 vi.mock("./lobby-guest-kyc-check", () => ({
 	LobbyGuestKycCheck: ({ onVerifiedChange }: { onVerifiedChange: (v: boolean) => void }) => {
-		React.useEffect(() => onVerifiedChange(true), [onVerifiedChange])
-		return null
-	},
-}))
-
-vi.mock("./lobby-hyperverge-liveness-check", () => ({
-	LobbyHypervergeLivenessCheck: ({
-		onVerifiedChange,
-	}: {
-		onVerifiedChange: (v: boolean) => void
-	}) => {
 		React.useEffect(() => onVerifiedChange(true), [onVerifiedChange])
 		return null
 	},

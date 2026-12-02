@@ -1,5 +1,4 @@
-import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { env } from "@/config/env.config"
@@ -7,6 +6,15 @@ import { env } from "@/config/env.config"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
+
+/** Every non-spec `.ts` file under `dir`, recursively (what `grep -rl --include=*.ts --exclude=*.spec.ts` read). */
+function sourceFilesUnder(dir: string): string[] {
+	return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+		const path = join(dir, entry.name)
+		if (entry.isDirectory()) return sourceFilesUnder(path)
+		return entry.name.endsWith(".ts") && !entry.name.endsWith(".spec.ts") ? [path] : []
+	})
+}
 
 /** Thrown by the stubbed KYC check: reaching it means `create` got past the location guard. */
 class PastGuard extends Error {}
@@ -204,7 +212,8 @@ describe("DocumentReviewRequestsService.create upload location enforcement", () 
 
 describe("upload location bypass wiring (source contract)", () => {
 	const modules = join(__dirname, "..")
-	const read = (path: string) => readFileSync(join(modules, path), "utf8")
+	// Normalize line endings so the source contract reads the same on Windows checkouts.
+	const read = (path: string) => readFileSync(join(modules, path), "utf8").replace(/\r\n/g, "\n")
 
 	it("the oRPC handler derives the bypass only from req.partnerDelegation or the server-validated RMS token (AC-58, AC-59)", () => {
 		const source = read("document-review-requests/document-review-requests.controller.ts")
@@ -240,19 +249,10 @@ describe("upload location bypass wiring (source contract)", () => {
 	})
 
 	it("is set in no other non-spec source file", () => {
-		const out = execFileSync(
-			"grep",
-			[
-				"-rln",
-				"skipUploadLocationCheck",
-				"--include=*.ts",
-				"--exclude=*.spec.ts",
-				join(modules, ".."),
-			],
-			{ encoding: "utf8" }
-		)
-			.split("\n")
-			.filter(Boolean)
+		// Walk the source tree with Node instead of grep (not available on Windows).
+		const out = sourceFilesUnder(join(modules, ".."))
+			.filter(file => /skipUploadLocationCheck/.test(readFileSync(file, "utf8")))
+			.map(file => file.replace(/\\/g, "/"))
 			.map(file => file.slice(file.indexOf("/modules/")))
 			.sort()
 		expect(out).toEqual([

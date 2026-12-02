@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import {
 	HYBRID_MODE_LABEL,
+	partySigningStatusLabel,
 	type HybridSignerSetupSlot,
 	type SaveHybridSignerSetupInput,
 	type SignerAppearanceMode,
@@ -22,12 +23,21 @@ import {
 	useHybridSignerSetupQuery,
 	useSaveHybridSignerSetupMutation,
 } from "@/features/appointments/api/session-guest.hooks"
+import { CorrectEmailButton } from "@/features/appointments/components/correct-email-button"
+import { CorrectGuestInviteEmailDialog } from "@/features/appointments/components/correct-guest-invite-email-dialog"
 
 interface DraftRow {
 	role: HybridSignerSetupSlot["role"]
 	isBookingClient: boolean
 	email: string
 	appearanceMode: SignerAppearanceMode | ""
+	attendsSession: boolean
+	signingStatus: "pre_signed" | "to_sign" | null
+}
+
+function isPreSignedRow(row: { attendsSession?: boolean; signingStatus?: string | null } | undefined): boolean {
+	if (!row) return false
+	return row.attendsSession === false || row.signingStatus === "pre_signed"
 }
 
 function toDraft(slots: HybridSignerSetupSlot[]): DraftRow[] {
@@ -36,21 +46,25 @@ function toDraft(slots: HybridSignerSetupSlot[]): DraftRow[] {
 		isBookingClient: slot.isBookingClient,
 		email: slot.email ?? "",
 		appearanceMode: slot.appearanceMode ?? "",
+		attendsSession: slot.attendsSession !== false,
+		signingStatus: slot.signingStatus ?? null,
 	}))
 }
 
 function rowLabel(row: DraftRow, index: number, rows: DraftRow[], isEnpViewer: boolean): string {
 	if (row.isBookingClient) return isEnpViewer ? "Client (principal)" : "You (principal)"
-	const sameRole = rows.filter(r => !r.isBookingClient && r.role === row.role)
 	const position = rows.slice(0, index + 1).filter(r => !r.isBookingClient && r.role === row.role)
 	const base = row.role === "principal" ? "Principal" : "Witness"
-	return sameRole.length > 1 ? `${base} ${position.length}` : base
+	return `${base} ${position.length}`
 }
 
 function guestStatus(
 	slot: HybridSignerSetupSlot | undefined,
 	isEnpViewer: boolean
 ): React.ReactNode {
+	if (isPreSignedRow(slot)) {
+		return <Badge variant="secondary">{partySigningStatusLabel("pre_signed") ?? "Pre-signed"}</Badge>
+	}
 	if (!slot?.email && !slot?.invitedAt) return <Badge variant="outline">Not invited</Badge>
 	if (!slot.appearanceMode) {
 		return (
@@ -58,6 +72,16 @@ function guestStatus(
 				{isEnpViewer
 					? "Set IEN or REN to send their link"
 					: "Waiting for your notary to choose IEN or REN. No link is sent until then."}
+			</Badge>
+		)
+	}
+	if (!slot.invitedAt) {
+		const mode = slot.appearanceMode === "in_person" ? "IEN" : "REN"
+		return (
+			<Badge variant="outline">
+				{isEnpViewer
+					? `${mode} chosen at upload. Save to confirm and send their link.`
+					: `${mode} was chosen at upload. Your notary confirms it before a link is sent.`}
 			</Badge>
 		)
 	}
@@ -133,6 +157,7 @@ export function HybridSignerSetupCard({
 	const setupQ = useHybridSignerSetupQuery(appointmentId)
 	const saveMut = useSaveHybridSignerSetupMutation()
 	const [rows, setRows] = React.useState<DraftRow[]>([])
+	const [correctEmail, setCorrectEmail] = React.useState<string | null>(null)
 
 	const setupData = setupQ.data
 	React.useEffect(() => {
@@ -150,10 +175,19 @@ export function HybridSignerSetupCard({
 	// Quote participants were invited at payment and are locked; only the booking client's mode moves.
 	const reviewManaged = setup.reviewManaged
 	const disabled = !editable || busy
+	// When the email field is locked (plotted / session started / quote-locked), ENP still
+	// corrects a mistyped invite via the same Correct email dialog as remote bookings.
+	const showCorrectEmailForLockedGuests = isEnpViewer && (disabled || reviewManaged)
 	// The notary decides IEN or REN for every invited signer before anything is saved or started.
 	const missingModeCount =
 		isEnpViewer && !reviewManaged
-			? rows.filter(row => !row.isBookingClient && row.email.trim() && !row.appearanceMode).length
+			? rows.filter(
+					row =>
+						!row.isBookingClient &&
+						!isPreSignedRow(row) &&
+						row.email.trim() &&
+						!row.appearanceMode
+				).length
 			: 0
 
 	function updateRow(index: number, patch: Partial<DraftRow>) {
@@ -167,7 +201,9 @@ export function HybridSignerSetupCard({
 			toast.error("Choose IEN or REN for yourself.")
 			return
 		}
-		const guests = rows.filter(row => !row.isBookingClient && row.email.trim())
+		const guests = rows.filter(
+			row => !row.isBookingClient && !isPreSignedRow(row) && row.email.trim()
+		)
 		if (missingModeCount > 0) {
 			toast.error("Choose IEN or REN for every signer before saving.")
 			return
@@ -230,11 +266,23 @@ export function HybridSignerSetupCard({
 					const label = rowLabel(row, index, rows, isEnpViewer)
 					const emailId = `hybrid-signer-email-${index}`
 					const appearanceId = `hybrid-signer-appearance-${index}`
-					const showSelect = row.isBookingClient || (isEnpViewer && !reviewManaged)
+					const alreadySigned = isPreSignedRow(row)
+					const showSelect =
+						!alreadySigned && (row.isBookingClient || (isEnpViewer && !reviewManaged))
 					return (
 						<li key={`${row.role}-${index}`} className="space-y-2 rounded-md border p-3">
 							<div className="flex flex-wrap items-center justify-between gap-2">
-								<span className="text-sm font-medium">{label}</span>
+								<div className="min-w-0">
+									<span className="text-sm font-medium">{label}</span>
+									{!row.isBookingClient && saved?.name ? (
+										<p className="text-muted-foreground text-xs">
+											{saved.name}
+											{saved.principalCapacity === "representative"
+												? " · Representative"
+												: null}
+										</p>
+									) : null}
+								</div>
 								{row.isBookingClient ? null : guestStatus(saved, isEnpViewer)}
 							</div>
 							<div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
@@ -245,29 +293,55 @@ export function HybridSignerSetupCard({
 											: "No invite needed — use this page."}
 									</p>
 								) : reviewManaged ? (
+									<span className="flex flex-wrap items-center gap-2 self-center">
+										<p className="text-muted-foreground text-xs break-all">
+											{row.email || "No participant set on the quote."}
+										</p>
+										{showCorrectEmailForLockedGuests && row.email.trim() ? (
+											<CorrectEmailButton
+												data-testid={`correct-hybrid-guest-${row.email}`}
+												title={`Edit email for ${row.email}`}
+												onClick={() => setCorrectEmail(row.email.trim())}
+											/>
+										) : null}
+									</span>
+								) : alreadySigned ? (
 									<p className="text-muted-foreground self-center text-xs break-all">
-										{row.email || "No participant set on the quote."}
+										{row.email
+											? `Already signed — no session invite needed: ${row.email}.`
+											: "Already signed — no session invite needed."}
 									</p>
 								) : !isEnpViewer ? (
 									<p className="text-muted-foreground self-center text-xs">
 										{row.email
-											? `Invited by your notary: ${row.email}`
+											? saved?.appearanceMode || saved?.invitedAt
+												? `Invited by your notary: ${row.email}`
+												: `Named at upload: ${row.email}`
 											: "Your notary invites this signer."}
 									</p>
 								) : (
-									<div className="space-y-1">
-										<Label htmlFor={emailId} className="sr-only">
-											{label} email
-										</Label>
-										<Input
-											id={emailId}
-											type="email"
-											value={row.email}
-											onChange={e => updateRow(index, { email: e.target.value })}
-											placeholder="signer@example.com"
-											autoComplete="off"
-											disabled={disabled}
-										/>
+									<div className="flex flex-wrap items-end gap-2">
+										<div className="min-w-0 flex-1 space-y-1">
+											<Label htmlFor={emailId} className="sr-only">
+												{label} email
+											</Label>
+											<Input
+												id={emailId}
+												type="email"
+												value={row.email}
+												onChange={e => updateRow(index, { email: e.target.value })}
+												placeholder="signer@example.com"
+												autoComplete="off"
+												disabled={disabled}
+											/>
+										</div>
+										{showCorrectEmailForLockedGuests && row.email.trim() ? (
+											<CorrectEmailButton
+												data-testid={`correct-hybrid-guest-${row.email}`}
+												title={`Edit email for ${row.email}`}
+												onClick={() => setCorrectEmail(row.email.trim())}
+											/>
+										) : null}
 									</div>
 								)}
 								{showSelect ? (
@@ -280,6 +354,7 @@ export function HybridSignerSetupCard({
 										invalid={
 											isEnpViewer &&
 											!row.isBookingClient &&
+											!alreadySigned &&
 											Boolean(row.email.trim()) &&
 											!row.appearanceMode
 										}
@@ -319,6 +394,18 @@ export function HybridSignerSetupCard({
 						: "Signer setup is locked because the session has started."}
 				</p>
 			)}
+
+			{correctEmail ? (
+				<CorrectGuestInviteEmailDialog
+					open
+					onOpenChange={open => {
+						if (!open) setCorrectEmail(null)
+					}}
+					appointmentId={appointmentId}
+					currentEmail={correctEmail}
+					roleLabel="Signer"
+				/>
+			) : null}
 		</div>
 	)
 }

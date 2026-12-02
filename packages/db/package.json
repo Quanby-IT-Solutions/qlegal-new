@@ -28,6 +28,10 @@
 		"./enb-backup/client": {
 			"types": "./src/enb-backup/client.ts",
 			"default": "./dist/enb-backup/client.js"
+		},
+		"./staff-firm-membership": {
+			"types": "./src/staff-firm-membership.ts",
+			"default": "./dist/staff-firm-membership.js"
 		}
 	},
 	"typesVersions": {
@@ -46,6 +50,9 @@
 			],
 			"enb-backup/client": [
 				"./src/enb-backup/client.ts"
+			],
+			"staff-firm-membership": [
+				"./src/staff-firm-membership.ts"
 			]
 		}
 	},
@@ -62,6 +69,7 @@
 		"migrate": "pnpm build && drizzle-kit migrate",
 		"push:enb-backup": "pnpm build && drizzle-kit push --config drizzle.enb-backup.config.ts",
 		"seed": "pnpm push && tsx src/seed.ts",
+		"seed:qsign-local": "tsx scripts/seed-qsign-local.ts",
 		"seed:exam": "tsx src/seed-exam-content.ts",
 		"db:seed:filters": "tsx src/seed/filter-terms.seed.ts",
 		"reconcile:enb-backup": "tsx scripts/reconcile-enb-backup.ts",
@@ -81,6 +89,7 @@
 	"dependencies": {
 		"better-auth": "catalog:",
 		"drizzle-orm": "catalog:",
+		"pdf-lib": "^1.17.1",
 		"pg": "catalog:"
 	},
 	"devDependencies": {

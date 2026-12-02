@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@source "../../../../packages/signing-ui/src";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -190,6 +191,11 @@
 	a,
 	[role="button"] {
 		touch-action: manipulation;
+	}
+	/* Hide Edge/Windows native password reveal so only our PasswordInput toggle is shown. */
+	input[type="password"]::-ms-reveal,
+	input[type="password"]::-ms-clear {
+		display: none;
 	}
 }
 
@@ -403,6 +409,31 @@ button[data-guide-state="current"] {
 	}
 
 	button[data-guide-state="current"] {
+		animation: none;
+	}
+}
+
+@keyframes profile-jump-pulse {
+	0% {
+		box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 70%, transparent);
+	}
+	50% {
+		box-shadow: 0 0 0 8px color-mix(in oklab, var(--color-primary) 22%, transparent);
+	}
+	100% {
+		box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 0%, transparent);
+	}
+}
+
+.profile-jump-highlight {
+	border-radius: 1rem;
+	outline: 2px solid color-mix(in oklab, var(--color-primary) 55%, transparent);
+	outline-offset: 6px;
+	animation: profile-jump-pulse 2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.profile-jump-highlight {
 		animation: none;
 	}
 }

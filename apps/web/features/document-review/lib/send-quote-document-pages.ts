@@ -35,8 +35,7 @@ export interface QuoteLineValidationInput {
 	feeRemarks: string
 	notarizationType: string
 	edstCount: number
-	edstAmountPhp: string
-	edstAtcCode: string
+	edstStamps: { amountPhp: string; atcCode: string }[]
 }
 
 export interface QuoteLineFieldIssue {
@@ -130,8 +129,8 @@ const QUOTE_LINE_PATCH_KEYS: Record<QuoteLineField, readonly string[]> = {
 	signingStatusConfirmed: ["signingStatusConfirmed"],
 	feeRemarks: ["feeRemarks"],
 	edstCount: ["edstCount"],
-	edstAmount: ["edstAmountPhp"],
-	edstAtc: ["edstAtcCode"],
+	edstAmount: ["edstStamps"],
+	edstAtc: ["edstStamps"],
 	sessionSigners: ["sessionSignerSlots"],
 }
 
@@ -217,11 +216,16 @@ export function findFirstInvalidQuoteLine(
 	}
 
 	for (const line of lines) {
-		if (line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) <= 0) {
-			return issue(line, "edstAmount", QUOTE_EDST_AMOUNT_REQUIRED_MESSAGE)
-		}
-		if (line.edstCount > 0 && !normalizeEdstAtcCode(line.edstAtcCode)) {
-			return issue(line, "edstAtc", QUOTE_EDST_ATC_REQUIRED_MESSAGE)
+		if (line.edstCount > 0) {
+			// One shared amount/ATC covers the whole stamp quantity on the document.
+			const stamps = line.edstStamps ?? []
+			const shared = stamps[0]
+			if (!shared || parseEdstAmountPhp(shared.amountPhp) <= 0) {
+				return issue(line, "edstAmount", QUOTE_EDST_AMOUNT_REQUIRED_MESSAGE)
+			}
+			if (!normalizeEdstAtcCode(shared.atcCode)) {
+				return issue(line, "edstAtc", QUOTE_EDST_ATC_REQUIRED_MESSAGE)
+			}
 		}
 		const signerError = options.signerError?.(line)
 		if (signerError) return issue(line, "sessionSigners", signerError)

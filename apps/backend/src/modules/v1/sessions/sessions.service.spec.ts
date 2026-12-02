@@ -8,7 +8,9 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import * as expireIdentity from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import * as kycBypass from "@/modules/v1/auth-profile/lib/kyc-bypass"
 
+import { checkGuestInviteBinding, findGuestInviteByToken } from "./lib/guest-invite-binding"
 import { loadReviewManagedParticipants } from "./lib/is-review-managed-appointment"
+import { relinkMeetingSignerEmail } from "./lib/relink-meeting-signer-email"
 import { SessionsService } from "./sessions.service"
 
 jest.mock("@orpc/server", () => ({
@@ -46,6 +48,7 @@ jest.mock("@repo/db/schema", () => {
 		sessionRoomGuests: table,
 		sessionRoomGuestInvites: table,
 		sessionRooms: table,
+		pendingGuestInviteQchatMessages: table,
 		users: table,
 	}
 })
@@ -120,10 +123,35 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
+/**
+ * The guest-invite binding reads invite rows directly, so the lobby tests below would have to
+ * queue its selects in with their own. These tests cover lobbyCheck's branching, not the
+ * binding rules themselves: the two entry points are stubbed per test and everything else
+ * (token hashing, masking, minting) stays real.
+ */
+jest.mock("./lib/guest-invite-binding", () => ({
+	...jest.requireActual("./lib/guest-invite-binding"),
+	findGuestInviteByToken: jest.fn(),
+	checkGuestInviteBinding: jest.fn(),
+}))
+
+jest.mock("./lib/guest-invite-intended-role", () => ({
+	resolveGuestInviteIntendedRoleForUser: jest.fn().mockResolvedValue(null),
+	resolveGuestInviteIntendedRoleForAppointment: jest.fn().mockResolvedValue(null),
+}))
+
+const mockFindGuestInviteByToken = findGuestInviteByToken as jest.MockedFunction<
+	typeof findGuestInviteByToken
+>
+const mockCheckGuestInviteBinding = checkGuestInviteBinding as jest.MockedFunction<
+	typeof checkGuestInviteBinding
+>
+
 const mockDb = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
 	update: jest.Mock
+	delete: jest.Mock
 }
 
 function mockSelectLimitOnce(rows: unknown[]) {
@@ -423,9 +451,16 @@ describe("SessionsService inviteSessionGuest", () => {
 		;(service as unknown as { mintGuestInviteToken: jest.Mock }).mintGuestInviteToken = jest
 			.fn()
 			.mockResolvedValue({ token: "guest-token", expiresAt: new Date("2030-01-01T00:00:00.000Z") })
+		// The room token is still minted, but the link and the returned token are the invite's own.
+		;(service as unknown as { issuePerInviteLinkToken: jest.Mock }).issuePerInviteLinkToken = jest
+			.fn()
+			.mockResolvedValue("invite-token")
 		;(service as unknown as { buildGuestMeetingUrl: jest.Mock }).buildGuestMeetingUrl = jest
 			.fn()
-			.mockReturnValue("http://localhost:3000/appointments/apt-1/meeting?guest=guest-token")
+			.mockImplementation(
+				(appointmentId: string, token: string) =>
+					`http://localhost:3000/appointments/${appointmentId}/meeting?guest=${token}`
+			)
 		;(
 			service as unknown as { registerInvitedGuestForSignerList: jest.Mock }
 		).registerInvitedGuestForSignerList = jest.fn().mockResolvedValue(undefined)
@@ -442,8 +477,8 @@ describe("SessionsService inviteSessionGuest", () => {
 			sendEmail: false,
 		})
 
-		expect(result.guestInviteToken).toBe("guest-token")
-		expect(result.joinMeetingUrl).toContain("guest=guest-token")
+		expect(result.guestInviteToken).toBe("invite-token")
+		expect(result.joinMeetingUrl).toContain("guest=invite-token")
 		expect(result.inviteKind).toBe("meeting")
 		expect(
 			(service as unknown as { ensureRoomForGuestInvite: jest.Mock }).ensureRoomForGuestInvite
@@ -646,6 +681,199 @@ describe("SessionsService inviteSessionGuest", () => {
 			code: "BAD_REQUEST",
 			message: expect.stringContaining("confirmed"),
 		})
+	})
+})
+
+describe("SessionsService correctSessionGuestInviteEmail", () => {
+	const ctx: QlegalSessionContext = {
+		userId: "enp-1",
+		sessionId: "session-1",
+		role: "enp",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
+	}
+
+	let service: SessionsService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		mockDb.update.mockReset()
+		service = new SessionsService(
+			{} as never,
+			{} as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
+			{} as never,
+			{} as never
+		)
+	})
+
+	it("refuses when no invite exists for the current email", async () => {
+		mockSelectLimitOnce([
+			{
+				id: "apt-1",
+				enpUserId: "enp-1",
+				status: "in_session",
+				sessionMode: "remote",
+				appointmentPurpose: "notarization",
+				clientUserId: "client-1",
+				title: "Affidavit",
+			},
+		])
+		;(service as unknown as { prepareGuestInviteRoom: jest.Mock }).prepareGuestInviteRoom = jest
+			.fn()
+			.mockResolvedValue({ id: "room-1" })
+		;(service as unknown as { findGuestInviteForEmail: jest.Mock }).findGuestInviteForEmail = jest
+			.fn()
+			.mockResolvedValue(null)
+
+		await expect(
+			service.correctSessionGuestInviteEmail(ctx, {
+				appointmentId: "apt-1",
+				currentEmail: "wrong@example.com",
+				newEmail: "right@example.com",
+				sendEmail: false,
+			})
+		).rejects.toMatchObject({
+			code: "NOT_FOUND",
+			message: expect.stringContaining("No guest invite"),
+		})
+	})
+
+	it("updates the invite email and resends the join link", async () => {
+		mockSelectLimitOnce([
+			{
+				id: "apt-1",
+				enpUserId: "enp-1",
+				status: "in_session",
+				sessionMode: "remote",
+				appointmentPurpose: "notarization",
+				clientUserId: "client-1",
+				title: "Affidavit",
+			},
+		])
+		;(service as unknown as { prepareGuestInviteRoom: jest.Mock }).prepareGuestInviteRoom = jest
+			.fn()
+			.mockResolvedValue({ id: "room-1" })
+		;(service as unknown as { findGuestInviteForEmail: jest.Mock }).findGuestInviteForEmail = jest
+			.fn()
+			.mockResolvedValueOnce({
+				id: "invite-1",
+				inviteeUserId: null,
+				intendedRole: "witness",
+				appearanceMode: null,
+			})
+			.mockResolvedValueOnce(null)
+		mockSelectLimitOnce([])
+		mockDb.update.mockReturnValue({
+			set: () => ({
+				where: () => Promise.resolve([]),
+			}),
+		})
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = jest
+			.fn()
+			.mockResolvedValue({
+				guestInviteToken: "tok",
+				expiresAt: "2030-01-01T00:00:00.000Z",
+				joinMeetingUrl: "http://localhost/join",
+				inviteKind: "meeting",
+			})
+
+		const result = await service.correctSessionGuestInviteEmail(ctx, {
+			appointmentId: "apt-1",
+			currentEmail: "Wrong@Example.com",
+			newEmail: "Right@Example.com",
+			sendEmail: true,
+		})
+
+		expect(result).toMatchObject({
+			previousEmail: "wrong@example.com",
+			newEmail: "right@example.com",
+			inviteKind: "meeting",
+		})
+		expect(relinkMeetingSignerEmail).toHaveBeenCalledWith("apt-1", undefined, {
+			oldEmail: "wrong@example.com",
+			newEmail: "right@example.com",
+		})
+		expect(
+			(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite
+		).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "apt-1" }),
+			"room-1",
+			"enp-1",
+			expect.objectContaining({
+				recipientEmail: "right@example.com",
+				intendedRole: "witness",
+				sendEmail: true,
+			})
+		)
+	})
+
+	it("corrects an account-linked invite that never opened the link (guest seat from invite)", async () => {
+		mockSelectLimitOnce([
+			{
+				id: "apt-1",
+				enpUserId: "enp-1",
+				status: "in_session",
+				sessionMode: "remote",
+				appointmentPurpose: "notarization",
+				clientUserId: "client-1",
+				title: "Affidavit",
+			},
+		])
+		;(service as unknown as { prepareGuestInviteRoom: jest.Mock }).prepareGuestInviteRoom = jest
+			.fn()
+			.mockResolvedValue({ id: "room-1" })
+		;(service as unknown as { findGuestInviteForEmail: jest.Mock }).findGuestInviteForEmail = jest
+			.fn()
+			.mockResolvedValueOnce({
+				id: "invite-1",
+				inviteeUserId: "guest-user-1",
+				intendedRole: "principal",
+				appearanceMode: "remote",
+			})
+			.mockResolvedValueOnce(null)
+		mockSelectLimitOnce([]) // new email has no account yet
+		mockDb.delete = jest.fn().mockReturnValue({
+			where: () => Promise.resolve([]),
+		})
+		mockDb.update.mockReturnValue({
+			set: () => ({
+				where: () => Promise.resolve([]),
+			}),
+		})
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = jest
+			.fn()
+			.mockResolvedValue({
+				guestInviteToken: "tok-2",
+				expiresAt: "2030-01-01T00:00:00.000Z",
+				joinMeetingUrl: "http://localhost/join",
+				inviteKind: "meeting",
+			})
+
+		const result = await service.correctSessionGuestInviteEmail(ctx, {
+			appointmentId: "apt-1",
+			currentEmail: "ricardo@example.com",
+			newEmail: "ricardo.correct@example.com",
+			sendEmail: true,
+		})
+
+		expect(result).toMatchObject({
+			previousEmail: "ricardo@example.com",
+			newEmail: "ricardo.correct@example.com",
+		})
+		expect(mockDb.delete).toHaveBeenCalled()
+		expect(
+			(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite
+		).toHaveBeenCalled()
 	})
 })
 
@@ -921,6 +1149,11 @@ describe("SessionsService hybrid guest lobby check", () => {
 		internals.verifyGuestInvite = jest.fn().mockResolvedValue("ok")
 		internals.hasHybridInPersonInviteForUser = jest.fn().mockResolvedValue(false)
 		internals.hasMeetingInviteForUser = jest.fn().mockResolvedValue(true)
+		// These tests carry the room's shared `?guest=` token, not an invite's own secret, and
+		// the signed-in account is the invitee — so the link resolves to no per-invite row and
+		// the binding matches.
+		mockFindGuestInviteByToken.mockResolvedValue(null)
+		mockCheckGuestInviteBinding.mockResolvedValue({ kind: "match" })
 		internals.loadLobbyAppointmentMeta = jest.fn().mockResolvedValue({
 			appointmentTitle: "Hybrid",
 			enpName: "ENP",
@@ -991,9 +1224,7 @@ describe("SessionsService hybrid guest lobby check", () => {
 			guestKycComplete: true,
 			guestLivenessComplete: true,
 		})
-		expect(internals.assertAppointmentLivenessOk).toHaveBeenCalledWith("guest-1", "apt-1", {
-			mode: "appointment",
-		})
+		expect(internals.assertAppointmentLivenessOk).not.toHaveBeenCalled()
 	})
 
 	it("admits a guest with a verified profile but no HyperVerge row", async () => {
@@ -1028,7 +1259,7 @@ describe("SessionsService hybrid guest lobby check", () => {
 		expect(result.kind).toBe("identity_required")
 	})
 
-	it("refuses a KYC-complete guest who has not passed appointment liveness", async () => {
+	it("admits a KYC-complete guest without appointment-scoped liveness", async () => {
 		mockHybridInSession()
 		mockSelectLimitOnce([{ id: "hv-1" }])
 		internals.assertAppointmentLivenessOk.mockResolvedValue({
@@ -1041,42 +1272,21 @@ describe("SessionsService hybrid guest lobby check", () => {
 			guestInviteToken: "shared-token",
 		})
 
-		expect(result).toEqual({
-			kind: "identity_required",
-			detail: "Complete the session liveness check in the lobby before joining the meeting.",
+		expect(result).toMatchObject({
+			kind: "ok",
+			guestKycComplete: true,
+			guestLivenessComplete: true,
 		})
+		expect(internals.assertAppointmentLivenessOk).not.toHaveBeenCalled()
 	})
 
-	it("hard-fails guest join when assertAppointmentLivenessOk returns not-ok (mocked)", async () => {
-		// Real assertAppointmentLivenessOk short-circuits to ok for kyc_bypass via
-		// isDevSessionLivenessBypass; this case documents lobbyCheck enforcing the assert result.
-		mockHybridInSession()
-		mockSelectLimitOnce([])
-		mockKycBypassed.mockResolvedValue(true)
-		internals.assertAppointmentLivenessOk.mockResolvedValue({
-			ok: false,
-			detail: "Complete the session liveness check in the lobby before joining the meeting.",
-		})
-
-		const result = await service.lobbyCheck(ctx, {
-			appointmentId: "apt-1",
-			guestInviteToken: "shared-token",
-		})
-
-		expect(result).toEqual({
-			kind: "identity_required",
-			detail: "Complete the session liveness check in the lobby before joining the meeting.",
-		})
-	})
-
-	it("hard-requires guest appointment liveness before returning ok (source guard)", () => {
+	it("does not call appointment liveness for guest lobbyCheck (source guard)", () => {
 		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
 		const start = source.indexOf("async lobbyCheck(")
 		const end = source.indexOf("async issueJoinToken(")
 		const method = source.slice(start, end)
-		expect(method).toMatch(/if \(!guestLiveness\.ok\)/)
-		expect(method).toMatch(/kind: "identity_required"/)
-		expect(method).toMatch(/mode: "appointment"/)
+		expect(method).not.toMatch(/assertAppointmentLivenessOk\([\s\S]*mode:\s*"appointment"/)
+		expect(method).not.toMatch(/if \(!guestLiveness\.ok\)/)
 	})
 
 	it("still refuses an in-person guest whose older token no longer matches", async () => {
@@ -1424,6 +1634,10 @@ describe("SessionsService deliverGuestInvite QChat", () => {
 				token: "guest-tok",
 				expiresAt: new Date("2026-11-21T00:00:00.000Z"),
 			})
+		// The emailed link carries the invite's own secret, not the room's shared token.
+		;(service as unknown as { issuePerInviteLinkToken: jest.Mock }).issuePerInviteLinkToken = jest
+			.fn()
+			.mockResolvedValue("invite-tok")
 		;(
 			service as unknown as { registerInvitedGuestForSignerList: jest.Mock }
 		).registerInvitedGuestForSignerList = jest.fn().mockResolvedValue(undefined)
@@ -1442,7 +1656,7 @@ describe("SessionsService deliverGuestInvite QChat", () => {
 			"witness@example.com",
 			expect.objectContaining({
 				text: expect.stringContaining(
-					"http://localhost:3000/appointments/apt-1/meeting?guest=guest-tok"
+					"http://localhost:3000/appointments/apt-1/meeting?guest=invite-tok"
 				),
 			})
 		)
@@ -1453,10 +1667,12 @@ describe("SessionsService deliverGuestInvite QChat", () => {
 			appointmentTitle: "Deed of Sale",
 			intendedRole: "witness",
 			inviteKind: "meeting",
-			joinUrl: "http://localhost:3000/appointments/apt-1/meeting?guest=guest-tok",
+			joinUrl: "http://localhost:3000/appointments/apt-1/meeting?guest=invite-tok",
 			rescheduled: undefined,
 		})
-		expect(result.joinMeetingUrl).toContain("guest=guest-tok")
+		expect(result.joinMeetingUrl).toContain("guest=invite-tok")
+		// The room's shared token must never be the one that goes out in the link.
+		expect(result.joinMeetingUrl).not.toContain("guest-tok")
 	})
 
 	it("falls back to invitedByUserId when the appointment has no client", async () => {
@@ -1489,9 +1705,13 @@ describe("SessionsService deliverGuestInvite QChat", () => {
 			})
 		).resolves.toEqual(
 			expect.objectContaining({
-				joinMeetingUrl: "http://localhost:3000/appointments/apt-1/meeting?guest=guest-tok",
+				joinMeetingUrl: "http://localhost:3000/appointments/apt-1/meeting?guest=invite-tok",
 			})
 		)
 		expect(email.sendQuicksignSessionInvite).toHaveBeenCalled()
 	})
 })
+
+jest.mock("./lib/relink-meeting-signer-email", () => ({
+	relinkMeetingSignerEmail: jest.fn(async () => {}),
+}))

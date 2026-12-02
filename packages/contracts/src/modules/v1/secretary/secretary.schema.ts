@@ -241,6 +241,7 @@ export const SecretaryDocumentReviewSchema = z.object({
 		"open",
 		"pending",
 		"quote_sent",
+		"awaiting_enp_approval",
 		"approved",
 		"rejected",
 		"declined",

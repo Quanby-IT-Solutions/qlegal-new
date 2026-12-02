@@ -556,8 +556,27 @@ export function DocumentReviewQuoteDialog({
 											{isBillingArrangement ? null : (
 												<EdstQuoteAttach
 													count={line.edstCount ?? 0}
-													amountPhp={line.edstAmountPhp}
-													atcCode={line.edstAtcCode}
+													stamps={
+														Array.isArray(line.edstStamps) && line.edstStamps.length > 0
+															? line.edstStamps.map(stamp => ({
+																	amountPhp:
+																		typeof stamp.amountPhp === "number"
+																			? String(stamp.amountPhp)
+																			: (stamp.amountPhp ?? ""),
+																	atcCode: stamp.atcCode ?? "",
+																}))
+															: line.edstCount && line.edstCount > 0
+																? [
+																		{
+																			amountPhp:
+																				typeof line.edstAmountPhp === "number"
+																					? String(line.edstAmountPhp)
+																					: "",
+																			atcCode: line.edstAtcCode ?? "",
+																		},
+																	]
+																: []
+													}
 													documentType={line.documentType ?? line.displayName}
 													feeWaived={(line.feePhp ?? 0) <= 0}
 												/>
@@ -594,22 +613,17 @@ export function DocumentReviewQuoteDialog({
 								</div>
 							) : null}
 
-							{!feeRequired &&
-							externalPaidFeePhp === null &&
-							request?.quotePaymentChannel === "waived" ? (
-								<WaivedNotarialFeeNotice
-									remarks={[
-										request?.quoteFeeRemarks ?? "",
-										...quotedLines.map(line => line.feeRemarks ?? ""),
-									].filter(remark => remark.trim().length > 0)}
-								/>
-							) : null}
-
-							{!feeRequired &&
-							externalPaidFeePhp === null &&
-							!isWaivedQuote &&
-							!isBillingArrangement ? (
-								<QuoteStatementOnlyNotice />
+							{!feeRequired && externalPaidFeePhp === null && !isBillingArrangement ? (
+								quoteTotalPhp === 0 || isWaivedQuote ? (
+									<WaivedNotarialFeeNotice
+										remarks={[
+											request?.quoteFeeRemarks ?? "",
+											...quotedLines.map(line => line.feeRemarks ?? ""),
+										].filter(remark => remark.trim().length > 0)}
+									/>
+								) : (
+									<QuoteStatementOnlyNotice />
+								)
 							) : null}
 
 							{isBillingArrangement ? <BillingArrangementClientNotice /> : null}
@@ -693,46 +707,40 @@ export function DocumentReviewQuoteDialog({
 
 							{feeRequired && paymentApt && hybridPaymentReady ? (
 								<BookingQuotePaymentContent
-									key={`${paymentApt.id}:${request?.hybridSetupConfirmedAt ?? "-"}`}
+									key={`${paymentApt.id}:${request?.hybridSetupConfirmedAt ?? "-"}:${paymentApt.quotePaymentChannel ?? "open"}`}
 									appointment={paymentApt}
 									enabled={open && mode === "review"}
 									hideFeeBreakdown
 									quoteFeeBasePhp={quoteFeeBasePhp}
 									onConfirmed={handlePaymentConfirmed}
 									idPrefix="review-quote-pay"
-									onAcceptCash={
-										!isVideoMeeting ||
-										request?.quotePaymentChannel === "cash" ||
-										paymentApt.quotePaymentChannel === "cash"
-											? () => {
-													if (!request) return
-													acceptQuote.mutate(
-														{
-															id: request.id,
-															paymentMethod: "cash",
-															...(selectedSlot ? { selectedSlot } : {}),
-															...hybridConfirmInput,
-														},
-														{
-															onSuccess: () => {
-																toast.success(
-																	isVideoMeeting
-																		? "Quote accepted — pay your notary in cash"
-																		: "Quote accepted — pay your notary in cash at the session"
-																)
-																onOpenChange(false)
-																onResponded?.()
-															},
-															onError: err => {
-																toast.error(
-																	getOrpcMutationErrorMessage(err, "Could not accept quote")
-																)
-															},
-														}
+									onAcceptCash={() => {
+										if (!request) return
+										acceptQuote.mutate(
+											{
+												id: request.id,
+												paymentMethod: "cash",
+												...(selectedSlot ? { selectedSlot } : {}),
+												...hybridConfirmInput,
+											},
+											{
+												onSuccess: () => {
+													toast.success(
+														isVideoMeeting
+															? "Quote accepted — pay your notary in cash"
+															: "Quote accepted — pay your notary in cash at the session"
 													)
-												}
-											: undefined
-									}
+													onOpenChange(false)
+													onResponded?.()
+												},
+												onError: err => {
+													toast.error(
+														getOrpcMutationErrorMessage(err, "Could not accept quote")
+													)
+												},
+											}
+										)
+									}}
 								/>
 							) : null}
 						</div>
@@ -749,7 +757,7 @@ export function DocumentReviewQuoteDialog({
 										acceptQuote.isPending || (requiresSlot && !selectedSlot) || !hybridGateOpen
 									}
 								>
-									{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
+									{acceptQuote.isPending ? "Accepting…" : "Accept"}
 								</Button>
 							) : (
 								<span className="text-muted-foreground self-center text-xs tabular-nums">

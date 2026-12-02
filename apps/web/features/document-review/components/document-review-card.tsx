@@ -60,6 +60,7 @@ import {
 import { resolveDocumentReviewDetailHref } from "../lib/document-review-detail-route"
 import type { DocumentReviewLayout } from "../lib/document-review-layout"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
+import { reviewIsReadyForEnpIenSession } from "../lib/review-is-ready-for-enp-ien-session"
 import {
 	consumePrincipalReviewApprovedGlow,
 	subscribePrincipalReviewAttention,
@@ -73,6 +74,7 @@ import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import { shouldShowSessionRecord } from "../lib/session-record"
+import { CtcDecisionPanel } from "./ctc-decision-panel"
 import { ReviewFileSignerSummary } from "./review-file-signer-summary"
 import { SessionRecord } from "./session-record"
 
@@ -92,6 +94,8 @@ interface DocumentReviewCardProps {
 	onSendQuote?: (request: DocumentReviewRequest) => void
 	onReject?: (request: DocumentReviewRequest) => void
 	onMessageClient?: (request: DocumentReviewRequest) => void
+	/** RON-154: only the originating ENP (enpId === viewer) may decide a Certified True Copy. */
+	viewerUserId?: string | null
 }
 
 function enpCanMessageClient(status: DocumentReviewRequest["status"]): boolean {
@@ -501,6 +505,7 @@ export function DocumentReviewCard({
 	onSendQuote,
 	onReject,
 	onMessageClient,
+	viewerUserId = null,
 }: DocumentReviewCardProps) {
 	const router = useRouter()
 	const [fileBusy, setFileBusy] = React.useState<{
@@ -544,11 +549,7 @@ export function DocumentReviewCard({
 		}
 	}, [isEnp, r.id])
 
-	const isApprovedIenQuicksign =
-		!isNotarizationComplete &&
-		r.status === "approved" &&
-		r.approvedPath === "quicksign" &&
-		Boolean(r.activeQuicksignProjectId)
+	const isApprovedIenQuicksign = reviewIsReadyForEnpIenSession(r)
 	const edstBlocksOpenIen = useSessionStartBlockedByUnreviewedDetails(
 		"documentReviewRequest",
 		r.id,
@@ -736,7 +737,8 @@ export function DocumentReviewCard({
 					</Button>
 				</>
 			) : null}
-			{isEnp && (r.status === "pending" || r.status === "quote_sent") && (
+			{/* RON-149: a CTC is decided with Approve / Deny on its page, never Decline here. */}
+			{isEnp && (r.status === "pending" || r.status === "quote_sent") && !r.ctc && (
 				<>
 					<Button size="default" variant="outline" onClick={() => onReject?.(r)}>
 						{r.status === "quote_sent" ? "Cancel quote" : "Decline"}
@@ -827,6 +829,13 @@ export function DocumentReviewCard({
 							</span>
 						) : null}
 					</div>
+
+					{r.ctc ? (
+						<CtcDecisionPanel
+							request={r}
+							viewerIsAssignedEnp={Boolean(isEnp && viewerUserId && r.enpId === viewerUserId)}
+						/>
+					) : null}
 
 					{r.status === "open" && (
 						<ReviewCallout
@@ -1055,7 +1064,7 @@ export function DocumentReviewCard({
 											? "This remote notarization session is finished. Notarized documents are available in Signed."
 											: "Your remote notarization is finished. Your notarized documents have been sent to your email."
 										: isEnp
-											? "All documents in this request have been notarized and recorded."
+											? "All documents in this request have been notarized and published to your notarial book."
 											: "Your in-person notarization is finished. Your notarized documents have been sent to your email."}
 							</p>
 							{!isConsultation && r.quicksignQueue && r.quicksignQueue.totalDocuments > 1 ? (

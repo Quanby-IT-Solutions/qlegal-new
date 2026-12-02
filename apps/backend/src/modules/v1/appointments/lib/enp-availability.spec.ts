@@ -105,10 +105,7 @@ describe("resolveOpenSlotSchedule", () => {
 describe("mergeAvailabilityMaps", () => {
 	it("deletes a date key when the patch value is null", () => {
 		expect(
-			mergeAvailabilityMaps(
-				{ "2026-11-25": [], "2026-11-11": ["09:00"] },
-				{ "2026-11-25": null }
-			)
+			mergeAvailabilityMaps({ "2026-11-25": [], "2026-11-11": ["09:00"] }, { "2026-11-25": null })
 		).toEqual({ "2026-11-11": ["09:00"] })
 	})
 

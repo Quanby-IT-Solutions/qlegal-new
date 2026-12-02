@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import { File01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -63,6 +64,7 @@ import {
 	type OnBehalfUploadDocumentDetailsStepHandle,
 	type OnBehalfUploadDocumentPayload,
 } from "./on-behalf-upload-document-details-step"
+import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { SendReviewQuoteDialog, type DraftQuotePayload } from "./send-review-quote-dialog"
 import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 import { TransactionDocumentPreview } from "./transaction-document-preview"
@@ -121,6 +123,7 @@ export function buildDraftRequest(args: {
 			feePhp: null,
 			feeRemarks: null,
 			edstCount: 0,
+			edstStamps: [],
 			signingMode: signingDetails?.mode ?? "live",
 			expectedSessionSignerCount: seats.expectedSessionSignerCount,
 			sessionSignerRoles: seats.sessionSignerRoles,
@@ -133,6 +136,7 @@ export function buildDraftRequest(args: {
 			documentTypeConfirmedAt: null,
 			signingStatusConfirmedAt: null,
 			quicksignProjectId: null,
+			ctcRequestLetter: null,
 			createdAt: now,
 		}
 	})
@@ -154,6 +158,9 @@ export function buildDraftRequest(args: {
 		title: args.title,
 		note: args.note || null,
 		companyRetainerName: null,
+		requiresCtcDecision: false,
+		ctcDecision: null,
+		ctc: null,
 		notarizationType: firstNotarizationType,
 		sessionMode: args.sessionMode,
 		signingMode: "live",
@@ -407,7 +414,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 						displayName: doc.displayName,
 					}))
 		try {
-			await createMutation.mutateAsync({
+			const created = await createMutation.mutateAsync({
 				...quote,
 				clientUserId: selectedClient.id,
 				clientEmail: selectedClient.email,
@@ -417,10 +424,11 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
 				documents,
 			})
+			toast.success(`Sent to ${selectedClient.name}. They can pay the quote right away.`)
+			return { quoteAppointmentId: created.quoteAppointmentId }
 		} catch (error) {
 			throw new Error(getOrpcMutationErrorMessage(error, "Could not send the document"))
 		}
-		toast.success(`Sent to ${selectedClient.name}. They can pay the quote right away.`)
 	}
 
 	const clientFields = (
@@ -613,7 +621,14 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 				if (pageLayout) setStep("documentDetails")
 				else close()
 			}}
-			onSent={pageLayout ? resetForm : undefined}
+			onSent={sent => {
+				const appointmentPath = appointmentPathAfterQuoteSent(sent.quoteAppointmentId)
+				if (appointmentPath) {
+					router.push(appointmentPath as Route)
+					return
+				}
+				if (pageLayout) resetForm()
+			}}
 			draft={{
 				pending: createMutation.isPending,
 				error: createMutation.error,
@@ -844,7 +859,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 					<DialogHeader className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
 						<DialogTitle>Document details</DialogTitle>
 						<DialogDescription>
-							Fill in the same document type, notarial act or request, purpose, and signing parties
+							Fill in the same document type, notarial act, purpose, and signing parties
 							the client would enter when uploading.
 						</DialogDescription>
 					</DialogHeader>

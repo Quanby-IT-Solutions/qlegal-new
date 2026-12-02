@@ -10,19 +10,14 @@ jest.mock("@/config/env.config", () => ({
 }))
 
 describe("ENP email when a client books via QR", () => {
-	const createSource = readFileSync(
-		join(__dirname, "document-review-requests.service.ts"),
-		"utf8"
-	)
+	const createSource = readFileSync(join(__dirname, "document-review-requests.service.ts"), "utf8")
 
 	it("create path emails the ENP and marks QR invite bookings", () => {
 		expect(createSource).toContain("enpClientInviteToken")
 		expect(createSource).toContain("notifyUploadNeedsQuote")
 		expect(createSource).toContain("viaQrInvite")
-		expect(createSource).toContain('upload_needs_quote_enp')
-		expect(createSource).toMatch(
-			/Boolean\(input\.enpClientInviteToken\?\.trim\(\)\)/
-		)
+		expect(createSource).toContain("upload_needs_quote_enp")
+		expect(createSource).toMatch(/Boolean\(input\.enpClientInviteToken\?\.trim\(\)\)/)
 	})
 
 	it("does not change directory-pick email copy when viaQrInvite is omitted", () => {

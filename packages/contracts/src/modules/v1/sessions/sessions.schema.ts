@@ -1,6 +1,9 @@
 import { z } from "zod"
 
-import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import {
+	AttestationPrincipalCapacityEnum,
+	SigningModeEnum,
+} from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum, SessionStatusEnum } from "../shared/enums.js"
 import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
 import { TimestampFields } from "../shared/schemas.js"
@@ -64,6 +67,22 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("guest_invite_invalid") }),
 	z.object({ kind: z.literal("guest_invite_expired") }),
 	/**
+	 * A valid guest invite link opened by a signed-in account that is not an invitee of this
+	 * meeting. The visitor must sign out and use the invited email; they are never seated.
+	 */
+	z.object({
+		kind: z.literal("guest_invite_wrong_account"),
+		/** Masked invited address (e.g. `j***@gmail.com`) when the server can tell which invite. */
+		invitedEmailMasked: z.string().optional(),
+		/** The invited address already has an account (sign in) rather than needing sign-up. */
+		inviteeHasAccount: z.boolean(),
+	}),
+	/** The invited email's seat was already accepted by (bound to) a different account. */
+	z.object({
+		kind: z.literal("guest_invite_bound_to_other_account"),
+		invitedEmailMasked: z.string().optional(),
+	}),
+	/**
 	 * Notarization meeting whose assigned ENP no longer has an approved commission certificate
 	 * (revoked or under re-review). No one is admitted; consultations never get this.
 	 */
@@ -82,6 +101,8 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 		guestKycComplete: z.boolean().optional(),
 		/** Session-scoped liveness passed for this appointment. */
 		guestLivenessComplete: z.boolean().optional(),
+		/** The ENP or booking client opened a guest invite link; they join from their own lobby. */
+		openedGuestInviteLink: z.boolean().optional(),
 	}),
 ])
 
@@ -104,6 +125,24 @@ export const InviteSessionGuestOutputSchema = z.object({
 	inviteKind: z.enum(["meeting", "signing"]).default("meeting"),
 })
 
+/**
+ * Correct a mistyped session guest invite before they join (appointment seat,
+ * not a document signing slot). Keeps the role/appearance and resends the link.
+ */
+export const CorrectSessionGuestInviteEmailInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	/** Current invite address (normalized comparison is case-insensitive). */
+	currentEmail: z.string().email(),
+	newEmail: z.string().email(),
+	reason: z.string().trim().min(1).max(500).optional(),
+	sendEmail: z.boolean().default(true),
+})
+
+export const CorrectSessionGuestInviteEmailOutputSchema = InviteSessionGuestOutputSchema.extend({
+	previousEmail: z.string().email(),
+	newEmail: z.string().email(),
+})
+
 export const HybridSignerSetupInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 })
@@ -118,6 +157,14 @@ export const HybridSignerSetupSlotSchema = z.object({
 	appearanceMode: SignerAppearanceModeEnum.nullable(),
 	/** When the signing or meeting link was last emailed for this seat. */
 	invitedAt: z.string().nullable(),
+	/** Legal name entered at document upload, when known. */
+	name: z.string().nullable().optional().default(null),
+	/** Signing capacity entered at document upload, when known. */
+	principalCapacity: AttestationPrincipalCapacityEnum.nullable().optional().default(null),
+	/** Upload signing status when this party already signed or still needs to. */
+	signingStatus: z.enum(["pre_signed", "to_sign"]).nullable().optional().default(null),
+	/** False when this party already signed and does not attend the session. */
+	attendsSession: z.boolean().optional().default(true),
 })
 
 export const HybridSignerSetupSchema = z.object({
@@ -603,6 +650,13 @@ export const MeetingDocumentSignerStatusSchema = z.object({
 	appearanceMode: SignerAppearanceModeEnum.nullable().optional(),
 	/** Pre-signed party added as a document viewer (no required signature). */
 	isViewer: z.boolean().optional(),
+	/**
+	 * The `quicksign_signers` slot this meeting signer stands for, when the
+	 * document has a linked QuickSign project. The signer email correction
+	 * (QUA-711) addresses the slot, not the meeting row, so the ENP UI needs it
+	 * to call the API. Null for rows with no linked slot.
+	 */
+	quicksignSignerId: z.string().nullable().optional(),
 })
 
 export const InitiateMeetingSigningInputSchema = z
@@ -673,6 +727,25 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	signers: z.array(MeetingDocumentSignerStatusSchema),
 	/** Rows stored in QuickSign signer table for this document’s project */
 	persistedSignerCount: z.number().int().nonnegative(),
+	/** Linked QuickSign project, when this document has one (QUA-716). */
+	quicksignProjectId: z.string().nullable().optional(),
+	/**
+	 * Invited signer slots that no account has joined from yet, so they have no
+	 * meeting_signature_requests row. A mistyped address normally lands here —
+	 * it belongs to nobody — and it is the entry the ENP most needs to correct.
+	 * Display-only: excluded from signedCount, totalCount and the turn order.
+	 */
+	unlinkedSigners: z
+		.array(
+			z.object({
+				quicksignSignerId: z.string(),
+				email: z.string().min(1),
+				displayName: z.string(),
+				role: z.enum(["notary", "principal", "witness"]),
+				sequence: z.number().int().nonnegative(),
+			})
+		)
+		.optional(),
 	signedCount: z.number().int().nonnegative(),
 	totalCount: z.number().int().nonnegative(),
 	completed: z.boolean(),
@@ -692,6 +765,17 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	notarizationStatus: QuicksignStatusEnum.nullable(),
 	/** `live` uses DocOnChain signing; `pre_signed` confirms signatures already on the upload. */
 	signingMode: SigningModeEnum.default("live"),
+	/**
+	 * Who runs signing for this meeting document. Null or omitted keeps the pop-up.
+	 * `qsign` places fields in the page. Mixed providers stay null so the pop-up is unchanged.
+	 */
+	signingProvider: z.enum(["doconchain", "docusign", "qsign"]).nullable().optional(),
+	/**
+	 * False while this remote meeting's ENP is not connected to the session, so other
+	 * signers cannot sign yet. True (or omitted) when the ENP is present or presence
+	 * does not apply (in-person sessions).
+	 */
+	notaryPresent: z.boolean().optional(),
 	/** Sealed PDF copied from DocOnChain into our object storage (`notarized_file_object_id`). */
 	notarizedStoredInDb: z.boolean(),
 	/** View/Download enabled when DocOnChain has published the sealed notarized PDF (`Document Completed` or vault completed). */
@@ -746,6 +830,12 @@ export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigning
 export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>
 export type SessionGuestIntendedRole = z.infer<typeof SessionGuestIntendedRoleSchema>
 export type InviteSessionGuestInput = z.infer<typeof InviteSessionGuestInputSchema>
+export type CorrectSessionGuestInviteEmailInput = z.infer<
+	typeof CorrectSessionGuestInviteEmailInputSchema
+>
+export type CorrectSessionGuestInviteEmailResult = z.infer<
+	typeof CorrectSessionGuestInviteEmailOutputSchema
+>
 export type HybridSignerSetup = z.infer<typeof HybridSignerSetupSchema>
 export type HybridSignerSetupSlot = z.infer<typeof HybridSignerSetupSlotSchema>
 export type SaveHybridSignerSetupInput = z.infer<typeof SaveHybridSignerSetupInputSchema>
@@ -772,6 +862,13 @@ export const MeetingEnbSignatureRequestSchema = z.object({
 	/** PNG data URL captured from the in-app signature pad. */
 	signatureImageData: z.string().nullable(),
 	signedAt: z.string().nullable(),
+	/**
+	 * True when the ENP has confirmed this document as pre-signed for this signer.
+	 * Uses the review-file `signingMode` + `signingStatusConfirmedAt` (and any
+	 * per-party status the ENP confirmed), not the client's original upload claim.
+	 * The Sign ENB pad prefills a saved profile signature only when this is true.
+	 */
+	preSignedForSigner: z.boolean().default(false),
 })
 
 export const MeetingEnbSigningStatusSchema = z.object({

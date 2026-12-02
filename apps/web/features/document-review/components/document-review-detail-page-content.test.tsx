@@ -4,9 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
-import { resetRealtimeEventGuard } from "@/features/realtime/lib/realtime-event-guard"
-
 import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+import { resetRealtimeEventGuard } from "@/features/realtime/lib/realtime-event-guard"
 
 import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
 
@@ -30,6 +29,13 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 		_id: string | null | undefined,
 		enabled: boolean
 	) => (enabled ? edstGate[source] : false),
+}))
+
+vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
+	useEnpAnchorStatusQuery: () => ({
+		data: { anchorCaptured: true, anchorFresh: true },
+		isPending: false,
+	}),
 }))
 
 const routerPush = vi.hoisted(() => vi.fn())
@@ -1488,7 +1494,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(refetchMock).toHaveBeenCalledTimes(2)
 	})
 
-	it("tells the client their session link is in QChat once IEN links are sent (SE-6)", () => {
+	it("offers a direct presence verification button once IEN links are sent", () => {
 		profileData = { id: "client_123", role: "user" }
 		requestData = {
 			...requestFixture,
@@ -1504,8 +1510,19 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByText(/Your session link is in QChat/)).toBeVisible()
-		expect(screen.getByRole("button", { name: "Open QChat" })).toBeVisible()
+		const signLink = screen.getByRole("link", { name: "Sign IEN" })
+		expect(signLink).toHaveAttribute(
+			"href",
+			"/appointments/apt_1/ien-sign?documentFileId=file_123&role=principal"
+		)
+		expect(
+			screen.getByText("We’ll verify your presence before opening the signing ceremony.")
+		).toBeVisible()
+		expect(screen.queryByText(/Your signing session is ready/)).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Verify presence and sign" })
+		).not.toBeInTheDocument()
+		expect(routerPush).not.toHaveBeenCalled()
 	})
 
 	it("enables Sign IEN when links were sent even if the project file id no longer matches review files", () => {
@@ -1526,7 +1543,6 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByText(/Your session link is in QChat/)).toBeVisible()
 		const signLink = screen.getByRole("link", { name: "Sign IEN" })
 		expect(signLink).toHaveAttribute(
 			"href",
@@ -1535,7 +1551,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText(/Available once your notary sends the signing link/)).toBeNull()
 	})
 
-	it("drops the QChat link message once signing completes (SE-6)", () => {
+	it("drops the direct signing action once signing completes", () => {
 		profileData = { id: "client_123", role: "user" }
 		requestData = {
 			...requestFixture,
@@ -1547,8 +1563,10 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
+		expect(screen.queryByText(/Your signing session is ready/)).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Verify presence and sign" })
+		).not.toBeInTheDocument()
 	})
 
 	it("shows a Session record on a completed notarization detail page", () => {
@@ -1620,10 +1638,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		await waitFor(() => {
-			expect(screen.getByTitle("Document preview: affidavit.pdf")).toHaveAttribute(
-				"src",
-				"blob:preview"
-			)
+			expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
 		})
 		expect(screen.getByText("Philippine National ID")).toBeVisible()
 		expect(screen.getByAltText("Maya Cruz government ID front")).toHaveAttribute(

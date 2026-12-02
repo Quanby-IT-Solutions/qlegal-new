@@ -1,4 +1,4 @@
-import { and, eq, or } from "drizzle-orm"
+import { and, eq, isNull, or } from "drizzle-orm"
 
 import { signerUsesIenSigningPath, type AppointmentSessionMode } from "@repo/contracts"
 import { sessionRoomGuestInvites, users } from "@repo/db/schema"
@@ -10,6 +10,9 @@ import { db } from "@/common/database/database.client"
  * of this room. Matches the invite by account id, or by the account's email (invites sent
  * before the guest had an account carry only the email). On hybrid rooms only remote
  * (REN) invites count; in-person (IEN) signers never join the video meeting.
+ *
+ * Once an invite is bound to an account (invitee_user_id), only that account matches it; the
+ * email match applies to unbound invites only.
  */
 export async function hasMeetingInviteForUser(
 	sessionRoomId: string,
@@ -31,7 +34,10 @@ export async function hasMeetingInviteForUser(
 				emailNorm
 					? or(
 							eq(sessionRoomGuestInvites.inviteeUserId, userId),
-							eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+							and(
+								isNull(sessionRoomGuestInvites.inviteeUserId),
+								eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+							)
 						)
 					: eq(sessionRoomGuestInvites.inviteeUserId, userId)
 			)

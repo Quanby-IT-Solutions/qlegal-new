@@ -15,9 +15,52 @@ const edstGate = vi.hoisted(() => ({
 	lastDetailsEnabled: undefined as boolean | undefined,
 }))
 const routerPush = vi.hoisted(() => vi.fn())
+const prepareReviewQuicksignSession = vi.hoisted(() => vi.fn())
+const ienSigningTurn = vi.hoisted(() => ({
+	attachments: [] as Array<Record<string, unknown>>,
+	signerStatuses: [] as Array<Record<string, unknown>>,
+}))
+
+vi.mock("@tanstack/react-query", () => ({
+	// Like TanStack Query: results go through `combine` when the caller passes one.
+	useQueries: ({
+		queries,
+		combine,
+	}: {
+		queries: unknown[]
+		combine?: (results: Array<{ data: unknown; dataUpdatedAt: number }>) => unknown
+	}) => {
+		const results = queries.map((_query, index) => ({
+			data: ienSigningTurn.signerStatuses[index],
+			dataUpdatedAt: index,
+		}))
+		return combine ? combine(results) : results
+	},
+}))
+
+vi.mock("@/services/orpc/client", () => ({
+	orpc: {
+		session: {
+			listMeetingDocumentSigners: {
+				queryOptions: ({ input }: { input: { documentId: string } }) => ({
+					queryKey: ["meeting-signers", input.documentId],
+				}),
+			},
+		},
+	},
+}))
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: routerPush, replace: vi.fn(), prefetch: vi.fn() }),
+}))
+
+vi.mock("@/features/document-review/lib/launch-review-quicksign", () => ({
+	prepareReviewQuicksignSession,
+}))
+
+vi.mock("@/features/document-review/components/ien-session-launch-dialog", () => ({
+	IenSessionLaunchDialog: ({ open }: { open: boolean }) =>
+		open ? <div data-testid="ien-session-launch">Opening IEN session</div> : null,
 }))
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
@@ -116,12 +159,24 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	}),
 	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
 	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
+	useAcceptBookingQuoteMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useConfirmExternalQuotePaymentMutation: () => ({ mutate: vi.fn(), isPending: false }),
+	useRejectExternalQuotePaymentMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => ({
 		data: profileData,
 	}),
+}))
+
+vi.mock("@/features/appointments/api/meeting.hooks", () => ({
+	useAppointmentAttachmentsQuery: () => ({ data: ienSigningTurn.attachments }),
+}))
+
+// The document preview card has its own tests; here only the page's signing-turn copy matters.
+vi.mock("./appointment-ien-document-preview-card", () => ({
+	AppointmentIenDocumentPreviewCard: () => null,
 }))
 
 const linkedReview = vi.hoisted(() => ({
@@ -241,12 +296,18 @@ vi.mock("./appointment-payment-receipt-disclosure", () => ({
 }))
 
 vi.mock("@/features/edst/components/edst-details-card", () => ({
-	EdstDetailsCard: () => null,
+	EdstDetailsCard: () => <div data-testid="edst-details-card" />,
 }))
 
 vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
 	DmPeerChatSheet: ({ open }: { open: boolean }) =>
 		open ? <div role="dialog">QChat sheet</div> : null,
+}))
+
+// The pre-session signers card (#1005/#1006) runs its own queries and needs a QueryClient;
+// these tests cover the details page around it, so stub it like the other panels.
+vi.mock("@/features/qsign-signing/components/qsign-pre-session-fields-card", () => ({
+	QsignPreSessionFieldsCard: () => <div data-testid="qsign-pre-session-fields" />,
 }))
 
 vi.mock("@/features/tokens/components/session-qredits-consumed-card", () => ({
@@ -264,6 +325,10 @@ describe("AppointmentDetailPageContent", () => {
 			identityStatus: "verified",
 		}
 		linkedReview.current = null
+		ienSigningTurn.attachments = []
+		ienSigningTurn.signerStatuses = []
+		prepareReviewQuicksignSession.mockReset()
+		prepareReviewQuicksignSession.mockResolvedValue({ fromReview: true })
 	})
 
 	it("shows the client's mobile number under their name", () => {
@@ -286,6 +351,21 @@ describe("AppointmentDetailPageContent", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Review quote" }))
 
 		expect(screen.getByRole("dialog", { name: "Review notary quote" })).toBeVisible()
+	})
+
+	it("keeps Send payment notice in the ENP action row when no deadline is set", () => {
+		appointmentData = { ...appointmentFixture, quoteExpiresAt: null }
+		profileData = { id: "enp_123", identityStatus: "verified" }
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		const sendNotice = screen.getByRole("button", { name: "Send payment notice" })
+		const cancel = screen.getByRole("button", { name: "Cancel" })
+		expect(sendNotice).toBeVisible()
+		expect(cancel).toBeVisible()
+		expect(sendNotice.closest("div.flex.flex-wrap.items-center.gap-2")).toContainElement(cancel)
+		expect(screen.queryByText("No payment deadline yet. The quote stays open.")).not.toBeInTheDocument()
+		expect(screen.queryByText("Time left to pay")).not.toBeInTheDocument()
 	})
 
 	it("shows hybrid signer setup instead of guest invites once a hybrid quote is paid", () => {
@@ -632,7 +712,59 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
 	})
 
-	it("shows the Qredit fee notice when rescheduling a single live meeting", () => {
+	it("shows the ENP signing and sealing wait only after every live IEN document is client-complete", () => {
+		appointmentData = {
+			...appointmentFixture,
+			status: "in_session",
+			sessionMode: "in_person",
+			kind: "quicksign",
+			canRejoin: true,
+		}
+		ienSigningTurn.attachments = [
+			{
+				id: "attachment-1",
+				fileObjectId: "document-1",
+				mimeType: "application/pdf",
+				linkedAt: "2026-11-20T00:00:00.000Z",
+				quicksignProjectId: "project-1",
+				signingProvider: "qsign",
+				signingMode: "live",
+			},
+			{
+				id: "attachment-2",
+				fileObjectId: "document-2",
+				mimeType: "application/pdf",
+				linkedAt: "2026-11-20T00:00:00.000Z",
+				quicksignProjectId: "project-2",
+				signingProvider: "qsign",
+				signingMode: "live",
+			},
+		]
+		ienSigningTurn.signerStatuses = [
+			{
+				signers: [
+					{ userId: "client_123", role: "principal", status: "signed" },
+					{ userId: "enp_123", role: "notary", status: "current" },
+				],
+			},
+			{
+				signers: [
+					{ userId: "client_123", role: "principal", status: "signed" },
+					{ userId: "enp_123", role: "notary", status: "waiting" },
+				],
+			},
+		]
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(
+			screen.getAllByText("You have signed. Your ENP is next to sign and seal the document.")
+		).toHaveLength(2)
+		expect(screen.getByText("Waiting")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Join session" })).not.toBeInTheDocument()
+	})
+
+	it("warns that rescheduling a single live meeting ends it and banks leftover time", () => {
 		profileData = {
 			id: "enp_123",
 			identityStatus: "verified",
@@ -654,7 +786,6 @@ describe("AppointmentDetailPageContent", () => {
 
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 		expect(screen.getByTestId("ren-schedule-live-fee-notice")).toBeVisible()
-		expect(screen.getByText(/charges 1 Qredit/i)).toBeVisible()
 		expect(screen.getByText(/transfers remaining meeting time/i)).toBeVisible()
 	})
 
@@ -944,6 +1075,211 @@ describe("AppointmentDetailPageContent", () => {
 
 		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
+	})
+
+	it("switches from Quote sent to eDST + Open IEN when the linked review is approved, even if the appointment query is still quote_sent", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "quote_sent",
+			kind: "standard",
+			sessionMode: "in_person",
+			isVirtual: false,
+			documentsCount: 0,
+		}
+		linkedReview.current = {
+			id: "review_123",
+			status: "quote_sent",
+			quoteAppointmentId: "apt_123",
+			approvedPath: null,
+			approvedAppointmentId: null,
+			activeQuicksignProjectId: null,
+			notarizationComplete: false,
+			files: [{ fileObjectId: "file_1", displayName: "Affidavit.pdf" }],
+		}
+
+		const { rerender } = render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText("Quote sent")).toBeVisible()
+		expect(screen.getByText(/Waiting for the client to review and pay your quote/i)).toBeVisible()
+		expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Open IEN session" })).not.toBeInTheDocument()
+		expect(screen.queryByTestId("edst-details-card")).not.toBeInTheDocument()
+
+		// Payment updates the review first (that query already polls). Appointment cache lags.
+		linkedReview.current = {
+			id: "review_123",
+			status: "approved",
+			quoteAppointmentId: "apt_123",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_123",
+			activeQuicksignProjectId: "project-1",
+			notarizationComplete: false,
+			files: [{ fileObjectId: "file_1", displayName: "Affidavit.pdf" }],
+		}
+		rerender(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByText(/Waiting for the client to review and pay your quote/i)).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Review quote" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Send payment notice" })).not.toBeInTheDocument()
+		expect(screen.getByTestId("edst-details-card")).toBeVisible()
+		expect(screen.getAllByRole("button", { name: "Open IEN session" }).length).toBeGreaterThanOrEqual(1)
+		expect(screen.getByText("Confirmed")).toBeVisible()
+	})
+
+	it("shows Open IEN session on a confirmed in-person IEN appointment after eDST is saved", async () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			title: "Affidavit of Loss Jaela",
+			status: "confirmed",
+			// Real document-review IEN quote shells stay kind "standard".
+			kind: "standard",
+			sessionMode: "in_person",
+			isVirtual: false,
+			confirmedAt: "2026-12-01T05:11:00.000Z",
+			scheduledAt: "2026-12-01T05:11:00.000Z",
+			documentsCount: 0,
+			canStart: false,
+			detailsReviewedAt: "2026-12-01T05:20:00.000Z",
+		}
+		linkedReview.current = {
+			id: "review_123",
+			status: "approved",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_123",
+			quoteAppointmentId: "apt_123",
+			activeQuicksignProjectId: "project-1",
+			notarizationComplete: false,
+			files: [
+				{
+					fileObjectId: "file_loss",
+					documentKey: "doc_1",
+					displayName: "Affidavit of Loss.pdf",
+					sizeBytes: 1200,
+					signingLocked: false,
+					versions: [],
+				},
+			],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(edstGate.lastDetailsEnabled).toBe(true)
+		expect(screen.getAllByText(/Open IEN session/).length).toBeGreaterThanOrEqual(2)
+		expect(screen.getByText(/Details are reviewed/i)).toBeVisible()
+		expect(screen.queryByText(/Available once the scheduled window opens/i)).not.toBeInTheDocument()
+		const openIenButtons = screen.getAllByRole("button", { name: "Open IEN session" })
+		expect(openIenButtons.every(button => !button.hasAttribute("disabled"))).toBe(true)
+		expect(screen.getByText("1 document")).toBeVisible()
+
+		await userEvent.click(openIenButtons[0]!)
+		await vi.waitFor(
+			() => {
+				expect(prepareReviewQuicksignSession).toHaveBeenCalledWith(
+					expect.objectContaining({ id: "review_123", activeQuicksignProjectId: "project-1" })
+				)
+				expect(routerPush).toHaveBeenCalledWith("/ien-session")
+			},
+			{ timeout: 3000 }
+		)
+	})
+
+	it("offers Open IEN session on a paid in-person shell even when the schedule is still minutes away", async () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			title: "Affidavit of Loss Sample",
+			status: "confirmed",
+			kind: "standard",
+			sessionMode: "in_person",
+			isVirtual: false,
+			confirmedAt: "2026-12-01T13:45:00.000Z",
+			// Schedule is 5 minutes out and canStart is still false — IEN must not wait on the REN window.
+			scheduledAt: "2026-12-01T13:50:00.000Z",
+			documentsCount: 0,
+			canStart: false,
+			detailsReviewedAt: "2026-12-01T13:46:00.000Z",
+		}
+		linkedReview.current = {
+			id: "review_shell",
+			status: "approved",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_123",
+			quoteAppointmentId: "apt_123",
+			activeQuicksignProjectId: "project-shell",
+			notarizationComplete: false,
+			files: [
+				{
+					fileObjectId: "file_sample",
+					documentKey: "doc_1",
+					displayName: "affidavit_of_loss_sample.pdf",
+					sizeBytes: 1200,
+					signingLocked: false,
+					versions: [],
+				},
+			],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getAllByText(/Open IEN session/).length).toBeGreaterThanOrEqual(2)
+		expect(screen.queryByText(/Available once the scheduled window opens/i)).not.toBeInTheDocument()
+		const openIenButtons = screen.getAllByRole("button", { name: "Open IEN session" })
+		expect(openIenButtons.length).toBeGreaterThanOrEqual(1)
+		expect(openIenButtons.every(button => !button.hasAttribute("disabled"))).toBe(true)
+	})
+
+	it("keeps Open IEN session disabled on a confirmed in-person IEN appointment until eDST is saved", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		edstGate.appointment = true
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			kind: "standard",
+			sessionMode: "in_person",
+			isVirtual: false,
+			confirmedAt: "2026-12-01T05:11:00.000Z",
+			documentsCount: 0,
+			canStart: false,
+		}
+		linkedReview.current = {
+			id: "review_123",
+			status: "approved",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_123",
+			activeQuicksignProjectId: "project-1",
+			notarizationComplete: false,
+			files: [{ fileObjectId: "file_loss", displayName: "Affidavit of Loss.pdf" }],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(edstGate.lastDetailsEnabled).toBe(true)
+		expect(
+			screen.getAllByRole("button", { name: "Open IEN session" }).every(button =>
+				button.hasAttribute("disabled")
+			)
+		).toBe(true)
+		expect(screen.getByText(/Save eDST details/)).toBeVisible()
+		expect(screen.queryByText(/Available once the scheduled window opens/i)).not.toBeInTheDocument()
+	})
+
+	it("does not offer Open IEN session on a confirmed remote REN appointment", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			confirmedAt: "2026-08-10T11:00:00.000Z",
+			canStart: false,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByRole("button", { name: "Open IEN session" })).not.toBeInTheDocument()
+		expect(screen.getByText(/Start session/)).toBeVisible()
+		expect(screen.getByText(/Available once the scheduled window opens/i)).toBeVisible()
 	})
 
 	it("shows Confirm notarial book when ENB signing is still pending for the client", async () => {

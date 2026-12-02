@@ -4,12 +4,17 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useQueries, type UseQueryResult } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
+import { toast } from "sonner"
 
 import {
+	appointmentSupportsIenSigning,
 	quoteRequiresClientPayment,
 	sessionUsesVideoMeeting,
 	type Appointment,
+	type AppointmentAttachment,
+	type ListMeetingDocumentSignersResult,
 	type UserProfile,
 } from "@repo/contracts"
 
@@ -31,13 +36,22 @@ import {
 } from "@/core/components/ui/tooltip"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { orpc } from "@/services/orpc/client"
 import {
 	useAppointmentQuery,
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	useDocumentReviewRequestQuery,
+	useDocumentReviewRequestsQuery,
+} from "@/features/document-review/api/document-review.hooks"
+import { IenSessionLaunchDialog } from "@/features/document-review/components/ien-session-launch-dialog"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
+import { prepareReviewQuicksignSession } from "@/features/document-review/lib/launch-review-quicksign"
+import { reviewIsReadyForEnpIenSession } from "@/features/document-review/lib/review-is-ready-for-enp-ien-session"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import {
 	useSessionStartBlockedByEdst,
@@ -50,6 +64,8 @@ import {
 } from "@/features/edst/lib/edst-session-start-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { QsignPreSessionFieldsCard } from "@/features/qsign-signing/components/qsign-pre-session-fields-card"
+import { showQsignEnpPreSessionPrep } from "@/features/qsign-signing/lib/field-placement-access"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
 	clientAppointmentNextStep,
@@ -61,6 +77,12 @@ import { SessionQreditsConsumedCard } from "@/features/tokens/components/session
 
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
+import { resolveIenClientSigningTurn } from "../lib/ien-client-signing-turn"
+import {
+	appointmentUiStatusAfterQuotePayment,
+	appointmentWaitingForQuotePayment,
+	linkedReviewShowsQuotePaid,
+} from "../lib/linked-review-shows-quote-paid"
 import {
 	appointmentStatusDisplayLabel,
 	isAppointmentRescheduledWaiting,
@@ -72,14 +94,17 @@ import {
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
+	isInPersonIenNotarizationAppointment,
+	isInPersonQuicksignAppointment,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentCancellationDetails } from "./appointment-cancellation-details"
-import { AppointmentDocumentsCard } from "./appointment-documents-card"
+import { AppointmentDocumentsCard, reviewMatchesAppointment } from "./appointment-documents-card"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
 import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
+import { AppointmentIenDocumentPreviewCard } from "./appointment-ien-document-preview-card"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
@@ -93,6 +118,10 @@ import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "./external-payment-review-card"
 import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
+import {
+	IenGuestSessionStatusCard,
+	useGuestInviteSigningStates,
+} from "./ien-guest-session-status-card"
 import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
 import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
@@ -109,6 +138,19 @@ const STATUS_VARIANT: Record<
 	ended: "outline",
 	declined: "destructive",
 	cancelled: "outline",
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
+const api = orpc as any
+
+/** Stable `useQueries` result: each IEN document's signers plus the latest update time. */
+function combineIenSignerQueries(
+	results: ReadonlyArray<Pick<UseQueryResult, "data" | "dataUpdatedAt">>
+) {
+	return {
+		data: results.map(result => result.data as ListMeetingDocumentSignersResult | undefined),
+		wakeKey: results.reduce((max, query) => Math.max(max, query.dataUpdatedAt ?? 0), 0),
+	}
 }
 
 function formatAppointmentDate(iso: string): string {
@@ -135,9 +177,69 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const profileQ = useAuthProfileMeQuery()
 	const appointmentPreview = appointmentQ.data
 	const profile = profileQ.data as UserProfile | undefined
-	const viewerIsAssignedEnp = Boolean(
-		profile?.id && appointmentPreview?.enpId === profile.id
+	const viewerIsAssignedEnp = Boolean(profile?.id && appointmentPreview?.enpId === profile.id)
+	const clientIenSessionActive = Boolean(
+		profile?.id &&
+		appointmentPreview?.clientId === profile.id &&
+		appointmentPreview.status === "in_session" &&
+		appointmentPreview.enbSigningStatus !== "active" &&
+		appointmentSupportsIenSigning(appointmentPreview) &&
+		(isInPersonQuicksignAppointment(appointmentPreview) ||
+			viewerIsHybridIenBookingClient(appointmentPreview, profile.id))
 	)
+	// Whether the viewer already signed (hybrid in-person booking client): their "Open signing
+	// link" would only reopen a finished ceremony.
+	const signingStateList = React.useMemo(
+		() => (appointmentPreview ? [appointmentPreview] : []),
+		[appointmentPreview]
+	)
+	const viewerSigningStates = useGuestInviteSigningStates(signingStateList)
+	const ienAttachmentsQ = useAppointmentAttachmentsQuery(
+		clientIenSessionActive ? appointmentId : undefined,
+		{ enabled: clientIenSessionActive }
+	)
+	const ienAttachments = React.useMemo(
+		() =>
+			clientIenSessionActive
+				? ((ienAttachmentsQ.data as AppointmentAttachment[] | undefined) ?? [])
+				: [],
+		[clientIenSessionActive, ienAttachmentsQ.data]
+	)
+	const liveIenAttachments = React.useMemo(
+		() => ienAttachments.filter(attachment => attachment.signingMode === "live"),
+		[ienAttachments]
+	)
+	const ienSignerQueries = useQueries({
+		queries: liveIenAttachments.map(attachment => ({
+			...api.session.listMeetingDocumentSigners.queryOptions({
+				input: { meetingId: appointmentId, documentId: attachment.fileObjectId },
+			}),
+			enabled: clientIenSessionActive,
+			staleTime: 5 * 1000,
+			refetchOnMount: "always" as const,
+		})),
+		combine: combineIenSignerQueries,
+	})
+	const ienSignerWakeKey = ienSignerQueries.wakeKey
+	const verifiedIenEnpTurn = React.useMemo(() => {
+		if (!clientIenSessionActive) return false
+		return resolveIenClientSigningTurn({
+			attachments: ienAttachments,
+			clientUserId: profile?.id,
+			signerStatuses: Object.fromEntries(
+				liveIenAttachments.map((attachment, index) => [
+					attachment.fileObjectId,
+					ienSignerQueries.data[index],
+				])
+			),
+		})
+	}, [
+		clientIenSessionActive,
+		ienAttachments,
+		ienSignerQueries.data,
+		ienSignerWakeKey,
+		liveIenAttachments,
+	])
 	const sessionStartable =
 		appointmentPreview?.status === "confirmed" || appointmentPreview?.status === "in_session"
 	const edstBlocksStartRen = useSessionStartBlockedByEdst(
@@ -151,9 +253,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			appointmentPreview.sessionMode === "remote"
 		)
 	)
-	// SE-1: a hybrid session carries an IEN leg, so starting it requires View Details saved.
-	// This is an ENP obligation — clients must not be blocked by unsaved View Details / eDST.
-	const detailsBlockStartHybrid = useSessionStartBlockedByUnreviewedDetails(
+	// SE-1: hybrid sessions and in-person IEN both require View Details / eDST
+	// saved before the ENP can start. Clients must not be blocked by this.
+	const detailsBlockSessionStart = useSessionStartBlockedByUnreviewedDetails(
 		"appointment",
 		appointmentId,
 		Boolean(
@@ -161,9 +263,21 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			sessionStartable &&
 			appointmentPreview &&
 			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
-			appointmentPreview.sessionMode === "hybrid"
+			(appointmentPreview.sessionMode === "hybrid" ||
+				isInPersonIenNotarizationAppointment(appointmentPreview))
 		),
 		appointmentPreview?.detailsReviewedAt
+	)
+	const reviewListQ = useDocumentReviewRequestsQuery()
+	const linkedReviewId = reviewListQ.data?.find(request =>
+		reviewMatchesAppointment(request, appointmentId)
+	)?.id
+	const linkedReviewQ = useDocumentReviewRequestQuery(linkedReviewId)
+	const linkedReviewRequest = linkedReviewQ.data
+	const quotePaidByReview = linkedReviewShowsQuotePaid(linkedReviewRequest)
+	const waitingForQuotePayment = appointmentWaitingForQuotePayment(
+		appointmentPreview,
+		linkedReviewRequest
 	)
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
@@ -171,14 +285,26 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const [clientRescheduleOpen, setClientRescheduleOpen] = React.useState(false)
 	// SE-6: the client's "Open QChat" banner action opens the chat with their ENP.
 	const [clientChatOpen, setClientChatOpen] = React.useState(false)
+	const [ienSessionLaunchOpen, setIenSessionLaunchOpen] = React.useState(false)
 
 	React.useEffect(() => {
-		if (appointmentQ.data?.status !== "confirmed") return
-		const intervalId = window.setInterval(() => {
-			void appointmentQ.refetch()
-		}, 10_000)
+		const status = appointmentQ.data?.status
+		if (status !== "confirmed" && status !== "quote_sent") return
+		const intervalId = window.setInterval(
+			() => {
+				void appointmentQ.refetch()
+			},
+			status === "quote_sent" ? 5_000 : 10_000
+		)
 		return () => window.clearInterval(intervalId)
 	}, [appointmentQ])
+
+	// The review query already polls while quote_sent. When it flips to approved,
+	// pull a fresh appointment so the waiting screen is not stuck on stale status.
+	React.useEffect(() => {
+		if (appointmentQ.data?.status !== "quote_sent" || !quotePaidByReview) return
+		void appointmentQ.refetch()
+	}, [appointmentQ, quotePaidByReview])
 
 	if (appointmentQ.isPending) {
 		return <LoadingState message="Loading appointment..." />
@@ -202,25 +328,41 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			/>
 		)
 	}
+	const uiStatus = appointmentUiStatusAfterQuotePayment(appointment.status, linkedReviewRequest)
 
 	const usesMeetingLobby = canAccessMeetingLobby(appointment, {
 		viewerUserId: profile?.id,
 	})
 	const isClientForAppointment = Boolean(profile?.id && appointment.clientId === profile.id)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
+	// Invited guest principal / witness: their signing status leads the page (see
+	// IenGuestSessionStatusCard), not the booking's "Session in progress" summary.
+	const viewerIsInvitedSigner =
+		!isClientForAppointment && !isEnpForAppointment && appointment.viewerIsGuestInvitee === true
+	const showClientIenDocumentPreview =
+		isClientForAppointment &&
+		appointmentSupportsIenSigning(appointment) &&
+		(isInPersonQuicksignAppointment(appointment) ||
+			viewerIsHybridIenBookingClient(appointment, profile?.id)) &&
+		(appointment.status === "confirmed" ||
+			appointment.status === "in_session" ||
+			appointment.status === "ended")
 	// The payment card only earns its column when it has something to say: a proof to review,
 	// a billing arrangement, a saved credit, a cancellation's money, or a finished session's
 	// receipt. Otherwise the details take the full width.
 	const showPaymentCard =
-		(appointment.status === "quote_sent" && !isClientForAppointment) ||
+		(waitingForQuotePayment && !isClientForAppointment) ||
 		(typeof appointment.quoteExternalPaidFeePhp === "number" &&
 			appointment.quoteExternalPaidFeePhp > 0) ||
 		Boolean(appointment.appliedSavedPaymentCredit) ||
 		appointment.status === "cancelled" ||
 		appointment.status === "ended"
 	const clientUsesIenSigning = viewerIsHybridIenBookingClient(appointment, profile?.id)
+	const viewerSigningState = viewerSigningStates.get(appointment.id)
 	const showIenSigningAction =
 		clientUsesIenSigning &&
+		viewerSigningState !== "signed" &&
+		viewerSigningState !== "notarized" &&
 		kycVerified &&
 		(appointment.status === "confirmed" || appointment.status === "in_session")
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
@@ -299,13 +441,21 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const showEdstDetails =
 		isEnpForAppointment &&
 		!isConsultation &&
-		(appointment.status === "confirmed" ||
+		(uiStatus === "confirmed" ||
 			appointment.status === "in_session" ||
 			appointment.status === "ended")
+	// Pre-session prep for in-house (qsign) documents: signers and fields while the booking
+	// is pending or confirmed. Once the session starts the meeting card owns it, and this
+	// page never opens the meeting.
+	const reviewDocumentCount = linkedReviewRequest?.files?.length ?? 0
+	const documentsCount = Math.max(appointment.documentsCount, reviewDocumentCount)
+	const showPreSessionFields =
+		isEnpForAppointment &&
+		!isConsultation &&
+		showQsignEnpPreSessionPrep(appointment.status) &&
+		documentsCount > 0
 	const showKycHint = usesMeetingLobby && !kycVerified
-	const documentsLabel = `${appointment.documentsCount} ${
-		appointment.documentsCount === 1 ? "document" : "documents"
-	}`
+	const documentsLabel = `${documentsCount} ${documentsCount === 1 ? "document" : "documents"}`
 	const headerScheduleLabel = showPerChildMeetingStarts
 		? "Separate signer meetings"
 		: HIDE_SCHEDULE_TIMES
@@ -313,12 +463,60 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			: formatAppointmentDate(appointment.scheduledAt)
 	const displayTitle = formatAppointmentTitleDisplay(appointment.title)
 
+	const clientEnbManagedInIenFlow = Boolean(
+		isClientForAppointment &&
+		appointment.enbSigningStatus === "active" &&
+		appointment.sessionMode === "in_person" &&
+		appointmentSupportsIenSigning(appointment)
+	)
 	const showConfirmNotarialBook =
-		isClientForAppointment && appointment.enbSigningStatus === "active"
+		isClientForAppointment &&
+		appointment.enbSigningStatus === "active" &&
+		!clientEnbManagedInIenFlow
+
+	// Paid IEN quote shells stay kind "standard" + sessionMode "in_person" until Open IEN.
+	// Show the CTA from the appointment shape; enable it with the shared review predicate.
+	const isIenInPerson = isInPersonIenNotarizationAppointment(appointment)
+	const edstBlocksOpenIen = isIenInPerson && detailsBlockSessionStart
+	const ienSessionStatusOk = uiStatus === "confirmed" || appointment.status === "in_session"
+	/** Show the control whenever this is a confirmed IEN for the assigned ENP — not only after the linked review finishes loading. */
+	const showOpenIenButton = isEnpForAppointment && isIenInPerson && ienSessionStatusOk
+	const ienReviewReady = reviewIsReadyForEnpIenSession(linkedReviewRequest)
+	const canOpenIen = showOpenIenButton && ienReviewReady
+	const openIenBlockedReason = !showOpenIenButton
+		? undefined
+		: edstBlocksOpenIen
+			? VIEW_DETAILS_REVIEW_REQUIRED_TITLE
+			: !ienReviewReady
+				? reviewListQ.isPending || linkedReviewQ.isPending
+					? "Loading IEN session…"
+					: "IEN session is not ready yet. Open the linked review from Reviews if this persists."
+				: undefined
+
+	async function openIenSession() {
+		if (!canOpenIen || ienSessionLaunchOpen || edstBlocksOpenIen || !linkedReviewRequest) {
+			if (showOpenIenButton && openIenBlockedReason) {
+				toast.error(openIenBlockedReason)
+			}
+			return
+		}
+		setIenSessionLaunchOpen(true)
+		try {
+			await Promise.all([
+				prepareReviewQuicksignSession(linkedReviewRequest),
+				new Promise(resolve => window.setTimeout(resolve, 1200)),
+			])
+			router.push("/ien-session" as Route)
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not open IEN session")
+		} finally {
+			setIenSessionLaunchOpen(false)
+		}
+	}
 
 	const headerActions = (
 		<>
-			{appointment.status === "quote_sent" ? (
+			{waitingForQuotePayment ? (
 				<Button type="button" onClick={() => setQuoteReviewOpen(true)}>
 					Review quote
 				</Button>
@@ -346,6 +544,19 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					onCancelled={() => void appointmentQ.refetch()}
 				/>
 			) : null}
+			{isEnpForAppointment &&
+			waitingForQuotePayment &&
+			quoteRequiresClientPayment({
+				quotePaymentChannel: appointment.quotePaymentChannel,
+				quoteExternalPaidFeePhp: appointment.quoteExternalPaidFeePhp,
+				quoteTotalPhp: appointment.quoteTotalPhp ?? 0,
+			}) ? (
+				<QuotePaymentDeadlineControl
+					inline
+					appointmentId={appointment.id}
+					quoteExpiresAt={appointment.quoteExpiresAt}
+				/>
+			) : null}
 			{showIenSigningAction ? (
 				<Link
 					href={buildIenSignHref({ appointmentId: appointment.id, role: "principal" }) as Route}
@@ -355,7 +566,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				</Link>
 			) : null}
 			{showStartAction &&
-			((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockStartHybrid) ? (
+			((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockSessionStart) ? (
 				<TooltipProvider delay={150}>
 					<Tooltip>
 						<TooltipTrigger
@@ -368,7 +579,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							}
 						/>
 						<TooltipContent>
-							{detailsBlockStartHybrid
+							{detailsBlockSessionStart
 								? VIEW_DETAILS_REVIEW_REQUIRED_TITLE
 								: EDST_SESSION_START_BLOCKED_TITLE}
 						</TooltipContent>
@@ -376,7 +587,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				</TooltipProvider>
 			) : null}
 			{showStartAction &&
-			!((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockStartHybrid) ? (
+			!((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockSessionStart) ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
 					{startMeetingLabel}
 				</Link>
@@ -426,6 +637,26 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						: "Start opens at the scheduled meeting time"}
 				</span>
 			) : null}
+			{showOpenIenButton ? (
+				<Button
+					type="button"
+					onClick={() => void openIenSession()}
+					disabled={ienSessionLaunchOpen || Boolean(openIenBlockedReason)}
+					title={openIenBlockedReason}
+				>
+					{ienSessionLaunchOpen
+						? "Opening..."
+						: reviewListQ.isPending || linkedReviewQ.isPending
+							? "Loading IEN…"
+							: "Open IEN session"}
+				</Button>
+			) : null}
+			{showOpenIenButton && edstBlocksOpenIen ? (
+				<span className="text-muted-foreground text-xs">
+					{VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the
+					session.
+				</span>
+			) : null}
 			{showKycHint ? (
 				<span className="text-muted-foreground text-xs">Verify identity on Profile to join</span>
 			) : null}
@@ -434,6 +665,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 	return (
 		<div className="space-y-5">
+			<IenSessionLaunchDialog open={ienSessionLaunchOpen} />
 			<BookingQuoteReviewDialog
 				appointment={appointment}
 				open={quoteReviewOpen}
@@ -484,7 +716,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									variant={
 										isAppointmentRescheduledWaiting(appointment)
 											? "outline"
-											: STATUS_VARIANT[appointment.status]
+											: STATUS_VARIANT[uiStatus]
 									}
 									className={
 										isAppointmentRescheduledWaiting(appointment)
@@ -492,9 +724,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 											: undefined
 									}
 								>
-									{appointmentStatusDisplayLabel(appointment)}
+									{appointmentStatusDisplayLabel({ ...appointment, status: uiStatus })}
 								</Badge>
-								{appointment.status === "confirmed" ? (
+								{uiStatus === "confirmed" ? (
 									<AppointmentQuotePaymentHoldNotice
 										appointmentId={appointment.id}
 										status={appointment.status}
@@ -508,22 +740,44 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					</div>
 
 					{isEnpForAppointment ? (
-						<NextStepBanner
-							step={enpAppointmentNextStep(appointment.status, {
-								detailsReviewBlocked: detailsBlockStartHybrid || edstBlocksStartRen,
+						(() => {
+							const enpStep = enpAppointmentNextStep(uiStatus, {
+								detailsReviewBlocked: detailsBlockSessionStart || edstBlocksStartRen,
 								appointmentPurpose: appointment.appointmentPurpose,
-							})}
-						/>
+								ienInPersonQuicksign: isIenInPerson,
+							})
+							return (
+								<NextStepBanner
+									step={enpStep}
+									onAction={
+										enpStep.action === "Open IEN session"
+											? () => void openIenSession()
+											: undefined
+									}
+									actionDisabled={ienSessionLaunchOpen || Boolean(openIenBlockedReason)}
+								/>
+							)
+						})()
 					) : isClientForAppointment ? (
 						(() => {
-							const clientStep = clientAppointmentNextStep(appointment.status, appointment)
+							let clientStep = clientAppointmentNextStep(appointment.status, {
+								...appointment,
+								verifiedIenEnpTurn,
+							})
+							if (clientEnbManagedInIenFlow && clientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION) {
+								clientStep = {
+									action: null,
+									instruction:
+										"Your notarial book step is handled in the IEN signing flow after presence verification.",
+									waitingOnOthers: true,
+								}
+							}
 							return (
 								<NextStepBanner
 									step={clientStep}
 									onAction={
 										clientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION
-											? () =>
-													router.push(`/appointments/${appointment.id}/enb-sign` as Route)
+											? () => router.push(`/appointments/${appointment.id}/enb-sign` as Route)
 											: clientStep.action === OPEN_QCHAT_ACTION && appointment.enpId
 												? () => setClientChatOpen(true)
 												: undefined
@@ -533,39 +787,42 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						})()
 					) : null}
 
+					{viewerIsInvitedSigner ? <IenGuestSessionStatusCard appointment={appointment} /> : null}
+
 					<div className="flex flex-wrap items-center gap-2">{headerActions}</div>
 				</div>
 			</header>
 
-			{appointment.status === "quote_sent" ? (
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-					<QuotePaymentCountdown
-						className="min-w-0 flex-1"
-						quoteSentAt={appointment.quoteSentAt}
-						quoteExpiresAt={appointment.quoteExpiresAt}
-						paused={quotePaymentTimerPaused(paymentStatusQ.data)}
-					/>
-					{isEnpForAppointment &&
-					quoteRequiresClientPayment({
-						quotePaymentChannel: appointment.quotePaymentChannel,
-						quoteExternalPaidFeePhp: appointment.quoteExternalPaidFeePhp,
-						quoteTotalPhp: appointment.quoteTotalPhp ?? 0,
-					}) ? (
-						<QuotePaymentDeadlineControl
-							appointmentId={appointment.id}
-							quoteExpiresAt={appointment.quoteExpiresAt}
-							align="end"
-						/>
-					) : null}
-				</div>
+			{waitingForQuotePayment && appointment.quoteExpiresAt ? (
+				<QuotePaymentCountdown
+					className="min-w-0"
+					quoteSentAt={appointment.quoteSentAt}
+					quoteExpiresAt={appointment.quoteExpiresAt}
+					paused={quotePaymentTimerPaused(paymentStatusQ.data)}
+				/>
 			) : null}
 
 			{showEdstDetails ? <EdstDetailsCard source="appointment" id={appointment.id} /> : null}
+
+			{showPreSessionFields ? (
+				<QsignPreSessionFieldsCard
+					appointment={appointment}
+					currentUserId={profile?.id}
+					currentUserEmail={profile?.email}
+				/>
+			) : null}
 
 			{showHybridSignerSetup ? (
 				<HybridSignerSetupCard
 					appointmentId={appointment.id}
 					fallbackClientAppearance={appointment.clientAppearanceMode ?? null}
+				/>
+			) : null}
+
+			{showClientIenDocumentPreview ? (
+				<AppointmentIenDocumentPreviewCard
+					appointmentId={appointment.id}
+					appointmentStatus={appointment.status}
 				/>
 			) : null}
 
@@ -582,7 +839,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			>
 				<Card className="min-w-0">
 					<CardHeader>
-						<AppointmentStatusSummary appointment={appointment} />
+						{viewerIsInvitedSigner ? null : (
+							<AppointmentStatusSummary
+								appointment={appointment}
+								verifiedIenEnpTurn={verifiedIenEnpTurn}
+							/>
+						)}
 						<AppointmentCancellationDetails appointment={appointment} />
 					</CardHeader>
 					<CardContent className="space-y-5">
@@ -664,7 +926,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							<CardDescription>Current payment, receipt, and notary change status.</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-3">
-							{appointment.status === "quote_sent" && !isClientForAppointment ? (
+							{waitingForQuotePayment && !isClientForAppointment ? (
 								<ExternalPaymentReviewCard appointmentId={appointment.id} />
 							) : null}
 							{typeof appointment.quoteExternalPaidFeePhp === "number" &&

@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
@@ -19,8 +19,10 @@ import {
 	or,
 	sql,
 } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 
 import {
+	appointmentSupportsIenSigning,
 	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
 	CLIENT_RESCHEDULE_CHECKOUT_MESSAGE,
@@ -30,7 +32,6 @@ import {
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
-	validateNotarialFeeRemarks,
 	formatQuotePaymentWindow,
 	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
@@ -49,6 +50,7 @@ import {
 	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
 	validAppointmentCancellationReason,
+	validateNotarialFeeRemarks,
 	validateSessionSignerSlotsForReschedule,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	type AcceptBookingQuote,
@@ -75,10 +77,10 @@ import {
 	type GetMyEnpAvailabilityInput,
 	type GetMyEnpAvailabilityResult,
 	type ListAppointmentsInput,
-	type ListEnpOpenSlotsInput,
-	type ListEnpOpenSlotsResult,
 	type ListEnpBusyHoldsInput,
 	type ListEnpBusyHoldsResult,
+	type ListEnpOpenSlotsInput,
+	type ListEnpOpenSlotsResult,
 	type ListMyEnpBusyHoldsInput,
 	type ListMyEnpBusyHoldsResult,
 	type ListPendingPrincipalIenQuicksignResponse,
@@ -92,6 +94,7 @@ import {
 	type RescheduleIenSignerSlots,
 	type RescheduleRenSignerSlots,
 	type ResolvedBookingInvite,
+	type SelectBookingQuotePaymentChannel,
 	type SendBookingQuote,
 	type SessionSignerSlot,
 	type SetQuotePaymentDeadline,
@@ -158,8 +161,11 @@ import {
 	VISA_CLICK_TO_PAY_LABEL,
 } from "@/services/visa-src/visa-click-to-pay-brand"
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
+import { assertNotarialActForNewWork } from "@/common/notarial/retired-notarial-requests"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { onQuicksignSealed } from "@/common/signing/quicksign-sealed-listeners"
+import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import type { V1Inputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { tryReserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
@@ -170,19 +176,23 @@ import {
 } from "@/modules/v1/sessions/lib/signer-schedule-window"
 import {
 	assertSameFirmOrIndependent,
+	enterprisePoolFirmIds,
 	FIRM_PAIRING_MESSAGE,
 	firmSubOrgIdForDirectoryViewer,
 	firmSubOrgIdForEnpUser,
+	jobPairingStamp,
+	reassignedJobStamp,
+	reviewStampFromReplacement,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { resolveClientIsInPhilippinesFromUploadAudit } from "../sessions/lib/upload-location-guard"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import {
 	assertAppointmentNotarizationNotFrozen,
 	isNotarialAppointment,
 } from "../auth-profile/lib/assert-notarization-not-frozen"
-import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { ClientBillingService } from "../client-billing/client-billing.service"
 import type { DocumentReviewRequestsService } from "../document-review-requests/document-review-requests.service"
@@ -229,7 +239,11 @@ import {
 	secretaryCanActForEnp,
 	secretaryCanViewForEnp,
 } from "../secretary/lib/secretary-can-act-for-enp"
-import { canPrepareMeetingSigning } from "../sessions/lib/can-prepare-meeting-signing"
+import {
+	canPrepareMeetingSigning,
+	MEETING_SIGNING_PREP_WINDOW_MESSAGE,
+} from "../sessions/lib/can-prepare-meeting-signing"
+import { enpLivekitSpanCondition } from "../sessions/lib/enp-meeting-presence"
 import {
 	guestInviteeAppointmentExists,
 	isGuestInviteeForAppointment,
@@ -264,6 +278,7 @@ import {
 	meetingOnPlatformAmountDuePhp,
 	meetingStartRequiresOnlinePaymentCoverage,
 } from "./lib/booking-quote-payment"
+import { resolveClientSelectableQuoteChannels as listClientSelectableQuoteChannels } from "./lib/booking-quote-client-channels"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import {
 	canEnpCancelAppointment,
@@ -490,8 +505,9 @@ function resolveMeetingNotarizationType(value: string | null | undefined): Meeti
 }
 
 @Injectable()
-export class AppointmentsService {
+export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 	private readonly log = new Logger(AppointmentsService.name)
+	private unsubscribeQuicksignSealed: (() => void) | null = null
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
@@ -527,6 +543,66 @@ export class AppointmentsService {
 		private readonly enpPresence: EnpPresenceService,
 		private readonly recordingAccessExtensions: RecordingAccessExtensionService
 	) {}
+
+	/**
+	 * After an IEN QSign seal commits, end the linked appointment when the book is ready.
+	 * Without this, the room stays `in_session`, Cancel stays visible, and clients cannot
+	 * treat the upload as finished even though the sealed PDF and ENB act already exist.
+	 */
+	onModuleInit(): void {
+		this.unsubscribeQuicksignSealed = onQuicksignSealed(projectIds =>
+			this.endIenAppointmentsAfterQuicksignSeal(projectIds)
+		)
+	}
+
+	onModuleDestroy(): void {
+		this.unsubscribeQuicksignSealed?.()
+		this.unsubscribeQuicksignSealed = null
+	}
+
+	private async endIenAppointmentsAfterQuicksignSeal(
+		projectIds: readonly string[]
+	): Promise<void> {
+		const ids = [...new Set(projectIds.filter(id => typeof id === "string" && id.length > 0))]
+		if (ids.length === 0) return
+
+		const rows = await db
+			.select({
+				id: quicksignProjects.id,
+				status: quicksignProjects.status,
+				appointmentId: quicksignProjects.appointmentId,
+				enpUserId: quicksignProjects.enpUserId,
+			})
+			.from(quicksignProjects)
+			.where(inArray(quicksignProjects.id, ids))
+
+		const seenAppointments = new Set<string>()
+		for (const row of rows) {
+			if (row.status !== "completed") continue
+			const appointmentId = row.appointmentId?.trim()
+			if (!appointmentId || seenAppointments.has(appointmentId)) continue
+			seenAppointments.add(appointmentId)
+			try {
+				const ended = await this.completeIenQuicksignAppointmentForNotarialBook(
+					appointmentId,
+					row.enpUserId
+				)
+				if (!ended) {
+					this.log.debug(
+						`IEN QuickSign seal for project ${row.id}: appointment ${appointmentId} not ended yet (readiness deferred)`
+					)
+				}
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`IEN QuickSign seal for project ${row.id}: could not publish appointment ${appointmentId}: ${msg}`.slice(
+						0,
+						400
+					)
+				)
+			}
+		}
+	}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
 		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId).catch(() => undefined)
@@ -681,9 +757,12 @@ export class AppointmentsService {
 		if (!row || row.enpUserId !== enpUserId) {
 			return { ended: false, reason: "Appointment not found." }
 		}
-		if (row.kind !== "quicksign" || row.sessionMode !== "in_person") {
-			return { ended: false, reason: "Not an in-person (IEN) signing appointment." }
+		// Pure IEN QuickSign, or hybrid with an IEN leg (after finalize converts standard→quicksign).
+		if (!appointmentSupportsIenSigning(row) || row.kind !== "quicksign") {
+			return { ended: false, reason: "Not an IEN-capable signing appointment." }
 		}
+
+		await this.meetingEnbSigning.autoApplySavedQsignPrincipalEnbSignatures(appointmentId)
 
 		const now = new Date()
 
@@ -693,7 +772,9 @@ export class AppointmentsService {
 			return { ended: true, reason: null }
 		}
 
-		if (row.status !== "in_session") {
+		// IEN can finish sealing/ENB while still `confirmed` (e.g. after reschedule without
+		// re-entering the live room). Allow publish from confirmed or in_session when ready.
+		if (row.status !== "in_session" && row.status !== "confirmed") {
 			return { ended: false, reason: `Appointment is ${row.status}, not in session.` }
 		}
 
@@ -781,7 +862,7 @@ export class AppointmentsService {
 				and(
 					eq(appointments.enpUserId, enpUserId),
 					eq(appointments.kind, "quicksign"),
-					eq(appointments.sessionMode, "in_person"),
+					inArray(appointments.sessionMode, ["in_person", "hybrid"]),
 					inArray(appointments.status, ["in_session", "ended"])
 				)
 			)
@@ -835,11 +916,14 @@ export class AppointmentsService {
 						}
 					}
 
-					// Stuck live sessions only — do not re-finalize every ended IEN on each book load.
+					// Stuck live sessions: publish/end when the book is ready (seal + ENB).
+					// Missing acts alone still get a populate pass without forcing end.
 					if (row.status === "in_session") {
-						// Viewing the completed documents must not end the live room. The ENP
-						// explicitly publishes/ends it from the meeting controls.
-						if (missingActs) {
+						const ended = await this.completeIenQuicksignAppointmentForNotarialBook(
+							row.appointmentId,
+							enpUserId
+						)
+						if (!ended && missingActs) {
 							this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, now)
 						}
 					} else if (missingActs) {
@@ -914,7 +998,16 @@ export class AppointmentsService {
 		const viewerFirmId = ctx?.userId
 			? await firmSubOrgIdForDirectoryViewer(ctx.userId, ctx.activeContext)
 			: null
-		const firmScope = buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(viewerFirmId))
+		// T-014: the firm workspace lists the firm's ENP pool (firm + active sub-enterprises).
+		const poolFirmIds = viewerFirmId ? await enterprisePoolFirmIds(viewerFirmId) : []
+		const firmScope = buildDirectoryFirmScopeClause(
+			resolveDirectoryFirmAudience(viewerFirmId, poolFirmIds)
+		)
+		const enpFirm = alias(subOrgs, "directory_enp_firm")
+		// The ENP's own firm workspace (dual membership, or legacy ENP sitting on the firm org).
+		const enpFirmIdSql = sql<
+			string | null
+		>`coalesce(${enpProfiles.firmSubOrgId}, case when ${subOrgs.kind} = 'firm' then ${enpProfiles.subOrgId} end)`
 
 		const rows = await db
 			.select({
@@ -931,18 +1024,22 @@ export class AppointmentsService {
 				baseFee: enpProfiles.directoryBaseFeePhp,
 				modes: enpProfiles.directoryOfferedModes,
 				subOrgId: enpProfiles.subOrgId,
+				enpFirmId: enpFirmIdSql,
+				enterpriseName: enpFirm.name,
 				lastSeenAt: userWorkspacePresence.lastSeenAt,
 				kind: buildDirectoryKindSelect(),
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.leftJoin(enpFirm, and(eq(enpFirm.id, enpFirmIdSql), eq(enpFirm.kind, "firm")))
 			.leftJoin(
 				userWorkspacePresence,
 				and(
 					eq(userWorkspacePresence.userId, enpProfiles.userId),
+					// Presence is per workspace: a pool ENP is online in *their* firm, not the viewer's.
 					viewerFirmId
-						? eq(userWorkspacePresence.workspaceSubOrgId, viewerFirmId)
+						? sql`${userWorkspacePresence.workspaceSubOrgId} = coalesce(${enpFirmIdSql}, ${viewerFirmId})`
 						: eq(userWorkspacePresence.workspaceSubOrgId, enpProfiles.subOrgId)
 				)
 			)
@@ -969,11 +1066,13 @@ export class AppointmentsService {
 				isOnline: isOnlineInWorkspace(
 					r.lastSeenAt,
 					live.get(r.userId),
-					viewerFirmId ?? r.subOrgId,
+					viewerFirmId ? (r.enpFirmId ?? viewerFirmId) : r.subOrgId,
 					nowMs
 				),
 				avatarUrl: r.image?.trim() ? r.image : null,
 				kind: r.kind === "enp" ? "enp" : "lawyer",
+				enterpriseId: viewerFirmId ? (r.enpFirmId ?? null) : null,
+				enterpriseName: viewerFirmId ? (r.enterpriseName ?? null) : null,
 			}
 		})
 	}
@@ -1279,9 +1378,7 @@ export class AppointmentsService {
 		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
 		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
 		const isConsultation = (input.purpose ?? "notarization") === "consultation"
-		const notarizationLane = isConsultation
-			? null
-			: (input.sessionMode ?? "remote")
+		const notarizationLane = isConsultation ? null : (input.sessionMode ?? "remote")
 		const booked = notarizationLane
 			? filterBookedForNotarizationLane({
 					starts: input.bookedStarts,
@@ -1306,12 +1403,7 @@ export class AppointmentsService {
 			bookedHolds: booked.holds,
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
 			candidateInclusiveEnd: isConsultation,
-			availableByDate: effectiveAvailabilityForOpenSlots(
-				saved,
-				fromDateKey,
-				toDateKey,
-				weekly
-			),
+			availableByDate: effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey, weekly),
 		})
 
 		return {
@@ -1496,20 +1588,35 @@ export class AppointmentsService {
 							guestInviteScope
 						)!
 		if (ctx.activeContext === "firm" && ctx.activeSubOrgId) {
-			return and(roleScope, eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId))!
+			return and(roleScope, this.firmAppointmentWorkspaceScope(ctx.userId, ctx.activeSubOrgId))!
 		}
 		return and(roleScope, this.personalAppointmentWorkspaceScope())!
+	}
+
+	/**
+	 * Firm workspace: jobs stamped with this firm, plus (T-014) this ENP's pool jobs from a parent
+	 * enterprise's client, which are stamped with the client's firm but keyed on the ENP's firm.
+	 */
+	private firmAppointmentWorkspaceScope(userId: string, activeSubOrgId: string) {
+		return or(
+			eq(appointments.workspaceSubOrgId, activeSubOrgId),
+			and(eq(appointments.enpUserId, userId), eq(appointments.enpFirmSubOrgId, activeSubOrgId))
+		)!
 	}
 
 	/** Workspace filter for appointment joins (same policy as appointmentsScopeWhere). */
 	private appointmentWorkspaceScope(ctx: QlegalSessionContext) {
 		if (ctx.activeContext === "firm" && ctx.activeSubOrgId) {
-			return eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)
+			return this.firmAppointmentWorkspaceScope(ctx.userId, ctx.activeSubOrgId)
 		}
 		return this.personalAppointmentWorkspaceScope()
 	}
 
-	/** Hide unpaid document-review checkout appointments; show them once quote payment confirms. */
+	/**
+	 * Hide unpaid document-review checkout shells until quote payment confirms.
+	 * Consultation quotes keep a real meeting time when sent, so they stay on the ENP
+	 * Appointments calendar (and list) as holds — notarization payment shells do not.
+	 */
 	private excludeDocumentReviewStagingAppointments() {
 		const stagingQuoteAppointmentIds = db
 			.select({ id: documentReviewRequests.quoteAppointmentId })
@@ -1518,7 +1625,8 @@ export class AppointmentsService {
 
 		return or(
 			notInArray(appointments.id, stagingQuoteAppointmentIds),
-			ne(appointments.status, "quote_sent")
+			ne(appointments.status, "quote_sent"),
+			eq(appointments.appointmentPurpose, "consultation")
 		)!
 	}
 
@@ -1671,7 +1779,14 @@ export class AppointmentsService {
 					eq(meetingSignatureRequests.status, "pending"),
 					inArray(meetingSignatureRequests.signerRole, ["principal", "witness"]),
 					eq(appointments.kind, "quicksign"),
-					eq(appointments.sessionMode, "in_person"),
+					// Pure IEN, or hybrid in-person leg (remote hybrid parties use LiveKit, not /ien-sign).
+					or(
+						eq(appointments.sessionMode, "in_person"),
+						and(
+							eq(appointments.sessionMode, "hybrid"),
+							eq(meetingSignatureRequests.appearanceMode, "in_person")
+						)
+					),
 					inArray(appointments.status, ["in_session", "confirmed"]),
 					this.appointmentWorkspaceScope(ctx)
 				)
@@ -1801,10 +1916,6 @@ export class AppointmentsService {
 
 		const appointmentId = input.id
 		const nextSlots = input.sessionSignerSlots as SessionSignerSlot[]
-		const slotError = validateSessionSignerSlotsForReschedule(nextSlots, "live")
-		if (slotError) {
-			throw new ORPCError("BAD_REQUEST", { message: slotError })
-		}
 
 		const [row] = await db
 			.select()
@@ -1832,6 +1943,15 @@ export class AppointmentsService {
 			currentSlots.length > 0
 				? rolesFromSessionSignerSlots(currentSlots)
 				: ((row.sessionSignerRoles ?? []) as SessionSignerSlot["role"][])
+		const slotError = validateSessionSignerSlotsForReschedule(
+			nextSlots,
+			inferSessionSigningModeFromRoles(
+				currentRoles.length > 0 ? currentRoles : rolesFromSessionSignerSlots(nextSlots)
+			)
+		)
+		if (slotError) {
+			throw new ORPCError("BAD_REQUEST", { message: slotError })
+		}
 		if (currentRoles.length > 0) {
 			const nextRoles = rolesFromSessionSignerSlots(nextSlots)
 			if (
@@ -3484,6 +3604,7 @@ export class AppointmentsService {
 					id: string
 					doconchainProjectUuid: string | null
 					signingMode: "live" | "pre_signed" | null
+					signingProvider: string | null
 					plotCompletedAt: Date | null
 				}
 			>()
@@ -3494,6 +3615,7 @@ export class AppointmentsService {
 						documentFileObjectId: quicksignProjects.documentFileObjectId,
 						doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 						signingMode: quicksignProjects.signingMode,
+						signingProvider: quicksignProjects.signingProvider,
 						plotCompletedAt: quicksignProjects.plotCompletedAt,
 					})
 					.from(quicksignProjects)
@@ -3505,15 +3627,24 @@ export class AppointmentsService {
 					)
 					.orderBy(
 						desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+						// Prefer initiated qsign over leftover bootstrap drafts (null provider).
+						// Duplicate rows for one file are common after quote bootstrap + Set up
+						// signing; picking the newer draft by createdAt hid Add Signers.
+						desc(sql`(${quicksignProjects.signingProvider} is not null)`),
+						desc(quicksignProjects.updatedAt),
 						desc(quicksignProjects.createdAt)
 					)
 
 				for (const q of qsRows) {
 					if (!qsByFile.has(q.documentFileObjectId)) {
+						// Keep provider-null drafts as-is when they are the only row. Bootstrap
+						// intentionally leaves them unstamped so Initiate / Set up signing stays
+						// visible; stamping here would skip that step.
 						qsByFile.set(q.documentFileObjectId, {
 							id: q.id,
 							doconchainProjectUuid: q.doconchainProjectUuid,
 							signingMode: q.signingMode,
+							signingProvider: q.signingProvider,
 							plotCompletedAt: q.plotCompletedAt,
 						})
 					}
@@ -3616,6 +3747,7 @@ export class AppointmentsService {
 				if (qs) {
 					out.quicksignProjectId = qs.id
 					out.doconchainProjectUuid = qs.doconchainProjectUuid
+					if (qs.signingProvider) out.signingProvider = qs.signingProvider
 				}
 				// Prefer the review-file tag matched by sha256 over quicksign_projects.signingMode.
 				// Positional bootstrap can stamp the wrong mode onto the right PDF; the digest is
@@ -4105,19 +4237,22 @@ export class AppointmentsService {
 				)
 		}
 
-		const resolvedFileId = isConsultation
-			? input.fileObjectId
-			: await this.ensureDoconchainProjectForMeetingDocument({
-					appointmentId,
-					enpUserId: ctx.userId,
-					ctx,
-					sessionMode: row.sessionMode,
-					fileObjectId: input.fileObjectId,
-					documentName: displayName,
-					documentType,
-					notarizationType,
-					feePhp,
-				})
+		// qsign: only link the file here. Creating/stamping the project is the ENP's
+		// explicit Initiate Signing Process step (createMeetingDocumentProject).
+		const resolvedFileId =
+			isConsultation || defaultSigningProviderForNewProjects() === "qsign"
+				? input.fileObjectId
+				: await this.ensureDoconchainProjectForMeetingDocument({
+						appointmentId,
+						enpUserId: ctx.userId,
+						ctx,
+						sessionMode: row.sessionMode,
+						fileObjectId: input.fileObjectId,
+						documentName: displayName,
+						documentType,
+						notarizationType,
+						feePhp,
+					})
 
 		const list = await this.listAttachments(ctx, appointmentId)
 		const linked = list.find(a => a.fileObjectId === resolvedFileId)
@@ -4359,16 +4494,16 @@ export class AppointmentsService {
 			}
 		}
 		if (
-			!(await canPrepareMeetingSigning({
-				appointmentStatus: row.status,
-				actorUserId: ctx.userId,
-				enpUserId: row.enpUserId,
-			}))
+			!(await canPrepareMeetingSigning(
+				{
+					appointmentStatus: row.status,
+					actorUserId: ctx.userId,
+					enpUserId: row.enpUserId,
+				},
+				{ enpPreSession: true }
+			))
 		) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Signing projects can only be created while the meeting is in session, or by an assigned secretary after the booking is confirmed",
-			})
+			throw new ORPCError("BAD_REQUEST", { message: MEETING_SIGNING_PREP_WINDOW_MESSAGE })
 		}
 		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
 			throw new ORPCError("BAD_REQUEST", {
@@ -4830,6 +4965,8 @@ export class AppointmentsService {
 
 	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		// RON-143: inspection and reproduction start from Notarized, never a new booking.
+		assertNotarialActForNewWork([input.notarizationType])
 		await assertNotarizeModuleEnabled()
 		let canBookAsClient = ctx.role === "client"
 
@@ -4896,9 +5033,10 @@ export class AppointmentsService {
 			)
 		}
 
-		await assertSameFirmOrIndependent(ctx.userId, input.enpId, {
+		const pairingBasis = await assertSameFirmOrIndependent(ctx.userId, input.enpId, {
 			clientActiveContext: ctx.activeContext,
 		})
+		const pairingStamp = await jobPairingStamp(input.enpId, pairingBasis)
 
 		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
 			enpId: input.enpId,
@@ -4939,6 +5077,8 @@ export class AppointmentsService {
 				clientUserId: ctx.userId,
 				enpUserId: input.enpId,
 				workspaceSubOrgId: ctx.activeSubOrgId ?? null,
+				enpFirmSubOrgId: pairingStamp.enpFirmSubOrgId,
+				pairingBasis: pairingStamp.pairingBasis,
 				title: input.title,
 				description: input.description ?? null,
 				status: "pending",
@@ -5074,15 +5214,24 @@ export class AppointmentsService {
 		const bookedTypeIds = new Set(bookedTypes.map(t => t.id))
 
 		const quotedTotalPhp = input.lineItems.reduce(
-			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
+			(sum, li) =>
+				sum +
+				resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp, li.edstStamps).feePhp,
 			0
 		)
+		/** ₱0 quotes never need a client payment step — lock as waived (except billing). */
+		const resolvedPaymentChannel =
+			quotedTotalPhp === 0
+				? input.paymentChannel === "billing_arrangement"
+					? "billing_arrangement"
+					: "waived"
+				: input.paymentChannel
 		let quoteExternalPaidFeePhp: number | null
 		try {
 			quoteExternalPaidFeePhp = resolveQuoteExternalPaidFeePhp({
 				platformTotalPhp: quotedTotalPhp,
 				externalPaidFeePhp: input.externalPaidFeePhp,
-				paymentChannel: input.paymentChannel,
+				paymentChannel: resolvedPaymentChannel,
 			})
 		} catch (error) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -5092,9 +5241,12 @@ export class AppointmentsService {
 						: "Enter the fee the client already paid outside QLegal.",
 			})
 		}
-		const isBillingArrangement = input.paymentChannel === "billing_arrangement"
-		const isWaived = input.paymentChannel === "waived"
-		const isCash = input.paymentChannel === "cash"
+		const isBillingArrangement = resolvedPaymentChannel === "billing_arrangement"
+		const isWaived = resolvedPaymentChannel === "waived"
+		const isCash = resolvedPaymentChannel === "cash"
+		/** ENP omitted the channel — client picks among available methods after send. */
+		const clientChoosesPayment =
+			quotedTotalPhp > 0 && !resolvedPaymentChannel && !isBillingArrangement
 		if (isCash) {
 			const isRen =
 				row.sessionMode === "remote" &&
@@ -5137,11 +5289,15 @@ export class AppointmentsService {
 			row.bookingPaymentMethod !== "cash" &&
 			!isBillingArrangement &&
 			!isWaived &&
-			!isCash
-		const useExternalPayment = needsOnlinePayment && input.paymentChannel === "external"
-		const usePaymongo = needsOnlinePayment && input.paymentChannel === "paymongo"
+			!isCash &&
+			!clientChoosesPayment
+		const useExternalPayment = needsOnlinePayment && resolvedPaymentChannel === "external"
+		const usePaymongo = needsOnlinePayment && resolvedPaymentChannel === "paymongo"
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(row.enpUserId, input.externalPayment!)
+		} else if (clientChoosesPayment && input.externalPayment) {
+			/** Save account details for the client picker without locking the channel. */
+			await this.quoteExternalPayment.saveEnpDetails(row.enpUserId, input.externalPayment)
 		} else if (usePaymongo) {
 			try {
 				await this.quotePaymongo.assertCanIssue(row.enpUserId, row.workspaceSubOrgId)
@@ -5168,7 +5324,8 @@ export class AppointmentsService {
 			const { feePhp, edstCount, edstAmountPhp } = resolveQuotedFeeAndEdst(
 				item.feePhp,
 				item.edstCount,
-				item.edstAmountPhp
+				item.edstAmountPhp,
+				item.edstStamps
 			)
 			const quoteRemarksIssue = validateNotarialFeeRemarks({
 				feeRemarks: item.feeRemarks,
@@ -5186,6 +5343,7 @@ export class AppointmentsService {
 				edstCount,
 				edstAmountPhp,
 				edstAtcCode: item.edstAtcCode,
+				edstStamps: item.edstStamps,
 			})
 			await db
 				.update(appointmentDocuments)
@@ -5197,6 +5355,7 @@ export class AppointmentsService {
 					edstCount: edst.edstCount,
 					edstAmountCentavos: edst.edstAmountCentavos,
 					edstAtcCode: edst.edstAtcCode,
+					edstStamps: edst.edstStamps,
 				})
 				.where(
 					and(
@@ -5221,17 +5380,19 @@ export class AppointmentsService {
 				quoteSecretaryPhone: input.secretaryPhone.trim() || null,
 				quoteExternalPaidFeePhp,
 				quoteBillingCompanyId: isBillingArrangement ? billingCompanyId : null,
-				quotePaymentChannel: isBillingArrangement
-					? "billing_arrangement"
-					: isWaived
-						? "waived"
-						: isCash
-							? "cash"
-							: useExternalPayment
-								? "external"
-								: usePaymongo
-									? "paymongo"
-									: "altpaynet",
+				quotePaymentChannel: clientChoosesPayment
+					? null
+					: isBillingArrangement
+						? "billing_arrangement"
+						: isWaived
+							? "waived"
+							: isCash
+								? "cash"
+								: useExternalPayment
+									? "external"
+									: usePaymongo
+										? "paymongo"
+										: "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
 					: false,
@@ -5241,7 +5402,9 @@ export class AppointmentsService {
 			.returning()
 		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
 
-		await this.issueQuoteEinvoice(appointmentId)
+		if (!clientChoosesPayment) {
+			await this.issueQuoteEinvoice(appointmentId)
+		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!
 		this.events.emitToUser(row.clientUserId, "appointments:updated", {
@@ -5263,6 +5426,144 @@ export class AppointmentsService {
 				}`
 			)
 		})
+		return shaped
+	}
+
+	/**
+	 * Client chooses a payment method on a quote the ENP left open (`quotePaymentChannel` null).
+	 * Issues PayMongo / AltPayNet / external payment afterward; cash waits for accept.
+	 */
+	async selectBookingQuotePaymentChannel(
+		ctx: QlegalSessionContext | null,
+		input: SelectBookingQuotePaymentChannel
+	): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const appointmentId = input.id
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client can choose a payment method for this quote",
+			})
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment method can only be chosen while a quote is open",
+			})
+		}
+		if (row.quotePaymentChannel) {
+			if (row.quotePaymentChannel === input.paymentChannel) {
+				return (await this.shapeMany([row]))[0]!
+			}
+			throw new ORPCError("BAD_REQUEST", {
+				message: "A payment method is already set for this quote",
+			})
+		}
+
+		const available = await this.resolveClientSelectableQuoteChannels(row)
+		if (!available.includes(input.paymentChannel)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "That payment method is not available for this quote",
+			})
+		}
+
+		if (input.paymentChannel === "paymongo") {
+			try {
+				await this.quotePaymongo.assertCanIssue(row.enpUserId, row.workspaceSubOrgId)
+			} catch (error) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", {
+					message:
+						error instanceof Error
+							? error.message
+							: "PayMongo is not configured on this server",
+				})
+			}
+		} else if (input.paymentChannel === "external") {
+			const [enp] = await db
+				.select({ details: enpProfiles.externalPaymentDetails })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, row.enpUserId))
+				.limit(1)
+			if (!enp?.details) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Your notary has not set up GCash, Maya, or bank transfer details yet. Choose another method.",
+				})
+			}
+		} else if (input.paymentChannel === "altpaynet") {
+			try {
+				await this.quoteEinvoice.assertCanInvoiceQuote(row.enpUserId, row.workspaceSubOrgId)
+			} catch (error) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", {
+					message:
+						error instanceof Error
+							? error.message
+							: "AltPayNet e-invoice is not available for this quote",
+				})
+			}
+		} else if (input.paymentChannel === "cash") {
+			const purpose = row.appointmentPurpose ?? "notarization"
+			const isRen = row.sessionMode === "remote" && purpose === "notarization"
+			if (row.sessionMode !== "in_person" && !isRen) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Cash is only available for in-person or remote notarization quotes",
+				})
+			}
+		}
+
+		const now = new Date()
+		const [updated] = await db
+			.update(appointments)
+			.set({
+				quotePaymentChannel: input.paymentChannel,
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, appointmentId))
+			.returning()
+		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not save payment method" })
+
+		const linkedReviews = await db
+			.update(documentReviewRequests)
+			.set({
+				quotePaymentChannel: input.paymentChannel,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.quoteAppointmentId, appointmentId))
+			.returning({ id: documentReviewRequests.id })
+
+		if (input.paymentChannel === "cash") {
+			await this.quoteEinvoice.supersedeOpen({ appointmentId }, "Client chose cash")
+			await this.quotePaymongo.supersedeOpen(appointmentId, "Client chose cash")
+			await this.quoteExternalPayment.supersedeOpen(appointmentId, "Client chose cash")
+		} else {
+			await this.issueQuoteEinvoice(appointmentId)
+		}
+
+		const shaped = (await this.shapeMany([updated]))[0]!
+		this.events.emitToUser(row.clientUserId, "appointments:updated", {
+			appointmentId,
+			status: "quote_sent",
+		})
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", {
+			appointmentId,
+			status: "quote_sent",
+		})
+		for (const review of linkedReviews) {
+			this.events.emitToUser(row.clientUserId, "document-review:updated", {
+				reviewRequestId: review.id,
+				status: "quote_sent",
+			})
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
+				reviewRequestId: review.id,
+				status: "quote_sent",
+			})
+		}
 		return shaped
 	}
 
@@ -5336,6 +5637,12 @@ export class AppointmentsService {
 		if (notarialFeePhp <= 0) {
 			// ₱0 / pro bono acceptance still locks quote fees for the live session.
 			return this.finalizeBookingQuoteAcceptance(row, "waived")
+		}
+
+		if (!row.quotePaymentChannel) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Choose how you will pay this quote before accepting",
+			})
 		}
 
 		const paymentMethod = input.paymentMethod
@@ -5866,16 +6173,23 @@ export class AppointmentsService {
 					.limit(1)
 				if (replacement) {
 					const [reviewRequest] = await tx
-						.select({ id: documentReviewRequests.id })
+						.select({
+							id: documentReviewRequests.id,
+							pairingBasis: documentReviewRequests.pairingBasis,
+						})
 						.from(documentReviewRequests)
 						.where(eq(documentReviewRequests.approvedAppointmentId, proposal.appointmentId))
 						.limit(1)
 					if (reviewRequest) {
+						const stamp = await reviewStampFromReplacement(replacement, reviewRequest)
 						await tx
 							.update(documentReviewRequests)
 							.set({
 								approvedAppointmentId: replacement.id,
 								enpUserId: replacement.enpUserId,
+								// MED2: the review follows the replacement ENP's firm.
+								enpFirmSubOrgId: stamp.enpFirmSubOrgId,
+								pairingBasis: stamp.pairingBasis,
 								updatedAt: new Date(),
 							})
 							.where(eq(documentReviewRequests.id, reviewRequest.id))
@@ -5961,12 +6275,16 @@ export class AppointmentsService {
 					: source.quoteSentAt
 						? "quote_sent"
 						: "pending"
+			// MED2: restamp the firm to the replacement ENP's firm and carry the pairing basis.
+			const replacementStamp = await reassignedJobStamp(proposal.proposedEnpUserId, source)
 			const [replacement] = await tx
 				.insert(appointments)
 				.values({
 					clientUserId: source.clientUserId,
 					enpUserId: proposal.proposedEnpUserId,
 					workspaceSubOrgId: source.workspaceSubOrgId ?? null,
+					enpFirmSubOrgId: replacementStamp.enpFirmSubOrgId,
+					pairingBasis: replacementStamp.pairingBasis,
 					title: source.title,
 					description: source.description,
 					status: replacementStatus,
@@ -6025,6 +6343,9 @@ export class AppointmentsService {
 					.set({
 						approvedAppointmentId: replacement.id,
 						enpUserId: replacement.enpUserId,
+						// MED2: the review follows the replacement ENP's firm.
+						enpFirmSubOrgId: replacement.enpFirmSubOrgId,
+						pairingBasis: replacement.pairingBasis,
 						updatedAt: now,
 					})
 					.where(eq(documentReviewRequests.id, reviewRequest.id))
@@ -6849,18 +7170,12 @@ export class AppointmentsService {
 	 */
 	async listRenSessionsReadyToEndAfterEnpLeft(now = new Date()): Promise<string[]> {
 		const leftBefore = new Date(now.getTime() - REN_NOTARIZED_ENP_LEFT_MS)
-		const enpSpan = or(
-			eq(livekitParticipantSessions.participantRole, "enp"),
-			eq(livekitParticipantSessions.participantUserId, appointments.enpUserId)
-		)
+		const enpSpan = enpLivekitSpanCondition(appointments.enpUserId)
 		const latestEnpLeftAt = sql<Date | null>`(
 			select max(${livekitParticipantSessions.leftAt})
 			from ${livekitParticipantSessions}
 			where ${livekitParticipantSessions.appointmentId} = ${appointments.id}
-				and (
-					${livekitParticipantSessions.participantRole} = 'enp'
-					or ${livekitParticipantSessions.participantUserId} = ${appointments.enpUserId}
-				)
+				and ${enpSpan}
 		)`
 		const rows = await db
 			.select({ appointmentId: appointments.id })
@@ -8017,9 +8332,10 @@ export class AppointmentsService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (
-			channelRow?.quotePaymentChannel === "billing_arrangement" ||
-			channelRow?.quotePaymentChannel === "waived" ||
-			channelRow?.quotePaymentChannel === "cash"
+			!channelRow?.quotePaymentChannel ||
+			channelRow.quotePaymentChannel === "billing_arrangement" ||
+			channelRow.quotePaymentChannel === "waived" ||
+			channelRow.quotePaymentChannel === "cash"
 		) {
 			return
 		}
@@ -8532,6 +8848,7 @@ export class AppointmentsService {
 			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 			const needsIssue =
 				!active &&
+				Boolean(row.quotePaymentChannel) &&
 				(this.quoteEinvoice.isEnabled() ||
 					this.quotePaymongo.isEnabled() ||
 					row.quotePaymentChannel === "external" ||
@@ -8552,12 +8869,96 @@ export class AppointmentsService {
 			tlpeTransactionId,
 			feeMode: "card",
 		})
-		return this.withMeetingPaymentDevSimulateFlag(status, row)
+		const withFlag = this.withMeetingPaymentDevSimulateFlag(status, row)
+		if (row.status === "quote_sent" && !row.quotePaymentChannel) {
+			return {
+				...withFlag,
+				availablePaymentChannels: await this.resolveClientSelectableQuoteChannels(row),
+			}
+		}
+		return withFlag
+	}
+
+	/** Payment methods the client may pick when the ENP did not lock a channel on send. */
+	private async resolveClientSelectableQuoteChannels(
+		row: typeof appointments.$inferSelect
+	): Promise<Array<"paymongo" | "altpaynet" | "external" | "cash">> {
+		const [[review], [enp]] = await Promise.all([
+			db
+				.select({ ctcStage: documentReviewRequests.ctcStage })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.quoteAppointmentId, row.id))
+				.limit(1),
+			db
+				.select({ details: enpProfiles.externalPaymentDetails })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, row.enpUserId))
+				.limit(1),
+		])
+
+		if (review?.ctcStage) {
+			const channels: Array<"altpaynet" | "external"> = []
+			if (enp?.details) channels.push("external")
+			try {
+				await this.quoteEinvoice.assertCanInvoiceQuote(row.enpUserId, row.workspaceSubOrgId)
+				channels.push("altpaynet")
+			} catch {
+				/* AltPayNet is omitted when this ENP or workspace cannot issue an invoice. */
+			}
+			return channels
+		}
+
+		let paymongoAvailable = false
+		if (
+			(row.appointmentPurpose ?? "notarization") === "consultation" &&
+			this.quotePaymongo.isEnabled()
+		) {
+			try {
+				await this.quotePaymongo.assertCanIssue(row.enpUserId, row.workspaceSubOrgId)
+				paymongoAvailable = true
+			} catch {
+				/* PayMongo not available for this ENP / env */
+			}
+		}
+
+		return listClientSelectableQuoteChannels({
+			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose,
+			paymongoAvailable,
+			hasExternalDetails: Boolean(enp?.details),
+		})
 	}
 
 	private async canActAsQuoteEnp(userId: string, enpUserId: string): Promise<boolean> {
 		if (userId === enpUserId) return true
 		return secretaryCanActForEnp(userId, enpUserId)
+	}
+
+	/**
+	 * RON-126: only the originating ENP confirms or rejects the payment for a Certified True Copy
+	 * (secretaries may view it). Other quote shells keep the usual ENP / secretary rule.
+	 */
+	private async assertCtcPaymentDecider(
+		userId: string,
+		row: typeof appointments.$inferSelect
+	): Promise<void> {
+		if (userId === row.enpUserId) return
+		const [ctc] = await db
+			.select({ id: documentReviewRequests.id })
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.quoteAppointmentId, row.id),
+					isNotNull(documentReviewRequests.ctcStage)
+				)
+			)
+			.limit(1)
+		if (ctc) {
+			throw new ORPCError("FORBIDDEN", {
+				message:
+					"Only the notary who notarized the record can confirm or reject this Certified True Copy payment",
+			})
+		}
 	}
 
 	private async loadExternalQuoteAppointment(
@@ -8891,6 +9292,7 @@ export class AppointmentsService {
 		appointmentId: string
 	): Promise<BookingQuotePaymentStatus> {
 		const row = await this.loadExternalQuoteAppointment(ctx, appointmentId, "enp")
+		await this.assertCtcPaymentDecider(ctx!.userId, row)
 		const intent = assertCanConfirmExternalPayment(
 			await this.quoteExternalPayment.latestOpenIntent(row.id)
 		)
@@ -8955,6 +9357,7 @@ export class AppointmentsService {
 		input: RejectExternalQuotePayment
 	): Promise<BookingQuotePaymentStatus> {
 		const row = await this.loadExternalQuoteAppointment(ctx, input.id, "enp")
+		await this.assertCtcPaymentDecider(ctx!.userId, row)
 		const open = await this.quoteExternalPayment.latestOpenIntent(row.id)
 		const remainingMs = open ? externalIntentMetadata(open)?.pausedQuoteRemainingMs : undefined
 		await this.quoteExternalPayment.rejectProof(row.id, input.reason)
@@ -10327,6 +10730,8 @@ export class AppointmentsService {
 			} else {
 				await assertSameFirmOrIndependent(row.clientUserId, row.enpUserId, {
 					jobWorkspaceSubOrgId: row.workspaceSubOrgId,
+					jobPairingBasis: row.pairingBasis,
+					jobEnpFirmSubOrgId: row.enpFirmSubOrgId,
 				})
 				// Assigned ENP or client may open video REN/consultation once the schedule window allows.
 				if (!isAssignedEnp && !isAssignedClient) {
@@ -11053,6 +11458,7 @@ export class AppointmentsService {
 			)
 			.orderBy(
 				desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+				desc(sql`(${quicksignProjects.signingProvider} is not null)`),
 				desc(quicksignProjects.updatedAt)
 			)
 			.limit(1)
@@ -11073,6 +11479,60 @@ export class AppointmentsService {
 			args.notarizationType
 		)
 		const isPreSigned = signingMode === "pre_signed"
+
+		// qsign default: the ceremony runs in-app, so no DocOnChain project (or document
+		// password) is created. Rows a DocOnChain project already backs keep the legacy flow.
+		if (
+			defaultSigningProviderForNewProjects() === "qsign" &&
+			!existingQs?.doconchainProjectUuid?.trim()
+		) {
+			const now = new Date()
+			const qsDescription = meetingQuickSignDescription(args.documentType, args.feePhp)
+			if (existingQs) {
+				await db
+					.update(quicksignProjects)
+					.set({
+						signingProvider: "qsign",
+						appointmentId: args.appointmentId,
+						title: args.documentName,
+						description: qsDescription,
+						signingMode,
+						status: existingQs.status === "draft" ? "pending_signatures" : existingQs.status,
+						updatedAt: now,
+					})
+					.where(eq(quicksignProjects.id, existingQs.id))
+				// Drop leftover null-provider bootstrap drafts for the same file so
+				// listAttachments cannot keep returning "Needs setup" after Set up signing.
+				await db
+					.delete(quicksignProjects)
+					.where(
+						and(
+							eq(quicksignProjects.enpUserId, args.enpUserId),
+							eq(quicksignProjects.documentFileObjectId, fileObjectId),
+							ne(quicksignProjects.id, existingQs.id),
+							isNull(quicksignProjects.signingProvider),
+							eq(quicksignProjects.status, "draft"),
+							isNull(quicksignProjects.doconchainProjectUuid)
+						)
+					)
+				return fileObjectId
+			}
+			await db.insert(quicksignProjects).values({
+				enpUserId: args.enpUserId,
+				documentFileObjectId: fileObjectId,
+				title: args.documentName,
+				description: qsDescription,
+				status: "pending_signatures",
+				signingMode,
+				signingProvider: "qsign",
+				plotCompletedAt: null,
+				appointmentId: args.appointmentId,
+				expiresAt: new Date(now.getTime() + 14 * 86400000),
+				createdAt: now,
+				updatedAt: now,
+			})
+			return fileObjectId
+		}
 
 		let recreateMissingPassword = false
 		if (existingQs?.doconchainProjectUuid?.trim()) {

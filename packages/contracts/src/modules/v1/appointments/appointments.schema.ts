@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { MAX_DOCUMENT_REVIEW_DOCUMENTS } from "../document-review-requests/document-upload-limit.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import {
 	PaymentRefundRequestStatusEnum,
@@ -12,6 +13,7 @@ import {
 	refineWaivedNotarialFee,
 } from "../shared/external-paid-fee.js"
 import {
+	ClientSelectableQuotePaymentChannelEnum,
 	ExternalPaymentDetailsSchema,
 	ExternalQuotePaymentSummarySchema,
 	QuotePaymentChannelEnum,
@@ -37,6 +39,7 @@ import {
 	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	EdstCountSchema,
+	EdstStampsSchema,
 	notarialActRequiresEdst,
 } from "./edst.schema.js"
 import { SignerAdmissionModeEnum } from "./signer-admission-mode.js"
@@ -449,6 +452,8 @@ export const AppointmentAttachmentSchema = z.object({
 	/** Latest meeting signing project for this file (ENP-owned), when present */
 	quicksignProjectId: z.string().nullable().optional(),
 	doconchainProjectUuid: z.string().nullable().optional(),
+	/** Signing vendor on that project ("qsign" runs the in-app ceremony; null = legacy pop-up). */
+	signingProvider: z.string().nullable().optional(),
 	/** User id of who uploaded the file (ENP or principal). */
 	uploadedByUserId: z.string().optional(),
 	/** True when the upload originated from the principal/client during a session. */
@@ -751,6 +756,11 @@ export const MeetingPaymentStatusSchema = z.object({
 	einvoiceEnabled: z.boolean().optional(),
 	/** Unused leftover from HitPay sandbox; always omitted for new checkouts. */
 	sandboxTestMode: z.boolean().optional(),
+	/**
+	 * When the ENP left `quotePaymentChannel` unset, the methods the client may choose.
+	 * Empty/omitted when a channel is already locked.
+	 */
+	availablePaymentChannels: z.array(ClientSelectableQuotePaymentChannelEnum).optional(),
 	/** True in local dev when TLPE test API is configured. */
 	tlpeTestMode: z.boolean().optional(),
 	/** TLPE brand label used for the active payment link, when known. */
@@ -887,11 +897,14 @@ export const UpdateAppointmentStatusSchema = z.object({
 	reasonCode: z.string().min(1).max(64).optional(),
 })
 
-/** ENP reschedules per-signer IEN signing windows on a live QuickSign appointment. */
+/** ENP reschedules per-signer IEN signing windows on a QuickSign appointment (live or pre-signed). */
 export const RescheduleIenSignerSlotsSchema = AppointmentIdSchema.extend({
 	sessionSignerSlots: RequiredSessionSignerSlotsSchema,
 }).superRefine((data, ctx) => {
-	const slotError = validateSessionSignerSlotsForReschedule(data.sessionSignerSlots, "live")
+	const slotError = validateSessionSignerSlotsForReschedule(
+		data.sessionSignerSlots,
+		inferSessionSigningModeFromRoles(rolesFromSessionSignerSlots(data.sessionSignerSlots))
+	)
 	if (slotError) {
 		ctx.addIssue({
 			code: "custom",
@@ -1062,10 +1075,7 @@ export function validateNotarialFeeRemarks(input: {
 	return null
 }
 
-function addNotarialFeeRemarksIssue(
-	feeRemarks: string | null | undefined,
-	ctx: z.RefinementCtx
-) {
+function addNotarialFeeRemarksIssue(feeRemarks: string | null | undefined, ctx: z.RefinementCtx) {
 	const message = validateNotarialFeeRemarks({ feeRemarks })
 	if (!message) return
 	ctx.addIssue({
@@ -1113,9 +1123,14 @@ const BookingQuoteLineItemBaseSchema = z.object({
 		.optional(),
 	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 	edstCount: EdstCountSchema.optional().default(0),
-	/** Whole pesos paid for the stamps. Required when at least one stamp is attached. */
+	/**
+	 * Preferred: shared BIR amount + ATC for the instrument (usually one row). Stamp quantity
+	 * stays in `edstCount`. When multiple rows are sent, amount = sum and ATC = first.
+	 */
+	edstStamps: EdstStampsSchema.optional(),
+	/** Whole pesos paid for the stamps (sum). Legacy single total when `edstStamps` is omitted. */
 	edstAmountPhp: z.number().int().positive().max(999_999_999).optional(),
-	/** BIR ATC code. Required when at least one stamp is attached. */
+	/** BIR ATC code. Legacy single code when `edstStamps` is omitted. */
 	edstAtcCode: z
 		.string()
 		.trim()
@@ -1131,7 +1146,13 @@ function refineBookingQuoteLineItem(
 	ctx: z.RefinementCtx,
 	requireEdst: boolean
 ) {
-	const edstCount = data.edstCount ?? 0
+	const stampList = data.edstStamps ?? []
+	const edstCount =
+		data.edstCount !== undefined && data.edstCount > 0
+			? data.edstCount
+			: stampList.length > 0
+				? stampList.length
+				: 0
 	if (requireEdst && notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
 		ctx.addIssue({
 			code: "custom",
@@ -1139,7 +1160,37 @@ function refineBookingQuoteLineItem(
 			path: ["edstCount"],
 		})
 	}
-	if (edstCount > 0) {
+	if (stampList.length > 0) {
+		// One shared amount/ATC covers any stamp quantity. Only enforce 1:1 when callers
+		// still send a distinct row per stamp.
+		if (
+			stampList.length > 1 &&
+			data.edstCount !== undefined &&
+			data.edstCount !== stampList.length
+		) {
+			ctx.addIssue({
+				code: "custom",
+				message: "eDST stamp count must match the number of stamp amount/ATC rows.",
+				path: ["edstCount"],
+			})
+		}
+		for (const [index, stamp] of stampList.entries()) {
+			if (!stamp.amountPhp || stamp.amountPhp <= 0) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Enter the eDST amount paid.",
+					path: ["edstStamps", index, "amountPhp"],
+				})
+			}
+			if (!stamp.atcCode) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Enter the eDST ATC code.",
+					path: ["edstStamps", index, "atcCode"],
+				})
+			}
+		}
+	} else if (edstCount > 0) {
 		if (data.edstAmountPhp === undefined) {
 			ctx.addIssue({
 				code: "custom",
@@ -1251,7 +1302,11 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	lineItems: z.array(SendBookingQuoteLineItemSchema).min(1),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
-	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/**
+	 * Optional. Omit so the client picks among the ENP's available methods.
+	 * ₱0 quotes are stored as `waived` by the server when omitted.
+	 */
+	paymentChannel: QuotePaymentChannelEnum.optional(),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
 	/**
@@ -1267,6 +1322,10 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	.superRefine(refineExternalPaidFeeForQuote)
 	.superRefine(refineBillingArrangementPlatformFee)
 	.superRefine(refineWaivedNotarialFee)
+
+export const SelectBookingQuotePaymentChannelSchema = AppointmentIdSchema.extend({
+	paymentChannel: ClientSelectableQuotePaymentChannelEnum,
+})
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
@@ -1502,6 +1561,13 @@ export const NotaryDirectoryEntrySchema = z.object({
 	 * `lawyer` = course done, cannot notarize yet. Optional for older cached payloads.
 	 */
 	kind: z.enum(["enp", "lawyer"]).optional(),
+	/**
+	 * T-014: the ENP's enterprise (firm) name, for grouping a client's ENP pool in the firm
+	 * workspace. Null for marketplace (personal) ENPs. Never an email.
+	 */
+	enterpriseName: z.string().nullable().optional(),
+	/** T-014: the ENP's enterprise (firm) id, for grouping. Null for marketplace ENPs. */
+	enterpriseId: z.string().nullable().optional(),
 })
 
 /** Which weekly schedule a booking should read. */
@@ -1604,10 +1670,7 @@ export const EnpAvailabilityDaysSchema = z
  * `null` removes that date override (blank again). `[]` = Off. Non-empty = Open.
  */
 export const EnpAvailabilityDaysPatchSchema = z
-	.record(
-		EnpAvailabilityDateKeySchema,
-		z.array(EnpAvailabilityTimeSchema).max(48).nullable()
-	)
+	.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema).max(48).nullable())
 	.refine(days => Object.keys(days).length <= 60, {
 		message: "Update at most 60 days at a time",
 	})
@@ -1796,6 +1859,7 @@ export type ClientReschedule = z.infer<typeof ClientRescheduleSchema>
 export type ClientRescheduleResult = z.infer<typeof ClientRescheduleResultSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
+export type SelectBookingQuotePaymentChannel = z.infer<typeof SelectBookingQuotePaymentChannelSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
 export type CancelAppointment = z.infer<typeof CancelAppointmentSchema>
 export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>

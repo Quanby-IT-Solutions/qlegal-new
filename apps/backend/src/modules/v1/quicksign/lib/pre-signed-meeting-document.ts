@@ -3,6 +3,7 @@ import { and, desc, eq } from "drizzle-orm"
 import { appointmentDocuments, documentReviewRequests, quicksignProjects } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 
 import { resolveQuicksignSigningModeFromReview } from "./resolve-quicksign-signing-mode"
 import { reviewFileSigningModeForAppointmentFile } from "./review-file-signing-mode"
@@ -81,8 +82,12 @@ export async function isPreSignedMeetingDocument(
 }
 
 /**
- * Ensure a completed pre-signed QuickSign row exists without DocOnChain.
+ * Ensure a pre-signed QuickSign row exists without DocOnChain.
  * Used for ENB / attestation when the document was signed before the REN session.
+ *
+ * Legacy (DocOnChain): the row is completed at once and the original PDF is served.
+ * QSign (`DOCUMENT_SIGNING_PROVIDER=qsign`): the row stays open until the ENP's QSign seal
+ * stores the notarized package; it is never completed here.
  */
 export async function ensurePreSignedMeetingQuicksignRow(
 	enpUserId: string,
@@ -106,7 +111,11 @@ export async function ensurePreSignedMeetingQuicksignRow(
 	const now = new Date()
 
 	if (existing) {
-		if (existing.signingMode === "pre_signed" && existing.status !== "completed") {
+		if (
+			existing.signingMode === "pre_signed" &&
+			existing.status !== "completed" &&
+			existing.signingProvider !== "qsign"
+		) {
 			const [updated] = await db
 				.update(quicksignProjects)
 				.set({
@@ -145,6 +154,7 @@ export async function ensurePreSignedMeetingQuicksignRow(
 	const feeSuffix =
 		typeof docLink.feePhp === "number" && docLink.feePhp > 0 ? ` · fee:${docLink.feePhp}` : ""
 
+	const qsign = defaultSigningProviderForNewProjects() === "qsign"
 	const [inserted] = await db
 		.insert(quicksignProjects)
 		.values({
@@ -152,11 +162,13 @@ export async function ensurePreSignedMeetingQuicksignRow(
 			documentFileObjectId: documentFileId,
 			title: documentName,
 			description: `Meeting · ${docType}${feeSuffix}`,
-			status: "completed",
+			// QSign: open for notary field placement and the seal; legacy: archive-only, done now.
+			status: qsign ? "pending_signatures" : "completed",
 			signingMode: "pre_signed",
+			...(qsign ? { signingProvider: "qsign" as const } : {}),
 			doconchainProjectUuid: null,
-			plotCompletedAt: now,
-			completedAt: now,
+			plotCompletedAt: qsign ? null : now,
+			completedAt: qsign ? null : now,
 			appointmentId: null,
 			expiresAt: new Date(now.getTime() + 14 * 86400000),
 			createdAt: now,

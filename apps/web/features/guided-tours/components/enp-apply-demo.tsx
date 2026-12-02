@@ -163,18 +163,9 @@ function CertificationCourseScreen() {
 						Click below to open <strong>{brand.shortName} Enp Certification</strong> on QLearn in a
 						new tab. Work through every module, then complete the <strong>Final Quiz</strong> at the
 						bottom of the course. When you&apos;re done, return here and sync progress.
-						<br />
-						<br />
-						Open the course on <span className="text-primary underline-offset-4">
-							qlearns.com
-						</span>{" "}
-						— your account is synced and you should be signed in automatically when the course
-						opens. If something doesn&apos;t work, contact support.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-5">
-					<p className="text-muted-foreground text-sm">QLearn progress: 0% · not_started</p>
-
 					<p className="text-muted-foreground text-sm leading-relaxed">
 						Reminder: scroll to the bottom of the course on QLearn and complete the{" "}
 						<strong>Final Quiz</strong> before syncing — {brand.shortName} checks QLearn for a

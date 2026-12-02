@@ -65,8 +65,7 @@ function buildAvailabilityResult(input: {
 		}),
 		weekly: input.weekly ?? defaultWeeklyAvailability(),
 		weeklyConfigured: input.weekly !== null,
-		consultationWeekly:
-			input.consultationWeekly ?? input.weekly ?? defaultWeeklyAvailability(),
+		consultationWeekly: input.consultationWeekly ?? input.weekly ?? defaultWeeklyAvailability(),
 		consultationWeeklyConfigured: input.consultationWeekly !== null,
 	}
 }

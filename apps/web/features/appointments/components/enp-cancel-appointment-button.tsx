@@ -10,6 +10,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import { useCancelAppointmentMutation } from "../api/appointments.hooks"
 import { enpCancelPaidBookingNotice } from "../lib/client-appointment-lifecycle-toast"
+import { notarizationCompleteBlocksCancel } from "../lib/meeting-client-no-show"
 import { canCancelRenInSessionAppointment } from "../lib/ren-in-session-cancel"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 
@@ -31,6 +32,15 @@ export function EnpCancelAppointmentButton({
 	const cancel = useCancelAppointmentMutation()
 
 	if (!ENP_CANCELLABLE_STATUSES.includes(appointment.status)) return null
+	// Sealed IEN / finished ENB must not stay cancellable — End/Done is the close path.
+	if (
+		notarizationCompleteBlocksCancel({
+			appointmentPurpose: appointment.appointmentPurpose,
+			enbSigningStatus: appointment.enbSigningStatus,
+		})
+	) {
+		return null
+	}
 
 	const inSessionRen = canCancelRenInSessionAppointment(appointment)
 	const paidPhp =

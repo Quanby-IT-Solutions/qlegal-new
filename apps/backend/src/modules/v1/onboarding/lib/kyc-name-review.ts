@@ -20,7 +20,10 @@ export function isFirstIdentityVerification(row: {
 	identityVerifiedAt: Date | null
 	identityLastExpiredAt: Date | null
 }): boolean {
-	return row.identityVerifiedAt == null && row.identityLastExpiredAt == null
+	return (
+		(row.identityVerifiedAt === null || row.identityVerifiedAt === undefined) &&
+		(row.identityLastExpiredAt === null || row.identityLastExpiredAt === undefined)
+	)
 }
 
 /** Ask the user to confirm the captured name, and hold the dialog until OCR finishes. */

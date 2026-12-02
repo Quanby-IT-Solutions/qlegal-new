@@ -44,6 +44,8 @@ interface DateTimePickerProps {
 	minTime?: string
 	/** Latest selectable day, `YYYY-MM-DD` (e.g. today for past-or-current facts). */
 	maxDate?: string
+	/** Remove the default calendar navigation window for schedules that may use any date. */
+	allowAnyDateRange?: boolean
 	disabled?: boolean
 	/** Visible labels; pass `null` when the caller renders its own label (points at `id`). */
 	dateLabel?: string | null
@@ -66,6 +68,7 @@ export function DateTimePicker({
 	minDate,
 	minTime,
 	maxDate,
+	allowAnyDateRange = false,
 	disabled = false,
 	dateLabel = "Date",
 	timeLabel = "Time",
@@ -139,8 +142,10 @@ export function DateTimePicker({
 							captionLayout="dropdown"
 							selected={selected}
 							defaultMonth={selected ?? minDay ?? today}
-							startMonth={startOfMonth(minDay ?? addYears(today, -1))}
-							endMonth={maxDay ?? addYears(today, 2)}
+							startMonth={
+								allowAnyDateRange ? undefined : startOfMonth(minDay ?? addYears(today, -1))
+							}
+							endMonth={allowAnyDateRange ? undefined : (maxDay ?? addYears(today, 2))}
 							disabled={
 								minDay || maxDay
 									? [

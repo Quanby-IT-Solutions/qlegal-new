@@ -9,12 +9,21 @@ import {
 } from "../appointments/edst.schema.js"
 import { AvailableDocumentSchema } from "./available-documents.js"
 import {
+	ApproveCtcReviewSchema,
+	CtcRequestLetterPdfSchema,
+	DenyCtcReviewSchema,
+	GetCtcLetterPdfSchema,
+	GetCtcRequestLetterPdfSchema,
+	SendCtcReviewQuoteSchema,
+} from "./ctc-decision.schema.js"
+import {
 	AcceptAssignedEnpSchema,
 	AcceptDocumentReviewQuoteResponseSchema,
 	AcceptDocumentReviewQuoteSchema,
 	AdvanceDocumentReviewQuicksignResponseSchema,
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
+	CancelDocumentReviewRequestSchema,
 	ClaimDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
@@ -24,9 +33,11 @@ import {
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
 	EnpClientSchema,
+	EnpFailedUploadAttemptSchema,
 	EnsureDocumentReviewQuoteAppointmentResponseSchema,
 	EnsureDocumentReviewQuoteAppointmentSchema,
 	ListEnpClientsInputSchema,
+	ListEnpFailedUploadAttemptsInputSchema,
 	PrepareDocumentReviewQuicksignSigningResponseSchema,
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
@@ -37,8 +48,22 @@ import {
 	SendDocumentReviewQuoteSchema,
 	UploadDocumentReviewFileVersionSchema,
 } from "./document-review-requests.schema.js"
+import {
+	SearchSignerAccountsResponseSchema,
+	SearchSignerAccountsSchema,
+} from "./signer-account-search.schema.js"
 
 export const documentReviewRequestsContract = {
+	searchSignerAccounts: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/signer-accounts/search",
+			summary:
+				"Signed-in uploader looks up registered accounts by email or legal name to fill a signer card (email and name parts only, rate limited)",
+			tags: ["Document Review Requests"],
+		})
+		.input(SearchSignerAccountsSchema)
+		.output(SearchSignerAccountsResponseSchema),
 	getByDmsBatch: oc
 		.route({
 			method: "GET",
@@ -118,6 +143,17 @@ export const documentReviewRequestsContract = {
 		})
 		.input(ListEnpClientsInputSchema)
 		.output(z.array(EnpClientSchema)),
+
+	listFailedUploadAttempts: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/enp/failed-upload-attempts",
+			summary:
+				"ENP lists recent directed (QR / directory) client uploads that failed before a review was created",
+			tags: ["Document Review Requests"],
+		})
+		.input(ListEnpFailedUploadAttemptsInputSchema)
+		.output(z.array(EnpFailedUploadAttemptSchema)),
 
 	createByEnpWithQuote: oc
 		.route({
@@ -235,15 +271,69 @@ export const documentReviewRequestsContract = {
 		.input(RejectDocumentReviewRequestSchema)
 		.output(DocumentReviewRequestSchema),
 
+	approveCtc: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/ctc/approve",
+			summary:
+				"Assigned ENP approves a paid Certified True Copy request: signing starts and the client gets the Notice of Approval",
+			tags: ["Document Review Requests"],
+		})
+		.input(ApproveCtcReviewSchema)
+		.output(DocumentReviewRequestSchema),
+
+	denyCtc: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/ctc/deny",
+			summary:
+				"Assigned ENP denies a paid Certified True Copy request with reasons and an explanation; the client gets the Notice of Denial (no refund)",
+			tags: ["Document Review Requests"],
+		})
+		.input(DenyCtcReviewSchema)
+		.output(DocumentReviewRequestSchema),
+
+	getCtcRequestLetterPdf: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/{id}/ctc-request-letter/{fileObjectId}",
+			summary:
+				"The principal's e-signed Copy Request letter for a Certified True Copy document, as a PDF (client, assigned ENP or their secretary)",
+			tags: ["Document Review Requests"],
+		})
+		.input(GetCtcRequestLetterPdfSchema)
+		.output(CtcRequestLetterPdfSchema),
+
+	sendCtcQuote: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/ctc-quote",
+			summary:
+				"Originating ENP sets the fee and sends the quote for an approved Certified True Copy (RON-126)",
+			tags: ["Document Review Requests"],
+		})
+		.input(SendCtcReviewQuoteSchema)
+		.output(DocumentReviewRequestSchema),
+
+	getCtcLetterPdf: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/{id}/ctc-letter",
+			summary:
+				"The issued Certified True Copy Approval or Denial letter, as a PDF (client, originating ENP or their secretary) (RON-125)",
+			tags: ["Document Review Requests"],
+		})
+		.input(GetCtcLetterPdfSchema)
+		.output(CtcRequestLetterPdfSchema),
+
 	cancel: oc
 		.route({
 			method: "POST",
 			path: "/document-review-requests/{id}/cancel",
-			summary:
-				"Client withdraws an open upload, returns a pool upload to the open pool, or cancels a direct booking",
+			summary: "Client cancels a review request or chooses whether a pool upload returns to the pool",
 			tags: ["Document Review Requests"],
 		})
-		.input(DocumentReviewRequestIdSchema)
+		.input(CancelDocumentReviewRequestSchema)
 		.output(DocumentReviewRequestSchema),
 
 	replaceFile: oc

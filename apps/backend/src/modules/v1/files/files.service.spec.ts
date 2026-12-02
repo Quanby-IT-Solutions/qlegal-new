@@ -1,11 +1,14 @@
 import { BadRequestException } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
-import { existsSync } from "node:fs"
-import { unlink, writeFile } from "node:fs/promises"
+import { existsSync, readFileSync } from "node:fs"
+import { readFile, stat, unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Readable } from "node:stream"
 import type { Express } from "express"
+import { PDFDocument, PDFName } from "pdf-lib"
+
+import { sanitizePdfForSigning } from "@repo/signing"
 
 import { db } from "@/common/database/database.client"
 import { assertEnpCanNotarize } from "@/modules/v1/appointments/lib/assert-enp-can-notarize"
@@ -136,6 +139,7 @@ describe("FilesService", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		storage.putObjectFromFile.mockImplementation(async () => undefined)
 		insertedValues = undefined
 		mockResolveLabels.mockResolvedValue({
 			orgName: "Test Firm",
@@ -167,6 +171,65 @@ describe("FilesService", () => {
 				where: jest.fn().mockResolvedValue(undefined),
 			}),
 		})
+	})
+
+	it("writes the sealed PDF on the caller transaction and deletes the temp file", async () => {
+		const batches: Record<string, unknown>[] = []
+		mockDb.insert.mockReturnValue({
+			values: jest.fn((values: Record<string, unknown>) => {
+				batches.push(values)
+				return {
+					returning: jest.fn().mockResolvedValue([{ id: "sealed-file" }]),
+				}
+			}),
+		})
+		let storedPath = ""
+		storage.putObjectFromFile.mockImplementation(async params => {
+			storedPath = params.filePath
+		})
+
+		const result = await service.uploadNotarizedPdfBuffer({
+			subOrgId: "org-1",
+			ownerUserId: "enp-1",
+			buffer: Buffer.from("%PDF-1.4 sealed"),
+			originalName: "Local acknowledgment",
+			tx: { insert: mockDb.insert },
+		})
+
+		expect(result).toEqual({ fileObjectId: "sealed-file" })
+		expect(mockDb.transaction).not.toHaveBeenCalled()
+		expect(batches[0]).toMatchObject({
+			subOrgId: "org-1",
+			ownerUserId: "enp-1",
+			purpose: "qs_signed",
+			mime: "application/pdf",
+		})
+		expect(batches[0]?.createdAt).toBeInstanceOf(Date)
+		expect(batches[1]).toMatchObject({ fileObjectId: "sealed-file" })
+		expect(batches[1]?.availableAt).toBeInstanceOf(Date)
+		expect(batches[1]?.createdAt).toBeInstanceOf(Date)
+		expect(batches[1]?.updatedAt).toBeInstanceOf(Date)
+		await expect(stat(storedPath)).rejects.toThrow()
+	})
+
+	it("deletes the sealed PDF temp file when storage fails before the row insert", async () => {
+		let storedPath = ""
+		storage.putObjectFromFile.mockImplementation(async params => {
+			storedPath = params.filePath
+			throw new Error("disk failed")
+		})
+
+		await expect(
+			service.uploadNotarizedPdfBuffer({
+				subOrgId: "org-1",
+				ownerUserId: "enp-1",
+				buffer: Buffer.from("%PDF-1.4 sealed"),
+				originalName: "Local acknowledgment",
+				tx: { insert: mockDb.insert },
+			})
+		).rejects.toThrow("disk failed")
+		expect(mockDb.insert).not.toHaveBeenCalled()
+		await expect(stat(storedPath)).rejects.toThrow()
 	})
 
 	it("stores legal template uploads under the ENP profile sub-org", async () => {
@@ -248,6 +311,95 @@ describe("FilesService", () => {
 		} finally {
 			await unlink(tempPath).catch(() => undefined)
 		}
+	})
+
+	describe("QuickSign originals are sanitized at upload (QUA-629)", () => {
+		const FIXTURES = join(
+			__dirname,
+			"../../../../../../packages/signing/src/__fixtures__/pdf-structure"
+		)
+		const fixtureBytes = (name: string) => readFileSync(join(FIXTURES, `${name}.pdf`))
+
+		async function upload(bytes: Buffer, purpose = "qs_original") {
+			const tempPath = join(tmpdir(), `${randomUUID()}-original.pdf`)
+			await writeFile(tempPath, bytes)
+			let stored: Buffer | undefined
+			storage.putObjectFromFile.mockImplementation(async ({ filePath }) => {
+				stored = await readFile(filePath)
+			})
+			const outcome = await service
+				.uploadMultipart({
+					subOrgId: "enp-sub-org",
+					userId: "enp-user-id",
+					file: {
+						path: tempPath,
+						mimetype: "application/pdf",
+						size: bytes.length,
+						originalname: "original.pdf",
+					} as Express.Multer.File,
+					rawBucket: "qlegal-documents",
+					rawPurpose: purpose,
+				})
+				.then(
+					result => ({ result, error: null as unknown }),
+					(error: unknown) => ({ result: null, error })
+				)
+			const tempLeft = await stat(tempPath).then(
+				() => true,
+				() => false
+			)
+			return { ...outcome, stored, tempLeft }
+		}
+
+		it("stores the repaired bytes, and the row records their size", async () => {
+			const raw = fixtureBytes("pages-xref-points-at-info-byterange-text")
+			const { result, stored, error } = await upload(raw)
+			expect(error).toBeNull()
+			expect(result).toEqual({ fileObjectId: "file-object-id" })
+			expect(stored).toBeDefined()
+			expect(stored!.equals(raw)).toBe(false)
+			// What was stored is what the preview, the backdrop and Complete read.
+			const again = await sanitizePdfForSigning(new Uint8Array(raw))
+			expect(Buffer.from(again.bytes).equals(stored!)).toBe(true)
+			expect(insertedValues).toMatchObject({ purpose: "qs_original", sizeBytes: stored!.length })
+		})
+
+		it("refuses an encrypted PDF with a 400, PDF_ENCRYPTED and a user message, and stores nothing", async () => {
+			const doc = await PDFDocument.create()
+			doc.addPage([200, 200])
+			doc.context.trailerInfo.Encrypt = doc.context.register(
+				doc.context.obj({ Filter: PDFName.of("Standard"), V: 1, R: 2, P: -4 })
+			)
+			const { error, tempLeft } = await upload(
+				Buffer.from(await doc.save({ useObjectStreams: false }))
+			)
+			expect(error).toBeInstanceOf(BadRequestException)
+			expect((error as BadRequestException).getStatus()).toBe(400)
+			expect((error as BadRequestException).getResponse()).toEqual({
+				code: "PDF_ENCRYPTED",
+				message: expect.stringMatching(/password-protected or encrypted/i),
+			})
+			expect(storage.putObjectFromFile).not.toHaveBeenCalled()
+			expect(mockDb.transaction).not.toHaveBeenCalled()
+			expect(tempLeft).toBe(false)
+		})
+
+		it("refuses a corrupt PDF with a 400, PDF_UNREADABLE, and none of the parser's wording", async () => {
+			const { error } = await upload(fixtureBytes("garbage-trailer-after-eof"))
+			expect(error).toBeInstanceOf(BadRequestException)
+			const body = (error as BadRequestException).getResponse() as { code: string; message: string }
+			expect(body.code).toBe("PDF_UNREADABLE")
+			expect(body.message).toMatch(/could not be read as a PDF/i)
+			expect(body.message).not.toMatch(/Failed to|offset|Expected next byte/i)
+			expect(storage.putObjectFromFile).not.toHaveBeenCalled()
+		})
+
+		it("leaves other purposes untouched", async () => {
+			const raw = fixtureBytes("pages-xref-points-at-info")
+			const { stored, error } = await upload(raw, "appointment_attachment")
+			expect(error).toBeNull()
+			expect(stored!.equals(raw)).toBe(true)
+		})
 	})
 
 	it("accepts recording_extension_proof through multipart upload", async () => {
@@ -448,10 +600,14 @@ describe("FilesService", () => {
 
 		it("falls back to download and re-upload when the storage copy fails", async () => {
 			storage.copyObject.mockRejectedValueOnce(new Error("copy not supported"))
+			// A real PDF: QuickSign originals are sanitized (QUA-629), and a stub would be refused.
+			const real = await PDFDocument.create()
+			real.addPage([200, 200])
+			const realBytes = Buffer.from(await real.save())
 			storage.openReadStream.mockResolvedValueOnce({
-				stream: Readable.from([Buffer.from("pdf-bytes")]),
+				stream: Readable.from([realBytes]),
 				contentType: "application/pdf",
-				contentLength: 9,
+				contentLength: realBytes.length,
 			})
 
 			const result = await service.copyReviewAttachmentToQsOriginal({
@@ -463,7 +619,10 @@ describe("FilesService", () => {
 
 			expect(result).toEqual({ fileObjectId: "file-object-id" })
 			expect(storage.putObjectFromFile).toHaveBeenCalledTimes(1)
-			expect(insertedValues).toMatchObject({ purpose: "qs_original", sizeBytes: 9 })
+			expect(insertedValues).toMatchObject({
+				purpose: "qs_original",
+				sizeBytes: expect.any(Number),
+			})
 		})
 	})
 
@@ -484,7 +643,7 @@ describe("FilesService", () => {
 
 		beforeEach(() => {
 			mockAssert.mockReset()
-			mockAssert.mockResolvedValue(undefined)
+			mockAssert.mockResolvedValue("independent")
 			mockNotaryRow()
 			jest
 				.spyOn(service, "uploadMultipart")
@@ -619,7 +778,7 @@ describe("FilesService", () => {
 
 		beforeEach(() => {
 			mockAssert.mockReset()
-			mockAssert.mockResolvedValue(undefined)
+			mockAssert.mockResolvedValue("independent")
 			mockSecretaryCanAct.mockResolvedValue(true)
 			const limit = jest.fn().mockResolvedValue([{ userId: "firm-client" }])
 			const where = jest.fn().mockReturnValue({ limit })
@@ -732,7 +891,11 @@ describe("FilesService", () => {
 		it("refuses an upload that lost a race with a revoke (conditional on the revision read)", async () => {
 			const tempPath = await createTempFile("race.pdf", "%PDF-1.4")
 			try {
-				mockEnpSelect({ subOrgId: "enp-sub-org", courseCompletedAt: new Date(), status: "approved" })
+				mockEnpSelect({
+					subOrgId: "enp-sub-org",
+					courseCompletedAt: new Date(),
+					status: "approved",
+				})
 				jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "race-id" })
 				mockConditionalUpdate([])
 				const deleteWhere = jest.fn(() => ({
@@ -1003,6 +1166,125 @@ describe("FilesService", () => {
 				files.openOrgLogoStream("11111111-1111-1111-1111-111111111111")
 			).rejects.toBeInstanceOf((await import("@nestjs/common")).NotFoundException)
 			expect(storage.openReadStream).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("uploadMultipart for QChat attachments (T-013)", () => {
+		const upload = (path: string, mimetype: string, originalname: string, size: number) =>
+			service.uploadMultipart({
+				subOrgId: "client-sub-org",
+				userId: "client-user-id",
+				file: { path, mimetype, size, originalname } as Express.Multer.File,
+				rawBucket: "qlegal-documents",
+				rawPurpose: "dm_attachment",
+			})
+
+		it("stores the sniffed type, not the client's", async () => {
+			const path = join(tmpdir(), `${randomUUID()}-photo.jpg`)
+			await writeFile(path, Buffer.from("\x89PNG\r\n\x1a\n-rest-of-png", "latin1"))
+			try {
+				await expect(upload(path, "image/jpeg", "photo.jpg", 20)).resolves.toEqual({
+					fileObjectId: "file-object-id",
+				})
+				expect(insertedValues).toMatchObject({ mime: "image/png", purpose: "dm_attachment" })
+				expect(storage.putObjectFromFile).toHaveBeenCalledWith(
+					expect.objectContaining({ contentType: "image/png", filePath: path })
+				)
+			} finally {
+				await unlink(path).catch(() => undefined)
+			}
+		})
+
+		it("refuses an SVG (even one called a PNG), stores nothing, and removes the temp file", async () => {
+			for (const [mime, name] of [
+				["image/svg+xml", "logo.svg"],
+				["image/png", "logo.png"],
+			] as const) {
+				const path = await createTempFile(name, "<svg onload=alert(1)></svg>")
+				await expect(upload(path, mime, name, 27)).rejects.toThrow(
+					"Only images, PDF, and DOCX files are allowed."
+				)
+				expect(existsSync(path)).toBe(false)
+			}
+			expect(storage.putObjectFromFile).not.toHaveBeenCalled()
+			expect(insertedValues).toBeUndefined()
+		})
+	})
+
+	describe("download type and disposition (T-013)", () => {
+		const row = (over: Record<string, unknown>) => ({
+			id: "file-1",
+			subOrgId: "client-sub-org",
+			ownerUserId: "client-user-id",
+			bucket: "qlegal-documents",
+			s3Key: "QuanbyLegal/Firm/Person/documents/client-sub-org/file-1/photo.png",
+			mime: "image/png",
+			purpose: "dm_attachment",
+			deletedAt: null,
+			...over,
+		})
+		const selectReturns = (value: unknown) =>
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([value]),
+					}),
+				}),
+			})
+
+		it("signs an image with its stored type, inline", async () => {
+			selectReturns(row({}))
+			storage.getSignedGetUrl.mockResolvedValue("https://storage.invalid/x")
+			await service.getSignedDownloadUrlById("file-1", 300)
+			expect(storage.getSignedGetUrl).toHaveBeenCalledWith({
+				bucket: "qlegal-documents",
+				key: row({}).s3Key,
+				expiresSeconds: 300,
+				responseContentType: "image/png",
+				responseContentDisposition: `inline; filename="photo.png"; filename*=UTF-8''photo.png`,
+			})
+		})
+
+		it("always signs a type not shown in place as an attachment", async () => {
+			const svg = row({ mime: "image/svg+xml", s3Key: "sub/file-1/logo.svg" })
+			selectReturns(svg)
+			storage.getSignedGetUrl.mockResolvedValue("https://storage.invalid/x")
+			await service.getSignedDownloadUrlById("file-1", 300)
+			expect(storage.getSignedGetUrl).toHaveBeenCalledWith(
+				expect.objectContaining({
+					responseContentType: "image/svg+xml",
+					responseContentDisposition: `attachment; filename="logo.svg"; filename*=UTF-8''logo.svg`,
+				})
+			)
+		})
+
+		it("still forces video/mp4 on a recording's signed URL", async () => {
+			selectReturns(
+				row({ purpose: "session_recording", mime: "video/webm", s3Key: "sub/f/r.webm" })
+			)
+			storage.getSignedGetUrl.mockResolvedValue("https://storage.invalid/x")
+			await service.getSignedDownloadUrlById("file-1", 300)
+			expect(storage.getSignedGetUrl).toHaveBeenCalledWith(
+				expect.objectContaining({ responseContentType: "video/mp4" })
+			)
+			expect(storage.getSignedGetUrl.mock.calls[0]?.[0]?.responseContentDisposition).toMatch(
+				/^inline; /
+			)
+		})
+
+		it("gives the stream a download name from the key and type", async () => {
+			selectReturns(row({ s3Key: "sub/file-1/photo.pdf.original", mime: "image/jpeg" }))
+			storage.openReadStream.mockResolvedValue({
+				stream: Readable.from([]),
+				contentType: "application/octet-stream",
+				contentLength: 0,
+			})
+			await expect(
+				service.openDownloadStream("file-1", {
+					userId: "client-user-id",
+					subOrgIds: ["client-sub-org"],
+				} as never)
+			).resolves.toMatchObject({ contentType: "image/jpeg", fileName: "photo.jpg" })
 		})
 	})
 })

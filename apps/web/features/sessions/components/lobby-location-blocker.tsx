@@ -77,6 +77,12 @@ interface LobbyLocationBlockerProps {
 	role: LobbyUserRole
 	/** When false, VPN/GPS are not requested (liveness must complete first). */
 	livenessVerified: boolean
+	/**
+	 * When false, the location check stays idle even though liveness is complete.
+	 * The IEN gate holds it until the acknowledgment box is checked.
+	 * Defaults to `livenessVerified`.
+	 */
+	pipelineEnabled?: boolean
 	onVerifiedChange: (verified: boolean) => void
 	onVerifiedLocationChange?: (location: VerifiedLobbyLocation | null) => void
 	className?: string
@@ -147,6 +153,7 @@ export function LobbyLocationBlocker({
 	appointmentId,
 	role,
 	livenessVerified,
+	pipelineEnabled,
 	onVerifiedChange,
 	onVerifiedLocationChange,
 	className,
@@ -188,7 +195,7 @@ export function LobbyLocationBlocker({
 	const livenessWasVerifiedRef = React.useRef(false)
 	const handledGeoErrorRef = React.useRef<GeolocationPositionError | null>(null)
 
-	const pipelineActive = livenessVerified
+	const pipelineActive = pipelineEnabled ?? livenessVerified
 
 	const webrtcLeak = useWebrtcLeakDetection(expectedIp)
 	const isDebug = env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG === "true"
@@ -231,7 +238,7 @@ export function LobbyLocationBlocker({
 	)
 
 	React.useEffect(() => {
-		const verified = livenessVerified && locationStatus === "verified"
+		const verified = pipelineActive && livenessVerified && locationStatus === "verified"
 		onVerifiedChange(verified)
 		onVerifiedLocationChange?.(
 			verified && activePosition
@@ -242,13 +249,22 @@ export function LobbyLocationBlocker({
 					}
 				: null
 		)
-	}, [activePosition, livenessVerified, locationStatus, onVerifiedChange, onVerifiedLocationChange])
+	}, [
+		activePosition,
+		livenessVerified,
+		locationStatus,
+		onVerifiedChange,
+		onVerifiedLocationChange,
+		pipelineActive,
+	])
 
 	// Start a fresh location pipeline once liveness completes (including after HyperVerge redirect).
 	React.useEffect(() => {
-		if (!livenessVerified) {
-			livenessWasVerifiedRef.current = false
-			setLocationStatus("awaiting_liveness")
+		if (!pipelineActive) {
+			if (!livenessVerified) {
+				livenessWasVerifiedRef.current = false
+				setLocationStatus("awaiting_liveness")
+			}
 			return
 		}
 
@@ -267,7 +283,7 @@ export function LobbyLocationBlocker({
 		setLocationRecoveryFailed(false)
 		handledGeoErrorRef.current = null
 		quickVpnCheckedForAppointmentId.current = null
-	}, [livenessVerified, vpnDetectionEnabled])
+	}, [livenessVerified, pipelineActive, vpnDetectionEnabled])
 
 	// Step 1: quick VPN pre-check (no geolocation prompt yet). Skipped for consultation.
 	React.useEffect(() => {
@@ -603,7 +619,9 @@ export function LobbyLocationBlocker({
 			: null
 
 	let statusLabel = "Waiting for liveness verification…"
-	if (livenessVerified) {
+	if (livenessVerified && !pipelineActive) {
+		statusLabel = "Waiting for the acknowledgment…"
+	} else if (livenessVerified) {
 		if (locationStatus === "checking_vpn") {
 			statusLabel = isVpnChecking ? "Checking network reputation…" : "Preparing location check…"
 		} else if (locationStatus === "checking_location") {
@@ -697,6 +715,10 @@ export function LobbyLocationBlocker({
 								</div>
 								{!livenessVerified ? (
 									<p className="text-muted-foreground text-xs">{awaitingLivenessMessage}</p>
+								) : !pipelineActive ? (
+									<p className="text-muted-foreground text-xs">
+										Check the acknowledgment to start the location check.
+									</p>
 								) : locationStatus === "vpn_detected" ? (
 									<p className="text-muted-foreground text-xs">
 										{verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_OUTSIDE_COUNTRY"

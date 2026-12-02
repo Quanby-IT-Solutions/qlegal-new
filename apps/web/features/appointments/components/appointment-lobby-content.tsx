@@ -57,7 +57,10 @@ import {
 } from "@/features/appointments/api/session-guest.hooks"
 import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
 import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
-import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import {
+	buildGuestMeetingPath,
+	buildGuestSignupPath,
+} from "@/features/appointments/lib/guest-session-url"
 import {
 	renSessionAttestationRequired,
 	roleNeedsRenAttestation,
@@ -573,7 +576,11 @@ export function AppointmentLobbyContent({
 				? buildGuestMeetingPath(appointmentId, guestInviteToken.trim())
 				: (`/appointments/${appointmentId}/lobby` as const)
 		savePostLoginRedirect(returnPath)
-		const loginUrl = `/login?redirect=${encodeURIComponent(returnPath)}` as Route
+		const loginUrl = (
+			isGuestInvite && guestInviteToken?.trim()
+				? buildGuestSignupPath(appointmentId, guestInviteToken.trim())
+				: `/login?redirect=${encodeURIComponent(returnPath)}`
+		) as Route
 		router.replace(loginUrl)
 	}, [isGuestInvite, sessionPending, session?.user?.id, appointmentId, guestInviteToken, router])
 
@@ -984,9 +991,7 @@ export function AppointmentLobbyContent({
 				try {
 					const join = (await issueGuestJoin.mutateAsync({
 						appointmentId,
-						...(guestInviteToken?.trim()
-							? { guestInviteToken: guestInviteToken.trim() }
-							: {}),
+						...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
 					})) as JoinTokenPayload
 					storeJoinPayload(appointmentId, join)
 					router.push(`/appointments/${appointmentId}/meeting` as Route)
@@ -1125,6 +1130,24 @@ export function AppointmentLobbyContent({
 							</p>
 							<p className="mt-1 text-sm font-medium">{enpLabel}</p>
 						</div>
+						{(meetingApt?.sessionSignerSlots ?? [])
+							.filter(slot => slot.role === "witness")
+							.map((slot, index, witnesses) => (
+								<div
+									key={`witness-slot-${index}-${slot.scheduledAt}`}
+									className="bg-muted/40 rounded-lg px-3 py-2.5"
+								>
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										{witnesses.length > 1 ? `Witness ${index + 1}` : "Witness"}
+									</p>
+									<p className="mt-1 text-sm font-medium">Expected in session</p>
+									{slot.scheduledAt ? (
+										<p className="text-muted-foreground mt-0.5 text-xs">
+											{new Date(slot.scheduledAt).toLocaleString()}
+										</p>
+									) : null}
+								</div>
+							))}
 					</CardContent>
 				</Card>
 
@@ -1134,11 +1157,13 @@ export function AppointmentLobbyContent({
 
 				{!isGuestInvite && !isConsultation ? (
 					<LobbyLocationBlocker
-						className="lg:col-span-6"
+						className={
+							profile?.dailyLivenessRequired === true ? "lg:col-span-6" : "lg:col-span-12"
+						}
 						appointmentId={appointmentId}
 						role={profile?.role ?? "client"}
 						livenessVerified={livenessOk}
-						requiresPriorLiveness={!isConsultation}
+						requiresPriorLiveness={profile?.dailyLivenessRequired === true}
 						skipVpnCheck={isConsultation}
 						onVerifiedChange={setGeoOk}
 					/>
@@ -1201,7 +1226,7 @@ export function AppointmentLobbyContent({
 					<CardContent className="space-y-4 pt-4">
 						{!isGuestInvite ? (
 							<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-								{isConsultation ? null : (
+								{isConsultation || profile?.dailyLivenessRequired !== true ? null : (
 									<LobbyReadinessStep label="Today's liveness" done={identityOk} />
 								)}
 								{isConsultation ? null : (

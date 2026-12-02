@@ -320,9 +320,9 @@ suite("T-009 QChat staff identity break probes (local test database)", () => {
 		const seen = await service.getMessages(CLIENT.id, conv.id)
 		const fromTeam = seen.items.filter((item: { senderId: string }) => item.senderId === TEAM_ID)
 		expect(fromTeam.length).toBeGreaterThan(0)
-		expect(fromTeam.every((item: { senderName: string }) => item.senderName === "QLegal Tech Team")).toBe(
-			true
-		)
+		expect(
+			fromTeam.every((item: { senderName: string }) => item.senderName === "QLegal Tech Team")
+		).toBe(true)
 		expect(hits(seen, [teamPeer, STAFF.email, STAFF.name, STAFF2.email, STAFF2.name])).toEqual([])
 	})
 
@@ -332,8 +332,13 @@ suite("T-009 QChat staff identity break probes (local test database)", () => {
 		expect(hits(frames, PERSONAL_NEEDLES)).toEqual([])
 		expect(hits(bodies, SUPER_ID_NEEDLES)).toEqual([])
 		expect(hits(frames, SUPER_ID_NEEDLES)).toEqual([])
-		const messages = await service.getMessages(CLIENT.id, (await service.openConversation(CLIENT.id, TEAM_ID)).id)
-		const quoting = messages.items.find((item: { content: string }) => item.content === "Quoting the team")
+		const messages = await service.getMessages(
+			CLIENT.id,
+			(await service.openConversation(CLIENT.id, TEAM_ID)).id
+		)
+		const quoting = messages.items.find(
+			(item: { content: string }) => item.content === "Quoting the team"
+		)
 		expect(quoting.replyTo.senderId).toBe(TEAM_ID)
 		expect(quoting.replyTo.senderName).toBe("QLegal Tech Team")
 		const typing = frames.filter(frame => frame.event === "dm:typing")
@@ -385,12 +390,13 @@ suite("T-009 QChat staff identity break probes (local test database)", () => {
 		const profile = await service.getPeerProfile(teamPeer, CLIENT.id)
 		expect(profile).toMatchObject({ id: CLIENT.id, email: CLIENT.email, name: CLIENT.name })
 		await service.sendMessage(teamPeer, { conversationId: conv.id, content: "Staff side" })
-		const staffFrames = emits.filter(event => event.kind === "dm-except" && event.except === CLIENT.id)
+		const staffFrames = emits.filter(
+			event => event.kind === "dm-except" && event.except === CLIENT.id
+		)
 		expect(
 			staffFrames.some(
 				event =>
-					event.event === "dm:message" &&
-					(event.data as { senderId: string }).senderId === teamPeer
+					event.event === "dm:message" && (event.data as { senderId: string }).senderId === teamPeer
 			)
 		).toBe(true)
 	})

@@ -8,12 +8,14 @@ import { orpcClient } from "@/services/orpc/client"
 import { flushPartnerReferral } from "@/features/partner-connect/lib/partner-referral"
 
 import { homeHrefForRole, isAdminRole } from "./admin-role"
+import { consumeGuestInviteAccountSwitch } from "./guest-invite-account-switch"
 import {
 	consumePostLoginRedirect,
 	isProfileChatReturn,
 	peekPostLoginRedirect,
 	savePostLoginRedirect,
 } from "./post-login-redirect"
+import { prepareFreshAuthSignIn } from "./prepare-fresh-oauth-sign-in"
 import { needsPlatformEntryModal } from "./terms-platform-entry-gate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- NestedClient inference gap vs OpenAPI link
@@ -42,8 +44,8 @@ function safeAppPath(path: string | null): string | null {
 }
 
 /**
- * Email/password auth must complete `/mfa` when platform MFA is required.
- * If MFA is disabled (or already verified for this session), continue into the app.
+ * After sign-in, only a confirmed verified status skips `/mfa`. If status cannot
+ * be read, route through `/mfa` so a transient API failure cannot bypass the challenge.
  * Do not consume the stored post-login redirect here; MFA success will use it.
  */
 export async function navigateToMfa(
@@ -51,14 +53,14 @@ export async function navigateToMfa(
 	postAuthRedirectPath?: string | null,
 	options?: NavigateAfterAuthOptions
 ): Promise<void> {
+	let mfaVerified = false
 	try {
 		const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }
-		if (mfa.mfaVerified !== false) {
-			await navigateAfterAuth(router, postAuthRedirectPath, options)
-			return
-		}
+		mfaVerified = mfa.mfaVerified === true
 	} catch {
-		// Status unread — MFA defaults off; continue into the app.
+		// Unknown MFA status must not send the user past the verification screen.
+	}
+	if (mfaVerified) {
 		await navigateAfterAuth(router, postAuthRedirectPath, options)
 		return
 	}
@@ -82,6 +84,17 @@ export async function ensureGuestAuthOrNavigate(
 ): Promise<boolean> {
 	const existing = await authClient.getSession()
 	if (!existing.data?.user) return true
+
+	/**
+	 * The visitor asked to switch accounts for a meeting invite sent to another email. If the
+	 * old session survived that sign-out, finish it here; bouncing back to the invite would
+	 * only show the account-mismatch screen again.
+	 */
+	if (consumeGuestInviteAccountSwitch()) {
+		await prepareFreshAuthSignIn()
+		const after = await authClient.getSession()
+		if (!after.data?.user) return true
+	}
 
 	try {
 		const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }

@@ -6,18 +6,37 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { StepPlotFields } from "./step-plot-fields"
 
 const {
+	handlePlotClick,
 	initiateSigning,
 	markPlotComplete,
 	onContinue,
 	prepareSigning,
+	projectState,
 	toastError,
 	toastInfo,
 	toastSuccess,
 } = vi.hoisted(() => ({
+	handlePlotClick: vi.fn(),
 	initiateSigning: vi.fn(),
 	markPlotComplete: vi.fn(),
 	onContinue: vi.fn(),
 	prepareSigning: vi.fn(),
+	projectState: {
+		data: {
+			id: "qs-1",
+			status: "pending_signatures" as string,
+			doconchainProjectUuid: null as string | null,
+			signingProvider: null as null | "doconchain" | "docusign" | "qsign",
+			signatories: [] as Array<{
+				id: string
+				name: string
+				email: string
+				role: "principal" | "witness" | "notary"
+				signedAt: string | null
+				order: number
+			}>,
+		},
+	},
 	toastError: vi.fn(),
 	toastInfo: vi.fn(),
 	toastSuccess: vi.fn(),
@@ -45,12 +64,16 @@ vi.mock("@/services/orpc/client", () => ({
 vi.mock("../api/use-quicksign-plotting", () => ({
 	useQuicksignPlotting: () => ({
 		handleConfirmPlotDone: markPlotComplete,
-		handlePlotClick: vi.fn(),
+		handlePlotClick,
 		isConfirmingPlot: false,
 		isPlottingPending: false,
 		plotConfirmOpen: false,
 		setPlotConfirmOpen: vi.fn(),
 	}),
+}))
+
+vi.mock("@/features/qsign-signing/components/qsign-field-placement", () => ({
+	QsignFieldPlacement: () => <div data-testid="qsign-field-placement">Field placement editor</div>,
 }))
 
 vi.mock("../api/quicksign.hooks", () => ({
@@ -59,11 +82,7 @@ vi.mock("../api/quicksign.hooks", () => ({
 		mutateAsync: initiateSigning,
 	}),
 	useQuicksignProjectQuery: () => ({
-		data: {
-			id: "qs-1",
-			status: "pending_signatures",
-			doconchainProjectUuid: null,
-		},
+		data: projectState.data,
 		isSuccess: true,
 	}),
 	useQuicksignProjectsQuery: () => ({
@@ -102,6 +121,8 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 					paidAt: "2026-11-04T03:45:00+08:00",
 					atcCode: "DS114",
 					edstCount: 1,
+					// d8ab28b2e: a receipt counts as saved only with the stamp amount too.
+					amountPhp: 30,
 				},
 			],
 		},
@@ -160,6 +181,7 @@ describe("StepPlotFields", () => {
 		sessionStorage.clear()
 		initiateSigning.mockReset()
 		initiateSigning.mockResolvedValue({})
+		handlePlotClick.mockReset()
 		markPlotComplete.mockReset()
 		onContinue.mockReset()
 		prepareSigning.mockReset()
@@ -172,6 +194,13 @@ describe("StepPlotFields", () => {
 		toastError.mockReset()
 		toastInfo.mockReset()
 		toastSuccess.mockReset()
+		projectState.data = {
+			id: "qs-1",
+			status: "pending_signatures",
+			doconchainProjectUuid: null,
+			signingProvider: null,
+			signatories: [],
+		}
 	})
 
 	it("does not show a standalone initiate button in live IEN mode", () => {
@@ -339,5 +368,46 @@ describe("StepPlotFields", () => {
 		await user.click(screen.getByRole("button", { name: /continue to send links/i }))
 
 		expect(onContinue).toHaveBeenCalled()
+	})
+
+	it("embeds field placement for a qsign project and does not open a window", () => {
+		const open = vi.spyOn(window, "open").mockReturnValue(null)
+		projectState.data = {
+			...projectState.data,
+			status: "draft",
+			signingProvider: "qsign",
+			signatories: [
+				{
+					id: "signer-1",
+					name: "Elena Cruz",
+					email: "elena@example.com",
+					role: "principal",
+					signedAt: null,
+					order: 1,
+				},
+			],
+		}
+		renderPlotFields({ ienFromReview: false })
+
+		expect(screen.getByTestId("qsign-field-placement")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /open signature plotter/i })).toBeNull()
+		expect(handlePlotClick).not.toHaveBeenCalled()
+		expect(open).not.toHaveBeenCalled()
+		open.mockRestore()
+	})
+
+	it("keeps the pop-up plotter for a legacy doconchain project", async () => {
+		const user = userEvent.setup()
+		projectState.data = {
+			...projectState.data,
+			status: "draft",
+			doconchainProjectUuid: "dc-1",
+			signingProvider: "doconchain",
+		}
+		renderPlotFields({ ienFromReview: false })
+
+		expect(screen.queryByTestId("qsign-field-placement")).toBeNull()
+		await user.click(screen.getByRole("button", { name: /open signature plotter/i }))
+		expect(handlePlotClick).toHaveBeenCalled()
 	})
 })

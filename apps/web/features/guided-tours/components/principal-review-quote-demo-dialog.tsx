@@ -98,8 +98,12 @@ export function PrincipalReviewQuoteDemoDialog() {
 								</div>
 								<EdstQuoteAttach
 									count={1}
-									amountPhp={ienLiveDemo.quote.edstAmountPhp}
-									atcCode={ienLiveDemo.quote.edstAtcCode}
+									stamps={[
+										{
+											amountPhp: String(ienLiveDemo.quote.edstAmountPhp ?? ""),
+											atcCode: ienLiveDemo.quote.edstAtcCode ?? "",
+										},
+									]}
 									documentType={ienLiveDemo.upload.title}
 								/>
 							</li>

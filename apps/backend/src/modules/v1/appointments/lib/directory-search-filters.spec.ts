@@ -223,13 +223,34 @@ describe("directory firm audience", () => {
 		expect(credentials.inlined).toContain('"enp_profiles"."ulas_compliance"')
 
 		const ready = render(buildNotarizationReadyEnpFilter())
-		expect(ready.inlined).toContain(
-			`"enp_profiles"."commission_certificate_status" = 'approved'`
-		)
+		expect(ready.inlined).toContain(`"enp_profiles"."commission_certificate_status" = 'approved'`)
 		expect(ready.inlined).toContain('"enp_profiles"."roll_date" is not null')
 		expect(ready.inlined).not.toContain("certificate_id")
 
 		const directory = render(buildDirectorySearchWhereClause({ purpose: "notarization" }))
 		expect(directory.inlined).not.toContain("ADMIN-ENP")
+	})
+})
+
+describe("directory ENP pool clause (T-014)", () => {
+	it("keeps the single-firm clause when the pool is just the firm", () => {
+		expect(resolveDirectoryFirmAudience("firm-1", ["firm-1"])).toEqual({
+			mode: "firm",
+			subOrgId: "firm-1",
+		})
+	})
+
+	it("matches any firm in the pool, never personal ENPs", () => {
+		const audience = resolveDirectoryFirmAudience("company", ["company", "dept"])
+		expect(audience).toEqual({
+			mode: "firm",
+			subOrgId: "company",
+			poolSubOrgIds: ["company", "dept"],
+		})
+		const query = dialect.sqlToQuery(buildDirectoryFirmScopeClause(audience) as SQL)
+		expect(query.sql).toContain('"enp_profiles"."firm_sub_org_id" in ($1, $2)')
+		expect(query.sql).toContain('"enp_profiles"."sub_org_id" in ($3, $4)')
+		expect(query.sql).toContain(`"sub_orgs"."kind" = $5`)
+		expect(query.params).toEqual(["company", "dept", "company", "dept", "firm"])
 	})
 })

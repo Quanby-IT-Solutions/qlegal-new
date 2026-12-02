@@ -85,6 +85,10 @@ export function getIntegratedComplianceBundleUrl(
 	return `${base}/compliance/documents/${encodeURIComponent(actId.trim())}/integrated-notarized-bundle${downloadQuery(opts)}`
 }
 
+/**
+ * Legacy check of a non-QS vault code against the local notarial ledger (no DocOnChain).
+ * QS codes open `/verify/document/{code}`; PDF uploads use the SHA-256 lookup.
+ */
 export async function verifyDocumentByCode(input: {
 	code: string
 	actNumber?: string
@@ -111,36 +115,6 @@ export async function verifyDocumentByCode(input: {
 			typeof (json as { error?: { message?: string } }).error?.message === "string"
 				? (json as { error: { message: string } }).error.message
 				: `Verification failed (${res.status})`)
-		throw new Error(err)
-	}
-	return json
-}
-
-export async function verifyDocumentByUpload(input: {
-	file: File
-	code?: string
-	actNumber?: string
-	projectUuid?: string
-}): Promise<VerifyDocumentResponse> {
-	const base = getApiUrl()
-	const form = new FormData()
-	form.append("file", input.file)
-	if (input.code?.trim()) form.append("code", input.code.trim())
-	if (input.actNumber?.trim()) form.append("act_number", input.actNumber.trim())
-	if (input.projectUuid?.trim()) form.append("project_uuid", input.projectUuid.trim())
-
-	const res = await fetch(`${base}/verify/document/upload`, {
-		method: "POST",
-		body: form,
-	})
-	const json = (await res.json().catch(() => ({}))) as VerifyDocumentResponse & {
-		message?: string
-	}
-	if (!res.ok) {
-		const err =
-			typeof json === "object" && json && "message" in json && typeof json.message === "string"
-				? json.message
-				: `Verification failed (${res.status})`
 		throw new Error(err)
 	}
 	return json

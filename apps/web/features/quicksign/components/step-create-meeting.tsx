@@ -49,7 +49,7 @@ import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/mee
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import {
-	NOTARIZATION_TYPE_OPTIONS,
+	newMeetingNotarizationTypeOptions,
 	SESSION_MODE_OPTIONS,
 	type MeetingPayload,
 	type NotarizationType,
@@ -97,6 +97,7 @@ interface StepCreateMeetingProps {
 	signingMode?: SigningMode
 	sessionMode?: QuickSignSessionMode
 	onSessionModeChange?: (sessionMode: QuickSignSessionMode) => void
+	onIenSigningStatusChange?: (status: { enpTurnReady: boolean; signingComplete: boolean }) => void
 }
 
 function ReviewQueueBadge({ reviewQueue }: { reviewQueue: DocumentReviewQuicksignQueue }) {
@@ -151,6 +152,7 @@ export function StepCreateMeeting({
 	signingMode = "live",
 	sessionMode = "in_person",
 	onSessionModeChange,
+	onIenSigningStatusChange,
 }: StepCreateMeetingProps) {
 	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
 
@@ -164,7 +166,9 @@ export function StepCreateMeeting({
 
 	const isPreSigned = signingMode === "pre_signed"
 	const presignedPlotComplete = Boolean(project?.plotCompletedAt)
-	const presignedServesOriginalPdf = isPreSigned && !presignedPlotComplete
+	// QSign pre-signed documents deliver the sealed QSign package, never the original upload.
+	const presignedServesOriginalPdf =
+		isPreSigned && !presignedPlotComplete && project?.signingProvider !== "qsign"
 
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		effectiveMeetingCreated ? (effectiveAppointmentId ?? undefined) : undefined,
@@ -282,6 +286,10 @@ export function StepCreateMeeting({
 
 	const enpTurnReady =
 		isIenSession && !signingComplete && !enpHasSigned && (isPreSigned || priorSignersCompleteForEnp)
+	React.useEffect(() => {
+		if (!isIenSession) return
+		onIenSigningStatusChange?.({ enpTurnReady, signingComplete })
+	}, [enpTurnReady, isIenSession, onIenSigningStatusChange, signingComplete])
 
 	const prevPrincipalSignedRef = React.useRef(principalHasSigned)
 	React.useEffect(() => {
@@ -921,7 +929,7 @@ export function StepCreateMeeting({
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									{NOTARIZATION_TYPE_OPTIONS.map(option => (
+									{newMeetingNotarizationTypeOptions(notarizationType).map(option => (
 										<SelectItem key={option.value} value={option.value}>
 											{option.label}
 										</SelectItem>

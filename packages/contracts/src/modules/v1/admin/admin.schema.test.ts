@@ -87,6 +87,28 @@ describe("AdminUserSchema", () => {
 	})
 })
 
+describe("AdminListUsersInputSchema accountStatus", () => {
+	it("omits accountStatus and keeps the includeDeleted default", () => {
+		const parsed = AdminListUsersInputSchema.parse({})
+		expect(parsed.accountStatus).toBeUndefined()
+		expect(Object.hasOwn(parsed, "accountStatus")).toBe(false)
+		expect(parsed.includeDeleted).toBe(false)
+	})
+
+	it("accepts the three query-string values and lets accountStatus stand beside includeDeleted", () => {
+		expect(AdminListUsersInputSchema.parse({ accountStatus: "active" }).accountStatus).toBe(
+			"active"
+		)
+		expect(AdminListUsersInputSchema.parse({ accountStatus: "deactivated" }).accountStatus).toBe(
+			"deactivated"
+		)
+		expect(
+			AdminListUsersInputSchema.parse({ accountStatus: "all", includeDeleted: "true" })
+		).toMatchObject({ accountStatus: "all", includeDeleted: true })
+		expect(AdminListUsersInputSchema.safeParse({ accountStatus: "paused" }).success).toBe(false)
+	})
+})
+
 describe("AdminListUsersResultSchema", () => {
 	it("accepts paginated users with aggregate summary counts", () => {
 		const parsed = AdminListUsersResultSchema.parse({

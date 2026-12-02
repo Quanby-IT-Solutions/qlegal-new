@@ -36,12 +36,44 @@
 		"test": {
 			"dependsOn": ["^build", "^test"],
 			"cache": true,
-			"outputs": ["coverage/**"]
+			"outputs": ["coverage/**"],
+			"env": [
+				"DATABASE_POOL_MAX",
+				"DATABASE_URL",
+				"EXTENSION_TEST_DATABASE_URL",
+				"MEETSYNC_TEST_DATABASE_URL",
+				"QA_PG_URL",
+				"QUA609_TEST_DATABASE_URL",
+				"QUA614_TEST_DATABASE_URL",
+				"QUA620_TEST_DATABASE_URL",
+				"QUA627_TEST_DATABASE_URL",
+				"QUA631_TEST_DATABASE_URL",
+				"QUA633_TEST_DATABASE_URL",
+				"SIGNING_REPLACE_TEST_DATABASE_URL",
+				"T005_TEST_DATABASE_URL",
+				"T012_TEST_DATABASE_URL"
+			]
 		},
 		"test:cov": {
 			"dependsOn": ["^build", "^test:cov"],
 			"cache": true,
-			"outputs": ["coverage/**"]
+			"outputs": ["coverage/**"],
+			"env": [
+				"DATABASE_POOL_MAX",
+				"DATABASE_URL",
+				"EXTENSION_TEST_DATABASE_URL",
+				"MEETSYNC_TEST_DATABASE_URL",
+				"QA_PG_URL",
+				"QUA609_TEST_DATABASE_URL",
+				"QUA614_TEST_DATABASE_URL",
+				"QUA620_TEST_DATABASE_URL",
+				"QUA627_TEST_DATABASE_URL",
+				"QUA631_TEST_DATABASE_URL",
+				"QUA633_TEST_DATABASE_URL",
+				"SIGNING_REPLACE_TEST_DATABASE_URL",
+				"T005_TEST_DATABASE_URL",
+				"T012_TEST_DATABASE_URL"
+			]
 		},
 		"test:e2e": {
 			"cache": false,

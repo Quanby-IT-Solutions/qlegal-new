@@ -112,18 +112,28 @@ export function isDraftDirty(doc: AppointmentEdstDocument, draft: EdstReceiptDra
 	)
 }
 
+export function documentStampsComplete(doc: AppointmentEdstDocument): boolean {
+	const stamps = doc.stamps ?? []
+	if (stamps.length > 0) {
+		// One shared amount/ATC is enough for any stamp quantity on the quote.
+		const amountPhp = stamps.reduce((sum, stamp) => sum + (stamp.amountPhp || 0), 0)
+		const atc = stamps[0]?.atcCode?.trim().toUpperCase() ?? ""
+		return amountPhp > 0 && isAtcValid(atc)
+	}
+	// Legacy scalar rows (no stamps array yet).
+	const amountPhp = quotedAmountPhp(doc)
+	return Boolean(amountPhp !== null && amountPhp > 0 && isAtcValid(atcCodeFromDocument(doc)))
+}
+
 export function isDraftCompleteForSave(
 	doc: AppointmentEdstDocument,
 	draft: EdstReceiptDraft
 ): boolean {
-	const amountPhp = quotedAmountPhp(doc)
 	return (
 		draft.transactionNo.trim().length > 0 &&
 		Boolean(draft.paidAt.date && draft.paidAt.time) &&
 		!isFutureManilaDateTime(draft.paidAt.date, draft.paidAt.time) &&
-		amountPhp !== null &&
-		amountPhp > 0 &&
-		isAtcValid(atcCodeFromDocument(doc))
+		documentStampsComplete(doc)
 	)
 }
 

@@ -268,6 +268,82 @@ function selectJoinedWhereRows(rows: unknown[]) {
 	return { from: jest.fn().mockReturnValue(chain) }
 }
 
+function captureListUsersWheres() {
+	const wheres: unknown[] = []
+	const remember = (clause: unknown, next: unknown) => {
+		wheres.push(clause)
+		return next
+	}
+	const joined = (rows: unknown[]) => {
+		const chain = {
+			leftJoin: jest.fn(),
+			where: jest.fn((clause: unknown) => remember(clause, Promise.resolve(rows))),
+		}
+		chain.leftJoin.mockReturnValue(chain)
+		return { from: jest.fn().mockReturnValue(chain) }
+	}
+	const offset = jest.fn().mockResolvedValue([])
+	const limit = jest.fn().mockReturnValue({ offset })
+	const orderBy = jest.fn().mockReturnValue({ limit })
+	const paged = {
+		leftJoin: jest.fn(),
+		where: jest.fn((clause: unknown) => remember(clause, { orderBy })),
+	}
+	paged.leftJoin.mockReturnValue(paged)
+	dbMock.select
+		.mockReturnValueOnce(joined([{ n: 0 }]))
+		.mockReturnValueOnce(joined([]))
+		.mockReturnValueOnce({ from: jest.fn().mockReturnValue(paged) })
+	return wheres
+}
+
+function sqlInspection(node: unknown) {
+	const found = { text: "", dates: [] as Date[], strings: [] as string[] }
+	const seen = new WeakSet<object>()
+	const visit = (current: unknown) => {
+		if (!current || typeof current !== "object" || seen.has(current)) return
+		seen.add(current)
+		const record = current as {
+			queryChunks?: unknown[]
+			value?: unknown
+			name?: unknown
+			columnType?: unknown
+			encoder?: unknown
+		}
+		if (!Array.isArray(record.queryChunks)) return
+		for (const chunk of record.queryChunks) {
+			if (typeof chunk === "string") {
+				found.strings.push(chunk)
+				continue
+			}
+			if (!chunk || typeof chunk !== "object") continue
+			const part = chunk as {
+				value?: unknown
+				name?: unknown
+				columnType?: unknown
+				encoder?: unknown
+				queryChunks?: unknown[]
+			}
+			if (Array.isArray(part.value)) {
+				found.text += part.value.join("")
+				continue
+			}
+			if (typeof part.name === "string" && part.columnType) {
+				found.text += part.name
+				continue
+			}
+			if (part.encoder && "value" in part) {
+				if (part.value instanceof Date) found.dates.push(part.value)
+				else if (typeof part.value === "string") found.strings.push(part.value)
+				continue
+			}
+			visit(chunk)
+		}
+	}
+	visit(node)
+	return found
+}
+
 function selectJoinedPagedRows(rows: unknown[]) {
 	const offset = jest.fn().mockResolvedValue(rows)
 	const limit = jest.fn().mockReturnValue({ offset })
@@ -364,6 +440,7 @@ const tenantCtx = {
 	sessionId: "sess-1",
 	role: "sub_org_admin" as const,
 	subOrgIds: ["firm-org-1"],
+	adminSubOrgIds: ["firm-org-1"],
 	complianceAuditAccess: false,
 	activeContext: "personal" as const,
 	activeSubOrgId: null,
@@ -375,6 +452,7 @@ const subOrgAdminCtx = {
 	sessionId: "session-1",
 	role: "sub_org_admin",
 	subOrgIds: ["firm-sub-org-1"],
+	adminSubOrgIds: ["firm-sub-org-1"],
 	complianceAuditAccess: false,
 	activeContext: "firm" as const,
 	activeSubOrgId: "firm-sub-org-1",
@@ -1178,7 +1256,7 @@ describe("AdminService DocOnChain tenant listing", () => {
 
 	it("returns no users when a tenant admin has no sub-orgs", async () => {
 		const service = createService()
-		const result = await service.listUsers({}, { ...tenantCtx, subOrgIds: [] })
+		const result = await service.listUsers({}, { ...tenantCtx, subOrgIds: [], adminSubOrgIds: [] })
 		expect(result.items).toEqual([])
 		expect(result.total).toBe(0)
 		expect(dbMock.select).not.toHaveBeenCalled()
@@ -1733,6 +1811,7 @@ describe("AdminService secretary management", () => {
 					activeSubOrgId: null,
 					availableContexts: { personal: true, firm: null },
 					subOrgIds: [],
+					adminSubOrgIds: [],
 				}
 			)
 		).rejects.toThrow("Secretary management requires a law firm organization")
@@ -1919,6 +1998,68 @@ describe("AdminService.deriveAppRole", () => {
 	})
 })
 
+describe("AdminService.listUsers deletedAt filter", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		dbMock.select.mockReset()
+	})
+
+	async function deletedAtClause(input: Parameters<AdminService["listUsers"]>[0]) {
+		const service = createService()
+		const wheres = captureListUsersWheres()
+		await service.listUsers(input, null)
+		const clause = wheres[0]
+		return { clause, sql: sqlInspection(clause) }
+	}
+
+	it("keeps active accounts on isNull(users.deletedAt) when accountStatus is active", async () => {
+		const { sql } = await deletedAtClause({ accountStatus: "active", includeDeleted: true })
+		expect(sql.text).toContain("deleted_at")
+		expect(sql.text).toContain(" is null)")
+		expect(sql.text).not.toContain(" is not null)")
+	})
+
+	it("keeps the omitted and includeDeleted:false fallback on isNull(users.deletedAt)", async () => {
+		const omitted = await deletedAtClause({})
+		const explicit = await deletedAtClause({ includeDeleted: false })
+		for (const sql of [omitted.sql, explicit.sql]) {
+			expect(sql.text).toContain("deleted_at")
+			expect(sql.text).toContain(" is null)")
+			expect(sql.text).not.toContain(" is not null)")
+		}
+	})
+
+	it("filters deactivated accounts with isNotNull(users.deletedAt)", async () => {
+		const { sql } = await deletedAtClause({ accountStatus: "deactivated" })
+		expect(sql.text).toContain("deleted_at")
+		expect(sql.text).toContain(" is not null)")
+		expect(sql.text).not.toContain(" is null)")
+	})
+
+	it("adds no deletedAt predicate for accountStatus all or includeDeleted without accountStatus", async () => {
+		const all = await deletedAtClause({ accountStatus: "all" })
+		const legacy = await deletedAtClause({ includeDeleted: true })
+		expect(all.clause).toBeUndefined()
+		expect(legacy.clause).toBeUndefined()
+	})
+
+	it("keeps search, role, and a JS Date preset beside the active deletedAt filter", async () => {
+		const { sql } = await deletedAtClause({
+			accountStatus: "active",
+			role: "client",
+			search: "ada@example.com",
+			createdAtPreset: "7d",
+		})
+		expect(sql.text).toContain("deleted_at")
+		expect(sql.text).toContain(" is null)")
+		expect(sql.text).toContain("platform_role")
+		expect(sql.strings).toContain("%ada@example.com%")
+		expect(sql.dates).toHaveLength(1)
+		expect(sql.dates[0]).toBeInstanceOf(Date)
+		expect(sql.text).not.toContain("now()")
+	})
+})
+
 describe("AdminService.buildAdminUserSummary", () => {
 	it("excludes deactivated ENPs and clients from active role counts", () => {
 		const svc = Object.create(AdminService.prototype) as unknown as {
@@ -1970,8 +2111,9 @@ describe("AdminService.toAdminUser identityStatus", () => {
 			deriveAppRole: AdminService["deriveAppRole"]
 			accountRoleOf: AdminService["accountRoleOf"]
 		}
-		svc.deriveAppRole = AdminService.prototype.deriveAppRole
-		svc.accountRoleOf = AdminService.prototype.accountRoleOf
+		// Bracket access reaches the private helpers this unit test exercises.
+		svc.deriveAppRole = AdminService.prototype["deriveAppRole"]
+		svc.accountRoleOf = AdminService.prototype["accountRoleOf"]
 
 		const dto = svc.toAdminUser({
 			user: userRow({ id: "client-1", platformRole: "none" }),

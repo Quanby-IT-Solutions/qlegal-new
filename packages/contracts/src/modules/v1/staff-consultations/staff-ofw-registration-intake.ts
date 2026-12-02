@@ -177,7 +177,10 @@ export function parseStaffOfwRegistrationNotes(
 ): ParsedStaffOfwRegistrationNotes | null {
 	const text = notes?.trim()
 	if (!text) return null
-	const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+	const lines = text
+		.split(/\r?\n/)
+		.map(line => line.trim())
+		.filter(Boolean)
 	if (lines[0] !== STAFF_OFW_REGISTRATION_NOTES_HEADER) return null
 
 	const parsed: ParsedStaffOfwRegistrationNotes = {

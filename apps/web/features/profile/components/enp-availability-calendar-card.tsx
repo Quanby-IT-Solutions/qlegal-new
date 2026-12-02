@@ -244,10 +244,8 @@ export function EnpAvailabilityCalendarCard({
 
 	const defaultDescription =
 		showNotarization && showConsultation
-			? "One calendar for both services. Blank days are not bookable — click a day to open hours, or Clear to remove Off/Open."
-			: showConsultation
-				? "Blank days are not bookable — click a day to set hours, or Clear to remove Off/Open."
-				: "Blank days are not bookable — click a day to set hours, or Clear to remove Off/Open."
+			? "One calendar for both services. Blank days are not bookable — click a day to set hours, use This week / This month to repeat, then Save."
+			: "Blank days are not bookable — click a day to set hours, use This week / This month to repeat, then Save."
 
 	return (
 		<Card id={tourAnchors.profileScheduleAvailability} className={cn("scroll-mt-24", className)}>
@@ -295,7 +293,7 @@ export function EnpAvailabilityCalendarCard({
 					</div>
 				) : (
 					<AvailabilityMonthCalendar
-						className="[&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:border-input! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:bg-background! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button:hover]:bg-accent! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button:focus-visible]:outline-ring [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:h-9! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:shrink-0 [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:rounded-lg [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:border! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:px-3! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:py-2! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:text-sm! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:leading-5! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:font-medium [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:shadow-xs [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button:focus-visible]:outline-2 [&_:is(.fca-day-panel__header,.fca-day-editor__header)>div]:min-w-0 [&_:is(.fca-day-panel__header,.fca-day-editor__header)>div]:flex-1"
+						className="[&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:border-input! [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:bg-background! [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button:hover]:bg-accent! [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button:focus-visible]:outline-ring [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:h-9! [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:shrink-0 [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:rounded-lg [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:border! [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:px-3! [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:py-2! [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:text-sm! [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:leading-5! [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:font-medium [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button]:shadow-xs [&_:is(.fca-day-panel__header,.fca-day-editor__header)_button:focus-visible]:outline-2 [&_.fca-day-panel__header>div:first-child]:min-w-0 [&_.fca-day-panel__header>div:first-child]:flex-1"
 						schedules={schedules}
 						onSchedulesChange={handleSchedulesChange}
 						month={month}

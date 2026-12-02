@@ -12,12 +12,12 @@ import {
 import { db } from "@/common/database/database.client"
 import { computeInitialStorageExpiresAt } from "@/modules/v1/registry/lib/registry-storage-validation"
 
-import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./enb-entry-allocation"
-import { loadAllocationCursor, lockEnpEntryAllocation } from "./enb-entry-allocation.db"
 import {
 	parseDocumentFileObjectId,
 	rewriteRegistryActFileMarker,
 } from "../select-registry-act-for-meeting-document"
+import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./enb-entry-allocation"
+import { loadAllocationCursor, lockEnpEntryAllocation } from "./enb-entry-allocation.db"
 
 /** Reserved at quote payment; stays off the book until the session ends or is cancelled. */
 export const AWAITING_NOTARIZATION_REASON = "Awaiting notarization session"
@@ -213,8 +213,18 @@ async function findExistingDraft(
  * When a booking quote is paid/confirmed, reserve one ENB entry per notarization document.
  * Idempotent: existing locks and draft acts are reused.
  */
-export async function reserveEnbEntriesForPaidQuote(appointmentId: string): Promise<number> {
-	const [apt] = await db
+export async function reserveEnbEntriesForPaidQuote(
+	appointmentId: string,
+	/**
+	 * Run on the caller's open transaction instead of a new pool connection. The QSIGN seal passes
+	 * its signing transaction: that transaction holds `FOR UPDATE` on the appointment row, and the
+	 * registry_acts insert below needs `FOR KEY SHARE` on it, so a second connection would wait on
+	 * the seal while the seal waits on it.
+	 */
+	tx?: EntryExecutor
+): Promise<number> {
+	const exec: EntryExecutor = tx ?? db
+	const [apt] = await exec
 		.select({
 			id: appointments.id,
 			enpUserId: appointments.enpUserId,
@@ -231,13 +241,13 @@ export async function reserveEnbEntriesForPaidQuote(appointmentId: string): Prom
 	if (apt.status !== "confirmed" && apt.status !== "in_session") return 0
 	if ((apt.appointmentPurpose ?? "notarization") === "consultation") return 0
 
-	const docs = await loadNotarizationDocsForAppointment(appointmentId)
+	const docs = await loadNotarizationDocsForAppointment(appointmentId, exec)
 	if (!docs.length) return 0
 
 	const referenceDate = apt.scheduledAt ?? new Date()
 	let reserved = 0
 
-	await db.transaction(async tx => {
+	const reserve = async (tx: EntryExecutor) => {
 		await lockEnpEntryAllocation(tx, apt.enpUserId)
 		const missing = docs.filter(doc => !doc.edstEntryNumber?.trim())
 		const assigned = new Map<string, string>()
@@ -339,7 +349,9 @@ export async function reserveEnbEntriesForPaidQuote(appointmentId: string): Prom
 			})
 			reserved += 1
 		}
-	})
+	}
+	if (tx) await reserve(tx)
+	else await db.transaction(reserve)
 
 	if (reserved > 0) {
 		log.log(

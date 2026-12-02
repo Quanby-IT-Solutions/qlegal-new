@@ -1,5 +1,8 @@
 # Vendored from pdfjs-dist via `pnpm sync:pdf-worker` — do not reformat.
 public/pdf.worker.min.mjs
+# Vendored from @repo/signing-ui's pdfjs-dist 5.4.296 via `pnpm sync:signing-pdf-worker`.
+public/pdf.worker-5.4.296.min.mjs
+public/pdfjs-5.4.296.min.mjs
 
 # Build / tooling outputs (previously covered via root .gitignore)
 .next

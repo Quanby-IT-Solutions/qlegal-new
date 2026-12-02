@@ -1,0 +1,92 @@
+QUA502_TRIAL mode=injected lock=off scope=quicksign sign=fulfilled replace=fulfilled kept=gone wiped=true
+QUA502_RESULT mode=injected lock=off scope=quicksign wiped=1
+QUA502_TRIAL mode=injected lock=off scope=meeting sign=fulfilled replace=fulfilled kept=gone wiped=true
+QUA502_RESULT mode=injected lock=off scope=meeting wiped=1
+QUA502_TRIAL mode=injected lock=on scope=quicksign sign=fulfilled replace=rejected kept=Ada Lovelace survives=true
+QUA502_RESULT mode=injected lock=on scope=quicksign wiped=0
+QUA502_TRIAL mode=injected lock=on scope=meeting sign=fulfilled replace=rejected kept=Ada Lovelace survives=true
+QUA502_RESULT mode=injected lock=on scope=meeting wiped=0
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=1 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=2 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=3 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=4 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=5 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=6 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=7 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=8 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=9 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=10 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=11 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=12 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=13 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=14 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=15 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=16 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=17 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=18 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=19 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=quicksign trial=20 sign=rejected replace=fulfilled kept=gone
+QUA502_RESULT mode=uninstrumented lock=on scope=quicksign trials=20 wipes=0 kept=10 replaceWon=10
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=1 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=2 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=3 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=4 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=5 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=6 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=7 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=8 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=9 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=10 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=11 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=12 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=13 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=14 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=15 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=16 sign=rejected replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=17 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=18 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=19 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_TRIAL mode=uninstrumented lock=on scope=meeting trial=20 sign=fulfilled replace=rejected kept=Ada Lovelace
+QUA502_RESULT mode=uninstrumented lock=on scope=meeting trials=20 wipes=0 kept=15 replaceWon=5
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=1 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=2 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=3 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=4 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=5 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=6 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=7 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=8 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=9 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=10 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=11 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=12 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=13 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=14 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=15 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=16 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=17 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=18 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=19 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=quicksign trial=20 sign=fulfilled replace=fulfilled kept=gone
+QUA502_RESULT mode=uninstrumented lock=off scope=quicksign trials=20 wipes=20 kept=0 replaceWon=0
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=1 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=2 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=3 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=4 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=5 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=6 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=7 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=8 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=9 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=10 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=11 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=12 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=13 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=14 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=15 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=16 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=17 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=18 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=19 sign=fulfilled replace=fulfilled kept=gone
+QUA502_TRIAL mode=uninstrumented lock=off scope=meeting trial=20 sign=fulfilled replace=fulfilled kept=gone
+QUA502_RESULT mode=uninstrumented lock=off scope=meeting trials=20 wipes=20 kept=0 replaceWon=0

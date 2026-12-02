@@ -41,9 +41,10 @@ export class FirmClientInviteController {
 
 	@AllowAnonymous()
 	@Implement(v1.firmClientInvite.accept)
-	async accept() {
+	async accept(@Req() req: Request) {
 		return implement(v1.firmClientInvite.accept).handler(async ({ input }) => {
-			return runOrpcHandler(() => this.service.accept(input))
+			// Anonymous callers never attach an existing account (F1); a session attaches only itself.
+			return runOrpcHandler(() => this.service.accept(input, req.qlegalSessionContext))
 		})
 	}
 

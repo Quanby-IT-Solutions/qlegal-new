@@ -118,7 +118,7 @@ export function NpnVerifyTool() {
 		}
 		const rollTrimmed = roll.trim()
 		if (showRoll && !ROLL_NUMBER_REGEX.test(rollTrimmed)) {
-			setRollError("Use 1 to 6 digits.")
+			setRollError("Use digits only.")
 			return
 		}
 		const parsed = AdminVerifyNpnCommissionSchema.safeParse({

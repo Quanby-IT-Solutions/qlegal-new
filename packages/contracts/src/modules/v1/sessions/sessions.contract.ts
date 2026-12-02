@@ -16,6 +16,8 @@ import {
 	CompleteDailyLivenessInputSchema,
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
+	CorrectSessionGuestInviteEmailInputSchema,
+	CorrectSessionGuestInviteEmailOutputSchema,
 	CreateClientExtensionRequestSchema,
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
@@ -36,7 +38,6 @@ import {
 	ListMeetingDocumentSignersInputSchema,
 	ListMeetingDocumentSignersResultSchema,
 	ListMeetingSignerParticipantsInputSchema,
-	RestartMeetingDocumentSigningInputSchema,
 	LobbyCheckInputSchema,
 	LobbyCheckResultSchema,
 	MarkMeetingDocumentPlotCompleteInputSchema,
@@ -52,6 +53,8 @@ import {
 	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
 	NotarialSessionSchema,
+	ReorderMeetingDocumentSignersInputSchema,
+	RestartMeetingDocumentSigningInputSchema,
 	SaveHybridSignerSetupInputSchema,
 	SendSessionChatInputSchema,
 	SessionChatMessageSchema,
@@ -59,7 +62,6 @@ import {
 	SessionLivenessAppointmentInputSchema,
 	SessionLivenessStatusSchema,
 	SessionMeetingPauseStateSchema,
-	ReorderMeetingDocumentSignersInputSchema,
 	SetMeetingDocumentSignersInputSchema,
 	SignMeetingEnbEntryInputSchema,
 	SignMeetingEnbEntryResultSchema,
@@ -216,6 +218,17 @@ export const sessionsContract = {
 		.input(InviteSessionGuestInputSchema)
 		.output(InviteSessionGuestOutputSchema),
 
+	correctSessionGuestInviteEmail: oc
+		.route({
+			method: "POST",
+			path: "/sessions/correct-guest-invite-email",
+			summary:
+				"ENP corrects a mistyped guest invite email before they join and resends the meeting link",
+			tags: ["Sessions"],
+		})
+		.input(CorrectSessionGuestInviteEmailInputSchema)
+		.output(CorrectSessionGuestInviteEmailOutputSchema),
+
 	getHybridSignerSetup: oc
 		.route({
 			method: "GET",
@@ -281,8 +294,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/{id}/meeting/pause",
-			summary:
-				"ENP leave: pause meeting and freeze the Time left countdown (egress keeps running)",
+			summary: "ENP leave: pause meeting and freeze the Time left countdown (egress keeps running)",
 			tags: ["Sessions"],
 		})
 		.input(SessionIdSchema)
@@ -419,8 +431,7 @@ export const sessionsContract = {
 		.route({
 			method: "PATCH",
 			path: "/sessions/meetings/{meetingId}/documents/{documentId}/signers/order",
-			summary:
-				"Reorder unsigned pending signers mid-session without resetting plot or signatures",
+			summary: "Reorder unsigned pending signers mid-session without resetting plot or signatures",
 			tags: ["Sessions"],
 		})
 		.input(ReorderMeetingDocumentSignersInputSchema)

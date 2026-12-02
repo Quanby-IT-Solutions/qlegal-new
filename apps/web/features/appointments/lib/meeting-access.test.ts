@@ -7,6 +7,7 @@ import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
 	ienInPersonReturnPath,
+	isInPersonIenNotarizationAppointment,
 	isInPersonQuicksignAppointment,
 	isSessionEndedForReschedule,
 	resolveDefaultIenSignDocumentFileId,
@@ -169,14 +170,42 @@ describe("appointmentSessionReturnPath", () => {
 		).toBe("/appointments/apt_1")
 	})
 
-	it("keeps hybrid and remote sessions on the meeting route", () => {
+	it("sends hybrid /ien-sign finishers to appointment detail, not the LiveKit meeting", () => {
+		expect(
+			appointmentSessionReturnPath({
+				appointmentId: "apt_1",
+				appointment: { kind: "quicksign", sessionMode: "hybrid" },
+				isEnp: false,
+				fromIenSign: true,
+			})
+		).toBe("/appointments/apt_1")
 		expect(
 			appointmentSessionReturnPath({
 				appointmentId: "apt_1",
 				appointment: { kind: "quicksign", sessionMode: "hybrid" },
 				isEnp: true,
+				fromIenSign: true,
 			})
-		).toBe("/appointments/apt_1/meeting")
+		).toBe("/ien-session")
+	})
+
+	it("sends hybrid IEN booking clients to appointment detail even from /qsign-sign", () => {
+		expect(
+			appointmentSessionReturnPath({
+				appointmentId: "apt_1",
+				appointment: {
+					kind: "quicksign",
+					sessionMode: "hybrid",
+					clientAppearanceMode: "in_person",
+					clientId: "client_1",
+				},
+				isEnp: false,
+				viewerUserId: "client_1",
+			})
+		).toBe("/appointments/apt_1")
+	})
+
+	it("keeps remote video sessions on the meeting route when not leaving /ien-sign", () => {
 		expect(
 			appointmentSessionReturnPath({
 				appointmentId: "apt_1",
@@ -197,6 +226,39 @@ describe("isInPersonQuicksignAppointment", () => {
 		).toBe(false)
 		expect(
 			isInPersonQuicksignAppointment(appointment({ kind: "standard", sessionMode: "in_person" }))
+		).toBe(false)
+	})
+})
+
+describe("isInPersonIenNotarizationAppointment", () => {
+	it("includes the paid in-person quote shell that is still kind=standard", () => {
+		expect(
+			isInPersonIenNotarizationAppointment(
+				appointment({ kind: "standard", sessionMode: "in_person" })
+			)
+		).toBe(true)
+		expect(
+			isInPersonIenNotarizationAppointment(
+				appointment({ kind: "quicksign", sessionMode: "in_person" })
+			)
+		).toBe(true)
+	})
+
+	it("excludes consultations, remote, and hybrid", () => {
+		expect(
+			isInPersonIenNotarizationAppointment(
+				appointment({
+					kind: "standard",
+					sessionMode: "in_person",
+					appointmentPurpose: "consultation",
+				})
+			)
+		).toBe(false)
+		expect(
+			isInPersonIenNotarizationAppointment(appointment({ kind: "standard", sessionMode: "remote" }))
+		).toBe(false)
+		expect(
+			isInPersonIenNotarizationAppointment(appointment({ kind: "standard", sessionMode: "hybrid" }))
 		).toBe(false)
 	})
 })
@@ -467,6 +529,46 @@ describe("resolveDefaultIenSignDocumentFileId", () => {
 				attachments,
 			})
 		).toBeNull()
+	})
+
+	it("hybrid in-person guests wait for an assigned document instead of falling back", () => {
+		// /ien-sign no longer opts guests into the fallback: the server refuses their
+		// attestation until the notary assigns them.
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: false,
+				allowAppointmentDocumentFallback: false,
+				assignedDocumentFileIds: [],
+				attachments,
+			})
+		).toBeNull()
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: false,
+				allowAppointmentDocumentFallback: false,
+				assignedDocumentFileIds: ["file-new"],
+				attachments,
+			})
+		).toBe("file-new")
+	})
+
+	it("an explicit fallback opt-in still uses the oldest appointment document", () => {
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: false,
+				allowAppointmentDocumentFallback: true,
+				assignedDocumentFileIds: [],
+				attachments,
+			})
+		).toBe("file-old")
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: false,
+				allowAppointmentDocumentFallback: true,
+				assignedDocumentFileIds: ["file-new"],
+				attachments,
+			})
+		).toBe("file-new")
 	})
 
 	it("returns null when the hybrid client has no documents yet", () => {

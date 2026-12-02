@@ -4,6 +4,27 @@ import { z } from "zod"
 import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
 
 /**
+ * `proceed` degrades a long-term-validation step. `refuse` fails the seal.
+ * Any other string, including `REFUSE` and `""`, fails validation. The
+ * default applies only when the variable is unset.
+ */
+export const signingTsaOutagePolicySchema = z.enum(["proceed", "refuse"]).default("proceed")
+
+/** Timestamp-authority request timeout. The default applies only when the variable is unset. */
+export const signingTsaTimeoutMsSchema = z.coerce
+	.number()
+	.int()
+	.positive()
+	.max(60_000)
+	.default(5_000)
+
+/** Blank Compose values are unset. Never log the original string. */
+const optionalEnvText = z.preprocess(
+	value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+	z.string().optional()
+)
+
+/**
  * Type-safe environment variable validation for Backend API
  *
  * Validates at module load time (fail-fast). Access all env vars through this object.
@@ -137,6 +158,22 @@ export const env = createEnv({
 		 * when no S3 credentials are configured. Defaults to `<backend cwd>/.local-storage`.
 		 */
 		LOCAL_FILE_STORAGE_DIR: z.string().optional(),
+		/**
+		 * Origin browsers use to fetch local-disk objects (`http://127.0.0.1:3080`).
+		 * Disk `getSignedGetUrl` builds `BACKEND_PUBLIC_URL/api/v1/files/local-object?token=…`.
+		 * Unset outside production falls back to `http://127.0.0.1:$PORT`.
+		 */
+		BACKEND_PUBLIC_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		/**
+		 * HMAC key for local-disk signed GET tokens. Never log it.
+		 * The dev-only default applies only when the raw `process.env.NODE_ENV` is
+		 * exactly `development`. The parsed default of `development` does not count.
+		 * Unset, blank, test, production, and staging fail closed.
+		 */
+		LOCAL_DISK_SIGNING_SECRET: optionalEnvText,
 
 		/** ClamAV daemon used exclusively by the file-scan worker. */
 		CLAMAV_HOST: z.string().min(1).default("clamav"),
@@ -392,7 +429,75 @@ export const env = createEnv({
 		 * Document e-sign vendor for IEN **live** (not pre-signed) QuickSign / meeting signing.
 		 * Pre-signed flows always stay on DocOnChain regardless of this flag.
 		 */
-		DOCUMENT_SIGNING_PROVIDER: z.enum(["docusign", "doconchain"]).default("doconchain"),
+		DOCUMENT_SIGNING_PROVIDER: z.enum(["docusign", "doconchain", "qsign"]).default("doconchain"),
+
+		/** Named trust-anchor bundle shipped with @repo/signing, for example quanby-signing-ca. */
+		SIGNING_TRUST_ANCHORS_BUNDLE: optionalEnvText,
+		/** Extra PEM trust anchors merged after the bundle. Placeholders only in .env.example. */
+		SIGNING_TRUST_ANCHORS_PEM: optionalEnvText,
+		/**
+		 * Non-production organization seal, base64 PKCS#12.
+		 * Refused when NODE_ENV=production. Use the encrypted seal material there.
+		 */
+		SIGNING_SEAL_P12_BASE64: optionalEnvText,
+		SIGNING_SEAL_PASSPHRASE: optionalEnvText,
+		/** AES-256 key-encryption key, base64, for the encrypted organization seal. */
+		SIGNING_SEAL_KEK: optionalEnvText,
+		SIGNING_SEAL_CERTIFICATE_PEM: optionalEnvText,
+		/** Optional PEM intermediates for the encrypted organization seal. */
+		SIGNING_SEAL_CHAIN_PEM: optionalEnvText,
+		/** AES-256-GCM wrapped PKCS#8, base64, produced by wrapPkcs8. */
+		SIGNING_SEAL_ENCRYPTED_PRIVATE_KEY: optionalEnvText,
+
+		/**
+		 * Quanby Signing CA material for managed ENP custody (qsign). All four
+		 * plus SIGNING_ENP_CUSTODY_KEK must be set for the platform to issue and
+		 * hold ENP signing certificates; otherwise completion falls back to the
+		 * uploaded-.p12 path. PEM text, not paths — from ca:init output.
+		 */
+		SIGNING_CA_ISSUING_CERT_PEM: optionalEnvText,
+		SIGNING_CA_ROOT_CERT_PEM: optionalEnvText,
+		/** Encrypted issuing-CA private key PEM (AES-256, as written by ca:init). */
+		SIGNING_CA_ISSUING_KEY_PEM: optionalEnvText,
+		SIGNING_CA_KEY_PASSPHRASE: optionalEnvText,
+		/** AES-256 key-encryption key, base64 32 bytes, wrapping custodied ENP keys. */
+		SIGNING_ENP_CUSTODY_KEK: optionalEnvText,
+
+		/**
+		 * RFC 3161 timestamp authority for PAdES long-term signatures.
+		 *
+		 * Unset is the shipped default and keeps notarized packages at PAdES
+		 * B-B, exactly as before: the signing time is the server clock. Set it
+		 * and each signature gets a timestamp from this authority (B-T), the
+		 * certificate chain and CRL are embedded (B-LT), and the package is
+		 * sealed with a document timestamp (B-LTA) — so the signature stays
+		 * verifiable after the ENP's certificate expires.
+		 *
+		 * Only the SHA-256 digest of a signature is sent, never the document.
+		 */
+		SIGNING_TSA_URL: z.string().url().optional(),
+		/**
+		 * Per-request timeout, ms. Deliberately short: these calls run inside the
+		 * signing transaction, which holds the ceremony lock, and the seal has its
+		 * own cap (QSIGN_SEAL_TIMEOUT_MS, 120s). The first failure stops the
+		 * remaining attempts, so an outage costs one timeout, not three.
+		 */
+		SIGNING_TSA_TIMEOUT_MS: signingTsaTimeoutMsSchema,
+		/**
+		 * What an unreachable authority means.
+		 *
+		 * `proceed` (the default) keeps the notarial act and records the PAdES
+		 * level actually reached (B-B, B-T, or B-LT). The document is already
+		 * signed by the time a timestamp is attempted.
+		 *
+		 * `refuse`, only when set explicitly, fails the seal. A TSA, CRL, DSS,
+		 * or document-timestamp failure rolls the signing transaction back.
+		 *
+		 * The process accepts only `proceed` and `refuse`. `REFUSE`, a blank
+		 * value, and any other string fail validation at boot. The default
+		 * applies when the variable is unset.
+		 */
+		SIGNING_TSA_OUTAGE_POLICY: signingTsaOutagePolicySchema,
 
 		/** DocuSign eSignature JWT Grant — required when DOCUMENT_SIGNING_PROVIDER=docusign. */
 		DOCUSIGN_INTEGRATION_KEY: z.string().optional(),
@@ -635,6 +740,40 @@ export const env = createEnv({
 			.refine(value => !value || isValidEnvelopeEncryptionKey(value), {
 				message: "DATA_ENCRYPTION_KEY must decode to exactly 32 bytes",
 			}),
+
+		/**
+		 * RETIRED, ignored. It used to password-protect newly sealed qsign PDFs with their open
+		 * password. New seals never carry a PDF open password (the notarized file is a normal PDF,
+		 * PDF/A-2b with QSIGN_PDFA_ENABLED). The verification-page password is unchanged.
+		 * Packages already sealed with a password keep it and still open with it. Kept in the
+		 * schema only so existing env files stay valid.
+		 */
+		QSIGN_ENCRYPT_NOTARIZED_PDF: z.enum(["true", "false"]).default("false"),
+
+		/**
+		 * Seal QuickSign packages as PDF/A-2b. The composed package is converted with Ghostscript
+		 * (GHOSTSCRIPT_PATH overrides the lookup), repaired, finalized as PDF/A-2b (XMP, sRGB
+		 * OutputIntent, trailer /ID) and then signed. A failed or slow conversion
+		 * (QSIGN_PDFA_TIMEOUT_MS, default 45 s) falls back to the plain signed PDF and is recorded
+		 * on the sealed audit event. Off by default: the package is signed as composed. Never
+		 * encrypted either way.
+		 */
+		QSIGN_PDFA_ENABLED: z.enum(["true", "false"]).default("false"),
+
+		/**
+		 * T-015: Super Admin "Notarized Documents" (corrected copies of sealed QSign packages).
+		 * Off: every route of the module answers 404 and the web hides the menu
+		 * (NEXT_PUBLIC_QSIGN_DOCUMENT_REVISIONS_ENABLED). Safe for blue/green: old code ignores
+		 * the new tables and columns.
+		 */
+		QSIGN_DOCUMENT_REVISIONS_ENABLED: z.enum(["true", "false"]).default("false"),
+
+		/**
+		 * T-015: when `"true"`, revision tooling treats text/date stamping as the baseline.
+		 * Live seals always print filled text/date fields; this flag mainly affects older
+		 * snapshots and corrected-copy diffs. Default `"true"`.
+		 */
+		QSIGN_STAMP_TEXT_FIELDS: z.enum(["true", "false"]).default("true"),
 
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
@@ -996,7 +1135,8 @@ export function docusignEmbeddedReturnUrl(opts?: {
 
 /**
  * Live IEN + REN (not pre-signed) use DocuSign when configured.
- * Pre-signed always stays on DocOnChain.
+ * Pre-signed never uses DocuSign: it follows DOCUMENT_SIGNING_PROVIDER otherwise
+ * (in-app QSign seal for "qsign", DocOnChain or the original upload for legacy rows).
  */
 export function usesDocusignForLiveSigning(signingMode: string | null | undefined): boolean {
 	if (signingMode === "pre_signed") return false

@@ -78,4 +78,25 @@ describe("IEN multi-doc end/reopen wiring", () => {
 		expect(method).toMatch(/reopenEndedIenQuicksignAppointmentForRemainingDocs/)
 		expect(method).toMatch(/apt\.status === "ended"/)
 	})
+
+	it("copies the saved review-file BIR receipt onto appointment_documents at IEN finalize", () => {
+		const source = readFileSync(join(__dirname, "../quicksign.service.ts"), "utf8")
+		const resolver = source.slice(
+			source.indexOf("async resolveSessionSignerQuoteForProject("),
+			source.indexOf("private async resolveReviewClientContextForProject(")
+		)
+		expect(resolver).toContain("edstTransactionNo: documentReviewRequestFiles.edstTransactionNo")
+		expect(resolver).toContain("edstPaidAt: documentReviewRequestFiles.edstPaidAt")
+		expect(resolver).toContain("edstEntryNumber: documentReviewRequestFiles.edstEntryNumber")
+		expect(resolver).toContain("edstTransactionNo: row.edstTransactionNo?.trim() || null")
+
+		const start = source.indexOf("private async finalizeProjectOnSharedReviewQueueAppointment(")
+		const end = source.indexOf("private async buildFinalizeResponseForLinkedProject(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+		expect(method).toContain("edstTransactionNo: sessionSignerQuote?.edstTransactionNo ?? null")
+		expect(method).toContain("edstPaidAt: sessionSignerQuote?.edstPaidAt ?? null")
+		expect(method).toContain("edstEntryNumber: sessionSignerQuote?.edstEntryNumber ?? null")
+	})
 })

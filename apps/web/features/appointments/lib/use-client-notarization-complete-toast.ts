@@ -8,6 +8,7 @@ import { toast } from "sonner"
 
 import type { AppointmentAttachment, ListMeetingDocumentSignersResult } from "@repo/contracts"
 
+import { orpc } from "@/services/orpc/client"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	clientNotarizationCompleteToastCopy,
@@ -19,7 +20,6 @@ import {
 	type ClientNotarizationSessionState,
 } from "@/features/appointments/lib/client-notarization-complete-toast"
 import type { RenNotarizedPdfGateDoc } from "@/features/appointments/lib/ren-end-session-notarized-pdf-gate"
-import { orpc } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -93,12 +93,13 @@ export function useClientNotarizationCompleteToast(
 
 	const current = enabled ? clientSessionNotarizationState(docs) : "unknown"
 	const previousRef = React.useRef<ClientNotarizationSessionState>("unknown")
-	const lastAppointmentIdRef = React.useRef(appointmentId)
-	if (lastAppointmentIdRef.current !== appointmentId) {
-		lastAppointmentIdRef.current = appointmentId
-		previousRef.current = "unknown"
-	}
 	const documentCount = attachments.length
+
+	// A different appointment starts from "unknown". Declared before the notify effect so it
+	// runs first in the same commit, exactly where the render-time reset used to happen.
+	React.useEffect(() => {
+		previousRef.current = "unknown"
+	}, [appointmentId])
 
 	React.useEffect(() => {
 		if (!enabled || !appointmentId) return
