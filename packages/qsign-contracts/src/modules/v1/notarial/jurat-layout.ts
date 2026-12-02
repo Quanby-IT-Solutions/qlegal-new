@@ -283,8 +283,10 @@ export const NOTARIAL_INSTRUMENT_INFO = {
 		layout: "LAND_CONTRACT_ACKNOWLEDGMENT",
 		certificateFields: true,
 		wideLeftMargin: true,
-		// Pages and parcels; each one's text and number go in the ENP's own field.
-		certificateTextFields: 2,
+		// Pages and parcels, each "______ (__)": the text on the line and the number inside the
+		// parentheses are separate fields, so four. The printed parentheses are kept; the ENP types
+		// "three" and "3", never "(3)".
+		certificateTextFields: 4,
 	},
 } as const satisfies Record<NotarialInstrument, NotarialInstrumentInfo>
 
@@ -423,9 +425,10 @@ const blank = (text: string): ClauseSegment => ({ text, bold: true, underline: t
 const PAGE_NOUN = (n: number) => (n === 1 ? "page" : "pages")
 
 /**
- * The land template's empty count blank, "______ (__)": a line for the text
- * and one for the number. Nothing is printed in either; the ENP plots a
- * required text field over them (QLegal host patch).
+ * The land template's empty count blank, "______ (__)": a line for the text and one inside the
+ * printed parentheses for the number. Nothing is printed in either; the ENP plots a required text
+ * field over each, so a filled blank reads "three (3)" with the parentheses printed once (QLegal
+ * host patch).
  */
 export const LAND_COUNT_BLANK = "______________ (____)"
 

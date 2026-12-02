@@ -300,7 +300,7 @@ export async function composeQsignUnsignedPackage(
 	})
 	const certified =
 		certificateInk.length > 0
-			? (await mergeSignatures(resolved.bytes, certificateInk)).bytes
+			? (await mergeSignatures(resolved.bytes, withoutCountParentheses(certificateInk))).bytes
 			: resolved.bytes
 	const stamped = referenceFrame
 		? await stampReferenceFrame(certified, {
@@ -863,8 +863,8 @@ export async function loadNotaryTextFields(
 export type NotaryTextField = { page: number; signatureValue: string | null }
 
 /**
- * Contract Affecting Land: the certificate prints its pages and parcels blanks empty, and the
- * ENP plots a text field for each on the certificate page. The act is not sealed until there
+ * Contract Affecting Land: the certificate prints its pages and parcels blanks empty, "______ (__)",
+ * and the ENP plots a text field for the text and one for the number of each on the certificate page. The act is not sealed until there
  * are `required` such fields and every one is filled. Null when the package may be sealed.
  */
 export function certificateTextFieldsMessage(
@@ -875,7 +875,7 @@ export function certificateTextFieldsMessage(
 	if (required < 1) return null
 	const onCertificate = fields.filter(field => field.page > contentPageCount)
 	if (onCertificate.length < required) {
-		return `Plot a text field for each blank on the notarial certificate (the number of pages and of parcels: ${required} in all) before completing.`
+		return `Plot a text field for each blank on the notarial certificate (the text and the number in parentheses, for the pages and for the parcels: ${required} in all) before completing.`
 	}
 	if (onCertificate.some(field => !field.signatureValue?.trim())) {
 		return "Fill every text field on the notarial certificate before completing."
@@ -1003,6 +1003,21 @@ export function splitCertificatePageInk(
 		content: signatures.filter(signature => signature.pageNumber <= contentPageCount),
 		certificate: signatures.filter(signature => signature.pageNumber > contentPageCount),
 	}
+}
+
+/**
+ * The land certificate already prints the parentheses around the number, "______ (__)". A value
+ * the ENP typed as "(3)" would print as "((3))", so one pair wrapping the whole typed text is
+ * dropped. Nothing is added or filled in; images and every other text are untouched.
+ */
+export function withoutCountParentheses(
+	signatures: readonly SignatureToMerge[]
+): SignatureToMerge[] {
+	return signatures.map(signature => {
+		if (signature.signatureType !== "typed") return signature
+		const match = /^\(\s*([^()]*?)\s*\)$/.exec(signature.signatureValue.trim())
+		return match?.[1] ? { ...signature, signatureValue: match[1] } : signature
+	})
 }
 
 async function appendCertificate(

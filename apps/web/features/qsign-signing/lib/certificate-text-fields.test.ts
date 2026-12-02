@@ -41,9 +41,9 @@ describe("Contract Affecting Land certificate text fields", () => {
 	})
 
 	it("reminds until every blank has its field, and never for other documents", () => {
-		expect(certificateTextFieldsReminder(2, 0)).toMatch(/Plot 2 text fields for the ENP/)
-		expect(certificateTextFieldsReminder(2, 1)).not.toBeNull()
-		expect(certificateTextFieldsReminder(2, 2)).toBeNull()
+		expect(certificateTextFieldsReminder(4, 0)).toMatch(/Plot 4 text fields for the ENP/)
+		expect(certificateTextFieldsReminder(4, 3)).not.toBeNull()
+		expect(certificateTextFieldsReminder(4, 4)).toBeNull()
 		expect(certificateTextFieldsReminder(0, 0)).toBeNull()
 	})
 })

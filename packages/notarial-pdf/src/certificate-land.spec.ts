@@ -69,7 +69,7 @@ function text(segments: Array<{ text: string }>): string {
 }
 
 describe("the instrument registry", () => {
-	it("maps Contract Affecting Land to the land acknowledgment, ENP-plotted, two text fields", () => {
+	it("maps Contract Affecting Land to the land acknowledgment, ENP-plotted, four text fields", () => {
 		const info = NOTARIAL_INSTRUMENT_INFO.CONTRACT_AFFECTING_LAND
 		expect(info).toMatchObject({
 			label: "Contract Affecting Land",
@@ -78,7 +78,7 @@ describe("the instrument registry", () => {
 			layout: "LAND_CONTRACT_ACKNOWLEDGMENT",
 			certificateFields: true,
 			wideLeftMargin: true,
-			certificateTextFields: 2,
+			certificateTextFields: 4,
 		})
 		expect(NOTARIAL_LAYOUTS[info.layout].clause).toBe(LAND)
 		expect(isNotarialInstrument("CONTRACT_AFFECTING_LAND")).toBe(true)
@@ -90,7 +90,7 @@ describe("the instrument registry", () => {
 		for (const clause of CERTIFICATE_CLAUSE_KEYS) {
 			expect(clauseAcceptsCertificateFields(clause), clause).toBe(clause === LAND)
 			expect(clauseHasWideLeftMargin(clause), clause).toBe(clause === LAND)
-			expect(certificateTextFieldsRequired(clause), clause).toBe(clause === LAND ? 2 : 0)
+			expect(certificateTextFieldsRequired(clause), clause).toBe(clause === LAND ? 4 : 0)
 		}
 		expect(clauseAcceptsCertificateFields(null)).toBe(false)
 	})

@@ -7,6 +7,7 @@ import {
 	certificateTextFieldsMessage,
 	composeQsignUnsignedPackage,
 	splitCertificatePageInk,
+	withoutCountParentheses,
 } from "./qsign-notarize-package"
 import { offPageMessage } from "./qsign-signing.placement"
 
@@ -132,41 +133,64 @@ describe("Contract Affecting Land certificate fields", () => {
 		expect(text).toContain("consisting of three (3) pages")
 	})
 
-	it("refuses the seal until the ENP's certificate text fields are plotted and filled", () => {
+	it("refuses the seal until the ENP's four certificate text fields are plotted and filled", () => {
 		const content = 2
-		expect(certificateTextFieldsMessage([], content, 2)).toMatch(/Plot a text field/)
+		const filled = ["three", "3", "two", "2"].map(signatureValue => ({ page: 3, signatureValue }))
+		expect(certificateTextFieldsMessage([], content, 4)).toMatch(/Plot a text field/)
+		// The pages text alone, or one pair, is not enough: each blank takes a text and a number.
+		expect(certificateTextFieldsMessage(filled.slice(0, 2), content, 4)).toMatch(
+			/Plot a text field/
+		)
 		expect(
 			certificateTextFieldsMessage(
-				[
-					{ page: 3, signatureValue: "THREE (3)" },
-					{ page: 1, signatureValue: "on the deed, not the certificate" },
-				],
+				[...filled.slice(0, 3), { page: 1, signatureValue: "on the deed, not the certificate" }],
 				content,
-				2
+				4
 			)
 		).toMatch(/Plot a text field/)
 		expect(
 			certificateTextFieldsMessage(
-				[
-					{ page: 3, signatureValue: "THREE (3)" },
-					{ page: 3, signatureValue: "  " },
-				],
+				[...filled.slice(0, 3), { page: 3, signatureValue: "  " }],
 				content,
-				2
+				4
 			)
 		).toMatch(/Fill every text field/)
-		expect(
-			certificateTextFieldsMessage(
-				[
-					{ page: 3, signatureValue: "THREE (3)" },
-					{ page: 3, signatureValue: "ONE (1)" },
-				],
-				content,
-				2
-			)
-		).toBeNull()
+		expect(certificateTextFieldsMessage(filled, content, 4)).toBeNull()
 		// Other acts require none.
 		expect(certificateTextFieldsMessage([], content, 0)).toBeNull()
+	})
+
+	it("prints the count once: a typed '(3)' loses its wrapping pair, other text is untouched", () => {
+		const ink = [
+			typed("a", "(3)", 3),
+			typed("b", "( 2 )", 3),
+			typed("c", "three", 3),
+			typed("d", "THREE (3)", 3),
+			{ ...typed("e", TINY_PNG, 3), signatureType: "drawn" as const },
+		]
+		expect(withoutCountParentheses(ink).map(item => item.signatureValue)).toEqual([
+			"3",
+			"2",
+			"three",
+			"THREE (3)",
+			TINY_PNG,
+		])
+	})
+
+	it("seals 'three (3)' once: text and number plotted apart, no doubled parentheses", async () => {
+		const land = await composeQsignUnsignedPackage({
+			originalPdf: await twoPagePdf(),
+			signatures: [
+				{ ...typed("t1", "three", 3), x: 160 },
+				{ ...typed("n1", "(3)", 3), x: 240 },
+			],
+			renderInput: renderInput("CONTRACT_AFFECTING_LAND"),
+			verificationCode: "7F3KM9D2BX",
+		})
+		const text = extractPdfText(Buffer.from(land.bytes)).replace(/\s+/g, " ")
+		expect(text).toContain("three")
+		expect(text).not.toContain("((")
+		expect(text).not.toContain("(3)")
 	})
 
 	it("accepts a rotated signature plotted flush with the certificate page's left edge", () => {
