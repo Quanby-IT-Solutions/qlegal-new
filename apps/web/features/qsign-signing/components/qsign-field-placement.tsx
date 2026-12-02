@@ -109,6 +109,8 @@ export function QsignFieldPlacement({
 	const [error, setError] = React.useState<string | null>(null)
 	const [loading, setLoading] = React.useState(true)
 	const fieldsDocumentKeyRef = React.useRef<string | null>(null)
+	// Bumped by every applied field list, so an older read that lands later is dropped.
+	const fieldsListSeqRef = React.useRef(0)
 	const listenersRef = React.useRef({ onSaved, closeOnSave, onClose })
 	listenersRef.current = { onSaved, closeOnSave, onClose }
 	const currentSignersRef = React.useRef(signers)
@@ -155,9 +157,19 @@ export function QsignFieldPlacement({
 					loadQsignNotarialBackdropOutcome(scope),
 				])
 				const loadedBackdrop = outcome.backdrop
+				// Contract Affecting Land: the backdrop just placed the certificate's fields. Read the
+				// list again before the editor opens, so its first save cannot drop them.
+				const placedList = loadedBackdrop?.certificateFieldsPlaced
+					? await dataSource.listFields(documentId).catch(() => null)
+					: null
 				if (cancelled) {
 					loadedBackdrop?.release()
 					return
+				}
+				if (placedList) {
+					fieldsListSeqRef.current += 1
+					setFields(placedList)
+					setWorkingFields(null)
 				}
 				backdropRef.current?.release()
 				backdropRef.current = loadedBackdrop
@@ -187,11 +199,13 @@ export function QsignFieldPlacement({
 			setFields([])
 			setWorkingFields(null)
 		}
+		const seq = ++fieldsListSeqRef.current
 		void dataSource
 			.listFields(documentId)
 			.then(listed => {
 				if (cancelled) return
-				setFields(listed)
+				// A newer list (the land fields the backdrop placed) already arrived.
+				if (seq === fieldsListSeqRef.current) setFields(listed)
 				setFrozen(listed.some(field => field.signed))
 				setFieldsReady(true)
 			})
