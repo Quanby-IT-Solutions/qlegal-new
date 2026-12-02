@@ -26,6 +26,25 @@ describe("ENP approval is final", () => {
 		expect(create).toContain("enpProfiles.personalClientJoinToken")
 	})
 
+	it("skips the quote-send timer for direct client→ENP bookings", () => {
+		const create = section("async create(", "async createOnBehalfOfClient(")
+		expect(create).toContain("directEnpBooking")
+		expect(create).toContain("? null")
+		expect(create).toContain("documentReviewQuoteSendExpiresAt(now)")
+		expect(create).toContain("documentReviewOpenPoolExpiresAt(now)")
+		// Direct bookings must not get the 30-minute deadline used for open-pool claims.
+		expect(create).toMatch(
+			/offersOpenUntil:\s*!targetEnpId\s*\?\s*documentReviewOpenPoolExpiresAt\(now\)\s*:\s*directEnpBooking\s*\?\s*null\s*:\s*documentReviewQuoteSendExpiresAt\(now\)/
+		)
+		const claim = section("async claim(", "async acceptAssignedEnp(")
+		expect(claim).toContain("offersOpenUntil: documentReviewQuoteSendExpiresAt(now)")
+		const replaceFile = section("async replaceFile(", "async removeFile(")
+		expect(replaceFile).toContain("row.directEnpUserId")
+		expect(replaceFile).toMatch(
+			/row\.directEnpUserId\s*\?\s*null\s*:\s*documentReviewQuoteSendExpiresAt\(now\)/
+		)
+	})
+
 	it("does not gate a quote on the client accepting the notary", () => {
 		const sendQuote = section("async sendQuote(", "async acceptQuote(")
 		expect(sendQuote).toContain("Approve this upload first, then send a quote")

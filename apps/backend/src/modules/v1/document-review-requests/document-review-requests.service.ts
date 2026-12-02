@@ -1685,12 +1685,15 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 						consultationQuote?.durationMinutes ?? renSessionDurationMinutes ?? null,
 					quoteFeePhp: consultationQuote?.feePhp ?? null,
 					/**
-					 * Directed / assigned uploads: 30-minute quote-send window.
+					 * Direct client→ENP bookings: no quote-send deadline (already booked that ENP).
+					 * Assigned without a direct booking marker: 30-minute quote-send window.
 					 * Unclaimed open-pool uploads: 24-hour Available Documents retention.
 					 */
-					offersOpenUntil: targetEnpId
-						? documentReviewQuoteSendExpiresAt(now)
-						: documentReviewOpenPoolExpiresAt(now),
+					offersOpenUntil: !targetEnpId
+						? documentReviewOpenPoolExpiresAt(now)
+						: directEnpBooking
+							? null
+							: documentReviewQuoteSendExpiresAt(now),
 					signerAdmissionMode,
 					createdAt: now,
 					updatedAt: now,
@@ -6695,7 +6698,9 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 							offersOpenUntil:
 								row.status === "open" && !row.enpUserId
 									? documentReviewOpenPoolExpiresAt(row.createdAt)
-									: documentReviewQuoteSendExpiresAt(now),
+									: row.directEnpUserId
+										? null
+										: documentReviewQuoteSendExpiresAt(now),
 						}
 					: {}),
 				...(requestSeats && requestSigningMode
