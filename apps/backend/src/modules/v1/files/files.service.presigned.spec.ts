@@ -260,6 +260,73 @@ describe("FilesService uploads of PDFs signed elsewhere", () => {
 		expect([...stored.keys()].some(key => key.endsWith(".signed-original"))).toBe(false)
 	})
 
+	const ENCRYPTED = [
+		"enc-open-password-aes256.pdf",
+		"enc-owner-aes256.pdf",
+		"enc-owner-aes128.pdf",
+		"signed-then-encrypted.pdf",
+		"xrefstream-enc-owner-aes256.pdf",
+		"incremental-over-encrypted.pdf",
+	]
+	it.each(
+		["appointment_attachment", "qs_original"].flatMap(purpose =>
+			ENCRYPTED.map(name => [purpose, name] as const)
+		)
+	)(
+		"%s: refuses %s (PDF_ENCRYPTED) before anything is stored or recorded",
+		async (purpose, name) => {
+			const { error, tempLeft } = await upload(fixture(name), { purpose })
+			expect(error).toBeInstanceOf(BadRequestException)
+			expect((error as BadRequestException).getResponse()).toMatchObject({
+				code: "PDF_ENCRYPTED",
+			})
+			expect(storage.putObjectFromFile).not.toHaveBeenCalled()
+			expect(mockDb.transaction).not.toHaveBeenCalled()
+			expect(evidenceRow()).toBeUndefined()
+			expect(tempLeft).toBe(false)
+		}
+	)
+
+	it("removes the stored object and its .signed-original when the evidence insert fails", async () => {
+		storage.deleteObject.mockImplementation(async ({ key }) => {
+			stored.delete(key)
+		})
+		mockDb.transaction.mockRejectedValueOnce(new Error("evidence insert failed"))
+		const bytes = fixture("signed-approval.pdf")
+		const { error, tempLeft } = await upload(bytes)
+
+		expect(error).toBeInstanceOf(Error)
+		expect((error as Error).message).toBe("evidence insert failed")
+		const deleted = storage.deleteObject.mock.calls.map(([params]) => params.key)
+		expect(deleted).toHaveLength(2)
+		expect(deleted.some(key => key.endsWith(".signed-original"))).toBe(true)
+		expect(stored.size).toBe(0)
+		expect(tempLeft).toBe(false)
+	})
+
+	it("still reports the insert failure when the cleanup delete fails too", async () => {
+		storage.deleteObject.mockRejectedValue(new Error("storage down"))
+		mockDb.transaction.mockRejectedValueOnce(new Error("evidence insert failed"))
+		const { error } = await upload(fixture("signed-approval.pdf"))
+		expect((error as Error).message).toBe("evidence insert failed")
+		expect(storage.deleteObject).toHaveBeenCalledTimes(2)
+	})
+
+	it("keeps nothing when the main object fails to store after the evidence copy", async () => {
+		storage.deleteObject.mockImplementation(async ({ key }) => {
+			stored.delete(key)
+		})
+		storage.putObjectFromFile
+			.mockImplementationOnce(async ({ key, filePath }) => {
+				stored.set(key, await readFile(filePath))
+			})
+			.mockRejectedValueOnce(new Error("disk full"))
+		const { error } = await upload(fixture("signed-approval.pdf"))
+		expect((error as Error).message).toBe("disk full")
+		expect(stored.size).toBe(0)
+		expect(mockDb.transaction).not.toHaveBeenCalled()
+	})
+
 	it("fails the upload when the evidence copy cannot be stored", async () => {
 		storage.putObjectFromFile.mockRejectedValueOnce(new Error("disk full"))
 		const { error } = await upload(fixture("signed-approval.pdf"))

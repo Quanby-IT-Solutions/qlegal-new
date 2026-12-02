@@ -20,6 +20,7 @@ import type { Express, Response } from "express"
 
 import {
 	canAccessRenSessionRecording,
+	pdfIsEncrypted,
 	type AdminUploadEnpCommissionCertificateFields,
 	type AdminUploadEnpCommissionCertificateResult,
 } from "@repo/contracts"
@@ -303,7 +304,15 @@ export class FilesService {
 		// returns it as-is, the AI Compression Agent skips it), which is checked again at storage.
 		let presigned: PresignedPdfCapture | null = null
 		if (isPresignedPdfPurpose(purpose) && file.mimetype === "application/pdf") {
-			presigned = capturePresignedPdf(new Uint8Array(await readFile(args.file.path)))
+			const bytes = new Uint8Array(await readFile(args.file.path))
+			// Every document to notarize, signed or not: an open- or owner-password (or signed, then
+			// encrypted) PDF is refused before anything is stored or recorded. Nothing downstream
+			// decrypts it, and its signatures are not evidence of a file we can seal.
+			if (pdfIsEncrypted(bytes)) {
+				await unlink(args.file.path).catch(() => undefined)
+				throw pdfSanitizeToHttp(new PdfSanitizeError("PDF_ENCRYPTED"))
+			}
+			presigned = capturePresignedPdf(bytes)
 		}
 
 		if (purpose === "qs_original" && file.mimetype === "application/pdf") {
@@ -378,6 +387,10 @@ export class FilesService {
 				: uploadOriginalName,
 		})
 
+		// Everything this upload has put in storage, removed again if the upload then fails (a
+		// failed evidence insert must not leave the object or its `.signed-original` behind).
+		const storedKeys: string[] = []
+		let committed = false
 		try {
 			if (presigned) {
 				// Evidence first: the untouched original, kept beside the upload. A failure here fails
@@ -389,6 +402,7 @@ export class FilesService {
 					filePath: args.file.path,
 					contentType: "application/pdf",
 				})
+				storedKeys.push(presignedOriginalKey(s3Key))
 			}
 			if (compression?.status === "applied") {
 				try {
@@ -399,6 +413,7 @@ export class FilesService {
 						filePath: args.file.path,
 						contentType: file.mimetype,
 					})
+					storedKeys.push(`${s3Key}.original`)
 				} catch (error) {
 					this.logger.warn(
 						`AI Compression Agent could not store original sidecar for ${objectId}: ${
@@ -415,6 +430,7 @@ export class FilesService {
 				filePath: uploadPath,
 				contentType: uploadMime,
 			})
+			storedKeys.push(s3Key)
 
 			const row = await db.transaction(async tx => {
 				const [created] = await tx
@@ -451,6 +467,7 @@ export class FilesService {
 				}
 				return created
 			})
+			committed = true
 
 			if (presigned) {
 				// Counts only: never signer names, document text or hashes in the log.
@@ -464,12 +481,39 @@ export class FilesService {
 				...(presigned ? { priorSignatures: presignedUploadInfo(presigned) } : {}),
 			}
 		} finally {
+			if (!committed && storedKeys.length > 0) {
+				await this.removeStoredKeys(bucket, args.subOrgId, storedKeys)
+			}
 			try {
 				await unlink(args.file.path)
 			} catch {
 				// temp file may already be removed
 			}
 			await this.compressionAgent.cleanupOutput(compressedTempPath)
+		}
+	}
+
+	/**
+	 * Best-effort removal of objects an upload stored before it failed (no row points at them).
+	 * A failed delete is logged by key count only and never masks the upload's own error.
+	 */
+	private async removeStoredKeys(
+		bucket: QlegalFileBucket,
+		subOrgId: string,
+		keys: string[]
+	): Promise<void> {
+		let failed = 0
+		for (const key of keys) {
+			try {
+				await this.storage.deleteObject({ bucket, key, subOrgId })
+			} catch {
+				failed += 1
+			}
+		}
+		if (failed > 0) {
+			this.logger.warn(
+				`Could not remove ${failed} of ${keys.length} object(s) left by a failed upload`
+			)
 		}
 	}
 
