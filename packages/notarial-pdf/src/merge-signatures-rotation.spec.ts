@@ -22,18 +22,24 @@ import {
 } from "pdf-lib"
 
 import {
+	containFit,
 	mergeSignatures,
 	rotatedPlacement,
 	type FieldRotation,
 	type SignatureToMerge,
 } from "./merge-signatures.js"
 import { extractPdfText } from "./testing/pdf-text.js"
+import { solidPngDataUrl } from "./testing/solid-png.js"
 
 const PAGE = { width: 595.28, height: 841.89 }
-/** A 1×1 PNG. The image's pixels do not matter; where it is painted does. */
-const PNG_DATA_URL =
-	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
-
+/**
+ * The image's pixels do not matter; its size and where it is painted do. This one has the
+ * same aspect ratio as the content frame: the 180x48 box is 15:4, and a sideways field lays
+ * its content out 48x180 (4:15). It therefore fills the box exactly, which is what the
+ * rotation geometry tests below assume. Mismatched aspects are covered by the contain-fit tests.
+ */
+const fittingPng = (rotation: FieldRotation | undefined) =>
+	rotation === 90 || rotation === 270 ? solidPngDataUrl(4, 15) : solidPngDataUrl(15, 4)
 /** Stored geometry: top-left origin, PDF points. */
 const BOX = { x: 72, y: 120, width: 180, height: 48 }
 
@@ -49,7 +55,7 @@ async function samplePdf(): Promise<Buffer> {
 function field(overrides: Partial<SignatureToMerge> = {}): SignatureToMerge {
 	return {
 		id: "field-1",
-		signatureValue: PNG_DATA_URL,
+		signatureValue: fittingPng(overrides.rotation),
 		signatureType: "drawn",
 		...BOX,
 		pageNumber: 1,
@@ -107,8 +113,10 @@ function imageTransforms(content: string): Matrix[] {
 }
 
 /** Where the merged signature image lands, read from the PDF itself. */
-async function paintedImage(rotation: FieldRotation | undefined) {
-	const result = await mergeSignatures(await samplePdf(), [field({ rotation })])
+async function paintedImage(rotation: FieldRotation | undefined, signatureValue?: string) {
+	const result = await mergeSignatures(await samplePdf(), [
+		field({ rotation, ...(signatureValue ? { signatureValue } : {}) }),
+	])
 	expect(result.merged).toBe(1)
 	const [ctm] = imageTransforms(await pageContent(result.bytes))
 	expect(ctm).toBeDefined()
@@ -240,5 +248,148 @@ describe("rotatedPlacement", () => {
 			height: 180,
 			rotateDegrees: -270,
 		})
+	})
+})
+
+describe("signature images are contain-fit inside the field, not stretched", () => {
+	// Page geometry for BOX: left 72, right 252, bottom 673.89, top 721.89.
+	const centredX = (imageWidth: number) => ({
+		left: BOX.x + (BOX.width - imageWidth) / 2,
+		right: BOX.x + (BOX.width + imageWidth) / 2,
+	})
+
+	it.each([0, 90, 180, 270] as const)(
+		"%i°: a square image keeps its aspect (48x48), centred, with empty space at the sides",
+		async rotation => {
+			const painted = await paintedImage(rotation, solidPngDataUrl(1, 1))
+			expectClose(painted.bounds, {
+				...centredX(BOX.height),
+				bottom: EXPECTED.bottom,
+				top: EXPECTED.top,
+			})
+			const length = Math.hypot(painted.reading.x, painted.reading.y)
+			expect(length).toBeCloseTo(BOX.height, 3)
+		}
+	)
+
+	it("0°: a tall image is limited by the field height and centred horizontally", async () => {
+		// 20x40 is 1:2; scale = min(180/20, 48/40) = 1.2 → 24x48.
+		const painted = await paintedImage(0, solidPngDataUrl(20, 40))
+		expectClose(painted.bounds, {
+			...centredX(24),
+			bottom: EXPECTED.bottom,
+			top: EXPECTED.top,
+		})
+	})
+
+	it("0°: a very wide image is limited by the field width and centred vertically", async () => {
+		// 30x4 is 7.5:1; scale = min(180/30, 48/4) = 6 → 180x24, 12 above and below.
+		const painted = await paintedImage(0, solidPngDataUrl(30, 4))
+		expectClose(painted.bounds, {
+			left: EXPECTED.left,
+			right: EXPECTED.right,
+			bottom: EXPECTED.bottom + 12,
+			top: EXPECTED.top - 12,
+		})
+		expectClose(painted.origin, { x: EXPECTED.left, y: EXPECTED.bottom + 12 })
+		expect(painted.reading.x).toBeGreaterThan(0)
+	})
+
+	it("180°: the letterbox offset is applied in the turned frame (anchored at the right/top)", async () => {
+		const painted = await paintedImage(180, solidPngDataUrl(30, 4))
+		expectClose(painted.bounds, {
+			left: EXPECTED.left,
+			right: EXPECTED.right,
+			bottom: EXPECTED.bottom + 12,
+			top: EXPECTED.top - 12,
+		})
+		expectClose(painted.origin, { x: EXPECTED.right, y: EXPECTED.top - 12 })
+		expect(painted.reading.x).toBeLessThan(0)
+		expect(painted.reading.y).toBeCloseTo(0, 6)
+	})
+
+	it("90°: a wide image in the sideways 48x180 frame is 48x12.8 and sits mid-box", async () => {
+		// 15x4 against 48 wide x 180 tall: scale = 3.2 → 48x12.8, 83.6 clear above and below it
+		// in the content frame, which after the clockwise turn is 83.6 in from the box's left.
+		const painted = await paintedImage(90, solidPngDataUrl(15, 4))
+		expectClose(painted.bounds, {
+			left: EXPECTED.left + 83.6,
+			right: EXPECTED.left + 83.6 + 12.8,
+			bottom: EXPECTED.bottom,
+			top: EXPECTED.top,
+		})
+		expectClose(painted.origin, { x: EXPECTED.left + 83.6, y: EXPECTED.top })
+		expect(painted.reading.x).toBeCloseTo(0, 6)
+		expect(painted.reading.y).toBeLessThan(0)
+	})
+
+	it("270°: the same image mirrors the offset from the right edge", async () => {
+		const painted = await paintedImage(270, solidPngDataUrl(15, 4))
+		expectClose(painted.bounds, {
+			left: EXPECTED.right - 83.6 - 12.8,
+			right: EXPECTED.right - 83.6,
+			bottom: EXPECTED.bottom,
+			top: EXPECTED.top,
+		})
+		expectClose(painted.origin, { x: EXPECTED.right - 83.6, y: EXPECTED.bottom })
+		expect(painted.reading.x).toBeCloseTo(0, 6)
+		expect(painted.reading.y).toBeGreaterThan(0)
+	})
+
+	it("never paints outside the field box, whatever the image shape or rotation", async () => {
+		for (const rotation of [0, 90, 180, 270] as const) {
+			for (const [w, h] of [
+				[1, 1],
+				[400, 90],
+				[90, 400],
+				[800, 120],
+				[37, 11],
+			] as const) {
+				const { bounds } = await paintedImage(rotation, solidPngDataUrl(w, h))
+				expect(bounds.left).toBeGreaterThanOrEqual(EXPECTED.left - 0.001)
+				expect(bounds.right).toBeLessThanOrEqual(EXPECTED.right + 0.001)
+				expect(bounds.bottom).toBeGreaterThanOrEqual(EXPECTED.bottom - 0.001)
+				expect(bounds.top).toBeLessThanOrEqual(EXPECTED.top + 0.001)
+			}
+		}
+	})
+})
+
+describe("containFit", () => {
+	it("scales by the tighter axis and centres the remainder", () => {
+		expect(containFit(20, 40, 180, 48)).toEqual({ offsetX: 78, offsetY: 0, width: 24, height: 48 })
+		const wide = containFit(30, 4, 180, 48)
+		expect(wide).toMatchObject({ offsetX: 0, width: 180, height: 24 })
+		expect(wide.offsetY).toBeCloseTo(12, 9)
+	})
+
+	it("returns the box itself when the aspect already matches, so those seals keep the same bytes", () => {
+		expect(containFit(15, 4, 180, 48)).toEqual({ offsetX: 0, offsetY: 0, width: 180, height: 48 })
+		// Within 0.1%: a 3.751:1 image in a 3.75:1 box is not worth a sub-pixel letterbox.
+		expect(containFit(3751, 1000, 180, 48)).toEqual({
+			offsetX: 0,
+			offsetY: 0,
+			width: 180,
+			height: 48,
+		})
+	})
+
+	it("also scales a small image up to fill the field's limiting axis", () => {
+		expect(containFit(1, 1, 180, 48)).toEqual({ offsetX: 66, offsetY: 0, width: 48, height: 48 })
+	})
+
+	it("falls back to the box for unusable dimensions instead of throwing or drawing NaN", () => {
+		for (const [iw, ih] of [
+			[0, 10],
+			[10, 0],
+			[Number.NaN, 10],
+		] as const) {
+			expect(containFit(iw, ih, 180, 48)).toEqual({
+				offsetX: 0,
+				offsetY: 0,
+				width: 180,
+				height: 48,
+			})
+		}
 	})
 })
