@@ -378,6 +378,17 @@ function PostpaidStatementPayment({
 		statement.amountRemainingPhp > 0 ? statement.amountRemainingPhp : statement.amountPhp
 	const partialPaid = statement.amountPaidPhp > 0 && remainingPhp > 0
 
+	// When in-app payment is off, never show bank details or the proof panel —
+	// ENPs settle via the separately sent billing statement.
+	if (!statementPaymentsEnabled) {
+		return (
+			<p className="text-muted-foreground text-xs leading-relaxed">
+				Pay this statement using the billing statement sent separately. You can still view your
+				usage here.
+			</p>
+		)
+	}
+
 	const transfer = statementTransferStatus(statement)
 	if (transfer) {
 		return (
@@ -396,14 +407,6 @@ function PostpaidStatementPayment({
 					onDone={() => undefined}
 				/>
 			</div>
-		)
-	}
-
-	if (!statementPaymentsEnabled) {
-		return (
-			<p className="text-muted-foreground text-xs leading-relaxed">
-				Payment is not available yet. You can still view your usage.
-			</p>
 		)
 	}
 

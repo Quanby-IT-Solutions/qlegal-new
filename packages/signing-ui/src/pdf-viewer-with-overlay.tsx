@@ -17,6 +17,21 @@ import { usePdfZoomRaster } from "./use-pdf-zoom-raster.js"
 
 const ZOOM_STEP = 0.1
 
+/**
+ * A placed signature fits INSIDE its field: the whole image is visible, its aspect ratio kept,
+ * centred, with empty space at the sides rather than a crop. mergeSignatures draws the sealed
+ * PDF the same way (containFit). The wrapper around it is given the field's full size, because
+ * percentage sizes only resolve against a definite parent.
+ */
+const SIGNATURE_IMAGE_FIT_STYLE: React.CSSProperties = {
+	width: "100%",
+	height: "100%",
+	minWidth: 0,
+	minHeight: 0,
+	objectFit: "contain",
+	objectPosition: "center",
+}
+
 export interface FieldOverlay {
 	id: string
 	type: string
@@ -65,6 +80,11 @@ export interface FieldOverlay {
 	 * signs without mistaking it for one of their own.
 	 */
 	muted?: boolean
+	/**
+	 * Read-only preview of the finished page: a signed field draws only its ink,
+	 * with no box, tint or shadow, the way the sealed document shows it.
+	 */
+	inkOnly?: boolean
 }
 
 export interface PdfViewerWithOverlayProps {
@@ -360,6 +380,16 @@ export function PdfViewerWithOverlay({
 			}
 		}
 
+		if (field.inkOnly && field.signed) {
+			return {
+				...baseStyle,
+				border: "none",
+				backgroundColor: "transparent",
+				boxShadow: "none",
+				overflow: "visible",
+			}
+		}
+
 		if (field.id === currentFieldId) {
 			const hue = field.color ?? "#3b82f6"
 			return {
@@ -434,7 +464,7 @@ export function PdfViewerWithOverlay({
 					<img
 						src={field.previewValue}
 						alt={field.type === "INITIAL" ? "Initials preview" : "Signature preview"}
-						style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+						style={SIGNATURE_IMAGE_FIT_STYLE}
 					/>
 				)
 			}
@@ -450,7 +480,7 @@ export function PdfViewerWithOverlay({
 					<img
 						src={field.signatureValue}
 						alt={field.type === "INITIAL" ? "Initials" : "Signature"}
-						style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+						style={SIGNATURE_IMAGE_FIT_STYLE}
 					/>
 				)
 			}
@@ -501,7 +531,7 @@ export function PdfViewerWithOverlay({
 								// the page on mobile with no way to reach the rest.
 								// scroll-pt keeps scrollIntoView from burying page-1 under
 								// the header after focusing the first field.
-								"h-full w-full scroll-pb-8 scroll-pt-1 overflow-auto overscroll-contain"
+								"h-full w-full scroll-pt-1 scroll-pb-8 overflow-auto overscroll-contain"
 							: // `items-start`, and scrollable at every width: the pages
 								// run down one scroll now, so centring them vertically
 								// would park the stack's middle in view, and
@@ -524,7 +554,7 @@ export function PdfViewerWithOverlay({
 							bare
 								? // Tight top gutter so page-1 sits under the mobile header;
 									// side/bottom keep page edges off the shell chrome.
-									"flex min-h-full w-full items-start justify-center px-3 pb-4 pt-1"
+									"flex min-h-full w-full items-start justify-center px-3 pt-1 pb-4"
 								: "flex w-full items-start justify-center p-2 sm:p-4"
 						}
 					>
@@ -670,15 +700,17 @@ export function PdfViewerWithOverlay({
 															}
 														>
 															<div
-																className="w-full overflow-hidden whitespace-nowrap px-1 text-center"
+																className="w-full overflow-hidden px-1 text-center whitespace-nowrap"
 																data-testid={`signing-field-content-${field.id}`}
 																data-rotation={field.rotation ?? 0}
 																// Upright fields keep exactly the pre-AD4 layout (no
 																// style at all); a rotated one lays its content out
 																// across the box and turns it, so a sideways signature
 																// previews the way the merged PDF will draw it.
+																// A signature image always gets the box's full size (upright too), so the
+																// <img> below can contain-fit it: aspect kept, centred, nothing clipped.
 																style={
-																	field.rotation
+																	field.rotation || showsImage
 																		? {
 																				...rotatedContentStyle(field.rotation, {
 																					width: field.size.width * scale,
@@ -687,6 +719,7 @@ export function PdfViewerWithOverlay({
 																				display: "flex",
 																				alignItems: "center",
 																				justifyContent: "center",
+																				...(showsImage ? { padding: 0 } : {}),
 																			}
 																		: undefined
 																}
@@ -740,7 +773,7 @@ export function PdfViewerWithOverlay({
 										{/* Which page this is. The pager used to answer that; a
 										    continuous scroll has to say it on the page itself. */}
 										{numPages > 1 && (
-											<span className="bg-background/90 text-muted-foreground pointer-events-none absolute bottom-2 right-2 rounded-full border px-2 py-0.5 text-[11px] tabular-nums shadow-sm backdrop-blur-sm">
+											<span className="bg-background/90 text-muted-foreground pointer-events-none absolute right-2 bottom-2 rounded-full border px-2 py-0.5 text-[11px] tabular-nums shadow-sm backdrop-blur-sm">
 												Page {pageNumber}
 											</span>
 										)}

@@ -21,7 +21,7 @@ jest.mock("@/modules/v1/platform-modules/lib/postpaid-billing-module", () => ({
 	isPostpaidStatementPaymentEnabled: jest.fn(async () => true),
 	assertPostpaidStatementPaymentEnabled: jest.fn(async () => undefined),
 	POSTPAID_STATEMENT_PAYMENT_DISABLED_MESSAGE:
-		"Postpaid statement payment is not available yet. You can still view your usage.",
+		"Pay this statement using the billing statement sent separately. You can still view your usage.",
 	POSTPAID_DEFAULT_CREDIT_LIMIT_TOKENS: 1000,
 }))
 jest.mock("@/modules/v1/tokens/tokens.service", () => ({

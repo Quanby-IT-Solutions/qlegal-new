@@ -7,6 +7,7 @@ import {
 	Pen01Icon,
 	RotateClockwiseIcon,
 	Tick02Icon,
+	ViewIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -69,6 +70,11 @@ export type CeremonyShellApi = {
 	 * changes; the signer's other fields keep their marks.
 	 */
 	redoField?: (fieldId: string) => void
+	/**
+	 * Opens a read-only preview of the document with the marks applied so far drawn in place.
+	 * Optional for the signer: Complete never waits on it.
+	 */
+	previewDocument?: () => void
 }
 
 /** Page, then top to bottom, then left to right: the order a reader meets the fields. */
@@ -442,6 +448,18 @@ export function CeremonySigningRail({
 			</div>
 
 			<div className={cn("bg-card shrink-0 space-y-3 border-t", compact ? "pt-3" : "pt-4")}>
+				{api.previewDocument && signedCount > 0 ? (
+					<Button
+						type="button"
+						variant="outline"
+						className="w-full gap-2"
+						disabled={completing}
+						onClick={api.previewDocument}
+					>
+						<HugeiconsIcon icon={ViewIcon} className="size-4" strokeWidth={2} />
+						Preview signed document
+					</Button>
+				) : null}
 				<Button
 					type="button"
 					className={cn("w-full gap-2 font-semibold", compact ? "h-11 text-sm" : "h-12 text-base")}

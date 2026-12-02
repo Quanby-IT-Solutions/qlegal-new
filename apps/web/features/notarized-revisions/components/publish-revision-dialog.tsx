@@ -119,7 +119,7 @@ export function PublishRevisionDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={next => !publish.isPending && onOpenChange(next)}>
-			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+			<DialogContent className="bg-card max-h-[90vh] overflow-y-auto sm:max-w-2xl">
 				<form onSubmit={submit} className="space-y-4">
 					<DialogHeader>
 						<DialogTitle>Publish corrected copy</DialogTitle>

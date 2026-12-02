@@ -302,6 +302,8 @@ export const RevisionEditorStateSchema = z.object({
 	notarizedAt: z.string(),
 	/** Snapshot values (the version being corrected). */
 	affiants: z.array(RevisionAffiantSchema),
+	/** Signer rows on the original sealed copy ("Restore original"); absent on older servers. */
+	originalAffiants: z.array(RevisionAffiantSchema).optional(),
 	/** Party names on the ENB entry, read-only (Q3: never edited automatically). */
 	enbPartyNames: z.array(z.string()),
 	pages: z.array(NotarizedRevisionPageSchema),

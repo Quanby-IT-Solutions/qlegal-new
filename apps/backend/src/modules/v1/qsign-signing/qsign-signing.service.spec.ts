@@ -2076,7 +2076,25 @@ describe("qsign signing placement", () => {
 			expect(state.updates).toEqual([])
 		})
 
-		it("sends only a complete client and ENP signature set", async () => {
+		it("sends a complete client signature set without requiring an ENP body field", async () => {
+			meeting("in_session")
+			state.user = { email: "enp@example.com" }
+			state.project = { id: "project-1", signingProvider: "qsign", status: "pending_signatures" }
+			state.requests.push({
+				id: "req-enp",
+				signerUserId: "enp-1",
+				signerRole: "notary",
+				signingProvider: "qsign",
+			})
+			state.fields = [signedField({ quicksignSignerId: null, signerUserId: "principal-1" })]
+			await service().completeFieldPlacement("enp-1", meetingScope)
+			expect(state.updates).toContainEqual({
+				table: "quicksign_projects",
+				values: { plotCompletedAt: expect.any(Date), updatedAt: expect.any(Date) },
+			})
+		})
+
+		it("also accepts a complete client and ENP signature set", async () => {
 			meeting("in_session")
 			state.user = { email: "enp@example.com" }
 			state.project = { id: "project-1", signingProvider: "qsign", status: "pending_signatures" }
