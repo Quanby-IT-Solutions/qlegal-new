@@ -63,7 +63,12 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 		)
 	}
 
-	if (act.pdfUploadPending && !act.documentFileObjectId) {
+	// Incomplete ENB slots are registered with SC without a notarized PDF by design.
+	if (
+		act.completionStatus !== "incomplete" &&
+		act.pdfUploadPending &&
+		!act.documentFileObjectId
+	) {
 		return (
 			<Tooltip>
 				<TooltipTrigger

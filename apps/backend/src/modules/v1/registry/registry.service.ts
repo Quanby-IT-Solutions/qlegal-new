@@ -5028,6 +5028,10 @@ export class RegistryService {
 			if (!submit.ok) {
 				return { actId, success: false, error: submit.error ?? "SC sync failed" }
 			}
+			// Incomplete ENB slots are Supreme Court registry records without a notarized PDF.
+			if (row.completionStatus === "incomplete") {
+				return { actId, success: true, error: null }
+			}
 			if (submit.upload?.status === "failed" || submit.upload?.status === "missing_pdf") {
 				const reason =
 					submit.upload.status === "failed"
