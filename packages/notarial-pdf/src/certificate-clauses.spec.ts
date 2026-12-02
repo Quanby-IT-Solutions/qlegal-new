@@ -235,14 +235,18 @@ describe("composition and the act print the same wording", () => {
 		expect(sealed).toContain("June,")
 	})
 
-	it("prints the parcel count on the land acknowledgment only", () => {
+	it("leaves the land acknowledgment's parcel blank empty and the others unchanged", () => {
 		const facts = { date: "1st day of May, 2026", totalPages: 3, parcels: 2 }
 		const text = (clause: CertificateClauseKey) =>
 			certificateClause(clause, facts)
 				.paragraphs.flat()
 				.map(segment => segment.text)
 				.join("")
-		expect(text("ACKNOWLEDGMENT_LAND")).toContain("two (2) parcels of land")
+		// QLegal host patch: the ENP plots and fills the land blanks; nothing is auto-filled.
+		expect(text("ACKNOWLEDGMENT_LAND")).toContain(
+			"involves ______________ (____) parcel(s) of land"
+		)
+		expect(text("ACKNOWLEDGMENT_LAND")).not.toContain("two (2)")
 		expect(text("ACKNOWLEDGMENT")).not.toContain("parcel")
 		expect(text("ACKNOWLEDGMENT")).toContain("three (3) pages")
 		expect(text("COPY_CERTIFICATION")).toContain("two (2) pages, excluding this page")

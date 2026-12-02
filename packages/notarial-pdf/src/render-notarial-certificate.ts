@@ -273,8 +273,6 @@ export async function renderNotarialCertificate(
 			parcels: input.parcelCount ?? 1,
 			// One affiant prints the singular clause ("the person named below").
 			signerCount: input.affiants.length,
-			...(input.pagesInWords ? { pagesInWords: input.pagesInWords } : {}),
-			...(input.parcelsInWords ? { parcelsInWords: input.parcelsInWords } : {}),
 		},
 		signedStamp: `Digitally signed on ${formatManilaSignedStamp(input.notarizedAt)}`,
 		ipLocation: input.ipLocation?.trim()

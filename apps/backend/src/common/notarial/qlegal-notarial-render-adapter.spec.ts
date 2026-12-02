@@ -517,7 +517,9 @@ describe("qlegal notarial render adapter", () => {
 			.replace(/\s+/g, " ")
 			.replace(/\(\s+/g, "(")
 			.replace(/\s+\)/g, ")")
-		expect(text).toContain("parcel of land")
+		// The blanks print empty: the ENP plots and fills a text field on each.
+		expect(text).toContain("consisting of ______________ (____) pages")
+		expect(text).toContain("involves ______________ (____) parcel(s) of land")
 		// Every other type keeps its act's own certificate.
 		expect(qlegalRowsToNotarialRenderInput(plain).instrument).toBeUndefined()
 		expect(clauseKeyForRenderInput(qlegalRowsToNotarialRenderInput(plain))).toBe("ACKNOWLEDGMENT")

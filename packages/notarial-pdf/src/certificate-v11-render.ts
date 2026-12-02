@@ -1,8 +1,4 @@
 import {
-	concatTransformationMatrix,
-	degrees,
-	popGraphicsState,
-	pushGraphicsState,
 	rgb,
 	StandardFontEmbedder,
 	StandardFonts,
@@ -19,10 +15,7 @@ import {
 	belowTable,
 	BORDER,
 	CERTIFICATE_V11,
-	CERTIFICATE_V11_MARGIN,
 	CLAUSE_PARAGRAPH_GAP,
-	mapRectToPage,
-	marginStripT,
 	rectT,
 	ROW_PITCH,
 	shiftFor,
@@ -111,14 +104,7 @@ export type V11Values = Pick<
 	| "ipLocation"
 	| "signerRows"
 > & {
-	clauseFacts?: {
-		totalPages: number
-		parcels: number
-		signerCount?: number
-		/** Land acknowledgment: the text in the pages and parcels blanks. */
-		pagesInWords?: string
-		parcelsInWords?: string
-	}
+	clauseFacts?: { totalPages: number; parcels: number; signerCount?: number }
 	clauseOverride?: string
 	/** Act title. Omitted prints the layout's own (JURAT). */
 	title?: string
@@ -220,8 +206,7 @@ export function assertNotaryTextFitsV11(
 	input: { fullName: string; rollNumber: string },
 	layout: CertificateLayout
 ): void {
-	// The card is drawn in the body's own units; a scaled body scales the text with it.
-	const room = (layout.body?.base ?? layout).rects.notaryIdentity.width
+	const room = layout.rects.notaryIdentity.width
 	const bold = measureFont(StandardFonts.TimesRomanBold)
 	const roman = measureFont(StandardFonts.TimesRoman)
 	const floor = V.card.nameSize * 0.75
@@ -586,10 +571,6 @@ export function drawCertificateValuesV11(
 		totalPages: values.clauseFacts?.totalPages ?? 2,
 		parcels: values.clauseFacts?.parcels ?? 1,
 		signerCount: values.clauseFacts?.signerCount ?? clauseSignerCountFromRows(values.signerRows),
-		...(values.clauseFacts?.pagesInWords ? { pagesInWords: values.clauseFacts.pagesInWords } : {}),
-		...(values.clauseFacts?.parcelsInWords
-			? { parcelsInWords: values.clauseFacts.parcelsInWords }
-			: {}),
 	}
 	const sections = certificateClauseSections(clause, facts)
 	const title = values.title?.trim() || sections.title
@@ -792,14 +773,9 @@ export function resolveCertificatePageV11(
 	layout: CertificateLayout
 ): Rect[] {
 	const faces = v11Faces(fonts)
-	// The text-strip reads page space; erasing and drawing happen in the body's
-	// own units, under its `cm` when the body is scaled (see `inCertificateBody`).
 	const { rects } = layout
-	const titleRect = layout.body
-		? mapRectToPage(certificateTitleRectV11(), layout.body)
-		: certificateTitleRectV11()
 	stripTextInPageRects(page, [
-		titleRect,
+		certificateTitleRectV11(),
 		rects.swornDate,
 		...(rects.clauseClosing ? [rects.clauseClosing] : []),
 		rects.signedStamp,
@@ -813,28 +789,6 @@ export function resolveCertificatePageV11(
 	])
 
 	const painted: Rect[] = []
-	inCertificateBody(page, layout, body => {
-		resolveBodyV11(page, values, faces, images, body, painted)
-	})
-	if (values.verifyUrl) {
-		drawCertificateQrsV11(page, layout, values.verifyUrl, {
-			link: true,
-			commissionUrl: values.commissionVerifyUrl,
-		})
-	}
-	return layout.body ? painted.map(rect => mapRectToPage(rect, layout.body!)) : painted
-}
-
-/** The act's erase-and-draw, in the body's own units. */
-function resolveBodyV11(
-	page: PDFPage,
-	values: ResolvedCertificateValues,
-	faces: V11Faces,
-	images: ResolvedCertificateImages | null,
-	layout: CertificateLayout,
-	painted: Rect[]
-): void {
-	const { rects } = layout
 	const erase = (rect: Rect) => {
 		page.drawRectangle({ ...rect, color: PAPER })
 		painted.push(rect)
@@ -882,75 +836,14 @@ function resolveBodyV11(
 		},
 		images?.supremeCourtSeal ?? null
 	)
+	if (values.verifyUrl) {
+		drawCertificateQrsV11(page, layout, values.verifyUrl, {
+			link: true,
+			commissionUrl: values.commissionVerifyUrl,
+		})
+	}
 	if (images?.signature) {
 		page.drawImage(images.signature, fitInkInSlotV11(images.signature, rects.signature))
 	}
-}
-
-// ------------------------------------------------ the left-margin strip ---
-
-/**
- * Run `draw` with the layout the body is drawn in: the layout itself, or,
- * when the body is scaled to free the left margin, its unmapped base under
- * the body's `cm`. The graphics state is restored afterwards, so nothing
- * drawn after it (the strip, the QR links, the frame) is scaled.
- */
-export function inCertificateBody(
-	page: PDFPage,
-	layout: CertificateLayout,
-	draw: (body: CertificateLayout) => void
-): void {
-	const body = layout.body
-	if (!body) {
-		draw(layout)
-		return
-	}
-	page.pushOperators(
-		pushGraphicsState(),
-		concatTransformationMatrix(body.scale, 0, 0, body.scale, body.dx, body.dy)
-	)
-	try {
-		draw(body.base)
-	} finally {
-		page.pushOperators(popGraphicsState())
-	}
-}
-
-/** What each margin slot is captioned with, top to bottom. Absent: "Principal". */
-export type MarginSignatureLabel = "Principal" | "Witness"
-
-/**
- * The strip: its outer box, one outlined ink cell per slot, and the party's
- * role beside each cell, set bottom-to-top like the Supreme Court sample.
- * Black and white, like the rest of the page. Draws nothing on a layout
- * without margin slots.
- */
-export function drawMarginSignatureStripV11(
-	page: PDFPage,
-	faces: V11Faces,
-	layout: CertificateLayout,
-	labels: readonly MarginSignatureLabel[] = []
-): void {
-	const slots = layout.rects.marginSignatures
-	if (!slots || slots.length === 0) return
-	const M = CERTIFICATE_V11_MARGIN
-	const strip = marginStripT(slots.length, yOf(layout.bounds.bottom))
-	outline(page, rectT(M.stripX0, strip.t0, M.stripX1, strip.t1))
-	strip.slots.forEach((slot, index) => {
-		outline(page, rectT(M.inkX0, slot.t0, M.inkX1, slot.t1))
-		const label = clean(labels[index] ?? "Principal", faces.times)
-		const width = faces.times.widthOfTextAtSize(label, M.labelSize)
-		// Rotated 90° anticlockwise the glyphs rise to the LEFT of the
-		// baseline, so the baseline sits at the column's right side.
-		const baselineX = M.labelX1 - (M.labelX1 - M.inkX1 - M.labelSize) / 2 - 1.5
-		const centreY = yOf((slot.t0 + slot.t1) / 2)
-		page.drawText(label, {
-			x: baselineX,
-			y: centreY - width / 2,
-			size: M.labelSize,
-			font: faces.times,
-			color: rgb(0, 0, 0),
-			rotate: degrees(90),
-		})
-	})
+	return painted
 }

@@ -38,6 +38,8 @@ import {
 	users,
 } from "@repo/db/schema"
 import {
+	A4_PAGE_HEIGHT,
+	A4_PAGE_WIDTH,
 	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	certificateLayout,
 	composeCertificateTemplate,
@@ -48,6 +50,10 @@ import {
 	type CertificateLayout,
 	type FrameSkipReport,
 } from "@repo/notarial-pdf"
+import {
+	certificateTextFieldsRequired,
+	clauseAcceptsCertificateFields,
+} from "@repo/qsign-contracts/jurat-layout"
 import { signatureValueProblem } from "@repo/qsign-contracts/signature-value"
 import type { TrustAnchorStore } from "@repo/signing"
 
@@ -369,7 +375,11 @@ export class QsignSigningService {
 			const message = signerBindingMessage(scope, field, document.signers, preSignedSignerIds)
 			if (message) throw new ORPCError("BAD_REQUEST", { message })
 		}
-		const pages = await this.readPageSizes(document.fileObjectId)
+		const contentPages = await this.readPageSizes(document.fileObjectId)
+		// A Contract Affecting Land certificate page takes the ENP's fields like any other page.
+		const pages = fields.some(field => field.page > contentPages.length)
+			? [...contentPages, ...(await this.plottableCertificatePages(scope, contentPages.length))]
+			: contentPages
 		const offPage = offPageMessage(fields, pages)
 		if (offPage) throw new ORPCError("BAD_REQUEST", { message: offPage })
 
@@ -2518,16 +2528,8 @@ export class QsignSigningService {
 		})
 		const contentPageCount = pdf.getPageCount()
 
-		const ref =
-			scope.kind === "quicksign"
-				? { kind: "quicksign" as const, projectId: scope.quicksignProjectId }
-				: {
-						kind: "meeting" as const,
-						appointmentId: scope.appointmentId,
-						documentFileObjectId: scope.documentFileObjectId,
-					}
 		const placement = await step("prefill", () =>
-			certificatePrefillForPlacement(ref, {
+			certificatePrefillForPlacement(notarialDocumentRef(scope), {
 				notarizedAt: new Date(),
 				kycLogs: this.kycLogs,
 			})
@@ -2619,8 +2621,46 @@ export class QsignSigningService {
 			pdfBase64: Buffer.from(composed).toString("base64"),
 			pageCount: contentPageCount + certificatePages,
 			contentPageCount,
+			// Contract Affecting Land: the ENP plots on the certificate page too, and must plot
+			// (and later fill) a text field for each empty blank. Absent for every other act.
+			...(certificatePages > 0 && clauseAcceptsCertificateFields(placement.clause)
+				? {
+						certificateFieldable: true,
+						certificateTextFieldsRequired: certificateTextFieldsRequired(placement.clause),
+					}
+				: {}),
 			frameSkips,
 		}
+	}
+
+	/**
+	 * The certificate pages a field may be saved on: none for most acts, whose certificate is
+	 * generated and takes no fields; every certificate page of a Contract Affecting Land
+	 * acknowledgment, sized and counted as the backdrop composes them.
+	 */
+	private async plottableCertificatePages(
+		scope: SigningScope,
+		contentPageCount: number
+	): Promise<Array<{ width: number; height: number }>> {
+		const placement = await certificatePrefillForPlacement(notarialDocumentRef(scope), {
+			notarizedAt: new Date(),
+			kycLogs: this.kycLogs,
+		})
+		if (!clauseAcceptsCertificateFields(placement.clause) || contentPageCount < 1) return []
+		const signerCount = Math.max(placement.signerCount, 1)
+		const layout = certificateLayout(
+			certificateLayoutVersionForNotaryField(
+				await this.notaryCertificateFieldBox(scope),
+				signerCount,
+				placement.clause
+			),
+			signerCount,
+			placement.clause
+		)
+		return Array.from({ length: layout.pageCount }, () => ({
+			width: A4_PAGE_WIDTH,
+			height: A4_PAGE_HEIGHT,
+		}))
 	}
 
 	/** The locked notary field, if placement already stored one. */
@@ -3171,4 +3211,15 @@ function assertNoSecrets(value: unknown, secrets: string[]) {
 function formatNameList(names: string[]): string {
 	if (names.length <= 1) return names[0] ?? "another signer"
 	return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+}
+
+/** The adapter's document reference for a signing scope. */
+function notarialDocumentRef(scope: SigningScope) {
+	return scope.kind === "quicksign"
+		? { kind: "quicksign" as const, projectId: scope.quicksignProjectId }
+		: {
+				kind: "meeting" as const,
+				appointmentId: scope.appointmentId,
+				documentFileObjectId: scope.documentFileObjectId,
+			}
 }

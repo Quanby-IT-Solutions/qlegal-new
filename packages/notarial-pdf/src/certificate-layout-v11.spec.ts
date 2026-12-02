@@ -39,7 +39,6 @@ import {
 	certificateLayoutVersionForLayout,
 	certificatePageHasHeader,
 	certificateRects,
-	type CertificateLayout,
 } from "./certificate-layout.js"
 import { assertNotaryTextFitsV11 } from "./certificate-v11-render.js"
 import { composeResolvedNotarizedPdf } from "./compose-resolved-notarized-pdf.js"
@@ -145,30 +144,6 @@ function outlinedBox(page: PageStyle, x0: number, t0: number, x1: number, t1: nu
 			const bottom = PAGE_H - rect.y + 0.375
 			return near(left, x0) && near(top, t0) && near(right, x1) && near(bottom, t1)
 		})
-}
-
-/**
- * A page measured in the body's own units. The land acknowledgment draws the
- * unchanged v11 body scaled to free the left margin for the parties'
- * signatures; mapped back, the reference's numbers hold for it too.
- */
-function inBodyUnits(page: PageStyle, layout: CertificateLayout): PageStyle {
-	const body = layout.body
-	if (!body) return page
-	const x = (value: number) => (value - body.dx) / body.scale
-	const y = (value: number) => (value - body.dy) / body.scale
-	return {
-		...page,
-		runs: page.runs.map(run => ({ ...run, x: x(run.x), y: y(run.y), size: run.size / body.scale })),
-		rects: page.rects.map(rect => ({
-			...rect,
-			x: x(rect.x),
-			y: y(rect.y),
-			width: rect.width / body.scale,
-			height: rect.height / body.scale,
-			lineWidth: rect.lineWidth / body.scale,
-		})),
-	}
 }
 
 function runNamed(page: PageStyle, text: string, nth = 0): TextRun {
@@ -613,7 +588,7 @@ describe("how v11 is chosen and pinned", () => {
 				{ notarialRegistryId: assigned }
 			)
 			for (const pages of [composed, resolved]) {
-				const page = inBodyUnits((await measurePdfStyleAllPages(pages.bytes))[1]!, composed.layout)
+				const page = (await measurePdfStyleAllPages(pages.bytes))[1]!
 				expect(page.runs.some(run => run.text.includes("Notarial Registry"))).toBe(false)
 				expect(page.runs.some(run => run.text.includes("NRID-"))).toBe(false)
 				expect(page.runs.some(run => run.text.includes(assigned))).toBe(false)

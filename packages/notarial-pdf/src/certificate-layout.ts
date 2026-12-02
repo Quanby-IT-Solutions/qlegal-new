@@ -1,12 +1,11 @@
 import {
 	certificateClauseSections,
-	clauseHasMarginSignatures,
 	hasNotarialCertificate,
 	NOTARIAL_LAYOUTS,
 	type CertificateClauseKey,
 } from "@repo/qsign-contracts/jurat-layout"
 
-import { layoutV11, withMarginSignatureStrip } from "./certificate-layout-v11.js"
+import { layoutV11 } from "./certificate-layout-v11.js"
 import {
 	A4_PAGE_HEIGHT,
 	A4_PAGE_WIDTH,
@@ -681,19 +680,7 @@ export type CertificateLayout = {
 		 * the certificate has to say who actually swore.
 		 */
 		signerRows: Array<{ name: Rect; identity: Rect; issuance: Rect }>
-		/**
-		 * QLegal host patch: the parties' ink slots down the left margin, top
-		 * to bottom, one per reserved signer row. Only on a clause that carries
-		 * them (the land acknowledgment); page space, like every rect here.
-		 */
-		marginSignatures?: Rect[]
 	}
-	/**
-	 * QLegal host patch: present when the body is drawn scaled to free the left
-	 * margin. `base` is the unmapped layout the renderers draw under the `cm`
-	 * `[scale 0 0 scale dx dy]`; every other rect and bound is in page space.
-	 */
-	body?: { scale: number; dx: number; dy: number; base: CertificateLayout }
 	/** Where the renderers draw non-resolvable chrome. Not overlay targets. */
 	bounds: {
 		left: number
@@ -754,10 +741,7 @@ export function certificateLayout(
 	 */
 	clause: CertificateClauseKey = "JURAT"
 ): CertificateLayout {
-	if (version === 11) {
-		const base = layoutV11(signerCount, CERTIFICATE_SIGNER_CAPACITY, clause)
-		return clauseHasMarginSignatures(clause) ? withMarginSignatureStrip(base) : base
-	}
+	if (version === 11) return layoutV11(signerCount, CERTIFICATE_SIGNER_CAPACITY, clause)
 	if (version === 10) return layoutV10(signerCount, clause)
 	if (version === 9) return layoutV9(signerCount, clause)
 	if (version === 8) return layoutV8(signerCount, clause)
@@ -932,17 +916,13 @@ function layoutV1(): CertificateLayout {
  * a version without resolves the column.
  */
 export function certificateRects(layout: CertificateLayout): Rect[] {
-	const { signerRows, notaryDetails, notaryDetailRows, ...rest } = layout.rects
-	// The margin slots hold the parties' ink, merged before the act: never resolved.
-	const named = Object.entries(rest).flatMap(([key, rect]) =>
-		key === "marginSignatures" ? [] : [rect as Rect]
-	)
+	const { signerRows, notaryDetails, notaryDetailRows, ...named } = layout.rects
 	// v11 erases the whole inside of the commission box as one region and keeps
 	// its rows only as the single-line slots values are drawn into.
 	const wholeColumn =
 		notaryDetailRows.length === 0 || layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION
 	return [
-		...named,
+		...Object.values(named),
 		...(wholeColumn ? [notaryDetails] : notaryDetailRows),
 		...signerRows.flatMap(row => [row.name, row.identity, row.issuance]),
 	]

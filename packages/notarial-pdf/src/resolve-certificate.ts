@@ -101,14 +101,7 @@ export type ResolvedCertificateValues = {
 	 * Ignored by v1-v6. Optional so callers that only ever see jurats need not
 	 * invent values.
 	 */
-	clauseFacts?: {
-		totalPages: number
-		parcels: number
-		signerCount?: number
-		/** Land acknowledgment (v11): the text in the pages and parcels blanks. */
-		pagesInWords?: string
-		parcelsInWords?: string
-	}
+	clauseFacts?: { totalPages: number; parcels: number; signerCount?: number }
 	/** `Digitally signed on …`. */
 	signedStamp: string
 	/** `IP Geolocation: …`. */

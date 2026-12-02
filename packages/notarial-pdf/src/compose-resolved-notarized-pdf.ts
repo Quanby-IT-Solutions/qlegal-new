@@ -73,9 +73,6 @@ export async function composeResolvedNotarizedPdf(input: {
 	notarialLayout?: string | null
 	/** `documents.certificate_parcel_count`, for a land acknowledgment. */
 	parcelCount?: number | null
-	/** QLegal host patch: the land acknowledgment's text for its pages and parcels blanks. */
-	pagesInWords?: string | null
-	parcelsInWords?: string | null
 	/**
 	 * `registration` repaints the seal cards baked at upload and adds the
 	 * verification text line. `qsign-reference` leaves content pages untouched
@@ -143,8 +140,6 @@ export async function composeResolvedNotarizedPdf(input: {
 				// The count the certificate was composed for, so the act keeps the
 				// singular/plural wording composition printed.
 				signerCount: input.signerCount ?? input.snapshot.signers.length,
-				...(input.pagesInWords ? { pagesInWords: input.pagesInWords } : {}),
-				...(input.parcelsInWords ? { parcelsInWords: input.parcelsInWords } : {}),
 			},
 		},
 		// All four faces: v5 sets most of the certificate in Times, and an
