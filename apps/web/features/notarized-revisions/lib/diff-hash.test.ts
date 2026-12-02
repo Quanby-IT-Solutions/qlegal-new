@@ -42,3 +42,31 @@ describe("revisionDiffIsEmpty", () => {
 		expect(revisionDiffIsEmpty(fixture.diff)).toBe(false)
 	})
 })
+
+describe("T-015b certificate diff hash", () => {
+	const certificateFixture = JSON.parse(
+		readFileSync(
+			join(
+				__dirname,
+				"../../../../../packages/contracts/src/modules/v1/notarized-revisions/revision-diff-hash-certificate.fixture.json"
+			),
+			"utf8"
+		)
+	) as { diff: RevisionDiff; sha256: string }
+
+	it("matches the server hash for the certificate fixture", async () => {
+		await expect(revisionDiffHash(certificateFixture.diff)).resolves.toBe(certificateFixture.sha256)
+	})
+
+	it("a certificate-only diff is not empty", () => {
+		expect(
+			revisionDiffIsEmpty({
+				affiants: [],
+				sealCards: [],
+				textOverlays: { added: 0, removed: 0, changed: 0 },
+				system: [],
+				certificate: certificateFixture.diff.certificate,
+			})
+		).toBe(false)
+	})
+})

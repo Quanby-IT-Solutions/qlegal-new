@@ -233,8 +233,8 @@ export function IenReviewDocumentsPanel({
 		appointmentIds.every(id => enbStatusByAppointment[id] === "completed")
 
 	/**
-	 * Live IEN: ENP seal on every document finishes notarization (ENB is automatic / separate).
-	 * Pre-signed IEN: also wait until ENB signing is finished.
+	 * Session-local "ready for Done": every document sealed (live), or sealed + ENB done
+	 * (pre-signed). Review-list `notarizationComplete` still waits until appointments end.
 	 */
 	const notarizationComplete = isPreSignedReview
 		? allDocumentsSealed && allEnbComplete

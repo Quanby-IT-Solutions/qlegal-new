@@ -55,6 +55,9 @@ export function RevisionCanvas({
 	onRedo,
 	onPreview,
 	onCommit,
+	regions,
+	highlightKey,
+	onRegionClick,
 }: {
 	backdrop: LoadedPdf
 	pages: NotarizedRevisionPage[]
@@ -68,6 +71,12 @@ export function RevisionCanvas({
 	onPreview?: () => void
 	/** A finished change (one undo step, autosaved). */
 	onCommit: (next: RevisionOverrides) => void
+	/** T-015b: certificate field key -> printed region (top-left origin, PDF points). */
+	regions?: Record<string, { page: number; x: number; y: number; width: number; height: number }>
+	/** T-015b: the field row being hovered or focused. */
+	highlightKey?: string | null
+	/** T-015b: a printed region was clicked; focus its row. */
+	onRegionClick?: (key: string) => void
 }) {
 	const [pageNumber, setPageNumber] = React.useState(1)
 	const [zoom, setZoom] = React.useState(1)
@@ -77,6 +86,11 @@ export function RevisionCanvas({
 	// Live drag state, so a drag is one undo step.
 	const [live, setLive] = React.useState<RevisionOverrides | null>(null)
 	const shown = live ?? overrides
+	const highlighted = highlightKey ? regions?.[highlightKey] : undefined
+	// Show the page that holds the highlighted region (never moves keyboard focus).
+	React.useEffect(() => {
+		if (highlighted) setPageNumber(highlighted.page)
+	}, [highlighted])
 
 	const page = pages.find(item => item.page === pageNumber) ?? pages[0]
 	const stageRef = React.useRef<HTMLDivElement>(null)
@@ -289,6 +303,31 @@ export function RevisionCanvas({
 										</TooltipTrigger>
 										<TooltipContent>Signatures are locked</TooltipContent>
 									</Tooltip>
+									{page.isCertificate && regions && !adding
+										? Object.entries(regions)
+												.filter(([, region]) => region.page === page.page)
+												.map(([key, region]) => (
+													<button
+														key={key}
+														type="button"
+														tabIndex={-1}
+														aria-hidden
+														data-region-key={key}
+														className={
+															highlightKey === key
+																? "ring-ring absolute rounded-sm ring-2"
+																: "absolute rounded-sm"
+														}
+														style={{
+															left: region.x * scale,
+															top: region.y * scale,
+															width: region.width * scale,
+															height: region.height * scale,
+														}}
+														onClick={() => onRegionClick?.(key)}
+													/>
+												))
+										: null}
 									{page.sealCardMovable && page.sealCardDefault && sealPosition ? (
 										<SealCardBox
 											position={sealPosition}

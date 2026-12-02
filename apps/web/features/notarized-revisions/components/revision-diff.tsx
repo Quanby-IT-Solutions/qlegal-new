@@ -2,7 +2,18 @@
 
 import type { RevisionDiff } from "@repo/contracts"
 
+import { actLabel, CERTIFICATE_SECTIONS, displayCertificateValue } from "../lib/certificate"
 import { AFFIANT_FIELD_LABELS, SYSTEM_FIELD_LABELS } from "../lib/revision-labels"
+
+/** System row values: act types by label; ENB numbers never appear here. */
+const systemValue = (field: string, value: string | null | undefined) => {
+	if (!value) return "—"
+	if (field === "certificate.title" || field === "certificate.clauseTemplate") {
+		return value === "custom" ? "Custom wording" : actLabel(value)
+	}
+	if (field === "certificate.pageCountLine") return value === "present" ? "Printed" : "Not printed"
+	return value
+}
 
 const point = (value: { x: number; y: number } | null) =>
 	value ? `${value.x.toFixed(1)}, ${value.y.toFixed(1)} pt` : "default"
@@ -19,15 +30,50 @@ export function RevisionDiffTable({ diff }: { diff: RevisionDiff }) {
 			? `${overlays.changed} text box${overlays.changed === 1 ? "" : "es"} changed`
 			: null,
 	].filter(Boolean) as string[]
-	const edits = diff.affiants.length + diff.sealCards.length + overlayRows.length
+	const certificate = diff.certificate ?? []
+	const edits =
+		diff.affiants.length + diff.sealCards.length + overlayRows.length + certificate.length
 	const system = diff.system.filter(entry => entry.field !== "includeTextFields")
 	const includeText = diff.system.find(entry => entry.field === "includeTextFields")
 
 	return (
 		<div className="space-y-3 text-sm">
+			{certificate.length ? (
+				<div className="space-y-2">
+					<p className="font-medium">Certificate details</p>
+					{CERTIFICATE_SECTIONS.map(section => {
+						const rows = certificate.filter(entry => entry.section === section.key)
+						if (!rows.length) return null
+						return (
+							<div key={section.key} className="space-y-1">
+								<p className="text-muted-foreground text-xs">{section.title}</p>
+								<ul className="divide-y rounded-md border">
+									{rows.map(entry => (
+										<li key={entry.key} className="grid gap-1 p-2 sm:grid-cols-[10rem_1fr]">
+											<span className="text-muted-foreground">{entry.label}</span>
+											<span className="break-words">
+												<span className="line-through decoration-1">
+													{displayCertificateValue(entry.key, entry.before)}
+												</span>
+												{" → "}
+												<span className="font-medium">
+													{displayCertificateValue(entry.key, entry.after)}
+												</span>
+												{entry.acknowledged ? (
+													<span className="text-muted-foreground ml-1 text-xs">(confirmed)</span>
+												) : null}
+											</span>
+										</li>
+									))}
+								</ul>
+							</div>
+						)
+					})}
+				</div>
+			) : null}
 			{edits === 0 && !includeText ? (
 				<p className="text-muted-foreground">No changes yet.</p>
-			) : (
+			) : edits === certificate.length && !includeText ? null : (
 				<ul className="divide-y rounded-md border">
 					{diff.affiants.map(entry => (
 						<li
@@ -80,8 +126,8 @@ export function RevisionDiffTable({ diff }: { diff: RevisionDiff }) {
 					<ul className="text-muted-foreground space-y-0.5 text-xs italic">
 						{system.map(entry => (
 							<li key={entry.field}>
-								{SYSTEM_FIELD_LABELS[entry.field] ?? entry.field}: {entry.before ?? "—"} →{" "}
-								{entry.after ?? "—"}
+								{SYSTEM_FIELD_LABELS[entry.field] ?? entry.field}:{" "}
+								{systemValue(entry.field, entry.before)} → {systemValue(entry.field, entry.after)}
 							</li>
 						))}
 					</ul>

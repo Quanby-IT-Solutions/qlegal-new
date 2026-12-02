@@ -11,16 +11,23 @@ export type ScUploadStatus =
 
 export type BadgeVariant = "secondary" | "outline" | "destructive" | "ghost"
 
-/** Compact SC column on the list (design §5). Quiet statuses are muted, never green. */
+/**
+ * Compact SC column on the list (design §5). Quiet statuses are muted, never green. T-015b:
+ * `SC failed` > `SC pending` > `SC record differs` > `Synced` > `Not sent`.
+ */
 export function scUploadBadge(
 	scUploadStatus: ScUploadStatus,
-	scStatus: string | null
-): { label: string; variant: BadgeVariant; muted: boolean } {
+	scStatus: string | null,
+	recordDiffers = false
+): { label: string; variant: BadgeVariant; muted: boolean; warning?: boolean } {
 	if (scUploadStatus === "reupload_pending") {
 		return { label: "SC pending", variant: "outline", muted: false }
 	}
 	if (scUploadStatus === "reupload_failed") {
 		return { label: "SC failed", variant: "destructive", muted: false }
+	}
+	if (recordDiffers) {
+		return { label: "SC record differs", variant: "outline", muted: false, warning: true }
 	}
 	if (scStatus === "synced" || scStatus === "approved" || scUploadStatus === "uploaded") {
 		return { label: "Synced", variant: "ghost", muted: true }
@@ -89,6 +96,12 @@ export const AFFIANT_FIELD_LABELS: Record<string, string> = {
 
 /** System diff rows (not admin edits). */
 export const SYSTEM_FIELD_LABELS: Record<string, string> = {
-	notarialRegistryId: "Notarial Registry ID refreshed",
-	includeTextFields: "Print the signers' text/date fields",
+	"notarialRegistryId": "Notarial Registry ID refreshed",
+	"includeTextFields": "Print the signers' text/date fields",
+	"certificate.title": "Certificate title",
+	"certificate.clauseTemplate": "Notarial wording template",
+	"certificate.pageCountLine": "Page-count line",
 }
+
+export const SC_RECORD_DIFFERS_TOOLTIP =
+	"The corrected PDF was re-uploaded on the same NRN. The Supreme Court's own record still has the original act type or notarial wording."

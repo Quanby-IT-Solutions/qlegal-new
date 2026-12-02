@@ -241,6 +241,8 @@ export function resolvedCertificateValues(
 			value: certificateDetailValues(snapshot)[index] ?? "",
 		})),
 		swornDate: formatManilaSwornDate(snapshot.notarizedAt),
+		// QLegal host patch (T-015b).
+		...(snapshot.clauseOverride ? { clauseOverride: snapshot.clauseOverride } : {}),
 		signedStamp: `Digitally signed on ${formatManilaSignedStamp(snapshot.notarizedAt)}`,
 		ipLocation: `IP Geolocation: ${
 			snapshot.ipLocation?.trim() ? snapshot.ipLocation : "Not available"

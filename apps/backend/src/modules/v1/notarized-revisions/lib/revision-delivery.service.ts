@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { asc, eq, inArray } from "drizzle-orm"
 
+import { certificateCorrectedLineFromDiff } from "@repo/contracts"
 import {
 	enpProfiles,
 	notarizedDocumentRevisions,
@@ -155,6 +156,7 @@ export class RevisionDeliveryService {
 		if (!pdf?.length) return "retry"
 
 		let failed = 0
+		const certificateLine = certificateCorrectedLineFromDiff(revision.diff)
 		const enpKey = enpEmail.toLowerCase()
 		const send = async (to: string, includePasswordNote: boolean) => {
 			const key = to.toLowerCase()
@@ -169,6 +171,7 @@ export class RevisionDeliveryService {
 				// No stored copy of the base password could be reused (local setups only).
 				passwordRotated: !base.passwordCiphertext,
 				recipientIsEnp: Boolean(enpKey) && key === enpKey,
+				certificateLine,
 			})
 			try {
 				await this.email.sendNotarizedRevisionNotice(to, { ...mail, pdf })
@@ -204,6 +207,7 @@ export class RevisionDeliveryService {
 					newCode,
 					previousCode,
 					verifyUrl,
+					certificateLine,
 				})
 				sent.add(key)
 			} catch (error) {

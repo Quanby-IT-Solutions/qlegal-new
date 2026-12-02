@@ -1,3 +1,5 @@
+import { certificateCorrectedLineFromDiff } from "@repo/contracts"
+
 /** Readable History labels for every signing_audit_events event. */
 export const SIGNING_EVENT_LABELS: Record<string, string> = {
 	field_placed: "Signature field placed",
@@ -27,9 +29,16 @@ export const REVISION_SIGNING_EVENTS = new Set(["revision_published", "supersede
 /** T-015: admin-only events, never listed in a party's History or certificate. */
 export const ADMIN_ONLY_SIGNING_EVENTS = new Set(["revision_discarded"])
 
-/** T-015: the reason recorded on a correction, shown in party History (Q5). */
+/**
+ * T-015: the reason recorded on a correction, shown in party History (Q5). T-015b (D5): a
+ * certificate correction is prefixed with the changed field names, never values, read from the
+ * published diff like the Email and Messages lines (L-7).
+ */
 export function revisionEventDetail(metadata?: SigningEventMetadata): string | null {
-	return trimmed(metadata?.reason)
+	const reason = trimmed(metadata?.reason)
+	const line = certificateCorrectedLineFromDiff(metadata?.diff)
+	if (!line) return reason
+	return reason ? `${line} Reason: ${reason}` : line
 }
 
 /**

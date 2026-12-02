@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
@@ -164,6 +164,7 @@ import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { assertNotarialActForNewWork } from "@/common/notarial/retired-notarial-requests"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { onQuicksignSealed } from "@/common/signing/quicksign-sealed-listeners"
 import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import type { V1Inputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
@@ -504,8 +505,9 @@ function resolveMeetingNotarizationType(value: string | null | undefined): Meeti
 }
 
 @Injectable()
-export class AppointmentsService {
+export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 	private readonly log = new Logger(AppointmentsService.name)
+	private unsubscribeQuicksignSealed: (() => void) | null = null
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
@@ -541,6 +543,66 @@ export class AppointmentsService {
 		private readonly enpPresence: EnpPresenceService,
 		private readonly recordingAccessExtensions: RecordingAccessExtensionService
 	) {}
+
+	/**
+	 * After an IEN QSign seal commits, end the linked appointment when the book is ready.
+	 * Without this, the room stays `in_session`, Cancel stays visible, and clients cannot
+	 * treat the upload as finished even though the sealed PDF and ENB act already exist.
+	 */
+	onModuleInit(): void {
+		this.unsubscribeQuicksignSealed = onQuicksignSealed(projectIds =>
+			this.endIenAppointmentsAfterQuicksignSeal(projectIds)
+		)
+	}
+
+	onModuleDestroy(): void {
+		this.unsubscribeQuicksignSealed?.()
+		this.unsubscribeQuicksignSealed = null
+	}
+
+	private async endIenAppointmentsAfterQuicksignSeal(
+		projectIds: readonly string[]
+	): Promise<void> {
+		const ids = [...new Set(projectIds.filter(id => typeof id === "string" && id.length > 0))]
+		if (ids.length === 0) return
+
+		const rows = await db
+			.select({
+				id: quicksignProjects.id,
+				status: quicksignProjects.status,
+				appointmentId: quicksignProjects.appointmentId,
+				enpUserId: quicksignProjects.enpUserId,
+			})
+			.from(quicksignProjects)
+			.where(inArray(quicksignProjects.id, ids))
+
+		const seenAppointments = new Set<string>()
+		for (const row of rows) {
+			if (row.status !== "completed") continue
+			const appointmentId = row.appointmentId?.trim()
+			if (!appointmentId || seenAppointments.has(appointmentId)) continue
+			seenAppointments.add(appointmentId)
+			try {
+				const ended = await this.completeIenQuicksignAppointmentForNotarialBook(
+					appointmentId,
+					row.enpUserId
+				)
+				if (!ended) {
+					this.log.debug(
+						`IEN QuickSign seal for project ${row.id}: appointment ${appointmentId} not ended yet (readiness deferred)`
+					)
+				}
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`IEN QuickSign seal for project ${row.id}: could not publish appointment ${appointmentId}: ${msg}`.slice(
+						0,
+						400
+					)
+				)
+			}
+		}
+	}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
 		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId).catch(() => undefined)
@@ -854,11 +916,14 @@ export class AppointmentsService {
 						}
 					}
 
-					// Stuck live sessions only — do not re-finalize every ended IEN on each book load.
+					// Stuck live sessions: publish/end when the book is ready (seal + ENB).
+					// Missing acts alone still get a populate pass without forcing end.
 					if (row.status === "in_session") {
-						// Viewing the completed documents must not end the live room. The ENP
-						// explicitly publishes/ends it from the meeting controls.
-						if (missingActs) {
+						const ended = await this.completeIenQuicksignAppointmentForNotarialBook(
+							row.appointmentId,
+							enpUserId
+						)
+						if (!ended && missingActs) {
 							this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, now)
 						}
 					} else if (missingActs) {

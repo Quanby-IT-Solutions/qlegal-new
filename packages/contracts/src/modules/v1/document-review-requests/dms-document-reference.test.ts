@@ -70,6 +70,7 @@ describe("DMS document references", () => {
 				completedAt: new Date().toISOString(),
 				fileId: "archive-1",
 				appointmentId: "appointment-1",
+				signingDocumentFileId: "signing-doc-1",
 				checksumSha256: "a".repeat(64),
 				sizeBytes: 123,
 			}).success
