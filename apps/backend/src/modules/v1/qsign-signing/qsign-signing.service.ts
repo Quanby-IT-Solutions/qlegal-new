@@ -643,6 +643,10 @@ export class QsignSigningService {
 	 * The notary's locked certificate slot is painted by the certificate
 	 * renderer, which does not rotate, so it is refused rather than silently
 	 * shown turned in the preview only.
+	 *
+	 * BC-14: only the notary may rotate. A client (principal or witness) cannot
+	 * change the orientation of a plotted signature, so a stray tap on a phone
+	 * can no longer turn it and leave the ENP unable to undo it.
 	 */
 	async rotateSigningField(
 		userId: string,
@@ -650,6 +654,11 @@ export class QsignSigningService {
 		options?: SigningLockOptions
 	): Promise<SigningField> {
 		const party = await this.loadParty(userId, input.scope)
+		if (party.caller.role !== "notary") {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the notary can change the orientation of a plotted signature.",
+			})
+		}
 		const rotatedAt = new Date()
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {

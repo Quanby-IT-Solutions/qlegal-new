@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus, Logger, NotFoundException } from "@nestjs/common"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or } from "drizzle-orm"
 
 import {
 	normalizeEdstAtcCode,
@@ -198,6 +198,9 @@ type RegistryActRow = {
 	scExternalRef?: string | null
 	/** `stub` is a mock sync and is never a live registry id. */
 	scEnvironment?: string | null
+	/** `qlegal-file:<fileObjectId>` (plus DocOnChain markers): the document the act is for. */
+	description?: string | null
+	completionStatus?: string | null
 }
 
 type ReceiptRow = {
@@ -666,13 +669,70 @@ function locationFromAudit(payload: unknown): string | null {
 	return address ? shortenGeocodedAddress(address) : null
 }
 
-function pickRegistryAct(
-	acts: RegistryActRow[],
-	entryNumber: string | null
+const REGISTRY_FILE_MARKER = "qlegal-file:"
+
+/** The `qlegal-file:` id an act was reserved or sealed for (the registry module's rule). */
+export function registryActFileObjectId(description: string | null | undefined): string | null {
+	if (!description?.trim()) return null
+	for (const part of description.split("|")) {
+		const segment = part.trim()
+		if (segment.startsWith(REGISTRY_FILE_MARKER)) {
+			return segment.slice(REGISTRY_FILE_MARKER.length).trim() || null
+		}
+	}
+	return null
+}
+
+/**
+ * The registry act whose Doc/Page/Book/Series a document's certificate prints (BC-14).
+ *
+ * An appointment can carry more than one act: an IEN quote reserves the entry on
+ * the review upload's file, and the QuickSign document is a different file. The
+ * old rule ("the receipt's entry, else the only act on the appointment") then
+ * found no act on the meeting page and left the ENB box blank, or printed the
+ * orphan reservation instead of the act on the book. In order:
+ *
+ * 1. acts marked for this document (never void): the one on the receipt's entry,
+ *    else a completed one, else the newest;
+ * 2. the act on the receipt's entry number (a live one first);
+ * 3. the only live act on the appointment that is not marked for another document.
+ */
+export function pickRegistryActForDocument(
+	acts: readonly RegistryActRow[],
+	args: {
+		entryNumber: string | null
+		appointmentId: string | null
+		documentFileObjectId: string | null
+	}
 ): RegistryActRow | null {
-	const entry = text(entryNumber)
-	if (entry) return acts.find(act => text(act.entryNumber) === entry) ?? null
-	return acts.length === 1 ? (acts[0] ?? null) : null
+	const entry = text(args.entryNumber)
+	const documentId = text(args.documentFileObjectId)
+	const live = acts.filter(act => act.completionStatus !== "void")
+	const onEntry = (act: RegistryActRow) => Boolean(entry) && text(act.entryNumber) === entry
+
+	if (documentId) {
+		const onDocument = live.filter(act => registryActFileObjectId(act.description) === documentId)
+		if (onDocument.length) {
+			return (
+				onDocument.find(onEntry) ??
+				onDocument.find(act => (act.completionStatus ?? "completed") === "completed") ??
+				onDocument[0] ??
+				null
+			)
+		}
+	}
+
+	if (entry) {
+		const byEntry = live.find(onEntry) ?? acts.find(onEntry)
+		if (byEntry) return byEntry
+	}
+
+	const candidates = live.filter(act => {
+		if (args.appointmentId && act.appointmentId !== args.appointmentId) return false
+		const marked = registryActFileObjectId(act.description)
+		return !documentId || !marked || marked === documentId
+	})
+	return candidates.length === 1 ? (candidates[0] ?? null) : null
 }
 
 /**
@@ -895,9 +955,20 @@ async function loadRegistryAct(
 	enpUserId: string,
 	appointmentId: string | null,
 	entryNumber: string | null,
+	documentFileObjectId: string | null,
 	x: ReadExecutor = db
 ): Promise<RegistryActRow | null> {
 	const entry = text(entryNumber)
+	const documentId = text(documentFileObjectId)
+	// Every act that could be this document's: on its appointment, on its receipt's
+	// entry, or marked for its file. `pickRegistryActForDocument` chooses among them.
+	const scopes = [
+		...(appointmentId ? [eq(registryActs.appointmentId, appointmentId)] : []),
+		...(entry ? [eq(registryActs.entryNumber, entry)] : []),
+		...(documentId
+			? [like(registryActs.description, `%${REGISTRY_FILE_MARKER}${documentId}%`)]
+			: []),
+	]
 	const acts = await x
 		.select({
 			actNumber: registryActs.actNumber,
@@ -910,22 +981,20 @@ async function loadRegistryAct(
 			appointmentId: registryActs.appointmentId,
 			scExternalRef: registryActs.scExternalRef,
 			scEnvironment: registryActs.scEnvironment,
+			description: registryActs.description,
+			completionStatus: registryActs.completionStatus,
 		})
 		.from(registryActs)
 		.where(
-			entry
-				? and(eq(registryActs.enpUserId, enpUserId), eq(registryActs.entryNumber, entry))
-				: appointmentId
-					? and(
-							eq(registryActs.enpUserId, enpUserId),
-							eq(registryActs.appointmentId, appointmentId)
-						)
-					: eq(registryActs.enpUserId, enpUserId)
+			scopes.length
+				? and(eq(registryActs.enpUserId, enpUserId), or(...scopes))
+				: eq(registryActs.enpUserId, enpUserId)
 		)
-		.limit(20)
-	return pickRegistryAct(
+		.orderBy(desc(registryActs.createdAt))
+		.limit(50)
+	return pickRegistryActForDocument(
 		acts.map(act => ({ ...act, executedAt: asDate(act.executedAt) ?? new Date(Number.NaN) })),
-		entry || null
+		{ entryNumber: entry || null, appointmentId, documentFileObjectId: documentId || null }
 	)
 }
 
@@ -1003,6 +1072,8 @@ async function rowsFromParties(args: {
 	signers: SignerRow[]
 	receipt: ReceiptRow | null
 	appointmentId: string | null
+	/** The document the certificate is for: picks its act among the appointment's (BC-14). */
+	documentFileObjectId?: string | null
 	sessionMode: SessionMode | null
 	fallbackNotarizationType: string | null
 	notarizedAt: Date
@@ -1057,7 +1128,13 @@ async function rowsFromParties(args: {
 	]
 	const [identity, act, ipLocation] = await Promise.all([
 		loadIdentity(signerIds, x),
-		loadRegistryAct(args.enpUserId, args.appointmentId, args.receipt?.edstEntryNumber ?? null, x),
+		loadRegistryAct(
+			args.enpUserId,
+			args.appointmentId,
+			args.receipt?.edstEntryNumber ?? null,
+			args.documentFileObjectId ?? null,
+			x
+		),
 		loadIpLocation(args.enpUserId, args.appointmentId, enpRow.cityProvince, x),
 	])
 	const affiants = await affiantsFromSigners(
@@ -1287,6 +1364,7 @@ async function loadQuicksign(
 		kind: "quicksign",
 		enpUserId: project.enpUserId,
 		signers: affiantSigners,
+		documentFileObjectId: project.documentFileObjectId,
 		receipt: receiptSource
 			? {
 					transactionNo: receiptSource.transactionNo,
@@ -1440,7 +1518,7 @@ async function loadMeeting(
 		.limit(1)
 	if (!appointment) throw new NotFoundException("Notarial document not found.")
 
-	const [requests, appointmentDoc] = await Promise.all([
+	const [requests, appointmentDoc, linkedReviewFile] = await Promise.all([
 		x
 			.select({
 				userId: meetingSignatureRequests.signerUserId,
@@ -1469,6 +1547,26 @@ async function loadMeeting(
 			)
 			.limit(1)
 			.then(rows => rows[0] ?? null),
+		// BC-14: on IEN the QuickSign document is a different file from the review
+		// upload, and the eDST receipt (entry no. included) was locked on the review
+		// file. Link it through the QuickSign project, as `loadQuicksign` does.
+		x
+			.select(reviewReceiptColumns)
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				quicksignProjects,
+				eq(quicksignProjects.id, documentReviewRequestFiles.quicksignProjectId)
+			)
+			.where(
+				and(
+					eq(quicksignProjects.appointmentId, appointmentId),
+					eq(quicksignProjects.documentFileObjectId, documentFileObjectId),
+					isNull(documentReviewRequestFiles.removedAt)
+				)
+			)
+			.orderBy(asc(documentReviewRequestFiles.sortOrder))
+			.limit(1)
+			.then(rows => rows[0] ?? null),
 	])
 
 	let signers: SignerRow[] = requests.map(request => ({
@@ -1492,8 +1590,9 @@ async function loadMeeting(
 		kind: "meeting",
 		enpUserId: appointment.enpUserId,
 		signers,
-		receipt: appointmentDoc,
+		receipt: mergeQuicksignEdstReceiptSources(appointmentDoc, linkedReviewFile),
 		appointmentId,
+		documentFileObjectId,
 		sessionMode: appointment.sessionMode,
 		fallbackNotarizationType: appointment.notarizationType,
 		notarizedAt,
@@ -1704,14 +1803,28 @@ function actTypeForPlacement(notarizationType: string | null | undefined): Notar
 	}
 }
 
-function enbEntryForPlacement(act: RegistryActRow | null): string {
-	if (!act) return ""
-	try {
-		return enbFromRegistryAct(act).display ?? ""
-	} catch (error) {
-		if (error instanceof NotarialRenderError) return ""
-		throw error
+/**
+ * `14-008-12-2026` → `14 - 8 - 12 - 2026`: an entry locked on the eDST receipt,
+ * shown the way the act will print it (BC-14).
+ */
+export function enbDisplayFromEntryNumber(entryNumber: string | null | undefined): string {
+	const match = /^(\d+)-(\d{3})-(\d{2})-(\d{4})$/.exec(text(entryNumber))
+	if (!match) return ""
+	const [, docNo, pageNo, bookNo, series] = match
+	return `${Number(docNo)} - ${Number(pageNo)} - ${Number(bookNo)} - ${series}`
+}
+
+function enbEntryForPlacement(act: RegistryActRow | null, receiptEntry?: string | null): string {
+	if (act) {
+		try {
+			const display = enbFromRegistryAct(act).display
+			if (display) return display
+		} catch (error) {
+			if (!(error instanceof NotarialRenderError)) throw error
+		}
 	}
+	// No act on the book yet: the number reserved on the receipt is the one the seal uses.
+	return enbDisplayFromEntryNumber(receiptEntry)
 }
 
 /**
@@ -1756,7 +1869,7 @@ export async function certificatePrefillForPlacement(
 			edstLabel: EDST_STATUS_LABELS[edst.status],
 			edstReference: edst.reference ?? null,
 			edstDetails: details,
-			enbEntry: enbEntryForPlacement(loose?.act ?? null),
+			enbEntry: enbEntryForPlacement(loose?.act ?? null, loose?.receipt?.edstEntryNumber),
 			swornDate: formatManilaSwornDate(now),
 			signedStamp: `Digitally signed on ${formatManilaSignedStamp(now)}`,
 			ipLocation: location ? `IP Geolocation: ${location}` : "IP Geolocation: Not available",
