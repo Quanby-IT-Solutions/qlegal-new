@@ -3,6 +3,8 @@ import * as os from "node:os"
 import { join } from "node:path"
 import { PDFDocument } from "pdf-lib"
 
+import { bytesLookLikePdf, pdfHasSignature } from "@repo/contracts"
+
 /** Marketing name — Ver 1 is deterministic PDF/image cleanup, not a trained model. */
 export const AI_COMPRESSION_AGENT_NAME = "AI Compression Agent"
 export const AI_COMPRESSION_AGENT_VERSION = "1.0.0"
@@ -64,6 +66,17 @@ function isPdfMime(mime: string, fileName?: string): boolean {
 	return Boolean(fileName && /\.pdf$/i.test(fileName))
 }
 
+/**
+ * Thrown by {@link compressPdfBytes} for a PDF that already carries a digital signature: a
+ * rebuild would drop the signature (and any certification) the file was uploaded with.
+ */
+export class SignedPdfNotCompressibleError extends Error {
+	constructor() {
+		super("signed_pdf")
+		this.name = "SignedPdfNotCompressibleError"
+	}
+}
+
 function isImageMime(mime: string, fileName?: string): boolean {
 	const m = mime.toLowerCase()
 	if (m === "image/jpeg" || m === "image/jpg" || m === "image/png") return true
@@ -115,8 +128,10 @@ async function writeTempPdf(bytes: Uint8Array): Promise<{ path: string; size: nu
 /**
  * Easy PDF bloat pass: re-serialize with object streams (Flate) via pdf-lib.
  * Catches incremental-update / unoptimized writer bloat; not aggressive image recompress.
+ * Refuses a signed PDF ({@link SignedPdfNotCompressibleError}): those are never rebuilt.
  */
 export async function compressPdfBytes(input: Uint8Array): Promise<Uint8Array> {
+	if (pdfHasSignature(input)) throw new SignedPdfNotCompressibleError()
 	const src = await PDFDocument.load(input, {
 		ignoreEncryption: true,
 		updateMetadata: false,
@@ -195,7 +210,11 @@ export async function runAiCompressionAgent(args: {
 			})
 		}
 
-		if (isPdfMime(mime, args.originalName)) {
+		// The bytes decide, not the name: an extension-less or octet-stream PDF is still a PDF.
+		if (isPdfMime(mime, args.originalName) || bytesLookLikePdf(input.subarray(0, 1024))) {
+			// Never compress or rebuild a PDF that is already signed (Dropbox Sign, DocuSign,
+			// Adobe, …), on every purpose including `qs_original`: the original bytes are kept.
+			if (pdfHasSignature(input)) return skipped(originalBytes, "signed_pdf", mime)
 			const compressed = await compressPdfBytes(input)
 			const savings = (originalBytes - compressed.byteLength) / originalBytes
 			if (savings < AI_COMPRESSION_MIN_SAVINGS_RATIO) {
