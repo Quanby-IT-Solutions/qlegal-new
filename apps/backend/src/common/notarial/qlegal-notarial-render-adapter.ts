@@ -2,6 +2,7 @@ import { HttpException, HttpStatus, Logger, NotFoundException } from "@nestjs/co
 import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or } from "drizzle-orm"
 
 import {
+	certificateInstrumentForDocumentType,
 	normalizeEdstAtcCode,
 	resolveEdstStampsFromRow,
 	resolveNotarialBookFooterFields,
@@ -24,7 +25,7 @@ import {
 } from "@repo/db/schema"
 import {
 	certificateNotaryPrefill,
-	clauseKeyForAct,
+	clauseKeyForRenderInput,
 	EDST_STATUS_LABELS,
 	edstDetailLines,
 	formatCalendarDate,
@@ -756,6 +757,8 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 	const verifyUrl = qlegalNotarialVerifyUrl(entry, origin)
 	const notarialRegistryId = liveNotarialRegistryId(rows.act.scExternalRef, rows.act.scEnvironment)
 	const actType = mapQlegalActType(rows.notarizationType)
+	// A document type with its own certificate (Contract Affecting Land) picks it here.
+	const instrument = certificateInstrumentForDocumentType(rows.receipt?.documentType)
 	return {
 		enp: {
 			fullName: sealDisplayName(rows.enp),
@@ -780,6 +783,7 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 		edst: edstFromReceipt(rows.receipt, rows.act.title),
 		affiants: rows.affiants,
 		actType,
+		...(instrument ? { instrument } : {}),
 		...(actType === "COPY_CERTIFICATION" && rows.ctc
 			? {
 					clauseText: {
@@ -1775,7 +1779,7 @@ export async function qlegalNotaryCertificatePrefill(
 export type CertificatePlacementPrefill = {
 	prefill: CertificatePrefill
 	actType: NotarialRenderAct
-	clause: ReturnType<typeof clauseKeyForAct>
+	clause: ReturnType<typeof clauseKeyForRenderInput>
 	signerCount: number
 }
 
@@ -1856,9 +1860,11 @@ export async function certificatePrefillForPlacement(
 		stamps: edst.stamps,
 	})
 	const location = text(loose?.ipLocation)
+	const instrument = certificateInstrumentForDocumentType(loose?.receipt?.documentType)
 	return {
 		actType,
-		clause: clauseKeyForAct(actType),
+		// Same clause the seal resolves, so the backdrop's notary slot pins the same layout.
+		clause: clauseKeyForRenderInput({ actType, ...(instrument ? { instrument } : {}) }),
 		signerCount: affiants.length,
 		prefill: {
 			notary,

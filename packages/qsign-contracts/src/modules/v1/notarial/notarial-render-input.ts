@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { NOTARIAL_INSTRUMENTS } from "./jurat-layout.js"
+
 /**
  * What a host hands `@repo/notarial-pdf` to render one notarial act.
  *
@@ -152,6 +154,11 @@ export const NotarialRenderInputSchema = z.object({
 	ipLocation: z.string().nullable().optional(),
 	mode: NotarialRenderModeSchema,
 	parcelCount: z.number().int().positive().optional(),
+	/**
+	 * QLegal host patch: the instrument, when its certificate differs from the
+	 * act's (see `NOTARIAL_INSTRUMENTS`). Absent: the act's own certificate.
+	 */
+	instrument: z.enum(NOTARIAL_INSTRUMENTS).optional(),
 	/**
 	 * Live Notarial Registry ID (`NRID-…`) from the Supreme Court sync.
 	 * Absent until a real id exists. A stub id is not a value.

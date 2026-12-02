@@ -26,6 +26,7 @@ import {
 	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	certificateLayout,
 	clauseKeyForAct,
+	clauseKeyForRenderInput,
 	formatManilaSwornDate,
 	juratSnapshotFromNotarialRenderInput,
 	measureClauseFit,
@@ -575,11 +576,7 @@ export function certificateLayoutForInput(
 	input: NotarialRenderInput,
 	layoutVersion: number
 ): CertificateLayout {
-	return certificateLayout(
-		layoutVersion,
-		input.affiants.length,
-		clauseKeyForAct(input.actType) as CertificateClauseKey
-	)
+	return certificateLayout(layoutVersion, input.affiants.length, clauseKeyForRenderInput(input))
 }
 
 export type CertificateFitFinding = { warning: RevisionWarning; blocking: boolean }

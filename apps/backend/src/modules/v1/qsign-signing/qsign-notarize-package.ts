@@ -1,7 +1,7 @@
 import { HttpException, Logger, NotFoundException } from "@nestjs/common"
 import { createHash } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, eq, isNotNull, or } from "drizzle-orm"
+import { and, asc, eq, isNotNull, isNull, or } from "drizzle-orm"
 import { PDFDocument, type PDFFont } from "pdf-lib"
 
 import type { SigningScope } from "@repo/contracts"
@@ -10,7 +10,7 @@ import {
 	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	certificateLayout,
 	certificateLayoutVersionForClause,
-	clauseKeyForAct,
+	clauseKeyForRenderInput,
 	composeResolvedNotarizedPdf,
 	describeFrameSkips,
 	drawRevisionNotice,
@@ -19,6 +19,7 @@ import {
 	generateVerificationCode,
 	juratSnapshotFromNotarialRenderInput,
 	mergeSignatures,
+	notarialLayoutForRenderInput,
 	NotarialRenderError,
 	renderNotarialCertificate,
 	stampNotarialDocumentPages,
@@ -28,6 +29,7 @@ import {
 	type SignatureToMerge,
 	type TextOverlayBox,
 } from "@repo/notarial-pdf"
+import { clauseAcceptsCertificateFields } from "@repo/qsign-contracts/jurat-layout"
 import type { NotarialRenderAct, NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
 import {
 	CertificateError,
@@ -261,18 +263,22 @@ export async function composeQsignUnsignedPackage(
 	const original = input.preSanitized
 		? input.originalPdf
 		: await sanitizePdfBytes(input.originalPdf, "complete")
-	const merged = await mergeSignatures(original, input.signatures)
+	// The instrument's clause when it has one (a Contract Affecting Land acknowledgment).
+	const clause = clauseKeyForRenderInput(input.renderInput)
+	// Fields the ENP plotted on the certificate page itself (land acknowledgment) go on after
+	// the certificate is resolved, so its redraw cannot paint over them. Every other act merges
+	// exactly as before.
+	const { content: contentInk, certificate: certificateInk } = clauseAcceptsCertificateFields(
+		clause
+	)
+		? splitCertificatePageInk(input.signatures, await pdfPageCount(original))
+		: { content: input.signatures, certificate: [] }
+	const merged = await mergeSignatures(original, contentInk)
 	const overlaid = await withTextOverlays(merged.bytes, input.textOverlays)
-	const layoutVersion =
-		input.layoutVersion ??
-		certificateLayoutVersionForClause(clauseKeyForAct(input.renderInput.actType))
+	const layoutVersion = input.layoutVersion ?? certificateLayoutVersionForClause(clause)
 	const certificateBytes = await renderNotarialCertificate(input.renderInput, { layoutVersion })
 	const appended = await appendCertificate(overlaid.bytes, certificateBytes)
-	const layout = certificateLayout(
-		layoutVersion,
-		input.renderInput.affiants.length,
-		clauseKeyForAct(input.renderInput.actType)
-	)
+	const layout = certificateLayout(layoutVersion, input.renderInput.affiants.length, clause)
 	const code = input.verificationCode ?? generateVerificationCode()
 	// Only v11 stamps the reference header and seal card on uploaded pages. A
 	// v10 (or older) package renders exactly as it did at 4759584: the
@@ -286,13 +292,18 @@ export async function composeQsignUnsignedPackage(
 		certificatePages: appended.certificatePages,
 		layoutVersion: layout.version,
 		signerCount: input.renderInput.affiants.length,
-		notarialLayout: layoutKeyForAct(input.renderInput.actType),
+		notarialLayout:
+			notarialLayoutForRenderInput(input.renderInput) ?? layoutKeyForAct(input.renderInput.actType),
 		// v11 stamps the reference header and seal card after resolve, so the
 		// signature covers them. v10 and older keep the registration frame.
 		pageFrame: referenceFrame ? "qsign-reference" : "registration",
 	})
+	const certified =
+		certificateInk.length > 0
+			? (await mergeSignatures(resolved.bytes, withoutCountParentheses(certificateInk))).bytes
+			: resolved.bytes
 	const stamped = referenceFrame
-		? await stampReferenceFrame(resolved.bytes, {
+		? await stampReferenceFrame(certified, {
 				layoutVersion: layout.version,
 				notary: {
 					name: input.renderInput.enp.fullName,
@@ -309,7 +320,7 @@ export async function composeQsignUnsignedPackage(
 				...(input.sealCards ? { sealCards: input.sealCards } : {}),
 				...(input.includeSealCards === false ? { includeSealCards: false } : {}),
 			})
-		: { bytes: resolved.bytes, frameSkips: [] }
+		: { bytes: certified, frameSkips: [] }
 	const bytes = input.revisionNotice?.trim()
 		? await withRevisionNotice(stamped.bytes, {
 				notice: input.revisionNotice,
@@ -821,6 +832,57 @@ export async function loadNotaryCertificateFieldGeometry(
 	return readNotaryCertificateField(tx, scopeMatch!)
 }
 
+/** The ENP's hand-placed text fields, for the Contract Affecting Land certificate check. */
+export async function loadNotaryTextFields(
+	tx: SigningTx,
+	scope: SigningScope
+): Promise<NotaryTextField[]> {
+	const scopeMatch =
+		scope.kind === "quicksign"
+			? eq(signingDocumentFields.quicksignProjectId, scope.quicksignProjectId)
+			: and(
+					eq(signingDocumentFields.appointmentId, scope.appointmentId),
+					eq(signingDocumentFields.documentFileObjectId, scope.documentFileObjectId)
+				)
+	return tx
+		.select({
+			page: signingDocumentFields.page,
+			signatureValue: signingDocumentFields.signatureValue,
+		})
+		.from(signingDocumentFields)
+		.where(
+			and(
+				scopeMatch,
+				eq(signingDocumentFields.role, "notary"),
+				eq(signingDocumentFields.type, "text"),
+				isNull(signingDocumentFields.purpose)
+			)
+		)
+}
+
+export type NotaryTextField = { page: number; signatureValue: string | null }
+
+/**
+ * Contract Affecting Land: the certificate prints its pages and parcels blanks empty, "______ (__)",
+ * and the ENP plots a text field for the text and one for the number of each on the certificate page. The act is not sealed until there
+ * are `required` such fields and every one is filled. Null when the package may be sealed.
+ */
+export function certificateTextFieldsMessage(
+	fields: readonly NotaryTextField[],
+	contentPageCount: number,
+	required: number
+): string | null {
+	if (required < 1) return null
+	const onCertificate = fields.filter(field => field.page > contentPageCount)
+	if (onCertificate.length < required) {
+		return `Plot a text field for each blank on the notarial certificate (the text and the number in parentheses, for the pages and for the parcels: ${required} in all) before completing.`
+	}
+	if (onCertificate.some(field => !field.signatureValue?.trim())) {
+		return "Fill every text field on the notarial certificate before completing."
+	}
+	return null
+}
+
 /** Prefer ceremony locked-field ink; fall back to the ENP profile ledger image. */
 export function withNotaryCertificateInk(
 	renderInput: NotarialRenderInput,
@@ -926,6 +988,36 @@ async function stampReferenceFrame(
 		bytes: await pdf.save({ useObjectStreams: false }),
 		frameSkips: describeFrameSkips(skips),
 	}
+}
+
+export async function pdfPageCount(bytes: Uint8Array): Promise<number> {
+	return (await PDFDocument.load(bytes, { ignoreEncryption: true })).getPageCount()
+}
+
+/** Ink on the uploaded pages, and ink the ENP plotted on the appended certificate page. */
+export function splitCertificatePageInk(
+	signatures: readonly SignatureToMerge[],
+	contentPageCount: number
+): { content: SignatureToMerge[]; certificate: SignatureToMerge[] } {
+	return {
+		content: signatures.filter(signature => signature.pageNumber <= contentPageCount),
+		certificate: signatures.filter(signature => signature.pageNumber > contentPageCount),
+	}
+}
+
+/**
+ * The land certificate already prints the parentheses around the number, "______ (__)". A value
+ * the ENP typed as "(3)" would print as "((3))", so one pair wrapping the whole typed text is
+ * dropped. Nothing is added or filled in; images and every other text are untouched.
+ */
+export function withoutCountParentheses(
+	signatures: readonly SignatureToMerge[]
+): SignatureToMerge[] {
+	return signatures.map(signature => {
+		if (signature.signatureType !== "typed") return signature
+		const match = /^\(\s*([^()]*?)\s*\)$/.exec(signature.signatureValue.trim())
+		return match?.[1] ? { ...signature, signatureValue: match[1] } : signature
+	})
 }
 
 async function appendCertificate(
