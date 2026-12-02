@@ -162,7 +162,14 @@ vi.mock("@repo/signing-ui", () => ({
 		fields,
 	}: {
 		fileUrl: string
-		fields: { id: string; label: string; color?: string; interactive?: boolean; signed: boolean }[]
+		fields: {
+			id: string
+			label: string
+			color?: string
+			interactive?: boolean
+			signed: boolean
+			previewValue?: string
+		}[]
 	}) => (
 		<div
 			data-testid="qsign-pdf-viewer"
@@ -170,7 +177,7 @@ vi.mock("@repo/signing-ui", () => ({
 			data-fields={fields
 				.map(
 					field =>
-						`${field.id}|${field.label}|${field.color ?? ""}|${field.interactive === false ? "ro" : "rw"}|${field.signed ? "signed" : "open"}`
+						`${field.id}|${field.label}|${field.color ?? ""}|${field.interactive === false ? "ro" : "rw"}|${field.signed ? "signed" : "open"}|${field.previewValue?.startsWith("data:image") ? "sample" : "none"}`
 				)
 				.join(",")}
 		/>
@@ -302,7 +309,7 @@ describe("QsignFieldPlacement", () => {
 			// Read-only: not interactive, not signed, labelled with whose it is, in the editor's colour.
 			expect(viewer).toHaveAttribute(
 				"data-fields",
-				expect.stringContaining("Elena Cruz — Signature|#3B82F6|ro|open")
+				expect.stringContaining("Elena Cruz — Signature|#3B82F6|ro|open|sample")
 			)
 			expect(within(dialog).getByText("Elena Cruz")).toBeInTheDocument()
 		})

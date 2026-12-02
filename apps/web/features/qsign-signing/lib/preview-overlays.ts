@@ -12,10 +12,33 @@ import {
 const PREVIEW_PENDING_NOTE = "Awaiting signature"
 
 /**
+ * A handwritten-looking sample at a typical saved-signature aspect (~2.86:1, 400×140).
+ * Used only in the plotting preview so the ENP can judge position and whether the mark
+ * would overflow the box. It is never saved onto the document.
+ */
+export const PLOT_PREVIEW_SAMPLE_SIGNATURE = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+	'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="140" viewBox="0 0 400 140" fill="none">\n  <path d="M24 92 C36 40 70 32 86 68 C92 84 78 102 62 94 C90 70 130 58 158 78 C172 88 168 108 148 102 C180 86 220 62 252 80 C268 90 266 108 246 104 C280 88 330 70 372 86 M48 108 C120 118 220 116 360 98 M300 52 C320 44 348 48 366 40" stroke="#111111" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>\n</svg>'
+)}`
+
+/** A shorter two-letter sample (~1.67:1, 200×120) for initials fields. */
+export const PLOT_PREVIEW_SAMPLE_INITIALS = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+	'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120" viewBox="0 0 200 120" fill="none">\n  <path d="M24 96 C28 36 70 28 88 58 C70 52 40 70 36 96 M78 40 C90 70 84 110 76 112 M112 96 C118 40 160 30 176 62 C164 54 132 72 128 98 M168 40 C176 70 172 110 164 112" stroke="#111111" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>\n</svg>'
+)}`
+
+export function plotPreviewSampleForType(type: string): string | undefined {
+	if (type === "SIGNATURE") return PLOT_PREVIEW_SAMPLE_SIGNATURE
+	if (type === "INITIAL") return PLOT_PREVIEW_SAMPLE_INITIALS
+	return undefined
+}
+
+/**
  * The plotted fields as the ENP's read-only preview draws them: every box in its signer's
  * palette colour (the colour the editor used), labelled with whose it is and what it is.
- * No handles, nothing selectable. `fields` is the editor's working copy, so a field that was
- * just placed or moved shows where it will sit.
+ * Signature and initials fields include a sample mark, fitted the same way real ink is
+ * drawn, so the ENP can check position and overflow. No handles, nothing selectable.
+ * `fields` is the editor's working copy, so a field that was just placed or moved shows
+ * where it will sit. Every signer's signature fields get a sample — principals and the ENP
+ * alike — because they will all be signed later.
  */
 export function placementPreviewOverlays(
 	fields: readonly DocumentField[],
@@ -43,6 +66,7 @@ export function placementPreviewOverlays(
 		},
 		size: { width: field.size.width, height: field.size.height },
 		signed: false,
+		previewValue: plotPreviewSampleForType(field.type),
 		rotation: field.rotation,
 		interactive: false,
 		color: byId.get(field.recipientId)?.color,

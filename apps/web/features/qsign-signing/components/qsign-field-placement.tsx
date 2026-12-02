@@ -444,7 +444,7 @@ export function QsignFieldPlacement({
 				open={previewOpen}
 				onOpenChange={setPreviewOpen}
 				title="Preview: where the fields sit"
-				description="A read-only view of the document with each signer's fields where you placed them. Nothing is saved or signed here, and you can complete plotting without opening it."
+				description="A read-only view of the document with each signer's fields where you placed them. Signature and initials fields show a sample mark, fitted the same way a real signature is drawn and clipped to the box, so you can check position and whether the mark would overflow. The sample is not saved, and you can complete plotting without opening this."
 				documentUrl={backdrop?.url ?? url}
 				fields={previewFields}
 				legend={previewLegend}
