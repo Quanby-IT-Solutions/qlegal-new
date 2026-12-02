@@ -24,6 +24,16 @@ describe("postpaid session-date billing", () => {
 		)
 	})
 
+	it("scopes current unbilled usage to the current Manila billable month", () => {
+		// Prior-month unattached postpaid / active waives must not roll into "This month (unbilled)".
+		expect(serviceSource).toMatch(
+			/Current: unbilled postpaid[\s\S]*?inBillablePeriod,[\s\S]*?or\(gt\(clientTokenLedger\.postpaidTokens, 0\), freeCovered, activeWaive\)/
+		)
+		expect(serviceSource).not.toMatch(
+			/or\(gt\(clientTokenLedger\.postpaidTokens, 0\), and\(freeCovered, inBillablePeriod\), activeWaive\)/
+		)
+	})
+
 	it("keeps invoice totals on postpaidTokens only (free cover not billed)", () => {
 		// Statement totals still sum attached postpaidTokens; free cover is usage-only.
 		expect(serviceSource).toContain(
