@@ -104,6 +104,7 @@ import {
 	LAND_AUTO_PLACED_METADATA_KEY,
 	planLandCertificateFields,
 	type LandFieldOwner,
+	type LandMarginSigner,
 } from "./qsign-land-certificate-fields"
 import {
 	certificateFirstPageNumber,
@@ -2623,8 +2624,8 @@ export class QsignSigningService {
 					layout,
 				})
 			)
-			// Contract Affecting Land: the blanks' text fields and the principals' margin
-			// signatures are placed for the ENP, once each. The editor still opens if this fails.
+			// Contract Affecting Land: the blanks' text fields and each principal's and
+			// witness's margin signature are placed for the ENP, once each. The editor still opens if this fails.
 			if (clauseAcceptsCertificateFields(placement.clause)) {
 				try {
 					certificateFieldsPlaced = await this.ensureLandCertificateFields({
@@ -2695,7 +2696,7 @@ export class QsignSigningService {
 
 	/**
 	 * Contract Affecting Land: place the certificate's four blank text fields for the ENP and one
-	 * margin signature per principal, as ordinary fields the ENP may move, resize or delete.
+	 * margin signature per principal and per witness, as ordinary fields the ENP may move, resize or delete.
 	 * Each is placed once (see `qsign-land-certificate-fields.ts`): an audit row records its key,
 	 * and a recorded key is never placed again. Nothing is placed once a field is signed or the
 	 * plot was sent. Runs under the same scope lock as a field save. Returns how many were placed.
@@ -2712,16 +2713,19 @@ export class QsignSigningService {
 		const { scope, party } = input
 		const blanks = await landBlankFieldBoxes(input.layout, input.prefill)
 		const preSigned = await this.preSignedPartySignerIds(scope)
-		// Principals only: witnesses (and the ENP) sign elsewhere, or get a field by hand.
-		const principals: LandFieldOwner[] = party.signers
-			.filter(signer => signer.role === "principal" && !preSigned.has(signer.id))
-			.map(signer =>
-				scope.kind === "quicksign"
-					? { quicksignSignerId: signer.id, signerUserId: null }
-					: { quicksignSignerId: null, signerUserId: signer.userId ?? null }
-			)
-			.filter(owner => owner.quicksignSignerId ?? owner.signerUserId)
-		const marginBoxes = landMarginSignatureFieldBoxes(input.layout, principals.length)
+		// Principals first, then witnesses, each in roster order. The ENP gets none.
+		const marginSigners: LandMarginSigner[] = (["principal", "witness"] as const).flatMap(role =>
+			party.signers
+				.filter(signer => signer.role === role && !preSigned.has(signer.id))
+				.map(signer => ({
+					...(scope.kind === "quicksign"
+						? { quicksignSignerId: signer.id, signerUserId: null }
+						: { quicksignSignerId: null, signerUserId: signer.userId ?? null }),
+					role,
+				}))
+				.filter(owner => owner.quicksignSignerId ?? owner.signerUserId)
+		)
+		const marginBoxes = landMarginSignatureFieldBoxes(input.layout, marginSigners.length)
 		if (blanks.length === 0 && marginBoxes.length === 0) return 0
 		const notary: LandFieldOwner | null =
 			blanks.length === 0
@@ -2764,7 +2768,7 @@ export class QsignSigningService {
 				page,
 				blanks,
 				notary,
-				principals,
+				marginSigners,
 				marginBoxes,
 				placed: new Set(recorded.flatMap(row => (row.key ? [row.key] : []))),
 			})

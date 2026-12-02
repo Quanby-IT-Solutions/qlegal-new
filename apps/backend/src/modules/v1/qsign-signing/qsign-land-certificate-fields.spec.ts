@@ -10,29 +10,38 @@ import {
 	landBlankPlacementKey,
 	landMarginPlacementKey,
 	planLandCertificateFields,
+	type LandMarginSigner,
 } from "./qsign-land-certificate-fields"
 
 /** Contract Affecting Land: what the editor's first open places, and what it never places twice. */
 describe("planLandCertificateFields", () => {
 	const layout = certificateLayout(11, 2, "ACKNOWLEDGMENT_LAND")
 	const notary = { quicksignSignerId: "notary-1", signerUserId: null }
-	const principals = [
-		{ quicksignSignerId: "signer-1", signerUserId: null },
-		{ quicksignSignerId: "signer-2", signerUserId: null },
+	const principals: LandMarginSigner[] = [
+		{ quicksignSignerId: "signer-1", signerUserId: null, role: "principal" },
+		{ quicksignSignerId: "signer-2", signerUserId: null, role: "principal" },
 	]
+	const witnesses: LandMarginSigner[] = [
+		{ quicksignSignerId: "signer-w", signerUserId: null, role: "witness" },
+	]
+	const marginSigners = [...principals, ...witnesses]
 
-	async function plan(placed: string[] = [], who = notary as typeof notary | null) {
+	async function plan(
+		placed: string[] = [],
+		who = notary as typeof notary | null,
+		parties = marginSigners
+	) {
 		return planLandCertificateFields({
 			page: 3,
 			blanks: await landBlankFieldBoxes(layout),
 			notary: who,
-			principals,
-			marginBoxes: landMarginSignatureFieldBoxes(layout, principals.length),
+			marginSigners: parties,
+			marginBoxes: landMarginSignatureFieldBoxes(layout, parties.length),
 			placed: new Set(placed),
 		})
 	}
 
-	it("the four blanks for the ENP, then a rotated margin signature per principal", async () => {
+	it("the four blanks for the ENP, then a rotated margin signature per principal, then each witness", async () => {
 		const fields = await plan()
 		expect(fields.map(field => field.key)).toEqual([
 			"land:pages_text",
@@ -41,20 +50,23 @@ describe("planLandCertificateFields", () => {
 			"land:parcels_number",
 			"land:margin:signer-1",
 			"land:margin:signer-2",
+			"land:margin:signer-w",
 		])
 		for (const field of fields.slice(0, 4)) {
 			expect(field).toMatchObject({ role: "notary", type: "text", page: 3, rotation: 0 })
 			expect(field.quicksignSignerId).toBe("notary-1")
 		}
 		expect(fields[1]!.label).toBe(LAND_BLANK_LABELS.pages_number)
+		expect(fields.slice(4).map(field => field.role)).toEqual(["principal", "principal", "witness"])
 		for (const field of fields.slice(4)) {
 			expect(field).toMatchObject({
-				role: "principal",
 				type: "signature",
 				rotation: 270,
 				label: LAND_MARGIN_SIGNATURE_LABEL,
 			})
 		}
+		// Principals sit above the witness: the first box is higher on the page (smaller y).
+		expect(fields[4]!.y).toBeLessThan(fields[6]!.y)
 	})
 
 	it("skips every key already placed, so nothing comes back once moved or removed", async () => {
@@ -62,6 +74,7 @@ describe("planLandCertificateFields", () => {
 			landBlankPlacementKey("pages_text"),
 			landBlankPlacementKey("parcels_number"),
 			landMarginPlacementKey(principals[0]!),
+			landMarginPlacementKey(witnesses[0]!),
 		]
 		expect((await plan(placed)).map(field => field.key)).toEqual([
 			"land:pages_number",
@@ -80,8 +93,8 @@ describe("planLandCertificateFields", () => {
 				page: 3,
 				blanks: await landBlankFieldBoxes(plain),
 				notary,
-				principals,
-				marginBoxes: landMarginSignatureFieldBoxes(plain, principals.length),
+				marginSigners,
+				marginBoxes: landMarginSignatureFieldBoxes(plain, marginSigners.length),
 				placed: new Set(),
 			})
 		).toEqual([])

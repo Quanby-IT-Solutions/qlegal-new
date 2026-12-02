@@ -229,7 +229,8 @@ suite("Contract Affecting Land certificate fields are placed once, on Postgres",
 				('principal-1', 'pedro@example.com', 'Pedro Santos'),
 				('principal-2', 'maria@example.com', 'Maria Cruz'),
 				('principal-3', 'juan@example.com', 'Juan Cruz'),
-				('witness-1', 'ana@example.com', 'Ana Reyes')`
+				('witness-1', 'ana@example.com', 'Ana Reyes'),
+				('witness-2', 'liza@example.com', 'Liza Reyes')`
 		)
 		await client.query(`INSERT INTO file_objects (id) VALUES ('file-1'), ('file-2')`)
 		await client.query(
@@ -346,8 +347,8 @@ suite("Contract Affecting Land certificate fields are placed once, on Postgres",
 		}
 	}
 
-	it("places the four blank text fields for the ENP and a margin signature per principal", async () => {
-		expect(await place(quicksign)).toBe(6)
+	it("places the four blank text fields for the ENP and a margin signature per principal and witness", async () => {
+		expect(await place(quicksign)).toBe(7)
 		const rows = await fields(quicksign)
 		const text = rows.filter(row => row.type === "text")
 		expect(text).toHaveLength(4)
@@ -366,19 +367,22 @@ suite("Contract Affecting Land certificate fields are placed once, on Postgres",
 			"Number of parcels (in words)",
 		])
 		const margin = rows.filter(row => row.type === "signature")
-		// Principals only: the witness and the ENP get none.
-		expect(margin.map(row => row.quicksign_signer_id).sort()).toEqual(["signer-1", "signer-2"])
+		// Principals first, then the witness. The ENP gets none.
+		expect(margin.map(row => row.quicksign_signer_id)).toEqual(["signer-1", "signer-2", "signer-w"])
+		expect(margin.map(row => row.role)).toEqual(["principal", "principal", "witness"])
 		for (const row of margin) {
-			expect(row).toMatchObject({ role: "principal", page: 3, rotation: 270 })
+			expect(row).toMatchObject({ page: 3, rotation: 270 })
 			expect(row.x + row.width).toBeLessThan(80)
 			expect(row.height).toBeGreaterThan(row.width)
 		}
+		expect(margin[0]!.y).toBeLessThan(margin[2]!.y)
 		const audits = await client.query<{ metadata: Record<string, unknown> }>(
 			`SELECT metadata FROM signing_audit_events WHERE quicksign_project_id = 'project-1' AND event = 'field_placed'`
 		)
 		expect(audits.rows.map(row => row.metadata.autoPlaced).sort()).toEqual([
 			"land:margin:signer-1",
 			"land:margin:signer-2",
+			"land:margin:signer-w",
 			"land:pages_number",
 			"land:pages_text",
 			"land:parcels_number",
@@ -390,7 +394,7 @@ suite("Contract Affecting Land certificate fields are placed once, on Postgres",
 		await place(quicksign)
 		expect(await place(quicksign)).toBe(0)
 		const placed = await fields(quicksign)
-		expect(placed).toHaveLength(6)
+		expect(placed).toHaveLength(7)
 		// The ENP widens one blank's field, moves a margin signature and removes another blank's field.
 		const [removed, widened, ...rest] = placed.filter(row => row.type === "text")
 		const moved = placed.find(row => row.type === "signature")!
@@ -403,7 +407,7 @@ suite("Contract Affecting Land certificate fields are placed once, on Postgres",
 		expect(rest.length).toBe(2)
 		expect(await place(quicksign)).toBe(0)
 		const after = await fields(quicksign)
-		expect(after).toHaveLength(5)
+		expect(after).toHaveLength(6)
 		expect(after.filter(row => row.label === removed!.label)).toHaveLength(0)
 		expect(after.find(row => row.label === widened!.label)!.width).toBeCloseTo(widened!.width + 30)
 		const movedAfter = after.find(
@@ -412,18 +416,25 @@ suite("Contract Affecting Land certificate fields are placed once, on Postgres",
 		expect(movedAfter.y).toBeCloseTo(moved.y + 40)
 	})
 
-	it("a principal added later gets only their own margin signature", async () => {
+	it("a principal or witness added later gets only their own margin signature", async () => {
 		await place(quicksign)
 		await client.query(
 			`INSERT INTO quicksign_signers (id, project_id, role, email, user_id)
 			 VALUES ('signer-3', 'project-1', 'principal', 'juan@example.com', 'principal-3')`
 		)
 		expect(await place(quicksign, 3)).toBe(1)
+		await client.query(
+			`INSERT INTO quicksign_signers (id, project_id, role, email, user_id)
+			 VALUES ('signer-w2', 'project-1', 'witness', 'liza@example.com', 'witness-2')`
+		)
+		expect(await place(quicksign, 3)).toBe(1)
 		const margin = (await fields(quicksign)).filter(row => row.type === "signature")
-		expect(margin.map(row => row.quicksign_signer_id).sort()).toEqual([
-			"signer-1",
-			"signer-2",
-			"signer-3",
+		expect(margin.map(row => [row.quicksign_signer_id, row.role])).toEqual([
+			["signer-1", "principal"],
+			["signer-2", "principal"],
+			["signer-3", "principal"],
+			["signer-w", "witness"],
+			["signer-w2", "witness"],
 		])
 	})
 
@@ -444,14 +455,17 @@ suite("Contract Affecting Land certificate fields are placed once, on Postgres",
 		expect(await fields(quicksign)).toHaveLength(1)
 	})
 
-	it("binds a meeting's fields to the ENP's and each principal's account", async () => {
-		expect(await place(meeting, 1)).toBe(5)
+	it("binds a meeting's fields to the ENP's, each principal's and each witness's account", async () => {
+		expect(await place(meeting, 1)).toBe(6)
 		const rows = await fields(meeting)
 		expect(
 			rows.filter(row => row.type === "text").every(row => row.signer_user_id === "enp-1")
 		).toBe(true)
-		expect(rows.filter(row => row.type === "signature").map(row => row.signer_user_id)).toEqual([
-			"principal-1",
+		expect(
+			rows.filter(row => row.type === "signature").map(row => [row.signer_user_id, row.role])
+		).toEqual([
+			["principal-1", "principal"],
+			["witness-1", "witness"],
 		])
 		expect(await place(meeting, 1)).toBe(0)
 	})

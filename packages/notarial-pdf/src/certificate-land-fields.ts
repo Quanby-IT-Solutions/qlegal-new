@@ -57,7 +57,7 @@ export const LAND_MARGIN_SIGNATURE = {
 	pad: 3,
 	/** Space between two boxes. */
 	gap: 6,
-	/** A lone principal does not get a box the height of the page. */
+	/** A lone party does not get a box the height of the page. */
 	maxHeight: 132,
 } as const
 
@@ -199,12 +199,13 @@ export async function landBlankFieldBoxes(
 }
 
 /**
- * One signature box per principal in the land certificate's wide, empty left
- * margin, top to bottom along the body, rotated 270 so the signature runs
- * bottom-to-top as in the Supreme Court's Template 2. `count` boxes share the
- * body's height; each is at most {@link LAND_MARGIN_SIGNATURE.maxHeight}.
+ * One signature box per party (each principal, then each witness) in the land
+ * certificate's wide, empty left margin, top to bottom along the body, rotated
+ * 270 so the signature runs bottom-to-top as in the Supreme Court's Template 2.
+ * `count` boxes share the body's height; each is at most
+ * {@link LAND_MARGIN_SIGNATURE.maxHeight}.
  *
- * Empty for a layout without the wide margin or for no principals.
+ * Empty for a layout without the wide margin or for no parties.
  */
 export function landMarginSignatureFieldBoxes(
 	layout: CertificateLayout,

@@ -1,7 +1,7 @@
 /**
  * QLegal host patch: the Contract Affecting Land certificate's auto-placed
  * fields. The four text fields sit on the printed blanks wherever the clause
- * wraps them, and one rotated signature box per principal sits in the wide,
+ * wraps them, and one rotated signature box per principal and per witness sits in the wide,
  * empty left margin. Nothing here is printed. Fixture people are fake.
  */
 
@@ -160,7 +160,7 @@ describe("the land certificate's four text fields", () => {
 })
 
 describe("the land certificate's margin signatures", () => {
-	it("one rotated box per principal, inside the empty margin, top to bottom", () => {
+	it("one rotated box per party, inside the empty margin, top to bottom", () => {
 		const margin = wideLeftMarginWidth()
 		for (const count of [1, 2, 3, 6]) {
 			const layout = certificateLayout(11, count, LAND)
@@ -182,7 +182,7 @@ describe("the land certificate's margin signatures", () => {
 		}
 	})
 
-	it("none without principals or on a layout without the wide margin", () => {
+	it("none without parties or on a layout without the wide margin", () => {
 		expect(landMarginSignatureFieldBoxes(certificateLayout(11, 2, LAND), 0)).toEqual([])
 		expect(landMarginSignatureFieldBoxes(certificateLayout(11, 2, "ACKNOWLEDGMENT"), 2)).toEqual([])
 	})
