@@ -80,7 +80,9 @@ vi.mock("@repo/signing-ui", () => ({
 		onPreview,
 		onDone,
 		doneLabel,
+		existingFields,
 	}: {
+		existingFields?: unknown[]
 		onPreview?: () => void
 		onDone?: () => void
 		doneLabel?: string
@@ -105,6 +107,7 @@ vi.mock("@repo/signing-ui", () => ({
 			data-done-disabled={String(doneDisabled)}
 			data-done-reason={doneDisabledReason}
 			data-initial-type={initialFieldType === null ? "none" : initialFieldType}
+			data-existing={existingFields?.length ?? 0}
 		>
 			<span>{recipients.map(recipient => recipient.name).join(", ")}</span>
 			{onPreview ? (
@@ -159,7 +162,14 @@ vi.mock("@repo/signing-ui", () => ({
 		fields,
 	}: {
 		fileUrl: string
-		fields: { id: string; label: string; color?: string; interactive?: boolean; signed: boolean }[]
+		fields: {
+			id: string
+			label: string
+			color?: string
+			interactive?: boolean
+			signed: boolean
+			previewValue?: string
+		}[]
 	}) => (
 		<div
 			data-testid="qsign-pdf-viewer"
@@ -167,7 +177,7 @@ vi.mock("@repo/signing-ui", () => ({
 			data-fields={fields
 				.map(
 					field =>
-						`${field.id}|${field.label}|${field.color ?? ""}|${field.interactive === false ? "ro" : "rw"}|${field.signed ? "signed" : "open"}`
+						`${field.id}|${field.label}|${field.color ?? ""}|${field.interactive === false ? "ro" : "rw"}|${field.signed ? "signed" : "open"}|${field.previewValue?.startsWith("data:image") ? "sample" : "none"}`
 				)
 				.join(",")}
 		/>
@@ -299,7 +309,7 @@ describe("QsignFieldPlacement", () => {
 			// Read-only: not interactive, not signed, labelled with whose it is, in the editor's colour.
 			expect(viewer).toHaveAttribute(
 				"data-fields",
-				expect.stringContaining("Elena Cruz — Signature|#3B82F6|ro|open")
+				expect.stringContaining("Elena Cruz — Signature|#3B82F6|ro|open|sample")
 			)
 			expect(within(dialog).getByText("Elena Cruz")).toBeInTheDocument()
 		})
@@ -837,6 +847,97 @@ describe("QsignFieldPlacement", () => {
 
 		await waitFor(() => expect(listSigningFields).toHaveBeenCalledTimes(2))
 		expect(getSigningDocument).toHaveBeenCalledTimes(1)
+	})
+})
+
+describe("Contract Affecting Land: fields the backdrop placed", () => {
+	beforeEach(() => {
+		getSigningDocument.mockReset()
+		listSigningFields.mockReset()
+		replaceSigningFields.mockReset()
+		getNotarialBackdrop.mockReset()
+		backdropEnv.timeoutMs = undefined
+		getSigningDocument.mockResolvedValue({ url: "https://files.example/deed.pdf" })
+		replaceSigningFields.mockResolvedValue({ fields: [], plotCompletedAt: null })
+		vi.stubGlobal(
+			"URL",
+			Object.assign(URL, {
+				createObjectURL: vi.fn(() => "blob:notarial-backdrop"),
+				revokeObjectURL: vi.fn(),
+			})
+		)
+	})
+
+	const placed = (id: string, type: "text" | "signature", role: "notary" | "principal") => ({
+		id,
+		role,
+		type,
+		quicksignSignerId: role === "notary" ? "enp" : "signer-1",
+		signerUserId: null,
+		page: 3,
+		x: 30,
+		y: 300,
+		width: 40,
+		height: 13,
+		rotation: type === "signature" ? 270 : 0,
+		signed: false,
+		purpose: null,
+	})
+
+	it("opens the editor with them even when the first field list was read before they existed", async () => {
+		let resolveBackdrop: (value: unknown) => void = () => undefined
+		getNotarialBackdrop.mockReturnValue(new Promise(resolve => (resolveBackdrop = resolve)))
+		const afterPlacement = [
+			...["a", "b", "c", "d"].map(id => placed(`text-${id}`, "text", "notary")),
+			placed("margin-1", "signature", "principal"),
+		]
+		// The first read is answered before the backdrop placed anything.
+		listSigningFields.mockResolvedValueOnce([]).mockResolvedValue(afterPlacement)
+		render(
+			<QsignFieldPlacement
+				scope={quicksignScope}
+				signers={[
+					...signers,
+					{ id: "enp", name: "Notary", email: "enp@example.com", role: "notary" },
+				]}
+				documentName="Deed.pdf"
+				requireSignaturesToComplete
+			/>
+		)
+		await waitFor(() => expect(listSigningFields).toHaveBeenCalledTimes(1))
+		resolveBackdrop({
+			scope: quicksignScope,
+			pdfBase64: btoa("composed-pdf"),
+			pageCount: 3,
+			contentPageCount: 2,
+			certificateFieldable: true,
+			certificateTextFieldsRequired: 4,
+			certificateFieldsPlaced: true,
+		})
+		const editor = await screen.findByTestId("field-placement-editor")
+		expect(editor).toHaveAttribute("data-existing", "5")
+		expect(listSigningFields).toHaveBeenCalledTimes(2)
+		// All four blanks have their fields: no reminder to plot them.
+		expect(screen.queryByText(/text fields for the ENP/)).toBeNull()
+		vi.unstubAllGlobals()
+	})
+
+	it("reads the list once when the backdrop placed nothing", async () => {
+		getNotarialBackdrop.mockResolvedValue({
+			scope: quicksignScope,
+			pdfBase64: btoa("composed-pdf"),
+			pageCount: 3,
+			contentPageCount: 2,
+			certificateFieldable: true,
+			certificateTextFieldsRequired: 4,
+		})
+		listSigningFields.mockResolvedValue([])
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+		expect(listSigningFields).toHaveBeenCalledTimes(1)
+		// The ENP removed them: the reminder says they are placed for them and asks for them back.
+		expect(screen.getByText(/needs 4 text fields for the ENP/)).toBeInTheDocument()
+		vi.unstubAllGlobals()
 	})
 })
 

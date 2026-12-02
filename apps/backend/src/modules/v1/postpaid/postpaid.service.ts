@@ -2092,7 +2092,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			return and(base, isNull(clientTokenLedger.postpaidStatementId), freeCovered, inBillablePeriod)
 		}
 
-		// Current: unbilled postpaid + free cover in the current Manila month + active waive rows.
+		// Current: unbilled postpaid + free cover + active waive rows in the current Manila month only.
 		const activeWaive = sql`exists (
 			select 1 from ${postpaidWaiveRequests} w
 			where w.ledger_entry_id = ${clientTokenLedger.id}
@@ -2101,7 +2101,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		return and(
 			base,
 			isNull(clientTokenLedger.postpaidStatementId),
-			or(gt(clientTokenLedger.postpaidTokens, 0), and(freeCovered, inBillablePeriod), activeWaive)
+			inBillablePeriod,
+			or(gt(clientTokenLedger.postpaidTokens, 0), freeCovered, activeWaive)
 		)
 	}
 

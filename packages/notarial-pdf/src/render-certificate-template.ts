@@ -381,7 +381,7 @@ async function composeCertificateV11(
 }
 
 /** What composition prints into the body: every value registration knows. */
-function v11Values(
+export function v11Values(
 	layout: CertificateLayout,
 	prefill: CertificatePrefill
 ): Parameters<typeof drawCertificateValuesV11>[3] {

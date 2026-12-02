@@ -553,6 +553,22 @@ function drawNotaryCard(
 }
 
 /**
+ * The facts the v11 clause is worded from. Shared with the land field locator,
+ * so the blanks it finds are the ones this page prints.
+ */
+export function v11ClauseFacts(
+	values: Pick<V11Values, "swornDate" | "clauseFacts" | "signerRows">
+): Parameters<typeof certificateClauseSections>[1] {
+	return {
+		// No date yet reads as a blank to be filled, not a missing word.
+		date: values.swornDate || "                              ",
+		totalPages: values.clauseFacts?.totalPages ?? 2,
+		parcels: values.clauseFacts?.parcels ?? 1,
+		signerCount: values.clauseFacts?.signerCount ?? clauseSignerCountFromRows(values.signerRows),
+	}
+}
+
+/**
  * Every value the page carries, drawn without erasing anything. The composer
  * calls this on blank paper; the act calls it after erasing.
  */
@@ -570,14 +586,7 @@ export function drawCertificateValuesV11(
 	// table. The jurat is the reference (an opening, no closing); every other act
 	// keeps the title and sections its own template defines.
 	const clause = layout.clause ?? "JURAT"
-	const facts = {
-		// No date yet reads as a blank to be filled, not a missing word.
-		date: values.swornDate || "                              ",
-		totalPages: values.clauseFacts?.totalPages ?? 2,
-		parcels: values.clauseFacts?.parcels ?? 1,
-		signerCount: values.clauseFacts?.signerCount ?? clauseSignerCountFromRows(values.signerRows),
-	}
-	const sections = certificateClauseSections(clause, facts)
+	const sections = certificateClauseSections(clause, v11ClauseFacts(values))
 	const title = values.title?.trim() || sections.title
 	drawCentredAt(
 		page,

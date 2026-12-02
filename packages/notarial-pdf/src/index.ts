@@ -64,6 +64,16 @@ export {
 	wideLeftMarginWidth,
 	type CertificateBodyTransform,
 } from "./certificate-layout-v11.js"
+// QLegal host patch: the land certificate's auto-placed field boxes.
+export {
+	LAND_BLANK_FIELD,
+	LAND_BLANK_KEYS,
+	LAND_MARGIN_SIGNATURE,
+	landBlankFieldBoxes,
+	landMarginSignatureFieldBoxes,
+	type CertificateFieldBox,
+	type LandBlankKey,
+} from "./certificate-land-fields.js"
 // QLegal host patch (T-015b): the host pre-checks a corrected ENP name/roll.
 export { assertNotaryTextFitsV11 } from "./certificate-v11-render.js"
 export { certificateNotaryPrefill, type CertificateNotaryPrefill } from "./certificate-prefill.js"
