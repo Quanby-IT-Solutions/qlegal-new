@@ -545,7 +545,6 @@ export function PrincipalUploadDocumentForm({
 	 * Consultation keeps its single combined step.
 	 */
 	const [wizardStep, setWizardStep] = React.useState<"request" | "details">("request")
-	const [managingDocuments, setManagingDocuments] = React.useState(false)
 	const uploadSectionRef = React.useRef<HTMLElement>(null)
 	const scrollToDocumentsPending = React.useRef(false)
 	React.useLayoutEffect(() => {
@@ -907,24 +906,6 @@ export function PrincipalUploadDocumentForm({
 		!docsUploading &&
 		(!requiresNotaryPick || Boolean(notary)) &&
 		(!effectiveLockedEnp || Boolean(effectiveLockedEnp.id))
-	// Advance only for newly attached files, so Back to upload remains usable.
-	const advancedFileIds = React.useRef(new Set<string>())
-	React.useEffect(() => {
-		if (uploadedDocs.length === 0) advancedFileIds.current.clear()
-		if (
-			!pageLayout ||
-			managingDocuments ||
-			isConsultation ||
-			!uploadStepReady ||
-			wizardStep !== "request"
-		)
-			return
-		if (!uploadedDocs.some(doc => !advancedFileIds.current.has(doc.fileObjectId))) return
-		advancedFileIds.current = new Set(uploadedDocs.map(doc => doc.fileObjectId))
-		setDetailsAttempted(false)
-		setDocumentPageIndex(0)
-		setWizardStep("details")
-	}, [pageLayout, managingDocuments, isConsultation, uploadStepReady, wizardStep, uploadedDocs])
 	const wizardSteps = isConsultation
 		? [{ key: "request" as const, label: "Request details" }]
 		: [
@@ -2036,7 +2017,6 @@ export function PrincipalUploadDocumentForm({
 								variant="outline"
 								onClick={() => {
 									setDetailsAttempted(false)
-									setManagingDocuments(true)
 									scrollToDocumentsPending.current = true
 									setWizardStep("request")
 								}}

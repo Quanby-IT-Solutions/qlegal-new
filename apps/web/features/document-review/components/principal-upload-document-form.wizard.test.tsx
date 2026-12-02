@@ -324,6 +324,19 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		tour.currentStep = 0
 		tour.isNextStepVisible = false
 		Element.prototype.scrollIntoView = vi.fn()
+		if (!window.matchMedia) {
+			window.matchMedia = (query: string) =>
+				({
+					matches: false,
+					media: query,
+					onchange: null,
+					addListener: () => {},
+					removeListener: () => {},
+					addEventListener: () => {},
+					removeEventListener: () => {},
+					dispatchEvent: () => false,
+				}) as MediaQueryList
+		}
 		let uploadCount = 0
 		vi.mocked(uploadOpenDocumentFile).mockImplementation(
 			async () => ({ fileObjectId: `file-${++uploadCount}` }) as never
@@ -352,6 +365,28 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.getByText("Preferred notarization appointment")).toBeInTheDocument()
 		expect(screen.getByRole("radiogroup", { name: "Who signs this document?" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Submit request" })).toBeInTheDocument()
+	}, 60_000)
+
+	it("stays on the upload step after the first file so another document can be added (create transaction)", async () => {
+		localStorage.setItem("create-page-spotlight-v1:transaction", "dismissed")
+		const { container } = renderForm(<PrincipalUploadDocumentForm pageLayout />)
+		await uploadFiles(container, ["first.pdf"])
+
+		expect(screen.getByText("1 of 2")).toBeInTheDocument()
+		expect(screen.getByText("Upload Document")).toBeInTheDocument()
+		expect(screen.queryByRole("heading", { name: "Document details" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Remove first.pdf" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Next" })).toBeEnabled()
+
+		await uploadFiles(container, ["second.pdf"])
+		expect(screen.getByRole("button", { name: "Remove first.pdf" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Remove second.pdf" })).toBeInTheDocument()
+		expect(screen.getByText("1 of 2")).toBeInTheDocument()
+		expect(screen.queryByRole("heading", { name: "Document details" })).not.toBeInTheDocument()
+
+		fireEvent.click(screen.getByRole("button", { name: "Next" }))
+		await screen.findByRole("heading", { name: "Document details" }, { timeout: 20_000 })
+		expect(screen.getByRole("button", { name: "Back to documents" })).toBeInTheDocument()
 	}, 60_000)
 
 	it("shows inline errors and submits a single pre-signed party with the uploader as client", async () => {
