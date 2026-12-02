@@ -123,7 +123,7 @@ function hasPdfHeader(pdf: Uint8Array): boolean {
  * (see {@link stripUnneededKeys}): nothing in them is part of what gets sealed.
  *
  * - Already signed: returned untouched. A re-save would invalidate the signature.
- * - Encrypted, corrupt, or no pages: `PdfSanitizeError` with a user-facing message.
+ * - Encrypted (signed or not), corrupt, or no pages: `PdfSanitizeError` with a user-facing message.
  *
  * Deterministic: sanitizing the output again returns the same bytes, so the upload, the preview
  * backdrop and Complete all see one document.
@@ -137,7 +137,12 @@ export async function sanitizePdfForSigning(
 	if (limits.maxBytes !== undefined && pdf.length > limits.maxBytes) {
 		throw new PdfSanitizeError("PDF_TOO_LARGE", { message: pdfTooLargeMessage(limits.maxBytes) })
 	}
-	if (hasPdfSignature(pdf)) return { bytes: pdf, changed: false }
+	if (hasPdfSignature(pdf)) {
+		// A signed file is never rewritten, but an encrypted one is still refused: nothing
+		// downstream decrypts it. Open- and owner-password files alike (parsed trailer, not text).
+		if (await signedPdfIsEncrypted(pdf)) throw new PdfSanitizeError("PDF_ENCRYPTED")
+		return { bytes: pdf, changed: false }
+	}
 
 	const clock = startClock(limits.maxMs)
 	const document = await loadChecked(pdf)
@@ -187,6 +192,20 @@ function startClock(maxMs: number | undefined): { check(): void } {
 			if (deadline !== undefined && Date.now() > deadline)
 				throw new PdfSanitizeError("PDF_TOO_SLOW")
 		},
+	}
+}
+
+/**
+ * Whether a signed PDF is encrypted, from pdf-lib's parse of its trailer(s) (which follows
+ * incremental updates and cross-reference streams). A file pdf-lib cannot parse is passed through
+ * as before: it is not called encrypted on a guess.
+ */
+async function signedPdfIsEncrypted(pdf: Uint8Array): Promise<boolean> {
+	try {
+		const document = await PDFDocument.load(pdf, { ignoreEncryption: true, updateMetadata: false })
+		return document.isEncrypted
+	} catch {
+		return false
 	}
 }
 
