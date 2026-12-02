@@ -318,4 +318,16 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(source).toContain("edstPaidAt: f.edstPaidAt ?? null")
 		expect(source).toContain("edstEntryNumber: f.edstEntryNumber?.trim() || null")
 	})
+
+	it("marks live IEN notarization complete only after linked appointments end", () => {
+		const resolve = source.slice(
+			source.indexOf("private async resolveNotarizationCompleteByReviewId("),
+			source.indexOf("private async shapeMany(")
+		)
+		expect(resolve).toContain("requiresEnbConfirm")
+		expect(resolve).toContain('return apt.status === "ended"')
+		// Live / CTC must not flip complete on seal alone (hides Open IEN before Done).
+		expect(resolve).not.toContain("do not wait on ENB")
+		expect(resolve).not.toMatch(/if\s*\(\s*!requiresEnb\s*\)\s*\{\s*result\.set\(row\.id,\s*true\)/)
+	})
 })
