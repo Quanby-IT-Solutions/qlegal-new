@@ -3489,8 +3489,8 @@ export class QuicksignService {
 	}
 
 	/**
-	 * T-012 (Q3): Complete plotting needs a signature field for every signer who still signs,
-	 * the ENP included. Parties already signed on upload are excluded.
+	 * T-012 (Q3): Complete plotting needs a signature field for every non-notary signer who still
+	 * signs. ENP body signature is optional. Parties already signed on upload are excluded.
 	 */
 	private async assertQsignPlotComplete(projectId: string): Promise<void> {
 		const [project] = await db
@@ -3585,10 +3585,11 @@ export class QuicksignService {
 			if (!signers.length && !isPreSigned) {
 				throwQuicksign("INVALID_STATE", "Add signers before confirming plotting")
 			}
-			// QSign IEN party fields must be complete for every signer who still signs, including
-			// unsigned parties on pre-signed documents.
+			// QSign party fields (IEN/REN/hybrid) must be complete for every non-notary signer who
+			// still signs, including unsigned parties on pre-signed documents. ENP body signature is
+			// optional. Meeting-scope materialize stays IEN-only.
+			await this.assertQsignPlotComplete(row.id)
 			const ienFieldPlot = await this.isQsignIenFieldPlot(row)
-			if (ienFieldPlot) await this.assertQsignPlotComplete(row.id)
 			const now = new Date()
 			// T-012: a re-plot after Prepare (signers changed) refreshes the meeting-scope copy in
 			// the same transaction, so the plot is never marked complete over a stale or failed copy.
