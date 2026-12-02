@@ -6,28 +6,13 @@ import { toast } from "sonner"
 
 import { computeCanvasBackingSize } from "./canvas-size.js"
 import {
-	DEFAULT_REMOVAL_STRENGTH,
-	MAX_REMOVAL_STRENGTH,
-	MIN_REMOVAL_STRENGTH,
 	SIGNATURE_UPLOAD_MAX_BYTES,
 	SignatureUploadError,
 	isAllowedSignatureImageFile,
 	isHeicSignatureFile,
 	loadSignatureUpload,
-	renderProcessedSignature,
-	type InkMode,
-	type SignatureAnalysis,
 } from "./remove-signature-background.js"
 import { Button, Input, Label, Tabs, TabsContent, TabsList, TabsTrigger } from "./ui.js"
-
-/** Slider re-keying waits this long after the last change, so dragging stays smooth. */
-const UPLOAD_REKEY_DEBOUNCE_MS = 120
-
-const INK_CHOICES: ReadonlyArray<{ value: InkMode; label: string }> = [
-	{ value: "auto", label: "Auto" },
-	{ value: "black", label: "Black" },
-	{ value: "blue", label: "Blue" },
-]
 
 /** The four ways a signature can be produced, in tab order. */
 type SignatureTab = "draw" | "type" | "upload" | "default"
@@ -108,25 +93,10 @@ export function SignaturePad({
 	const [signatureText, setSignatureText] = useState("")
 	const [uploadedImage, setUploadedImage] = useState<string | null>(null)
 	const [uploadBusy, setUploadBusy] = useState(false)
-	const [uploadStrength, setUploadStrength] = useState(DEFAULT_REMOVAL_STRENGTH)
-	const [uploadInk, setUploadInk] = useState<InkMode>("auto")
 	const [keepOriginalUpload, setKeepOriginalUpload] = useState(false)
 	const [hasProcessedUpload, setHasProcessedUpload] = useState(false)
-	const [uploadIsTransparent, setUploadIsTransparent] = useState(false)
-	const uploadAnalysisRef = useRef<SignatureAnalysis | null>(null)
 	const originalUploadRef = useRef<string | null>(null)
 	const processedUploadRef = useRef<string | null>(null)
-	const uploadStrengthRef = useRef(DEFAULT_REMOVAL_STRENGTH)
-	const uploadInkRef = useRef<InkMode>("auto")
-	const keepOriginalUploadRef = useRef(false)
-	const rekeyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-	useEffect(
-		() => () => {
-			if (rekeyTimerRef.current) clearTimeout(rekeyTimerRef.current)
-		},
-		[]
-	)
 
 	/**
 	 * Mirrors of the state the imperative handle reports on.
@@ -267,14 +237,10 @@ export function SignaturePad({
 				signatureTextRef.current = ""
 				setUploadedImage(null)
 				uploadedImageRef.current = null
-				if (rekeyTimerRef.current) clearTimeout(rekeyTimerRef.current)
-				uploadAnalysisRef.current = null
 				originalUploadRef.current = null
 				processedUploadRef.current = null
-				keepOriginalUploadRef.current = false
 				setHasProcessedUpload(false)
 				setKeepOriginalUpload(false)
-				setUploadIsTransparent(false)
 				setUseDefaultInDraw(false)
 				useDefaultInDrawRef.current = false
 				notify(false)
@@ -449,16 +415,12 @@ export function SignaturePad({
 	)
 
 	const resetUpload = useCallback(() => {
-		if (rekeyTimerRef.current) clearTimeout(rekeyTimerRef.current)
-		uploadAnalysisRef.current = null
 		originalUploadRef.current = null
 		processedUploadRef.current = null
 		uploadedImageRef.current = null
-		keepOriginalUploadRef.current = false
 		setUploadedImage(null)
 		setHasProcessedUpload(false)
 		setKeepOriginalUpload(false)
-		setUploadIsTransparent(false)
 		notify(false)
 	}, [notify])
 
@@ -502,22 +464,14 @@ export function SignaturePad({
 				return
 			}
 
-			if (rekeyTimerRef.current) clearTimeout(rekeyTimerRef.current)
 			setUploadBusy(true)
 			void (async () => {
 				try {
-					const prepared = await loadSignatureUpload(file, DEFAULT_REMOVAL_STRENGTH, "auto")
-					uploadAnalysisRef.current = prepared.analysis
+					const prepared = await loadSignatureUpload(file)
 					originalUploadRef.current = prepared.originalDataUrl
 					processedUploadRef.current = prepared.processedDataUrl
-					uploadStrengthRef.current = DEFAULT_REMOVAL_STRENGTH
-					uploadInkRef.current = "auto"
-					setUploadStrength(DEFAULT_REMOVAL_STRENGTH)
-					setUploadInk("auto")
-					setUploadIsTransparent(prepared.analysis.kind === "transparent")
 					setHasProcessedUpload(prepared.processedDataUrl !== null)
 					const keepOriginal = prepared.processedDataUrl === null
-					keepOriginalUploadRef.current = keepOriginal
 					setKeepOriginalUpload(keepOriginal)
 					if (keepOriginal) {
 						toast.info("No signature was found to isolate. The original image is kept.")
@@ -535,53 +489,10 @@ export function SignaturePad({
 		[commitUpload, resetUpload, showUploadError]
 	)
 
-	/** Re-key the cached analysis with the latest slider and ink choice. */
-	const rekeyUpload = useCallback(() => {
-		rekeyTimerRef.current = null
-		const analysis = uploadAnalysisRef.current
-		const original = originalUploadRef.current
-		if (!analysis || !original) return
-		try {
-			const processed = renderProcessedSignature(analysis, uploadStrengthRef.current, uploadInkRef.current)
-			processedUploadRef.current = processed
-			setHasProcessedUpload(processed !== null)
-			if (!processed) {
-				toast.info("No signature was found at this setting.")
-				return
-			}
-			if (!keepOriginalUploadRef.current) commitUpload(processed, original, false)
-		} catch (error) {
-			processedUploadRef.current = null
-			setHasProcessedUpload(false)
-			toast.error(error instanceof Error ? error.message : "Could not process that signature image.")
-		}
-	}, [commitUpload])
-
-	const handleUploadStrengthChange = useCallback(
-		(next: number) => {
-			uploadStrengthRef.current = next
-			setUploadStrength(next)
-			if (rekeyTimerRef.current) clearTimeout(rekeyTimerRef.current)
-			rekeyTimerRef.current = setTimeout(rekeyUpload, UPLOAD_REKEY_DEBOUNCE_MS)
-		},
-		[rekeyUpload]
-	)
-
-	const handleUploadInkChange = useCallback(
-		(next: InkMode) => {
-			uploadInkRef.current = next
-			setUploadInk(next)
-			if (rekeyTimerRef.current) clearTimeout(rekeyTimerRef.current)
-			rekeyUpload()
-		},
-		[rekeyUpload]
-	)
-
 	const handleKeepOriginalChange = useCallback(
 		(keepOriginal: boolean) => {
 			const original = originalUploadRef.current
 			if (!original) return
-			keepOriginalUploadRef.current = keepOriginal
 			setKeepOriginalUpload(keepOriginal)
 			commitUpload(processedUploadRef.current, original, keepOriginal)
 		},
@@ -862,7 +773,7 @@ export function SignaturePad({
 					/>
 					<p className="text-muted-foreground text-xs">
 						PNG or JPG, up to 5 MB. Photograph on plain paper in even light. The background is
-						removed automatically; you can adjust it or keep the original.
+						removed automatically; you can keep the original.
 					</p>
 					{uploadBusy ? (
 						<p className="text-muted-foreground text-sm">Removing background…</p>
@@ -889,70 +800,24 @@ export function SignaturePad({
 									className="h-auto max-h-[160px] w-auto max-w-full object-contain"
 								/>
 							</div>
-							<div className="space-y-2">
-								<div className="flex flex-wrap items-center justify-between gap-2">
-									<span className="text-xs font-medium" id="signature-ink-label">
-										Ink colour
-									</span>
-									<Button
-										type="button"
-										variant={keepOriginalUpload ? "default" : "outline"}
-										size="sm"
-										onClick={() => handleKeepOriginalChange(!keepOriginalUpload)}
-										className="h-10 sm:h-8"
-									>
-										{keepOriginalUpload ? "Using original" : "Keep original"}
-									</Button>
-								</div>
-								<div role="group" aria-labelledby="signature-ink-label" className="grid grid-cols-3 gap-2">
-									{INK_CHOICES.map(choice => (
-										<Button
-											key={choice.value}
-											type="button"
-											size="sm"
-											variant={uploadInk === choice.value ? "default" : "outline"}
-											aria-pressed={uploadInk === choice.value}
-											disabled={keepOriginalUpload}
-											onClick={() => handleUploadInkChange(choice.value)}
-											className="h-10 sm:h-8"
-										>
-											{choice.label}
-										</Button>
-									))}
-								</div>
-								<Label htmlFor="signature-bg-sensitivity" className="text-xs">
-									Background removal
-								</Label>
-								<input
-									id="signature-bg-sensitivity"
-									type="range"
-									min={MIN_REMOVAL_STRENGTH}
-									max={MAX_REMOVAL_STRENGTH}
-									step={1}
-									value={uploadStrength}
-									disabled={keepOriginalUpload || uploadIsTransparent}
-									onChange={event => handleUploadStrengthChange(Number(event.target.value))}
-									className="h-10 w-full min-w-0 accent-current"
-									aria-valuemin={MIN_REMOVAL_STRENGTH}
-									aria-valuemax={MAX_REMOVAL_STRENGTH}
-									aria-valuenow={uploadStrength}
-									aria-label="Background removal sensitivity"
-								/>
-								<div className="text-muted-foreground flex justify-between text-xs">
-									<span>Less</span>
-									<span>More</span>
-								</div>
-								{uploadIsTransparent ? (
-									<p className="text-muted-foreground text-xs">
-										This image already has a transparent background, so only the ink colour applies.
-									</p>
-								) : null}
+							<div className="flex flex-wrap items-center justify-between gap-2">
 								{!hasProcessedUpload && !keepOriginalUpload ? (
 									<p className="text-muted-foreground text-xs">
-										No ink could be isolated at this setting. Keep the original, or try a
-										different sensitivity.
+										No ink could be isolated in that image. Keep the original, or try another
+										photo.
 									</p>
-								) : null}
+								) : (
+									<span />
+								)}
+								<Button
+									type="button"
+									variant={keepOriginalUpload ? "default" : "outline"}
+									size="sm"
+									onClick={() => handleKeepOriginalChange(!keepOriginalUpload)}
+									className="h-10 sm:h-8"
+								>
+									{keepOriginalUpload ? "Using original" : "Keep original"}
+								</Button>
 							</div>
 							{canSaveAsDefault ? (
 								<div className="flex justify-center">
