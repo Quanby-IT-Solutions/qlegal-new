@@ -83,17 +83,6 @@ export const notarialRecordRequestsContract = {
 		})
 		.output(z.array(NotarialRecordRequestSummarySchema)),
 
-	get: oc
-		.route({
-			method: "GET",
-			path: "/notarial-record-requests/{id}",
-			summary:
-				"One Inspection / Reproduction request (principal, originating ENP or their secretary) (RON-144)",
-			tags: [TAG],
-		})
-		.input(NotarialRecordRequestIdSchema)
-		.output(NotarialRecordRequestDetailSchema),
-
 	listForEnp: oc
 		.route({
 			method: "GET",
@@ -114,6 +103,18 @@ export const notarialRecordRequestsContract = {
 			tags: [TAG],
 		})
 		.output(z.array(NotarialRecordRequestSecretarySummarySchema)),
+
+	// Keep static list paths above `/{id}` so Nest/Express never treat `enp` / `mine` / `secretary` as ids.
+	get: oc
+		.route({
+			method: "GET",
+			path: "/notarial-record-requests/{id}",
+			summary:
+				"One Inspection / Reproduction request (principal, originating ENP or their secretary) (RON-144)",
+			tags: [TAG],
+		})
+		.input(NotarialRecordRequestIdSchema)
+		.output(NotarialRecordRequestDetailSchema),
 
 	saveEnpUseOnly: oc
 		.route({

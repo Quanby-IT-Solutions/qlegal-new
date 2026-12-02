@@ -98,6 +98,18 @@ export class NotarialRecordRequestsController {
 		})
 	}
 
+	/**
+	 * Static `/enp` must register before `/{id}` so Nest does not treat `enp` as an id
+	 * (Express matches routes in declaration order; that shadowing returns 404 "Request not found").
+	 */
+	@Implement(v1.notarialRecordRequests.listForEnp)
+	async listForEnp(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRecordRequests.listForEnp).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.listForEnp(ctx, input)
+		})
+	}
+
 	@Implement(v1.notarialRecordRequests.get)
 	async get(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.notarialRecordRequests.get).handler(async ({ input, context }) => {
@@ -114,14 +126,6 @@ export class NotarialRecordRequestsController {
 				return this.service.getDocumentPdf(ctx, input)
 			}
 		)
-	}
-
-	@Implement(v1.notarialRecordRequests.listForEnp)
-	async listForEnp(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.notarialRecordRequests.listForEnp).handler(async ({ input, context }) => {
-			const ctx = resolveQlegalAuth(context, session, req)
-			return this.service.listForEnp(ctx, input)
-		})
 	}
 
 	@Implement(v1.notarialRecordRequests.saveEnpUseOnly)
