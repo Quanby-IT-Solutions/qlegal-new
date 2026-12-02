@@ -38,6 +38,7 @@ import {
 	placementFrozen,
 	samePlacement,
 } from "../lib/placement-sync"
+import { placementPreviewLegend, placementPreviewOverlays } from "../lib/preview-overlays"
 import {
 	createQsignSigningUiDataSource,
 	loadQsignNotarialBackdropOutcome,
@@ -50,6 +51,7 @@ import {
 	QsignBackdropFailureNotice,
 	QsignDocumentUnavailable,
 } from "./qsign-backdrop-failure-notice"
+import { QsignDocumentPreviewDialog } from "./qsign-document-preview-dialog"
 import { QsignFrameSkipNotice } from "./qsign-frame-skip-notice"
 
 type QsignFieldPlacementProps = {
@@ -99,6 +101,7 @@ export function QsignFieldPlacement({
 	const [fieldsReady, setFieldsReady] = React.useState(false)
 	const [workingFields, setWorkingFields] = React.useState<DocumentField[] | null>(null)
 	const [frozen, setFrozen] = React.useState(false)
+	const [previewOpen, setPreviewOpen] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [loading, setLoading] = React.useState(true)
 	const fieldsDocumentKeyRef = React.useRef<string | null>(null)
@@ -295,6 +298,17 @@ export function QsignFieldPlacement({
 			)
 		)
 	const completionDisabled = requireSignaturesToComplete && !signaturesComplete
+	// The preview shows the working copy, so a field placed a moment ago is already in it.
+	// Built only while the preview is open; it never feeds completionDisabled.
+	const previewFields = React.useMemo(
+		() =>
+			previewOpen ? placementPreviewOverlays(workingFields ?? existingFields, recipients) : [],
+		[previewOpen, workingFields, existingFields, recipients]
+	)
+	const previewLegend = React.useMemo(
+		() => (previewOpen ? placementPreviewLegend(workingFields ?? existingFields, recipients) : []),
+		[previewOpen, workingFields, existingFields, recipients]
+	)
 
 	return (
 		<div
@@ -356,6 +370,7 @@ export function QsignFieldPlacement({
 						onFieldsChange={handleWorkingFieldsChange}
 						doneDisabled={completionDisabled}
 						doneDisabledReason="Finish plotting signature fields for every client who still needs to sign."
+						onPreview={() => setPreviewOpen(true)}
 						signersFixed
 						fieldablePageCount={backdrop?.contentPageCount}
 						dataSource={dataSource}
@@ -377,6 +392,15 @@ export function QsignFieldPlacement({
 					/>
 				</div>
 			) : null}
+			<QsignDocumentPreviewDialog
+				open={previewOpen}
+				onOpenChange={setPreviewOpen}
+				title="Preview: where the fields sit"
+				description="A read-only view of the document with each signer's fields where you placed them. Nothing is saved or signed here, and you can complete plotting without opening it."
+				documentUrl={backdrop?.url ?? url}
+				fields={previewFields}
+				legend={previewLegend}
+			/>
 		</div>
 	)
 }
