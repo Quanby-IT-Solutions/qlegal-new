@@ -1650,7 +1650,13 @@ export const presignedPdfEvidence = createTable(
 		/** Set by the application (JS Date) when the upload was inspected. */
 		detectedAt: t.timestamp("detected_at").notNull(),
 	}),
-	t => [index("presigned_pdf_evidence_sub_org_id_idx").on(t.subOrgId)]
+	t => [
+		index("presigned_pdf_evidence_sub_org_id_idx").on(t.subOrgId),
+		check(
+			"presigned_pdf_evidence_docmdp_permission_chk",
+			sql`${t.docMdpPermission} IS NULL OR ${t.docMdpPermission} BETWEEN 1 AND 3`
+		),
+	]
 )
 
 /**
