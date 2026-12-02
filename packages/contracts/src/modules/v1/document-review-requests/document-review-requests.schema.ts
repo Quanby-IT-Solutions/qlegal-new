@@ -229,6 +229,11 @@ export const DmsNotarizedResultSchema = z
 		completedAt: z.string().nullable(),
 		fileId: z.string().nullable(),
 		appointmentId: z.string().nullable(),
+		/**
+		 * QuickSign/appointment document file id used by `/sessions/meetings/.../notarized-pdf`.
+		 * Differs from the review upload file when IEN copied the PDF into the signing project.
+		 */
+		signingDocumentFileId: z.string().nullable().optional(),
 		checksumSha256: z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)
