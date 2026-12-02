@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	attentionItems,
 	certificateSummary,
 	counterLabel,
 	differsFromRecord,
 	isBlockingFinding,
+	lockedFieldCount,
 	markClauseReviewed,
 	needsConfirmation,
 	publishBlockedCopy,
 	restoreAllCertificate,
+	sectionSummary,
 	setAcknowledged,
 	setCertificateValue,
+	signerChanges,
 	switchActType,
 } from "./certificate"
 import { CERT_STATE, NO_OVERRIDES } from "./certificate-fixture"
@@ -133,5 +137,65 @@ describe("T-015b certificate helpers", () => {
 			false
 		)
 		expect(restoreAllCertificate(next).certificate).toBeUndefined()
+	})
+})
+
+describe("T-015b sidebar helpers", () => {
+	it("counts the L fields from data, without the NRID row", () => {
+		expect(lockedFieldCount(CERT_STATE)).toBe(
+			CERT_STATE.fields.filter(item => item.tier === "locked").length - 1
+		)
+		expect(
+			lockedFieldCount({ fields: CERT_STATE.fields.filter(item => item.key !== "enb.series") })
+		).toBe(4)
+	})
+
+	it("summarises a collapsed section from the printed values", () => {
+		expect(sectionSummary(CERT_STATE, NO_OVERRIDES, "act")).toBe(
+			"Acknowledgment · standard wording"
+		)
+		expect(sectionSummary(CERT_STATE, NO_OVERRIDES, "notary")).toBe("Elena Cruz Santos · PTR-1")
+		const next = setCertificateValue(NO_OVERRIDES, CERT_STATE, field("enp.ptrNumber"), "PTR-9")
+		expect(sectionSummary(CERT_STATE, next, "notary")).toBe("Elena Cruz Santos · PTR-9")
+	})
+
+	it("orders Needs attention: blocking, advisory, then confirm (eDST as one item)", () => {
+		let next = setCertificateValue(NO_OVERRIDES, CERT_STATE, field("enp.fullName"), "E. Santos")
+		next = setCertificateValue(next, CERT_STATE, field("edst.status"), "NOT_PAID")
+		const items = attentionItems(CERT_STATE, next, [
+			{
+				code: "TEXT_OVERFLOW",
+				fieldKey: "enp.ptrNumber",
+				message: "Prints small.",
+				blocking: false,
+			},
+			{
+				code: "CERTIFICATE_UNRENDERABLE",
+				fieldKey: "enp.fullName",
+				message: "Too long.",
+				blocking: true,
+			},
+			{ code: "ENB_NAME_MISMATCH", message: "Not a certificate row." },
+		])
+		expect(items.map(item => [item.kind, item.key])).toEqual([
+			["blocking", "enp.fullName"],
+			["advisory", "enp.ptrNumber"],
+			["confirm", "enp.fullName"],
+			["confirm", "edst.status"],
+		])
+		expect(items[2]?.message).toBe("Confirm the ENP name change.")
+		expect(attentionItems(CERT_STATE, NO_OVERRIDES, [])).toEqual([])
+	})
+
+	it("signer changes count toward the counter", () => {
+		const overrides = {
+			...NO_OVERRIDES,
+			affiants: [
+				{ index: 1, idNumber: "X" },
+				{ index: 0, fullName: "Juan Pedro" },
+			],
+		}
+		expect(signerChanges(overrides)).toEqual(["signer.0.fullName", "signer.1.idNumber"])
+		expect(counterLabel(certificateSummary(CERT_STATE, overrides))).toBe("2 changes")
 	})
 })
