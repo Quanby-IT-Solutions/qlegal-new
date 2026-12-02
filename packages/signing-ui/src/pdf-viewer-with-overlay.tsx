@@ -8,7 +8,7 @@ import { Document } from "@repo/signing-ui/pdf"
 import { cn } from "./cn.js"
 import { clampDocumentZoom, DOCUMENT_ZOOM_MAX, DOCUMENT_ZOOM_MIN } from "./document-zoom.js"
 import { rotatedContentStyle, type FieldRotation } from "./field-rotation.js"
-import { computeFitScale } from "./fit-scale.js"
+import { AUTO_FIT_MOBILE_BREAKPOINT, computeFitScale, defaultFitScale } from "./fit-scale.js"
 import { DEFAULT_PDF_WORKER_SRC } from "./pdf-worker.js"
 import { PdfZoomPageLayers } from "./pdf-zoom-page-layers.js"
 import { Button, Card, CardContent } from "./ui.js"
@@ -160,6 +160,9 @@ export function PdfViewerWithOverlay({
 	const pdfContainerRef = useRef<HTMLDivElement>(null)
 	const [numPages, setNumPages] = useState(0)
 	const isMobile = useIsMobile()
+	// The default zoom follows the placement editor's breakpoint, not the 768
+	// layout one, so both open at the same scale.
+	const fitAsMobile = useIsMobile(AUTO_FIT_MOBILE_BREAKPOINT)
 	const [pageIntrinsics, setPageIntrinsics] = useState<
 		Record<number, { width: number; height: number }>
 	>({})
@@ -219,9 +222,9 @@ export function PdfViewerWithOverlay({
 		})
 
 		if (fitScale !== null) {
-			commitFit(fitScale)
+			commitFit(defaultFitScale(fitScale, fitAsMobile))
 		}
-	}, [isMobile, fitMode, commitFit])
+	}, [isMobile, fitAsMobile, fitMode, commitFit])
 
 	useEffect(() => {
 		const timer = setTimeout(() => applyAutoFit(), 100)

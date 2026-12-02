@@ -31,6 +31,10 @@ import {
 	rawPdfBlocked,
 	type QsignBackdropFailure,
 } from "../lib/backdrop-failure"
+import {
+	certificateTextFieldsPlotted,
+	certificateTextFieldsReminder,
+} from "../lib/certificate-text-fields"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 import {
 	PLACEMENT_SYNC_MS,
@@ -297,7 +301,25 @@ export function QsignFieldPlacement({
 					!isServerOwnedField(field)
 			)
 		)
-	const completionDisabled = requireSignaturesToComplete && !signaturesComplete
+	// Contract Affecting Land: the ENP's own text fields on the certificate's empty blanks.
+	const certificateTextFieldsRequired = backdrop?.certificateTextFieldsRequired ?? 0
+	const notaryRecipientIds = React.useMemo(
+		() =>
+			new Set(placeableSigners.filter(signer => signer.role === "notary").map(signer => signer.id)),
+		[placeableSigners]
+	)
+	const certificateTextFieldsMissing = certificateTextFieldsReminder(
+		certificateTextFieldsRequired,
+		certificateTextFieldsRequired > 0 && backdrop
+			? certificateTextFieldsPlotted(
+					workingFields ?? existingFields,
+					notaryRecipientIds,
+					backdrop.contentPageCount
+				)
+			: 0
+	)
+	const completionDisabled =
+		requireSignaturesToComplete && (!signaturesComplete || certificateTextFieldsMissing !== null)
 	// The preview shows the working copy, so a field placed a moment ago is already in it.
 	// Built only while the preview is open; it never feeds completionDisabled.
 	const previewFields = React.useMemo(
@@ -334,6 +356,11 @@ export function QsignFieldPlacement({
 				</p>
 			) : null}
 			<QsignFrameSkipNotice skips={frameSkips} />
+			{certificateTextFieldsMissing ? (
+				<p role="note" className="text-muted-foreground text-xs">
+					{certificateTextFieldsMissing}
+				</p>
+			) : null}
 			{error ? (
 				<p className="text-destructive text-sm" role="alert">
 					{error}
@@ -369,10 +396,17 @@ export function QsignFieldPlacement({
 						initialFieldType={null}
 						onFieldsChange={handleWorkingFieldsChange}
 						doneDisabled={completionDisabled}
-						doneDisabledReason="Finish plotting signature fields for every client who still needs to sign."
+						doneDisabledReason={
+							signaturesComplete && certificateTextFieldsMissing
+								? certificateTextFieldsMissing
+								: "Finish plotting signature fields for every client who still needs to sign."
+						}
 						onPreview={() => setPreviewOpen(true)}
 						signersFixed
-						fieldablePageCount={backdrop?.contentPageCount}
+						fieldablePageCount={
+							// Contract Affecting Land: the certificate page is plotted like any page.
+							backdrop?.certificateFieldable ? undefined : backdrop?.contentPageCount
+						}
 						dataSource={dataSource}
 						onRegisterFlush={onRegisterFlush}
 						onDone={onDone}
