@@ -1,5 +1,7 @@
 import type { PostpaidStatementStatus, PostpaidWaiveRequestStatus } from "@repo/contracts"
 
+import { postpaidPeriodContaining } from "./postpaid-period"
+
 /** Statement statuses that still hold unpaid open debt eligible for a row waive. */
 const OPEN_UNPAID_STATEMENT_STATUSES = new Set<PostpaidStatementStatus>([
 	"pending_issue",
@@ -16,6 +18,18 @@ export type PostpaidWaiveEligibilityInput = {
 	statementAmountPaidPhp: number
 	/** Latest waive on this ledger row, if any. */
 	waiveStatus: PostpaidWaiveRequestStatus | null
+	/**
+	 * Session/charge billable time (`coalesce(scheduledAt, ledger.createdAt)`).
+	 * Used so unbilled prior-month rows cannot request a waive after month-end.
+	 */
+	billableAt: Date
+	/** Clock for the current Manila month gate; defaults to now. */
+	now?: Date
+	/**
+	 * When false, skip the current-month gate (admin decide on an already-pending request).
+	 * Defaults to true for new ENP waive requests.
+	 */
+	requireCurrentMonthUnbilled?: boolean
 }
 
 export type PostpaidWaiveEligibility = {
@@ -27,6 +41,7 @@ export type PostpaidWaiveEligibility = {
 /**
  * ENP may request a waive only for open billable postpaid debt on their own usage row.
  * Free/bonus cover and paid/settled/void statements are out of scope.
+ * Unbilled rows are limited to the current Asia/Manila calendar month.
  */
 export function evaluatePostpaidWaiveEligibility(
 	input: PostpaidWaiveEligibilityInput
@@ -47,6 +62,16 @@ export function evaluatePostpaidWaiveEligibility(
 		}
 	}
 	if (input.postpaidStatementId === null || input.postpaidStatementId === undefined) {
+		if (input.requireCurrentMonthUnbilled !== false) {
+			const { periodStart, periodEnd } = postpaidPeriodContaining(input.now ?? new Date())
+			const billableAt = input.billableAt
+			if (billableAt < periodStart || billableAt >= periodEnd) {
+				return {
+					canRequestWaive: false,
+					blockReason: "Waive requests are only available for this month's charges.",
+				}
+			}
+		}
 		return { canRequestWaive: true, blockReason: null }
 	}
 	if (input.statementStatus === null || input.statementStatus === undefined) {

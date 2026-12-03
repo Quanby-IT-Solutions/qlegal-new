@@ -2157,6 +2157,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				statementStatus: matchesStatement ? statement.status : null,
 				statementAmountPaidPhp: matchesStatement ? statementAmountPaidPhp(statement) : 0,
 				waiveStatus: waive?.status ?? null,
+				billableAt: r.appointmentScheduledAt ?? r.createdAt,
 			})
 			// Unbilled rows: statementStatus stays null and eligibility already allows them.
 			// Statement-attached rows need the parent statement; if we only have statement when
@@ -2841,12 +2842,17 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		if (!reason) {
 			throw new ORPCError("BAD_REQUEST", { message: "A reason is required." })
 		}
-		const [ledger] = await db
-			.select()
+		const [ledgerRow] = await db
+			.select({
+				ledger: clientTokenLedger,
+				appointmentScheduledAt: appointments.scheduledAt,
+			})
 			.from(clientTokenLedger)
+			.leftJoin(appointments, eq(appointments.id, clientTokenLedger.appointmentId))
 			.where(eq(clientTokenLedger.id, input.ledgerEntryId))
 			.limit(1)
-		if (!ledger) throw new ORPCError("NOT_FOUND", { message: "Usage row not found." })
+		if (!ledgerRow) throw new ORPCError("NOT_FOUND", { message: "Usage row not found." })
+		const ledger = ledgerRow.ledger
 
 		let statement: StatementRow | null = null
 		if (ledger.postpaidStatementId) {
@@ -2865,6 +2871,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			statementStatus: statement?.status ?? null,
 			statementAmountPaidPhp: statement ? statementAmountPaidPhp(statement) : 0,
 			waiveStatus: existing?.status ?? null,
+			billableAt: ledgerRow.appointmentScheduledAt ?? ledger.createdAt,
 		})
 		if (!eligibility.canRequestWaive) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -3242,6 +3249,13 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					.for("update")
 				statement = st ?? null
 			}
+			const [appt] = ledger.appointmentId
+				? await tx
+						.select({ scheduledAt: appointments.scheduledAt })
+						.from(appointments)
+						.where(eq(appointments.id, ledger.appointmentId))
+						.limit(1)
+				: []
 			const eligibility = evaluatePostpaidWaiveEligibility({
 				ownsLedger: true,
 				postpaidTokens: ledger.postpaidTokens,
@@ -3249,6 +3263,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				statementStatus: statement?.status ?? null,
 				statementAmountPaidPhp: statement ? statementAmountPaidPhp(statement) : 0,
 				waiveStatus: null,
+				billableAt: appt?.scheduledAt ?? ledger.createdAt,
+				// Pending requests created last month must still be decidable after month-end.
+				requireCurrentMonthUnbilled: false,
 			})
 			if (!eligibility.canRequestWaive) {
 				throw new ORPCError("BAD_REQUEST", {
