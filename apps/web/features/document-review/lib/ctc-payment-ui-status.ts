@@ -116,13 +116,15 @@ export function ctcPaymentUiFlags(phase: CtcPaymentUiPhase): CtcPaymentUiFlags {
 				showAwaitingClientPaymentBanner: false,
 				showCertifyAction: false,
 			}
-		default:
+		case "not_ctc":
+		case "pre_quote":
+		case "closed":
 			return {
 				phase,
 				showProofReviewCard: false,
 				showPaymentConfirmedReadonly: false,
 				showSendPaymentNotice: false,
-				showClientPaySection: phase === "awaiting_payment",
+				showClientPaySection: false,
 				showClientProofSubmittedCallout: false,
 				showAwaitingClientPaymentBanner: false,
 				showCertifyAction: false,
