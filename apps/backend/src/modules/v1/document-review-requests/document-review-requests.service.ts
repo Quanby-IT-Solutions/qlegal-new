@@ -251,6 +251,7 @@ import {
 	ctcHandoffIsResumable,
 	ctcReviewIdsForSealedProjects,
 } from "./lib/ctc-release"
+import { ctcPaidReadyIntentIsValid } from "./lib/ctc-paid-ready-payment"
 import {
 	CTC_ACCEPT_QUOTE_MESSAGE,
 	CTC_BOOKING_QUOTE_MESSAGE,
@@ -835,7 +836,13 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			// RON-151: a retry after a crash between Paid / Ready and the QuickSign bootstrap resumes
 			// the handoff (the paid notice already went out) instead of stranding the request.
 			const resuming = ctcHandoffIsResumable(review)
-			if (!resuming && !(await this.markCtcPaidReady(review))) return false
+			if (
+				!resuming &&
+				!(await this.markCtcPaidReady(review, {
+					caller: "finalizeInPersonQuoteAfterOnlinePayment",
+				}))
+			)
+				return false
 			review = await this.prepareCtcEnpAloneSigning({ ...review, ctcStage: "paid_ready" })
 		}
 
@@ -5080,9 +5087,62 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 	 * RON-126: the payment for an approved Certified True Copy is confirmed (the ENP confirmed the
 	 * principal's proof, or AltPayNet settled). Status becomes Paid / Ready for Certification.
 	 * Certification itself (RON-129) is allowed only from here.
+	 * RON-188: refuses cash/billed/waived and any path without a succeeded confirmed/settled intent.
 	 */
-	private async markCtcPaidReady(review: DocumentReviewRequestRow): Promise<boolean> {
+	private async markCtcPaidReady(
+		review: DocumentReviewRequestRow,
+		opts?: { caller?: string }
+	): Promise<boolean> {
 		if (review.ctcStage !== "approved_awaiting_payment") return false
+		const caller = opts?.caller ?? "markCtcPaidReady"
+		if (!review.quoteAppointmentId) {
+			this.log.warn(
+				JSON.stringify({
+					event: "ctc_paid_ready_refused",
+					reason: "missing_quote_appointment",
+					caller,
+					reviewId: review.id,
+				})
+			)
+			return false
+		}
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, review.quoteAppointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.status, "succeeded")
+				)
+			)
+			.orderBy(desc(paymentIntents.paidAt))
+			.limit(1)
+		if (!ctcPaidReadyIntentIsValid(intent)) {
+			this.log.warn(
+				JSON.stringify({
+					event: "ctc_paid_ready_refused",
+					reason: "no_succeeded_confirmed_intent",
+					caller,
+					reviewId: review.id,
+					quoteAppointmentId: review.quoteAppointmentId,
+					intentId: intent?.id ?? null,
+					intentProvider: intent?.provider ?? null,
+					intentStatus: intent?.status ?? null,
+				})
+			)
+			return false
+		}
+		this.log.log(
+			JSON.stringify({
+				event: "ctc_paid_ready",
+				caller,
+				reviewId: review.id,
+				quoteAppointmentId: review.quoteAppointmentId,
+				intentId: intent.id,
+				intentProvider: intent.provider,
+			})
+		)
 		const now = new Date()
 		const [paid] = await db
 			.update(documentReviewRequests)

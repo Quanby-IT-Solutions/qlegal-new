@@ -221,17 +221,47 @@ describe("CTC letters (IDOR)", () => {
 describe("markCtcPaidReady (release once)", () => {
 	type Internals = { markCtcPaidReady: (row: Row) => Promise<boolean> }
 
+	const awaitingPayment = () =>
+		ctcRow({
+			ctcStage: "approved_awaiting_payment",
+			quoteAppointmentId: "quote-apt-1",
+		})
+
+	const confirmedExternalIntent = () => [
+		{
+			id: "pi-1",
+			status: "succeeded",
+			provider: "external",
+			metadata: {
+				details: { method: "gcash", accountName: "A", accountNumber: "1" },
+				confirmedByUserId: "enp-1",
+			},
+			paidAt: new Date(),
+		},
+	]
+
 	it("moves an approved, unpaid CTC to paid_ready once and emails the ENP once", async () => {
 		const { service, internals } = makeService()
 		const paid = ctcRow({ ctcStage: "paid_ready", status: "approved" })
+		state.selects = [confirmedExternalIntent()]
 		state.updateResult = [paid]
 		const mark = (service as unknown as Internals).markCtcPaidReady.bind(service)
-		await expect(mark(ctcRow({ ctcStage: "approved_awaiting_payment" }))).resolves.toBe(true)
+		await expect(mark(awaitingPayment())).resolves.toBe(true)
 		// A retried payment webhook loses the conditional update: no second transition or email.
+		state.selects = [confirmedExternalIntent()]
 		state.updateResult = []
-		await expect(mark(ctcRow({ ctcStage: "approved_awaiting_payment" }))).resolves.toBe(false)
+		await expect(mark(awaitingPayment())).resolves.toBe(false)
 		expect(internals.sendCtcStepEmails).toHaveBeenCalledTimes(1)
 		expect(internals.sendCtcStepEmails).toHaveBeenCalledWith("paid_ready", "rev-1")
+	})
+
+	it("refuses paid_ready without a succeeded confirmed payment intent (RON-188)", async () => {
+		const { service, internals } = makeService()
+		state.selects = [[]]
+		const mark = (service as unknown as Internals).markCtcPaidReady.bind(service)
+		await expect(mark(awaitingPayment())).resolves.toBe(false)
+		expect(state.updates).toHaveLength(0)
+		expect(internals.sendCtcStepEmails).not.toHaveBeenCalled()
 	})
 
 	it("ignores a CTC that is not awaiting payment", async () => {

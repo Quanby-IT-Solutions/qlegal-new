@@ -79,28 +79,34 @@ export function BookingQuotePaymentContent({
 	const liveAppointment = (aptQ.data as Appointment | undefined) ?? appointment
 	const lockedChannel = liveAppointment.quotePaymentChannel
 	const needsChannelChoice = !lockedChannel
-	// RON-141: with cash disabled the in-person cash/online choice is never shown.
-	const isInPerson = allowCash && liveAppointment.sessionMode === "in_person"
-	const cashQuote = allowCash && lockedChannel === "cash"
 	const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethodChoice>("online")
 	const [pendingChannel, setPendingChannel] =
 		React.useState<ClientSelectableQuotePaymentChannel | null>(null)
 	const paidHandledRef = React.useRef(false)
 
-	const showOnlineFlow =
-		!needsChannelChoice && !cashQuote && (!isInPerson || paymentMethod === "online")
 	const appointmentConfirmed =
 		aptQ.data?.status === "confirmed" || appointment.status === "confirmed"
 	const paymentStatusQ = useBookingQuotePaymentStatusQuery(appointment.id, {
-		enabled: enabled && (showOnlineFlow || needsChannelChoice) && !appointmentConfirmed,
+		enabled: enabled && !appointmentConfirmed,
 	})
 	const paymentStatus = paymentStatusQ.data as BookingQuotePaymentStatus | undefined
 	const offeredChannels =
 		paymentStatus?.availablePaymentChannels ??
 		([] as ClientSelectableQuotePaymentChannel[])
+	// RON-141 / RON-188: CTC quote shells omit cash from availablePaymentChannels. Until the
+	// status loads, only a locked cash quote may show cash (avoids a cash flash on CTC).
+	const channels = paymentStatus?.availablePaymentChannels
+	const apiOffersCash = channels
+		? channels.includes("cash")
+		: lockedChannel === "cash"
+	const cashEnabled = allowCash && apiOffersCash
+	const isInPerson = cashEnabled && liveAppointment.sessionMode === "in_person"
+	const cashQuote = cashEnabled && lockedChannel === "cash"
+	const showOnlineFlow =
+		!needsChannelChoice && !cashQuote && (!isInPerson || paymentMethod === "online")
 	const availableChannels = React.useMemo(
-		() => (allowCash ? offeredChannels : offeredChannels.filter(c => c !== "cash")),
-		[allowCash, offeredChannels]
+		() => (cashEnabled ? offeredChannels : offeredChannels.filter(c => c !== "cash")),
+		[cashEnabled, offeredChannels]
 	)
 	const quotePaid = paymentStatus?.paid ?? appointmentConfirmed
 	const externalMode = Boolean(paymentStatus?.externalPayment)

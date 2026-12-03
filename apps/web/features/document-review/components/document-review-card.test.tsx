@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
@@ -21,13 +21,27 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByUnreviewedDetails: () => false,
 }))
 
+const paymentStatusMock = vi.hoisted(() => ({
+	data: undefined as
+		| {
+				paid?: boolean
+				externalPayment?: { proofStatus: "awaiting_proof" | "submitted" | "rejected" }
+		  }
+		| undefined,
+}))
+
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
-	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
+	useBookingQuotePaymentStatusQuery: () => ({ data: paymentStatusMock.data }),
 	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 vi.mock("@/features/appointments/components/external-payment-review-card", () => ({
-	ExternalPaymentReviewCard: () => null,
+	ExternalPaymentReviewCard: (props: { variant?: string }) =>
+		props.variant === "confirmed-readonly" ? (
+			<div>Payment confirmed</div>
+		) : (
+			<div>Direct payment review</div>
+		),
 }))
 
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
@@ -118,6 +132,10 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 }
 
 describe("DocumentReviewCard", () => {
+	beforeEach(() => {
+		paymentStatusMock.data = undefined
+	})
+
 	it("opens the send quote dialog for ENPs instead of routing to the upload page", () => {
 		const onSendQuote = vi.fn()
 		const r = request({ clientAcceptedEnpAt: "2026-09-04T00:30:00.000Z" })
@@ -199,6 +217,68 @@ describe("DocumentReviewCard", () => {
 
 		expect(screen.getByText("Awaiting client acceptance")).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Send payment notice" })).not.toBeInTheDocument()
+	})
+
+	const ctcFixture = (stage: "paid_ready" | "approved_awaiting_payment") =>
+		({
+			stage,
+			referenceNo: "CTC-20261203-TEST",
+			registryActId: "act-1",
+			supportingFiles: {
+				validIdFileObjectId: "id-1",
+				actingOnBehalf: false,
+				authorityFileObjectId: null,
+				principalCopyFileObjectId: null,
+			},
+		}) satisfies NonNullable<DocumentReviewRequest["ctc"]>
+
+	it("RON-187: on CTC paid_ready removes Send payment notice, waiting banner, and proof review card", () => {
+		paymentStatusMock.data = {
+			paid: true,
+			externalPayment: { proofStatus: "submitted" },
+		}
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					quoteAppointmentId: "apt_1",
+					quotePaymentChannel: "external",
+					quoteTotalPhp: 200,
+					ctc: ctcFixture("paid_ready"),
+				})}
+				isEnp
+				viewerUserId="enp_123"
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
+		expect(screen.queryByText("Awaiting client payment")).toBeNull()
+		expect(screen.queryByText("Direct payment review")).toBeNull()
+		expect(screen.getByText("Payment confirmed")).toBeVisible()
+	})
+
+	it("RON-187: while CTC proof is submitted, keeps Confirm card and removes Send payment notice", () => {
+		paymentStatusMock.data = {
+			paid: false,
+			externalPayment: { proofStatus: "submitted" },
+		}
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					quoteAppointmentId: "apt_1",
+					quotePaymentChannel: "external",
+					quoteTotalPhp: 200,
+					ctc: ctcFixture("approved_awaiting_payment"),
+				})}
+				isEnp
+				viewerUserId="enp_123"
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
+		expect(screen.queryByText("Awaiting client payment")).toBeNull()
+		expect(screen.getByText("Direct payment review")).toBeVisible()
 	})
 
 	it("does not offer Approve for open-pool uploads", () => {
