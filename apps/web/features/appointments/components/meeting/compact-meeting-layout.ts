@@ -2,7 +2,9 @@
  * Pure layout math for the compact (mobile / tablet portrait) live session stage.
  *
  * Roles:
- * - Screen share (pinned or first) always takes the primary slot; the ENP leads the strip.
+ * - An explicit (local) pin wins: the pinned tile is primary. With two attendees the other
+ *   person becomes the PiP, so pinning yourself puts your own tile big.
+ * - Otherwise a screen share takes the primary slot; the ENP leads the strip.
  * - Exactly two camera attendees: the other person is primary, the local user is a PiP.
  * - Three or more: the ENP is primary for everyone; the rest go in a paged strip.
  * - No ENP present: the local participant is primary.
@@ -21,7 +23,13 @@ export type CompactTrack = {
 	joinedAt: number
 }
 
-export type CompactLayoutMode = "empty" | "solo" | "pair-pip" | "primary-strip" | "share-strip"
+export type CompactLayoutMode =
+	| "empty"
+	| "solo"
+	| "pair-pip"
+	| "primary-strip"
+	| "share-strip"
+	| "pinned-strip"
 
 export type CompactLayout = {
 	mode: CompactLayoutMode
@@ -44,13 +52,33 @@ function stripOrder(a: CompactTrack, b: CompactTrack): number {
 
 export function deriveCompactLayout(
 	tracks: CompactTrack[],
-	pinnedShareId?: string | null
+	pinnedId?: string | null
 ): CompactLayout {
 	const cameras = tracks.filter(track => track.kind === "camera")
 	const shares = tracks.filter(track => track.kind === "screenShare").sort(byJoinOrder)
+	const pinned = pinnedId ? tracks.find(track => track.id === pinnedId) : undefined
+
+	if (pinned) {
+		if (tracks.length === 1) {
+			return { mode: "solo", primaryId: pinned.id, pipId: null, stripIds: [] }
+		}
+		if (shares.length === 0 && cameras.length === 2) {
+			const other = cameras.find(track => track.id !== pinned.id)!
+			return { mode: "pair-pip", primaryId: pinned.id, pipId: other.id, stripIds: [] }
+		}
+		return {
+			mode: "pinned-strip",
+			primaryId: pinned.id,
+			pipId: null,
+			stripIds: [
+				...cameras.filter(track => track.id !== pinned.id).sort(stripOrder),
+				...shares.filter(track => track.id !== pinned.id),
+			].map(track => track.id),
+		}
+	}
 
 	if (shares.length > 0) {
-		const primary = shares.find(track => track.id === pinnedShareId) ?? shares[0]!
+		const primary = shares[0]!
 		const rest = [...cameras.slice().sort(stripOrder), ...shares.filter(s => s.id !== primary.id)]
 		return {
 			mode: "share-strip",
