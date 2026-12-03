@@ -132,6 +132,7 @@ import {
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
+import { SendCtcQuoteDialog } from "./ctc-decision-panel"
 import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
 import { clampConsultationDurationMinutes } from "../lib/consultation-duration"
 import {
@@ -384,7 +385,20 @@ interface SendReviewQuoteDialogProps {
 	draft?: DraftQuoteSubmit
 }
 
-export function SendReviewQuoteDialog({
+/**
+ * RON-192: a Certified True Copy has no signing session, signers, jurat notice, or schedule.
+ * Every Send quote entry point (review list deep link, detail page, secretary menu) routes a
+ * CTC to the fee-only quote dialog, so the booking controls are never rendered for it.
+ */
+export function SendReviewQuoteDialog(props: SendReviewQuoteDialogProps) {
+	const { request, open, onOpenChange, draft } = props
+	if (request?.ctc && !draft) {
+		return <SendCtcQuoteDialog requestId={request.id} open={open} onOpenChange={onOpenChange} />
+	}
+	return <BookingSendReviewQuoteDialog {...props} />
+}
+
+function BookingSendReviewQuoteDialog({
 	request,
 	open,
 	onOpenChange,

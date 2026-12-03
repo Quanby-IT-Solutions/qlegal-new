@@ -522,6 +522,8 @@ export function DocumentReviewsContent({
 
 	const openSendQuote = React.useCallback(
 		(request: DocumentReviewRequest) => {
+			// RON-192: a CTC is quoted (fee only) once approved; never before, never as a booking.
+			if (request.ctc && request.ctc.stage !== "approved_awaiting_payment") return
 			if (needsNotarialCredentialsForQuote(profile, request.appointmentPurpose)) {
 				setCredentialsGateOpen(true)
 				return
