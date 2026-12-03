@@ -21,6 +21,12 @@ vi.mock("@livekit/components-react", () => ({
 		</div>
 	),
 	ControlBar: () => <div data-testid="meeting-controls" />,
+	useCreateLayoutContext: () => ({
+		pin: { state: [], dispatch: () => undefined },
+		widget: { state: {}, dispatch: () => undefined },
+	}),
+	usePinnedTracks: () => [],
+	LayoutContextProvider: ({ children }: { children: import("react").ReactNode }) => <>{children}</>,
 	useLocalParticipant: () => ({
 		isCameraEnabled: true,
 		isScreenShareEnabled: false,
