@@ -126,6 +126,7 @@ let requestData = requestFixture
 let requestPending = false
 let profileData: unknown = { role: "user" }
 let appointmentData: Appointment | undefined
+let paymentStatusData: unknown
 const clientKyc = {
 	clientName: "Maya Cruz",
 	governmentIdType: "Philippine National ID" as string | null,
@@ -187,7 +188,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		refetch: appointmentRefetchMock,
 	}),
 	useBookingQuotePaymentStatusQuery: () => ({
-		data: undefined,
+		data: paymentStatusData,
 		isPending: false,
 		refetch: vi.fn(),
 	}),
@@ -246,7 +247,17 @@ vi.mock("./document-review-offers-dialog", () => ({
 vi.mock("./enp-review-document-dialog", () => ({ EnpReviewDocumentDialog: () => null }))
 vi.mock("./upload-review-file-version-button", () => ({
 	canUploadReviewFileVersion: () => false,
+	CTC_SOURCE_COPY_LOCKED_NOTE: "The source copy is locked.",
 	UploadReviewFileVersionButton: () => null,
+}))
+vi.mock("./ctc-decision-panel", () => ({ CtcDecisionPanel: () => null }))
+vi.mock("./ctc-certified-copy", () => ({
+	CTC_UNCERTIFIED_PREVIEW_NOTE: "Uncertified preview.",
+	CtcCertifiedCopyButton: () => <button type="button">Download certified copy</button>,
+}))
+vi.mock("./ctc-payment-section", () => ({
+	CtcPaymentSection: () => null,
+	scrollToCtcPaymentSection: () => undefined,
 }))
 vi.mock("./replace-review-file-version-button", () => ({
 	DOCUMENT_REVIEW_REPLACE_ADVISORY:
@@ -299,6 +310,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		requestPending = false
 		profileData = { role: "user" }
 		appointmentData = undefined
+		paymentStatusData = undefined
 		refetchMock.mockReset()
 		appointmentRefetchMock.mockReset()
 		routerPush.mockReset()
@@ -775,6 +787,81 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByText("External payment review")).toBeVisible()
 		expect(screen.queryByText("Waiting for the ENP's approval")).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Review quote" })).not.toBeInTheDocument()
+	})
+
+	describe("RON-200: CTC Send payment notice for the originating ENP", () => {
+		const ctcRequest = (
+			stage: "approved_awaiting_payment" | "paid_ready" | "certified_released"
+		) =>
+			({
+				...requestFixture,
+				status: "quote_sent",
+				quoteAppointmentId: "apt_quote",
+				quotePaymentChannel: null,
+				quoteTotalPhp: 300,
+				notarizationType: "copy_certification",
+				ctc: {
+					stage,
+					referenceNo: "CTC-20261203-TEST",
+					registryActId: "act-1",
+					supportingFiles: {
+						validIdFileObjectId: "id-1",
+						actingOnBehalf: false,
+						authorityFileObjectId: null,
+						principalCopyFileObjectId: null,
+					},
+				},
+			}) as typeof requestFixture
+
+		beforeEach(() => {
+			profileData = { id: "enp_123", role: "enp" }
+		})
+
+		it("offers Send payment notice while awaiting payment with no proof", () => {
+			requestData = ctcRequest("approved_awaiting_payment")
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
+		})
+
+		it("removes Send payment notice once a proof is submitted", () => {
+			requestData = ctcRequest("approved_awaiting_payment")
+			paymentStatusData = { paid: false, externalPayment: { proofStatus: "submitted" } }
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
+		})
+
+		it("removes Send payment notice and the Direct payment card at paid_ready; certify is next", () => {
+			requestData = ctcRequest("paid_ready")
+			paymentStatusData = { paid: true, externalPayment: { proofStatus: "confirmed" } }
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
+			expect(screen.queryByText("External payment review")).toBeNull()
+			expect(screen.getAllByText(/Certify the copy/i).length).toBeGreaterThan(0)
+		})
+
+		it("keeps Send payment notice and certify off once certified and released", () => {
+			requestData = ctcRequest("certified_released")
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
+			expect(screen.queryByText("External payment review")).toBeNull()
+			expect(screen.queryByRole("button", { name: /Certify the copy/i })).toBeNull()
+		})
+	})
+
+	it("keeps Send payment notice on a non-CTC sent quote for the ENP", () => {
+		profileData = { id: "enp_123", role: "enp" }
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
 	})
 
 	it("lets the assigned ENP edit the hybrid signing setup on a sent quote", () => {

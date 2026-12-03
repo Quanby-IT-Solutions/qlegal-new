@@ -95,10 +95,12 @@ export function ctcPaymentUiFlags(phase: CtcPaymentUiPhase): CtcPaymentUiFlags {
 				showCertifyAction: false,
 			}
 		case "paid_ready":
+			// RON-200: payment is settled; no payment controls (not even the read-only Direct
+			// payment card) remain. The ENP's next action is certify.
 			return {
 				phase,
 				showProofReviewCard: false,
-				showPaymentConfirmedReadonly: true,
+				showPaymentConfirmedReadonly: false,
 				showSendPaymentNotice: false,
 				showClientPaySection: false,
 				showClientProofSubmittedCallout: false,

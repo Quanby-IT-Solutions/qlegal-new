@@ -1261,6 +1261,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							) : null}
 							{isAssignedEnp &&
 							request.status === "quote_sent" &&
+							// RON-200: a CTC stays quote_sent after payment; offer the notice only while unpaid.
+							(!isCtc || ctcPaymentUi.showSendPaymentNotice) &&
 							request.quoteAppointmentId &&
 							quoteRequiresClientPayment({
 								quotePaymentChannel: request.quotePaymentChannel,
