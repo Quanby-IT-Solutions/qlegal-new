@@ -876,7 +876,8 @@ function DocumentReviewRequestActions({ row }: { row: SecretaryDocumentReview })
 	const [quoteOpen, setQuoteOpen] = React.useState(false)
 	const [paymentOpen, setPaymentOpen] = React.useState(false)
 	const detailQ = useDocumentReviewRequestQuery(quoteOpen ? row.id : undefined)
-	const canSendQuote = row.status === "pending"
+	// RON-192: only the originating ENP quotes a Certified True Copy (fee only), never a secretary.
+	const canSendQuote = row.status === "pending" && row.notarizationType !== "copy_certification"
 	const canReviewPayment = row.status === "quote_sent" && Boolean(row.quoteAppointmentId)
 
 	return (
