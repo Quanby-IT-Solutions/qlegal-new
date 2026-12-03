@@ -180,7 +180,7 @@ export function MeetingCompactStage({
 				data-slot="meeting-compact-stage"
 				data-layout-mode={layout.mode}
 				data-orientation={geometry.orientation}
-				className="relative min-h-0 flex-1 touch-none overflow-hidden"
+				className="relative min-h-0 flex-1 touch-none overflow-hidden select-none"
 				onPointerDown={onPointerDown}
 				onPointerUp={onPointerUp}
 				onPointerCancel={() => {

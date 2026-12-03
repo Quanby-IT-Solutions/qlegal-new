@@ -3152,7 +3152,7 @@ export function AppointmentMeetingContent({
 				<Button
 					type="button"
 					variant="destructive"
-					className="h-11 shrink-0 rounded-full px-5"
+					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60"
 					disabled={endSessionDisabled}
 					aria-label="End session"
 					title={endSessionDisabled ? endSessionTitle : "End the meeting for everyone"}
@@ -3164,7 +3164,7 @@ export function AppointmentMeetingContent({
 				<Button
 					type="button"
 					variant="destructive"
-					className="h-11 shrink-0 rounded-full px-5"
+					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60"
 					aria-label="Leave meeting"
 					title={leaveMeetingTitle}
 					onClick={onLeave}
@@ -3395,14 +3395,24 @@ export function AppointmentMeetingContent({
 										<span title="Camera and screen share in a single grid">Conference view</span>
 									</div>
 								)}
-								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
+								<div
+									className={
+										isCompactLayout
+											? "pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center px-3"
+											: "pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3"
+									}
+								>
 									<MeetingTimeWarningBanner
 										meetingEndsAt={meetingEndsAt}
 										meetingPausedAt={meetingPausedAt}
 										variant={meetingTimerVariant}
 									/>
 								</div>
-								<div className="absolute top-2 right-3 z-[1]">
+								<div
+									className={
+										isCompactLayout ? "absolute top-2 left-2 z-[5]" : "absolute top-2 right-3 z-[1]"
+									}
+								>
 									<MeetingRenCountdown
 										meetingEndsAt={meetingEndsAt}
 										meetingPausedAt={meetingPausedAt}
