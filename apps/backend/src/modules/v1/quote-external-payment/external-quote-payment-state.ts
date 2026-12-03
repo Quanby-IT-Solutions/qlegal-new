@@ -95,6 +95,13 @@ export function sameExternalDetails(a: ExternalPaymentDetails, b: ExternalPaymen
 	)
 }
 
+export const EXTERNAL_QUOTE_NOT_DIRECT_MESSAGE =
+	"This quote is not set up for direct payment to the ENP"
+
+/** RON-187: distinct from the channel message when an open external intent is missing. */
+export const EXTERNAL_QUOTE_NO_OPEN_PAYMENT_MESSAGE =
+	"There is no open direct payment awaiting confirmation"
+
 function requireExternalIntent(intent: PaymentIntentRow | null): {
 	intent: PaymentIntentRow
 	meta: ExternalIntentMetadata
@@ -102,7 +109,9 @@ function requireExternalIntent(intent: PaymentIntentRow | null): {
 	const meta = intent && intent.provider === "external" ? externalIntentMetadata(intent) : null
 	if (!intent || !meta) {
 		throw new ORPCError("BAD_REQUEST", {
-			message: "This quote is not set up for direct payment to the ENP",
+			message: intent
+				? EXTERNAL_QUOTE_NOT_DIRECT_MESSAGE
+				: EXTERNAL_QUOTE_NO_OPEN_PAYMENT_MESSAGE,
 		})
 	}
 	return { intent, meta }

@@ -97,12 +97,12 @@ import {
 	CERTIFY_CTC_ACTION,
 	clientReviewNextStep,
 	CONFIRM_NOTARIAL_BOOK_ACTION,
-	ctcClientPaymentStep,
 	enpReviewNextStep,
 	OPEN_QCHAT_ACTION,
 	PAY_CTC_FEE_ACTION,
 	VERIFY_PRESENCE_AND_SIGN_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
+import { deriveCtcPaymentUi } from "../lib/ctc-payment-ui-status"
 
 import {
 	useCancelDocumentReviewRequestMutation,
@@ -392,7 +392,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const quotePaymentStatusQ = useBookingQuotePaymentStatusQuery(
 		request?.quoteAppointmentId ?? undefined,
 		{
-			enabled: request?.status === "quote_sent" && Boolean(request?.quoteAppointmentId),
+			enabled:
+				Boolean(request?.quoteAppointmentId) &&
+				(request?.status === "quote_sent" ||
+					request?.ctc?.stage === "approved_awaiting_payment" ||
+					request?.ctc?.stage === "paid_ready"),
 			pollWhileUnpaid: false,
 		}
 	)
@@ -400,6 +404,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const externalPaymentProofStatus = quotePaymentStatus?.externalPayment?.proofStatus
 	const externalPaymentPending = externalPaymentProofStatus === "submitted"
 	const externalPaymentRejected = externalPaymentProofStatus === "rejected"
+	const ctcPaymentUi = deriveCtcPaymentUi({
+		ctcStage: request?.ctc?.stage,
+		proofStatus: externalPaymentProofStatus,
+		quoteSent: request?.status === "quote_sent",
+	})
+	const isCtc = Boolean(request?.ctc)
 	const previousProofStatusRef = React.useRef<string | undefined>(undefined)
 	React.useEffect(() => {
 		const appointmentId = request?.quoteAppointmentId
@@ -543,13 +553,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		}
 	}
 	const ctcPaymentOpen = Boolean(
-		request.ctc?.stage === "approved_awaiting_payment" &&
-			request.status === "quote_sent" &&
-			request.quoteAppointmentId
+		ctcPaymentUi.showClientPaySection && request.quoteAppointmentId
 	)
-	if (!isEnp && ctcPaymentOpen) {
-		// RON-141: a CTC has no session — point the banner at the payment section.
-		clientStep = ctcClientPaymentStep(externalPaymentPending)
+	if (!isEnp && isCtc && ctcPaymentUi.clientStep) {
+		// RON-141 / RON-189: CTC status from stage-first helper (not booking quote_sent copy).
+		clientStep = ctcPaymentUi.clientStep
 	}
 	if (canAttestPreSignedDocument) {
 		clientStep = {
@@ -1020,9 +1028,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						isEnp ? (
 							<NextStepBanner
 								className="w-full min-w-0"
-								step={enpReviewNextStep(request, {
-									detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
-								})}
+								step={
+									isCtc && ctcPaymentUi.enpStep
+										? ctcPaymentUi.enpStep
+										: enpReviewNextStep(request, {
+												detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
+											})
+								}
 								onAction={request.ctc && canOpenIen ? () => void openIenSession() : undefined}
 								actionDisabled={request.ctc ? quicksignBusy || edstBlocksOpenIen : undefined}
 							/>
@@ -1647,23 +1659,44 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					/>
 				) : null}
 				{canReviewExternalPayment &&
-				request.status === "quote_sent" &&
-				request.quoteAppointmentId ? (
+				request.quoteAppointmentId &&
+				(isCtc
+					? ctcPaymentUi.showProofReviewCard
+					: request.status === "quote_sent") ? (
 					<>
-						<MarketplaceOfferCountdown
-							offersOpenUntil={request.offersOpenUntil}
-							isEnp
-							paused={externalPaymentSubmitted}
-						/>
+						{(!isCtc || ctcPaymentUi.showSendPaymentNotice) && (
+							<MarketplaceOfferCountdown
+								offersOpenUntil={request.offersOpenUntil}
+								isEnp
+								paused={externalPaymentSubmitted}
+							/>
+						)}
 						<ExternalPaymentReviewCard appointmentId={request.quoteAppointmentId} />
 					</>
 				) : null}
-				{isRequestClient && request.status === "quote_sent" && externalPaymentPending ? (
+				{canReviewExternalPayment &&
+				request.quoteAppointmentId &&
+				ctcPaymentUi.showPaymentConfirmedReadonly ? (
+					<ExternalPaymentReviewCard
+						appointmentId={request.quoteAppointmentId}
+						variant="confirmed-readonly"
+					/>
+				) : null}
+				{isRequestClient &&
+				(isCtc
+					? ctcPaymentUi.showClientProofSubmittedCallout
+					: request.status === "quote_sent" && externalPaymentPending) ? (
 					<DetailReviewCallout className="border-primary/30 bg-primary/5">
-						<p className="font-medium">Waiting for the ENP&apos;s approval</p>
+						<p className="font-medium">
+							{isCtc
+								? "Waiting for the ENP's confirmation of your payment"
+								: "Waiting for the ENP's approval"}
+						</p>
 						<p className="text-muted-foreground mt-0.5">
-							Your proof of payment was submitted. The Review quote button will return if the ENP
-							rejects the payment.
+							Your proof of payment was submitted
+							{isCtc
+								? ". Your notary will confirm it before certifying the copy."
+								: ". The Review quote button will return if the ENP rejects the payment."}
 						</p>
 					</DetailReviewCallout>
 				) : null}
