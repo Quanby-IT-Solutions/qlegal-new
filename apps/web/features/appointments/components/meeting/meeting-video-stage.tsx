@@ -12,6 +12,7 @@ import { Track } from "livekit-client"
 import { MeetingCameraOffWarningGuard } from "@/features/appointments/components/meeting-camera-gate"
 import { MeetingScreenShareRequiredGuard } from "@/features/appointments/components/meeting-screen-share-gate"
 
+import { MeetingCompactStage } from "./meeting-compact-stage"
 import { deriveRenMeetingLayout, type RenMediaTrack } from "./ren-meeting-layout"
 
 function trackId(track: TrackReferenceOrPlaceholder) {
@@ -59,10 +60,44 @@ function StageTile({
 export function MeetingVideoStage({
 	requireCamera = false,
 	requireScreenShare = false,
+	layout = "default",
+	enpUserId,
+	compactControlsEnd,
 }: {
 	requireCamera?: boolean
 	/** Remote notarization: screen share must stay on so signing is recorded. */
 	requireScreenShare?: boolean
+	/** "compact" opts into the Meet-style mobile stage; default keeps the desktop stage. */
+	layout?: "default" | "compact"
+	/** Used by the compact stage to keep the ENP as the primary tile. */
+	enpUserId?: string | null
+	/** Overflow + Leave/End controls appended to the compact control bar. */
+	compactControlsEnd?: React.ReactNode
+}) {
+	if (layout === "compact") {
+		return (
+			<MeetingCompactStage
+				enpUserId={enpUserId}
+				requireCamera={requireCamera}
+				requireScreenShare={requireScreenShare}
+				controlsEnd={compactControlsEnd}
+			/>
+		)
+	}
+	return (
+		<DefaultMeetingVideoStage
+			requireCamera={requireCamera}
+			requireScreenShare={requireScreenShare}
+		/>
+	)
+}
+
+function DefaultMeetingVideoStage({
+	requireCamera,
+	requireScreenShare,
+}: {
+	requireCamera: boolean
+	requireScreenShare: boolean
 }) {
 	const [pinnedTrackId, setPinnedTrackId] = React.useState<string | null>(null)
 	const tracks = useTracks(
