@@ -41,6 +41,7 @@ import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { isGuidedUploadEnabled } from "@/core/lib/guided-upload-flag"
 import { isoToManilaDateTimeLocal, manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -157,6 +158,7 @@ import { TransactionDocumentPreview } from "./transaction-document-preview"
 import { UploadDocumentDetailsCard } from "./upload-document-details-card"
 import { UploadGuideBar, UploadGuideOverlay, UploadGuideSpacer } from "./upload-guide-ui"
 import { UploadModeSection } from "./upload-mode-section"
+import { UploadedDocumentsSheet } from "./uploaded-documents-sheet"
 
 const rmsHandoffClient = orpcClient as unknown as ContractRouterClient<
 	Pick<typeof v1Contract, "partnerConnect">
@@ -545,6 +547,9 @@ export function PrincipalUploadDocumentForm({
 	 * Consultation keeps its single combined step.
 	 */
 	const [wizardStep, setWizardStep] = React.useState<"request" | "details">("request")
+	/** Below `md` the page uses the bottom-sheet layout (files in a sheet, floating Next). */
+	const isMobile = useIsMobile()
+	const mobileSheetLayout = pageLayout && isMobile
 	const uploadSectionRef = React.useRef<HTMLElement>(null)
 	const scrollToDocumentsPending = React.useRef(false)
 	React.useLayoutEffect(() => {
@@ -1428,6 +1433,7 @@ export function PrincipalUploadDocumentForm({
 						uploadLimitMb={uploadLimitMb}
 						allowUploadLimitChoice={!isConsultation}
 						onUploadLimitChange={setUploadLimitMb}
+						mobileFileSheet={pageLayout}
 					/>
 				)}
 			</ClientUploadPhoneGate>
@@ -1438,6 +1444,14 @@ export function PrincipalUploadDocumentForm({
 		detailsAttempted && !isConsultation && wizardStep === "details"
 			? collectDocumentDetailErrors()
 			: []
+	// Mobile step 1 has no details content once the stepper and panel hint are gone,
+	// so drop the empty details card and leave only the floating Next.
+	const mobileDetailsEmpty =
+		mobileSheetLayout &&
+		wizardStep === "request" &&
+		!isConsultation &&
+		!showCompanyRetainerField &&
+		!guide.enabled
 
 	return (
 		<form
@@ -1464,7 +1478,7 @@ export function PrincipalUploadDocumentForm({
 					{(wizardStep === "request" || isConsultation) && (
 						<div className="bg-card rounded-2xl border p-4 sm:p-5">{uploadSection}</div>
 					)}
-					{uploadedDocs.length > 0 && (
+					{uploadedDocs.length > 0 && !mobileSheetLayout && (
 						<TransactionDocumentPreview
 							documents={uploadedDocs}
 							selectedIndex={documentPageIndex}
@@ -1473,10 +1487,21 @@ export function PrincipalUploadDocumentForm({
 					)}
 				</div>
 			)}
+			{mobileSheetLayout && uploadedDocs.length > 0 ? (
+				<UploadedDocumentsSheet
+					documents={uploadedDocs}
+					onRemove={
+						wizardStep === "request" || isConsultation
+							? fileObjectId =>
+									setUploadedDocs(prev => prev.filter(doc => doc.fileObjectId !== fileObjectId))
+							: undefined
+					}
+				/>
+			) : null}
 			<div
 				className={cn(
 					"flex min-h-0 flex-1 flex-col",
-					pageLayout && "bg-card min-w-0 rounded-2xl border"
+					pageLayout && !mobileDetailsEmpty && "bg-card min-w-0 rounded-2xl border"
 				)}
 			>
 				<div
@@ -1485,11 +1510,12 @@ export function PrincipalUploadDocumentForm({
 					className={cn(
 						"min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6",
 						guide.enabled && "relative",
-						pageLayout && "overflow-visible px-3 sm:px-6"
+						pageLayout && "overflow-visible px-3 sm:px-6",
+						mobileDetailsEmpty && "hidden"
 					)}
 				>
 					<UploadGuideOverlay guide={guide} />
-					<nav aria-label="Upload request progress">
+					<nav aria-label="Upload request progress" className={cn(pageLayout && "max-md:hidden")}>
 						{wizardSteps.length > 1 ? (
 							<p className="text-muted-foreground mb-2 text-xs">
 								{activeWizardIndex + 1} of {wizardSteps.length}
@@ -1541,7 +1567,7 @@ export function PrincipalUploadDocumentForm({
 							{/* Step 1 holds only the files (plus the firm notary they go to). */}
 
 							{pageLayout && (
-								<p className="text-muted-foreground text-sm">
+								<p className="text-muted-foreground text-sm max-md:hidden">
 									Manage files and the upload limit in the documents panel, then continue when
 									ready.
 								</p>
@@ -1958,7 +1984,10 @@ export function PrincipalUploadDocumentForm({
 					className={cn(
 						"border-border/70 bg-popover shrink-0 space-y-3 border-t px-5 py-4 sm:px-6",
 						pageLayout &&
-							"sticky bottom-0 z-20 rounded-b-2xl px-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-sm lg:static"
+							"sticky bottom-0 z-20 rounded-b-2xl px-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-sm lg:static",
+						// Mobile: Next floats over the page and the documents sheet, with no bar behind it.
+						pageLayout &&
+							"max-md:pointer-events-none max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:rounded-none max-md:border-t-0 max-md:bg-transparent max-md:pt-0 max-md:shadow-none"
 					)}
 				>
 					{(wizardStep === "details" || isConsultation) && submissionBlockers.length > 0 ? (
@@ -1968,7 +1997,9 @@ export function PrincipalUploadDocumentForm({
 								"text-destructive text-sm",
 								pageLayout &&
 									dismissedSubmissionWarning === JSON.stringify(submissionBlockers) &&
-									"hidden sm:block"
+									"hidden sm:block",
+								pageLayout &&
+									"max-md:bg-card max-md:pointer-events-auto max-md:rounded-xl max-md:border max-md:px-3 max-md:pb-2 max-md:shadow-md"
 							)}
 						>
 							<div className="flex items-start justify-between gap-2">
@@ -2004,10 +2035,20 @@ export function PrincipalUploadDocumentForm({
 							</ul>
 						</div>
 					) : null}
-					<div className="flex flex-wrap items-center justify-end gap-2 [&>button]:min-h-11 [&>button]:flex-1 sm:[&>button]:flex-none">
-						{pageLayout && <CreatePageGuide kind="transaction" />}
+					<div
+						className={cn(
+							"flex flex-wrap items-center justify-end gap-2 [&>button]:min-h-11 [&>button]:flex-1 sm:[&>button]:flex-none",
+							pageLayout && "max-md:[&>button]:pointer-events-auto"
+						)}
+					>
+						{pageLayout && !mobileSheetLayout && <CreatePageGuide kind="transaction" />}
 						{onCancel ? (
-							<Button type="button" variant="outline" onClick={onCancel}>
+							<Button
+								type="button"
+								variant="outline"
+								onClick={onCancel}
+								className={cn(pageLayout && "max-md:hidden")}
+							>
 								Cancel
 							</Button>
 						) : null}
@@ -2072,7 +2113,7 @@ export function PrincipalUploadDocumentForm({
 								createMutation.isPending ||
 								docsUploading
 							}
-							className="min-w-28"
+							className={cn("min-w-28", pageLayout && "max-md:h-12 max-md:shadow-md")}
 							data-guide-field={guide.enabled && wizardStep === "request" ? "next" : undefined}
 						>
 							{createMutation.isPending
@@ -2130,6 +2171,17 @@ export function PrincipalUploadDocumentForm({
 					</AlertDialogContent>
 				</AlertDialog>
 			</div>
+			{mobileSheetLayout ? (
+				<div
+					aria-hidden="true"
+					className={cn(
+						"shrink-0",
+						uploadedDocs.length > 0
+							? "h-[calc(9rem+max(1rem,env(safe-area-inset-bottom)))]"
+							: "h-[calc(3.75rem+max(1rem,env(safe-area-inset-bottom)))]"
+					)}
+				/>
+			) : null}
 		</form>
 	)
 }

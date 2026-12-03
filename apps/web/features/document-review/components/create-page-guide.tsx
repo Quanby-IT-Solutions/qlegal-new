@@ -45,7 +45,14 @@ function targetFor(index: number) {
 			: undefined)
 	)
 }
-export function CreatePageGuide({ kind }: { kind: Kind }) {
+export function CreatePageGuide({
+	kind,
+	placement = "actions",
+}: {
+	kind: Kind
+	/** Where the launcher sits, for the reopen hint in the prompt. */
+	placement?: "actions" | "header"
+}) {
 	const [prompt, setPrompt] = React.useState(false)
 	const [active, setActive] = React.useState(false)
 	const [step, setStep] = React.useState(0)
@@ -193,7 +200,8 @@ export function CreatePageGuide({ kind }: { kind: Kind }) {
 						<DialogTitle>Take a quick tour?</DialogTitle>
 						<DialogDescription>
 							We’ll highlight the forms and buttons so you know where to begin. You can reopen this
-							guide anytime using the guide button beside Cancel and Next.
+							guide anytime using the guide button{" "}
+							{placement === "header" ? "at the top of the page" : "beside Cancel and Next"}.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="flex justify-end gap-2">

@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { Tick02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
@@ -77,6 +79,11 @@ interface DocumentsUploadStepProps {
 	allowUploadLimitChoice?: boolean
 	/** Any document type and notarial act may be uploaded already signed. */
 	showJuratUploadNotice?: boolean
+	/**
+	 * Create transaction page: below `md` the file list lives in a bottom sheet, so hide the
+	 * inline file rows and the size hint, and show the upload limit as one compact row.
+	 */
+	mobileFileSheet?: boolean
 	/**
 	 * Notarial requests (Certified True Copy, inspection, reproduction): remind the client
 	 * to upload the already-notarized document before filling the request form.
@@ -203,6 +210,7 @@ export function DocumentsUploadStep({
 	onUploadLimitChange,
 	allowUploadLimitChoice = false,
 	showJuratUploadNotice = false,
+	mobileFileSheet = false,
 }: DocumentsUploadStepProps) {
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [dropActive, setDropActive] = React.useState(false)
@@ -421,7 +429,7 @@ export function DocumentsUploadStep({
 			</section>
 
 			{activeUploaded.length > 0 ? (
-				<div className="grid gap-2 sm:grid-cols-2">
+				<div className={cn("grid gap-2 sm:grid-cols-2", mobileFileSheet && "max-md:hidden")}>
 					{guestMode
 						? localUploaded.map(doc => (
 								<LocalFileChip
@@ -443,7 +451,11 @@ export function DocumentsUploadStep({
 			{showLimitChoice ? (
 				<div className="space-y-2" data-guide-field="limit">
 					<p className="text-xs font-medium">Upload limit for this request</p>
-					<div role="radiogroup" aria-label="Upload limit" className="grid gap-2 sm:grid-cols-2">
+					<div
+						role="radiogroup"
+						aria-label="Upload limit"
+						className={cn("grid gap-2 sm:grid-cols-2", mobileFileSheet && "grid-cols-2")}
+					>
 						{([DOCUMENT_UPLOAD_LIMIT_BASE_MB, DOCUMENT_UPLOAD_LIMIT_MAX_MB] as const).map(mb => {
 							const selected = uploadLimitMb === mb
 							return (
@@ -458,14 +470,41 @@ export function DocumentsUploadStep({
 										"rounded-lg border px-3 py-2.5 text-left transition-colors",
 										selected
 											? "border-primary bg-primary/5 ring-primary/30 ring-1"
-											: "border-border hover:bg-muted/30"
+											: "border-border hover:bg-muted/30",
+										mobileFileSheet && "max-md:flex max-md:items-center max-md:gap-2.5"
 									)}
 								>
-									<span className="block text-sm font-medium">{mb} MB</span>
-									<span className="text-muted-foreground block text-xs">
-										{mb === DOCUMENT_UPLOAD_LIMIT_MAX_MB
-											? "Upgrade to 50 MB to add more files."
-											: "Included"}
+									{mobileFileSheet ? (
+										<span
+											aria-hidden="true"
+											className={cn(
+												"text-primary-foreground flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] md:hidden",
+												selected ? "border-primary bg-primary" : "border-muted-foreground"
+											)}
+										>
+											{selected ? (
+												<HugeiconsIcon icon={Tick02Icon} strokeWidth={3} className="size-3" />
+											) : null}
+										</span>
+									) : null}
+									<span className="min-w-0">
+										<span className="block text-sm font-medium">{mb} MB</span>
+										<span className="text-muted-foreground block text-xs">
+											{mb === DOCUMENT_UPLOAD_LIMIT_MAX_MB ? (
+												mobileFileSheet ? (
+													<>
+														<span className="md:hidden">Adds 1 Qredit</span>
+														<span className="max-md:hidden">
+															Upgrade to 50 MB to add more files.
+														</span>
+													</>
+												) : (
+													"Upgrade to 50 MB to add more files."
+												)
+											) : (
+												"Included"
+											)}
+										</span>
 									</span>
 								</button>
 							)
@@ -534,7 +573,7 @@ export function DocumentsUploadStep({
 							) : null}
 						</p>
 					) : null}
-					<p className="text-muted-foreground text-xs">
+					<p className={cn("text-muted-foreground text-xs", mobileFileSheet && "max-md:hidden")}>
 						{compact
 							? `Up to ${uploadLimitMb} MB total. Word and images convert to PDF.`
 							: meetingDocumentHintForLimitMb(uploadLimitMb)}
