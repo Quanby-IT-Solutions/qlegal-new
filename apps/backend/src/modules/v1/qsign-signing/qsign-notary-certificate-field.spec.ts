@@ -5,6 +5,8 @@ import { PgDialect } from "drizzle-orm/pg-core"
 import {
 	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
+	CERTIFICATE_V11,
+	CERTIFICATE_V11_MARGIN,
 	certificateLayout,
 } from "@repo/notarial-pdf"
 
@@ -332,7 +334,9 @@ describe("certificateLayoutVersionForNotaryField", () => {
 				if (!apart(v9, v10)) collisions.push(`${clause} x${count}: v9 vs v10`)
 				if (!apart(v9, v11)) collisions.push(`${clause} x${count}: v9 vs v11`)
 				if (!apart(v10, v11)) collisions.push(`${clause} x${count}: v10 vs v11`)
-				// v11's ink slot is the reference's 90 wide; v9 and v10 are the wide Rule I slot.
+				// v11's ink slot is the reference's 90 wide (scaled by the land
+				// certificate's body scale when the act has a wide empty left margin);
+				// v9 and v10 are the wide Rule I slot.
 				// Far enough apart that no field within the nearest-version bound of
 				// one slot can be within it of another.
 				for (const [a, b] of [
@@ -348,7 +352,11 @@ describe("certificateLayoutVersionForNotaryField", () => {
 					)
 					expect(gap).toBeGreaterThan(2 * FIELD_NEAREST_BOUND_PT)
 				}
-				expect(v11.width).toBeCloseTo(90, 6)
+				const expectedV11Width =
+					clause === "ACKNOWLEDGMENT_LAND"
+						? CERTIFICATE_V11.card.signatureWidth * CERTIFICATE_V11_MARGIN.scale
+						: CERTIFICATE_V11.card.signatureWidth
+				expect(v11.width).toBeCloseTo(expectedV11Width, 6)
 				expect(v10.width).toBeGreaterThan(150)
 			}
 		}
