@@ -242,7 +242,7 @@ export function UploadedDocumentPreviewSheet({
 			<SheetContent
 				side="bottom"
 				showCloseButton={false}
-				className="bg-card text-card-foreground h-dvh gap-0 border-t-0 p-0"
+				className="bg-card text-card-foreground gap-0 border-t-0 p-0 data-[side=bottom]:h-dvh"
 			>
 				<div className="flex min-h-15 shrink-0 items-center gap-0.5 border-b px-1.5">
 					<Button
