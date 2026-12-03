@@ -10,6 +10,11 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import {
+	CTC_DOWNLOAD_LOCKED_MESSAGE,
+	isCtcAppointmentLockedForViewer,
+	isNotarizedRecordLockedByOpenCtc,
+} from "@/modules/v1/document-review-requests/lib/ctc-download-gate"
 
 import { bookingSettlesOutsidePlatform } from "./booking-quote-payment"
 import {
@@ -78,8 +83,11 @@ export async function isMeetingNotarizedPdfUnlockedForClients(
 /**
  * ENP may always view notarized PDFs. Clients and witnesses (everyone else) must wait until
  * session fees are paid when document fees are required. The sealed notarized PDF itself is
- * available after session settlement — certified true copy requests are a separate optional flow
- * and do not gate view/download of the original notarized document.
+ * available after session settlement.
+ *
+ * RON-201: while the viewer has an open Certified True Copy request on this record (or this is
+ * the CTC's own quote appointment), the principal may not view or download it until the copy
+ * is certified and released.
  *
  * Settlement matches getMeetingPaymentStatus: cash / billed / waived booking, or a succeeded
  * meeting_session intent (e-Snapped / card). Client wallet credit does not settle fees.
@@ -96,6 +104,17 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 	}
 ): Promise<void> {
 	if (viewerUserId === enpUserId) return
+
+	if (
+		(await isCtcAppointmentLockedForViewer(appointmentId, viewerUserId)) ||
+		(await isNotarizedRecordLockedByOpenCtc({
+			viewerUserId,
+			appointmentId,
+			documentFileId: opts?.documentFileObjectId,
+		}))
+	) {
+		throw new ORPCError("FORBIDDEN", { message: CTC_DOWNLOAD_LOCKED_MESSAGE })
+	}
 
 	const notarialFeePhp = await computeMeetingSessionFeeTotal(appointmentId)
 	const settlesOutside = bookingSettlesOutsidePlatform(opts?.bookingPaymentMethod)

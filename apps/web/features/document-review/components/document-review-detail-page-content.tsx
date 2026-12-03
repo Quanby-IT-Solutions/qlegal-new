@@ -138,7 +138,12 @@ import { reviewIsReadyForEnpIenSession } from "../lib/review-is-ready-for-enp-ie
 import { shouldShowSessionRecord } from "../lib/session-record"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { ContactDetailsCard } from "./contact-details-card"
-import { CTC_UNCERTIFIED_PREVIEW_NOTE, CtcCertifiedCopyButton } from "./ctc-certified-copy"
+import {
+	CTC_PREVIEW_LOCKED_NOTE,
+	CTC_UNCERTIFIED_PREVIEW_NOTE,
+	CtcCertifiedCopyButton,
+	ctcLocksPrincipalDocuments,
+} from "./ctc-certified-copy"
 import { CtcDecisionPanel } from "./ctc-decision-panel"
 import { CtcPaymentSection, scrollToCtcPaymentSection } from "./ctc-payment-section"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
@@ -655,6 +660,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		return null
 	})()
 	const previewRows = documentPreviewRows(request.files)
+	// RON-201: the principal gets no preview or download of a CTC copy before release.
+	const principalCtcLocked = ctcLocksPrincipalDocuments(request.ctc, isRequestClient)
 	const selectedPreview =
 		previewRows.find(row => row.fileObjectId === selectedFileId) ??
 		previewRows.find(row => row.fileObjectId === request.files[0]?.fileObjectId) ??
@@ -1457,7 +1464,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								{request.ctc
 									? request.ctc.stage === "certified_released"
 										? CTC_SOURCE_COPY_LOCKED_NOTE
-										: `${CTC_SOURCE_COPY_LOCKED_NOTE} ${CTC_UNCERTIFIED_PREVIEW_NOTE}`
+										: principalCtcLocked
+											? `${CTC_SOURCE_COPY_LOCKED_NOTE} ${CTC_PREVIEW_LOCKED_NOTE}`
+											: `${CTC_SOURCE_COPY_LOCKED_NOTE} ${CTC_UNCERTIFIED_PREVIEW_NOTE}`
 									: isEnp
 										? "Review the document beside the client’s government ID."
 										: clientEditsDocuments
@@ -1590,7 +1599,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 												/>
 											</div>
 										) : null}
-										{notarizedReady && sourceFile?.notarizedResult?.appointmentId ? (
+										{notarizedReady &&
+										!principalCtcLocked &&
+										sourceFile?.notarizedResult?.appointmentId ? (
 											<div className="w-full min-w-0 sm:ml-auto sm:w-auto">
 												<QuicksignNotarizedPdfActions
 													// Project URL is ENP-only; clients use the meeting document route.
@@ -1615,7 +1626,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							</p>
 						) : null}
 						{!mobileClientLayout ? <SigningPartiesOnRequest request={request} /> : null}
-						{selectedPreview && !mobileClientLayout ? (
+						{selectedPreview && !mobileClientLayout && principalCtcLocked ? (
+							<CtcPreviewLockedPlaceholder />
+						) : null}
+						{selectedPreview && !mobileClientLayout && !principalCtcLocked ? (
 							<div className="overflow-hidden rounded-lg border">
 								<DocumentPreviewWithKycPanel
 									fileObjectId={selectedPreview.fileObjectId}
@@ -1665,7 +1679,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			{mobileClientLayout && previewRows.length > 0 ? (
 				<SigningPartiesOnRequest request={request} layout="cards" />
 			) : null}
-			{mobileClientLayout && selectedPreview ? (
+			{mobileClientLayout && selectedPreview && principalCtcLocked ? (
+				<CtcPreviewLockedPlaceholder />
+			) : null}
+			{mobileClientLayout && selectedPreview && !principalCtcLocked ? (
 				<MobileDocumentPreviewCard
 					key={selectedPreview.fileObjectId}
 					fileObjectId={selectedPreview.fileObjectId}
@@ -1915,6 +1932,19 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					/>
 				</>
 			) : null}
+		</div>
+	)
+}
+
+/** RON-201: stands in for the CTC copy preview until the notary certifies and releases it. */
+function CtcPreviewLockedPlaceholder() {
+	return (
+		<div
+			role="status"
+			data-testid="ctc-preview-locked"
+			className="text-muted-foreground flex min-h-40 items-center justify-center rounded-lg border border-dashed p-6 text-center text-sm"
+		>
+			{CTC_PREVIEW_LOCKED_NOTE}
 		</div>
 	)
 }

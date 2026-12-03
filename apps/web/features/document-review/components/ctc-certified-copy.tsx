@@ -15,6 +15,21 @@ import {
 export const CTC_UNCERTIFIED_PREVIEW_NOTE =
 	"This preview is the uncertified source copy. The certified copy is available to download once your notary certifies and releases it."
 
+/**
+ * RON-201: before release the principal gets no preview or download of the copy at all (the
+ * server refuses the file with 403); this placeholder stands in for the preview.
+ */
+export const CTC_PREVIEW_LOCKED_NOTE =
+	"The document is available once your notary certifies and releases your Certified True Copy."
+
+/** RON-201: the principal sees and downloads nothing of the copy until it is released. */
+export function ctcLocksPrincipalDocuments(
+	ctc: { stage: string } | null | undefined,
+	viewerIsPrincipal: boolean
+): boolean {
+	return Boolean(ctc && viewerIsPrincipal && ctc.stage !== "certified_released")
+}
+
 export const CTC_CERTIFIED_COPY_LABEL = "Download certified copy"
 
 export function ctcCertifiedPdfUrl(reviewRequestId: string, opts?: { download?: boolean }): string {

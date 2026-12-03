@@ -251,8 +251,8 @@ vi.mock("./upload-review-file-version-button", () => ({
 	UploadReviewFileVersionButton: () => null,
 }))
 vi.mock("./ctc-decision-panel", () => ({ CtcDecisionPanel: () => null }))
-vi.mock("./ctc-certified-copy", () => ({
-	CTC_UNCERTIFIED_PREVIEW_NOTE: "Uncertified preview.",
+vi.mock("./ctc-certified-copy", async () => ({
+	...(await vi.importActual<Record<string, unknown>>("./ctc-certified-copy")),
 	CtcCertifiedCopyButton: () => <button type="button">Download certified copy</button>,
 }))
 vi.mock("./ctc-payment-section", () => ({
@@ -853,6 +853,71 @@ describe("DocumentReviewDetailPageContent", () => {
 			expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
 			expect(screen.queryByText("External payment review")).toBeNull()
 			expect(screen.queryByRole("button", { name: /Certify the copy/i })).toBeNull()
+		})
+	})
+
+	describe("RON-201: the principal's CTC documents before release", () => {
+		const ctcForClient = (
+			stage: "approved_awaiting_payment" | "paid_ready" | "certified_released"
+		) =>
+			({
+				...requestFixture,
+				status: "quote_sent",
+				notarizationType: "copy_certification",
+				ctc: {
+					stage,
+					referenceNo: "CTC-20261203-KB44AU",
+					registryActId: "act-1",
+					supportingFiles: {
+						validIdFileObjectId: "id-1",
+						actingOnBehalf: false,
+						authorityFileObjectId: null,
+						principalCopyFileObjectId: null,
+					},
+				},
+			}) as typeof requestFixture
+
+		beforeEach(() => {
+			profileData = { id: requestFixture.clientId, role: "user" }
+		})
+
+		it.each(["approved_awaiting_payment", "paid_ready"] as const)(
+			"shows no preview and no Download PDF at %s",
+			async stage => {
+				requestData = ctcForClient(stage)
+
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.getByTestId("ctc-preview-locked")).toHaveTextContent(
+					/available once your notary certifies and releases/
+				)
+				expect(screen.queryByTitle("Document preview: affidavit.pdf")).toBeNull()
+				expect(screen.queryByRole("button", { name: "Download PDF" })).toBeNull()
+				expect(screen.queryByRole("link", { name: /Download/ })).toBeNull()
+			}
+		)
+
+		it("brings the preview back once certified and released", async () => {
+			requestData = ctcForClient("certified_released")
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByTestId("ctc-preview-locked")).toBeNull()
+			await waitFor(() => {
+				expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
+			})
+		})
+
+		it("keeps the preview for the originating ENP before release", async () => {
+			profileData = { id: "enp_123", role: "enp" }
+			requestData = ctcForClient("paid_ready")
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByTestId("ctc-preview-locked")).toBeNull()
+			await waitFor(() => {
+				expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
+			})
 		})
 	})
 

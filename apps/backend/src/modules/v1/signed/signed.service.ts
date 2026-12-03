@@ -429,7 +429,17 @@ export class SignedService {
 			// like the ENB does for the ENP. The helper returns null when the key cannot
 			// open it. Witnesses are not listed here and never receive the password.
 			const viewerRelation = r.clientUserId === ctx.userId ? "owner" : "invited_signer"
-			const documentPassword = shouldRevealSignedDocumentPassword(viewerRelation)
+			const ctcReview = meta?.registryActId
+				? (ctcReviewByAct.get(meta.registryActId) ?? null)
+				: null
+			// RON-201: while the principal's CTC on this record is open, the original stays
+			// locked to them, so its PDF password is not revealed either.
+			const ctcLocksRecord =
+				viewerRelation === "owner" &&
+				ctcReview !== null &&
+				(CTC_OPEN_STAGES as readonly string[]).includes(ctcReview.stage)
+			const documentPassword =
+				!ctcLocksRecord && shouldRevealSignedDocumentPassword(viewerRelation)
 				? (qs?.documentPassword ??
 					(qsignAccess ? revealQsignDocumentPassword(qsignAccess.passwordCiphertext) : null))
 				: null
@@ -477,7 +487,7 @@ export class SignedService {
 							}
 						})()
 					: null,
-				ctcReview: meta?.registryActId ? (ctcReviewByAct.get(meta.registryActId) ?? null) : null,
+				ctcReview,
 				voidRequest: meta?.voidRequest ?? null,
 			})
 		}
