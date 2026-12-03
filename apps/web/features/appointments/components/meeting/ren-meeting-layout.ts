@@ -17,15 +17,16 @@ export function deriveRenMeetingLayout(
 ): RenMeetingLayout {
 	const cameras = tracks.filter(track => track.kind === "camera")
 	const shares = tracks.filter(track => track.kind === "screenShare")
-	const pinned = shares.find(track => track.id === pinnedTrackId)
+	// Any track (camera or screen share) can be pinned; an explicit pin wins over share-first.
+	const pinned = tracks.find(track => track.id === pinnedTrackId)
 
 	if (pinned) {
 		return {
 			mode: "pinned-stage",
 			stageTrackIds: [pinned.id],
-			stripTrackIds: [...cameras, ...shares.filter(track => track.id !== pinned.id)].map(
-				track => track.id
-			),
+			stripTrackIds: [...cameras, ...shares]
+				.filter(track => track.id !== pinned.id)
+				.map(track => track.id),
 		}
 	}
 
