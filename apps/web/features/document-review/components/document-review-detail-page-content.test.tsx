@@ -2061,7 +2061,130 @@ describe("DocumentReviewDetailPageContent — client mobile layout", () => {
 
 		expect(screen.queryByRole("region", { name: "Transaction actions" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("region", { name: "Transaction summary" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("list", { name: "Session progress" })).not.toBeInTheDocument()
 		expect(screen.getByText("Start opens at the scheduled meeting time")).toBeVisible()
+	})
+})
+
+describe("DocumentReviewDetailPageContent — session progress indicator", () => {
+	const approvedMeetingRequest: DocumentReviewRequest = {
+		...requestFixture,
+		status: "approved",
+		approvedPath: "meeting",
+		approvedAppointmentId: "apt_123",
+	}
+
+	function steps() {
+		return within(screen.getByRole("list", { name: "Session progress" }))
+			.getAllByRole("listitem")
+			.map(step => step.getAttribute("data-state"))
+	}
+
+	function asClient() {
+		profileData = { id: "client_123", role: "user" }
+	}
+	function asEnp() {
+		profileData = { id: "enp_123", role: "enp" }
+	}
+
+	beforeEach(() => {
+		viewport.mobile = false
+		requestData = approvedMeetingRequest
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canRejoin: false,
+			canStart: false,
+			clientId: "client_123",
+		} as Appointment
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				blob: async () => new Blob(["%PDF"], { type: "application/pdf" }),
+			})
+		)
+		vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview")
+		vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined)
+	})
+
+	afterEach(() => {
+		viewport.mobile = false
+		vi.restoreAllMocks()
+	})
+
+	for (const [label, mobile] of [
+		["desktop", false],
+		["mobile", true],
+	] as const) {
+		for (const [role, setRole] of [
+			["client", asClient],
+			["ENP", asEnp],
+		] as const) {
+			it(`shows the session link step as current for the ${role} on ${label}`, () => {
+				viewport.mobile = mobile
+				setRole()
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(steps()).toEqual(["complete", "current", "upcoming", "upcoming"])
+			})
+		}
+	}
+
+	it("moves to Signing with the session-open copy once the session is live (client)", () => {
+		asClient()
+		appointmentData = { ...appointmentData, status: "in_session", canRejoin: true } as Appointment
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(steps()).toEqual(["complete", "complete", "current", "upcoming"])
+		const banner = screen.getAllByRole("status").find(el => el.getAttribute("data-tone"))
+		expect(banner).toHaveAttribute("data-tone", "signing")
+		expect(within(banner as HTMLElement).getByText("Signing", { selector: "p" })).toBeVisible()
+		expect(
+			within(banner as HTMLElement).getByText("The session is open. Join to sign the document.")
+		).toBeVisible()
+	})
+
+	it("moves the ENP to Signing once the start window opens and keeps Start REN", () => {
+		asEnp()
+		appointmentData = { ...appointmentData, canStart: true } as Appointment
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(steps()).toEqual(["complete", "complete", "current", "upcoming"])
+		expect(
+			screen.getByText("The session is open. Start or join it to sign the document.")
+		).toBeVisible()
+		expect(screen.getByRole("link", { name: "Start REN" })).toBeVisible()
+	})
+
+	it("shows every step done and the Completed banner once notarization is complete", () => {
+		asEnp()
+		requestData = { ...approvedMeetingRequest, notarizationComplete: true }
+		appointmentData = { ...appointmentData, status: "ended" } as Appointment
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(steps()).toEqual(["complete", "complete", "complete", "complete"])
+		const banner = screen.getAllByRole("status").find(el => el.getAttribute("data-tone"))
+		expect(banner).toHaveAttribute("data-tone", "completed")
+		expect(within(banner as HTMLElement).getByText("Completed", { selector: "p" })).toBeVisible()
+		expect(
+			within(banner as HTMLElement).getByText(
+				"All parties have signed. This transaction is complete."
+			)
+		).toBeVisible()
+	})
+
+	it("hides the progress before a meeting is approved", () => {
+		asClient()
+		requestData = { ...requestFixture, status: "pending" }
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("list", { name: "Session progress" })).not.toBeInTheDocument()
+	})
+
+	it("does not show the progress for an ENP who is not assigned to the request", () => {
+		profileData = { id: "enp_other", role: "enp" }
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("list", { name: "Session progress" })).not.toBeInTheDocument()
 	})
 })

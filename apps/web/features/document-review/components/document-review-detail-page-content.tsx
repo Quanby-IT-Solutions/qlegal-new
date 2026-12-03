@@ -95,6 +95,7 @@ import { QuicksignNotarizedPdfActions } from "@/features/quicksign/components/qu
 import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refetch-on-socket-reconnect"
 import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
+import { SessionProgressIndicator } from "@/features/session-flow/components/session-progress-indicator"
 import {
 	CERTIFY_CTC_ACTION,
 	clientReviewNextStep,
@@ -103,7 +104,15 @@ import {
 	OPEN_QCHAT_ACTION,
 	PAY_CTC_FEE_ACTION,
 	VERIFY_PRESENCE_AND_SIGN_ACTION,
+	type NextStep,
 } from "@/features/session-flow/lib/next-step-guidance"
+import {
+	sessionProgressIndex,
+	sessionProgressStep,
+	sessionProgressTone,
+	shouldShowSessionProgress,
+	type SessionProgressViewer,
+} from "@/features/session-flow/lib/session-progress"
 
 import {
 	useCancelDocumentReviewRequestMutation,
@@ -113,7 +122,6 @@ import {
 } from "../api/document-review.hooks"
 import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { assignedEnpRoleLabel } from "../lib/client-enp-decision"
-import { clientSessionProgressIndex } from "../lib/client-session-progress"
 import {
 	formatBytes,
 	formatSlotIso,
@@ -158,7 +166,6 @@ import {
 	MobileTransactionActionBarSpacer,
 } from "./mobile/mobile-transaction-action-bar"
 import { MobileTransactionSummaryCard } from "./mobile/mobile-transaction-summary-card"
-import { SessionProgressSteps } from "./mobile/session-progress-steps"
 import { PublicPoolCancelDialog, type PublicPoolCancelAction } from "./public-pool-cancel-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { RemoveReviewFileButton } from "./remove-review-file-button"
@@ -859,21 +866,28 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					file => !file.removedReason?.trim() && file.clientSigningDetails?.notarizationMode
 				)?.clientSigningDetails?.notarizationMode
 			) ?? documentNotarizationModeLabel(request.sessionMode))
-	const showMobileProgress = Boolean(
-		mobileClientLayout &&
-		isApprovedMeeting &&
-		approvedMeeting &&
-		!isMeetingStopped(approvedMeeting) &&
-		!hasSplitRenChildren &&
-		!clientUsesIenSigning &&
-		!isConsultation
-	)
-	const mobileProgressIndex = clientSessionProgressIndex({
+	// The 4-step progress indicator sits in the status banner for the client and the assigned
+	// ENP, on phones and on desktop.
+	const showSessionProgress = shouldShowSessionProgress({
+		viewer: isEnp ? "enp" : "client",
+		isApprovedMeeting: Boolean(isApprovedMeeting && approvedMeeting),
+		meetingStopped: isMeetingStopped(approvedMeeting),
+		isConsultation,
+		hasSplitRenChildren,
+		clientUsesIenSigning,
+		isAssignedEnp,
+	})
+	const sessionProgressCurrent = sessionProgressIndex({
 		notarizationComplete: request.notarizationComplete,
 		meetingStatus: approvedMeeting?.status,
 		sessionLive: Boolean(approvedMeetingStarted),
 		startWindowOpen,
 	})
+	const sessionProgressBannerTone = showSessionProgress
+		? sessionProgressTone(sessionProgressCurrent)
+		: undefined
+	const withSessionProgress = (step: NextStep | null, viewer: SessionProgressViewer) =>
+		step && showSessionProgress ? sessionProgressStep(step, sessionProgressCurrent, viewer) : step
 	const showClientAppointmentCancel = Boolean(
 		!isEnp &&
 		approvedMeeting &&
@@ -1144,30 +1158,40 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						isEnp ? (
 							<NextStepBanner
 								className="w-full min-w-0"
-								step={
+								step={withSessionProgress(
 									isCtc && ctcPaymentUi.enpStep
 										? ctcPaymentUi.enpStep
 										: enpReviewNextStep(request, {
 												detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
-											})
-								}
+											}),
+									"enp"
+								)}
+								tone={sessionProgressBannerTone}
 								onAction={request.ctc && canOpenIen ? () => void openIenSession() : undefined}
 								actionDisabled={request.ctc ? quicksignBusy || edstBlocksOpenIen : undefined}
-							/>
+							>
+								{showSessionProgress ? (
+									<SessionProgressIndicator
+										currentIndex={sessionProgressCurrent}
+										className="border-primary/15 mt-3 border-t pt-3 md:px-6"
+									/>
+								) : null}
+							</NextStepBanner>
 						) : profile?.id === request.clientId && !signIenOwnsPresenceAction ? (
 							<NextStepBanner
 								className="w-full min-w-0"
-								step={clientStep}
+								step={withSessionProgress(clientStep, "client")}
+								tone={sessionProgressBannerTone}
 								onAction={clientStepAction}
 								actionDisabled={
 									clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION &&
 									!ienEnpAnchorQ.data?.anchorFresh
 								}
 							>
-								{showMobileProgress ? (
-									<SessionProgressSteps
-										currentIndex={mobileProgressIndex}
-										className="border-primary/15 mt-3 border-t pt-3"
+								{showSessionProgress ? (
+									<SessionProgressIndicator
+										currentIndex={sessionProgressCurrent}
+										className="border-primary/15 mt-3 border-t pt-3 md:px-6"
 									/>
 								) : null}
 							</NextStepBanner>
