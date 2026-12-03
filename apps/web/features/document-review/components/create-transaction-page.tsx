@@ -31,6 +31,12 @@ export function CreateTransactionPage() {
 		!rmsHandoffToken && params.get("purpose") === "consultation" ? "consultation" : "notarization"
 	const [hasFiles, setHasFiles] = React.useState(false)
 	const isMobile = useIsMobile()
+	/** Set while on Document details: the back icon returns to upload documents instead. */
+	const [backToUpload, setBackToUpload] = React.useState<(() => void) | null>(null)
+	const handleBackToUploadChange = React.useCallback(
+		(back: (() => void) | null) => setBackToUpload(() => back),
+		[]
+	)
 	React.useEffect(() => {
 		showPhNoticeOnFirstCreateVisit()
 	}, [])
@@ -53,14 +59,17 @@ export function CreateTransactionPage() {
 		<main className="mx-auto w-full max-w-[1900px] space-y-6">
 			<header className="flex items-start justify-between gap-3 max-md:items-center">
 				<div className="min-w-0 max-md:flex max-md:items-center max-md:gap-1">
-					{/* Mobile: Cancel is a back icon beside the title (the bottom row only has Next). */}
+					{/*
+					 * Mobile: Cancel is a back icon beside the title (the bottom row only has Next).
+					 * On Document details it goes back to the upload documents step instead.
+					 */}
 					<Button
 						type="button"
 						variant="ghost"
 						size="icon"
 						className="-ml-2.5 size-11 shrink-0 md:hidden"
-						aria-label="Cancel"
-						onClick={cancel}
+						aria-label={backToUpload ? "Back to upload documents" : "Cancel"}
+						onClick={backToUpload ?? cancel}
 					>
 						<HugeiconsIcon icon={ArrowLeft01Icon} className="size-5" aria-hidden />
 					</Button>
@@ -111,6 +120,7 @@ export function CreateTransactionPage() {
 						onHasSelectedFiles={setHasFiles}
 						onCancel={cancel}
 						onUploadLocationVerificationRequired={reverify}
+						onBackToUploadChange={handleBackToUploadChange}
 					/>
 				)}
 			/>

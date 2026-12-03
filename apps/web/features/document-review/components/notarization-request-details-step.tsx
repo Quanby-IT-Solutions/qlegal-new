@@ -69,7 +69,10 @@ export function NotarizationDocumentInfoFields({
 	showErrors = false,
 	guideKey,
 	holdPurposeError = false,
+	mobileFlat = false,
 }: {
+	/** Create transaction page below md: drop the document type hint. */
+	mobileFlat?: boolean
 	/** Guided upload: anchor prefix (`d0`) for this document's fields. */
 	guideKey?: string
 	/** Guided upload: keep "This field is required." hidden until the client leaves or confirms the field. */
@@ -105,7 +108,7 @@ export function NotarizationDocumentInfoFields({
 			/>
 			<div className="space-y-1.5" data-guide-field={anchor("doc-type")}>
 				<Label htmlFor={`${idPrefix}document-type`}>Select Document Type</Label>
-				<p className="text-muted-foreground text-xs">
+				<p className={cn("text-muted-foreground text-xs", mobileFlat && "max-md:hidden")}>
 					Select the document type that closely matches your document. If you cannot find a
 					suitable match, choose &ldquo;Other&rdquo; and enter the document name.
 				</p>
@@ -165,6 +168,28 @@ export function NotarizationDocumentInfoFields({
 	)
 }
 
+/** Mobile create transaction: fields sit on the page, not in a card. */
+export const MOBILE_FLAT_CARD =
+	"max-md:gap-2 max-md:overflow-visible max-md:rounded-none max-md:bg-transparent max-md:py-0 max-md:ring-0"
+
+/** Calendar with a clock, for the mobile appointment field. */
+function CalendarClockGlyph({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
+			<path d="M16 2v3M8 2v3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+			<path d="M3.5 9h17" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+			<rect x="3" y="4" width="18" height="17" rx="3" stroke="currentColor" strokeWidth="1.7" />
+			<path
+				d="M12 13v3l2 1"
+				stroke="currentColor"
+				strokeWidth="1.7"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	)
+}
+
 /** One appointment time for the whole request. */
 export function NotarizationAppointmentCard({
 	scheduledNotarizationAt,
@@ -176,7 +201,13 @@ export function NotarizationAppointmentCard({
 	inviteToken = null,
 	sessionMode = null,
 	holdMinutes,
+	mobileFlat = false,
 }: {
+	/**
+	 * Create transaction page below md: no card, no description or field label, and a
+	 * "Select date and time" placeholder with a calendar icon on the field.
+	 */
+	mobileFlat?: boolean
 	scheduledNotarizationAt: string
 	onScheduleChange: (scheduledNotarizationAt: string) => void
 	disabled?: boolean
@@ -203,37 +234,65 @@ export function NotarizationAppointmentCard({
 	const scheduledAtIso = manilaDateTimeLocalToIso(scheduledNotarizationAt)
 	const showTakenSchedules = Boolean(enpId?.trim())
 	return (
-		<Card data-guide-field="appointment">
-			<CardHeader>
+		<Card data-guide-field="appointment" className={cn(mobileFlat && MOBILE_FLAT_CARD)}>
+			<CardHeader className={cn(mobileFlat && "max-md:px-0")}>
 				<CardTitle
-					className={cn(conflictError ? "text-destructive" : undefined)}
+					className={cn(
+						conflictError ? "text-destructive" : undefined,
+						mobileFlat && "max-md:text-[15px] max-md:font-semibold"
+					)}
 				>
 					Preferred notarization appointment
 				</CardTitle>
-				<CardDescription>One appointment time for every document in this request.</CardDescription>
+				<CardDescription className={cn(mobileFlat && "max-md:hidden")}>
+					One appointment time for every document in this request.
+				</CardDescription>
 			</CardHeader>
-			<CardContent className="space-y-1.5">
-				<Label htmlFor="upload-notarization-schedule">Appointment time (PHT)</Label>
-				<Input
-					id="upload-notarization-schedule"
-					type="datetime-local"
-					min={manilaNowDateTimeLocal()}
-					value={scheduledNotarizationAt}
-					onChange={event => onScheduleChange(event.target.value)}
-					disabled={disabled}
-					aria-invalid={appointmentError ? true : undefined}
-					aria-describedby={
-						[
-							"upload-notarization-schedule-helper",
-							appointmentError ? "upload-notarization-schedule-error" : null,
-						]
-							.filter(Boolean)
-							.join(" ") || undefined
-					}
-					className={cn(
-						conflictError && "border-destructive focus-visible:ring-destructive/30"
-					)}
-				/>
+			<CardContent className={cn("space-y-1.5", mobileFlat && "max-md:px-0")}>
+				<Label
+					htmlFor="upload-notarization-schedule"
+					className={cn(mobileFlat && "max-md:sr-only")}
+				>
+					Appointment time (PHT)
+				</Label>
+				<div className="relative">
+					<Input
+						id="upload-notarization-schedule"
+						type="datetime-local"
+						min={manilaNowDateTimeLocal()}
+						value={scheduledNotarizationAt}
+						onChange={event => onScheduleChange(event.target.value)}
+						disabled={disabled}
+						aria-invalid={appointmentError ? true : undefined}
+						aria-describedby={
+							[
+								"upload-notarization-schedule-helper",
+								appointmentError ? "upload-notarization-schedule-error" : null,
+							]
+								.filter(Boolean)
+								.join(" ") || undefined
+						}
+						className={cn(
+							conflictError && "border-destructive focus-visible:ring-destructive/30",
+							mobileFlat &&
+								"max-md:pr-10 max-md:text-left max-md:[&::-webkit-calendar-picker-indicator]:absolute max-md:[&::-webkit-calendar-picker-indicator]:inset-0 max-md:[&::-webkit-calendar-picker-indicator]:size-full max-md:[&::-webkit-calendar-picker-indicator]:opacity-0 max-md:[&::-webkit-date-and-time-value]:text-left",
+							mobileFlat && !scheduledNotarizationAt && "max-md:text-transparent"
+						)}
+					/>
+					{mobileFlat ? (
+						<>
+							{scheduledNotarizationAt ? null : (
+								<span
+									aria-hidden="true"
+									className="text-muted-foreground pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-base md:hidden"
+								>
+									Select date and time
+								</span>
+							)}
+							<CalendarClockGlyph className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-[18px] -translate-y-1/2 md:hidden" />
+						</>
+					) : null}
+				</div>
 				<p id="upload-notarization-schedule-helper" className="text-muted-foreground text-xs">
 					This is the appointment time, not the date the document was signed.
 				</p>

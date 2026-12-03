@@ -31,7 +31,10 @@ import {
 	type UploaderIdentity,
 	type UploadSignerDraft,
 } from "../lib/upload-document-draft"
-import { NotarizationDocumentInfoFields } from "./notarization-request-details-step"
+import {
+	MOBILE_FLAT_CARD,
+	NotarizationDocumentInfoFields,
+} from "./notarization-request-details-step"
 import { SignerAccountEmailField } from "./signer-account-email-field"
 
 interface ChoiceOption<T extends string> {
@@ -73,9 +76,12 @@ function ChoiceGroup<T extends string>({
 	disabled,
 	error,
 	anchor,
+	mobileRow = false,
 }: {
 	/** `data-guide-field` for the guided upload. */
 	anchor?: string
+	/** Below md: both options on one row, without the per-option help button. */
+	mobileRow?: boolean
 	label: string
 	helper?: string
 	value: T | null
@@ -102,7 +108,7 @@ function ChoiceGroup<T extends string>({
 				aria-labelledby={`${baseId}-label`}
 				aria-describedby={[helperId, errorId].filter(Boolean).join(" ") || undefined}
 				aria-invalid={error ? true : undefined}
-				className="grid gap-2 sm:grid-cols-2"
+				className={cn("grid gap-2 sm:grid-cols-2", mobileRow && "max-md:grid-cols-2")}
 			>
 				{options.map(option => {
 					const selected = value === option.value
@@ -121,6 +127,7 @@ function ChoiceGroup<T extends string>({
 									"flex min-h-11 w-full flex-col items-start gap-0.5 rounded-lg border py-2 pr-12 pl-3 text-left text-sm transition-colors",
 									"focus-visible:ring-ring focus-visible:ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
 									"disabled:cursor-not-allowed disabled:opacity-60",
+									mobileRow && "max-md:justify-center max-md:pr-3",
 									selected
 										? "border-primary bg-primary/5 ring-primary ring-1"
 										: error
@@ -146,7 +153,13 @@ function ChoiceGroup<T extends string>({
 									<span id={`${optionId}-helper`} className="sr-only">
 										{option.helper}
 									</span>
-									<ChoiceHelp label={option.label} description={option.helper} />
+									{mobileRow ? (
+										<span className="max-md:hidden">
+											<ChoiceHelp label={option.label} description={option.helper} />
+										</span>
+									) : (
+										<ChoiceHelp label={option.label} description={option.helper} />
+									)}
 								</>
 							) : null}
 						</div>
@@ -740,7 +753,13 @@ export function UploadDocumentDetailsCard({
 	accountEmailSearch = true,
 	guided = false,
 	holdPurposeError = false,
+	mobileFlat = false,
 }: {
+	/**
+	 * Create transaction page below md: the fields sit on the page (no card or title; the
+	 * documents sheet names the file) and "Who signs" is one row.
+	 */
+	mobileFlat?: boolean
 	/** Guided upload: expose `data-guide-field` anchors (`d{index}…`) on this card's fields. */
 	guided?: boolean
 	/** Guided upload: hold the Purpose "required" error until the client has left or confirmed the field. */
@@ -800,13 +819,18 @@ export function UploadDocumentDetailsCard({
 			),
 		})
 	return (
-		<Card id={id} aria-label={documentName} data-guide-field={guideKey}>
-			<CardHeader>
+		<Card
+			id={id}
+			aria-label={documentName}
+			data-guide-field={guideKey}
+			className={cn(mobileFlat && MOBILE_FLAT_CARD)}
+		>
+			<CardHeader className={cn(mobileFlat && "max-md:hidden")}>
 				<CardTitle className="truncate" title={documentName}>
 					{documentName}
 				</CardTitle>
 			</CardHeader>
-			<CardContent className="space-y-5">
+			<CardContent className={cn("space-y-5", mobileFlat && "max-md:space-y-4 max-md:px-0")}>
 				<NotarizationDocumentInfoFields
 					idPrefix={idPrefix}
 					value={info}
@@ -817,9 +841,11 @@ export function UploadDocumentDetailsCard({
 					enpName={enpName}
 					guideKey={guideKey}
 					holdPurposeError={holdPurposeError}
+					mobileFlat={mobileFlat}
 				/>
 				<ChoiceGroup
 					label="Who signs this document?"
+					mobileRow={mobileFlat}
 					value={draft.partyType}
 					options={PARTY_TYPE_OPTIONS}
 					onChange={partyType => onDraftChange(changePartyType(draft, partyType))}

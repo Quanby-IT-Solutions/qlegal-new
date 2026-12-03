@@ -1156,4 +1156,78 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(createRequest).not.toHaveBeenCalled()
 		expect(toastError).toHaveBeenCalledWith("Profile service unavailable")
 	}, 60_000)
+
+	it("mobile Document details: the sheet switches documents and the button walks to Submit request", async () => {
+		localStorage.setItem("create-page-spotlight-v1:transaction", "dismissed")
+		const width = window.innerWidth
+		Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
+		try {
+			const user = userEvent.setup()
+			const { container } = renderForm(<PrincipalUploadDocumentForm pageLayout />)
+			const input = container.querySelector('input[type="file"]') as HTMLInputElement
+			const files = ["one.pdf", "two.pdf"].map(
+				n => new File(["%PDF-1.4"], n, { type: "application/pdf" })
+			)
+			Object.defineProperty(input, "files", { configurable: true, value: files })
+			fireEvent.change(input)
+			await screen.findByText("2 documents", undefined, { timeout: 20_000 })
+			const next = await screen.findByRole("button", { name: "Next" }, { timeout: 20_000 })
+			await waitFor(() => expect(next).toBeEnabled(), { timeout: 20_000 })
+			fireEvent.click(next)
+
+			const instruction = "Select a document below to fill in its details."
+			await screen.findByText(instruction, undefined, { timeout: 20_000 })
+			const sheet = screen.getByRole("region", { name: "Uploaded documents" })
+			expect(within(sheet).getByRole("button", { expanded: true })).toHaveTextContent(
+				"Uploaded documents"
+			)
+			expect(within(sheet).queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument()
+			expect(
+				screen.queryByRole("button", { name: "Autofill all documents" })
+			).not.toBeInTheDocument()
+			expect(screen.getByRole("button", { name: "Next document" })).toBeDisabled()
+
+			await user.click(within(sheet).getByRole("button", { name: /^one\.pdf/ }))
+			expect(screen.queryByText(instruction)).not.toBeInTheDocument()
+			expect(within(sheet).getByRole("button", { expanded: false })).toHaveTextContent(
+				"Document 1 of 2"
+			)
+			pick(card("one.pdf"), "Who signs this document?", "Only me (single party)")
+			pick(card("one.pdf"), "How will you meet the notary?", "Online (REN)")
+			pick(
+				within(card("one.pdf").getByRole("group", { name: "Your details" })),
+				"Have you already signed this document?",
+				"No, not yet (for signature)"
+			)
+			await fillDocumentInfo(user, card("one.pdf"))
+			const nextDocument = screen.getByRole("button", { name: "Next document" })
+			await waitFor(() => expect(nextDocument).toBeEnabled())
+			await user.click(nextDocument)
+
+			expect(within(sheet).getByRole("button", { expanded: false })).toHaveTextContent(
+				"Document 2 of 2"
+			)
+			expect(screen.getByRole("button", { name: "Next document" })).toBeDisabled()
+			pick(card("two.pdf"), "Who signs this document?", "Only me (single party)")
+			pick(card("two.pdf"), "How will you meet the notary?", "Online (REN)")
+			pick(
+				within(card("two.pdf").getByRole("group", { name: "Your details" })),
+				"Have you already signed this document?",
+				"No, not yet (for signature)"
+			)
+			await fillDocumentInfo(user, card("two.pdf"))
+
+			// Both documents are done; the shared appointment still gates the submit.
+			const submit = await screen.findByRole("button", { name: "Submit request" })
+			expect(submit).toBeDisabled()
+			setAppointment()
+			await waitFor(() => expect(submit).toBeEnabled())
+
+			fireEvent.click(within(sheet).getByRole("button", { expanded: false }))
+			expect(within(sheet).getAllByText("Done")).toHaveLength(2)
+			expect(screen.queryByText(instruction)).not.toBeInTheDocument()
+		} finally {
+			Object.defineProperty(window, "innerWidth", { configurable: true, value: width })
+		}
+	}, 60_000)
 })
