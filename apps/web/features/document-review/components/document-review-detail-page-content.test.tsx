@@ -31,6 +31,16 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 	) => (enabled ? edstGate[source] : false),
 }))
 
+const viewport = vi.hoisted(() => ({ mobile: false }))
+
+vi.mock("@/core/hooks/use-mobile", () => ({
+	useIsMobile: () => viewport.mobile,
+}))
+
+vi.mock("./mobile/pdf-first-page-thumbnail", () => ({
+	PdfFirstPageThumbnail: () => <div data-testid="pdf-thumbnail" />,
+}))
+
 vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 	useEnpAnchorStatusQuery: () => ({
 		data: { anchorCaptured: true, anchorFresh: true },
@@ -248,7 +258,8 @@ vi.mock("./replace-review-file-version-button", () => ({
 	),
 }))
 vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
-	DmPeerChatSheet: () => null,
+	DmPeerChatSheet: ({ open }: { open: boolean }) =>
+		open ? <div data-testid="qchat-sheet-open" /> : null,
 }))
 vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
 	DmPeerUnreadBadge: ({ peerUserId }: { peerUserId: string | null }) => (
@@ -283,6 +294,7 @@ describe("DocumentReviewDetailPageContent", () => {
 	beforeEach(() => {
 		edstGate.appointment = false
 		edstGate.documentReviewRequest = false
+		viewport.mobile = false
 		requestData = requestFixture
 		requestPending = false
 		profileData = { role: "user" }
@@ -1743,5 +1755,161 @@ describe("DocumentReviewDetailPageContent", () => {
 			expect.stringContaining("/v1/files/file_456"),
 			expect.objectContaining({ credentials: "include" })
 		)
+	})
+})
+
+describe("DocumentReviewDetailPageContent — client mobile layout", () => {
+	const scheduledRequest: DocumentReviewRequest = {
+		...requestFixture,
+		status: "approved",
+		approvedPath: "meeting",
+		approvedAppointmentId: "apt_123",
+		files: [
+			{
+				...requestFixture.files[0],
+				clientSigningDetails: {
+					mode: "live" as const,
+					partyStructure: "single" as const,
+					principalCapacity: "individual" as const,
+					notarizationMode: "remote" as const,
+					parties: [{ partyIndex: 0, name: "Luke Client", signingStatus: "to_sign" as const }],
+				},
+			} as DocumentReviewRequest["files"][number],
+		],
+	}
+
+	beforeEach(() => {
+		viewport.mobile = true
+		profileData = { id: "client_123", role: "user" }
+		requestData = scheduledRequest
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canRejoin: false,
+			canStart: false,
+			clientId: "client_123",
+		} as Appointment
+		routerPush.mockReset()
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				blob: async () => new Blob(["%PDF"], { type: "application/pdf" }),
+			})
+		)
+		vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview")
+		vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined)
+	})
+
+	afterEach(() => {
+		viewport.mobile = false
+		vi.restoreAllMocks()
+	})
+
+	it("pins Start REN, QChat and Cancel in the bottom action bar while scheduled", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const bar = screen.getByRole("region", { name: "Transaction actions" })
+		const start = within(bar).getByRole("button", { name: "Start REN" })
+		expect(start).toBeDisabled()
+		expect(start).toHaveAttribute("title", "Start opens at the scheduled meeting time")
+		expect(within(bar).getByRole("button", { name: /QChat/ })).toBeVisible()
+		expect(within(bar).getByTestId("dm-peer-unread-badge")).toHaveAttribute("data-peer", "enp_123")
+		expect(within(bar).getByRole("button", { name: "Cancel appointment" })).toBeVisible()
+		// Each action renders once — the inline desktop copies are not rendered on phones.
+		expect(screen.getAllByRole("button", { name: /QChat/ })).toHaveLength(1)
+		expect(screen.getAllByRole("button", { name: "Cancel appointment" })).toHaveLength(1)
+	})
+
+	it("shows the summary card and the session progress steps", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const summary = screen.getByRole("region", { name: "Transaction summary" })
+		expect(within(summary).getByText("Notarization mode")).toBeVisible()
+		expect(within(summary).getByText("REN")).toBeVisible()
+		expect(within(summary).getByText("Start opens at the scheduled meeting time")).toBeVisible()
+
+		const steps = within(screen.getByRole("list", { name: "Session progress" })).getAllByRole(
+			"listitem"
+		)
+		expect(steps.map(step => step.getAttribute("data-state"))).toEqual([
+			"complete",
+			"current",
+			"upcoming",
+			"upcoming",
+		])
+		expect(steps[1]).toHaveTextContent("Session link via QChat")
+	})
+
+	it("lists signing parties as rows with a status pill", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const parties = screen.getByRole("region", { name: "Signing parties" })
+		expect(within(parties).getByText("Luke Client")).toBeVisible()
+		expect(within(parties).getByText("Principal")).toBeVisible()
+		expect(within(parties).getByText("Unsigned")).toBeVisible()
+	})
+
+	it("replaces the inline PDF with a preview card that opens a full-screen viewer", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("region", { name: /Document preview/ })).not.toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Preview document: affidavit.pdf" }))
+
+		const viewer = screen.getByRole("dialog", { name: "Preview of affidavit.pdf" })
+		expect(within(viewer).getByRole("button", { name: "Close preview" })).toBeVisible()
+		expect(within(viewer).getByRole("button", { name: "Download PDF" })).toBeVisible()
+		expect(within(viewer).getByText("Pinch to zoom")).toBeVisible()
+
+		fireEvent.click(within(viewer).getByRole("button", { name: "Close preview" }))
+		expect(
+			screen.queryByRole("dialog", { name: "Preview of affidavit.pdf" })
+		).not.toBeInTheDocument()
+	})
+
+	it("opens QChat from the action bar", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+		const bar = screen.getByRole("region", { name: "Transaction actions" })
+		expect(screen.queryByTestId("qchat-sheet-open")).not.toBeInTheDocument()
+		fireEvent.click(within(bar).getByRole("button", { name: /QChat/ }))
+		expect(screen.getByTestId("qchat-sheet-open")).toBeInTheDocument()
+	})
+
+	it("uses the Start REN link once the start window opens", () => {
+		appointmentData = { ...appointmentData, canStart: true } as Appointment
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const bar = screen.getByRole("region", { name: "Transaction actions" })
+		expect(within(bar).getByRole("link", { name: "Start REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.getAllByRole("link", { name: "Start REN" })).toHaveLength(1)
+	})
+
+	it("switches the primary action to Join REN when the session is live", () => {
+		appointmentData = {
+			...appointmentData,
+			status: "in_session",
+			canRejoin: true,
+		} as Appointment
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const bar = screen.getByRole("region", { name: "Transaction actions" })
+		expect(within(bar).getByRole("link", { name: "Join REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.getAllByRole("link", { name: "Join REN" })).toHaveLength(1)
+	})
+
+	it("keeps the desktop layout when the viewport is wide", () => {
+		viewport.mobile = false
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("region", { name: "Transaction actions" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("region", { name: "Transaction summary" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("list", { name: "Session progress" })).not.toBeInTheDocument()
+		expect(screen.getByText("Start opens at the scheduled meeting time")).toBeVisible()
 	})
 })
