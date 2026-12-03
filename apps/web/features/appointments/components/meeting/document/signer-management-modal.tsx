@@ -565,10 +565,13 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 									const isEnpParticipant = Boolean(enpUserId && p.userId === enpUserId)
 									const pending = Boolean(p.pendingJoin)
 									const isPresigned = isPresignedMeetingParty(p)
+									// Presigned viewers show checked (included) but stay locked — light blue
+									// vs the ENP's dark primary so they are not mistaken for live signers.
 									const checked =
 										!pending &&
-										!isPresigned &&
-										(isEnpParticipant || selectedUserIds.includes(p.userId))
+										(isPresigned ||
+											isEnpParticipant ||
+											selectedUserIds.includes(p.userId))
 									const inviteRole = p.intendedSignerRole
 									const rowLocked = isEnpParticipant || pending || isPresigned
 									return (
@@ -576,14 +579,20 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											key={p.userId}
 											className={cn(
 												"hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-md px-3 py-3",
-												checked && "bg-muted/60",
+												checked && !isPresigned && "bg-muted/60",
+												isPresigned && "bg-sky-50 dark:bg-sky-950/30",
 												rowLocked && "cursor-default",
-												(pending || isPresigned) && "opacity-80"
+												pending && "opacity-80"
 											)}
 										>
 											<Checkbox
 												checked={checked}
 												disabled={rowLocked}
+												className={
+													isPresigned
+														? "data-checked:border-sky-400 data-checked:bg-sky-200 data-checked:text-sky-800 disabled:opacity-100 dark:data-checked:border-sky-500 dark:data-checked:bg-sky-800/60 dark:data-checked:text-sky-100"
+														: undefined
+												}
 												onCheckedChange={v => toggleUser(p.userId, v === true)}
 											/>
 											<HugeiconsIcon
@@ -612,14 +621,14 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											{(() => {
 												const presigned = formatPresignedPartyBadge(p)
 												return presigned ? (
-													<span className="bg-muted text-foreground shrink-0 rounded-full border px-2 py-0.5 text-left text-[0.6875rem] leading-tight font-medium">
+													<span className="border-sky-200 bg-sky-100 text-sky-900 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-100 shrink-0 rounded-full border px-2 py-0.5 text-left text-[0.6875rem] leading-tight font-medium">
 														<span className="block">{presigned.label}</span>
 														{presigned.detail ? (
-															<span className="text-muted-foreground block font-normal">
+															<span className="block font-normal opacity-80">
 																{presigned.detail}
 															</span>
 														) : null}
-														<span className="text-muted-foreground mt-0.5 block font-normal">
+														<span className="mt-0.5 block font-normal opacity-80">
 															Viewer (auto)
 														</span>
 													</span>
@@ -628,7 +637,9 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											{isEnpParticipant ? (
 												<span className="text-muted-foreground text-xs">ENP · signs last</span>
 											) : isPresigned ? (
-												<span className="text-muted-foreground text-xs">Already signed</span>
+												<span className="text-sky-700 dark:text-sky-300 text-xs">
+													Already signed
+												</span>
 											) : pending || p.role === "guest_signer" ? (
 												<span className="flex shrink-0 flex-col items-end gap-1">
 													<span className="text-muted-foreground text-xs">
