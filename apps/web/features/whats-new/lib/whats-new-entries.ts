@@ -31,6 +31,40 @@ export interface WhatsNewRelease {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
 	{
+		id: "2026-12-03-presigned-pdf-upload",
+		date: "2026-12-03",
+		title: "Upload a PDF that's already been signed",
+		body: "You can now upload a PDF already signed in Dropbox Sign, DocuSign, Adobe, or a similar tool and carry on to notarization. The original signed file is kept on record, and the notarized copy carries the notarial seal. Password-protected PDFs and ZIP files can't be uploaded — if a service gave you a ZIP, open it and upload only the signed PDF.",
+		href: "/upload-document",
+		linkLabel: "Upload a document",
+	},
+	{
+		id: "2026-12-03-contract-affecting-land",
+		date: "2026-12-03",
+		title: "A certificate for contracts affecting land",
+		body: "Notarizing a Contract Affecting Land document now uses a dedicated certificate. When you open the field editor, signature fields for each principal and witness are placed in the left margin, and the certificate blanks are ready to fill — you can still move, resize, or remove them.",
+	},
+	{
+		id: "2026-12-03-plotting-field-types",
+		date: "2026-12-03",
+		title: "Clearer choices when plotting signature fields",
+		body: "Radio and checkbox have been removed from the signature-field picker, because those types could not be saved. Use signature, initials, date, or text.",
+	},
+	{
+		id: "2026-12-03-replace-upload-before-quote",
+		date: "2026-12-03",
+		title: "Replace a document before the quote",
+		body: "If you uploaded the wrong file, you can remove or replace it from the transaction page until a quote is sent. The last remaining document can be replaced, but not removed.",
+		href: "/transactions",
+		linkLabel: "See your transactions",
+	},
+	{
+		id: "2026-12-03-plotting-sample-signature",
+		date: "2026-12-03",
+		title: "A sample signature in the plotting preview",
+		body: "When you preview the fields you've placed, each signature and initials box now shows a sample mark so you can check position and whether the ink would overflow. The sample is only in the preview — it is not saved.",
+	},
+	{
 		id: "2026-11-04-signature-witnessing",
 		date: "2026-11-04",
 		title: "Signature witnessing, everywhere",
