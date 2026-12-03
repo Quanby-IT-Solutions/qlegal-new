@@ -63,6 +63,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
+import { Sheet, SheetContent, SheetTitle } from "@/core/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import {
 	Tooltip,
@@ -156,10 +157,6 @@ import {
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
 import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
-import {
-	joinPayloadAfterEnpResume,
-	resolveMeetingPausedAtForDisplay,
-} from "../lib/meeting-pause-display"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { liveKitTokenRefreshDelayMs } from "../lib/livekit-token-expiry"
 import {
@@ -188,6 +185,10 @@ import {
 	resolveExtensionDisplayUnit,
 	shouldHideUnfinishedTimerChoice,
 } from "../lib/meeting-extension-copy"
+import {
+	joinPayloadAfterEnpResume,
+	resolveMeetingPausedAtForDisplay,
+} from "../lib/meeting-pause-display"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
@@ -204,6 +205,10 @@ import {
 	DynamicSessionRecordingsPanel,
 } from "./meeting/meeting-dynamic-panels"
 import {
+	meetingCompactSheetClassName,
+	meetingCompactShellClassName,
+	meetingCompactStageCardClassName,
+	meetingCompactVideoColumnClassName,
 	meetingLiveShellClassName,
 	meetingLiveStageCardClassName,
 	meetingSidebarColumnClassName,
@@ -232,6 +237,7 @@ import {
 	SigningScreenShareGate,
 	type SigningScreenShareGateHandle,
 } from "./meeting/signing-screen-share-gate"
+import { useMeetingCompactLayout } from "./meeting/use-meeting-compact-layout"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -388,6 +394,10 @@ export function AppointmentMeetingContent({
 		readEnpNoShowKeepWaiting(appointmentId)
 	)
 	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("docs")
+	const isCompactLayout = useMeetingCompactLayout()
+	const [compactPanelOpen, setCompactPanelOpen] = React.useState(false)
+	const [compactNoticesOpen, setCompactNoticesOpen] = React.useState(false)
+	const [compactInfoOpen, setCompactInfoOpen] = React.useState(false)
 	/** Avoid re-forcing Payment after the client leaves that tab during one extension request. */
 	const extensionPaymentTabPromptedRef = React.useRef(false)
 	const recordingStart = useRecordingStart(appointmentId, roomId =>
@@ -803,6 +813,8 @@ export function AppointmentMeetingContent({
 		if (!isClient || !showPaymentTab || extensionPaymentTabPromptedRef.current) return
 		extensionPaymentTabPromptedRef.current = true
 		setMeetingSidebarTab("payment")
+		// Compact layout: the panels live in a bottom sheet, so surface it too.
+		setCompactPanelOpen(true)
 		toast.message(
 			`Settle ${extensionUnit.feeLabel} in the Payment tab to start the extra ${extensionUnit.durationPhrase}.`
 		)
@@ -2198,8 +2210,7 @@ export function AppointmentMeetingContent({
 
 	// Lobby may have already minted and cached a join token. Skip remounting prejoin
 	// (media/location reset → visible flash) and go straight to connecting / the room.
-	const hasCachedGuestJoin =
-		Boolean(payload?.token?.trim()) && Boolean(payload?.livekitUrl?.trim())
+	const hasCachedGuestJoin = Boolean(payload?.token?.trim()) && Boolean(payload?.livekitUrl?.trim())
 	if (isGuestInvite && !guestPrejoinReady && !hasCachedGuestJoin) {
 		return (
 			<GuestMeetingPrejoinChecks
@@ -2499,221 +2510,809 @@ export function AppointmentMeetingContent({
 		unfinishedChoiceQ.data?.requestStatus === "rejected" &&
 		unfinishedChoiceQ.data.canRequest
 
-	return (
-		<div className={meetingLiveShellClassName}>
-			<div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-4">
-				<div className="flex shrink-0 flex-col gap-2 border-b pt-0.5 pb-2 sm:gap-3 sm:pb-4 md:flex-row md:items-center md:justify-between">
-					<div className="flex min-w-0 flex-wrap items-center gap-2.5 md:gap-3">
-						<Link
-							href={appointmentsHomeHref}
-							className={cn(
-								buttonVariants({ variant: "ghost", size: "sm" }),
-								"-ms-2 inline-flex shrink-0"
-							)}
-							title={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
-						>
-							{isGuestParticipant ? "← Dashboard" : "← Appointments"}
-						</Link>
-						<div className="min-w-0">
-							<h1 className="truncate text-sm font-semibold">Live session</h1>
-							<p className="text-muted-foreground truncate text-xs">
-								{apt?.title ?? "Live session"}
-							</p>
-						</div>
-						<Badge variant="secondary">{roleLabel}</Badge>
-						{isConsultation ? <Badge variant="outline">Consultation</Badge> : null}
-						{showRecordingStatusBanner ? (
-							<MeetingRecordingStatusBanner
-								sessionRoomId={payload.sessionRoomId!}
-								recordingActive={serverRecordingActive}
-								recordingStartedAt={recordingStartedAt}
-								recordingFailed={recordingStartFailed}
-							/>
-						) : null}
-						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
-							{payload.displayName}
-						</span>
+	const meetingActionsMenuItems = (
+		<>
+			{showEnbSignAction ? (
+				<DropdownMenuItem
+					onClick={() => {
+						setEnbPromptDismissed(false)
+						setEnbModalOpen(true)
+					}}
+				>
+					{enbSignLabel}
+					{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
+				</DropdownMenuItem>
+			) : null}
+			{showCompleteNotarization ? (
+				<DropdownMenuItem
+					disabled={completeNotarizationDisabled}
+					onClick={() => void onCompleteNotarization()}
+				>
+					{startEnbSigning.isPending
+						? "Starting…"
+						: enbSigningStatus === "active"
+							? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
+							: documentSignedPrincipalCount > 0
+								? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
+								: "Complete notarization"}
+				</DropdownMenuItem>
+			) : null}
+			{showEnbHandoffAction ? (
+				<DropdownMenuItem onClick={() => setEnbHandoffOpen(true)}>
+					QR / signing link
+				</DropdownMenuItem>
+			) : null}
+			{hasSigningActions && (hasExtensionOrRescheduleActions || hasDestructiveActions) ? (
+				<DropdownMenuSeparator />
+			) : null}
+			{showExtendSessionAction ? (
+				<DropdownMenuItem
+					disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+					onClick={onExtendThirtyMinutes}
+				>
+					{syncMeetingTimeBlock.isPending ? "Extending…" : clientPaysExtensionLabel}
+				</DropdownMenuItem>
+			) : null}
+			{showEnpFaultExtension ? (
+				<DropdownMenuItem
+					disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+					onClick={onEnpFaultExtension}
+				>
+					{grantEnpFaultExtension.isPending ? "Extending…" : enpCoversExtensionLabel}
+				</DropdownMenuItem>
+			) : null}
+			{extensionControls.showRequest ? (
+				<DropdownMenuItem
+					disabled={createClientExtension.isPending}
+					onClick={() => void requestClientExtension()}
+				>
+					{createClientExtension.isPending
+						? "Requesting…"
+						: `Request ${extensionUnit.shortLabel} (${
+								(unfinishedChoiceQ.data?.clientFeePhp ?? 0) > 0
+									? extensionUnit.feeLabel
+									: "no client fee"
+							})`}
+				</DropdownMenuItem>
+			) : null}
+			{extensionControls.showApprove ? (
+				<>
+					<DropdownMenuItem
+						disabled={approveUnfinishedExtension.isPending}
+						onClick={() => void chooseUnfinishedExtend()}
+					>
+						Approve extension
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						disabled={rejectClientExtension.isPending}
+						onClick={() => void rejectClientRequest()}
+					>
+						Reject extension
+					</DropdownMenuItem>
+				</>
+			) : null}
+			{showRescheduleAction ? (
+				<DropdownMenuItem onClick={() => setRescheduleOpen(true)}>Reschedule</DropdownMenuItem>
+			) : null}
+			{hasExtensionOrRescheduleActions && hasDestructiveActions ? <DropdownMenuSeparator /> : null}
+			{showEndSessionAction ? (
+				<TooltipProvider delay={200}>
+					<Tooltip>
+						<TooltipTrigger render={<span className="block" />}>
+							<DropdownMenuItem
+								variant="destructive"
+								disabled={endSessionDisabled}
+								title={endSessionTitle}
+								onClick={() => void onEndSessionForEnp()}
+							>
+								End session
+							</DropdownMenuItem>
+						</TooltipTrigger>
+						<TooltipContent side="left" className="max-w-72">
+							{endSessionDisabled ? endSessionTitle : "End the meeting for everyone"}
+						</TooltipContent>
+					</Tooltip>
+				</TooltipProvider>
+			) : null}
+			{showNoShowCancelButton ? (
+				<DropdownMenuItem
+					variant="destructive"
+					disabled={applyClientNoShow.isPending}
+					onClick={() => setClientNoShowConfirmOpen(true)}
+				>
+					Cancel appointment
+				</DropdownMenuItem>
+			) : null}
+			{showEnpNoShowCancelButton ? (
+				<DropdownMenuItem
+					variant="destructive"
+					disabled={applyEnpNoShow.isPending}
+					onClick={() => setEnpNoShowConfirmOpen(true)}
+				>
+					Cancel appointment
+				</DropdownMenuItem>
+			) : null}
+			{showRenInSessionCancelButton ? (
+				<DropdownMenuItem
+					variant="destructive"
+					disabled={cancelAppointment.isPending}
+					onClick={() => setRenInSessionCancelOpen(true)}
+				>
+					Cancel session
+				</DropdownMenuItem>
+			) : null}
+			{hasSigningActions || hasExtensionOrRescheduleActions || hasDestructiveActions ? (
+				<DropdownMenuSeparator />
+			) : null}
+			<DropdownMenuItem title={leaveMeetingTitle} onClick={onLeave}>
+				Leave meeting
+			</DropdownMenuItem>
+		</>
+	)
+
+	const sessionNotices = (
+		<>
+			{isEnp && paymentStatus?.required && paymentStatus.totalFeePhp > 0 ? (
+				<div className="shrink-0">
+					<MeetingPaymentStatusStrip paymentStatus={paymentStatus} role="enp" />
+				</div>
+			) : null}
+
+			{extensionControls.showApprove ? (
+				<div className="flex shrink-0 flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:flex-row sm:items-center sm:justify-between sm:py-2.5 sm:leading-relaxed dark:text-amber-100">
+					<div className="min-w-0">
+						<p className="font-medium">Client requested more time</p>
+						<p className="mt-0.5 opacity-90">
+							They asked for {extensionUnit.shortLabel}. No time has been added yet
+							{(unfinishedChoiceQ.data?.clientFeePhp ?? extensionUnit.feePhp) > 0
+								? ` — client pays ${extensionUnit.feeLabel} if approved`
+								: ""}
+							.
+						</p>
 					</div>
-					<div className="flex shrink-0 items-center justify-end gap-2">
-						{showExtensionPendingStatus ? (
-							<span className="text-muted-foreground max-w-[12rem] truncate text-xs sm:max-w-none">
-								Waiting for the notary. No time has been added.
-							</span>
-						) : null}
-						{extensionControls.showApprove ? (
-							<span className="max-w-[12rem] truncate text-xs font-medium text-amber-800 sm:max-w-none dark:text-amber-200">
-								Client requested more time.
-							</span>
-						) : null}
-						{showExtensionRejectedStatus ? (
-							<span className="text-muted-foreground max-w-[12rem] truncate text-xs sm:max-w-none">
-								The notary rejected the extension. No time was added.
-							</span>
-						) : null}
-						{showEnbSignAction ? (
-							<Button
-								type="button"
-								size="sm"
-								className="shrink-0"
-								onClick={() => {
-									setEnbPromptDismissed(false)
-									setEnbModalOpen(true)
-								}}
-							>
-								{clientEnbBanner?.actionLabel ?? enbSignLabel}
-								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
-							</Button>
-						) : null}
-						<DropdownMenu>
-							<DropdownMenuTrigger
-								render={<Button variant="outline" size="icon" aria-label="Meeting actions" />}
-							>
-								<HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
-							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
-								{showEnbSignAction ? (
-									<DropdownMenuItem
-										onClick={() => {
-											setEnbPromptDismissed(false)
-											setEnbModalOpen(true)
-										}}
-									>
-										{enbSignLabel}
-										{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
-									</DropdownMenuItem>
-								) : null}
-								{showCompleteNotarization ? (
-									<DropdownMenuItem
-										disabled={completeNotarizationDisabled}
-										onClick={() => void onCompleteNotarization()}
-									>
-										{startEnbSigning.isPending
-											? "Starting…"
-											: enbSigningStatus === "active"
-												? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
-												: documentSignedPrincipalCount > 0
-													? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
-													: "Complete notarization"}
-									</DropdownMenuItem>
-								) : null}
-								{showEnbHandoffAction ? (
-									<DropdownMenuItem onClick={() => setEnbHandoffOpen(true)}>
-										QR / signing link
-									</DropdownMenuItem>
-								) : null}
-								{hasSigningActions && (hasExtensionOrRescheduleActions || hasDestructiveActions) ? (
-									<DropdownMenuSeparator />
-								) : null}
-								{showExtendSessionAction ? (
-									<DropdownMenuItem
-										disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
-										onClick={onExtendThirtyMinutes}
-									>
-										{syncMeetingTimeBlock.isPending ? "Extending…" : clientPaysExtensionLabel}
-									</DropdownMenuItem>
-								) : null}
-								{showEnpFaultExtension ? (
-									<DropdownMenuItem
-										disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
-										onClick={onEnpFaultExtension}
-									>
-										{grantEnpFaultExtension.isPending ? "Extending…" : enpCoversExtensionLabel}
-									</DropdownMenuItem>
-								) : null}
-								{extensionControls.showRequest ? (
-									<DropdownMenuItem
-										disabled={createClientExtension.isPending}
-										onClick={() => void requestClientExtension()}
-									>
-										{createClientExtension.isPending
-											? "Requesting…"
-											: `Request ${extensionUnit.shortLabel} (${
-													(unfinishedChoiceQ.data?.clientFeePhp ?? 0) > 0
-														? extensionUnit.feeLabel
-														: "no client fee"
-												})`}
-									</DropdownMenuItem>
-								) : null}
-								{extensionControls.showApprove ? (
-									<>
-										<DropdownMenuItem
-											disabled={approveUnfinishedExtension.isPending}
-											onClick={() => void chooseUnfinishedExtend()}
-										>
-											Approve extension
-										</DropdownMenuItem>
-										<DropdownMenuItem
-											disabled={rejectClientExtension.isPending}
-											onClick={() => void rejectClientRequest()}
-										>
-											Reject extension
-										</DropdownMenuItem>
-									</>
-								) : null}
-								{showRescheduleAction ? (
-									<DropdownMenuItem onClick={() => setRescheduleOpen(true)}>
-										Reschedule
-									</DropdownMenuItem>
-								) : null}
-								{hasExtensionOrRescheduleActions && hasDestructiveActions ? (
-									<DropdownMenuSeparator />
-								) : null}
-								{showEndSessionAction ? (
-									<TooltipProvider delay={200}>
-										<Tooltip>
-											<TooltipTrigger render={<span className="block" />}>
-												<DropdownMenuItem
-													variant="destructive"
-													disabled={endSessionDisabled}
-													title={endSessionTitle}
-													onClick={() => void onEndSessionForEnp()}
-												>
-													End session
-												</DropdownMenuItem>
-											</TooltipTrigger>
-											<TooltipContent side="left" className="max-w-72">
-												{endSessionDisabled ? endSessionTitle : "End the meeting for everyone"}
-											</TooltipContent>
-										</Tooltip>
-									</TooltipProvider>
-								) : null}
-								{showNoShowCancelButton ? (
-									<DropdownMenuItem
-										variant="destructive"
-										disabled={applyClientNoShow.isPending}
-										onClick={() => setClientNoShowConfirmOpen(true)}
-									>
-										Cancel appointment
-									</DropdownMenuItem>
-								) : null}
-								{showEnpNoShowCancelButton ? (
-									<DropdownMenuItem
-										variant="destructive"
-										disabled={applyEnpNoShow.isPending}
-										onClick={() => setEnpNoShowConfirmOpen(true)}
-									>
-										Cancel appointment
-									</DropdownMenuItem>
-								) : null}
-								{showRenInSessionCancelButton ? (
-									<DropdownMenuItem
-										variant="destructive"
-										disabled={cancelAppointment.isPending}
-										onClick={() => setRenInSessionCancelOpen(true)}
-									>
-										Cancel session
-									</DropdownMenuItem>
-								) : null}
-								{hasSigningActions || hasExtensionOrRescheduleActions || hasDestructiveActions ? (
-									<DropdownMenuSeparator />
-								) : null}
-								<DropdownMenuItem title={leaveMeetingTitle} onClick={onLeave}>
-									Leave meeting
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
+					<div className="flex shrink-0 items-center gap-2">
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							className="h-8"
+							disabled={rejectClientExtension.isPending || approveUnfinishedExtension.isPending}
+							onClick={() => void rejectClientRequest()}
+						>
+							{rejectClientExtension.isPending ? "Rejecting…" : "Reject"}
+						</Button>
+						<Button
+							type="button"
+							size="sm"
+							className="h-8"
+							disabled={approveUnfinishedExtension.isPending || rejectClientExtension.isPending}
+							onClick={() => void chooseUnfinishedExtend()}
+						>
+							{approveUnfinishedExtension.isPending ? "Approving…" : "Approve"}
+						</Button>
 					</div>
 				</div>
+			) : null}
+
+			{showNotarizedPdfEndSessionBanner ? (
+				<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
+					<span className="font-medium">End session can&apos;t be clicked yet.</span> Wait until
+					each notarized document has finished fetching and View is available in Documents
+					{notarizedPdfEndSessionGate.awaitingCount > 1
+						? ` (${notarizedPdfEndSessionGate.awaitingCount} still preparing)`
+						: ""}
+					.
+				</div>
+			) : null}
+
+			{showEnpWaitingForClientEnbBanner ? (
+				<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
+					<span className="font-medium">
+						{enpWaitingForClientEnbMessage({
+							notarizationType: apt?.notarizationType ?? "acknowledgment",
+						})}
+					</span>{" "}
+					Ask the client to use{" "}
+					<span className="font-medium">
+						{enbSignActionLabel(apt?.notarizationType ?? "acknowledgment")}
+					</span>{" "}
+					in their meeting header. End session stays unavailable until that signature is done.
+				</div>
+			) : null}
+
+			{clientEnbBanner ? (
+				<div className="flex shrink-0 flex-col gap-2 rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs leading-snug text-sky-950 sm:flex-row sm:items-center sm:justify-between sm:py-2.5 sm:leading-relaxed dark:text-sky-100">
+					<div className="min-w-0">
+						<p className="font-medium">{clientEnbBanner.title}</p>
+						<p className="mt-0.5 opacity-90">{clientEnbBanner.body}</p>
+					</div>
+					<Button
+						type="button"
+						size="sm"
+						className="h-8 shrink-0"
+						onClick={() => {
+							setEnbPromptDismissed(false)
+							setEnbModalOpen(true)
+						}}
+					>
+						{clientEnbBanner.actionLabel}
+					</Button>
+				</div>
+			) : null}
+
+			{isEnp && isQueuedAdmission ? (
+				<div className="shrink-0 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs leading-snug text-emerald-950 sm:py-2 sm:leading-relaxed dark:text-emerald-100">
+					<span className="font-medium">Queued signer admission is on.</span>{" "}
+					{QUEUED_ENP_ADMISSION_BANNER}
+				</div>
+			) : null}
+
+			{isEnp && clientNoShowEligible && !isQueuedAdmission ? (
+				<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
+					<span className="font-medium">Waiting for the client.</span>{" "}
+					{keepWaitingAfterNoShow ? (
+						<>
+							Use <span className="font-medium">Cancel appointment</span> when you are ready to
+							cancel as a no-show. Any held online payment stays with you.
+						</>
+					) : (
+						<>
+							After {clientNoShowGraceMinutes} minute
+							{clientNoShowGraceMinutes === 1 ? "" : "s"}, you can choose to keep waiting or cancel
+							immediately as a no-show.
+						</>
+					)}
+				</div>
+			) : null}
+
+			{isClient && !enpHasJoinedRoom ? (
+				<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
+					<span className="font-medium">Waiting for the notary.</span>{" "}
+					{keepWaitingAfterEnpNoShow ? (
+						<>
+							Use <span className="font-medium">Cancel appointment</span> when you are ready to
+							cancel as a notary no-show. Any held online payment is not returned.
+						</>
+					) : (
+						<>
+							After {enpNoShowGraceMinutes} minute
+							{enpNoShowGraceMinutes === 1 ? "" : "s"}, you can choose to keep waiting or cancel as
+							a notary no-show (full refund).
+						</>
+					)}
+				</div>
+			) : null}
+		</>
+	)
+
+	const meetingNetworkNote = (
+		<div className="border-border/60 bg-muted/40 text-muted-foreground shrink-0 rounded-md border px-2.5 py-1.5 text-xs leading-snug sm:px-3 sm:py-2 sm:leading-relaxed">
+			<span className="text-foreground font-medium">Note:</span> A stable internet speed of at least{" "}
+			<span className="text-foreground font-medium">2 Mbps</span> and{" "}
+			<span className="text-foreground font-medium">HD (1280×720) video</span> is recommended for a
+			smooth session and video recording.
+		</div>
+	)
+
+	const meetingSidebarTabs = (
+		<Tabs
+			value={meetingSidebarTab}
+			onValueChange={setMeetingSidebarTab}
+			className="flex min-h-0 flex-1 flex-col gap-2"
+		>
+			<TabsList
+				className={cn(
+					"grid h-auto w-full shrink-0 gap-1 p-1",
+					isGuestParticipant
+						? showRecordingsTab
+							? "grid-cols-4"
+							: "grid-cols-3"
+						: isClient
+							? showRecordingsTab
+								? "grid-cols-5"
+								: "grid-cols-4"
+							: isEnp
+								? showRecordingsTab
+									? "grid-cols-5"
+									: "grid-cols-4"
+								: showRecordingsTab
+									? "grid-cols-4"
+									: "grid-cols-3"
+				)}
+			>
+				<TabsTrigger value="participants" className="text-xs">
+					Participants
+				</TabsTrigger>
+				<TabsTrigger value="chat" className="text-xs">
+					Chat
+				</TabsTrigger>
+				<TabsTrigger value="docs" className="text-xs">
+					<span className="inline-flex items-center gap-1">
+						Docs
+						{isEnp && paymentStatus?.required && paymentStatus.totalFeePhp > 0 ? (
+							<span
+								className={cn(
+									"size-1.5 shrink-0 rounded-full",
+									sessionFeesSatisfied ? "bg-emerald-500" : "bg-amber-500"
+								)}
+								title={
+									sessionFeesSatisfied
+										? apt?.bookingPaymentMethod === "cash"
+											? "Client will pay cash in person"
+											: apt?.bookingPaymentMethod === "billed"
+												? "Billing arrangement — settled outside the platform"
+												: apt?.bookingPaymentMethod === "waived"
+													? "Pro bono / waived — quote fees locked"
+													: "Client payment received"
+										: "Awaiting client payment"
+								}
+								aria-hidden
+							/>
+						) : null}
+					</span>
+				</TabsTrigger>
+				{showPaymentTab ? (
+					<TabsTrigger value="payment" className="text-xs">
+						Payment
+					</TabsTrigger>
+				) : null}
+				{showRecordingsTab ? (
+					<TabsTrigger value="recordings" className="text-xs">
+						Recordings
+					</TabsTrigger>
+				) : null}
+			</TabsList>
+			<TabsContent
+				value="participants"
+				className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+			>
+				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+					<SessionParticipantsPanel selfDisplayName={payload.displayName} />
+				</div>
+			</TabsContent>
+			<TabsContent
+				value="chat"
+				keepMounted
+				className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+			>
+				<SessionChatPanel
+					sessionRoomId={payload.sessionRoomId}
+					selfDisplayHint={payload.displayName}
+					messages={(chatQ.data as SessionChatMessage[] | undefined) ?? []}
+					isLoading={chatQ.isLoading}
+				/>
+			</TabsContent>
+			<TabsContent
+				value="docs"
+				className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pt-0.5 pb-2 sm:px-3"
+			>
+				<DynamicSessionDocumentsPanel
+					appointmentId={appointmentId}
+					isEnp={isEnp}
+					isClient={isClient}
+					isGuestParticipant={isGuestParticipant}
+					paymentStatus={paymentStatus}
+					documentSigning={gatedDocumentSigning}
+					documentPlotting={documentPlotting}
+					onOpenPaymentTab={showPaymentTab ? () => setMeetingSidebarTab("payment") : undefined}
+				/>
+			</TabsContent>
+			{showPaymentTab ? (
+				<TabsContent
+					value="payment"
+					className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+				>
+					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+						<DynamicMeetingPaymentPanel
+							isConsultation={isConsultation}
+							appointmentId={appointmentId}
+							isClient={isClient}
+							isEnp={isEnp}
+						/>
+					</div>
+				</TabsContent>
+			) : null}
+			{showRecordingsTab ? (
+				<TabsContent
+					value="recordings"
+					className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+				>
+					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+						<DynamicSessionRecordingsPanel
+							recordings={recordings}
+							live={serverRecordingActive ? { run: liveSessionRun } : null}
+							getRecordingHref={fileObjectId =>
+								`${env.NEXT_PUBLIC_API_BASE_URL.replace(
+									/\/$/,
+									""
+								)}/v1/files/${encodeURIComponent(fileObjectId)}`
+							}
+							onDeleteRecording={isEnp ? handleDeleteRecording : undefined}
+							isDeletingRecording={fileObjectId =>
+								deleteRecording.isPending &&
+								deleteRecording.variables?.fileObjectId === fileObjectId
+							}
+						/>
+					</div>
+				</TabsContent>
+			) : null}
+		</Tabs>
+	)
+
+	function openCompactPanel(tab: string) {
+		setMeetingSidebarTab(tab)
+		setCompactPanelOpen(true)
+	}
+
+	const showSessionFeeStatus =
+		isEnp && Boolean(paymentStatus?.required) && (paymentStatus?.totalFeePhp ?? 0) > 0
+	const compactNotices: {
+		key: string
+		label: string
+		tone: "amber" | "emerald" | "sky" | "muted"
+	}[] = [
+		...(showSessionFeeStatus
+			? [
+					{
+						key: "payment",
+						label: sessionFeesSatisfied ? "Client payment received" : "Awaiting client payment",
+						tone: sessionFeesSatisfied ? ("emerald" as const) : ("amber" as const),
+					},
+				]
+			: []),
+		...(extensionControls.showApprove
+			? [{ key: "extension", label: "Client requested more time", tone: "amber" as const }]
+			: []),
+		...(showNotarizedPdfEndSessionBanner
+			? [{ key: "end-gate", label: "End session can't be clicked yet", tone: "amber" as const }]
+			: []),
+		...(showEnpWaitingForClientEnbBanner
+			? [
+					{
+						key: "enb-wait",
+						label: enpWaitingForClientEnbMessage({
+							notarizationType: apt?.notarizationType ?? "acknowledgment",
+						}),
+						tone: "amber" as const,
+					},
+				]
+			: []),
+		...(clientEnbBanner
+			? [{ key: "enb", label: clientEnbBanner.title, tone: "sky" as const }]
+			: []),
+		...(isEnp && isQueuedAdmission
+			? [{ key: "queued", label: "Queued signer admission is on", tone: "emerald" as const }]
+			: []),
+		...(isEnp && clientNoShowEligible && !isQueuedAdmission
+			? [{ key: "client-wait", label: "Waiting for the client", tone: "amber" as const }]
+			: []),
+		...(isClient && !enpHasJoinedRoom
+			? [{ key: "enp-wait", label: "Waiting for the notary", tone: "amber" as const }]
+			: []),
+		...(showExtensionPendingStatus
+			? [
+					{
+						key: "ext-pending",
+						label: "Waiting for the notary. No time has been added.",
+						tone: "muted" as const,
+					},
+				]
+			: []),
+		...(showExtensionRejectedStatus
+			? [
+					{
+						key: "ext-rejected",
+						label: "The notary rejected the extension. No time was added.",
+						tone: "muted" as const,
+					},
+				]
+			: []),
+	]
+	const compactNoticeToneClassName = {
+		amber: "border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100",
+		emerald: "border-emerald-500/40 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100",
+		sky: "border-sky-500/40 bg-sky-500/10 text-sky-950 dark:text-sky-100",
+		muted: "border-border/60 bg-muted/40 text-muted-foreground",
+	} as const
+	const firstCompactNotice = compactNotices[0]
+
+	const compactHeader = (
+		<div className="flex shrink-0 items-center gap-1.5">
+			<Link
+				href={appointmentsHomeHref}
+				className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ms-1 size-11 shrink-0")}
+				aria-label={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
+				title={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
+			>
+				<HugeiconsIcon icon={ArrowLeft01Icon} className="size-5" />
+			</Link>
+			<div className="min-w-0 flex-1">
+				<div className="flex min-w-0 items-center gap-1.5">
+					<h1 className="truncate text-sm font-semibold">Live session</h1>
+					<Badge variant="secondary" className="shrink-0">
+						{roleLabel}
+					</Badge>
+					{isConsultation ? (
+						<Badge variant="outline" className="shrink-0">
+							Consultation
+						</Badge>
+					) : null}
+				</div>
+				<p className="text-muted-foreground truncate text-xs" title={payload?.displayName}>
+					{apt?.title ?? "Live session"}
+				</p>
+			</div>
+			{showRecordingStatusBanner && payload?.sessionRoomId ? (
+				<div className="max-w-[40%] min-w-0 shrink overflow-hidden">
+					<MeetingRecordingStatusBanner
+						sessionRoomId={payload.sessionRoomId}
+						recordingActive={serverRecordingActive}
+						recordingStartedAt={recordingStartedAt}
+						recordingFailed={recordingStartFailed}
+					/>
+				</div>
+			) : null}
+			{showEnbSignAction ? (
+				<Button
+					type="button"
+					size="sm"
+					className="h-9 shrink-0"
+					onClick={() => {
+						setEnbPromptDismissed(false)
+						setEnbModalOpen(true)
+					}}
+				>
+					{clientEnbBanner?.actionLabel ?? enbSignLabel}
+					{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
+				</Button>
+			) : null}
+		</div>
+	)
+
+	const compactNoticeLine = firstCompactNotice ? (
+		<button
+			type="button"
+			onClick={() => setCompactNoticesOpen(true)}
+			aria-label={`Session notices (${compactNotices.length}). Tap to view.`}
+			className={cn(
+				"flex min-h-11 w-full shrink-0 items-center gap-2 rounded-md border px-3 py-1.5 text-left text-xs leading-snug",
+				compactNoticeToneClassName[firstCompactNotice.tone]
+			)}
+		>
+			<span className="min-w-0 flex-1 truncate font-medium">{firstCompactNotice.label}</span>
+			{compactNotices.length > 1 ? (
+				<span className="shrink-0 opacity-80">+{compactNotices.length - 1} more</span>
+			) : null}
+			<span className="shrink-0 underline underline-offset-2">View</span>
+		</button>
+	) : null
+
+	const compactControlButtonClassName =
+		"size-11 shrink-0 rounded-full border-white/15 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+
+	const compactControlsEnd = (
+		<>
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					render={
+						<Button
+							variant="outline"
+							size="icon"
+							aria-label="More options"
+							title="More options"
+							className={compactControlButtonClassName}
+						/>
+					}
+				>
+					<HugeiconsIcon icon={MoreHorizontalIcon} className="size-5" />
+				</DropdownMenuTrigger>
+				<DropdownMenuContent
+					align="end"
+					side="top"
+					className="max-h-[min(70dvh,32rem)] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto"
+				>
+					<DropdownMenuItem className="min-h-11" onClick={() => openCompactPanel("participants")}>
+						Participants
+					</DropdownMenuItem>
+					<DropdownMenuItem className="min-h-11" onClick={() => openCompactPanel("chat")}>
+						Chat
+					</DropdownMenuItem>
+					<DropdownMenuItem className="min-h-11" onClick={() => openCompactPanel("docs")}>
+						<span className="inline-flex items-center gap-2">
+							Documents
+							{showSessionFeeStatus ? (
+								<span
+									className={cn(
+										"size-1.5 shrink-0 rounded-full",
+										sessionFeesSatisfied ? "bg-emerald-500" : "bg-amber-500"
+									)}
+									aria-hidden
+								/>
+							) : null}
+						</span>
+					</DropdownMenuItem>
+					{showPaymentTab ? (
+						<DropdownMenuItem className="min-h-11" onClick={() => openCompactPanel("payment")}>
+							Payment
+						</DropdownMenuItem>
+					) : null}
+					{showRecordingsTab ? (
+						<DropdownMenuItem className="min-h-11" onClick={() => openCompactPanel("recordings")}>
+							Recordings
+						</DropdownMenuItem>
+					) : null}
+					<DropdownMenuItem className="min-h-11" onClick={() => setCompactInfoOpen(true)}>
+						Meeting info
+					</DropdownMenuItem>
+					<DropdownMenuSeparator />
+					{meetingActionsMenuItems}
+				</DropdownMenuContent>
+			</DropdownMenu>
+			{showEndSessionAction ? (
+				<Button
+					type="button"
+					variant="destructive"
+					className="h-11 shrink-0 rounded-full px-5"
+					disabled={endSessionDisabled}
+					aria-label="End session"
+					title={endSessionDisabled ? endSessionTitle : "End the meeting for everyone"}
+					onClick={() => void onEndSessionForEnp()}
+				>
+					End
+				</Button>
+			) : (
+				<Button
+					type="button"
+					variant="destructive"
+					className="h-11 shrink-0 rounded-full px-5"
+					aria-label="Leave meeting"
+					title={leaveMeetingTitle}
+					onClick={onLeave}
+				>
+					Leave
+				</Button>
+			)}
+		</>
+	)
+
+	const compactSheets = (
+		<>
+			<Sheet
+				open={compactNoticesOpen}
+				onOpenChange={setCompactNoticesOpen}
+				disablePointerDismissal={false}
+			>
+				<SheetContent side="bottom" className={meetingCompactSheetClassName}>
+					<SheetTitle className="text-sm">Session notices</SheetTitle>
+					<div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain">
+						{sessionNotices}
+						{compactNotices
+							.filter(notice => notice.key === "ext-pending" || notice.key === "ext-rejected")
+							.map(notice => (
+								<div
+									key={notice.key}
+									className={cn(
+										"shrink-0 rounded-md border px-3 py-1.5 text-xs leading-snug",
+										compactNoticeToneClassName[notice.tone]
+									)}
+								>
+									{notice.label}
+								</div>
+							))}
+					</div>
+				</SheetContent>
+			</Sheet>
+			<Sheet
+				open={compactInfoOpen}
+				onOpenChange={setCompactInfoOpen}
+				disablePointerDismissal={false}
+			>
+				<SheetContent
+					side="bottom"
+					className="gap-3 rounded-t-2xl px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+				>
+					<SheetTitle className="text-sm">Meeting info</SheetTitle>
+					<dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+						<dt className="text-muted-foreground">Session</dt>
+						<dd className="min-w-0 truncate">{apt?.title ?? "Live session"}</dd>
+						<dt className="text-muted-foreground">Your role</dt>
+						<dd>{roleLabel}</dd>
+						<dt className="text-muted-foreground">You</dt>
+						<dd className="min-w-0 truncate">{payload?.displayName}</dd>
+					</dl>
+					{meetingNetworkNote}
+				</SheetContent>
+			</Sheet>
+		</>
+	)
+
+	return (
+		<div className={isCompactLayout ? meetingCompactShellClassName : meetingLiveShellClassName}>
+			<div
+				className={
+					isCompactLayout
+						? "flex min-h-0 flex-1 flex-col gap-2"
+						: "flex min-h-0 flex-1 flex-col gap-2 sm:gap-4"
+				}
+			>
+				{isCompactLayout ? (
+					compactHeader
+				) : (
+					<div className="flex shrink-0 flex-col gap-2 border-b pt-0.5 pb-2 sm:gap-3 sm:pb-4 md:flex-row md:items-center md:justify-between">
+						<div className="flex min-w-0 flex-wrap items-center gap-2.5 md:gap-3">
+							<Link
+								href={appointmentsHomeHref}
+								className={cn(
+									buttonVariants({ variant: "ghost", size: "sm" }),
+									"-ms-2 inline-flex shrink-0"
+								)}
+								title={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
+							>
+								{isGuestParticipant ? "← Dashboard" : "← Appointments"}
+							</Link>
+							<div className="min-w-0">
+								<h1 className="truncate text-sm font-semibold">Live session</h1>
+								<p className="text-muted-foreground truncate text-xs">
+									{apt?.title ?? "Live session"}
+								</p>
+							</div>
+							<Badge variant="secondary">{roleLabel}</Badge>
+							{isConsultation ? <Badge variant="outline">Consultation</Badge> : null}
+							{showRecordingStatusBanner ? (
+								<MeetingRecordingStatusBanner
+									sessionRoomId={payload.sessionRoomId!}
+									recordingActive={serverRecordingActive}
+									recordingStartedAt={recordingStartedAt}
+									recordingFailed={recordingStartFailed}
+								/>
+							) : null}
+							<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
+								{payload.displayName}
+							</span>
+						</div>
+						<div className="flex shrink-0 items-center justify-end gap-2">
+							{showExtensionPendingStatus ? (
+								<span className="text-muted-foreground max-w-[12rem] truncate text-xs sm:max-w-none">
+									Waiting for the notary. No time has been added.
+								</span>
+							) : null}
+							{extensionControls.showApprove ? (
+								<span className="max-w-[12rem] truncate text-xs font-medium text-amber-800 sm:max-w-none dark:text-amber-200">
+									Client requested more time.
+								</span>
+							) : null}
+							{showExtensionRejectedStatus ? (
+								<span className="text-muted-foreground max-w-[12rem] truncate text-xs sm:max-w-none">
+									The notary rejected the extension. No time was added.
+								</span>
+							) : null}
+							{showEnbSignAction ? (
+								<Button
+									type="button"
+									size="sm"
+									className="shrink-0"
+									onClick={() => {
+										setEnbPromptDismissed(false)
+										setEnbModalOpen(true)
+									}}
+								>
+									{clientEnbBanner?.actionLabel ?? enbSignLabel}
+									{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
+								</Button>
+							) : null}
+							<DropdownMenu>
+								<DropdownMenuTrigger
+									render={<Button variant="outline" size="icon" aria-label="Meeting actions" />}
+								>
+									<HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
+								</DropdownMenuTrigger>
+								<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
+									{meetingActionsMenuItems}
+								</DropdownMenuContent>
+							</DropdownMenu>
+						</div>
+					</div>
+				)}
 
 				{/* <p className="text-muted-foreground text-xs">
 					Camera/mic/screen and in-room controls use the LiveKit bar (tooltips appear on hover).
@@ -2730,145 +3329,21 @@ export function AppointmentMeetingContent({
 					) : null}
 				</p> */}
 
-				{isEnp && paymentStatus?.required && paymentStatus.totalFeePhp > 0 ? (
-					<div className="shrink-0">
-						<MeetingPaymentStatusStrip paymentStatus={paymentStatus} role="enp" />
-					</div>
-				) : null}
+				{isCompactLayout ? (
+					compactNoticeLine
+				) : (
+					<>
+						{sessionNotices}
 
-				{extensionControls.showApprove ? (
-					<div className="flex shrink-0 flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:flex-row sm:items-center sm:justify-between sm:py-2.5 sm:leading-relaxed dark:text-amber-100">
-						<div className="min-w-0">
-							<p className="font-medium">Client requested more time</p>
-							<p className="mt-0.5 opacity-90">
-								They asked for {extensionUnit.shortLabel}. No time has been added yet
-								{(unfinishedChoiceQ.data?.clientFeePhp ?? extensionUnit.feePhp) > 0
-									? ` — client pays ${extensionUnit.feeLabel} if approved`
-									: ""}
-								.
-							</p>
-						</div>
-						<div className="flex shrink-0 items-center gap-2">
-							<Button
-								type="button"
-								size="sm"
-								variant="outline"
-								className="h-8"
-								disabled={rejectClientExtension.isPending || approveUnfinishedExtension.isPending}
-								onClick={() => void rejectClientRequest()}
-							>
-								{rejectClientExtension.isPending ? "Rejecting…" : "Reject"}
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								className="h-8"
-								disabled={approveUnfinishedExtension.isPending || rejectClientExtension.isPending}
-								onClick={() => void chooseUnfinishedExtend()}
-							>
-								{approveUnfinishedExtension.isPending ? "Approving…" : "Approve"}
-							</Button>
-						</div>
-					</div>
-				) : null}
+						{meetingNetworkNote}
+					</>
+				)}
 
-				{showNotarizedPdfEndSessionBanner ? (
-					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
-						<span className="font-medium">End session can&apos;t be clicked yet.</span> Wait until
-						each notarized document has finished fetching and View is available in Documents
-						{notarizedPdfEndSessionGate.awaitingCount > 1
-							? ` (${notarizedPdfEndSessionGate.awaitingCount} still preparing)`
-							: ""}
-						.
-					</div>
-				) : null}
-
-				{showEnpWaitingForClientEnbBanner ? (
-					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
-						<span className="font-medium">
-							{enpWaitingForClientEnbMessage({
-								notarizationType: apt?.notarizationType ?? "acknowledgment",
-							})}
-						</span>{" "}
-						Ask the client to use{" "}
-						<span className="font-medium">
-							{enbSignActionLabel(apt?.notarizationType ?? "acknowledgment")}
-						</span>{" "}
-						in their meeting header. End session stays unavailable until that signature is done.
-					</div>
-				) : null}
-
-				{clientEnbBanner ? (
-					<div className="flex shrink-0 flex-col gap-2 rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs leading-snug text-sky-950 sm:flex-row sm:items-center sm:justify-between sm:py-2.5 sm:leading-relaxed dark:text-sky-100">
-						<div className="min-w-0">
-							<p className="font-medium">{clientEnbBanner.title}</p>
-							<p className="mt-0.5 opacity-90">{clientEnbBanner.body}</p>
-						</div>
-						<Button
-							type="button"
-							size="sm"
-							className="h-8 shrink-0"
-							onClick={() => {
-								setEnbPromptDismissed(false)
-								setEnbModalOpen(true)
-							}}
-						>
-							{clientEnbBanner.actionLabel}
-						</Button>
-					</div>
-				) : null}
-
-				{isEnp && isQueuedAdmission ? (
-					<div className="shrink-0 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs leading-snug text-emerald-950 sm:py-2 sm:leading-relaxed dark:text-emerald-100">
-						<span className="font-medium">Queued signer admission is on.</span>{" "}
-						{QUEUED_ENP_ADMISSION_BANNER}
-					</div>
-				) : null}
-
-				{isEnp && clientNoShowEligible && !isQueuedAdmission ? (
-					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
-						<span className="font-medium">Waiting for the client.</span>{" "}
-						{keepWaitingAfterNoShow ? (
-							<>
-								Use <span className="font-medium">Cancel appointment</span> when you are ready to
-								cancel as a no-show. Any held online payment stays with you.
-							</>
-						) : (
-							<>
-								After {clientNoShowGraceMinutes} minute
-								{clientNoShowGraceMinutes === 1 ? "" : "s"}, you can choose to keep waiting or
-								cancel immediately as a no-show.
-							</>
-						)}
-					</div>
-				) : null}
-
-				{isClient && !enpHasJoinedRoom ? (
-					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
-						<span className="font-medium">Waiting for the notary.</span>{" "}
-						{keepWaitingAfterEnpNoShow ? (
-							<>
-								Use <span className="font-medium">Cancel appointment</span> when you are ready to
-								cancel as a notary no-show. Any held online payment is not returned.
-							</>
-						) : (
-							<>
-								After {enpNoShowGraceMinutes} minute
-								{enpNoShowGraceMinutes === 1 ? "" : "s"}, you can choose to keep waiting or cancel
-								as a notary no-show (full refund).
-							</>
-						)}
-					</div>
-				) : null}
-
-				<div className="border-border/60 bg-muted/40 text-muted-foreground shrink-0 rounded-md border px-2.5 py-1.5 text-xs leading-snug sm:px-3 sm:py-2 sm:leading-relaxed">
-					<span className="text-foreground font-medium">Note:</span> A stable internet speed of at
-					least <span className="text-foreground font-medium">2 Mbps</span> and{" "}
-					<span className="text-foreground font-medium">HD (1280×720) video</span> is recommended
-					for a smooth session and video recording.
-				</div>
-
-				<div className={meetingLiveStageCardClassName}>
+				<div
+					className={
+						isCompactLayout ? meetingCompactStageCardClassName : meetingLiveStageCardClassName
+					}
+				>
 					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
@@ -2902,11 +3377,24 @@ export function AppointmentMeetingContent({
 						{!isEnp ? (
 							<NotaryPresenceRefetch meetingId={appointmentId} enpUserId={apt?.enpId} />
 						) : null}
-						<div className={meetingVideoSidebarGridClassName}>
-							<div data-lk-theme="default" className={meetingVideoColumnClassName}>
-								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[0.625rem] text-white/70">
-									<span title="Camera and screen share in a single grid">Conference view</span>
-								</div>
+						<div
+							className={
+								isCompactLayout
+									? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+									: meetingVideoSidebarGridClassName
+							}
+						>
+							<div
+								data-lk-theme="default"
+								className={
+									isCompactLayout ? meetingCompactVideoColumnClassName : meetingVideoColumnClassName
+								}
+							>
+								{isCompactLayout ? null : (
+									<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[0.625rem] text-white/70">
+										<span title="Camera and screen share in a single grid">Conference view</span>
+									</div>
+								)}
 								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
 									<MeetingTimeWarningBanner
 										meetingEndsAt={meetingEndsAt}
@@ -2948,158 +3436,30 @@ export function AppointmentMeetingContent({
 										apt.sessionMode !== "in_person"
 									}
 									requireScreenShare={requireMeetingScreenShare}
+									layout={isCompactLayout ? "compact" : "default"}
+									enpUserId={apt?.enpId}
+									compactControlsEnd={isCompactLayout ? compactControlsEnd : undefined}
 								/>
 							</div>
-							<div className={meetingSidebarColumnClassName}>
-								<Tabs
-									value={meetingSidebarTab}
-									onValueChange={setMeetingSidebarTab}
-									className="flex min-h-0 flex-1 flex-col gap-2"
+							{isCompactLayout ? (
+								<Sheet
+									open={compactPanelOpen}
+									onOpenChange={setCompactPanelOpen}
+									disablePointerDismissal={false}
 								>
-									<TabsList
-										className={cn(
-											"grid h-auto w-full shrink-0 gap-1 p-1",
-											isGuestParticipant
-												? showRecordingsTab
-													? "grid-cols-4"
-													: "grid-cols-3"
-												: isClient
-													? showRecordingsTab
-														? "grid-cols-5"
-														: "grid-cols-4"
-													: isEnp
-														? showRecordingsTab
-															? "grid-cols-5"
-															: "grid-cols-4"
-														: showRecordingsTab
-															? "grid-cols-4"
-															: "grid-cols-3"
-										)}
-									>
-										<TabsTrigger value="participants" className="text-xs">
-											Participants
-										</TabsTrigger>
-										<TabsTrigger value="chat" className="text-xs">
-											Chat
-										</TabsTrigger>
-										<TabsTrigger value="docs" className="text-xs">
-											<span className="inline-flex items-center gap-1">
-												Docs
-												{isEnp && paymentStatus?.required && paymentStatus.totalFeePhp > 0 ? (
-													<span
-														className={cn(
-															"size-1.5 shrink-0 rounded-full",
-															sessionFeesSatisfied ? "bg-emerald-500" : "bg-amber-500"
-														)}
-														title={
-															sessionFeesSatisfied
-																? apt?.bookingPaymentMethod === "cash"
-																	? "Client will pay cash in person"
-																	: apt?.bookingPaymentMethod === "billed"
-																		? "Billing arrangement — settled outside the platform"
-																		: apt?.bookingPaymentMethod === "waived"
-																			? "Pro bono / waived — quote fees locked"
-																			: "Client payment received"
-																: "Awaiting client payment"
-														}
-														aria-hidden
-													/>
-												) : null}
-											</span>
-										</TabsTrigger>
-										{showPaymentTab ? (
-											<TabsTrigger value="payment" className="text-xs">
-												Payment
-											</TabsTrigger>
-										) : null}
-										{showRecordingsTab ? (
-											<TabsTrigger value="recordings" className="text-xs">
-												Recordings
-											</TabsTrigger>
-										) : null}
-									</TabsList>
-									<TabsContent
-										value="participants"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
-									>
-										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
-											<SessionParticipantsPanel selfDisplayName={payload.displayName} />
-										</div>
-									</TabsContent>
-									<TabsContent
-										value="chat"
-										keepMounted
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
-									>
-										<SessionChatPanel
-											sessionRoomId={payload.sessionRoomId}
-											selfDisplayHint={payload.displayName}
-											messages={(chatQ.data as SessionChatMessage[] | undefined) ?? []}
-											isLoading={chatQ.isLoading}
-										/>
-									</TabsContent>
-									<TabsContent
-										value="docs"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pt-0.5 pb-2 sm:px-3"
-									>
-										<DynamicSessionDocumentsPanel
-											appointmentId={appointmentId}
-											isEnp={isEnp}
-											isClient={isClient}
-											isGuestParticipant={isGuestParticipant}
-											paymentStatus={paymentStatus}
-											documentSigning={gatedDocumentSigning}
-											documentPlotting={documentPlotting}
-											onOpenPaymentTab={
-												showPaymentTab ? () => setMeetingSidebarTab("payment") : undefined
-											}
-										/>
-									</TabsContent>
-									{showPaymentTab ? (
-										<TabsContent
-											value="payment"
-											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
-										>
-											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
-												<DynamicMeetingPaymentPanel
-													isConsultation={isConsultation}
-													appointmentId={appointmentId}
-													isClient={isClient}
-													isEnp={isEnp}
-												/>
-											</div>
-										</TabsContent>
-									) : null}
-									{showRecordingsTab ? (
-										<TabsContent
-											value="recordings"
-											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
-										>
-											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
-												<DynamicSessionRecordingsPanel
-													recordings={recordings}
-													live={serverRecordingActive ? { run: liveSessionRun } : null}
-													getRecordingHref={fileObjectId =>
-														`${env.NEXT_PUBLIC_API_BASE_URL.replace(
-															/\/$/,
-															""
-														)}/v1/files/${encodeURIComponent(fileObjectId)}`
-													}
-													onDeleteRecording={isEnp ? handleDeleteRecording : undefined}
-													isDeletingRecording={fileObjectId =>
-														deleteRecording.isPending &&
-														deleteRecording.variables?.fileObjectId === fileObjectId
-													}
-												/>
-											</div>
-										</TabsContent>
-									) : null}
-								</Tabs>
-							</div>
+									<SheetContent side="bottom" keepMounted className={meetingCompactSheetClassName}>
+										<SheetTitle className="sr-only">Session panels</SheetTitle>
+										{meetingSidebarTabs}
+									</SheetContent>
+								</Sheet>
+							) : (
+								<div className={meetingSidebarColumnClassName}>{meetingSidebarTabs}</div>
+							)}
 						</div>
 					</LiveKitRoomBoundary>
 				</div>
 			</div>
+			{isCompactLayout ? compactSheets : null}
 
 			<DynamicPlotConfirmDialog
 				open={plotDialogOpen}
