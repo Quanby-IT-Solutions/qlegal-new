@@ -14,12 +14,13 @@ describe("MeetingSignersService pre-signed viewer assignment", () => {
 		)
 	})
 
-	it("does not auto-assign unselected invited pre-signed parties when the ENP saves signers", () => {
+	it("auto-enrolls invited pre-signed parties as viewers when the ENP saves signers", () => {
 		const start = source.indexOf("async setMeetingDocumentSigners(")
 		const end = source.indexOf("async listMeetingDocumentSignerAssignments(", start + 1)
 		const method = source.slice(start, end > start ? end : start + 80_000)
-		expect(method).not.toContain("ensurePresignedInvitedPartiesAsMeetingSigners")
-		expect(method).toContain("Only people the ENP selected on this document")
+		expect(method).toContain("resolvePresignedInvitedViewerSigners")
+		expect(method).toContain("autoPresignedViewers")
+		expect(method).toContain('participationRole: "viewer"')
 		expect(method).toContain('signerRole: "Viewer"')
 	})
 
