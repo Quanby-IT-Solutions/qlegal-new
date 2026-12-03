@@ -725,8 +725,24 @@ export class MeetingSignersService {
 				? apt.clientUserId
 				: null
 
-		// ENP/notary always signs last — ignore client-provided notarial order. Put the uploader
-		// first when they are not already in the submitted roster so party/field order stays stable.
+		// Invited / upload pre_signed parties are auto-viewers — Add Signers only chooses live
+		// in-session signers. Merge them here so MSR + DocOnChain Viewer sync stay in one pass.
+		const autoPresignedViewers = isPreSigned
+			? await this.resolvePresignedInvitedViewerSigners({
+					appointmentId: apt.id,
+					documentId,
+					enpUserId: apt.enpUserId,
+					existingUserIds: new Set([
+						...nonEnp.map(s => s.userId),
+						...(preSignedClientPrincipalId ? [preSignedClientPrincipalId] : []),
+						apt.enpUserId,
+					]),
+				})
+			: []
+
+		// ENP/notary always signs last among live parties; auto viewers follow (same as ENB ensure).
+		// Put the uploader first when they are not already in the submitted roster so party/field
+		// order stays stable.
 		const orderedSigners = [
 			...(preSignedClientPrincipalId
 				? [
@@ -750,6 +766,12 @@ export class MeetingSignersService {
 				appearanceMode: undefined as SignerAppearanceMode | undefined,
 				participationRole: undefined as "signer" | "viewer" | undefined,
 			},
+			...autoPresignedViewers.map(party => ({
+				userId: party.userId,
+				role: (party.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
+				appearanceMode: undefined as SignerAppearanceMode | undefined,
+				participationRole: "viewer" as const,
+			})),
 		]
 
 		const userMeta = await this.loadSignerUserMeta(orderedSigners.map(s => s.userId))
@@ -824,6 +846,10 @@ export class MeetingSignersService {
 								: s.role === "notary"
 									? "notary"
 									: "principal"
+					const alreadySigned =
+						isPreSigned &&
+						role !== "notary" &&
+						(s.participationRole === "viewer" || signedOnUpload(s.userId))
 					return [
 						{
 							firstName: meta.firstName,
@@ -831,7 +857,7 @@ export class MeetingSignersService {
 							email: meta.email,
 							role,
 							sequenceOrder: 0,
-							signedAt: isPreSigned && role !== "notary" && signedOnUpload(s.userId) ? now : null,
+							signedAt: alreadySigned ? now : null,
 							userId: s.userId,
 						},
 					]
@@ -986,7 +1012,8 @@ export class MeetingSignersService {
 					userId: s.userId,
 					role: s.role as MeetingSignerRole,
 				}))
-			// Only people the ENP selected on this document — do not auto-assign other invitees.
+			// Live to_sign parties stay Signers; everyone else on the roster (including auto-enrolled
+			// invited pre_signed parties) becomes a DocOnChain Viewer.
 			const viewers = guestSigners.filter(s => !toSignUserIds.has(s.userId))
 			const unsignedSigners = guestSigners.filter(s => toSignUserIds.has(s.userId))
 			const sequences = buildDoconchainSignerSequences({
@@ -5289,6 +5316,8 @@ export class MeetingSignersService {
 	/**
 	 * Persist invited pre-signed parties onto MSR as already-signed so they appear as DocOnChain
 	 * Viewers and receive ENB pad / attestation rows (same path as assigned principals/witnesses).
+	 * `setMeetingDocumentSigners` already merges these on Add Signers save; this remains for ENB
+	 * pad creation when the ENP has not confirmed the roster yet.
 	 */
 	async ensurePresignedInvitedPartiesAsMeetingSigners(args: {
 		appointmentId: string
@@ -5300,7 +5329,7 @@ export class MeetingSignersService {
 			args.documentId,
 			args.appointmentId
 		)
-		// After the ENP confirms the list, do not auto-add unselected presigned viewers.
+		// After confirm, assign already enrolled viewers — skip so ENB does not re-insert.
 		if (qs?.signersConfirmedAt) return []
 
 		const existing = await db

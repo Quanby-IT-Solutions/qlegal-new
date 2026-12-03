@@ -630,7 +630,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 				return "Add or confirm signers first, then plot signature fields."
 			}
 			if (mixedNeedsLiveSigners && pendingLiveSigners.length === 0) {
-				return "Add the Unsigned principals/witnesses as signers first (Pre-signed parties stay viewers)."
+				return "Add the Unsigned principals/witnesses as signers first (already-signed parties are viewers automatically)."
 			}
 			if (qsignFieldsPlaced) return placedFieldsText(placedFieldCount)
 			return mixedNeedsLiveSigners

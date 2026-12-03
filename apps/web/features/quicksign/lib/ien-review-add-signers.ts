@@ -164,10 +164,13 @@ export function selectedIenReviewUserIdsFromSignatories(args: {
 }): string[] {
 	const saved = new Set(args.savedEmails.map(normalizeEmail).filter(Boolean))
 	if (saved.size === 0) return defaultIenReviewSelectedUserIds(args.participants)
+	// Live Signers only — saved pre_signed viewers stay auto-included on the next save.
 	const selected = args.participants
 		.filter(
 			participant =>
-				participant.userId === args.enpUserId || saved.has(normalizeEmail(participant.email))
+				participant.userId === args.enpUserId ||
+				(participant.signingStatus !== "pre_signed" &&
+					saved.has(normalizeEmail(participant.email)))
 		)
 		.map(participant => participant.userId)
 	if (!selected.includes(args.enpUserId)) selected.push(args.enpUserId)
@@ -197,6 +200,29 @@ export function addSignerCapForIenReviewParties(args: {
 	})
 }
 
+function ienReviewPartyRow(participant: SignerParticipant): {
+	firstName: string
+	lastName: string
+	email: string
+} {
+	const names = splitIenReviewPartyName({
+		partyIndex: 0,
+		name: participant.displayName,
+		email: participant.email,
+		signedAt: participant.signedAt ?? null,
+		signedLocation: participant.signedLocation ?? null,
+	})
+	return {
+		firstName: names.firstName,
+		lastName: names.lastName,
+		email: participant.email,
+	}
+}
+
+/**
+ * Selected IDs drive live Signers only. Every upload party already marked
+ * `pre_signed` is always included as a Viewer — the ENP does not check them.
+ */
 export function buildIenReviewSetQuoteSignersInput(args: {
 	selectedUserIds: string[]
 	roles: Record<string, SignerRole>
@@ -206,35 +232,31 @@ export function buildIenReviewSetQuoteSignersInput(args: {
 	const byId = new Map(args.participants.map(participant => [participant.userId, participant]))
 	const additionalPrincipals: IenReviewSetQuoteSignersInput["additionalPrincipals"] = []
 	const witnesses: IenReviewSetQuoteSignersInput["witnesses"] = []
-	const presignedViewers: IenReviewSetQuoteSignersInput["presignedViewers"] = []
 	const seen = new Set<string>()
 	for (const userId of args.selectedUserIds) {
 		if (userId === args.enpUserId) continue
 		const participant = byId.get(userId)
 		const email = normalizeEmail(participant?.email)
 		if (!participant || !email || seen.has(email)) continue
+		// Pre-signed parties are auto-viewers — never treat a checked one as a live Signer.
+		if (participant.signingStatus === "pre_signed") continue
 		seen.add(email)
-		const names = splitIenReviewPartyName({
-			partyIndex: 0,
-			name: participant.displayName,
-			email: participant.email,
-			signedAt: participant.signedAt ?? null,
-			signedLocation: participant.signedLocation ?? null,
-		})
-		const row = {
-			firstName: names.firstName,
-			lastName: names.lastName,
-			email: participant.email,
-		}
-		if (participant.signingStatus === "pre_signed") {
-			presignedViewers.push(row)
-			continue
-		}
+		const row = ienReviewPartyRow(participant)
 		if ((args.roles[userId] ?? participant.intendedSignerRole) === "witness") {
 			witnesses.push(row)
 		} else {
 			additionalPrincipals.push(row)
 		}
+	}
+	const presignedViewers: IenReviewSetQuoteSignersInput["presignedViewers"] = []
+	const viewerSeen = new Set<string>()
+	for (const participant of args.participants) {
+		if (participant.userId === args.enpUserId) continue
+		if (participant.signingStatus !== "pre_signed") continue
+		const email = normalizeEmail(participant.email)
+		if (!email || viewerSeen.has(email) || seen.has(email)) continue
+		viewerSeen.add(email)
+		presignedViewers.push(ienReviewPartyRow(participant))
 	}
 	return {
 		additionalPrincipals,
