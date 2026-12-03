@@ -361,7 +361,10 @@ export function AppointmentMeetingContent({
 	const [recordingStartFailed, setRecordingStartFailed] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [guestGeoOk, setGuestGeoOk] = React.useState(false)
-	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
+	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(() => {
+		const cached = readJoinPayload(appointmentId)
+		return Boolean(cached?.token?.trim() && cached.livekitUrl?.trim())
+	})
 	const authRedirectedRef = React.useRef(false)
 	const guestPreparedRef = React.useRef(false)
 	const endedLocallyRef = React.useRef(false)
@@ -2193,7 +2196,11 @@ export function AppointmentMeetingContent({
 		)
 	}
 
-	if (isGuestInvite && !guestPrejoinReady) {
+	// Lobby may have already minted and cached a join token. Skip remounting prejoin
+	// (media/location reset → visible flash) and go straight to connecting / the room.
+	const hasCachedGuestJoin =
+		Boolean(payload?.token?.trim()) && Boolean(payload?.livekitUrl?.trim())
+	if (isGuestInvite && !guestPrejoinReady && !hasCachedGuestJoin) {
 		return (
 			<GuestMeetingPrejoinChecks
 				appointmentId={appointmentId}

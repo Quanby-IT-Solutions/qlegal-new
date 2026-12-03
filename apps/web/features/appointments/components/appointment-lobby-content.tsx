@@ -51,7 +51,6 @@ import {
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
-	lobbyCheckErrorMessage,
 	useHybridSignerSetupQuery,
 	useIssueGuestJoinTokenMutation,
 } from "@/features/appointments/api/session-guest.hooks"
@@ -661,29 +660,20 @@ export function AppointmentLobbyContent({
 		)
 	}
 
-	if (isGuestInvite && !guestPrejoinReady) {
+	if (isGuestInvite) {
+		// Stay on the prejoin shell while minting the join token / navigating so guests never
+		// flash the full Session lobby (title/participants/Enter REN) between ready and join.
+		// Invite failures are handled inside GuestMeetingPrejoinChecks via its own lobby check.
 		return (
 			<GuestMeetingPrejoinChecks
 				appointmentId={appointmentId}
 				guestInviteToken={guestInviteToken}
 				geoOk={geoOk}
-				errorMessage={meetErr}
+				errorMessage={meetErr ?? lobbyCheckErr}
+				joining={guestPrejoinReady || issueGuestJoin.isPending}
 				onGeoVerifiedChange={setGeoOk}
 				onAllStepsReady={setGuestPrejoinReady}
 			/>
-		)
-	}
-
-	if (isGuestInvite && (lobbyCheckErr || lobbyCheckErrorMessage(lobbyCheck ?? undefined))) {
-		return (
-			<div className="space-y-4">
-				<p className="text-destructive text-sm">
-					{lobbyCheckErr ?? lobbyCheckErrorMessage(lobbyCheck ?? undefined)}
-				</p>
-				<Link href={"/login" as Route} className={buttonVariants({ variant: "outline" })}>
-					Sign in
-				</Link>
-			</div>
 		)
 	}
 
