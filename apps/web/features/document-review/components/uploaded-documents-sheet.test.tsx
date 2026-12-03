@@ -1,0 +1,93 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { UploadedDocumentsSheet } from "./uploaded-documents-sheet"
+
+vi.mock("@/core/components/scrollable-pdf-preview", () => ({
+	ScrollablePdfPreview: ({ title, src }: { title: string; src: string }) => (
+		<div data-testid="pdf-preview" data-src={src}>
+			{title}
+		</div>
+	),
+}))
+
+const documents = Array.from({ length: 6 }, (_, index) => ({
+	fileObjectId: `file-${index + 1}`,
+	displayName: `Document_${index + 1}.pdf`,
+	sizeBytes: 1024 * (index + 10),
+	mimeType: "application/pdf",
+}))
+
+describe("UploadedDocumentsSheet", () => {
+	beforeEach(() => {
+		let counter = 0
+		vi.stubGlobal(
+			"URL",
+			Object.assign(URL, {
+				createObjectURL: vi.fn(() => `blob:preview-${++counter}`),
+				revokeObjectURL: vi.fn(),
+			})
+		)
+	})
+	afterEach(() => vi.unstubAllGlobals())
+
+	it("starts collapsed with the first file and the document count", () => {
+		render(<UploadedDocumentsSheet documents={documents} onRemove={vi.fn()} />)
+		const header = screen.getByRole("button", { expanded: false })
+		expect(header).toHaveTextContent("Document_1.pdf")
+		expect(header).toHaveTextContent("6 documents")
+		expect(screen.getByTestId("uploaded-documents-sheet-list")).not.toBeVisible()
+		expect(screen.queryByText("Uploaded documents")).not.toBeInTheDocument()
+	})
+
+	it("expands from the header and lists every file with preview and remove", () => {
+		const onRemove = vi.fn()
+		render(<UploadedDocumentsSheet documents={documents} onRemove={onRemove} />)
+		fireEvent.click(screen.getByRole("button", { expanded: false }))
+		const header = screen.getByRole("button", { expanded: true })
+		expect(header).toHaveTextContent("Uploaded documents")
+		expect(header).toHaveTextContent("6 documents")
+		const list = screen.getByTestId("uploaded-documents-sheet-list")
+		expect(list).toBeVisible()
+		expect(within(list).getAllByRole("listitem")).toHaveLength(6)
+		for (const doc of documents) {
+			expect(within(list).getByRole("button", { name: `Preview ${doc.displayName}` })).toBeVisible()
+		}
+		fireEvent.click(within(list).getByRole("button", { name: "Remove Document_6.pdf" }))
+		expect(onRemove).toHaveBeenCalledWith("file-6")
+	})
+
+	it("keeps room under the last file for the floating Next button", () => {
+		render(<UploadedDocumentsSheet documents={documents} onRemove={vi.fn()} />)
+		fireEvent.click(screen.getByRole("button", { expanded: false }))
+		expect(screen.getByTestId("uploaded-documents-sheet-list").className).toContain(
+			"pb-[calc(3.75rem+max(1rem,env(safe-area-inset-bottom)))]"
+		)
+	})
+
+	it("hides remove when no remove handler is given", () => {
+		render(<UploadedDocumentsSheet documents={documents} />)
+		fireEvent.click(screen.getByRole("button", { expanded: false }))
+		expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument()
+	})
+
+	it("opens a full-screen preview from the eye and pages between documents", async () => {
+		const loadFile = vi.fn(async () => new Blob(["%PDF-1.4"], { type: "application/pdf" }))
+		render(<UploadedDocumentsSheet documents={documents} onRemove={vi.fn()} loadFile={loadFile} />)
+		fireEvent.click(screen.getByRole("button", { expanded: false }))
+		fireEvent.click(screen.getByRole("button", { name: "Preview Document_2.pdf" }))
+		const dialog = await screen.findByRole("dialog")
+		expect(within(dialog).getByText("Document 2 of 6 · 11.0 KB")).toBeInTheDocument()
+		await waitFor(() => expect(loadFile).toHaveBeenCalledWith("file-2"))
+		expect(await within(dialog).findByTestId("pdf-preview")).toHaveTextContent("Document_2.pdf")
+		expect(within(dialog).getByRole("link", { name: "Open PDF in a new tab" })).toHaveAttribute(
+			"target",
+			"_blank"
+		)
+		fireEvent.click(within(dialog).getByRole("button", { name: "Next document" }))
+		await waitFor(() => expect(loadFile).toHaveBeenCalledWith("file-3"))
+		expect(within(dialog).getByText("Document 3 of 6 · 12.0 KB")).toBeInTheDocument()
+		fireEvent.click(within(dialog).getByRole("button", { name: "Close preview" }))
+		await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+	})
+})

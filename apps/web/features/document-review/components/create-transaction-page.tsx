@@ -2,16 +2,21 @@
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
 	PageNoticeButton,
 	showPhNoticeOnFirstCreateVisit,
 } from "@/core/components/enotarization-ph-notice"
+import { Button } from "@/core/components/ui/button"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import {
 	clearEnpClientInviteTarget,
 	resolveLockedEnpFromSearchParams,
 } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 
+import { CreatePageGuide } from "./create-page-guide"
 import { GatedUploadDocumentDialog } from "./gated-upload-document-dialog"
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
@@ -25,6 +30,7 @@ export function CreateTransactionPage() {
 	const purpose =
 		!rmsHandoffToken && params.get("purpose") === "consultation" ? "consultation" : "notarization"
 	const [hasFiles, setHasFiles] = React.useState(false)
+	const isMobile = useIsMobile()
 	React.useEffect(() => {
 		showPhNoticeOnFirstCreateVisit()
 	}, [])
@@ -45,8 +51,19 @@ export function CreateTransactionPage() {
 	}
 	return (
 		<main className="mx-auto w-full max-w-[1900px] space-y-6">
-			<header className="flex items-start justify-between gap-3">
-				<div className="min-w-0">
+			<header className="flex items-start justify-between gap-3 max-md:items-center">
+				<div className="min-w-0 max-md:flex max-md:items-center max-md:gap-1">
+					{/* Mobile: Cancel is a back icon beside the title (the bottom row only has Next). */}
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon"
+						className="-ml-2.5 size-11 shrink-0 md:hidden"
+						aria-label="Cancel"
+						onClick={cancel}
+					>
+						<HugeiconsIcon icon={ArrowLeft01Icon} className="size-5" aria-hidden />
+					</Button>
 					<h1
 						id="create-transaction-heading"
 						tabIndex={-1}
@@ -54,12 +71,14 @@ export function CreateTransactionPage() {
 					>
 						Create transaction
 					</h1>
-					<p className="text-muted-foreground mt-1 text-sm leading-relaxed sm:text-base">
+					<p className="text-muted-foreground mt-1 text-sm leading-relaxed max-md:hidden sm:text-base">
 						Upload your documents, review the preview and complete your request details.
 					</p>
 				</div>
-				<div className="flex shrink-0 items-center gap-2">
+				<div className="flex shrink-0 items-center gap-2 max-md:[&_button]:size-11">
 					<PageNoticeButton />
+					{/* Mobile: the start guide sits in the header; desktop keeps it beside Cancel and Next. */}
+					{isMobile ? <CreatePageGuide kind="transaction" placement="header" /> : null}
 				</div>
 			</header>
 			<GatedUploadDocumentDialog
