@@ -325,5 +325,24 @@ export function planReviewDocumentSigners(args: {
 		viewers.push({ ...names, email, role })
 	}
 
+	// Always include every upload party already marked pre_signed as a Viewer — Add Signers
+	// only chooses who still signs in session.
+	if (args.signingMode === "pre_signed") {
+		for (const [email, party] of partiesByEmail) {
+			if (seen.has(email)) continue
+			if (enpEmail && email === enpEmail) continue
+			if (party.signingStatus !== "pre_signed") continue
+			seen.add(email)
+			const names = splitPlotSignerName(party)
+			const role: "principal" | "witness" =
+				party.partyIndex === 0 || party.role === "client"
+					? "principal"
+					: party.role === "witness"
+						? "witness"
+						: "principal"
+			viewers.push({ ...names, email, role })
+		}
+	}
+
 	return { ok: true, toSign, viewers }
 }

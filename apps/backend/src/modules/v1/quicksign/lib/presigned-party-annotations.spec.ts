@@ -112,6 +112,16 @@ describe("preSignedAssignmentAlreadySigned", () => {
 		participationRole: "signer" as const,
 	}
 
+	it("treats an explicit auto-viewer as already signed even when qsign party ids are set", () => {
+		expect(
+			preSignedAssignmentAlreadySigned({
+				...base,
+				participationRole: "viewer",
+				qsignPartyIds: new Set(["other-1"]),
+			})
+		).toBe(true)
+	})
+
 	it("uses the uploaded qsign party ids instead of the viewer rule", () => {
 		expect(
 			preSignedAssignmentAlreadySigned({

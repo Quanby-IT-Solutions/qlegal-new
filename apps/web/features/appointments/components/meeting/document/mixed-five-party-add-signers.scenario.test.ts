@@ -3,6 +3,7 @@ import type { SignerParticipant } from "./meeting-signer-types"
 import {
 	buildMeetingDocumentSignerEntries,
 	countsTowardDocumentSignerCap,
+	defaultLiveSignerUserIds,
 	formatPresignedPartyBadge,
 	participationRoleForMeetingParty,
 } from "./presigned-party"
@@ -146,5 +147,20 @@ describe("mixed five-party Add signer scenario (web)", () => {
 		expect(counted).toHaveLength(3)
 		expect(counted).not.toContain(VIEWER_A)
 		expect(counted).not.toContain(VIEWER_B)
+	})
+
+	it("defaults Add Signers selection to ENP + live to_sign only (presigned are auto viewers)", () => {
+		expect(defaultLiveSignerUserIds({ participants, enpUserId: ENP })).toEqual([
+			ENP,
+			UPLOADER,
+			INVITED_LIVE,
+		])
+		expect(
+			defaultLiveSignerUserIds({
+				participants,
+				enpUserId: ENP,
+				existingUserIds: [UPLOADER, INVITED_LIVE, VIEWER_A, VIEWER_B, ENP],
+			})
+		).toEqual([UPLOADER, INVITED_LIVE, ENP])
 	})
 })
