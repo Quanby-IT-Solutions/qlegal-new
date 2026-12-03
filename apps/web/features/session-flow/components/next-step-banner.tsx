@@ -1,3 +1,5 @@
+import type * as React from "react"
+
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 
@@ -9,12 +11,15 @@ export function NextStepBanner({
 	className,
 	onAction,
 	actionDisabled = false,
+	children,
 }: {
 	step: NextStep | null
 	className?: string
 	/** SE-6: when provided and the step carries an action, it renders as a real button. */
 	onAction?: () => void
 	actionDisabled?: boolean
+	/** Extra content under the instruction (e.g. the mobile session progress strip). */
+	children?: React.ReactNode
 }) {
 	if (!step) return null
 	return (
@@ -43,6 +48,7 @@ export function NextStepBanner({
 					{step.action}
 				</Button>
 			) : null}
+			{children}
 		</div>
 	)
 }
