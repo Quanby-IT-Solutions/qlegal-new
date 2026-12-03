@@ -3449,6 +3449,7 @@ export function AppointmentMeetingContent({
 									layout={isCompactLayout ? "compact" : "default"}
 									enpUserId={apt?.enpId}
 									compactControlsEnd={isCompactLayout ? compactControlsEnd : undefined}
+									reserveOverlayTop={!isCompactLayout}
 								/>
 							</div>
 							{isCompactLayout ? (

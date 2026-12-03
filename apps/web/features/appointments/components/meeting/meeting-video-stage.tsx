@@ -3,7 +3,10 @@
 import * as React from "react"
 import {
 	ControlBar,
+	LayoutContextProvider,
 	ParticipantTile,
+	useCreateLayoutContext,
+	usePinnedTracks,
 	useTracks,
 	type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react"
@@ -22,6 +25,11 @@ function trackId(track: TrackReferenceOrPlaceholder) {
 	return `${track.participant.identity}:${track.source}`
 }
 
+/** Stable across placeholder -> published, used to match the LiveKit pin to a current track. */
+export function stagePinKey(track: TrackReferenceOrPlaceholder) {
+	return `${track.participant.identity}:${track.source}`
+}
+
 function mediaTrackKind(track: TrackReferenceOrPlaceholder): RenMediaTrack["kind"] {
 	return track.source === Track.Source.ScreenShare ? "screenShare" : "camera"
 }
@@ -37,13 +45,18 @@ function StageTile({
 	onPin: () => void
 	compact?: boolean
 }) {
+	const isShare = track.source === Track.Source.ScreenShare
 	return (
-		<div className="group relative min-h-0 min-w-0 overflow-hidden rounded-md">
+		<div className="group relative h-full min-h-0 min-w-0 overflow-hidden rounded-md">
 			<ParticipantTile
 				trackRef={track}
-				className="h-full min-h-0 w-full [&_video]:h-full [&_video]:w-full [&_video]:object-contain"
+				className={
+					isShare
+						? "h-full min-h-0 w-full [&_.lk-focus-toggle-button]:hidden [&_video]:h-full [&_video]:w-full [&_video]:object-contain"
+						: "h-full min-h-0 w-full [&_video]:h-full [&_video]:w-full [&_video]:object-contain"
+				}
 			/>
-			{track.source === Track.Source.ScreenShare ? (
+			{isShare ? (
 				<button
 					type="button"
 					onClick={onPin}
@@ -63,6 +76,7 @@ export function MeetingVideoStage({
 	layout = "default",
 	enpUserId,
 	compactControlsEnd,
+	reserveOverlayTop = false,
 }: {
 	requireCamera?: boolean
 	/** Remote notarization: screen share must stay on so signing is recorded. */
@@ -73,6 +87,8 @@ export function MeetingVideoStage({
 	enpUserId?: string | null
 	/** Overflow + Leave/End controls appended to the compact control bar. */
 	compactControlsEnd?: React.ReactNode
+	/** Desktop: keep a top band free for overlays (Time left, labels) so they never cover tile pin buttons. */
+	reserveOverlayTop?: boolean
 }) {
 	if (layout === "compact") {
 		return (
@@ -88,6 +104,7 @@ export function MeetingVideoStage({
 		<DefaultMeetingVideoStage
 			requireCamera={requireCamera}
 			requireScreenShare={requireScreenShare}
+			reserveOverlayTop={reserveOverlayTop}
 		/>
 	)
 }
@@ -95,11 +112,15 @@ export function MeetingVideoStage({
 function DefaultMeetingVideoStage({
 	requireCamera,
 	requireScreenShare,
+	reserveOverlayTop,
 }: {
 	requireCamera: boolean
 	requireScreenShare: boolean
+	reserveOverlayTop: boolean
 }) {
-	const [pinnedTrackId, setPinnedTrackId] = React.useState<string | null>(null)
+	// LiveKit's layout pin (also driven by each tile's built-in focus toggle). Local to this viewer.
+	const layoutContext = useCreateLayoutContext()
+	const pinnedRef = usePinnedTracks(layoutContext)[0]
 	const tracks = useTracks(
 		[
 			{ source: Track.Source.Camera, withPlaceholder: true },
@@ -109,6 +130,10 @@ function DefaultMeetingVideoStage({
 			onlySubscribed: false,
 		}
 	)
+	const pinnedTrack = pinnedRef
+		? tracks.find(track => stagePinKey(track) === stagePinKey(pinnedRef))
+		: undefined
+	const pinnedTrackId = pinnedTrack ? trackId(pinnedTrack) : null
 	const mediaTracks = tracks.map(track => ({
 		id: trackId(track),
 		kind: mediaTrackKind(track),
@@ -122,85 +147,96 @@ function DefaultMeetingVideoStage({
 		.map(id => trackById.get(id))
 		.filter((track): track is TrackReferenceOrPlaceholder => Boolean(track))
 
+	// The pinned participant left (or stopped sharing): clear the pin automatically.
+	const pinDispatch = layoutContext.pin.dispatch
 	React.useEffect(() => {
-		if (pinnedTrackId && !tracks.some(track => trackId(track) === pinnedTrackId)) {
-			setPinnedTrackId(null)
-		}
-	}, [pinnedTrackId, tracks])
+		if (pinnedRef && !pinnedTrack) pinDispatch?.({ msg: "clear_pin" })
+	}, [pinnedRef, pinnedTrack, pinDispatch])
 
 	function togglePin(track: TrackReferenceOrPlaceholder) {
-		const id = trackId(track)
-		setPinnedTrackId(current => (current === id ? null : id))
+		if (pinnedTrackId === trackId(track)) {
+			pinDispatch?.({ msg: "clear_pin" })
+		} else {
+			pinDispatch?.({ msg: "set_pin", trackReference: track })
+		}
 	}
 
 	return (
-		<div className="lk-video-conference relative flex h-full min-h-0 max-w-full min-w-0 flex-1 flex-col overflow-hidden">
-			<div className="lk-video-conference-inner flex h-full min-h-0 max-w-full min-w-0 flex-1 flex-col overflow-hidden">
-				<div className="relative flex min-h-0 max-w-full min-w-0 flex-1 flex-col gap-2 overflow-hidden p-2">
-					{layout.mode === "participant-grid" ? (
-						<div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-1 gap-2 sm:grid-cols-2">
-							{stripTracks.map(track => (
-								<StageTile
-									key={trackId(track)}
-									track={track}
-									pinned={false}
-									onPin={() => togglePin(track)}
-								/>
-							))}
-						</div>
-					) : (
-						<>
-							<div
-								className={
-									layout.mode === "screen-share-grid"
-										? "grid min-h-0 flex-1 grid-cols-1 gap-2 md:grid-cols-2"
-										: "min-h-0 flex-1"
-								}
-							>
-								{stageTracks.map(track => (
+		<LayoutContextProvider value={layoutContext}>
+			<div className="lk-video-conference relative flex h-full min-h-0 max-w-full min-w-0 flex-1 flex-col overflow-hidden">
+				<div className="lk-video-conference-inner flex h-full min-h-0 max-w-full min-w-0 flex-1 flex-col overflow-hidden">
+					<div
+						className={
+							reserveOverlayTop
+								? "relative flex min-h-0 max-w-full min-w-0 flex-1 flex-col gap-2 overflow-hidden p-2 pt-10"
+								: "relative flex min-h-0 max-w-full min-w-0 flex-1 flex-col gap-2 overflow-hidden p-2"
+						}
+					>
+						{layout.mode === "participant-grid" ? (
+							<div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-1 gap-2 sm:grid-cols-2">
+								{stripTracks.map(track => (
 									<StageTile
 										key={trackId(track)}
 										track={track}
-										pinned={pinnedTrackId === trackId(track)}
+										pinned={false}
 										onPin={() => togglePin(track)}
 									/>
 								))}
 							</div>
-							{stripTracks.length > 0 ? (
-								<div className="flex h-24 shrink-0 justify-center overflow-x-auto sm:h-28">
-									<div className="flex w-max min-w-full justify-center gap-2 px-1">
-										{stripTracks.map(track => (
-											<div key={trackId(track)} className="w-32 shrink-0 sm:w-40">
-												<StageTile
-													track={track}
-													pinned={pinnedTrackId === trackId(track)}
-													onPin={() => togglePin(track)}
-													compact
-												/>
-											</div>
-										))}
-									</div>
+						) : (
+							<>
+								<div
+									className={
+										layout.mode === "screen-share-grid"
+											? "grid min-h-0 flex-1 auto-rows-fr grid-cols-1 gap-2 md:grid-cols-2"
+											: "flex min-h-0 flex-1 flex-col"
+									}
+								>
+									{stageTracks.map(track => (
+										<StageTile
+											key={trackId(track)}
+											track={track}
+											pinned={pinnedTrackId === trackId(track)}
+											onPin={() => togglePin(track)}
+										/>
+									))}
 								</div>
-							) : null}
-						</>
-					)}
+								{stripTracks.length > 0 ? (
+									<div className="flex h-24 shrink-0 justify-center overflow-x-auto overflow-y-hidden sm:h-28">
+										<div className="flex h-full w-max min-w-full justify-center gap-2 px-1">
+											{stripTracks.map(track => (
+												<div key={trackId(track)} className="h-full w-32 shrink-0 sm:w-40">
+													<StageTile
+														track={track}
+														pinned={pinnedTrackId === trackId(track)}
+														onPin={() => togglePin(track)}
+														compact
+													/>
+												</div>
+											))}
+										</div>
+									</div>
+								) : null}
+							</>
+						)}
+					</div>
+					<MeetingScreenShareRequiredGuard requireScreenShare={requireScreenShare}>
+						<MeetingCameraOffWarningGuard requireCamera={requireCamera}>
+							<ControlBar
+								variation="minimal"
+								controls={{
+									microphone: true,
+									camera: true,
+									screenShare: true,
+									chat: false,
+									settings: false,
+									leave: false,
+								}}
+							/>
+						</MeetingCameraOffWarningGuard>
+					</MeetingScreenShareRequiredGuard>
 				</div>
-				<MeetingScreenShareRequiredGuard requireScreenShare={requireScreenShare}>
-					<MeetingCameraOffWarningGuard requireCamera={requireCamera}>
-						<ControlBar
-							variation="minimal"
-							controls={{
-								microphone: true,
-								camera: true,
-								screenShare: true,
-								chat: false,
-								settings: false,
-								leave: false,
-							}}
-						/>
-					</MeetingCameraOffWarningGuard>
-				</MeetingScreenShareRequiredGuard>
 			</div>
-		</div>
+		</LayoutContextProvider>
 	)
 }
