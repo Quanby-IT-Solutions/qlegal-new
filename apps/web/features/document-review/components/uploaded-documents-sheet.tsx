@@ -41,25 +41,51 @@ function documentCountLabel(count: number) {
  * Mobile bottom sheet for the create transaction page: the uploaded files live here
  * instead of inline. Collapsed shows the first file; expanded lists every file with
  * preview and remove. No backdrop, so the page behind stays usable.
+ *
+ * On the details step it is the document switcher: rows pick a document, the current
+ * one is outlined (and shown in the collapsed header), and finished ones say Done.
  */
 export function UploadedDocumentsSheet({
 	documents,
 	onRemove,
 	loadFile = fetchReviewFileBlob,
 	className,
+	expanded: expandedProp,
+	onExpandedChange,
+	selectedIndex = null,
+	onSelect,
+	isDone,
 }: {
 	documents: UploadedDocument[]
 	/** Omit to list the files without a remove button (e.g. on the details step). */
 	onRemove?: (fileObjectId: string) => void
 	loadFile?: (id: string) => Promise<Blob>
 	className?: string
+	/** Controlled open state; omit to let the sheet manage it. */
+	expanded?: boolean
+	onExpandedChange?: (expanded: boolean) => void
+	/** The document being edited: outlined, and shown in the collapsed header. */
+	selectedIndex?: number | null
+	/** Makes each row pick its document (the details step). */
+	onSelect?: (index: number) => void
+	/** Rows whose details are complete get a pale fill and a Done badge. */
+	isDone?: (doc: UploadedDocument, index: number) => boolean
 }) {
-	const [expanded, setExpanded] = React.useState(false)
+	const [expandedState, setExpandedState] = React.useState(false)
+	const expanded = expandedProp ?? expandedState
+	const setExpanded = (next: boolean | ((value: boolean) => boolean)) => {
+		const value = typeof next === "function" ? next(expanded) : next
+		if (expandedProp === undefined) setExpandedState(value)
+		onExpandedChange?.(value)
+	}
 	const [previewIndex, setPreviewIndex] = React.useState<number | null>(null)
 	const dragStartY = React.useRef<number | null>(null)
 	const listId = React.useId()
 	const first = documents[0]
 	if (!first) return null
+	const current =
+		selectedIndex !== null && selectedIndex >= 0 ? documents[selectedIndex] : undefined
+	const peek = current ?? first
 	return (
 		<>
 			<section
@@ -99,7 +125,12 @@ export function UploadedDocumentsSheet({
 					aria-expanded={expanded}
 					aria-controls={listId}
 					onClick={() => setExpanded(value => !value)}
-					className="focus-visible:ring-ring flex min-h-16 w-full shrink-0 items-center gap-3 px-4 pt-1.5 pb-2 text-left outline-none focus-visible:ring-2"
+					className={cn(
+						"focus-visible:ring-ring flex min-h-16 w-full shrink-0 items-center gap-3 px-4 pt-1.5 pb-2 text-left outline-none focus-visible:ring-2",
+						!expanded &&
+							current &&
+							"mx-3 w-auto rounded-[14px] border-2 border-[#1e3a8a] pr-1 pl-2.5 dark:border-[#8fb4ff]"
+					)}
 				>
 					<span className="bg-background text-destructive flex size-11 shrink-0 items-center justify-center rounded-xl border">
 						<HugeiconsIcon icon={File01Icon} className="size-5" aria-hidden />
@@ -107,12 +138,14 @@ export function UploadedDocumentsSheet({
 					<span className="min-w-0 flex-1">
 						<span
 							className="block truncate text-base font-semibold"
-							title={expanded ? undefined : first.displayName}
+							title={expanded ? undefined : peek.displayName}
 						>
-							{expanded ? "Uploaded documents" : first.displayName}
+							{expanded ? "Uploaded documents" : peek.displayName}
 						</span>
 						<span className="text-muted-foreground mt-0.5 block text-xs">
-							{documentCountLabel(documents.length)}
+							{!expanded && current && selectedIndex !== null
+								? quoteDocumentPositionLabel(selectedIndex, documents.length)
+								: documentCountLabel(documents.length)}
 						</span>
 					</span>
 					<span className="text-muted-foreground flex size-11 shrink-0 items-center justify-center">
@@ -134,46 +167,84 @@ export function UploadedDocumentsSheet({
 					)}
 				>
 					<ul className="space-y-3">
-						{documents.map((doc, index) => (
-							<li
-								key={doc.fileObjectId}
-								className="bg-background flex min-h-15 items-center gap-2.5 rounded-xl border py-1.5 pr-1 pl-2.5"
-							>
-								<span className="text-destructive flex size-11 shrink-0 items-center justify-center rounded-lg border">
-									<HugeiconsIcon icon={File01Icon} className="size-5" aria-hidden />
-								</span>
-								<span className="min-w-0 flex-1">
-									<span className="block truncate text-sm font-medium" title={doc.displayName}>
-										{doc.displayName}
+						{documents.map((doc, index) => {
+							const isCurrent = current !== undefined && index === selectedIndex
+							const done = isDone?.(doc, index) ?? false
+							const fileInfo = (
+								<>
+									<span className="text-destructive flex size-11 shrink-0 items-center justify-center rounded-lg border">
+										<HugeiconsIcon icon={File01Icon} className="size-5" aria-hidden />
 									</span>
-									<span className="text-muted-foreground block text-xs">
-										{formatBytes(doc.sizeBytes)}
+									<span className="min-w-0 flex-1">
+										<span className="block truncate text-sm font-medium" title={doc.displayName}>
+											{doc.displayName}
+										</span>
+										<span className="text-muted-foreground block text-xs">
+											{formatBytes(doc.sizeBytes)}
+										</span>
 									</span>
-								</span>
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon"
-									className="text-muted-foreground size-11 shrink-0"
-									aria-label={`Preview ${doc.displayName}`}
-									onClick={() => setPreviewIndex(index)}
+								</>
+							)
+							return (
+								<li
+									key={doc.fileObjectId}
+									className={cn(
+										"bg-background flex min-h-15 items-center gap-2.5 rounded-xl border py-1.5 pr-1 pl-2.5",
+										done &&
+											!isCurrent &&
+											"border-[color:color-mix(in_oklab,#3b82f6_28%,var(--border))] bg-[color:color-mix(in_oklab,#3b82f6_12%,var(--background))]",
+										isCurrent && "border-2 border-[#1e3a8a] dark:border-[#8fb4ff]"
+									)}
 								>
-									<HugeiconsIcon icon={EyeIcon} className="size-5" aria-hidden />
-								</Button>
-								{onRemove ? (
+									{onSelect ? (
+										<button
+											type="button"
+											aria-current={isCurrent ? "true" : undefined}
+											onClick={() => onSelect(index)}
+											className="focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left outline-none focus-visible:ring-2"
+										>
+											{fileInfo}
+											<span className="sr-only">
+												{isCurrent ? ", current document" : ""}
+												{done ? ", details complete" : ""}
+											</span>
+										</button>
+									) : (
+										fileInfo
+									)}
+									{done ? (
+										<span
+											aria-hidden="true"
+											className="inline-flex h-[22px] shrink-0 items-center rounded-full bg-[color:color-mix(in_oklab,#2563eb_16%,var(--background))] px-2 text-[11px] font-bold text-[#1d4ed8] dark:bg-[color:color-mix(in_oklab,#60a5fa_22%,transparent)] dark:text-[#bfdbfe]"
+										>
+											Done
+										</span>
+									) : null}
 									<Button
 										type="button"
 										variant="ghost"
 										size="icon"
-										className="text-muted-foreground hover:text-destructive size-11 shrink-0"
-										aria-label={`Remove ${doc.displayName}`}
-										onClick={() => onRemove(doc.fileObjectId)}
+										className="text-muted-foreground size-11 shrink-0"
+										aria-label={`Preview ${doc.displayName}`}
+										onClick={() => setPreviewIndex(index)}
 									>
-										<HugeiconsIcon icon={Cancel01Icon} className="size-5" aria-hidden />
+										<HugeiconsIcon icon={EyeIcon} className="size-5" aria-hidden />
 									</Button>
-								) : null}
-							</li>
-						))}
+									{onRemove ? (
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											className="text-muted-foreground hover:text-destructive size-11 shrink-0"
+											aria-label={`Remove ${doc.displayName}`}
+											onClick={() => onRemove(doc.fileObjectId)}
+										>
+											<HugeiconsIcon icon={Cancel01Icon} className="size-5" aria-hidden />
+										</Button>
+									) : null}
+								</li>
+							)
+						})}
 					</ul>
 				</div>
 				{expanded ? null : (

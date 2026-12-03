@@ -71,6 +71,40 @@ describe("UploadedDocumentsSheet", () => {
 		expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument()
 	})
 
+	it("on the details step picks documents, outlines the current one and marks finished ones Done", () => {
+		const onSelect = vi.fn()
+		const onExpandedChange = vi.fn()
+		const props = {
+			documents,
+			onExpandedChange,
+			selectedIndex: 1,
+			onSelect,
+			isDone: (_doc: unknown, index: number) => index === 2,
+		}
+		const { rerender } = render(<UploadedDocumentsSheet {...props} expanded />)
+		const list = screen.getByTestId("uploaded-documents-sheet-list")
+		expect(within(list).queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument()
+		const current = within(list).getByRole("button", { name: /^Document_2\.pdf/ })
+		expect(current).toHaveAttribute("aria-current", "true")
+		expect(current.closest("li")?.className).toContain("border-[#1e3a8a]")
+		const done = within(list).getByRole("button", { name: /^Document_3\.pdf/ })
+		expect(done).toHaveAccessibleName(/details complete/)
+		expect(within(done.closest("li")!).getByText("Done")).toBeInTheDocument()
+		expect(within(list).getAllByText("Done")).toHaveLength(1)
+		expect(within(list).getByRole("button", { name: "Preview Document_3.pdf" })).toBeInTheDocument()
+
+		fireEvent.click(within(list).getByRole("button", { name: /^Document_4\.pdf/ }))
+		expect(onSelect).toHaveBeenCalledWith(3)
+		fireEvent.click(screen.getByRole("button", { expanded: true }))
+		expect(onExpandedChange).toHaveBeenCalledWith(false)
+
+		rerender(<UploadedDocumentsSheet {...props} expanded={false} />)
+		const header = screen.getByRole("button", { expanded: false })
+		expect(header).toHaveTextContent("Document_2.pdf")
+		expect(header).toHaveTextContent("Document 2 of 6")
+		expect(header.className).toContain("border-[#1e3a8a]")
+	})
+
 	it("opens a full-screen preview from the eye and pages between documents", async () => {
 		const loadFile = vi.fn(async () => new Blob(["%PDF-1.4"], { type: "application/pdf" }))
 		render(<UploadedDocumentsSheet documents={documents} onRemove={vi.fn()} loadFile={loadFile} />)

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CreateTransactionPage } from "./create-transaction-page"
@@ -73,6 +73,20 @@ describe("create transaction page header on mobile", () => {
 		)
 		fireEvent.click(back)
 		expect(state.push).toHaveBeenCalledWith("/transactions")
+	})
+	it("on Document details the back icon returns to upload documents instead of cancelling", () => {
+		state.form.mockClear()
+		render(<CreateTransactionPage />)
+		const props = state.form.mock.calls.at(-1)![0] as {
+			onBackToUploadChange: (back: (() => void) | null) => void
+		}
+		const back = vi.fn()
+		act(() => props.onBackToUploadChange(back))
+		fireEvent.click(screen.getByRole("button", { name: "Back to upload documents" }))
+		expect(back).toHaveBeenCalledTimes(1)
+		expect(state.push).not.toHaveBeenCalled()
+		act(() => props.onBackToUploadChange(null))
+		expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
 	})
 	it("moves the start guide into the header and hides the subtitle", () => {
 		render(<CreateTransactionPage />)
