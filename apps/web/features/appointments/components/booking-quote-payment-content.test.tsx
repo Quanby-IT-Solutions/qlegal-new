@@ -8,6 +8,9 @@ import { BookingQuotePaymentContent } from "./booking-quote-payment-content"
 
 const selectMutate = vi.fn()
 const acceptMutate = vi.fn()
+const paymentChannelsMock = vi.hoisted(() => ({
+	channels: ["external", "cash"] as Array<"external" | "cash" | "altpaynet">,
+}))
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAcceptBookingQuoteMutation: () => ({ mutate: acceptMutate, isPending: false }),
@@ -21,7 +24,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	}),
 	useBookingQuotePaymentStatusQuery: () => ({
 		data: {
-			availablePaymentChannels: ["external", "cash"],
+			availablePaymentChannels: paymentChannelsMock.channels,
 			paid: false,
 		},
 		isLoading: false,
@@ -48,6 +51,7 @@ describe("BookingQuotePaymentContent client channel choice", () => {
 	beforeEach(() => {
 		selectMutate.mockReset()
 		acceptMutate.mockReset()
+		paymentChannelsMock.channels = ["external", "cash"]
 	})
 
 	it("shows ENP payment options and lets the client continue with a choice", async () => {
@@ -99,6 +103,24 @@ describe("BookingQuotePaymentContent client channel choice", () => {
 		)
 
 		expect(screen.queryByText(/Pay cash in person/)).not.toBeInTheDocument()
+		expect(screen.getByTestId("payment-panel")).toBeVisible()
+	})
+
+	it("RON-188: hides cash when the API omits it for a CTC quote shell", () => {
+		paymentChannelsMock.channels = ["external"]
+		render(
+			<BookingQuotePaymentContent
+				appointment={{
+					...baseAppointment,
+					sessionMode: "in_person",
+					quotePaymentChannel: "external",
+				}}
+				enabled
+				idPrefix="qa-ctc-api"
+			/>
+		)
+
+		expect(screen.queryByText(/Pay cash in person/)).toBeNull()
 		expect(screen.getByTestId("payment-panel")).toBeVisible()
 	})
 

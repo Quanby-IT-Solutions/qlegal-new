@@ -75,6 +75,7 @@ import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { RemoveReviewFileButton } from "./remove-review-file-button"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import { shouldShowSessionRecord } from "../lib/session-record"
+import { deriveCtcPaymentUi } from "../lib/ctc-payment-ui-status"
 import { CtcDecisionPanel } from "./ctc-decision-panel"
 import { ReviewFileSignerSummary } from "./review-file-signer-summary"
 import { SessionRecord } from "./session-record"
@@ -584,16 +585,21 @@ export function DocumentReviewCard({
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
 	const quotePaymentStatusQ = useBookingQuotePaymentStatusQuery(r.quoteAppointmentId ?? undefined, {
 		enabled:
-			!isEnp &&
 			r.status === "quote_sent" &&
-			r.quotePaymentChannel === "external" &&
-			Boolean(r.quoteAppointmentId),
+			Boolean(r.quoteAppointmentId) &&
+			(r.quotePaymentChannel === "external" || Boolean(r.ctc)),
 		pollWhileUnpaid: false,
 	})
 	const quotePaymentStatus = quotePaymentStatusQ.data as BookingQuotePaymentStatus | undefined
 	const externalPaymentProofStatus = quotePaymentStatus?.externalPayment?.proofStatus
 	const externalPaymentPending = externalPaymentProofStatus === "submitted"
 	const externalPaymentRejected = externalPaymentProofStatus === "rejected"
+	const ctcPaymentUi = deriveCtcPaymentUi({
+		ctcStage: r.ctc?.stage,
+		proofStatus: externalPaymentProofStatus,
+		quoteSent: r.status === "quote_sent",
+	})
+	const isCtc = Boolean(r.ctc)
 	// The client sees it too. Their consultations and notarizations sat in one list looking
 	// identical — same card, same statuses — and the word for which service this was appeared
 	// only on the notary's side of the same component.
@@ -658,11 +664,12 @@ export function DocumentReviewCard({
 		}
 	}
 
+	const showClientReviewQuote =
+		!isEnp &&
+		r.status === "quote_sent" &&
+		(isCtc ? ctcPaymentUi.showClientPaySection : !externalPaymentPending)
 	const hasCardActions =
-		(!isEnp &&
-			(r.status === "pending" ||
-				r.status === "open" ||
-				(r.status === "quote_sent" && !externalPaymentPending))) ||
+		(!isEnp && (r.status === "pending" || r.status === "open" || showClientReviewQuote)) ||
 		(isEnp && (r.status === "open" || r.status === "pending" || r.status === "quote_sent")) ||
 		Boolean(isEnp && isApprovedIenQuicksign) ||
 		Boolean(detailHref)
@@ -696,11 +703,11 @@ export function DocumentReviewCard({
 					Cancel
 				</Button>
 			)}
-			{!isEnp && r.status === "quote_sent" && !externalPaymentPending && onReviewQuote && (
+			{showClientReviewQuote && onReviewQuote ? (
 				<Button size="default" onClick={() => onReviewQuote(r)}>
 					Review quote
 				</Button>
-			)}
+			) : null}
 			{!isEnp && r.status === "quote_sent" && onCancel && (
 				<Button
 					size="default"
@@ -918,7 +925,8 @@ export function DocumentReviewCard({
 						</ReviewCallout>
 					)}
 
-					{r.status === "quote_sent" && (
+					{r.status === "quote_sent" &&
+					(!isCtc || ctcPaymentUi.showAwaitingClientPaymentBanner) && (
 						<ReviewCallout className="bg-muted/50">
 							<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
 								<p className="font-medium">
@@ -931,10 +939,13 @@ export function DocumentReviewCard({
 											? "Awaiting client acceptance"
 											: "Quote ready for your review"
 										: isEnp
-											? "Awaiting client payment"
+											? ctcPaymentUi.phase === "proof_submitted"
+												? "Review the submitted proof"
+												: "Awaiting client payment"
 											: "Quote ready for your review"}
 								</p>
 								{isEnp &&
+								(!isCtc || ctcPaymentUi.showSendPaymentNotice) &&
 								quoteRequiresClientPayment({
 									quotePaymentChannel: r.quotePaymentChannel,
 									quoteExternalPaidFeePhp: r.quoteExternalPaidFeePhp,
@@ -991,12 +1002,22 @@ export function DocumentReviewCard({
 						</ReviewCallout>
 					)}
 
-					{!isEnp && r.status === "quote_sent" && externalPaymentPending ? (
+					{!isEnp &&
+					r.status === "quote_sent" &&
+					(isCtc
+						? ctcPaymentUi.showClientProofSubmittedCallout
+						: externalPaymentPending) ? (
 						<ReviewCallout className="border-primary/30 bg-primary/5">
-							<p className="font-medium">Waiting for the ENP&apos;s approval</p>
+							<p className="font-medium">
+								{isCtc
+									? "Waiting for the ENP's confirmation of your payment"
+									: "Waiting for the ENP's approval"}
+							</p>
 							<p className="text-muted-foreground mt-0.5">
-								Your proof of payment was submitted. The Review quote button will return if the ENP
-								rejects the payment.
+								Your proof of payment was submitted
+								{isCtc
+									? ". Your notary will confirm it before certifying the copy."
+									: ". The Review quote button will return if the ENP rejects the payment."}
 							</p>
 						</ReviewCallout>
 					) : null}
@@ -1010,8 +1031,20 @@ export function DocumentReviewCard({
 						</ReviewCallout>
 					) : null}
 
-					{isEnp && r.status === "quote_sent" && r.quoteAppointmentId ? (
+					{isEnp &&
+					r.quoteAppointmentId &&
+					(isCtc
+						? ctcPaymentUi.showProofReviewCard
+						: r.status === "quote_sent") ? (
 						<ExternalPaymentReviewCard appointmentId={r.quoteAppointmentId} />
+					) : null}
+					{isEnp &&
+					r.quoteAppointmentId &&
+					ctcPaymentUi.showPaymentConfirmedReadonly ? (
+						<ExternalPaymentReviewCard
+							appointmentId={r.quoteAppointmentId}
+							variant="confirmed-readonly"
+						/>
 					) : null}
 
 					{r.status === "approved" &&
