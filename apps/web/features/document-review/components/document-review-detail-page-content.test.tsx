@@ -2415,13 +2415,138 @@ describe("DocumentReviewDetailPageContent — mobile waiting for a quote", () =>
 		).toBeVisible()
 	})
 
-	it("floats one Cancel and keeps signing parties and contact details", () => {
+	it("floats one Cancel and keeps signing parties and the request details", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1)
 		expect(screen.queryByRole("region", { name: "Transaction actions" })).toBeNull()
 		expect(screen.getByRole("region", { name: "Signing parties" })).toBeVisible()
-		expect(screen.getByText("Contact details")).toBeVisible()
+		expect(screen.getByRole("region", { name: "Request details" })).toBeVisible()
+	})
+
+	it("slims the open lower card to the requested time and recording, without the opt-in line", () => {
+		requestData = {
+			...openRequest,
+			proposedSlots: ["2026-12-04T01:01:00.000Z"],
+			clientRecordingRequested: false,
+		} as DocumentReviewRequest
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const card = screen.getByRole("region", { name: "Request details" })
+		expect(within(card).getByText("Requested time")).toBeVisible()
+		expect(within(card).getByText("Client requested")).toBeVisible()
+		expect(within(card).getByText(/^Fri, Dec 4 · 9:01\s*am$/i)).toBeVisible()
+		expect(within(card).getByText("Recording")).toBeVisible()
+		expect(within(card).getByText("No")).toBeVisible()
+		expect(within(card).queryByText(/opted in/)).toBeNull()
+		expect(within(card).queryByText("ENP")).toBeNull()
+		expect(screen.queryByText("Contact details")).toBeNull()
+		expect(screen.queryByText("Client")).toBeNull()
+		expect(screen.queryByText("Documents", { selector: "p" })).toBeNull()
+	})
+
+	it("drops the repeated notarization mode line inside the signing parties card", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const parties = screen.getByRole("region", { name: "Signing parties" })
+		expect(within(parties).getByText("Luke Client")).toBeVisible()
+		expect(within(parties).queryByText(/Notarization mode/)).toBeNull()
+		expect(screen.getAllByText("Notarization mode")).toHaveLength(1)
+	})
+
+	describe("status pending", () => {
+		const pendingRequest: DocumentReviewRequest = {
+			...openRequest,
+			status: "pending",
+			enpId: "enp_123",
+			enpName: "Atty. Reyes",
+			proposedSlots: ["2026-12-04T01:01:00.000Z"],
+			offersOpenUntil: new Date(Date.now() + 28 * 60_000).toISOString(),
+			files: [openRequest.files[0]!],
+		}
+
+		beforeEach(() => {
+			requestData = pendingRequest
+		})
+
+		it("gives the pending request the redesigned shell with a send-quote timer and no QR", () => {
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.getByRole("link", { name: /Back to upload list/ })).toBeVisible()
+			const card = screen.getByRole("region", { name: "Waiting for a notary" })
+			expect(within(card).getByText("Awaiting review")).toBeVisible()
+			expect(
+				within(card).getByText("Waiting for the ENP to review and send your quote.")
+			).toBeVisible()
+			const timer = within(card).getByRole("timer")
+			expect(within(timer).getByText("Waiting for quote")).toBeVisible()
+			expect(within(timer).getByText(/^\d{2}:\d{2}:\d{2}$/)).toBeVisible()
+			expect(
+				within(timer).getByText(
+					"Your notary has 30 minutes to send a quote. You will review it here once it arrives. If none arrives, cancel and upload again, or book another notary."
+				)
+			).toBeVisible()
+			expect(
+				screen.queryByRole("button", { name: "Show QR code to share with a notary" })
+			).toBeNull()
+			// The card replaces the separate countdown, summary card and approval line.
+			expect(screen.getAllByText("Waiting for quote")).toHaveLength(1)
+			expect(screen.queryByRole("region", { name: "Transaction summary" })).toBeNull()
+			expect(screen.queryByText(/approved this upload and will send a quote next/)).toBeNull()
+			expect(screen.getByText("Notarization mode").nextSibling).toHaveTextContent("REN")
+			expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1)
+			expect(screen.getByRole("region", { name: "Documents" })).toBeVisible()
+		})
+
+		it("shows the ENP and requested time in the lower card with the recording", () => {
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			const card = screen.getByRole("region", { name: "Request details" })
+			expect(within(card).getByText("ENP")).toBeVisible()
+			expect(within(card).getByText("Requested time")).toBeVisible()
+			expect(within(card).getByText("Atty. Reyes")).toBeVisible()
+			expect(within(card).getByText(/^Fri, Dec 4 · 9:01\s*am$/i)).toBeVisible()
+			expect(within(card).getByText("Recording")).toBeVisible()
+			expect(within(card).queryByText(/opted in/)).toBeNull()
+			expect(within(card).queryByText("Client requested")).toBeNull()
+			expect(screen.queryByText("Contact details")).toBeNull()
+			expect(screen.queryByText("Phone")).toBeNull()
+			expect(screen.queryByText("Email")).toBeNull()
+			const parties = screen.getByRole("region", { name: "Signing parties" })
+			expect(within(parties).queryByText(/Notarization mode/)).toBeNull()
+		})
+
+		it("keeps the ENP on the left and leaves the right empty without a requested time", () => {
+			requestData = { ...pendingRequest, proposedSlots: [], enpName: null }
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			const card = screen.getByRole("region", { name: "Request details" })
+			expect(within(card).getByText("ENP")).toBeVisible()
+			expect(within(card).getByText("Not assigned")).toBeVisible()
+			expect(within(card).queryByText("Requested time")).toBeNull()
+		})
+
+		it("keeps the old layout once the quote is sent", () => {
+			requestData = {
+				...pendingRequest,
+				status: "quote_sent",
+				quoteSentAt: "2026-12-04T01:00:00.000Z",
+			}
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("region", { name: "Waiting for a notary" })).toBeNull()
+			expect(screen.getByText("Contact details")).toBeVisible()
+		})
+
+		it("leaves the desktop pending layout as it was", () => {
+			viewport.mobile = false
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("region", { name: "Waiting for a notary" })).toBeNull()
+			expect(screen.getByText("Contact details")).toBeVisible()
+			expect(screen.getAllByText("Atty. Reyes").length).toBeGreaterThan(0)
+			expect(screen.getByText(/approved this upload and will send a quote next/)).toBeVisible()
+		})
 	})
 
 	it("leaves the desktop layout as it was", () => {

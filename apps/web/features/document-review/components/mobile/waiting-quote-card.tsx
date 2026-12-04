@@ -19,6 +19,8 @@ export function WaitingQuoteCard({
 	reviewRequestId,
 	claimToken,
 	showShare,
+	message = "Waiting for an ENP to pick it up.",
+	timerMode = "offer",
 }: {
 	statusLabel: string
 	offersOpenUntil: string | null | undefined
@@ -26,6 +28,10 @@ export function WaitingQuoteCard({
 	claimToken?: string | null
 	/** The claim link is for the client only; no QR button without it. */
 	showShare: boolean
+	/** The one sentence under the chip. */
+	message?: string
+	/** `offer`: open pool, competing quotes. `send-quote`: the chosen ENP has 30 minutes. */
+	timerMode?: "offer" | "send-quote"
 }) {
 	const [shareOpen, setShareOpen] = React.useState(false)
 	return (
@@ -49,13 +55,11 @@ export function WaitingQuoteCard({
 					</button>
 				) : null}
 			</div>
-			<p className="mt-2.5 text-[17px] leading-[1.3] font-semibold tracking-[-0.01em]">
-				Waiting for an ENP to pick it up.
-			</p>
+			<p className="mt-2.5 text-[17px] leading-[1.3] font-semibold tracking-[-0.01em]">{message}</p>
 			<MarketplaceOfferCountdown
 				variant="embedded"
 				offersOpenUntil={offersOpenUntil}
-				mode="offer"
+				mode={timerMode}
 			/>
 			{showShare ? (
 				<DocumentReviewClaimShareDialog

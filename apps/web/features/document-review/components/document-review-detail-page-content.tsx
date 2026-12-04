@@ -259,10 +259,13 @@ function renRecordingSummary(request: DocumentReviewRequest): string | null {
 function SigningPartiesOnRequest({
 	request,
 	layout = "list",
+	hideModeLine = false,
 }: {
 	request: DocumentReviewRequest
 	/** `cards`: mobile — each document's parties in its own card with row-style entries. */
 	layout?: "list" | "cards"
+	/** `cards`: the page already shows the notarization mode in its own row above. */
+	hideModeLine?: boolean
 }) {
 	const files = request.files.filter(file => {
 		if (file.removedReason?.trim()) return false
@@ -280,6 +283,7 @@ function SigningPartiesOnRequest({
 					>
 						<SigningPartyStatusList
 							layout="rows"
+							hideModeLine={hideModeLine}
 							heading={files.length > 1 ? (file.displayName ?? "Document") : "Signing parties"}
 							parties={file.clientSigningDetails?.parties ?? []}
 							notarizationMode={file.clientSigningDetails?.notarizationMode}
@@ -879,7 +883,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	const mobileClientLayout = isMobile && isRequestClient
 	// Phones, open upload waiting for quotes: waiting card on top, documents in a bottom sheet.
-	const waitingQuoteMobileLayout = mobileClientLayout && request.status === "open" && !request.ctc
+	const waitingQuoteMobileLayout =
+		mobileClientLayout &&
+		(request.status === "open" || request.status === "pending") &&
+		!request.ctc
+	const waitingPendingMobile = waitingQuoteMobileLayout && request.status === "pending"
 	const waitingSheetDocuments = waitingQuoteMobileLayout
 		? request.files
 				.filter(file => !file.removedReason?.trim() && !file.removedAt)
@@ -1253,6 +1261,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									reviewRequestId={request.id}
 									claimToken={request.claimToken}
 									showShare={showClientClaimShare}
+									message={
+										waitingPendingMobile
+											? "Waiting for the ENP to review and send your quote."
+											: undefined
+									}
+									timerMode={waitingPendingMobile ? "send-quote" : "offer"}
 								/>
 								<NotarizationModeRow modeLabel={mobileModeLabel} />
 							</>
@@ -1336,7 +1350,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{claimMutation.isPending ? "Approving…" : "Approve"}
 								</Button>
 							) : null}
-							{!isEnp && request.status === "pending" && request.enpId && !request.ctc ? (
+							{!isEnp &&
+							request.status === "pending" &&
+							request.enpId &&
+							!request.ctc &&
+							!waitingQuoteMobileLayout ? (
 								<span className="text-muted-foreground text-sm">
 									{`${request.enpName ?? `Your ${assignedEnpRoleLabel(request)}`} approved this upload and will send a quote next.`}
 								</span>
@@ -1786,7 +1804,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			)}
 
 			{mobileClientLayout && previewRows.length > 0 ? (
-				<SigningPartiesOnRequest request={request} layout="cards" />
+				<SigningPartiesOnRequest
+					request={request}
+					layout="cards"
+					hideModeLine={waitingQuoteMobileLayout}
+				/>
 			) : null}
 			{mobileClientLayout && selectedPreview && principalCtcLocked ? (
 				<CtcPreviewLockedPlaceholder />
@@ -1804,6 +1826,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					request={request}
 					enpPhone={viewerIsAssignedEnp ? profile?.phone : null}
 					enpEmail={viewerIsAssignedEnp ? profile?.email : null}
+					waitingVariant={
+						waitingQuoteMobileLayout ? (waitingPendingMobile ? "pending" : "open") : undefined
+					}
+					enpRoleLabel={isConsultation ? "Lawyer" : "ENP"}
 				>
 					{request.quoteSentAt ? (
 						<div className="space-y-1">
@@ -1820,14 +1846,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							</p>
 						</div>
 					) : null}
-					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-							Documents
-						</p>
-						<p className="text-sm font-medium">
-							{request.files.length} document{request.files.length === 1 ? "" : "s"}
-						</p>
-					</div>
+					{!waitingQuoteMobileLayout ? (
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Documents
+							</p>
+							<p className="text-sm font-medium">
+								{request.files.length} document{request.files.length === 1 ? "" : "s"}
+							</p>
+						</div>
+					) : null}
 					{request.quoteMeetingAddress ? (
 						<div className="space-y-1 sm:col-span-2">
 							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -1884,9 +1912,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								Recording
 							</p>
 							<p className="text-sm font-medium">{recordingLabel}</p>
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								Only parties who opted in can access the session recordings after the meeting.
-							</p>
+							{!waitingQuoteMobileLayout ? (
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									Only parties who opted in can access the session recordings after the meeting.
+								</p>
+							) : null}
 						</div>
 					) : null}
 				</ContactDetailsCard>
