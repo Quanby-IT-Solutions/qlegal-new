@@ -105,6 +105,48 @@ describe("UploadedDocumentsSheet", () => {
 		expect(header.className).toContain("border-[#1e3a8a]")
 	})
 
+	it("follows a drag on the handle and snaps open on a quick upward release", async () => {
+		const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")
+		Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+			configurable: true,
+			get(this: HTMLElement) {
+				if (this.tagName === "SECTION") return 500
+				if (this.tagName === "BUTTON" && this.getAttribute("aria-hidden") === "true") return 24
+				if (this.hasAttribute("aria-controls")) return 64
+				return 0
+			},
+		})
+		try {
+			const onExpandedChange = vi.fn()
+			render(<UploadedDocumentsSheet documents={documents} onExpandedChange={onExpandedChange} />)
+			const section = screen.getByRole("region", { name: "Uploaded documents" })
+			const handle = section.querySelector('button[aria-hidden="true"]')!
+			fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientY: 600 })
+			fireEvent.pointerMove(handle, { pointerId: 1, clientY: 590 })
+			expect(section).toHaveAttribute("data-dragging")
+			expect(screen.getByTestId("uploaded-documents-sheet-list")).toBeVisible()
+			fireEvent.pointerMove(handle, { pointerId: 1, clientY: 560 })
+			// 500 tall, 88 collapsed: starts pushed down 412px, 40px up from there.
+			expect(section.style.transform).toBe("translateY(372px)")
+			fireEvent.pointerUp(handle, { pointerId: 1, clientY: 300 })
+			expect(section.style.transform).toBe("translateY(0px)")
+			await waitFor(() => expect(onExpandedChange).toHaveBeenCalledWith(true))
+			expect(screen.getByRole("button", { expanded: true })).toHaveTextContent("Uploaded documents")
+			expect(section).not.toHaveAttribute("data-dragging")
+		} finally {
+			if (original) Object.defineProperty(HTMLElement.prototype, "offsetHeight", original)
+		}
+	})
+
+	it("still toggles on a tap of the header", () => {
+		render(<UploadedDocumentsSheet documents={documents} />)
+		const header = screen.getByRole("button", { expanded: false })
+		fireEvent.pointerDown(header, { pointerId: 2, button: 0, clientY: 700 })
+		fireEvent.pointerUp(header, { pointerId: 2, clientY: 701 })
+		fireEvent.click(header)
+		expect(screen.getByRole("button", { expanded: true })).toBeInTheDocument()
+	})
+
 	it("opens a full-screen preview from the eye and pages between documents", async () => {
 		const loadFile = vi.fn(async () => new Blob(["%PDF-1.4"], { type: "application/pdf" }))
 		render(<UploadedDocumentsSheet documents={documents} onRemove={vi.fn()} loadFile={loadFile} />)

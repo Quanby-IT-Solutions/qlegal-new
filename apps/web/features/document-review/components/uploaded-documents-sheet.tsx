@@ -23,8 +23,24 @@ import { fetchReviewFileBlob } from "../lib/review-file-actions"
 import { quoteDocumentPositionLabel } from "../lib/send-quote-document-pages"
 import type { UploadedDocument } from "./documents-upload-step"
 
-/** Pointer travel on the drag handle that counts as a swipe rather than a tap. */
-const SHEET_DRAG_THRESHOLD_PX = 24
+/** Pointer travel on the handle or header that starts a drag rather than a tap. */
+const SHEET_DRAG_START_PX = 6
+/** Release speed (px/ms) that flings the sheet open or shut regardless of position. */
+const SHEET_FLING_VELOCITY = 0.4
+/** Snap animation length; the settle also ends on a timer in case transitionend never fires. */
+const SHEET_SETTLE_MS = 220
+
+/**
+ * Sheet drag in progress (or settling after release). `offset` is how far the expanded
+ * sheet is pushed down, from 0 (fully open) to `range` (only the collapsed part showing).
+ */
+type SheetDrag = {
+	fromExpanded: boolean
+	offset: number
+	range: number | null
+	settling: boolean
+	target: boolean
+}
 
 /**
  * Room under the last row for the floating full-width Next button: its 3rem height,
@@ -55,6 +71,7 @@ export function UploadedDocumentsSheet({
 	selectedIndex = null,
 	onSelect,
 	isDone,
+	expandedClassName,
 }: {
 	documents: UploadedDocument[]
 	/** Omit to list the files without a remove button (e.g. on the details step). */
@@ -70,6 +87,8 @@ export function UploadedDocumentsSheet({
 	onSelect?: (index: number) => void
 	/** Rows whose details are complete get a pale fill and a Done badge. */
 	isDone?: (doc: UploadedDocument, index: number) => boolean
+	/** Extra classes while open (and while dragging), e.g. a fixed open height. */
+	expandedClassName?: string
 }) {
 	const [expandedState, setExpandedState] = React.useState(false)
 	const expanded = expandedProp ?? expandedState
@@ -79,8 +98,125 @@ export function UploadedDocumentsSheet({
 		onExpandedChange?.(value)
 	}
 	const [previewIndex, setPreviewIndex] = React.useState<number | null>(null)
-	const dragStartY = React.useRef<number | null>(null)
+	const [drag, setDrag] = React.useState<SheetDrag | null>(null)
+	const sectionRef = React.useRef<HTMLElement>(null)
+	const handleRef = React.useRef<HTMLButtonElement>(null)
+	const headerRef = React.useRef<HTMLButtonElement>(null)
+	const listRef = React.useRef<HTMLDivElement>(null)
+	const gesture = React.useRef<{
+		pointerId: number
+		startY: number
+		moved: boolean
+		samples: Array<{ y: number; t: number }>
+	} | null>(null)
+	const suppressHeaderClick = React.useRef(false)
 	const listId = React.useId()
+	const showList = expanded || drag !== null
+
+	// First frame of a drag renders the list; measure how far the sheet can travel before paint.
+	React.useLayoutEffect(() => {
+		if (!drag || drag.range !== null) return
+		const section = sectionRef.current
+		const list = listRef.current
+		const collapsedHeight =
+			(handleRef.current?.offsetHeight ?? 0) +
+			(headerRef.current?.offsetHeight ?? 0) +
+			(list ? parseFloat(getComputedStyle(list).paddingBottom) || 0 : 0)
+		const range = Math.max(0, (section?.offsetHeight ?? 0) - collapsedHeight)
+		setDrag(value =>
+			value && value.range === null
+				? { ...value, range, offset: value.fromExpanded ? 0 : range }
+				: value
+		)
+	}, [drag])
+
+	const commitExpanded = React.useCallback(
+		(value: boolean) => {
+			if (expandedProp === undefined) setExpandedState(value)
+			onExpandedChange?.(value)
+		},
+		[expandedProp, onExpandedChange]
+	)
+	const finishSettle = () => {
+		if (!drag?.settling) return
+		setDrag(null)
+		commitExpanded(drag.target)
+	}
+
+	React.useEffect(() => {
+		if (!drag?.settling) return
+		const target = drag.target
+		const timer = window.setTimeout(() => {
+			setDrag(null)
+			commitExpanded(target)
+		}, SHEET_SETTLE_MS + 80)
+		return () => window.clearTimeout(timer)
+	}, [drag, commitExpanded])
+
+	const startGesture = (event: React.PointerEvent<HTMLElement>) => {
+		if (event.button !== 0 || drag?.settling) return
+		gesture.current = {
+			pointerId: event.pointerId,
+			startY: event.clientY,
+			moved: false,
+			samples: [{ y: event.clientY, t: event.timeStamp }],
+		}
+		event.currentTarget.setPointerCapture?.(event.pointerId)
+	}
+	const moveGesture = (event: React.PointerEvent<HTMLElement>) => {
+		const g = gesture.current
+		if (!g || g.pointerId !== event.pointerId) return
+		const travel = event.clientY - g.startY
+		if (!g.moved && Math.abs(travel) < SHEET_DRAG_START_PX) return
+		g.moved = true
+		g.samples = [...g.samples.slice(-4), { y: event.clientY, t: event.timeStamp }]
+		setDrag(value => {
+			const base = value ?? {
+				fromExpanded: expanded,
+				offset: 0,
+				range: null,
+				settling: false,
+				target: expanded,
+			}
+			if (base.range === null) return base
+			const start = base.fromExpanded ? 0 : base.range
+			return { ...base, offset: Math.min(Math.max(start + travel, 0), base.range) }
+		})
+	}
+	/** Snap to open or shut from the release speed, else from how far it was dragged. */
+	const endGesture = (event: React.PointerEvent<HTMLElement>, cancelled = false) => {
+		const g = gesture.current
+		if (!g || g.pointerId !== event.pointerId) return false
+		gesture.current = null
+		if (!g.moved) return false
+		suppressHeaderClick.current = true
+		const firstSample = g.samples[0]!
+		const lastSample = { y: event.clientY, t: event.timeStamp }
+		const elapsed = Math.max(1, lastSample.t - firstSample.t)
+		const velocity = (lastSample.y - firstSample.y) / elapsed
+		const value = drag
+		if (!value || value.range === null || value.range === 0) {
+			// Nothing measured to animate across: go by the drag direction.
+			setDrag(null)
+			commitExpanded(cancelled ? expanded : lastSample.y < g.startY)
+			return true
+		}
+		const target = cancelled
+			? value.fromExpanded
+			: velocity <= -SHEET_FLING_VELOCITY
+				? true
+				: velocity >= SHEET_FLING_VELOCITY
+					? false
+					: value.offset < value.range / 2
+		if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+			setDrag(null)
+			commitExpanded(target)
+			return true
+		}
+		setDrag({ ...value, settling: true, target, offset: target ? 0 : value.range })
+		return true
+	}
+
 	const first = documents[0]
 	if (!first) return null
 	const current =
@@ -89,44 +225,58 @@ export function UploadedDocumentsSheet({
 	return (
 		<>
 			<section
+				ref={sectionRef}
 				aria-label="Uploaded documents"
 				data-state={expanded ? "expanded" : "collapsed"}
+				data-dragging={drag ? "" : undefined}
 				className={cn(
 					"bg-card text-card-foreground fixed inset-x-0 bottom-0 z-30 flex max-h-[min(70dvh,calc(100dvh-7rem))] flex-col rounded-t-3xl border-t shadow-[0_-8px_28px_-12px_rgb(0_0_0/0.18)]",
-					className
+					className,
+					showList && expandedClassName,
+					drag?.settling && "transition-transform duration-200 ease-out"
 				)}
+				style={drag ? { transform: `translateY(${drag.offset}px)` } : undefined}
+				onTransitionEnd={event => {
+					if (event.target === event.currentTarget && event.propertyName === "transform")
+						finishSettle()
+				}}
 			>
+				{/* The handle and the header drag the sheet; the list below keeps its own scroll. */}
 				<button
+					ref={handleRef}
 					type="button"
 					tabIndex={-1}
 					aria-hidden="true"
 					className="flex h-6 w-full shrink-0 cursor-grab touch-none items-center justify-center pt-2"
-					onPointerDown={event => {
-						dragStartY.current = event.clientY
-						event.currentTarget.setPointerCapture?.(event.pointerId)
-					}}
+					onPointerDown={startGesture}
+					onPointerMove={moveGesture}
 					onPointerUp={event => {
-						const start = dragStartY.current
-						dragStartY.current = null
-						if (start === null) return
-						const travel = event.clientY - start
-						if (travel <= -SHEET_DRAG_THRESHOLD_PX) setExpanded(true)
-						else if (travel >= SHEET_DRAG_THRESHOLD_PX) setExpanded(false)
-						else setExpanded(value => !value)
+						if (!endGesture(event)) setExpanded(value => !value)
+						suppressHeaderClick.current = false
 					}}
-					onPointerCancel={() => {
-						dragStartY.current = null
-					}}
+					onPointerCancel={event => endGesture(event, true)}
 				>
 					<span className="bg-muted-foreground/80 h-1.5 w-10 rounded-full" />
 				</button>
 				<button
+					ref={headerRef}
 					type="button"
 					aria-expanded={expanded}
 					aria-controls={listId}
-					onClick={() => setExpanded(value => !value)}
+					onPointerDown={startGesture}
+					onPointerMove={moveGesture}
+					onPointerUp={event => endGesture(event)}
+					onPointerCancel={event => endGesture(event, true)}
+					onClick={() => {
+						// A drag that ends on the header is not also a tap.
+						if (suppressHeaderClick.current) {
+							suppressHeaderClick.current = false
+							return
+						}
+						setExpanded(value => !value)
+					}}
 					className={cn(
-						"focus-visible:ring-ring flex min-h-16 w-full shrink-0 items-center gap-3 px-4 pt-1.5 pb-2 text-left outline-none focus-visible:ring-2",
+						"focus-visible:ring-ring flex min-h-16 w-full shrink-0 touch-none items-center gap-3 px-4 pt-1.5 pb-2 text-left outline-none focus-visible:ring-2",
 						!expanded &&
 							current &&
 							"mx-3 w-auto rounded-[14px] border-2 border-[#1e3a8a] pr-1 pl-2.5 dark:border-[#8fb4ff]"
@@ -158,8 +308,9 @@ export function UploadedDocumentsSheet({
 					</span>
 				</button>
 				<div
+					ref={listRef}
 					id={listId}
-					hidden={!expanded}
+					hidden={!showList}
 					data-testid="uploaded-documents-sheet-list"
 					className={cn(
 						"min-h-0 flex-1 overflow-y-auto overscroll-contain px-4",
@@ -247,7 +398,7 @@ export function UploadedDocumentsSheet({
 						})}
 					</ul>
 				</div>
-				{expanded ? null : (
+				{showList ? null : (
 					<div aria-hidden="true" className={cn("shrink-0", FLOATING_NEXT_SPACER)} />
 				)}
 			</section>
