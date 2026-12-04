@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
 	ArrowLeft01Icon,
@@ -29,25 +30,27 @@ import { Skeleton } from "@/core/components/ui/skeleton"
 import { surfaceBar, surfaceMark, surfaceSolid } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { useAllAppointmentsQuery } from "@/features/appointments/api/appointments.hooks"
+import { appointmentCompletedDisplayLabel } from "@/features/appointments/lib/completed-status"
 import {
 	buildEnpCalendarEntries,
+	enpAppointmentsCalendarDetailsHref,
 	groupEnpCalendarByDay,
 	keepOnEnpAppointmentsCalendar,
 	type EnpCalendarEntry,
 	type EnpCalendarSource,
 } from "@/features/appointments/lib/enp-shared-calendar"
-import { STATUS_LABELS } from "@/features/appointments/lib/labels"
 import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	commissionBlocksSessionStart,
 	isEnpCommissionBlocked,
 } from "@/features/dashboard/lib/enp-commission-gate"
-import { TransactionDetailsSheet } from "@/features/notary-directory/components/transaction-details-sheet"
+import { useScopedDocumentReviewRequests } from "@/features/document-review/api/scoped-document-review-requests"
 import {
 	monthGridDays,
 	transactionCounterpart,
 	transactionDayKey,
+	uploadIdsByAppointment,
 } from "@/features/notary-directory/lib/transaction-calendar"
 import {
 	isConsultationOnlyAccount,
@@ -102,7 +105,7 @@ export function EnpSharedCalendar({
 	filterAppointment,
 	filterDate,
 }: {
-	/** When set, the parent opens the booking. Otherwise this calendar opens the details sheet. */
+	/** When set, the parent opens the booking. Otherwise this calendar opens the appointment or upload page. */
 	onViewDetails?: (appointment: Appointment) => void
 	filterAppointment?: (appointment: Appointment) => boolean
 	filterDate?: Date | null
@@ -125,6 +128,18 @@ export function EnpSharedCalendar({
 		asPrincipal: true,
 		includeDocumentReviewQuoteStaging: true,
 	})
+	const { requests: uploads } = useScopedDocumentReviewRequests({ bothSides: true })
+	const uploadIdByAppointment = React.useMemo(() => uploadIdsByAppointment(uploads), [uploads])
+	const notarizationCompleteByAppointment = React.useMemo(() => {
+		const map = new Map<string, boolean>()
+		for (const upload of uploads) {
+			const linkedId = upload.approvedAppointmentId?.trim()
+			if (linkedId && upload.notarizationComplete === true && !map.has(linkedId)) {
+				map.set(linkedId, true)
+			}
+		}
+		return map
+	}, [uploads])
 	const loading = profileQ.isLoading || scheduledQ.isLoadingAll || uploadedQ.isLoadingAll
 
 	const entries = React.useMemo(() => {
@@ -143,7 +158,6 @@ export function EnpSharedCalendar({
 	)
 	const [month, setMonth] = React.useState(() => startOfMonth(initialSelectedDate ?? new Date()))
 	const [selected, setSelected] = React.useState(() => initialSelectedDate ?? new Date())
-	const [detailsTarget, setDetailsTarget] = React.useState<Appointment | null>(null)
 
 	React.useEffect(() => {
 		if (filterDate) {
@@ -193,14 +207,6 @@ export function EnpSharedCalendar({
 		const today = new Date()
 		setSelected(today)
 		setMonth(startOfMonth(today))
-	}
-
-	function openDetails(appointment: Appointment) {
-		if (onViewDetails) {
-			onViewDetails(appointment)
-			return
-		}
-		setDetailsTarget(appointment)
 	}
 
 	function joinSession(appointmentId: string) {
@@ -370,8 +376,10 @@ export function EnpSharedCalendar({
 					loading={loading}
 					viewerId={viewerId}
 					commissionBlocked={commissionBlocked}
+					uploadIdByAppointment={uploadIdByAppointment}
+					notarizationCompleteByAppointment={notarizationCompleteByAppointment}
 					onDayChange={selectDay}
-					onViewDetails={openDetails}
+					onViewDetails={onViewDetails}
 					onJoin={joinSession}
 				/>
 			</div>
@@ -389,15 +397,6 @@ export function EnpSharedCalendar({
 					</li>
 				))}
 			</ul>
-
-			{onViewDetails ? null : (
-				<TransactionDetailsSheet
-					appointment={detailsTarget}
-					onOpenChange={open => {
-						if (!open) setDetailsTarget(null)
-					}}
-				/>
-			)}
 		</div>
 	)
 }
@@ -408,6 +407,8 @@ function EnpCalendarDayPanel({
 	loading,
 	viewerId,
 	commissionBlocked,
+	uploadIdByAppointment,
+	notarizationCompleteByAppointment,
 	onDayChange,
 	onViewDetails,
 	onJoin,
@@ -417,8 +418,10 @@ function EnpCalendarDayPanel({
 	loading: boolean
 	viewerId: string | undefined
 	commissionBlocked: boolean
+	uploadIdByAppointment: ReadonlyMap<string, string>
+	notarizationCompleteByAppointment: ReadonlyMap<string, boolean>
 	onDayChange: (day: Date) => void
-	onViewDetails: (appointment: Appointment) => void
+	onViewDetails?: (appointment: Appointment) => void
 	onJoin: (appointmentId: string) => void
 }) {
 	return (
@@ -469,6 +472,8 @@ function EnpCalendarDayPanel({
 							entry={entry}
 							viewerId={viewerId}
 							commissionBlocked={commissionBlocked}
+							uploadIdByAppointment={uploadIdByAppointment}
+							notarizationCompleteByAppointment={notarizationCompleteByAppointment}
 							onViewDetails={onViewDetails}
 							onJoin={onJoin}
 						/>
@@ -483,13 +488,17 @@ function EnpCalendarDayCard({
 	entry,
 	viewerId,
 	commissionBlocked,
+	uploadIdByAppointment,
+	notarizationCompleteByAppointment,
 	onViewDetails,
 	onJoin,
 }: {
 	entry: EnpCalendarEntry
 	viewerId: string | undefined
 	commissionBlocked: boolean
-	onViewDetails: (appointment: Appointment) => void
+	uploadIdByAppointment: ReadonlyMap<string, string>
+	notarizationCompleteByAppointment: ReadonlyMap<string, boolean>
+	onViewDetails?: (appointment: Appointment) => void
 	onJoin: (appointmentId: string) => void
 }) {
 	const { appointment, source, start, end } = entry
@@ -497,6 +506,14 @@ function EnpCalendarDayCard({
 	const closed = isClosed(appointment.status)
 	const counterpart = transactionCounterpart(appointment, viewerId)
 	const sourceLabel = source === "scheduled" ? "Your appointment" : "Your upload"
+	const statusLabel = appointmentCompletedDisplayLabel(appointment, {
+		notarizationComplete: notarizationCompleteByAppointment.get(appointment.id) ?? null,
+	})
+	const detailsHref = enpAppointmentsCalendarDetailsHref(
+		appointment,
+		source,
+		uploadIdByAppointment
+	)
 	const canJoin =
 		source === "scheduled" &&
 		!commissionBlocksSessionStart(commissionBlocked, appointment.appointmentPurpose) &&
@@ -519,9 +536,7 @@ function EnpCalendarDayCard({
 					<span className={cn("size-1.5 rounded-full", style.dot)} aria-hidden />
 					{sourceLabel}
 				</span>
-				<span className="text-muted-foreground text-xs font-medium">
-					{STATUS_LABELS[appointment.status]}
-				</span>
+				<span className="text-muted-foreground text-xs font-medium">{statusLabel}</span>
 				<span className="text-muted-foreground tabular-nums">
 					{format(start, "h:mm a")} – {format(end, "h:mm a")}
 				</span>
@@ -548,15 +563,24 @@ function EnpCalendarDayCard({
 				</div>
 			</dl>
 			<div className="flex flex-col gap-2">
-				<Button
-					variant="outline"
-					size="sm"
-					className="w-full gap-2"
-					onClick={() => onViewDetails(appointment)}
-				>
-					<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
-					View details
-				</Button>
+				{onViewDetails ? (
+					<Button
+						variant="outline"
+						size="sm"
+						className="w-full gap-2"
+						onClick={() => onViewDetails(appointment)}
+					>
+						<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
+						View details
+					</Button>
+				) : (
+					<Button asChild variant="outline" size="sm" className="w-full gap-2">
+						<Link href={detailsHref as Route}>
+							<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
+							View details
+						</Link>
+					</Button>
+				)}
 				{canJoin ? (
 					<Button size="sm" className="w-full" onClick={() => onJoin(appointment.id)}>
 						Open session

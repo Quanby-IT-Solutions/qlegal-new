@@ -251,18 +251,22 @@ export type TransactionViewDetailsDestination =
  * payment receipt are all reachable. Without an upload the page is the booking's own page.
  * ENPs keep the ledger sheet for finished sessions, and invited signers (who have neither
  * page) keep it too.
+ *
+ * `opensPage` is for surfaces that should never use the sheet: every non-guest booking
+ * opens its upload page or, if there is no upload, the booking's own page.
  */
 export function transactionViewDetailsDestination(
 	appointment: Pick<Appointment, "id" | "status"> &
 		Partial<Pick<Appointment, "viewerIsGuestInvitee">>,
 	uploadIdByAppointment: ReadonlyMap<string, string>,
-	options: { endedOpensPage?: boolean } = {}
+	options: { endedOpensPage?: boolean; opensPage?: boolean } = {}
 ): TransactionViewDetailsDestination {
 	const ended = appointment.status === "ended"
-	if (ended && !options.endedOpensPage) return { kind: "sheet" }
+	const preferPage = options.opensPage === true || options.endedOpensPage === true
+	if (ended && !preferPage) return { kind: "sheet" }
 	const uploadId = uploadIdByAppointment.get(appointment.id)
 	if (uploadId) return { kind: "upload", uploadId }
-	if (ended && appointment.viewerIsGuestInvitee !== true) {
+	if ((options.opensPage === true || ended) && appointment.viewerIsGuestInvitee !== true) {
 		return { kind: "appointment", appointmentId: appointment.id }
 	}
 	return { kind: "sheet" }
