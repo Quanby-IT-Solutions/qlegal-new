@@ -16,7 +16,7 @@ import { CERTIFICATE_REFERENCE_LAYOUT_VERSION } from "./certificate-layout.js"
 import { MIN_FRAME_SCALE, notarialFrameScale } from "./frame-geometry.js"
 import { mapVisualRect, pageFrameView, type UserRect } from "./frame-placement.js"
 import { embedNotarialLogos } from "./render-frame.js"
-import { sanitizeWinAnsi } from "./render-jurat.js"
+import { embedSignature, sanitizeWinAnsi } from "./render-jurat.js"
 import { drawLinkedQrCode } from "./stamp-verification.js"
 
 /**
@@ -180,7 +180,8 @@ export type FrameSkipCode = "PAGE_TOO_SMALL"
 export type FrameMarginSkip = {
 	/** 1-based page number. */
 	pageNumber: number
-	part: "header" | "footer" | "page"
+	/** `ctcStamp`: the RON-236 "CERTIFIED TRUE COPY" stamp on a copied page. */
+	part: "header" | "footer" | "page" | "ctcStamp"
 	reason: string
 	code: FrameSkipCode
 }
@@ -192,6 +193,7 @@ const FRAME_PART_NAME = {
 	header: "The Notario.PH header",
 	footer: "The seal card",
 	page: "The “Page X of N” label",
+	ctcStamp: "The “CERTIFIED TRUE COPY” stamp",
 } as const
 
 /**
@@ -240,6 +242,17 @@ export type DocumentPageStamp = {
 	 * original. They are left exactly as they are; only the remaining pages are stamped.
 	 */
 	preframedPages?: number
+	/**
+	 * RON-236: on each preframed page (the copied pages of a Certified True Copy, never the
+	 * certificate), a small "CERTIFIED TRUE COPY" stamp and the ENP's signature, just below that
+	 * page's own seal card (its default corner position, or `sealCards` when the card was moved).
+	 * A card with no room below it (the default card sits {@link CARD_CORNER_MARGIN} from the
+	 * bottom edge) gets the stamp directly above it instead; a page that cannot hold it either way
+	 * is reported. `signature` is a PNG or JPEG data URL (the certificate's ENP signature); absent
+	 * (the placement preview) prints the stamp with an empty signature line. Absent option: the
+	 * pages are byte-for-byte what they were without it.
+	 */
+	ctcCopyStamp?: { signature?: string | null }
 }
 
 type LogoBox = { x: number; y: number; width: number; height: number }
@@ -399,9 +412,31 @@ export async function stampNotarialDocumentPages(
 	const skips: FrameMarginSkip[] = []
 
 	const preframed = Math.min(Math.max(input.preframedPages ?? 0, 0), firstCertificate)
+	const ctcStamp =
+		input.ctcCopyStamp && preframed > 0
+			? {
+					signature: input.ctcCopyStamp.signature?.trim()
+						? await embedSignature(pdf, input.ctcCopyStamp.signature)
+						: null,
+				}
+			: null
 	pages.forEach((page, index) => {
 		// RON-216: a page that is already framed would get a second header, label and card.
-		if (index < preframed) return
+		if (index < preframed) {
+			// RON-236: only the Certified True Copy stamp goes on, below the page's own seal card.
+			if (ctcStamp) {
+				drawInPageView(page, view =>
+					drawCtcCopyStamp(page, index, view, skips, {
+						signature: ctcStamp.signature,
+						helvetica,
+						bold,
+						totalPages: input.totalPages,
+						sealCards: input.sealCards,
+					})
+				)
+			}
+			return
+		}
 		const certificate = index >= firstCertificate
 		drawStampedPage(page, index, certificate, skips, {
 			logos,
@@ -439,22 +474,136 @@ function drawStampedPage(
 	skips: FrameMarginSkip[],
 	drawn: StampDraw
 ) {
-	const view = pageFrameView(page)
-	const paint = () => {
+	drawInPageView(page, view => {
 		if (certificate) {
 			drawCertificateFooter(page, index, drawn, skips, view)
 			return
 		}
 		drawDocumentPage(page, index, drawn, skips, view)
-	}
+	})
+}
+
+/** Paint in the displayed page's space (its CropBox and /Rotate applied). */
+function drawInPageView(page: PDFPage, paint: (view: ReturnType<typeof pageFrameView>) => void) {
+	const view = pageFrameView(page)
 	if (view.identity) {
-		paint()
+		paint(view)
 		return
 	}
 	const [a, b, c, d, e, f] = view.matrix
 	page.pushOperators(pushGraphicsState(), concatTransformationMatrix(a, b, c, d, e, f))
-	paint()
+	paint(view)
 	page.pushOperators(popGraphicsState())
+}
+
+/**
+ * RON-236 stamp geometry, in reference-card units (scaled with the card): the caption, the
+ * signature box under it and the signature line, centred on the card's width.
+ */
+export const CTC_COPY_STAMP_FRAME = {
+	text: "CERTIFIED TRUE COPY",
+	/** Clear space between the seal card and the stamp. */
+	gap: 3,
+	textSize: 7,
+	/** The signature box under the caption. */
+	signatureHeight: 20,
+	signatureWidth: 110,
+	/** Space between the caption's baseline and the top of the signature box. */
+	textGap: 2,
+	lineWidth: 0.5,
+} as const
+
+const CTC_STAMP_INK = rgb(0.1, 0.1, 0.1)
+
+/** Height of the whole stamp at card scale `scale`. */
+function ctcCopyStampHeight(scale: number): number {
+	const f = CTC_COPY_STAMP_FRAME
+	return (f.textSize + f.textGap + f.signatureHeight) * scale
+}
+
+/**
+ * Where the RON-236 stamp goes on a copied page, in displayed space: just below the seal card,
+ * else directly above it when the card sits too close to the bottom edge (the default corner
+ * card), else nowhere (null). Same width and left edge as the card.
+ */
+export function ctcCopyStampBox(
+	card: UserRect,
+	view: { visualWidth: number; visualHeight: number }
+): (UserRect & { placement: "below" | "above" }) | null {
+	const scale = card.width / REFERENCE_FRAME.cardWidth
+	const gap = CTC_COPY_STAMP_FRAME.gap * scale
+	const height = ctcCopyStampHeight(scale)
+	const below = card.y - gap - height
+	if (below >= CARD_CORNER_MARGIN) {
+		return { x: card.x, y: below, width: card.width, height, placement: "below" }
+	}
+	const above = card.y + card.height + gap
+	if (above + height <= view.visualHeight - CARD_CORNER_MARGIN) {
+		return { x: card.x, y: above, width: card.width, height, placement: "above" }
+	}
+	return null
+}
+
+function drawCtcCopyStamp(
+	page: PDFPage,
+	index: number,
+	view: ReturnType<typeof pageFrameView>,
+	skips: FrameMarginSkip[],
+	drawn: {
+		signature: PDFImage | null
+		helvetica: PDFFont
+		bold: PDFFont
+		totalPages: number
+		sealCards?: Record<number, { x: number; y: number }>
+	}
+) {
+	// The page's own seal card: where the original seal put it (the default corner card, sized
+	// beside 'Page X of N' as the original frame sized it), or where a corrected copy moved it.
+	const scale = notarialFrameScale(view.visualWidth, view.visualHeight)
+	const labelSize = REFERENCE_FRAME.labelSize * scale
+	const labelWidth = drawn.helvetica.widthOfTextAtSize(
+		`Page ${index + 1} of ${drawn.totalPages}`,
+		labelSize
+	)
+	const labelRight = (view.visualWidth + labelWidth) / 2
+	const corner = referenceDocumentCard(view.visualWidth, view.visualHeight, labelRight)
+	const card = corner ? placedSealCard(corner, drawn.sealCards?.[index + 1], view) : null
+	const box = card ? ctcCopyStampBox(card, view) : null
+	if (!box) {
+		skips.push({
+			pageNumber: index + 1,
+			part: "ctcStamp",
+			reason: "page cannot hold the certified true copy stamp",
+			code: "PAGE_TOO_SMALL",
+		})
+		return
+	}
+	const f = CTC_COPY_STAMP_FRAME
+	const unit = box.width / REFERENCE_FRAME.cardWidth
+	const textSize = f.textSize * unit
+	const textWidth = drawn.bold.widthOfTextAtSize(f.text, textSize)
+	const centre = box.x + box.width / 2
+	page.drawText(f.text, {
+		x: centre - textWidth / 2,
+		y: box.y + box.height - textSize,
+		size: textSize,
+		font: drawn.bold,
+		color: CTC_STAMP_INK,
+	})
+	const slot = {
+		x: centre - (f.signatureWidth * unit) / 2,
+		y: box.y,
+		width: f.signatureWidth * unit,
+		height: f.signatureHeight * unit,
+	}
+	if (drawn.signature) fitImage(page, drawn.signature, slot)
+	// The signature line the ink sits on, also the placeholder before the seal signs.
+	page.drawLine({
+		start: { x: slot.x, y: slot.y },
+		end: { x: slot.x + slot.width, y: slot.y },
+		thickness: f.lineWidth * unit,
+		color: CTC_STAMP_INK,
+	})
 }
 
 function drawDocumentPage(

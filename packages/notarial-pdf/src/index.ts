@@ -203,6 +203,8 @@ export {
 	REFERENCE_SC_PORTALS,
 	CARD_CORNER_MARGIN,
 	CARD_LABEL_GAP,
+	CTC_COPY_STAMP_FRAME,
+	ctcCopyStampBox,
 	MIN_CARD_SCALE,
 	referenceCardBorderPath,
 	referenceDocumentCard,

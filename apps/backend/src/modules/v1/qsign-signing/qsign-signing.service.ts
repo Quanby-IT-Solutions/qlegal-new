@@ -2623,7 +2623,9 @@ export class QsignSigningService {
 					totalPages: contentPageCount + certificatePages,
 					certificatePages,
 					// RON-216: a Certified True Copy's pages are the sealed original, already framed.
-					...(ctcCopy ? { preframedPages: contentPageCount } : {}),
+					// RON-236: the CERTIFIED TRUE COPY stamp shows on them with an empty signature
+					// line; the seal prints the ENP's signature.
+					...(ctcCopy ? { preframedPages: contentPageCount, ctcCopyStamp: {} } : {}),
 				})
 			)
 			for (const skip of skips) {
