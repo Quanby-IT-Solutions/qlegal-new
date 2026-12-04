@@ -46,6 +46,8 @@ interface RemoveReviewFileButtonProps {
 	displayName: string | null
 	disabled?: boolean
 	className?: string
+	/** Shown before the label (the mobile documents sheet). */
+	icon?: React.ReactNode
 }
 
 export function RemoveReviewFileButton({
@@ -54,6 +56,7 @@ export function RemoveReviewFileButton({
 	displayName,
 	disabled,
 	className,
+	icon,
 }: RemoveReviewFileButtonProps) {
 	const [open, setOpen] = React.useState(false)
 	const removeMutation = useRemoveDocumentReviewFileMutation()
@@ -91,6 +94,7 @@ export function RemoveReviewFileButton({
 				title={isLast ? LAST_REVIEW_FILE_REMOVE_HINT : undefined}
 				aria-label={`Remove ${label}`}
 			>
+				{icon}
 				Remove
 			</Button>
 			<AlertDialog

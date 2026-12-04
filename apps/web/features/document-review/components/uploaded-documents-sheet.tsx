@@ -72,6 +72,10 @@ export function UploadedDocumentsSheet({
 	onSelect,
 	isDone,
 	expandedClassName,
+	title,
+	hint,
+	renderRowActions,
+	label = "Uploaded documents",
 	selectionMissing = false,
 }: {
 	documents: UploadedDocument[]
@@ -90,6 +94,14 @@ export function UploadedDocumentsSheet({
 	isDone?: (doc: UploadedDocument, index: number) => boolean
 	/** Extra classes while open (and while dragging), e.g. a fixed open height. */
 	expandedClassName?: string
+	/** Fixed header title, collapsed and expanded (the count shows under it). */
+	title?: string
+	/** One line at the top of the open list. */
+	hint?: React.ReactNode
+	/** Actions on their own line under each row, e.g. Replace and Remove. */
+	renderRowActions?: (doc: UploadedDocument, index: number) => React.ReactNode
+	/** Accessible name of the sheet. */
+	label?: string
 	/** Next was tapped before any document was picked: rows and checkboxes turn red. */
 	selectionMissing?: boolean
 }) {
@@ -229,7 +241,7 @@ export function UploadedDocumentsSheet({
 		<>
 			<section
 				ref={sectionRef}
-				aria-label="Uploaded documents"
+				aria-label={label}
 				data-state={expanded ? "expanded" : "collapsed"}
 				data-dragging={drag ? "" : undefined}
 				className={cn(
@@ -291,9 +303,9 @@ export function UploadedDocumentsSheet({
 					<span className="min-w-0 flex-1">
 						<span
 							className="block truncate text-base font-semibold"
-							title={expanded ? undefined : peek.displayName}
+							title={expanded || title ? undefined : peek.displayName}
 						>
-							{expanded ? "Uploaded documents" : peek.displayName}
+							{title ?? (expanded ? "Uploaded documents" : peek.displayName)}
 						</span>
 						<span className="text-muted-foreground mt-0.5 block text-xs">
 							{!expanded && current && selectedIndex !== null
@@ -320,6 +332,9 @@ export function UploadedDocumentsSheet({
 						FLOATING_NEXT_CLEARANCE
 					)}
 				>
+					{hint ? (
+						<p className="text-muted-foreground mb-3 px-0.5 text-[12.5px] leading-[1.45]">{hint}</p>
+					) : null}
 					<ul className="space-y-3">
 						{documents.map((doc, index) => {
 							const isCurrent = current !== undefined && index === selectedIndex
@@ -348,7 +363,8 @@ export function UploadedDocumentsSheet({
 											!isCurrent &&
 											"border-[color:color-mix(in_oklab,#3b82f6_28%,var(--border))] bg-[color:color-mix(in_oklab,#3b82f6_12%,var(--background))]",
 										isCurrent && "border-2 border-[#1e3a8a] dark:border-[#8fb4ff]",
-										onSelect && selectionMissing && "border-destructive border-[1.5px]"
+										onSelect && selectionMissing && "border-destructive border-[1.5px]",
+										renderRowActions && "flex-wrap gap-y-2 pt-2 pr-2 pb-2.5"
 									)}
 								>
 									{onSelect ? (
@@ -418,6 +434,9 @@ export function UploadedDocumentsSheet({
 										>
 											<HugeiconsIcon icon={Cancel01Icon} className="size-5" aria-hidden />
 										</Button>
+									) : null}
+									{renderRowActions ? (
+										<div className="w-full min-w-0">{renderRowActions(doc, index)}</div>
 									) : null}
 								</li>
 							)
