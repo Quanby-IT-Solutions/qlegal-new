@@ -248,6 +248,32 @@ describe("transactionViewDetailsDestination", () => {
 		})
 	})
 
+	it("opens the transaction's upload page for a client's ended appointment", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "apt-1", status: "ended" }, uploads, {
+				endedOpensPage: true,
+			})
+		).toEqual({ kind: "upload", uploadId: "upload-1" })
+	})
+
+	it("opens the booking's own page for a client's ended appointment without an upload", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "direct", status: "ended" }, uploads, {
+				endedOpensPage: true,
+			})
+		).toEqual({ kind: "appointment", appointmentId: "direct" })
+	})
+
+	it("keeps the sheet for an invited signer's ended appointment with no upload", () => {
+		expect(
+			transactionViewDetailsDestination(
+				{ id: "direct", status: "ended", viewerIsGuestInvitee: true },
+				uploads,
+				{ endedOpensPage: true }
+			)
+		).toEqual({ kind: "sheet" })
+	})
+
 	it("opens the upload page for in-progress upload-linked bookings", () => {
 		expect(
 			transactionViewDetailsDestination({ id: "apt-1", status: "confirmed" }, uploads)

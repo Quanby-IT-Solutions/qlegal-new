@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest"
 import { AppointmentStatusEnum, DocumentReviewRequestStatusEnum } from "@repo/contracts"
 
 import {
+	CERTIFY_CTC_ACTION,
 	clientAppointmentNextStep,
 	clientReviewNextStep,
 	CONFIRM_NOTARIAL_BOOK_ACTION,
-	CERTIFY_CTC_ACTION,
 	ctcClientPaymentStep,
 	enpAppointmentNextStep,
-	PAY_CTC_FEE_ACTION,
 	enpReviewNextStep,
+	PAY_CTC_FEE_ACTION,
 	VERIFY_PRESENCE_AND_SIGN_ACTION,
 } from "./next-step-guidance"
 
@@ -143,6 +143,13 @@ describe("ENP next-step guidance map", () => {
 		const step = enpAppointmentNextStep("ended", openGates)
 		expect(step.waitingOnOthers).toBe(true)
 		expect(step.instruction).toMatch(/notarized document publishes shortly/i)
+	})
+
+	it("says the notarized document is published once the notarization is complete", () => {
+		const step = enpAppointmentNextStep("ended", { ...openGates, notarizationComplete: true })
+		expect(step.waitingOnOthers).toBe(false)
+		expect(step.instruction).toMatch(/notarized document has been published/i)
+		expect(step.instruction).not.toMatch(/publishes shortly/i)
 	})
 
 	it("describes a complete consultation upload without notarization delivery copy", () => {
