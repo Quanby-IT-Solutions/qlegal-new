@@ -25,7 +25,7 @@ import {
 
 import type { Appointment, UserProfile } from "@repo/contracts"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { surfaceBar, surfaceMark, surfaceSolid } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
@@ -574,12 +574,13 @@ function EnpCalendarDayCard({
 						View details
 					</Button>
 				) : (
-					<Button asChild variant="outline" size="sm" className="w-full gap-2">
-						<Link href={detailsHref as Route}>
-							<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
-							View details
-						</Link>
-					</Button>
+					<Link
+						href={detailsHref as Route}
+						className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full gap-2")}
+					>
+						<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
+						View details
+					</Link>
 				)}
 				{canJoin ? (
 					<Button size="sm" className="w-full" onClick={() => onJoin(appointment.id)}>
