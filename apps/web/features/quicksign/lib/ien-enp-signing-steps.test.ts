@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	CTC_STEP_NOT_NEEDED_HINT,
 	enpCertificationRequired,
 	enpPresenceSatisfied,
 	resolveIenDocumentSteps,
@@ -140,5 +141,55 @@ describe("resolveIenDocumentSteps", () => {
 		expect(r.steps[2]?.label).toBe("Parties sign")
 		expect(r.steps[2]?.hint).toBe("Waiting on attestations")
 		expect(r.steps[3]?.hint).toBe("After attestation")
+	})
+})
+
+describe("resolveIenDocumentSteps — Certified True Copy (RON-216)", () => {
+	const ctc = {
+		enpOnly: true,
+		isPreSigned: true,
+		signersReady: false,
+		plotDone: false,
+		linksSent: false,
+		partiesDone: false,
+		enpSigned: false,
+	}
+
+	it("skips witnesses, plot fields and parties sign and opens at ENP seal", () => {
+		const r = resolveIenDocumentSteps(ctc)
+		expect(r.steps.map(s => [s.key, s.state])).toEqual([
+			["witnesses", "done"],
+			["plot", "done"],
+			["parties", "done"],
+			["enp", "current"],
+		])
+		expect(r.steps.slice(0, 3).map(s => s.hint)).toEqual([
+			CTC_STEP_NOT_NEEDED_HINT,
+			CTC_STEP_NOT_NEEDED_HINT,
+			CTC_STEP_NOT_NEEDED_HINT,
+		])
+		expect(r.currentIndex).toBe(3)
+		expect(r.steps.some(s => s.hint === "Plot fields first")).toBe(false)
+	})
+
+	it("waits while the session is prepared, then offers the seal", () => {
+		expect(resolveIenDocumentSteps(ctc).nextAction).toBeNull()
+		expect(resolveIenDocumentSteps(ctc).steps[3]!.hint).toBe("Preparing the session")
+		const ready = resolveIenDocumentSteps({ ...ctc, partiesDone: true })
+		expect(ready.nextAction).toBe("sign_enp")
+		expect(ready.steps[3]!.hint).toBe("Your turn")
+		expect(ready.next).toMatch(/Certification of True Copy/)
+	})
+
+	it("is complete once sealed", () => {
+		const r = resolveIenDocumentSteps({ ...ctc, partiesDone: true, enpSigned: true })
+		expect(r.steps.every(s => s.state === "done")).toBe(true)
+		expect(r.currentIndex).toBe(4)
+		expect(r.nextAction).toBeNull()
+	})
+
+	it("leaves other documents on the four-step flow", () => {
+		const r = resolveIenDocumentSteps({ ...ctc, enpOnly: false })
+		expect(r.steps.map(s => s.state)).toEqual(["current", "locked", "locked", "locked"])
 	})
 })

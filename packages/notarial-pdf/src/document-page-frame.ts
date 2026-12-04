@@ -234,6 +234,12 @@ export type DocumentPageStamp = {
 	 * byte-for-byte what it was without the option.
 	 */
 	footerNote?: readonly string[]
+	/**
+	 * RON-216: leading content pages that already carry the full frame (header logos, page label
+	 * and seal card), such as the copied pages of a Certified True Copy, which are the sealed
+	 * original. They are left exactly as they are; only the remaining pages are stamped.
+	 */
+	preframedPages?: number
 }
 
 type LogoBox = { x: number; y: number; width: number; height: number }
@@ -392,7 +398,10 @@ export async function stampNotarialDocumentPages(
 	const firstCertificate = pages.length - input.certificatePages
 	const skips: FrameMarginSkip[] = []
 
+	const preframed = Math.min(Math.max(input.preframedPages ?? 0, 0), firstCertificate)
 	pages.forEach((page, index) => {
+		// RON-216: a page that is already framed would get a second header, label and card.
+		if (index < preframed) return
 		const certificate = index >= firstCertificate
 		drawStampedPage(page, index, certificate, skips, {
 			logos,
