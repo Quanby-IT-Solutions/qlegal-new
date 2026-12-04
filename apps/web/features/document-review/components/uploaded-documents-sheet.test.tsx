@@ -209,4 +209,20 @@ describe("UploadedDocumentsSheet", () => {
 		fireEvent.click(within(dialog).getByRole("button", { name: "Close preview" }))
 		await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
 	})
+
+	it("rides a floating action on the sheet's own top edge, open or closed", () => {
+		render(
+			<UploadedDocumentsSheet
+				documents={documents}
+				floatingAction={<button type="button">Chat</button>}
+			/>
+		)
+		const sheet = screen.getByRole("region", { name: "Uploaded documents" })
+		const action = within(sheet).getByRole("button", { name: "Chat" })
+		expect(action.parentElement).toHaveClass("bottom-full")
+		fireEvent.click(within(sheet).getByRole("button", { name: /Document_1\.pdf/ }))
+		expect(within(sheet).getByRole("button", { name: "Chat" }).parentElement).toHaveClass(
+			"bottom-full"
+		)
+	})
 })

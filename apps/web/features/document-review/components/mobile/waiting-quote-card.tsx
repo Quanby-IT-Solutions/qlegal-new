@@ -21,6 +21,7 @@ export function WaitingQuoteCard({
 	showShare,
 	message = "Waiting for an ENP to pick it up.",
 	timerMode = "offer",
+	showTimer = true,
 }: {
 	statusLabel: string
 	offersOpenUntil: string | null | undefined
@@ -32,6 +33,8 @@ export function WaitingQuoteCard({
 	message?: string
 	/** `offer`: open pool, competing quotes. `send-quote`: the chosen ENP has 30 minutes. */
 	timerMode?: "offer" | "send-quote"
+	/** Off once the quote is sent: the quote payment countdown takes over. */
+	showTimer?: boolean
 }) {
 	const [shareOpen, setShareOpen] = React.useState(false)
 	return (
@@ -56,11 +59,13 @@ export function WaitingQuoteCard({
 				) : null}
 			</div>
 			<p className="mt-2.5 text-[17px] leading-[1.3] font-semibold tracking-[-0.01em]">{message}</p>
-			<MarketplaceOfferCountdown
-				variant="embedded"
-				offersOpenUntil={offersOpenUntil}
-				mode={timerMode}
-			/>
+			{showTimer ? (
+				<MarketplaceOfferCountdown
+					variant="embedded"
+					offersOpenUntil={offersOpenUntil}
+					mode={timerMode}
+				/>
+			) : null}
 			{showShare ? (
 				<DocumentReviewClaimShareDialog
 					reviewRequestId={reviewRequestId}

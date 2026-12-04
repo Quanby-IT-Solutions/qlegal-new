@@ -2591,16 +2591,121 @@ describe("DocumentReviewDetailPageContent — mobile waiting for a quote", () =>
 			expect(within(card).queryByText("Requested time")).toBeNull()
 		})
 
-		it("keeps the old layout once the quote is sent", () => {
-			requestData = {
+		it("floats QChat above the documents sheet, with the unread badge, and opens it", () => {
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			const sheet = screen.getByRole("region", { name: "Documents" })
+			const fab = within(sheet).getByRole("button", { name: "QChat" })
+			expect(within(fab).getByTestId("dm-peer-unread-badge")).toHaveAttribute(
+				"data-peer",
+				"enp_123"
+			)
+			// One QChat only: not in the top card, not duplicated elsewhere.
+			expect(screen.getAllByRole("button", { name: /QChat/ })).toHaveLength(1)
+			const card = screen.getByRole("region", { name: "Waiting for a notary" })
+			expect(within(card).queryByRole("button", { name: /QChat/ })).toBeNull()
+			// Bottom stays the single Cancel; no Review quote while pending.
+			expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1)
+			expect(screen.queryByRole("button", { name: "Review quote" })).toBeNull()
+
+			expect(screen.queryByTestId("qchat-sheet-open")).toBeNull()
+			fireEvent.click(fab)
+			expect(screen.getByTestId("qchat-sheet-open")).toBeInTheDocument()
+		})
+
+		it("keeps the QChat button on the sheet's top edge when the sheet opens", () => {
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			const sheet = screen.getByRole("region", { name: "Documents" })
+			fireEvent.click(within(sheet).getByRole("button", { name: /Documents/, expanded: false }))
+			expect(within(sheet).getByRole("button", { name: "QChat" })).toBeVisible()
+		})
+
+		describe("quote sent", () => {
+			const quoteSentRequest: DocumentReviewRequest = {
 				...pendingRequest,
 				status: "quote_sent",
 				quoteSentAt: "2026-12-04T01:00:00.000Z",
+				quoteExpiresAt: new Date(Date.now() + 40 * 60_000).toISOString(),
+				quoteTotalPhp: 1500,
+				offersOpenUntil: new Date(Date.now() + 10 * 60_000).toISOString(),
 			}
-			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-			expect(screen.queryByRole("region", { name: "Waiting for a notary" })).toBeNull()
-			expect(screen.getByText("Contact details")).toBeVisible()
+			beforeEach(() => {
+				requestData = quoteSentRequest
+			})
+
+			it("extends the redesigned shell: chip, client line, no waiting timer", () => {
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.getByRole("link", { name: /Back to upload list/ })).toBeVisible()
+				const card = screen.getByRole("region", { name: "Waiting for a notary" })
+				expect(within(card).getByText("Quote sent")).toBeVisible()
+				expect(
+					within(card).getByText("Your quote is ready. Review and pay it to confirm the session.")
+				).toBeVisible()
+				expect(within(card).queryByRole("timer")).toBeNull()
+				expect(screen.queryByText("Waiting for quote")).toBeNull()
+				expect(screen.getByText("Notarization mode").nextSibling).toHaveTextContent("REN")
+				expect(screen.getByRole("region", { name: "Documents" })).toBeVisible()
+				expect(screen.queryByText("Contact details")).toBeNull()
+				const lower = screen.getByRole("region", { name: "Request details" })
+				expect(within(lower).getByText("ENP")).toBeVisible()
+				expect(within(lower).getByText("Atty. Reyes")).toBeVisible()
+				expect(within(lower).getByText("Requested time")).toBeVisible()
+				expect(within(lower).getByText("Recording")).toBeVisible()
+				expect(
+					within(screen.getByRole("region", { name: "Signing parties" })).queryByText(
+						/Notarization mode/
+					)
+				).toBeNull()
+			})
+
+			it("keeps the quote payment countdown", () => {
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.getByText("Time left to pay")).toBeVisible()
+			})
+
+			it("pins Cancel on the left and a filled Review quote on the right", () => {
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				const cancel = screen.getByRole("button", { name: "Cancel" })
+				const review = screen.getByRole("button", { name: "Review quote" })
+				expect(screen.getAllByRole("button", { name: "Review quote" })).toHaveLength(1)
+				expect(cancel.parentElement).toBe(review.parentElement)
+				expect(
+					cancel.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING
+				).toBeTruthy()
+				expect(review.className).toContain("bg-primary")
+				expect(cancel.className).toContain("text-destructive")
+				expect(cancel.className).not.toContain("bg-primary")
+				expect(screen.getByRole("button", { name: "QChat" })).toBeVisible()
+			})
+
+			it("leaves Cancel alone while a payment proof is pending", () => {
+				paymentStatusData = { paid: false, externalPayment: { proofStatus: "submitted" } }
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible()
+				expect(screen.queryByRole("button", { name: "Review quote" })).toBeNull()
+			})
+
+			it("opens nothing editable on the documents: no Replace or Remove", () => {
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.queryByRole("button", { name: /^Replace / })).toBeNull()
+				expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull()
+			})
+
+			it("stays the desktop layout on a wide screen", () => {
+				viewport.mobile = false
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.queryByRole("region", { name: "Waiting for a notary" })).toBeNull()
+				expect(screen.getByText("Contact details")).toBeVisible()
+				expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+			})
 		})
 
 		it("leaves the desktop pending layout as it was", () => {
@@ -2612,6 +2717,17 @@ describe("DocumentReviewDetailPageContent — mobile waiting for a quote", () =>
 			expect(screen.getAllByText("Atty. Reyes").length).toBeGreaterThan(0)
 			expect(screen.getByText(/approved this upload and will send a quote next/)).toBeVisible()
 		})
+	})
+
+	it("keeps QR in the top card and shows no QChat while still waiting for an ENP", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const card = screen.getByRole("region", { name: "Waiting for a notary" })
+		expect(
+			within(card).getByRole("button", { name: "Show QR code to share with a notary" })
+		).toBeVisible()
+		expect(screen.queryByRole("button", { name: /QChat/ })).toBeNull()
+		expect(screen.queryByRole("button", { name: "Review quote" })).toBeNull()
 	})
 
 	it("leaves the desktop layout as it was", () => {

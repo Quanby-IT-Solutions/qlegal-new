@@ -884,12 +884,19 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		null
 
 	const mobileClientLayout = isMobile && isRequestClient
-	// Phones, open upload waiting for quotes: waiting card on top, documents in a bottom sheet.
+	// Phones, client, before the request is approved: waiting-style card on top, documents in
+	// a bottom sheet. Covers open (waiting for an ENP), pending (ENP approved) and quote_sent.
 	const waitingQuoteMobileLayout =
 		mobileClientLayout &&
-		(request.status === "open" || request.status === "pending") &&
+		(request.status === "open" ||
+			request.status === "pending" ||
+			request.status === "quote_sent") &&
 		!request.ctc
 	const waitingPendingMobile = waitingQuoteMobileLayout && request.status === "pending"
+	const waitingQuoteSentMobile = waitingQuoteMobileLayout && request.status === "quote_sent"
+	// Review quote moves to the pinned bottom row; hidden while a payment proof is pending.
+	const showMobileReviewQuote = waitingQuoteSentMobile && !externalPaymentPending
+	const showMobileChatFab = waitingQuoteMobileLayout && showChatButton
 	const waitingSheetDocuments = waitingQuoteMobileLayout
 		? request.files
 				.filter(file => !file.removedReason?.trim() && !file.removedAt)
@@ -1265,11 +1272,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									claimToken={request.claimToken}
 									showShare={showClientClaimShare}
 									message={
-										waitingPendingMobile
-											? "Waiting for the ENP to review and send your quote."
-											: undefined
+										waitingQuoteSentMobile
+											? (clientStep?.instruction ??
+												"Your quote is ready. Review and pay it to confirm the session.")
+											: waitingPendingMobile
+												? "Waiting for the ENP to review and send your quote."
+												: undefined
 									}
 									timerMode={waitingPendingMobile ? "send-quote" : "offer"}
+									showTimer={!waitingQuoteSentMobile}
 								/>
 								<NotarizationModeRow modeLabel={mobileModeLabel} />
 							</>
@@ -1320,7 +1331,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									<DmPeerUnreadBadge peerUserId={chatPeerId} />
 								</Button>
 							) : null}
-							{isRequestClient && request.status === "quote_sent" && externalPaymentPending ? (
+							{isRequestClient &&
+							request.status === "quote_sent" &&
+							externalPaymentPending &&
+							!waitingQuoteMobileLayout ? (
 								<span className="text-muted-foreground text-sm font-medium">
 									Waiting for the ENP&apos;s approval
 								</span>
@@ -1328,7 +1342,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							{isRequestClient &&
 							request.status === "quote_sent" &&
 							!externalPaymentPending &&
-							!request.ctc ? (
+							!request.ctc &&
+							!waitingQuoteMobileLayout ? (
 								<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
 									Review quote
 								</Button>
@@ -1830,11 +1845,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					enpPhone={viewerIsAssignedEnp ? profile?.phone : null}
 					enpEmail={viewerIsAssignedEnp ? profile?.email : null}
 					waitingVariant={
-						waitingQuoteMobileLayout ? (waitingPendingMobile ? "pending" : "open") : undefined
+						waitingQuoteMobileLayout
+							? waitingPendingMobile || waitingQuoteSentMobile
+								? "pending"
+								: "open"
+							: undefined
 					}
 					enpRoleLabel={isConsultation ? "Lawyer" : "ENP"}
 				>
-					{request.quoteSentAt ? (
+					{request.quoteSentAt && !waitingQuoteMobileLayout ? (
 						<div className="space-y-1">
 							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Quote
@@ -2010,11 +2029,32 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			{waitingQuoteMobileLayout ? (
 				<>
 					{/* Room so the content above stays reachable over the collapsed sheet. */}
-					<div aria-hidden className="h-[calc(11rem+max(1rem,env(safe-area-inset-bottom)))]" />
+					<div
+						aria-hidden
+						className={
+							showMobileChatFab
+								? "h-[calc(14.5rem+max(1rem,env(safe-area-inset-bottom)))]"
+								: "h-[calc(11rem+max(1rem,env(safe-area-inset-bottom)))]"
+						}
+					/>
 					<UploadedDocumentsSheet
 						documents={waitingSheetDocuments}
 						title="Documents"
 						label="Documents"
+						floatingAction={
+							showMobileChatFab ? (
+								<Button
+									type="button"
+									size="icon"
+									aria-label="QChat"
+									className="bg-primary text-primary-foreground relative size-13 rounded-full shadow-[0_4px_14px_rgb(0_0_0/0.25)]"
+									onClick={() => setChatOpen(true)}
+								>
+									<HugeiconsIcon icon={BubbleChatIcon} strokeWidth={2} className="size-6" />
+									<DmPeerUnreadBadge peerUserId={chatPeerId} />
+								</Button>
+							) : undefined
+						}
 						hint={
 							clientEditsDocuments
 								? "You can replace or remove a document until a notary sends a quote."
@@ -2059,7 +2099,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						}
 					/>
 					{showClientRequestCancel ? (
-						<div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+						<div
+							className={cn(
+								"pointer-events-none fixed inset-x-0 bottom-0 z-40 grid gap-2.5 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]",
+								showMobileReviewQuote ? "grid-cols-2" : "grid-cols-1"
+							)}
+						>
 							<Button
 								type="button"
 								variant="outline"
@@ -2069,6 +2114,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							>
 								Cancel
 							</Button>
+							{showMobileReviewQuote ? (
+								<Button
+									type="button"
+									className="pointer-events-auto h-12 w-full text-sm font-semibold shadow-[0_2px_8px_rgb(0_0_0/0.14)]"
+									onClick={() => setReviewQuoteOpen(true)}
+								>
+									Review quote
+								</Button>
+							) : null}
 						</div>
 					) : null}
 				</>
