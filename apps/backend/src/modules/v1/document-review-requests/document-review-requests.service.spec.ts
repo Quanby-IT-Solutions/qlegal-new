@@ -24,6 +24,16 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 	})
 
+	it("RON-208: requires only the ENP's attestation template for a Certified True Copy", () => {
+		const approveForQuicksign = source.slice(source.indexOf("private async approveForQuicksign"))
+		const gate = approveForQuicksign.slice(
+			0,
+			approveForQuicksign.indexOf("bootstrapQuicksignForReviewFile")
+		)
+		expect(gate).toContain("attestationTemplateRolesFor(")
+		expect(gate).toContain("row.ctcStage ? CTC_NOTARIZATION_TYPE : notarizationType")
+	})
+
 	it("repairs stale approved uploads to their accepted replacement appointment", () => {
 		expect(source).toContain("relinkAcceptedReassignment")
 		expect(source).toContain("appointmentReassignmentProposals.acceptedReplacementAppointmentId")
