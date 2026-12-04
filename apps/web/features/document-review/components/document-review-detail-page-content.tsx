@@ -4,7 +4,14 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft01Icon, BubbleChatIcon, Note01Icon, PlayIcon } from "@hugeicons/core-free-icons"
+import {
+	ArrowLeft01Icon,
+	BubbleChatIcon,
+	Delete02Icon,
+	Note01Icon,
+	PlayIcon,
+	RepeatIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -166,9 +173,10 @@ import {
 	MobileTransactionActionBarSpacer,
 } from "./mobile/mobile-transaction-action-bar"
 import { MobileTransactionSummaryCard } from "./mobile/mobile-transaction-summary-card"
+import { NotarizationModeRow, WaitingQuoteCard } from "./mobile/waiting-quote-card"
 import { PublicPoolCancelDialog, type PublicPoolCancelAction } from "./public-pool-cancel-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
-import { RemoveReviewFileButton } from "./remove-review-file-button"
+import { LAST_REVIEW_FILE_REMOVE_HINT, RemoveReviewFileButton } from "./remove-review-file-button"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import {
 	DOCUMENT_REVIEW_REPLACE_ADVISORY,
@@ -183,6 +191,7 @@ import {
 	CTC_SOURCE_COPY_LOCKED_NOTE,
 	UploadReviewFileVersionButton,
 } from "./upload-review-file-version-button"
+import { UploadedDocumentsSheet } from "./uploaded-documents-sheet"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -859,6 +868,18 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		null
 
 	const mobileClientLayout = isMobile && isRequestClient
+	// Phones, open upload waiting for quotes: waiting card on top, documents in a bottom sheet.
+	const waitingQuoteMobileLayout = mobileClientLayout && request.status === "open" && !request.ctc
+	const waitingSheetDocuments = waitingQuoteMobileLayout
+		? request.files
+				.filter(file => !file.removedReason?.trim() && !file.removedAt)
+				.map(file => ({
+					fileObjectId: file.fileObjectId,
+					displayName: file.displayName ?? "Document",
+					sizeBytes: file.sizeBytes,
+					mimeType: file.mimeType,
+				}))
+		: []
 	const mobileModeLabel = isConsultation
 		? null
 		: (documentNotarizationModeLabel(
@@ -1066,27 +1087,33 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 				<div className="min-w-0 space-y-3">
 					<div className="min-w-0 space-y-2">
-						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl leading-tight font-semibold text-pretty">{request.title}</h1>
-							{request.ctc ? (
-								// RON-128: a Certified True Copy shows its own stage, never "Cancelled".
-								<Badge variant={request.ctc.stage === "denied" ? "destructive" : "outline"}>
-									{CTC_STAGE_LABELS[request.ctc.stage]}
-								</Badge>
-							) : isMeetingStopped(approvedMeeting) ? (
-								<Badge variant="outline" className="border-destructive/40 text-destructive">
-									Cancelled
-								</Badge>
-							) : (
-								<Badge variant={REVIEW_STATUS_VARIANT[request.status]}>
-									{reviewStatusLabel(
-										request.status,
-										request.approvedPath,
-										request.notarizationComplete
-									)}
-								</Badge>
-							)}
-						</div>
+						{waitingQuoteMobileLayout ? (
+							<h1 className="sr-only">{request.title}</h1>
+						) : (
+							<div className="flex flex-wrap items-center gap-2">
+								<h1 className="text-2xl leading-tight font-semibold text-pretty">
+									{request.title}
+								</h1>
+								{request.ctc ? (
+									// RON-128: a Certified True Copy shows its own stage, never "Cancelled".
+									<Badge variant={request.ctc.stage === "denied" ? "destructive" : "outline"}>
+										{CTC_STAGE_LABELS[request.ctc.stage]}
+									</Badge>
+								) : isMeetingStopped(approvedMeeting) ? (
+									<Badge variant="outline" className="border-destructive/40 text-destructive">
+										Cancelled
+									</Badge>
+								) : (
+									<Badge variant={REVIEW_STATUS_VARIANT[request.status]}>
+										{reviewStatusLabel(
+											request.status,
+											request.approvedPath,
+											request.notarizationComplete
+										)}
+									</Badge>
+								)}
+							</div>
+						)}
 						<CtcDecisionPanel request={request} viewerIsAssignedEnp={isAssignedProvider} />
 						{request.ctc?.stage === "certified_released" &&
 						(isRequestClient || isAssignedProvider) ? (
@@ -1106,13 +1133,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								paymentStatus={quotePaymentStatus}
 							/>
 						) : null}
-						<p className="text-muted-foreground text-sm">
-							{request.enpName
-								? request.enpName
-								: request.status === "open"
-									? "Shared pool — waiting for a notary to approve"
-									: "Waiting for ENP assignment"}
-						</p>
+						{!waitingQuoteMobileLayout ? (
+							<p className="text-muted-foreground text-sm">
+								{request.enpName
+									? request.enpName
+									: request.status === "open"
+										? "Shared pool — waiting for a notary to approve"
+										: "Waiting for ENP assignment"}
+							</p>
+						) : null}
 						{isEnp && request.companyRetainerName?.trim() ? (
 							<p className="text-sm" role="status">
 								<span className="font-medium">Client noted company retainer: </span>
@@ -1145,7 +1174,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						) : null}
 					</div>
 
-					{mobileClientLayout && !isMeetingStopped(approvedMeeting) ? (
+					{mobileClientLayout && !waitingQuoteMobileLayout && !isMeetingStopped(approvedMeeting) ? (
 						<MobileTransactionSummaryCard
 							modeLabel={mobileModeLabel}
 							scheduleNote={
@@ -1177,6 +1206,21 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									/>
 								) : null}
 							</NextStepBanner>
+						) : waitingQuoteMobileLayout ? (
+							<>
+								<WaitingQuoteCard
+									statusLabel={reviewStatusLabel(
+										request.status,
+										request.approvedPath,
+										request.notarizationComplete
+									)}
+									offersOpenUntil={request.offersOpenUntil}
+									reviewRequestId={request.id}
+									claimToken={request.claimToken}
+									showShare={showClientClaimShare}
+								/>
+								<NotarizationModeRow modeLabel={mobileModeLabel} />
+							</>
 						) : profile?.id === request.clientId && !signIenOwnsPresenceAction ? (
 							<NextStepBanner
 								className="w-full min-w-0"
@@ -1198,7 +1242,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						) : null
 					) : null}
 
-					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+					<div
+						className={cn(
+							"flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between",
+							waitingQuoteMobileLayout && "hidden"
+						)}
+					>
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
 							{!isEnp && pendingEnbSignAppointmentId && !enbHandledInIenFlow ? (
 								<Link
@@ -1423,7 +1472,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							) : null}
 						</div>
 						{(request.status === "pending" || request.status === "open") &&
-						request.offersOpenUntil ? (
+						request.offersOpenUntil &&
+						!waitingQuoteMobileLayout ? (
 							<MarketplaceOfferCountdown
 								className="w-full min-w-0 shrink-0 lg:max-w-sm"
 								offersOpenUntil={request.offersOpenUntil}
@@ -1474,7 +1524,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				/>
 			) : null}
 
-			{previewRows.length > 0 ? (
+			{previewRows.length > 0 && !waitingQuoteMobileLayout ? (
 				<Card className="min-w-0">
 					<CardHeader
 						className={cn(
@@ -1690,7 +1740,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					{!approvedMeeting ? (
 						<ConsultationScheduleSummary request={request} viewer={isEnp ? "enp" : "client"} />
 					) : null}
-					{showClientClaimShare ? (
+					{showClientClaimShare && !waitingQuoteMobileLayout ? (
 						<DocumentReviewClaimShare
 							reviewRequestId={request.id}
 							claimToken={request.claimToken}
@@ -1706,7 +1756,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			{mobileClientLayout && selectedPreview && principalCtcLocked ? (
 				<CtcPreviewLockedPlaceholder />
 			) : null}
-			{mobileClientLayout && selectedPreview && !principalCtcLocked ? (
+			{mobileClientLayout && !waitingQuoteMobileLayout && selectedPreview && !principalCtcLocked ? (
 				<MobileDocumentPreviewCard
 					key={selectedPreview.fileObjectId}
 					fileObjectId={selectedPreview.fileObjectId}
@@ -1886,7 +1936,72 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				) : null}
 			</div>
 
-			{mobileActionBar ? (
+			{waitingQuoteMobileLayout ? (
+				<>
+					{/* Room so the content above stays reachable over the collapsed sheet. */}
+					<div aria-hidden className="h-[calc(11rem+max(1rem,env(safe-area-inset-bottom)))]" />
+					<UploadedDocumentsSheet
+						documents={waitingSheetDocuments}
+						title="Documents"
+						label="Documents"
+						hint={
+							clientEditsDocuments
+								? "You can replace or remove a document until a notary sends a quote."
+								: undefined
+						}
+						renderRowActions={
+							clientEditsDocuments
+								? doc => (
+										<div className="space-y-2">
+											<div className="grid grid-cols-2 gap-2">
+												<ReplaceReviewFileButton
+													request={request}
+													fileObjectId={doc.fileObjectId}
+													displayName={doc.displayName}
+													className="h-[42px] w-full rounded-[10px] px-3 text-[13.5px]"
+													icon={
+														<HugeiconsIcon icon={RepeatIcon} className="size-[18px]" aria-hidden />
+													}
+												/>
+												<RemoveReviewFileButton
+													request={request}
+													fileObjectId={doc.fileObjectId}
+													displayName={doc.displayName}
+													className="border-destructive/45 text-destructive hover:text-destructive h-[42px] w-full rounded-[10px] px-3 text-[13.5px] dark:border-rose-400/45 dark:text-rose-300"
+													icon={
+														<HugeiconsIcon
+															icon={Delete02Icon}
+															className="size-[18px]"
+															aria-hidden
+														/>
+													}
+												/>
+											</div>
+											{waitingSheetDocuments.length < 2 ? (
+												<p className="text-muted-foreground px-0.5 text-xs leading-[1.4]">
+													{LAST_REVIEW_FILE_REMOVE_HINT}
+												</p>
+											) : null}
+										</div>
+									)
+								: undefined
+						}
+					/>
+					{showClientRequestCancel ? (
+						<div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+							<Button
+								type="button"
+								variant="outline"
+								className="bg-card text-destructive hover:text-destructive border-destructive/55 dark:bg-card pointer-events-auto h-12 w-full text-sm font-semibold shadow-[0_2px_8px_rgb(0_0_0/0.14)] dark:border-rose-400/55 dark:text-rose-300"
+								onClick={cancelClientRequest}
+								disabled={cancelMutation.isPending}
+							>
+								Cancel
+							</Button>
+						</div>
+					) : null}
+				</>
+			) : mobileActionBar ? (
 				<>
 					<MobileTransactionActionBarSpacer />
 					<MobileTransactionActionBar

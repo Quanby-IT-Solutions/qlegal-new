@@ -2188,3 +2188,142 @@ describe("DocumentReviewDetailPageContent — session progress indicator", () =>
 		expect(screen.queryByRole("list", { name: "Session progress" })).not.toBeInTheDocument()
 	})
 })
+
+describe("DocumentReviewDetailPageContent — mobile waiting for a quote", () => {
+	const secondFile = {
+		...requestFixture.files[0]!,
+		fileObjectId: "file_456",
+		displayName: "deed.pdf",
+		sizeBytes: 2048,
+		sortOrder: 1,
+	}
+	const openRequest: DocumentReviewRequest = {
+		...requestFixture,
+		status: "open",
+		enpId: null,
+		enpName: null,
+		quoteSentAt: null,
+		quoteTotalPhp: null,
+		quoteAppointmentId: null,
+		claimToken: "tok",
+		offersOpenUntil: new Date(Date.now() + 20 * 60_000).toISOString(),
+		files: [
+			{
+				...requestFixture.files[0],
+				clientSigningDetails: {
+					mode: "live" as const,
+					partyStructure: "single" as const,
+					principalCapacity: "individual" as const,
+					notarizationMode: "remote" as const,
+					parties: [{ partyIndex: 0, name: "Luke Client", signingStatus: "to_sign" as const }],
+				},
+			} as DocumentReviewRequest["files"][number],
+			secondFile,
+		],
+	}
+
+	beforeEach(() => {
+		viewport.mobile = true
+		profileData = { id: "client_123", role: "user" }
+		requestData = openRequest
+		appointmentData = undefined
+		paymentStatusData = undefined
+	})
+
+	afterEach(() => {
+		viewport.mobile = false
+		vi.restoreAllMocks()
+	})
+
+	it("puts the waiting card on top with the chip, one sentence and the quote timer", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("link", { name: /Back to upload list/ })).toBeVisible()
+		expect(screen.queryByText("Shared pool — waiting for a notary to approve")).toBeNull()
+		expect(screen.queryByText(/Your request is in the shared pool/)).toBeNull()
+		expect(screen.queryByText("Waiting", { selector: "p" })).toBeNull()
+
+		const card = screen.getByRole("region", { name: "Waiting for a notary" })
+		expect(within(card).getByText("Awaiting notary")).toBeVisible()
+		expect(within(card).getByText("Waiting for an ENP to pick it up.")).toBeVisible()
+		const timer = within(card).getByRole("timer")
+		expect(within(timer).getByText("Notaries can quote for")).toBeVisible()
+		expect(within(timer).getByText(/^\d{2}:\d{2}:\d{2}$/)).toBeVisible()
+		expect(within(timer).getByText(/Certified notaries can send competing quotes/)).toBeVisible()
+		// The timer is folded into the card, not repeated beside it.
+		expect(screen.getAllByText("Notaries can quote for")).toHaveLength(1)
+		expect(screen.getByText("Notarization mode").nextSibling).toHaveTextContent("REN")
+		expect(screen.queryByRole("region", { name: "Transaction summary" })).toBeNull()
+	})
+
+	it("hides the inline QR and opens the share dialog from the QR button", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByLabelText("Claim link for notary")).toBeNull()
+		fireEvent.click(screen.getByRole("button", { name: "Show QR code to share with a notary" }))
+
+		const dialog = screen.getByRole("dialog", { name: "Share with your notary" })
+		expect(
+			within(dialog).getByText(
+				"Your notary can scan the QR code or open the link to see this upload."
+			)
+		).toBeVisible()
+		expect(within(dialog).getByRole("img", { name: /QR code for notary/ })).toBeInTheDocument()
+		expect(within(dialog).getByLabelText("Claim link for notary")).toHaveTextContent(
+			/review=review_123/
+		)
+		expect(within(dialog).getByRole("button", { name: "Copy link" })).toBeVisible()
+	})
+
+	it("lists the documents in the bottom sheet with Replace and Remove", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const sheet = screen.getByRole("region", { name: "Documents" })
+		expect(within(sheet).getByText("2 documents")).toBeVisible()
+		fireEvent.click(within(sheet).getByRole("button", { name: /Documents/, expanded: false }))
+
+		expect(
+			within(sheet).getByText("You can replace or remove a document until a notary sends a quote.")
+		).toBeVisible()
+		expect(within(sheet).getByRole("button", { name: "Preview deed.pdf" })).toBeVisible()
+		expect(within(sheet).getByRole("button", { name: "Replace affidavit.pdf" })).toBeEnabled()
+		expect(within(sheet).getByRole("button", { name: "Remove affidavit.pdf" })).toBeEnabled()
+		expect(within(sheet).getByRole("button", { name: "Remove deed.pdf" })).toBeEnabled()
+		expect(within(sheet).queryByText(/A request needs at least one document/)).toBeNull()
+		// The documents card is replaced by the sheet.
+		expect(screen.queryByText("Documents", { selector: "[data-slot='card-title']" })).toBeNull()
+	})
+
+	it("keeps Remove off the only document and says why", () => {
+		requestData = { ...openRequest, files: [openRequest.files[0]!] }
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const sheet = screen.getByRole("region", { name: "Documents" })
+		fireEvent.click(within(sheet).getByRole("button", { name: /Documents/, expanded: false }))
+		expect(within(sheet).getByRole("button", { name: "Remove affidavit.pdf" })).toBeDisabled()
+		expect(
+			within(sheet).getByText(
+				"A request needs at least one document. Replace this one, or cancel the request instead."
+			)
+		).toBeVisible()
+	})
+
+	it("floats one Cancel and keeps signing parties and contact details", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1)
+		expect(screen.queryByRole("region", { name: "Transaction actions" })).toBeNull()
+		expect(screen.getByRole("region", { name: "Signing parties" })).toBeVisible()
+		expect(screen.getByText("Contact details")).toBeVisible()
+	})
+
+	it("leaves the desktop layout as it was", () => {
+		viewport.mobile = false
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("region", { name: "Waiting for a notary" })).toBeNull()
+		expect(screen.getByText("Shared pool — waiting for a notary to approve")).toBeVisible()
+		expect(screen.getByLabelText("Claim link for notary")).toBeVisible()
+		expect(screen.getByText("Documents", { selector: "[data-slot='card-title']" })).toBeVisible()
+	})
+})
