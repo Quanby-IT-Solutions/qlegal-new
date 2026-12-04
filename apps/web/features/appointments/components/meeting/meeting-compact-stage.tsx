@@ -87,6 +87,38 @@ export function MeetingCompactControls({
 
 export type CompactPanelState = "closed" | "peek" | "expanded"
 
+/** Bottom edge of the sheet and its backdrop: the top of the compact tab bar. */
+const SHEET_BOTTOM = "var(--compact-tabbar-inset, 4rem)"
+/** Tallest sheet: the live viewport minus a 44px sliver of the blurred header and the tab bar. */
+const SHEET_MAX_HEIGHT = `calc(var(--live-vvh, 100dvh) - 2.75rem - ${SHEET_BOTTOM})`
+const SHEET_PEEK_HEIGHT = `min(calc(var(--live-vvh, 100dvh) * 0.6), ${SHEET_MAX_HEIGHT})`
+const SHEET_BACKDROP_FILTER = "blur(14px) saturate(0.9)"
+
+/**
+ * Portrait bottom sheet: fixed inside the compact shell (pinned to the visual viewport), so it
+ * overlays the header, stage and call controls, stops at the tab bar and is sized from
+ * `--live-vvh` (it shrinks with the iOS keyboard instead of being pushed off screen).
+ */
+const compactSheetClassName =
+	"fixed inset-x-0 z-[60] overflow-hidden overscroll-contain rounded-t-2xl shadow-[0_-10px_32px_rgba(0,0,0,0.45)] transition-[height] duration-200 ease-out motion-reduce:transition-none"
+
+/** Dimmed, blurred layer behind the portrait sheet; tapping it closes the sheet. */
+function CompactSheetBackdrop({ onClose }: { onClose?: () => void }) {
+	return (
+		<div
+			aria-hidden
+			data-slot="meeting-compact-sheet-backdrop"
+			className="fixed inset-x-0 top-0 z-[55] touch-none bg-[rgba(8,12,20,0.45)]"
+			style={{
+				bottom: SHEET_BOTTOM,
+				WebkitBackdropFilter: SHEET_BACKDROP_FILTER,
+				backdropFilter: SHEET_BACKDROP_FILTER,
+			}}
+			onClick={onClose}
+		/>
+	)
+}
+
 export function MeetingCompactStage({
 	enpUserId,
 	requireCamera = false,
@@ -94,7 +126,7 @@ export function MeetingCompactStage({
 	controlsEnd,
 	panel,
 	panelState = "closed",
-	onMiniStageClick,
+	onPanelClose,
 	actionStrip,
 	onParticipantCountChange,
 }: {
@@ -104,14 +136,15 @@ export function MeetingCompactStage({
 	/** Overflow menu + Leave/End, rendered at the end of the control bar. */
 	controlsEnd?: React.ReactNode
 	/**
-	 * Docked panel (Docs / Chat / People) between the video and the controls. Always mounted so
-	 * chat and document state survive; hidden while `panelState` is "closed".
+	 * Docs / Chat / People panel. Portrait: a bottom sheet over the stage, header and controls
+	 * (stops at the tab bar) with a blurred backdrop. Landscape: a right-side drawer. Always
+	 * mounted so chat and document state survive; hidden and inert while `panelState` is "closed".
 	 */
 	panel?: React.ReactNode
-	/** "peek": video on top, panel below. "expanded": the video shrinks to a floating tile. */
+	/** Portrait sheet: "peek" is 60% of the live viewport, "expanded" leaves a 44px sliver on top. */
 	panelState?: CompactPanelState
-	/** Tapping the floating video tile (expanded panel), usually back to peek. */
-	onMiniStageClick?: () => void
+	/** Backdrop tap on the portrait sheet. */
+	onPanelClose?: () => void
 	/** Contextual call-to-action shown just above the controls (sign now, low time, ENB). */
 	actionStrip?: React.ReactNode
 	/** Number of people in the room (one camera track or placeholder each). */
@@ -127,8 +160,8 @@ export function MeetingCompactStage({
 	const [bodyRef, bodySize] = useElementSize<HTMLDivElement>()
 	const bodyLandscape = bodySize.width > bodySize.height * 1.05
 	const hasPanel = panel !== undefined && panelState !== "closed"
-	// Portrait + expanded: the stage becomes a small floating tile over the panel.
-	const mini = hasPanel && panelState === "expanded" && !bodyLandscape
+	// Portrait: the panel is a bottom sheet overlaying the full-size stage (no squeezed stage).
+	const sheetOpen = hasPanel && !bodyLandscape
 	const swipeStart = React.useRef<{ x: number; y: number } | null>(null)
 
 	const tracks = useTracks(
@@ -158,7 +191,7 @@ export function MeetingCompactStage({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[layoutKey, pinnedKey]
 	)
-	const geometry = computeCompactGeometry(layout, size, page, { mini })
+	const geometry = computeCompactGeometry(layout, size, page)
 	const participantCount = compactTracks.filter(track => track.kind === "camera").length
 
 	React.useEffect(() => {
@@ -237,14 +270,7 @@ export function MeetingCompactStage({
 						data-slot="meeting-compact-stage"
 						data-layout-mode={layout.mode}
 						data-orientation={geometry.orientation}
-						data-mini={mini ? "" : undefined}
-						className={cn(
-							"relative touch-none overflow-hidden select-none",
-							mini
-								? "absolute right-2 bottom-2 z-[8] h-40 w-[7.5rem] cursor-pointer rounded-xl bg-black shadow-xl ring-2 ring-white/90 [&_.lk-participant-metadata]:hidden"
-								: "min-h-0 min-w-0 flex-1"
-						)}
-						onClick={mini ? onMiniStageClick : undefined}
+						className="relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden select-none"
 						onPointerDown={onPointerDown}
 						onPointerUp={onPointerUp}
 						onPointerCancel={() => {
@@ -299,44 +325,42 @@ export function MeetingCompactStage({
 											className="pointer-events-none absolute inset-0 rounded-lg ring-2 ring-emerald-400 ring-inset"
 										/>
 									) : null}
-									{mini ? null : (
-										<button
-											type="button"
-											data-pin-button
-											aria-pressed={isPinned}
-											aria-label={`${isPinned ? "Unpin" : "Pin"} ${tileLabel}`}
-											title={isPinned ? "Unpin" : "Pin as main view"}
-											onClick={event => {
-												event.stopPropagation()
-												togglePin(track)
-											}}
-											className="absolute top-0 right-0 z-[1] flex size-11 items-center justify-center focus-visible:outline-none [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-white"
+									<button
+										type="button"
+										data-pin-button
+										aria-pressed={isPinned}
+										aria-label={`${isPinned ? "Unpin" : "Pin"} ${tileLabel}`}
+										title={isPinned ? "Unpin" : "Pin as main view"}
+										onClick={event => {
+											event.stopPropagation()
+											togglePin(track)
+										}}
+										className="absolute top-0 right-0 z-[1] flex size-11 items-center justify-center focus-visible:outline-none [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-white"
+									>
+										<span
+											className={cn(
+												"flex size-7 items-center justify-center rounded-full border shadow-sm",
+												isPinned
+													? "border-white bg-white text-black"
+													: "border-white/25 bg-black/60 text-white"
+											)}
 										>
-											<span
-												className={cn(
-													"flex size-7 items-center justify-center rounded-full border shadow-sm",
-													isPinned
-														? "border-white bg-white text-black"
-														: "border-white/25 bg-black/60 text-white"
-												)}
+											<svg
+												viewBox="0 0 24 24"
+												width="14"
+												height="14"
+												fill="none"
+												stroke="currentColor"
+												strokeWidth="2"
+												strokeLinecap="round"
+												strokeLinejoin="round"
+												aria-hidden
 											>
-												<svg
-													viewBox="0 0 24 24"
-													width="14"
-													height="14"
-													fill="none"
-													stroke="currentColor"
-													strokeWidth="2"
-													strokeLinecap="round"
-													strokeLinejoin="round"
-													aria-hidden
-												>
-													<path d="M12 17v5" />
-													<path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" />
-												</svg>
-											</span>
-										</button>
-									)}
+												<path d="M12 17v5" />
+												<path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" />
+											</svg>
+										</span>
+									</button>
 								</div>
 							)
 						})}
@@ -369,22 +393,34 @@ export function MeetingCompactStage({
 							</div>
 						) : null}
 					</div>
+					{sheetOpen ? <CompactSheetBackdrop onClose={onPanelClose} /> : null}
 					{panel !== undefined ? (
 						<div
 							data-slot="meeting-compact-panel"
 							data-panel-state={panelState}
+							data-presentation={bodyLandscape ? "drawer" : "sheet"}
+							aria-hidden={hasPanel ? undefined : true}
+							inert={!hasPanel}
 							className={cn(
 								"flex min-h-0 min-w-0 flex-col",
-								!hasPanel && "hidden",
-								hasPanel &&
-									(bodyLandscape
-										? panelState === "expanded"
-											? "h-full w-[min(30rem,62%)] shrink-0"
-											: "h-full w-[min(22rem,50%)] shrink-0"
-										: panelState === "expanded"
-											? "flex-1"
-											: "h-[52%] shrink-0")
+								bodyLandscape
+									? cn(
+											!hasPanel && "hidden",
+											hasPanel &&
+												(panelState === "expanded"
+													? "h-full w-[min(30rem,62%)] shrink-0"
+													: "h-full w-[min(22rem,50%)] shrink-0")
+										)
+									: cn(compactSheetClassName, !hasPanel && "pointer-events-none invisible")
 							)}
+							style={
+								bodyLandscape
+									? undefined
+									: {
+											bottom: SHEET_BOTTOM,
+											height: panelState === "expanded" ? SHEET_MAX_HEIGHT : SHEET_PEEK_HEIGHT,
+										}
+							}
 						>
 							{panel}
 						</div>

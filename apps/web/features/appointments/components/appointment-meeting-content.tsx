@@ -3385,28 +3385,19 @@ export function AppointmentMeetingContent({
 		},
 	]
 
+	// The bottom tab bar is the only switcher: the panel just names what it is showing.
 	const compactPanelTitle =
 		meetingSidebarTab === "payment"
 			? "Payment"
 			: meetingSidebarTab === "recordings"
 				? "Recordings"
-				: undefined
+				: meetingSidebarTab === "chat"
+					? "Chat"
+					: meetingSidebarTab === "participants"
+						? "People"
+						: "Documents"
 	const compactPanel = isCompactLayout ? (
 		<CompactPanelFrame
-			segments={[
-				{ key: "docs", label: "Docs", badge: compactDocsBadge },
-				{ key: "chat", label: "Chat", badge: compactChatBadge },
-				{
-					key: "participants",
-					label: "People",
-					badge:
-						compactParticipantCount > 0
-							? { kind: "count", value: compactParticipantCount, tone: "slate" }
-							: undefined,
-				},
-			]}
-			activeKey={meetingSidebarTab}
-			onSelect={setMeetingSidebarTab}
 			title={compactPanelTitle}
 			state={compactPanelState}
 			onToggleExpanded={() => setCompactPanelExpanded(value => !value)}
@@ -3955,9 +3946,7 @@ export function AppointmentMeetingContent({
 								<div
 									className={
 										isCompactLayout
-											? compactPanelState === "expanded"
-												? "pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center px-3 portrait:hidden"
-												: "pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center px-3"
+											? "pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center px-3"
 											: "pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3"
 									}
 								>
@@ -3969,11 +3958,7 @@ export function AppointmentMeetingContent({
 								</div>
 								<div
 									className={
-										isCompactLayout
-											? compactPanelState === "expanded"
-												? "absolute top-0 left-2 z-[5] portrait:hidden"
-												: "absolute top-0 left-2 z-[5]"
-											: "absolute top-2 right-3 z-[1]"
+										isCompactLayout ? "absolute top-0 left-2 z-[5]" : "absolute top-2 right-3 z-[1]"
 									}
 								>
 									<ConditionalCompactTimerButton
@@ -4021,7 +4006,7 @@ export function AppointmentMeetingContent({
 									reserveOverlayTop={!isCompactLayout}
 									compactPanel={compactPanel}
 									compactPanelState={compactPanelState}
-									onCompactMiniStageClick={() => setCompactPanelExpanded(false)}
+									onCompactPanelClose={() => setCompactPanelOpen(false)}
 									compactActionStrip={isCompactLayout ? compactActionStrip : undefined}
 									onCompactParticipantCountChange={setCompactParticipantCount}
 								/>
