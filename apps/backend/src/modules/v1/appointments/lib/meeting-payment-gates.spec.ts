@@ -1,6 +1,10 @@
 import { ORPCError } from "@orpc/server"
 
 import { db } from "@/common/database/database.client"
+import {
+	isCtcAppointmentLockedForViewer,
+	isNotarizedRecordLockedByOpenCtc,
+} from "@/modules/v1/document-review-requests/lib/ctc-download-gate"
 
 import {
 	assertMeetingNotarizedPdfViewAllowed,
@@ -45,6 +49,12 @@ jest.mock("@repo/db/schema", () => ({
 	},
 }))
 
+jest.mock("@/modules/v1/document-review-requests/lib/ctc-download-gate", () => ({
+	CTC_DOWNLOAD_LOCKED_MESSAGE: "locked until released",
+	isCtcAppointmentLockedForViewer: jest.fn().mockResolvedValue(false),
+	isNotarizedRecordLockedByOpenCtc: jest.fn().mockResolvedValue(false),
+}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
@@ -85,6 +95,63 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "enp-1", "enp-1")
 		).resolves.toBeUndefined()
 		expect(db.select).not.toHaveBeenCalled()
+	})
+
+	describe("RON-201: Certified True Copy lock", () => {
+		const recordLock = isNotarizedRecordLockedByOpenCtc as jest.Mock
+		const appointmentLock = isCtcAppointmentLockedForViewer as jest.Mock
+
+		afterEach(() => {
+			recordLock.mockResolvedValue(false)
+			appointmentLock.mockResolvedValue(false)
+		})
+
+		it("refuses the principal (403) while their CTC on the record is open", async () => {
+			recordLock.mockResolvedValue(true)
+
+			await expect(
+				assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
+					documentFileObjectId: "doc-1",
+				})
+			).rejects.toMatchObject({ code: "FORBIDDEN", message: "locked until released" })
+			expect(recordLock).toHaveBeenCalledWith({
+				viewerUserId: "client-1",
+				appointmentId: "apt-1",
+				documentFileId: "doc-1",
+			})
+			expect(db.select).not.toHaveBeenCalled()
+		})
+
+		it("refuses the principal (403) on the CTC's own quote appointment before release", async () => {
+			appointmentLock.mockResolvedValue(true)
+
+			await expect(
+				assertMeetingNotarizedPdfViewAllowed("apt-ctc", "client-1", "enp-1", {
+					documentFileObjectId: "doc-1",
+				})
+			).rejects.toMatchObject({ code: "FORBIDDEN" })
+		})
+
+		it("never gates the originating ENP", async () => {
+			recordLock.mockResolvedValue(true)
+			appointmentLock.mockResolvedValue(true)
+
+			await expect(
+				assertMeetingNotarizedPdfViewAllowed("apt-1", "enp-1", "enp-1", {
+					documentFileObjectId: "doc-1",
+				})
+			).resolves.toBeUndefined()
+		})
+
+		it("lets the principal through once no CTC holds the record (released or none)", async () => {
+			mockSelectResolved([{ feePhp: 0 }])
+
+			await expect(
+				assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
+					documentFileObjectId: "doc-1",
+				})
+			).resolves.toBeUndefined()
+		})
 	})
 
 	it("allows non-ENP when there are no session fees", async () => {

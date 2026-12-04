@@ -254,7 +254,8 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
 		expect(screen.queryByText("Awaiting client payment")).toBeNull()
 		expect(screen.queryByText("Direct payment review")).toBeNull()
-		expect(screen.getByText("Payment confirmed")).toBeVisible()
+		// RON-200: the read-only Direct payment card is gone too.
+		expect(screen.queryByText("Payment confirmed")).toBeNull()
 	})
 
 	it("RON-187: while CTC proof is submitted, keeps Confirm card and removes Send payment notice", () => {

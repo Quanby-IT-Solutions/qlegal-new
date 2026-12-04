@@ -64,6 +64,7 @@ import {
 import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { QuoteExternalPaymentService } from "@/modules/v1/quote-external-payment/quote-external-payment.service"
+import { isCtcSourceCopyLockedForViewer } from "@/modules/v1/document-review-requests/lib/ctc-download-gate"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -1608,6 +1609,15 @@ export class FilesService {
 		if (!row) {
 			return null
 		}
+		// RON-201: the principal owns their CTC source copy, but may not read it (preview or
+		// download) until the originating ENP certifies and releases the copy.
+		if (
+			row.ownerUserId === ctx.userId &&
+			ctx.userId &&
+			(await isCtcSourceCopyLockedForViewer(fileId, ctx.userId))
+		) {
+			return null
+		}
 		if (fileTenantScope(ctx).includes(row.subOrgId)) {
 			return row
 		}
@@ -1748,6 +1758,8 @@ export class FilesService {
 
 		if (reviewLink) {
 			if (reviewLink.clientUserId === ctx.userId) {
+				// RON-201: same CTC source-copy lock for a copy the principal does not own.
+				if (await isCtcSourceCopyLockedForViewer(fileId, ctx.userId)) return null
 				return row
 			}
 			if (reviewLink.enpUserId === ctx.userId) {

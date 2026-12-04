@@ -95,6 +95,7 @@ import { QuicksignNotarizedPdfActions } from "@/features/quicksign/components/qu
 import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refetch-on-socket-reconnect"
 import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
+import { SessionProgressIndicator } from "@/features/session-flow/components/session-progress-indicator"
 import {
 	CERTIFY_CTC_ACTION,
 	clientReviewNextStep,
@@ -103,7 +104,15 @@ import {
 	OPEN_QCHAT_ACTION,
 	PAY_CTC_FEE_ACTION,
 	VERIFY_PRESENCE_AND_SIGN_ACTION,
+	type NextStep,
 } from "@/features/session-flow/lib/next-step-guidance"
+import {
+	sessionProgressIndex,
+	sessionProgressStep,
+	sessionProgressTone,
+	shouldShowSessionProgress,
+	type SessionProgressViewer,
+} from "@/features/session-flow/lib/session-progress"
 
 import {
 	useCancelDocumentReviewRequestMutation,
@@ -113,7 +122,6 @@ import {
 } from "../api/document-review.hooks"
 import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { assignedEnpRoleLabel } from "../lib/client-enp-decision"
-import { clientSessionProgressIndex } from "../lib/client-session-progress"
 import {
 	formatBytes,
 	formatSlotIso,
@@ -138,7 +146,12 @@ import { reviewIsReadyForEnpIenSession } from "../lib/review-is-ready-for-enp-ie
 import { shouldShowSessionRecord } from "../lib/session-record"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { ContactDetailsCard } from "./contact-details-card"
-import { CTC_UNCERTIFIED_PREVIEW_NOTE, CtcCertifiedCopyButton } from "./ctc-certified-copy"
+import {
+	CTC_PREVIEW_LOCKED_NOTE,
+	CTC_UNCERTIFIED_PREVIEW_NOTE,
+	CtcCertifiedCopyButton,
+	ctcLocksPrincipalDocuments,
+} from "./ctc-certified-copy"
 import { CtcDecisionPanel } from "./ctc-decision-panel"
 import { CtcPaymentSection, scrollToCtcPaymentSection } from "./ctc-payment-section"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
@@ -153,7 +166,6 @@ import {
 	MobileTransactionActionBarSpacer,
 } from "./mobile/mobile-transaction-action-bar"
 import { MobileTransactionSummaryCard } from "./mobile/mobile-transaction-summary-card"
-import { SessionProgressSteps } from "./mobile/session-progress-steps"
 import { PublicPoolCancelDialog, type PublicPoolCancelAction } from "./public-pool-cancel-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { RemoveReviewFileButton } from "./remove-review-file-button"
@@ -655,6 +667,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		return null
 	})()
 	const previewRows = documentPreviewRows(request.files)
+	// RON-201: the principal gets no preview or download of a CTC copy before release.
+	const principalCtcLocked = ctcLocksPrincipalDocuments(request.ctc, isRequestClient)
 	const selectedPreview =
 		previewRows.find(row => row.fileObjectId === selectedFileId) ??
 		previewRows.find(row => row.fileObjectId === request.files[0]?.fileObjectId) ??
@@ -852,21 +866,28 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					file => !file.removedReason?.trim() && file.clientSigningDetails?.notarizationMode
 				)?.clientSigningDetails?.notarizationMode
 			) ?? documentNotarizationModeLabel(request.sessionMode))
-	const showMobileProgress = Boolean(
-		mobileClientLayout &&
-		isApprovedMeeting &&
-		approvedMeeting &&
-		!isMeetingStopped(approvedMeeting) &&
-		!hasSplitRenChildren &&
-		!clientUsesIenSigning &&
-		!isConsultation
-	)
-	const mobileProgressIndex = clientSessionProgressIndex({
+	// The 4-step progress indicator sits in the status banner for the client and the assigned
+	// ENP, on phones and on desktop.
+	const showSessionProgress = shouldShowSessionProgress({
+		viewer: isEnp ? "enp" : "client",
+		isApprovedMeeting: Boolean(isApprovedMeeting && approvedMeeting),
+		meetingStopped: isMeetingStopped(approvedMeeting),
+		isConsultation,
+		hasSplitRenChildren,
+		clientUsesIenSigning,
+		isAssignedEnp,
+	})
+	const sessionProgressCurrent = sessionProgressIndex({
 		notarizationComplete: request.notarizationComplete,
 		meetingStatus: approvedMeeting?.status,
 		sessionLive: Boolean(approvedMeetingStarted),
 		startWindowOpen,
 	})
+	const sessionProgressBannerTone = showSessionProgress
+		? sessionProgressTone(sessionProgressCurrent)
+		: undefined
+	const withSessionProgress = (step: NextStep | null, viewer: SessionProgressViewer) =>
+		step && showSessionProgress ? sessionProgressStep(step, sessionProgressCurrent, viewer) : step
 	const showClientAppointmentCancel = Boolean(
 		!isEnp &&
 		approvedMeeting &&
@@ -1137,30 +1158,40 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						isEnp ? (
 							<NextStepBanner
 								className="w-full min-w-0"
-								step={
+								step={withSessionProgress(
 									isCtc && ctcPaymentUi.enpStep
 										? ctcPaymentUi.enpStep
 										: enpReviewNextStep(request, {
 												detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
-											})
-								}
+											}),
+									"enp"
+								)}
+								tone={sessionProgressBannerTone}
 								onAction={request.ctc && canOpenIen ? () => void openIenSession() : undefined}
 								actionDisabled={request.ctc ? quicksignBusy || edstBlocksOpenIen : undefined}
-							/>
+							>
+								{showSessionProgress ? (
+									<SessionProgressIndicator
+										currentIndex={sessionProgressCurrent}
+										className="border-primary/15 mt-3 border-t pt-3 md:px-6"
+									/>
+								) : null}
+							</NextStepBanner>
 						) : profile?.id === request.clientId && !signIenOwnsPresenceAction ? (
 							<NextStepBanner
 								className="w-full min-w-0"
-								step={clientStep}
+								step={withSessionProgress(clientStep, "client")}
+								tone={sessionProgressBannerTone}
 								onAction={clientStepAction}
 								actionDisabled={
 									clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION &&
 									!ienEnpAnchorQ.data?.anchorFresh
 								}
 							>
-								{showMobileProgress ? (
-									<SessionProgressSteps
-										currentIndex={mobileProgressIndex}
-										className="border-primary/15 mt-3 border-t pt-3"
+								{showSessionProgress ? (
+									<SessionProgressIndicator
+										currentIndex={sessionProgressCurrent}
+										className="border-primary/15 mt-3 border-t pt-3 md:px-6"
 									/>
 								) : null}
 							</NextStepBanner>
@@ -1261,6 +1292,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							) : null}
 							{isAssignedEnp &&
 							request.status === "quote_sent" &&
+							// RON-200: a CTC stays quote_sent after payment; offer the notice only while unpaid.
+							(!isCtc || ctcPaymentUi.showSendPaymentNotice) &&
 							request.quoteAppointmentId &&
 							quoteRequiresClientPayment({
 								quotePaymentChannel: request.quotePaymentChannel,
@@ -1455,7 +1488,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								{request.ctc
 									? request.ctc.stage === "certified_released"
 										? CTC_SOURCE_COPY_LOCKED_NOTE
-										: `${CTC_SOURCE_COPY_LOCKED_NOTE} ${CTC_UNCERTIFIED_PREVIEW_NOTE}`
+										: principalCtcLocked
+											? `${CTC_SOURCE_COPY_LOCKED_NOTE} ${CTC_PREVIEW_LOCKED_NOTE}`
+											: `${CTC_SOURCE_COPY_LOCKED_NOTE} ${CTC_UNCERTIFIED_PREVIEW_NOTE}`
 									: isEnp
 										? "Review the document beside the client’s government ID."
 										: clientEditsDocuments
@@ -1588,7 +1623,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 												/>
 											</div>
 										) : null}
-										{notarizedReady && sourceFile?.notarizedResult?.appointmentId ? (
+										{notarizedReady &&
+										!principalCtcLocked &&
+										sourceFile?.notarizedResult?.appointmentId ? (
 											<div className="w-full min-w-0 sm:ml-auto sm:w-auto">
 												<QuicksignNotarizedPdfActions
 													// Project URL is ENP-only; clients use the meeting document route.
@@ -1613,7 +1650,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							</p>
 						) : null}
 						{!mobileClientLayout ? <SigningPartiesOnRequest request={request} /> : null}
-						{selectedPreview && !mobileClientLayout ? (
+						{selectedPreview && !mobileClientLayout && principalCtcLocked ? (
+							<CtcPreviewLockedPlaceholder />
+						) : null}
+						{selectedPreview && !mobileClientLayout && !principalCtcLocked ? (
 							<div className="overflow-hidden rounded-lg border">
 								<DocumentPreviewWithKycPanel
 									fileObjectId={selectedPreview.fileObjectId}
@@ -1663,7 +1703,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			{mobileClientLayout && previewRows.length > 0 ? (
 				<SigningPartiesOnRequest request={request} layout="cards" />
 			) : null}
-			{mobileClientLayout && selectedPreview ? (
+			{mobileClientLayout && selectedPreview && principalCtcLocked ? (
+				<CtcPreviewLockedPlaceholder />
+			) : null}
+			{mobileClientLayout && selectedPreview && !principalCtcLocked ? (
 				<MobileDocumentPreviewCard
 					key={selectedPreview.fileObjectId}
 					fileObjectId={selectedPreview.fileObjectId}
@@ -1913,6 +1956,19 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					/>
 				</>
 			) : null}
+		</div>
+	)
+}
+
+/** RON-201: stands in for the CTC copy preview until the notary certifies and releases it. */
+function CtcPreviewLockedPlaceholder() {
+	return (
+		<div
+			role="status"
+			data-testid="ctc-preview-locked"
+			className="text-muted-foreground flex min-h-40 items-center justify-center rounded-lg border border-dashed p-6 text-center text-sm"
+		>
+			{CTC_PREVIEW_LOCKED_NOTE}
 		</div>
 	)
 }

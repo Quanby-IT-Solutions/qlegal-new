@@ -251,6 +251,7 @@ import {
 	ctcHandoffIsResumable,
 	ctcReviewIdsForSealedProjects,
 } from "./lib/ctc-release"
+import { CTC_DOWNLOAD_LOCKED_MESSAGE, ctcSourceCopyLockedFor } from "./lib/ctc-download-gate"
 import { ctcPaidReadyIntentIsValid } from "./lib/ctc-paid-ready-payment"
 import {
 	CTC_ACCEPT_QUOTE_MESSAGE,
@@ -1301,6 +1302,16 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 
 	async downloadDmsResult(ctx: QlegalSessionContext | null, id: string, fileId: string) {
 		const review = await this.getOne(ctx, id)
+		// RON-201: a CTC's principal gets no output before the copy is certified and released.
+		if (
+			review.ctc &&
+			ctcSourceCopyLockedFor(
+				{ clientUserId: review.clientId, enpUserId: review.enpId, ctcStage: review.ctc.stage },
+				ctx!.userId
+			)
+		) {
+			throw new ORPCError("FORBIDDEN", { message: CTC_DOWNLOAD_LOCKED_MESSAGE })
+		}
 		const matches = review.files.filter(
 			file => file.notarizedResult?.status === "completed" && file.notarizedResult.fileId === fileId
 		)

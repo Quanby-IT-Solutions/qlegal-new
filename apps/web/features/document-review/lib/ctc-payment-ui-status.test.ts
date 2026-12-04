@@ -65,7 +65,8 @@ describe("ctcPaymentUiFlags (RON-187 UI cleanup)", () => {
 		expect(flags.showProofReviewCard).toBe(false)
 		expect(flags.showAwaitingClientPaymentBanner).toBe(false)
 		expect(flags.showClientProofSubmittedCallout).toBe(false)
-		expect(flags.showPaymentConfirmedReadonly).toBe(true)
+		// RON-200: no leftover Direct payment card at paid_ready.
+		expect(flags.showPaymentConfirmedReadonly).toBe(false)
 		expect(flags.showCertifyAction).toBe(true)
 	})
 
