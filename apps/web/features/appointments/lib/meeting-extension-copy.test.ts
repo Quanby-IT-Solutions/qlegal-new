@@ -6,6 +6,8 @@ import {
 	renExtensionControls,
 	resolveExtensionDisplayUnit,
 	shouldHideUnfinishedTimerChoice,
+	switchToEnpCoversExtensionActionLabel,
+	unpaidClientPaysEnpCanCoverHint,
 } from "./meeting-extension-copy"
 
 describe("meeting-extension-copy", () => {
@@ -131,5 +133,7 @@ describe("meeting-extension-copy", () => {
 			"Extend 30 min (no client fee)"
 		)
 		expect(enpCoversExtensionActionLabel("30 min")).toBe("Extend 30 min (ENP covers fee)")
+		expect(switchToEnpCoversExtensionActionLabel()).toBe("Switch to ENP covers")
+		expect(unpaidClientPaysEnpCanCoverHint("₱50")).toMatch(/switch to ENP covers/i)
 	})
 })

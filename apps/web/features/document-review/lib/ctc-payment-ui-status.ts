@@ -220,3 +220,19 @@ export function deriveCtcPaymentUi(input: {
 		enpStep: ctcEnpStatusStep(phase),
 	}
 }
+
+/** RON-223: the ENP records the BIR eDST transaction details before certifying a CTC. */
+export const CTC_EDST_DETAILS_REQUIRED_TEXT =
+	"Payment is confirmed. Record the BIR eDST transaction details in View Details below before you certify the copy."
+
+/**
+ * RON-223: while a CTC quoted with eDST has no saved eDST details, the ENP's Certify step says
+ * what is missing (the action stays disabled by the View Details gate).
+ */
+export function withCtcEdstDetailsRequired(
+	step: NextStep | null,
+	edstDetailsMissing: boolean
+): NextStep | null {
+	if (!step || !edstDetailsMissing || step.action !== CERTIFY_CTC_ACTION) return step
+	return { ...step, instruction: CTC_EDST_DETAILS_REQUIRED_TEXT }
+}

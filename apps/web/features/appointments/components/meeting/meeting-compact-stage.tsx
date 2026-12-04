@@ -6,6 +6,7 @@ import {
 	ParticipantTile,
 	TrackToggle,
 	useCreateLayoutContext,
+	useMaybeLayoutContext,
 	usePinnedTracks,
 	useSpeakingParticipants,
 	useTracks,
@@ -84,17 +85,37 @@ export function MeetingCompactControls({
 	)
 }
 
+export type CompactPanelState = "closed" | "peek" | "expanded"
+
 export function MeetingCompactStage({
 	enpUserId,
 	requireCamera = false,
 	requireScreenShare = false,
 	controlsEnd,
+	panel,
+	panelState = "closed",
+	onMiniStageClick,
+	actionStrip,
+	onParticipantCountChange,
 }: {
 	enpUserId?: string | null
 	requireCamera?: boolean
 	requireScreenShare?: boolean
 	/** Overflow menu + Leave/End, rendered at the end of the control bar. */
 	controlsEnd?: React.ReactNode
+	/**
+	 * Docked panel (Docs / Chat / People) between the video and the controls. Always mounted so
+	 * chat and document state survive; hidden while `panelState` is "closed".
+	 */
+	panel?: React.ReactNode
+	/** "peek": video on top, panel below. "expanded": the video shrinks to a floating tile. */
+	panelState?: CompactPanelState
+	/** Tapping the floating video tile (expanded panel), usually back to peek. */
+	onMiniStageClick?: () => void
+	/** Contextual call-to-action shown just above the controls (sign now, low time, ENB). */
+	actionStrip?: React.ReactNode
+	/** Number of people in the room (one camera track or placeholder each). */
+	onParticipantCountChange?: (count: number) => void
 }) {
 	// LiveKit layout pin, local to this viewer (same mechanism as the desktop focus toggle).
 	const layoutContext = useCreateLayoutContext()
@@ -103,6 +124,11 @@ export function MeetingCompactStage({
 	const pinDispatch = layoutContext.pin.dispatch
 	const [page, setPage] = React.useState(0)
 	const [stageRef, size] = useElementSize<HTMLDivElement>()
+	const [bodyRef, bodySize] = useElementSize<HTMLDivElement>()
+	const bodyLandscape = bodySize.width > bodySize.height * 1.05
+	const hasPanel = panel !== undefined && panelState !== "closed"
+	// Portrait + expanded: the stage becomes a small floating tile over the panel.
+	const mini = hasPanel && panelState === "expanded" && !bodyLandscape
 	const swipeStart = React.useRef<{ x: number; y: number } | null>(null)
 
 	const tracks = useTracks(
@@ -132,7 +158,12 @@ export function MeetingCompactStage({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[layoutKey, pinnedKey]
 	)
-	const geometry = computeCompactGeometry(layout, size, page)
+	const geometry = computeCompactGeometry(layout, size, page, { mini })
+	const participantCount = compactTracks.filter(track => track.kind === "camera").length
+
+	React.useEffect(() => {
+		onParticipantCountChange?.(participantCount)
+	}, [onParticipantCountChange, participantCount])
 
 	// The pinned participant left (or stopped sharing): clear the pin automatically.
 	React.useEffect(() => {
@@ -193,133 +224,173 @@ export function MeetingCompactStage({
 		<LayoutContextProvider value={layoutContext}>
 			<div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
 				<div
-					ref={stageRef}
-					data-slot="meeting-compact-stage"
-					data-layout-mode={layout.mode}
-					data-orientation={geometry.orientation}
-					className="relative min-h-0 flex-1 touch-none overflow-hidden select-none"
-					onPointerDown={onPointerDown}
-					onPointerUp={onPointerUp}
-					onPointerCancel={() => {
-						swipeStart.current = null
-					}}
+					ref={bodyRef}
+					data-slot="meeting-compact-body"
+					data-panel-state={panel === undefined ? undefined : panelState}
+					className={cn(
+						"relative flex min-h-0 min-w-0 flex-1 overflow-hidden",
+						hasPanel && bodyLandscape ? "flex-row" : "flex-col"
+					)}
 				>
-					{orderedTracks.map(track => {
-						const id = compactTileKey(track)
-						const rect = geometry.rects[id]
-						const isShare = track.source === Track.Source.ScreenShare
-						const isPrimary = layout.primaryId === id
-						const isPip = layout.pipId === id
-						const isSpeaking = !isShare && speakingIds.has(track.participant.identity)
-						const isPinned = pinnedKey === id
-						const tileLabel = isShare
-							? `${track.participant.name || track.participant.identity}'s screen`
-							: track.participant.name || track.participant.identity
-						return (
-							<div
-								key={id}
-								data-tile-role={isPrimary ? "primary" : isPip ? "pip" : "strip"}
-								data-tile-key={id}
-								aria-hidden={rect && !rect.visible ? true : undefined}
-								className={cn(
-									"absolute top-0 left-0 overflow-hidden rounded-lg bg-neutral-900 transition-[transform,width,height,opacity] duration-300 ease-out motion-reduce:transition-none",
-									isPip && "shadow-lg ring-1 ring-white/30"
-								)}
-								style={
-									rect
-										? {
-												transform: `translate3d(${rect.x}px, ${rect.y}px, 0)`,
-												width: rect.width,
-												height: rect.height,
-												opacity: rect.visible ? 1 : 0,
-												pointerEvents: rect.visible ? undefined : "none",
-												zIndex: rect.zIndex,
-											}
-										: { width: 0, height: 0, opacity: 0, pointerEvents: "none" }
-								}
-							>
-								<ParticipantTile
-									trackRef={track}
+					<div
+						ref={stageRef}
+						data-slot="meeting-compact-stage"
+						data-layout-mode={layout.mode}
+						data-orientation={geometry.orientation}
+						data-mini={mini ? "" : undefined}
+						className={cn(
+							"relative touch-none overflow-hidden select-none",
+							mini
+								? "absolute right-2 bottom-2 z-[8] h-40 w-[7.5rem] cursor-pointer rounded-xl bg-black shadow-xl ring-2 ring-white/90 [&_.lk-participant-metadata]:hidden"
+								: "min-h-0 min-w-0 flex-1"
+						)}
+						onClick={mini ? onMiniStageClick : undefined}
+						onPointerDown={onPointerDown}
+						onPointerUp={onPointerUp}
+						onPointerCancel={() => {
+							swipeStart.current = null
+						}}
+					>
+						{orderedTracks.map(track => {
+							const id = compactTileKey(track)
+							const rect = geometry.rects[id]
+							const isShare = track.source === Track.Source.ScreenShare
+							const isPrimary = layout.primaryId === id
+							const isPip = layout.pipId === id
+							const isSpeaking = !isShare && speakingIds.has(track.participant.identity)
+							const isPinned = pinnedKey === id
+							const tileLabel = isShare
+								? `${track.participant.name || track.participant.identity}'s screen`
+								: track.participant.name || track.participant.identity
+							return (
+								<div
+									key={id}
+									data-tile-role={isPrimary ? "primary" : isPip ? "pip" : "strip"}
+									data-tile-key={id}
+									aria-hidden={rect && !rect.visible ? true : undefined}
 									className={cn(
-										"h-full min-h-0 w-full [&_.lk-focus-toggle-button]:hidden [&_video]:h-full [&_video]:w-full",
-										isShare ? "[&_video]:object-contain" : "[&_video]:object-cover",
-										!isPrimary && "[&_.lk-participant-metadata]:text-[0.625rem]"
+										"absolute top-0 left-0 overflow-hidden rounded-lg bg-neutral-900 transition-[transform,width,height,opacity] duration-300 ease-out motion-reduce:transition-none",
+										isPip && "shadow-lg ring-1 ring-white/30"
 									)}
-								/>
-								{isSpeaking ? (
-									<div
-										aria-hidden
-										className="pointer-events-none absolute inset-0 rounded-lg ring-2 ring-emerald-400 ring-inset"
-									/>
-								) : null}
-								<button
-									type="button"
-									data-pin-button
-									aria-pressed={isPinned}
-									aria-label={`${isPinned ? "Unpin" : "Pin"} ${tileLabel}`}
-									title={isPinned ? "Unpin" : "Pin as main view"}
-									onClick={event => {
-										event.stopPropagation()
-										togglePin(track)
-									}}
-									className="absolute top-0 right-0 z-[1] flex size-11 items-center justify-center focus-visible:outline-none [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-white"
+									style={
+										rect
+											? {
+													transform: `translate3d(${rect.x}px, ${rect.y}px, 0)`,
+													width: rect.width,
+													height: rect.height,
+													opacity: rect.visible ? 1 : 0,
+													pointerEvents: rect.visible ? undefined : "none",
+													zIndex: rect.zIndex,
+												}
+											: { width: 0, height: 0, opacity: 0, pointerEvents: "none" }
+									}
 								>
-									<span
+									<ParticipantTile
+										trackRef={track}
 										className={cn(
-											"flex size-7 items-center justify-center rounded-full border shadow-sm",
-											isPinned
-												? "border-white bg-white text-black"
-												: "border-white/25 bg-black/60 text-white"
+											"h-full min-h-0 w-full [&_.lk-focus-toggle-button]:hidden [&_video]:h-full [&_video]:w-full",
+											isShare ? "[&_video]:object-contain" : "[&_video]:object-cover",
+											!isPrimary && "[&_.lk-participant-metadata]:text-[0.625rem]"
 										)}
-									>
-										<svg
-											viewBox="0 0 24 24"
-											width="14"
-											height="14"
-											fill="none"
-											stroke="currentColor"
-											strokeWidth="2"
-											strokeLinecap="round"
-											strokeLinejoin="round"
+									/>
+									{isSpeaking ? (
+										<div
 											aria-hidden
+											className="pointer-events-none absolute inset-0 rounded-lg ring-2 ring-emerald-400 ring-inset"
+										/>
+									) : null}
+									{mini ? null : (
+										<button
+											type="button"
+											data-pin-button
+											aria-pressed={isPinned}
+											aria-label={`${isPinned ? "Unpin" : "Pin"} ${tileLabel}`}
+											title={isPinned ? "Unpin" : "Pin as main view"}
+											onClick={event => {
+												event.stopPropagation()
+												togglePin(track)
+											}}
+											className="absolute top-0 right-0 z-[1] flex size-11 items-center justify-center focus-visible:outline-none [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-white"
 										>
-											<path d="M12 17v5" />
-											<path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" />
-										</svg>
-									</span>
-								</button>
-							</div>
-						)
-					})}
-					{showIndicator ? (
-						<div
-							className={cn(
-								"absolute z-[4] flex items-center gap-1.5 text-[0.625rem] text-white/80",
-								geometry.orientation === "portrait"
-									? "bottom-0 left-1/2 h-[18px] -translate-x-1/2"
-									: "top-1/2 right-0 w-[18px] -translate-y-1/2 flex-col"
-							)}
-							aria-label={`Participants page ${geometry.page + 1} of ${geometry.pageCount}`}
-						>
-							{Array.from({ length: geometry.pageCount }, (_, index) => (
-								<button
-									key={index}
-									type="button"
-									aria-label={`Show participants page ${index + 1}`}
-									aria-current={index === geometry.page ? "page" : undefined}
-									onClick={() => goToPage(index)}
-									className={cn(
-										"size-2 rounded-full transition-colors",
-										index === geometry.page ? "bg-white" : "bg-white/40"
+											<span
+												className={cn(
+													"flex size-7 items-center justify-center rounded-full border shadow-sm",
+													isPinned
+														? "border-white bg-white text-black"
+														: "border-white/25 bg-black/60 text-white"
+												)}
+											>
+												<svg
+													viewBox="0 0 24 24"
+													width="14"
+													height="14"
+													fill="none"
+													stroke="currentColor"
+													strokeWidth="2"
+													strokeLinecap="round"
+													strokeLinejoin="round"
+													aria-hidden
+												>
+													<path d="M12 17v5" />
+													<path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" />
+												</svg>
+											</span>
+										</button>
 									)}
-								/>
-							))}
-							<span className="tabular-nums">
-								{geometry.page + 1}/{geometry.pageCount}
-							</span>
+								</div>
+							)
+						})}
+						{showIndicator ? (
+							<div
+								className={cn(
+									"absolute z-[4] flex items-center gap-1.5 text-[0.625rem] text-white/80",
+									geometry.orientation === "portrait"
+										? "bottom-0 left-1/2 h-[18px] -translate-x-1/2"
+										: "top-1/2 right-0 w-[18px] -translate-y-1/2 flex-col"
+								)}
+								aria-label={`Participants page ${geometry.page + 1} of ${geometry.pageCount}`}
+							>
+								{Array.from({ length: geometry.pageCount }, (_, index) => (
+									<button
+										key={index}
+										type="button"
+										aria-label={`Show participants page ${index + 1}`}
+										aria-current={index === geometry.page ? "page" : undefined}
+										onClick={() => goToPage(index)}
+										className={cn(
+											"size-2 rounded-full transition-colors",
+											index === geometry.page ? "bg-white" : "bg-white/40"
+										)}
+									/>
+								))}
+								<span className="tabular-nums">
+									{geometry.page + 1}/{geometry.pageCount}
+								</span>
+							</div>
+						) : null}
+					</div>
+					{panel !== undefined ? (
+						<div
+							data-slot="meeting-compact-panel"
+							data-panel-state={panelState}
+							className={cn(
+								"flex min-h-0 min-w-0 flex-col",
+								!hasPanel && "hidden",
+								hasPanel &&
+									(bodyLandscape
+										? panelState === "expanded"
+											? "h-full w-[min(30rem,62%)] shrink-0"
+											: "h-full w-[min(22rem,50%)] shrink-0"
+										: panelState === "expanded"
+											? "flex-1"
+											: "h-[52%] shrink-0")
+							)}
+						>
+							{panel}
 						</div>
 					) : null}
 				</div>
+				{actionStrip}
 				<MeetingCompactControls
 					requireCamera={requireCamera}
 					requireScreenShare={requireScreenShare}
@@ -327,5 +398,106 @@ export function MeetingCompactStage({
 				/>
 			</div>
 		</LayoutContextProvider>
+	)
+}
+
+/**
+ * Compact People list (docked panel). Lists everyone in the room and lets this viewer pin any
+ * of them as the main view, using the same local LiveKit layout pin as the tile buttons.
+ * Must render inside `MeetingCompactStage` (its layout context).
+ */
+export function CompactPeopleList({
+	enpUserId,
+	selfDisplayName,
+}: {
+	enpUserId?: string | null
+	selfDisplayName?: string
+}) {
+	const layoutContext = useMaybeLayoutContext()
+	const pinnedRef = usePinnedTracks(layoutContext)[0]
+	const pinnedKey = pinnedRef ? compactTileKey(pinnedRef) : null
+	const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }], {
+		onlySubscribed: false,
+	})
+	const people = tracks.slice().sort((a, b) => {
+		const aEnp = participantLooksLikeEnp(a.participant, enpUserId)
+		const bEnp = participantLooksLikeEnp(b.participant, enpUserId)
+		if (aEnp !== bEnp) return aEnp ? -1 : 1
+		if (a.participant.isLocal !== b.participant.isLocal) return a.participant.isLocal ? -1 : 1
+		return (a.participant.joinedAt?.getTime() ?? 0) - (b.participant.joinedAt?.getTime() ?? 0)
+	})
+
+	if (people.length === 0) {
+		return <p className="text-muted-foreground px-1 py-2 text-xs">Waiting for others to join…</p>
+	}
+
+	return (
+		<div className="flex flex-col">
+			<p className="text-muted-foreground px-1 pb-1 text-[0.6875rem]">
+				Pin someone to keep them as your main view. Only you see this.
+			</p>
+			<ul className="divide-border/60 divide-y" data-slot="compact-people-list">
+				{people.map(track => {
+					const key = compactTileKey(track)
+					const name = track.participant.name?.trim() || track.participant.identity
+					const isYou =
+						track.participant.isLocal || (selfDisplayName ? name === selfDisplayName : false)
+					const isEnp = participantLooksLikeEnp(track.participant, enpUserId)
+					const isPinned = pinnedKey === key
+					return (
+						<li key={key} className="flex min-h-12 items-center gap-2.5 px-1">
+							<span
+								aria-hidden
+								className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+							>
+								{name.slice(0, 1).toUpperCase()}
+							</span>
+							<span className="min-w-0 flex-1">
+								<span className="block truncate text-sm">
+									{name}
+									{isYou ? " (you)" : ""}
+								</span>
+								<span className="text-muted-foreground block text-[0.6875rem]">
+									{isEnp ? "ENP · Notary" : isYou ? "You" : "Connected"}
+								</span>
+							</span>
+							<button
+								type="button"
+								data-people-pin={key}
+								aria-pressed={isPinned}
+								aria-label={`${isPinned ? "Unpin" : "Pin"} ${name}`}
+								title={isPinned ? "Unpin" : "Pin as main view"}
+								onClick={() =>
+									layoutContext?.pin.dispatch?.(
+										isPinned ? { msg: "clear_pin" } : { msg: "set_pin", trackReference: track }
+									)
+								}
+								className={cn(
+									"flex size-11 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:ring-2 focus-visible:outline-none",
+									isPinned
+										? "border-primary bg-primary text-primary-foreground"
+										: "border-border text-muted-foreground hover:bg-muted"
+								)}
+							>
+								<svg
+									viewBox="0 0 24 24"
+									width="16"
+									height="16"
+									fill="none"
+									stroke="currentColor"
+									strokeWidth="2"
+									strokeLinecap="round"
+									strokeLinejoin="round"
+									aria-hidden
+								>
+									<path d="M12 17v5" />
+									<path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" />
+								</svg>
+							</button>
+						</li>
+					)
+				})}
+			</ul>
+		</div>
 	)
 }

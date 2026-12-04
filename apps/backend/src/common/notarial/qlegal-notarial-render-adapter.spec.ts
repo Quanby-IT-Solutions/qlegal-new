@@ -500,6 +500,49 @@ describe("qlegal notarial render adapter", () => {
 		expect(clause.startsWith(CTC_CERTIFICATE_CLAUSE_TEXT ?? "")).toBe(true)
 	})
 
+	it("prints eDST PAID for a CTC with a recorded eDST receipt, EXEMPT only for old CTCs without stamps (RON-223)", () => {
+		const ctc = {
+			originalEntryNo: "62-23-11-2026",
+			originalNotarizedOn: "November 10, 2026",
+			certifiedOn: "November 25, 2026",
+			referenceNo: "CTC-20261123-ABCDEF",
+			requester: { userId: "client-1", name: "Juan Dela Cruz", email: "juan@example.com" },
+		}
+		const plain = baseRows()
+		const paid = qlegalRowsToNotarialRenderInput({
+			...plain,
+			notarizationType: "copy_certification",
+			ctc,
+			receipt: plain.receipt && {
+				...plain.receipt,
+				amountCentavos: 6000,
+				atcCode: "DS114",
+				edstCount: 2,
+				notarizationType: "copy_certification",
+			},
+		})
+		expect(paid.edst.status).toBe("PAID")
+		expect(paid.edst.reference).toBe("BIR-REF-7781")
+		expect(paid.edst.amount).toBe("PHP 60.00")
+		expect(paid.edst.dsCode).toBe("DS114")
+
+		const legacy = qlegalRowsToNotarialRenderInput({
+			...plain,
+			notarizationType: "copy_certification",
+			ctc,
+			receipt: plain.receipt && {
+				...plain.receipt,
+				transactionNo: null,
+				paidAt: null,
+				amountCentavos: null,
+				atcCode: null,
+				edstCount: 0,
+				notarizationType: "copy_certification",
+			},
+		})
+		expect(legacy.edst.status).toBe("EXEMPT")
+	})
+
 	it("selects the Contract Affecting Land certificate from the receipt's document type", async () => {
 		const plain = baseRows()
 		const land = (documentType: string, notarizationType = "acknowledgment") =>

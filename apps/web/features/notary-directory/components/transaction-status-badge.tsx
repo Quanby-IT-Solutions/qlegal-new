@@ -8,10 +8,11 @@ import { cn } from "@/core/lib/utils"
 import { TRANSACTION_STATUSES, type TransactionStatus } from "../lib/transaction-calendar"
 
 /**
- * Paid, free, rescheduled and cancelled have to read apart at a glance, not only by hue:
- * paid is a solid green chip, free a soft teal one, rescheduled a light amber one,
- * cancelled a grey one with its title struck through — the way a calendar shows an event
- * that is no longer happening.
+ * Paid, free, completed, rescheduled and cancelled have to read apart at a glance, not
+ * only by hue: paid is a solid green chip, free a soft teal one, completed a light green
+ * chip (the same tone as the list's Completed pill, so a finished session is not mistaken
+ * for a still-open paid one), rescheduled a light amber one, cancelled a grey one with
+ * its title struck through — the way a calendar shows an event that is no longer happening.
  */
 export const STATUS_STYLES: Record<
 	TransactionStatus,
@@ -29,6 +30,13 @@ export const STATUS_STYLES: Record<
 		chip: "bg-teal-100 text-teal-900 dark:bg-teal-500/20 dark:text-teal-100",
 		pill: "bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200",
 		rail: "before:bg-teal-500",
+		title: "",
+	},
+	completed: {
+		dot: "bg-emerald-600",
+		chip: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100",
+		pill: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200",
+		rail: "before:bg-emerald-600",
 		title: "",
 	},
 	rescheduled: {
@@ -54,6 +62,7 @@ export const STATUS_LABEL = Object.fromEntries(
 const STATUS_ICONS = {
 	paid: CheckmarkCircle02Icon,
 	free: CheckmarkCircle02Icon,
+	completed: CheckmarkCircle02Icon,
 	rescheduled: Clock01Icon,
 	cancelled: Cancel01Icon,
 } as const

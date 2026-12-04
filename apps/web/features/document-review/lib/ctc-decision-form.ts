@@ -1,6 +1,8 @@
 import {
 	CTC_LIST_ITEM_MAX,
 	CTC_LIST_MAX_ITEMS,
+	normalizeEdstAtcCode,
+	parseEdstAmountPhp,
 	type ApproveCtcReview,
 	type CtcCommissionVerification,
 	type CtcDenialReason,
@@ -120,6 +122,20 @@ export function toDenyCtcInput(id: string, state: DenyCtcFormState): DenyCtcRevi
 		explanation: state.explanation.trim(),
 		additionalRequirements: linesToList(state.additionalRequirements),
 	}
+}
+
+/**
+ * RON-223: a CTC is not exempt from eDST. At least one stamp, a per-stamp amount above ₱0 and
+ * an ATC code are required — there is no default amount; the ENP always enters it.
+ */
+export function ctcEdstError(
+	count: number,
+	stamp: { amountPhp: string; atcCode: string } | undefined
+): string | null {
+	if (!Number.isFinite(count) || count < 1) return "Attach at least 1 eDST stamp."
+	if (parseEdstAmountPhp(stamp?.amountPhp ?? "") < 1) return "Enter the eDST amount per stamp."
+	if (!normalizeEdstAtcCode(stamp?.atcCode ?? "")) return "Enter the eDST ATC code."
+	return null
 }
 
 /** RON-126: the CTC fee is a whole peso amount above ₱0 (₱0 / waived are not allowed). */

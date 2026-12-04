@@ -72,7 +72,10 @@ import {
 	type SessionChargesExportInput,
 } from "@/features/appointments/lib/export-session-charges"
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
-import { resolveExtensionDisplayUnit } from "@/features/appointments/lib/meeting-extension-copy"
+import {
+	resolveExtensionDisplayUnit,
+	unpaidClientPaysEnpCanCoverHint,
+} from "@/features/appointments/lib/meeting-extension-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	fetchNotarizedPdfBlob,
@@ -1748,7 +1751,7 @@ export function SessionDocumentsPanel({
 							<p className="text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 								{isClient
 									? `Open the Payment tab to pay ${extensionFeeLabel} and upload proof so the extra ${extensionUnit.durationPhrase} can start.`
-									: `Extra meeting time (${extensionFeeLabel}) is unpaid. Notarized documents stay locked until the client settles it.`}
+									: `Extra meeting time (${extensionFeeLabel}) is unpaid. Notarized documents stay locked until the client settles it. ${unpaidClientPaysEnpCanCoverHint(extensionFeeLabel)}`}
 							</p>
 							{isClient && onOpenPaymentTab ? (
 								<Button

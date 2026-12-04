@@ -274,6 +274,7 @@ import {
 	renderLetterPdf,
 } from "./lib/ctc-letters"
 import { ctcPaidReadyIntentIsValid } from "./lib/ctc-paid-ready-payment"
+import { ctcQuoteFileValues } from "./lib/ctc-quote-edst"
 import {
 	CTC_CERTIFIED_COPY_NOT_FOUND_MESSAGE,
 	CTC_CERTIFIED_COPY_NOT_RELEASED_MESSAGE,
@@ -4127,10 +4128,12 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			workspaceSubOrgId: await this.tokens.resolveEnpWalletWorkspaceForActor(ctx, enpUserId),
 		})
 
+		// RON-223: the file fee is the total charged (notarial fee + eDST) and the eDST is stored
+		// on the file, like a regular review quote, so payment and the seal follow it.
 		await db
 			.update(documentReviewRequestFiles)
 			.set({
-				feePhp: input.feePhp,
+				...ctcQuoteFileValues(input),
 				notarizationType: CTC_NOTARIZATION_TYPE,
 				signingMode: "pre_signed",
 				clientSigningMode: "pre_signed",

@@ -78,4 +78,19 @@ describe("CtcPaymentSection (RON-141)", () => {
 		)
 		expect(screen.getByTestId("quote-payment-content")).toBeVisible()
 	})
+
+	it("shows the notarial fee, the eDST and the total for a CTC quoted with eDST (RON-223)", () => {
+		render(
+			<CtcPaymentSection
+				quoteAppointmentId="apt-1"
+				feePhp={360}
+				edstAmountPhp={60}
+				paymentStatus={status({ availablePaymentChannels: ["external", "altpaynet"] })}
+			/>
+		)
+		const breakdown = screen.getByLabelText("Quote breakdown")
+		expect(breakdown).toHaveTextContent("Notarial fee₱300")
+		expect(breakdown).toHaveTextContent("eDST (documentary stamp tax)₱60")
+		expect(breakdown).toHaveTextContent("Total to pay₱360")
+	})
 })

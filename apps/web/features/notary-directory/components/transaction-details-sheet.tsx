@@ -22,8 +22,8 @@ import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
-import { IenGuestSessionStatusCard } from "@/features/appointments/components/ien-guest-session-status-card"
 import { AppointmentRegistrationIntakeSection } from "@/features/appointments/components/appointment-registration-intake-section"
+import { IenGuestSessionStatusCard } from "@/features/appointments/components/ien-guest-session-status-card"
 import {
 	appointmentStatusDisplayLabel,
 	NOTARIZATION_TYPE_LABELS,
@@ -108,7 +108,7 @@ function TransactionDetailsBody({
 	viewerIsClient: boolean
 	notarizationComplete: boolean | null
 }) {
-	const calendarStatus = transactionStatus(appointment)
+	const calendarStatus = transactionStatus(appointment, { notarizationComplete })
 	const clientStatus = clientStatusFromAppointment(appointment, { notarizationComplete })
 	const start = transactionStart(appointment)
 	const end = start ? new Date(start.getTime() + appointment.durationMinutes * 60_000) : null

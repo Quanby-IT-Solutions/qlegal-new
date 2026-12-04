@@ -11,21 +11,29 @@ import {
 
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
+import { isAppointmentRescheduledWaiting } from "@/features/appointments/lib/labels"
+import { isClientEndedAppointmentComplete } from "@/features/notary-directory/lib/client-transaction-rows"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 /**
  * What the Transactions calendar shows a booking as.
  *
  * Only bookings that went somewhere make the calendar: paid (the principal accepted the
- * quote and the session is confirmed, running or done), free (fee waived, e.g. staff OFW
- * consult), rescheduled (the notary moved it after that), or cancelled. A booking still
- * waiting on a quote is not a transaction yet — it lives in the list view with the uploads.
+ * quote and the session is confirmed or running), free (fee waived, e.g. staff OFW
+ * consult), completed (the session ended and the work is finished — same rule as the
+ * Transactions list), rescheduled (confirmed, waiting on the new start window), or
+ * cancelled. A booking still waiting on a quote is not a transaction yet — it lives in
+ * the list view with the uploads.
+ *
+ * Finished work is never labelled Rescheduled just because it was moved earlier, and
+ * never left as Paid once the notarization is complete.
  */
-export type TransactionStatus = "paid" | "free" | "rescheduled" | "cancelled"
+export type TransactionStatus = "paid" | "free" | "completed" | "rescheduled" | "cancelled"
 
 export const TRANSACTION_STATUSES: { key: TransactionStatus; label: string }[] = [
 	{ key: "paid", label: "Paid" },
 	{ key: "free", label: "Free" },
+	{ key: "completed", label: "Completed" },
 	{ key: "rescheduled", label: "Rescheduled" },
 	{ key: "cancelled", label: "Cancelled" },
 ]
@@ -40,7 +48,13 @@ export const TRANSACTION_SERVICES: { key: TransactionService; label: string }[] 
 
 type ClassifiableAppointment = Pick<
 	Appointment,
-	"status" | "rescheduledAt" | "quotePaymentChannel" | "bookingPaymentMethod"
+	| "status"
+	| "rescheduledAt"
+	| "canStart"
+	| "appointmentPurpose"
+	| "enbSigningStatus"
+	| "quotePaymentChannel"
+	| "bookingPaymentMethod"
 >
 
 export function isWaivedAppointmentFee(
@@ -63,7 +77,10 @@ export function isWaivedConsultationAppointment(
 	)
 }
 
-export function transactionStatus(appointment: ClassifiableAppointment): TransactionStatus | null {
+export function transactionStatus(
+	appointment: ClassifiableAppointment,
+	opts?: { notarizationComplete?: boolean | null }
+): TransactionStatus | null {
 	if (appointment.status === "cancelled" || appointment.status === "declined") return "cancelled"
 	if (
 		appointment.status !== "confirmed" &&
@@ -72,7 +89,13 @@ export function transactionStatus(appointment: ClassifiableAppointment): Transac
 	) {
 		return null
 	}
-	if (appointment.rescheduledAt) return "rescheduled"
+	// Same "finished work" rule as the client's Transactions list and details page.
+	if (appointment.status === "ended" && isClientEndedAppointmentComplete(appointment, opts)) {
+		return "completed"
+	}
+	// Only while the confirmed booking is waiting on the new start window — not after
+	// the session has started or ended, even if it was moved earlier.
+	if (isAppointmentRescheduledWaiting(appointment)) return "rescheduled"
 	return isWaivedAppointmentFee(appointment) ? "free" : "paid"
 }
 
@@ -116,13 +139,30 @@ export type CalendarTransaction<T extends Appointment = Appointment> = {
 	end: Date
 }
 
+/** Linked uploads that have finished notarization, keyed by approved appointment id. */
+export function notarizationCompleteByAppointment(
+	uploads: Pick<DocumentReviewRequest, "approvedAppointmentId" | "notarizationComplete">[]
+): Map<string, boolean> {
+	const map = new Map<string, boolean>()
+	for (const upload of uploads) {
+		const linkedId = upload.approvedAppointmentId?.trim()
+		if (linkedId && upload.notarizationComplete === true && !map.has(linkedId)) {
+			map.set(linkedId, true)
+		}
+	}
+	return map
+}
+
 /** Calendar-worthy bookings by local day, each day earliest first. */
 export function groupTransactionsByDay<T extends Appointment>(
-	appointments: T[]
+	appointments: T[],
+	completeByAppointment?: ReadonlyMap<string, boolean>
 ): Map<string, CalendarTransaction<T>[]> {
 	const byDay = new Map<string, CalendarTransaction<T>[]>()
 	for (const appointment of appointments) {
-		const status = transactionStatus(appointment)
+		const status = transactionStatus(appointment, {
+			notarizationComplete: completeByAppointment?.get(appointment.id) ?? null,
+		})
 		const start = transactionStart(appointment)
 		if (!status || !start) continue
 		const end = new Date(start.getTime() + appointment.durationMinutes * 60_000)
