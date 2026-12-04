@@ -18,14 +18,31 @@ import {
 	CommandItem,
 	CommandList,
 } from "@/core/components/ui/command"
+import {
+	MobilePickerSheet,
+	MobilePickerSheetContext,
+	useMobilePickerSheet,
+} from "@/core/components/ui/mobile-picker-sheet"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { cn } from "@/core/lib/utils"
 
 export const SelectAppearanceContext = React.createContext(false)
 
-export function SearchableSelectScope({ children }: { children: React.ReactNode }) {
-	return (
+export function SearchableSelectScope({
+	children,
+	mobileSheet = false,
+}: {
+	children: React.ReactNode
+	/** Below `md`, open searchable dropdowns as a bottom-sheet picker instead of a popover. */
+	mobileSheet?: boolean
+}) {
+	const content = (
 		<SelectAppearanceContext.Provider value={true}>{children}</SelectAppearanceContext.Provider>
+	)
+	return mobileSheet ? (
+		<MobilePickerSheetContext.Provider value={true}>{content}</MobilePickerSheetContext.Provider>
+	) : (
+		content
 	)
 }
 
@@ -80,32 +97,75 @@ function SearchableSelectRoot(props: React.ComponentProps<typeof SelectPrimitive
 	collect(props.children)
 	const selected = options.find(option => option.value === value)
 	const listId = React.useId()
-	return (
-		<Popover open={open} onOpenChange={setOpen} modal={false}>
-			<PopoverTrigger
-				id={trigger.id}
-				disabled={props.disabled || trigger.disabled}
-				role="combobox"
-				aria-expanded={open}
-				aria-controls={listId}
-				aria-label={trigger["aria-label"]}
-				aria-invalid={trigger["aria-invalid"]}
-				aria-describedby={trigger["aria-describedby"]}
+	const mobileSheet = useMobilePickerSheet()
+	const chooseOption = (option: (typeof options)[number]) => {
+		setLocalValue(option.value)
+		;(props.onValueChange as ((value: unknown) => void) | undefined)?.(option.value)
+		setOpen(false)
+	}
+	const triggerProps = {
+		"id": trigger.id,
+		"disabled": props.disabled || trigger.disabled,
+		"role": "combobox",
+		"aria-expanded": open,
+		"aria-controls": listId,
+		"aria-label": trigger["aria-label"],
+		"aria-invalid": trigger["aria-invalid"],
+		"aria-describedby": trigger["aria-describedby"],
+		"className": cn(
+			"border-input focus-visible:ring-ring/50 flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:ring-3 disabled:opacity-50",
+			trigger.className
+		),
+	} as const
+	const triggerContent = (
+		<>
+			<span
 				className={cn(
-					"border-input focus-visible:ring-ring/50 flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:ring-3 disabled:opacity-50",
-					trigger.className
+					"min-w-0 flex-1 text-left leading-snug",
+					!selected && "text-muted-foreground"
 				)}
 			>
-				<span
-					className={cn(
-						"min-w-0 flex-1 text-left leading-snug",
-						!selected && "text-muted-foreground"
-					)}
+				{selected?.label ?? placeholder}
+			</span>
+			<HugeiconsIcon icon={UnfoldMoreIcon} className="size-4 shrink-0" />
+		</>
+	)
+	if (mobileSheet) {
+		return (
+			<>
+				<button
+					type="button"
+					{...triggerProps}
+					aria-haspopup="dialog"
+					onClick={() => setOpen(true)}
 				>
-					{selected?.label ?? placeholder}
-				</span>
-				<HugeiconsIcon icon={UnfoldMoreIcon} className="size-4 shrink-0" />
-			</PopoverTrigger>
+					{triggerContent}
+				</button>
+				<MobilePickerSheet
+					open={open}
+					onOpenChange={setOpen}
+					title={trigger["aria-label"] ?? placeholder}
+					searchPlaceholder="Search options…"
+					emptyText="No options found."
+					listId={listId}
+					options={options.map((option, index) => ({
+						key: String(index),
+						label: option.label,
+						text: optionText(option.label),
+						selected: option.value === value,
+						disabled: option.disabled,
+					}))}
+					onSelect={key => {
+						const option = options[Number(key)]
+						if (option) chooseOption(option)
+					}}
+				/>
+			</>
+		)
+	}
+	return (
+		<Popover open={open} onOpenChange={setOpen} modal={false}>
+			<PopoverTrigger {...triggerProps}>{triggerContent}</PopoverTrigger>
 			<PopoverContent
 				align="start"
 				side="bottom"
@@ -128,11 +188,7 @@ function SearchableSelectRoot(props: React.ComponentProps<typeof SelectPrimitive
 									disabled={option.disabled}
 									data-checked={option.value === value || undefined}
 									className="items-start py-2.5 whitespace-normal"
-									onSelect={() => {
-										setLocalValue(option.value)
-										;(props.onValueChange as ((value: unknown) => void) | undefined)?.(option.value)
-										setOpen(false)
-									}}
+									onSelect={() => chooseOption(option)}
 								>
 									{option.label}
 								</CommandItem>

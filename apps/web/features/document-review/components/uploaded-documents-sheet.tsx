@@ -72,6 +72,7 @@ export function UploadedDocumentsSheet({
 	onSelect,
 	isDone,
 	expandedClassName,
+	selectionMissing = false,
 }: {
 	documents: UploadedDocument[]
 	/** Omit to list the files without a remove button (e.g. on the details step). */
@@ -89,6 +90,8 @@ export function UploadedDocumentsSheet({
 	isDone?: (doc: UploadedDocument, index: number) => boolean
 	/** Extra classes while open (and while dragging), e.g. a fixed open height. */
 	expandedClassName?: string
+	/** Next was tapped before any document was picked: rows and checkboxes turn red. */
+	selectionMissing?: boolean
 }) {
 	const [expandedState, setExpandedState] = React.useState(false)
 	const expanded = expandedProp ?? expandedState
@@ -344,7 +347,8 @@ export function UploadedDocumentsSheet({
 										done &&
 											!isCurrent &&
 											"border-[color:color-mix(in_oklab,#3b82f6_28%,var(--border))] bg-[color:color-mix(in_oklab,#3b82f6_12%,var(--background))]",
-										isCurrent && "border-2 border-[#1e3a8a] dark:border-[#8fb4ff]"
+										isCurrent && "border-2 border-[#1e3a8a] dark:border-[#8fb4ff]",
+										onSelect && selectionMissing && "border-destructive border-[1.5px]"
 									)}
 								>
 									{onSelect ? (
@@ -354,6 +358,28 @@ export function UploadedDocumentsSheet({
 											onClick={() => onSelect(index)}
 											className="focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left outline-none focus-visible:ring-2"
 										>
+											<span
+												aria-hidden="true"
+												data-testid="uploaded-document-checkbox"
+												data-checked={isCurrent ? "true" : undefined}
+												className={cn(
+													"border-muted-foreground bg-background flex size-[22px] shrink-0 items-center justify-center rounded-[6px] border-[1.75px] text-transparent",
+													isCurrent &&
+														"border-[#1e3a8a] bg-[#1e3a8a] text-white dark:border-[#8fb4ff] dark:bg-[#8fb4ff] dark:text-[#061530]",
+													selectionMissing &&
+														"border-destructive shadow-[0_0_0_3px_color-mix(in_oklab,var(--destructive)_20%,transparent)]"
+												)}
+											>
+												<svg viewBox="0 0 24 24" fill="none" className="size-3.5">
+													<path
+														d="M5 12.5l4.5 4.5L19 7.5"
+														stroke="currentColor"
+														strokeWidth="2.6"
+														strokeLinecap="round"
+														strokeLinejoin="round"
+													/>
+												</svg>
+											</span>
 											{fileInfo}
 											<span className="sr-only">
 												{isCurrent ? ", current document" : ""}

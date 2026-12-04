@@ -1185,7 +1185,18 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(
 				screen.queryByRole("button", { name: "Autofill all documents" })
 			).not.toBeInTheDocument()
-			expect(screen.getByRole("button", { name: "Next document" })).toBeDisabled()
+			// Next is live before a pick: it reopens the sheet and turns the rows red.
+			fireEvent.click(within(sheet).getByRole("button", { expanded: true }))
+			expect(within(sheet).getByRole("button", { expanded: false })).toBeInTheDocument()
+			const unpicked = screen.getByRole("button", { name: "Next document" })
+			expect(unpicked).toBeEnabled()
+			fireEvent.click(unpicked)
+			expect(within(sheet).getByRole("button", { expanded: true })).toBeInTheDocument()
+			expect(screen.getByRole("alert")).toHaveTextContent(instruction)
+			expect(screen.getByText(instruction)).toHaveClass("text-destructive")
+			const checkboxes = within(sheet).getAllByTestId("uploaded-document-checkbox")
+			expect(checkboxes).toHaveLength(2)
+			for (const box of checkboxes) expect(box).toHaveClass("border-destructive")
 
 			await user.click(within(sheet).getByRole("button", { name: /^one\.pdf/ }))
 			expect(screen.queryByText(instruction)).not.toBeInTheDocument()
@@ -1207,7 +1218,16 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(within(sheet).getByRole("button", { expanded: false })).toHaveTextContent(
 				"Document 2 of 2"
 			)
-			expect(screen.getByRole("button", { name: "Next document" })).toBeDisabled()
+			// Missing fields hold Next on this document and mark the first one red.
+			const holdNext = screen.getByRole("button", { name: "Next document" })
+			expect(holdNext).toBeEnabled()
+			await user.click(holdNext)
+			expect(within(sheet).getByRole("button", { expanded: false })).toHaveTextContent(
+				"Document 2 of 2"
+			)
+			expect(
+				card("two.pdf").getByRole("radiogroup", { name: "Who signs this document?" })
+			).toHaveAttribute("aria-invalid", "true")
 			pick(card("two.pdf"), "Who signs this document?", "Only me (single party)")
 			pick(card("two.pdf"), "How will you meet the notary?", "Online (REN)")
 			pick(
@@ -1218,13 +1238,20 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			await fillDocumentInfo(user, card("two.pdf"))
 
 			// Both documents are done; the shared appointment still gates the submit.
+			// Submit stays live; with the appointment missing it marks that field instead.
 			const submit = await screen.findByRole("button", { name: "Submit request" })
-			expect(submit).toBeDisabled()
+			expect(submit).toBeEnabled()
+			await user.click(submit)
+			await waitFor(() => expect(appointmentField()).toHaveAttribute("aria-invalid", "true"))
 			setAppointment()
-			await waitFor(() => expect(submit).toBeEnabled())
+			await waitFor(() => expect(appointmentField()).not.toHaveAttribute("aria-invalid", "true"))
 
 			fireEvent.click(within(sheet).getByRole("button", { expanded: false }))
 			expect(within(sheet).getAllByText("Done")).toHaveLength(2)
+			const ticked = within(sheet)
+				.getAllByTestId("uploaded-document-checkbox")
+				.map(box => box.getAttribute("data-checked"))
+			expect(ticked).toEqual([null, "true"])
 			expect(screen.queryByText(instruction)).not.toBeInTheDocument()
 		} finally {
 			Object.defineProperty(window, "innerWidth", { configurable: true, value: width })

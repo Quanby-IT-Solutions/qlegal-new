@@ -683,6 +683,7 @@ function SignerFields({
 				</div>
 			)}
 			<div
+				data-signer-body={compact ? "" : undefined}
 				hidden={compact && !open}
 				className={cn("space-y-4", compact && "space-y-2.5 px-2.5 pb-2.5")}
 			>
