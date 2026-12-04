@@ -194,8 +194,8 @@ describe("sendCtcQuote permissions", () => {
 	})
 })
 
-describe("sendCtcQuote eDST (RON-223)", () => {
-	it("stores the eDST on the CTC file and sets the file fee to fee + eDST", async () => {
+describe("sendCtcQuote fee only (RON-234)", () => {
+	it("stores only the notarial fee on the CTC file and clears any eDST (eDST exempt)", async () => {
 		const { service } = makeService()
 		const internals = service as unknown as Record<string, unknown>
 		internals.loadOrderedReviewFiles = jest.fn(async () => [{ fileObjectId: "copy-1" }])
@@ -203,6 +203,7 @@ describe("sendCtcQuote eDST (RON-223)", () => {
 		internals.prepareQuotePaymentAfterSend = jest.fn(async () => undefined)
 		internals.emitCtcStatus = jest.fn()
 		internals.shapeMany = jest.fn(async (rows: Row[]) => rows)
+		internals.sendCtcStepEmails = jest.fn(async () => undefined)
 		internals.tokens = {
 			assertSufficientSessionQredits: jest.fn(async () => undefined),
 			resolveEnpWalletWorkspaceForActor: jest.fn(async () => null),
@@ -211,24 +212,47 @@ describe("sendCtcQuote eDST (RON-223)", () => {
 		state.selects = [[row], [{ ...row, status: "quote_sent" }]]
 		state.updateResult = [{ ...row, status: "quote_sent" }]
 
-		await service.sendCtcQuote(ctx("enp-1"), {
-			id: "rev-1",
-			feePhp: 300,
-			edstCount: 2,
-			edstStamps: [{ amountPhp: 30, atcCode: "DS114" }],
-		})
+		await service.sendCtcQuote(ctx("enp-1"), { id: "rev-1", feePhp: 300 })
 
 		const fileUpdate = state.updates[0]!
 		expect(fileUpdate).toMatchObject({
-			feePhp: 360,
+			feePhp: 300,
 			notarizationType: "copy_certification",
-			edstCount: 2,
-			edstAmountCentavos: 6000,
-			edstAtcCode: "DS114",
-			edstStamps: [{ amountCentavos: 6000, atcCode: "DS114" }],
+			edstCount: 0,
+			edstAmountCentavos: null,
+			edstAtcCode: null,
+			edstStamps: [],
 		})
 		// No Qredit / session surcharge is quoted on the request row (RON-190).
 		expect(state.updates[1]).toMatchObject({ status: "quote_sent", quoteFeePhp: null })
+	})
+})
+
+describe("prepareQuicksignSigning eDST gate (RON-234)", () => {
+	function prepare(row: Row) {
+		const { service } = makeService()
+		const internals = service as unknown as Record<string, unknown>
+		internals.tryInitiateQuicksignProjectForPlotting = jest.fn(async () => true)
+		internals.loadOrderedReviewFiles = jest.fn(async () => [{ quicksignProjectId: null }])
+		// Review row, then the stamped (eDST-carrying) files the gate would read.
+		state.selects = [[row], [{ edstTransactionNo: null, edstPaidAt: null, edstAtcCode: null }]]
+		return service.prepareQuicksignSigning(ctx("enp-1"), "rev-1", {
+			scope: "current",
+			projectId: "qs-1",
+		})
+	}
+	const approved = { status: "approved", approvedPath: "quicksign", detailsReviewedAt: null }
+
+	it("never gates a CTC on eDST details, even one quoted with eDST under RON-223", async () => {
+		await expect(prepare(ctcRow({ ...approved, ctcStage: "paid_ready" }))).resolves.toMatchObject({
+			initiatedCount: 1,
+		})
+	})
+
+	it("still gates a regular IEN upload with unsaved eDST details", async () => {
+		await expect(prepare(ctcRow({ ...approved, ctcStage: null }))).rejects.toMatchObject({
+			code: "UNPROCESSABLE_CONTENT",
+		})
 	})
 })
 

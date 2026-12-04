@@ -13,11 +13,8 @@ import {
 	CTC_STAGE_LABELS,
 	CtcCommissionVerificationEnum,
 	CtcDenialReasonEnum,
-	ctcQuoteEdstAmountPhp,
 	CtcRecordForReleaseEnum,
 	CtcRecordVerificationEnum,
-	normalizeEdstAtcCode,
-	parseEdstAmountPhp,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -38,11 +35,6 @@ import {
 	useEnpExternalPaymentSetup,
 } from "@/features/appointments/components/enp-external-payment-setup"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import {
-	EdstQuoteAttach,
-	resizeEdstStampDrafts,
-	type EdstQuoteStampDraft,
-} from "@/features/edst/components/edst-quote-attach"
 import { env } from "@/env"
 
 import {
@@ -54,7 +46,6 @@ import {
 } from "../api/document-review.hooks"
 import {
 	approveCtcFormError,
-	ctcEdstError,
 	ctcFeeError,
 	denyCtcFormError,
 	EMPTY_APPROVE_CTC_FORM,
@@ -303,45 +294,25 @@ export function SendCtcQuoteDialog({
 	})
 	const [fee, setFee] = React.useState("")
 	const [notes, setNotes] = React.useState("")
-	// RON-223: eDST is required on a CTC; one stamp to start, amount and ATC always typed.
-	const [edstCount, setEdstCount] = React.useState(1)
-	const [edstStamps, setEdstStamps] = React.useState<EdstQuoteStampDraft[]>([
-		{ amountPhp: "", atcCode: "" },
-	])
 	React.useEffect(() => {
 		if (!open) return
 		setFee("")
 		setNotes("")
-		setEdstCount(1)
-		setEdstStamps([{ amountPhp: "", atcCode: "" }])
 	}, [open])
 	const feePhp = Number(fee)
 	const feeError = ctcFeeError(fee)
-	const edstError = ctcEdstError(edstCount, edstStamps[0])
-	const formError = feeError ?? edstError
-	const edstAmountPhp = ctcQuoteEdstAmountPhp({ edstCount, edstStamps })
-	const feeForTotal = feeError ? 0 : feePhp
-	const totalPhp = feeForTotal + edstAmountPhp
 
 	async function submit() {
-		if (formError) return
+		if (feeError) return
 		const externalSetup = externalPaymentSetup.resolve()
 		if (!externalSetup.ok) {
 			toast.error(externalSetup.message)
 			return
 		}
-		const shared = edstStamps[0]!
 		try {
 			await send.mutateAsync({
 				id: requestId,
 				feePhp,
-				edstCount,
-				edstStamps: [
-					{
-						amountPhp: parseEdstAmountPhp(shared.amountPhp),
-						atcCode: normalizeEdstAtcCode(shared.atcCode) ?? shared.atcCode,
-					},
-				],
 				...(externalSetup.externalPayment
 					? { externalPayment: externalSetup.externalPayment }
 					: {}),
@@ -362,11 +333,9 @@ export function SendCtcQuoteDialog({
 				<DialogHeader>
 					<DialogTitle>Send Certified True Copy fee quote</DialogTitle>
 					<DialogDescription>
-						You decide the fee. A Certified True Copy is not exempt from documentary stamp tax, so
-						add the eDST too; the principal pays the fee plus the eDST. The principal chooses an
-						available payment method after you send the quote. Add direct-payment details below to
-						offer GCash, Maya, or bank transfer; direct-payment proof must be confirmed before
-						certification.
+						You decide the fee. The principal chooses an available payment method after you send the
+						quote. Add direct-payment details below to offer GCash, Maya, or bank transfer;
+						direct-payment proof must be confirmed before certification.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-1.5">
@@ -379,33 +348,6 @@ export function SendCtcQuoteDialog({
 						placeholder="e.g. 500"
 					/>
 				</div>
-				<EdstQuoteAttach
-					editable
-					chargedSeparately
-					minCount={1}
-					count={edstCount}
-					stamps={edstStamps}
-					documentType="Certified True Copy"
-					onCountChange={next => {
-						setEdstCount(next)
-						setEdstStamps(current => resizeEdstStampDrafts(current, next))
-					}}
-					onStampsChange={setEdstStamps}
-				/>
-				<dl aria-label="Quote breakdown" className="space-y-1 rounded-md border p-3 text-sm">
-					<div className="flex justify-between gap-3">
-						<dt className="text-muted-foreground">Notarial fee</dt>
-						<dd className="tabular-nums">₱{feeForTotal.toLocaleString("en-PH")}</dd>
-					</div>
-					<div className="flex justify-between gap-3">
-						<dt className="text-muted-foreground">eDST</dt>
-						<dd className="tabular-nums">₱{edstAmountPhp.toLocaleString("en-PH")}</dd>
-					</div>
-					<div className="flex justify-between gap-3 border-t pt-1 font-semibold">
-						<dt>Total the principal pays</dt>
-						<dd className="tabular-nums">₱{totalPhp.toLocaleString("en-PH")}</dd>
-					</div>
-				</dl>
 				<EnpExternalPaymentSetupFields
 					state={externalPaymentSetup}
 					disabled={send.isPending}
@@ -420,16 +362,16 @@ export function SendCtcQuoteDialog({
 						rows={2}
 					/>
 				</div>
-				{formError ? (
+				{feeError ? (
 					<p className="text-muted-foreground text-xs" role="status">
-						Still needed: {formError}
+						Still needed: {feeError}
 					</p>
 				) : null}
 				<DialogFooter>
 					<Button variant="outline" onClick={() => onOpenChange(false)} disabled={send.isPending}>
 						Cancel
 					</Button>
-					<Button onClick={() => void submit()} disabled={Boolean(formError) || send.isPending}>
+					<Button onClick={() => void submit()} disabled={Boolean(feeError) || send.isPending}>
 						{send.isPending ? "Sending…" : "Send quote"}
 					</Button>
 				</DialogFooter>

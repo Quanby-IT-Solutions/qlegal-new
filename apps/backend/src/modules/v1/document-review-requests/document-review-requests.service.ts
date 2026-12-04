@@ -274,7 +274,6 @@ import {
 	renderLetterPdf,
 } from "./lib/ctc-letters"
 import { ctcPaidReadyIntentIsValid } from "./lib/ctc-paid-ready-payment"
-import { ctcQuoteFileValues } from "./lib/ctc-quote-edst"
 import {
 	CTC_CERTIFIED_COPY_NOT_FOUND_MESSAGE,
 	CTC_CERTIFIED_COPY_NOT_RELEASED_MESSAGE,
@@ -4128,12 +4127,16 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			workspaceSubOrgId: await this.tokens.resolveEnpWalletWorkspaceForActor(ctx, enpUserId),
 		})
 
-		// RON-223: the file fee is the total charged (notarial fee + eDST) and the eDST is stored
-		// on the file, like a regular review quote, so payment and the seal follow it.
+		// RON-234: a Certified True Copy is eDST exempt — the file fee is the notarial fee only, and a
+		// re-quote clears any eDST quoted while RON-223 was live.
 		await db
 			.update(documentReviewRequestFiles)
 			.set({
-				...ctcQuoteFileValues(input),
+				feePhp: input.feePhp,
+				edstCount: 0,
+				edstAmountCentavos: null,
+				edstAtcCode: null,
+				edstStamps: [],
 				notarizationType: CTC_NOTARIZATION_TYPE,
 				signingMode: "pre_signed",
 				clientSigningMode: "pre_signed",
@@ -5851,20 +5854,24 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			})
 		}
 		// SE-1: View Details (eDST receipts) must be saved before the IEN session starts.
-		const stampedFiles = await db
-			.select({
-				edstTransactionNo: documentReviewRequestFiles.edstTransactionNo,
-				edstPaidAt: documentReviewRequestFiles.edstPaidAt,
-				edstAtcCode: documentReviewRequestFiles.edstAtcCode,
-			})
-			.from(documentReviewRequestFiles)
-			.where(
-				and(
-					eq(documentReviewRequestFiles.reviewRequestId, row.id),
-					gt(documentReviewRequestFiles.edstCount, 0),
-					isNull(documentReviewRequestFiles.removedAt)
-				)
-			)
+		// RON-234: a Certified True Copy is eDST exempt, so it is never gated — not even one whose
+		// file still carries the eDST quoted while RON-223 was live.
+		const stampedFiles = row.ctcStage
+			? []
+			: await db
+					.select({
+						edstTransactionNo: documentReviewRequestFiles.edstTransactionNo,
+						edstPaidAt: documentReviewRequestFiles.edstPaidAt,
+						edstAtcCode: documentReviewRequestFiles.edstAtcCode,
+					})
+					.from(documentReviewRequestFiles)
+					.where(
+						and(
+							eq(documentReviewRequestFiles.reviewRequestId, row.id),
+							gt(documentReviewRequestFiles.edstCount, 0),
+							isNull(documentReviewRequestFiles.removedAt)
+						)
+					)
 		if (sessionStartBlockedByUnreviewedDetails(stampedFiles, row.detailsReviewedAt)) {
 			this.log.warn(
 				`Blocked IEN start on review ${reviewId}: View Details not reviewed (user ${ctx.userId})`

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 
 import {
 	approveCtcFormError,
-	ctcEdstError,
 	ctcFeeError,
 	denyCtcFormError,
 	EMPTY_APPROVE_CTC_FORM,
@@ -86,22 +85,5 @@ describe("RON-125 decision forms", () => {
 		expect(ctcFeeError("0")).toMatch(/above ₱0/)
 		expect(ctcFeeError("12.5")).toMatch(/whole peso/)
 		expect(ctcFeeError("500")).toBeNull()
-	})
-})
-
-describe("ctcEdstError (RON-223)", () => {
-	it("requires a stamp, a per-stamp amount above ₱0 and an ATC code", () => {
-		expect(ctcEdstError(0, { amountPhp: "30", atcCode: "DS114" })).toBe(
-			"Attach at least 1 eDST stamp."
-		)
-		expect(ctcEdstError(1, { amountPhp: "", atcCode: "DS114" })).toBe(
-			"Enter the eDST amount per stamp."
-		)
-		expect(ctcEdstError(1, { amountPhp: "0", atcCode: "DS114" })).toBe(
-			"Enter the eDST amount per stamp."
-		)
-		expect(ctcEdstError(1, { amountPhp: "30", atcCode: "" })).toBe("Enter the eDST ATC code.")
-		expect(ctcEdstError(1, undefined)).toBe("Enter the eDST amount per stamp.")
-		expect(ctcEdstError(2, { amountPhp: "30", atcCode: "DS114" })).toBeNull()
 	})
 })

@@ -7,7 +7,6 @@ import {
 	assertCtcCertificationAllowed,
 	assertNotCtcSourceCopy,
 	CTC_CERTIFY_BEFORE_PAYMENT_MESSAGE,
-	CTC_EDST_DETAILS_REQUIRED_MESSAGE,
 	CTC_SOURCE_COPY_LOCKED_MESSAGE,
 	CTC_SOURCE_COPY_MISMATCH_MESSAGE,
 	ctcShouldRelease,
@@ -33,8 +32,6 @@ function readerReturning(
 		pinnedSha256?: string | null
 		edstCount?: number | null
 		edstTransactionNo?: string | null
-		edstPaidAt?: Date | null
-		edstAtcCode?: string | null
 	}>
 ) {
 	const chain = {
@@ -84,6 +81,15 @@ describe("RON-129 CTC certification", () => {
 		expect((reader as unknown as { select: jest.Mock }).select).not.toHaveBeenCalled()
 	})
 
+	it("seals a paid CTC with no eDST details, even one quoted with eDST under RON-223 (RON-234)", async () => {
+		await expect(
+			assertCtcCertificationAllowed(
+				readerReturning([{ stage: "paid_ready", ...PIN, edstCount: 2, edstTransactionNo: null }]),
+				["qs-1"]
+			)
+		).resolves.toBeUndefined()
+	})
+
 	it("refuses to seal a paid CTC whose file is not the pinned ENB copy (RON-150)", async () => {
 		await expect(
 			assertCtcCertificationAllowed(
@@ -105,37 +111,6 @@ describe("RON-129 CTC certification", () => {
 				["qs-1"]
 			)
 		).rejects.toThrow(CTC_SOURCE_COPY_MISMATCH_MESSAGE)
-	})
-
-	it("refuses to seal a CTC quoted with eDST until its BIR eDST details are recorded (RON-223)", async () => {
-		const quoted = { stage: "paid_ready", ...PIN, edstCount: 1, edstAtcCode: "DS114" }
-		await expect(
-			assertCtcCertificationAllowed(readerReturning([quoted]), ["qs-1"])
-		).rejects.toThrow(CTC_EDST_DETAILS_REQUIRED_MESSAGE)
-		// A partial receipt (no payment date) is still missing.
-		await expect(
-			assertCtcCertificationAllowed(
-				readerReturning([{ ...quoted, edstTransactionNo: "BIR-1", edstPaidAt: null }]),
-				["qs-1"]
-			)
-		).rejects.toThrow(CTC_EDST_DETAILS_REQUIRED_MESSAGE)
-		await expect(
-			assertCtcCertificationAllowed(
-				readerReturning([
-					{ ...quoted, edstTransactionNo: "BIR-1", edstPaidAt: new Date("2026-12-01T00:00:00Z") },
-				]),
-				["qs-1"]
-			)
-		).resolves.toBeUndefined()
-	})
-
-	it("keeps sealing CTCs quoted before eDST was required (no stamps on the file)", async () => {
-		await expect(
-			assertCtcCertificationAllowed(
-				readerReturning([{ stage: "paid_ready", ...PIN, edstCount: 0, edstTransactionNo: null }]),
-				["qs-1"]
-			)
-		).resolves.toBeUndefined()
 	})
 
 	it("matches the source copy by id and hash only", () => {

@@ -405,8 +405,27 @@ function enbFromRegistryAct(act: RegistryActRow): EnbBlock {
 	}
 }
 
-function edstFromReceipt(receipt: ReceiptRow | null, documentTitle: string): EdstBlock {
+/**
+ * eDST block the certificate prints. `certifiedTrueCopy` (RON-234): a Certified True Copy is eDST
+ * exempt and always prints eDST EXEMPT, even when its file still carries the eDST quoted while
+ * RON-223 was live.
+ */
+function edstFromReceipt(
+	receipt: ReceiptRow | null,
+	documentTitle: string,
+	options: { certifiedTrueCopy?: boolean } = {}
+): EdstBlock {
 	const docType = text(receipt?.documentType) || text(documentTitle) || null
+	if (options.certifiedTrueCopy) {
+		return {
+			status: "EXEMPT",
+			reference: null,
+			amount: null,
+			paidAt: null,
+			dsCode: null,
+			docType,
+		}
+	}
 	const hasReceipt = Boolean(
 		receipt &&
 		(text(receipt.transactionNo) ||
@@ -780,7 +799,7 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 			signatureImage: signatureDataUrl(rows.enp.ledgerSignatureImageData),
 		},
 		enb,
-		edst: edstFromReceipt(rows.receipt, rows.act.title),
+		edst: edstFromReceipt(rows.receipt, rows.act.title, { certifiedTrueCopy: Boolean(rows.ctc) }),
 		affiants: rows.affiants,
 		actType,
 		...(instrument ? { instrument } : {}),
@@ -1849,7 +1868,9 @@ export async function certificatePrefillForPlacement(
 	const actType = actTypeForPlacement(loose?.notarizationType)
 	const mode = mapQlegalNotarizationMode(loose?.sessionMode)
 	const notary = loose?.enp ? await qlegalNotaryCertificatePrefill(loose.enp.userId, mode) : null
-	const edst = edstFromReceipt(loose?.receipt ?? null, loose?.act?.title ?? "")
+	const edst = edstFromReceipt(loose?.receipt ?? null, loose?.act?.title ?? "", {
+		certifiedTrueCopy: Boolean(loose?.ctc),
+	})
 	const details = edstDetailLines({
 		status: edst.status,
 		amount: edst.amount,

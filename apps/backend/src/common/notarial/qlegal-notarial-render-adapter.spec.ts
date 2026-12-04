@@ -500,7 +500,7 @@ describe("qlegal notarial render adapter", () => {
 		expect(clause.startsWith(CTC_CERTIFICATE_CLAUSE_TEXT ?? "")).toBe(true)
 	})
 
-	it("prints eDST PAID for a CTC with a recorded eDST receipt, EXEMPT only for old CTCs without stamps (RON-223)", () => {
+	it("prints eDST EXEMPT for a CTC, even one carrying eDST quoted while RON-223 was live (RON-234)", () => {
 		const ctc = {
 			originalEntryNo: "62-23-11-2026",
 			originalNotarizedOn: "November 10, 2026",
@@ -509,7 +509,7 @@ describe("qlegal notarial render adapter", () => {
 			requester: { userId: "client-1", name: "Juan Dela Cruz", email: "juan@example.com" },
 		}
 		const plain = baseRows()
-		const paid = qlegalRowsToNotarialRenderInput({
+		const legacyQuotedWithEdst = qlegalRowsToNotarialRenderInput({
 			...plain,
 			notarizationType: "copy_certification",
 			ctc,
@@ -521,12 +521,11 @@ describe("qlegal notarial render adapter", () => {
 				notarizationType: "copy_certification",
 			},
 		})
-		expect(paid.edst.status).toBe("PAID")
-		expect(paid.edst.reference).toBe("BIR-REF-7781")
-		expect(paid.edst.amount).toBe("PHP 60.00")
-		expect(paid.edst.dsCode).toBe("DS114")
+		expect(legacyQuotedWithEdst.edst.status).toBe("EXEMPT")
+		expect(legacyQuotedWithEdst.edst.reference).toBeNull()
+		expect(legacyQuotedWithEdst.edst.amount).toBeNull()
 
-		const legacy = qlegalRowsToNotarialRenderInput({
+		const feeOnly = qlegalRowsToNotarialRenderInput({
 			...plain,
 			notarizationType: "copy_certification",
 			ctc,
@@ -540,7 +539,14 @@ describe("qlegal notarial render adapter", () => {
 				notarizationType: "copy_certification",
 			},
 		})
-		expect(legacy.edst.status).toBe("EXEMPT")
+		expect(feeOnly.edst.status).toBe("EXEMPT")
+
+		// Non-CTC with the same receipt still prints eDST PAID.
+		const regular = qlegalRowsToNotarialRenderInput({
+			...plain,
+			receipt: plain.receipt && { ...plain.receipt, amountCentavos: 6000, edstCount: 2 },
+		})
+		expect(regular.edst.status).toBe("PAID")
 	})
 
 	it("selects the Contract Affecting Land certificate from the receipt's document type", async () => {

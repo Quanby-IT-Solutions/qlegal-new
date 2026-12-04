@@ -100,66 +100,25 @@ describe("RON-192: Send quote on a Certified True Copy", () => {
 		expect(screen.queryByText(/schedule the appointment in advance/i)).toBeNull()
 		expect(screen.queryByText(/Total quoted/)).toBeNull()
 		expect(screen.queryByText(/session duration/i)).toBeNull()
+		// RON-234: a CTC is eDST exempt, so the quote has no eDST line.
+		expect(screen.queryByText(/eDST/i)).toBeNull()
 	})
 
-	it("sends the CTC quote with the fee and eDST only: no signers, schedule, or duration", async () => {
+	it("sends the CTC quote with the fee only: no signers, schedule, or duration", async () => {
 		renderQuote(ctcRequest())
 
 		fireEvent.change(screen.getByLabelText("Fee (₱)"), { target: { value: "300" } })
-		fireEvent.change(screen.getByLabelText("Amount per stamp (PHP)"), { target: { value: "30" } })
-		fireEvent.change(screen.getByLabelText("ATC code"), { target: { value: "ds114" } })
-		fireEvent.click(screen.getByRole("button", { name: "Add eDST stamp" }))
 		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
 
 		await waitFor(() => expect(mutations.ctc).toHaveBeenCalledTimes(1))
 		const input = mutations.ctc.mock.calls[0]![0] as Record<string, unknown>
-		expect(input).toEqual({
-			id: "rev_ctc",
-			feePhp: 300,
-			edstCount: 2,
-			edstStamps: [{ amountPhp: 30, atcCode: "DS114" }],
-		})
+		expect(input).toEqual({ id: "rev_ctc", feePhp: 300 })
 		expect(input).not.toHaveProperty("sessionSignerSlots")
 		expect(input).not.toHaveProperty("sessionSignerRoles")
 		expect(input).not.toHaveProperty("scheduledAt")
 		expect(input).not.toHaveProperty("durationMinutes")
+		expect(input).not.toHaveProperty("edstCount")
+		expect(input).not.toHaveProperty("edstStamps")
 		expect(mutations.booking).not.toHaveBeenCalled()
-	})
-})
-
-describe("RON-223: eDST on the Certified True Copy quote", () => {
-	it("shows the eDST input with no default amount and blocks Send until it is entered", () => {
-		renderQuote(ctcRequest())
-
-		expect(screen.getByText("eDST stamps")).toBeInTheDocument()
-		expect(screen.getByLabelText("Amount per stamp (PHP)")).toHaveValue(null)
-		expect(screen.getByRole("button", { name: "Remove eDST stamp" })).toBeDisabled()
-
-		fireEvent.change(screen.getByLabelText("Fee (₱)"), { target: { value: "300" } })
-		const send = screen.getByRole("button", { name: "Send quote" })
-		expect(send).toBeDisabled()
-		expect(screen.getByText(/Still needed: Enter the eDST amount per stamp/)).toBeInTheDocument()
-
-		fireEvent.change(screen.getByLabelText("Amount per stamp (PHP)"), { target: { value: "30" } })
-		expect(send).toBeDisabled()
-		expect(screen.getByText(/Still needed: Enter the eDST ATC code/)).toBeInTheDocument()
-
-		fireEvent.change(screen.getByLabelText("ATC code"), { target: { value: "DS114" } })
-		expect(send).toBeEnabled()
-		fireEvent.click(send)
-		expect(mutations.ctc).toHaveBeenCalledTimes(1)
-	})
-
-	it("shows the notarial fee, the eDST and the total the principal pays", () => {
-		renderQuote(ctcRequest())
-
-		fireEvent.change(screen.getByLabelText("Fee (₱)"), { target: { value: "300" } })
-		fireEvent.change(screen.getByLabelText("Amount per stamp (PHP)"), { target: { value: "30" } })
-		fireEvent.click(screen.getByRole("button", { name: "Add eDST stamp" }))
-
-		const breakdown = screen.getByLabelText("Quote breakdown")
-		expect(breakdown).toHaveTextContent("Notarial fee₱300")
-		expect(breakdown).toHaveTextContent("eDST₱60")
-		expect(breakdown).toHaveTextContent("Total the principal pays₱360")
 	})
 })

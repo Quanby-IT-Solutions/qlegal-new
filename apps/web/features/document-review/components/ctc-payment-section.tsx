@@ -11,10 +11,6 @@ export const CTC_PAYMENT_SECTION_ID = "ctc-payment"
 export const CTC_NO_PAYMENT_METHOD_TEXT =
 	"Your notary hasn't set up a payment method yet. Message them in QChat to add GCash, Maya, bank transfer or online payment details."
 
-function formatPhp(amount: number): string {
-	return `₱${amount.toLocaleString("en-PH")}`
-}
-
 export function scrollToCtcPaymentSection() {
 	if (typeof document === "undefined") return
 	document
@@ -30,14 +26,10 @@ export function scrollToCtcPaymentSection() {
 export function CtcPaymentSection({
 	quoteAppointmentId,
 	feePhp,
-	edstAmountPhp = 0,
 	paymentStatus,
 }: {
 	quoteAppointmentId: string
-	/** Total quoted (notarial fee + eDST). */
 	feePhp: number | null
-	/** RON-223: the eDST part of `feePhp`. 0 for CTCs quoted before eDST was required. */
-	edstAmountPhp?: number
 	paymentStatus: BookingQuotePaymentStatus | undefined
 }) {
 	const aptQ = useAppointmentQuery(quoteAppointmentId)
@@ -56,24 +48,10 @@ export function CtcPaymentSection({
 		>
 			<div className="space-y-1">
 				<p className="text-sm font-semibold">Pay the Certified True Copy fee</p>
-				{typeof feePhp === "number" && feePhp > 0 && edstAmountPhp > 0 ? (
-					<dl aria-label="Quote breakdown" className="max-w-sm space-y-1 text-sm">
-						<div className="flex justify-between gap-3">
-							<dt className="text-muted-foreground">Notarial fee</dt>
-							<dd className="tabular-nums">{formatPhp(Math.max(0, feePhp - edstAmountPhp))}</dd>
-						</div>
-						<div className="flex justify-between gap-3">
-							<dt className="text-muted-foreground">eDST (documentary stamp tax)</dt>
-							<dd className="tabular-nums">{formatPhp(edstAmountPhp)}</dd>
-						</div>
-						<div className="flex justify-between gap-3 border-t pt-1 font-semibold">
-							<dt>Total to pay</dt>
-							<dd className="tabular-nums">{formatPhp(feePhp)}</dd>
-						</div>
-					</dl>
-				) : typeof feePhp === "number" && feePhp > 0 ? (
+				{typeof feePhp === "number" && feePhp > 0 ? (
 					<p className="text-sm">
-						Fee quoted by your notary: <span className="font-semibold">{formatPhp(feePhp)}</span>
+						Fee quoted by your notary:{" "}
+						<span className="font-semibold">₱{feePhp.toLocaleString("en-PH")}</span>
 					</p>
 				) : null}
 				<p className="text-muted-foreground text-xs">

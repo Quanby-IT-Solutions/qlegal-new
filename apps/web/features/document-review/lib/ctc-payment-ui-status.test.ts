@@ -4,11 +4,9 @@ import {
 } from "@/features/session-flow/lib/next-step-guidance"
 
 import {
-	CTC_EDST_DETAILS_REQUIRED_TEXT,
 	ctcPaymentUiFlags,
 	deriveCtcPaymentUi,
 	deriveCtcPaymentUiPhase,
-	withCtcEdstDetailsRequired,
 } from "./ctc-payment-ui-status"
 
 describe("deriveCtcPaymentUiPhase (RON-189)", () => {
@@ -121,23 +119,5 @@ describe("deriveCtcPaymentUi copy (RON-189)", () => {
 			quoteSent: true,
 		})
 		expect(awaiting.clientStep?.action).toBe(PAY_CTC_FEE_ACTION)
-	})
-})
-
-describe("withCtcEdstDetailsRequired (RON-223)", () => {
-	it("tells the ENP to record the eDST details before certifying", () => {
-		const step = deriveCtcPaymentUi({ ctcStage: "paid_ready", quoteSent: true }).enpStep
-		const blocked = withCtcEdstDetailsRequired(step, true)
-		expect(blocked?.action).toBe(CERTIFY_CTC_ACTION)
-		expect(blocked?.instruction).toBe(CTC_EDST_DETAILS_REQUIRED_TEXT)
-		expect(withCtcEdstDetailsRequired(step, false)).toBe(step)
-	})
-
-	it("leaves steps other than Certify alone", () => {
-		const step = deriveCtcPaymentUi({
-			ctcStage: "approved_awaiting_payment",
-			quoteSent: true,
-		}).enpStep
-		expect(withCtcEdstDetailsRequired(step, true)).toBe(step)
 	})
 })

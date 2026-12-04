@@ -17,7 +17,6 @@ import { toast } from "sonner"
 
 import {
 	CTC_STAGE_LABELS,
-	ctcQuoteBreakdown,
 	documentNotarizationModeLabel,
 	nonEnpSessionSignerSlots,
 	quoteRequiresClientPayment,
@@ -139,7 +138,7 @@ import {
 	reviewStatusLabel,
 } from "../lib/constants"
 import { formatConsultationDurationLabel } from "../lib/consultation-duration"
-import { deriveCtcPaymentUi, withCtcEdstDetailsRequired } from "../lib/ctc-payment-ui-status"
+import { deriveCtcPaymentUi } from "../lib/ctc-payment-ui-status"
 import {
 	DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM,
 	documentReviewClaimAndQuoteRequested,
@@ -401,12 +400,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
 		)
 	)
+	// RON-234: a Certified True Copy is eDST exempt, so certifying it is never gated on eDST details
+	// (not even a CTC whose file still carries the eDST quoted while RON-223 was live).
 	const edstBlocksOpenIen = useSessionStartBlockedByUnreviewedDetails(
 		"documentReviewRequest",
 		requestPreview?.id,
 		Boolean(
 			edstGateViewerIsAssignedEnp &&
 			requestPreview &&
+			!requestPreview.ctc &&
 			requestPreview.status === "approved" &&
 			requestPreview.approvedPath === "quicksign" &&
 			(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
@@ -622,12 +624,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		}
 	}
 	const ctcPaymentOpen = Boolean(ctcPaymentUi.showClientPaySection && request.quoteAppointmentId)
-	// RON-223: the eDST part of a CTC quote, shown next to the notarial fee and the total.
-	const ctcQuoteEdstPhp = isCtc
-		? (request.files ?? [])
-				.filter(file => !file.removedAt)
-				.reduce((sum, file) => sum + ctcQuoteBreakdown(file).edstAmountPhp, 0)
-		: 0
 	if (!isEnp && isCtc && ctcPaymentUi.clientStep) {
 		// RON-141 / RON-189: CTC status from stage-first helper (not booking quote_sent copy).
 		clientStep = ctcPaymentUi.clientStep
@@ -1188,7 +1184,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							<CtcPaymentSection
 								quoteAppointmentId={request.quoteAppointmentId}
 								feePhp={request.quoteTotalPhp ?? null}
-								edstAmountPhp={ctcQuoteEdstPhp}
 								paymentStatus={quotePaymentStatus}
 							/>
 						) : null}
@@ -1248,7 +1243,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								className="w-full min-w-0"
 								step={withSessionProgress(
 									isCtc && ctcPaymentUi.enpStep
-										? withCtcEdstDetailsRequired(ctcPaymentUi.enpStep, edstBlocksOpenIen)
+										? ctcPaymentUi.enpStep
 										: enpReviewNextStep(request, {
 												detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
 											}),
@@ -1534,9 +1529,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							) : null}
 							{canOpenIen && edstBlocksOpenIen ? (
 								<span className="text-muted-foreground text-xs">
-									{request.ctc
-										? "Record the BIR eDST transaction details in View Details below to enable certification."
-										: `${VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the session.`}
+									{VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the
+									session.
 								</span>
 							) : null}
 							{showClientRequestCancel && !mobileActionBar ? (

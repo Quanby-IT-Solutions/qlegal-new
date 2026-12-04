@@ -1,11 +1,8 @@
 /**
- * RON-223: the principal pays a Certified True Copy's notarial fee plus its eDST. The CTC review
- * file stores that total (see `ctcQuoteFileValues`), so the quote payment amount (AltPayNet and
- * direct payment both read `appointmentPricing`) is fee + eDST, still without the Qredit
- * surcharge RON-190 removed for CTCs.
+ * RON-234: a Certified True Copy is eDST exempt. The principal pays only the ENP's notarial fee
+ * (the CTC review file stores just that fee), so the quote payment amount (AltPayNet and direct
+ * payment both read `appointmentPricing`) is the fee alone, with no Qredit surcharge (RON-190).
  */
-import { ctcQuoteFileValues } from "@/modules/v1/document-review-requests/lib/ctc-quote-edst"
-
 import { QuoteEinvoiceService } from "./quote-einvoice.service"
 
 jest.mock("@/config/env.config", () => ({
@@ -38,7 +35,7 @@ const quoteAppointment = {
 	quoteVatApplied: false,
 } as never
 
-describe("RON-223: CTC quote payment amount includes eDST", () => {
+describe("CTC quote payment amount", () => {
 	const service = new QuoteEinvoiceService({} as never, {} as never, {} as never)
 
 	beforeEach(() => {
@@ -46,26 +43,13 @@ describe("RON-223: CTC quote payment amount includes eDST", () => {
 		ctcReview.mockReset()
 	})
 
-	it("stores fee + eDST on the CTC file, and the payment total is that amount with no Qredit part", async () => {
-		const file = ctcQuoteFileValues({
-			feePhp: 300,
-			edstCount: 2,
-			edstStamps: [{ amountPhp: 30, atcCode: "DS114" }],
-		})
-		expect(file).toMatchObject({
-			feePhp: 360,
-			edstCount: 2,
-			edstAmountCentavos: 6000,
-			edstAtcCode: "DS114",
-			edstStamps: [{ amountCentavos: 6000, atcCode: "DS114" }],
-		})
-
-		feeTotal.mockResolvedValue(file.feePhp)
+	it("is the notarial fee only: no eDST and no Qredit part (RON-234)", async () => {
+		feeTotal.mockResolvedValue(300)
 		ctcReview.mockResolvedValue({ id: "rev-ctc" })
 		const pricing = await service.appointmentPricing(quoteAppointment)
-		expect(pricing.notarialFeePhp).toBe(360)
+		expect(pricing.notarialFeePhp).toBe(300)
 		expect(pricing.breakdown.qreditsConsumed).toBe(0)
 		expect(pricing.breakdown.qreditsFeePhp).toBe(0)
-		expect(pricing.totalPhp).toBe(360)
+		expect(pricing.totalPhp).toBe(300)
 	})
 })
