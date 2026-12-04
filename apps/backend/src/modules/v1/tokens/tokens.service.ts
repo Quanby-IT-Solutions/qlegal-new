@@ -80,6 +80,8 @@ import {
 import { resolveClientIsInPhilippinesFromUploadAudit } from "@/modules/v1/sessions/lib/upload-location-guard"
 import {
 	evaluateEnpFaultExtension,
+	hasOpenUnpaidClientPaysExtensionWait,
+	normalizeExtensionIdempotencyKey,
 	offerUnfinishedDocumentExtendOrEnd,
 	planClientExtensionRequest,
 	planRejectClientExtension,
@@ -3737,6 +3739,8 @@ export class TokensService {
 		actorUserId: string
 		reason: string
 		idempotencyKey: string
+		/** Used when switching from an unpaid Client-pays wait after seal. */
+		allowWhenNotarizationComplete?: boolean
 	}): Promise<{
 		replayed: boolean
 		charged: boolean
@@ -3756,6 +3760,7 @@ export class TokensService {
 			reason: input.reason,
 			idempotencyKey: input.idempotencyKey,
 			nowMs: Date.now(),
+			allowWhenNotarizationComplete: input.allowWhenNotarizationComplete === true,
 		})
 		if (!decision.ok) throwEnpFaultBlock(decision)
 
@@ -3817,6 +3822,7 @@ export class TokensService {
 					nowMs: Date.now(),
 					notarizationComplete: renSessionNotarizationComplete(documents),
 					extensionAlreadyOpen: Boolean(room.extensionRequestedAt) || Boolean(pendingRequest),
+					allowWhenNotarizationComplete: input.allowWhenNotarizationComplete === true,
 				})
 				if (!fresh.ok) throwEnpFaultBlock(fresh)
 
@@ -4964,6 +4970,188 @@ export class TokensService {
 		throw new ORPCError("PRECONDITION_FAILED", {
 			message: "There is no extension request to reject.",
 		})
+	}
+
+	/**
+	 * Cancel an unpaid Client-pays wait and grant the same block as ENP-covers
+	 * (₱0 client / 1 Qredit). Rejects when nothing is pending or a block was already granted.
+	 */
+	async switchPendingExtensionToEnpFault(input: {
+		appointmentId: string
+		actorUserId: string
+		reason: string
+		idempotencyKey: string
+	}): Promise<{
+		replayed: boolean
+		charged: boolean
+		blocksChargedTotal: number
+		blocksJustCharged: number
+		tokensCharged: number
+		meetingEndsAt: string | null
+		nextBlockWillChargeTokens: number
+		message: string | null
+		availableTokens: number
+		tokenDebt: number
+		sessionRoomId: string | null
+	}> {
+		const key = normalizeExtensionIdempotencyKey(input.idempotencyKey)
+		if (key) {
+			const existing = await this.findExtensionRequestByKey(input.appointmentId, key)
+			if (existing?.kind === "enp_fault") {
+				const loaded = await this.loadEnpFaultMeeting(input.appointmentId)
+				return this.replayEnpFaultGrant(existing, input.actorUserId, loaded.wallet)
+			}
+		}
+
+		const open = await this.loadOpenUnpaidClientPaysWait(input.appointmentId)
+		if (
+			!hasOpenUnpaidClientPaysExtensionWait({
+				extensionRequestedAt: open.extensionRequestedAt,
+				unpaidApprovedRequest: open.unpaidApprovedRequest,
+			})
+		) {
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message: open.alreadyGrantedBlock
+					? "This extension block was already granted. It cannot be switched."
+					: "There is no unpaid Client-pays extension wait to switch.",
+			})
+		}
+
+		await this.abandonUnpaidClientPaysExtension({
+			appointmentId: input.appointmentId,
+			actorUserId: input.actorUserId,
+		})
+
+		return this.grantEnpFaultMeetingExtension({
+			appointmentId: input.appointmentId,
+			actorUserId: input.actorUserId,
+			reason: input.reason,
+			idempotencyKey: input.idempotencyKey,
+			allowWhenNotarizationComplete: true,
+		})
+	}
+
+	/**
+	 * Clear `extension_requested_at`, cancel open extension payment intents, and
+	 * terminal-reject any unpaid client_request / enp_client_pays rows not yet granted.
+	 */
+	async abandonUnpaidClientPaysExtension(input: {
+		appointmentId: string
+		actorUserId: string
+	}): Promise<void> {
+		const now = new Date()
+		await db.transaction(async tx => {
+			await tx
+				.update(sessionRooms)
+				.set({ extensionRequestedAt: null, updatedAt: now })
+				.where(
+					and(
+						eq(sessionRooms.appointmentId, input.appointmentId),
+						isNotNull(sessionRooms.extensionRequestedAt)
+					)
+				)
+
+			const openIntents = await tx
+				.select({ id: paymentIntents.id, metadata: paymentIntents.metadata })
+				.from(paymentIntents)
+				.where(
+					and(
+						eq(paymentIntents.appointmentId, input.appointmentId),
+						eq(paymentIntents.purpose, "meeting_session"),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+			const intentIds = openIntents
+				.filter(row => isRenMeetingExtensionPayment(row.metadata))
+				.map(row => row.id)
+			if (intentIds.length > 0) {
+				await tx
+					.update(paymentIntents)
+					.set({ status: "cancelled", updatedAt: now })
+					.where(inArray(paymentIntents.id, intentIds))
+			}
+
+			const closed = await tx
+				.update(meetingExtensionRequests)
+				.set({
+					status: "rejected",
+					closedByUserId: input.actorUserId,
+					closedAt: now,
+					terminalOutcome: "rejected",
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(meetingExtensionRequests.appointmentId, input.appointmentId),
+						inArray(meetingExtensionRequests.kind, ["client_request", "enp_client_pays"]),
+						inArray(meetingExtensionRequests.status, ["pending", "approved"]),
+						isNull(meetingExtensionRequests.blockNumber)
+					)
+				)
+				.returning({ id: meetingExtensionRequests.id })
+			if (closed.length === 0) return
+			await tx.insert(meetingExtensionEvents).values(
+				closed.map(row => ({
+					requestId: row.id,
+					appointmentId: input.appointmentId,
+					eventType: "rejected" as const,
+					actorUserId: input.actorUserId,
+					clientPhp: 0,
+					qredits: 0,
+					reason: "Switched unpaid Client-pays wait to ENP-covers",
+					createdAt: now,
+				}))
+			)
+		})
+	}
+
+	private async loadOpenUnpaidClientPaysWait(appointmentId: string): Promise<{
+		extensionRequestedAt: Date | null
+		unpaidApprovedRequest: boolean
+		alreadyGrantedBlock: boolean
+	}> {
+		const [room] = await db
+			.select({
+				extensionRequestedAt: sessionRooms.extensionRequestedAt,
+			})
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+
+		const openRows = await db
+			.select({
+				status: meetingExtensionRequests.status,
+				blockNumber: meetingExtensionRequests.blockNumber,
+				kind: meetingExtensionRequests.kind,
+			})
+			.from(meetingExtensionRequests)
+			.where(
+				and(
+					eq(meetingExtensionRequests.appointmentId, appointmentId),
+					inArray(meetingExtensionRequests.kind, ["client_request", "enp_client_pays"]),
+					inArray(meetingExtensionRequests.status, ["pending", "approved", "granted"])
+				)
+			)
+			.orderBy(desc(meetingExtensionRequests.createdAt))
+			.limit(5)
+
+		const unpaidApprovedRequest = openRows.some(
+			row => row.status === "approved" && row.blockNumber == null
+		)
+		const hasOpenUngranted = openRows.some(
+			row =>
+				(row.status === "approved" || row.status === "pending") && row.blockNumber == null
+		)
+		const alreadyGrantedBlock =
+			!room?.extensionRequestedAt &&
+			!hasOpenUngranted &&
+			openRows.some(row => row.status === "granted" && row.blockNumber != null)
+
+		return {
+			extensionRequestedAt: room?.extensionRequestedAt ?? null,
+			unpaidApprovedRequest,
+			alreadyGrantedBlock,
+		}
 	}
 
 	/**

@@ -397,6 +397,16 @@ export const GrantEnpFaultMeetingExtensionResultSchema = z.object({
 	sessionRoomId: z.string().nullable(),
 })
 
+/**
+ * Cancel an unpaid Client-pays extension wait and grant the same block as ENP-covers
+ * (₱0 client / 1 Qredit). Same payload shape as {@link GrantEnpFaultMeetingExtensionInputSchema}.
+ */
+export const SwitchPendingExtensionToEnpFaultInputSchema =
+	GrantEnpFaultMeetingExtensionInputSchema
+
+export const SwitchPendingExtensionToEnpFaultResultSchema =
+	GrantEnpFaultMeetingExtensionResultSchema
+
 export const UnfinishedExtensionChoiceSchema = z.object({
 	choiceRequired: z.boolean(),
 	canRequest: z.boolean(),

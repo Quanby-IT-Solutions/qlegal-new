@@ -43,7 +43,10 @@ import {
 	clientShouldSeeExtensionCashRejectedNotice,
 	EXTENSION_CASH_REJECTED_NOTICE,
 } from "@/features/appointments/lib/extension-cash-rejection"
-import { resolveExtensionDisplayUnit } from "@/features/appointments/lib/meeting-extension-copy"
+import {
+	resolveExtensionDisplayUnit,
+	unpaidClientPaysEnpCanCoverHint,
+} from "@/features/appointments/lib/meeting-extension-copy"
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -466,6 +469,12 @@ export function MeetingPaymentPanel({
 						<p className="text-xs font-medium">
 							Extra meeting time · {extensionDueLabel} due
 						</p>
+						{isEnp ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{unpaidClientPaysEnpCanCoverHint(extensionDueLabel)} Use Actions → Switch to ENP
+								covers.
+							</p>
+						) : null}
 						{!settlesOutside && !extensionChannelOpen && isClient ? (
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								The base session fee does not cover this. Choose how to pay the new{" "}

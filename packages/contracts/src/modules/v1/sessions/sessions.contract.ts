@@ -24,6 +24,8 @@ import {
 	GenerateDocoChainSignLinkInputSchema,
 	GrantEnpFaultMeetingExtensionInputSchema,
 	GrantEnpFaultMeetingExtensionResultSchema,
+	SwitchPendingExtensionToEnpFaultInputSchema,
+	SwitchPendingExtensionToEnpFaultResultSchema,
 	HybridSignerSetupInputSchema,
 	HybridSignerSetupSchema,
 	InitiateMeetingSigningInputSchema,
@@ -332,6 +334,17 @@ export const sessionsContract = {
 		})
 		.input(GrantEnpFaultMeetingExtensionInputSchema)
 		.output(GrantEnpFaultMeetingExtensionResultSchema),
+
+	switchPendingExtensionToEnpFault: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/switch-to-enp-fault",
+			summary:
+				"Cancel an unpaid Client-pays extension wait and grant the block as ENP-covers (₱0 client / 1 Qredit).",
+			tags: ["Sessions"],
+		})
+		.input(SwitchPendingExtensionToEnpFaultInputSchema)
+		.output(SwitchPendingExtensionToEnpFaultResultSchema),
 
 	readUnfinishedExtensionChoice: oc
 		.route({
