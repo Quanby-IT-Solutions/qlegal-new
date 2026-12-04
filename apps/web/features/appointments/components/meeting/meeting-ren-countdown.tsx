@@ -103,6 +103,18 @@ function useMeetingTimeLeft(
 	}
 }
 
+/** Seconds at which the compact layout surfaces the low-time Extend strip (same as the banner). */
+export const LOW_TIME_SECONDS = BANNER_FROM_SECONDS
+
+/** Seconds left until the booked end, or `null` without a timed session. Ticks every second. */
+export function useMeetingSecondsLeft(
+	meetingEndsAt: string | null | undefined,
+	meetingPausedAt?: string | null | undefined
+): { remainingSeconds: number | null; paused: boolean } {
+	const { remainingSeconds, pausedAtMs } = useMeetingTimeLeft(meetingEndsAt, meetingPausedAt)
+	return { remainingSeconds, paused: pausedAtMs !== null }
+}
+
 /** True for the whole timed open session, including after the clock hits zero. */
 export function useRenExtendOfferOpen(meetingEndsAt: string | null | undefined): boolean {
 	const { endsAtMs } = useMeetingTimeLeft(meetingEndsAt)
