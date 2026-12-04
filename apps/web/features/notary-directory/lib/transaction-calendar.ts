@@ -197,18 +197,33 @@ export function uploadIdsByAppointment(
 	return byAppointment
 }
 
+export type TransactionViewDetailsDestination =
+	| { kind: "sheet" }
+	| { kind: "upload"; uploadId: string }
+	| { kind: "appointment"; appointmentId: string }
+
 /**
  * Where Transactions "View details" goes.
  *
- * Finished sessions always open the ledger sheet so the payment receipt is on the same
- * panel ENPs already use. In-progress upload-linked bookings still open the upload page.
+ * Upload-linked bookings open the upload's page. A finished session used to open the ledger
+ * sheet for everyone; with `endedOpensPage` (the client's list) it opens the same transaction
+ * page as a scheduled one instead, where the Completed status, the notarized document and the
+ * payment receipt are all reachable. Without an upload the page is the booking's own page.
+ * ENPs keep the ledger sheet for finished sessions, and invited signers (who have neither
+ * page) keep it too.
  */
 export function transactionViewDetailsDestination(
-	appointment: Pick<Appointment, "id" | "status">,
-	uploadIdByAppointment: ReadonlyMap<string, string>
-): { kind: "sheet" } | { kind: "upload"; uploadId: string } {
-	if (appointment.status === "ended") return { kind: "sheet" }
+	appointment: Pick<Appointment, "id" | "status"> &
+		Partial<Pick<Appointment, "viewerIsGuestInvitee">>,
+	uploadIdByAppointment: ReadonlyMap<string, string>,
+	options: { endedOpensPage?: boolean } = {}
+): TransactionViewDetailsDestination {
+	const ended = appointment.status === "ended"
+	if (ended && !options.endedOpensPage) return { kind: "sheet" }
 	const uploadId = uploadIdByAppointment.get(appointment.id)
 	if (uploadId) return { kind: "upload", uploadId }
+	if (ended && appointment.viewerIsGuestInvitee !== true) {
+		return { kind: "appointment", appointmentId: appointment.id }
+	}
 	return { kind: "sheet" }
 }

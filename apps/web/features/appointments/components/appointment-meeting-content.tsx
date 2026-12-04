@@ -105,6 +105,7 @@ import {
 	useSignMeetingEnbEntryMutation,
 	useStartMeetingEnbSigningMutation,
 	useStartSessionRecordingMutation,
+	useSwitchPendingExtensionToEnpFaultMutation,
 	useSyncMeetingTimeBlockMutation,
 	useUnfinishedExtensionChoiceQuery,
 } from "@/features/appointments/api/meeting.hooks"
@@ -184,6 +185,8 @@ import {
 	renExtensionControls,
 	resolveExtensionDisplayUnit,
 	shouldHideUnfinishedTimerChoice,
+	switchToEnpCoversExtensionActionLabel,
+	unpaidClientPaysEnpCanCoverHint,
 } from "../lib/meeting-extension-copy"
 import {
 	joinPayloadAfterEnpResume,
@@ -441,6 +444,7 @@ export function AppointmentMeetingContent({
 
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
 	const grantEnpFaultExtension = useGrantEnpFaultMeetingExtensionMutation()
+	const switchPendingExtensionToEnpFault = useSwitchPendingExtensionToEnpFaultMutation()
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
 	)
@@ -456,6 +460,7 @@ export function AppointmentMeetingContent({
 	const [timeBlockNotice, setTimeBlockNotice] = React.useState<string | null>(null)
 	const [extendPromptOpen, setExtendPromptOpen] = React.useState(false)
 	const [enpFaultOpen, setEnpFaultOpen] = React.useState(false)
+	const [enpFaultMode, setEnpFaultMode] = React.useState<"grant" | "switch">("grant")
 	const [enpFaultReason, setEnpFaultReason] = React.useState("")
 	const enpFaultKeyRef = React.useRef<string | null>(null)
 	const timeBlockNoticeKeyRef = React.useRef<string | null>(null)
@@ -567,6 +572,9 @@ export function AppointmentMeetingContent({
 		setExtendPromptOpen(true)
 	}, [])
 	const grantEnpFaultAsync = grantEnpFaultExtension.mutateAsync
+	const switchPendingExtensionAsync = switchPendingExtensionToEnpFault.mutateAsync
+	const enpFaultMutationPending =
+		grantEnpFaultExtension.isPending || switchPendingExtensionToEnpFault.isPending
 	const confirmEnpFaultExtension = React.useCallback(async () => {
 		if (!isEnp || !isMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
 		const reason = enpFaultReason.trim()
@@ -578,28 +586,67 @@ export function AppointmentMeetingContent({
 		enpFaultKeyRef.current = idempotencyKey
 		timeBlockSyncInFlightRef.current = true
 		try {
-			const result = await grantEnpFaultAsync({
-				appointmentId,
-				reason,
-				idempotencyKey,
-			})
+			const result =
+				enpFaultMode === "switch"
+					? await switchPendingExtensionAsync({
+							appointmentId,
+							reason,
+							idempotencyKey,
+						})
+					: await grantEnpFaultAsync({
+							appointmentId,
+							reason,
+							idempotencyKey,
+						})
 			if (result.meetingEndsAt) {
 				setLiveMeetingEndsAt(result.meetingEndsAt)
 			}
 			setEnpFaultOpen(false)
 			setEnpFaultReason("")
+			setEnpFaultMode("grant")
 			enpFaultKeyRef.current = null
+			if (enpFaultMode === "switch") {
+				void queryClient.invalidateQueries({
+					queryKey: api.appointment.getMeetingPaymentStatus.key({
+						input: { id: appointmentId },
+					}),
+				})
+				void unfinishedChoiceQ.refetch()
+			}
 			if (result.charged && result.message) {
 				toast.success(result.message)
 			}
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not extend meeting time."))
+			toast.error(
+				getOrpcMutationErrorMessage(
+					e,
+					enpFaultMode === "switch"
+						? "Could not switch to ENP covers."
+						: "Could not extend meeting time."
+				)
+			)
 		} finally {
 			timeBlockSyncInFlightRef.current = false
 		}
-	}, [appointmentId, enpFaultReason, grantEnpFaultAsync, isEnp, isMeetingTimeBilling])
+	}, [
+		appointmentId,
+		enpFaultMode,
+		enpFaultReason,
+		grantEnpFaultAsync,
+		isEnp,
+		isMeetingTimeBilling,
+		queryClient,
+		switchPendingExtensionAsync,
+		unfinishedChoiceQ,
+	])
 	const onEnpFaultExtension = React.useCallback(() => {
 		enpFaultKeyRef.current ??= crypto.randomUUID()
+		setEnpFaultMode("grant")
+		setEnpFaultOpen(true)
+	}, [])
+	const onSwitchPendingExtensionToEnpFault = React.useCallback(() => {
+		enpFaultKeyRef.current ??= crypto.randomUUID()
+		setEnpFaultMode("switch")
 		setEnpFaultOpen(true)
 	}, [])
 	const approveUnfinishedAsync = approveUnfinishedExtension.mutateAsync
@@ -2423,6 +2470,12 @@ export function AppointmentMeetingContent({
 		extendOfferOpen &&
 		!paymentStatus?.extensionPaymentPending
 	const showEnpFaultExtension = showExtendSessionAction
+	const showSwitchPendingExtensionToEnpFault =
+		isEnp &&
+		!isConsultation &&
+		isMeetingTimeBilling &&
+		paymentStatus?.extensionPaymentPending === true
+	const switchToEnpCoversLabel = switchToEnpCoversExtensionActionLabel()
 	const extensionControls = renExtensionControls({
 		isClient,
 		isEnp,
@@ -2482,6 +2535,7 @@ export function AppointmentMeetingContent({
 	const hasExtensionOrRescheduleActions =
 		showExtendSessionAction ||
 		showEnpFaultExtension ||
+		showSwitchPendingExtensionToEnpFault ||
 		extensionControls.showRequest ||
 		extensionControls.showApprove ||
 		showRescheduleAction
@@ -2547,7 +2601,7 @@ export function AppointmentMeetingContent({
 			) : null}
 			{showExtendSessionAction ? (
 				<DropdownMenuItem
-					disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+					disabled={syncMeetingTimeBlock.isPending || enpFaultMutationPending}
 					onClick={onExtendThirtyMinutes}
 				>
 					{syncMeetingTimeBlock.isPending ? "Extending…" : clientPaysExtensionLabel}
@@ -2555,10 +2609,18 @@ export function AppointmentMeetingContent({
 			) : null}
 			{showEnpFaultExtension ? (
 				<DropdownMenuItem
-					disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+					disabled={syncMeetingTimeBlock.isPending || enpFaultMutationPending}
 					onClick={onEnpFaultExtension}
 				>
 					{grantEnpFaultExtension.isPending ? "Extending…" : enpCoversExtensionLabel}
+				</DropdownMenuItem>
+			) : null}
+			{showSwitchPendingExtensionToEnpFault ? (
+				<DropdownMenuItem
+					disabled={enpFaultMutationPending}
+					onClick={onSwitchPendingExtensionToEnpFault}
+				>
+					{switchPendingExtensionToEnpFault.isPending ? "Switching…" : switchToEnpCoversLabel}
 				</DropdownMenuItem>
 			) : null}
 			{extensionControls.showRequest ? (
@@ -3629,13 +3691,14 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 
-			{showEnpFaultExtension || enpFaultOpen ? (
+			{showEnpFaultExtension || showSwitchPendingExtensionToEnpFault || enpFaultOpen ? (
 				<AlertDialog
 					open={enpFaultOpen}
 					onOpenChange={open => {
 						setEnpFaultOpen(open)
-						if (!open && !grantEnpFaultExtension.isPending) {
+						if (!open && !enpFaultMutationPending) {
 							setEnpFaultReason("")
+							setEnpFaultMode("grant")
 							enpFaultKeyRef.current = null
 						}
 					}}
@@ -3643,11 +3706,14 @@ export function AppointmentMeetingContent({
 					<AlertDialogContent>
 						<AlertDialogHeader>
 							<AlertDialogTitle>
-								Extend {extensionUnit.durationPhrase} (ENP covers fee)?
+								{enpFaultMode === "switch"
+									? "Switch unpaid Client-pays to ENP covers?"
+									: `Extend ${extensionUnit.durationPhrase} (ENP covers fee)?`}
 							</AlertDialogTitle>
 							<AlertDialogDescription>
-								The client is not charged. One Qredit is used when the time is added. A reason is
-								required.
+								{enpFaultMode === "switch"
+									? "This cancels the unpaid Client-pays wait and adds the block now. The client is not charged. One Qredit is used. This cannot be undone."
+									: "The client is not charged. One Qredit is used when the time is added. A reason is required."}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<label className="grid gap-1.5 text-sm">
@@ -3662,17 +3728,21 @@ export function AppointmentMeetingContent({
 							/>
 						</label>
 						<AlertDialogFooter>
-							<AlertDialogCancel disabled={grantEnpFaultExtension.isPending}>
-								Not now
-							</AlertDialogCancel>
+							<AlertDialogCancel disabled={enpFaultMutationPending}>Not now</AlertDialogCancel>
 							<AlertDialogAction
-								disabled={grantEnpFaultExtension.isPending || enpFaultReason.trim().length === 0}
+								disabled={enpFaultMutationPending || enpFaultReason.trim().length === 0}
 								onClick={event => {
 									event.preventDefault()
 									void confirmEnpFaultExtension()
 								}}
 							>
-								{grantEnpFaultExtension.isPending ? "Extending…" : "Add time"}
+								{enpFaultMutationPending
+									? enpFaultMode === "switch"
+										? "Switching…"
+										: "Extending…"
+									: enpFaultMode === "switch"
+										? "Switch to ENP covers"
+										: "Add time"}
 							</AlertDialogAction>
 						</AlertDialogFooter>
 					</AlertDialogContent>

@@ -78,22 +78,25 @@ export function TransactionDocumentsSection({
 	)
 }
 
-function NotarizedDocumentLinkRow({ href }: { href: string }) {
+export function NotarizedDocumentLinkRow({ href }: { href: string }) {
 	return (
-		<div className="border-border flex items-center gap-3 rounded-xl border p-3">
+		<div className="border-border flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border p-3">
 			<span
 				className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg"
 				aria-hidden
 			>
 				<HugeiconsIcon icon={File01Icon} className="size-5" />
 			</span>
-			<div className="min-w-0 flex-1">
+			<div className="min-w-0 flex-1 basis-40">
 				<p className="text-sm font-medium">Notarized document</p>
 				<p className="text-muted-foreground text-xs">Opens this booking on your Notarized page</p>
 			</div>
 			<Link
 				href={href as Route}
-				className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-1.5")}
+				className={cn(
+					buttonVariants({ variant: "outline", size: "sm" }),
+					"w-full shrink-0 gap-1.5 sm:w-auto"
+				)}
 			>
 				<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
 				{NOTARIZED_DOCUMENT_LINK_LABEL}
@@ -102,7 +105,7 @@ function NotarizedDocumentLinkRow({ href }: { href: string }) {
 	)
 }
 
-function NotarizedDocumentPendingRow() {
+export function NotarizedDocumentPendingRow() {
 	return (
 		<p className="text-muted-foreground rounded-xl border border-dashed p-4 text-sm">
 			{NOTARIZED_DOCUMENT_UNAVAILABLE_COPY}

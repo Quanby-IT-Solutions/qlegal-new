@@ -38,6 +38,8 @@ export type EnpGuidanceGates = {
 	 * the meeting lobby. After eDST is saved the next step is "Open IEN session".
 	 */
 	ienInPersonQuicksign?: boolean
+	/** The linked upload finished notarization: the notarized document is published. */
+	notarizationComplete?: boolean
 }
 
 const CLOSED: EnpNextStep = {
@@ -163,8 +165,7 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 			}
 			return {
 				action: "Open IEN session",
-				instruction:
-					"Details are reviewed. Open the IEN session once the signers are with you.",
+				instruction: "Details are reviewed. Open the IEN session once the signers are with you.",
 				waitingOnOthers: false,
 			}
 		}
@@ -193,11 +194,18 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 					instruction: "This consultation is complete. No further action is needed.",
 					waitingOnOthers: false,
 				}
-			: {
-					action: null,
-					instruction: "The session has ended. The notarized document publishes shortly.",
-					waitingOnOthers: true,
-				},
+			: gates.notarizationComplete
+				? {
+						action: null,
+						instruction:
+							"This notarization is complete. The notarized document has been published.",
+						waitingOnOthers: false,
+					}
+				: {
+						action: null,
+						instruction: "The session has ended. The notarized document publishes shortly.",
+						waitingOnOthers: true,
+					},
 	declined: () => CLOSED,
 	cancelled: () => CLOSED,
 }

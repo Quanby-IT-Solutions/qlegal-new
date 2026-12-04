@@ -81,6 +81,18 @@ export type EnpFaultBlockCode =
  * Uses today's offer window because this grant is immediate, same as the
  * current ENP extend. Client-request create/approve do not call this.
  */
+/**
+ * Open unpaid Client-pays wait: room flag set and/or an approved unpaid
+ * `client_request` / `enp_client_pays` row that has not been granted yet.
+ * A bare pending client request (ENP has not approved) is not a wait.
+ */
+export function hasOpenUnpaidClientPaysExtensionWait(input: {
+	extensionRequestedAt: Date | string | null | undefined
+	unpaidApprovedRequest: boolean
+}): boolean {
+	return Boolean(input.extensionRequestedAt) || input.unpaidApprovedRequest
+}
+
 export function evaluateEnpFaultExtension(input: {
 	reason: string
 	idempotencyKey: string
@@ -91,6 +103,8 @@ export function evaluateEnpFaultExtension(input: {
 	nowMs: number
 	notarizationComplete: boolean
 	extensionAlreadyOpen: boolean
+	/** Switch from unpaid Client-pays may grant after every instrument is sealed. */
+	allowWhenNotarizationComplete?: boolean
 }): EnpFaultEvaluation {
 	const reason = normalizeEnpFaultReason(input.reason)
 	if (!reason) {
@@ -132,7 +146,7 @@ export function evaluateEnpFaultExtension(input: {
 			message: "This meeting is no longer in session.",
 		}
 	}
-	if (input.notarizationComplete) {
+	if (input.notarizationComplete && !input.allowWhenNotarizationComplete) {
 		return {
 			ok: false,
 			code: "notarization_complete",
