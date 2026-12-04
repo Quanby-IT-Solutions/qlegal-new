@@ -94,10 +94,50 @@ export type CompactTabItem = {
 	onSelect: () => void
 }
 
+/** CSS variable (on the fixed compact shell) holding the distance from the tab bar top to the shell bottom. */
+export const COMPACT_TABBAR_INSET_VAR = "--compact-tabbar-inset"
+
+/**
+ * Publishes the tab bar's offset from the bottom of the fixed compact shell, so the bottom sheet
+ * and its backdrop can stop exactly at the tab bar (it follows the iOS keyboard / visual viewport).
+ */
+function useTabBarInsetVar(navRef: React.RefObject<HTMLElement | null>) {
+	React.useLayoutEffect(() => {
+		const nav = navRef.current
+		if (!nav || typeof window === "undefined") return undefined
+		let shell: HTMLElement | null = nav.parentElement
+		while (shell && getComputedStyle(shell).position !== "fixed") shell = shell.parentElement
+		const target = shell ?? document.documentElement
+		const sync = () => {
+			const bottom = shell ? shell.getBoundingClientRect().bottom : window.innerHeight
+			const inset = Math.max(0, Math.round(bottom - nav.getBoundingClientRect().top))
+			target.style.setProperty(COMPACT_TABBAR_INSET_VAR, `${inset}px`)
+		}
+		sync()
+		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync)
+		observer?.observe(nav)
+		if (shell) observer?.observe(shell)
+		const viewport = window.visualViewport
+		viewport?.addEventListener("resize", sync)
+		viewport?.addEventListener("scroll", sync)
+		window.addEventListener("resize", sync)
+		return () => {
+			observer?.disconnect()
+			viewport?.removeEventListener("resize", sync)
+			viewport?.removeEventListener("scroll", sync)
+			window.removeEventListener("resize", sync)
+			target.style.removeProperty(COMPACT_TABBAR_INSET_VAR)
+		}
+	}, [navRef])
+}
+
 /** Bottom tab bar: 44px+ targets, live badges, safe-area aware. Compact layout only. */
 export function CompactTabBar({ items }: { items: CompactTabItem[] }) {
+	const navRef = React.useRef<HTMLElement>(null)
+	useTabBarInsetVar(navRef)
 	return (
 		<nav
+			ref={navRef}
 			data-slot="meeting-compact-tabbar"
 			aria-label="Session panels"
 			className="bg-background border-border/70 flex h-14 shrink-0 items-stretch border-t landscape:h-11"
@@ -137,103 +177,149 @@ export function CompactTabBar({ items }: { items: CompactTabItem[] }) {
 	)
 }
 
-export type CompactPanelSegment = {
-	key: string
-	label: string
-	badge?: CompactBadge
-}
+/** Drag distance (px) on the sheet header that counts as a swipe up (expand) or down (close). */
+const SHEET_DRAG_THRESHOLD_PX = 40
 
-/** White docked panel: drag-handle style toggle, Docs | Chat | People switch, expand/close. */
+/**
+ * White panel shown as the compact bottom sheet (portrait) or the right-side drawer (landscape).
+ * The bottom tab bar is the only switcher, so the header is just a drag handle, the title of the
+ * active tab, expand/collapse and close. Drag the header down to close, up to expand.
+ * Focus moves into the panel when it opens and back to the opener when it closes; Escape closes.
+ */
 export function CompactPanelFrame({
-	segments,
-	activeKey,
-	onSelect,
 	title,
 	state,
 	onToggleExpanded,
 	onClose,
 	children,
 }: {
-	segments: CompactPanelSegment[]
-	activeKey: string
-	onSelect: (key: string) => void
-	/** Shown instead of a selected segment for panels opened from More (Payment, Recordings). */
-	title?: string
+	/** Active tab or More panel name: Documents, Chat, People, Payment, Recordings. */
+	title: string
 	state: CompactPanelState
 	onToggleExpanded: () => void
 	onClose: () => void
 	children: React.ReactNode
 }) {
 	const expanded = state === "expanded"
+	const open = state !== "closed"
+	const sectionRef = React.useRef<HTMLElement>(null)
+	const dragStartY = React.useRef<number | null>(null)
+	const suppressHandleClick = React.useRef(false)
+	const actions = React.useRef({ onClose, onToggleExpanded, expanded })
+	React.useLayoutEffect(() => {
+		actions.current = { onClose, onToggleExpanded, expanded }
+	})
+
+	React.useEffect(() => {
+		if (!open) return undefined
+		const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+		const section = sectionRef.current
+		section?.focus({ preventScroll: true })
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== "Escape" || event.defaultPrevented) return
+			// An open dialog or action sheet handles its own Escape first.
+			if (document.querySelector('[role="dialog"][data-state="open"]')) return
+			actions.current.onClose()
+		}
+		document.addEventListener("keydown", onKeyDown)
+		return () => {
+			document.removeEventListener("keydown", onKeyDown)
+			const active = document.activeElement
+			const focusWasInside =
+				active === null || active === document.body || Boolean(section?.contains(active))
+			if (opener?.isConnected && focusWasInside) opener.focus({ preventScroll: true })
+		}
+	}, [open])
+
+	function onHeaderPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+		const target = event.target as HTMLElement
+		if (target.closest("button:not([data-sheet-handle])")) return
+		dragStartY.current = event.clientY
+		const finish = (end: PointerEvent) => {
+			window.removeEventListener("pointerup", finish)
+			window.removeEventListener("pointercancel", finish)
+			const start = dragStartY.current
+			dragStartY.current = null
+			if (start === null || end.type === "pointercancel") return
+			const delta = end.clientY - start
+			if (Math.abs(delta) > SHEET_DRAG_THRESHOLD_PX) {
+				// A drag ending on the handle may also fire a click; ignore that one click only.
+				suppressHandleClick.current = true
+				window.setTimeout(() => {
+					suppressHandleClick.current = false
+				}, 400)
+			}
+			if (delta > SHEET_DRAG_THRESHOLD_PX) {
+				actions.current.onClose()
+			} else if (delta < -SHEET_DRAG_THRESHOLD_PX) {
+				if (!actions.current.expanded) actions.current.onToggleExpanded()
+			}
+		}
+		window.addEventListener("pointerup", finish)
+		window.addEventListener("pointercancel", finish)
+	}
+
 	return (
 		<section
+			ref={sectionRef}
+			tabIndex={-1}
 			data-slot="meeting-compact-panel-frame"
-			aria-label={title ?? segments.find(s => s.key === activeKey)?.label ?? "Session panel"}
-			className="bg-background text-foreground flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-2xl font-sans"
+			aria-label={title}
+			className="bg-background text-foreground flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-2xl font-sans outline-none"
 		>
-			<button
-				type="button"
-				onClick={onToggleExpanded}
-				aria-label={expanded ? "Show more video" : "Expand panel"}
-				className="flex h-4 shrink-0 items-center justify-center focus-visible:outline-none"
+			<div
+				data-slot="meeting-compact-sheet-header"
+				className="shrink-0 touch-none select-none"
+				onPointerDown={onHeaderPointerDown}
 			>
-				<span aria-hidden className="bg-muted-foreground/30 h-1 w-10 rounded-full" />
-			</button>
-			<div className="flex shrink-0 items-center gap-1 px-2 pb-1.5">
-				<div
-					role="tablist"
-					aria-label="Panel"
-					className="bg-muted flex min-w-0 flex-1 gap-0.5 rounded-lg p-0.5"
-				>
-					{segments.map(segment => {
-						const on = !title && segment.key === activeKey
-						return (
-							<button
-								key={segment.key}
-								type="button"
-								role="tab"
-								aria-selected={on}
-								data-segment={segment.key}
-								onClick={() => onSelect(segment.key)}
-								className={cn(
-									"flex h-9 min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-1 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none",
-									on
-										? "bg-background text-primary shadow-sm"
-										: "text-muted-foreground hover:text-foreground"
-								)}
-							>
-								<span className="truncate">{segment.label}</span>
-								{segment.badge && !on ? <BadgeMark badge={segment.badge} /> : null}
-							</button>
-						)
-					})}
-				</div>
 				<button
 					type="button"
-					onClick={onToggleExpanded}
+					data-sheet-handle
+					onClick={() => {
+						if (suppressHandleClick.current) {
+							suppressHandleClick.current = false
+							return
+						}
+						onToggleExpanded()
+					}}
 					aria-label={expanded ? "Collapse panel" : "Expand panel"}
-					title={expanded ? "Collapse" : "Expand"}
-					className="text-muted-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+					className="flex h-4 w-full items-center justify-center focus-visible:outline-none [&:focus-visible>span]:ring-2"
 				>
-					<HugeiconsIcon
-						icon={expanded ? ArrowShrink01Icon : ArrowExpand01Icon}
-						className="size-5"
-					/>
+					<span aria-hidden className="bg-muted-foreground/30 h-1 w-10 rounded-full" />
 				</button>
-				<button
-					type="button"
-					onClick={onClose}
-					aria-label="Close panel"
-					title="Close"
-					className="text-muted-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
-				>
-					<HugeiconsIcon icon={Cancel01Icon} className="size-5" />
-				</button>
+				<div className="flex items-center gap-1 ps-3 pe-2 pb-1.5">
+					<h2
+						data-slot="meeting-compact-sheet-title"
+						className="text-foreground min-w-0 flex-1 truncate text-[0.9375rem] font-semibold"
+					>
+						{title}
+					</h2>
+					<button
+						type="button"
+						onClick={onToggleExpanded}
+						aria-label={expanded ? "Collapse panel" : "Expand panel"}
+						title={expanded ? "Collapse" : "Expand"}
+						className="text-muted-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+					>
+						<HugeiconsIcon
+							icon={expanded ? ArrowShrink01Icon : ArrowExpand01Icon}
+							className="size-5"
+						/>
+					</button>
+					<button
+						type="button"
+						onClick={onClose}
+						aria-label="Close panel"
+						title="Close"
+						className="text-muted-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+					>
+						<HugeiconsIcon icon={Cancel01Icon} className="size-5" />
+					</button>
+				</div>
 			</div>
-			{title ? (
-				<p className="text-foreground shrink-0 px-3 pb-1 text-xs font-semibold">{title}</p>
-			) : null}
-			<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5">{children}</div>
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden overscroll-contain px-1.5 [&_[data-slot=tabs-content]]:overscroll-contain">
+				{children}
+			</div>
 		</section>
 	)
 }

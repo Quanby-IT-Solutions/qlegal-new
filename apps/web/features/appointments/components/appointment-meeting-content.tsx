@@ -219,6 +219,10 @@ import {
 } from "./meeting/compact-meeting-chrome"
 import { LeavePendingEnbDialog } from "./meeting/dialogs/leave-pending-enb-dialog"
 import { MeetingEndedByEnpDialog } from "./meeting/dialogs/meeting-ended-by-enp-dialog"
+import {
+	DocumentSignTurnProvider,
+	useDocumentSignTurnRegistry,
+} from "./meeting/document/document-sign-turn"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
 import { CompactPeopleList, type CompactPanelState } from "./meeting/meeting-compact-stage"
@@ -424,6 +428,9 @@ export function AppointmentMeetingContent({
 	const isCompactLayout = useMeetingCompactLayout()
 	const [compactPanelOpen, setCompactPanelOpen] = React.useState(false)
 	const [compactPanelExpanded, setCompactPanelExpanded] = React.useState(false)
+	// Compact Sign tab / "Sign now" strip: documents whose own Sign Document button is live now.
+	const { registry: documentSignTurnRegistry, turns: documentSignTurns } =
+		useDocumentSignTurnRegistry()
 	const [compactNoticesOpen, setCompactNoticesOpen] = React.useState(false)
 	const [compactInfoOpen, setCompactInfoOpen] = React.useState(false)
 	const [compactMoreOpen, setCompactMoreOpen] = React.useState(false)
@@ -3028,6 +3035,7 @@ export function AppointmentMeetingContent({
 			</TabsContent>
 			<TabsContent
 				value="docs"
+				keepMounted={isCompactLayout}
 				className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pt-0.5 pb-2 sm:px-3"
 			>
 				<DynamicSessionDocumentsPanel
@@ -3319,6 +3327,10 @@ export function AppointmentMeetingContent({
 		showExtendSessionAction || showEnpFaultExtension || showRescheduleAction
 	const compactExtendOffered = showExtendSessionAction || showEnpFaultExtension
 
+	// Documents first (same rule as each card's Sign Document button), then the ENB.
+	const compactDocumentSignTurn = isEnp ? undefined : documentSignTurns[0]
+	const compactCanSign = Boolean(compactDocumentSignTurn) || showEnbSignAction
+
 	const compactTabItems: CompactTabItem[] = [
 		{
 			key: "docs",
@@ -3363,16 +3375,24 @@ export function AppointmentMeetingContent({
 							key: "sign",
 							label: "Sign",
 							icon: PenTool01Icon,
-							badge: showEnbSignAction
+							badge: compactCanSign
 								? ({
 										kind: "count",
-										value: Math.max(1, myEnbPending.length),
+										value:
+											documentSignTurns.length +
+											(showEnbSignAction ? Math.max(1, myEnbPending.length) : 0),
 										tone: "amber",
 									} as const)
 								: undefined,
-							disabled: !showEnbSignAction,
-							title: showEnbSignAction ? enbSignLabel : "Nothing to sign right now",
-							onSelect: openClientEnbSigning,
+							disabled: !compactCanSign,
+							title: compactDocumentSignTurn
+								? "Sign document"
+								: showEnbSignAction
+									? enbSignLabel
+									: "Nothing to sign right now",
+							onSelect: compactDocumentSignTurn
+								? compactDocumentSignTurn.startSigning
+								: openClientEnbSigning,
 						} satisfies CompactTabItem,
 					]),
 		{
@@ -3385,64 +3405,70 @@ export function AppointmentMeetingContent({
 		},
 	]
 
+	// The bottom tab bar is the only switcher: the panel just names what it is showing.
 	const compactPanelTitle =
 		meetingSidebarTab === "payment"
 			? "Payment"
 			: meetingSidebarTab === "recordings"
 				? "Recordings"
-				: undefined
+				: meetingSidebarTab === "chat"
+					? "Chat"
+					: meetingSidebarTab === "participants"
+						? "People"
+						: "Documents"
 	const compactPanel = isCompactLayout ? (
 		<CompactPanelFrame
-			segments={[
-				{ key: "docs", label: "Docs", badge: compactDocsBadge },
-				{ key: "chat", label: "Chat", badge: compactChatBadge },
-				{
-					key: "participants",
-					label: "People",
-					badge:
-						compactParticipantCount > 0
-							? { kind: "count", value: compactParticipantCount, tone: "slate" }
-							: undefined,
-				},
-			]}
-			activeKey={meetingSidebarTab}
-			onSelect={setMeetingSidebarTab}
 			title={compactPanelTitle}
 			state={compactPanelState}
 			onToggleExpanded={() => setCompactPanelExpanded(value => !value)}
 			onClose={() => setCompactPanelOpen(false)}
 		>
-			{meetingSidebarTabs}
+			<DocumentSignTurnProvider registry={documentSignTurnRegistry}>
+				{meetingSidebarTabs}
+			</DocumentSignTurnProvider>
 		</CompactPanelFrame>
 	) : undefined
 
-	const compactEnbStrip =
-		!isEnp && showEnbSignAction ? (
-			<CompactActionStrip
-				tone="navy"
-				icon={PenTool01Icon}
-				title={clientEnbBanner?.title ?? enbSignLabel}
-				description={
-					pendingEnbDocumentTitle
-						? `${pendingEnbDocumentTitle}${myEnbPending.length > 1 ? ` · ${myEnbPending.length} pending` : ""}`
-						: null
-				}
-				actionLabel="Sign now"
-				actionTitle={clientEnbBanner?.actionLabel ?? enbSignLabel}
-				onAction={openClientEnbSigning}
-			/>
-		) : isEnp && showEnpWaitingForClientEnbBanner ? (
-			<CompactActionStrip
-				tone="gold"
-				icon={Book02Icon}
-				title={`ENB signing ${compactEnbProgressLabel}`}
-				description={enpWaitingForClientEnbMessage({
-					notarizationType: apt?.notarizationType ?? "acknowledgment",
-				})}
-				actionLabel="Open"
-				onAction={() => setCompactEnbOpen(true)}
-			/>
-		) : null
+	const compactEnbStrip = compactDocumentSignTurn ? (
+		<CompactActionStrip
+			tone="navy"
+			icon={PenTool01Icon}
+			title="Your turn to sign"
+			description={
+				compactDocumentSignTurn.documentName
+					? `${compactDocumentSignTurn.documentName}${documentSignTurns.length > 1 ? ` · ${documentSignTurns.length} documents` : ""}`
+					: null
+			}
+			actionLabel="Sign now"
+			actionTitle="Sign document"
+			onAction={compactDocumentSignTurn.startSigning}
+		/>
+	) : !isEnp && showEnbSignAction ? (
+		<CompactActionStrip
+			tone="navy"
+			icon={PenTool01Icon}
+			title={clientEnbBanner?.title ?? enbSignLabel}
+			description={
+				pendingEnbDocumentTitle
+					? `${pendingEnbDocumentTitle}${myEnbPending.length > 1 ? ` · ${myEnbPending.length} pending` : ""}`
+					: null
+			}
+			actionLabel="Sign now"
+			actionTitle={clientEnbBanner?.actionLabel ?? enbSignLabel}
+			onAction={openClientEnbSigning}
+		/>
+	) : isEnp && showEnpWaitingForClientEnbBanner ? (
+		<CompactActionStrip
+			tone="gold"
+			icon={Book02Icon}
+			title={`ENB signing ${compactEnbProgressLabel}`}
+			description={enpWaitingForClientEnbMessage({
+				notarizationType: apt?.notarizationType ?? "acknowledgment",
+			})}
+			actionLabel="Open"
+			onAction={() => setCompactEnbOpen(true)}
+		/>
+	) : null
 	const compactActionStrip = (
 		<CompactLowTimeStripOr
 			enabled={isEnp && compactExtendOffered}
@@ -3955,9 +3981,7 @@ export function AppointmentMeetingContent({
 								<div
 									className={
 										isCompactLayout
-											? compactPanelState === "expanded"
-												? "pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center px-3 portrait:hidden"
-												: "pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center px-3"
+											? "pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center px-3"
 											: "pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3"
 									}
 								>
@@ -3969,11 +3993,7 @@ export function AppointmentMeetingContent({
 								</div>
 								<div
 									className={
-										isCompactLayout
-											? compactPanelState === "expanded"
-												? "absolute top-0 left-2 z-[5] portrait:hidden"
-												: "absolute top-0 left-2 z-[5]"
-											: "absolute top-2 right-3 z-[1]"
+										isCompactLayout ? "absolute top-0 left-2 z-[5]" : "absolute top-2 right-3 z-[1]"
 									}
 								>
 									<ConditionalCompactTimerButton
@@ -4021,7 +4041,7 @@ export function AppointmentMeetingContent({
 									reserveOverlayTop={!isCompactLayout}
 									compactPanel={compactPanel}
 									compactPanelState={compactPanelState}
-									onCompactMiniStageClick={() => setCompactPanelExpanded(false)}
+									onCompactPanelClose={() => setCompactPanelOpen(false)}
 									compactActionStrip={isCompactLayout ? compactActionStrip : undefined}
 									onCompactParticipantCountChange={setCompactParticipantCount}
 								/>
