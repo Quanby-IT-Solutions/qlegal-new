@@ -144,15 +144,26 @@ const MIN_STRIP_TILE_H = 72
 const MAX_PER_PAGE = 4
 const INDICATOR_H = 18
 const PIP_INSET = 12
+const MINI_PIP_INSET = 4
+const PIP_MAX_HEIGHT_RATIO = 0.6
 
 function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value))
 }
 
+export type CompactGeometryOptions = {
+	/**
+	 * The stage is a small floating tile (docked panel expanded): only the primary tile and the
+	 * PiP are drawn; strip tiles stay mounted but hidden so no <video> is recreated.
+	 */
+	mini?: boolean
+}
+
 export function computeCompactGeometry(
 	layout: CompactLayout,
 	size: { width: number; height: number },
-	requestedPage = 0
+	requestedPage = 0,
+	options: CompactGeometryOptions = {}
 ): CompactGeometry {
 	const W = Math.max(0, size.width)
 	const H = Math.max(0, size.height)
@@ -164,12 +175,39 @@ export function computeCompactGeometry(
 		return { orientation, rects, pageCount: 0, perPage: 0, page: 0, strip: null }
 	}
 
+	if (options.mini) {
+		rects[layout.primaryId] = { x: 0, y: 0, width: W, height: H, visible: true, zIndex: 1 }
+		if (layout.pipId) {
+			const pipW = Math.round(W * 0.38)
+			const pipH = Math.round(pipW * (4 / 3))
+			rects[layout.pipId] = {
+				x: W - pipW - MINI_PIP_INSET,
+				y: H - pipH - MINI_PIP_INSET,
+				width: pipW,
+				height: pipH,
+				visible: true,
+				zIndex: 3,
+			}
+		}
+		layout.stripIds.forEach(id => {
+			rects[id] = { x: W, y: 0, width: 0, height: 0, visible: false, zIndex: 0 }
+		})
+		return { orientation, rects, pageCount: 0, perPage: 0, page: 0, strip: null }
+	}
+
 	if (stripCount === 0) {
 		rects[layout.primaryId] = { x: 0, y: 0, width: W, height: H, visible: true, zIndex: 1 }
 		if (layout.pipId) {
-			const pipW =
+			let pipW =
 				orientation === "portrait" ? clamp(W * 0.3, 88, 168) : clamp(H * 0.34, 72, 168) * (4 / 3)
-			const pipH = orientation === "portrait" ? pipW * (4 / 3) : pipW * (3 / 4)
+			let pipH = orientation === "portrait" ? pipW * (4 / 3) : pipW * (3 / 4)
+			// Short stage (docked panel in peek): keep the self tile inside the stage, clear of
+			// the primary tile's pin button.
+			const maxPipH = H * PIP_MAX_HEIGHT_RATIO
+			if (pipH > maxPipH) {
+				pipW = (pipW * maxPipH) / pipH
+				pipH = maxPipH
+			}
 			rects[layout.pipId] = {
 				x: Math.round(W - pipW - PIP_INSET),
 				y: Math.round(H - pipH - PIP_INSET),

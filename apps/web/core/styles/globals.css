@@ -265,6 +265,14 @@
 		transform 0.3s ease;
 }
 
+/* Compact live session (use-live-session-viewport-lock): one screen, no page scroll or bounce. */
+html[data-live-session-lock="true"],
+html[data-live-session-lock="true"] body {
+	overflow: hidden !important;
+	height: 100%;
+	overscroll-behavior: none;
+}
+
 /* Freeze page scroll while a guided tour is active (JS also blocks wheel/touch). */
 html[data-tour-scroll-lock="true"],
 html[data-tour-scroll-lock="true"] body {
