@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -135,5 +135,60 @@ describe("BookingQuotePaymentContent client channel choice", () => {
 
 		expect(screen.queryByText("How will you pay?")).not.toBeInTheDocument()
 		expect(screen.getByTestId("payment-panel")).toBeVisible()
+	})
+	it("sheet variant renders Continue into the footer slot and outlines the selected option", async () => {
+		const user = userEvent.setup()
+		const slot = document.createElement("div")
+		slot.setAttribute("data-testid", "footer-slot")
+		document.body.appendChild(slot)
+		render(
+			<BookingQuotePaymentContent
+				appointment={baseAppointment}
+				enabled
+				idPrefix="qa-sheet"
+				variant="sheet"
+				actionsContainer={slot}
+			/>
+		)
+
+		const external = screen.getByLabelText(/^External/).closest("[data-selected]")
+		expect(external).toHaveClass("border-primary")
+		const continueButton = within(slot).getByRole("button", { name: "Continue" })
+		expect(screen.getAllByRole("button", { name: "Continue" })).toHaveLength(1)
+
+		await user.click(continueButton)
+		expect(selectMutate).toHaveBeenCalledWith(
+			{ id: "apt-1", paymentChannel: "external" },
+			expect.any(Object)
+		)
+
+		await user.click(screen.getByLabelText(/^Cash/))
+		await user.click(within(slot).getByRole("button", { name: "Continue" }))
+		expect(selectMutate).toHaveBeenLastCalledWith(
+			{ id: "apt-1", paymentChannel: "cash" },
+			expect.any(Object)
+		)
+		slot.remove()
+	})
+
+	it("sheet variant renders the cash confirm into the footer slot on a locked cash quote", async () => {
+		const user = userEvent.setup()
+		const onAcceptCash = vi.fn()
+		const slot = document.createElement("div")
+		document.body.appendChild(slot)
+		render(
+			<BookingQuotePaymentContent
+				appointment={{ ...baseAppointment, quotePaymentChannel: "cash" }}
+				enabled
+				idPrefix="qa-sheet-cash"
+				variant="sheet"
+				actionsContainer={slot}
+				onAcceptCash={onAcceptCash}
+			/>
+		)
+
+		await user.click(within(slot).getByRole("button", { name: "Confirm (pay cash)" }))
+		expect(onAcceptCash).toHaveBeenCalledTimes(1)
+		slot.remove()
 	})
 })

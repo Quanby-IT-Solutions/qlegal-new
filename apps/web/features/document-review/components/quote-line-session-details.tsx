@@ -8,7 +8,7 @@ import { signingPartyHasStatus, type SigningPartyStatusInput } from "../lib/sign
 import { QUOTE_SIGNING_MODE_LABELS } from "./quote-signing-mode-field"
 import { SigningPartyStatusList } from "./signing-party-status-list"
 
-function resolveSignerCount(
+export function resolveSignerCount(
 	expectedSessionSignerCount?: number,
 	sessionSignerRoles?: SessionSignerRole[],
 	sessionSignerSlots?: SessionSignerSlot[]

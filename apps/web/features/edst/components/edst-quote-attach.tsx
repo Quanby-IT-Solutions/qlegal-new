@@ -16,6 +16,7 @@ import {
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { cn } from "@/core/lib/utils"
 import { EdstGraphicStamp, EdstTextStamp } from "@/features/edst/components/edst-stamp"
 
 export type EdstQuoteStampDraft = {
@@ -64,6 +65,7 @@ export function EdstQuoteAttach({
 	feeWaived = false,
 	/** Floor for the stamp stepper (e.g. 1 for acknowledgment / jurat). */
 	minCount = EDST_COUNT_MIN,
+	flat = false,
 	/**
 	 * RON-223: the eDST is its own quote line added on top of the notarial fee (Certified True
 	 * Copy), instead of being included in the notarial fee.
@@ -78,6 +80,8 @@ export function EdstQuoteAttach({
 	editable?: boolean
 	feeWaived?: boolean
 	minCount?: number
+	/** Mobile quote sheet: EDST PAID gets its own separated section with no white card. */
+	flat?: boolean
 	chargedSeparately?: boolean
 }) {
 	const floor = Math.max(EDST_COUNT_MIN, Math.min(EDST_COUNT_MAX, Math.floor(minCount)))
@@ -212,8 +216,9 @@ export function EdstQuoteAttach({
 							atcCode={shared.atcCode.trim() ? shared.atcCode.trim().toUpperCase() : null}
 						/>
 					</div>
-					<div className="space-y-2">
+					<div className={cn("space-y-2", flat && "border-t pt-5")}>
 						<EdstTextStamp
+							className={flat ? "text-foreground bg-transparent px-0 py-0" : undefined}
 							documentType={documentType}
 							amountPhp={chargedTotal}
 							atcCode={shared.atcCode.trim() ? shared.atcCode.trim().toUpperCase() : null}
