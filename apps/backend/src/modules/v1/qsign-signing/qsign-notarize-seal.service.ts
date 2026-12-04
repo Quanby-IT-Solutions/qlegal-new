@@ -313,7 +313,8 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 				preSanitized,
 				...(footerNote ? { footerNote } : {}),
 				// RON-216: a Certified True Copy's pages are the sealed original, already framed.
-				...(ctcCopy ? { preframedContentPages: true } : {}),
+				// RON-236: each copied page gets the CERTIFIED TRUE COPY stamp and the ENP's signature.
+				...(ctcCopy ? { preframedContentPages: true, ctcCopyStamp: true } : {}),
 				// QSIGN_PDFA_ENABLED: PDF/A-2b, with a conversion that ends PDFA_RESERVE_MS before
 				// the seal cap. The notarized PDF never carries an open password.
 				pdfa: isQsignPdfaEnabled()
