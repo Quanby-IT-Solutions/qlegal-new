@@ -17,6 +17,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { cn } from "@/core/lib/utils"
 
 import { signingPartyStatusLine, type SigningPartyStatusInput } from "../lib/signing-party-status"
 
@@ -36,6 +37,7 @@ export function SigningPartyStatusList({
 	onPartySigningStatusChange,
 	layout = "list",
 	hideModeLine = false,
+	bareRows = false,
 }: {
 	parties: readonly SigningPartyStatusInput[]
 	signingMode: SessionSigningMode
@@ -52,6 +54,8 @@ export function SigningPartyStatusList({
 	layout?: "list" | "rows"
 	/** `rows` only: skip the "Notarization mode" line when the page already shows it above. */
 	hideModeLine?: boolean
+	/** `rows` only: drop the row border so rows sit flat on a sheet section. */
+	bareRows?: boolean
 }) {
 	if (parties.length === 0) return null
 	const modeLabel = documentNotarizationModeLabel(notarizationMode)
@@ -88,7 +92,10 @@ export function SigningPartyStatusList({
 						return (
 							<li
 								key={`${party.name ?? "party"}-${index}`}
-								className="flex min-h-14 items-center gap-3 rounded-xl border px-3 py-2.5"
+								className={cn(
+									"flex min-h-14 items-center gap-3 rounded-xl border px-3 py-2.5",
+									bareRows && "rounded-none border-0 px-0"
+								)}
 							>
 								<span
 									aria-hidden
