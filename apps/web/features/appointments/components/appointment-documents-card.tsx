@@ -23,9 +23,12 @@ export function reviewMatchesAppointment(request: DocumentReviewRequest, appoint
 export function AppointmentDocumentsCard({
 	appointment,
 	viewer,
+	layout = "default",
 }: {
 	appointment: Pick<Appointment, "id" | "status" | "documentsCount">
 	viewer: "client" | "assigned-enp" | "other"
+	/** `mobile`: the ENP phone layout, with a full-screen "Preview document" card below. */
+	layout?: "default" | "mobile"
 }) {
 	const versionsOpen = appointment.status === "quote_sent" || appointment.status === "confirmed"
 	const listQ = useDocumentReviewRequestsQuery()
@@ -47,6 +50,7 @@ export function AppointmentDocumentsCard({
 			request={request}
 			viewer={viewer}
 			uploadClosedReason={uploadClosedReason}
+			layout={layout}
 		/>
 	)
 }
