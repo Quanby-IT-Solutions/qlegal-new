@@ -51,11 +51,14 @@ export function TransactionsCalendar({
 	loading,
 	viewerId,
 	onViewDetails,
+	notarizationCompleteByAppointment,
 }: {
 	appointments: Appointment[]
 	loading: boolean
 	viewerId: string | undefined
 	onViewDetails: (appointment: Appointment) => void
+	/** Linked uploads that finished notarization, keyed by approved appointment id. */
+	notarizationCompleteByAppointment?: ReadonlyMap<string, boolean>
 }) {
 	const [visibleStatuses, setVisibleStatuses] = React.useState<Set<TransactionStatus>>(
 		() => new Set(TRANSACTION_STATUSES.map(s => s.key))
@@ -63,7 +66,10 @@ export function TransactionsCalendar({
 	const [month, setMonth] = React.useState(() => startOfMonth(new Date()))
 	const [selected, setSelected] = React.useState(() => new Date())
 
-	const byDay = React.useMemo(() => groupTransactionsByDay(appointments), [appointments])
+	const byDay = React.useMemo(
+		() => groupTransactionsByDay(appointments, notarizationCompleteByAppointment),
+		[appointments, notarizationCompleteByAppointment]
+	)
 
 	const visibleByDay = React.useMemo(() => {
 		const next = new Map<string, CalendarTransaction[]>()

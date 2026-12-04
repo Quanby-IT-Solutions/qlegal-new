@@ -108,7 +108,7 @@ function TransactionDetailsBody({
 	viewerIsClient: boolean
 	notarizationComplete: boolean | null
 }) {
-	const calendarStatus = transactionStatus(appointment)
+	const calendarStatus = transactionStatus(appointment, { notarizationComplete })
 	const clientStatus = clientStatusFromAppointment(appointment, { notarizationComplete })
 	const start = transactionStart(appointment)
 	const end = start ? new Date(start.getTime() + appointment.durationMinutes * 60_000) : null
