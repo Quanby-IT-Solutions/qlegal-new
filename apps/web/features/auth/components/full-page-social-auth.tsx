@@ -10,6 +10,7 @@ import { brand } from "@/core/brand/brand"
 import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
+import { authIntroDelay, useAuthIntro } from "@/features/auth/components/auth-intro"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
@@ -67,6 +68,7 @@ function AuthColumnHeading({
 	headingKey: string
 }) {
 	const shouldReduceMotion = useReducedMotion()
+	const intro = useAuthIntro()
 	const headingTransition = shouldReduceMotion
 		? { duration: 0 }
 		: { duration: 0.2, ease: "easeOut" as const }
@@ -83,11 +85,21 @@ function AuthColumnHeading({
 			>
 				<h1
 					data-testid="auth-heading"
-					className="text-foreground text-2xl font-bold tracking-tight sm:text-[1.7rem]"
+					className={
+						intro
+							? "auth-intro-item text-foreground text-2xl font-bold tracking-tight sm:text-[1.7rem]"
+							: "text-foreground text-2xl font-bold tracking-tight sm:text-[1.7rem]"
+					}
+					style={intro ? authIntroDelay("0.24s") : undefined}
 				>
 					{title}
 				</h1>
-				<p className="text-muted-foreground text-sm">{subtitle}</p>
+				<p
+					className={intro ? "auth-intro-item text-muted-foreground text-sm" : "text-muted-foreground text-sm"}
+					style={intro ? authIntroDelay("0.34s") : undefined}
+				>
+					{subtitle}
+				</p>
 			</motion.div>
 		</AnimatePresence>
 	)
@@ -170,7 +182,7 @@ export function FullPageSocialAuth({
 	)
 
 	return (
-		<AuthBrandShell formWidth={isLogin ? "narrow" : "wide"} contentVariant="card">
+		<AuthBrandShell formWidth={isLogin ? "narrow" : "wide"} contentVariant="card" introAnimation>
 			<AuthColumnHeading
 				headingKey={isLogin ? "login" : "register"}
 				title={dialogTitle}

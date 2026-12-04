@@ -521,8 +521,9 @@
 .jn-site .jn-retry{color:var(--jn-blue);font-weight:600;border-bottom:2px solid var(--jn-gold)}
 .jn-site .avatar{overflow:hidden}
 .jn-site .avatar img{width:100%;height:100%;object-fit:cover}
-.jn-site .jn-name-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media (max-width:420px){.jn-site .jn-name-row{grid-template-columns:1fr}}
+.jn-site .jn-name-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;min-width:0}
+.jn-site .signup-only,.jn-site .jn-name-row > .field{min-width:0}
+@media (max-width:420px){.jn-site .jn-name-row{grid-template-columns:minmax(0,1fr)}}
 .jn-site .jn-hint{margin-top:6px;font-size:11.5px;color:var(--muted);line-height:1.4}
 .jn-site .jn-error{background:#fff1f1;border:1px solid #f3b4b4;color:#9b1c1c;border-radius:12px;padding:8px 12px;font-size:12.5px;line-height:1.4}
 .jn-site .check a{color:var(--jn-blue);font-weight:600;text-decoration:underline;text-underline-offset:2px}
