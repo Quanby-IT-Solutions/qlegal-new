@@ -241,7 +241,7 @@ export function MeetingCompactStage({
 						className={cn(
 							"relative touch-none overflow-hidden select-none",
 							mini
-								? "absolute right-2 bottom-2 z-[8] h-40 w-[7.5rem] cursor-pointer rounded-xl bg-black shadow-xl ring-2 ring-white/90"
+								? "absolute right-2 bottom-2 z-[8] h-40 w-[7.5rem] cursor-pointer rounded-xl bg-black shadow-xl ring-2 ring-white/90 [&_.lk-participant-metadata]:hidden"
 								: "min-h-0 min-w-0 flex-1"
 						)}
 						onClick={mini ? onMiniStageClick : undefined}

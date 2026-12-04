@@ -3894,7 +3894,7 @@ export function AppointmentMeetingContent({
 									className={
 										isCompactLayout
 											? compactPanelState === "expanded"
-												? "hidden"
+												? "pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center px-3 portrait:hidden"
 												: "pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center px-3"
 											: "pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3"
 									}
@@ -3909,7 +3909,7 @@ export function AppointmentMeetingContent({
 									className={
 										isCompactLayout
 											? compactPanelState === "expanded"
-												? "hidden"
+												? "absolute top-0 left-2 z-[5] portrait:hidden"
 												: "absolute top-0 left-2 z-[5]"
 											: "absolute top-2 right-3 z-[1]"
 									}
