@@ -31,6 +31,12 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 	) => (enabled ? edstGate[source] : false),
 }))
 
+const signedDocs = vi.hoisted(() => ({ list: [] as Array<{ appointmentId: string }> }))
+
+vi.mock("@/features/signed/api/signed.hooks", () => ({
+	useSignedDocumentsQuery: () => ({ isSuccess: true, data: signedDocs.list }),
+}))
+
 const viewport = vi.hoisted(() => ({ mobile: false }))
 
 vi.mock("@/core/hooks/use-mobile", () => ({
@@ -324,6 +330,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		profileData = { role: "user" }
 		appointmentData = undefined
 		paymentStatusData = undefined
+		signedDocs.list = []
 		refetchMock.mockReset()
 		appointmentRefetchMock.mockReset()
 		routerPush.mockReset()
@@ -1602,6 +1609,64 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(
 			screen.getByRole("button", { name: "Download billing arrangement as PDF" })
 		).toBeVisible()
+	})
+
+	describe("completed transaction (opened from the client's Transactions list)", () => {
+		const approved = {
+			...requestFixture,
+			status: "approved" as const,
+			approvedPath: "meeting" as const,
+			approvedAppointmentId: "apt_123",
+		}
+
+		it("reads Completed and links the notarized document once the notarization is complete", () => {
+			profileData = { id: "client_123", role: "user" }
+			requestData = { ...approved, notarizationComplete: true }
+			appointmentData = { id: "apt_123", title: "Affidavit", status: "ended" } as Appointment
+			signedDocs.list = [{ appointmentId: "apt_123" }]
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.getByText("Completed", { selector: "[data-slot='badge']" })).toBeVisible()
+			expect(screen.queryByText("Scheduled")).not.toBeInTheDocument()
+			expect(
+				screen.getByRole("link", { name: /view notarized document/i }).getAttribute("href")
+			).toContain("apt_123")
+			// The receipt that the side panel offered stays reachable on the page.
+			expect(screen.getByTestId("payment-receipt-apt_123")).toBeVisible()
+		})
+
+		it("shows neutral copy instead of a link while the sealed document is not listed yet", () => {
+			profileData = { id: "client_123", role: "user" }
+			requestData = { ...approved, notarizationComplete: true }
+			appointmentData = { id: "apt_123", title: "Affidavit", status: "ended" } as Appointment
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("link", { name: /view notarized document/i })).toBeNull()
+			expect(screen.getByText(/notarized document isn't available yet/i)).toBeVisible()
+		})
+
+		it("reads Session ended, not Scheduled, while the session is over but not yet notarized", () => {
+			profileData = { id: "client_123", role: "user" }
+			requestData = approved
+			appointmentData = { id: "apt_123", title: "Affidavit", status: "ended" } as Appointment
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.getByText("Session ended", { selector: "[data-slot='badge']" })).toBeVisible()
+			expect(screen.queryByRole("link", { name: /view notarized document/i })).toBeNull()
+		})
+
+		it("keeps Scheduled before the session has ended", () => {
+			profileData = { id: "client_123", role: "user" }
+			requestData = approved
+			appointmentData = { id: "apt_123", title: "Affidavit", status: "confirmed" } as Appointment
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.getByText("Scheduled", { selector: "[data-slot='badge']" })).toBeVisible()
+		})
 	})
 
 	it("shows the payment receipt after the approved meeting ends", () => {

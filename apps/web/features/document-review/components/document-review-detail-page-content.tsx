@@ -96,6 +96,7 @@ import {
 } from "@/features/edst/lib/edst-session-start-gate"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
+import { NotarizedDocumentCard } from "@/features/notary-directory/components/notarized-document-card"
 import { NotarialCredentialsRequiredDialog } from "@/features/profile/components/notarial-credentials-required-dialog"
 import { needsNotarialCredentialsForQuote } from "@/features/profile/lib/notarial-credentials-gate"
 import { QuicksignNotarizedPdfActions } from "@/features/quicksign/components/quicksign-notarized-pdf-actions"
@@ -151,6 +152,7 @@ import {
 	roleLabelForSignerSchedule,
 } from "../lib/ren-signer-meeting-schedules"
 import { reviewIsReadyForEnpIenSession } from "../lib/review-is-ready-for-enp-ien-session"
+import { reviewPageStatusLabel } from "../lib/review-page-status"
 import { shouldShowSessionRecord } from "../lib/session-record"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { ContactDetailsCard } from "./contact-details-card"
@@ -922,6 +924,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		sessionLive: Boolean(approvedMeetingStarted),
 		startWindowOpen,
 	})
+	// "Completed" once the approved session ended and the work is finished (never "Scheduled").
+	const pageStatusLabel = reviewPageStatusLabel(request, approvedMeeting)
+	const showNotarizedDocumentCard =
+		isRequestClient &&
+		!isConsultation &&
+		Boolean(approvedMeeting) &&
+		pageStatusLabel === "Completed"
 	const sessionProgressBannerTone = showSessionProgress
 		? sessionProgressTone(sessionProgressCurrent)
 		: undefined
@@ -1145,13 +1154,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 										Cancelled
 									</Badge>
 								) : (
-									<Badge variant={REVIEW_STATUS_VARIANT[request.status]}>
-										{reviewStatusLabel(
-											request.status,
-											request.approvedPath,
-											request.notarizationComplete
-										)}
-									</Badge>
+									<Badge variant={REVIEW_STATUS_VARIANT[request.status]}>{pageStatusLabel}</Badge>
 								)}
 							</div>
 						)}
@@ -1937,6 +1940,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						issuedAt={request.quoteSentAt}
 						canDownload={approvedMeeting?.status === "ended"}
 					/>
+				) : null}
+				{showNotarizedDocumentCard && approvedMeeting ? (
+					<NotarizedDocumentCard appointmentId={approvedMeeting.id} enabled />
 				) : null}
 				{approvedMeeting?.status === "ended" ? (
 					<AppointmentPaymentReceiptDisclosure

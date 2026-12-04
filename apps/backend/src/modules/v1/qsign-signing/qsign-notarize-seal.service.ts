@@ -35,6 +35,7 @@ import { assertCtcCertificationAllowed } from "@/modules/v1/document-review-requ
 import { FilesService } from "@/modules/v1/files/files.service"
 import { renderSnapshotValues } from "@/modules/v1/notarized-revisions/lib/render-snapshot"
 import { createQsignDocumentAccess } from "@/modules/v1/qsign-document-access/lib/create-qsign-document-access"
+import { isCtcQuicksignProject } from "@/modules/v1/qsign-signing/qsign-ctc-fields"
 import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry/lib/complete-registry-act-on-qsign-seal"
 import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
@@ -56,8 +57,8 @@ import {
 	type PdfaOutcome,
 } from "./qsign-notarize-package"
 import { certificateLayoutVersionForNotaryField } from "./qsign-notary-certificate-field"
-import { loadSealInk } from "./qsign-seal-ink"
 import { sealFailure } from "./qsign-seal-failure"
+import { loadSealInk } from "./qsign-seal-ink"
 import { handoffEnpNotarization, type HeldEnpKeystore } from "./qsign-signing.enp"
 import { readCeremonyLink, type SigningTx } from "./qsign-signing.lock"
 import type {
@@ -266,14 +267,16 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		// Filled text/date fields always print on the sealed PDF (same as signatures/initials).
 		// QSIGN_STAMP_TEXT_FIELDS remains for revision diffs / older snapshots that omitted them.
 		const includeTextFields = true
-		const [signatures, renderInput, ceremonyNotaryInk, field, footerNote] = await Promise.all([
-			loadSealInk(input.tx, input.ctx.scope, input.project, { includeTextFields }),
-			this.loadRenderInput(input),
-			loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
-			loadNotaryCertificateFieldGeometry(input.tx, input.ctx.scope),
-			// JuanNotario clients (registered on the JuanNotario page) get the footer note.
-			notarizedFooterNoteFor(input.tx, footerNoteAppointmentId(input.project, input.ctx.scope)),
-		])
+		const [signatures, renderInput, ceremonyNotaryInk, field, footerNote, ctcCopy] =
+			await Promise.all([
+				loadSealInk(input.tx, input.ctx.scope, input.project, { includeTextFields }),
+				this.loadRenderInput(input),
+				loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
+				loadNotaryCertificateFieldGeometry(input.tx, input.ctx.scope),
+				// JuanNotario clients (registered on the JuanNotario page) get the footer note.
+				notarizedFooterNoteFor(input.tx, footerNoteAppointmentId(input.project, input.ctx.scope)),
+				isCtcQuicksignProject(input.tx, input.project.id),
+			])
 		const sealedInput = withNotaryCertificateInk(renderInput, ceremonyNotaryInk)
 		assertEnpLedgerSignature(sealedInput.enp.signatureImage)
 		const clause = clauseKeyForRenderInput(sealedInput)
@@ -309,6 +312,8 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 				layoutVersion,
 				preSanitized,
 				...(footerNote ? { footerNote } : {}),
+				// RON-216: a Certified True Copy's pages are the sealed original, already framed.
+				...(ctcCopy ? { preframedContentPages: true } : {}),
 				// QSIGN_PDFA_ENABLED: PDF/A-2b, with a conversion that ends PDFA_RESERVE_MS before
 				// the seal cap. The notarized PDF never carries an open password.
 				pdfa: isQsignPdfaEnabled()

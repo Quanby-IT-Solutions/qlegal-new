@@ -75,6 +75,7 @@ import {
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
+import { NotarizedDocumentCard } from "@/features/notary-directory/components/notarized-document-card"
 import {
 	QsignPreSessionFieldsCard,
 	type QsignPreSessionReadiness,
@@ -94,10 +95,14 @@ import {
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
+import {
+	appointmentCompletedDisplayLabel,
+	COMPLETED_STATUS_BADGE_CLASSNAME,
+	isAppointmentCompleted,
+} from "../lib/completed-status"
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import { resolveIenClientSigningTurn } from "../lib/ien-client-signing-turn"
 import {
-	appointmentStatusDisplayLabel,
 	isAppointmentRescheduledWaiting,
 	NOTARIZATION_TYPE_LABELS,
 	RESCHEDULED_STATUS_BADGE_CLASSNAME,
@@ -377,6 +382,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		)
 	}
 	const uiStatus = appointmentUiStatusAfterQuotePayment(appointment.status, linkedReviewRequest)
+	// Completed = the session ended AND the notarized document is published (the linked upload
+	// is notarization-complete, or the notarial book is signed). Until then it stays "Ended".
+	const completionInput = { ...appointment, status: uiStatus }
+	const completionOpts = {
+		notarizationComplete: Boolean(linkedReviewRequest?.notarizationComplete),
+	}
+	const appointmentCompleted = isAppointmentCompleted(completionInput, completionOpts)
 
 	const usesMeetingLobby = canAccessMeetingLobby(appointment, {
 		viewerUserId: profile?.id,
@@ -572,6 +584,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				detailsReviewBlocked: detailsBlockSessionStart || edstBlocksStartRen,
 				appointmentPurpose: appointment.appointmentPurpose,
 				ienInPersonQuicksign: isIenInPerson,
+				notarizationComplete: appointmentCompleted,
 			})
 		: null
 	const showEnpSessionProgress =
@@ -995,10 +1008,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									className={
 										isAppointmentRescheduledWaiting(appointment)
 											? RESCHEDULED_STATUS_BADGE_CLASSNAME
-											: undefined
+											: appointmentCompleted
+												? COMPLETED_STATUS_BADGE_CLASSNAME
+												: undefined
 									}
 								>
-									{appointmentStatusDisplayLabel({ ...appointment, status: uiStatus })}
+									{appointmentCompletedDisplayLabel(completionInput, completionOpts)}
 								</Badge>
 								{uiStatus === "confirmed" ? (
 									<AppointmentQuotePaymentHoldNotice
@@ -1293,6 +1308,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									appointment={appointment}
 									viewer={isEnpForAppointment ? "enp" : "client"}
 								/>
+							) : null}
+							{isClientForAppointment && appointmentCompleted && !isConsultation ? (
+								<NotarizedDocumentCard appointmentId={appointment.id} enabled />
 							) : null}
 							{appointment.status === "ended" ? (
 								<AppointmentPaymentReceiptDisclosure

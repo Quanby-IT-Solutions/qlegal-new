@@ -450,6 +450,53 @@ describe("AppointmentDetailPageContent", () => {
 			)
 		})
 
+		describe("ended sessions", () => {
+			const linkReview = (notarizationComplete: boolean) => {
+				linkedReview.current = {
+					id: "review_123",
+					clientName: "Maya Cruz",
+					status: "approved",
+					approvedAppointmentId: "apt_123",
+					quoteAppointmentId: "apt_123",
+					childAppointmentIds: [],
+					notarizationComplete,
+					uploadLimitMb: 15,
+					enpId: "enp_123",
+					clientId: "client_123",
+					files: [],
+				}
+			}
+
+			it("reads Ended with the publishes-shortly banner until the document is published", () => {
+				appointmentData = { ...confirmedRen, status: "ended" }
+				linkReview(false)
+
+				render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+				expect(screen.getByText("Ended", { selector: "[data-slot='badge']" })).toBeVisible()
+				expect(screen.queryByText("Completed")).not.toBeInTheDocument()
+				expect(
+					screen.getByText("The session has ended. The notarized document publishes shortly.")
+				).toBeVisible()
+			})
+
+			it("reads Completed once the notarization is complete and the document is published", () => {
+				appointmentData = { ...confirmedRen, status: "ended" }
+				linkReview(true)
+
+				render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+				expect(screen.getByText("Completed", { selector: "[data-slot='badge']" })).toBeVisible()
+				expect(screen.queryByText("Ended")).not.toBeInTheDocument()
+				expect(
+					screen.getByText(
+						"This notarization is complete. The notarized document has been published."
+					)
+				).toBeVisible()
+				expect(screen.queryByText(/publishes shortly/)).not.toBeInTheDocument()
+			})
+		})
+
 		it("marks eDST Saved in the checklist when every receipt is saved", () => {
 			edstDocs.current = [savedEdst]
 

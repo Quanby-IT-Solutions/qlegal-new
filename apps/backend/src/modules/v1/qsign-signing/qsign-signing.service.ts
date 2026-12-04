@@ -101,6 +101,11 @@ import { unsignedBackdropPrefill } from "./lib/unsigned-backdrop-prefill"
 import { BACKDROP_CODES, backdropStep, type BackdropStep } from "./qsign-backdrop-failure"
 import { assertQuicksignCeremonyScopeOpen } from "./qsign-ceremony-scope"
 import {
+	CTC_COPY_PAGES_LOCKED_MESSAGE,
+	fieldsTouchCtcCopyPages,
+	isCtcQuicksignProject,
+} from "./qsign-ctc-fields"
+import {
 	LAND_AUTO_PLACED_METADATA_KEY,
 	planLandCertificateFields,
 	type LandFieldOwner,
@@ -391,6 +396,15 @@ export class QsignSigningService {
 			: contentPages
 		const offPage = offPageMessage(fields, pages)
 		if (offPage) throw new ORPCError("BAD_REQUEST", { message: offPage })
+		// RON-216: a Certified True Copy's own pages are the unchanged ENB copy. The ENP signs and
+		// seals only the Certification of True Copy page, so nothing may be plotted on the copy.
+		if (
+			scope.kind === "quicksign" &&
+			fieldsTouchCtcCopyPages(fields, contentPages.length) &&
+			(await isCtcQuicksignProject(db, scope.quicksignProjectId))
+		) {
+			throw new ORPCError("BAD_REQUEST", { message: CTC_COPY_PAGES_LOCKED_MESSAGE })
+		}
 
 		const placedAt = new Date()
 		const plotCompletedAt: string | null = null
@@ -2589,6 +2603,8 @@ export class QsignSigningService {
 		// v11 only. A v10 backdrop is exactly the 4759584 one (QUA-562).
 		let frameSkips: FrameSkipReport[] = []
 		if (layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION) {
+			const ctcCopy =
+				scope.kind === "quicksign" && (await isCtcQuicksignProject(db, scope.quicksignProjectId))
 			const skips = await step("frame", () =>
 				stampNotarialDocumentPages(pdf, {
 					layoutVersion: layout.version,
@@ -2606,6 +2622,8 @@ export class QsignSigningService {
 						: "",
 					totalPages: contentPageCount + certificatePages,
 					certificatePages,
+					// RON-216: a Certified True Copy's pages are the sealed original, already framed.
+					...(ctcCopy ? { preframedPages: contentPageCount } : {}),
 				})
 			)
 			for (const skip of skips) {

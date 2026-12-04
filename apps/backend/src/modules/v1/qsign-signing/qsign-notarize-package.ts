@@ -117,6 +117,11 @@ export type NotarizedPackageInput = {
 	 */
 	preSanitized?: boolean
 	/**
+	 * RON-216: the content pages are already framed (a Certified True Copy's pages are the sealed
+	 * original). The reference header, page label and seal card go on the certificate page only.
+	 */
+	preframedContentPages?: boolean
+	/**
 	 * QSIGN_PDFA_ENABLED: convert the composed package to PDF/A-2b before signing. Absent: the
 	 * package is signed as composed. The notarized PDF never carries an open password either way.
 	 */
@@ -236,7 +241,13 @@ export async function composeQsignNotarizedPackageWithReport(
  */
 export type UnsignedPackageInput = Pick<
 	NotarizedPackageInput,
-	"originalPdf" | "signatures" | "renderInput" | "layoutVersion" | "preSanitized" | "footerNote"
+	| "originalPdf"
+	| "signatures"
+	| "renderInput"
+	| "layoutVersion"
+	| "preSanitized"
+	| "footerNote"
+	| "preframedContentPages"
 > & {
 	/** T-015: free-text boxes on content pages, drawn after the ink and before the certificate. */
 	textOverlays?: readonly TextOverlayBox[]
@@ -323,6 +334,8 @@ export async function composeQsignUnsignedPackage(
 					input.renderInput.enp.rollNumber
 				),
 				certificatePages: appended.certificatePages,
+				// Every content page: the stamp clamps this to the pages before the certificate.
+				...(input.preframedContentPages ? { preframedPages: Number.MAX_SAFE_INTEGER } : {}),
 				...(input.sealCards ? { sealCards: input.sealCards } : {}),
 				...(input.includeSealCards === false ? { includeSealCards: false } : {}),
 				...(input.footerNote?.length ? { footerNote: input.footerNote } : {}),
@@ -978,6 +991,7 @@ async function stampReferenceFrame(
 		notary: { name: string; rollNumber: string }
 		commissionUrl: string
 		certificatePages: number
+		preframedPages?: number
 		sealCards?: Readonly<Record<number, { x: number; y: number }>>
 		includeSealCards?: boolean
 		footerNote?: readonly string[]
