@@ -19,6 +19,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 }))
 
 const viewport = vi.hoisted(() => ({ mobile: false }))
+const paymentMock = vi.hoisted(() => ({ proofSubmit: false }))
 
 vi.mock("@/core/hooks/use-mobile", () => ({
 	useIsMobile: () => viewport.mobile,
@@ -38,19 +39,26 @@ vi.mock("@/features/appointments/components/booking-quote-payment-content", () =
 	}) => (
 		<div data-testid="inline-payment" data-variant={variant ?? "default"}>
 			Payment
-			{actionsContainer
+			{actionsContainer && paymentMock.proofSubmit
 				? createPortal(
-						<>
-							<button type="button" onClick={onConfirmed}>
-								Continue
-							</button>
-							<button type="button" hidden onClick={onAcceptCash}>
-								Pay cash
-							</button>
-						</>,
+						<button type="submit" data-proof-submit="" className="h-12 rounded-xl text-base">
+							Submit
+						</button>,
 						actionsContainer
 					)
-				: null}
+				: actionsContainer
+					? createPortal(
+							<>
+								<button type="button" onClick={onConfirmed}>
+									Continue
+								</button>
+								<button type="button" hidden onClick={onAcceptCash}>
+									Pay cash
+								</button>
+							</>,
+							actionsContainer
+						)
+					: null}
 		</div>
 	),
 }))
@@ -99,6 +107,7 @@ describe("DocumentReviewQuoteDialog", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		viewport.mobile = false
+		paymentMock.proofSubmit = false
 		ensureMutateAsync.mockResolvedValue({ appointmentId: "apt_1" })
 	})
 
@@ -545,6 +554,24 @@ describe("DocumentReviewQuoteDialog", () => {
 				expect.objectContaining({ id: "rev_1", paymentMethod: "online" }),
 				expect.any(Object)
 			)
+		})
+
+		it("submit-proof state: Submit sits in the footer beside Decline and the total moves left", async () => {
+			paymentMock.proofSubmit = true
+			render(<DocumentReviewQuoteDialog request={quoteSent} open onOpenChange={vi.fn()} />)
+
+			const slot = await screen.findByTestId("review-quote-sheet-actions")
+			const submit = await within(slot).findByRole("button", { name: "Submit" })
+			expect(submit).toHaveClass("rounded-xl", "h-12", "text-base")
+			expect(submit).not.toHaveClass("rounded-full")
+			expect(screen.getByRole("button", { name: "Decline" })).toHaveClass("rounded-xl", "h-12")
+			expect(screen.queryByText(/Upload your proof of payment/)).not.toBeInTheDocument()
+			const total = screen.getByTestId("review-quote-sheet-total")
+			expect(total).toHaveTextContent("Total")
+			expect(total.className).toContain(
+				"group-has-[[data-proof-submit]]/sheet-footer:justify-start"
+			)
+			expect(total.closest(".group\\/sheet-footer")).not.toBeNull()
 		})
 
 		it("routes a cash confirm from the sheet through the cash accept", async () => {

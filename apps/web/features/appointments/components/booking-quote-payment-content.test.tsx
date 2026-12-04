@@ -10,6 +10,7 @@ const selectMutate = vi.fn()
 const acceptMutate = vi.fn()
 const paymentChannelsMock = vi.hoisted(() => ({
 	channels: ["external", "cash"] as Array<"external" | "cash" | "altpaynet">,
+	externalPayment: null as null | { proofStatus: string },
 }))
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
@@ -26,6 +27,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		data: {
 			availablePaymentChannels: paymentChannelsMock.channels,
 			paid: false,
+			externalPayment: paymentChannelsMock.externalPayment,
 		},
 		isLoading: false,
 		refetch: vi.fn(),
@@ -33,7 +35,14 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 }))
 
 vi.mock("./booking-quote-payment-panel", () => ({
-	BookingQuotePaymentPanel: () => <div data-testid="payment-panel">Payment panel</div>,
+	BookingQuotePaymentPanel: ({ submitContainer }: { submitContainer?: HTMLElement | null }) => (
+		<div
+			data-testid="payment-panel"
+			data-submit-slot={submitContainer === undefined ? "inline" : "footer"}
+		>
+			Payment panel
+		</div>
+	),
 }))
 
 const baseAppointment = {
@@ -52,6 +61,7 @@ describe("BookingQuotePaymentContent client channel choice", () => {
 		selectMutate.mockReset()
 		acceptMutate.mockReset()
 		paymentChannelsMock.channels = ["external", "cash"]
+		paymentChannelsMock.externalPayment = null
 	})
 
 	it("shows ENP payment options and lets the client continue with a choice", async () => {
@@ -190,5 +200,40 @@ describe("BookingQuotePaymentContent client channel choice", () => {
 		await user.click(within(slot).getByRole("button", { name: "Confirm (pay cash)" }))
 		expect(onAcceptCash).toHaveBeenCalledTimes(1)
 		slot.remove()
+	})
+	it("sheet: hands the footer slot to the external proof panel instead of the hint", () => {
+		paymentChannelsMock.externalPayment = { proofStatus: "awaiting_proof" }
+		const slot = document.createElement("div")
+		document.body.appendChild(slot)
+		render(
+			<BookingQuotePaymentContent
+				appointment={{ ...baseAppointment, quotePaymentChannel: "external" }}
+				enabled
+				idPrefix="qa-sheet-external"
+				variant="sheet"
+				actionsContainer={slot}
+			/>
+		)
+
+		expect(screen.getByTestId("payment-panel")).toHaveAttribute("data-submit-slot", "footer")
+		expect(screen.queryByText(/Upload your proof of payment so your notary can confirm/)).toBeNull()
+		expect(slot).toBeEmptyDOMElement()
+		slot.remove()
+	})
+
+	it("desktop: keeps the inline external hint and inline submit", () => {
+		paymentChannelsMock.externalPayment = { proofStatus: "awaiting_proof" }
+		render(
+			<BookingQuotePaymentContent
+				appointment={{ ...baseAppointment, quotePaymentChannel: "external" }}
+				enabled
+				idPrefix="qa-desktop-external"
+			/>
+		)
+
+		expect(screen.getByTestId("payment-panel")).toHaveAttribute("data-submit-slot", "inline")
+		expect(
+			screen.getByText("Upload your proof of payment so your notary can confirm")
+		).toBeVisible()
 	})
 })

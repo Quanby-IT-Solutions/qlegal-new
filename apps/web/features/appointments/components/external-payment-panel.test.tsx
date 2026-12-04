@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -129,5 +129,72 @@ describe("ExternalPaymentPanel", () => {
 
 		expect(screen.getByText("Amount not received")).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Submit proof of payment" })).toBeInTheDocument()
+	})
+	it("renders a footer Submit into the sheet slot and submits the same form", async () => {
+		const user = userEvent.setup()
+		const slot = document.createElement("div")
+		document.body.appendChild(slot)
+		render(
+			<ExternalPaymentPanel
+				appointmentId="apt-1"
+				summary={summary()}
+				amountDuePhp={1500}
+				submitContainer={slot}
+			/>
+		)
+
+		expect(
+			screen.queryByRole("button", { name: "Submit proof of payment" })
+		).not.toBeInTheDocument()
+		const submitButton = within(slot).getByRole("button", { name: "Submit" })
+		expect(submitButton).toHaveClass("rounded-xl", "h-12", "text-base")
+		expect(submitButton).not.toHaveClass("rounded-full")
+		expect(submitButton).toHaveAttribute("form", "external-proof-form-apt-1")
+
+		const file = new File(["receipt"], "receipt.png", { type: "image/png" })
+		await user.type(screen.getByLabelText("Reference number"), "REF-123")
+		await user.upload(screen.getByLabelText("Receipt or screenshot"), file)
+		await user.click(submitButton)
+
+		await waitFor(() =>
+			expect(mutateAsync).toHaveBeenCalledWith({
+				id: "apt-1",
+				proofFileObjectId: "file-1",
+				referenceNo: "REF-123",
+			})
+		)
+		slot.remove()
+	})
+
+	it("keeps the footer Submit validation: asks for a receipt first", async () => {
+		const user = userEvent.setup()
+		const slot = document.createElement("div")
+		document.body.appendChild(slot)
+		render(
+			<ExternalPaymentPanel
+				appointmentId="apt-1"
+				summary={summary()}
+				amountDuePhp={1500}
+				submitContainer={slot}
+			/>
+		)
+
+		await user.click(within(slot).getByRole("button", { name: "Submit" }))
+		expect(screen.getByRole("alert")).toHaveTextContent(/Attach a screenshot or receipt/)
+		expect(mutateAsync).not.toHaveBeenCalled()
+		slot.remove()
+	})
+
+	it("renders nothing in the footer once proof is submitted", () => {
+		const slot = document.createElement("div")
+		render(
+			<ExternalPaymentPanel
+				appointmentId="apt-1"
+				summary={summary({ proofStatus: "submitted", referenceNo: "REF-1", hasProof: true })}
+				amountDuePhp={1500}
+				submitContainer={slot}
+			/>
+		)
+		expect(slot).toBeEmptyDOMElement()
 	})
 })

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Copy01Icon, Time04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { createPortal } from "react-dom"
 import { toast } from "sonner"
 
 import { EXTERNAL_PAYMENT_METHOD_LABELS, type ExternalQuotePaymentSummary } from "@repo/contracts"
@@ -90,6 +91,11 @@ interface ExternalPaymentPanelProps {
 	appointmentId: string
 	summary: ExternalQuotePaymentSummary
 	amountDuePhp: number
+	/**
+	 * Mobile quote sheet: render a compact "Submit" button into this sticky-footer element
+	 * instead of the inline full-width button. `null` while the element mounts.
+	 */
+	submitContainer?: HTMLElement | null
 }
 
 /** Client view of a quote the ENP asked to be paid directly (GCash, Maya, bank transfer). */
@@ -97,7 +103,10 @@ export function ExternalPaymentPanel({
 	appointmentId,
 	summary,
 	amountDuePhp,
+	submitContainer,
 }: ExternalPaymentPanelProps) {
+	const submitInFooter = submitContainer !== undefined
+	const formId = `external-proof-form-${appointmentId}`
 	const submit = useSubmitExternalQuotePaymentMutation()
 	const [file, setFile] = React.useState<File | null>(null)
 	const [referenceNo, setReferenceNo] = React.useState("")
@@ -189,7 +198,7 @@ export function ExternalPaymentPanel({
 					</AlertDescription>
 				</Alert>
 			) : (
-				<form className="space-y-3" onSubmit={e => void handleSubmit(e)} noValidate>
+				<form id={formId} className="space-y-3" onSubmit={e => void handleSubmit(e)} noValidate>
 					{summary.proofStatus === "rejected" ? (
 						<Alert variant="destructive">
 							<AlertTitle>Your notary couldn&apos;t confirm the payment</AlertTitle>
@@ -228,9 +237,26 @@ export function ExternalPaymentPanel({
 							{error}
 						</p>
 					) : null}
-					<Button type="submit" size="sm" className="w-full" disabled={busy}>
-						{uploading ? "Uploading…" : submit.isPending ? "Sending…" : "Submit proof of payment"}
-					</Button>
+					{submitInFooter ? (
+						submitContainer ? (
+							createPortal(
+								<Button
+									type="submit"
+									form={formId}
+									data-proof-submit=""
+									className="h-12 w-full rounded-xl text-base"
+									disabled={busy}
+								>
+									{uploading ? "Uploading…" : submit.isPending ? "Sending…" : "Submit"}
+								</Button>,
+								submitContainer
+							)
+						) : null
+					) : (
+						<Button type="submit" size="sm" className="w-full" disabled={busy}>
+							{uploading ? "Uploading…" : submit.isPending ? "Sending…" : "Submit proof of payment"}
+						</Button>
+					)}
 				</form>
 			)}
 		</div>

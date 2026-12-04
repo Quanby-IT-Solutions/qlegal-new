@@ -875,9 +875,12 @@ export function DocumentReviewQuoteDialog({
 								) : null}
 							</div>
 
-							<div className="shrink-0 space-y-3 border-t px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+							<div className="group/sheet-footer shrink-0 space-y-3 border-t px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
 								{feeRequired ? (
-									<p className="text-muted-foreground flex items-baseline justify-end gap-2 text-sm">
+									<p
+										data-testid="review-quote-sheet-total"
+										className="text-muted-foreground flex items-baseline justify-end gap-2 text-sm group-has-[[data-proof-submit]]/sheet-footer:justify-start"
+									>
 										Total
 										<span className="text-foreground text-xl font-bold tabular-nums">
 											{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}

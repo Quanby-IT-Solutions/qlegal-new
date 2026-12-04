@@ -3,6 +3,11 @@
 import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
+import { useIsMobile } from "@/core/hooks/use-mobile"
+
+/** Below md, toasts sit at the top, clear of the status bar / notch. */
+const MOBILE_TOAST_OFFSET = { top: "calc(env(safe-area-inset-top, 0px) + 12px)" }
+
 function SuccessIcon(props: React.ComponentProps<"svg">) {
 	return (
 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} {...props}>
@@ -51,11 +56,15 @@ function LoadingIcon(props: React.ComponentProps<"svg">) {
 
 const Toaster = ({ ...props }: ToasterProps) => {
 	const { theme = "system" } = useTheme()
+	const isMobile = useIsMobile()
 
 	return (
 		<Sonner
 			theme={theme as ToasterProps["theme"]}
 			className="toaster group"
+			position={isMobile ? "top-center" : undefined}
+			offset={isMobile ? MOBILE_TOAST_OFFSET : undefined}
+			mobileOffset={isMobile ? MOBILE_TOAST_OFFSET : undefined}
 			icons={{
 				success: <SuccessIcon className="size-4" aria-hidden="true" />,
 				info: <InfoIcon className="size-4" aria-hidden="true" />,
