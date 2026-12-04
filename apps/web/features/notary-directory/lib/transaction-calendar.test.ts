@@ -393,4 +393,30 @@ describe("transactionViewDetailsDestination", () => {
 			transactionViewDetailsDestination({ id: "direct", status: "confirmed" }, uploads)
 		).toEqual({ kind: "sheet" })
 	})
+
+	it("opens the booking page for a confirmed appointment when opensPage is set", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "direct", status: "confirmed" }, uploads, {
+				opensPage: true,
+			})
+		).toEqual({ kind: "appointment", appointmentId: "direct" })
+	})
+
+	it("still prefers the upload page when opensPage is set", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "apt-1", status: "confirmed" }, uploads, {
+				opensPage: true,
+			})
+		).toEqual({ kind: "upload", uploadId: "upload-1" })
+	})
+
+	it("keeps the sheet for an invited signer even when opensPage is set", () => {
+		expect(
+			transactionViewDetailsDestination(
+				{ id: "direct", status: "confirmed", viewerIsGuestInvitee: true },
+				uploads,
+				{ opensPage: true }
+			)
+		).toEqual({ kind: "sheet" })
+	})
 })
