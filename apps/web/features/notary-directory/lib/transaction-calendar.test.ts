@@ -7,11 +7,11 @@ import {
 	matchesTransactionService,
 	mergeAppointmentLists,
 	monthGridDays,
+	notarizationCompleteByAppointment,
 	transactionCounterpart,
 	transactionStatus,
 	transactionViewDetailsDestination,
 	uploadIdsByAppointment,
-	notarizationCompleteByAppointment,
 } from "./transaction-calendar"
 import { transactionsLocationFromParams, transactionsSearch } from "./transactions-view"
 

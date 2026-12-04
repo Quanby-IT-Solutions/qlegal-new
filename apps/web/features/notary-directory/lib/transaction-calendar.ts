@@ -90,10 +90,7 @@ export function transactionStatus(
 		return null
 	}
 	// Same "finished work" rule as the client's Transactions list and details page.
-	if (
-		appointment.status === "ended" &&
-		isClientEndedAppointmentComplete(appointment, opts)
-	) {
+	if (appointment.status === "ended" && isClientEndedAppointmentComplete(appointment, opts)) {
 		return "completed"
 	}
 	// Only while the confirmed booking is waiting on the new start window — not after

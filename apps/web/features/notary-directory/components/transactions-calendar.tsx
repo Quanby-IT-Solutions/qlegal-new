@@ -323,7 +323,7 @@ function TransactionsDayPanel({
 					[0, 1].map(i => <Skeleton key={i} className="h-36 w-full rounded-xl" />)
 				) : transactions.length === 0 ? (
 					<p className="text-muted-foreground rounded-xl border border-dashed p-8 text-center text-sm">
-						Nothing paid, rescheduled or cancelled on this day.
+						Nothing paid, completed, rescheduled or cancelled on this day.
 					</p>
 				) : (
 					transactions.map(t => (
