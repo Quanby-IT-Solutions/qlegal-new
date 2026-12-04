@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { ReadOnlyDetail } from "@/features/profile/components/editable-card"
@@ -15,6 +16,14 @@ interface ContactDetailsCardProps {
 	enpPhone?: string | null
 	enpEmail?: string | null
 	children?: ReactNode
+	/**
+	 * Mobile client while the upload waits for a quote. `open`: no ENP yet, just the
+	 * requested time. `pending`: the chosen ENP beside the requested time. Both drop the
+	 * Contact details heading and the client / ENP contact blocks; `children` follow.
+	 */
+	waitingVariant?: "open" | "pending"
+	/** Chip text beside the ENP name in the `pending` variant. */
+	enpRoleLabel?: string
 }
 
 function quoteWasSent(request: DocumentReviewRequest): boolean {
@@ -28,9 +37,55 @@ export function ContactDetailsCard({
 	enpPhone,
 	enpEmail,
 	children,
+	waitingVariant,
+	enpRoleLabel = "ENP",
 }: ContactDetailsCardProps) {
 	const requestedAt = request.proposedSlots[0]
 	const showSecretary = quoteWasSent(request)
+
+	if (waitingVariant) {
+		const requestedLabel =
+			!HIDE_SCHEDULE_TIMES && requestedAt ? formatClientRequestedTime(requestedAt) : null
+		return (
+			<Card aria-label="Request details" role="region">
+				<CardContent className="space-y-4">
+					{waitingVariant === "pending" ? (
+						<div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2">
+							<div>
+								<Badge variant="secondary" className="px-2.5">
+									{enpRoleLabel}
+								</Badge>
+							</div>
+							{requestedLabel ? (
+								<p className="text-muted-foreground text-right text-xs font-medium tracking-wide uppercase">
+									Requested time
+								</p>
+							) : (
+								<span />
+							)}
+							<p className="min-w-0 text-base font-semibold break-words">
+								{request.enpName ?? "Not assigned"}
+							</p>
+							{requestedLabel ? (
+								<p className="text-right text-base font-semibold">{requestedLabel}</p>
+							) : (
+								<span />
+							)}
+						</div>
+					) : requestedLabel ? (
+						<div className="space-y-1">
+							<h3 className="text-sm font-semibold">Requested time</h3>
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								{CLIENT_REQUESTED_TIME_LABEL.replace(/:$/, "")}
+							</p>
+							<p className="text-base font-semibold">{requestedLabel}</p>
+						</div>
+					) : null}
+					{children}
+				</CardContent>
+			</Card>
+		)
+	}
 
 	return (
 		<Card>

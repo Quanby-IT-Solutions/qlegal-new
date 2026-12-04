@@ -35,6 +35,7 @@ export function SigningPartyStatusList({
 	disabled = false,
 	onPartySigningStatusChange,
 	layout = "list",
+	hideModeLine = false,
 }: {
 	parties: readonly SigningPartyStatusInput[]
 	signingMode: SessionSigningMode
@@ -49,6 +50,8 @@ export function SigningPartyStatusList({
 	onPartySigningStatusChange?: (partyIndex: number, status: PartySigningStatus) => void
 	/** `rows`: read-only tappable-size rows with initials and status pills (mobile detail page). */
 	layout?: "list" | "rows"
+	/** `rows` only: skip the "Notarization mode" line when the page already shows it above. */
+	hideModeLine?: boolean
 }) {
 	if (parties.length === 0) return null
 	const modeLabel = documentNotarizationModeLabel(notarizationMode)
@@ -58,10 +61,10 @@ export function SigningPartyStatusList({
 	if (layout === "rows") {
 		return (
 			<div className="space-y-3">
-				{heading || modeLabel ? (
+				{heading || (modeLabel && !hideModeLine) ? (
 					<div className="space-y-0.5">
 						{heading ? <p className="text-base font-semibold">{heading}</p> : null}
-						{modeLabel ? (
+						{modeLabel && !hideModeLine ? (
 							<p className="text-muted-foreground text-sm">
 								Notarization mode:{" "}
 								<span className="text-foreground font-semibold">{modeLabel}</span>

@@ -77,6 +77,7 @@ export function UploadedDocumentsSheet({
 	renderRowActions,
 	label = "Uploaded documents",
 	selectionMissing = false,
+	floatingAction,
 }: {
 	documents: UploadedDocument[]
 	/** Omit to list the files without a remove button (e.g. on the details step). */
@@ -104,6 +105,11 @@ export function UploadedDocumentsSheet({
 	label?: string
 	/** Next was tapped before any document was picked: rows and checkboxes turn red. */
 	selectionMissing?: boolean
+	/**
+	 * A round button that rides on the sheet's top edge, right side (e.g. QChat). It lives
+	 * inside the sheet, so it follows the edge as the sheet opens, closes or is dragged.
+	 */
+	floatingAction?: React.ReactNode
 }) {
 	const [expandedState, setExpandedState] = React.useState(false)
 	const expanded = expandedProp ?? expandedState
@@ -256,6 +262,9 @@ export function UploadedDocumentsSheet({
 						finishSettle()
 				}}
 			>
+				{floatingAction ? (
+					<div className="absolute right-4 bottom-full mb-3 flex">{floatingAction}</div>
+				) : null}
 				{/* The handle and the header drag the sheet; the list below keeps its own scroll. */}
 				<button
 					ref={handleRef}
