@@ -105,6 +105,49 @@ describe("UploadedDocumentsSheet", () => {
 		expect(header.className).toContain("border-[#1e3a8a]")
 	})
 
+	it("shows a checkbox per row only on the details step, ticked for the current document", () => {
+		const { unmount } = render(
+			<UploadedDocumentsSheet documents={documents} onRemove={vi.fn()} expanded />
+		)
+		expect(screen.queryByTestId("uploaded-document-checkbox")).not.toBeInTheDocument()
+		unmount()
+
+		const onSelect = vi.fn()
+		const { rerender } = render(
+			<UploadedDocumentsSheet
+				documents={documents}
+				expanded
+				selectedIndex={null}
+				onSelect={onSelect}
+				selectionMissing
+			/>
+		)
+		const boxes = screen.getAllByTestId("uploaded-document-checkbox")
+		expect(boxes).toHaveLength(6)
+		for (const box of boxes) expect(box).toHaveClass("border-destructive")
+		for (const row of screen.getAllByRole("listitem")) expect(row).toHaveClass("border-destructive")
+		fireEvent.click(boxes[2]!)
+		expect(onSelect).toHaveBeenCalledWith(2)
+
+		rerender(
+			<UploadedDocumentsSheet
+				documents={documents}
+				expanded
+				selectedIndex={2}
+				onSelect={onSelect}
+			/>
+		)
+		const ticked = screen
+			.getAllByTestId("uploaded-document-checkbox")
+			.map(box => box.getAttribute("data-checked"))
+		expect(ticked).toEqual([null, null, "true", null, null, null])
+		expect(screen.getAllByTestId("uploaded-document-checkbox")[0]).not.toHaveClass(
+			"border-destructive"
+		)
+		fireEvent.click(screen.getByRole("button", { name: "Preview Document_4.pdf" }))
+		expect(onSelect).toHaveBeenCalledTimes(1)
+	})
+
 	it("follows a drag on the handle and snaps open on a quick upward release", async () => {
 		const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")
 		Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
