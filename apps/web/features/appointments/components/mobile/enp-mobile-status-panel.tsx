@@ -24,13 +24,19 @@ export type EnpChecklistItem = {
 export function EnpMobileChecklist({
 	items,
 	className,
+	columns = 1,
 }: {
 	items: EnpChecklistItem[]
 	className?: string
+	/** `2`: desktop, the rows sit side by side. */
+	columns?: 1 | 2
 }) {
 	if (items.length === 0) return null
 	return (
-		<ul aria-label="Before the session" className={cn("space-y-2", className)}>
+		<ul
+			aria-label="Before the session"
+			className={cn(columns === 2 ? "grid gap-3 sm:grid-cols-2" : "space-y-2", className)}
+		>
 			{items.map(item => (
 				<li key={item.key}>
 					<button
@@ -49,7 +55,9 @@ export function EnpMobileChecklist({
 								<HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} className="size-3" />
 							) : null}
 						</span>
-						<span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
+						<span className={cn("min-w-0 flex-1 font-medium", columns === 1 && "truncate")}>
+							{item.label}
+						</span>
 						<span
 							className={cn(
 								"inline-flex h-6 shrink-0 items-center rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap",
@@ -85,11 +93,15 @@ export function EnpMobileStatusPanel({
 	progressIndex,
 	nextStep,
 	checklist,
+	layout = "mobile",
 }: {
 	progressIndex: number
 	nextStep: NextStep | null
 	checklist: EnpChecklistItem[]
+	/** `desktop`: wider indicator spacing and the checklist rows side by side. */
+	layout?: "mobile" | "desktop"
 }) {
+	const desktop = layout === "desktop"
 	const completed = progressIndex >= SESSION_PROGRESS_STEPS.length
 	const signing = progressIndex === SESSION_PROGRESS_SIGNING_INDEX
 	const label = completed ? "Completed" : signing ? "Signing" : "Waiting"
@@ -101,6 +113,7 @@ export function EnpMobileStatusPanel({
 			data-progress={label.toLowerCase()}
 			className={cn(
 				"border-primary/25 bg-primary/5 min-w-0 space-y-3 rounded-xl border p-4 text-sm",
+				desktop && "space-y-4 p-5",
 				completed && "border-emerald-600/30 bg-emerald-600/5"
 			)}
 		>
@@ -121,7 +134,7 @@ export function EnpMobileStatusPanel({
 			</div>
 			<SessionProgressIndicator
 				currentIndex={progressIndex}
-				className="border-primary/15 border-t pt-3"
+				className={cn("border-primary/15 border-t pt-3", desktop && "px-6 pt-4 lg:px-12")}
 			/>
 			{nextStep && !completed ? (
 				<div className="border-primary/15 space-y-2 border-t pt-3">
@@ -132,7 +145,7 @@ export function EnpMobileStatusPanel({
 						{nextStep.action ? <span className="font-semibold">{nextStep.action} — </span> : null}
 						{nextStep.instruction}
 					</p>
-					<EnpMobileChecklist items={checklist} />
+					<EnpMobileChecklist items={checklist} columns={desktop ? 2 : 1} />
 				</div>
 			) : null}
 		</section>
