@@ -48,6 +48,16 @@ export class AdminController {
 		})
 	}
 
+	/** Platform-wide only: firm (sub_org) admins keep the tenant-scoped dashboard above. */
+	@Implement(v1.admin.overviewInsights)
+	async overviewInsights(@Req() req: Request) {
+		return implement(v1.admin.overviewInsights).handler(async () => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Admin Overview Insights")
+			return this.service.getOverviewInsights()
+		})
+	}
+
 	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.listUsers)
 	async listUsers(@Req() req: Request) {
