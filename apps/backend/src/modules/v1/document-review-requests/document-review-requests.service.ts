@@ -4125,6 +4125,8 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			enpRecordingRequested: false,
 			uploadLimitMb: row.uploadLimitMb,
 			workspaceSubOrgId: await this.tokens.resolveEnpWalletWorkspaceForActor(ctx, enpUserId),
+			// RON-238: a CTC request costs the ENP exactly 1 Qredit (charged once, when paid).
+			certifiedTrueCopy: true,
 		})
 
 		// RON-234: a Certified True Copy is eDST exempt — the file fee is the notarial fee only, and a

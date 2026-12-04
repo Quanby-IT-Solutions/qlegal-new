@@ -334,7 +334,7 @@ import {
 	computeCashMeetingPaymentBreakdown,
 	computeMeetingPaymentBreakdown,
 	computeTokensMeetingPaymentBreakdown,
-	estimateAppointmentQreditsConsumed,
+	estimateQuoteAppointmentQreditsConsumed,
 } from "./lib/meeting-payment-breakdown"
 import {
 	intentPaidWithSavedPaymentCreditPhp,
@@ -7513,8 +7513,12 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 		return resolveMeetingSessionFeeTotal(appointmentId)
 	}
 
+	/**
+	 * Qredits billed to the client as the Platform fee. RON-238: a Certified True Copy has none —
+	 * the principal pays only the ENP's fee, and the ENP's wallet is charged 1 Qredit instead.
+	 */
 	private async resolveMeetingQreditsConsumed(appointmentId: string): Promise<number> {
-		const [[row], uploadLimitMb] = await Promise.all([
+		const [[row], uploadLimitMb, ctc] = await Promise.all([
 			db
 				.select({
 					expectedSessionSignerCount: appointments.expectedSessionSignerCount,
@@ -7530,9 +7534,10 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 				.where(eq(appointments.id, appointmentId))
 				.limit(1),
 			resolveUploadLimitMbForAppointment(appointmentId),
+			findCtcReviewForQuoteAppointment(appointmentId),
 		])
 		if (!row) return 0
-		return estimateAppointmentQreditsConsumed({
+		return estimateQuoteAppointmentQreditsConsumed({
 			expectedSessionSignerCount: row.expectedSessionSignerCount,
 			sessionSignerRoles: row.sessionSignerRoles,
 			sessionMode: row.sessionMode,
@@ -7542,6 +7547,7 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 			enpRecordingRequested: row.enpRecordingRequested,
 			enpUserId: row.enpUserId,
 			uploadLimitMb,
+			isCtc: Boolean(ctc),
 		})
 	}
 

@@ -225,6 +225,11 @@ describe("sendCtcQuote fee only (RON-234)", () => {
 		})
 		// No Qredit / session surcharge is quoted on the request row (RON-190).
 		expect(state.updates[1]).toMatchObject({ status: "quote_sent", quoteFeePhp: null })
+		// RON-238: the ENP needs exactly 1 Qredit for a CTC request.
+		const tokens = internals.tokens as { assertSufficientSessionQredits: jest.Mock }
+		expect(tokens.assertSufficientSessionQredits).toHaveBeenCalledWith(
+			expect.objectContaining({ enpUserId: "enp-1", certifiedTrueCopy: true })
+		)
 	})
 })
 
