@@ -6,6 +6,12 @@ import type { SignedDocument } from "@repo/contracts"
 
 import { SignedDocumentActions } from "./signed-document-actions"
 
+const downloadNotarizedPdfFromApiUrl = vi.hoisted(() => vi.fn(() => Promise.resolve()))
+vi.mock("@/features/appointments/lib/open-notarized-pdf", async importOriginal => ({
+	...(await importOriginal<Record<string, unknown>>()),
+	downloadNotarizedPdfFromApiUrl,
+}))
+
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 	usePathname: () => "/notarized",
@@ -26,6 +32,8 @@ function ctcReview(stage: CtcReview["stage"]): CtcReview {
 function renderActions(opts: {
 	ctcReview?: CtcReview | null
 	viewerRelation?: "owner" | "invited_signer"
+	canRequestCtc?: boolean
+	ctcRequest?: SignedDocument["ctcRequest"]
 }) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	return render(
@@ -36,8 +44,9 @@ function renderActions(opts: {
 				documentTitle="Affidavit of Loss"
 				documentPassword="pdf-secret"
 				viewerRelation={opts.viewerRelation ?? "owner"}
-				ctcRequest={null}
+				ctcRequest={opts.ctcRequest ?? null}
 				ctcReview={opts.ctcReview ?? null}
+				canRequestCtc={opts.canRequestCtc ?? false}
 				voidRequest={null}
 				canRequestVoid={false}
 				onRequestCertifiedTrueCopy={vi.fn()}
@@ -84,5 +93,96 @@ describe("RON-201: Notarized page while a Certified True Copy is open", () => {
 
 		expect(await screen.findByRole("menuitem", { name: "View" })).toBeInTheDocument()
 		expect(screen.getByRole("menuitem", { name: "Download" })).toBeInTheDocument()
+	})
+})
+
+describe("RON-237: request a CTC of the same record again", () => {
+	it.each(["certified_released", "denied", "cancelled"] as const)(
+		"offers Request Certified True Copy again after the last request is %s",
+		async stage => {
+			renderActions({ ctcReview: ctcReview(stage), canRequestCtc: true })
+			await openMenu()
+
+			expect(
+				await screen.findByRole("menuitem", { name: "Request Certified True Copy" })
+			).toBeInTheDocument()
+		}
+	)
+
+	it.each(["received", "under_review", "approved_awaiting_payment", "paid_ready"] as const)(
+		"refuses a new request while %s, naming the open one",
+		async stage => {
+			renderActions({ ctcReview: ctcReview(stage), canRequestCtc: true })
+			await openMenu()
+
+			expect(screen.queryByRole("menuitem", { name: "Request Certified True Copy" })).toBeNull()
+			expect(
+				screen.getByText(
+					/request another Certified True Copy of this record once request CTC-20261203-TEST is released, denied or cancelled/
+				)
+			).toBeInTheDocument()
+		}
+	)
+
+	it("is not blocked by a granted legacy CTC request", async () => {
+		renderActions({
+			canRequestCtc: true,
+			ctcRequest: {
+				id: "enb-1",
+				outcome: "granted",
+				refusalReason: null,
+				requestedAt: "2026-01-01T00:00:00.000Z",
+				decidedAt: "2026-01-02T00:00:00.000Z",
+				requesterPaymentMethod: null,
+				quotedFeePhp: null,
+				quoteSentAt: null,
+				paymentRequired: false,
+				paymentPaid: false,
+				paymentStatus: null,
+			} as unknown as SignedDocument["ctcRequest"],
+		})
+		await openMenu()
+
+		expect(
+			await screen.findByRole("menuitem", { name: "Request Certified True Copy" })
+		).toBeInTheDocument()
+	})
+
+	it("downloads the latest release while a newer request is open", async () => {
+		renderActions({
+			ctcReview: {
+				...ctcReview("under_review"),
+				referenceNo: "CTC-OPEN",
+				latestRelease: { reviewRequestId: "rev-released-2", referenceNo: "CTC-REL-2" },
+			},
+			canRequestCtc: true,
+		})
+		await openMenu()
+
+		expect(screen.queryByRole("menuitem", { name: "View" })).toBeNull()
+		fireEvent.click(screen.getByRole("menuitem", { name: "Download certified copy" }))
+		expect(downloadNotarizedPdfFromApiUrl).toHaveBeenCalledWith(
+			expect.stringContaining("rev-released-2"),
+			expect.stringContaining("CTC-REL-2")
+		)
+	})
+
+	it("downloads the latest of several releases when that is the request shown", async () => {
+		renderActions({
+			ctcReview: {
+				...ctcReview("certified_released"),
+				reviewRequestId: "rev-released-3",
+				referenceNo: "CTC-REL-3",
+				latestRelease: { reviewRequestId: "rev-released-3", referenceNo: "CTC-REL-3" },
+			},
+			canRequestCtc: true,
+		})
+		await openMenu()
+
+		fireEvent.click(screen.getByRole("menuitem", { name: "Download certified copy" }))
+		expect(downloadNotarizedPdfFromApiUrl).toHaveBeenLastCalledWith(
+			expect.stringContaining("rev-released-3"),
+			expect.stringContaining("CTC-REL-3")
+		)
 	})
 })

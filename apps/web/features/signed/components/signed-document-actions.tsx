@@ -34,18 +34,17 @@ import {
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
-import { QsignVerificationTrail } from "@/features/document-verification/qsign/components/qsign-verification-trail"
-import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
-import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import {
 	CTC_CERTIFIED_COPY_LABEL,
 	ctcCertifiedCopyFilename,
 	ctcCertifiedPdfUrl,
 } from "@/features/document-review/components/ctc-certified-copy"
+import { QsignVerificationTrail } from "@/features/document-verification/qsign/components/qsign-verification-trail"
+import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
+import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { env } from "@/env"
 
 import { CtcReviewNote } from "./ctc-review-note"
-
 
 interface SignedDocumentActionsProps {
 	appointmentId: string
@@ -157,7 +156,24 @@ export function CtcReviewStatusBadge({ review }: { review: SignedDocumentCtcRevi
 	)
 }
 
-/** A principal holds one open Certified True Copy request per record. */
+/**
+ * RON-237: the released CTC whose certified copy the principal can download: the record's latest
+ * release, even while a newer request on it is open or after a later one was denied or cancelled.
+ */
+export function ctcCertifiedCopyRelease(
+	review: SignedDocumentCtcReview | null | undefined
+): { reviewRequestId: string; referenceNo: string } | null {
+	if (!review) return null
+	if (review.latestRelease) return review.latestRelease
+	return review.stage === "certified_released"
+		? { reviewRequestId: review.reviewRequestId, referenceNo: review.referenceNo }
+		: null
+}
+
+/**
+ * A principal holds one open Certified True Copy request per record. RON-237: once it is
+ * released, denied or cancelled, they may request again, without limit.
+ */
 export function ctcReviewIsOpen(review: SignedDocumentCtcReview | null | undefined): boolean {
 	return Boolean(
 		review &&
@@ -232,13 +248,15 @@ export function SignedDocumentActions({
 	const [viewSettingOpen, setViewSettingOpen] = React.useState(false)
 	const [trailOpen, setTrailOpen] = React.useState(false)
 	const ctcPending = ctcRequest?.outcome === "pending"
-	const ctcGranted = ctcRequest?.outcome === "granted"
 	const quoteReady = Boolean(ctcRequest?.quoteSentAt)
 	const paymentDue = Boolean(quoteReady && !ctcRequest?.paymentPaid)
 	const awaitingQuote = Boolean(ctcPending && !quoteReady)
 	const isOwner = viewerRelation === "owner"
-	const canRequestCtc =
-		isOwner && recordAllowsCtc && !ctcPending && !ctcGranted && !ctcReviewIsOpen(ctcReview)
+	// RON-237: only an open request blocks a new one; a released (granted), denied or cancelled
+	// request on the record never does.
+	const ctcOpenReview = isOwner && ctcReviewIsOpen(ctcReview) ? ctcReview : null
+	const canRequestCtc = isOwner && recordAllowsCtc && !ctcPending && !ctcOpenReview
+	const certifiedCopy = isOwner ? ctcCertifiedCopyRelease(ctcReview) : null
 	const isVoided = voidRequest?.status === "voided"
 	// RON-201: while the principal's CTC on this record is open, the original stays locked to
 	// them (the server refuses it with 403) until the certified copy is released.
@@ -293,6 +311,14 @@ export function SignedDocumentActions({
 		statusNotes.push(
 			<StatusNote key="ctc-locked">
 				View and download return once your notary certifies and releases your Certified True Copy.
+			</StatusNote>
+		)
+	}
+	if (ctcOpenReview && recordAllowsCtc) {
+		statusNotes.push(
+			<StatusNote key="ctc-one-open">
+				You can request another Certified True Copy of this record once request{" "}
+				{ctcOpenReview.referenceNo} is released, denied or cancelled.
 			</StatusNote>
 		)
 	}
@@ -369,13 +395,13 @@ export function SignedDocumentActions({
 								</DropdownMenuItem>
 							</>
 						) : null}
-						{isOwner && ctcReview?.stage === "certified_released" ? (
+						{certifiedCopy ? (
 							<DropdownMenuItem
 								title="The sealed certified true copy your notary released"
 								onClick={() =>
 									void downloadNotarizedPdfFromApiUrl(
-										ctcCertifiedPdfUrl(ctcReview.reviewRequestId, { download: true }),
-										ctcCertifiedCopyFilename(ctcReview.referenceNo)
+										ctcCertifiedPdfUrl(certifiedCopy.reviewRequestId, { download: true }),
+										ctcCertifiedCopyFilename(certifiedCopy.referenceNo)
 									).catch(notifyNotarizedPdfOpenFailure)
 								}
 							>
