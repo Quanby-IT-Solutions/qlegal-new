@@ -15,7 +15,7 @@ import { Track } from "livekit-client"
 import { MeetingCameraOffWarningGuard } from "@/features/appointments/components/meeting-camera-gate"
 import { MeetingScreenShareRequiredGuard } from "@/features/appointments/components/meeting-screen-share-gate"
 
-import { MeetingCompactStage } from "./meeting-compact-stage"
+import { MeetingCompactStage, type CompactPanelState } from "./meeting-compact-stage"
 import { deriveRenMeetingLayout, type RenMediaTrack } from "./ren-meeting-layout"
 
 function trackId(track: TrackReferenceOrPlaceholder) {
@@ -77,6 +77,11 @@ export function MeetingVideoStage({
 	enpUserId,
 	compactControlsEnd,
 	reserveOverlayTop = false,
+	compactPanel,
+	compactPanelState,
+	onCompactMiniStageClick,
+	compactActionStrip,
+	onCompactParticipantCountChange,
 }: {
 	requireCamera?: boolean
 	/** Remote notarization: screen share must stay on so signing is recorded. */
@@ -89,6 +94,13 @@ export function MeetingVideoStage({
 	compactControlsEnd?: React.ReactNode
 	/** Desktop: keep a top band free for overlays (Time left, labels) so they never cover tile pin buttons. */
 	reserveOverlayTop?: boolean
+	/** Compact only: docked Docs / Chat / People panel between the video and the controls. */
+	compactPanel?: React.ReactNode
+	compactPanelState?: CompactPanelState
+	onCompactMiniStageClick?: () => void
+	/** Compact only: contextual call-to-action above the controls. */
+	compactActionStrip?: React.ReactNode
+	onCompactParticipantCountChange?: (count: number) => void
 }) {
 	if (layout === "compact") {
 		return (
@@ -97,6 +109,11 @@ export function MeetingVideoStage({
 				requireCamera={requireCamera}
 				requireScreenShare={requireScreenShare}
 				controlsEnd={compactControlsEnd}
+				panel={compactPanel}
+				panelState={compactPanelState}
+				onMiniStageClick={onCompactMiniStageClick}
+				actionStrip={compactActionStrip}
+				onParticipantCountChange={onCompactParticipantCountChange}
 			/>
 		)
 	}
