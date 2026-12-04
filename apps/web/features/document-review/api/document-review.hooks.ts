@@ -5,12 +5,11 @@ import {
 	type AcceptDocumentReviewQuote,
 	type ApproveCtcReview,
 	type ApproveDocumentReviewRequest,
-	type DenyCtcReview,
-	type SendCtcReviewQuote,
 	type CancelDocumentReviewRequest,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
+	type DenyCtcReview,
 	type DocumentReviewClientKycId,
 	type DocumentReviewRequest,
 	type EnpClient,
@@ -19,6 +18,7 @@ import {
 	type ReplaceDocumentReviewFile,
 	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
+	type SendCtcReviewQuote,
 	type SendDocumentReviewQuote,
 	type UploadDocumentReviewFileVersion,
 } from "@repo/contracts"
@@ -190,8 +190,28 @@ export function useSendCtcQuoteMutation() {
 	return useMutation({
 		mutationFn: async (input: SendCtcReviewQuote) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-			(orpcClient as any).documentReviewRequest.sendCtcQuote(input) as Promise<DocumentReviewRequest>,
+			(orpcClient as any).documentReviewRequest.sendCtcQuote(
+				input
+			) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+/**
+ * RON-209: the originating ENP hands a paid Certified True Copy to QuickSign when the automatic
+ * handoff stalled. Rejects with the server's reason so the ENP sees why it cannot start.
+ */
+export function useStartCtcCertificationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.startCtcCertification(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})

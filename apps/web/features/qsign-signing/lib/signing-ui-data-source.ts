@@ -185,6 +185,12 @@ export type QsignNotarialBackdrop = {
 	url: string
 	/** Only pages up to here may carry fields; the rest is the certificate. */
 	contentPageCount: number
+	/** Contract Affecting Land: the certificate pages take fields too. */
+	certificateFieldable?: boolean
+	/** Text fields the ENP must plot for themselves on the certificate (land blanks). */
+	certificateTextFieldsRequired?: number
+	/** Contract Affecting Land: this open placed certificate fields; re-read the field list. */
+	certificateFieldsPlaced?: boolean
 	/** Frame parts (header, seal card, page label) this preview leaves off a page, and why. */
 	frameSkips: FrameSkip[]
 	release: () => void
@@ -241,6 +247,11 @@ export async function loadQsignNotarialBackdropOutcome(
 			backdrop: {
 				url,
 				contentPageCount: backdrop.contentPageCount,
+				...(backdrop.certificateFieldable ? { certificateFieldable: true } : {}),
+				...(backdrop.certificateTextFieldsRequired
+					? { certificateTextFieldsRequired: backdrop.certificateTextFieldsRequired }
+					: {}),
+				...(backdrop.certificateFieldsPlaced ? { certificateFieldsPlaced: true } : {}),
 				frameSkips: backdrop.frameSkips ?? [],
 				release: () => URL.revokeObjectURL(url),
 			},

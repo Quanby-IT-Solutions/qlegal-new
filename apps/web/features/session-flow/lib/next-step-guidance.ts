@@ -229,13 +229,12 @@ function closedWithReason(outcome: string, reason: string | null | undefined): N
 /** RON-141: principal action on an approved Certified True Copy with a sent fee quote. */
 export const PAY_CTC_FEE_ACTION = "Pay fee quote"
 
-/** RON-141: CTC wording for the principal while the fee quote is open (no booking session). */
+/** RON-141 / RON-189: CTC wording for the principal while the fee quote is open (no booking session). */
 export function ctcClientPaymentStep(proofSubmitted: boolean): NextStep {
 	return proofSubmitted
 		? {
 				action: null,
-				instruction:
-					"Payment proof sent. Waiting for your notary to confirm it before they certify the copy.",
+				instruction: "Waiting for the ENP's confirmation of your payment",
 				waitingOnOthers: true,
 			}
 		: {

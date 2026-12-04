@@ -184,6 +184,18 @@ describe("signature keyer", () => {
 		expect(alphaAt(keyed, 150, 100)).toBeGreaterThan(128)
 	})
 
+	it("drops a solid dark blob but keeps a straight stroke that also fills its bounding box", () => {
+		const source = image(300, 200, (x, y) => {
+			if (x >= 20 && x <= 70 && y >= 20 && y <= 70) return gray(40) // 51x51 solid patch
+			return y >= 140 && y <= 142 && x >= 90 && x <= 260 ? gray(30) : gray(235)
+		})
+		const keyed = key(source)
+
+		expect(alphaAt(keyed, 45, 45)).toBe(0)
+		expect(keyed.bounds.x).toBeGreaterThanOrEqual(70)
+		expect(alphaAt(keyed, 170, 141)).toBeGreaterThan(128)
+	})
+
 	it("finds no ink on blank or grainy paper", () => {
 		expect(renderSignatureInk(analyzeSignaturePixels(image(200, 150, () => gray(238))))).toBeNull()
 		const noise = seededNoise(11)

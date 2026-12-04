@@ -240,6 +240,9 @@ export function SignedDocumentActions({
 	const canRequestCtc =
 		isOwner && recordAllowsCtc && !ctcPending && !ctcGranted && !ctcReviewIsOpen(ctcReview)
 	const isVoided = voidRequest?.status === "voided"
+	// RON-201: while the principal's CTC on this record is open, the original stays locked to
+	// them (the server refuses it with 403) until the certified copy is released.
+	const ctcLocksRecord = isOwner && ctcReviewIsOpen(ctcReview)
 	const voidPending = voidRequest?.status === "pending"
 	const actionsBusy = notarizedView.pending || downloading
 
@@ -286,6 +289,13 @@ export function SignedDocumentActions({
 		// RON-154: every CTC request links to its page; a denial shows its reason and letter.
 		statusNotes.push(<CtcReviewNote key="ctc-review" review={ctcReview} />)
 	}
+	if (ctcLocksRecord) {
+		statusNotes.push(
+			<StatusNote key="ctc-locked">
+				View and download return once your notary certifies and releases your Certified True Copy.
+			</StatusNote>
+		)
+	}
 	if (ctcRequest?.outcome === "granted" && paymentDue) {
 		statusNotes.push(
 			<StatusNote key="ctc-pay">
@@ -315,7 +325,9 @@ export function SignedDocumentActions({
 
 	return (
 		<div className="flex w-full flex-col gap-2.5">
-			<DocumentPasswordCopy password={documentPassword} className="w-full max-w-sm lg:max-w-xs" />
+			{ctcLocksRecord ? null : (
+				<DocumentPasswordCopy password={documentPassword} className="w-full max-w-sm lg:max-w-xs" />
+			)}
 			<div className="absolute top-4 right-4">
 				<DropdownMenu>
 					<DropdownMenuTrigger
@@ -332,7 +344,7 @@ export function SignedDocumentActions({
 						<HugeiconsIcon icon={MoreHorizontalCircle01Icon} className="size-4" />
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end" className="min-w-56">
-						{!isVoided ? (
+						{!isVoided && !ctcLocksRecord ? (
 							<>
 								<DropdownMenuItem
 									title="Sealed notarized PDF from Blockchain"

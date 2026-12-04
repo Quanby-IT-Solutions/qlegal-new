@@ -1,4 +1,18 @@
-import { PDFDocument, PDFName, PDFString, rgb, StandardFonts, type PDFFont } from "pdf-lib"
+import {
+	closePath,
+	fill,
+	lineTo,
+	moveTo,
+	PDFDocument,
+	PDFName,
+	PDFString,
+	popGraphicsState,
+	pushGraphicsState,
+	rgb,
+	setFillingColor,
+	StandardFonts,
+	type PDFFont,
+} from "pdf-lib"
 import QRCode from "qrcode"
 
 import { formatVerificationCode } from "./verification-code.js"
@@ -58,7 +72,8 @@ const INK = rgb(0.08, 0.09, 0.11)
 export const MUTED = rgb(0.42, 0.45, 0.5)
 const RULE = rgb(0.85, 0.87, 0.89)
 const FOOTER_INK = rgb(0.45, 0.47, 0.52)
-const QR_INK = rgb(0.1, 0.1, 0.12)
+/** Pure black: the most contrast a scanner can get from the page. */
+const QR_INK = rgb(0, 0, 0)
 const PAPER = rgb(1, 1, 1)
 
 /**
@@ -360,12 +375,70 @@ function addVerificationSheet(
 }
 
 /**
+ * Dark modules of the symbol, merged into the fewest rectangles that cover them.
+ *
+ * Adjacent modules in a row become one run, and runs that sit directly on top of
+ * an identical run in the next row grow downward instead of starting again.
+ * Rectangles are returned in module units, `[column, row, width, height]`, so the
+ * caller decides the scale.
+ */
+function mergeDarkModules(
+	isDark: (row: number, column: number) => boolean,
+	moduleCount: number
+): Array<[number, number, number, number]> {
+	const merged: Array<[number, number, number, number]> = []
+	// Runs still growing, keyed by where they start and how long they are.
+	let open = new Map<string, [number, number, number, number]>()
+
+	for (let row = 0; row < moduleCount; row++) {
+		const next = new Map<string, [number, number, number, number]>()
+		let column = 0
+
+		while (column < moduleCount) {
+			if (!isDark(row, column)) {
+				column++
+				continue
+			}
+
+			const start = column
+			while (column < moduleCount && isDark(row, column)) {
+				column++
+			}
+
+			const key = `${start}:${column - start}`
+			const above = open.get(key)
+
+			if (above) {
+				above[3] += 1
+				next.set(key, above)
+				open.delete(key)
+			} else {
+				const run: [number, number, number, number] = [start, row, column - start, 1]
+				merged.push(run)
+				next.set(key, run)
+			}
+		}
+
+		open = next
+	}
+
+	return merged
+}
+
+/**
  * Draws the deep link as a QR code filling `box`.
  *
- * Rendered as one filled rectangle per dark module rather than an embedded
- * image: it keeps the output vector-sharp at any zoom or print resolution, and
- * avoids rasterising at a DPI we would have to guess. The quiet zone is
- * reserved inside `box.size`.
+ * Rendered as vector paths rather than an embedded image: it keeps the output
+ * sharp at any zoom or print resolution, and avoids rasterising at a DPI we
+ * would have to guess. The quiet zone is reserved inside `box.size`.
+ *
+ * All dark modules go into ONE filled path, not one rectangle per module. A
+ * viewer anti-aliases every filled shape on its own, so two neighbouring squares
+ * that share an edge each cover that edge only partly and the background shows
+ * through as a faint seam. Zoomed out, the seams make the symbol look grey,
+ * blurred and uneven. Inside a single path the coverage of a shared edge is
+ * summed before it is painted, so the edge disappears. Pure black on pure white
+ * gives the scanner the most contrast the page can offer.
  */
 export function drawQrCode(
 	page: ReturnType<PDFDocument["getPages"]>[number],
@@ -388,23 +461,38 @@ export function drawQrCode(
 		color: PAPER,
 	})
 
-	for (let row = 0; row < moduleCount; row++) {
-		for (let column = 0; column < moduleCount; column++) {
-			if (!modules.get(row, column)) {
-				continue
-			}
+	const rectangles = mergeDarkModules(
+		(row, column) => Boolean(modules.get(row, column)),
+		moduleCount
+	)
 
-			page.drawRectangle({
-				x: box.x + (column + quietZone) * moduleSize,
-				// PDF y grows upward while QR rows run downward, so the row index
-				// is mirrored. Getting this wrong produces a vertically flipped
-				// symbol that most scanners still read, which makes it a bug that
-				// survives casual testing.
-				y: box.y + box.size - (row + quietZone + 1) * moduleSize,
-				width: moduleSize,
-				height: moduleSize,
-				color: QR_INK,
-			})
-		}
+	if (rectangles.length === 0) {
+		return
 	}
+
+	// Every subpath winds the same way, so overlapping areas can never cancel
+	// out under the non-zero rule.
+	const operators = [pushGraphicsState(), setFillingColor(QR_INK)]
+
+	for (const [column, row, width, height] of rectangles) {
+		const left = box.x + (column + quietZone) * moduleSize
+		const right = left + width * moduleSize
+		// PDF y grows upward while QR rows run downward, so the row index
+		// is mirrored. Getting this wrong produces a vertically flipped
+		// symbol that most scanners still read, which makes it a bug that
+		// survives casual testing.
+		const top = box.y + box.size - (row + quietZone) * moduleSize
+		const bottom = top - height * moduleSize
+
+		operators.push(
+			moveTo(left, bottom),
+			lineTo(left, top),
+			lineTo(right, top),
+			lineTo(right, bottom),
+			closePath()
+		)
+	}
+
+	operators.push(fill(), popGraphicsState())
+	page.pushOperators(...operators)
 }

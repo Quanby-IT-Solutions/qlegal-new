@@ -147,13 +147,28 @@ export const FrameSkipSchema = z.object({
  * Placement backdrop: the original pages with the notarial certificate page
  * appended, exactly as sealing will append it. Source pages are copied without
  * scaling or translation, so field coordinates need no conversion. Only the
- * first `contentPageCount` pages may carry fields.
+ * first `contentPageCount` pages may carry fields, unless `certificateFieldable`.
  */
 export const NotarialBackdropSchema = z.object({
 	scope: SigningScopeSchema,
 	pdfBase64: z.string().min(1),
 	pageCount: z.number().int().positive(),
 	contentPageCount: z.number().int().positive(),
+	/**
+	 * Contract Affecting Land: the certificate pages take fields too, plotted by
+	 * the ENP like any page. Absent for every other act.
+	 */
+	certificateFieldable: z.boolean().optional(),
+	/**
+	 * Text fields the ENP needs on the certificate page (the clause's empty pages
+	 * and parcels blanks), placed for them, and filled before the seal.
+	 */
+	certificateTextFieldsRequired: z.number().int().nonnegative().optional(),
+	/**
+	 * Contract Affecting Land: this open placed the certificate's blank text fields or the
+	 * principals' and witnesses' margin signatures for the ENP, so a field list read before it is stale.
+	 */
+	certificateFieldsPlaced: z.boolean().optional(),
 	/** Frame parts left off a page in this preview. Empty when every page got its frame. */
 	frameSkips: z.array(FrameSkipSchema).default([]),
 })

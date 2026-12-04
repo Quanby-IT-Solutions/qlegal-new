@@ -8,7 +8,7 @@ import { Document } from "@repo/signing-ui/pdf"
 import { cn } from "./cn.js"
 import { clampDocumentZoom, DOCUMENT_ZOOM_MAX, DOCUMENT_ZOOM_MIN } from "./document-zoom.js"
 import { rotatedContentStyle, type FieldRotation } from "./field-rotation.js"
-import { computeFitScale } from "./fit-scale.js"
+import { AUTO_FIT_MOBILE_BREAKPOINT, computeFitScale, defaultFitScale } from "./fit-scale.js"
 import { DEFAULT_PDF_WORKER_SRC } from "./pdf-worker.js"
 import { PdfZoomPageLayers } from "./pdf-zoom-page-layers.js"
 import { Button, Card, CardContent } from "./ui.js"
@@ -21,7 +21,8 @@ const ZOOM_STEP = 0.1
  * A placed signature fits INSIDE its field: the whole image is visible, its aspect ratio kept,
  * centred, with empty space at the sides rather than a crop. mergeSignatures draws the sealed
  * PDF the same way (containFit). The wrapper around it is given the field's full size, because
- * percentage sizes only resolve against a definite parent.
+ * percentage sizes only resolve against a definite parent. Overflow is clipped by the field box
+ * so a mark that would spill is visibly cut off at the border.
  */
 const SIGNATURE_IMAGE_FIT_STYLE: React.CSSProperties = {
 	width: "100%",
@@ -30,6 +31,22 @@ const SIGNATURE_IMAGE_FIT_STYLE: React.CSSProperties = {
 	minHeight: 0,
 	objectFit: "contain",
 	objectPosition: "center",
+}
+
+function isMarkImage(value: string | undefined): value is string {
+	return Boolean(value?.startsWith("data:image"))
+}
+
+/**
+ * The image drawn in a signature or initials field: a live preview, a saved mark,
+ * or an unsigned sample (plotting preview) — in that order.
+ */
+function signatureImageSrc(field: FieldOverlay, currentFieldId?: string): string | undefined {
+	if (field.type !== "SIGNATURE" && field.type !== "INITIAL") return undefined
+	if (field.id === currentFieldId && isMarkImage(field.previewValue)) return field.previewValue
+	if (field.signed && isMarkImage(field.signatureValue)) return field.signatureValue
+	if (!field.signed && isMarkImage(field.previewValue)) return field.previewValue
+	return undefined
 }
 
 export interface FieldOverlay {
@@ -160,6 +177,9 @@ export function PdfViewerWithOverlay({
 	const pdfContainerRef = useRef<HTMLDivElement>(null)
 	const [numPages, setNumPages] = useState(0)
 	const isMobile = useIsMobile()
+	// The default zoom follows the placement editor's breakpoint, not the 768
+	// layout one, so both open at the same scale.
+	const fitAsMobile = useIsMobile(AUTO_FIT_MOBILE_BREAKPOINT)
 	const [pageIntrinsics, setPageIntrinsics] = useState<
 		Record<number, { width: number; height: number }>
 	>({})
@@ -219,9 +239,9 @@ export function PdfViewerWithOverlay({
 		})
 
 		if (fitScale !== null) {
-			commitFit(fitScale)
+			commitFit(defaultFitScale(fitScale, fitAsMobile))
 		}
-	}, [isMobile, fitMode, commitFit])
+	}, [isMobile, fitAsMobile, fitMode, commitFit])
 
 	useEffect(() => {
 		const timer = setTimeout(() => applyAutoFit(), 100)
@@ -455,35 +475,31 @@ export function PdfViewerWithOverlay({
 				value
 			)
 
+		const imageSrc = signatureImageSrc(field, currentFieldId)
+		if (imageSrc) {
+			const isPreview = !field.signed || field.id === currentFieldId
+			return (
+				<img
+					src={imageSrc}
+					alt={
+						field.type === "INITIAL"
+							? isPreview
+								? "Initials preview"
+								: "Initials"
+							: isPreview
+								? "Signature preview"
+								: "Signature"
+					}
+					style={SIGNATURE_IMAGE_FIT_STYLE}
+				/>
+			)
+		}
+
 		if (field.id === currentFieldId && field.previewValue) {
-			if (
-				(field.type === "SIGNATURE" || field.type === "INITIAL") &&
-				field.previewValue.startsWith("data:image")
-			) {
-				return (
-					<img
-						src={field.previewValue}
-						alt={field.type === "INITIAL" ? "Initials preview" : "Signature preview"}
-						style={SIGNATURE_IMAGE_FIT_STYLE}
-					/>
-				)
-			}
 			return asBoldInitials(field.previewValue)
 		}
 
 		if (field.signed && field.signatureValue) {
-			if (
-				(field.type === "SIGNATURE" || field.type === "INITIAL") &&
-				field.signatureValue.startsWith("data:image")
-			) {
-				return (
-					<img
-						src={field.signatureValue}
-						alt={field.type === "INITIAL" ? "Initials" : "Signature"}
-						style={SIGNATURE_IMAGE_FIT_STYLE}
-					/>
-				)
-			}
 			return asBoldInitials(field.signatureValue)
 		}
 
@@ -647,10 +663,7 @@ export function PdfViewerWithOverlay({
 													!field.signed &&
 													field.interactive !== false &&
 													field.muted !== true
-												const showsImage =
-													field.type === "SIGNATURE" &&
-													(field.previewValue?.startsWith("data:image") === true ||
-														field.signatureValue?.startsWith("data:image") === true)
+												const showsImage = Boolean(signatureImageSrc(field, currentFieldId))
 
 												const canRotate = Boolean(onFieldRotate) && field.rotatable === true
 												const rotatePx = Math.round(
@@ -708,7 +721,7 @@ export function PdfViewerWithOverlay({
 																// across the box and turns it, so a sideways signature
 																// previews the way the merged PDF will draw it.
 																// A signature image always gets the box's full size (upright too), so the
-																// <img> below can contain-fit it: aspect kept, centred, nothing clipped.
+																// <img> below can contain-fit it: aspect kept, centred, clipped to the box.
 																style={
 																	field.rotation || showsImage
 																		? {

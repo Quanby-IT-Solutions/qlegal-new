@@ -53,3 +53,24 @@ export function computeFitScale(input: {
 
 	return fitScale >= MIN_FIT_SCALE ? fitScale : null
 }
+
+/**
+ * Viewport width below which an automatic fit fills the width.
+ *
+ * Shared by the placement editor and the signing viewer so a document opens
+ * at the same default zoom in both. It is the width at which the placement
+ * layout stops being a side-by-side desktop grid.
+ */
+export const AUTO_FIT_MOBILE_BREAKPOINT = 1280
+
+/**
+ * The zoom a document opens at, given the fit-to-width result.
+ *
+ * Small screens fill the width. Desktop never goes above 100%: large monitors
+ * keep the default, smaller panes scale down. The placement editor and the
+ * signing viewer both use this, so a field plotted at one size is not shown
+ * at a different one when it is signed.
+ */
+export function defaultFitScale(fitScale: number, isMobile: boolean): number {
+	return isMobile ? fitScale : Math.min(1, fitScale)
+}

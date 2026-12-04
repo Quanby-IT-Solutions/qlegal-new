@@ -29,6 +29,8 @@ describe("CTC fee quote guidance (RON-141)", () => {
 		const step = ctcClientPaymentStep(true)
 		expect(step.action).toBeNull()
 		expect(step.waitingOnOthers).toBe(true)
+		expect(step.instruction).toBe("Waiting for the ENP's confirmation of your payment")
+		expect(step.instruction).not.toMatch(/Review quote|confirm the session|approval/i)
 	})
 })
 

@@ -10,7 +10,8 @@ import {
 	registryActs,
 	signingAuditEvents,
 } from "@repo/db/schema"
-import { clauseKeyForAct, type FrameSkipReport } from "@repo/notarial-pdf"
+import { clauseKeyForRenderInput, type FrameSkipReport } from "@repo/notarial-pdf"
+import { certificateTextFieldsRequired } from "@repo/qsign-contracts/jurat-layout"
 import {
 	PdfSanitizeError,
 	type CertificateSource,
@@ -41,10 +42,13 @@ import { assertQuicksignCeremonyScopeOpen } from "./qsign-ceremony-scope"
 import { footerNoteAppointmentId, notarizedFooterNoteFor } from "./qsign-footer-note"
 import {
 	assertEnpLedgerSignature,
+	certificateTextFieldsMessage,
 	composeQsignNotarizedPackageWithReport,
 	loadNotarialRenderInput,
 	loadNotaryCertificateFieldGeometry,
 	loadNotaryCertificateSignatureInk,
+	loadNotaryTextFields,
+	pdfPageCount,
 	sha256Hex,
 	withNotaryCertificateInk,
 	type ComposedQsignPackage,
@@ -272,11 +276,23 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		])
 		const sealedInput = withNotaryCertificateInk(renderInput, ceremonyNotaryInk)
 		assertEnpLedgerSignature(sealedInput.enp.signatureImage)
+		const clause = clauseKeyForRenderInput(sealedInput)
 		const layoutVersion = certificateLayoutVersionForNotaryField(
 			field,
 			sealedInput.affiants.length,
-			clauseKeyForAct(sealedInput.actType)
+			clause
 		)
+		// Contract Affecting Land: no seal until the ENP's text fields on the certificate's empty
+		// pages and parcels blanks are plotted and filled. Every other act requires none.
+		const requiredTextFields = certificateTextFieldsRequired(clause)
+		if (requiredTextFields > 0) {
+			const message = certificateTextFieldsMessage(
+				await loadNotaryTextFields(input.tx, input.ctx.scope),
+				await pdfPageCount(original),
+				requiredTextFields
+			)
+			if (message) throw new ORPCError("BAD_REQUEST", { message })
+		}
 		// Every read on `tx` is done. What is left is PDF work with no connection, so it can be
 		// abandoned at the cap without leaving a query running on a transaction that has rolled
 		// back. The caller turns the timeout into a friendly error and the lock is released.

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import * as React from "react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -15,6 +16,17 @@ const edstGate = vi.hoisted(() => ({
 	lastDetailsEnabled: undefined as boolean | undefined,
 }))
 const routerPush = vi.hoisted(() => vi.fn())
+const viewport = vi.hoisted(() => ({ mobile: false }))
+const edstDocs = vi.hoisted(() => ({ current: [] as Array<Record<string, unknown>> }))
+const signersReadiness = vi.hoisted(() => ({ current: null as null | "ready" | "needs_setup" }))
+
+vi.mock("@/core/hooks/use-mobile", () => ({
+	useIsMobile: () => viewport.mobile,
+}))
+
+vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
+	DmPeerUnreadBadge: () => null,
+}))
 const prepareReviewQuicksignSession = vi.hoisted(() => vi.fn())
 const ienSigningTurn = vi.hoisted(() => ({
 	attachments: [] as Array<Record<string, unknown>>,
@@ -64,6 +76,9 @@ vi.mock("@/features/document-review/components/ien-session-launch-dialog", () =>
 }))
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useEdstDocumentsQuery: (_source: string, _id: string, options?: { enabled?: boolean }) => ({
+		data: options?.enabled === false ? undefined : { documents: edstDocs.current, editable: true },
+	}),
 	useSessionStartBlockedByEdst: (
 		source: "appointment" | "documentReviewRequest",
 		_id: string | null | undefined,
@@ -296,7 +311,9 @@ vi.mock("./appointment-payment-receipt-disclosure", () => ({
 }))
 
 vi.mock("@/features/edst/components/edst-details-card", () => ({
-	EdstDetailsCard: () => <div data-testid="edst-details-card" />,
+	EdstDetailsCard: ({ variant = "default" }: { variant?: string }) => (
+		<div data-testid="edst-details-card" data-variant={variant} />
+	),
 }))
 
 vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
@@ -307,7 +324,18 @@ vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
 // The pre-session signers card (#1005/#1006) runs its own queries and needs a QueryClient;
 // these tests cover the details page around it, so stub it like the other panels.
 vi.mock("@/features/qsign-signing/components/qsign-pre-session-fields-card", () => ({
-	QsignPreSessionFieldsCard: () => <div data-testid="qsign-pre-session-fields" />,
+	QsignPreSessionFieldsCard: ({
+		layout = "default",
+		onReadinessChange,
+	}: {
+		layout?: string
+		onReadinessChange?: (readiness: "ready" | "needs_setup" | null) => void
+	}) => {
+		React.useEffect(() => {
+			onReadinessChange?.(signersReadiness.current)
+		}, [onReadinessChange])
+		return <div data-testid="qsign-pre-session-fields" data-layout={layout} />
+	},
 }))
 
 vi.mock("@/features/tokens/components/session-qredits-consumed-card", () => ({
@@ -329,6 +357,263 @@ describe("AppointmentDetailPageContent", () => {
 		ienSigningTurn.signerStatuses = []
 		prepareReviewQuicksignSession.mockReset()
 		prepareReviewQuicksignSession.mockResolvedValue({ fromReview: true })
+		viewport.mobile = false
+		edstDocs.current = []
+		signersReadiness.current = null
+	})
+
+	describe("ENP mobile layout", () => {
+		const confirmedRen: Appointment = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canStart: false,
+			canRejoin: false,
+			clientPhone: "+639171234567",
+		}
+		const savedEdst = {
+			fileObjectId: "file_1",
+			displayName: "Deed.pdf",
+			documentType: "Deed of Sale",
+			edstCount: 1,
+			amountPhp: 20,
+			atcCode: "DS114",
+			transactionNo: "2456445",
+			paidAt: "2026-08-10T08:00:00+08:00",
+			stamps: [],
+		}
+
+		beforeEach(() => {
+			viewport.mobile = true
+			profileData = { id: "enp_123", identityStatus: "verified" }
+			appointmentData = confirmedRen
+		})
+
+		it("shows the summary card, waiting status, real next step and the pinned bar while waiting", () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const summary = screen.getByRole("region", { name: "Appointment summary" })
+			expect(within(summary).getByText("Notarization mode")).toBeVisible()
+			expect(within(summary).getByText("REN")).toBeVisible()
+			expect(within(summary).getByText("Maya Cruz")).toBeVisible()
+			expect(within(summary).getByText("Client · +639171234567")).toBeVisible()
+			expect(within(summary).getByRole("button", { name: /Reschedule/ })).toBeVisible()
+
+			const status = screen.getByRole("status", { name: "Session status" })
+			expect(status).toHaveAttribute("data-progress", "waiting")
+			expect(within(status).getByRole("list", { name: "Session progress" })).toBeVisible()
+			expect(within(status).getByTestId("enp-next-step")).toHaveTextContent(
+				"Start session — Available once the scheduled window opens."
+			)
+
+			const bar = screen.getByRole("region", { name: "Transaction actions" })
+			expect(within(bar).getByRole("button", { name: "Start REN" })).toBeDisabled()
+			expect(within(bar).getByRole("button", { name: "QChat" })).toBeVisible()
+			expect(within(bar).getByRole("button", { name: "Cancel" })).toBeVisible()
+			// The inline copies move into the bar and the summary card.
+			expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1)
+			expect(screen.getAllByRole("button", { name: "Start REN" })).toHaveLength(1)
+			expect(screen.getByRole("link", { name: "Prepare lobby" })).toBeVisible()
+			expect(screen.queryByText("Appointment confirmed")).not.toBeInTheDocument()
+		})
+
+		it("opens QChat with the client from the bar", async () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			await userEvent.click(
+				within(screen.getByRole("region", { name: "Transaction actions" })).getByRole("button", {
+					name: "QChat",
+				})
+			)
+
+			expect(screen.getByRole("dialog")).toHaveTextContent("QChat sheet")
+		})
+
+		it("shows Signing and the real Join label once the session is open", () => {
+			appointmentData = { ...confirmedRen, status: "in_session", canRejoin: true }
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByRole("status", { name: "Session status" })).toHaveAttribute(
+				"data-progress",
+				"signing"
+			)
+			expect(
+				screen.getByText("The session is open. Start or join it to sign the document.")
+			).toBeVisible()
+			const bar = screen.getByRole("region", { name: "Transaction actions" })
+			expect(within(bar).getByRole("link", { name: "Join REN" })).toHaveAttribute(
+				"href",
+				"/appointments/apt_123/lobby"
+			)
+		})
+
+		it("marks eDST Saved in the checklist when every receipt is saved", () => {
+			edstDocs.current = [savedEdst]
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const row = screen.getByRole("button", { name: /BIR eDST receipt details/ })
+			expect(row).toHaveTextContent("Saved")
+			expect(screen.getByTestId("edst-details-card")).toHaveAttribute("data-variant", "mobile")
+		})
+
+		it("marks eDST Needs details while a receipt is unsaved", () => {
+			edstDocs.current = [{ ...savedEdst, transactionNo: null, paidAt: null }]
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent(
+				"Needs details"
+			)
+		})
+
+		it("shows Signers and fields Needs setup from the signers card", () => {
+			signersReadiness.current = "needs_setup"
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByRole("button", { name: /Signers and fields/ })).toHaveTextContent(
+				"Needs setup"
+			)
+			expect(screen.getByTestId("qsign-pre-session-fields")).toHaveAttribute(
+				"data-layout",
+				"mobile"
+			)
+		})
+
+		it("keeps the pinned bar off desktop", () => {
+			viewport.mobile = false
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByRole("region", { name: "Transaction actions" })).not.toBeInTheDocument()
+		})
+	})
+
+	describe("ENP desktop layout", () => {
+		const confirmedRen: Appointment = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canStart: false,
+			canRejoin: false,
+			clientPhone: "+639171234567",
+		}
+		const savedEdst = {
+			fileObjectId: "file_1",
+			displayName: "Deed.pdf",
+			documentType: "Deed of Sale",
+			edstCount: 1,
+			amountPhp: 20,
+			atcCode: "DS114",
+			transactionNo: "2456445",
+			paidAt: "2026-08-10T08:00:00+08:00",
+			stamps: [],
+		}
+
+		beforeEach(() => {
+			viewport.mobile = false
+			profileData = { id: "enp_123", identityStatus: "verified" }
+			appointmentData = confirmedRen
+		})
+
+		it("lays out the summary, waiting status and side cards in two columns with header actions", () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const layout = screen.getByTestId("enp-desktop-layout")
+			const [main, side] = Array.from(layout.children) as HTMLElement[]
+			const summary = within(main!).getByRole("region", { name: "Appointment summary" })
+			expect(within(summary).getByText("REN")).toBeVisible()
+			expect(within(summary).getByText("Client · +639171234567")).toBeVisible()
+
+			const status = within(main!).getByRole("status", { name: "Session status" })
+			expect(status).toHaveAttribute("data-progress", "waiting")
+			expect(within(status).getByTestId("enp-next-step")).toHaveTextContent(
+				"Start session — Available once the scheduled window opens."
+			)
+			expect(within(side!).getByTestId("edst-details-card")).toHaveAttribute(
+				"data-variant",
+				"mobile"
+			)
+			expect(within(side!).getByTestId("qsign-pre-session-fields")).toBeInTheDocument()
+
+			// Actions stay in the header row: no pinned bar on desktop.
+			expect(screen.queryByRole("region", { name: "Transaction actions" })).not.toBeInTheDocument()
+			const start = screen.getByRole("button", { name: "Start REN" })
+			expect(start).toBeDisabled()
+			const row = start.closest("div.flex.flex-wrap.items-center.gap-2") as HTMLElement
+			expect(within(row).getByRole("button", { name: "QChat" })).toBeVisible()
+			expect(within(row).getByRole("button", { name: "Cancel" })).toBeVisible()
+			expect(within(row).getByRole("link", { name: "Prepare lobby" })).toBeVisible()
+			expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1)
+			expect(screen.queryByText("Appointment confirmed")).not.toBeInTheDocument()
+		})
+
+		it("shows Signing and the real Join label in the header once the session is open", () => {
+			appointmentData = { ...confirmedRen, status: "in_session", canRejoin: true }
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByRole("status", { name: "Session status" })).toHaveAttribute(
+				"data-progress",
+				"signing"
+			)
+			expect(screen.getByRole("link", { name: "Join REN" })).toHaveAttribute(
+				"href",
+				"/appointments/apt_123/lobby"
+			)
+		})
+
+		it("opens QChat with the client from the header", async () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			await userEvent.click(screen.getByRole("button", { name: "QChat" }))
+
+			expect(screen.getByRole("dialog")).toHaveTextContent("QChat sheet")
+		})
+
+		it("marks eDST Saved or Needs details in the side-by-side checklist", () => {
+			edstDocs.current = [savedEdst]
+			const { unmount } = render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(screen.getByRole("list", { name: "Before the session" })).toHaveClass("sm:grid-cols-2")
+			expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent(
+				"Saved"
+			)
+			unmount()
+
+			edstDocs.current = [{ ...savedEdst, transactionNo: null, paidAt: null }]
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent(
+				"Needs details"
+			)
+		})
+
+		it("shows Signers and fields Needs setup", () => {
+			signersReadiness.current = "needs_setup"
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByRole("button", { name: /Signers and fields/ })).toHaveTextContent(
+				"Needs setup"
+			)
+		})
+
+		it("opens the schedule editor inline from the summary card", async () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const summary = screen.getByRole("region", { name: "Appointment summary" })
+			const reschedule = within(summary).getByRole("button", { name: /Reschedule/ })
+			expect(reschedule).toHaveAttribute("aria-expanded", "false")
+			await userEvent.click(reschedule)
+			expect(reschedule).toHaveAttribute("aria-expanded", "true")
+			expect(within(summary).getByTestId("enp-mobile-reschedule")).toBeInTheDocument()
+			expect(screen.getAllByRole("button", { name: /Reschedule/ })).toHaveLength(1)
+		})
 	})
 
 	it("shows the client's mobile number under their name", () => {
@@ -364,7 +649,9 @@ describe("AppointmentDetailPageContent", () => {
 		expect(sendNotice).toBeVisible()
 		expect(cancel).toBeVisible()
 		expect(sendNotice.closest("div.flex.flex-wrap.items-center.gap-2")).toContainElement(cancel)
-		expect(screen.queryByText("No payment deadline yet. The quote stays open.")).not.toBeInTheDocument()
+		expect(
+			screen.queryByText("No payment deadline yet. The quote stays open.")
+		).not.toBeInTheDocument()
 		expect(screen.queryByText("Time left to pay")).not.toBeInTheDocument()
 	})
 
@@ -764,7 +1051,7 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByRole("button", { name: "Join session" })).not.toBeInTheDocument()
 	})
 
-	it("warns that rescheduling a single live meeting ends it and banks leftover time", () => {
+	it("warns that rescheduling a single live meeting ends it and banks leftover time", async () => {
 		profileData = {
 			id: "enp_123",
 			identityStatus: "verified",
@@ -783,6 +1070,12 @@ describe("AppointmentDetailPageContent", () => {
 		}
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+		// The ENP schedule editor opens inline from the summary card's Reschedule.
+		await userEvent.click(
+			within(screen.getByRole("region", { name: "Appointment summary" })).getByRole("button", {
+				name: /Reschedule/,
+			})
+		)
 
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 		expect(screen.getByTestId("ren-schedule-live-fee-notice")).toBeVisible()
@@ -1120,11 +1413,15 @@ describe("AppointmentDetailPageContent", () => {
 		}
 		rerender(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-		expect(screen.queryByText(/Waiting for the client to review and pay your quote/i)).not.toBeInTheDocument()
+		expect(
+			screen.queryByText(/Waiting for the client to review and pay your quote/i)
+		).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Review quote" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Send payment notice" })).not.toBeInTheDocument()
 		expect(screen.getByTestId("edst-details-card")).toBeVisible()
-		expect(screen.getAllByRole("button", { name: "Open IEN session" }).length).toBeGreaterThanOrEqual(1)
+		expect(
+			screen.getAllByRole("button", { name: "Open IEN session" }).length
+		).toBeGreaterThanOrEqual(1)
 		expect(screen.getByText("Confirmed")).toBeVisible()
 	})
 
@@ -1258,9 +1555,9 @@ describe("AppointmentDetailPageContent", () => {
 
 		expect(edstGate.lastDetailsEnabled).toBe(true)
 		expect(
-			screen.getAllByRole("button", { name: "Open IEN session" }).every(button =>
-				button.hasAttribute("disabled")
-			)
+			screen
+				.getAllByRole("button", { name: "Open IEN session" })
+				.every(button => button.hasAttribute("disabled"))
 		).toBe(true)
 		expect(screen.getByText(/Save eDST details/)).toBeVisible()
 		expect(screen.queryByText(/Available once the scheduled window opens/i)).not.toBeInTheDocument()

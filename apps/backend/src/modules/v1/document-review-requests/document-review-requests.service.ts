@@ -3,9 +3,9 @@ import {
 	Inject,
 	Injectable,
 	Logger,
+	Optional,
 	type OnModuleDestroy,
 	type OnModuleInit,
-	Optional,
 } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
@@ -43,7 +43,6 @@ import {
 	notarialActRequiresEdst,
 	notarialActRequiresUnsigned,
 	persistedEdstQuote,
-	resolveEdstStampsFromRow,
 	persistedNotarialQuoteFeeRemarks,
 	pickSessionSignerRolesForEstimate,
 	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
@@ -56,6 +55,7 @@ import {
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
+	resolveEdstStampsFromRow,
 	resolveQuotedFeeAndEdst,
 	resolveQuotedSessionSignerSeats,
 	resolveQuoteExternalPaidFeePhp,
@@ -137,13 +137,21 @@ import {
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
+import { assertNotarialActForNewWork } from "@/common/notarial/retired-notarial-requests"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { onQuicksignSealed } from "@/common/signing/quicksign-sealed-listeners"
 import { publicAppUrl } from "@/config/env.config"
 import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
 	sessionStartBlockedByUnreviewedDetails,
 } from "@/modules/v1/appointments/lib/session-details-review-gate"
+import {
+	CTC_START_HANDOFF_FAILED_MESSAGE,
+	decideCtcStartCertification,
+} from "@/modules/v1/document-review-requests/lib/ctc-start-certification"
+import { attestationTemplateRolesFor } from "@/modules/v1/ien-attestation/attestation-template-roles"
 import { claimRmsHandoffForReview } from "@/modules/v1/partner/lib/rms-handoff"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
@@ -176,6 +184,7 @@ import {
 } from "../auth-profile/lib/assert-notarization-not-frozen"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { ClientBillingService } from "../client-billing/client-billing.service"
+import { ensureEnpClientDirectoryMembership } from "../enp-client-invite/lib/enp-client-directory.js"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import {
 	normalizeMeetingAddress,
@@ -230,12 +239,6 @@ import {
 	ctcShouldRelease,
 	ctcStageAllowsCertification,
 } from "./lib/ctc-certification"
-import { onQuicksignSealed } from "@/common/signing/quicksign-sealed-listeners"
-import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
-
-import { assertNotarialActForNewWork } from "@/common/notarial/retired-notarial-requests"
-
-import { ctcStepEmails, type CtcStep } from "./lib/ctc-step-emails"
 import {
 	CTC_CANCELLABLE_STAGES,
 	CTC_CLOSED_REVIEW_STATUSES,
@@ -244,22 +247,14 @@ import {
 	ctcStageAfterClose,
 } from "./lib/ctc-close"
 import {
-	CTC_CERTIFIED_COPY_NOT_FOUND_MESSAGE,
-	CTC_CERTIFIED_COPY_NOT_RELEASED_MESSAGE,
-	CTC_HANDOFF_RETRY_GRACE_MS,
-	ctcCertifiedCopyAccess,
-	ctcHandoffIsResumable,
-	ctcReviewIdsForSealedProjects,
-} from "./lib/ctc-release"
-import {
 	CTC_ACCEPT_QUOTE_MESSAGE,
 	CTC_BOOKING_QUOTE_MESSAGE,
-	CTC_NO_PAYMENT_CHANNEL_MESSAGE,
-	ctcClientPaymentChannels,
 	CTC_DECISION_OPEN_STAGES,
+	CTC_NO_PAYMENT_CHANNEL_MESSAGE,
 	CTC_NOT_CLAIMABLE_MESSAGE,
 	CTC_NOTARIZATION_TYPE,
 	CTC_QUOTE_DURATION_MINUTES,
+	ctcClientPaymentChannels,
 	ctcLetterContext,
 	ctcLetterFilename,
 	ctcQuoteBlockedMessage,
@@ -270,6 +265,7 @@ import {
 	shapeCtcDecision,
 	shapeCtcRequest,
 } from "./lib/ctc-decision"
+import { CTC_DOWNLOAD_LOCKED_MESSAGE, ctcSourceCopyLockedFor } from "./lib/ctc-download-gate"
 import {
 	buildCtcApprovalLetter,
 	buildCtcDenialLetter,
@@ -277,6 +273,15 @@ import {
 	ctcLetterDocument,
 	renderLetterPdf,
 } from "./lib/ctc-letters"
+import { ctcPaidReadyIntentIsValid } from "./lib/ctc-paid-ready-payment"
+import {
+	CTC_CERTIFIED_COPY_NOT_FOUND_MESSAGE,
+	CTC_CERTIFIED_COPY_NOT_RELEASED_MESSAGE,
+	CTC_HANDOFF_RETRY_GRACE_MS,
+	ctcCertifiedCopyAccess,
+	ctcHandoffIsResumable,
+	ctcReviewIdsForSealedProjects,
+} from "./lib/ctc-release"
 import {
 	CTC_BLANK_UPLOAD_MESSAGE,
 	isBlankUploadCtc,
@@ -285,9 +290,9 @@ import {
 	shapeCtcRequestLetterSummary,
 	toStoredCtcRequestLetter,
 } from "./lib/ctc-request-letter"
+import { ctcStepEmails, type CtcStep } from "./lib/ctc-step-emails"
 import { dmsSubmissionHash } from "./lib/dms-submission-hash"
 import { classifyEnpApproval, denialCooldownMessage } from "./lib/enp-approval-block"
-import { ensureEnpClientDirectoryMembership } from "../enp-client-invite/lib/enp-client-directory.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
 import {
 	assertHybridParticipantsEditable,
@@ -302,8 +307,8 @@ import {
 } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { loadParticipantsTimelineByReviewId } from "./lib/load-participants-timeline"
-import { loadPendingIenAttestationByReviewId } from "./lib/load-pending-ien-attestation.js"
 import { loadPendingEnbSignAppointmentByReviewId } from "./lib/load-pending-enb-sign.js"
+import { loadPendingIenAttestationByReviewId } from "./lib/load-pending-ien-attestation.js"
 import { pairReviewFilesWithAppointmentDocuments } from "./lib/pair-review-files-with-appointment-documents"
 import { assertPartySigningStatuses } from "./lib/party-signing-status"
 import { persistedPhDocumentTypeForUploadFile } from "./lib/persist-ph-document-type"
@@ -835,7 +840,13 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			// RON-151: a retry after a crash between Paid / Ready and the QuickSign bootstrap resumes
 			// the handoff (the paid notice already went out) instead of stranding the request.
 			const resuming = ctcHandoffIsResumable(review)
-			if (!resuming && !(await this.markCtcPaidReady(review))) return false
+			if (
+				!resuming &&
+				!(await this.markCtcPaidReady(review, {
+					caller: "finalizeInPersonQuoteAfterOnlinePayment",
+				}))
+			)
+				return false
 			review = await this.prepareCtcEnpAloneSigning({ ...review, ctcStage: "paid_ready" })
 		}
 
@@ -1097,7 +1108,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			// Same policy as appointments: firm lists only show jobs stamped with this firm, plus
 			// (T-014) this ENP's pool jobs from a parent enterprise's client, keyed on the ENP's firm.
 			candidateRows = rows.filter(
-				(r) =>
+				r =>
 					r.workspaceSubOrgId === ctx.activeSubOrgId ||
 					(r.enpUserId === ctx.userId && r.enpFirmSubOrgId === ctx.activeSubOrgId)
 			)
@@ -1294,6 +1305,16 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 
 	async downloadDmsResult(ctx: QlegalSessionContext | null, id: string, fileId: string) {
 		const review = await this.getOne(ctx, id)
+		// RON-201: a CTC's principal gets no output before the copy is certified and released.
+		if (
+			review.ctc &&
+			ctcSourceCopyLockedFor(
+				{ clientUserId: review.clientId, enpUserId: review.enpId, ctcStage: review.ctc.stage },
+				ctx!.userId
+			)
+		) {
+			throw new ORPCError("FORBIDDEN", { message: CTC_DOWNLOAD_LOCKED_MESSAGE })
+		}
 		const matches = review.files.filter(
 			file => file.notarizedResult?.status === "completed" && file.notarizedResult.fileId === fileId
 		)
@@ -2553,9 +2574,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 
 		const enpEmail = await this.emailForUser(input.enpUserId)
 		if (!enpEmail) {
-			this.log.warn(
-				`failed-upload-attempt ENP email skipped: no email for enp=${input.enpUserId}`
-			)
+			this.log.warn(`failed-upload-attempt ENP email skipped: no email for enp=${input.enpUserId}`)
 			return
 		}
 		await this.email.sendTransactional(enpEmail, "failed_client_upload_attempt", {
@@ -3559,8 +3578,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			input.lineItems.reduce(
 				(sum, li) =>
 					sum +
-					resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp, li.edstStamps)
-						.feePhp,
+					resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp, li.edstStamps).feePhp,
 				0
 			)
 		const resolvedPaymentChannel =
@@ -3668,9 +3686,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			} catch (error) {
 				throw new ORPCError("SERVICE_UNAVAILABLE", {
 					message:
-						error instanceof Error
-							? error.message
-							: "PayMongo is not configured on this server",
+						error instanceof Error ? error.message : "PayMongo is not configured on this server",
 				})
 			}
 		} else if (
@@ -3965,6 +3981,62 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 	}
 
 	/**
+	 * RON-209: the originating ENP's "Certify the copy" when the automatic paid -> QuickSign
+	 * handoff stalled. Runs the same handoff now and lets its error reach the ENP (for example,
+	 * missing attestation text) instead of failing silently in the retry cron.
+	 */
+	async startCtcCertification(
+		ctx: QlegalSessionContext | null,
+		id: string
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
+		if (!row.ctcStage || row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the notary who notarized the record can certify this copy",
+			})
+		}
+		const [apt] = row.quoteAppointmentId
+			? await db
+					.select({ status: appointments.status })
+					.from(appointments)
+					.where(eq(appointments.id, row.quoteAppointmentId))
+					.limit(1)
+			: []
+		const decision = decideCtcStartCertification(row, apt?.status ?? null)
+		if (decision.kind === "blocked") {
+			throw new ORPCError("BAD_REQUEST", { message: decision.message })
+		}
+		if (decision.kind === "start") {
+			const appointmentId = row.quoteAppointmentId!
+			if (decision.confirmAppointment) {
+				await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
+					const payload = { appointmentId, status: "confirmed" as const }
+					this.events.emitToUser(clientId, "appointments:updated", payload)
+					if (enpId !== clientId) this.events.emitToUser(enpId, "appointments:updated", payload)
+					this.notifySecretaryUsersForEnp(enpId, "appointments:updated", payload)
+				})
+			}
+			// Errors (for example missing attestation text) propagate to the ENP as-is.
+			const started = await this.finalizeInPersonQuoteAfterOnlinePayment(appointmentId)
+			if (!started) {
+				throw new ORPCError("BAD_REQUEST", { message: CTC_START_HANDOFF_FAILED_MESSAGE })
+			}
+		}
+		const [current] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		return (await this.shapeMany([current ?? row], { viewerUserId: ctx.userId }))[0]!
+	}
+
+	/**
 	 * RON-126: after approving a Certified True Copy, the originating ENP sets the fee and sends
 	 * the quote. It reuses the booking-quote record and payment plumbing (the client chooses direct
 	 * payment with proof the ENP confirms, or AltPayNet after the quote is sent), without the
@@ -4026,8 +4098,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		if (fileLinks.length !== 1) {
 			throw new ORPCError("BAD_REQUEST", { message: "This request has no copy to certify" })
 		}
-		const clientChoosesPayment =
-			input.paymentChannel === null || input.paymentChannel === undefined
+		const clientChoosesPayment = input.paymentChannel === null || input.paymentChannel === undefined
 		const useExternalPayment = input.paymentChannel === "external"
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(enpUserId, input.externalPayment!)
@@ -4287,18 +4358,12 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		if (resolvedChannel === "paymongo") {
 			await assertPaymentsModuleEnabled()
 			await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to PayMongo")
-			await this.quoteEinvoice.supersedeOpen(
-				{ appointmentId },
-				"Switched to PayMongo payment link"
-			)
+			await this.quoteEinvoice.supersedeOpen({ appointmentId }, "Switched to PayMongo payment link")
 			await this.issueQuotePaymongoSafe(appointmentId)
 			return
 		}
 		await assertPaymentsModuleEnabled()
-		await this.quoteExternalPayment.supersedeOpen(
-			appointmentId,
-			"Switched to AltPayNet e-invoice"
-		)
+		await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
 		await this.quotePaymongo.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
 		await this.issueQuoteEinvoiceSafe(appointmentId)
 	}
@@ -5080,9 +5145,62 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 	 * RON-126: the payment for an approved Certified True Copy is confirmed (the ENP confirmed the
 	 * principal's proof, or AltPayNet settled). Status becomes Paid / Ready for Certification.
 	 * Certification itself (RON-129) is allowed only from here.
+	 * RON-188: refuses cash/billed/waived and any path without a succeeded confirmed/settled intent.
 	 */
-	private async markCtcPaidReady(review: DocumentReviewRequestRow): Promise<boolean> {
+	private async markCtcPaidReady(
+		review: DocumentReviewRequestRow,
+		opts?: { caller?: string }
+	): Promise<boolean> {
 		if (review.ctcStage !== "approved_awaiting_payment") return false
+		const caller = opts?.caller ?? "markCtcPaidReady"
+		if (!review.quoteAppointmentId) {
+			this.log.warn(
+				JSON.stringify({
+					event: "ctc_paid_ready_refused",
+					reason: "missing_quote_appointment",
+					caller,
+					reviewId: review.id,
+				})
+			)
+			return false
+		}
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, review.quoteAppointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.status, "succeeded")
+				)
+			)
+			.orderBy(desc(paymentIntents.paidAt))
+			.limit(1)
+		if (!ctcPaidReadyIntentIsValid(intent)) {
+			this.log.warn(
+				JSON.stringify({
+					event: "ctc_paid_ready_refused",
+					reason: "no_succeeded_confirmed_intent",
+					caller,
+					reviewId: review.id,
+					quoteAppointmentId: review.quoteAppointmentId,
+					intentId: intent?.id ?? null,
+					intentProvider: intent?.provider ?? null,
+					intentStatus: intent?.status ?? null,
+				})
+			)
+			return false
+		}
+		this.log.log(
+			JSON.stringify({
+				event: "ctc_paid_ready",
+				caller,
+				reviewId: review.id,
+				quoteAppointmentId: review.quoteAppointmentId,
+				intentId: intent.id,
+				intentProvider: intent.provider,
+			})
+		)
 		const now = new Date()
 		const [paid] = await db
 			.update(documentReviewRequests)
@@ -6305,7 +6423,12 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		const firstFile = fileLinks[0]!
 		await this.ienAttestation.assertSelectedTemplatesReady(
 			requireAssignedEnpUserId(row),
-			(["enp", "principal", "witness"] as const).map(role => ({
+			// RON-208: a Certified True Copy needs only the ENP's text (the ENP certifies alone).
+			attestationTemplateRolesFor(row.ctcStage ? CTC_NOTARIZATION_TYPE : notarizationType, [
+				"enp",
+				"principal",
+				"witness",
+			] as const).map(role => ({
 				notarizationType,
 				sessionMode: row.sessionMode,
 				signingMode: resolveQuicksignSigningModeFromReview(
@@ -6733,7 +6856,9 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 	}
 
 	/**
-	 * Assigned ENP removes one document from the quote without deleting the stored file.
+	 * Removes one document without deleting the stored file (soft remove, audited on the file row).
+	 * - Assigned ENP: while the request is open, pending, or quoted.
+	 * - Client: only before the notary sends a quote (open or pending), the same window as replaceFile.
 	 * At least one non-removed document must remain.
 	 */
 	async removeFile(
@@ -6748,14 +6873,22 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			.where(eq(documentReviewRequests.id, input.id))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
-		if (!row.enpUserId || row.enpUserId !== ctx.userId) {
+		const isAssignedEnp = Boolean(row.enpUserId) && row.enpUserId === ctx.userId
+		const isClientRemoval = !isAssignedEnp && row.clientUserId === ctx.userId
+		if (!isAssignedEnp && !isClientRemoval) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can remove a document from this request",
+				message: "Only the client or the assigned ENP can remove a document from this request",
 			})
 		}
 		// RON-150: the CTC copy is the server-made ENB copy and is never removed.
 		assertNotCtcSourceCopy(row)
-		if (row.status !== "open" && row.status !== "pending" && row.status !== "quote_sent") {
+		if (isClientRemoval) {
+			if (row.status !== "open" && row.status !== "pending") {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Documents can only be removed before the notary sends a quote",
+				})
+			}
+		} else if (row.status !== "open" && row.status !== "pending" && row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Documents can only be removed while the request is open, pending, or quoted",
 			})
@@ -6791,6 +6924,31 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			)
 
 		const remaining = await this.loadOrderedReviewFiles(row.id)
+		// Client removal: offers priced the old document set, and the signer seats follow the
+		// documents that remain (same rules as replaceFile).
+		let withdrawnOfferEnpIds: string[] = []
+		let remainingSeats: ReturnType<typeof persistedRequestSignerFields> | null = null
+		if (isClientRemoval) {
+			withdrawnOfferEnpIds = (
+				await db
+					.update(documentReviewOffers)
+					.set({ status: "withdrawn", updatedAt: now })
+					.where(
+						and(
+							eq(documentReviewOffers.reviewRequestId, row.id),
+							eq(documentReviewOffers.status, "active")
+						)
+					)
+					.returning({ enpUserId: documentReviewOffers.enpUserId })
+			).map(offer => offer.enpUserId)
+			remainingSeats = persistedRequestSignerFields(
+				remaining.map(f => ({
+					signingMode: f.signingMode,
+					expectedSessionSignerCount: f.expectedSessionSignerCount,
+					clientSigningDetails: f.clientSigningDetails ?? null,
+				}))
+			)
+		}
 		if (row.quoteAppointmentId && row.sessionMode !== "in_person") {
 			await this.restageQuoteShellDocuments(row, remaining)
 		} else if (row.quoteAppointmentId) {
@@ -6823,14 +6981,41 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 
 		const [updated] = await db
 			.update(documentReviewRequests)
-			.set({ updatedAt: now })
+			.set({
+				updatedAt: now,
+				...(isClientRemoval && withdrawnOfferEnpIds.length > 0
+					? {
+							offersOpenUntil:
+								row.status === "open" && !row.enpUserId
+									? documentReviewOpenPoolExpiresAt(row.createdAt)
+									: row.directEnpUserId
+										? null
+										: documentReviewQuoteSendExpiresAt(now),
+						}
+					: {}),
+				...(remainingSeats
+					? {
+							signingMode: remaining.some(f => f.signingMode === "pre_signed")
+								? ("pre_signed" as const)
+								: ("live" as const),
+							expectedSessionSignerCount: remainingSeats.expectedSessionSignerCount,
+							sessionSignerRoles: remainingSeats.sessionSignerRoles,
+						}
+					: {}),
+			})
 			.where(eq(documentReviewRequests.id, row.id))
 			.returning()
 
 		const payload = { reviewRequestId: row.id, status: row.status }
 		this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
-		this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
-		this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+		const notifyEnpIds = new Set(withdrawnOfferEnpIds)
+		if (row.enpUserId) notifyEnpIds.add(row.enpUserId)
+		for (const enpUserId of notifyEnpIds) {
+			this.events.emitToUser(enpUserId, "document-review:updated", payload)
+		}
+		if (row.enpUserId) {
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+		}
 
 		return (await this.shapeMany([updated ?? row], { viewerUserId: ctx.userId }))[0]!
 	}
@@ -7549,7 +7734,9 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			await this.quotePaymongo.issueForAppointment(appointmentId)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.error(`PayMongo review quote payment failed for appointment ${appointmentId}: ${msg}`)
+			this.log.error(
+				`PayMongo review quote payment failed for appointment ${appointmentId}: ${msg}`
+			)
 		}
 	}
 
@@ -9934,11 +10121,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				const allAppointmentsComplete = linkedAptIds.every(aptId => {
 					const apt = aptById.get(aptId)
 					if (!apt) return false
-					if (
-						requiresEnbConfirm &&
-						apt.kind === "quicksign" &&
-						apt.sessionMode === "in_person"
-					) {
+					if (requiresEnbConfirm && apt.kind === "quicksign" && apt.sessionMode === "in_person") {
 						// Appointment may end before principals finish ENB confirmation — wait on ENB.
 						return apt.enbSigningStatus === "completed"
 					}
@@ -10579,10 +10762,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			rows,
 			viewerUserId
 		)
-		const pendingIenAttestationById = await loadPendingIenAttestationByReviewId(
-			rows,
-			viewerUserId
-		)
+		const pendingIenAttestationById = await loadPendingIenAttestationByReviewId(rows, viewerUserId)
 
 		const approvedParentIds = [
 			...new Set(

@@ -28,6 +28,7 @@ import {
 	supremeCourtSealDrawRect,
 	type ResolvedCertificateValues,
 } from "./resolve-certificate.js"
+import { subpathBoxes } from "./testing/pdf-fills.js"
 
 const A4: [number, number] = [595, 842]
 
@@ -109,20 +110,11 @@ function filledRects(bytes: Buffer): Rect[] {
 			ty += Number(move[2])
 		}
 
-		const points = [...body.matchAll(/^([-\d.]+) ([-\d.]+) (?:m|l)$/gm)].map(point => ({
-			x: Number(point[1]),
-			y: Number(point[2]),
-		}))
-		if (points.length < 2) continue
-
-		const xs = points.map(point => point.x)
-		const ys = points.map(point => point.y)
-		rects.push({
-			x: tx + Math.min(...xs),
-			y: ty + Math.min(...ys),
-			width: Math.max(...xs) - Math.min(...xs),
-			height: Math.max(...ys) - Math.min(...ys),
-		})
+		// The QR drawer fills every dark module as a subpath of one path: report
+		// one rectangle per subpath, not one box around the whole symbol.
+		for (const box of subpathBoxes(body)) {
+			rects.push({ x: tx + box.x, y: ty + box.y, width: box.width, height: box.height })
+		}
 	}
 	return rects
 }

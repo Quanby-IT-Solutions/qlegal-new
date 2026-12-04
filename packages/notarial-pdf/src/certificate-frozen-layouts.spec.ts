@@ -22,20 +22,28 @@ import {
  * no document-page stamp and the registration frame). If one fails, a pinned
  * layout moved.
  *
+ * Re-recorded when the shared QR drawer (stamp-verification.ts drawQrCode)
+ * switched from one rectangle per dark module to one merged vector path in pure
+ * black. Only the QR operators differ: the layout coordinates and the visible
+ * QR bounds are unchanged. The first (original-document) page hash of each pair
+ * is untouched, except resolved v10, whose document page carries the card QR.
+ * The v6-v10 rows were checked by recording them from the parent commit first:
+ * that reproduced the old hashes exactly.
+ *
  * Fixture people are fake. No secrets, no storage.
  */
 
 /** v6/v8/v9 recorded at 746458f; v10 recorded at 4759584. */
 const FROZEN_GOLDEN: Record<string, string[]> = {
-	"v6 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:6e4b64e1b9f2e489"],
-	"v8 ack 2": ["595x842:b8bc2e0330a9f177", "595x842:3ae763e2df976ac5"],
-	"v9 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:7b3cc17c9a9c22eb"],
-	"v9 ack 1": ["595x842:b8bc2e0330a9f177", "595x842:e06bd429b33973ba"],
-	"v10 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:70a771d950675050"],
-	"v10 jurat 3": ["595x842:b8bc2e0330a9f177", "595x842:e17e121deeb2d33a"],
-	"v10 ack 2": ["595x842:b8bc2e0330a9f177", "595x842:60a6661f1156a96a"],
-	"resolved v9 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:1e741c68fd2d1eec"],
-	"resolved v10 jurat 1": ["595x842:d9f3da320abfe086", "595x842:3df834a75106b86d"],
+	"v6 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:27b66c4562f844be"],
+	"v8 ack 2": ["595x842:b8bc2e0330a9f177", "595x842:0f9df12ba3964b1b"],
+	"v9 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:074de8bb94d71800"],
+	"v9 ack 1": ["595x842:b8bc2e0330a9f177", "595x842:ec9d1b5d1dbb7924"],
+	"v10 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:c2dbeebf2ba0845d"],
+	"v10 jurat 3": ["595x842:b8bc2e0330a9f177", "595x842:54135cfb6d4e5c1d"],
+	"v10 ack 2": ["595x842:b8bc2e0330a9f177", "595x842:711a0f14aa1cc57a"],
+	"resolved v9 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:2a26d51e54aa7d28"],
+	"resolved v10 jurat 1": ["595x842:23d73b38bf40e905", "595x842:cec242ae2b266484"],
 }
 
 type FrozenCase = [string, number, "JURAT" | "ACKNOWLEDGMENT", string[], boolean]

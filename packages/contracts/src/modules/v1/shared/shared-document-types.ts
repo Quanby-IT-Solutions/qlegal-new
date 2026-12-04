@@ -1,4 +1,17 @@
+import type { NotarialInstrument } from "@repo/qsign-contracts/jurat-layout"
+
 import type { PhNotarialDocumentType } from "./ph-notarial-document-type.js"
+
+/**
+ * One catalog entry. `certificateInstrument` names a document type whose
+ * notarial certificate is its own template rather than its act's default
+ * (QSign `NOTARIAL_INSTRUMENTS`); the next contract type is added the same way.
+ */
+export type SharedDocumentType = {
+	name: string
+	phDocumentType: PhNotarialDocumentType
+	certificateInstrument?: NotarialInstrument
+}
 
 /**
  * One Document Type catalog for the client Upload Document details step and the
@@ -10,6 +23,11 @@ export const SHARED_DOCUMENT_TYPES = [
 	{ name: "Powers of Attorney (POAs)", phDocumentType: "power_of_attorney" },
 	{ name: "Sworn Statements", phDocumentType: "certification_sworn_declaration" },
 	{ name: "Real Estate Deeds", phDocumentType: "deed" },
+	{
+		name: "Contract Affecting Land",
+		phDocumentType: "deed",
+		certificateInstrument: "CONTRACT_AFFECTING_LAND",
+	},
 	{ name: "Mortgage Documents", phDocumentType: "mortgage_security" },
 	{ name: "Bid Security", phDocumentType: "mortgage_security" },
 	{ name: "Lien Releases", phDocumentType: "waiver_release_quitclaim" },
@@ -21,7 +39,7 @@ export const SHARED_DOCUMENT_TYPES = [
 	{ name: "Lease Agreements", phDocumentType: "contract_agreement" },
 	{ name: "Loan Documents", phDocumentType: "contract_agreement" },
 	{ name: "Medical Documents", phDocumentType: "other" },
-] as const satisfies ReadonlyArray<{ name: string; phDocumentType: PhNotarialDocumentType }>
+] as const satisfies ReadonlyArray<SharedDocumentType>
 
 export type SharedDocumentTypeName = (typeof SHARED_DOCUMENT_TYPES)[number]["name"]
 
@@ -57,7 +75,11 @@ const LEGACY_SHARED_DOCUMENT_TYPES = [
 	},
 	{ name: "Affidavit of Desistance", phDocumentType: "affidavit" },
 	{ name: "Deed of Absolute Sale", phDocumentType: "deed" },
-	{ name: "Deed of Absolute Sale (Contract Affecting Land)", phDocumentType: "deed" },
+	{
+		name: "Deed of Absolute Sale (Contract Affecting Land)",
+		phDocumentType: "deed",
+		certificateInstrument: "CONTRACT_AFFECTING_LAND",
+	},
 	{ name: "Deed of Absolute Sale of Motor Vehicle", phDocumentType: "deed" },
 	{ name: "Special Power of Attorney", phDocumentType: "power_of_attorney" },
 	{ name: "Deed of Donation", phDocumentType: "deed" },
@@ -65,20 +87,30 @@ const LEGACY_SHARED_DOCUMENT_TYPES = [
 	{ name: "Real Estate Mortgage", phDocumentType: "mortgage_security" },
 	{ name: "Contract of Services", phDocumentType: "contract_agreement" },
 	{ name: "General Power of Attorney", phDocumentType: "power_of_attorney" },
-] as const satisfies ReadonlyArray<{ name: string; phDocumentType: PhNotarialDocumentType }>
+] as const satisfies ReadonlyArray<SharedDocumentType>
 
-const BY_LOWER_NAME = new Map<string, { name: string; phDocumentType: PhNotarialDocumentType }>([
+const BY_LOWER_NAME = new Map<string, SharedDocumentType>([
 	...SHARED_DOCUMENT_TYPES.map(t => [t.name.toLowerCase(), t] as const),
 	...LEGACY_SHARED_DOCUMENT_TYPES.map(t => [t.name.toLowerCase(), t] as const),
 ])
 
 /** Catalog entry for a name (case and surrounding space ignored), or null. */
-export function findSharedDocumentType(
-	name: string | null | undefined
-): { name: string; phDocumentType: PhNotarialDocumentType } | null {
+export function findSharedDocumentType(name: string | null | undefined): SharedDocumentType | null {
 	const key = name?.trim().toLowerCase() ?? ""
 	if (!key) return null
 	return BY_LOWER_NAME.get(key) ?? null
+}
+
+/**
+ * The certificate template a stored document type selects, e.g. a Contract
+ * Affecting Land acknowledgment prints the land certificate with the parties'
+ * signatures on the left margin. Null for every type that keeps its act's own
+ * certificate, and for free text.
+ */
+export function certificateInstrumentForDocumentType(
+	name: string | null | undefined
+): NotarialInstrument | null {
+	return findSharedDocumentType(name)?.certificateInstrument ?? null
 }
 
 /** Columns persisted for a catalog name. Other-mapped names keep the name as free text. */

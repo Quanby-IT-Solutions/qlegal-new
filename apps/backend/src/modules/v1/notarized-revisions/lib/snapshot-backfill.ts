@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm"
 
 import { qsignRenderSnapshots } from "@repo/db/schema"
-import { clauseKeyForAct } from "@repo/notarial-pdf"
+import { clauseKeyForRenderInput } from "@repo/notarial-pdf"
 
 import { db } from "@/common/database/database.client"
 import {
@@ -78,7 +78,7 @@ export async function backfillRenderSnapshot(
 	const layoutVersion = certificateLayoutVersionForNotaryField(
 		field,
 		input.affiants.length,
-		clauseKeyForAct(input.actType)
+		clauseKeyForRenderInput(input)
 	)
 	if (options.dryRun) return { inserted: false, layoutVersion }
 	const rows = await db
