@@ -79,7 +79,7 @@ export function MeetingVideoStage({
 	reserveOverlayTop = false,
 	compactPanel,
 	compactPanelState,
-	onCompactMiniStageClick,
+	onCompactPanelClose,
 	compactActionStrip,
 	onCompactParticipantCountChange,
 }: {
@@ -97,7 +97,7 @@ export function MeetingVideoStage({
 	/** Compact only: docked Docs / Chat / People panel between the video and the controls. */
 	compactPanel?: React.ReactNode
 	compactPanelState?: CompactPanelState
-	onCompactMiniStageClick?: () => void
+	onCompactPanelClose?: () => void
 	/** Compact only: contextual call-to-action above the controls. */
 	compactActionStrip?: React.ReactNode
 	onCompactParticipantCountChange?: (count: number) => void
@@ -111,7 +111,7 @@ export function MeetingVideoStage({
 				controlsEnd={compactControlsEnd}
 				panel={compactPanel}
 				panelState={compactPanelState}
-				onMiniStageClick={onCompactMiniStageClick}
+				onPanelClose={onCompactPanelClose}
 				actionStrip={compactActionStrip}
 				onParticipantCountChange={onCompactParticipantCountChange}
 			/>
