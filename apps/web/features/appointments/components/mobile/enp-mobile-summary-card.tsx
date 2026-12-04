@@ -12,8 +12,9 @@ export type EnpMobileSummaryRow = { label: string; value: React.ReactNode }
 function initials(name: string): string {
 	const parts = name.trim().split(/\s+/).filter(Boolean)
 	if (parts.length === 0) return "?"
-	return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : ""))
-		.toUpperCase()
+	return (
+		(parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "")
+	).toUpperCase()
 }
 
 /**
@@ -31,6 +32,7 @@ export function EnpMobileSummaryCard({
 	rows,
 	clientName,
 	clientPhone,
+	layout = "mobile",
 }: {
 	scheduleLabel: string | null
 	/** `inline` toggles {@link rescheduleContent}; `dialog` just calls {@link onReschedule}. */
@@ -41,7 +43,10 @@ export function EnpMobileSummaryCard({
 	rows: EnpMobileSummaryRow[]
 	clientName: string
 	clientPhone: string | null | undefined
+	/** `desktop`: the facts sit in one row of four columns instead of a 2×2 grid. */
+	layout?: "mobile" | "desktop"
 }) {
+	const desktop = layout === "desktop"
 	return (
 		<section
 			aria-label="Appointment summary"
@@ -52,7 +57,12 @@ export function EnpMobileSummaryCard({
 					<div className="flex items-start justify-between gap-3">
 						<div className="min-w-0">
 							<p className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase">
-								<HugeiconsIcon icon={Calendar03Icon} strokeWidth={1.8} className="size-3.5" aria-hidden />
+								<HugeiconsIcon
+									icon={Calendar03Icon}
+									strokeWidth={1.8}
+									className="size-3.5"
+									aria-hidden
+								/>
 								Schedule
 							</p>
 							{scheduleLabel ? (
@@ -85,14 +95,24 @@ export function EnpMobileSummaryCard({
 				</div>
 			) : null}
 			{rows.length > 0 ? (
-				<dl className="grid grid-cols-2">
+				<dl
+					className={cn("grid grid-cols-2", desktop && "border-b")}
+					style={
+						desktop ? { gridTemplateColumns: `repeat(${rows.length}, minmax(0, 1fr))` } : undefined
+					}
+				>
 					{rows.map((row, index) => (
 						<div
 							key={row.label}
 							className={cn(
-								"min-w-0 border-b px-4 py-3",
-								index % 2 === 0 && "border-r",
-								index === rows.length - 1 && index % 2 === 0 && "col-span-2 border-r-0"
+								"min-w-0 px-4 py-3",
+								desktop
+									? index < rows.length - 1 && "border-r"
+									: [
+											"border-b",
+											index % 2 === 0 && "border-r",
+											index === rows.length - 1 && index % 2 === 0 && "col-span-2 border-r-0",
+										]
 							)}
 						>
 							<dt className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wide uppercase">
