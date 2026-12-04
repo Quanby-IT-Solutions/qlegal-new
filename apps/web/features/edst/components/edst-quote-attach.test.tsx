@@ -84,17 +84,9 @@ describe("EdstQuoteAttach", () => {
 	})
 
 	it("shows amount × quantity as the charged DST total", () => {
-		render(
-			<EdstQuoteAttach
-				editable
-				count={3}
-				stamps={[{ amountPhp: "30", atcCode: "DS114" }]}
-			/>
-		)
+		render(<EdstQuoteAttach editable count={3} stamps={[{ amountPhp: "30", atcCode: "DS114" }]} />)
 
-		expect(
-			screen.getByText("Includes ₱90 DST in the notarial fee (₱30 × 3 stamps).")
-		).toBeVisible()
+		expect(screen.getByText("Includes ₱90 DST in the notarial fee (₱30 × 3 stamps).")).toBeVisible()
 	})
 
 	it("accepts letters and numbers and explains the expected format", async () => {
@@ -116,5 +108,18 @@ describe("EdstQuoteAttach", () => {
 		).toBeVisible()
 		fireEvent.change(screen.getByLabelText("ATC code"), { target: { value: "ds 21-14" } })
 		expect(onStampsChange).toHaveBeenLastCalledWith([{ amountPhp: "30", atcCode: "DS2114" }])
+	})
+
+	it("says the DST is added to the quote total when charged separately (RON-223 CTC)", () => {
+		render(
+			<EdstQuoteAttach
+				editable
+				chargedSeparately
+				count={2}
+				stamps={[{ amountPhp: "30", atcCode: "DS114" }]}
+			/>
+		)
+
+		expect(screen.getByText("Adds ₱60 DST to the quote total (₱30 × 2 stamps).")).toBeVisible()
 	})
 })

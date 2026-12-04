@@ -1,5 +1,10 @@
 import { z } from "zod"
 
+import {
+	EdstCountSchema,
+	edstQuotedAmountPhp,
+	EdstStampsSchema,
+} from "../appointments/edst.schema.js"
 import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
 
 /**
@@ -275,6 +280,15 @@ export const GetCtcLetterPdfSchema = z.object({
  */
 export const CtcQuotePaymentChannelEnum = z.enum(["external", "altpaynet"])
 
+/** RON-223: a Certified True Copy is not exempt from documentary stamp tax. */
+export const CTC_EDST_REQUIRED_MESSAGE =
+	"A Certified True Copy quote requires at least 1 eDST stamp."
+
+/**
+ * RON-223 — `feePhp` is the notarial fee only. The eDST uses the same fields as a regular
+ * quote line (`edstCount` + one shared per-stamp amount/ATC in `edstStamps`), is required
+ * (no default amount), and is added on top of the fee: total = fee + eDST.
+ */
 export const SendCtcReviewQuoteSchema = z
 	.object({
 		id: z.coerce.string(),
@@ -283,11 +297,29 @@ export const SendCtcReviewQuoteSchema = z
 			.int("Enter a whole peso amount")
 			.min(1, "Certified True Copy fees must be above ₱0")
 			.max(1_000_000),
+		/** Number of eDST stamps. At least 1 for a CTC. */
+		edstCount: EdstCountSchema,
+		/** One shared per-stamp BIR amount + ATC (amount × `edstCount` is the eDST total). */
+		edstStamps: EdstStampsSchema,
 		paymentChannel: CtcQuotePaymentChannelEnum.optional(),
 		externalPayment: ExternalPaymentDetailsSchema.optional(),
 		notes: z.string().trim().max(1000).optional(),
 	})
 	.superRefine((value, ctx) => {
+		if (value.edstCount < 1) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: CTC_EDST_REQUIRED_MESSAGE,
+				path: ["edstCount"],
+			})
+		}
+		if (value.edstStamps.length === 0) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "Enter the eDST amount and ATC code.",
+				path: ["edstStamps"],
+			})
+		}
 		if (value.paymentChannel === "external" && !value.externalPayment) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,
@@ -298,3 +330,37 @@ export const SendCtcReviewQuoteSchema = z
 	})
 
 export type SendCtcReviewQuote = z.infer<typeof SendCtcReviewQuoteSchema>
+
+/** RON-223: eDST pesos on a CTC quote (per-stamp amount × stamp count). */
+export function ctcQuoteEdstAmountPhp(input: {
+	edstCount: number
+	edstStamps: ReadonlyArray<{ amountPhp?: number | string | null; atcCode?: string | null }>
+}): number {
+	return edstQuotedAmountPhp(input.edstStamps, input.edstCount)
+}
+
+/** RON-223: what the principal pays for a CTC — notarial fee + eDST. */
+export function ctcQuoteTotalPhp(input: {
+	feePhp: number
+	edstCount: number
+	edstStamps: ReadonlyArray<{ amountPhp?: number | string | null; atcCode?: string | null }>
+}): number {
+	return Math.max(0, Math.floor(input.feePhp)) + ctcQuoteEdstAmountPhp(input)
+}
+
+/**
+ * RON-223: split a quoted CTC file into its notarial fee and eDST. The stored file fee is the
+ * total (fee + eDST), like regular review quotes. Older CTCs have no eDST, so the fee is the total.
+ */
+export function ctcQuoteBreakdown(file: {
+	feePhp: number | null | undefined
+	edstCount?: number | null
+	edstAmountPhp?: number | null
+}): { notarialFeePhp: number; edstAmountPhp: number; totalPhp: number } {
+	const totalPhp = typeof file.feePhp === "number" && file.feePhp > 0 ? Math.floor(file.feePhp) : 0
+	const edstAmountPhp =
+		(file.edstCount ?? 0) > 0 && typeof file.edstAmountPhp === "number" && file.edstAmountPhp > 0
+			? Math.min(totalPhp, Math.floor(file.edstAmountPhp))
+			: 0
+	return { notarialFeePhp: totalPhp - edstAmountPhp, edstAmountPhp, totalPhp }
+}

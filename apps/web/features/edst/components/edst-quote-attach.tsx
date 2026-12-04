@@ -64,6 +64,11 @@ export function EdstQuoteAttach({
 	feeWaived = false,
 	/** Floor for the stamp stepper (e.g. 1 for acknowledgment / jurat). */
 	minCount = EDST_COUNT_MIN,
+	/**
+	 * RON-223: the eDST is its own quote line added on top of the notarial fee (Certified True
+	 * Copy), instead of being included in the notarial fee.
+	 */
+	chargedSeparately = false,
 }: {
 	count: number
 	stamps: EdstQuoteStampDraft[]
@@ -73,6 +78,7 @@ export function EdstQuoteAttach({
 	editable?: boolean
 	feeWaived?: boolean
 	minCount?: number
+	chargedSeparately?: boolean
 }) {
 	const floor = Math.max(EDST_COUNT_MIN, Math.min(EDST_COUNT_MAX, Math.floor(minCount)))
 	const edstCount = Math.max(floor, normalizeEdstCount(count))
@@ -102,13 +108,17 @@ export function EdstQuoteAttach({
 			? "No documentary stamp attached yet."
 			: feeWaived
 				? `${edstCount} DST stamp${edstCount === 1 ? "" : "s"} attached. Not charged because the notarial fee is ₱0.`
-				: chargedTotal
+				: chargedTotal && chargedSeparately
 					? editable && edstCount > 1 && unitAmount > 0
-						? `Includes ${formatPhp(chargedTotal)} DST in the notarial fee (${formatPhp(unitAmount)} × ${edstCount} stamps).`
-						: `Includes ${formatPhp(chargedTotal)} DST in the notarial fee (one BIR amount for ${edstCount} stamp${edstCount === 1 ? "" : "s"}).`
-					: editable
-						? "Enter the amount per stamp and ATC code — total DST is amount × quantity."
-						: "Enter the BIR amount paid and ATC code once — shared for every stamp on this document."
+						? `Adds ${formatPhp(chargedTotal)} DST to the quote total (${formatPhp(unitAmount)} × ${edstCount} stamps).`
+						: `Adds ${formatPhp(chargedTotal)} DST to the quote total.`
+					: chargedTotal
+						? editable && edstCount > 1 && unitAmount > 0
+							? `Includes ${formatPhp(chargedTotal)} DST in the notarial fee (${formatPhp(unitAmount)} × ${edstCount} stamps).`
+							: `Includes ${formatPhp(chargedTotal)} DST in the notarial fee (one BIR amount for ${edstCount} stamp${edstCount === 1 ? "" : "s"}).`
+						: editable
+							? "Enter the amount per stamp and ATC code — total DST is amount × quantity."
+							: "Enter the BIR amount paid and ATC code once — shared for every stamp on this document."
 
 	return (
 		<div className="space-y-3">
