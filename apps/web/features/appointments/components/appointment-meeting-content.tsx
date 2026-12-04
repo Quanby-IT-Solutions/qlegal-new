@@ -8,10 +8,21 @@ import { useRouter } from "next/navigation"
 import {
 	AlertCircleFreeIcons,
 	ArrowLeft01Icon,
+	Book02Icon,
 	Calendar03FreeIcons,
+	Cancel01Icon,
 	CheckmarkCircle02Icon,
+	Clock01Icon,
+	CreditCardIcon,
+	File02Icon,
+	InformationCircleIcon,
+	Logout01Icon,
+	Message01Icon,
 	MoreHorizontalIcon,
+	PenTool01Icon,
+	QrCodeIcon,
 	RefreshIcon,
+	UserGroupIcon,
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -192,10 +203,22 @@ import {
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
+import {
+	CompactActionSheet,
+	CompactActionStrip,
+	CompactDismissButton,
+	CompactLowTimeStripOr,
+	CompactPanelFrame,
+	CompactSheetItem,
+	CompactSheetSection,
+	CompactTabBar,
+	type CompactTabItem,
+} from "./meeting/compact-meeting-chrome"
 import { LeavePendingEnbDialog } from "./meeting/dialogs/leave-pending-enb-dialog"
 import { MeetingEndedByEnpDialog } from "./meeting/dialogs/meeting-ended-by-enp-dialog"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
+import { CompactPeopleList, type CompactPanelState } from "./meeting/meeting-compact-stage"
 import {
 	DynamicEnbSigningModal,
 	DynamicMeetingPaymentPanel,
@@ -237,6 +260,7 @@ import {
 	SigningScreenShareGate,
 	type SigningScreenShareGateHandle,
 } from "./meeting/signing-screen-share-gate"
+import { LiveSessionViewportLock } from "./meeting/use-live-session-viewport-lock"
 import { useMeetingCompactLayout } from "./meeting/use-meeting-compact-layout"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 
@@ -396,8 +420,18 @@ export function AppointmentMeetingContent({
 	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("docs")
 	const isCompactLayout = useMeetingCompactLayout()
 	const [compactPanelOpen, setCompactPanelOpen] = React.useState(false)
+	const [compactPanelExpanded, setCompactPanelExpanded] = React.useState(false)
 	const [compactNoticesOpen, setCompactNoticesOpen] = React.useState(false)
 	const [compactInfoOpen, setCompactInfoOpen] = React.useState(false)
+	const [compactMoreOpen, setCompactMoreOpen] = React.useState(false)
+	const [compactExtendOpen, setCompactExtendOpen] = React.useState(false)
+	const [compactEnbOpen, setCompactEnbOpen] = React.useState(false)
+	const [compactParticipantCount, setCompactParticipantCount] = React.useState(0)
+	const [dismissedCompactNotices, setDismissedCompactNotices] = React.useState<ReadonlySet<string>>(
+		() => new Set()
+	)
+	/** Chat messages already seen in the compact panel; `null` until the first load. */
+	const [compactChatSeenCount, setCompactChatSeenCount] = React.useState<number | null>(null)
 	/** Avoid re-forcing Payment after the client leaves that tab during one extension request. */
 	const extensionPaymentTabPromptedRef = React.useRef(false)
 	const recordingStart = useRecordingStart(appointmentId, roomId =>
@@ -1007,6 +1041,45 @@ export function AppointmentMeetingContent({
 	}, [payload?.sessionRoomId])
 
 	const chatQ = useSessionChatQuery(payload?.sessionRoomId)
+	const chatMessageList = chatQ.data as SessionChatMessage[] | undefined
+	const chatMessageCount = chatMessageList?.length ?? null
+	const compactChatVisible = isCompactLayout && compactPanelOpen && meetingSidebarTab === "chat"
+
+	// Compact Chat tab badge: history present on join is not unread; opening Chat clears it.
+	React.useEffect(() => {
+		if (chatMessageCount === null) return
+		if (compactChatSeenCount === null || compactChatVisible) {
+			if (compactChatSeenCount !== chatMessageCount) setCompactChatSeenCount(chatMessageCount)
+		}
+	}, [chatMessageCount, compactChatSeenCount, compactChatVisible])
+
+	const compactChatUnread =
+		chatMessageList && compactChatSeenCount !== null && !compactChatVisible
+			? chatMessageList
+					.slice(compactChatSeenCount)
+					.filter(
+						message =>
+							message.senderUserId !== session?.user?.id &&
+							message.senderName !== payload?.displayName
+					).length
+			: 0
+
+	// Compact: the thin "Client payment received" line dismisses itself after a few seconds.
+	const compactPaymentReceivedShown =
+		isCompactLayout &&
+		isEnp &&
+		Boolean(paymentStatus?.required) &&
+		(paymentStatus?.totalFeePhp ?? 0) > 0 &&
+		sessionFeesSatisfied
+	React.useEffect(() => {
+		if (!compactPaymentReceivedShown) return undefined
+		const timer = window.setTimeout(() => {
+			setDismissedCompactNotices(prev =>
+				prev.has("payment-received") ? prev : new Set(prev).add("payment-received")
+			)
+		}, 8000)
+		return () => window.clearTimeout(timer)
+	}, [compactPaymentReceivedShown])
 
 	React.useEffect(() => {
 		if (!payload?.sessionRoomId) return undefined
@@ -2803,6 +2876,7 @@ export function AppointmentMeetingContent({
 			<TabsList
 				className={cn(
 					"grid h-auto w-full shrink-0 gap-1 p-1",
+					isCompactLayout && "hidden",
 					isGuestParticipant
 						? showRecordingsTab
 							? "grid-cols-4"
@@ -2867,13 +2941,21 @@ export function AppointmentMeetingContent({
 				className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
 			>
 				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
-					<SessionParticipantsPanel selfDisplayName={payload.displayName} />
+					{isCompactLayout ? (
+						<CompactPeopleList enpUserId={apt?.enpId} selfDisplayName={payload.displayName} />
+					) : (
+						<SessionParticipantsPanel selfDisplayName={payload.displayName} />
+					)}
 				</div>
 			</TabsContent>
 			<TabsContent
 				value="chat"
 				keepMounted
-				className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+				className={
+					isCompactLayout
+						? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2 [&>[data-slot=card]]:min-h-0"
+						: "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+				}
 			>
 				<SessionChatPanel
 					sessionRoomId={payload.sessionRoomId}
@@ -2939,7 +3021,19 @@ export function AppointmentMeetingContent({
 		</Tabs>
 	)
 
-	function openCompactPanel(tab: string) {
+	function openCompactPanel(tab: string, expanded = false) {
+		setMeetingSidebarTab(tab)
+		setCompactPanelExpanded(expanded)
+		setCompactPanelOpen(true)
+	}
+
+	/** Bottom tab: open that panel in peek, or close it when it is already showing. */
+	function toggleCompactPanel(tab: string) {
+		if (compactPanelOpen && meetingSidebarTab === tab) {
+			setCompactPanelOpen(false)
+			return
+		}
+		if (!compactPanelOpen) setCompactPanelExpanded(false)
 		setMeetingSidebarTab(tab)
 		setCompactPanelOpen(true)
 	}
@@ -3014,7 +3108,14 @@ export function AppointmentMeetingContent({
 		sky: "border-sky-500/40 bg-sky-500/10 text-sky-950 dark:text-sky-100",
 		muted: "border-border/60 bg-muted/40 text-muted-foreground",
 	} as const
-	const firstCompactNotice = compactNotices[0]
+	const compactPaymentReceivedDismissed = dismissedCompactNotices.has("payment-received")
+	const visibleCompactNotices = compactNotices.filter(
+		notice =>
+			!(notice.key === "payment" && notice.tone === "emerald" && compactPaymentReceivedDismissed)
+	)
+	const firstCompactNotice = visibleCompactNotices[0]
+	const firstCompactNoticeIsPaymentReceived =
+		firstCompactNotice?.key === "payment" && firstCompactNotice.tone === "emerald"
 
 	const compactHeader = (
 		<div className="flex shrink-0 items-center gap-1.5">
@@ -3052,102 +3153,48 @@ export function AppointmentMeetingContent({
 					/>
 				</div>
 			) : null}
-			{showEnbSignAction ? (
-				<Button
-					type="button"
-					size="sm"
-					className="h-9 shrink-0"
-					onClick={() => {
-						setEnbPromptDismissed(false)
-						setEnbModalOpen(true)
-					}}
-				>
-					{clientEnbBanner?.actionLabel ?? enbSignLabel}
-					{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
-				</Button>
-			) : null}
 		</div>
 	)
 
 	const compactNoticeLine = firstCompactNotice ? (
-		<button
-			type="button"
-			onClick={() => setCompactNoticesOpen(true)}
-			aria-label={`Session notices (${compactNotices.length}). Tap to view.`}
+		<div
+			data-slot="meeting-compact-notice"
 			className={cn(
-				"flex min-h-11 w-full shrink-0 items-center gap-2 rounded-md border px-3 py-1.5 text-left text-xs leading-snug",
+				"flex min-h-11 w-full shrink-0 items-center gap-1 rounded-md border pr-1 pl-3 text-xs leading-snug",
 				compactNoticeToneClassName[firstCompactNotice.tone]
 			)}
 		>
-			<span className="min-w-0 flex-1 truncate font-medium">{firstCompactNotice.label}</span>
-			{compactNotices.length > 1 ? (
-				<span className="shrink-0 opacity-80">+{compactNotices.length - 1} more</span>
+			<button
+				type="button"
+				onClick={() =>
+					firstCompactNoticeIsPaymentReceived
+						? openCompactPanel("docs")
+						: setCompactNoticesOpen(true)
+				}
+				aria-label={
+					firstCompactNoticeIsPaymentReceived
+						? `${firstCompactNotice.label}. View documents and payment.`
+						: `Session notices (${visibleCompactNotices.length}). Tap to view.`
+				}
+				className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none"
+			>
+				<span className="min-w-0 flex-1 truncate font-medium">{firstCompactNotice.label}</span>
+				{visibleCompactNotices.length > 1 ? (
+					<span className="shrink-0 opacity-80">+{visibleCompactNotices.length - 1} more</span>
+				) : null}
+				<span className="shrink-0 underline underline-offset-2">View</span>
+			</button>
+			{firstCompactNoticeIsPaymentReceived ? (
+				<CompactDismissButton
+					label="Dismiss"
+					onClick={() => setDismissedCompactNotices(prev => new Set(prev).add("payment-received"))}
+				/>
 			) : null}
-			<span className="shrink-0 underline underline-offset-2">View</span>
-		</button>
+		</div>
 	) : null
-
-	const compactControlButtonClassName =
-		"size-11 shrink-0 rounded-full border-white/15 bg-white/10 text-white hover:bg-white/20 hover:text-white"
 
 	const compactControlsEnd = (
 		<>
-			<DropdownMenu>
-				<DropdownMenuTrigger
-					render={
-						<Button
-							variant="outline"
-							size="icon"
-							aria-label="More options"
-							title="More options"
-							className={compactControlButtonClassName}
-						/>
-					}
-				>
-					<HugeiconsIcon icon={MoreHorizontalIcon} className="size-5" />
-				</DropdownMenuTrigger>
-				<DropdownMenuContent
-					align="end"
-					side="top"
-					className="max-h-[min(70dvh,32rem)] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto"
-				>
-					<DropdownMenuItem className="min-h-11" onClick={() => openCompactPanel("participants")}>
-						Participants
-					</DropdownMenuItem>
-					<DropdownMenuItem className="min-h-11" onClick={() => openCompactPanel("chat")}>
-						Chat
-					</DropdownMenuItem>
-					<DropdownMenuItem className="min-h-11" onClick={() => openCompactPanel("docs")}>
-						<span className="inline-flex items-center gap-2">
-							Documents
-							{showSessionFeeStatus ? (
-								<span
-									className={cn(
-										"size-1.5 shrink-0 rounded-full",
-										sessionFeesSatisfied ? "bg-emerald-500" : "bg-amber-500"
-									)}
-									aria-hidden
-								/>
-							) : null}
-						</span>
-					</DropdownMenuItem>
-					{showPaymentTab ? (
-						<DropdownMenuItem className="min-h-11" onClick={() => openCompactPanel("payment")}>
-							Payment
-						</DropdownMenuItem>
-					) : null}
-					{showRecordingsTab ? (
-						<DropdownMenuItem className="min-h-11" onClick={() => openCompactPanel("recordings")}>
-							Recordings
-						</DropdownMenuItem>
-					) : null}
-					<DropdownMenuItem className="min-h-11" onClick={() => setCompactInfoOpen(true)}>
-						Meeting info
-					</DropdownMenuItem>
-					<DropdownMenuSeparator />
-					{meetingActionsMenuItems}
-				</DropdownMenuContent>
-			</DropdownMenu>
 			{showEndSessionAction ? (
 				<Button
 					type="button"
@@ -3175,8 +3222,456 @@ export function AppointmentMeetingContent({
 		</>
 	)
 
+	// ---- Compact (below lg) tab bar, docked panel, action strip and action sheets.
+	const compactPanelState: CompactPanelState = !compactPanelOpen
+		? "closed"
+		: compactPanelExpanded
+			? "expanded"
+			: "peek"
+	const compactDocsBadge = showSessionFeeStatus
+		? ({ kind: "dot", tone: sessionFeesSatisfied ? "emerald" : "amber" } as const)
+		: !isEnp && showPaymentTab
+			? ({ kind: "dot", tone: "amber" } as const)
+			: undefined
+	const compactChatBadge =
+		compactChatUnread > 0 ? ({ kind: "count", value: compactChatUnread } as const) : undefined
+	const compactPeopleBadge =
+		compactParticipantCount > 0
+			? ({ kind: "count", value: compactParticipantCount, tone: "navy" } as const)
+			: undefined
+	const compactEnbActive = enbSigningStatus === "active" && enbPendingCount > 0
+	const compactEnbProgressLabel = `${enbSignedPrincipalCount}/${enbProgressTotal}`
+	const completeNotarizationLabel = startEnbSigning.isPending
+		? "Starting…"
+		: enbSigningStatus === "active"
+			? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
+			: documentSignedPrincipalCount > 0
+				? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
+				: "Complete notarization"
+	const openClientEnbSigning = () => {
+		setEnbPromptDismissed(false)
+		setEnbModalOpen(true)
+	}
+	/** Extend sheet has something to offer (same gating as the menu items). */
+	const compactExtendAvailable =
+		showExtendSessionAction || showEnpFaultExtension || showRescheduleAction
+	const compactExtendOffered = showExtendSessionAction || showEnpFaultExtension
+
+	const compactTabItems: CompactTabItem[] = [
+		{
+			key: "docs",
+			label: "Docs",
+			icon: File02Icon,
+			badge: compactDocsBadge,
+			active: compactPanelOpen && meetingSidebarTab === "docs",
+			onSelect: () => toggleCompactPanel("docs"),
+		},
+		{
+			key: "chat",
+			label: "Chat",
+			icon: Message01Icon,
+			badge: compactChatBadge,
+			active: compactPanelOpen && meetingSidebarTab === "chat",
+			onSelect: () => toggleCompactPanel("chat"),
+		},
+		{
+			key: "participants",
+			label: "People",
+			icon: UserGroupIcon,
+			badge: compactPeopleBadge,
+			active: compactPanelOpen && meetingSidebarTab === "participants",
+			onSelect: () => toggleCompactPanel("participants"),
+		},
+		...(isConsultation
+			? []
+			: isEnp
+				? [
+						{
+							key: "enb",
+							label: enbSigningStatus === "active" ? `ENB ${compactEnbProgressLabel}` : "ENB",
+							icon: Book02Icon,
+							badge: compactEnbActive ? ({ kind: "alert" } as const) : undefined,
+							active: compactEnbOpen,
+							title: "Notarial book (ENB) signing",
+							onSelect: () => setCompactEnbOpen(true),
+						} satisfies CompactTabItem,
+					]
+				: [
+						{
+							key: "sign",
+							label: "Sign",
+							icon: PenTool01Icon,
+							badge: showEnbSignAction
+								? ({
+										kind: "count",
+										value: Math.max(1, myEnbPending.length),
+										tone: "amber",
+									} as const)
+								: undefined,
+							disabled: !showEnbSignAction,
+							title: showEnbSignAction ? enbSignLabel : "Nothing to sign right now",
+							onSelect: openClientEnbSigning,
+						} satisfies CompactTabItem,
+					]),
+		{
+			key: "more",
+			label: "More",
+			icon: MoreHorizontalIcon,
+			active: compactMoreOpen,
+			title: "More options",
+			onSelect: () => setCompactMoreOpen(true),
+		},
+	]
+
+	const compactPanelTitle =
+		meetingSidebarTab === "payment"
+			? "Payment"
+			: meetingSidebarTab === "recordings"
+				? "Recordings"
+				: undefined
+	const compactPanel = isCompactLayout ? (
+		<CompactPanelFrame
+			segments={[
+				{ key: "docs", label: "Docs", badge: compactDocsBadge },
+				{ key: "chat", label: "Chat", badge: compactChatBadge },
+				{
+					key: "participants",
+					label: "People",
+					badge:
+						compactParticipantCount > 0
+							? { kind: "count", value: compactParticipantCount, tone: "slate" }
+							: undefined,
+				},
+			]}
+			activeKey={meetingSidebarTab}
+			onSelect={setMeetingSidebarTab}
+			title={compactPanelTitle}
+			state={compactPanelState}
+			onToggleExpanded={() => setCompactPanelExpanded(value => !value)}
+			onClose={() => setCompactPanelOpen(false)}
+		>
+			{meetingSidebarTabs}
+		</CompactPanelFrame>
+	) : undefined
+
+	const compactEnbStrip =
+		!isEnp && showEnbSignAction ? (
+			<CompactActionStrip
+				tone="navy"
+				icon={PenTool01Icon}
+				title={clientEnbBanner?.title ?? enbSignLabel}
+				description={
+					pendingEnbDocumentTitle
+						? `${pendingEnbDocumentTitle}${myEnbPending.length > 1 ? ` · ${myEnbPending.length} pending` : ""}`
+						: null
+				}
+				actionLabel="Sign now"
+				actionTitle={clientEnbBanner?.actionLabel ?? enbSignLabel}
+				onAction={openClientEnbSigning}
+			/>
+		) : isEnp && showEnpWaitingForClientEnbBanner ? (
+			<CompactActionStrip
+				tone="gold"
+				icon={Book02Icon}
+				title={`ENB signing ${compactEnbProgressLabel}`}
+				description={enpWaitingForClientEnbMessage({
+					notarizationType: apt?.notarizationType ?? "acknowledgment",
+				})}
+				actionLabel="Open"
+				onAction={() => setCompactEnbOpen(true)}
+			/>
+		) : null
+	const compactActionStrip = (
+		<CompactLowTimeStripOr
+			enabled={isEnp && compactExtendOffered}
+			meetingEndsAt={meetingEndsAt}
+			meetingPausedAt={meetingPausedAt}
+			onExtend={() => setCompactExtendOpen(true)}
+			fallback={compactEnbStrip}
+		/>
+	)
+
+	/** Run a sheet action after closing the sheet, so dialogs it opens get focus cleanly. */
+	function fromCompactSheet(close: (open: boolean) => void, action: () => void) {
+		close(false)
+		action()
+	}
+
+	const compactExtendItems = (close: (open: boolean) => void) => (
+		<>
+			{showExtendSessionAction ? (
+				<CompactSheetItem
+					icon={Clock01Icon}
+					label={syncMeetingTimeBlock.isPending ? "Extending…" : clientPaysExtensionLabel}
+					disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+					onClick={() => fromCompactSheet(close, onExtendThirtyMinutes)}
+				/>
+			) : null}
+			{showEnpFaultExtension ? (
+				<CompactSheetItem
+					icon={Clock01Icon}
+					label={grantEnpFaultExtension.isPending ? "Extending…" : enpCoversExtensionLabel}
+					disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+					onClick={() => fromCompactSheet(close, onEnpFaultExtension)}
+				/>
+			) : null}
+			{extensionControls.showRequest ? (
+				<CompactSheetItem
+					icon={Clock01Icon}
+					label={
+						createClientExtension.isPending
+							? "Requesting…"
+							: `Request ${extensionUnit.shortLabel} (${
+									(unfinishedChoiceQ.data?.clientFeePhp ?? 0) > 0
+										? extensionUnit.feeLabel
+										: "no client fee"
+								})`
+					}
+					disabled={createClientExtension.isPending}
+					onClick={() => fromCompactSheet(close, () => void requestClientExtension())}
+				/>
+			) : null}
+			{extensionControls.showApprove ? (
+				<>
+					<CompactSheetItem
+						icon={CheckmarkCircle02Icon}
+						label="Approve extension"
+						disabled={approveUnfinishedExtension.isPending}
+						onClick={() => fromCompactSheet(close, () => void chooseUnfinishedExtend())}
+					/>
+					<CompactSheetItem
+						icon={Cancel01Icon}
+						label="Reject extension"
+						disabled={rejectClientExtension.isPending}
+						onClick={() => fromCompactSheet(close, () => void rejectClientRequest())}
+					/>
+				</>
+			) : null}
+			{showRescheduleAction ? (
+				<CompactSheetItem
+					icon={Calendar03FreeIcons}
+					label="Reschedule"
+					onClick={() => fromCompactSheet(close, () => setRescheduleOpen(true))}
+				/>
+			) : null}
+		</>
+	)
+	const compactHasSessionTimeItems =
+		showExtendSessionAction ||
+		showEnpFaultExtension ||
+		extensionControls.showRequest ||
+		extensionControls.showApprove ||
+		showRescheduleAction
+	const compactHasSigningItems =
+		showEnbSignAction || showCompleteNotarization || showEnbHandoffAction
+	const compactHasCancelItems =
+		showNoShowCancelButton || showEnpNoShowCancelButton || showRenInSessionCancelButton
+
+	const compactExtraSheets = (
+		<>
+			<CompactActionSheet
+				open={compactMoreOpen}
+				onOpenChange={setCompactMoreOpen}
+				title="More options"
+				hideTitle
+			>
+				{compactHasSessionTimeItems ? (
+					<CompactSheetSection title="Session time">
+						{compactExtendItems(setCompactMoreOpen)}
+					</CompactSheetSection>
+				) : null}
+				{compactHasSigningItems ? (
+					<CompactSheetSection title="Signing">
+						{showEnbSignAction ? (
+							<CompactSheetItem
+								icon={PenTool01Icon}
+								label={`${enbSignLabel}${myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}`}
+								onClick={() => fromCompactSheet(setCompactMoreOpen, openClientEnbSigning)}
+							/>
+						) : null}
+						{showCompleteNotarization ? (
+							<CompactSheetItem
+								icon={Book02Icon}
+								label={completeNotarizationLabel}
+								disabled={completeNotarizationDisabled}
+								onClick={() =>
+									fromCompactSheet(setCompactMoreOpen, () => void onCompleteNotarization())
+								}
+							/>
+						) : null}
+						{showEnbHandoffAction ? (
+							<CompactSheetItem
+								icon={QrCodeIcon}
+								label="QR / signing link"
+								onClick={() => fromCompactSheet(setCompactMoreOpen, () => setEnbHandoffOpen(true))}
+							/>
+						) : null}
+					</CompactSheetSection>
+				) : null}
+				<CompactSheetSection title="Session">
+					{showPaymentTab ? (
+						<CompactSheetItem
+							icon={CreditCardIcon}
+							label={isEnp ? "Payment" : "Payment & receipt"}
+							onClick={() =>
+								fromCompactSheet(setCompactMoreOpen, () => openCompactPanel("payment", true))
+							}
+						/>
+					) : null}
+					{showRecordingsTab ? (
+						<CompactSheetItem
+							icon={Video01Icon}
+							label="Recordings"
+							onClick={() =>
+								fromCompactSheet(setCompactMoreOpen, () => openCompactPanel("recordings", true))
+							}
+						/>
+					) : null}
+					<CompactSheetItem
+						icon={InformationCircleIcon}
+						label="Meeting info"
+						onClick={() => fromCompactSheet(setCompactMoreOpen, () => setCompactInfoOpen(true))}
+					/>
+					{compactNotices.length > 0 ? (
+						<CompactSheetItem
+							icon={AlertCircleFreeIcons}
+							label={`Session notices (${compactNotices.length})`}
+							onClick={() =>
+								fromCompactSheet(setCompactMoreOpen, () => setCompactNoticesOpen(true))
+							}
+						/>
+					) : null}
+					{isEnp ? (
+						<CompactSheetItem
+							icon={Logout01Icon}
+							label="Leave meeting"
+							description="End stays on the red button"
+							title={leaveMeetingTitle}
+							onClick={() => fromCompactSheet(setCompactMoreOpen, onLeave)}
+						/>
+					) : null}
+				</CompactSheetSection>
+				{!isEnp || compactHasCancelItems ? (
+					<CompactSheetSection title={isEnp ? "Danger zone" : "Leave"} tone="danger">
+						{!isEnp ? (
+							<CompactSheetItem
+								icon={Logout01Icon}
+								label="Leave meeting"
+								description={leaveMeetingTitle}
+								destructive
+								title={leaveMeetingTitle}
+								onClick={() => fromCompactSheet(setCompactMoreOpen, onLeave)}
+							/>
+						) : null}
+						{showNoShowCancelButton ? (
+							<CompactSheetItem
+								icon={Cancel01Icon}
+								label="Cancel appointment"
+								destructive
+								disabled={applyClientNoShow.isPending}
+								onClick={() =>
+									fromCompactSheet(setCompactMoreOpen, () => setClientNoShowConfirmOpen(true))
+								}
+							/>
+						) : null}
+						{showEnpNoShowCancelButton ? (
+							<CompactSheetItem
+								icon={Cancel01Icon}
+								label="Cancel appointment"
+								destructive
+								disabled={applyEnpNoShow.isPending}
+								onClick={() =>
+									fromCompactSheet(setCompactMoreOpen, () => setEnpNoShowConfirmOpen(true))
+								}
+							/>
+						) : null}
+						{showRenInSessionCancelButton ? (
+							<CompactSheetItem
+								icon={Cancel01Icon}
+								label="Cancel session"
+								description="Asks you to confirm first"
+								destructive
+								disabled={cancelAppointment.isPending}
+								onClick={() =>
+									fromCompactSheet(setCompactMoreOpen, () => setRenInSessionCancelOpen(true))
+								}
+							/>
+						) : null}
+					</CompactSheetSection>
+				) : null}
+			</CompactActionSheet>
+			<CompactActionSheet
+				open={compactExtendOpen}
+				onOpenChange={setCompactExtendOpen}
+				title="Session time"
+				description="Add time before the session ends, or reschedule. The call keeps running."
+			>
+				{compactExtendItems(setCompactExtendOpen)}
+				{compactExtendAvailable ? null : (
+					<p className="text-muted-foreground px-2 py-2 text-xs">
+						No time options are available right now.
+					</p>
+				)}
+				<Button
+					type="button"
+					variant="secondary"
+					className="mt-2 h-11"
+					onClick={() => setCompactExtendOpen(false)}
+				>
+					Not now
+				</Button>
+			</CompactActionSheet>
+			{isEnp ? (
+				<CompactActionSheet
+					open={compactEnbOpen}
+					onOpenChange={setCompactEnbOpen}
+					title="Notarial book (ENB)"
+					description={
+						enbSigningComplete
+							? "ENB signing is complete."
+							: enbSigningStatus === "active"
+								? `${compactEnbProgressLabel} principals signed.`
+								: "ENB signing has not started yet."
+					}
+				>
+					{showEnpWaitingForClientEnbBanner ? (
+						<p className="mx-1 mb-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+							{enpWaitingForClientEnbMessage({
+								notarizationType: apt?.notarizationType ?? "acknowledgment",
+							})}
+						</p>
+					) : null}
+					{showCompleteNotarization ? (
+						<CompactSheetItem
+							icon={Book02Icon}
+							label={completeNotarizationLabel}
+							disabled={completeNotarizationDisabled}
+							bordered
+							onClick={() =>
+								fromCompactSheet(setCompactEnbOpen, () => void onCompleteNotarization())
+							}
+						/>
+					) : null}
+					{showEnbHandoffAction ? (
+						<CompactSheetItem
+							icon={QrCodeIcon}
+							label="QR / signing link"
+							onClick={() => fromCompactSheet(setCompactEnbOpen, () => setEnbHandoffOpen(true))}
+						/>
+					) : null}
+					<CompactSheetItem
+						icon={File02Icon}
+						label="Open documents"
+						onClick={() => fromCompactSheet(setCompactEnbOpen, () => openCompactPanel("docs"))}
+					/>
+				</CompactActionSheet>
+			) : null}
+		</>
+	)
+
 	const compactSheets = (
 		<>
+			{compactExtraSheets}
 			<Sheet
 				open={compactNoticesOpen}
 				onOpenChange={setCompactNoticesOpen}
@@ -3398,7 +3893,9 @@ export function AppointmentMeetingContent({
 								<div
 									className={
 										isCompactLayout
-											? "pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center px-3"
+											? compactPanelState === "expanded"
+												? "hidden"
+												: "pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center px-3"
 											: "pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3"
 									}
 								>
@@ -3410,24 +3907,34 @@ export function AppointmentMeetingContent({
 								</div>
 								<div
 									className={
-										isCompactLayout ? "absolute top-2 left-2 z-[5]" : "absolute top-2 right-3 z-[1]"
+										isCompactLayout
+											? compactPanelState === "expanded"
+												? "hidden"
+												: "absolute top-0 left-2 z-[5]"
+											: "absolute top-2 right-3 z-[1]"
 									}
 								>
-									<MeetingRenCountdown
-										meetingEndsAt={meetingEndsAt}
-										meetingPausedAt={meetingPausedAt}
-										variant={meetingTimerVariant}
-										onBlockExpired={
-											isEnp && isMeetingTimeBilling
-												? () => {
-														const endsAt = liveMeetingEndsAt ?? payload.meetingEndsAt
-														if (!endsAt || promptedEndsAtRef.current === endsAt) return
-														promptedEndsAtRef.current = endsAt
-														setExtendPromptOpen(true)
-													}
-												: undefined
-										}
-									/>
+									<ConditionalCompactTimerButton
+										enabled={isCompactLayout}
+										disabled={!(isEnp && compactExtendAvailable)}
+										onClick={() => setCompactExtendOpen(true)}
+									>
+										<MeetingRenCountdown
+											meetingEndsAt={meetingEndsAt}
+											meetingPausedAt={meetingPausedAt}
+											variant={meetingTimerVariant}
+											onBlockExpired={
+												isEnp && isMeetingTimeBilling
+													? () => {
+															const endsAt = liveMeetingEndsAt ?? payload.meetingEndsAt
+															if (!endsAt || promptedEndsAtRef.current === endsAt) return
+															promptedEndsAtRef.current = endsAt
+															setExtendPromptOpen(true)
+														}
+													: undefined
+											}
+										/>
+									</ConditionalCompactTimerButton>
 								</div>
 								{payload.sessionRoomId ? (
 									<MeetingPausedOverlay
@@ -3450,27 +3957,27 @@ export function AppointmentMeetingContent({
 									enpUserId={apt?.enpId}
 									compactControlsEnd={isCompactLayout ? compactControlsEnd : undefined}
 									reserveOverlayTop={!isCompactLayout}
+									compactPanel={compactPanel}
+									compactPanelState={compactPanelState}
+									onCompactMiniStageClick={() => setCompactPanelExpanded(false)}
+									compactActionStrip={isCompactLayout ? compactActionStrip : undefined}
+									onCompactParticipantCountChange={setCompactParticipantCount}
 								/>
 							</div>
-							{isCompactLayout ? (
-								<Sheet
-									open={compactPanelOpen}
-									onOpenChange={setCompactPanelOpen}
-									disablePointerDismissal={false}
-								>
-									<SheetContent side="bottom" keepMounted className={meetingCompactSheetClassName}>
-										<SheetTitle className="sr-only">Session panels</SheetTitle>
-										{meetingSidebarTabs}
-									</SheetContent>
-								</Sheet>
-							) : (
+							{isCompactLayout ? null : (
 								<div className={meetingSidebarColumnClassName}>{meetingSidebarTabs}</div>
 							)}
 						</div>
 					</LiveKitRoomBoundary>
 				</div>
+				{isCompactLayout ? <CompactTabBar items={compactTabItems} /> : null}
 			</div>
-			{isCompactLayout ? compactSheets : null}
+			{isCompactLayout ? (
+				<>
+					<LiveSessionViewportLock />
+					{compactSheets}
+				</>
+			) : null}
 
 			<DynamicPlotConfirmDialog
 				open={plotDialogOpen}
@@ -4410,4 +4917,33 @@ function clearEnpNoShowKeepWaiting(appointmentId: string): void {
 	} catch {
 		/* ignore */
 	}
+}
+
+/**
+ * Compact layout: the session timer doubles as the Extend shortcut. Always wraps (even when
+ * disabled) so the countdown never remounts when extend availability changes.
+ */
+function ConditionalCompactTimerButton({
+	enabled,
+	disabled,
+	onClick,
+	children,
+}: {
+	enabled: boolean
+	disabled: boolean
+	onClick: () => void
+	children: React.ReactNode
+}) {
+	if (!enabled) return <>{children}</>
+	return (
+		<button
+			type="button"
+			disabled={disabled}
+			onClick={onClick}
+			aria-label={disabled ? "Session time" : "Session time. Tap to extend or reschedule."}
+			className="flex min-h-11 items-center rounded-full focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:outline-none disabled:cursor-default"
+		>
+			{children}
+		</button>
+	)
 }
