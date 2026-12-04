@@ -324,6 +324,17 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.startCtcCertification)
+	async startCtcCertification(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.startCtcCertification).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.startCtcCertification(qlegal, input.id)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.getCtcLetterPdf)
 	async getCtcLetterPdf(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.getCtcLetterPdf).handler(

@@ -147,6 +147,10 @@ import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
 	sessionStartBlockedByUnreviewedDetails,
 } from "@/modules/v1/appointments/lib/session-details-review-gate"
+import {
+	CTC_START_HANDOFF_FAILED_MESSAGE,
+	decideCtcStartCertification,
+} from "@/modules/v1/document-review-requests/lib/ctc-start-certification"
 import { attestationTemplateRolesFor } from "@/modules/v1/ien-attestation/attestation-template-roles"
 import { claimRmsHandoffForReview } from "@/modules/v1/partner/lib/rms-handoff"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
@@ -3974,6 +3978,62 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			)
 		})
 		return shaped
+	}
+
+	/**
+	 * RON-209: the originating ENP's "Certify the copy" when the automatic paid -> QuickSign
+	 * handoff stalled. Runs the same handoff now and lets its error reach the ENP (for example,
+	 * missing attestation text) instead of failing silently in the retry cron.
+	 */
+	async startCtcCertification(
+		ctx: QlegalSessionContext | null,
+		id: string
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
+		if (!row.ctcStage || row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the notary who notarized the record can certify this copy",
+			})
+		}
+		const [apt] = row.quoteAppointmentId
+			? await db
+					.select({ status: appointments.status })
+					.from(appointments)
+					.where(eq(appointments.id, row.quoteAppointmentId))
+					.limit(1)
+			: []
+		const decision = decideCtcStartCertification(row, apt?.status ?? null)
+		if (decision.kind === "blocked") {
+			throw new ORPCError("BAD_REQUEST", { message: decision.message })
+		}
+		if (decision.kind === "start") {
+			const appointmentId = row.quoteAppointmentId!
+			if (decision.confirmAppointment) {
+				await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
+					const payload = { appointmentId, status: "confirmed" as const }
+					this.events.emitToUser(clientId, "appointments:updated", payload)
+					if (enpId !== clientId) this.events.emitToUser(enpId, "appointments:updated", payload)
+					this.notifySecretaryUsersForEnp(enpId, "appointments:updated", payload)
+				})
+			}
+			// Errors (for example missing attestation text) propagate to the ENP as-is.
+			const started = await this.finalizeInPersonQuoteAfterOnlinePayment(appointmentId)
+			if (!started) {
+				throw new ORPCError("BAD_REQUEST", { message: CTC_START_HANDOFF_FAILED_MESSAGE })
+			}
+		}
+		const [current] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		return (await this.shapeMany([current ?? row], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	/**
