@@ -364,6 +364,20 @@ export class SessionsController {
 		)
 	}
 
+	@Implement(v1.session.switchPendingExtensionToEnpFault)
+	async switchPendingExtensionToEnpFault(@Session() session: UserSession) {
+		return implement(v1.session.switchPendingExtensionToEnpFault).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.switchPendingExtensionToEnpFault(qlegal, input.appointmentId, {
+					reason: input.reason,
+					idempotencyKey: input.idempotencyKey,
+				})
+			}
+		)
+	}
+
 	@Implement(v1.session.syncMeetingTimeBlock)
 	async syncMeetingTimeBlock(@Session() session: UserSession) {
 		return implement(v1.session.syncMeetingTimeBlock).handler(async ({ input, context }) => {
