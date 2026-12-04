@@ -42,6 +42,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { attestationTemplateRolesFor } from "@/modules/v1/ien-attestation/attestation-template-roles"
 import { markQsignPreSignedPartiesSigned } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
@@ -1747,7 +1748,8 @@ export class IenAttestationService {
 				roles.push("witness")
 			}
 
-			for (const role of roles) {
+			// RON-208: a Certified True Copy is certified by the ENP alone.
+			for (const role of attestationTemplateRolesFor(apt.notarizationType, roles)) {
 				const key = {
 					notarizationType: apt.notarizationType,
 					sessionMode: apt.sessionMode,

@@ -50,6 +50,18 @@ vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 
 const routerPush = vi.hoisted(() => vi.fn())
 const rejectMutate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const startCtcMutate = vi.hoisted(() => vi.fn())
+const prepareQuicksign = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const toastError = vi.hoisted(() => vi.fn())
+
+vi.mock("../lib/launch-review-quicksign", () => ({
+	prepareReviewQuicksignSession: prepareQuicksign,
+}))
+
+vi.mock("sonner", async importOriginal => ({
+	...(await importOriginal<typeof import("sonner")>()),
+	toast: Object.assign(vi.fn(), { error: toastError, success: vi.fn(), info: vi.fn() }),
+}))
 
 const requestFixture: DocumentReviewRequest = {
 	id: "review_123",
@@ -155,6 +167,7 @@ vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 		isPending: false,
 	}),
 	useSaveHybridParticipantsMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useStartCtcCertificationMutation: () => ({ mutateAsync: startCtcMutate, isPending: false }),
 	useRemoveDocumentReviewFileMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useReplaceDocumentReviewFileMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDocumentReviewRequestQuery: () => ({
@@ -790,9 +803,7 @@ describe("DocumentReviewDetailPageContent", () => {
 	})
 
 	describe("RON-200: CTC Send payment notice for the originating ENP", () => {
-		const ctcRequest = (
-			stage: "approved_awaiting_payment" | "paid_ready" | "certified_released"
-		) =>
+		const ctcRequest = (stage: "approved_awaiting_payment" | "paid_ready" | "certified_released") =>
 			({
 				...requestFixture,
 				status: "quote_sent",
@@ -853,6 +864,102 @@ describe("DocumentReviewDetailPageContent", () => {
 			expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
 			expect(screen.queryByText("External payment review")).toBeNull()
 			expect(screen.queryByRole("button", { name: /Certify the copy/i })).toBeNull()
+		})
+	})
+
+	describe("RON-209: Certify the copy when the paid handoff stalled", () => {
+		const stalledCtc = () =>
+			({
+				...requestFixture,
+				enpId: "enp_123",
+				status: "quote_sent",
+				quoteAppointmentId: "apt_quote",
+				quotePaymentChannel: null,
+				quoteTotalPhp: 300,
+				notarizationType: "copy_certification",
+				activeQuicksignProjectId: null,
+				ctc: {
+					stage: "paid_ready",
+					referenceNo: "CTC-20261203-TEST",
+					registryActId: "act-1",
+					supportingFiles: {
+						validIdFileObjectId: "id-1",
+						actingOnBehalf: false,
+						authorityFileObjectId: null,
+						principalCopyFileObjectId: null,
+					},
+				},
+			}) as typeof requestFixture
+
+		beforeEach(() => {
+			profileData = { id: "enp_123", role: "enp" }
+			paymentStatusData = { paid: true, externalPayment: { proofStatus: "confirmed" } }
+			startCtcMutate.mockReset()
+			prepareQuicksign.mockClear()
+			toastError.mockClear()
+			routerPush.mockClear()
+		})
+
+		const certifyButtons = () => screen.getAllByRole("button", { name: "Certify the copy" })
+
+		it("shows Certify the copy to the originating ENP while still quote sent", () => {
+			requestData = stalledCtc()
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+			expect(certifyButtons().length).toBeGreaterThan(0)
+		})
+
+		it("starts the handoff, then opens the IEN session", async () => {
+			requestData = stalledCtc()
+			const approved = {
+				...stalledCtc(),
+				status: "approved",
+				approvedPath: "quicksign",
+				activeQuicksignProjectId: "qs-1",
+				notarizationComplete: false,
+			}
+			startCtcMutate.mockResolvedValue(approved)
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			fireEvent.click(certifyButtons()[0]!)
+
+			await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/ien-session"), {
+				timeout: 3000,
+			})
+			expect(startCtcMutate).toHaveBeenCalledWith({ id: "review_123" })
+			expect(prepareQuicksign).toHaveBeenCalledWith(approved)
+		})
+
+		it("shows the server's reason when certification cannot start", async () => {
+			requestData = stalledCtc()
+			startCtcMutate.mockRejectedValue(
+				new Error("Set required notarial attestation template text before approving this request.")
+			)
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			fireEvent.click(certifyButtons()[0]!)
+
+			await waitFor(() =>
+				expect(toastError).toHaveBeenCalledWith(
+					expect.stringContaining("Set required notarial attestation template text")
+				)
+			)
+			expect(routerPush).not.toHaveBeenCalled()
+		})
+
+		it("never shows it to the principal", () => {
+			requestData = stalledCtc()
+			profileData = { id: "client_123", role: "user" }
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+			expect(screen.queryByRole("button", { name: "Certify the copy" })).toBeNull()
+		})
+
+		it("does not show it before payment", () => {
+			requestData = {
+				...stalledCtc(),
+				ctc: { ...stalledCtc().ctc!, stage: "approved_awaiting_payment" },
+			} as typeof requestFixture
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+			expect(screen.queryByRole("button", { name: "Certify the copy" })).toBeNull()
 		})
 	})
 

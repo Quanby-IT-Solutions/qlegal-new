@@ -274,6 +274,38 @@ function SectionHeading({
 	)
 }
 
+/**
+ * Mobile Document details: bring the first missing field on screen. A field inside a
+ * collapsed signer opens that signer first. Text fields are not focused, so the
+ * keyboard does not pop up over the field the user is being shown.
+ */
+function revealMobileMissingField(container: HTMLElement) {
+	const visible = firstInvalidField(container)?.focus ?? null
+	const collapsed = container.querySelector<HTMLElement>(
+		'[data-signer-body][hidden] [aria-invalid="true"]'
+	)
+	if (
+		collapsed &&
+		(!visible || collapsed.compareDocumentPosition(visible) & Node.DOCUMENT_POSITION_FOLLOWING)
+	) {
+		const toggle = collapsed
+			.closest("[data-signer-body]")
+			?.parentElement?.querySelector<HTMLElement>('button[aria-expanded="false"]')
+		if (toggle) {
+			toggle.click()
+			requestAnimationFrame(() => revealMobileMissingField(container))
+			return
+		}
+	}
+	if (!visible) return
+	visible.style.scrollMarginTop = "6rem"
+	visible.scrollIntoView({
+		block: "center",
+		behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+	})
+	if (!visible.matches("input,textarea")) visible.focus({ preventScroll: true })
+}
+
 function revealPageField(target: HTMLElement) {
 	target.style.scrollMarginTop = "6rem"
 	target.scrollIntoView({
@@ -584,6 +616,8 @@ export function PrincipalUploadDocumentForm({
 	 */
 	const [mobileDocumentPicked, setMobileDocumentPicked] = React.useState(false)
 	const [mobileSheetExpanded, setMobileSheetExpanded] = React.useState(true)
+	/** Next was tapped before a document was picked: the sheet's rows and the instruction turn red. */
+	const [mobileSelectionMissing, setMobileSelectionMissing] = React.useState(false)
 	const detailsScrollRef = React.useRef<HTMLDivElement>(null)
 	const [draftByFile, setDraftByFile] = React.useState<Record<string, UploadDocumentDraft>>({})
 	const [notarizationByFile, setNotarizationByFile] = React.useState<
@@ -657,11 +691,12 @@ export function PrincipalUploadDocumentForm({
 		if (detailsErrorAttempt === 0) return
 		const container = detailsScrollRef.current
 		if (!container) return
-		if (pageLayout) {
+		if (mobileSheetLayout) revealMobileMissingField(container)
+		else if (pageLayout) {
 			const target = firstInvalidField(container)?.focus
 			if (target) revealPageField(target)
 		} else revealAndFocusFirstInvalidField(container, container)
-	}, [detailsErrorAttempt, pageLayout])
+	}, [detailsErrorAttempt, pageLayout, mobileSheetLayout])
 
 	function changeClientAppearanceMode(next: WizardClientAppearanceMode) {
 		setClientAppearanceMode(next)
@@ -861,6 +896,7 @@ export function PrincipalUploadDocumentForm({
 		setDocumentPageIndex(0)
 		setMobileDocumentPicked(false)
 		setMobileSheetExpanded(true)
+		setMobileSelectionMissing(false)
 		setWizardStep("details")
 	}
 
@@ -1024,17 +1060,14 @@ export function PrincipalUploadDocumentForm({
 		mobileCurrentIndex !== null && documentsComplete[mobileCurrentIndex] === true
 	// One document submits from the start; several say Next document until all are done.
 	const mobileShowsSubmit = uploadedDocs.length <= 1 || documentsComplete.every(Boolean)
-	const mobileSubmitReady =
-		mobileShowsSubmit &&
-		documentsComplete.every(Boolean) &&
-		hasPhone &&
-		isValid &&
-		collectDocumentDetailErrors().length === 0
 
 	function selectMobileDocument(index: number) {
 		setDocumentPageIndex(clampQuoteDocumentPage(index, uploadedDocs.length))
 		setMobileDocumentPicked(true)
 		setMobileSheetExpanded(false)
+		setMobileSelectionMissing(false)
+		// A different document starts without red fields; Next or Submit shows them again.
+		if (index !== mobileCurrentIndex) setDetailsAttempted(false)
 		requestAnimationFrame(() => {
 			document.getElementById("create-transaction-heading")?.scrollIntoView({ block: "start" })
 		})
@@ -1125,7 +1158,9 @@ export function PrincipalUploadDocumentForm({
 			if (index !== null) setDocumentPageIndex(index)
 			setDetailsAttempted(true)
 			setDetailsErrorAttempt(attempt => attempt + 1)
-			toast.error(collectDocumentDetailErrors()[0])
+			// Mobile: the red field is the guide (mockup 24), so no toast on top of it.
+			if (mobileDetailsStep) setMobileSheetExpanded(false)
+			else toast.error(collectDocumentDetailErrors()[0])
 			return true
 		}
 		const ready = wizardStep === "request" && !isConsultation ? uploadStepReady : isValid
@@ -1563,7 +1598,13 @@ export function PrincipalUploadDocumentForm({
 				</div>
 			)}
 			{mobileDetailsStep && !mobileDocumentPicked ? (
-				<p className="text-muted-foreground px-1 text-sm leading-relaxed md:hidden">
+				<p
+					className={cn(
+						"text-muted-foreground px-1 text-sm leading-relaxed md:hidden",
+						mobileSelectionMissing && "text-destructive font-semibold"
+					)}
+					role={mobileSelectionMissing ? "alert" : undefined}
+				>
 					Select a document below to fill in its details.
 				</p>
 			) : null}
@@ -1584,6 +1625,7 @@ export function PrincipalUploadDocumentForm({
 								onSelect: selectMobileDocument,
 								isDone: (_doc: UploadedDocument, index: number) =>
 									documentsComplete[index] === true,
+								selectionMissing: mobileSelectionMissing && !mobileDocumentPicked,
 								// Expanded, the switcher reaches up to the title (below the instruction
 								// before anything is picked) so the form behind stays covered.
 								expandedClassName: mobileDocumentPicked
@@ -2194,9 +2236,20 @@ export function PrincipalUploadDocumentForm({
 											: "button"
 							}
 							onClick={event => {
+								if (mobileDetailsStep && !mobileDocumentPicked) {
+									// Nothing picked yet: open the sheet and point at its rows.
+									event.preventDefault()
+									setMobileSelectionMissing(true)
+									setMobileSheetExpanded(true)
+									return
+								}
 								if (mobileDetailsStep && !mobileShowsSubmit) {
 									event.preventDefault()
-									goToNextMobileDocument()
+									if (mobileCurrentComplete) goToNextMobileDocument()
+									else {
+										setDetailsAttempted(true)
+										setDetailsErrorAttempt(attempt => attempt + 1)
+									}
 									return
 								}
 								if (revealMissingPageFields()) {
@@ -2224,8 +2277,6 @@ export function PrincipalUploadDocumentForm({
 							}}
 							disabled={
 								!kycVerified ||
-								(mobileDetailsStep &&
-									(mobileShowsSubmit ? !mobileSubmitReady : !mobileCurrentComplete)) ||
 								(!pageLayout &&
 									(!hasPhone ||
 										(isConsultation

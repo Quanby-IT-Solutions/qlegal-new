@@ -126,6 +126,7 @@ import {
 	useClaimDocumentReviewRequestMutation,
 	useDocumentReviewClientKycIdQuery,
 	useDocumentReviewRequestQuery,
+	useStartCtcCertificationMutation,
 } from "../api/document-review.hooks"
 import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { assignedEnpRoleLabel } from "../lib/client-enp-decision"
@@ -418,6 +419,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const [declineOpen, setDeclineOpen] = React.useState(false)
 	const [cancelDialogOpen, setCancelDialogOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
+	const startCtcCertificationMutation = useStartCtcCertificationMutation()
 	const [chatOpen, setChatOpen] = React.useState(false)
 	const [selectedFileId, setSelectedFileId] = React.useState<string | null>(null)
 	// Phones (below md) get the stacked client layout with a pinned action bar; desktop is unchanged.
@@ -847,6 +849,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION
 	)
 	const canOpenIen = isEnp && reviewIsReadyForEnpIenSession(request)
+	// RON-209: paid CTC whose automatic QuickSign handoff stalled (still "quote sent").
+	const canStartCtcCertification = Boolean(
+		isAssignedEnp &&
+		!canOpenIen &&
+		request.ctc?.stage === "paid_ready" &&
+		request.status === "quote_sent"
+	)
+	const showCertifyAction = canOpenIen || canStartCtcCertification
 
 	const isApprovedMeeting = request.status === "approved" && request.approvedPath === "meeting"
 	const signerSlots = resolveReviewSessionSignerSlots({
@@ -1000,7 +1010,30 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		}
 	}
 
+	/** RON-209: run the stalled paid -> QuickSign handoff now, then open the IEN session. */
+	async function startCtcCertification() {
+		if (!canStartCtcCertification || quicksignBusy) return
+		setQuicksignBusy(true)
+		try {
+			const updated = await startCtcCertificationMutation.mutateAsync({ id: request.id })
+			if (!reviewIsReadyForEnpIenSession(updated)) {
+				void requestQ.refetch()
+				return
+			}
+			await Promise.all([
+				prepareReviewQuicksignSession(updated),
+				new Promise(resolve => window.setTimeout(resolve, 1200)),
+			])
+			router.push("/ien-session")
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not start certification"))
+		} finally {
+			setQuicksignBusy(false)
+		}
+	}
+
 	async function openIenSession() {
+		if (canStartCtcCertification) return startCtcCertification()
 		if (!canOpenIen || quicksignBusy || edstBlocksOpenIen) return
 		setQuicksignBusy(true)
 		try {
@@ -1196,7 +1229,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									"enp"
 								)}
 								tone={sessionProgressBannerTone}
-								onAction={request.ctc && canOpenIen ? () => void openIenSession() : undefined}
+								onAction={
+									request.ctc && showCertifyAction ? () => void openIenSession() : undefined
+								}
 								actionDisabled={request.ctc ? quicksignBusy || edstBlocksOpenIen : undefined}
 							>
 								{showSessionProgress ? (
@@ -1439,7 +1474,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									Start opens at the scheduled meeting time
 								</span>
 							) : null}
-							{canOpenIen ? (
+							{showCertifyAction ? (
 								<Button
 									type="button"
 									onClick={() => void openIenSession()}

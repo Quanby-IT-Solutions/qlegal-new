@@ -21,26 +21,32 @@ const ENP_CANCELLABLE_STATUSES: Appointment["status"][] = [
 	"in_session",
 ]
 
+/** Whether the assigned ENP can cancel this appointment (the button renders nothing otherwise). */
+export function enpCanCancelAppointment(
+	appointment: Pick<Appointment, "status" | "appointmentPurpose" | "enbSigningStatus">
+): boolean {
+	if (!ENP_CANCELLABLE_STATUSES.includes(appointment.status)) return false
+	// Sealed IEN / finished ENB must not stay cancellable — End/Done is the close path.
+	return !notarizationCompleteBlocksCancel({
+		appointmentPurpose: appointment.appointmentPurpose,
+		enbSigningStatus: appointment.enbSigningStatus,
+	})
+}
+
 export function EnpCancelAppointmentButton({
 	appointment,
 	onCancelled,
+	className,
 }: {
 	appointment: Appointment
 	onCancelled?: () => void
+	/** Layout overrides, e.g. the full-width button in the mobile action bar. */
+	className?: string
 }) {
 	const [open, setOpen] = useState(false)
 	const cancel = useCancelAppointmentMutation()
 
-	if (!ENP_CANCELLABLE_STATUSES.includes(appointment.status)) return null
-	// Sealed IEN / finished ENB must not stay cancellable — End/Done is the close path.
-	if (
-		notarizationCompleteBlocksCancel({
-			appointmentPurpose: appointment.appointmentPurpose,
-			enbSigningStatus: appointment.enbSigningStatus,
-		})
-	) {
-		return null
-	}
+	if (!enpCanCancelAppointment(appointment)) return null
 
 	const inSessionRen = canCancelRenInSessionAppointment(appointment)
 	const paidPhp =
@@ -74,6 +80,7 @@ export function EnpCancelAppointmentButton({
 				type="button"
 				size="sm"
 				variant="destructive"
+				className={className}
 				onClick={() => setOpen(true)}
 				disabled={cancel.isPending}
 			>

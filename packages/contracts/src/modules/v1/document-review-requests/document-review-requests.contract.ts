@@ -315,6 +315,17 @@ export const documentReviewRequestsContract = {
 		.input(SendCtcReviewQuoteSchema)
 		.output(DocumentReviewRequestSchema),
 
+	startCtcCertification: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/ctc/start-certification",
+			summary:
+				"Originating ENP hands a paid Certified True Copy to QuickSign when the automatic handoff stalled; returns the reason when it cannot (RON-209)",
+			tags: ["Document Review Requests"],
+		})
+		.input(DocumentReviewRequestIdSchema)
+		.output(DocumentReviewRequestSchema),
+
 	getCtcLetterPdf: oc
 		.route({
 			method: "GET",
@@ -330,7 +341,8 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "POST",
 			path: "/document-review-requests/{id}/cancel",
-			summary: "Client cancels a review request or chooses whether a pool upload returns to the pool",
+			summary:
+				"Client cancels a review request or chooses whether a pool upload returns to the pool",
 			tags: ["Document Review Requests"],
 		})
 		.input(CancelDocumentReviewRequestSchema)
