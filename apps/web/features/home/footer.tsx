@@ -344,6 +344,19 @@ export function Footer() {
 			<div className="relative h-[min(22vh,180px)] w-full overflow-hidden sm:h-[min(24vh,200px)]">
 				<BrandWave tone="light" idPrefix="footer-wave-light" className="h-full dark:hidden" />
 				<BrandWave tone="onDark" idPrefix="footer-wave-dark" className="hidden h-full dark:block" />
+				<Link
+					href={"/juannotaryo" as Route}
+					aria-label="Open the JuanNotaryo page"
+					className="absolute right-[5.75rem] bottom-3 z-10 rounded-xl bg-white p-1.5 shadow-md sm:right-[6.5rem] sm:bottom-4"
+				>
+					<Image
+						src="/juannotaryo/juannotaryo-qr.png"
+						alt="QR code for the JuanNotaryo page"
+						width={112}
+						height={112}
+						className="size-[5.5rem] sm:size-28"
+					/>
+				</Link>
 			</div>
 		</footer>
 	)

@@ -178,4 +178,34 @@ describe("useRegisterMutation", () => {
 			expect(mocks.navigateToMfa).toHaveBeenCalled()
 		})
 	})
+
+	it("tags a JuanNotario sign-up with the channel header and keeps the normal flow", async () => {
+		const { result } = renderHook(
+			() => useRegisterMutation({ postAuthRedirectPath: "/u/enp-1?action=book", signupChannel: "juannotaryo" }),
+			{ wrapper }
+		)
+		await result.current.mutateAsync({
+			email: "juan@example.com",
+			firstName: "Juan",
+			middleName: "",
+			lastName: "Dela Cruz",
+			suffix: "",
+			password: "password123",
+		})
+
+		expect(mocks.signUpEmail).toHaveBeenCalledWith({
+			email: "juan@example.com",
+			name: "Juan Dela Cruz",
+			password: "password123",
+			fetchOptions: { headers: { "x-qlegal-signup-channel": "juannotaryo" } },
+		})
+		await waitFor(() => {
+			expect(mocks.authProfileAcceptTerms).toHaveBeenCalled()
+			expect(mocks.navigateToMfa).toHaveBeenCalledWith(
+				expect.anything(),
+				"/u/enp-1?action=book",
+				{ documentReload: true }
+			)
+		})
+	})
 })

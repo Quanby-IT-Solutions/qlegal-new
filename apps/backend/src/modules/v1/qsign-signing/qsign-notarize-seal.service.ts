@@ -38,6 +38,7 @@ import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry
 import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
 import { assertQuicksignCeremonyScopeOpen } from "./qsign-ceremony-scope"
+import { footerNoteAppointmentId, notarizedFooterNoteFor } from "./qsign-footer-note"
 import {
 	assertEnpLedgerSignature,
 	composeQsignNotarizedPackageWithReport,
@@ -261,11 +262,13 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		// Filled text/date fields always print on the sealed PDF (same as signatures/initials).
 		// QSIGN_STAMP_TEXT_FIELDS remains for revision diffs / older snapshots that omitted them.
 		const includeTextFields = true
-		const [signatures, renderInput, ceremonyNotaryInk, field] = await Promise.all([
+		const [signatures, renderInput, ceremonyNotaryInk, field, footerNote] = await Promise.all([
 			loadSealInk(input.tx, input.ctx.scope, input.project, { includeTextFields }),
 			this.loadRenderInput(input),
 			loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
 			loadNotaryCertificateFieldGeometry(input.tx, input.ctx.scope),
+			// JuanNotario clients (registered on the JuanNotario page) get the footer note.
+			notarizedFooterNoteFor(input.tx, footerNoteAppointmentId(input.project, input.ctx.scope)),
 		])
 		const sealedInput = withNotaryCertificateInk(renderInput, ceremonyNotaryInk)
 		assertEnpLedgerSignature(sealedInput.enp.signatureImage)
@@ -289,6 +292,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 				orgSeal: input.orgSeal,
 				layoutVersion,
 				preSanitized,
+				...(footerNote ? { footerNote } : {}),
 				// QSIGN_PDFA_ENABLED: PDF/A-2b, with a conversion that ends PDFA_RESERVE_MS before
 				// the seal cap. The notarized PDF never carries an open password.
 				pdfa: isQsignPdfaEnabled()

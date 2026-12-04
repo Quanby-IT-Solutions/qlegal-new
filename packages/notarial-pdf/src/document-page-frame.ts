@@ -127,6 +127,35 @@ export const REFERENCE_SC_PORTALS = {
 	underlineWidth: 0.3,
 } as const
 
+/**
+ * The JuanNotario footer note (owner-approved sample, `sample-affidavit-juannotario-footer.pdf`):
+ * two lines on the left of every uploaded page's footer, never on the certificate. Printed only
+ * when the client who requested the notarization registered through the JuanNotario page.
+ */
+export const JUANNOTARIO_FOOTER_NOTE = [
+	"This document was processed and notarized through JuanNotario",
+	"powered by JuanPay and NotarioPH Operated by QuanbyLegal",
+] as const
+
+/**
+ * Geometry of the footer note, from the approved sample (A4): Helvetica/Arial-metric 6pt,
+ * rgb(39,39,39), 7.6pt leading, left edge 36pt (the body's left margin), the two lines centred
+ * on the seal card's vertical middle. Scaled with the page like the rest of the frame.
+ */
+export const FOOTER_NOTE_FRAME = {
+	left: 36,
+	size: 6,
+	leading: 7.6,
+	/** Clear space, in points, kept between the note's right end and 'Page X of N'. */
+	labelGap: CARD_LABEL_GAP,
+	/** Below this font size the note is left off rather than printed unreadably small. */
+	minSize: 3,
+	/** Baseline offset of a line's visual middle, as a fraction of the font size (cap/x-height). */
+	middleFromBaseline: 0.35,
+} as const
+
+const FOOTER_NOTE_INK = rgb(39 / 255, 39 / 255, 39 / 255)
+
 const LABEL_INK = rgb(0.13, 0.13, 0.13)
 const CARD_INK = rgb(64 / 255, 64 / 255, 64 / 255)
 const CARD_RULE = rgb(38 / 255, 38 / 255, 38 / 255)
@@ -199,6 +228,12 @@ export type DocumentPageStamp = {
 	 * where the client draws them as movable boxes). Default true.
 	 */
 	includeSealCards?: boolean
+	/**
+	 * Lines printed small on the left of every uploaded page's footer (never the certificate),
+	 * e.g. {@link JUANNOTARIO_FOOTER_NOTE}. Absent or empty draws nothing, so the page is
+	 * byte-for-byte what it was without the option.
+	 */
+	footerNote?: readonly string[]
 }
 
 type LogoBox = { x: number; y: number; width: number; height: number }
@@ -369,6 +404,7 @@ export async function stampNotarialDocumentPages(
 			totalPages: input.totalPages,
 			sealCards: input.sealCards,
 			includeSealCards: input.includeSealCards !== false,
+			footerNote: input.footerNote?.filter(line => line.trim()) ?? [],
 		})
 	})
 	return skips
@@ -384,6 +420,7 @@ type StampDraw = {
 	totalPages: number
 	sealCards?: Record<number, { x: number; y: number }>
 	includeSealCards: boolean
+	footerNote: readonly string[]
 }
 
 function drawStampedPage(
@@ -439,6 +476,7 @@ function drawDocumentPage(
 	// The seal and text leave the page visible; drawQrCode supplies the QR's white backing.
 	const label = pageLabelBox(index, drawn, view).rect
 	const card = referenceDocumentCard(width, height, label.x + label.width)
+	if (drawn.footerNote.length > 0) drawFooterNote(page, drawn, view, label, card)
 	if (!card) {
 		skips.push({
 			pageNumber: index + 1,
@@ -601,6 +639,60 @@ function headerLayout(
 		if (cap === LOGO_FLOOR) break
 	}
 	return null
+}
+
+/**
+ * Where the footer note's lines go on one page: left-aligned at {@link FOOTER_NOTE_FRAME}.left,
+ * vertically centred on the default seal card (or on 'Page X of N' when the page has no card),
+ * and shrunk, never below `minSize`, so it ends `labelGap` before the centred page label.
+ * Null when the page cannot hold it. Displayed space, PDF points.
+ */
+export function footerNoteLayout(
+	lines: readonly string[],
+	font: Pick<PDFFont, "widthOfTextAtSize">,
+	view: { visualWidth: number; visualHeight: number },
+	label: { x: number; y: number; height: number },
+	card: UserRect | null
+): { size: number; x: number; baselines: number[] } | null {
+	if (lines.length === 0) return null
+	const scale = notarialFrameScale(view.visualWidth, view.visualHeight)
+	const x = FOOTER_NOTE_FRAME.left * scale
+	const room = label.x - FOOTER_NOTE_FRAME.labelGap - x
+	let size = FOOTER_NOTE_FRAME.size * scale
+	const widest = Math.max(...lines.map(line => font.widthOfTextAtSize(line, size)))
+	if (widest > room) size = room > 0 ? size * (room / widest) : 0
+	if (size < FOOTER_NOTE_FRAME.minSize) return null
+	const leading = FOOTER_NOTE_FRAME.leading * (size / FOOTER_NOTE_FRAME.size)
+	const middle = card
+		? card.y + card.height / 2
+		: label.y + label.height * FOOTER_NOTE_FRAME.middleFromBaseline
+	const first =
+		middle + (leading * (lines.length - 1)) / 2 - size * FOOTER_NOTE_FRAME.middleFromBaseline
+	const baselines = lines.map((_, i) => first - i * leading)
+	const lowest = baselines[baselines.length - 1]!
+	if (lowest - size * 0.25 < 0 || first + size > view.visualHeight) return null
+	return { size, x, baselines }
+}
+
+function drawFooterNote(
+	page: PDFPage,
+	drawn: StampDraw,
+	view: ReturnType<typeof pageFrameView>,
+	label: { x: number; y: number; height: number },
+	card: UserRect | null
+) {
+	const lines = drawn.footerNote.map(line => sanitizeWinAnsi(line, drawn.helvetica))
+	const layout = footerNoteLayout(lines, drawn.helvetica, view, label, card)
+	if (!layout) return
+	lines.forEach((line, i) => {
+		page.drawText(line, {
+			x: layout.x,
+			y: layout.baselines[i]!,
+			size: layout.size,
+			font: drawn.helvetica,
+			color: FOOTER_NOTE_INK,
+		})
+	})
 }
 
 function drawSealCard(

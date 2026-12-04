@@ -27,6 +27,7 @@ import {
 	PASSWORD_MAX_LENGTH,
 	PASSWORD_MIN_LENGTH,
 } from "./password-policy.js"
+import { signupChannelFromRequest } from "./signup-channel.js"
 
 /**
  * Type-safe environment variable validation for Auth package
@@ -816,13 +817,17 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 							emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 						},
 					}),
-					after: async user => {
+					after: async (user, context) => {
+						// JuanNotario page sign-ups: recorded here, from the creating request only, so
+						// the tag cannot be added by anything the user sends later.
+						const signupChannel = signupChannelFromRequest(context)
 						// Re-apply the default in case a database's column default disagrees with the flag.
 						await db
 							.update(users)
 							.set({
 								emailVerified: true,
 								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
+								...(signupChannel ? { signupChannel } : {}),
 								updatedAt: new Date(),
 							})
 							.where(eq(users.id, user.id))

@@ -47,4 +47,10 @@ describe("Footer", () => {
 			screen.getAllByRole("button", { name: /View National Privacy Commission/i })
 		).toHaveLength(1)
 	})
+	it("shows the JuanNotaryo QR at the bottom right of the wave", () => {
+		render(<Footer />)
+		const qrLink = screen.getByRole("link", { name: "Open the JuanNotaryo page" })
+		expect(qrLink).toHaveAttribute("href", "/juannotaryo")
+		expect(qrLink.querySelector("img")?.getAttribute("src")).toContain("juannotaryo-qr.png")
+	})
 })

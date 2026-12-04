@@ -137,6 +137,12 @@ export type NotarizedPackageInput = {
 	 * the archiver's own rule (no incremental update on an encrypted file).
 	 */
 	ltv?: ((options: { encrypted: boolean; pdfa?: boolean }) => PadesArchiver) | null
+	/**
+	 * Small lines printed on the left of every uploaded page's footer (v11 only, never the
+	 * certificate): the JuanNotario note when the requesting client registered through the
+	 * JuanNotario page (`notarizedFooterNoteFor`). Absent leaves the package exactly as before.
+	 */
+	footerNote?: readonly string[]
 }
 
 /** How the seal converts the package to PDF/A-2b (QSIGN_PDFA_ENABLED). */
@@ -228,7 +234,7 @@ export async function composeQsignNotarizedPackageWithReport(
  */
 export type UnsignedPackageInput = Pick<
 	NotarizedPackageInput,
-	"originalPdf" | "signatures" | "renderInput" | "layoutVersion" | "preSanitized"
+	"originalPdf" | "signatures" | "renderInput" | "layoutVersion" | "preSanitized" | "footerNote"
 > & {
 	/** T-015: free-text boxes on content pages, drawn after the ink and before the certificate. */
 	textOverlays?: readonly TextOverlayBox[]
@@ -308,6 +314,7 @@ export async function composeQsignUnsignedPackage(
 				certificatePages: appended.certificatePages,
 				...(input.sealCards ? { sealCards: input.sealCards } : {}),
 				...(input.includeSealCards === false ? { includeSealCards: false } : {}),
+				...(input.footerNote?.length ? { footerNote: input.footerNote } : {}),
 			})
 		: { bytes: resolved.bytes, frameSkips: [] }
 	const bytes = input.revisionNotice?.trim()
@@ -911,6 +918,7 @@ async function stampReferenceFrame(
 		certificatePages: number
 		sealCards?: Readonly<Record<number, { x: number; y: number }>>
 		includeSealCards?: boolean
+		footerNote?: readonly string[]
 	}
 ): Promise<{ bytes: Uint8Array; frameSkips: FrameSkipReport[] }> {
 	const pdf = await PDFDocument.load(bytes)
