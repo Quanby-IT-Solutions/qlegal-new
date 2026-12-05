@@ -50,10 +50,15 @@ function reviewRequestRefetchInterval(
 	request: DocumentReviewRequest | undefined,
 	error: unknown
 ): number | false {
-	if (error) return false
-	if (reviewNeedsLiveRefresh(request)) return 3_000
-	if (request?.status === "open" || request?.status === "pending") return 12_000
-	return false
+	const isWaiting = reviewIsWaitingForLiveUpdate(request)
+	// On error, last successful data (if any) still tells us the status. If the
+	// first fetch failed and there is no data, status is unknown — keep a 30s
+	// backoff so a transient 500 can recover without a reload or visibility event.
+	if (error) {
+		return isWaiting || !request ? 30_000 : false
+	}
+	if (!isWaiting) return false
+	return reviewNeedsLiveRefresh(request) ? 3_000 : 12_000
 }
 
 export function useDocumentReviewRequestsQuery() {

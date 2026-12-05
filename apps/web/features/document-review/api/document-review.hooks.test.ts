@@ -121,7 +121,7 @@ describe("useDocumentReviewRequestQuery", () => {
 		).toBe(3_000)
 	})
 
-	it("does not poll other statuses, missing data, or a query error", () => {
+	it("does not poll other statuses, missing data, or a non-waiting query error", () => {
 		renderHook(() => useDocumentReviewRequestQuery("rev_1"))
 
 		expect(intervalFor(undefined)).toBe(false)
@@ -138,7 +138,33 @@ describe("useDocumentReviewRequestQuery", () => {
 		).toBe(false)
 		expect(intervalFor(request({ status: "cancelled" }))).toBe(false)
 		expect(intervalFor(request({ status: "rejected" }))).toBe(false)
-		expect(intervalFor(request({ status: "quote_sent" }), new Error("network"))).toBe(false)
+		expect(intervalFor(request({ status: "cancelled" }), new Error("network"))).toBe(false)
+		expect(
+			intervalFor(request({ status: "approved", approvedPath: "quicksign" }), new Error("network"))
+		).toBe(false)
+	})
+
+	it("backs off to 30s on a waiting query error, then resumes the normal interval after recovery", () => {
+		renderHook(() => useDocumentReviewRequestQuery("rev_1"))
+		const networkError = new Error("network")
+		const pendingRenSplit = request({
+			status: "approved",
+			approvedPath: "meeting",
+			sessionSignerSlots: splitRenSlots,
+			childAppointmentIds: [],
+		})
+
+		expect(intervalFor(request({ status: "open" }), networkError)).toBe(30_000)
+		expect(intervalFor(request({ status: "pending" }), networkError)).toBe(30_000)
+		expect(intervalFor(request({ status: "quote_sent" }), networkError)).toBe(30_000)
+		expect(intervalFor(pendingRenSplit, networkError)).toBe(30_000)
+		// First-fetch error has no cached status; still back off so polling can recover.
+		expect(intervalFor(undefined, networkError)).toBe(30_000)
+
+		expect(intervalFor(request({ status: "open" }))).toBe(12_000)
+		expect(intervalFor(request({ status: "pending" }))).toBe(12_000)
+		expect(intervalFor(request({ status: "quote_sent" }))).toBe(3_000)
+		expect(intervalFor(pendingRenSplit)).toBe(3_000)
 	})
 
 	it("refetches on visibilitychange to visible and on pageshow while waiting", () => {
