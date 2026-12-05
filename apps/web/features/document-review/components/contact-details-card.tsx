@@ -10,6 +10,7 @@ import {
 	CLIENT_REQUESTED_TIME_LABEL,
 	formatClientRequestedTime,
 } from "../lib/client-requested-time"
+import { ContactDetailsAccordion } from "./mobile/contact-details-accordion"
 
 interface ContactDetailsCardProps {
 	request: DocumentReviewRequest
@@ -24,6 +25,11 @@ interface ContactDetailsCardProps {
 	waitingVariant?: "open" | "pending"
 	/** Chip text beside the ENP name in the `pending` variant. */
 	enpRoleLabel?: string
+	/**
+	 * Mobile ENP quote-sent page: a collapsed Contact details row with the Client, ENP
+	 * (You) and Secretary groups. `children` are not shown (the page has its own card).
+	 */
+	accordion?: boolean
 }
 
 function quoteWasSent(request: DocumentReviewRequest): boolean {
@@ -39,9 +45,41 @@ export function ContactDetailsCard({
 	children,
 	waitingVariant,
 	enpRoleLabel = "ENP",
+	accordion = false,
 }: ContactDetailsCardProps) {
 	const requestedAt = request.proposedSlots[0]
 	const showSecretary = quoteWasSent(request)
+
+	if (accordion) {
+		return (
+			<ContactDetailsAccordion
+				people={[
+					{
+						role: "Client",
+						name: request.clientName,
+						phone: request.clientPhone,
+						email: request.clientEmail,
+					},
+					{
+						role: enpRoleLabel,
+						name: request.enpName ?? null,
+						phone: enpPhone,
+						email: enpEmail,
+						isViewer: true,
+					},
+					...(showSecretary
+						? [
+								{
+									role: "Secretary",
+									name: request.quoteSecretaryName?.trim() || null,
+									phone: request.quoteSecretaryPhone,
+								},
+							]
+						: []),
+				]}
+			/>
+		)
+	}
 
 	if (waitingVariant) {
 		const requestedLabel =
