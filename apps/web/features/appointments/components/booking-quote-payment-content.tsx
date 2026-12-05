@@ -288,13 +288,8 @@ export function BookingQuotePaymentContent({
 		)
 	}
 
-	/** Sheet footer: the external proof panel renders its own Submit there instead of the hint. */
-	const externalSubmitInFooter =
-		actionsExternal &&
-		showOnlineFlow &&
-		!quotePaid &&
-		externalMode &&
-		paymentStatus?.externalPayment?.proofStatus !== "submitted"
+	/** Sheet footer: the external proof panel renders Submit or the waiting status there instead of the hint. */
+	const externalSubmitInFooter = actionsExternal && showOnlineFlow && !quotePaid && externalMode
 	const inlinePrimaryAction =
 		cashQuote || (isInPerson && paymentMethod === "cash") ? (
 			<Button

@@ -236,4 +236,41 @@ describe("BookingQuotePaymentContent client channel choice", () => {
 			screen.getByText("Upload your proof of payment so your notary can confirm")
 		).toBeVisible()
 	})
+
+	it("sheet: after proof is submitted, does not show the upload-proof hint and still gives the footer slot to the panel", () => {
+		paymentChannelsMock.externalPayment = { proofStatus: "submitted" }
+		const slot = document.createElement("div")
+		document.body.appendChild(slot)
+		render(
+			<BookingQuotePaymentContent
+				appointment={{ ...baseAppointment, quotePaymentChannel: "external" }}
+				enabled
+				idPrefix="qa-sheet-submitted"
+				variant="sheet"
+				actionsContainer={slot}
+			/>
+		)
+
+		expect(screen.getByTestId("payment-panel")).toHaveAttribute("data-submit-slot", "footer")
+		expect(screen.queryByText(/Upload your proof of payment so your notary can confirm/)).toBeNull()
+		expect(slot).toBeEmptyDOMElement()
+		slot.remove()
+	})
+
+	it("desktop: submitted proof does not add a footer waiting box; the inline hint is not the post-submit copy", () => {
+		paymentChannelsMock.externalPayment = { proofStatus: "submitted" }
+		render(
+			<BookingQuotePaymentContent
+				appointment={{ ...baseAppointment, quotePaymentChannel: "external" }}
+				enabled
+				idPrefix="qa-desktop-submitted"
+			/>
+		)
+
+		expect(screen.getByTestId("payment-panel")).toHaveAttribute("data-submit-slot", "inline")
+		expect(
+			screen.getByText("Upload your proof of payment so your notary can confirm")
+		).toBeVisible()
+		expect(screen.queryByText("Waiting for your notary to approve your payment")).toBeNull()
+	})
 })
