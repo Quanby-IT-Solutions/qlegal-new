@@ -75,6 +75,8 @@ export function UploadedDocumentsSheet({
 	title,
 	hint,
 	renderRowActions,
+	renderRowMeta,
+	hideRowPreview = false,
 	label = "Uploaded documents",
 	selectionMissing = false,
 	offscreen = false,
@@ -100,8 +102,19 @@ export function UploadedDocumentsSheet({
 	title?: string
 	/** One line at the top of the open list. */
 	hint?: React.ReactNode
-	/** Actions on their own line under each row, e.g. Replace and Remove. */
-	renderRowActions?: (doc: UploadedDocument, index: number) => React.ReactNode
+	/**
+	 * Actions on their own line under each row, e.g. Replace and Remove. `openPreview`
+	 * opens this sheet's own full-screen preview on that document.
+	 */
+	renderRowActions?: (
+		doc: UploadedDocument,
+		index: number,
+		helpers: { openPreview: () => void }
+	) => React.ReactNode
+	/** Replaces the size line under the file name (e.g. size · Latest version and a chip). */
+	renderRowMeta?: (doc: UploadedDocument, index: number) => React.ReactNode
+	/** Drop the eye button on each row (a caller's row action opens the preview instead). */
+	hideRowPreview?: boolean
 	/** Accessible name of the sheet. */
 	label?: string
 	/** Next was tapped before any document was picked: rows and checkboxes turn red. */
@@ -375,9 +388,13 @@ export function UploadedDocumentsSheet({
 										<span className="block truncate text-sm font-medium" title={doc.displayName}>
 											{doc.displayName}
 										</span>
-										<span className="text-muted-foreground block text-xs">
-											{formatBytes(doc.sizeBytes)}
-										</span>
+										{renderRowMeta ? (
+											renderRowMeta(doc, index)
+										) : (
+											<span className="text-muted-foreground block text-xs">
+												{formatBytes(doc.sizeBytes)}
+											</span>
+										)}
 									</span>
 								</>
 							)
@@ -440,16 +457,18 @@ export function UploadedDocumentsSheet({
 											Done
 										</span>
 									) : null}
-									<Button
-										type="button"
-										variant="ghost"
-										size="icon"
-										className="text-muted-foreground size-11 shrink-0"
-										aria-label={`Preview ${doc.displayName}`}
-										onClick={() => setPreviewIndex(index)}
-									>
-										<HugeiconsIcon icon={EyeIcon} className="size-5" aria-hidden />
-									</Button>
+									{hideRowPreview ? null : (
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											className="text-muted-foreground size-11 shrink-0"
+											aria-label={`Preview ${doc.displayName}`}
+											onClick={() => setPreviewIndex(index)}
+										>
+											<HugeiconsIcon icon={EyeIcon} className="size-5" aria-hidden />
+										</Button>
+									)}
 									{onRemove ? (
 										<Button
 											type="button"
@@ -463,7 +482,11 @@ export function UploadedDocumentsSheet({
 										</Button>
 									) : null}
 									{renderRowActions ? (
-										<div className="w-full min-w-0">{renderRowActions(doc, index)}</div>
+										<div className="w-full min-w-0">
+											{renderRowActions(doc, index, {
+												openPreview: () => setPreviewIndex(index),
+											})}
+										</div>
 									) : null}
 								</li>
 							)
