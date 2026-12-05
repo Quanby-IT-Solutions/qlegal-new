@@ -21,6 +21,20 @@ vi.mock("@/core/hooks/use-mobile", () => ({
 	useIsMobile: () => viewport.mobile,
 }))
 
+vi.mock("@/core/components/scrollable-pdf-preview", () => ({
+	ScrollablePdfPreview: ({ title }: { title: string; src: string }) => (
+		<div data-testid="pdf-preview">{title}</div>
+	),
+}))
+
+vi.mock("../lib/review-file-actions", async () => {
+	const actual = await vi.importActual("../lib/review-file-actions")
+	return {
+		...(actual as Record<string, unknown>),
+		fetchReviewFileBlob: vi.fn(async () => new Blob(["%PDF-1.4"], { type: "application/pdf" })),
+	}
+})
+
 const fixtures = vi.hoisted(() => ({
 	profile: {
 		id: "enp_1",
@@ -237,6 +251,12 @@ function zeroEdstRequest() {
 	} as unknown as DocumentReviewRequest
 }
 
+function expectLaterInDocument(earlier: Element, later: Element) {
+	expect(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+		Node.DOCUMENT_POSITION_FOLLOWING
+	)
+}
+
 describe("SendReviewQuoteDialog mobile page", () => {
 	beforeEach(() => {
 		// cmdk (desktop searchable Select) scrolls the active option into view; jsdom has no layout.
@@ -301,16 +321,13 @@ describe("SendReviewQuoteDialog mobile page", () => {
 			expect(el.className).not.toMatch(translucentBg)
 		}
 
-		expect(page).toHaveClass("bg-muted", "top-14", "right-0", "bottom-0", "left-0", "z-[55]")
-		expect(overlay).toHaveClass(
-			"bg-background",
-			"top-14",
-			"right-0",
-			"bottom-0",
-			"left-0",
-			"z-[55]",
-			"opacity-100"
-		)
+		expect(page).toHaveClass("bg-muted", "inset-0", "z-50", "h-dvh")
+		expect(page).not.toHaveClass("top-14")
+		expect(page).not.toHaveClass("z-[55]")
+		expect(page.className).toContain("pt-[env(safe-area-inset-top)]")
+		expect(overlay).toHaveClass("bg-background", "inset-0", "z-50", "opacity-100")
+		expect(overlay).not.toHaveClass("top-14")
+		expect(overlay).not.toHaveClass("z-[55]")
 
 		const docs = within(page).getByRole("region", { name: "Documents" })
 		const footer = within(page).getByText(/Total quoted/).parentElement
@@ -350,6 +367,9 @@ describe("SendReviewQuoteDialog mobile page", () => {
 		fireEvent.click(screen.getByRole("combobox", { name: "Notarial act" }))
 		const sheet = await screen.findByTestId("mobile-picker-sheet")
 		expect(sheet).toHaveAttribute("data-side", "bottom")
+		expect(sheet).toHaveClass("z-50")
+		expect(sheet).not.toHaveClass("z-[55]")
+		expectLaterInDocument(screen.getByTestId("send-quote-mobile-page"), sheet)
 		expect(within(sheet).getByText("Notarial act")).toBeVisible()
 		expect(
 			within(sheet).getByRole("option", { name: /Acknowledgment|Acknowledgement/i })
@@ -492,4 +512,80 @@ describe("SendReviewQuoteDialog mobile page", () => {
 			true
 		)
 	})
+
+	it("opens the Document type picker sheet above the send-quote page in portal order", async () => {
+		viewport.mobile = true
+		renderDialog(<SendReviewQuoteDialog request={pendingRequest()} open onOpenChange={vi.fn()} />)
+
+		const page = screen.getByTestId("send-quote-mobile-page")
+		fireEvent.click(screen.getByRole("combobox", { name: "Document type" }))
+		const sheet = await screen.findByTestId("mobile-picker-sheet")
+		expect(sheet).toHaveAttribute("data-side", "bottom")
+		expect(within(sheet).getByText("Document type")).toBeVisible()
+		expect(sheet).toHaveClass("z-50")
+		expect(page).toHaveClass("z-50")
+		expect(sheet).not.toHaveClass("z-[55]")
+		expectLaterInDocument(page, sheet)
+	})
+
+	it("opens the client upload preview for one document on mobile Review and keeps form state on back", async () => {
+		viewport.mobile = true
+		const request = {
+			...pendingRequest(),
+			files: [
+				{ ...reviewFile("file_1", "deed.pdf"), mimeType: "application/pdf", sizeBytes: 2048 },
+				{ ...reviewFile("file_2", "affidavit.pdf"), mimeType: "application/pdf", sizeBytes: 4096 },
+			],
+		}
+		renderDialog(<SendReviewQuoteDialog request={request} open onOpenChange={vi.fn()} />)
+
+		const page = screen.getByTestId("send-quote-mobile-page")
+		fireEvent.click(screen.getByRole("radio", { name: /1 Hour/ }))
+		expect(screen.getByRole("radio", { name: /1 Hour/ })).toHaveAttribute("aria-checked", "true")
+
+		const docs = within(page).getByRole("region", { name: "Documents" })
+		fireEvent.click(within(docs).getByRole("button", { name: /Documents/ }))
+		const affidavitRow = within(docs).getByText("affidavit.pdf").closest("div.space-y-3")
+		expect(affidavitRow).toBeTruthy()
+		fireEvent.click(within(affidavitRow as HTMLElement).getByRole("button", { name: /Review/ }))
+
+		const preview = await screen.findByRole("dialog", { name: /affidavit\.pdf/i })
+		expect(preview).toHaveClass("z-50")
+		expect(preview).not.toHaveClass("z-[55]")
+		expectLaterInDocument(screen.getByTestId("send-quote-mobile-page"), preview)
+		expect(within(preview).getByRole("button", { name: "Close preview" })).toBeVisible()
+		expect(within(preview).getByText("Document 1 of 1 · 4.0 KB")).toBeVisible()
+		expect(within(preview).getByText("Document 1 of 1")).toBeVisible()
+		expect(within(preview).queryByText("deed.pdf")).not.toBeInTheDocument()
+		expect(await within(preview).findByTestId("pdf-preview")).toHaveTextContent("affidavit.pdf")
+		expect(within(preview).getByRole("button", { name: "Previous document" })).toBeDisabled()
+		expect(within(preview).getByRole("button", { name: "Next document" })).toBeDisabled()
+
+		expect(screen.getByTestId("send-quote-mobile-page")).toBeInTheDocument()
+		fireEvent.click(within(preview).getByRole("button", { name: "Close preview" }))
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Close preview" })).not.toBeInTheDocument())
+		expect(screen.getByTestId("send-quote-mobile-page")).toBeVisible()
+		expect(screen.getByRole("radio", { name: /1 Hour/ })).toHaveAttribute("aria-checked", "true")
+		expect(screen.getByRole("combobox", { name: "Notarial act" })).toBeVisible()
+	})
+
+	it("keeps desktop Review on the existing document dialog, not the upload preview sheet", async () => {
+		viewport.mobile = false
+		renderDialog(<SendReviewQuoteDialog request={pendingRequest()} open onOpenChange={vi.fn()} />)
+
+		fireEvent.click(screen.getByRole("button", { name: /Review/ }))
+		await waitFor(() => {
+			expect(screen.getByText(/Review the uploaded document/)).toBeInTheDocument()
+		})
+		expect(screen.queryByRole("button", { name: "Close preview" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Previous document" })).not.toBeInTheDocument()
+		expect(screen.queryByTestId("send-quote-mobile-page")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("pdf-preview")).not.toBeInTheDocument()
+		const quoteDialog = screen.getByRole("dialog", { name: /Send quote/i })
+		expect(quoteDialog).not.toHaveClass("bg-muted")
+		expect(quoteDialog).not.toHaveClass("inset-0")
+		expect(quoteDialog).not.toHaveClass("top-14")
+		expect(quoteDialog).not.toHaveClass("z-[55]")
+	})
+
 })
