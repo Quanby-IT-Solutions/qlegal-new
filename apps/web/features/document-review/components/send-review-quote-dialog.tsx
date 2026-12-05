@@ -179,6 +179,8 @@ import {
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
 import { ConsultationSessionLengthStepper } from "./consultation-session-length-stepper"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { UploadedDocumentPreviewSheet } from "./uploaded-documents-sheet"
+import type { UploadedDocument } from "./documents-upload-step"
 import { HybridSetupPanel, type HybridSetupDraftState } from "./hybrid-setup-panel"
 import { MeetingAddressField } from "./meeting-address-field"
 import { NotarialCategoryField } from "./notarial-category-field"
@@ -467,6 +469,7 @@ function BookingSendReviewQuoteDialog({
 	} | null>(null)
 	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
+	const [mobilePreviewDoc, setMobilePreviewDoc] = React.useState<UploadedDocument | null>(null)
 	const removeFile = useRemoveDocumentReviewFileMutation()
 	const [removeTarget, setRemoveTarget] = React.useState<{
 		fileObjectId: string
@@ -762,6 +765,16 @@ function BookingSendReviewQuoteDialog({
 	}
 
 	function handleView(fileObjectId: string, displayName: string | null) {
+		if (isMobile) {
+			const file = request?.files?.find(f => f.fileObjectId === fileObjectId)
+			setMobilePreviewDoc({
+				fileObjectId,
+				displayName: (displayName ?? file?.displayName ?? fileObjectId).trim() || fileObjectId,
+				sizeBytes: typeof file?.sizeBytes === "number" ? file.sizeBytes : 0,
+				mimeType: file?.mimeType?.trim() || "application/pdf",
+			})
+			return
+		}
 		setReviewTarget({ fileObjectId, displayName })
 		setReviewDialogOpen(true)
 	}
@@ -1335,13 +1348,13 @@ function BookingSendReviewQuoteDialog({
 					data-testid={isMobile ? "send-quote-mobile-page" : undefined}
 					overlayClassName={
 						isMobile
-							? "top-14 right-0 bottom-0 left-0 z-[55] bg-background opacity-100 data-open:animate-none data-closed:animate-none supports-backdrop-filter:backdrop-blur-none"
+							? "inset-0 z-50 bg-background opacity-100 data-open:animate-none data-closed:animate-none supports-backdrop-filter:backdrop-blur-none"
 							: undefined
 					}
 					className={cn(
 						"flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl",
 						isMobile &&
-							"bg-muted data-open:zoom-in-100 data-closed:zoom-out-100 top-14 right-0 bottom-0 left-0 z-[55] h-auto max-h-none max-w-none translate-x-0 translate-y-0 rounded-none ring-0 data-closed:animate-none data-open:animate-none sm:max-w-none"
+							"bg-muted data-open:zoom-in-100 data-closed:zoom-out-100 inset-0 z-50 h-dvh max-h-dvh max-w-none translate-x-0 translate-y-0 rounded-none ring-0 pt-[env(safe-area-inset-top)] data-closed:animate-none data-open:animate-none sm:max-w-none"
 					)}
 				>
 					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
@@ -2659,6 +2672,15 @@ function BookingSendReviewQuoteDialog({
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
+			{isMobile && mobilePreviewDoc ? (
+				<UploadedDocumentPreviewSheet
+					documents={[mobilePreviewDoc]}
+					index={0}
+					onIndexChange={next => {
+						if (next === null) setMobilePreviewDoc(null)
+					}}
+				/>
+			) : null}
 			{request && !draft ? (
 				<EnpReviewDocumentDialog
 					open={reviewDialogOpen}
