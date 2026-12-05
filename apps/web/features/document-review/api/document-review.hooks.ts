@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
@@ -38,6 +39,28 @@ function reviewNeedsLiveRefresh(request: DocumentReviewRequest | undefined): boo
 	return (request.childAppointmentIds?.length ?? 0) === 0
 }
 
+/** open/pending wait for a claim or quote; quote_sent and pending REN-split stay on the faster poll. */
+function reviewIsWaitingForLiveUpdate(request: DocumentReviewRequest | undefined): boolean {
+	if (!request) return false
+	if (request.status === "open" || request.status === "pending") return true
+	return reviewNeedsLiveRefresh(request)
+}
+
+function reviewRequestRefetchInterval(
+	request: DocumentReviewRequest | undefined,
+	error: unknown
+): number | false {
+	const isWaiting = reviewIsWaitingForLiveUpdate(request)
+	// On error, last successful data (if any) still tells us the status. If the
+	// first fetch failed and there is no data, status is unknown — keep a 30s
+	// backoff so a transient 500 can recover without a reload or visibility event.
+	if (error) {
+		return isWaiting || !request ? 30_000 : false
+	}
+	if (!isWaiting) return false
+	return reviewNeedsLiveRefresh(request) ? 3_000 : 12_000
+}
+
 export function useDocumentReviewRequestsQuery() {
 	return useQuery<DocumentReviewRequest[]>({
 		...api.documentReviewRequest.list.queryOptions({
@@ -55,19 +78,40 @@ export function useDocumentReviewRequestsQuery() {
 }
 
 export function useDocumentReviewRequestQuery(id: string | undefined) {
-	return useQuery<DocumentReviewRequest>({
+	const query = useQuery<DocumentReviewRequest>({
 		...api.documentReviewRequest.get.queryOptions({
 			input: { id: id ?? "__none__" },
 		}),
 		enabled: Boolean(id),
 		staleTime: 0,
 		refetchOnWindowFocus: true,
-		refetchInterval: query => {
-			if (query.state.error) return false
-			return reviewNeedsLiveRefresh(query.state.data) ? 3_000 : false
-		},
+		refetchInterval: queryState =>
+			reviewRequestRefetchInterval(queryState.state.data, queryState.state.error),
 		refetchIntervalInBackground: false,
 	})
+
+	const refetch = query.refetch
+	const waiting = Boolean(id) && reviewIsWaitingForLiveUpdate(query.data)
+
+	useEffect(() => {
+		if (!waiting) return
+
+		const onVisibilityChange = () => {
+			if (document.visibilityState === "visible") void refetch()
+		}
+		const onPageShow = () => {
+			void refetch()
+		}
+
+		document.addEventListener("visibilitychange", onVisibilityChange)
+		window.addEventListener("pageshow", onPageShow)
+		return () => {
+			document.removeEventListener("visibilitychange", onVisibilityChange)
+			window.removeEventListener("pageshow", onPageShow)
+		}
+	}, [waiting, refetch])
+
+	return query
 }
 
 export function useCreateDocumentReviewRequestMutation() {

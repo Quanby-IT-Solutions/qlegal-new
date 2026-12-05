@@ -67,7 +67,7 @@ export function PrincipalDocumentApprovedNotifier() {
 		}
 
 		const alertPrincipal = (reviewRequestId: string, status: PrincipalReviewAttentionStatus) => {
-			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 
 			const shown = notifyPrincipalReviewAttention({
 				reviewRequestId,

@@ -1850,6 +1850,29 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(refetchMock).toHaveBeenCalledTimes(1)
 	})
 
+	it("shows the Review quote CTA after an update to quote_sent and does not auto-open the dialog", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = { ...requestFixture, status: "pending" }
+		const { rerender } = render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("button", { name: "Review quote" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+		socketHandlers.get("document-review:updated")?.({
+			reviewRequestId: "review_123",
+			status: "quote_sent",
+		} as never)
+
+		expect(refetchMock).toHaveBeenCalled()
+
+		requestData = { ...requestFixture, status: "quote_sent" }
+		rerender(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+		expect(screen.queryByText("Quote dialog")).not.toBeInTheDocument()
+	})
+
 	it("applies a stamped websocket update once and drops stale versions (SE-5)", () => {
 		resetRealtimeEventGuard()
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
