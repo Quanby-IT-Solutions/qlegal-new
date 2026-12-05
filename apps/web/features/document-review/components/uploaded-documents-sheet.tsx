@@ -77,6 +77,7 @@ export function UploadedDocumentsSheet({
 	renderRowActions,
 	label = "Uploaded documents",
 	selectionMissing = false,
+	offscreen = false,
 	floatingAction,
 }: {
 	documents: UploadedDocument[]
@@ -105,6 +106,12 @@ export function UploadedDocumentsSheet({
 	label?: string
 	/** Next was tapped before any document was picked: rows and checkboxes turn red. */
 	selectionMissing?: boolean
+	/**
+	 * Slide the sheet off screen and out of sight while the on-screen keyboard is up for a
+	 * field elsewhere on the page. It stays mounted, so its open/closed state and height
+	 * come back untouched.
+	 */
+	offscreen?: boolean
 	/**
 	 * A round button that rides on the sheet's top edge, right side (e.g. QChat). It lives
 	 * inside the sheet, so it follows the edge as the sheet opens, closes or is dragged.
@@ -258,12 +265,14 @@ export function UploadedDocumentsSheet({
 				aria-label={label}
 				data-state={expanded ? "expanded" : "collapsed"}
 				data-dragging={drag ? "" : undefined}
+				data-offscreen={offscreen ? "" : undefined}
 				className={cn(
 					"bg-card text-card-foreground fixed inset-x-0 bottom-0 z-30 flex flex-col rounded-t-3xl border-t shadow-[0_-8px_28px_-12px_rgb(0_0_0/0.18)]",
 					showList && "max-h-[min(70lvh,calc(100lvh-7rem))]",
 					className,
 					showList && expandedClassName,
-					drag?.settling && "transition-transform duration-200 ease-out"
+					drag?.settling && "transition-transform duration-200 ease-out",
+					offscreen && "pointer-events-none invisible translate-y-full"
 				)}
 				style={drag ? { transform: `translateY(${drag.offset}px)` } : undefined}
 				onTransitionEnd={event => {

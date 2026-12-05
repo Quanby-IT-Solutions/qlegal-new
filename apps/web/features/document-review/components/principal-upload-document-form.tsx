@@ -42,6 +42,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { useMobileKeyboardOpen } from "@/core/hooks/use-mobile-keyboard-open"
 import { isGuidedUploadEnabled } from "@/core/lib/guided-upload-flag"
 import { isoToManilaDateTimeLocal, manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -588,6 +589,8 @@ export function PrincipalUploadDocumentForm({
 	/** Below `md` the page uses the bottom-sheet layout (files in a sheet, floating Next). */
 	const isMobile = useIsMobile()
 	const mobileSheetLayout = pageLayout && isMobile
+	/** Keyboard up for a field on the page: the sheet and the floating action row step aside. */
+	const keyboardOpen = useMobileKeyboardOpen(mobileSheetLayout)
 	const uploadSectionRef = React.useRef<HTMLElement>(null)
 	const scrollToDocumentsPending = React.useRef(false)
 	React.useLayoutEffect(() => {
@@ -895,7 +898,8 @@ export function PrincipalUploadDocumentForm({
 		setDetailsAttempted(false)
 		setDocumentPageIndex(0)
 		setMobileDocumentPicked(false)
-		setMobileSheetExpanded(true)
+		// Guided upload shows the form before a pick, so the switcher starts closed over it.
+		setMobileSheetExpanded(!guide.enabled)
 		setMobileSelectionMissing(false)
 		setWizardStep("details")
 	}
@@ -1611,6 +1615,7 @@ export function PrincipalUploadDocumentForm({
 			{mobileSheetLayout && uploadedDocs.length > 0 ? (
 				<UploadedDocumentsSheet
 					documents={uploadedDocs}
+					offscreen={keyboardOpen}
 					onRemove={
 						wizardStep === "request" || isConsultation
 							? fileObjectId =>
@@ -2141,7 +2146,8 @@ export function PrincipalUploadDocumentForm({
 							"sticky bottom-0 z-20 rounded-b-2xl px-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-sm lg:static",
 						// Mobile: Next floats over the page and the documents sheet, with no bar behind it.
 						pageLayout &&
-							"max-md:pointer-events-none max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:rounded-none max-md:border-t-0 max-md:bg-transparent max-md:pt-0 max-md:shadow-none"
+							"max-md:pointer-events-none max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:rounded-none max-md:border-t-0 max-md:bg-transparent max-md:pt-0 max-md:shadow-none",
+						keyboardOpen && "max-md:invisible"
 					)}
 				>
 					{(wizardStep === "details" || isConsultation) && submissionBlockers.length > 0 ? (

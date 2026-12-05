@@ -14,6 +14,7 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { manilaDateTimeLocalToIso, manilaNowDateTimeLocal } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 import { TakenSchedulesForDay } from "@/features/appointments/components/taken-schedules-for-day"
@@ -85,6 +86,7 @@ export function NotarizationDocumentInfoFields({
 	showErrors?: boolean
 	enpName?: string | null
 }) {
+	const isMobile = useIsMobile()
 	const fieldErrors = notarizationDocumentDetailsFieldErrors(value)
 	const mustBeUnsigned = notarialActRequiresUnsigned(value.notarizationType)
 	const started =
@@ -146,6 +148,8 @@ export function NotarizationDocumentInfoFields({
 					}}
 					disabled={disabled}
 					placeholder="Why do you need this document notarized or this notarial request?"
+					// iOS offers contact / address autofill on free text; it covers the form.
+					autoComplete={mobileFlat && isMobile ? "off" : undefined}
 					aria-invalid={purposeError ? true : undefined}
 					aria-describedby={
 						[`${idPrefix}purpose-helper`, purposeError ? `${idPrefix}purpose-error` : null]
