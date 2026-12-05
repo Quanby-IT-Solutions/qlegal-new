@@ -18,6 +18,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { cn } from "@/core/lib/utils"
 import { EdstGraphicStamp, EdstTextStamp } from "@/features/edst/components/edst-stamp"
+import { useHideSendQuoteMobileHints } from "@/features/document-review/lib/send-quote-mobile-hints"
 
 export type EdstQuoteStampDraft = {
 	amountPhp: string
@@ -78,6 +79,7 @@ export function EdstQuoteAttach({
 	/** Mobile quote sheet: EDST PAID gets its own separated section with no white card. */
 	flat?: boolean
 }) {
+	const hideHelpers = useHideSendQuoteMobileHints()
 	const floor = Math.max(EDST_COUNT_MIN, Math.min(EDST_COUNT_MAX, Math.floor(minCount)))
 	const edstCount = Math.max(floor, normalizeEdstCount(count))
 	const rows = resizeEdstStampDrafts(stamps, edstCount)
@@ -119,7 +121,9 @@ export function EdstQuoteAttach({
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div className="space-y-0.5">
 					<Label className="text-xs">eDST stamps</Label>
-					<p className="text-muted-foreground text-xs leading-snug">{stampHint}</p>
+					{hideHelpers ? null : (
+						<p className="text-muted-foreground text-xs leading-snug">{stampHint}</p>
+					)}
 				</div>
 				{editable ? (
 					<div className="flex items-center gap-1.5">
@@ -189,9 +193,11 @@ export function EdstQuoteAttach({
 									})
 								}
 							/>
-							<p className="text-muted-foreground text-xs">
-								Letters and numbers only; no spaces or special characters.
-							</p>
+							{hideHelpers ? null : (
+								<p className="text-muted-foreground text-xs">
+									Letters and numbers only; no spaces or special characters.
+								</p>
+							)}
 						</div>
 					</div>
 				</div>
@@ -215,7 +221,7 @@ export function EdstQuoteAttach({
 						/>
 					</div>
 				</div>
-			) : editable ? (
+			) : editable && !hideHelpers ? (
 				<p className="text-muted-foreground text-xs">
 					Use + to attach a documentary stamp for this document.
 				</p>
