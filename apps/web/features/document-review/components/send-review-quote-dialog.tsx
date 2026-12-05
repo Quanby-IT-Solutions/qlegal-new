@@ -80,7 +80,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { SelectAppearanceContext } from "@/core/components/ui/select"
+import { SearchableSelectScope } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import {
 	Tooltip,
@@ -115,6 +115,7 @@ import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolv
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
+import { SendQuoteMobileHintsContext } from "../lib/send-quote-mobile-hints"
 import {
 	EdstQuoteAttach,
 	resizeEdstStampDrafts,
@@ -1326,20 +1327,21 @@ function BookingSendReviewQuoteDialog({
 	}
 
 	return (
-		<SelectAppearanceContext.Provider value={true}>
+		<SearchableSelectScope mobileSheet={isMobile}>
+			<SendQuoteMobileHintsContext.Provider value={isMobile}>
 			<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 				<DialogContent
 					showCloseButton={!isMobile}
 					data-testid={isMobile ? "send-quote-mobile-page" : undefined}
 					overlayClassName={
 						isMobile
-							? "top-14 bg-transparent supports-backdrop-filter:backdrop-blur-none"
+							? "top-14 right-0 bottom-0 left-0 z-[55] bg-background opacity-100 data-open:animate-none data-closed:animate-none supports-backdrop-filter:backdrop-blur-none"
 							: undefined
 					}
 					className={cn(
 						"flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl",
 						isMobile &&
-							"bg-muted/40 data-open:zoom-in-100 data-closed:zoom-out-100 top-14 bottom-0 left-0 h-auto max-h-none max-w-none translate-x-0 translate-y-0 rounded-none ring-0 sm:max-w-none"
+							"bg-muted data-open:zoom-in-100 data-closed:zoom-out-100 top-14 right-0 bottom-0 left-0 z-[55] h-auto max-h-none max-w-none translate-x-0 translate-y-0 rounded-none ring-0 data-closed:animate-none data-open:animate-none sm:max-w-none"
 					)}
 				>
 					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
@@ -1427,11 +1429,15 @@ function BookingSendReviewQuoteDialog({
 										{signerAdmissionFields}
 										<div>
 											<h3 className="text-sm font-medium">Meeting time</h3>
-											<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
-												{request.proposedSlots?.[0]
-													? clientRequestedScheduleSentence(request.proposedSlots[0])
-													: "Set the consultation time (Philippine time)."}
-											</p>
+											{request.proposedSlots?.[0] ? (
+												<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
+													{clientRequestedScheduleSentence(request.proposedSlots[0])}
+												</p>
+											) : isMobile ? null : (
+												<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
+													Set the consultation time (Philippine time).
+												</p>
+											)}
 										</div>
 										<ConsultationDateTimeFields
 											key={request.id}
@@ -1526,7 +1532,9 @@ function BookingSendReviewQuoteDialog({
 													value={consultationFeePhp}
 													onChange={e => setConsultationFeePhp(e.target.value)}
 												/>
-												<p className="text-muted-foreground text-xs">{consultationFeeHelper}</p>
+												{isMobile ? null : (
+													<p className="text-muted-foreground text-xs">{consultationFeeHelper}</p>
+												)}
 											</div>
 											<ConsultationSessionLengthStepper
 												minutes={consultationDurationMinutes}
@@ -2280,6 +2288,16 @@ function BookingSendReviewQuoteDialog({
 										/>
 									</QuoteSection>
 								) : null}
+								{!isMobile && !isConsultationQuote && !clientPaysOnPlatform ? (
+									<p className="text-muted-foreground text-xs">
+										₱0 quote — the client only needs to accept. Remarks above are shown to them.
+									</p>
+								) : !isMobile && isConsultationQuote && !clientPaysOnPlatform ? (
+									<p className="text-muted-foreground text-xs">
+										₱0 consultation — the client only needs to accept.
+									</p>
+								) : null}
+
 								{clientPaysOnPlatform ? (
 									<>
 										<EnpClientPaymentOptionsPreview
@@ -2293,15 +2311,7 @@ function BookingSendReviewQuoteDialog({
 											idPrefix="review-quote-external"
 										/>
 									</>
-								) : !isConsultationQuote ? (
-									<p className="text-muted-foreground text-xs">
-										₱0 quote — the client only needs to accept. Remarks above are shown to them.
-									</p>
-								) : (
-									<p className="text-muted-foreground text-xs">
-										₱0 consultation — the client only needs to accept.
-									</p>
-								)}
+								) : null}
 
 								{/*
 								 * Last thing before sending, under the documents and the fee: what the
@@ -2698,7 +2708,8 @@ function BookingSendReviewQuoteDialog({
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
-		</SelectAppearanceContext.Provider>
+			</SendQuoteMobileHintsContext.Provider>
+		</SearchableSelectScope>
 	)
 }
 

@@ -9,6 +9,8 @@ import {
 
 import { cn } from "@/core/lib/utils"
 
+import { useHideSendQuoteMobileHints } from "../lib/send-quote-mobile-hints"
+
 /** hh:mm:ss; ceil so the last second does not flash 00:00:00 early. */
 function formatRemaining(ms: number): string {
 	return formatQuotePaymentCountdown(Math.ceil(ms / 1000))
@@ -44,6 +46,7 @@ export function MarketplaceOfferCountdown({
 	mode = "send-quote",
 	paused = false,
 }: MarketplaceOfferCountdownProps) {
+	const hideHelpers = useHideSendQuoteMobileHints()
 	const untilMs = offersOpenUntil ? Date.parse(offersOpenUntil) : NaN
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
 
@@ -138,7 +141,9 @@ export function MarketplaceOfferCountdown({
 						style={{ width: `${Math.min(100, Math.max(0, elapsedRatio * 100))}%` }}
 					/>
 				</div>
-				<p className="text-muted-foreground mt-2.5 text-[12.5px] leading-normal">{detail}</p>
+				{hideHelpers ? null : (
+					<p className="text-muted-foreground mt-2.5 text-[12.5px] leading-normal">{detail}</p>
+				)}
 			</div>
 		)
 	}
@@ -172,7 +177,9 @@ export function MarketplaceOfferCountdown({
 					style={{ width: `${Math.min(100, Math.max(0, elapsedRatio * 100))}%` }}
 				/>
 			</div>
-			<p className="text-muted-foreground text-[0.6875rem] leading-relaxed">{detail}</p>
+			{hideHelpers ? null : (
+				<p className="text-muted-foreground text-[0.6875rem] leading-relaxed">{detail}</p>
+			)}
 		</div>
 	)
 }
