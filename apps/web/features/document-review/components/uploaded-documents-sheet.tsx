@@ -245,13 +245,22 @@ export function UploadedDocumentsSheet({
 	const peek = current ?? first
 	return (
 		<>
+			{/*
+			  Open height uses lvh, not dvh. iOS Safari shrinks dvh (and often the layout
+			  viewport) when the keyboard opens; this sheet is position:fixed; bottom:0, so a
+			  dvh max-height retargets to the visible area above the keyboard and the sheet
+			  appears to grow over the form. lvh stays at the pre-keyboard size. The viewport
+			  cap applies only while the list is shown; a collapsed sheet is content-sized so
+			  a keyboard resize cannot stretch it or snap it open.
+			*/}
 			<section
 				ref={sectionRef}
 				aria-label={label}
 				data-state={expanded ? "expanded" : "collapsed"}
 				data-dragging={drag ? "" : undefined}
 				className={cn(
-					"bg-card text-card-foreground fixed inset-x-0 bottom-0 z-30 flex max-h-[min(70dvh,calc(100dvh-7rem))] flex-col rounded-t-3xl border-t shadow-[0_-8px_28px_-12px_rgb(0_0_0/0.18)]",
+					"bg-card text-card-foreground fixed inset-x-0 bottom-0 z-30 flex flex-col rounded-t-3xl border-t shadow-[0_-8px_28px_-12px_rgb(0_0_0/0.18)]",
+					showList && "max-h-[min(70lvh,calc(100lvh-7rem))]",
 					className,
 					showList && expandedClassName,
 					drag?.settling && "transition-transform duration-200 ease-out"

@@ -1629,8 +1629,8 @@ export function PrincipalUploadDocumentForm({
 								// Expanded, the switcher reaches up to the title (below the instruction
 								// before anything is picked) so the form behind stays covered.
 								expandedClassName: mobileDocumentPicked
-									? "h-[calc(100dvh-7rem)] max-h-[calc(100dvh-7rem)]"
-									: "h-[calc(100dvh-10.5rem)] max-h-[calc(100dvh-10.5rem)]",
+									? "h-[calc(100lvh-7rem)] max-h-[calc(100lvh-7rem)]"
+									: "h-[calc(100lvh-10.5rem)] max-h-[calc(100lvh-10.5rem)]",
 							}
 						: {})}
 				/>
