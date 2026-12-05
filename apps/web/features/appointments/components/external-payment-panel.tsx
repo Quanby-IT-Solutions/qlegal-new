@@ -113,6 +113,8 @@ export function ExternalPaymentPanel({
 	const [error, setError] = React.useState<string | null>(null)
 	const [uploading, setUploading] = React.useState(false)
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
+	const referenceInputRef = React.useRef<HTMLInputElement>(null)
+	const [invalidField, setInvalidField] = React.useState<"reference" | "receipt" | null>(null)
 	/** File id from an upload whose proof submit did not finish. */
 	const uploadedProofRef = React.useRef<{
 		name: string
@@ -127,6 +129,19 @@ export function ExternalPaymentPanel({
 		const next = e.target.files?.[0] ?? null
 		setError(next ? validateQuotePaymentProofFile(next) : null)
 		setFile(next)
+		if (next && !validateQuotePaymentProofFile(next)) {
+			setInvalidField(current => (current === "receipt" ? null : current))
+		}
+	}
+
+	function revealInvalidField(field: "reference" | "receipt") {
+		setInvalidField(field)
+		if (!submitInFooter) return
+		const el = field === "reference" ? referenceInputRef.current : fileInputRef.current
+		requestAnimationFrame(() => {
+			el?.scrollIntoView({ block: "center" })
+			el?.focus()
+		})
 	}
 
 	async function handleSubmit(e: React.FormEvent) {
@@ -135,18 +150,22 @@ export function ExternalPaymentPanel({
 		const ref = referenceNo.trim()
 		if (!file) {
 			setError("Attach a screenshot or receipt of your payment.")
+			revealInvalidField(ref ? "receipt" : "reference")
 			return
 		}
 		if (!ref) {
 			setError("Enter the reference number from your payment.")
+			revealInvalidField("reference")
 			return
 		}
 		const fileError = validateQuotePaymentProofFile(file)
 		if (fileError) {
 			setError(fileError)
+			revealInvalidField("receipt")
 			return
 		}
 		setError(null)
+		setInvalidField(null)
 		setUploading(true)
 		try {
 			const previous = uploadedProofRef.current
@@ -187,16 +206,37 @@ export function ExternalPaymentPanel({
 			) : null}
 
 			{submitted ? (
-				<Alert>
-					<HugeiconsIcon icon={Time04Icon} strokeWidth={2} />
-					<AlertTitle>Waiting for your notary to confirm</AlertTitle>
-					<AlertDescription>
-						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							Proof sent{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""}. Your
-							booking is confirmed once your notary checks the payment.
-						</p>
-					</AlertDescription>
-				</Alert>
+				<>
+					<Alert>
+						<HugeiconsIcon icon={Time04Icon} strokeWidth={2} />
+						<AlertTitle>Waiting for your notary to confirm</AlertTitle>
+						<AlertDescription>
+							<p className="text-muted-foreground text-left text-xs leading-relaxed">
+								Proof sent{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""}. Your
+								booking is confirmed once your notary checks the payment.
+							</p>
+						</AlertDescription>
+					</Alert>
+					{submitInFooter && submitContainer
+						? createPortal(
+								<div
+									role="status"
+									data-proof-submit=""
+									aria-disabled="true"
+									className="bg-muted text-muted-foreground pointer-events-none flex h-12 w-full items-center justify-center gap-1.5 rounded-xl px-2 text-center text-xs leading-tight font-medium"
+								>
+									<HugeiconsIcon
+										icon={Time04Icon}
+										strokeWidth={2}
+										className="size-4 shrink-0"
+										aria-hidden
+									/>
+									Waiting for your notary to approve your payment
+								</div>,
+								submitContainer
+							)
+						: null}
+				</>
 			) : (
 				<form id={formId} className="space-y-3" onSubmit={e => void handleSubmit(e)} noValidate>
 					{summary.proofStatus === "rejected" ? (
@@ -212,12 +252,19 @@ export function ExternalPaymentPanel({
 					<div className="space-y-1.5">
 						<Label htmlFor={`external-proof-ref-${appointmentId}`}>Reference number</Label>
 						<Input
+							ref={referenceInputRef}
 							id={`external-proof-ref-${appointmentId}`}
 							value={referenceNo}
-							onChange={e => setReferenceNo(e.target.value)}
+							onChange={e => {
+								setReferenceNo(e.target.value)
+								if (e.target.value.trim()) {
+									setInvalidField(current => (current === "reference" ? null : current))
+								}
+							}}
 							maxLength={100}
 							placeholder="e.g. 1234 567 890123"
 							disabled={busy}
+							aria-invalid={invalidField === "reference" || undefined}
 						/>
 					</div>
 					<div className="space-y-1.5">
@@ -229,6 +276,7 @@ export function ExternalPaymentPanel({
 							accept={QUOTE_PAYMENT_PROOF_ACCEPT}
 							onChange={handleFileChange}
 							disabled={busy}
+							aria-invalid={invalidField === "receipt" || undefined}
 						/>
 						<p className="text-muted-foreground text-xs">PDF, PNG, JPG, or WEBP up to 10MB.</p>
 					</div>

@@ -40,10 +40,14 @@ function summary(
 	}
 }
 
+const scrollIntoView = vi.fn()
+
 describe("ExternalPaymentPanel", () => {
 	beforeEach(() => {
 		mutateAsync.mockReset().mockResolvedValue({})
 		uploadQuotePaymentProof.mockReset().mockResolvedValue({ fileObjectId: "file-1" })
+		scrollIntoView.mockReset()
+		Element.prototype.scrollIntoView = scrollIntoView
 	})
 
 	it("shows where to pay and the amount", () => {
@@ -185,8 +189,34 @@ describe("ExternalPaymentPanel", () => {
 		slot.remove()
 	})
 
-	it("renders nothing in the footer once proof is submitted", () => {
+	it("footer Submit with no receipt scrolls to and focuses the receipt input", async () => {
+		const user = userEvent.setup()
 		const slot = document.createElement("div")
+		document.body.appendChild(slot)
+		render(
+			<ExternalPaymentPanel
+				appointmentId="apt-1"
+				summary={summary()}
+				amountDuePhp={1500}
+				submitContainer={slot}
+			/>
+		)
+
+		await user.type(screen.getByLabelText("Reference number"), "REF-123")
+		await user.click(within(slot).getByRole("button", { name: "Submit" }))
+
+		const receipt = screen.getByLabelText("Receipt or screenshot")
+		expect(screen.getByRole("alert")).toHaveTextContent(/Attach a screenshot or receipt/)
+		expect(receipt).toHaveAttribute("aria-invalid", "true")
+		await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" }))
+		expect(receipt).toHaveFocus()
+		expect(mutateAsync).not.toHaveBeenCalled()
+		slot.remove()
+	})
+
+	it("renders a waiting status in the footer once proof is submitted", () => {
+		const slot = document.createElement("div")
+		document.body.appendChild(slot)
 		render(
 			<ExternalPaymentPanel
 				appointmentId="apt-1"
@@ -195,6 +225,50 @@ describe("ExternalPaymentPanel", () => {
 				submitContainer={slot}
 			/>
 		)
-		expect(slot).toBeEmptyDOMElement()
+		expect(screen.getByText("Waiting for your notary to confirm")).toBeInTheDocument()
+		const waiting = within(slot).getByRole("status")
+		expect(waiting).toHaveTextContent("Waiting for your notary to approve your payment")
+		expect(waiting).toHaveAttribute("data-proof-submit", "")
+		expect(waiting).toHaveClass("h-12", "rounded-xl")
+		expect(waiting).toHaveAttribute("aria-disabled", "true")
+		expect(within(slot).queryByRole("button", { name: "Submit" })).not.toBeInTheDocument()
+		expect(screen.queryByText(/Upload your proof of payment/)).not.toBeInTheDocument()
+		slot.remove()
+	})
+
+	it("renders footer Submit again after the proof is rejected", () => {
+		const slot = document.createElement("div")
+		document.body.appendChild(slot)
+		render(
+			<ExternalPaymentPanel
+				appointmentId="apt-1"
+				summary={summary({ proofStatus: "rejected", rejectionReason: "Amount not received" })}
+				amountDuePhp={1500}
+				submitContainer={slot}
+			/>
+		)
+		expect(within(slot).getByRole("button", { name: "Submit" })).toBeInTheDocument()
+		expect(
+			screen.queryByText("Waiting for your notary to approve your payment")
+		).not.toBeInTheDocument()
+		slot.remove()
+	})
+
+	it("desktop submitted state keeps the inline waiting alert and no footer status", () => {
+		const { container } = render(
+			<ExternalPaymentPanel
+				appointmentId="apt-1"
+				summary={summary({ proofStatus: "submitted", referenceNo: "REF-1", hasProof: true })}
+				amountDuePhp={1500}
+			/>
+		)
+		expect(screen.getByText("Waiting for your notary to confirm")).toBeInTheDocument()
+		expect(
+			screen.queryByText("Waiting for your notary to approve your payment")
+		).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Submit proof of payment" })
+		).not.toBeInTheDocument()
+		expect(container.querySelector("[data-proof-submit]")).toBeNull()
 	})
 })

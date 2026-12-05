@@ -19,7 +19,10 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 }))
 
 const viewport = vi.hoisted(() => ({ mobile: false }))
-const paymentMock = vi.hoisted(() => ({ proofSubmit: false }))
+const paymentMock = vi.hoisted(() => ({
+	proofSubmit: false,
+	proofStatus: "awaiting_proof" as string,
+}))
 
 vi.mock("@/core/hooks/use-mobile", () => ({
 	useIsMobile: () => viewport.mobile,
@@ -39,7 +42,18 @@ vi.mock("@/features/appointments/components/booking-quote-payment-content", () =
 	}) => (
 		<div data-testid="inline-payment" data-variant={variant ?? "default"}>
 			Payment
-			{actionsContainer && paymentMock.proofSubmit
+			{actionsContainer && paymentMock.proofStatus === "submitted"
+				? createPortal(
+						<div
+							role="status"
+							data-proof-submit=""
+							className="bg-muted text-muted-foreground flex h-12 w-full items-center justify-center rounded-xl text-xs"
+						>
+							Waiting for your notary to approve your payment
+						</div>,
+						actionsContainer
+					)
+				: actionsContainer && paymentMock.proofSubmit
 				? createPortal(
 						<button type="submit" data-proof-submit="" className="h-12 rounded-xl text-base">
 							Submit
@@ -108,6 +122,7 @@ describe("DocumentReviewQuoteDialog", () => {
 		vi.clearAllMocks()
 		viewport.mobile = false
 		paymentMock.proofSubmit = false
+		paymentMock.proofStatus = "awaiting_proof"
 		ensureMutateAsync.mockResolvedValue({ appointmentId: "apt_1" })
 	})
 
@@ -572,6 +587,36 @@ describe("DocumentReviewQuoteDialog", () => {
 				"group-has-[[data-proof-submit]]/sheet-footer:justify-start"
 			)
 			expect(total.closest(".group\\/sheet-footer")).not.toBeNull()
+		})
+
+		it("submitted proof: waiting status in the footer, no upload hint, total stays left", async () => {
+			paymentMock.proofStatus = "submitted"
+			render(<DocumentReviewQuoteDialog request={quoteSent} open onOpenChange={vi.fn()} />)
+
+			const slot = await screen.findByTestId("review-quote-sheet-actions")
+			const waiting = await within(slot).findByRole("status")
+			expect(waiting).toHaveTextContent("Waiting for your notary to approve your payment")
+			expect(waiting).toHaveAttribute("data-proof-submit", "")
+			expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument()
+			expect(screen.queryByText(/Upload your proof of payment/)).not.toBeInTheDocument()
+			expect(screen.getByRole("button", { name: "Decline" })).toBeVisible()
+			const total = screen.getByTestId("review-quote-sheet-total")
+			expect(total.className).toContain(
+				"group-has-[[data-proof-submit]]/sheet-footer:justify-start"
+			)
+		})
+
+		it("rejected proof: footer shows Submit again, not the waiting status", async () => {
+			paymentMock.proofSubmit = true
+			paymentMock.proofStatus = "rejected"
+			render(<DocumentReviewQuoteDialog request={quoteSent} open onOpenChange={vi.fn()} />)
+
+			const slot = await screen.findByTestId("review-quote-sheet-actions")
+			expect(await within(slot).findByRole("button", { name: "Submit" })).toBeVisible()
+			expect(
+				screen.queryByText("Waiting for your notary to approve your payment")
+			).not.toBeInTheDocument()
+			expect(screen.queryByText(/Upload your proof of payment/)).not.toBeInTheDocument()
 		})
 
 		it("routes a cash confirm from the sheet through the cash accept", async () => {
