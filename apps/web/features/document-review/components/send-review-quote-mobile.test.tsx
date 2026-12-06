@@ -294,9 +294,18 @@ describe("SendReviewQuoteDialog mobile page", () => {
 		expect(within(docs).getByRole("button", { name: /Save/ })).toBeVisible()
 		expect(within(docs).getByRole("button", { name: "Remove" })).toBeVisible()
 
-		expect(within(page).getByText(/Total quoted/)).toBeVisible()
+		const totalRow = within(page).getByText(/Total quoted/)
+		expect(totalRow).toBeVisible()
+		expect(totalRow).toHaveClass("flex", "w-full", "justify-between")
+		expect(totalRow.className).not.toMatch(/(?:^|\s)truncate(?:\s|$)/)
+		const amount = totalRow.querySelector("span")
+		expect(amount).toBeTruthy()
+		expect(amount).toHaveClass("whitespace-nowrap", "shrink-0")
+		expect(amount?.className).not.toMatch(/(?:^|\s)truncate(?:\s|$)/)
 		const cancel = within(page).getByRole("button", { name: "Cancel" })
 		const send = within(page).getByRole("button", { name: "Send quote" })
+		expectLaterInDocument(totalRow, cancel)
+		expect(cancel.parentElement).toHaveClass("grid", "grid-cols-2")
 		for (const button of [cancel, send]) {
 			expect(button).toHaveClass("rounded-xl", "h-12", "text-base")
 			expect(button).not.toHaveClass("rounded-full")
@@ -347,6 +356,16 @@ describe("SendReviewQuoteDialog mobile page", () => {
 		expect(screen.getByRole("button", { name: /Review/ })).toBeVisible()
 		expect(screen.getByText("eDST is non-refundable.")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Send quote" })).not.toHaveClass("rounded-xl")
+		const desktopTotal = screen.getByText(/Total quoted/)
+		expect(desktopTotal.className).not.toMatch(/(?:^|\s)(?:flex|w-full|justify-between|truncate)(?:\s|$)/)
+		expect(desktopTotal.querySelector("span")?.className).not.toMatch(
+			/(?:^|\s)(?:truncate|whitespace-nowrap|shrink-0)(?:\s|$)/
+		)
+		const desktopCancel = screen.getByRole("button", { name: "Cancel" })
+		expect(desktopCancel.parentElement).toHaveClass("flex")
+		expect(desktopCancel.parentElement).not.toHaveClass("grid", "grid-cols-2")
+		expect(desktopTotal.parentElement).toHaveClass("flex-wrap")
+		expect(desktopTotal.parentElement).not.toHaveClass("flex-col")
 
 		const dialog = screen.getByRole("dialog")
 		expect(dialog).not.toHaveAttribute("data-testid", "send-quote-mobile-page")

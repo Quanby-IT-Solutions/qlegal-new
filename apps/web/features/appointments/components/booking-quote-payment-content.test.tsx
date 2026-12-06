@@ -272,5 +272,6 @@ describe("BookingQuotePaymentContent client channel choice", () => {
 			screen.getByText("Upload your proof of payment so your notary can confirm")
 		).toBeVisible()
 		expect(screen.queryByText("Waiting for your notary to approve your payment")).toBeNull()
+		expect(screen.queryByText("Awaiting approval")).toBeNull()
 	})
 })

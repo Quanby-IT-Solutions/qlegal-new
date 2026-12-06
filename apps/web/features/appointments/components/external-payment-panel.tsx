@@ -222,8 +222,8 @@ export function ExternalPaymentPanel({
 								<div
 									role="status"
 									data-proof-submit=""
-									aria-disabled="true"
-									className="bg-muted text-muted-foreground pointer-events-none flex h-12 w-full items-center justify-center gap-1.5 rounded-xl px-2 text-center text-xs leading-tight font-medium"
+									data-proof-waiting=""
+									className="text-muted-foreground flex items-center gap-1.5 text-sm whitespace-nowrap"
 								>
 									<HugeiconsIcon
 										icon={Time04Icon}
@@ -231,7 +231,7 @@ export function ExternalPaymentPanel({
 										className="size-4 shrink-0"
 										aria-hidden
 									/>
-									Waiting for your notary to approve your payment
+									Awaiting approval
 								</div>,
 								submitContainer
 							)

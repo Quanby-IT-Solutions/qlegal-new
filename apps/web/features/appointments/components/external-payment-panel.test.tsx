@@ -227,12 +227,14 @@ describe("ExternalPaymentPanel", () => {
 		)
 		expect(screen.getByText("Waiting for your notary to confirm")).toBeInTheDocument()
 		const waiting = within(slot).getByRole("status")
-		expect(waiting).toHaveTextContent("Waiting for your notary to approve your payment")
+		expect(waiting).toHaveTextContent("Awaiting approval")
 		expect(waiting).toHaveAttribute("data-proof-submit", "")
-		expect(waiting).toHaveClass("h-12", "rounded-xl")
-		expect(waiting).toHaveAttribute("aria-disabled", "true")
+		expect(waiting).toHaveAttribute("data-proof-waiting", "")
+		expect(waiting).toHaveClass("text-sm", "whitespace-nowrap")
+		expect(waiting).not.toHaveClass("h-12", "rounded-xl", "bg-muted")
 		expect(within(slot).queryByRole("button", { name: "Submit" })).not.toBeInTheDocument()
 		expect(screen.queryByText(/Upload your proof of payment/)).not.toBeInTheDocument()
+		expect(screen.queryByText("Waiting for your notary to approve your payment")).not.toBeInTheDocument()
 		slot.remove()
 	})
 
@@ -248,6 +250,7 @@ describe("ExternalPaymentPanel", () => {
 			/>
 		)
 		expect(within(slot).getByRole("button", { name: "Submit" })).toBeInTheDocument()
+		expect(screen.queryByText("Awaiting approval")).not.toBeInTheDocument()
 		expect(
 			screen.queryByText("Waiting for your notary to approve your payment")
 		).not.toBeInTheDocument()
@@ -263,6 +266,7 @@ describe("ExternalPaymentPanel", () => {
 			/>
 		)
 		expect(screen.getByText("Waiting for your notary to confirm")).toBeInTheDocument()
+		expect(screen.queryByText("Awaiting approval")).not.toBeInTheDocument()
 		expect(
 			screen.queryByText("Waiting for your notary to approve your payment")
 		).not.toBeInTheDocument()
@@ -270,5 +274,6 @@ describe("ExternalPaymentPanel", () => {
 			screen.queryByRole("button", { name: "Submit proof of payment" })
 		).not.toBeInTheDocument()
 		expect(container.querySelector("[data-proof-submit]")).toBeNull()
+		expect(container.querySelector("[data-proof-waiting]")).toBeNull()
 	})
 })
