@@ -42,6 +42,7 @@ import { useEdstDocumentsQuery } from "@/features/edst/api/edst.hooks"
 import { EnpConfirmedEdstSheet } from "@/features/edst/components/enp-confirmed-edst-sheet"
 import { EdstStatusChip } from "@/features/edst/components/edst-details-card"
 import { edstReceiptIsSaved } from "@/features/edst/lib/edst-session-start-gate"
+import { IenSessionRescheduleDialog } from "@/features/quicksign/components/ien-session-reschedule-dialog"
 
 import { NOTARIZATION_TYPE_LABELS, sessionModeDisplayLabel } from "../../lib/labels"
 import {
@@ -88,6 +89,7 @@ export function EnpConfirmedAppointmentMobile({
 }) {
 	const [edstOpen, setEdstOpen] = React.useState(false)
 	const [sheetExpanded, setSheetExpanded] = React.useState(false)
+	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
 	const edstQ = useEdstDocumentsQuery("appointment", appointment.id)
 	const edstDocuments = edstQ.data?.documents ?? []
 	const edstSaved = edstDocuments.length > 0 && edstDocuments.every(edstReceiptIsSaved)
@@ -129,6 +131,18 @@ export function EnpConfirmedAppointmentMobile({
 	}`
 	const showFab = showChat && !sheetExpanded
 	const showDocuments = sheetDocuments.length > 0
+	// Same visibility rule as IenSessionCancelActions: ENP can reschedule while any
+	// signer slot is still unsigned. The appointment page's REN helper never applies
+	// to in-person IEN, so this reuses the existing IEN session Reschedule UI.
+	const hasPendingSchedules = Boolean(
+		appointment.sessionSignerSlots?.some(
+			(_, index) => !appointment.sessionSignerSlotSigned?.[index]
+		)
+	)
+	const canReschedule =
+		!HIDE_SCHEDULE_TIMES &&
+		hasPendingSchedules &&
+		!["ended", "cancelled", "declined"].includes(appointment.status)
 
 	return (
 		<div className="space-y-3" data-testid="enp-confirmed-appointment-mobile">
@@ -145,17 +159,31 @@ export function EnpConfirmedAppointmentMobile({
 			>
 				<div className="space-y-2.5 px-4 pt-4 pb-3">
 					<div className="flex items-start justify-between gap-3">
-						<div className="flex min-w-0 items-center gap-2">
-							{scheduleLabel ? (
-								<HugeiconsIcon
-									icon={Calendar03Icon}
-									strokeWidth={1.8}
-									className="size-4 shrink-0"
-									aria-hidden
-								/>
-							) : null}
-							{scheduleLabel ? (
-								<p className="text-base font-semibold">{scheduleLabel}</p>
+						<div className="min-w-0">
+							<div className="flex min-w-0 items-center gap-2">
+								{scheduleLabel ? (
+									<HugeiconsIcon
+										icon={Calendar03Icon}
+										strokeWidth={1.8}
+										className="size-4 shrink-0"
+										aria-hidden
+									/>
+								) : null}
+								{scheduleLabel ? (
+									<p className="text-base font-semibold">{scheduleLabel}</p>
+								) : null}
+							</div>
+							{canReschedule ? (
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									className="text-primary h-auto min-h-0 px-0 py-0.5 text-sm font-medium hover:bg-transparent"
+									onClick={() => setRescheduleOpen(true)}
+									data-testid="enp-confirmed-reschedule"
+								>
+									Reschedule
+								</Button>
 							) : null}
 						</div>
 						<Badge className="shrink-0">Confirmed</Badge>
@@ -241,6 +269,13 @@ export function EnpConfirmedAppointmentMobile({
 				open={edstOpen}
 				onOpenChange={setEdstOpen}
 			/>
+			{canReschedule ? (
+				<IenSessionRescheduleDialog
+					appointment={appointment}
+					open={rescheduleOpen}
+					onOpenChange={setRescheduleOpen}
+				/>
+			) : null}
 			{showDocuments ? (
 				<>
 					<div

@@ -168,6 +168,10 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
+	useRescheduleIenSignerSlotsMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
 	useRescheduleConsultationMutation: () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
@@ -1049,6 +1053,57 @@ describe("AppointmentDetailPageContent", () => {
 			).toBeEnabled()
 		})
 
+		it("hides Reschedule when the IEN session would hide it", () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const summary = within(
+				screen.getByTestId("enp-confirmed-appointment-mobile")
+			).getByRole("region", { name: "Appointment summary" })
+			expect(within(summary).queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
+		})
+
+		it("shows Reschedule when the IEN session would show it, and opens the same dialog", async () => {
+			appointmentData = {
+				...confirmedIen,
+				sessionSignerSlots: [
+					{ role: "enp", scheduledAt: confirmedIen.scheduledAt },
+					{ role: "principal", scheduledAt: confirmedIen.scheduledAt },
+				],
+				sessionSignerSlotSigned: [false, false],
+			}
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const summary = within(
+				screen.getByTestId("enp-confirmed-appointment-mobile")
+			).getByRole("region", { name: "Appointment summary" })
+			const reschedule = within(summary).getByRole("button", { name: "Reschedule" })
+			expect(reschedule).toBeVisible()
+			expect(reschedule).toHaveClass("px-0")
+			expect(screen.queryByRole("heading", { name: "Reschedule IEN signers" })).not.toBeInTheDocument()
+
+			await userEvent.click(reschedule)
+			expect(screen.getByRole("heading", { name: "Reschedule IEN signers" })).toBeVisible()
+		})
+
+		it("hides Reschedule when every IEN signer slot is already signed", () => {
+			appointmentData = {
+				...confirmedIen,
+				sessionSignerSlots: [
+					{ role: "enp", scheduledAt: confirmedIen.scheduledAt },
+					{ role: "principal", scheduledAt: confirmedIen.scheduledAt },
+				],
+				sessionSignerSlotSigned: [true, true],
+			}
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const summary = within(
+				screen.getByTestId("enp-confirmed-appointment-mobile")
+			).getByRole("region", { name: "Appointment summary" })
+			expect(within(summary).queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
+		})
+
 		it("keeps the desktop confirmed IEN page on the previous layout", () => {
 			viewport.mobile = false
 
@@ -1067,6 +1122,7 @@ describe("AppointmentDetailPageContent", () => {
 			expect(
 				screen.queryByRole("button", { name: /BIR eDST receipt details, needs details/ })
 			).not.toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
 		})
 	})
 
