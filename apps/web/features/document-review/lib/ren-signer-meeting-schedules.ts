@@ -9,7 +9,7 @@ import {
 } from "@repo/contracts"
 
 /** Matches backend `APPOINTMENT_SESSION_LEAD_MINUTES` default. */
-const MEETING_START_LEAD_MINUTES = 15
+export const MEETING_START_LEAD_MINUTES = 15
 
 export function roleLabelForSignerSchedule(role: SessionSignerRole): string {
 	if (role === "enp") return "ENP"
