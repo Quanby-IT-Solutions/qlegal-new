@@ -209,4 +209,66 @@ describe("UploadedDocumentsSheet", () => {
 		fireEvent.click(within(dialog).getByRole("button", { name: "Close preview" }))
 		await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
 	})
+
+	it("rides a floating action on the sheet's own top edge, open or closed", () => {
+		render(
+			<UploadedDocumentsSheet
+				documents={documents}
+				floatingAction={<button type="button">Chat</button>}
+			/>
+		)
+		const sheet = screen.getByRole("region", { name: "Uploaded documents" })
+		const action = within(sheet).getByRole("button", { name: "Chat" })
+		expect(action.parentElement).toHaveClass("bottom-full")
+		fireEvent.click(within(sheet).getByRole("button", { name: /Document_1\.pdf/ }))
+		expect(within(sheet).getByRole("button", { name: "Chat" }).parentElement).toHaveClass(
+			"bottom-full"
+		)
+	})
+
+	it("keeps a collapsed sheet's open state and height class when the viewport shrinks like a keyboard", () => {
+		const innerHeight = window.innerHeight
+		const visualViewport = window.visualViewport
+		render(
+			<UploadedDocumentsSheet
+				documents={documents}
+				expanded={false}
+				onExpandedChange={vi.fn()}
+				selectedIndex={0}
+				onSelect={vi.fn()}
+				expandedClassName="h-[calc(100lvh-7rem)] max-h-[calc(100lvh-7rem)]"
+			/>
+		)
+		const sheet = screen.getByRole("region", { name: "Uploaded documents" })
+		const beforeClass = sheet.className
+		const beforeStyle = sheet.getAttribute("style")
+		expect(sheet).toHaveAttribute("data-state", "collapsed")
+		// Collapsed height is content-sized; a dvh/lvh cap would retarget when the keyboard opens.
+		expect(beforeClass).not.toMatch(/dvh|svh|lvh/)
+		expect(beforeStyle ?? "").not.toMatch(/height/)
+
+		Object.defineProperty(window, "innerHeight", { configurable: true, value: 400 })
+		const viewport = {
+			height: 400,
+			width: window.innerWidth,
+			offsetTop: 0,
+			offsetLeft: 0,
+			scale: 1,
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+			dispatchEvent: vi.fn(() => true),
+		}
+		Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport })
+		window.dispatchEvent(new Event("resize"))
+		window.visualViewport?.dispatchEvent(new Event("resize"))
+
+		expect(sheet).toHaveAttribute("data-state", "collapsed")
+		expect(sheet.className).toBe(beforeClass)
+		expect(sheet.getAttribute("style")).toBe(beforeStyle)
+		expect(screen.getByTestId("uploaded-documents-sheet-list")).not.toBeVisible()
+
+		Object.defineProperty(window, "innerHeight", { configurable: true, value: innerHeight })
+		if (visualViewport)
+			Object.defineProperty(window, "visualViewport", { configurable: true, value: visualViewport })
+	})
 })

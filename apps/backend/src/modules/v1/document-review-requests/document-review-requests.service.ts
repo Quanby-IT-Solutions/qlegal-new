@@ -4159,12 +4159,20 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			enpRecordingRequested: false,
 			uploadLimitMb: row.uploadLimitMb,
 			workspaceSubOrgId: await this.tokens.resolveEnpWalletWorkspaceForActor(ctx, enpUserId),
+			// RON-238: a CTC request costs the ENP exactly 1 Qredit (charged once, when paid).
+			certifiedTrueCopy: true,
 		})
 
+		// RON-234: a Certified True Copy is eDST exempt — the file fee is the notarial fee only, and a
+		// re-quote clears any eDST quoted while RON-223 was live.
 		await db
 			.update(documentReviewRequestFiles)
 			.set({
 				feePhp: input.feePhp,
+				edstCount: 0,
+				edstAmountCentavos: null,
+				edstAtcCode: null,
+				edstStamps: [],
 				notarizationType: CTC_NOTARIZATION_TYPE,
 				signingMode: "pre_signed",
 				clientSigningMode: "pre_signed",
@@ -5887,20 +5895,24 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			})
 		}
 		// SE-1: View Details (eDST receipts) must be saved before the IEN session starts.
-		const stampedFiles = await db
-			.select({
-				edstTransactionNo: documentReviewRequestFiles.edstTransactionNo,
-				edstPaidAt: documentReviewRequestFiles.edstPaidAt,
-				edstAtcCode: documentReviewRequestFiles.edstAtcCode,
-			})
-			.from(documentReviewRequestFiles)
-			.where(
-				and(
-					eq(documentReviewRequestFiles.reviewRequestId, row.id),
-					gt(documentReviewRequestFiles.edstCount, 0),
-					isNull(documentReviewRequestFiles.removedAt)
-				)
-			)
+		// RON-234: a Certified True Copy is eDST exempt, so it is never gated — not even one whose
+		// file still carries the eDST quoted while RON-223 was live.
+		const stampedFiles = row.ctcStage
+			? []
+			: await db
+					.select({
+						edstTransactionNo: documentReviewRequestFiles.edstTransactionNo,
+						edstPaidAt: documentReviewRequestFiles.edstPaidAt,
+						edstAtcCode: documentReviewRequestFiles.edstAtcCode,
+					})
+					.from(documentReviewRequestFiles)
+					.where(
+						and(
+							eq(documentReviewRequestFiles.reviewRequestId, row.id),
+							gt(documentReviewRequestFiles.edstCount, 0),
+							isNull(documentReviewRequestFiles.removedAt)
+						)
+					)
 		if (sessionStartBlockedByUnreviewedDetails(stampedFiles, row.detailsReviewedAt)) {
 			this.log.warn(
 				`Blocked IEN start on review ${reviewId}: View Details not reviewed (user ${ctx.userId})`

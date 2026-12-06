@@ -207,6 +207,11 @@ vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 		data: id && linkedReview.current?.id === id ? linkedReview.current : undefined,
 		isPending: false,
 	}),
+	useDocumentReviewClientKycIdQuery: () => ({ data: undefined, isLoading: false, isError: false }),
+}))
+
+vi.mock("@/features/document-review/components/mobile/pdf-first-page-thumbnail", () => ({
+	PdfFirstPageThumbnail: () => null,
 }))
 
 vi.mock("@/features/document-review/components/upload-review-file-version-button", () => ({
@@ -360,6 +365,121 @@ describe("AppointmentDetailPageContent", () => {
 		viewport.mobile = false
 		edstDocs.current = []
 		signersReadiness.current = null
+	})
+
+	describe("ENP mobile quote-sent layout", () => {
+		const quoteSentReview = {
+			id: "review_123",
+			title: "Affidavit of Loss",
+			status: "quote_sent",
+			clientName: "Maya Cruz",
+			quoteAppointmentId: "apt_123",
+			quoteSentAt: "2026-08-10T10:00:00.000Z",
+			quoteTotalPhp: 1500,
+			approvedPath: null,
+			approvedAppointmentId: null,
+			activeQuicksignProjectId: null,
+			notarizationComplete: false,
+			sessionMode: "in_person",
+			proposedSlots: [],
+			files: [
+				{
+					fileObjectId: "file_1",
+					documentKey: "doc_1",
+					displayName: "Affidavit.pdf",
+					sizeBytes: 1024,
+					mimeType: "application/pdf",
+				},
+			],
+		}
+		const quoteSentIen: Appointment = {
+			...appointmentFixture,
+			status: "quote_sent",
+			kind: "standard",
+			sessionMode: "in_person",
+			isVirtual: false,
+			quotePaymentChannel: "external",
+			quoteExpiresAt: null,
+		}
+
+		beforeEach(() => {
+			profileData = { id: "enp_123", identityStatus: "verified" }
+			appointmentData = quoteSentIen
+			linkedReview.current = quoteSentReview
+		})
+
+		it("renders the redesigned page with the pinned Cancel quote and Send payment notice footer on phones", () => {
+			viewport.mobile = true
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const page = screen.getByTestId("enp-quote-sent-appointment-mobile")
+			const status = within(page).getByRole("region", { name: "Request status" })
+			expect(within(status).getByText("Document notarization")).toBeVisible()
+			expect(within(status).getByText("Quote sent")).toBeVisible()
+			expect(
+				within(status).getByText("Waiting for the client to review and pay your quote.")
+			).toBeVisible()
+			expect(within(page).getByRole("region", { name: "Session details" })).toBeVisible()
+			expect(within(page).getByRole("region", { name: "Client ID" })).toBeVisible()
+			expect(within(page).getByRole("button", { name: "Open QChat" })).toBeVisible()
+
+			const footer = screen.getByTestId("enp-quote-footer")
+			expect(within(footer).getByRole("button", { name: "Cancel quote" })).toBeVisible()
+			expect(within(footer).getByRole("button", { name: "Send payment notice" })).toBeVisible()
+			// The old layout's pieces are gone: the Schedule grid summary and the QChat + Cancel bar.
+			expect(screen.queryByRole("region", { name: "Appointment summary" })).toBeNull()
+			expect(screen.queryByRole("region", { name: "Transaction actions" })).toBeNull()
+		})
+
+		it("keeps the deadline countdown and Change deadline once a payment window is set", () => {
+			viewport.mobile = true
+			appointmentData = { ...quoteSentIen, quoteExpiresAt: "2099-01-01T00:00:00.000Z" }
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const footer = screen.getByTestId("enp-quote-footer")
+			expect(within(footer).getByRole("button", { name: "Change deadline" })).toBeVisible()
+			expect(within(footer).getByRole("button", { name: "Cancel quote" })).toBeVisible()
+			expect(screen.getByText(/Pay by/)).toBeVisible()
+		})
+
+		it("opens QChat from the round button", () => {
+			viewport.mobile = true
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			fireEvent.click(screen.getByRole("button", { name: "Open QChat" }))
+
+			expect(screen.getByRole("dialog")).toHaveTextContent("QChat sheet")
+		})
+
+		it("keeps the old layout on desktop", () => {
+			viewport.mobile = false
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("enp-quote-sent-appointment-mobile")).toBeNull()
+			expect(screen.queryByTestId("enp-quote-footer")).toBeNull()
+			expect(screen.getByRole("heading", { name: "Document notarization" })).toBeVisible()
+			expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+			expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible()
+			expect(screen.queryByRole("button", { name: "Cancel quote" })).toBeNull()
+		})
+
+		it("keeps the existing phone layout when no review is linked to the appointment", () => {
+			viewport.mobile = true
+			linkedReview.current = null
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("enp-quote-sent-appointment-mobile")).toBeNull()
+			expect(screen.getByRole("region", { name: "Appointment summary" })).toBeVisible()
+			expect(screen.getByRole("region", { name: "Transaction actions" })).toBeVisible()
+		})
+
+		it("does not change the client's view on phones", () => {
+			viewport.mobile = true
+			profileData = { id: "client_123", identityStatus: "verified" }
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("enp-quote-sent-appointment-mobile")).toBeNull()
+		})
 	})
 
 	describe("ENP mobile layout", () => {

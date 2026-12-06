@@ -100,6 +100,8 @@ describe("RON-192: Send quote on a Certified True Copy", () => {
 		expect(screen.queryByText(/schedule the appointment in advance/i)).toBeNull()
 		expect(screen.queryByText(/Total quoted/)).toBeNull()
 		expect(screen.queryByText(/session duration/i)).toBeNull()
+		// RON-234: a CTC is eDST exempt, so the quote has no eDST line.
+		expect(screen.queryByText(/eDST/i)).toBeNull()
 	})
 
 	it("sends the CTC quote with the fee only: no signers, schedule, or duration", async () => {
@@ -115,6 +117,8 @@ describe("RON-192: Send quote on a Certified True Copy", () => {
 		expect(input).not.toHaveProperty("sessionSignerRoles")
 		expect(input).not.toHaveProperty("scheduledAt")
 		expect(input).not.toHaveProperty("durationMinutes")
+		expect(input).not.toHaveProperty("edstCount")
+		expect(input).not.toHaveProperty("edstStamps")
 		expect(mutations.booking).not.toHaveBeenCalled()
 	})
 })

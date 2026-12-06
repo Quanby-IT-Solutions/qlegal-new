@@ -14,7 +14,16 @@ const state: {
 
 function chain(result: () => unknown) {
 	const node: Record<string, unknown> = {}
-	for (const key of ["from", "where", "limit", "set", "returning", "orderBy", "innerJoin", "leftJoin"]) {
+	for (const key of [
+		"from",
+		"where",
+		"limit",
+		"set",
+		"returning",
+		"orderBy",
+		"innerJoin",
+		"leftJoin",
+	]) {
 		node[key] = jest.fn(() => node)
 	}
 	node.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
@@ -47,6 +56,10 @@ const secretaryCanViewForEnp = jest.fn(async () => false)
 jest.mock("../secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn(async () => false),
 	secretaryCanViewForEnp: (...args: unknown[]) => secretaryCanViewForEnp(...(args as [])),
+}))
+
+jest.mock("../appointments/lib/enp-quote-vat", () => ({
+	resolveEnpQuoteVatApplied: jest.fn(async () => false),
 }))
 
 jest.mock("../auth-profile/lib/assert-profile-kyc-verified", () => ({
@@ -138,9 +151,9 @@ describe("CTC decision permissions (approveCtc / denyCtc)", () => {
 			code: "FORBIDDEN",
 		})
 		state.selects = [[ctcRow()]]
-		await expect(
-			service.approveCtc(ctx(userId), { id: "rev-1" } as never)
-		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		await expect(service.approveCtc(ctx(userId), { id: "rev-1" } as never)).rejects.toMatchObject({
+			code: "FORBIDDEN",
+		})
 		expect(state.updates).toHaveLength(0)
 	})
 
@@ -148,7 +161,9 @@ describe("CTC decision permissions (approveCtc / denyCtc)", () => {
 		"refuses the originating ENP once the request is %s",
 		async stage => {
 			const { service } = makeService()
-			state.selects = [[ctcRow({ ctcStage: stage, ctcDecision: stage === "denied" ? "denied" : null })]]
+			state.selects = [
+				[ctcRow({ ctcStage: stage, ctcDecision: stage === "denied" ? "denied" : null })],
+			]
 			await expect(service.denyCtc(ctx("enp-1"), denyInput)).rejects.toMatchObject({
 				code: "CONFLICT",
 			})
@@ -179,6 +194,73 @@ describe("sendCtcQuote permissions", () => {
 	})
 })
 
+describe("sendCtcQuote fee only (RON-234)", () => {
+	it("stores only the notarial fee on the CTC file and clears any eDST (eDST exempt)", async () => {
+		const { service } = makeService()
+		const internals = service as unknown as Record<string, unknown>
+		internals.loadOrderedReviewFiles = jest.fn(async () => [{ fileObjectId: "copy-1" }])
+		internals.assertCtcQuoteHasPayableChannel = jest.fn(async () => undefined)
+		internals.prepareQuotePaymentAfterSend = jest.fn(async () => undefined)
+		internals.emitCtcStatus = jest.fn()
+		internals.shapeMany = jest.fn(async (rows: Row[]) => rows)
+		internals.sendCtcStepEmails = jest.fn(async () => undefined)
+		internals.tokens = {
+			assertSufficientSessionQredits: jest.fn(async () => undefined),
+			resolveEnpWalletWorkspaceForActor: jest.fn(async () => null),
+		}
+		const row = ctcRow({ ctcStage: "approved_awaiting_payment", ctcDecision: "approved" })
+		state.selects = [[row], [{ ...row, status: "quote_sent" }]]
+		state.updateResult = [{ ...row, status: "quote_sent" }]
+
+		await service.sendCtcQuote(ctx("enp-1"), { id: "rev-1", feePhp: 300 })
+
+		const fileUpdate = state.updates[0]!
+		expect(fileUpdate).toMatchObject({
+			feePhp: 300,
+			notarizationType: "copy_certification",
+			edstCount: 0,
+			edstAmountCentavos: null,
+			edstAtcCode: null,
+			edstStamps: [],
+		})
+		// No Qredit / session surcharge is quoted on the request row (RON-190).
+		expect(state.updates[1]).toMatchObject({ status: "quote_sent", quoteFeePhp: null })
+		// RON-238: the ENP needs exactly 1 Qredit for a CTC request.
+		const tokens = internals.tokens as { assertSufficientSessionQredits: jest.Mock }
+		expect(tokens.assertSufficientSessionQredits).toHaveBeenCalledWith(
+			expect.objectContaining({ enpUserId: "enp-1", certifiedTrueCopy: true })
+		)
+	})
+})
+
+describe("prepareQuicksignSigning eDST gate (RON-234)", () => {
+	function prepare(row: Row) {
+		const { service } = makeService()
+		const internals = service as unknown as Record<string, unknown>
+		internals.tryInitiateQuicksignProjectForPlotting = jest.fn(async () => true)
+		internals.loadOrderedReviewFiles = jest.fn(async () => [{ quicksignProjectId: null }])
+		// Review row, then the stamped (eDST-carrying) files the gate would read.
+		state.selects = [[row], [{ edstTransactionNo: null, edstPaidAt: null, edstAtcCode: null }]]
+		return service.prepareQuicksignSigning(ctx("enp-1"), "rev-1", {
+			scope: "current",
+			projectId: "qs-1",
+		})
+	}
+	const approved = { status: "approved", approvedPath: "quicksign", detailsReviewedAt: null }
+
+	it("never gates a CTC on eDST details, even one quoted with eDST under RON-223", async () => {
+		await expect(prepare(ctcRow({ ...approved, ctcStage: "paid_ready" }))).resolves.toMatchObject({
+			initiatedCount: 1,
+		})
+	})
+
+	it("still gates a regular IEN upload with unsaved eDST details", async () => {
+		await expect(prepare(ctcRow({ ...approved, ctcStage: null }))).rejects.toMatchObject({
+			code: "UNPROCESSABLE_CONTENT",
+		})
+	})
+})
+
 describe("CTC letters (IDOR)", () => {
 	const letterRow = { clientUserId: "principal-1", enpUserId: "enp-1", ctcLetter: null }
 
@@ -202,14 +284,17 @@ describe("CTC letters (IDOR)", () => {
 		}
 		secretaryCanViewForEnp.mockResolvedValue(true)
 		state.selects = [[letterRow]]
-		await expect(service.getCtcLetterPdf(ctx("secretary-1"), { id: "rev-1" })).rejects.toMatchObject(
-			{ code: "NOT_FOUND" }
-		)
+		await expect(
+			service.getCtcLetterPdf(ctx("secretary-1"), { id: "rev-1" })
+		).rejects.toMatchObject({ code: "NOT_FOUND" })
 	})
 
 	it("getCtcRequestLetterPdf refuses an unrelated user before reading the file", async () => {
 		const { service } = makeService()
-		state.selects = [[{ clientUserId: "principal-1", enpUserId: "enp-1" }], [{ ctcRequestLetter: {} }]]
+		state.selects = [
+			[{ clientUserId: "principal-1", enpUserId: "enp-1" }],
+			[{ ctcRequestLetter: {} }],
+		]
 		await expect(
 			service.getCtcRequestLetterPdf(ctx("stranger-1"), { id: "rev-1", fileObjectId: "file-1" })
 		).rejects.toMatchObject({ code: "FORBIDDEN" })
@@ -267,7 +352,13 @@ describe("markCtcPaidReady (release once)", () => {
 	it("ignores a CTC that is not awaiting payment", async () => {
 		const { service, internals } = makeService()
 		const mark = (service as unknown as Internals).markCtcPaidReady.bind(service)
-		for (const stage of ["under_review", "denied", "paid_ready", "certified_released", "cancelled"]) {
+		for (const stage of [
+			"under_review",
+			"denied",
+			"paid_ready",
+			"certified_released",
+			"cancelled",
+		]) {
 			await expect(mark(ctcRow({ ctcStage: stage }))).resolves.toBe(false)
 		}
 		expect(state.updates).toHaveLength(0)

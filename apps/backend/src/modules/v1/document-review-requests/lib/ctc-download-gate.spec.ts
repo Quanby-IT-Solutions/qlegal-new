@@ -106,6 +106,14 @@ describe("isNotarizedRecordLockedByOpenCtc", () => {
 		await expect(isNotarizedRecordLockedByOpenCtc(key)).resolves.toBe(true)
 	})
 
+	it("RON-237: locks while any CTC on the record is open, not only the first one", async () => {
+		// The record's first CTC was released (filtered out in SQL); a later one is open.
+		queueRows([{ actId: "act-other" }, { actId: "act-1" }])
+		queueRows([{ id: "act-1", documentFileId: "doc-1" }])
+		queueRows([{ fileObjectId: "doc-1", edstEntryNumber: null }])
+		await expect(isNotarizedRecordLockedByOpenCtc(key)).resolves.toBe(true)
+	})
+
 	it("leaves another document on the same meeting unlocked", async () => {
 		queueRows([{ actId: "act-1" }])
 		queueRows([

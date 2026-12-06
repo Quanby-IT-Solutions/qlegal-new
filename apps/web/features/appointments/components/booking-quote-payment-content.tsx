@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { createPortal } from "react-dom"
 import { toast } from "sonner"
 
 import type {
@@ -13,6 +14,7 @@ import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import {
 	useAcceptBookingQuoteMutation,
 	useAppointmentQuery,
@@ -58,6 +60,13 @@ export interface BookingQuotePaymentContentProps {
 	allowCash?: boolean
 	/** Toast shown once the quote is paid (defaults to booking wording). */
 	paidMessage?: string
+	/** `sheet`: mobile quote sheet styling (outlined selectable payment options). */
+	variant?: "default" | "sheet"
+	/**
+	 * When provided, the primary action renders into this element (e.g. a sticky sheet
+	 * footer) instead of the inline action row. `null` while the element mounts.
+	 */
+	actionsContainer?: HTMLElement | null
 }
 
 /** Inline payment UI for quote review (e-invoice, or cash for in-person sessions). */
@@ -72,7 +81,11 @@ export function BookingQuotePaymentContent({
 	onOnlineFacilityPreviewChange,
 	allowCash = true,
 	paidMessage = "Payment received — booking confirmed",
+	variant = "default",
+	actionsContainer,
 }: BookingQuotePaymentContentProps) {
+	const sheet = variant === "sheet"
+	const actionsExternal = actionsContainer !== undefined
 	const acceptQuote = useAcceptBookingQuoteMutation()
 	const selectChannel = useSelectBookingQuotePaymentChannelMutation()
 	const aptQ = useAppointmentQuery(enabled ? appointment.id : undefined)
@@ -194,10 +207,21 @@ export function BookingQuotePaymentContent({
 	}
 
 	if (needsChannelChoice) {
+		const continueButton = (
+			<Button
+				type="button"
+				onClick={handleSelectChannel}
+				disabled={!pendingChannel || selectChannel.isPending || availableChannels.length === 0}
+			>
+				{selectChannel.isPending ? "Saving…" : "Continue"}
+			</Button>
+		)
 		return (
 			<div className="space-y-4">
 				<div className="space-y-2">
-					<Label className="text-xs">How will you pay?</Label>
+					<Label className={cn("text-xs", sheet && "text-base font-semibold")}>
+						How will you pay?
+					</Label>
 					{paymentStatusQ.isLoading && availableChannels.length === 0 ? (
 						<p className="text-muted-foreground text-sm">Loading payment options…</p>
 					) : availableChannels.length === 0 ? (
@@ -216,7 +240,14 @@ export function BookingQuotePaymentContent({
 							{availableChannels.map(channel => (
 								<div
 									key={channel}
-									className="flex items-start gap-2 rounded-lg border p-3"
+									data-selected={pendingChannel === channel ? "" : undefined}
+									className={cn(
+										"flex items-start gap-2 rounded-lg border p-3",
+										sheet && "gap-3 rounded-xl p-4",
+										sheet &&
+											pendingChannel === channel &&
+											"border-primary bg-primary/5 dark:border-blue-300 dark:bg-blue-400/10"
+									)}
 								>
 									<RadioGroupItem
 										value={channel}
@@ -237,27 +268,53 @@ export function BookingQuotePaymentContent({
 						</RadioGroup>
 					)}
 				</div>
-				<div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-					{onBack ? (
-						<Button type="button" variant="outline" onClick={onBack}>
-							Back
-						</Button>
-					) : (
-						<span />
-					)}
-					<Button
-						type="button"
-						onClick={handleSelectChannel}
-						disabled={
-							!pendingChannel || selectChannel.isPending || availableChannels.length === 0
-						}
-					>
-						{selectChannel.isPending ? "Saving…" : "Continue"}
-					</Button>
-				</div>
+				{actionsExternal ? (
+					actionsContainer ? (
+						createPortal(continueButton, actionsContainer)
+					) : null
+				) : (
+					<div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+						{onBack ? (
+							<Button type="button" variant="outline" onClick={onBack}>
+								Back
+							</Button>
+						) : (
+							<span />
+						)}
+						{continueButton}
+					</div>
+				)}
 			</div>
 		)
 	}
+
+	/** Sheet footer: the external proof panel renders Submit or the waiting status there instead of the hint. */
+	const externalSubmitInFooter = actionsExternal && showOnlineFlow && !quotePaid && externalMode
+	const inlinePrimaryAction =
+		cashQuote || (isInPerson && paymentMethod === "cash") ? (
+			<Button
+				type="button"
+				onClick={handleAcceptCash}
+				disabled={!onAcceptCash && acceptQuote.isPending}
+			>
+				{!onAcceptCash && acceptQuote.isPending ? "Confirming…" : "Confirm (pay cash)"}
+			</Button>
+		) : showOnlineFlow && quotePaid ? (
+			<Button type="button" onClick={() => onConfirmed?.()}>
+				Done
+			</Button>
+		) : showOnlineFlow && (externalMode || einvoiceMode || paymongoMode) ? (
+			<p className="text-muted-foreground self-center text-xs">
+				{externalMode
+					? "Upload your proof of payment so your notary can confirm"
+					: paymongoMode
+						? checkoutUrl
+							? "Pay by card or QR Ph in the PayMongo checkout window to confirm"
+							: "Preparing PayMongo checkout…"
+						: "Pay the e-invoice sent to your email to confirm"}
+			</p>
+		) : null
+	const primaryAction = externalSubmitInFooter ? null : inlinePrimaryAction
 
 	return (
 		<div className="space-y-4">
@@ -310,6 +367,7 @@ export function BookingQuotePaymentContent({
 					enabled={enabled && showOnlineFlow}
 					onPaid={handlePaid}
 					hideFeeBreakdown={hideFeeBreakdown}
+					submitContainer={actionsContainer}
 				/>
 			) : (
 				<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
@@ -327,38 +385,22 @@ export function BookingQuotePaymentContent({
 				</div>
 			)}
 
-			<div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-				{onBack ? (
-					<Button type="button" variant="outline" onClick={onBack}>
-						Back
-					</Button>
-				) : (
-					<span />
-				)}
-				{cashQuote || (isInPerson && paymentMethod === "cash") ? (
-					<Button
-						type="button"
-						onClick={handleAcceptCash}
-						disabled={!onAcceptCash && acceptQuote.isPending}
-					>
-						{!onAcceptCash && acceptQuote.isPending ? "Confirming…" : "Confirm (pay cash)"}
-					</Button>
-				) : showOnlineFlow && quotePaid ? (
-					<Button type="button" onClick={() => onConfirmed?.()}>
-						Done
-					</Button>
-				) : showOnlineFlow && (externalMode || einvoiceMode || paymongoMode) ? (
-					<p className="text-muted-foreground self-center text-xs">
-						{externalMode
-							? "Upload your proof of payment so your notary can confirm"
-							: paymongoMode
-								? checkoutUrl
-									? "Pay by card or QR Ph in the PayMongo checkout window to confirm"
-									: "Preparing PayMongo checkout…"
-								: "Pay the e-invoice sent to your email to confirm"}
-					</p>
-				) : null}
-			</div>
+			{actionsExternal ? (
+				actionsContainer && primaryAction ? (
+					createPortal(primaryAction, actionsContainer)
+				) : null
+			) : (
+				<div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+					{onBack ? (
+						<Button type="button" variant="outline" onClick={onBack}>
+							Back
+						</Button>
+					) : (
+						<span />
+					)}
+					{primaryAction}
+				</div>
+			)}
 		</div>
 	)
 }

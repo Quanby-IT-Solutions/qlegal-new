@@ -74,6 +74,7 @@ function chain(rows: Row[]) {
 		limit: (count: number) => chain(rows.slice(0, count)),
 		orderBy: () => query,
 		innerJoin: () => query,
+		leftJoin: () => query,
 		where: () => query,
 	})
 	return query
@@ -498,6 +499,55 @@ describe("qlegal notarial render adapter", () => {
 		expect(clause).toContain("Date of certification: November 25, 2026")
 		expect(clause).toContain("Request Reference No.: CTC-20261123-ABCDEF")
 		expect(clause.startsWith(CTC_CERTIFICATE_CLAUSE_TEXT ?? "")).toBe(true)
+	})
+
+	it("prints eDST EXEMPT for a CTC, even one carrying eDST quoted while RON-223 was live (RON-234)", () => {
+		const ctc = {
+			originalEntryNo: "62-23-11-2026",
+			originalNotarizedOn: "November 10, 2026",
+			certifiedOn: "November 25, 2026",
+			referenceNo: "CTC-20261123-ABCDEF",
+			requester: { userId: "client-1", name: "Juan Dela Cruz", email: "juan@example.com" },
+		}
+		const plain = baseRows()
+		const legacyQuotedWithEdst = qlegalRowsToNotarialRenderInput({
+			...plain,
+			notarizationType: "copy_certification",
+			ctc,
+			receipt: plain.receipt && {
+				...plain.receipt,
+				amountCentavos: 6000,
+				atcCode: "DS114",
+				edstCount: 2,
+				notarizationType: "copy_certification",
+			},
+		})
+		expect(legacyQuotedWithEdst.edst.status).toBe("EXEMPT")
+		expect(legacyQuotedWithEdst.edst.reference).toBeNull()
+		expect(legacyQuotedWithEdst.edst.amount).toBeNull()
+
+		const feeOnly = qlegalRowsToNotarialRenderInput({
+			...plain,
+			notarizationType: "copy_certification",
+			ctc,
+			receipt: plain.receipt && {
+				...plain.receipt,
+				transactionNo: null,
+				paidAt: null,
+				amountCentavos: null,
+				atcCode: null,
+				edstCount: 0,
+				notarizationType: "copy_certification",
+			},
+		})
+		expect(feeOnly.edst.status).toBe("EXEMPT")
+
+		// Non-CTC with the same receipt still prints eDST PAID.
+		const regular = qlegalRowsToNotarialRenderInput({
+			...plain,
+			receipt: plain.receipt && { ...plain.receipt, amountCentavos: 6000, edstCount: 2 },
+		})
+		expect(regular.edst.status).toBe("PAID")
 	})
 
 	it("selects the Contract Affecting Land certificate from the receipt's document type", async () => {
@@ -1163,6 +1213,99 @@ describe("qlegal notarial render adapter", () => {
 			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
 		)
 		expect(sealed.enb.display).toBe("15 - 9 - 10 - 2026")
+	})
+
+	// RON-235: no principal signs a Certified True Copy, so its signer table is one N/A row.
+	function ctcQuicksignTables(appointmentId: string | null): Record<string, Row[]> {
+		const tables = quicksignTables()
+		return {
+			...tables,
+			quicksign_projects: [
+				{
+					id: "project-1",
+					enpUserId: "enp-1",
+					documentFileObjectId: "file-1",
+					appointmentId,
+					signingMode: "pre_signed",
+				},
+			],
+			// The ENP certifies alone: no principal on the QuickSign project.
+			quicksign_signers: [],
+			appointments: appointmentId ? (tables.appointments ?? []) : [],
+			appointment_documents: [],
+			document_review_request_files: [
+				{
+					reviewRequestId: "review-ctc",
+					transactionNo: null,
+					paidAt: null,
+					amountCentavos: null,
+					atcCode: null,
+					edstCount: 0,
+					edstStamps: [],
+					edstEntryNumber: ENTRY,
+					documentType: "Certified True Copy",
+					notarizationType: "copy_certification",
+				},
+			],
+			document_review_requests: [
+				{
+					sessionMode: "in_person",
+					notarizationType: "copy_certification",
+					ctcStage: "certifying",
+					referenceNo: "CTC-20261123-ABCDEF",
+					clientUserId: "user-ada",
+					clientName: "Ada Lovelace",
+					clientEmail: "ada@example.com",
+					originalEntryNo: "62-23-11-2026",
+					originalActNumber: "62",
+					originalExecutedAt: new Date("2026-11-10T02:00:00.000Z"),
+				},
+			],
+		}
+	}
+
+	const NOT_APPLICABLE_ROW = { name: "N/A", identity: "N/A", issuance: "N/A" }
+	const NOT_APPLICABLE_AFFIANT = {
+		fullName: "N/A",
+		competentEvidence: { idType: "N/A", idNumber: "", issuedOn: "", issuedPlace: "N/A" },
+	}
+
+	it.each([
+		["not linked to an appointment yet", null],
+		["linked to its appointment", "appt-1"],
+	])(
+		"RON-235: a CTC project %s prints one N/A signer row in the preview and on the seal",
+		async (_label, appointmentId) => {
+			installDb(ctcQuicksignTables(appointmentId))
+			const ref = { kind: "quicksign", projectId: "project-1" } as const
+			const options = { notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+
+			const placement = await certificatePrefillForPlacement(ref, options)
+			expect(placement.actType).toBe("COPY_CERTIFICATION")
+			expect(placement.signerCount).toBe(1)
+			expect(placement.prefill.signers).toEqual(["N/A"])
+			expect(placement.prefill.signerDetails).toEqual([NOT_APPLICABLE_ROW])
+
+			const sealed = await notarialRenderInputFor(ref, options)
+			expect(sealed.actType).toBe("COPY_CERTIFICATION")
+			expect(sealed.affiants).toEqual([NOT_APPLICABLE_AFFIANT])
+			// The CTC record details still print (found through the review file).
+			expect(sealed.clauseText?.copyCertification).toContain(
+				"Request Reference No.: CTC-20261123-ABCDEF"
+			)
+			// No requester line: the requesting client is not named as a signer.
+			expect(JSON.stringify(sealed)).not.toContain("Ada Lovelace")
+		}
+	)
+
+	it("RON-235: a non-CTC project still prints its real signer", async () => {
+		installDb(quicksignTables())
+		const ref = { kind: "quicksign", projectId: "project-1" } as const
+		const options = { notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		const placement = await certificatePrefillForPlacement(ref, options)
+		expect(placement.prefill.signers).toEqual(["Ada Lovelace"])
+		const sealed = await notarialRenderInputFor(ref, options)
+		expect(sealed.affiants.map(affiant => affiant.fullName)).toEqual(["Ada Lovelace"])
 	})
 
 	it("returns 404 when the QuickSign project does not exist", async () => {

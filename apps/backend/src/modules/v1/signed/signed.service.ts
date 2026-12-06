@@ -47,8 +47,10 @@ import {
 	applyCtcRecordPrefill,
 	buildCtcRecordPrefill,
 	CTC_OPEN_STAGES,
+	ctcOpenRequestConflictMessage,
 	ctcSupportingFileIds,
 	normalizeCtcSupportingFiles,
+	pickCtcReviewForRecord,
 	type CtcSourceRecord,
 	type CtcSupportingFilesStored,
 } from "./lib/ctc-request"
@@ -359,7 +361,8 @@ export class SignedService {
 			}))
 		)
 
-		// RON-124: latest Certified True Copy request per ENB record for this principal.
+		// RON-124 / RON-237: the Certified True Copy request shown per ENB record for this principal
+		// (the open one if any, else the latest) and the latest released one.
 		const ctcReviewByAct = new Map<string, SignedDocumentCtcReview>()
 		const actIds = [
 			...new Set(
@@ -372,6 +375,7 @@ export class SignedService {
 					id: documentReviewRequests.id,
 					actId: documentReviewRequests.ctcRegistryActId,
 					stage: documentReviewRequests.ctcStage,
+					status: documentReviewRequests.status,
 					referenceNo: documentReviewRequests.ctcReferenceNo,
 					createdAt: documentReviewRequests.createdAt,
 					ctcDenialReasons: documentReviewRequests.ctcDenialReasons,
@@ -387,19 +391,28 @@ export class SignedService {
 					)
 				)
 				.orderBy(desc(documentReviewRequests.createdAt))
+			const rowsByAct = new Map<string, (typeof reviewRows)[number][]>()
 			for (const row of reviewRows) {
-				if (!row.actId || !row.stage || !row.referenceNo || ctcReviewByAct.has(row.actId)) continue
-				ctcReviewByAct.set(row.actId, {
-					reviewRequestId: row.id,
-					referenceNo: row.referenceNo,
-					stage: row.stage,
-					requestedAt: row.createdAt.toISOString(),
-					...(row.stage === "denied"
+				if (!row.actId) continue
+				const list = rowsByAct.get(row.actId) ?? []
+				list.push(row)
+				rowsByAct.set(row.actId, list)
+			}
+			for (const [actId, rows] of rowsByAct) {
+				const { shown, latestRelease } = pickCtcReviewForRecord(rows)
+				if (!shown) continue
+				ctcReviewByAct.set(actId, {
+					reviewRequestId: shown.id,
+					referenceNo: shown.referenceNo,
+					stage: shown.stage,
+					requestedAt: shown.createdAt.toISOString(),
+					...(shown.stage === "denied"
 						? {
-								denialReason: ctcDenialReasonSummary(row),
-								denialLetterAvailable: Boolean(row.hasLetter),
+								denialReason: ctcDenialReasonSummary(shown),
+								denialLetterAvailable: Boolean(shown.hasLetter),
 							}
 						: {}),
+					latestRelease,
 				})
 			}
 		}
@@ -504,6 +517,8 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		const source = await this.registry.resolveCtcSourceRecord(ctx.userId, input)
+		// RON-237: refuse while a request on this record is open, before the letter is filled in.
+		await this.assertNoOpenCtcRequest(ctx.userId, source.act.id)
 		// RON-152: refuse an uncopyable record now, before the letter, uploads and e-signature.
 		await this.loadCopyableCtcSourceBytes(source)
 		return this.buildCtcPrefill(ctx.userId, source)
@@ -557,24 +572,7 @@ export class SignedService {
 		}
 
 		const source = await this.registry.resolveCtcSourceRecord(clientUserId, input)
-		const open = await db
-			.select({ id: documentReviewRequests.id })
-			.from(documentReviewRequests)
-			.where(
-				and(
-					eq(documentReviewRequests.clientUserId, clientUserId),
-					eq(documentReviewRequests.ctcRegistryActId, source.act.id),
-					inArray(documentReviewRequests.ctcStage, [...CTC_OPEN_STAGES]),
-					// RON-149: a closed review never blocks a new request, even before its stage is repaired.
-					notInArray(documentReviewRequests.status, ["cancelled", "declined", "rejected"])
-				)
-			)
-			.limit(1)
-		if (open.length > 0) {
-			throw new ORPCError("CONFLICT", {
-				message: "You already have an open Certified True Copy request for this document",
-			})
-		}
+		await this.assertNoOpenCtcRequest(clientUserId, source.act.id)
 
 		const supportingFiles = normalizeCtcSupportingFiles(input.supportingFiles)
 		await this.assertCtcSupportingFilesOwned(clientUserId, supportingFiles)
@@ -595,6 +593,32 @@ export class SignedService {
 			letter,
 			supportingFiles,
 		})
+	}
+
+	/**
+	 * RON-237: a principal may request a CTC of the same record any number of times, but only one
+	 * may be open at a time. Released, denied and cancelled requests never block a new one.
+	 */
+	private async assertNoOpenCtcRequest(clientUserId: string, registryActId: string): Promise<void> {
+		const [open] = await db
+			.select({ referenceNo: documentReviewRequests.ctcReferenceNo })
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.clientUserId, clientUserId),
+					eq(documentReviewRequests.ctcRegistryActId, registryActId),
+					inArray(documentReviewRequests.ctcStage, [...CTC_OPEN_STAGES]),
+					// RON-149: a closed review never blocks a new request, even before its stage is repaired.
+					notInArray(documentReviewRequests.status, ["cancelled", "declined", "rejected"])
+				)
+			)
+			.orderBy(desc(documentReviewRequests.createdAt))
+			.limit(1)
+		if (open) {
+			throw new ORPCError("CONFLICT", {
+				message: ctcOpenRequestConflictMessage(open.referenceNo),
+			})
+		}
 	}
 
 	private async buildCtcPrefill(

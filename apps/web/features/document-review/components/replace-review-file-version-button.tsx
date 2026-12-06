@@ -48,6 +48,8 @@ interface ReplaceReviewFileVersionButtonProps {
 	disabled?: boolean
 	disabledReason?: string
 	className?: string
+	/** Shown before the label (e.g. the mobile documents sheet). */
+	icon?: React.ReactNode
 	onReplaced?: () => void
 }
 
@@ -63,6 +65,7 @@ export function ReplaceReviewFileVersionButton({
 	disabled,
 	disabledReason,
 	className,
+	icon,
 	onReplaced,
 }: ReplaceReviewFileVersionButtonProps) {
 	const inputRef = React.useRef<HTMLInputElement>(null)
@@ -154,6 +157,7 @@ export function ReplaceReviewFileVersionButton({
 				title={disabledReason}
 				aria-label={`Replace ${displayName ?? "document"}`}
 			>
+				{busy ? null : icon}
 				{busy ? "Replacing…" : "Replace"}
 			</Button>
 			<ReplaceSignerStatusDialog

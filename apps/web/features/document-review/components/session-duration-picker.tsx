@@ -19,6 +19,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 
+import { useHideSendQuoteMobileHints } from "../lib/send-quote-mobile-hints"
+
 interface SessionDurationPickerProps {
 	value: RenSessionDurationMinutes
 	onChange: (value: RenSessionDurationMinutes) => void
@@ -41,6 +43,7 @@ export function SessionDurationPicker({
 	id = "session-duration",
 	mobileCompact = false,
 }: SessionDurationPickerProps) {
+	const hideHelpers = useHideSendQuoteMobileHints()
 	const recommended = recommendedRenSessionDurationMinutes(documentCount)
 	const recommendsLonger = documentCount >= REN_SESSION_LONGER_DURATION_DOC_THRESHOLD
 	const [tipOpen, setTipOpen] = React.useState(false)
@@ -78,16 +81,18 @@ export function SessionDurationPicker({
 							"Choose Your Session Duration"
 						)}
 					</h3>
-					<p
-						className={cn(
-							"text-muted-foreground mt-0.5 text-xs leading-relaxed",
-							mobileCompact && "max-md:hidden"
-						)}
-					>
-						Choose how long to book. You can extend during a live REN session for an extra fee.
-					</p>
+					{hideHelpers ? null : (
+						<p
+							className={cn(
+								"text-muted-foreground mt-0.5 text-xs leading-relaxed",
+								mobileCompact && "max-md:hidden"
+							)}
+						>
+							Choose how long to book. You can extend during a live REN session for an extra fee.
+						</p>
+					)}
 				</div>
-				{mobileCompact ? (
+				{mobileCompact && !hideHelpers ? (
 					<>
 						<button
 							type="button"
@@ -118,6 +123,7 @@ export function SessionDurationPicker({
 				) : null}
 			</div>
 
+			{hideHelpers ? null : (
 			<Alert
 				className={cn(
 					"border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-amber-950 dark:text-amber-50",
@@ -139,8 +145,9 @@ export function SessionDurationPicker({
 					<p>{REN_SESSION_DURATION_ADVISORY_EXTENSION}</p>
 				</AlertDescription>
 			</Alert>
+			)}
 
-			{recommendsLonger && value === 30 ? (
+			{!hideHelpers && recommendsLonger && value === 30 ? (
 				<p
 					className={cn(
 						"text-muted-foreground text-xs leading-relaxed",
@@ -202,15 +209,17 @@ export function SessionDurationPicker({
 				})}
 			</div>
 
-			<p
-				className={cn(
-					"text-muted-foreground text-xs leading-relaxed",
-					mobileCompact && "max-md:hidden"
-				)}
-			>
-				During an ongoing REN session you can request an extension of 30 minutes or 1 hour.
-				Additional fees apply.
-			</p>
+			{hideHelpers ? null : (
+				<p
+					className={cn(
+						"text-muted-foreground text-xs leading-relaxed",
+						mobileCompact && "max-md:hidden"
+					)}
+				>
+					During an ongoing REN session you can request an extension of 30 minutes or 1 hour.
+					Additional fees apply.
+				</p>
+			)}
 		</section>
 	)
 }

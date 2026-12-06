@@ -122,6 +122,13 @@ export type NotarizedPackageInput = {
 	 */
 	preframedContentPages?: boolean
 	/**
+	 * RON-236: with `preframedContentPages`, a "CERTIFIED TRUE COPY" stamp and the ENP's signature
+	 * go on each copied page, below its seal card. The signature is the certificate's own:
+	 * `renderInput.enp.signatureImage` (the ceremony ink when the ENP signed the certificate field,
+	 * else the ledger signature). Drawn before signing, so the signatures cover it.
+	 */
+	ctcCopyStamp?: boolean
+	/**
 	 * QSIGN_PDFA_ENABLED: convert the composed package to PDF/A-2b before signing. Absent: the
 	 * package is signed as composed. The notarized PDF never carries an open password either way.
 	 */
@@ -248,6 +255,7 @@ export type UnsignedPackageInput = Pick<
 	| "preSanitized"
 	| "footerNote"
 	| "preframedContentPages"
+	| "ctcCopyStamp"
 > & {
 	/** T-015: free-text boxes on content pages, drawn after the ink and before the certificate. */
 	textOverlays?: readonly TextOverlayBox[]
@@ -336,6 +344,9 @@ export async function composeQsignUnsignedPackage(
 				certificatePages: appended.certificatePages,
 				// Every content page: the stamp clamps this to the pages before the certificate.
 				...(input.preframedContentPages ? { preframedPages: Number.MAX_SAFE_INTEGER } : {}),
+				...(input.preframedContentPages && input.ctcCopyStamp
+					? { ctcCopyStamp: { signature: input.renderInput.enp.signatureImage ?? null } }
+					: {}),
 				...(input.sealCards ? { sealCards: input.sealCards } : {}),
 				...(input.includeSealCards === false ? { includeSealCards: false } : {}),
 				...(input.footerNote?.length ? { footerNote: input.footerNote } : {}),
@@ -995,6 +1006,7 @@ async function stampReferenceFrame(
 		sealCards?: Readonly<Record<number, { x: number; y: number }>>
 		includeSealCards?: boolean
 		footerNote?: readonly string[]
+		ctcCopyStamp?: { signature?: string | null }
 	}
 ): Promise<{ bytes: Uint8Array; frameSkips: FrameSkipReport[] }> {
 	const pdf = await PDFDocument.load(bytes)

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { createPortal } from "react-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
@@ -10,14 +11,71 @@ import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 
 const ensureMutateAsync = vi.fn()
 const acceptMutate = vi.fn()
+const ensureMutation = { mutateAsync: ensureMutateAsync, isPending: false }
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAppointmentQuery: () => ({ data: undefined }),
 	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
 }))
 
+const viewport = vi.hoisted(() => ({ mobile: false }))
+const paymentMock = vi.hoisted(() => ({
+	proofSubmit: false,
+	proofStatus: "awaiting_proof" as string,
+}))
+
+vi.mock("@/core/hooks/use-mobile", () => ({
+	useIsMobile: () => viewport.mobile,
+}))
+
 vi.mock("@/features/appointments/components/booking-quote-payment-content", () => ({
-	BookingQuotePaymentContent: () => <div data-testid="inline-payment">Payment</div>,
+	BookingQuotePaymentContent: ({
+		actionsContainer,
+		onAcceptCash,
+		onConfirmed,
+		variant,
+	}: {
+		actionsContainer?: HTMLElement | null
+		onAcceptCash?: () => void
+		onConfirmed?: () => void
+		variant?: string
+	}) => (
+		<div data-testid="inline-payment" data-variant={variant ?? "default"}>
+			Payment
+			{actionsContainer && paymentMock.proofStatus === "submitted"
+				? createPortal(
+						<div
+							role="status"
+							data-proof-submit=""
+							data-proof-waiting=""
+							className="text-muted-foreground flex items-center gap-1.5 text-sm whitespace-nowrap"
+						>
+							Awaiting approval
+						</div>,
+						actionsContainer
+					)
+				: actionsContainer && paymentMock.proofSubmit
+				? createPortal(
+						<button type="submit" data-proof-submit="" className="h-12 rounded-xl text-base">
+							Submit
+						</button>,
+						actionsContainer
+					)
+				: actionsContainer
+					? createPortal(
+							<>
+								<button type="button" onClick={onConfirmed}>
+									Continue
+								</button>
+								<button type="button" hidden onClick={onAcceptCash}>
+									Pay cash
+								</button>
+							</>,
+							actionsContainer
+						)
+					: null}
+		</div>
+	),
 }))
 
 vi.mock("@/features/edst/components/edst-quote-attach", () => ({
@@ -29,10 +87,8 @@ vi.mock("../api/document-review.hooks", () => ({
 	useAcceptDocumentReviewQuoteMutation: () => ({ mutate: acceptMutate, isPending: false }),
 	useSaveHybridParticipantsMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDeclineDocumentReviewQuoteMutation: () => ({ mutate: vi.fn(), isPending: false }),
-	useEnsureDocumentReviewQuoteAppointmentMutation: () => ({
-		mutateAsync: ensureMutateAsync,
-		isPending: false,
-	}),
+	// Stable like react-query's result, so a re-render does not cancel the prepare effect.
+	useEnsureDocumentReviewQuoteAppointmentMutation: () => ensureMutation,
 }))
 
 const requestFixture = {
@@ -65,6 +121,9 @@ const requestFixture = {
 describe("DocumentReviewQuoteDialog", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
+		viewport.mobile = false
+		paymentMock.proofSubmit = false
+		paymentMock.proofStatus = "awaiting_proof"
 		ensureMutateAsync.mockResolvedValue({ appointmentId: "apt_1" })
 	})
 
@@ -432,5 +491,194 @@ describe("DocumentReviewQuoteDialog", () => {
 
 		expect(screen.getByText("Old SPA").className).toContain("line-through")
 		expect(screen.getByText("Removed — Duplicate upload")).toBeVisible()
+	})
+	describe("mobile bottom sheet", () => {
+		beforeEach(() => {
+			viewport.mobile = true
+		})
+
+		const quoteSent = {
+			...requestFixture,
+			status: "quote_sent",
+			enpName: "Notary Example",
+			clientName: "Client Example",
+			clientTimeDecision: "accept_client_time",
+			files: [
+				{
+					...requestFixture.files[0],
+					displayName: "Affidavit.pdf",
+					sessionSignerSlots: [
+						{ role: "enp", scheduledAt: "2026-12-04T05:30:00.000Z" },
+						{ role: "principal", scheduledAt: "2026-12-04T05:30:00.000Z" },
+					],
+					clientSigningDetails: {
+						parties: [{ name: "Client Example", role: "principal", signingStatus: "to_sign" }],
+					},
+				},
+			],
+		} as unknown as DocumentReviewRequest
+
+		it("renders a sheet with handle, title and close, without the subtitle or meeting cards", async () => {
+			const onOpenChange = vi.fn()
+			render(<DocumentReviewQuoteDialog request={quoteSent} open onOpenChange={onOpenChange} />)
+
+			const sheet = screen.getByTestId("review-quote-sheet")
+			expect(within(sheet).getByTestId("review-quote-sheet-handle")).toBeInTheDocument()
+			expect(within(sheet).getByText("Review notary quote")).toBeVisible()
+			expect(
+				screen.queryByText(/Your notary reviewed your document and proposed fees/i)
+			).not.toBeInTheDocument()
+			expect(
+				screen.queryByText(/Your encrypted meeting is created as soon as payment succeeds/i)
+			).not.toBeInTheDocument()
+			expect(screen.queryByText("Scheduling confirmation")).not.toBeInTheDocument()
+			expect(screen.queryByText(/Time left to pay/i)).not.toBeInTheDocument()
+
+			expect(within(sheet).getByText("Affidavit.pdf")).toBeVisible()
+			expect(within(sheet).getByText("₱300")).toBeVisible()
+			expect(within(sheet).getByText("Document type")).toBeVisible()
+			expect(within(sheet).getByText("Signing parties")).toBeVisible()
+			expect(within(sheet).getByText("Unsigned")).toBeVisible()
+			expect(within(sheet).getByText("Schedules")).toBeVisible()
+			expect(within(sheet).getByText("ENP")).toBeVisible()
+			expect(within(sheet).getByText("Notary Example")).toBeVisible()
+			expect(within(sheet).getByText("Quotation for review")).toBeVisible()
+			expect(within(sheet).getByText("Payment & cancellation policy")).toBeVisible()
+			expect(within(sheet).queryByText(/Notary Example's payment/i)).not.toBeInTheDocument()
+			expect(within(sheet).queryByText(/maxwell/i)).not.toBeInTheDocument()
+
+			fireEvent.click(within(sheet).getByRole("button", { name: "Close" }))
+			expect(onOpenChange).toHaveBeenCalledWith(false)
+
+			await waitFor(() => {
+				expect(screen.getByTestId("inline-payment")).toHaveAttribute("data-variant", "sheet")
+			})
+		})
+
+		it("shows the total and wires Continue to the inline payment step", async () => {
+			render(<DocumentReviewQuoteDialog request={quoteSent} open onOpenChange={vi.fn()} />)
+
+			const sheet = screen.getByTestId("review-quote-sheet")
+			expect(within(sheet).getByText("Total")).toBeVisible()
+			expect(within(sheet).getByRole("button", { name: "Decline" })).toBeVisible()
+			expect(within(sheet).queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()
+
+			const slot = await screen.findByTestId("review-quote-sheet-actions")
+			const continueButton = await within(slot).findByRole("button", { name: "Continue" })
+			fireEvent.click(continueButton)
+			expect(acceptMutate).toHaveBeenCalledWith(
+				expect.objectContaining({ id: "rev_1", paymentMethod: "online" }),
+				expect.any(Object)
+			)
+		})
+
+		it("submit-proof state: Submit sits in the footer beside Decline and the total moves left", async () => {
+			paymentMock.proofSubmit = true
+			render(<DocumentReviewQuoteDialog request={quoteSent} open onOpenChange={vi.fn()} />)
+
+			const slot = await screen.findByTestId("review-quote-sheet-actions")
+			const submit = await within(slot).findByRole("button", { name: "Submit" })
+			expect(submit).toHaveClass("rounded-xl", "h-12", "text-base")
+			expect(submit).not.toHaveClass("rounded-full")
+			expect(screen.getByRole("button", { name: "Decline" })).toHaveClass("rounded-xl", "h-12")
+			expect(screen.queryByText(/Upload your proof of payment/)).not.toBeInTheDocument()
+			const total = screen.getByTestId("review-quote-sheet-total")
+			expect(total).toHaveTextContent("Total")
+			expect(total.className).toContain(
+				"group-has-[[data-proof-submit]]/sheet-footer:justify-start"
+			)
+			expect(total.closest(".group\\/sheet-footer")).not.toBeNull()
+		})
+
+		it("submitted proof: compact awaiting status beside the total, Decline full width", async () => {
+			paymentMock.proofStatus = "submitted"
+			render(<DocumentReviewQuoteDialog request={quoteSent} open onOpenChange={vi.fn()} />)
+
+			const slot = await screen.findByTestId("review-quote-sheet-actions")
+			const waiting = await within(slot).findByRole("status")
+			expect(waiting).toHaveTextContent("Awaiting approval")
+			expect(waiting).toHaveAttribute("data-proof-submit", "")
+			expect(waiting).toHaveAttribute("data-proof-waiting", "")
+			expect(waiting).toHaveClass("text-sm", "whitespace-nowrap")
+			expect(waiting).not.toHaveClass("bg-muted", "rounded-xl", "h-12")
+			expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument()
+			expect(screen.queryByText(/Upload your proof of payment/)).not.toBeInTheDocument()
+			expect(screen.queryByText("Waiting for your notary to approve your payment")).not.toBeInTheDocument()
+			const decline = screen.getByRole("button", { name: "Decline" })
+			expect(decline).toBeVisible()
+			expect(decline).toHaveClass(
+				"h-12",
+				"w-full",
+				"rounded-xl",
+				"group-has-[[data-proof-waiting]]/sheet-footer:col-span-2"
+			)
+			const total = screen.getByTestId("review-quote-sheet-total")
+			expect(total).toHaveTextContent("Total")
+			expect(total.className).toContain(
+				"group-has-[[data-proof-submit]]/sheet-footer:justify-start"
+			)
+			expect(total.className).toContain(
+				"group-has-[[data-proof-waiting]]/sheet-footer:col-span-1"
+			)
+			expect(total.closest(".group\\/sheet-footer")).not.toBeNull()
+		})
+
+		it("rejected proof: footer shows Submit again, not the waiting status", async () => {
+			paymentMock.proofSubmit = true
+			paymentMock.proofStatus = "rejected"
+			render(<DocumentReviewQuoteDialog request={quoteSent} open onOpenChange={vi.fn()} />)
+
+			const slot = await screen.findByTestId("review-quote-sheet-actions")
+			expect(await within(slot).findByRole("button", { name: "Submit" })).toBeVisible()
+			expect(screen.queryByText("Awaiting approval")).not.toBeInTheDocument()
+			expect(
+				screen.queryByText("Waiting for your notary to approve your payment")
+			).not.toBeInTheDocument()
+			expect(screen.queryByText(/Upload your proof of payment/)).not.toBeInTheDocument()
+			const decline = screen.getByRole("button", { name: "Decline" })
+			expect(decline).toHaveClass("h-12", "rounded-xl")
+			expect(screen.queryByRole("button", { name: "Submit" })?.parentElement).not.toBe(
+				decline.parentElement
+			)
+		})
+
+		it("routes a cash confirm from the sheet through the cash accept", async () => {
+			render(<DocumentReviewQuoteDialog request={quoteSent} open onOpenChange={vi.fn()} />)
+
+			const slot = await screen.findByTestId("review-quote-sheet-actions")
+			const cash = await within(slot).findByText("Pay cash")
+			fireEvent.click(cash)
+			expect(acceptMutate).toHaveBeenCalledWith(
+				expect.objectContaining({ id: "rev_1", paymentMethod: "cash" }),
+				expect.any(Object)
+			)
+		})
+
+		it("keeps decline: the left footer Decline opens the existing decline step", () => {
+			render(<DocumentReviewQuoteDialog request={quoteSent} open onOpenChange={vi.fn()} />)
+
+			fireEvent.click(screen.getByRole("button", { name: "Decline" }))
+			expect(screen.getByText("Decline quote", { selector: "h2" })).toBeVisible()
+			expect(screen.getByLabelText("Reason")).toBeVisible()
+			expect(screen.getByRole("button", { name: "Decline quote" })).toBeVisible()
+			fireEvent.click(screen.getByRole("button", { name: "Back" }))
+			expect(screen.getByText("Review notary quote")).toBeVisible()
+		})
+
+		it("offers Accept in the footer for a ₱0 quote", () => {
+			const freeQuote = {
+				...quoteSent,
+				quoteTotalPhp: 0,
+				files: [{ ...quoteSent.files[0], feePhp: 0 }],
+			} as unknown as DocumentReviewRequest
+			render(<DocumentReviewQuoteDialog request={freeQuote} open onOpenChange={vi.fn()} />)
+
+			fireEvent.click(screen.getByRole("button", { name: "Accept" }))
+			expect(acceptMutate).toHaveBeenCalledWith(
+				expect.objectContaining({ id: "rev_1" }),
+				expect.any(Object)
+			)
+			expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
+		})
 	})
 })

@@ -24,6 +24,18 @@ describe("RON-192: SendCtcReviewQuoteSchema", () => {
 		expect(parsed.data).toEqual({ id: "rev_ctc", feePhp: 300 })
 	})
 
+	it("takes no eDST: a CTC is eDST exempt, so eDST fields are dropped, not validated (RON-234)", () => {
+		const parsed = SendCtcReviewQuoteSchema.safeParse({
+			id: "rev_ctc",
+			feePhp: 300,
+			edstCount: 2,
+			edstStamps: [{ amountPhp: 30, atcCode: "DS114" }],
+		})
+
+		expect(parsed.success).toBe(true)
+		expect(parsed.data).toEqual({ id: "rev_ctc", feePhp: 300 })
+	})
+
 	it("still requires a fee above ₱0", () => {
 		expect(SendCtcReviewQuoteSchema.safeParse({ id: "rev_ctc", feePhp: 0 }).success).toBe(false)
 	})
