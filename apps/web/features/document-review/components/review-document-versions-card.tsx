@@ -48,6 +48,8 @@ export function ReviewDocumentVersionsCard({
 	viewer,
 	uploadClosedReason,
 	layout = "default",
+	hideUploadButton = false,
+	hidePreviewCard = false,
 }: {
 	request: DocumentReviewRequest
 	viewer: "client" | "assigned-enp" | "other"
@@ -59,6 +61,10 @@ export function ReviewDocumentVersionsCard({
 	 * that opens the latest version full screen.
 	 */
 	layout?: "default" | "mobile"
+	/** Hide the header Upload button (desktop ENP appointment page). Replace stays. */
+	hideUploadButton?: boolean
+	/** Hide the "Preview document" card (desktop ENP appointment page). View stays. */
+	hidePreviewCard?: boolean
 }) {
 	const [viewTarget, setViewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const canUploadVersions = canUploadReviewFileVersion(request, viewer)
@@ -94,7 +100,7 @@ export function ReviewDocumentVersionsCard({
 									: "The ENP and the client can upload new versions after the client has paid the quote."}
 						</CardDescription>
 					</div>
-					{viewer !== "other" && !request.ctc ? (
+					{viewer !== "other" && !request.ctc && !hideUploadButton ? (
 						<UploadReviewFileVersionButton
 							request={request}
 							documents={request.files.map(file => ({
@@ -229,7 +235,7 @@ export function ReviewDocumentVersionsCard({
 					</ul>
 				</CardContent>
 			</Card>
-			{previewFile ? (
+			{previewFile && !hidePreviewCard ? (
 				<MobileDocumentPreviewCard
 					key={previewFile.fileObjectId}
 					fileObjectId={previewFile.fileObjectId}

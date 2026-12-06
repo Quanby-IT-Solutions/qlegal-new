@@ -154,6 +154,7 @@ import {
 	type EnpChecklistItem,
 } from "./mobile/enp-mobile-status-panel"
 import { EnpMobileSummaryCard } from "./mobile/enp-mobile-summary-card"
+import { EnpConfirmedAppointmentMobile } from "./mobile/enp-confirmed-appointment-mobile"
 import { EnpQuoteSentAppointmentMobile } from "./mobile/enp-quote-sent-appointment-mobile"
 import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
 import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
@@ -611,7 +612,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const mobileEdstDocuments = mobileEdstQ.data?.documents ?? []
 	const enpChecklist: EnpChecklistItem[] = enpRedesign
 		? [
-				...(showEdstDetails && mobileEdstDocuments.length > 0
+				...(showEdstDetails && mobileEdstDocuments.length > 0 && !desktopEnpLayout
 					? [
 							{
 								key: "edst",
@@ -753,6 +754,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			source="appointment"
 			id={appointment.id}
 			variant="mobile"
+			alwaysExpanded={desktopEnpLayout}
 			anchorId={ENP_EDST_CARD_ID}
 			expanded={mobileEdstOpen}
 			onExpandedChange={setMobileEdstOpen}
@@ -962,6 +964,46 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	) {
 		return <LoadingState message="Loading quote..." />
 	}
+	const enpConfirmedIenMobile =
+		mobileEnpLayout &&
+		appointment.status === "confirmed" &&
+		uiStatus === "confirmed" &&
+		isIenInPerson &&
+		!isConsultation
+	if (enpConfirmedIenMobile) {
+		const edstSaved =
+			mobileEdstDocuments.length > 0 && mobileEdstDocuments.every(edstReceiptIsSaved)
+		return (
+			<div className="space-y-5">
+				<IenSessionLaunchDialog open={ienSessionLaunchOpen} />
+				<EnpConfirmedAppointmentMobile
+					appointment={appointment}
+					request={linkedReviewRequest && !linkedReviewRequest.ctc ? linkedReviewRequest : null}
+					showChat={showEnpQchat}
+					onOpenChat={() => setEnpChatOpen(true)}
+					onCancelled={() => void appointmentQ.refetch()}
+					onOpenIen={() => void openIenSession()}
+					ienDisabled={!edstSaved || !canOpenIen || Boolean(openIenBlockedReason)}
+					ienDisabledReason={
+						!edstSaved
+							? "Save the eDST details first"
+							: openIenBlockedReason
+					}
+					ienLaunching={ienSessionLaunchOpen}
+				/>
+				{showEnpQchat ? (
+					<DmPeerChatSheet
+						open={enpChatOpen}
+						onOpenChange={setEnpChatOpen}
+						peerUserId={appointment.clientId}
+						peerName={appointment.clientName}
+						contextLabel={appointment.title}
+					/>
+				) : null}
+			</div>
+		)
+	}
+
 	if (enpQuoteSentMobile && linkedReviewRequest && !linkedReviewRequest.ctc) {
 		return (
 			<div className="space-y-5">
@@ -1158,6 +1200,8 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							appointment={appointment}
 							viewer="assigned-enp"
 							layout="mobile"
+							hideUploadButton
+							hidePreviewCard
 						/>
 					</div>
 					<div className="min-w-0 space-y-5">
