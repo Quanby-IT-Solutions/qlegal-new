@@ -3309,8 +3309,28 @@ export function AppointmentMeetingContent({
 		compactParticipantCount > 0
 			? ({ kind: "count", value: compactParticipantCount, tone: "navy" } as const)
 			: undefined
-	const compactEnbActive = enbSigningStatus === "active" && enbPendingCount > 0
 	const compactEnbProgressLabel = `${enbSignedPrincipalCount}/${enbProgressTotal}`
+	/**
+	 * The ENB tab is gone on compact (it lives in More > Signing, like desktop). The action strip
+	 * stands in for it, but only while the ENB needs the ENP: in progress (including waiting for the
+	 * client) or not started yet and ready to start. Hidden once complete, and before it can start.
+	 */
+	const compactEnbNeedsAction =
+		isEnp &&
+		!isConsultation &&
+		!enbSigningComplete &&
+		!waitingForSealedPdfPublish &&
+		((enbSigningStatus === "active" && (enbPendingCount > 0 || myEnbPending.length > 0)) ||
+			(enbSigningStatus === "not_started" &&
+				showCompleteNotarization &&
+				!completeNotarizationDisabled))
+	const compactEnbStripDescription = showEnpWaitingForClientEnbBanner
+		? enpWaitingForClientEnbMessage({
+				notarizationType: apt?.notarizationType ?? "acknowledgment",
+			})
+		: enbSigningStatus === "active"
+			? "Finish notarial book signing to end the session."
+			: "Complete notarization to start notarial book signing."
 	const completeNotarizationLabel = startEnbSigning.isPending
 		? "Starting…"
 		: enbSigningStatus === "active"
@@ -3356,45 +3376,35 @@ export function AppointmentMeetingContent({
 			active: compactPanelOpen && meetingSidebarTab === "participants",
 			onSelect: () => toggleCompactPanel("participants"),
 		},
-		...(isConsultation
+		// Clients get a Sign tab. The ENP has no ENB tab: ENB signing is in More > Signing and, while
+		// it needs action, in the action strip (same as desktop, where it lives in the overflow menu).
+		...(isConsultation || isEnp
 			? []
-			: isEnp
-				? [
-						{
-							key: "enb",
-							label: enbSigningStatus === "active" ? `ENB ${compactEnbProgressLabel}` : "ENB",
-							icon: Book02Icon,
-							badge: compactEnbActive ? ({ kind: "alert" } as const) : undefined,
-							active: compactEnbOpen,
-							title: "Notarial book (ENB) signing",
-							onSelect: () => setCompactEnbOpen(true),
-						} satisfies CompactTabItem,
-					]
-				: [
-						{
-							key: "sign",
-							label: "Sign",
-							icon: PenTool01Icon,
-							badge: compactCanSign
-								? ({
-										kind: "count",
-										value:
-											documentSignTurns.length +
-											(showEnbSignAction ? Math.max(1, myEnbPending.length) : 0),
-										tone: "amber",
-									} as const)
-								: undefined,
-							disabled: !compactCanSign,
-							title: compactDocumentSignTurn
-								? "Sign document"
-								: showEnbSignAction
-									? enbSignLabel
-									: "Nothing to sign right now",
-							onSelect: compactDocumentSignTurn
-								? compactDocumentSignTurn.startSigning
-								: openClientEnbSigning,
-						} satisfies CompactTabItem,
-					]),
+			: [
+					{
+						key: "sign",
+						label: "Sign",
+						icon: PenTool01Icon,
+						badge: compactCanSign
+							? ({
+									kind: "count",
+									value:
+										documentSignTurns.length +
+										(showEnbSignAction ? Math.max(1, myEnbPending.length) : 0),
+									tone: "amber",
+								} as const)
+							: undefined,
+						disabled: !compactCanSign,
+						title: compactDocumentSignTurn
+							? "Sign document"
+							: showEnbSignAction
+								? enbSignLabel
+								: "Nothing to sign right now",
+						onSelect: compactDocumentSignTurn
+							? compactDocumentSignTurn.startSigning
+							: openClientEnbSigning,
+					} satisfies CompactTabItem,
+				]),
 		{
 			key: "more",
 			label: "More",
@@ -3457,15 +3467,14 @@ export function AppointmentMeetingContent({
 			actionTitle={clientEnbBanner?.actionLabel ?? enbSignLabel}
 			onAction={openClientEnbSigning}
 		/>
-	) : isEnp && showEnpWaitingForClientEnbBanner ? (
+	) : compactEnbNeedsAction ? (
 		<CompactActionStrip
 			tone="gold"
 			icon={Book02Icon}
-			title={`ENB signing ${compactEnbProgressLabel}`}
-			description={enpWaitingForClientEnbMessage({
-				notarizationType: apt?.notarizationType ?? "acknowledgment",
-			})}
+			title={`ENB ${compactEnbProgressLabel}`}
+			description={compactEnbStripDescription}
 			actionLabel="Open"
+			actionTitle="Open notarial book (ENB) signing"
 			onAction={() => setCompactEnbOpen(true)}
 		/>
 	) : null
