@@ -45,6 +45,51 @@ import {
 } from "@/features/edst/lib/edst-receipt-draft"
 import { edstReceiptIsSaved } from "@/features/edst/lib/edst-session-start-gate"
 
+
+/**
+ * Caps a bottom sheet to the visible viewport, including when the iOS keyboard
+ * shrinks `visualViewport`, so the header and Save footer stay on screen.
+ */
+function useViewportCappedSheetStyle(open: boolean): React.CSSProperties | undefined {
+	const [style, setStyle] = React.useState<React.CSSProperties>()
+
+	React.useEffect(() => {
+		if (!open) {
+			setStyle(undefined)
+			return
+		}
+		const viewport = window.visualViewport
+		if (!viewport) return
+
+		const update = () => {
+			const keyboardInset = Math.max(
+				0,
+				Math.round(window.innerHeight - viewport.height - viewport.offsetTop)
+			)
+			const maxHeight = Math.round(
+				keyboardInset > 0
+					? viewport.height
+					: Math.min(viewport.height, window.innerHeight * 0.9)
+			)
+			setStyle({
+				maxHeight,
+				bottom: keyboardInset,
+			})
+		}
+		update()
+		viewport.addEventListener("resize", update)
+		viewport.addEventListener("scroll", update)
+		window.addEventListener("resize", update)
+		return () => {
+			viewport.removeEventListener("resize", update)
+			viewport.removeEventListener("scroll", update)
+			window.removeEventListener("resize", update)
+		}
+	}, [open])
+
+	return style
+}
+
 /**
  * Mobile confirmed-appointment eDST editor: a bottom sheet with no inner cards,
  * sections split by separators, a single datetime-local payment field, and a
@@ -75,6 +120,25 @@ export function EnpConfirmedEdstSheet({
 	}>({})
 	const txnRef = React.useRef<HTMLInputElement>(null)
 	const paidAtRef = React.useRef<HTMLInputElement>(null)
+	const focusScrollTimeoutRef = React.useRef<number>(undefined)
+	const sheetStyle = useViewportCappedSheetStyle(open)
+
+	React.useEffect(() => {
+		return () => {
+			if (focusScrollTimeoutRef.current !== undefined) {
+				window.clearTimeout(focusScrollTimeoutRef.current)
+			}
+		}
+	}, [])
+
+	function onSheetFieldFocus(event: React.FocusEvent<HTMLDivElement>) {
+		const target = event.target
+		if (!(target instanceof HTMLElement)) return
+		window.clearTimeout(focusScrollTimeoutRef.current)
+		focusScrollTimeoutRef.current = window.setTimeout(() => {
+			target.scrollIntoView({ block: "center" })
+		}, 300)
+	}
 
 	React.useEffect(() => {
 		setDrafts(previous => {
@@ -162,6 +226,7 @@ export function EnpConfirmedEdstSheet({
 			})
 			setDraft(activeDoc.fileObjectId, { ...draftFromDocument(savedDoc), saveError: null })
 			toast.success("eDST details saved.")
+			onOpenChange(false)
 		} catch (e) {
 			const message = getOrpcMutationErrorMessage(e, "Could not save eDST details.")
 			setDraft(activeDoc.fileObjectId, { ...activeDraft, saveError: message })
@@ -193,13 +258,14 @@ export function EnpConfirmedEdstSheet({
 	const amountPhp = activeDoc ? quotedAmountPhp(activeDoc) : null
 
 	return (
-		<Sheet open={open} onOpenChange={onOpenChange}>
+		<Sheet open={open} onOpenChange={onOpenChange} disablePointerDismissal={false}>
 			<SheetContent
 				side="bottom"
-				className="gap-0 rounded-t-2xl p-0 sm:max-w-none"
+				className="max-h-[90dvh] gap-0 overflow-hidden rounded-t-2xl p-0 sm:max-w-none"
+				style={sheetStyle}
 				data-testid="enp-confirmed-edst-sheet"
 			>
-				<SheetHeader className="border-b px-4 pt-3 pb-3">
+				<SheetHeader className="shrink-0 border-b px-4 pt-3 pb-3">
 					<SheetTitle className="pr-10 text-lg font-semibold">BIR eDST receipt details</SheetTitle>
 					<SheetDescription className="sr-only">
 						Enter the BIR eDST receipt payment details, then save.
@@ -209,7 +275,11 @@ export function EnpConfirmedEdstSheet({
 					</div>
 				</SheetHeader>
 				{activeDoc && activeDraft ? (
-					<div className="min-h-0 flex-1 overflow-y-auto">
+					<div
+						data-testid="enp-confirmed-edst-sheet-body"
+						className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain"
+						onFocus={onSheetFieldFocus}
+					>
 						{documents.length > 1 ? (
 							<div className="border-b px-4 py-3">
 								<label className="block space-y-1.5">
@@ -386,7 +456,7 @@ export function EnpConfirmedEdstSheet({
 						No documents need eDST details on this appointment.
 					</p>
 				)}
-				<SheetFooter className="border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+				<SheetFooter className="shrink-0 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
 					<Button
 						type="button"
 						className={cn("h-12 w-full rounded-xl text-base font-semibold")}
