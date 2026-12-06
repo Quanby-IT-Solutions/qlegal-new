@@ -154,6 +154,7 @@ import {
 	type EnpChecklistItem,
 } from "./mobile/enp-mobile-status-panel"
 import { EnpMobileSummaryCard } from "./mobile/enp-mobile-summary-card"
+import { EnpQuoteSentAppointmentMobile } from "./mobile/enp-quote-sent-appointment-mobile"
 import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
 import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
@@ -949,6 +950,44 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 		</>
 	)
+
+	// Phones, assigned ENP, quote out (not a CTC): the approved mobile quote-sent design, fed by
+	// the linked review. Without a linked review the existing layout below stays.
+	const enpQuoteSentMobile =
+		mobileEnpLayout && appointment.status === "quote_sent" && uiStatus === "quote_sent"
+	if (
+		enpQuoteSentMobile &&
+		!linkedReviewRequest &&
+		(reviewListQ.isLoading || (Boolean(linkedReviewId) && linkedReviewQ.isLoading))
+	) {
+		return <LoadingState message="Loading quote..." />
+	}
+	if (enpQuoteSentMobile && linkedReviewRequest && !linkedReviewRequest.ctc) {
+		return (
+			<div className="space-y-5">
+				<EnpQuoteSentAppointmentMobile
+					appointment={appointment}
+					request={linkedReviewRequest}
+					statusLabel={appointmentCompletedDisplayLabel(completionInput, completionOpts)}
+					paymentStatus={paymentStatusQ.data}
+					enpPhone={profile?.phone}
+					enpEmail={profile?.email}
+					showChat={showEnpQchat}
+					onOpenChat={() => setEnpChatOpen(true)}
+					onCancelled={() => void appointmentQ.refetch()}
+				/>
+				{showEnpQchat ? (
+					<DmPeerChatSheet
+						open={enpChatOpen}
+						onOpenChange={setEnpChatOpen}
+						peerUserId={appointment.clientId}
+						peerName={appointment.clientName}
+						contextLabel={appointment.title}
+					/>
+				) : null}
+			</div>
+		)
+	}
 
 	return (
 		<div className="space-y-5">

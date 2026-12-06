@@ -58,6 +58,9 @@ import { UploadedDocumentsSheet } from "../uploaded-documents-sheet"
 /** Pinned footer buttons: 48px, 12px radius, 16px text (never a pill). */
 export const ENP_QUOTE_FOOTER_BUTTON =
 	"pointer-events-auto h-12 w-full rounded-xl text-base font-semibold shadow-[0_2px_8px_rgb(0_0_0/0.14)]"
+/** The outlined destructive look of the pinned Cancel quote button. */
+export const ENP_QUOTE_CANCEL_BUTTON =
+	"bg-card text-destructive hover:text-destructive border-destructive/55 dark:bg-card dark:border-rose-400/55 dark:text-rose-300"
 const SHEET_FOOTER_BUTTON = "h-12 w-full rounded-xl text-base font-semibold"
 const REJECT_REASON_MAX = 500
 
@@ -764,6 +767,7 @@ export function EnpQuoteSentMobileDock({
 	showCancel,
 	cancelDisabled,
 	onCancelQuote,
+	cancelAction,
 	paymentNotice,
 	proofAppointmentId,
 	proofSubmitted,
@@ -778,7 +782,12 @@ export function EnpQuoteSentMobileDock({
 	onOpenChat: () => void
 	showCancel: boolean
 	cancelDisabled?: boolean
-	onCancelQuote: () => void
+	onCancelQuote?: () => void
+	/**
+	 * Replaces the built-in Cancel quote button (the appointments page brings its own
+	 * cancel dialog). Style it with `ENP_QUOTE_FOOTER_BUTTON` + `ENP_QUOTE_CANCEL_BUTTON`.
+	 */
+	cancelAction?: React.ReactNode
 	/** Send payment notice (the payment-window picker); null when the quote needs no payment. */
 	paymentNotice: { appointmentId: string; quoteExpiresAt: string | null | undefined } | null
 	proofAppointmentId: string | null
@@ -787,7 +796,8 @@ export function EnpQuoteSentMobileDock({
 	const [sheetExpanded, setSheetExpanded] = React.useState(false)
 	const [proofOpen, setProofOpen] = React.useState(false)
 	const stateB = proofSubmitted && Boolean(proofAppointmentId)
-	const footerCount = stateB ? 1 : Number(showCancel) + Number(Boolean(paymentNotice))
+	const hasCancel = showCancel || Boolean(cancelAction)
+	const footerCount = stateB ? 1 : Number(hasCancel) + Number(Boolean(paymentNotice))
 	const replaceViewer = uploadViewer !== "other" && !request.ctc ? uploadViewer : null
 	const documentKeyFor = (fileObjectId: string) => {
 		const file = request.files.find(item => item.fileObjectId === fileObjectId)
@@ -887,20 +897,18 @@ export function EnpQuoteSentMobileDock({
 						</Button>
 					) : (
 						<>
-							{showCancel ? (
-								<Button
-									type="button"
-									variant="outline"
-									className={cn(
-										ENP_QUOTE_FOOTER_BUTTON,
-										"bg-card text-destructive hover:text-destructive border-destructive/55 dark:bg-card dark:border-rose-400/55 dark:text-rose-300"
-									)}
-									disabled={cancelDisabled}
-									onClick={onCancelQuote}
-								>
-									Cancel quote
-								</Button>
-							) : null}
+							{cancelAction ??
+								(showCancel ? (
+									<Button
+										type="button"
+										variant="outline"
+										className={cn(ENP_QUOTE_FOOTER_BUTTON, ENP_QUOTE_CANCEL_BUTTON)}
+										disabled={cancelDisabled}
+										onClick={onCancelQuote}
+									>
+										Cancel quote
+									</Button>
+								) : null)}
 							{paymentNotice ? (
 								<QuotePaymentDeadlineControl
 									presentation="sheet"
