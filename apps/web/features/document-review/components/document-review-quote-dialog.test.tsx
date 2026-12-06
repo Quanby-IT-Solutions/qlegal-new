@@ -47,9 +47,10 @@ vi.mock("@/features/appointments/components/booking-quote-payment-content", () =
 						<div
 							role="status"
 							data-proof-submit=""
-							className="bg-muted text-muted-foreground flex h-12 w-full items-center justify-center rounded-xl text-xs"
+							data-proof-waiting=""
+							className="text-muted-foreground flex items-center gap-1.5 text-sm whitespace-nowrap"
 						>
-							Waiting for your notary to approve your payment
+							Awaiting approval
 						</div>,
 						actionsContainer
 					)
@@ -589,21 +590,37 @@ describe("DocumentReviewQuoteDialog", () => {
 			expect(total.closest(".group\\/sheet-footer")).not.toBeNull()
 		})
 
-		it("submitted proof: waiting status in the footer, no upload hint, total stays left", async () => {
+		it("submitted proof: compact awaiting status beside the total, Decline full width", async () => {
 			paymentMock.proofStatus = "submitted"
 			render(<DocumentReviewQuoteDialog request={quoteSent} open onOpenChange={vi.fn()} />)
 
 			const slot = await screen.findByTestId("review-quote-sheet-actions")
 			const waiting = await within(slot).findByRole("status")
-			expect(waiting).toHaveTextContent("Waiting for your notary to approve your payment")
+			expect(waiting).toHaveTextContent("Awaiting approval")
 			expect(waiting).toHaveAttribute("data-proof-submit", "")
+			expect(waiting).toHaveAttribute("data-proof-waiting", "")
+			expect(waiting).toHaveClass("text-sm", "whitespace-nowrap")
+			expect(waiting).not.toHaveClass("bg-muted", "rounded-xl", "h-12")
 			expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument()
 			expect(screen.queryByText(/Upload your proof of payment/)).not.toBeInTheDocument()
-			expect(screen.getByRole("button", { name: "Decline" })).toBeVisible()
+			expect(screen.queryByText("Waiting for your notary to approve your payment")).not.toBeInTheDocument()
+			const decline = screen.getByRole("button", { name: "Decline" })
+			expect(decline).toBeVisible()
+			expect(decline).toHaveClass(
+				"h-12",
+				"w-full",
+				"rounded-xl",
+				"group-has-[[data-proof-waiting]]/sheet-footer:col-span-2"
+			)
 			const total = screen.getByTestId("review-quote-sheet-total")
+			expect(total).toHaveTextContent("Total")
 			expect(total.className).toContain(
 				"group-has-[[data-proof-submit]]/sheet-footer:justify-start"
 			)
+			expect(total.className).toContain(
+				"group-has-[[data-proof-waiting]]/sheet-footer:col-span-1"
+			)
+			expect(total.closest(".group\\/sheet-footer")).not.toBeNull()
 		})
 
 		it("rejected proof: footer shows Submit again, not the waiting status", async () => {
@@ -613,10 +630,16 @@ describe("DocumentReviewQuoteDialog", () => {
 
 			const slot = await screen.findByTestId("review-quote-sheet-actions")
 			expect(await within(slot).findByRole("button", { name: "Submit" })).toBeVisible()
+			expect(screen.queryByText("Awaiting approval")).not.toBeInTheDocument()
 			expect(
 				screen.queryByText("Waiting for your notary to approve your payment")
 			).not.toBeInTheDocument()
 			expect(screen.queryByText(/Upload your proof of payment/)).not.toBeInTheDocument()
+			const decline = screen.getByRole("button", { name: "Decline" })
+			expect(decline).toHaveClass("h-12", "rounded-xl")
+			expect(screen.queryByRole("button", { name: "Submit" })?.parentElement).not.toBe(
+				decline.parentElement
+			)
 		})
 
 		it("routes a cash confirm from the sheet through the cash accept", async () => {

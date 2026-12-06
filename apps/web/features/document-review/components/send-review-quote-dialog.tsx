@@ -2576,22 +2576,35 @@ function BookingSendReviewQuoteDialog({
 
 					<div
 						className={cn(
-							"bg-background flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-6",
-							isMobile && "flex-nowrap pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+							"bg-background shrink-0 border-t px-4 py-3 sm:px-6",
+							isMobile
+								? "flex flex-col flex-nowrap items-stretch gap-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+								: "flex flex-wrap items-center justify-between gap-3"
 						)}
 					>
 						<p
 							className={cn(
 								"text-muted-foreground text-sm leading-none",
-								isMobile && "min-w-0 flex-1 truncate whitespace-nowrap"
+								isMobile && "flex w-full items-baseline justify-between gap-2"
 							)}
 						>
 							Total quoted{" "}
-							<span className="text-foreground text-base font-semibold tabular-nums">
+							<span
+								className={cn(
+									"text-foreground text-base font-semibold tabular-nums",
+									isMobile && "shrink-0 whitespace-nowrap"
+								)}
+							>
 								{formatPhpLabel(showQreditQuotation ? quotedClientTotalPhp : totalPhp)}
 							</span>
 						</p>
-						<div className="flex shrink-0 flex-row justify-end gap-2">
+						<div
+							className={
+								isMobile
+									? "grid w-full grid-cols-2 gap-3"
+									: "flex shrink-0 flex-row justify-end gap-2"
+							}
+						>
 							<Button
 								variant="outline"
 								className={isMobile ? MOBILE_FOOTER_BUTTON : undefined}
@@ -2738,7 +2751,7 @@ function BookingSendReviewQuoteDialog({
 /** Mobile send-quote page: each form section sits on its own light rounded card. */
 const MOBILE_CARD = "bg-card rounded-2xl border p-4"
 /** Mobile sticky-footer buttons: same rounded-rectangle radius as the other sheets (not a pill). */
-const MOBILE_FOOTER_BUTTON = "h-12 rounded-xl px-4 text-base"
+const MOBILE_FOOTER_BUTTON = "h-12 w-full rounded-xl px-4 text-base"
 
 function QuoteSection({
 	title,
