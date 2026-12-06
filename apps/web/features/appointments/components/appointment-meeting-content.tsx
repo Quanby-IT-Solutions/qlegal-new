@@ -189,6 +189,7 @@ import {
 	endSessionConfirmVariant,
 	HYBRID_END_SESSION_CONFIRM_COPY,
 	notarizationCompleteBlocksCancel,
+	STANDARD_END_SESSION_CONFIRM_COPY,
 } from "../lib/meeting-client-no-show"
 import {
 	clientPaysExtensionActionLabel,
@@ -411,6 +412,7 @@ export function AppointmentMeetingContent({
 	const [tabTakeoverRequested, setTabTakeoverRequested] = React.useState(false)
 	const [endWithoutClientOpen, setEndWithoutClientOpen] = React.useState(false)
 	const [endHybridSessionOpen, setEndHybridSessionOpen] = React.useState(false)
+	const [endStandardSessionOpen, setEndStandardSessionOpen] = React.useState(false)
 	const [clientHasJoinedRoom, setClientHasJoinedRoom] = React.useState(false)
 	const [enpHasJoinedRoom, setEnpHasJoinedRoom] = React.useState(false)
 	const [clientNoShowPromptOpen, setClientNoShowPromptOpen] = React.useState(false)
@@ -2181,12 +2183,13 @@ export function AppointmentMeetingContent({
 			setEndWithoutClientOpen(true)
 			return
 		}
-		await confirmEndSessionForEnp()
+		setEndStandardSessionOpen(true)
 	}
 
 	async function confirmEndSessionForEnp() {
 		setEndWithoutClientOpen(false)
 		setEndHybridSessionOpen(false)
+		setEndStandardSessionOpen(false)
 		endedLocallyRef.current = true
 		sessionEndedRef.current = true
 		try {
@@ -4415,6 +4418,33 @@ export function AppointmentMeetingContent({
 								onClick={() => void confirmEndSessionForEnp()}
 							>
 								{startSession.isPending ? "Ending…" : HYBRID_END_SESSION_CONFIRM_COPY.confirmLabel}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
+
+			{isEnp ? (
+				<AlertDialog open={endStandardSessionOpen} onOpenChange={setEndStandardSessionOpen}>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>{STANDARD_END_SESSION_CONFIRM_COPY.title}</AlertDialogTitle>
+							<AlertDialogDescription>
+								{STANDARD_END_SESSION_CONFIRM_COPY.description}
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={startSession.isPending}>
+								{STANDARD_END_SESSION_CONFIRM_COPY.cancelLabel}
+							</AlertDialogCancel>
+							<AlertDialogAction
+								variant="destructive"
+								disabled={startSession.isPending}
+								onClick={() => void confirmEndSessionForEnp()}
+							>
+								{startSession.isPending
+									? "Ending…"
+									: STANDARD_END_SESSION_CONFIRM_COPY.confirmLabel}
 							</AlertDialogAction>
 						</AlertDialogFooter>
 					</AlertDialogContent>
