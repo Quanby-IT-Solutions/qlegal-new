@@ -1,0 +1,139 @@
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { AppointmentEdstDocument } from "@repo/contracts"
+
+import {
+	EDST_PAID_AT_REQUIRED_ERROR,
+	EDST_TXN_REQUIRED_ERROR,
+} from "@/features/edst/lib/edst-paid-at-datetime"
+
+import { EnpConfirmedEdstSheet } from "./enp-confirmed-edst-sheet"
+
+const mutateAsync = vi.hoisted(() => vi.fn())
+const queryState = vi.hoisted(() => ({
+	data: undefined as
+		| {
+				editable: boolean
+				documents: AppointmentEdstDocument[]
+		  }
+		| undefined,
+}))
+
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useEdstDocumentsQuery: () => queryState,
+	useUpdateEdstDocumentMutation: () => ({
+		mutateAsync,
+		isPending: false,
+	}),
+}))
+
+const unsavedDocument: AppointmentEdstDocument = {
+	fileObjectId: "file-1",
+	displayName: "Affidavit-of-Loss.pdf",
+	documentType: "Affidavit of Loss",
+	edstCount: 1,
+	quotedAmountPhp: 30,
+	amountPhp: 30,
+	atcCode: "DS114",
+	transactionNo: null,
+	paidAt: null,
+	entryNumber: "70-058-12-2026",
+	entryNumberLocked: true,
+}
+
+beforeEach(() => {
+	mutateAsync.mockReset()
+	mutateAsync.mockResolvedValue({
+		...unsavedDocument,
+		transactionNo: "25-0000184-0000417",
+		paidAt: "2026-12-05T08:23:00.000Z",
+		entryNumberLocked: true,
+	})
+	queryState.data = { editable: true, documents: [unsavedDocument] }
+	Element.prototype.scrollIntoView = vi.fn()
+})
+
+describe("EnpConfirmedEdstSheet", () => {
+	it("opens as a sheet with the compact fields and a datetime-local payment input capped at now", () => {
+		render(
+			<EnpConfirmedEdstSheet
+				source="appointment"
+				id="apt-1"
+				open
+				onOpenChange={() => {}}
+			/>
+		)
+
+		expect(screen.getByTestId("enp-confirmed-edst-sheet")).toBeVisible()
+		expect(screen.getByText("BIR eDST receipt details")).toBeVisible()
+		expect(screen.getByText("Needs details")).toBeVisible()
+		expect(screen.getByText("1 Affidavit-of-Loss.pdf")).toBeVisible()
+		expect(screen.getByLabelText("Amount paid (PHP)")).toHaveValue("30")
+		expect(screen.getByLabelText("ATC code")).toHaveValue("DS114")
+		expect(screen.getByLabelText("eDST transaction no.")).toHaveValue("")
+		const paidAt = screen.getByLabelText("BIR payment date & time (PHT)")
+		expect(paidAt).toHaveAttribute("type", "datetime-local")
+		expect(paidAt.getAttribute("max")).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+		expect(screen.getByRole("button", { name: "Save eDST details" })).toBeEnabled()
+		expect(screen.queryByText(/enter the BIR eDST receipt payment details for each document type/)).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("BIR payment date")).not.toBeInTheDocument()
+	})
+
+	it("scrolls to and focuses the first missing field, and shows inline errors", async () => {
+		const user = userEvent.setup()
+		render(
+			<EnpConfirmedEdstSheet
+				source="appointment"
+				id="apt-1"
+				open
+				onOpenChange={() => {}}
+			/>
+		)
+
+		await user.click(screen.getByRole("button", { name: "Save eDST details" }))
+
+		expect(screen.getByText(EDST_TXN_REQUIRED_ERROR)).toBeVisible()
+		expect(screen.getByText(EDST_PAID_AT_REQUIRED_ERROR)).toBeVisible()
+		const txn = screen.getByLabelText("eDST transaction no.")
+		expect(txn).toHaveAttribute("aria-invalid", "true")
+		expect(screen.getByLabelText("BIR payment date & time (PHT)")).toHaveAttribute(
+			"aria-invalid",
+			"true"
+		)
+		expect(txn).toHaveFocus()
+		expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
+		expect(mutateAsync).not.toHaveBeenCalled()
+	})
+
+	it("converts the datetime-local value into the existing PHT paidAt payload on save", async () => {
+		const user = userEvent.setup()
+		render(
+			<EnpConfirmedEdstSheet
+				source="appointment"
+				id="apt-1"
+				open
+				onOpenChange={() => {}}
+			/>
+		)
+
+		await user.type(screen.getByLabelText("eDST transaction no."), "25-0000184-0000417")
+		const paidAt = screen.getByLabelText("BIR payment date & time (PHT)")
+		await user.clear(paidAt)
+		await user.type(paidAt, "2026-12-05T16:23")
+		await user.click(screen.getByRole("button", { name: "Save eDST details" }))
+
+		await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+		expect(mutateAsync).toHaveBeenCalledWith(
+			expect.objectContaining({
+				id: "apt-1",
+				fileObjectId: "file-1",
+				transactionNo: "25-0000184-0000417",
+				paidAt: "2026-12-05T16:23:00+08:00",
+				amountPhp: 30,
+				atcCode: "DS114",
+			})
+		)
+	})
+})
