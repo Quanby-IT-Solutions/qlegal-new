@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type ComponentProps } from "react"
 import { toast } from "sonner"
 
 import type { Appointment } from "@repo/contracts"
@@ -37,11 +37,18 @@ export function EnpCancelAppointmentButton({
 	appointment,
 	onCancelled,
 	className,
+	label,
+	variant = "destructive",
+	size = "sm",
 }: {
 	appointment: Appointment
 	onCancelled?: () => void
 	/** Layout overrides, e.g. the full-width button in the mobile action bar. */
 	className?: string
+	/** Overrides the button text, e.g. "Cancel quote" on the mobile quote-sent page. */
+	label?: string
+	variant?: ComponentProps<typeof Button>["variant"]
+	size?: ComponentProps<typeof Button>["size"]
 }) {
 	const [open, setOpen] = useState(false)
 	const cancel = useCancelAppointmentMutation()
@@ -78,13 +85,13 @@ export function EnpCancelAppointmentButton({
 		<>
 			<Button
 				type="button"
-				size="sm"
-				variant="destructive"
+				size={size}
+				variant={variant}
 				className={className}
 				onClick={() => setOpen(true)}
 				disabled={cancel.isPending}
 			>
-				{inSessionRen ? "Cancel session" : "Cancel"}
+				{label ?? (inSessionRen ? "Cancel session" : "Cancel")}
 			</Button>
 			<CancelAppointmentDialog
 				open={open}
