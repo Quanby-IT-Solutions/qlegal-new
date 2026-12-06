@@ -126,7 +126,8 @@ export const PostpaidSummarySchema = z.object({
 	currentPeriodStart: z.string(),
 	currentPeriodEnd: z.string(),
 	currentPeriodLabel: z.string(),
-	graceDays: z.number().int(),
+	/** Manila calendar day of the month invoices are due (typically the issue month). */
+	dueDayOfMonth: z.number().int().min(1).max(28),
 	openStatement: PostpaidStatementSchema.nullable(),
 	/** Most postpaid Qredits that may be owed before new spends are blocked. */
 	creditLimitTokens: z.number().nonnegative(),

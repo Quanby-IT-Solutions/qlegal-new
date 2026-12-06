@@ -1,6 +1,5 @@
 /** Asia/Manila is UTC+8 all year (no DST). */
 const MANILA_OFFSET_MS = 8 * 60 * 60_000
-const DAY_MS = 24 * 60 * 60_000
 
 export type PostpaidPeriod = { periodStart: Date; periodEnd: Date }
 
@@ -21,8 +20,24 @@ export function previousPostpaidPeriod(at: Date): PostpaidPeriod {
 	return postpaidPeriodContaining(new Date(periodStart.getTime() - 1))
 }
 
-export function postpaidDueAt(issuedAt: Date, graceDays: number): Date {
-	return new Date(issuedAt.getTime() + Math.max(0, Math.floor(graceDays)) * DAY_MS)
+/**
+ * Due date for a statement: Manila midnight on `dueDayOfMonth` of the issue month.
+ * If issued after that day, rolls to the same day next Manila month so it isn't already overdue.
+ * Day is clamped to 1–28 to avoid month-length edge cases.
+ */
+export function postpaidDueAt(issuedAt: Date, dueDayOfMonth: number): Date {
+	const day = Math.min(28, Math.max(1, Math.floor(dueDayOfMonth)))
+	const manila = new Date(issuedAt.getTime() + MANILA_OFFSET_MS)
+	let year = manila.getUTCFullYear()
+	let month = manila.getUTCMonth()
+	if (manila.getUTCDate() > day) {
+		month += 1
+		if (month > 11) {
+			month = 0
+			year += 1
+		}
+	}
+	return new Date(Date.UTC(year, month, day) - MANILA_OFFSET_MS)
 }
 
 /** e.g. "October 2026" for the month that starts at `periodStart`. */
