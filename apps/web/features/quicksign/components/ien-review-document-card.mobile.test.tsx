@@ -1,0 +1,291 @@
+import { cleanup, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { IenReviewDocumentCard } from "./ien-review-document-card"
+
+/** Mobile (< md) /ien-session redesign: presentation only, desktop keeps its step panel. */
+
+const env = vi.hoisted(() => ({
+	mobile: false,
+	project: undefined as Record<string, unknown> | undefined,
+}))
+
+vi.mock("sonner", () => ({
+	toast: Object.assign(vi.fn(), {
+		error: vi.fn(),
+		success: vi.fn(),
+		info: vi.fn(),
+		warning: vi.fn(),
+	}),
+}))
+
+vi.mock("@/core/hooks/use-mobile", () => ({ useIsMobile: () => env.mobile }))
+
+// Stable hook results: fresh objects per render would re-run the card's effects forever.
+const stable = vi.hoisted(() => {
+	const fn = () => () => undefined
+	const mutation = { mutateAsync: fn(), mutate: fn(), isPending: false }
+	const query = (data?: unknown) => ({
+		data,
+		isError: false,
+		isFetching: false,
+		isPending: false,
+		refetch: fn(),
+	})
+	return {
+		mutation,
+		empty: query(),
+		profile: query({ id: "enp-1", email: "enp@example.com", name: "Notary Testing" }),
+		projectQueries: new Map<unknown, ReturnType<typeof query>>(),
+		query,
+		plotting: {
+			handleConfirmPlotDone: async () => true,
+			handlePlotClick: async () => undefined,
+			isConfirmingPlot: false,
+			isPlottingPending: false,
+			plotConfirmOpen: false,
+			setPlotConfirmOpen: fn(),
+		},
+		signCompletion: {
+			handleCancelSign: fn(),
+			handleConfirmSignDone: fn(),
+			isConfirmingSign: false,
+			localEnpSigned: false,
+			openEnpSigningTab: fn(),
+			setSignConfirmOpen: fn(),
+			signConfirmOpen: false,
+		},
+	}
+})
+
+function projectQuery() {
+	let result = stable.projectQueries.get(env.project)
+	if (!result) {
+		result = stable.query(env.project)
+		stable.projectQueries.set(env.project, result)
+	}
+	return result
+}
+
+vi.mock("../api/quicksign.hooks", () => ({
+	useFinalizeQuicksignMutation: () => stable.mutation,
+	useInitiateQuicksignSigningMutation: () => stable.mutation,
+	useSetQuicksignQuoteSignersMutation: () => stable.mutation,
+	useQuicksignProjectQuery: () => projectQuery(),
+}))
+
+vi.mock("../api/use-quicksign-plotting", () => ({
+	useQuicksignPlotting: () => stable.plotting,
+}))
+
+vi.mock("@/features/appointments/api/appointments.hooks", () => ({
+	useAppointmentQuery: () => stable.empty,
+	useRescheduleIenSignerSlotsMutation: () => stable.mutation,
+}))
+
+vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
+	useListAppointmentIenAttestationsQuery: () => stable.empty,
+}))
+
+vi.mock("@/features/appointments/api/meeting.hooks", () => ({
+	useListMeetingDocumentSignersQuery: () => stable.empty,
+	useMeetingEnbSigningStatusQuery: () => stable.empty,
+	useMeetingSigningUpdatedSync: () => undefined,
+}))
+
+vi.mock("@/features/appointments/api/use-ien-enp-sign-completion", () => ({
+	clearEnpSignPending: vi.fn(),
+	useIenEnpSignCompletion: () => stable.signCompletion,
+}))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => stable.profile,
+}))
+
+vi.mock("@/services/ws/ws-client", () => ({ subscribeQlegalEvent: () => () => {} }))
+
+vi.mock("@/features/qsign-signing/lib/qsign-work-tab", async importOriginal => ({
+	...(await importOriginal<typeof import("@/features/qsign-signing/lib/qsign-work-tab")>()),
+	subscribeQsignWorkDone: () => () => {},
+	watchQsignWorkTab: () => () => {},
+}))
+
+vi.mock("./ien-document-preview", () => ({
+	IenDocumentPreview: ({ mobile }: { mobile?: boolean }) => (
+		<div data-testid="ien-preview" data-mobile={String(Boolean(mobile))} />
+	),
+}))
+
+vi.mock("@/features/qsign-signing/components/qsign-field-placement", () => ({
+	QsignFieldPlacement: () => <div data-testid="qsign-placement" />,
+}))
+
+vi.mock("./enp-location-anchor-card", () => ({
+	EnpLocationAnchorCard: ({ open }: { open?: boolean }) =>
+		open ? <div data-testid="enp-location-dialog" /> : null,
+}))
+
+vi.mock("@/features/edst/components/edst-details-card", () => ({ EdstDetailsCard: () => null }))
+vi.mock("@/features/appointments/components/meeting/dialogs/plot-confirm-dialog", () => ({
+	PlotConfirmDialog: () => null,
+}))
+vi.mock("@/features/appointments/components/meeting/dialogs/sign-confirm-dialog", () => ({
+	SignConfirmDialog: () => null,
+}))
+vi.mock("@/features/appointments/components/meeting/enb-principal-handoff-panel", () => ({
+	EnbPrincipalHandoffPanel: () => null,
+}))
+vi.mock("./quicksign-notarized-pdf-actions", () => ({ QuicksignNotarizedPdfActions: () => null }))
+
+function makeProject(overrides: Record<string, unknown> = {}) {
+	return {
+		id: "qs-1",
+		ownerId: "enp-1",
+		status: "draft",
+		signingMode: "live",
+		signingProvider: "qsign",
+		plotCompletedAt: null,
+		appointmentId: null,
+		documentFileId: "file-1",
+		signatories: [
+			{
+				id: "sig-p",
+				role: "principal",
+				email: "client@example.com",
+				name: "clients Testing",
+				order: 0,
+				signedAt: null,
+			},
+			{
+				id: "sig-n",
+				role: "notary",
+				email: "enp@example.com",
+				name: "Notary Testing",
+				order: 1,
+				signedAt: null,
+			},
+		],
+		...overrides,
+	}
+}
+
+// Stable like the documents panel's rows: a fresh [] per render re-runs the slot sync effect.
+const NO_SLOTS: never[] = []
+const NO_PARTIES: never[] = []
+const NO_ROLES: never[] = []
+const PRINCIPAL = { email: "client@example.com", firstName: "clients", lastName: "Testing" }
+const MEETING = {} as never
+
+function renderCard() {
+	return render(
+		<IenReviewDocumentCard
+			projectId="qs-1"
+			documentIndex={1}
+			documentTitle="Affidavit-of-Loss.pdf"
+			principal={PRINCIPAL}
+			sessionSignerRoles={NO_ROLES}
+			sessionSignerSlots={NO_SLOTS}
+			reviewParties={NO_PARTIES}
+			notarizationType={"jurat" as never}
+			meeting={MEETING}
+		/>
+	)
+}
+
+beforeEach(() => {
+	env.mobile = false
+	env.project = makeProject()
+})
+
+afterEach(cleanup)
+
+describe("IenReviewDocumentCard mobile layout", () => {
+	it("Plot fields: compact progress, one instruction, footer with Place + locked Continue", () => {
+		env.mobile = true
+		renderCard()
+
+		const progress = screen.getByTestId("ien-mobile-step-progress")
+		expect(progress).toHaveTextContent("Step 2 of 4 · Plot fields")
+		expect(
+			within(progress.parentElement!).getByText(
+				"Place each signer’s fields in the right spot on the document."
+			)
+		).toBeInTheDocument()
+		expect(screen.queryByText("Document fields")).not.toBeInTheDocument()
+		expect(screen.queryByRole("navigation", { name: "Document progress" })).not.toBeInTheDocument()
+		expect(screen.getByTestId("ien-preview")).toHaveAttribute("data-mobile", "true")
+
+		const footer = screen.getByTestId("ien-mobile-footer")
+		expect(within(footer).getByRole("button", { name: "Place signature field" })).toBeEnabled()
+		expect(within(footer).getByRole("button", { name: /Continue to parties sign/ })).toBeDisabled()
+		expect(within(footer).getByText("Place a signature field first.")).toBeInTheDocument()
+	})
+
+	it("Plot fields: Place opens the existing field placement", async () => {
+		env.mobile = true
+		const user = userEvent.setup()
+		renderCard()
+
+		await user.click(screen.getByRole("button", { name: "Place signature field" }))
+		expect(screen.getByTestId("qsign-placement")).toBeInTheDocument()
+	})
+
+	it("Steps sheet: going back to plotted Plot fields enables Continue", async () => {
+		env.mobile = true
+		env.project = makeProject({ plotCompletedAt: "2026-12-06T04:00:00Z" })
+		const user = userEvent.setup()
+		renderCard()
+
+		// Plotted documents open on Parties sign; go back to Plot fields from the steps sheet.
+		const progress = screen.getByTestId("ien-mobile-step-progress")
+		expect(progress).toHaveTextContent("Step 3 of 4 · Parties sign")
+		await user.click(progress)
+		const list = await screen.findByRole("list", { name: "Session steps" })
+		await user.click(within(list).getByRole("button", { name: /Plot fields/ }))
+
+		expect(screen.getByTestId("ien-mobile-step-progress")).toHaveTextContent(
+			"Step 2 of 4 · Plot fields"
+		)
+		const footer = screen.getByTestId("ien-mobile-footer")
+		expect(within(footer).getByRole("button", { name: /Continue to parties sign/ })).toBeEnabled()
+		expect(within(footer).queryByRole("button", { name: "Place signature field" })).toBeNull()
+	})
+
+	it("Parties sign: footer asks to confirm location, then opens the existing dialog", async () => {
+		env.mobile = true
+		env.project = makeProject({
+			plotCompletedAt: "2026-12-06T04:00:00Z",
+			appointmentId: "appt-1",
+			status: "pending_signatures",
+		})
+		const user = userEvent.setup()
+		renderCard()
+
+		const footer = screen.getByTestId("ien-mobile-footer")
+		const confirm = within(footer).getByRole("button", { name: "Confirm location and attestation" })
+		expect(
+			within(footer).getByText(
+				"Confirm signing location and ENP attestation above before sending links."
+			)
+		).toBeInTheDocument()
+		expect(screen.getByText("Signing location and ENP attestation")).toBeInTheDocument()
+		await user.click(confirm)
+		expect(screen.getByTestId("enp-location-dialog")).toBeInTheDocument()
+	})
+})
+
+describe("IenReviewDocumentCard desktop layout", () => {
+	it("keeps the stepper, the step panel actions and no mobile footer", () => {
+		env.mobile = false
+		renderCard()
+
+		expect(screen.queryByTestId("ien-mobile-step-progress")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("ien-mobile-footer")).not.toBeInTheDocument()
+		expect(screen.getByText("Document fields")).toBeInTheDocument()
+		expect(screen.getByText("Step 2 of 4")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Place signature field" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /Continue to parties sign/ })).toBeDisabled()
+		expect(screen.getByTestId("ien-preview")).toHaveAttribute("data-mobile", "false")
+	})
+})
