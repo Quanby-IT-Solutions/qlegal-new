@@ -31,12 +31,12 @@ describe("notarizedFooterNoteFor", () => {
 		expect(tx.innerJoin).toHaveBeenCalled()
 	})
 
-	it("prints the PRC Notaryo note when the requesting client registered on the PRC page", async () => {
+	it("prints the PRC note when the requesting client registered on the PRC page", async () => {
 		const tx = executor([{ signupChannel: "prc" }])
 		await expect(notarizedFooterNoteFor(tx as never, "appt-1")).resolves.toBe(PRC_FOOTER_NOTE)
 	})
 
-	it("prints the DFA Notaryo note when the requesting client registered on the DFA page", async () => {
+	it("prints the DFA note when the requesting client registered on the DFA page", async () => {
 		const tx = executor([{ signupChannel: "dfa" }])
 		await expect(notarizedFooterNoteFor(tx as never, "appt-1")).resolves.toBe(DFA_FOOTER_NOTE)
 	})

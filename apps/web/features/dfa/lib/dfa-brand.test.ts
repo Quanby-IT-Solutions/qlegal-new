@@ -9,6 +9,8 @@ describe("DFA_BRAND", () => {
 		expect(DFA_BRAND.signupChannel).toBe("dfa")
 		expect(DFA_BRAND.rootClassName).toBe("dfa-site")
 		expect(DFA_BRAND.rootClassName).not.toBe(JUANNOTARYO_BRAND.rootClassName)
+		expect(DFA_BRAND.notariophOnly).toBe(true)
+		expect(JUANNOTARYO_BRAND.notariophOnly).toBeFalsy()
 	})
 
 	it("keeps the two-tone name in step with the display name", () => {

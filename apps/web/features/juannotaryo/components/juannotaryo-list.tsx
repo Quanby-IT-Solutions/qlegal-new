@@ -150,16 +150,27 @@ export function JuanNotaryoList({
 				</header>
 				<div className="lockup">
 					<div className="lockup-in">
-						<span className="lk-txt">
-							{brand.name} {brand.partnerKicker.toLowerCase()}
-						</span>
-						<span className="pill">
-							<JnImage asset="partner" alt={brand.partnerAlt} className="jp" />
-						</span>
-						<span className="lk-txt">and</span>
-						<span className="pill">
-							<JnImage asset="notarioph" alt={NOTARIOPH_ALT} className="np" />
-						</span>
+						{brand.notariophOnly ? (
+							<>
+								<span className="lk-txt">Powered by</span>
+								<span className="pill">
+									<JnImage asset="notarioph" alt={NOTARIOPH_ALT} className="np" />
+								</span>
+							</>
+						) : (
+							<>
+								<span className="lk-txt">
+									{brand.name} {brand.partnerKicker.toLowerCase()}
+								</span>
+								<span className="pill">
+									<JnImage asset="partner" alt={brand.partnerAlt} className="jp" />
+								</span>
+								<span className="lk-txt">and</span>
+								<span className="pill">
+									<JnImage asset="notarioph" alt={NOTARIOPH_ALT} className="np" />
+								</span>
+							</>
+						)}
 					</div>
 				</div>
 			</div>

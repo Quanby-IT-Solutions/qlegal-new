@@ -114,7 +114,7 @@ function AuthPanel({ onBack }: { onBack: () => void }) {
 }
 
 /**
- * Partner-site sign in / sign up (JuanNotaryo, PRC Notaryo), on the app's real Better Auth flows:
+ * Partner-site sign in / sign up (JuanNotaryo, PRC, DFA), on the app's real Better Auth flows:
  * - Sign up uses `useRegisterMutation` (profile, Terms acceptance, email OTP at /mfa) and sends
  *   the brand's signup channel (`juannotaryo`, `prc`) so the server tags the new account.
  * - Sign in uses `useLoginMutation` (email MFA OTP at /mfa). Signing in never changes the tag.

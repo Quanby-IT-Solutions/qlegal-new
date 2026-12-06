@@ -1,5 +1,5 @@
 /*
- * DFA Notaryo website (route /dfa), the DFA QR channel. Same layout, motion and rules as the
+ * DFA website (route /dfa), the DFA QR channel. Same layout, motion and rules as the
  * JuanNotaryo site (juannotaryo.css) - generated from it by scoping every rule under .dfa-site,
  * prefixing keyframes dfa-, and swapping the palette for the DFA seal colours:
  *   flag blue #0038a8 (main), deep blue #00276f, near-black navy #060e2e (deep tone),

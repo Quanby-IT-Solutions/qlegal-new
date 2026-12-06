@@ -34,7 +34,7 @@ export function footerNoteForSignupChannel(
  * not the ENP and not whoever happens to be signing: when that account registered through the
  * JuanNotario page (`users.signup_channel = 'juannotaryo'`, stamped by the server at sign-up),
  * every page before the certificate carries {@link JUANNOTARIO_FOOTER_NOTE}; when it registered
- * through the PRC Notaryo page (`'prc'`), {@link PRC_FOOTER_NOTE}; through the DFA Notaryo page
+ * through the PRC page (`'prc'`), {@link PRC_FOOTER_NOTE}; through the DFA page
  * (`'dfa'`), {@link DFA_FOOTER_NOTE}. IEN and REN both
  * book through an appointment, so both are covered. A QuickSign project with no appointment has
  * no requesting client, so it prints nothing; so does every untagged client.

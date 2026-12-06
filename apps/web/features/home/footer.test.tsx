@@ -55,7 +55,7 @@ describe("Footer", () => {
 	})
 	it("shows the PRC QR beside the JuanNotaryo one, both labelled", () => {
 		render(<Footer />)
-		const prcLink = screen.getByRole("link", { name: "Open the PRC Notaryo page" })
+		const prcLink = screen.getByRole("link", { name: "Open the PRC page" })
 		expect(prcLink).toHaveAttribute("href", "/prc")
 		expect(prcLink.querySelector("img")?.getAttribute("src")).toContain("prc-qr.png")
 		expect(prcLink).toHaveTextContent("PRC")
@@ -65,7 +65,7 @@ describe("Footer", () => {
 	})
 	it("shows the DFA QR as the third labelled partner QR", () => {
 		render(<Footer />)
-		const dfaLink = screen.getByRole("link", { name: "Open the DFA Notaryo page" })
+		const dfaLink = screen.getByRole("link", { name: "Open the DFA page" })
 		expect(dfaLink).toHaveAttribute("href", "/dfa")
 		expect(dfaLink.querySelector("img")?.getAttribute("src")).toContain("dfa-qr.png")
 		expect(dfaLink).toHaveTextContent("DFA")

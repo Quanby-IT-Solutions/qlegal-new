@@ -24,7 +24,7 @@ describe("signupChannelFromRequest", () => {
 		).toBe(JUANNOTARYO_SIGNUP_CHANNEL)
 	})
 
-	it("tags an email sign-up sent from the PRC Notaryo page", () => {
+	it("tags an email sign-up sent from the PRC page", () => {
 		expect(signupChannelFromRequest({ path: "/sign-up/email", headers: headers("prc") })).toBe(
 			PRC_SIGNUP_CHANNEL
 		)
@@ -33,7 +33,7 @@ describe("signupChannelFromRequest", () => {
 		)
 	})
 
-	it("tags an email sign-up sent from the DFA Notaryo page", () => {
+	it("tags an email sign-up sent from the DFA page", () => {
 		expect(signupChannelFromRequest({ path: "/sign-up/email", headers: headers("dfa") })).toBe(
 			DFA_SIGNUP_CHANNEL
 		)

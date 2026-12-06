@@ -9,6 +9,8 @@ describe("PRC_BRAND", () => {
 		expect(PRC_BRAND.signupChannel).toBe("prc")
 		expect(PRC_BRAND.rootClassName).toBe("prc-site")
 		expect(PRC_BRAND.rootClassName).not.toBe(JUANNOTARYO_BRAND.rootClassName)
+		expect(PRC_BRAND.notariophOnly).toBe(true)
+		expect(JUANNOTARYO_BRAND.notariophOnly).toBeFalsy()
 	})
 
 	it("keeps the two-tone name in step with the display name", () => {

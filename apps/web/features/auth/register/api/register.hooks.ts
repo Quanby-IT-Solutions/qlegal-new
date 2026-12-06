@@ -21,7 +21,7 @@ export function useRegisterMutation(options?: {
 	postAuthRedirectPath?: string | null
 	/**
 	 * The front door this sign-up comes from (`juannotaryo` on the JuanNotario page, `prc` on the
-	 * PRC Notaryo page, `dfa` on the DFA Notaryo page). Sent as a request header on the sign-up itself; the server stores it on
+	 * PRC page, `dfa` on the DFA page). Sent as a request header on the sign-up itself; the server stores it on
 	 * the new account.
 	 */
 	signupChannel?: SignupChannel

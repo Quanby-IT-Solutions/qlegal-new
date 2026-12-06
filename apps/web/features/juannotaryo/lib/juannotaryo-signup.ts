@@ -1,6 +1,6 @@
 /**
- * The partner front doors: JuanNotario (`/juannotaryo`, the JuanPay QR), PRC Notaryo (`/prc`,
- * the PRC QR) and DFA Notaryo (`/dfa`, the DFA QR).
+ * The partner front doors: JuanNotario (`/juannotaryo`, the JuanPay QR), PRC (`/prc`,
+ * the PRC QR) and DFA (`/dfa`, the DFA QR).
  *
  * An account created on one of those pages sends {@link SIGNUP_CHANNEL_HEADER} with its own sign-up
  * request, and the server records it on the user (`users.signup_channel`) while creating the
@@ -27,10 +27,10 @@ export type SignupChannel =
 /** Public path of the JuanNotario website, and what the QR code encodes on the live domain. */
 export const JUANNOTARYO_PATH = "/juannotaryo"
 
-/** Public path of the PRC Notaryo website, and what the PRC QR code encodes on the live domain. */
+/** Public path of the PRC website, and what the PRC QR code encodes on the live domain. */
 export const PRC_PATH = "/prc"
 
-/** Public path of the DFA Notaryo website, and what the DFA QR code encodes on the live domain. */
+/** Public path of the DFA website, and what the DFA QR code encodes on the live domain. */
 export const DFA_PATH = "/dfa"
 
 /**

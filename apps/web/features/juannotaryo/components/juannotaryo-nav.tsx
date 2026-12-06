@@ -26,7 +26,7 @@ export function SignInButton({ onClick }: { onClick: () => void }) {
 			<JnImage asset="mark" alt="" />
 			<span>
 				<b>{brand.nameLead}</b>
-				<em>{brand.nameAccent}</em> · Sign in / Sign up
+				{brand.nameAccent ? <em>{brand.nameAccent}</em> : null} · Sign in / Sign up
 			</span>
 		</button>
 	)

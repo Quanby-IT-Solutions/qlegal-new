@@ -17,7 +17,7 @@ export function ChannelBrandProvider({
 	return <ChannelBrandContext.Provider value={brand}>{children}</ChannelBrandContext.Provider>
 }
 
-/** The partner site being rendered (JuanNotaryo, PRC Notaryo). */
+/** The partner site being rendered (JuanNotaryo, PRC, DFA). */
 export function useChannelBrand(): ChannelBrand {
 	return React.useContext(ChannelBrandContext)
 }

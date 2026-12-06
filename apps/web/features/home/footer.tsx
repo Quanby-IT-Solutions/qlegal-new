@@ -56,17 +56,17 @@ const PARTNER_QR_CODES = [
 	{
 		href: "/prc",
 		label: "PRC",
-		ariaLabel: "Open the PRC Notaryo page",
+		ariaLabel: "Open the PRC page",
 		src: "/prc/prc-qr.png",
-		alt: "QR code for the PRC Notaryo page",
+		alt: "QR code for the PRC page",
 		labelClassName: "text-[#041c52]",
 	},
 	{
 		href: "/dfa",
 		label: "DFA",
-		ariaLabel: "Open the DFA Notaryo page",
+		ariaLabel: "Open the DFA page",
 		src: "/dfa/dfa-qr.png",
-		alt: "QR code for the DFA Notaryo page",
+		alt: "QR code for the DFA page",
 		labelClassName: "text-[#060e2e]",
 	},
 ] as const

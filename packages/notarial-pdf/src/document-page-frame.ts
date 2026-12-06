@@ -138,23 +138,23 @@ export const JUANNOTARIO_FOOTER_NOTE = [
 ] as const
 
 /**
- * The PRC Notaryo footer note, the PRC counterpart of {@link JUANNOTARIO_FOOTER_NOTE}: same two
+ * The PRC footer note, the PRC counterpart of {@link JUANNOTARIO_FOOTER_NOTE}: same two
  * lines, same placement, printed only when the requesting client registered through the PRC
- * Notaryo page (the PRC QR, `/prc`).
+ * page (the PRC QR, `/prc`). Credits NotarioPH only; no partnership claim with the PRC.
  */
 export const PRC_FOOTER_NOTE = [
-	"This document was processed and notarized through PRC Notaryo",
-	"in partnership with PRC and NotarioPH Operated by QuanbyLegal",
+	"This document was processed and notarized through PRC",
+	"Powered by NotarioPH, operated by Quanby Legal",
 ] as const
 
 /**
- * The DFA Notaryo footer note, the DFA counterpart of {@link JUANNOTARIO_FOOTER_NOTE}: same two
+ * The DFA footer note, the DFA counterpart of {@link JUANNOTARIO_FOOTER_NOTE}: same two
  * lines, same placement, printed only when the requesting client registered through the DFA
- * Notaryo page (the DFA QR, `/dfa`).
+ * page (the DFA QR, `/dfa`). Credits NotarioPH only; no partnership claim with the DFA.
  */
 export const DFA_FOOTER_NOTE = [
-	"This document was processed and notarized through DFA Notaryo",
-	"in partnership with DFA and NotarioPH Operated by QuanbyLegal",
+	"This document was processed and notarized through DFA",
+	"Powered by NotarioPH, operated by Quanby Legal",
 ] as const
 
 /**

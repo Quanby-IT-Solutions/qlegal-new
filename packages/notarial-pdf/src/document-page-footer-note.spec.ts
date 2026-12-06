@@ -176,7 +176,7 @@ describe("JuanNotario footer note", () => {
 	})
 })
 
-describe("PRC Notaryo footer note", () => {
+describe("PRC footer note", () => {
 	it("prints both lines on every page before the certificate, and not on the certificate", async () => {
 		const pdf = await stamped({ footerNote: PRC_FOOTER_NOTE })
 		for (const index of [0, 1]) {
@@ -184,7 +184,7 @@ describe("PRC Notaryo footer note", () => {
 			expect(text).toContain(PRC_FOOTER_NOTE[0])
 			expect(text).toContain(PRC_FOOTER_NOTE[1])
 		}
-		expect(await pageText(pdf, 2)).not.toContain("PRC Notaryo")
+		expect(await pageText(pdf, 2)).not.toContain("PRC")
 	})
 
 	it("fits at the full 6pt on A4, like the JuanNotario note", async () => {
@@ -210,7 +210,7 @@ describe("PRC Notaryo footer note", () => {
 	})
 })
 
-describe("DFA Notaryo footer note", () => {
+describe("DFA footer note", () => {
 	it("prints both lines on every page before the certificate, and not on the certificate", async () => {
 		const pdf = await stamped({ footerNote: DFA_FOOTER_NOTE })
 		for (const index of [0, 1]) {
@@ -218,10 +218,10 @@ describe("DFA Notaryo footer note", () => {
 			expect(text).toContain(DFA_FOOTER_NOTE[0])
 			expect(text).toContain(DFA_FOOTER_NOTE[1])
 		}
-		expect(await pageText(pdf, 2)).not.toContain("DFA Notaryo")
+		expect(await pageText(pdf, 2)).not.toContain("DFA")
 	})
 
-	it("fits at the full 6pt on A4, like the JuanNotario and PRC notes", async () => {
+	it("fits at the full 6pt on A4, like the JuanNotario note", async () => {
 		const measure = await PDFDocument.create()
 		const helvetica = await measure.embedFont(StandardFonts.Helvetica)
 		const labelText = "Page 1 of 2"

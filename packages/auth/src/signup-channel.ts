@@ -13,10 +13,10 @@ export const SIGNUP_CHANNEL_HEADER = "x-qlegal-signup-channel"
 /** Registered on the JuanNotario page (the JuanPay QR, `/juannotaryo`). */
 export const JUANNOTARYO_SIGNUP_CHANNEL = "juannotaryo"
 
-/** Registered on the PRC Notaryo page (the PRC QR, `/prc`). */
+/** Registered on the PRC page (the PRC QR, `/prc`). */
 export const PRC_SIGNUP_CHANNEL = "prc"
 
-/** Registered on the DFA Notaryo page (the DFA QR, `/dfa`). */
+/** Registered on the DFA page (the DFA QR, `/dfa`). */
 export const DFA_SIGNUP_CHANNEL = "dfa"
 
 export type SignupChannel =

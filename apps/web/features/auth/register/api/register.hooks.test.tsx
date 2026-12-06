@@ -211,7 +211,7 @@ describe("useRegisterMutation", () => {
 		})
 	})
 
-	it("tags a PRC Notaryo sign-up with the prc channel header", async () => {
+	it("tags a PRC sign-up with the prc channel header", async () => {
 		const { result } = renderHook(() => useRegisterMutation({ signupChannel: "prc" }), { wrapper })
 		await result.current.mutateAsync({
 			email: "pro@example.com",
@@ -230,7 +230,7 @@ describe("useRegisterMutation", () => {
 		})
 	})
 
-	it("tags a DFA Notaryo sign-up with the dfa channel header", async () => {
+	it("tags a DFA sign-up with the dfa channel header", async () => {
 		const { result } = renderHook(() => useRegisterMutation({ signupChannel: "dfa" }), { wrapper })
 		await result.current.mutateAsync({
 			email: "ofw@example.com",

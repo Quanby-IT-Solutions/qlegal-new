@@ -12,23 +12,20 @@ describe("ChannelSite landing", () => {
 		vi.spyOn(window, "scrollTo").mockImplementation(() => {})
 	})
 
-	it("renders the PRC Notaryo landing in its own scope, with the PRC partner", () => {
+	it("renders the PRC landing in its own scope, crediting only NotarioPH", () => {
 		const { container } = render(<ChannelSite brand={PRC_BRAND} />)
 		expect(container.firstElementChild).toHaveClass("prc-site")
 		expect(
-			screen.getByRole("heading", { level: 1, name: "Kumusta! Welcome to PRC Notaryo." })
+			screen.getByRole("heading", { level: 1, name: "Kumusta! Welcome to PRC." })
 		).toBeInTheDocument()
 		expect(
-			screen.getAllByRole("button", { name: "Sign in or sign up to PRC Notaryo" }).length
+			screen.getAllByRole("button", { name: "Sign in or sign up to PRC" }).length
 		).toBeGreaterThan(0)
+		expect(screen.getAllByAltText("NotarioPH — Operated by Quanby Legal").length).toBeGreaterThan(0)
 		expect(
-			screen.getAllByAltText("Professional Regulation Commission, Republic of the Philippines")
-				.length
-		).toBeGreaterThan(0)
-		expect(
-			screen.getByText(/© PRC Notaryo · In partnership with PRC and NotarioPH/)
+			screen.getByText(/© PRC · Powered by NotarioPH, operated by Quanby Legal/)
 		).toBeInTheDocument()
-		expect(container.textContent).not.toMatch(/JuanPay|JuanNotaryo/)
+		expect(container.textContent).not.toMatch(/JuanPay|JuanNotaryo|Notaryo|In partnership/)
 	})
 
 	it("still renders the JuanNotaryo landing exactly as branded before", () => {

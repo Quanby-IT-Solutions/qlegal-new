@@ -12,22 +12,20 @@ describe("ChannelSite landing", () => {
 		vi.spyOn(window, "scrollTo").mockImplementation(() => {})
 	})
 
-	it("renders the DFA Notaryo landing in its own scope, with the DFA partner", () => {
+	it("renders the DFA landing in its own scope, crediting only NotarioPH", () => {
 		const { container } = render(<ChannelSite brand={DFA_BRAND} />)
 		expect(container.firstElementChild).toHaveClass("dfa-site")
 		expect(
-			screen.getByRole("heading", { level: 1, name: "Kumusta! Welcome to DFA Notaryo." })
+			screen.getByRole("heading", { level: 1, name: "Kumusta! Welcome to DFA." })
 		).toBeInTheDocument()
 		expect(
-			screen.getAllByRole("button", { name: "Sign in or sign up to DFA Notaryo" }).length
+			screen.getAllByRole("button", { name: "Sign in or sign up to DFA" }).length
 		).toBeGreaterThan(0)
+		expect(screen.getAllByAltText("NotarioPH — Operated by Quanby Legal").length).toBeGreaterThan(0)
 		expect(
-			screen.getAllByAltText("Department of Foreign Affairs, Philippines").length
-		).toBeGreaterThan(0)
-		expect(
-			screen.getByText(/© DFA Notaryo · In partnership with DFA and NotarioPH/)
+			screen.getByText(/© DFA · Powered by NotarioPH, operated by Quanby Legal/)
 		).toBeInTheDocument()
-		expect(container.textContent).not.toMatch(/JuanPay|JuanNotaryo/)
+		expect(container.textContent).not.toMatch(/JuanPay|JuanNotaryo|Notaryo|In partnership/)
 	})
 
 	it("still renders the JuanNotaryo landing exactly as branded before", () => {

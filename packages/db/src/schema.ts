@@ -51,7 +51,7 @@ export const users = createTable("users", t => ({
 	/**
 	 * The partner front door an account was registered through, recorded server-side at sign-up
 	 * and never changed afterwards. `juannotaryo` = registered on the JuanNotario page (the
-	 * JuanPay QR); `prc` = registered on the PRC Notaryo page (the PRC QR); `dfa` = registered on the DFA Notaryo page (the DFA QR). Null = a normal
+	 * JuanPay QR); `prc` = registered on the PRC page (the PRC QR); `dfa` = registered on the DFA page (the DFA QR). Null = a normal
 	 * sign-up, or an account that predates the column. Plain text (no enum/check), so a new
 	 * channel needs no migration.
 	 *

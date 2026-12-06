@@ -4,7 +4,7 @@ import { JUANNOTARYO_SIGNUP_CHANNEL, type SignupChannel } from "./juannotaryo-si
 export type ChannelBrandAsset = { src: string; width: number; height: number }
 
 /**
- * Everything that differs between the partner QR websites (JuanNotaryo, PRC Notaryo). The
+ * Everything that differs between the partner QR websites (JuanNotaryo, PRC, DFA). The
  * layout, screens, motion and auth flow are shared; each site supplies its name, copy, artwork,
  * the root class its stylesheet is scoped to, and the signup channel its sign-ups are tagged with.
  */
@@ -15,20 +15,26 @@ export type ChannelBrand = {
 	rootClassName: string
 	/** Display name, e.g. "JuanNotaryo". Always `nameLead` + `nameAccent`. */
 	name: string
-	/** First part of the two-tone name (blue), e.g. "Juan". */
+	/** First part of the two-tone name (blue), e.g. "Juan". The whole name when there is no accent. */
 	nameLead: string
-	/** Second part of the two-tone name (gold), e.g. "Notaryo". */
+	/** Second part of the two-tone name (gold), e.g. "Notaryo". Empty for PRC and DFA. */
 	nameAccent: string
 	/** e.g. "Notary services for every Juan". */
 	tagline: string
 	logoAlt: string
-	/** The partner shown beside NotarioPH ("JuanPay", "PRC"). */
+	/** The partner shown beside NotarioPH ("JuanPay"). Unused when {@link notariophOnly} is set. */
 	partnerName: string
 	partnerAlt: string
 	/** Words before the partner names, e.g. "Powered by". */
 	partnerKicker: string
 	/** Line under the desktop partner band. */
 	partnerSub: string
+	/**
+	 * When true, the site credits only NotarioPH ("Powered by NotarioPH, operated by Quanby Legal")
+	 * and hides the named-partner logo. JuanNotaryo leaves this off so it still shows
+	 * "Powered by JuanPay and NotarioPH".
+	 */
+	notariophOnly?: boolean
 	/** Example first name in the sign-up form. */
 	firstNameExample: string
 	assets: {

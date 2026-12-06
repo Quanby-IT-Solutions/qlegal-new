@@ -48,7 +48,9 @@ function Seal() {
 
 function Landing({ go }: { go: (screen: JuanNotaryoScreen, section?: string) => void }) {
 	const brand = useChannelBrand()
-	const partners = `${brand.partnerKicker} ${brand.partnerName} and NotarioPH`
+	const partners = brand.notariophOnly
+		? "Powered by NotarioPH, operated by Quanby Legal"
+		: `${brand.partnerKicker} ${brand.partnerName} and NotarioPH`
 	return (
 		<section className="screen active" id="s-landing" aria-label={`${brand.name} welcome`}>
 			<SiteNav go={go} />
@@ -152,13 +154,25 @@ function Landing({ go }: { go: (screen: JuanNotaryoScreen, section?: string) => 
 					</div>
 					<div className="partner m-only" aria-label={partners}>
 						<p className="pt-title">
-							{brand.partnerKicker} <b>{brand.partnerName}</b> and <b>NotarioPH</b>
+							{brand.notariophOnly ? (
+								<>
+									Powered by <b>NotarioPH</b>, operated by Quanby Legal
+								</>
+							) : (
+								<>
+									{brand.partnerKicker} <b>{brand.partnerName}</b> and <b>NotarioPH</b>
+								</>
+							)}
 						</p>
 						<div className="pt-logos">
-							<span className="plogo">
-								<JnImage asset="partner" alt={brand.partnerAlt} className="jp" />
-							</span>
-							<span className="sep" aria-hidden="true" />
+							{brand.notariophOnly ? null : (
+								<>
+									<span className="plogo">
+										<JnImage asset="partner" alt={brand.partnerAlt} className="jp" />
+									</span>
+									<span className="sep" aria-hidden="true" />
+								</>
+							)}
 							<span className="plogo">
 								<JnImage asset="notarioph" alt={NOTARIOPH_ALT} className="np" />
 							</span>
@@ -169,17 +183,29 @@ function Landing({ go }: { go: (screen: JuanNotaryoScreen, section?: string) => 
 
 			<div className="partner d-only" id="partner" aria-label={partners}>
 				<div className="pt-text">
-					<p className="pt-kick">{brand.partnerKicker}</p>
+					<p className="pt-kick">{brand.notariophOnly ? "Powered by" : brand.partnerKicker}</p>
 					<p className="pt-big">
-						<span>{brand.partnerName}</span> and <span>NotarioPH</span>
+						{brand.notariophOnly ? (
+							<span>NotarioPH</span>
+						) : (
+							<>
+								<span>{brand.partnerName}</span> and <span>NotarioPH</span>
+							</>
+						)}
 					</p>
-					<p className="pt-sub">{brand.partnerSub}</p>
+					<p className="pt-sub">
+						{brand.notariophOnly ? "Operated by Quanby Legal" : brand.partnerSub}
+					</p>
 				</div>
 				<div className="pt-logos">
-					<span className="plogo">
-						<JnImage asset="partner" alt={brand.partnerAlt} className="jp" />
-					</span>
-					<span className="sep" aria-hidden="true" />
+					{brand.notariophOnly ? null : (
+						<>
+							<span className="plogo">
+								<JnImage asset="partner" alt={brand.partnerAlt} className="jp" />
+							</span>
+							<span className="sep" aria-hidden="true" />
+						</>
+					)}
 					<span className="plogo">
 						<JnImage asset="notarioph" alt={NOTARIOPH_ALT} className="np" />
 					</span>
@@ -222,14 +248,22 @@ function Landing({ go }: { go: (screen: JuanNotaryoScreen, section?: string) => 
 			<footer className="site-foot d-only">
 				<div className="site-foot-in">
 					<div className="sf-text">
-						<p className="sf-kick">{brand.partnerKicker}</p>
-						<p className="sf-big">{brand.partnerName} and NotarioPH</p>
-						<p className="sf-sub">NotarioPH is operated by Quanby Legal.</p>
+						<p className="sf-kick">{brand.notariophOnly ? "Powered by" : brand.partnerKicker}</p>
+						<p className="sf-big">
+							{brand.notariophOnly ? "NotarioPH" : `${brand.partnerName} and NotarioPH`}
+						</p>
+						<p className="sf-sub">
+							{brand.notariophOnly
+								? "Operated by Quanby Legal."
+								: "NotarioPH is operated by Quanby Legal."}
+						</p>
 					</div>
 					<div className="sf-logos">
-						<span className="chip-w">
-							<JnImage asset="partner" alt={brand.partnerAlt} className="jp" />
-						</span>
+						{brand.notariophOnly ? null : (
+							<span className="chip-w">
+								<JnImage asset="partner" alt={brand.partnerAlt} className="jp" />
+							</span>
+						)}
 						<span className="chip-w">
 							<JnImage asset="notarioph" alt={NOTARIOPH_ALT} className="np" />
 						</span>
@@ -253,7 +287,7 @@ function Landing({ go }: { go: (screen: JuanNotaryoScreen, section?: string) => 
 }
 
 /**
- * A partner QR website (JuanNotaryo at `/juannotaryo`, PRC Notaryo at `/prc`): landing, the ENP
+ * A partner QR website (JuanNotaryo at `/juannotaryo`, PRC at `/prc`, DFA at `/dfa`): landing, the ENP
  * and lawyer lists from the live public directory, and sign in / sign up on the app's real auth.
  * Screens switch on the URL hash like the approved prototype, so the browser's Back works.
  * The brand supplies the name, copy, artwork, signup channel and the root class its stylesheet is

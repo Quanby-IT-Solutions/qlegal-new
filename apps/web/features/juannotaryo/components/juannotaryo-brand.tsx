@@ -7,7 +7,7 @@ import { useChannelBrand } from "./channel-brand-context"
 
 /**
  * Partner-site artwork, from the brand in context (JuanNotaryo by default, served from
- * `public/juannotaryo/`; PRC Notaryo from `public/prc/`). Sizes are the files' own pixels; CSS
+ * `public/juannotaryo/`; PRC from `public/prc/`, DFA from `public/dfa/`). Sizes are the files' own pixels; CSS
  * sets the drawn size.
  */
 export const JUANNOTARYO_LOGO_ALT = "JuanNotaryo — Notary services for every Juan"
