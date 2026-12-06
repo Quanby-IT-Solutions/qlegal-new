@@ -39,21 +39,31 @@ export function clientNoShowUiEligible(input: {
 	return true
 }
 
-export type EndSessionConfirmVariant = "hybrid" | "without_client"
+export type EndSessionConfirmVariant = "hybrid" | "without_client" | "standard"
 
 /**
- * Which confirmation (if any) the ENP sees before ending the session.
- * - hybrid: always a plain "End this session?" confirm, no no-show wording.
+ * Which confirmation the ENP sees before ending the session. Ending is final for everyone, so it
+ * never fires on a single tap.
+ * - hybrid: a plain "End this session?" confirm, no no-show wording.
  * - non-hybrid, client absent: the existing "End session without the client?" confirm.
- * - non-hybrid, client joined: end directly (null).
+ * - non-hybrid, client joined: the standard "End this session?" confirm.
  */
 export function endSessionConfirmVariant(input: {
 	sessionMode: string | null | undefined
 	clientHasJoinedRoom: boolean
-}): EndSessionConfirmVariant | null {
+}): EndSessionConfirmVariant {
 	if (!clientNoShowAppliesToSession(input.sessionMode)) return "hybrid"
-	return input.clientHasJoinedRoom ? null : "without_client"
+	return input.clientHasJoinedRoom ? "standard" : "without_client"
 }
+
+/** Confirm copy for the "standard" variant: non-hybrid session, client present. */
+export const STANDARD_END_SESSION_CONFIRM_COPY = {
+	title: "End this session?",
+	description:
+		"This ends the meeting for everyone and marks it completed. Clients can no longer rejoin. This can't be undone.",
+	cancelLabel: "Cancel",
+	confirmLabel: "End session",
+} as const
 
 export const HYBRID_END_SESSION_CONFIRM_COPY = {
 	title: "End this session?",
