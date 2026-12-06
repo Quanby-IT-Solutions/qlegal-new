@@ -723,7 +723,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			computePostpaidStatementAmounts(statement.usageTokens),
 			statement.metadata
 		)
-		const dueAt = postpaidDueAt(now, env.POSTPAID_GRACE_DAYS)
+		const dueAt = postpaidDueAt(now, env.POSTPAID_DUE_DAY_OF_MONTH)
 		const statementPayOn = await isPostpaidStatementPaymentEnabled()
 
 		const [row] = await db
@@ -1784,7 +1784,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				currentPeriodStart: periodStart.toISOString(),
 				currentPeriodEnd: periodEnd.toISOString(),
 				currentPeriodLabel: postpaidPeriodLabel(periodStart),
-				graceDays: env.POSTPAID_GRACE_DAYS,
+				dueDayOfMonth: env.POSTPAID_DUE_DAY_OF_MONTH,
 				openStatement: openStatement
 					? await this.statementWithExternalPayment(await this.ensureStatementVat(openStatement))
 					: null,
@@ -1835,7 +1835,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			currentPeriodStart: periodStart.toISOString(),
 			currentPeriodEnd: periodEnd.toISOString(),
 			currentPeriodLabel: postpaidPeriodLabel(periodStart),
-			graceDays: env.POSTPAID_GRACE_DAYS,
+			dueDayOfMonth: env.POSTPAID_DUE_DAY_OF_MONTH,
 			openStatement: openStatement
 				? await this.statementWithExternalPayment(await this.ensureStatementVat(openStatement))
 				: null,
