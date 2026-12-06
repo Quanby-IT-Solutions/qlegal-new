@@ -611,7 +611,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const mobileEdstDocuments = mobileEdstQ.data?.documents ?? []
 	const enpChecklist: EnpChecklistItem[] = enpRedesign
 		? [
-				...(showEdstDetails && mobileEdstDocuments.length > 0
+				...(showEdstDetails && mobileEdstDocuments.length > 0 && !desktopEnpLayout
 					? [
 							{
 								key: "edst",
@@ -753,6 +753,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			source="appointment"
 			id={appointment.id}
 			variant="mobile"
+			alwaysExpanded={desktopEnpLayout}
 			anchorId={ENP_EDST_CARD_ID}
 			expanded={mobileEdstOpen}
 			onExpandedChange={setMobileEdstOpen}
@@ -1158,6 +1159,8 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							appointment={appointment}
 							viewer="assigned-enp"
 							layout="mobile"
+							hideUploadButton
+							hidePreviewCard
 						/>
 					</div>
 					<div className="min-w-0 space-y-5">

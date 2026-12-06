@@ -316,8 +316,18 @@ vi.mock("./appointment-payment-receipt-disclosure", () => ({
 }))
 
 vi.mock("@/features/edst/components/edst-details-card", () => ({
-	EdstDetailsCard: ({ variant = "default" }: { variant?: string }) => (
-		<div data-testid="edst-details-card" data-variant={variant} />
+	EdstDetailsCard: ({
+		variant = "default",
+		alwaysExpanded = false,
+	}: {
+		variant?: string
+		alwaysExpanded?: boolean
+	}) => (
+		<div
+			data-testid="edst-details-card"
+			data-variant={variant}
+			data-always-expanded={alwaysExpanded ? "true" : "false"}
+		/>
 	),
 }))
 
@@ -625,6 +635,10 @@ describe("AppointmentDetailPageContent", () => {
 			const row = screen.getByRole("button", { name: /BIR eDST receipt details/ })
 			expect(row).toHaveTextContent("Saved")
 			expect(screen.getByTestId("edst-details-card")).toHaveAttribute("data-variant", "mobile")
+			expect(screen.getByTestId("edst-details-card")).toHaveAttribute(
+				"data-always-expanded",
+				"false"
+			)
 		})
 
 		it("marks eDST Needs details while a receipt is unsaved", () => {
@@ -635,6 +649,55 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent(
 				"Needs details"
 			)
+		})
+
+
+		it("keeps the eDST checklist, Upload and the Preview document card on phones", () => {
+			edstDocs.current = [{ ...savedEdst, transactionNo: null, paidAt: null }]
+			linkedReview.current = {
+				id: "review_123",
+				clientName: "Maya Cruz",
+				status: "approved",
+				approvedAppointmentId: "apt_123",
+				quoteAppointmentId: "apt_123",
+				childAppointmentIds: [],
+				notarizationComplete: false,
+				uploadLimitMb: 15,
+				enpId: "enp_123",
+				clientId: "client_123",
+				files: [
+					{
+						fileObjectId: "file_new",
+						documentKey: "doc_1",
+						displayName: "Affidavit-of-Loss.pdf",
+						sizeBytes: 2200,
+						feePhp: 60,
+						signingLocked: false,
+						versions: [
+							{
+								fileObjectId: "file_new",
+								displayName: "Affidavit-of-Loss.pdf",
+							},
+						],
+					},
+				],
+			}
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent(
+				"Needs details"
+			)
+			expect(screen.getByTestId("edst-details-card")).toHaveAttribute(
+				"data-always-expanded",
+				"false"
+			)
+			expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled()
+			expect(
+				screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })
+			).toBeEnabled()
+			expect(screen.getByRole("button", { name: "View" })).toBeVisible()
+			expect(screen.getByText("Preview document")).toBeVisible()
 		})
 
 		it("shows Signers and fields Needs setup from the signers card", () => {
@@ -744,20 +807,24 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.getByRole("dialog")).toHaveTextContent("QChat sheet")
 		})
 
-		it("marks eDST Saved or Needs details in the side-by-side checklist", () => {
-			edstDocs.current = [savedEdst]
-			const { unmount } = render(<AppointmentDetailPageContent appointmentId="apt_123" />)
-			expect(screen.getByRole("list", { name: "Before the session" })).toHaveClass("sm:grid-cols-2")
-			expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent(
-				"Saved"
-			)
-			unmount()
-
+		it("hides the eDST checklist chip and keeps the side card always expanded", () => {
 			edstDocs.current = [{ ...savedEdst, transactionNo: null, paidAt: null }]
+
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
-			expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent(
-				"Needs details"
-			)
+
+			const checklist = screen.queryByRole("list", { name: "Before the session" })
+			if (checklist) {
+				expect(
+					within(checklist).queryByRole("button", { name: /BIR eDST receipt details/ })
+				).not.toBeInTheDocument()
+			} else {
+				expect(
+					screen.queryByRole("button", { name: /BIR eDST receipt details/ })
+				).not.toBeInTheDocument()
+			}
+			const card = screen.getByTestId("edst-details-card")
+			expect(card).toHaveAttribute("data-variant", "mobile")
+			expect(card).toHaveAttribute("data-always-expanded", "true")
 		})
 
 		it("shows Signers and fields Needs setup", () => {
@@ -768,6 +835,51 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.getByRole("button", { name: /Signers and fields/ })).toHaveTextContent(
 				"Needs setup"
 			)
+		})
+
+
+		it("hides Upload and the Preview document card, and keeps Replace and View", () => {
+			linkedReview.current = {
+				id: "review_123",
+				clientName: "Maya Cruz",
+				status: "approved",
+				approvedAppointmentId: "apt_123",
+				quoteAppointmentId: "apt_123",
+				childAppointmentIds: [],
+				notarizationComplete: false,
+				uploadLimitMb: 15,
+				enpId: "enp_123",
+				clientId: "client_123",
+				files: [
+					{
+						fileObjectId: "file_new",
+						documentKey: "doc_1",
+						displayName: "Affidavit-of-Loss.pdf",
+						sizeBytes: 2200,
+						feePhp: 60,
+						signingLocked: false,
+						versions: [
+							{
+								fileObjectId: "file_new",
+								displayName: "Affidavit-of-Loss.pdf",
+							},
+						],
+					},
+				],
+			}
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByText("Affidavit-of-Loss.pdf")).toBeVisible()
+			expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
+			expect(
+				screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })
+			).toBeEnabled()
+			expect(screen.getByRole("button", { name: "View" })).toBeVisible()
+			expect(screen.queryByText("Preview document")).not.toBeInTheDocument()
+			expect(
+				screen.queryByRole("button", { name: /Preview document/ })
+			).not.toBeInTheDocument()
 		})
 
 		it("opens the schedule editor inline from the summary card", async () => {
@@ -1386,13 +1498,15 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.getByText("A-DEED OF ABSOLUTE SALE v1.pdf")).toBeVisible()
 		expect(screen.getByText(/upload new versions/i)).toBeVisible()
 		expect(screen.getByText(/Latest version/)).toBeVisible()
-		expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled()
+		expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
 		expect(
 			screen.getByRole("button", { name: "Replace A-DEED OF ABSOLUTE SALE.pdf" })
 		).toBeEnabled()
 		expect(
 			screen.queryByRole("button", { name: "Replace A-DEED OF ABSOLUTE SALE v1.pdf" })
 		).not.toBeInTheDocument()
+		expect(screen.getAllByRole("button", { name: "View" }).length).toBeGreaterThan(0)
+		expect(screen.queryByText("Preview document")).not.toBeInTheDocument()
 	})
 
 	it("closes shared document versions once REN has started", () => {

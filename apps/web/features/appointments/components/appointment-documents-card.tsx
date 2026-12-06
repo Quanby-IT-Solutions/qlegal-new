@@ -24,11 +24,17 @@ export function AppointmentDocumentsCard({
 	appointment,
 	viewer,
 	layout = "default",
+	hideUploadButton = false,
+	hidePreviewCard = false,
 }: {
 	appointment: Pick<Appointment, "id" | "status" | "documentsCount">
 	viewer: "client" | "assigned-enp" | "other"
 	/** `mobile`: the ENP phone layout, with a full-screen "Preview document" card below. */
 	layout?: "default" | "mobile"
+	/** Desktop ENP appointment page: hide the header Upload control, keep Replace. */
+	hideUploadButton?: boolean
+	/** Desktop ENP appointment page: hide the "Preview document" card, keep View. */
+	hidePreviewCard?: boolean
 }) {
 	const versionsOpen = appointment.status === "quote_sent" || appointment.status === "confirmed"
 	const listQ = useDocumentReviewRequestsQuery()
@@ -51,6 +57,8 @@ export function AppointmentDocumentsCard({
 			viewer={viewer}
 			uploadClosedReason={uploadClosedReason}
 			layout={layout}
+			hideUploadButton={hideUploadButton}
+			hidePreviewCard={hidePreviewCard}
 		/>
 	)
 }
