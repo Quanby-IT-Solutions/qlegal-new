@@ -110,6 +110,7 @@ export function EdstDetailsCard({
 	expanded: expandedProp,
 	onExpandedChange,
 	anchorId,
+	alwaysExpanded = false,
 }: {
 	source: EdstDocumentsSource
 	id: string
@@ -129,6 +130,11 @@ export function EdstDetailsCard({
 	onExpandedChange?: (expanded: boolean) => void
 	/** Anchor id, so the page checklist can scroll to this card. */
 	anchorId?: string
+	/**
+	 * Desktop ENP appointment page: keep the mobile card always open as a plain
+	 * card (no accordion trigger, no chevron). The collapsed summary stays in the header.
+	 */
+	alwaysExpanded?: boolean
 }) {
 	const edstQ = useEdstDocumentsQuery(source, id)
 	const documents = React.useMemo(() => edstQ.data?.documents ?? [], [edstQ.data?.documents])
@@ -354,22 +360,17 @@ export function EdstDetailsCard({
 
 	if (variant === "mobile") {
 		const panelId = `${anchorId ?? `edst-${id}`}-panel`
-		return (
-			<Card id={anchorId} className="min-w-0 scroll-mt-4 gap-0 py-0">
-				<button
-					type="button"
-					aria-expanded={mobileOpen}
-					aria-controls={panelId}
-					onClick={() => setMobileOpen(!mobileOpen)}
-					className="focus-visible:ring-ring flex min-h-11 w-full items-start gap-3 p-4 text-left outline-none focus-visible:ring-2"
-				>
-					<span className="min-w-0 flex-1">
-						<span className="block text-base leading-snug font-semibold">
-							BIR eDST receipt details
-						</span>
-						<span className="text-muted-foreground block text-sm">Required before signing</span>
+		const open = alwaysExpanded || mobileOpen
+		const header = (
+			<>
+				<span className="min-w-0 flex-1">
+					<span className="block text-base leading-snug font-semibold">
+						BIR eDST receipt details
 					</span>
-					<EdstStatusChip saved={allSaved} className="mt-0.5" />
+					<span className="text-muted-foreground block text-sm">Required before signing</span>
+				</span>
+				<EdstStatusChip saved={allSaved} className="mt-0.5" />
+				{alwaysExpanded ? null : (
 					<HugeiconsIcon
 						icon={ArrowDown01Icon}
 						strokeWidth={2}
@@ -379,9 +380,29 @@ export function EdstDetailsCard({
 							mobileOpen && "rotate-180"
 						)}
 					/>
-				</button>
-				{!mobileOpen ? (
-					<div className="space-y-1.5 px-4 pb-4" data-testid="edst-mobile-summary">
+				)}
+			</>
+		)
+		return (
+			<Card id={anchorId} className="min-w-0 scroll-mt-4 gap-0 py-0">
+				{alwaysExpanded ? (
+					<div className="flex min-h-11 w-full items-start gap-3 p-4 text-left">{header}</div>
+				) : (
+					<button
+						type="button"
+						aria-expanded={mobileOpen}
+						aria-controls={panelId}
+						onClick={() => setMobileOpen(!mobileOpen)}
+						className="focus-visible:ring-ring flex min-h-11 w-full items-start gap-3 p-4 text-left outline-none focus-visible:ring-2"
+					>
+						{header}
+					</button>
+				)}
+				{alwaysExpanded || !mobileOpen ? (
+					<div
+						className={cn("space-y-1.5 px-4", alwaysExpanded ? "pb-3" : "pb-4")}
+						data-testid="edst-mobile-summary"
+					>
 						{labeledDocuments.map(({ doc, label, index }) => {
 							const parts = edstReceiptSummaryParts(doc)
 							return (
@@ -407,7 +428,8 @@ export function EdstDetailsCard({
 							)
 						})}
 					</div>
-				) : (
+				) : null}
+				{open ? (
 					<div id={panelId} className="min-w-0 space-y-4 border-t p-4">
 						<div className="flex items-start gap-2 rounded-lg border border-blue-500/20 bg-blue-50 px-3 py-2.5 text-sm text-blue-900 dark:bg-blue-500/10 dark:text-blue-200">
 							<HugeiconsIcon
@@ -493,7 +515,7 @@ export function EdstDetailsCard({
 							</Button>
 						) : null}
 					</div>
-				)}
+				) : null}
 			</Card>
 		)
 	}

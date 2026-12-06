@@ -329,7 +329,7 @@ function DefaultEdstReceiptEditor({
 	)
 }
 
-function EdstCertificatePreview({
+export function EdstCertificatePreview({
 	doc,
 	label,
 	draft,

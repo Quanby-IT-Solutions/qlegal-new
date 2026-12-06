@@ -8,7 +8,7 @@ import { PostpaidService } from "./postpaid.service"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
-		POSTPAID_GRACE_DAYS: 15,
+		POSTPAID_DUE_DAY_OF_MONTH: 10,
 		POSTPAID_REMINDER_DAYS_BEFORE_DUE: 3,
 		POSTPAID_STATEMENT_EMAILS_ENABLED: "false",
 	},
@@ -643,7 +643,7 @@ describe("PostpaidService monthly statements", () => {
 			subtotalPhp: 200,
 			vatPhp: 24,
 			amountPhp: 224,
-			dueAt: new Date("2026-10-16T00:05:00Z"),
+			dueAt: new Date("2026-10-09T16:00:00.000Z"),
 			metadata: { collection: "bank_transfer" },
 		})
 	})

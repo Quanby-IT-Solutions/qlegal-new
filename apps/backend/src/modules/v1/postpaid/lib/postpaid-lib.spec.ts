@@ -42,10 +42,16 @@ describe("postpaid periods (Asia/Manila)", () => {
 		expect(postpaidPeriodLabel(periodStart)).toBe("December 2026")
 	})
 
-	it("computes the due date from the grace period", () => {
+	it("computes the due date as Manila midnight on the due day of the issue month", () => {
+		// 2026-11-01 00:00 UTC = Nov 1 08:00 Manila → due Nov 10 00:00 Manila
 		const issued = new Date("2026-11-01T00:00:00Z")
-		expect(postpaidDueAt(issued, 15).toISOString()).toBe("2026-11-16T00:00:00.000Z")
-		expect(postpaidDueAt(issued, -3).toISOString()).toBe(issued.toISOString())
+		expect(postpaidDueAt(issued, 10).toISOString()).toBe("2026-11-09T16:00:00.000Z")
+		// Issued after the due day rolls to next Manila month
+		const late = new Date("2026-11-15T00:00:00Z")
+		expect(postpaidDueAt(late, 10).toISOString()).toBe("2026-12-09T16:00:00.000Z")
+		// Clamp out-of-range days to 1–28
+		expect(postpaidDueAt(issued, 0).toISOString()).toBe("2026-10-31T16:00:00.000Z")
+		expect(postpaidDueAt(issued, 99).toISOString()).toBe("2026-11-27T16:00:00.000Z")
 	})
 })
 

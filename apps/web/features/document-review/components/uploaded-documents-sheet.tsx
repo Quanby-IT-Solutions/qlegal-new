@@ -77,6 +77,7 @@ export function UploadedDocumentsSheet({
 	renderRowActions,
 	renderRowMeta,
 	hideRowPreview = false,
+	renderRowEnd,
 	label = "Uploaded documents",
 	selectionMissing = false,
 	offscreen = false,
@@ -115,6 +116,8 @@ export function UploadedDocumentsSheet({
 	renderRowMeta?: (doc: UploadedDocument, index: number) => React.ReactNode
 	/** Drop the eye button on each row (a caller's row action opens the preview instead). */
 	hideRowPreview?: boolean
+	/** Trailing content on the file-name row, e.g. a fee. */
+	renderRowEnd?: (doc: UploadedDocument, index: number) => React.ReactNode
 	/** Accessible name of the sheet. */
 	label?: string
 	/** Next was tapped before any document was picked: rows and checkboxes turn red. */
@@ -456,6 +459,9 @@ export function UploadedDocumentsSheet({
 										>
 											Done
 										</span>
+									) : null}
+									{renderRowEnd ? (
+										<span className="ml-auto shrink-0 pl-2">{renderRowEnd(doc, index)}</span>
 									) : null}
 									{hideRowPreview ? null : (
 										<Button
