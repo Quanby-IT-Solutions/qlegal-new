@@ -19,6 +19,8 @@ export type { Session, User, Account, Verification } from "better-auth/types"
 
 export {
 	JUANNOTARYO_SIGNUP_CHANNEL,
+	PRC_SIGNUP_CHANNEL,
+	DFA_SIGNUP_CHANNEL,
 	SIGNUP_CHANNEL_HEADER,
 	signupChannelFromRequest,
 	type SignupChannel,

@@ -9,8 +9,8 @@ import { LoginSchema } from "@/features/auth/login/api/login.schema"
 import { useRegisterMutation } from "@/features/auth/register/api/register.hooks"
 import { RegisterSchema } from "@/features/auth/register/api/register.schema"
 
-import { JUANNOTARYO_SIGNUP_CHANNEL } from "../lib/juannotaryo-signup"
-import { JnImage, JUANNOTARYO_LOGO_ALT } from "./juannotaryo-brand"
+import { useChannelBrand } from "./channel-brand-context"
+import { JnImage } from "./juannotaryo-brand"
 import {
 	ArrowRightIcon,
 	BackIcon,
@@ -37,6 +37,7 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 function AuthPanel({ onBack }: { onBack: () => void }) {
+	const brand = useChannelBrand()
 	return (
 		<aside className="auth-panel">
 			<div className="ap-top">
@@ -47,11 +48,11 @@ function AuthPanel({ onBack }: { onBack: () => void }) {
 			</div>
 			<div className="ap-brand">
 				<span className="logo-chip">
-					<JnImage asset="logo" alt={JUANNOTARYO_LOGO_ALT} />
+					<JnImage asset="logo" alt={brand.logoAlt} />
 				</span>
 			</div>
 			<div className="ap-body">
-				<p className="eyebrow">Notary services for every Juan</p>
+				<p className="eyebrow">{brand.tagline}</p>
 				<h2>
 					Your documents,
 					<br />
@@ -105,15 +106,17 @@ function AuthPanel({ onBack }: { onBack: () => void }) {
 					Secure &amp; paperless
 				</div>
 			</div>
-			<p className="ap-foot">© JuanNotaryo · Notary services for every Juan</p>
+			<p className="ap-foot">
+				© {brand.name} · {brand.tagline}
+			</p>
 		</aside>
 	)
 }
 
 /**
- * JuanNotario sign in / sign up, on the app's real Better Auth flows:
+ * Partner-site sign in / sign up (JuanNotaryo, PRC Notaryo), on the app's real Better Auth flows:
  * - Sign up uses `useRegisterMutation` (profile, Terms acceptance, email OTP at /mfa) and sends
- *   the `juannotaryo` signup channel so the server tags the new account.
+ *   the brand's signup channel (`juannotaryo`, `prc`) so the server tags the new account.
  * - Sign in uses `useLoginMutation` (email MFA OTP at /mfa). Signing in never changes the tag.
  * After /mfa the client lands on the professional's booking card when they picked one.
  */
@@ -128,11 +131,12 @@ export function JuanNotaryoAuth({
 	onBack: () => void
 	onModeChange: (signUp: boolean) => void
 }) {
+	const brand = useChannelBrand()
 	const redirect = pending?.path ?? null
 	const login = useLoginMutation({ postAuthRedirectPath: redirect })
 	const register = useRegisterMutation({
 		postAuthRedirectPath: redirect,
-		signupChannel: JUANNOTARYO_SIGNUP_CHANNEL,
+		signupChannel: brand.signupChannel,
 	})
 	const [fields, setFields] = React.useState<Fields>(EMPTY)
 	const [showPassword, setShowPassword] = React.useState(false)
@@ -189,7 +193,7 @@ export function JuanNotaryoAuth({
 			<AuthPanel onBack={onBack} />
 			<main className="auth-main">
 				<div className="am-top">
-					<span>{signUp ? "Already have an account?" : "New to JuanNotaryo?"}</span>
+					<span>{signUp ? "Already have an account?" : `New to ${brand.name}?`}</span>
 					<button type="button" onClick={() => onModeChange(!signUp)}>
 						{signUp ? "Sign in" : "Create account"}
 					</button>
@@ -208,12 +212,12 @@ export function JuanNotaryoAuth({
 							</p>
 						</div>
 					</div>
-					<div className={`ctx${pending ? " show" : ""}`} role="status">
+					<div className={`ctx${pending ? "show" : ""}`} role="status">
 						{pending
 							? `Almost there — ${signUp ? "create your account" : "sign in"} to continue booking with ${pending.label}`
 							: null}
 					</div>
-					<div className={`tabs${signUp ? " up" : ""}`} role="tablist">
+					<div className={`tabs${signUp ? "up" : ""}`} role="tablist">
 						<span className="ind" />
 						<button
 							type="button"
@@ -242,7 +246,7 @@ export function JuanNotaryoAuth({
 										<input
 											id="jn-fn"
 											type="text"
-											placeholder="e.g. Juan"
+											placeholder={`e.g. ${brand.firstNameExample}`}
 											autoComplete="given-name"
 											value={fields.firstName}
 											onChange={set("firstName")}
@@ -297,7 +301,7 @@ export function JuanNotaryoAuth({
 								/>
 								<button
 									type="button"
-									className={`eye${showPassword ? " shown" : ""}`}
+									className={`eye${showPassword ? "shown" : ""}`}
 									aria-label={showPassword ? "Hide password" : "Show password"}
 									aria-pressed={showPassword}
 									onClick={() => setShowPassword(value => !value)}
@@ -356,7 +360,9 @@ export function JuanNotaryoAuth({
 						Secure, encrypted sign-in · we’ll email you a one-time code to confirm it’s you
 					</p>
 				</div>
-				<p className="auth-foot">© JuanNotaryo · Notary services for every Juan</p>
+				<p className="auth-foot">
+					© {brand.name} · {brand.tagline}
+				</p>
 			</main>
 		</section>
 	)

@@ -67,6 +67,7 @@ import {
 } from "../lib/principal-review-approved-signal"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { enpReviewSigningFields } from "../lib/signing-party-status"
+import { cancelledReuploadCreateHref } from "./cancelled-reupload-dialog"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
@@ -1127,14 +1128,30 @@ export function DocumentReviewCard({
 						</ReviewCallout>
 					) : null}
 
-					{/* Why this upload was declined — ENP (`rejected`) or client (`declined`). */}
-					{(r.status === "rejected" || r.status === "declined") &&
+					{/* Why this upload closed — ENP reject, client decline, or open-pool cancel. */}
+					{(r.status === "rejected" ||
+						r.status === "declined" ||
+						r.status === "cancelled") &&
 						(r.rejectionReason ?? r.declineReason) && (
 							<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
 								{/* The badge above already names the status; repeating it here only
 								    crowds the card. */}
-								<p className="font-medium">Reason</p>
+								<p className="font-medium">
+									{r.status === "cancelled" ? "Please upload again" : "Reason"}
+								</p>
 								<p className="mt-0.5">{r.rejectionReason ?? r.declineReason}</p>
+								{!isEnp && r.status === "cancelled" ? (
+									<Button
+										type="button"
+										size="sm"
+										className="mt-2"
+										onClick={() =>
+											router.push(cancelledReuploadCreateHref(r.id) as Route)
+										}
+									>
+										Reupload
+									</Button>
+								) : null}
 							</ReviewCallout>
 						)}
 

@@ -273,7 +273,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 				this.loadRenderInput(input),
 				loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
 				loadNotaryCertificateFieldGeometry(input.tx, input.ctx.scope),
-				// JuanNotario clients (registered on the JuanNotario page) get the footer note.
+				// Partner-page clients (JuanNotario, PRC Notaryo) get their channel's footer note.
 				notarizedFooterNoteFor(input.tx, footerNoteAppointmentId(input.project, input.ctx.scope)),
 				isCtcQuicksignProject(input.tx, input.project.id),
 			])

@@ -68,7 +68,7 @@ export type RevisionSources = {
 	inkWithText: SignatureToMerge[]
 	ceremonyNotaryInk: string | null
 	liveNotarialRegistryId: string | null
-	/** The JuanNotario footer note when the requesting client is tagged; absent otherwise. */
+	/** The partner footer note (JuanNotario, PRC) when the client is tagged; absent otherwise. */
 	footerNote?: readonly string[]
 }
 
@@ -163,7 +163,7 @@ export async function loadRevisionSources(
 				)
 				.orderBy(desc(registryActs.updatedAt))
 				.limit(1),
-			// A corrected copy keeps the JuanNotario footer note the sealed package printed.
+			// A corrected copy keeps the partner footer note the sealed package printed.
 			notarizedFooterNoteFor(tx, base.project.appointmentId ?? base.access.appointmentId),
 		])
 		return {

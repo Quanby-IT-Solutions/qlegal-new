@@ -137,6 +137,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(rejectFn).not.toContain("deckOfferedEnpUserId")
 		expect(rejectFn).toContain("notifyClientUploadNotAccepted")
 		expect(rejectFn).toContain('status: "rejected"')
+		expect(rejectFn).toContain('closed.kind === "cancelled_pool"')
 		const helper = source.slice(
 			source.indexOf("private async closeOrPoolUpload("),
 			source.indexOf("private async cancelDirectEnpBooking(")
@@ -146,6 +147,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(helper).toContain("row.directEnpUserId")
 		expect(helper).toContain("status: opts.enpInitiated.status")
+		expect(helper).toContain('kind: "cancelled_pool"')
 	})
 
 	it("closes ENP-initiated uploads instead of releasing them to the open pool", () => {

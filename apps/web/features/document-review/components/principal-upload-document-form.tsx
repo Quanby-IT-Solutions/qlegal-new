@@ -79,6 +79,7 @@ import type {
 	WizardClientAppearanceMode,
 	WizardSessionMode,
 } from "../lib/constants"
+import { seedUploadFromCancelledReview } from "../lib/seed-upload-from-cancelled-review"
 import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-schedule"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import {
@@ -215,6 +216,8 @@ function mutationErrorMessage(error: unknown): string {
 interface PrincipalUploadDocumentFormProps {
 	pageLayout?: boolean
 	rmsHandoffToken?: string
+	/** Cancelled open-pool review to restore into this create form. */
+	seedFromCancelledId?: string
 	onCancel?: () => void
 	onSubmitted?: () => void
 	/** When set (e.g. from an independent ENP invite QR), uploads go only to this notary. */
@@ -248,6 +251,8 @@ interface PrincipalUploadDocumentFormProps {
 	 * action (null on the upload step), so the page header's back icon can use it.
 	 */
 	onBackToUploadChange?: (back: (() => void) | null) => void
+	/** After a cancelled review is seeded, strip `fromCancelled` from the URL. */
+	onCancelledSeedApplied?: () => void
 }
 
 function SectionHeading({
@@ -329,6 +334,7 @@ export function PrincipalUploadDocumentForm({
 	onCancel,
 	onSubmitted,
 	rmsHandoffToken,
+	seedFromCancelledId,
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
@@ -338,6 +344,7 @@ export function PrincipalUploadDocumentForm({
 	onHasSelectedFiles,
 	onUploadLocationVerificationRequired,
 	onBackToUploadChange,
+	onCancelledSeedApplied,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
 	const kycPathname = usePathname()
@@ -511,6 +518,9 @@ export function PrincipalUploadDocumentForm({
 	const [rmsRetry, setRmsRetry] = React.useState(0)
 	const importedRmsId = React.useRef<string | null>(null)
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
+	const cancelledSeedAppliedRef = React.useRef<string | null>(null)
+	const [cancelledSeedError, setCancelledSeedError] = React.useState("")
+	const [cancelledSeedLoading, setCancelledSeedLoading] = React.useState(false)
 	React.useEffect(() => {
 		if (!rmsHandoffToken) return
 		let active = true
@@ -573,7 +583,7 @@ export function PrincipalUploadDocumentForm({
 		}
 	}, [rmsHandoffToken, kycVerified, requiresNotaryPick, targetEnpId, rmsRetry, router])
 	const [manualDocsUploading, setDocsUploading] = React.useState(false)
-	const docsUploading = manualDocsUploading || rmsImporting
+	const docsUploading = manualDocsUploading || rmsImporting || cancelledSeedLoading
 	React.useEffect(() => {
 		onHasSelectedFiles?.(uploadedDocs.length > 0 || docsUploading)
 	}, [docsUploading, onHasSelectedFiles, uploadedDocs.length])
@@ -739,6 +749,86 @@ export function PrincipalUploadDocumentForm({
 	const updateProfile = useUpdateAuthProfileMutation()
 	/** Find an ENP booking: every document is REN. */
 	const lockedDocumentMode = lockNotarizationRen ? ("remote" as const) : null
+
+	// Restore a cancelled open-pool upload into this create form (Reupload modal / card CTA).
+	React.useEffect(() => {
+		const id = seedFromCancelledId?.trim()
+		if (!id || rmsHandoffToken) return
+		if (cancelledSeedAppliedRef.current === id) return
+		if (!uploader.name.trim() && !uploader.email) return
+
+		let active = true
+		cancelledSeedAppliedRef.current = id
+		setCancelledSeedLoading(true)
+		setCancelledSeedError("")
+		void (orpcClient as unknown as ContractRouterClient<typeof v1Contract>).documentReviewRequest
+			.get({ id })
+			.then(review => {
+				if (!active) return
+				if (review.status !== "cancelled") {
+					setCancelledSeedError("That upload is not available to reupload.")
+					cancelledSeedAppliedRef.current = null
+					return
+				}
+				const seed = seedUploadFromCancelledReview(review, uploader)
+				setUploadedDocs(seed.uploadedDocs)
+				setDraftByFile(seed.draftByFile)
+				setNotarizationByFile(seed.notarizationByFile)
+				setNote(seed.note)
+				setCompanyRetainerName(seed.companyRetainerName)
+				if (!lockedPurpose && !lockConsultationRen) {
+					setAppointmentPurpose(seed.appointmentPurpose)
+				}
+				if (!lockConsultationRen && !lockNotarizationRen && seed.sessionMode) {
+					setSessionMode(seed.sessionMode)
+				}
+				setClientAppearanceMode(seed.clientAppearanceMode)
+				setHybridParticipants(seed.hybridParticipants)
+				setClientRecordingRequested(seed.clientRecordingRequested)
+				setLegalSpecializations(seed.legalSpecializations)
+				if (seed.disclaimerAccepted) setDisclaimerAccepted(true)
+				if (seed.scheduledSlotIso) {
+					setScheduledSlotIso(seed.scheduledSlotIso)
+					setNotarizationRequest(current => ({
+						...current,
+						scheduledNotarizationAt:
+							seed.scheduledNotarizationAtLocal || current.scheduledNotarizationAt,
+					}))
+				}
+				if (seed.consultationDurationMinutes) {
+					setConsultationDurationMinutes(seed.consultationDurationMinutes)
+				}
+				if (seed.sessionDurationMinutes) {
+					setSessionDurationMinutes(seed.sessionDurationMinutes)
+				}
+				setUploadLimitMb(seed.uploadLimitMb)
+				if (seed.advanceToDetails) setWizardStep("details")
+				toast.message("Details restored from your cancelled upload", {
+					description: "Review everything, update the meeting time if needed, then submit.",
+				})
+				onCancelledSeedApplied?.()
+			})
+			.catch(() => {
+				if (!active) return
+				cancelledSeedAppliedRef.current = null
+				setCancelledSeedError("Could not restore that cancelled upload. Start a new upload instead.")
+			})
+			.finally(() => {
+				if (active) setCancelledSeedLoading(false)
+			})
+
+		return () => {
+			active = false
+		}
+	}, [
+		lockConsultationRen,
+		lockNotarizationRen,
+		lockedPurpose,
+		onCancelledSeedApplied,
+		rmsHandoffToken,
+		seedFromCancelledId,
+		uploader,
+	])
 
 	// One draft per uploaded document; the uploader row follows the account
 	// unless the client has already edited their legal name in this form.
@@ -1524,6 +1614,16 @@ export function PrincipalUploadDocumentForm({
 					)}
 				</div>
 			)}
+			{cancelledSeedLoading ? (
+				<p className="text-muted-foreground rounded-lg border border-dashed p-3 text-sm">
+					Restoring your cancelled upload…
+				</p>
+			) : null}
+			{cancelledSeedError ? (
+				<p role="alert" className="text-destructive rounded-lg border border-destructive/30 p-3 text-sm">
+					{cancelledSeedError}
+				</p>
+			) : null}
 			<ClientUploadPhoneGate phone={profile?.phone} onSaved={() => setPhoneReady(true)}>
 				{requiresNotaryPick && !notary ? (
 					<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">

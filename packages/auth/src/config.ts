@@ -818,7 +818,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 						},
 					}),
 					after: async (user, context) => {
-						// JuanNotario page sign-ups: recorded here, from the creating request only, so
+						// Partner page sign-ups (JuanNotario, PRC): recorded here, from the creating request only, so
 						// the tag cannot be added by anything the user sends later.
 						const signupChannel = signupChannelFromRequest(context)
 						// Re-apply the default in case a database's column default disagrees with the flag.

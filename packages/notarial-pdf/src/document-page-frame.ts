@@ -138,6 +138,26 @@ export const JUANNOTARIO_FOOTER_NOTE = [
 ] as const
 
 /**
+ * The PRC Notaryo footer note, the PRC counterpart of {@link JUANNOTARIO_FOOTER_NOTE}: same two
+ * lines, same placement, printed only when the requesting client registered through the PRC
+ * Notaryo page (the PRC QR, `/prc`).
+ */
+export const PRC_FOOTER_NOTE = [
+	"This document was processed and notarized through PRC Notaryo",
+	"in partnership with PRC and NotarioPH Operated by QuanbyLegal",
+] as const
+
+/**
+ * The DFA Notaryo footer note, the DFA counterpart of {@link JUANNOTARIO_FOOTER_NOTE}: same two
+ * lines, same placement, printed only when the requesting client registered through the DFA
+ * Notaryo page (the DFA QR, `/dfa`).
+ */
+export const DFA_FOOTER_NOTE = [
+	"This document was processed and notarized through DFA Notaryo",
+	"in partnership with DFA and NotarioPH Operated by QuanbyLegal",
+] as const
+
+/**
  * Geometry of the footer note, from the approved sample (A4): Helvetica/Arial-metric 6pt,
  * rgb(39,39,39), 7.6pt leading, left edge 36pt (the body's left margin), the two lines centred
  * on the seal card's vertical middle. Scaled with the page like the rest of the frame.

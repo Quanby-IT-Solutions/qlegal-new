@@ -10,10 +10,12 @@ import { degrees, PDFDocument, rgb, StandardFonts } from "pdf-lib"
 import { describe, expect, it } from "vitest"
 
 import {
+	DFA_FOOTER_NOTE,
 	enpCommissionVerifyUrl,
 	FOOTER_NOTE_FRAME,
 	footerNoteLayout,
 	JUANNOTARIO_FOOTER_NOTE,
+	PRC_FOOTER_NOTE,
 	REFERENCE_FRAME,
 	referenceDocumentCard,
 	stampNotarialDocumentPages,
@@ -171,5 +173,73 @@ describe("JuanNotario footer note", () => {
 			footerNote: JUANNOTARIO_FOOTER_NOTE,
 		})
 		expect(extractPdfText(Buffer.from(await pdf.save()))).not.toContain("JuanNotario")
+	})
+})
+
+describe("PRC Notaryo footer note", () => {
+	it("prints both lines on every page before the certificate, and not on the certificate", async () => {
+		const pdf = await stamped({ footerNote: PRC_FOOTER_NOTE })
+		for (const index of [0, 1]) {
+			const text = await pageText(pdf, index)
+			expect(text).toContain(PRC_FOOTER_NOTE[0])
+			expect(text).toContain(PRC_FOOTER_NOTE[1])
+		}
+		expect(await pageText(pdf, 2)).not.toContain("PRC Notaryo")
+	})
+
+	it("fits at the full 6pt on A4, like the JuanNotario note", async () => {
+		const measure = await PDFDocument.create()
+		const helvetica = await measure.embedFont(StandardFonts.Helvetica)
+		const labelText = "Page 1 of 2"
+		const labelWidth = helvetica.widthOfTextAtSize(labelText, REFERENCE_FRAME.labelSize)
+		const label = {
+			x: (A4[0] - labelWidth) / 2,
+			y: REFERENCE_FRAME.labelBaseline,
+			height: REFERENCE_FRAME.labelSize,
+		}
+		const card = referenceDocumentCard(A4[0], A4[1], label.x + labelWidth)
+		const layout = footerNoteLayout(
+			PRC_FOOTER_NOTE,
+			helvetica,
+			{ visualWidth: A4[0], visualHeight: A4[1] },
+			label,
+			card
+		)
+		expect(layout).not.toBeNull()
+		expect(layout!.size).toBeCloseTo(FOOTER_NOTE_FRAME.size, 1)
+	})
+})
+
+describe("DFA Notaryo footer note", () => {
+	it("prints both lines on every page before the certificate, and not on the certificate", async () => {
+		const pdf = await stamped({ footerNote: DFA_FOOTER_NOTE })
+		for (const index of [0, 1]) {
+			const text = await pageText(pdf, index)
+			expect(text).toContain(DFA_FOOTER_NOTE[0])
+			expect(text).toContain(DFA_FOOTER_NOTE[1])
+		}
+		expect(await pageText(pdf, 2)).not.toContain("DFA Notaryo")
+	})
+
+	it("fits at the full 6pt on A4, like the JuanNotario and PRC notes", async () => {
+		const measure = await PDFDocument.create()
+		const helvetica = await measure.embedFont(StandardFonts.Helvetica)
+		const labelText = "Page 1 of 2"
+		const labelWidth = helvetica.widthOfTextAtSize(labelText, REFERENCE_FRAME.labelSize)
+		const label = {
+			x: (A4[0] - labelWidth) / 2,
+			y: REFERENCE_FRAME.labelBaseline,
+			height: REFERENCE_FRAME.labelSize,
+		}
+		const card = referenceDocumentCard(A4[0], A4[1], label.x + labelWidth)
+		const layout = footerNoteLayout(
+			DFA_FOOTER_NOTE,
+			helvetica,
+			{ visualWidth: A4[0], visualHeight: A4[1] },
+			label,
+			card
+		)
+		expect(layout).not.toBeNull()
+		expect(layout!.size).toBeCloseTo(FOOTER_NOTE_FRAME.size, 1)
 	})
 })

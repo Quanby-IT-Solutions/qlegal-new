@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	DFA_SIGNUP_CHANNEL,
 	JUANNOTARYO_SIGNUP_CHANNEL,
+	PRC_SIGNUP_CHANNEL,
 	SIGNUP_CHANNEL_HEADER,
 	signupChannelFromRequest,
 } from "./signup-channel.js"
@@ -22,6 +24,24 @@ describe("signupChannelFromRequest", () => {
 		).toBe(JUANNOTARYO_SIGNUP_CHANNEL)
 	})
 
+	it("tags an email sign-up sent from the PRC Notaryo page", () => {
+		expect(signupChannelFromRequest({ path: "/sign-up/email", headers: headers("prc") })).toBe(
+			PRC_SIGNUP_CHANNEL
+		)
+		expect(signupChannelFromRequest({ path: "/sign-up/email", headers: headers(" PRC ") })).toBe(
+			PRC_SIGNUP_CHANNEL
+		)
+	})
+
+	it("tags an email sign-up sent from the DFA Notaryo page", () => {
+		expect(signupChannelFromRequest({ path: "/sign-up/email", headers: headers("dfa") })).toBe(
+			DFA_SIGNUP_CHANNEL
+		)
+		expect(signupChannelFromRequest({ path: "/sign-up/email", headers: headers(" DFA ") })).toBe(
+			DFA_SIGNUP_CHANNEL
+		)
+	})
+
 	it("ignores sign-ups without the header or with an unknown value", () => {
 		expect(signupChannelFromRequest({ path: "/sign-up/email", headers: headers() })).toBeNull()
 		expect(
@@ -34,6 +54,8 @@ describe("signupChannelFromRequest", () => {
 		"never tags %s, even with the header",
 		path => {
 			expect(signupChannelFromRequest({ path, headers: headers("juannotaryo") })).toBeNull()
+			expect(signupChannelFromRequest({ path, headers: headers("prc") })).toBeNull()
+			expect(signupChannelFromRequest({ path, headers: headers("dfa") })).toBeNull()
 		}
 	)
 

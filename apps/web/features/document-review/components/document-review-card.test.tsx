@@ -11,8 +11,10 @@ vi.mock("../lib/review-file-actions", () => ({
 	downloadReviewFile: vi.fn(() => Promise.resolve()),
 }))
 
+const routerPush = vi.hoisted(() => vi.fn())
+
 vi.mock("next/navigation", () => ({
-	useRouter: () => ({ push: vi.fn() }),
+	useRouter: () => ({ push: routerPush }),
 }))
 
 // Unmocked, these hooks need a QueryClientProvider. No test here drives payment proof or EDST state.
@@ -528,6 +530,27 @@ describe("DocumentReviewCard", () => {
 
 		expect(screen.getByText("Returned to the notary pool")).toBeInTheDocument()
 		expect(screen.getByText("Please re-upload page 2 — it is unreadable.")).toBeInTheDocument()
+	})
+
+	it("tells the client to re-upload when an open-pool upload is cancelled", async () => {
+		const user = userEvent.setup()
+		routerPush.mockClear()
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "cancelled",
+					rejectionReason:
+						"This upload was removed from Available Documents after several notaries declined it. Please upload a new document (check IEN vs REN and your meeting time).",
+				})}
+			/>
+		)
+
+		expect(screen.getByText("Please upload again")).toBeInTheDocument()
+		expect(screen.getByText(/several notaries declined/i)).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: "Reupload" }))
+		expect(routerPush).toHaveBeenCalledWith(
+			"/transactions/create?fromCancelled=review_123"
+		)
 	})
 
 	it("reads the reason off either field for declined terminal statuses", () => {

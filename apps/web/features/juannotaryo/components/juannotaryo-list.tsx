@@ -11,7 +11,8 @@ import {
 	type JuanNotaryoFilter,
 	type JuanNotaryoListMode,
 } from "../lib/juannotaryo-directory"
-import { JnImage, JUANNOTARYO_LOGO_ALT, JUANPAY_ALT, NOTARIOPH_ALT } from "./juannotaryo-brand"
+import { useChannelBrand } from "./channel-brand-context"
+import { JnImage, NOTARIOPH_ALT } from "./juannotaryo-brand"
 import { BackIcon, SearchIcon } from "./juannotaryo-icons"
 import { SiteNav, type JuanNotaryoScreen, type PendingBooking } from "./juannotaryo-nav"
 
@@ -23,7 +24,11 @@ const MODES = {
 		booking: "Notarization",
 		avatar: "",
 		count: "Electronic Notaries",
-		other: { to: "lawyers" as const, lead: "Need legal advice first?", link: "Book a Consultation" },
+		other: {
+			to: "lawyers" as const,
+			lead: "Need legal advice first?",
+			link: "Book a Consultation",
+		},
 	},
 	lawyers: {
 		title: "Consultation",
@@ -93,11 +98,7 @@ function ProfessionalCard({
 				</div>
 				<div>
 					<small>Rating</small>
-					{card.rating ? (
-						<span className="stars">★ {card.rating}</span>
-					) : (
-						<strong>New</strong>
-					)}
+					{card.rating ? <span className="stars">★ {card.rating}</span> : <strong>New</strong>}
 				</div>
 			</div>
 			<button type="button" className="btn btn-jn" onClick={onBook}>
@@ -117,6 +118,7 @@ export function JuanNotaryoList({
 	go: (screen: JuanNotaryoScreen, section?: string) => void
 	onBook: (booking: PendingBooking) => void
 }) {
+	const brand = useChannelBrand()
 	const m = MODES[mode]
 	const [query, setQuery] = React.useState("")
 	const [filter, setFilter] = React.useState<JuanNotaryoFilter>("all")
@@ -140,7 +142,7 @@ export function JuanNotaryoList({
 						>
 							<BackIcon />
 						</button>
-						<JnImage asset="logo" alt={JUANNOTARYO_LOGO_ALT} className="bar-logo" />
+						<JnImage asset="logo" alt={brand.logoAlt} className="bar-logo" />
 						<button type="button" className="link-signin" onClick={() => go("auth")}>
 							Sign in
 						</button>
@@ -148,9 +150,11 @@ export function JuanNotaryoList({
 				</header>
 				<div className="lockup">
 					<div className="lockup-in">
-						<span className="lk-txt">JuanNotaryo powered by</span>
+						<span className="lk-txt">
+							{brand.name} {brand.partnerKicker.toLowerCase()}
+						</span>
 						<span className="pill">
-							<JnImage asset="juanpay" alt={JUANPAY_ALT} className="jp" />
+							<JnImage asset="partner" alt={brand.partnerAlt} className="jp" />
 						</span>
 						<span className="lk-txt">and</span>
 						<span className="pill">

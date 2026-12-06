@@ -51,12 +51,14 @@ export const users = createTable("users", t => ({
 	/**
 	 * The partner front door an account was registered through, recorded server-side at sign-up
 	 * and never changed afterwards. `juannotaryo` = registered on the JuanNotario page (the
-	 * JuanPay QR). Null = a normal sign-up, or an account that predates the column.
+	 * JuanPay QR); `prc` = registered on the PRC Notaryo page (the PRC QR); `dfa` = registered on the DFA Notaryo page (the DFA QR). Null = a normal
+	 * sign-up, or an account that predates the column. Plain text (no enum/check), so a new
+	 * channel needs no migration.
 	 *
 	 * Signing in through that page later does not set it: only the sign-up does. A tagged
-	 * client's completed notarized documents carry the JuanNotario footer note.
+	 * client's completed notarized documents carry that channel's footer note.
 	 */
-	signupChannel: t.text("signup_channel").$type<"juannotaryo">(),
+	signupChannel: t.text("signup_channel").$type<"juannotaryo" | "prc" | "dfa">(),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
