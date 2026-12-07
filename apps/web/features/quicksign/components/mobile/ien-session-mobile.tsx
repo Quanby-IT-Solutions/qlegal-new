@@ -299,3 +299,55 @@ export function IenSessionMobileFooter({
 		</div>
 	)
 }
+
+function partyInitials(name: string): string {
+	const parts = name.trim().split(/\s+/).filter(Boolean)
+	if (parts.length === 0) return "?"
+	return (
+		(parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "")
+	).toUpperCase()
+}
+
+/**
+ * Mobile ENP /ien-session once the notarial book is updated: one status card (Completed,
+ * Synced to notarial book, Notarized) with the principal under a rule. The notarized
+ * document itself is in the sheet below.
+ */
+export function IenSessionCompletedMobileCard({ principalName }: { principalName: string }) {
+	return (
+		<section
+			role="status"
+			aria-label="Session completed"
+			data-testid="ien-session-completed-mobile"
+			className="bg-card rounded-xl border px-4 pt-4 pb-1"
+		>
+			<div className="flex items-center gap-3">
+				<span
+					aria-hidden
+					className="flex size-10 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+				>
+					<HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} className="size-5" />
+				</span>
+				<div className="min-w-0 flex-1">
+					<p className="text-[17px] leading-tight font-bold tracking-tight">Completed</p>
+					<p className="text-muted-foreground mt-0.5 text-sm">Synced to notarial book</p>
+				</div>
+				<span className="inline-flex h-6 shrink-0 items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+					Notarized
+				</span>
+			</div>
+			<div className="mt-3 flex items-center gap-2.5 border-t py-2.5">
+				<span
+					aria-hidden
+					className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+				>
+					{partyInitials(principalName)}
+				</span>
+				<div className="min-w-0">
+					<p className="truncate text-sm font-semibold">{principalName}</p>
+					<p className="text-muted-foreground text-xs">Principal</p>
+				</div>
+			</div>
+		</section>
+	)
+}

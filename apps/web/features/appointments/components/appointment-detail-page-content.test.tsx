@@ -214,11 +214,26 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 
 vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 	useAppointmentAttachmentsQuery: () => ({ data: ienSigningTurn.attachments }),
+	useMeetingPaymentStatusQuery: () => ({ data: undefined, isSuccess: false, isError: false }),
 }))
 
 // The document preview card has its own tests; here only the page's signing-turn copy matters.
 vi.mock("./appointment-ien-document-preview-card", () => ({
 	AppointmentIenDocumentPreviewCard: () => null,
+	useAppointmentIenDocumentState: () => ({
+		signersQ: { isPending: false },
+		signersResult: undefined,
+		signingComplete: false,
+		notarizedPdfLocked: false,
+		notarizedPdfLoading: false,
+		notarizedPdfError: false,
+		notarizedPdfUrl: null,
+		notarizedPdfName: null,
+		showNotarizedDocument: false,
+		documentName: "Affidavit.pdf",
+		password: null,
+		statusNote: null,
+	}),
 }))
 
 const linkedReview = vi.hoisted(() => ({
@@ -2331,6 +2346,37 @@ describe("AppointmentDetailPageContent", () => {
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
 			expect(screen.getByRole("link", { name: "Join session" })).toHaveAttribute("href", signHref)
+		})
+
+		it("uses the approved client in-session mobile page on phones only", () => {
+			viewport.mobile = true
+			appointmentData = inPersonIen
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByTestId("client-ien-session-appointment-mobile")).toBeInTheDocument()
+			expect(screen.getByTestId("client-ien-status-chip")).toHaveTextContent("In Session")
+			expect(screen.getByTestId("client-ien-reschedule")).toBeInTheDocument()
+			expect(screen.queryByText("Session in progress")).not.toBeInTheDocument()
+		})
+
+		it("desktop keeps the existing in-session page", () => {
+			viewport.mobile = false
+			appointmentData = inPersonIen
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("client-ien-session-appointment-mobile")).not.toBeInTheDocument()
+		})
+
+		it("an ended in-person IEN booking uses the mobile page without Reschedule", () => {
+			viewport.mobile = true
+			appointmentData = { ...inPersonIen, status: "ended" as const, canRejoin: false }
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByTestId("client-ien-session-appointment-mobile")).toBeInTheDocument()
+			expect(screen.queryByTestId("client-ien-reschedule")).not.toBeInTheDocument()
 		})
 
 		it("keeps the identity lock: no join link and a hint until the client is verified", () => {

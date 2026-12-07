@@ -507,4 +507,74 @@ describe("LobbyLocationBlocker", () => {
 			screen.queryByRole("heading", { name: /outside the Philippines/i })
 		).not.toBeInTheDocument()
 	})
+
+	describe("steps variant (phone acknowledge page)", () => {
+		const deniedGeo = {
+			position: null,
+			bestPosition: null,
+			error: {
+				code: 1,
+				message: "denied",
+				PERMISSION_DENIED: 1,
+				POSITION_UNAVAILABLE: 2,
+				TIMEOUT: 3,
+			},
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		}
+
+		it("shows two waiting rows, dimmed, while the acknowledgment holds the pipeline", () => {
+			mockUseQuickVpnCheckPassed()
+			mockUseGeolocation.mockReturnValue({ ...deniedGeo, error: null })
+			render(
+				<LobbyLocationBlocker
+					appointmentId="apt-1"
+					role="client"
+					livenessVerified
+					pipelineEnabled={false}
+					variant="steps"
+					onVerifiedChange={vi.fn()}
+				/>
+			)
+			const section = screen.getByTestId("lobby-location-steps")
+			expect(section).toHaveAttribute("data-state", "idle")
+			expect(screen.getByRole("heading", { name: "Confirm your location" })).toBeVisible()
+			const steps = screen.getAllByTestId("lobby-location-step")
+			expect(steps.map(step => step.textContent)).toEqual([
+				"Network check",
+				"GPS in the Philippines",
+			])
+			expect(steps.every(step => step.getAttribute("data-state") === "wait")).toBe(true)
+			expect(screen.queryByText("Waiting for the acknowledgment…")).toBeNull()
+			expect(performVpnCheck).not.toHaveBeenCalled()
+		})
+
+		it("marks GPS as Location off and offers the browser control when permission is denied", async () => {
+			mockUseQuickVpnCheckPassed()
+			mockUseGeolocation.mockReturnValue(deniedGeo)
+			render(
+				<LobbyLocationBlocker
+					appointmentId="apt-1"
+					role="client"
+					livenessVerified
+					variant="steps"
+					onVerifiedChange={vi.fn()}
+				/>
+			)
+			expect(await screen.findByRole("button", { name: "Use precise location" })).toBeVisible()
+			const [network, gps] = screen.getAllByTestId("lobby-location-step")
+			expect(network).toHaveAttribute("data-state", "done")
+			expect(network).toHaveTextContent("Passed")
+			expect(gps).toHaveAttribute("data-state", "failed")
+			expect(gps).toHaveTextContent("Location off")
+		})
+
+		it("the default card variant is unchanged", () => {
+			mockUseQuickVpnCheckPassed()
+			mockUseGeolocation.mockReturnValue({ ...deniedGeo, error: null })
+			renderLobby()
+			expect(screen.queryByTestId("lobby-location-steps")).toBeNull()
+		})
+	})
 })
