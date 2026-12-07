@@ -24,7 +24,7 @@ describe("EnpMobileStatusPanel", () => {
 				nextStep={step}
 				checklist={[
 					{ key: "edst", label: "BIR eDST receipt details", done: true, doneLabel: "Saved", pendingLabel: "Needs details", onSelect },
-					{ key: "signers", label: "Signers and fields", done: false, doneLabel: "Ready", pendingLabel: "Needs setup" },
+					{ key: "signers", label: "Signers and fields", done: false, doneLabel: "Ready", pendingLabel: "Optional", optional: true, hint: "Set up now or during the session" },
 				]}
 			/>
 		)
@@ -34,7 +34,10 @@ describe("EnpMobileStatusPanel", () => {
 			"Start session — Available once the scheduled window opens."
 		)
 		expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent("Saved")
-		expect(screen.getByRole("button", { name: /Signers and fields/ })).toHaveTextContent("Needs setup")
+		expect(screen.getByRole("button", { name: /Signers and fields/ })).toHaveTextContent("Optional")
+		expect(screen.getByRole("button", { name: /Signers and fields/ })).toHaveTextContent(
+			"Set up now or during the session"
+		)
 		await userEvent.click(screen.getByRole("button", { name: /BIR eDST receipt details/ }))
 		expect(onSelect).toHaveBeenCalledOnce()
 	})

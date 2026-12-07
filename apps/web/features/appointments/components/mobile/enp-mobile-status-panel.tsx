@@ -17,6 +17,13 @@ export type EnpChecklistItem = {
 	done: boolean
 	doneLabel: string
 	pendingLabel: string
+	/**
+	 * An optional step never reads as a blocker: while it is not done it uses neutral styling and a
+	 * quiet badge instead of the amber "needs attention" look.
+	 */
+	optional?: boolean
+	/** One short line under the label (e.g. when an optional step can be done). */
+	hint?: string
 	onSelect?: () => void
 }
 
@@ -48,22 +55,35 @@ export function EnpMobileChecklist({
 							aria-hidden
 							className={cn(
 								"flex size-5 shrink-0 items-center justify-center rounded-full border-2",
-								item.done ? "border-emerald-600 bg-emerald-600 text-white" : "border-amber-500"
+								item.done
+									? "border-emerald-600 bg-emerald-600 text-white"
+									: item.optional
+										? "border-muted-foreground/40"
+										: "border-amber-500"
 							)}
 						>
 							{item.done ? (
 								<HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} className="size-3" />
 							) : null}
 						</span>
-						<span className={cn("min-w-0 flex-1 font-medium", columns === 1 && "truncate")}>
-							{item.label}
+						<span className="min-w-0 flex-1">
+							<span className={cn("block font-medium", columns === 1 && "truncate")}>
+								{item.label}
+							</span>
+							{item.hint && !item.done ? (
+								<span className="text-muted-foreground block text-xs leading-snug">
+									{item.hint}
+								</span>
+							) : null}
 						</span>
 						<span
 							className={cn(
 								"inline-flex h-6 shrink-0 items-center rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap",
 								item.done
 									? "border-emerald-600/25 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
-									: "border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+									: item.optional
+										? "border-border bg-muted/50 text-muted-foreground"
+										: "border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
 							)}
 						>
 							{item.done ? item.doneLabel : item.pendingLabel}
