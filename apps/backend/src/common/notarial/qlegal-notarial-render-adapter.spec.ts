@@ -1118,6 +1118,58 @@ describe("qlegal notarial render adapter", () => {
 		})
 	})
 
+	it("prints a super admin's manual ID record without calling HyperVerge", async () => {
+		const tables = quicksignTables()
+		const txn = tables.hyperverge_transactions?.[0]
+		if (txn) {
+			txn.hvTransactionId = null
+			txn.source = "admin_manual"
+			txn.rawResponseJson = {
+				source: "admin_manual",
+				workflowKind: "onboarding",
+				documentType: "Philippine Postal ID",
+			}
+			txn.ocrJson = {
+				hvTransactionId: null,
+				source: "admin_manual",
+				modules: [],
+				mergedFields: {
+					documentType: "Philippine Postal ID",
+					idType: "Philippine Postal ID",
+					idNumber: "PRN-5521",
+					dateOfIssue: "2023-03-14",
+					placeOfIssue: "PHLPost Legazpi",
+					expiryDate: "2028-03-14",
+				},
+				userDetails: null,
+			}
+		}
+		const profile = tables.client_profiles?.[0]
+		if (profile) profile.governmentIdType = "Philippine Postal ID"
+		installDb(tables)
+		const kycLogs = { getKycLogs: jest.fn() }
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN, kycLogs: kycLogs as never }
+		)
+		expect(placement.prefill.signerDetails?.[0]).toEqual({
+			name: "Ada Lovelace",
+			identity: "Philippine Postal ID No. PRN-5521",
+			issuance: "14 March 2023 | PHLPost Legazpi",
+		})
+		const sealed = await notarialRenderInputFor(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN, kycLogs: kycLogs as never }
+		)
+		expect(sealed.affiants[0]?.competentEvidence).toMatchObject({
+			idType: "Philippine Postal ID",
+			idNumber: "PRN-5521",
+			issuedOn: "2023-03-14",
+			issuedPlace: "PHLPost Legazpi",
+		})
+		expect(kycLogs.getKycLogs).not.toHaveBeenCalled()
+	})
+
 	// BC-14: IEN reserves the entry on the review upload's file, a different file from the
 	// QuickSign document, so the appointment holds an orphan reservation and the real act.
 	function ienTwoActs(): Row[] {
