@@ -17,6 +17,14 @@ const edstGate = vi.hoisted(() => ({
 	lastDetailsEnabled: undefined as boolean | undefined,
 }))
 const routerPush = vi.hoisted(() => vi.fn())
+const routerReplace = vi.hoisted(() => vi.fn())
+const detailSearch = vi.hoisted(() => ({ from: "" }))
+const lobbyLocation = vi.hoisted(() => ({
+	verified: false,
+	isSuccess: false,
+	isError: false,
+	isPending: false,
+}))
 const viewport = vi.hoisted(() => ({ mobile: false }))
 const edstDocs = vi.hoisted(() => ({ current: [] as Array<Record<string, unknown>> }))
 const signersReadiness = vi.hoisted(() => ({ current: null as null | "ready" | "needs_setup" }))
@@ -64,7 +72,17 @@ vi.mock("@/services/orpc/client", () => ({
 }))
 
 vi.mock("next/navigation", () => ({
-	useRouter: () => ({ push: routerPush, replace: vi.fn(), prefetch: vi.fn() }),
+	useRouter: () => ({ push: routerPush, replace: routerReplace, prefetch: vi.fn() }),
+	useSearchParams: () => new URLSearchParams(detailSearch.from ? { from: detailSearch.from } : {}),
+}))
+
+vi.mock("@/features/sessions/api/location-verification.hooks", () => ({
+	useLobbyLocationStatusQuery: () => ({
+		data: lobbyLocation.isSuccess ? { verified: lobbyLocation.verified } : undefined,
+		isSuccess: lobbyLocation.isSuccess,
+		isError: lobbyLocation.isError,
+		isPending: lobbyLocation.isPending,
+	}),
 }))
 
 vi.mock("@/features/document-review/lib/launch-review-quicksign", () => ({
@@ -374,6 +392,12 @@ describe("AppointmentDetailPageContent", () => {
 		edstGate.appointment = false
 		edstGate.documentReviewRequest = false
 		routerPush.mockReset()
+		routerReplace.mockReset()
+		detailSearch.from = ""
+		lobbyLocation.verified = false
+		lobbyLocation.isSuccess = false
+		lobbyLocation.isError = false
+		lobbyLocation.isPending = false
 		appointmentData = appointmentFixture
 		profileData = {
 			id: "client_123",
@@ -663,7 +687,6 @@ describe("AppointmentDetailPageContent", () => {
 			)
 		})
 
-
 		it("keeps the eDST checklist, Upload and the Preview document card on phones", () => {
 			edstDocs.current = [{ ...savedEdst, transactionNo: null, paidAt: null }]
 			linkedReview.current = {
@@ -705,9 +728,7 @@ describe("AppointmentDetailPageContent", () => {
 				"false"
 			)
 			expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled()
-			expect(
-				screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })
-			).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })).toBeEnabled()
 			expect(screen.getByRole("button", { name: "View" })).toBeVisible()
 			expect(screen.getByText("Preview document")).toBeVisible()
 		})
@@ -849,7 +870,6 @@ describe("AppointmentDetailPageContent", () => {
 			)
 		})
 
-
 		it("hides Upload and the Preview document card, and keeps Replace and View", () => {
 			linkedReview.current = {
 				id: "review_123",
@@ -884,14 +904,10 @@ describe("AppointmentDetailPageContent", () => {
 
 			expect(screen.getByText("Affidavit-of-Loss.pdf")).toBeVisible()
 			expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
-			expect(
-				screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })
-			).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })).toBeEnabled()
 			expect(screen.getByRole("button", { name: "View" })).toBeVisible()
 			expect(screen.queryByText("Preview document")).not.toBeInTheDocument()
-			expect(
-				screen.queryByRole("button", { name: /Preview document/ })
-			).not.toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: /Preview document/ })).not.toBeInTheDocument()
 		})
 
 		it("opens the schedule editor inline from the summary card", async () => {
@@ -1011,7 +1027,9 @@ describe("AppointmentDetailPageContent", () => {
 			const footer = screen.getByTestId("enp-confirmed-footer")
 			expect(within(footer).getByRole("button", { name: "Cancel" })).toBeVisible()
 			expect(within(footer).getByRole("button", { name: /Open IEN session/ })).toBeDisabled()
-			expect(screen.queryByText(/Save the eDST details below to enable the session/)).not.toBeInTheDocument()
+			expect(
+				screen.queryByText(/Save the eDST details below to enable the session/)
+			).not.toBeInTheDocument()
 		})
 
 		it("opens the eDST sheet from the checklist row", async () => {
@@ -1036,9 +1054,7 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.queryByTestId("enp-qchat-fab")).not.toBeInTheDocument()
 			expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
 			expect(screen.queryByText("Preview document")).not.toBeInTheDocument()
-			expect(
-				screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })
-			).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })).toBeEnabled()
 			expect(screen.getByRole("button", { name: "View Affidavit-of-Loss.pdf" })).toBeVisible()
 		})
 
@@ -1057,9 +1073,10 @@ describe("AppointmentDetailPageContent", () => {
 		it("hides Reschedule when the IEN session would hide it", () => {
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-			const summary = within(
-				screen.getByTestId("enp-confirmed-appointment-mobile")
-			).getByRole("region", { name: "Appointment summary" })
+			const summary = within(screen.getByTestId("enp-confirmed-appointment-mobile")).getByRole(
+				"region",
+				{ name: "Appointment summary" }
+			)
 			expect(within(summary).queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
 		})
 
@@ -1075,13 +1092,16 @@ describe("AppointmentDetailPageContent", () => {
 
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-			const summary = within(
-				screen.getByTestId("enp-confirmed-appointment-mobile")
-			).getByRole("region", { name: "Appointment summary" })
+			const summary = within(screen.getByTestId("enp-confirmed-appointment-mobile")).getByRole(
+				"region",
+				{ name: "Appointment summary" }
+			)
 			const reschedule = within(summary).getByRole("button", { name: "Reschedule" })
 			expect(reschedule).toBeVisible()
 			expect(reschedule).toHaveClass("px-0")
-			expect(screen.queryByRole("heading", { name: "Reschedule IEN signers" })).not.toBeInTheDocument()
+			expect(
+				screen.queryByRole("heading", { name: "Reschedule IEN signers" })
+			).not.toBeInTheDocument()
 
 			await userEvent.click(reschedule)
 			expect(screen.getByRole("heading", { name: "Reschedule IEN signers" })).toBeVisible()
@@ -1099,9 +1119,10 @@ describe("AppointmentDetailPageContent", () => {
 
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-			const summary = within(
-				screen.getByTestId("enp-confirmed-appointment-mobile")
-			).getByRole("region", { name: "Appointment summary" })
+			const summary = within(screen.getByTestId("enp-confirmed-appointment-mobile")).getByRole(
+				"region",
+				{ name: "Appointment summary" }
+			)
 			expect(within(summary).queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
 		})
 
@@ -1302,7 +1323,7 @@ describe("AppointmentDetailPageContent", () => {
 		})
 	})
 
-		it("shows the client's mobile number under their name", () => {
+	it("shows the client's mobile number under their name", () => {
 		appointmentData = { ...appointmentFixture, clientPhone: "+639171234567" }
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
@@ -2361,6 +2382,63 @@ describe("AppointmentDetailPageContent", () => {
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
 			expect(screen.getAllByRole("button", { name: "Open IEN session" }).length).toBeGreaterThan(0)
+		})
+	})
+
+	describe("live remote lobby redirect", () => {
+		const liveRemote: Appointment = {
+			...appointmentFixture,
+			status: "in_session",
+			sessionMode: "remote",
+			kind: "standard",
+			appointmentPurpose: "notarization",
+			canStart: false,
+			canRejoin: true,
+		}
+
+		beforeEach(() => {
+			appointmentData = liveRemote
+			lobbyLocation.isSuccess = true
+			lobbyLocation.verified = false
+		})
+
+		it("replaces a live remote client to the lobby when location is not verified", () => {
+			profileData = { id: "client_123", identityStatus: "verified" }
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).toHaveBeenCalledWith("/appointments/apt_123/lobby?from=details")
+		})
+
+		it("does not redirect when the location check is already done", () => {
+			lobbyLocation.verified = true
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).not.toHaveBeenCalled()
+		})
+
+		it("does not redirect when the page was opened from the lobby", () => {
+			detailSearch.from = "lobby"
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).not.toHaveBeenCalled()
+		})
+
+		it("does not redirect a confirmed appointment or an in-person IEN session", () => {
+			appointmentData = { ...liveRemote, status: "confirmed", canRejoin: false }
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).not.toHaveBeenCalled()
+
+			routerReplace.mockReset()
+			appointmentData = {
+				...liveRemote,
+				sessionMode: "in_person",
+				kind: "quicksign",
+			}
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).not.toHaveBeenCalled()
+		})
+
+		it("does not redirect an admin who is not a participant", () => {
+			profileData = { id: "admin_99", identityStatus: "verified", role: "super_admin" }
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).not.toHaveBeenCalled()
 		})
 	})
 })
