@@ -186,6 +186,7 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 			upload: 0,
 			invite: 0,
 			message: 0,
+			request: 0,
 		}
 		for (const item of notifications) next[item.kind]++
 		return next
