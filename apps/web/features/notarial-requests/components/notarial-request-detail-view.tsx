@@ -149,7 +149,10 @@ export function NotarialRequestDetailView({ id }: { id: string }) {
 			<div className="min-w-0 overflow-hidden">
 				<p className="text-muted-foreground mb-2 text-xs">Signed request letter</p>
 				<div className="bg-muted/40 flex justify-center rounded-lg p-2 sm:p-4">
-					<NotarialLetterPreview document={buildNotarialCtcRequestLetter(request.letter)} />
+					<NotarialLetterPreview
+						document={buildNotarialCtcRequestLetter(request.letter)}
+						signatureImageDataUrl={request.signatureImageDataUrl}
+					/>
 				</div>
 			</div>
 		</div>

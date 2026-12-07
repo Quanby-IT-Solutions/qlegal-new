@@ -377,11 +377,14 @@ export async function renderLetterPdf(
 				break
 			case "signature": {
 				letter.moveDown(4)
-				const match = /^data:image\/(png|jpeg);base64,(.+)$/.exec(opts.signatureImageDataUrl ?? "")
+				const match = /^data:image\/(png|jpe?g);base64,(.+)$/i.exec(opts.signatureImageDataUrl ?? "")
 				if (match) {
-					const bytes = Buffer.from(match[2]!, "base64")
+					// A fresh Uint8Array: Buffer.from(base64) shares a pool, and pdf-lib reads JPEGs through `.buffer`.
+					const bytes = Uint8Array.from(Buffer.from(match[2]!, "base64"))
 					const image =
-						match[1] === "png" ? await letter.pdf.embedPng(bytes) : await letter.pdf.embedJpg(bytes)
+						match[1]!.toLowerCase() === "png"
+							? await letter.pdf.embedPng(bytes)
+							: await letter.pdf.embedJpg(bytes)
 					letter.drawImage(image, 200, 60)
 				} else {
 					letter.moveDown(24)

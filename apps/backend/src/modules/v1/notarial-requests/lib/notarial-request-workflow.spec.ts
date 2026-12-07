@@ -98,12 +98,13 @@ describe("notarial request workflow", () => {
 				release: { items: ["notarized_document"] },
 			})
 		).toBe(true)
+		// The Approval letter itself is released even when no record copy was ticked.
 		expect(
 			notarialRequestReleasedCopyAvailable({
 				status: "approved_released",
 				release: { items: ["enb_entry"] },
 			})
-		).toBe(false)
+		).toBe(true)
 		expect(
 			notarialRequestReleasedCopyAvailable({
 				status: "paid_awaiting_admin",

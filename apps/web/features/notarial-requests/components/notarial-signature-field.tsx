@@ -7,6 +7,8 @@ import { SignaturePad, type SignaturePadRef } from "@repo/signing-ui"
 
 import { Button } from "@/core/components/ui/button"
 
+import { typedSignatureDataUrl } from "../lib/typed-signature-image"
+
 export type NotarialSignatureValue = {
 	imageDataUrl: string
 	signatureType: "drawn" | "typed" | "uploaded"
@@ -40,14 +42,19 @@ export function NotarialSignatureField({
 		const pad = padRef.current
 		const padType = pad?.getSignatureType()
 		const usingDefault = padType === "default" && defaultSignature
-		const imageDataUrl = usingDefault ? defaultSignature.imageDataUrl : pad?.getSignatureData()
+		// A typed name has no image of its own: render it to one so it prints like any mark.
+		const typedImage =
+			!usingDefault && padType === "typed" ? typedSignatureDataUrl(pad?.getSignatureText() ?? "") : null
+		const imageDataUrl = usingDefault
+			? defaultSignature.imageDataUrl
+			: (typedImage ?? pad?.getSignatureData())
 		const signatureType = usingDefault ? defaultSignature.signatureType : padType
 		if (!imageDataUrl || !signatureType || signatureType === "default") {
-			toast.error("Draw or upload your signature first.")
+			toast.error("Draw, type or upload your signature first.")
 			return
 		}
-		if (!imageDataUrl.startsWith("data:image/")) {
-			toast.error("Draw or upload your signature; a typed name cannot go on the letter.")
+		if (!/^data:image\/(png|jpe?g);base64,/i.test(imageDataUrl)) {
+			toast.error("Could not turn your signature into an image. Draw or upload it instead.")
 			return
 		}
 		onChange({

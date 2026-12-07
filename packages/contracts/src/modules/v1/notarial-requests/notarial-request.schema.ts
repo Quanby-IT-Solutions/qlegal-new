@@ -461,6 +461,8 @@ export const NotarialRequestDetailSchema = NotarialRequestSummarySchema.extend({
 	viewerRole: z.enum(["client", "enp", "admin"]),
 	letter: NotarialCtcRequestLetterFieldsSchema,
 	signedAt: z.string(),
+	/** The client's e-signature image as signed (data URL), for the letter preview. */
+	signatureImageDataUrl: z.string().nullable(),
 	files: z.object({
 		validIdFileObjectId: z.string(),
 		actingOnBehalf: z.boolean(),

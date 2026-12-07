@@ -65,6 +65,12 @@ import { formatCtcLetterDate } from "@/modules/v1/signed/lib/ctc-request"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import {
+	createPdfCapture,
+	mergePdfBuffers,
+	notarialRequestReleasedCopyFilename,
+	releaseIncludesSealedCopy,
+} from "./lib/notarial-request-release-pdf"
+import {
 	mergeEmailDeliveryNotice,
 	type EmailDeliveryItem,
 } from "./lib/notarial-request-email-delivery"
@@ -597,9 +603,44 @@ export class NotarialRequestsService {
 		) {
 			throw new NotFoundException("The released copy is not available")
 		}
-		await this.registry.streamActNotarizedPdf(row.enpUserId, row.registryActId, res, {
-			download: opts.download,
+		// Before approval only the super admin gets here: they check the sealed record itself.
+		if (!row.notices?.approval) {
+			await this.registry.streamActNotarizedPdf(row.enpUserId, row.registryActId, res, {
+				download: opts.download,
+			})
+			return
+		}
+		// After approval: ONE PDF, the Approval letter first, then the approved records.
+		const pdf = await this.renderReleasedCopy(row)
+		res.setHeader("Content-Type", "application/pdf")
+		res.setHeader(
+			"Content-Disposition",
+			`${opts.download ? "attachment" : "inline"}; filename="${notarialRequestReleasedCopyFilename(row.referenceNo)}"`
+		)
+		res.setHeader("Cache-Control", "private, no-store")
+		res.status(200).send(pdf)
+	}
+
+	/**
+	 * The approved CTC the client receives: the generated Notice of Approval (ENP signature,
+	 * verification results, records released, mode and date of release, reference no.,
+	 * "Attachments:") as the first pages, then the approved records after it. Today the only
+	 * record we can attach is the sealed notarized document, when its box was ticked.
+	 */
+	private async renderReleasedCopy(row: RequestRow): Promise<Buffer> {
+		const approval = await this.renderDocument(row, "approval")
+		if (!releaseIncludesSealedCopy(row.release?.items)) return approval
+		const capture = createPdfCapture()
+		await this.registry.streamActNotarizedPdf(row.enpUserId, row.registryActId, capture.res, {
+			download: true,
 		})
+		const sealed = capture.bytes()
+		if (!sealed?.length) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "The sealed notarized document could not be attached to the approval letter.",
+			})
+		}
+		return mergePdfBuffers([approval, sealed])
 	}
 
 	/**
@@ -890,18 +931,26 @@ export class NotarialRequestsService {
 				appUrl: publicAppUrl(),
 				note,
 			})
-			const pdfs = new Map<NotarialRequestDocumentKind, Buffer>()
+			const pdfs = new Map<string, Buffer>()
 			for (const message of messages) {
 				try {
 					const attachments = []
 					if (message.attachment) {
-						let pdf = pdfs.get(message.attachment)
+						// The client's approval email carries the whole approved CTC (letter + records);
+						// everyone else gets the single letter.
+						const released = message.template === "notarial_ctc_approved_client"
+						const cacheKey = released ? "released_copy" : message.attachment
+						let pdf = pdfs.get(cacheKey)
 						if (!pdf) {
-							pdf = await this.renderDocument(row, message.attachment)
-							pdfs.set(message.attachment, pdf)
+							pdf = released
+								? await this.renderReleasedCopy(row)
+								: await this.renderDocument(row, message.attachment)
+							pdfs.set(cacheKey, pdf)
 						}
 						attachments.push({
-							filename: notarialRequestDocumentFilename(message.attachment, row.referenceNo),
+							filename: released
+								? notarialRequestReleasedCopyFilename(row.referenceNo)
+								: notarialRequestDocumentFilename(message.attachment, row.referenceNo),
 							content: pdf,
 							contentType: "application/pdf",
 						})
@@ -1058,6 +1107,8 @@ export class NotarialRequestsService {
 			viewerRole,
 			letter: this.letterOf(row),
 			signedAt: dateToIsoOrEpoch(row.signedAt),
+			// The client's e-signature as signed, for the signed-letter preview (viewers only).
+			signatureImageDataUrl: row.signature?.imageDataUrl ?? null,
 			files: {
 				validIdFileObjectId: row.files.validIdFileObjectId,
 				actingOnBehalf: row.files.actingOnBehalf,

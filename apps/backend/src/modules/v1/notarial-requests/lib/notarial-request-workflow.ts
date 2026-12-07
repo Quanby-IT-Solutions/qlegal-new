@@ -126,9 +126,8 @@ export function notarialRequestReleasedCopyAvailable(row: {
 	status: string
 	release: { items?: string[] } | null | undefined
 }): boolean {
-	return (
-		row.status === "approved_released" && (row.release?.items ?? []).includes("notarized_document")
-	)
+	// The Approval letter is always released; ticked records are attached after it.
+	return row.status === "approved_released"
 }
 
 // ── ENB entry number matching ───────────────────────────────────────────────────────────────

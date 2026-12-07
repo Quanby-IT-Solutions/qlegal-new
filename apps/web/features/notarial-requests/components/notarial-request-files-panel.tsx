@@ -115,7 +115,13 @@ export function NotarialRequestFilesPanel({ request }: { request: NotarialReques
 			</div>
 			{request.viewerRole === "client" && request.releasedCopyAvailable ? (
 				<div className="space-y-2 rounded-md border border-green-600/40 bg-green-50 p-3 dark:bg-green-950/30">
-					<p className="text-sm font-semibold">Your Certified True Copy is released</p>
+					<p className="text-sm font-semibold">
+						Approved CTC (Approval letter + attached records)
+					</p>
+					<p className="text-muted-foreground text-xs">
+						One PDF: the signed Notice of Approval first, then the approved records attached after
+						it.
+					</p>
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
@@ -127,7 +133,7 @@ export function NotarialRequestFilesPanel({ request }: { request: NotarialReques
 								)
 							}
 						>
-							View copy
+							View approved CTC
 						</Button>
 						<Button
 							type="button"
@@ -140,7 +146,7 @@ export function NotarialRequestFilesPanel({ request }: { request: NotarialReques
 								)
 							}
 						>
-							Download
+							Download approved CTC
 						</Button>
 					</div>
 				</div>

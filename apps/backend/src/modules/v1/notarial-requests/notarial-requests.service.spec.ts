@@ -72,7 +72,14 @@ jest.mock("@/common/database/database.client", () => ({
 
 jest.mock("@/modules/v1/registry/registry.service", () => ({ RegistryService: class {} }))
 jest.mock("@/modules/v1/notarial-record-requests/lib/notarial-record-documents", () => ({
-	renderNotarialRecordPdf: jest.fn(async () => Buffer.from("%PDF")),
+	// A real one-page PDF per letter, so the released copy can be merged for real.
+	renderNotarialRecordPdf: jest.fn(async () => {
+		// eslint-disable-next-line @typescript-eslint/no-require-imports
+		const { PDFDocument } = require("pdf-lib") as typeof import("pdf-lib")
+		const doc = await PDFDocument.create()
+		doc.addPage([300, 300])
+		return Buffer.from(await doc.save())
+	}),
 }))
 jest.mock("@/modules/v1/files/file-storage.adapter", () => ({
 	FILE_STORAGE_ADAPTER: Symbol("FILE_STORAGE_ADAPTER"),
@@ -421,6 +428,140 @@ describe("NotarialRequestsService ENP decision", () => {
 	})
 })
 
+describe("NotarialRequestsService released copy", () => {
+	async function sealedPdf(pages: number): Promise<Buffer> {
+		const { PDFDocument } = await import("pdf-lib")
+		const doc = await PDFDocument.create()
+		for (let i = 0; i < pages; i++) doc.addPage([300, 300])
+		return Buffer.from(await doc.save())
+	}
+
+	function fakeRes() {
+		const sent: { body: Buffer | null; headers: Record<string, string> } = { body: null, headers: {} }
+		const res = {
+			setHeader: (k: string, v: string) => {
+				sent.headers[k] = v
+				return res
+			},
+			status: () => res,
+			send: (b: Buffer) => {
+				sent.body = b
+				return res
+			},
+		}
+		return { res: res as never, sent }
+	}
+
+	const approvalNotice = {
+		dateOfApproval: "December 8, 2026",
+		referenceNo: "CTC-20261207-ABCDEF",
+		requester: { name: "Juan Dela Cruz", address: "Albay", email: "juan@example.com" },
+		dateOfRequest: "December 7, 2026",
+		record: {
+			enpName: "Atty. Maria Santos",
+			commissionNo: "ENP-2026-01",
+			dateOfNotarization: "April 10, 2026",
+			documentType: "Affidavit of Loss",
+			principals: "Pedro Penduko",
+			enbEntryNo: "2026-0042",
+		},
+		commissionResult: "valid",
+		commissionValidFrom: "",
+		commissionValidTo: "",
+		recordResults: ["reflected"],
+		releaseItems: ["notarized_document"],
+		releaseOther: "",
+		modeOfRelease: "Email",
+		dateOfRelease: "December 8, 2026",
+		enpSignatory: { name: "Atty. Maria Santos", address: "Legazpi City", email: "maria@example.com" },
+		attachments: ["Copy of the electronically notarized document"],
+	}
+
+	const approvedRow = () =>
+		requestRow({
+			status: "approved_released",
+			enpDecision: "agreed",
+			release: {
+				modeOfRelease: "Email",
+				dateOfRelease: "December 8, 2026",
+				items: ["notarized_document"],
+				other: "",
+			},
+			notices: { approval: approvalNotice },
+			enpSignature: ENP_SIGNATURE,
+		})
+
+	it("gives the client ONE PDF: the Approval letter first, then the sealed notarized copy", async () => {
+		const { service, registry } = makeService()
+		const sealed = await sealedPdf(3)
+		registry.streamActNotarizedPdf.mockImplementation(async (...args: unknown[]) => {
+			;(args[2] as { status: (n: number) => { send: (b: Buffer) => void } }).status(200).send(sealed)
+		})
+		state.selects = [[approvedRow()]]
+		const { res, sent } = fakeRes()
+		await service.streamReleasedCopy(CLIENT, "req-1", res, { download: true })
+		const { PDFDocument } = await import("pdf-lib")
+		const merged = await PDFDocument.load(sent.body!)
+		expect(merged.getPageCount()).toBe(1 + 3) // approval letter (1 page here) + sealed (3)
+		expect(sent.headers["Content-Type"]).toBe("application/pdf")
+		expect(sent.headers["Content-Disposition"]).toContain("Approved-CTC-CTC-20261207-ABCDEF.pdf")
+		expect(registry.streamActNotarizedPdf).toHaveBeenCalledTimes(1)
+	})
+
+	it("is just the Approval letter when no record copy was ticked", async () => {
+		const { service, registry } = makeService()
+		const row = approvedRow() as { release: { items: string[] } }
+		row.release.items = ["enb_entry"]
+		state.selects = [[row]]
+		const { res, sent } = fakeRes()
+		await service.streamReleasedCopy(CLIENT, "req-1", res)
+		const { PDFDocument } = await import("pdf-lib")
+		expect((await PDFDocument.load(sent.body!)).getPageCount()).toBe(1)
+		expect(registry.streamActNotarizedPdf).not.toHaveBeenCalled()
+	})
+
+	it("emails the client the same merged PDF on approval", async () => {
+		const { service, email, registry } = makeService()
+		const sealed = await sealedPdf(2)
+		registry.streamActNotarizedPdf.mockImplementation(async (...args: unknown[]) => {
+			;(args[2] as { status: (n: number) => { send: (b: Buffer) => void } }).status(200).send(sealed)
+		})
+		const row = requestRow({
+			status: "paid_awaiting_admin",
+			enpDecision: "agreed",
+			enpDecidedAt: new Date(),
+			enpVerification: {
+				commissionResult: "valid",
+				recordResults: ["reflected"],
+				releaseItems: ["notarized_document"],
+				releaseOther: "",
+			},
+			paidAt: new Date(),
+			enpSignature: ENP_SIGNATURE,
+			enpSignedByUserId: "enp-1",
+		})
+		state.selects = [
+			[row],
+			[
+				{ id: "client-1", email: "juan@example.com" },
+				{ id: "enp-1", email: "maria@example.com" },
+			],
+		]
+		state.updateBase = row
+		await service.adminApprove(SUPER, { id: "req-1", modeOfRelease: "Email" })
+		const calls = email.sendTransactional.mock.calls as unknown as Array<
+			[string, string, unknown, { attachments: Array<{ filename: string; content: Buffer }> }]
+		>
+		const clientCall = calls.find(c => c[1] === "notarial_ctc_approved_client")!
+		const enpCall = calls.find(c => c[1] === "notarial_ctc_approved_enp")!
+		const { PDFDocument } = await import("pdf-lib")
+		expect(clientCall[3].attachments[0]!.filename).toBe("Approved-CTC-CTC-20261207-ABCDEF.pdf")
+		expect((await PDFDocument.load(clientCall[3].attachments[0]!.content)).getPageCount()).toBe(1 + 2)
+		// The ENP keeps getting the letter alone.
+		expect((await PDFDocument.load(enpCall[3].attachments[0]!.content)).getPageCount()).toBe(1)
+	})
+})
+
 describe("NotarialRequestsService final approval gate", () => {
 	it("lets only the super admin approve", async () => {
 		const { service } = makeService()
@@ -456,7 +597,13 @@ describe("NotarialRequestsService final approval gate", () => {
 			enpSignature: ENP_SIGNATURE,
 			enpSignedByUserId: "enp-1",
 		})
-		state.selects = [[row], [{ id: "client-1", email: "juan@example.com" }]]
+		state.selects = [
+			[row],
+			[
+				{ id: "client-1", email: "juan@example.com" },
+				{ id: "enp-1", email: "maria@example.com" },
+			],
+		]
 		state.updateBase = row
 		await service.adminApprove(SUPER, { id: "req-1", modeOfRelease: "Email" })
 		expect(state.updates[0]).toMatchObject({
