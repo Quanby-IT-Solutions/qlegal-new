@@ -1846,6 +1846,21 @@ export const hypervergeTransactions = createTable(
 		/** Final HyperVerge Results payloads, keyed by lookup slot (`default`, `modules`). */
 		hvResultsJson: t.jsonb("hv_results_json"),
 		hvResultsFetchedAt: t.timestamp("hv_results_fetched_at"),
+		/**
+		 * `admin_manual`: a super admin recorded a government ID HyperVerge does not support. Such a
+		 * row has no `hv_transaction_id` and is never read from or synced with HyperVerge.
+		 */
+		source: t
+			.text("source")
+			.notNull()
+			.default("hyperverge")
+			.$type<"hyperverge" | "admin_manual">(),
+		/** Super admin who recorded a manual ID (`source = admin_manual`). */
+		verifiedByUserId: t
+			.text("verified_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		verifiedAt: t.timestamp("verified_at"),
+		adminNotes: t.text("admin_notes"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),

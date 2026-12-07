@@ -20,6 +20,7 @@ import type { Express, Response } from "express"
 
 import {
 	canAccessRenSessionRecording,
+	MANUAL_ID_IMAGE_MAX_BYTES,
 	pdfIsEncrypted,
 	type AdminUploadEnpCommissionCertificateFields,
 	type AdminUploadEnpCommissionCertificateResult,
@@ -110,6 +111,7 @@ import {
 	type PresignedPdfCapture,
 	type PresignedPdfUploadInfo,
 } from "./lib/presigned-pdf"
+import { sniffManualIdImageMime } from "./lib/sniff-manual-id-image"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 import {
 	readUploadHead,
@@ -868,6 +870,44 @@ export class FilesService {
 			return await this.storeAdminEnpCommissionCertificate(args)
 		} finally {
 			// Refusals before storage (target, flags, type) must not leave the temp file behind.
+			await discardTempUpload(args.file)
+		}
+	}
+
+	/**
+	 * Super admin uploads one side of a government ID HyperVerge does not support, for the manual
+	 * ID record. Stored in `qlegal-kyc` as the target user's `kyc_id` file (like HyperVerge
+	 * artifacts). Images only (JPEG, PNG, WebP, by their bytes), at most 10 MB. Nothing about the
+	 * profile changes until the manual ID is saved.
+	 */
+	async adminUploadManualIdImage(args: {
+		targetUserId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		try {
+			if (args.file.size > MANUAL_ID_IMAGE_MAX_BYTES) {
+				throw new BadRequestException("The image is larger than 10 MB.")
+			}
+			const mime = sniffManualIdImageMime(await readUploadHead(args.file.path, 16))
+			if (!mime) {
+				throw new BadRequestException("Upload a JPEG, PNG or WebP image of the ID.")
+			}
+			const [target] = await db
+				.select({ id: users.id })
+				.from(users)
+				.where(and(eq(users.id, args.targetUserId), isNull(users.deletedAt)))
+				.limit(1)
+			if (!target) throw new NotFoundException("User not found.")
+			const subOrgId = await this.ensureKycOwnerSubOrgId(target.id)
+			const stored = await this.uploadMultipart({
+				subOrgId,
+				userId: target.id,
+				file: { ...args.file, mimetype: mime },
+				rawBucket: "qlegal-kyc",
+				rawPurpose: "kyc_id",
+			})
+			return { fileObjectId: stored.fileObjectId }
+		} finally {
 			await discardTempUpload(args.file)
 		}
 	}

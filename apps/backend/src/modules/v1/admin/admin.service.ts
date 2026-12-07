@@ -1597,9 +1597,12 @@ export class AdminService {
 		const ownedFirms = ctx?.userId
 			? await this.ownedFirmNames(rows.map(row => row.user.id))
 			: new Map<string, string>()
+		const manualTxnIds = await this.manualIdentityTxnIds(rows)
 		return {
 			items: rows.map(row => {
-				const dto = this.toAdminUser(row)
+				const linked = row.client?.latestHypervergeTxnId ?? row.enp?.latestHypervergeTxnId
+				const base = this.toAdminUser(row)
+				const dto = linked && manualTxnIds.has(linked) ? { ...base, manualIdentity: true } : base
 				if (!ctx?.userId) return dto
 				return {
 					...dto,
@@ -1659,6 +1662,33 @@ export class AdminService {
 			),
 			...rows.map(row => this.toAdminSecretary({ ...row, coveredEnpCount })),
 		].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+	}
+
+	/** Profile-linked ID records a super admin entered by hand (`source = admin_manual`). */
+	private async manualIdentityTxnIds(
+		rows: Array<{
+			enp: typeof enpProfiles.$inferSelect | null
+			client: typeof clientProfiles.$inferSelect | null
+		}>
+	): Promise<Set<string>> {
+		const ids = [
+			...new Set(
+				rows
+					.flatMap(row => [row.client?.latestHypervergeTxnId, row.enp?.latestHypervergeTxnId])
+					.filter((id): id is string => Boolean(id))
+			),
+		]
+		if (ids.length === 0) return new Set()
+		const manual = await db
+			.select({ id: hypervergeTransactions.id })
+			.from(hypervergeTransactions)
+			.where(
+				and(
+					inArray(hypervergeTransactions.id, ids),
+					eq(hypervergeTransactions.source, "admin_manual")
+				)
+			)
+		return new Set(manual.map(row => row.id))
 	}
 
 	private toAdminUser(row: {
