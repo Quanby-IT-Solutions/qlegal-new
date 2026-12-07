@@ -12,6 +12,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/core/components/ui/sheet"
 import { cn } from "@/core/lib/utils"
 
+import { CompactPanelHeaderSlotsContext } from "./compact-panel-header-slots"
 import type { CompactPanelState } from "./meeting-compact-stage"
 import { LOW_TIME_SECONDS, useMeetingSecondsLeft } from "./meeting-ren-countdown"
 
@@ -138,7 +139,13 @@ function useTabBarInsetVar(navRef: React.RefObject<HTMLElement | null>) {
  * safe-area padding, so a docked panel above it and the bar read as one surface. While a panel
  * is `joined` the full-width top border becomes a short inset hairline.
  */
-export function CompactTabBar({ items, joined = false }: { items: CompactTabItem[]; joined?: boolean }) {
+export function CompactTabBar({
+	items,
+	joined = false,
+}: {
+	items: CompactTabItem[]
+	joined?: boolean
+}) {
 	const navRef = React.useRef<HTMLElement>(null)
 	useTabBarInsetVar(navRef)
 	return (
@@ -148,7 +155,7 @@ export function CompactTabBar({ items, joined = false }: { items: CompactTabItem
 			data-joined={joined ? "true" : undefined}
 			aria-label="Session panels"
 			className={cn(
-				"bg-background border-border/70 relative -ml-[max(0.5rem,env(safe-area-inset-left))] -mr-[max(0.5rem,env(safe-area-inset-right))] flex h-[calc(3.5rem+max(0.5rem,env(safe-area-inset-bottom)))] shrink-0 items-stretch pr-[env(safe-area-inset-right)] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] landscape:h-[calc(2.75rem+max(0.5rem,env(safe-area-inset-bottom)))]",
+				"bg-background border-border/70 relative -mr-[max(0.5rem,env(safe-area-inset-right))] -ml-[max(0.5rem,env(safe-area-inset-left))] flex h-[calc(3.5rem+max(0.5rem,env(safe-area-inset-bottom)))] shrink-0 items-stretch pr-[env(safe-area-inset-right)] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] landscape:h-[calc(2.75rem+max(0.5rem,env(safe-area-inset-bottom)))]",
 				!joined && "border-t"
 			)}
 		>
@@ -197,19 +204,6 @@ export function CompactTabBar({ items, joined = false }: { items: CompactTabItem
 
 /** Drag distance (px) on the sheet header that counts as a swipe up (expand) or down (close). */
 const SHEET_DRAG_THRESHOLD_PX = 40
-
-type CompactPanelHeaderSlots = { subtitle: HTMLElement | null; actions: HTMLElement | null }
-
-const CompactPanelHeaderSlotsContext = React.createContext<CompactPanelHeaderSlots | null>(null)
-
-/**
- * DOM slots inside the compact panel header (a sub-line under the title and an actions area
- * before Close). A panel can portal small, data-dependent bits into them (for example the
- * document count and Upload) without owning the header. `null` outside a `CompactPanelFrame`.
- */
-export function useCompactPanelHeaderSlots(): CompactPanelHeaderSlots | null {
-	return React.useContext(CompactPanelHeaderSlotsContext)
-}
 
 /**
  * White panel shown as the compact bottom sheet (portrait) or the right-side drawer (landscape).
@@ -361,7 +355,7 @@ export function CompactPanelFrame({
 							<div
 								ref={setSubtitleEl}
 								data-slot="meeting-compact-sheet-subtitle"
-								className="text-muted-foreground empty:hidden text-xs leading-tight"
+								className="text-muted-foreground text-xs leading-tight empty:hidden"
 							/>
 						</div>
 						<div

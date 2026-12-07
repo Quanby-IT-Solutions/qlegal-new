@@ -3044,7 +3044,11 @@ export function AppointmentMeetingContent({
 			<TabsContent
 				value="docs"
 				keepMounted={isCompactLayout}
-				className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pt-0.5 pb-2 sm:px-3"
+				className={
+					isCompactLayout
+						? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-0 pt-0 pb-0"
+						: "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pt-0.5 pb-2 sm:px-3"
+				}
 			>
 				<DynamicSessionDocumentsPanel
 					appointmentId={appointmentId}
@@ -3055,6 +3059,8 @@ export function AppointmentMeetingContent({
 					documentSigning={gatedDocumentSigning}
 					documentPlotting={documentPlotting}
 					onOpenPaymentTab={showPaymentTab ? () => setMeetingSidebarTab("payment") : undefined}
+					compact={isCompactLayout}
+					compactHeaderActive={isCompactLayout && compactPanelOpen && meetingSidebarTab === "docs"}
 				/>
 			</TabsContent>
 			{showPaymentTab ? (
