@@ -2228,155 +2228,160 @@ export function SessionDocumentsPanel({
 						)
 					: null}
 
-				<div aria-live="polite" className="shrink-0 empty:hidden">
-					{paymentChip ? (
-						<div className="px-3 pb-2">
-							{paymentChip.onPress ? (
-								<button
-									type="button"
-									className={cn(
-										paymentChipClassName,
-										"min-h-11 focus-visible:ring-2 focus-visible:outline-none"
-									)}
-									onClick={paymentChip.onPress}
-								>
-									<HugeiconsIcon
-										icon={paymentChip.icon}
-										className="size-4 shrink-0"
-										strokeWidth={2}
-									/>
-									<span className="min-w-0 flex-1 truncate">{paymentChip.text}</span>
-								</button>
-							) : (
-								<div className={paymentChipClassName}>
-									<HugeiconsIcon
-										icon={paymentChip.icon}
-										className="size-4 shrink-0"
-										strokeWidth={2}
-									/>
-									<span className="min-w-0 flex-1 truncate">{paymentChip.text}</span>
-									{paymentChip.action ? (
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											className="bg-background h-8 shrink-0 text-xs"
-											onClick={paymentChip.action.onPress}
-										>
-											{paymentChip.action.label}
-										</Button>
-									) : null}
+				<div className="mx-auto w-full max-w-[40rem] shrink-0">
+					<div aria-live="polite" className="shrink-0 empty:hidden">
+						{paymentChip ? (
+							<div className="px-3 pb-2">
+								{paymentChip.onPress ? (
+									<button
+										type="button"
+										className={cn(
+											paymentChipClassName,
+											"min-h-11 focus-visible:ring-2 focus-visible:outline-none"
+										)}
+										onClick={paymentChip.onPress}
+									>
+										<HugeiconsIcon
+											icon={paymentChip.icon}
+											className="size-4 shrink-0"
+											strokeWidth={2}
+										/>
+										<span className="min-w-0 flex-1 truncate">{paymentChip.text}</span>
+									</button>
+								) : (
+									<div className={paymentChipClassName}>
+										<HugeiconsIcon
+											icon={paymentChip.icon}
+											className="size-4 shrink-0"
+											strokeWidth={2}
+										/>
+										<span className="min-w-0 flex-1 truncate">{paymentChip.text}</span>
+										{paymentChip.action ? (
+											<Button
+												type="button"
+												size="sm"
+												variant="outline"
+												className="bg-background h-8 shrink-0 text-xs"
+												onClick={paymentChip.action.onPress}
+											>
+												{paymentChip.action.label}
+											</Button>
+										) : null}
+									</div>
+								)}
+							</div>
+						) : null}
+					</div>
+
+					{showHybridEnpAnchor ? (
+						<>
+							<div className="mx-3 mb-2 flex shrink-0 items-center justify-between gap-3 rounded-lg border p-2.5">
+								<div className="min-w-0">
+									<p className="text-xs font-semibold">ENP signing location</p>
+									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+										{hybridEnpAnchorReady
+											? "Ready for in-person participants."
+											: "Confirm it so in-person participants can verify their presence."}
+									</p>
 								</div>
-							)}
+								<Button
+									type="button"
+									size="sm"
+									variant={hybridEnpAnchorReady ? "outline" : "default"}
+									className="h-9 shrink-0"
+									onClick={() => setHybridEnpAnchorOpen(true)}
+								>
+									{hybridEnpAnchorReady ? "Review" : "Confirm"}
+								</Button>
+							</div>
+							<EnpLocationAnchorCard
+								appointmentId={appointmentId}
+								returnPath={`/appointments/${appointmentId}/meeting`}
+								enabled
+								open={hybridEnpAnchorOpen}
+								onOpenChange={setHybridEnpAnchorOpen}
+								continueToEnpSeal={false}
+								onContinueToEnpSeal={() => setHybridEnpAnchorOpen(false)}
+								onReady={setHybridEnpAnchorReady}
+							/>
+						</>
+					) : null}
+
+					{!isConsultationViewOnly ? (
+						<div
+							data-slot="compact-signing-bar"
+							className="flex min-h-12 shrink-0 items-center justify-between gap-2 ps-3 pe-3"
+						>
+							<div aria-live="polite" className="flex min-w-0 items-center">
+								{allSigned ? (
+									<HugeiconsIcon
+										icon={Tick02Icon}
+										className="me-1.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-300"
+										strokeWidth={2}
+									/>
+								) : null}
+								<span className="truncate text-sm font-semibold">{signingLabel}</span>
+								<Popover>
+									<PopoverTrigger
+										aria-label="How signing works"
+										className="text-muted-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+									>
+										<HugeiconsIcon
+											icon={InformationCircleIcon}
+											className="size-6"
+											strokeWidth={1.6}
+										/>
+									</PopoverTrigger>
+									<PopoverContent
+										align="start"
+										className="max-h-[60dvh] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto"
+									>
+										<p className="text-muted-foreground text-xs leading-relaxed">
+											{roleDescription}
+										</p>
+										{uploadsLocked ? (
+											<p className="text-xs leading-relaxed">
+												Session payment is complete. You can continue signing and reviewing session
+												documents. Uploads are locked for this session.
+											</p>
+										) : null}
+										{extensionFeeDue ? (
+											<p className="text-xs leading-relaxed">{extensionSentence}</p>
+										) : null}
+										<ol className="space-y-1.5 pl-4 text-xs leading-relaxed">
+											<li>
+												<span className="font-medium">Initiate signing:</span> create the QSign
+												project for each document using its Initiate Signing Process button.
+												Pre-signed uploads still need this step before plotting.
+											</li>
+											<li>
+												<span className="font-medium">Plot fields:</span> for pre-signed documents,
+												only the ENP plots notary signature fields; for live documents, add signers
+												first, then plot.
+											</li>
+											<li>
+												<span className="font-medium">Sign and finalize:</span> complete signing in
+												order, confirm all signers are done, then view/download the notarized PDF.
+											</li>
+										</ol>
+									</PopoverContent>
+								</Popover>
+							</div>
+							{showCompactInitiateAll ? (
+								<Button
+									type="button"
+									className="h-11 shrink-0 px-4 text-sm font-semibold"
+									disabled={isInitiatingAll || createProject.isPending}
+									onClick={openInitiateAllFlow}
+								>
+									{isInitiatingAll
+										? "Initiating…"
+										: `Initiate all (${pendingInitiationDocs.length})`}
+								</Button>
+							) : null}
 						</div>
 					) : null}
 				</div>
-
-				{showHybridEnpAnchor ? (
-					<>
-						<div className="mx-3 mb-2 flex shrink-0 items-center justify-between gap-3 rounded-lg border p-2.5">
-							<div className="min-w-0">
-								<p className="text-xs font-semibold">ENP signing location</p>
-								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-									{hybridEnpAnchorReady
-										? "Ready for in-person participants."
-										: "Confirm it so in-person participants can verify their presence."}
-								</p>
-							</div>
-							<Button
-								type="button"
-								size="sm"
-								variant={hybridEnpAnchorReady ? "outline" : "default"}
-								className="h-9 shrink-0"
-								onClick={() => setHybridEnpAnchorOpen(true)}
-							>
-								{hybridEnpAnchorReady ? "Review" : "Confirm"}
-							</Button>
-						</div>
-						<EnpLocationAnchorCard
-							appointmentId={appointmentId}
-							returnPath={`/appointments/${appointmentId}/meeting`}
-							enabled
-							open={hybridEnpAnchorOpen}
-							onOpenChange={setHybridEnpAnchorOpen}
-							continueToEnpSeal={false}
-							onContinueToEnpSeal={() => setHybridEnpAnchorOpen(false)}
-							onReady={setHybridEnpAnchorReady}
-						/>
-					</>
-				) : null}
-
-				{!isConsultationViewOnly ? (
-					<div
-						data-slot="compact-signing-bar"
-						className="flex min-h-12 shrink-0 items-center justify-between gap-2 ps-3 pe-3"
-					>
-						<div aria-live="polite" className="flex min-w-0 items-center">
-							{allSigned ? (
-								<HugeiconsIcon
-									icon={Tick02Icon}
-									className="me-1.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-300"
-									strokeWidth={2}
-								/>
-							) : null}
-							<span className="truncate text-sm font-semibold">{signingLabel}</span>
-							<Popover>
-								<PopoverTrigger
-									aria-label="How signing works"
-									className="text-muted-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
-								>
-									<HugeiconsIcon
-										icon={InformationCircleIcon}
-										className="size-6"
-										strokeWidth={1.6}
-									/>
-								</PopoverTrigger>
-								<PopoverContent
-									align="start"
-									className="max-h-[60dvh] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto"
-								>
-									<p className="text-muted-foreground text-xs leading-relaxed">{roleDescription}</p>
-									{uploadsLocked ? (
-										<p className="text-xs leading-relaxed">
-											Session payment is complete. You can continue signing and reviewing session
-											documents. Uploads are locked for this session.
-										</p>
-									) : null}
-									{extensionFeeDue ? (
-										<p className="text-xs leading-relaxed">{extensionSentence}</p>
-									) : null}
-									<ol className="space-y-1.5 pl-4 text-xs leading-relaxed">
-										<li>
-											<span className="font-medium">Initiate signing:</span> create the QSign
-											project for each document using its Initiate Signing Process button.
-											Pre-signed uploads still need this step before plotting.
-										</li>
-										<li>
-											<span className="font-medium">Plot fields:</span> for pre-signed documents,
-											only the ENP plots notary signature fields; for live documents, add signers
-											first, then plot.
-										</li>
-										<li>
-											<span className="font-medium">Sign and finalize:</span> complete signing in
-											order, confirm all signers are done, then view/download the notarized PDF.
-										</li>
-									</ol>
-								</PopoverContent>
-							</Popover>
-						</div>
-						{showCompactInitiateAll ? (
-							<Button
-								type="button"
-								className="h-11 shrink-0 px-4 text-sm font-semibold"
-								disabled={isInitiatingAll || createProject.isPending}
-								onClick={openInitiateAllFlow}
-							>
-								{isInitiatingAll ? "Initiating…" : `Initiate all (${pendingInitiationDocs.length})`}
-							</Button>
-						) : null}
-					</div>
-				) : null}
-
 				<div className="relative flex min-h-0 flex-1 flex-col">
 					<div
 						ref={listRef}
@@ -2474,17 +2479,19 @@ export function SessionDocumentsPanel({
 						data-slot="compact-session-charges"
 						className="border-border/70 bg-muted/40 z-10 flex max-h-[min(40dvh,14rem)] shrink-0 flex-col overflow-hidden border-t [@media(max-height:560px)]:max-h-[min(40dvh,10rem)]"
 					>
-						<MeetingDocumentsPosTotal
-							appointmentId={appointmentId}
-							appointmentTitle={appointment?.title}
-							isConsultation={isConsultationViewOnly}
-							items={items}
-							isEnp={isEnp}
-							isClient={isClient}
-							paymentStatus={paymentStatus}
-							stickyFooter
-							compact
-						/>
+						<div className="mx-auto flex min-h-0 w-full max-w-[40rem] flex-1 flex-col">
+							<MeetingDocumentsPosTotal
+								appointmentId={appointmentId}
+								appointmentTitle={appointment?.title}
+								isConsultation={isConsultationViewOnly}
+								items={items}
+								isEnp={isEnp}
+								isClient={isClient}
+								paymentStatus={paymentStatus}
+								stickyFooter
+								compact
+							/>
+						</div>
 					</div>
 				) : null}
 
