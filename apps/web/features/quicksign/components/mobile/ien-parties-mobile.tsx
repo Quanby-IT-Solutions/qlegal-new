@@ -3,6 +3,7 @@
 import * as React from "react"
 import {
 	ArrowDown01Icon,
+	ArrowRight01Icon,
 	ArrowUp01Icon,
 	CheckmarkCircle02Icon,
 	Copy01Icon,
@@ -29,8 +30,7 @@ import {
 } from "@/core/components/ui/sheet"
 import { cn } from "@/core/lib/utils"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
-
-import { IenDocumentPreview } from "../ien-document-preview"
+import { MobileFullscreenDocumentViewer } from "@/features/document-review/components/mobile/mobile-fullscreen-document-viewer"
 
 export type IenMobileSheetDocument = {
 	key: string
@@ -39,8 +39,9 @@ export type IenMobileSheetDocument = {
 }
 
 /**
- * Mobile Parties sign: the document preview lives in a bottom Documents sheet. The peek row sits
- * at the top of the step footer; tapping it raises the sheet. Several documents get a switcher.
+ * Mobile Parties sign: the peeking Documents bar opens the same full-screen document
+ * viewer used on appointment and review pages. One document opens it directly; several
+ * documents first show a list, and tapping a row opens that file. No embedded PDF sheet.
  */
 export function IenMobileDocumentsSheet({
 	documents,
@@ -49,20 +50,30 @@ export function IenMobileDocumentsSheet({
 	documents: IenMobileSheetDocument[]
 	activeKey: string
 }) {
-	const [open, setOpen] = React.useState(false)
-	const [selectedKey, setSelectedKey] = React.useState(activeKey)
-	const selected =
-		documents.find(document => document.key === selectedKey) ??
-		documents.find(document => document.key === activeKey) ??
-		documents[0]
+	const [listOpen, setListOpen] = React.useState(false)
+	const [viewer, setViewer] = React.useState<{ fileObjectId: string; title: string } | null>(null)
+	const selected = documents.find(document => document.key === activeKey) ?? documents[0]
 	const count = documents.length
 	const meta = `${count} document${count === 1 ? "" : "s"}${count === 1 && selected ? ` · ${selected.title}` : ""}`
 
-	React.useEffect(() => {
-		if (!open) setSelectedKey(activeKey)
-	}, [activeKey, open])
+	function openDocument(document: IenMobileSheetDocument) {
+		const fileObjectId = document.documentFileId?.trim()
+		if (!fileObjectId) return
+		setViewer({ fileObjectId, title: document.title })
+	}
+
+	function handlePeekClick() {
+		if (count <= 1) {
+			if (selected) openDocument(selected)
+			return
+		}
+		setListOpen(true)
+	}
 
 	if (!selected) return null
+
+	const peekOpensList = count > 1
+	const selectedReady = Boolean(selected.documentFileId?.trim())
 
 	return (
 		<>
@@ -70,9 +81,17 @@ export function IenMobileDocumentsSheet({
 				type="button"
 				data-testid="ien-mobile-documents-peek"
 				aria-haspopup="dialog"
-				aria-expanded={open}
-				className="flex w-full min-w-0 items-center gap-3 rounded-xl text-left"
-				onClick={() => setOpen(true)}
+				aria-expanded={peekOpensList ? listOpen : Boolean(viewer)}
+				aria-label={
+					peekOpensList
+						? "Choose a document to view"
+						: selectedReady
+							? `View document: ${selected.title}`
+							: "The document preview is not available yet."
+				}
+				disabled={!peekOpensList && !selectedReady}
+				className="flex w-full min-w-0 items-center gap-3 rounded-xl text-left disabled:opacity-60"
+				onClick={handlePeekClick}
 			>
 				<span className="bg-background text-destructive flex size-10 shrink-0 items-center justify-center rounded-lg border">
 					<HugeiconsIcon icon={File01Icon} strokeWidth={2} className="size-5" />
@@ -82,79 +101,79 @@ export function IenMobileDocumentsSheet({
 					<span className="text-muted-foreground block truncate text-xs">{meta}</span>
 				</span>
 				<HugeiconsIcon
-					icon={ArrowUp01Icon}
+					icon={peekOpensList ? ArrowUp01Icon : ArrowRight01Icon}
 					strokeWidth={2}
 					className="text-muted-foreground size-5 shrink-0"
 				/>
 			</button>
-			<Sheet open={open} onOpenChange={setOpen} disablePointerDismissal={false}>
-				<SheetContent
-					side="bottom"
-					showCloseButton={false}
-					className="h-[85dvh] max-h-[85dvh] gap-0 overflow-hidden rounded-t-2xl p-0 sm:max-w-none"
-					data-testid="ien-mobile-documents-sheet"
-				>
-					<div aria-hidden className="flex justify-center pt-2">
-						<span className="bg-muted-foreground/60 h-1.5 w-10 rounded-full" />
-					</div>
-					<SheetHeader className="shrink-0 px-4 pt-2 pb-3">
-						<button
-							type="button"
-							className="flex w-full min-w-0 items-center gap-3 text-left"
-							onClick={() => setOpen(false)}
-						>
-							<span className="bg-background text-destructive flex size-10 shrink-0 items-center justify-center rounded-lg border">
-								<HugeiconsIcon icon={File01Icon} strokeWidth={2} className="size-5" />
-							</span>
-							<span className="min-w-0 flex-1">
-								<SheetTitle className="text-sm font-semibold">Documents</SheetTitle>
-								<SheetDescription className="truncate text-xs">{meta}</SheetDescription>
-							</span>
-							<HugeiconsIcon
-								icon={ArrowDown01Icon}
-								strokeWidth={2}
-								aria-label="Collapse documents"
-								className="text-muted-foreground size-5 shrink-0"
-							/>
-						</button>
-					</SheetHeader>
-					{count > 1 ? (
-						<div
-							role="tablist"
-							aria-label="Choose a document"
-							className="flex shrink-0 gap-2 overflow-x-auto px-4 pb-3"
-						>
-							{documents.map((document, index) => (
-								<button
-									key={document.key}
-									type="button"
-									role="tab"
-									aria-selected={document.key === selected.key}
-									className={cn(
-										"max-w-[14rem] shrink-0 truncate rounded-full border px-3 py-1.5 text-xs font-medium",
-										document.key === selected.key
-											? "bg-primary text-primary-foreground border-transparent"
-											: "bg-background"
-									)}
-									title={document.title}
-									onClick={() => setSelectedKey(document.key)}
-								>
-									{index + 1}. {document.title}
-								</button>
-							))}
+			{peekOpensList ? (
+				<Sheet open={listOpen} onOpenChange={setListOpen} disablePointerDismissal={false}>
+					<SheetContent
+						side="bottom"
+						showCloseButton={false}
+						className="gap-0 overflow-hidden rounded-t-2xl p-0 sm:max-w-none"
+						data-testid="ien-mobile-documents-sheet"
+					>
+						<div aria-hidden className="flex justify-center pt-2">
+							<span className="bg-muted-foreground/60 h-1.5 w-10 rounded-full" />
 						</div>
-					) : null}
-					<div className="flex min-h-0 flex-1 flex-col px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-						<IenDocumentPreview
-							key={selected.key}
-							documentFileId={selected.documentFileId}
-							documentName={selected.title}
-							mobile
-							className="h-full min-h-0 flex-1"
-						/>
-					</div>
-				</SheetContent>
-			</Sheet>
+						<SheetHeader className="shrink-0 px-4 pt-2 pb-3">
+							<div className="flex w-full min-w-0 items-center gap-3">
+								<span className="bg-background text-destructive flex size-10 shrink-0 items-center justify-center rounded-lg border">
+									<HugeiconsIcon icon={File01Icon} strokeWidth={2} className="size-5" />
+								</span>
+								<span className="min-w-0 flex-1">
+									<SheetTitle className="text-sm font-semibold">Documents</SheetTitle>
+									<SheetDescription className="truncate text-xs">{meta}</SheetDescription>
+								</span>
+							</div>
+						</SheetHeader>
+						<ul className="flex flex-col gap-1 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+							{documents.map((document, index) => {
+								const ready = Boolean(document.documentFileId?.trim())
+								return (
+									<li key={document.key}>
+										<button
+											type="button"
+											disabled={!ready}
+											className={cn(
+												"flex w-full min-w-0 items-center gap-3 rounded-xl border px-3 py-3 text-left",
+												document.key === selected.key && ready && "border-primary/40 bg-muted/40",
+												!ready && "opacity-60"
+											)}
+											onClick={() => openDocument(document)}
+										>
+											<span className="min-w-0 flex-1">
+												<span className="block truncate text-sm font-medium">
+													{index + 1}. {document.title}
+												</span>
+												{!ready ? (
+													<span className="text-muted-foreground block text-xs">
+														The document preview is not available yet.
+													</span>
+												) : null}
+											</span>
+											<HugeiconsIcon
+												icon={ArrowRight01Icon}
+												strokeWidth={2}
+												className="text-muted-foreground size-5 shrink-0"
+											/>
+										</button>
+									</li>
+								)
+							})}
+						</ul>
+					</SheetContent>
+				</Sheet>
+			) : null}
+			<MobileFullscreenDocumentViewer
+				open={Boolean(viewer)}
+				onOpenChange={open => {
+					if (!open) setViewer(null)
+				}}
+				fileObjectId={viewer?.fileObjectId ?? ""}
+				displayName={viewer?.title ?? "Document"}
+			/>
 		</>
 	)
 }
