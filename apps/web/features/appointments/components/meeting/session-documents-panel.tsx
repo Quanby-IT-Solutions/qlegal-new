@@ -2315,12 +2315,7 @@ export function SessionDocumentsPanel({
 					{!isConsultationViewOnly ? (
 						<div
 							data-slot="compact-signing-bar"
-							className={cn(
-								"flex min-h-12 shrink-0 items-center justify-between gap-2 ps-3 pe-3",
-								showCompactInitiateAll
-									? "short-landscape:h-9 short-landscape:min-h-9 short-landscape:justify-end short-landscape:py-0"
-									: "short-landscape:hidden"
-							)}
+							className="flex min-h-12 shrink-0 items-center justify-between gap-2 ps-3 pe-3 short-landscape:hidden"
 						>
 							<div aria-live="polite" className="flex min-w-0 items-center short-landscape:hidden">
 								{allSigned ? (
