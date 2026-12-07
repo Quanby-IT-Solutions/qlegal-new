@@ -41,6 +41,7 @@ export const clientNavItems: NavItem[] = [
 	// ENB Access lives under admin (ENA) — not principal/client nav.
 	{ label: "QChat", href: "/qchat" as Route },
 	{ label: "Billing statements", href: "/billing-statements" as Route, overflow: true },
+	{ label: "Notarial Request", href: "/notarial-request" as Route, overflow: true },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -57,6 +58,7 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Templates", href: "/templates" as Route },
 	{ label: "QChat", href: "/qchat" as Route },
 	{ label: "Billing accounts", href: "/billing-accounts" as Route, overflow: true },
+	{ label: "Notarial Request", href: "/notarial-request" as Route, overflow: true },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -90,6 +92,7 @@ export const enpNavSections: readonly EnpNavSection[] = [
 			"/registry",
 			"/enb-access",
 			"/templates",
+			"/notarial-request",
 		],
 	},
 	{
@@ -120,6 +123,7 @@ export const enpNavHelpTextByHref: Record<string, string> = {
 	"/notarized": "Your own documents that have been notarized.",
 	"/qchat": "Chat with clients and support.",
 	"/billing-accounts": "Your billing accounts and statements.",
+	"/notarial-request": "Certified true copy requests you filed, and requests addressed to you.",
 }
 
 /** Hover/focus helper text for each client sidebar item. */
@@ -131,6 +135,7 @@ export const clientNavHelpTextByHref: Record<string, string> = {
 	"/notarized": "Your documents that have been notarized.",
 	"/qchat": "Chat with your notary and support.",
 	"/billing-statements": "Your billing statements and payment history.",
+	"/notarial-request": "Request a certified true copy of a notarized document.",
 }
 
 export const adminNavItems: NavItem[] = [
@@ -319,6 +324,12 @@ export const adminNavItems: NavItem[] = [
 		shortLabel: "CTC",
 		href: "/admin/ctc-requests" as Route,
 		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Notarial Requests",
+		shortLabel: "Notarial",
+		href: "/admin/notarial-requests" as Route,
+		roles: ["super_admin"],
 	},
 	{
 		label: "Reports",

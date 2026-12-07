@@ -22,7 +22,7 @@ export const PRC_BRAND: ChannelBrand = {
 	notariophOnly: true,
 	firstNameExample: "Juan",
 	assets: {
-		logo: { src: "/prc/prc-logo-clean.png", width: 1147, height: 308 },
+		logo: { src: "/prc/prc-logo-clean.png", width: 625, height: 304 },
 		mark: { src: "/prc/prc-mark.png", width: 160, height: 160 },
 		partner: { src: "/prc/prc-seal.png", width: 400, height: 400 },
 		notarioph: NOTARIOPH_ASSET,
