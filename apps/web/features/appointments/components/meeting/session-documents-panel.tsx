@@ -2396,7 +2396,7 @@ export function SessionDocumentsPanel({
 					<div
 						ref={listRef}
 						onScroll={updateListFade}
-						className="border-border/70 min-h-[7.5rem] flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain border-t [scrollbar-gutter:stable]"
+						className="border-border/70 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain border-t [scrollbar-gutter:stable]"
 					>
 						<div className="mx-auto w-full max-w-[40rem]">
 							{bookedTypesQ.isError ? (
