@@ -2181,7 +2181,7 @@ export function SessionDocumentsPanel({
 		} as const
 		const paymentChipClassName = paymentChip
 			? cn(
-					"flex min-h-9 w-full items-center gap-2 rounded-lg border px-3 py-1 text-left text-xs font-semibold [@media(max-height:420px)]:hidden [@media(max-height:560px)]:min-h-7",
+					"flex min-h-9 w-full items-center gap-2 rounded-lg border px-3 py-1 text-left text-xs font-semibold [@media(max-height:560px)]:min-h-7",
 					paymentChipToneClassName[paymentChip.tone]
 				)
 			: ""
@@ -2234,7 +2234,14 @@ export function SessionDocumentsPanel({
 				<div className="mx-auto w-full max-w-[40rem] shrink-0">
 					<div aria-live="polite" className="shrink-0 empty:hidden">
 						{paymentChip ? (
-							<div className="px-3 pb-2">
+							<div
+								className={cn(
+									"px-3 pb-2",
+									paymentChip.tone === "emerald" &&
+										uploadsLocked &&
+										"[@media(max-height:420px)]:hidden"
+								)}
+							>
 								{paymentChip.onPress ? (
 									<button
 										type="button"
