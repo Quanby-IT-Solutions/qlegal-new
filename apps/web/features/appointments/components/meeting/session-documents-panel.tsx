@@ -472,6 +472,15 @@ function MeetingDocumentsPosTotal({
 					)}
 					aria-label="Session fees total"
 				>
+					{compact && canDownloadSessionChargesReceipt(paymentStatus) ? (
+						<div className="hidden justify-end pb-2 short-landscape:flex">
+							<SessionChargesExportButtons
+								exportInput={exportInput}
+								paymentStatus={paymentStatus}
+								size="lg"
+							/>
+						</div>
+					) : null}
 					<ul className="space-y-2">
 						{items.map((att, idx) => {
 							const name = meetingDocumentDisplayName(att, idx)
