@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { BubbleChatIcon, PlayIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueries, type UseQueryResult } from "@tanstack/react-query"
@@ -92,8 +92,13 @@ import {
 	sessionProgressIndex,
 	shouldShowSessionProgress,
 } from "@/features/session-flow/lib/session-progress"
+import { useLobbyLocationStatusQuery } from "@/features/sessions/api/location-verification.hooks"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
+import {
+	appointmentCameFromLobby,
+	appointmentLobbyPathFromDetails,
+} from "../lib/appointment-lobby-routes"
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
 import {
 	appointmentCompletedDisplayLabel,
@@ -114,6 +119,7 @@ import {
 	appointmentWaitingForQuotePayment,
 	linkedReviewShowsQuotePaid,
 } from "../lib/linked-review-shows-quote-paid"
+import { shouldRedirectAppointmentDetailToLobby } from "../lib/live-session-lobby-redirect"
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
@@ -150,14 +156,14 @@ import {
 	IenGuestSessionStatusCard,
 	useGuestInviteSigningStates,
 } from "./ien-guest-session-status-card"
+import { ClientConfirmedAppointmentMobile } from "./mobile/client-confirmed-appointment-mobile"
+import { EnpConfirmedAppointmentMobile } from "./mobile/enp-confirmed-appointment-mobile"
 import {
 	EnpMobileChecklist,
 	EnpMobileStatusPanel,
 	type EnpChecklistItem,
 } from "./mobile/enp-mobile-status-panel"
 import { EnpMobileSummaryCard } from "./mobile/enp-mobile-summary-card"
-import { ClientConfirmedAppointmentMobile } from "./mobile/client-confirmed-appointment-mobile"
-import { EnpConfirmedAppointmentMobile } from "./mobile/enp-confirmed-appointment-mobile"
 import { EnpQuoteSentAppointmentMobile } from "./mobile/enp-quote-sent-appointment-mobile"
 import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
 import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
@@ -223,6 +229,48 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const profileQ = useAuthProfileMeQuery()
 	const appointmentPreview = appointmentQ.data
 	const profile = profileQ.data as UserProfile | undefined
+	const searchParams = useSearchParams()
+	const escapedFromLobby = appointmentCameFromLobby(searchParams)
+	const mayNeedLiveLobbyRedirect = Boolean(
+		appointmentPreview?.status === "in_session" &&
+		(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
+		sessionUsesVideoMeeting(appointmentPreview.sessionMode) &&
+		profile?.id &&
+		(profile.id === appointmentPreview.clientId ||
+			profile.id === appointmentPreview.enpId ||
+			appointmentPreview.viewerIsGuestInvitee === true) &&
+		!escapedFromLobby
+	)
+	const lobbyLocationStatusQ = useLobbyLocationStatusQuery(appointmentId, {
+		enabled: mayNeedLiveLobbyRedirect,
+	})
+	const locationStatusReady = lobbyLocationStatusQ.isSuccess || lobbyLocationStatusQ.isError
+	const locationVerified = lobbyLocationStatusQ.data?.verified === true
+
+	React.useEffect(() => {
+		if (
+			!shouldRedirectAppointmentDetailToLobby({
+				appointment: appointmentPreview,
+				viewerUserId: profile?.id,
+				locationVerified,
+				locationStatusReady,
+				escapedFromLobby,
+			})
+		) {
+			return
+		}
+		router.replace(appointmentLobbyPathFromDetails(appointmentId, profile?.role))
+	}, [
+		appointmentId,
+		appointmentPreview,
+		escapedFromLobby,
+		locationStatusReady,
+		locationVerified,
+		profile?.id,
+		profile?.role,
+		router,
+	])
+
 	const viewerIsAssignedEnp = Boolean(profile?.id && appointmentPreview?.enpId === profile.id)
 	const clientIenSessionActive = Boolean(
 		profile?.id &&
@@ -1020,11 +1068,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					onCancelled={() => void appointmentQ.refetch()}
 					onOpenIen={() => void openIenSession()}
 					ienDisabled={!edstSaved || !canOpenIen || Boolean(openIenBlockedReason)}
-					ienDisabledReason={
-						!edstSaved
-							? "Save the eDST details first"
-							: openIenBlockedReason
-					}
+					ienDisabledReason={!edstSaved ? "Save the eDST details first" : openIenBlockedReason}
 					ienLaunching={ienSessionLaunchOpen}
 				/>
 				{showEnpQchat ? (

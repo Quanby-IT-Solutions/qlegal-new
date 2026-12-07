@@ -160,15 +160,18 @@ import { useClientNotarizationCompleteToast } from "@/features/appointments/lib/
 import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
+import { useLobbyLocationStatusQuery } from "@/features/sessions/api/location-verification.hooks"
 import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
 import { env } from "@/env"
 
 import { useRecordingStart } from "../hooks/use-recording-start"
+import { appointmentLobbyPath } from "../lib/appointment-lobby-routes"
 import {
 	isConsultationEndSessionBlocked,
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
 import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
+import { shouldRedirectMeetingToLobby } from "../lib/live-session-lobby-redirect"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { liveKitTokenRefreshDelayMs } from "../lib/livekit-token-expiry"
 import {
@@ -191,6 +194,10 @@ import {
 	notarizationCompleteBlocksCancel,
 	STANDARD_END_SESSION_CONFIRM_COPY,
 } from "../lib/meeting-client-no-show"
+import {
+	isLocationVerificationJoinError,
+	resolveMeetingConnectionIssue,
+} from "../lib/meeting-connection-issue"
 import {
 	clientPaysExtensionActionLabel,
 	enpCoversExtensionActionLabel,
@@ -287,13 +294,19 @@ const NO_SHOW_CANCEL_ACTION_CLASS =
 
 export function AppointmentMeetingConnectionIssueDialog({
 	appointmentsHomeHref,
-	error: _error,
+	lobbyHref,
+	error,
 	onRetry,
 }: {
 	appointmentsHomeHref: Route
+	lobbyHref?: Route
 	error: string
 	onRetry: () => void
 }) {
+	const issue = resolveMeetingConnectionIssue(error)
+	const goToLobby = issue.primaryAction === "lobby" && Boolean(lobbyHref)
+	const isMediaIssue = issue.kind === "media"
+
 	return (
 		<Dialog open>
 			<DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
@@ -308,54 +321,89 @@ export function AppointmentMeetingConnectionIssueDialog({
 									Meeting connection needs attention
 								</DialogTitle>
 								<DialogDescription className="text-sm leading-6">
-									We could not open the encrypted video room. Your appointment is still available;
-									use the lobby to recheck session readiness, identity, location, and device access.
+									{isMediaIssue
+										? "We could not open the encrypted video room. Check that this browser can use your camera and microphone, then try again."
+										: goToLobby
+											? "We could not open the encrypted video room. Your appointment is still available; finish the required checks in the session lobby, then enter the meeting."
+											: "We could not open the encrypted video room. Your appointment is still available; try again, or reopen the session lobby."}
 								</DialogDescription>
 							</div>
 						</div>
 					</DialogHeader>
 
 					<div className="border-destructive/20 bg-destructive/5 text-destructive rounded-lg border px-3 py-2 text-sm">
-						Check your camera and microphone permissions, then try again. Make sure a working camera
-						and microphone are available on this device.
+						{issue.message}
 					</div>
 
-					<div className="grid gap-3 sm:grid-cols-3">
-						<div className="rounded-lg border p-3">
-							<HugeiconsIcon icon={Video01Icon} className="text-primary size-4" strokeWidth={2} />
-							<p className="mt-2 text-sm font-medium">Video room</p>
-							<p className="text-muted-foreground mt-1 text-xs leading-5">
-								Make sure a working camera and microphone are available.
-							</p>
+					{isMediaIssue ? (
+						<div className="grid gap-3 sm:grid-cols-3">
+							<div className="rounded-lg border p-3">
+								<HugeiconsIcon icon={Video01Icon} className="text-primary size-4" strokeWidth={2} />
+								<p className="mt-2 text-sm font-medium">Video room</p>
+								<p className="text-muted-foreground mt-1 text-xs leading-5">
+									Make sure a working camera and microphone are available.
+								</p>
+							</div>
+							<div className="rounded-lg border p-3">
+								<HugeiconsIcon icon={RefreshIcon} className="text-primary size-4" strokeWidth={2} />
+								<p className="mt-2 text-sm font-medium">Retry</p>
+								<p className="text-muted-foreground mt-1 text-xs leading-5">
+									Try again after allowing camera and microphone permissions.
+								</p>
+							</div>
+							<div className="rounded-lg border p-3">
+								<HugeiconsIcon
+									icon={Calendar03FreeIcons}
+									className="text-primary size-4"
+									strokeWidth={2}
+								/>
+								<p className="mt-2 text-sm font-medium">Lobby</p>
+								<p className="text-muted-foreground mt-1 text-xs leading-5">
+									Reopen checks before entering the meeting room.
+								</p>
+							</div>
 						</div>
-						<div className="rounded-lg border p-3">
-							<HugeiconsIcon icon={RefreshIcon} className="text-primary size-4" strokeWidth={2} />
-							<p className="mt-2 text-sm font-medium">Retry</p>
-							<p className="text-muted-foreground mt-1 text-xs leading-5">
-								Try again after allowing camera and microphone permissions.
-							</p>
+					) : (
+						<div className="grid gap-3 sm:grid-cols-2">
+							<div className="rounded-lg border p-3">
+								<HugeiconsIcon
+									icon={Calendar03FreeIcons}
+									className="text-primary size-4"
+									strokeWidth={2}
+								/>
+								<p className="mt-2 text-sm font-medium">Lobby</p>
+								<p className="text-muted-foreground mt-1 text-xs leading-5">
+									Finish location, identity, and device checks before entering the meeting.
+								</p>
+							</div>
+							<div className="rounded-lg border p-3">
+								<HugeiconsIcon icon={RefreshIcon} className="text-primary size-4" strokeWidth={2} />
+								<p className="mt-2 text-sm font-medium">
+									{goToLobby ? "Return and continue" : "Retry"}
+								</p>
+								<p className="text-muted-foreground mt-1 text-xs leading-5">
+									{goToLobby
+										? "Open the lobby to complete the step that blocked this connection."
+										: "Try again after checking your connection, then reopen the lobby if it still fails."}
+								</p>
+							</div>
 						</div>
-						<div className="rounded-lg border p-3">
-							<HugeiconsIcon
-								icon={Calendar03FreeIcons}
-								className="text-primary size-4"
-								strokeWidth={2}
-							/>
-							<p className="mt-2 text-sm font-medium">Lobby</p>
-							<p className="text-muted-foreground mt-1 text-xs leading-5">
-								Reopen checks before entering the meeting room.
-							</p>
-						</div>
-					</div>
+					)}
 				</div>
 
 				<DialogFooter className="mx-0 mb-0 w-full flex-row flex-wrap items-center justify-between gap-3 border-t px-6 pt-4 pb-6">
 					<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "ghost" })}>
 						Back to appointments
 					</Link>
-					<Button type="button" onClick={onRetry}>
-						Try again
-					</Button>
+					{goToLobby && lobbyHref ? (
+						<Link href={lobbyHref} className={buttonVariants()}>
+							Go to lobby
+						</Link>
+					) : (
+						<Button type="button" onClick={onRetry}>
+							Try again
+						</Button>
+					)}
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
@@ -385,6 +433,14 @@ export function AppointmentMeetingContent({
 	const issueJoin = useIssueJoinTokenMutation()
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const startSession = useAppointmentStatusMutation()
+	const meetingLobbyHref = appointmentLobbyPath(appointmentId)
+	const meetingIsConsultation = (apt?.appointmentPurpose ?? "notarization") === "consultation"
+	const canOpenVideoMeeting = Boolean(
+		isGuestInvite || (apt && canAccessMeetingLobby(apt, { viewerUserId: session?.user?.id }))
+	)
+	const lobbyLocationStatusQ = useLobbyLocationStatusQuery(appointmentId, {
+		enabled: !isGuestInvite && !meetingIsConsultation && Boolean(apt && canOpenVideoMeeting),
+	})
 	const applyClientNoShow = useApplyClientNoShowMutation()
 	const applyEnpNoShow = useApplyEnpNoShowMutation()
 	const recordingsQ = useMeetingRecordingsQuery(payload?.sessionRoomId ? appointmentId : undefined)
@@ -1362,10 +1418,7 @@ export function AppointmentMeetingContent({
 						} catch (e) {
 							// Local lobby ack without a DB row — force the in-meeting dialog so signing
 							// cannot open against a missing `ien_notarial_attestations` record.
-							writeRenLobbyAttestationAck(
-								renLobbyAttestationStorageKey(appointmentId, role),
-								false
-							)
+							writeRenLobbyAttestationAck(renLobbyAttestationStorageKey(appointmentId, role), false)
 							toast.error(
 								getOrpcMutationErrorMessage(e, "Could not record your notarial acknowledgment.")
 							)
@@ -1628,6 +1681,41 @@ export function AppointmentMeetingContent({
 			}
 		})()
 	}
+
+	const locationStatusReady = lobbyLocationStatusQ.isSuccess || lobbyLocationStatusQ.isError
+	const locationVerified = lobbyLocationStatusQ.data?.verified === true
+	const issueJoinLocationFailed = Boolean(error && isLocationVerificationJoinError(error))
+
+	React.useEffect(() => {
+		if (
+			!shouldRedirectMeetingToLobby({
+				isGuestInvite,
+				isConsultation: meetingIsConsultation,
+				canOpenMeeting: Boolean(
+					apt && canAccessMeetingLobby(apt, { viewerUserId: session?.user?.id })
+				),
+				locationStatusReady,
+				locationVerified,
+				issueJoinLocationFailed,
+			})
+		) {
+			return
+		}
+		clearJoinPayload(appointmentId)
+		setPayload(null)
+		router.replace(meetingLobbyHref)
+	}, [
+		appointmentId,
+		apt,
+		isGuestInvite,
+		issueJoinLocationFailed,
+		locationStatusReady,
+		locationVerified,
+		meetingIsConsultation,
+		meetingLobbyHref,
+		router,
+		session?.user?.id,
+	])
 
 	React.useEffect(() => {
 		let cancelled = false
@@ -2444,13 +2532,35 @@ export function AppointmentMeetingContent({
 			/>
 		)
 	}
+	const redirectingToLobby = shouldRedirectMeetingToLobby({
+		isGuestInvite,
+		isConsultation: meetingIsConsultation,
+		canOpenMeeting: Boolean(apt && canAccessMeetingLobby(apt, { viewerUserId: session?.user?.id })),
+		locationStatusReady,
+		locationVerified,
+		issueJoinLocationFailed,
+	})
+	const waitingForLobbyLocation =
+		!isGuestInvite &&
+		!meetingIsConsultation &&
+		Boolean(apt && canAccessMeetingLobby(apt, { viewerUserId: session?.user?.id })) &&
+		lobbyLocationStatusQ.isPending &&
+		!locationVerified
 	if (
 		(!payload?.token || !payload.livekitUrl?.trim()) &&
-		(issueJoin.isPending || issueGuestJoin.isPending || startSession.isPending)
+		(issueJoin.isPending ||
+			issueGuestJoin.isPending ||
+			startSession.isPending ||
+			waitingForLobbyLocation ||
+			redirectingToLobby)
 	) {
 		return (
 			<p className="text-muted-foreground px-4 py-8 text-sm">
-				{isGuestInvite ? "Joining meeting…" : "Connecting…"}
+				{isGuestInvite
+					? "Joining meeting…"
+					: redirectingToLobby
+						? "Opening the session lobby…"
+						: "Connecting…"}
 			</p>
 		)
 	}
@@ -2477,6 +2587,7 @@ export function AppointmentMeetingContent({
 				</div>
 				<AppointmentMeetingConnectionIssueDialog
 					appointmentsHomeHref={appointmentsHomeHref}
+					lobbyHref={isGuestInvite ? undefined : meetingLobbyHref}
 					error={connectionError}
 					onRetry={retryMeetingConnection}
 				/>

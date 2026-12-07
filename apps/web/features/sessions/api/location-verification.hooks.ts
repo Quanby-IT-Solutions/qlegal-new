@@ -1,19 +1,20 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 
 import type {
 	CheckVpnInput,
 	CheckVpnResult,
 	DisputeVpnBlockInput,
 	DisputeVpnBlockResult,
+	LobbyLocationStatusResult,
 	VerifyLocationInput,
 	VerifyLocationResult,
 	VerifyUploadLocationInput,
 } from "@repo/contracts"
 
-import { orpcClient } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 import { discoverBrowserPublicIpv4 } from "@/features/sessions/lib/discover-browser-public-ipv4"
 import { env } from "@/env"
 
@@ -140,5 +141,40 @@ export function useDisputeVpnBlock() {
 			(
 				orpcClient as unknown as LocationVerificationClient
 			).session.locationVerification.disputeVpnBlock(input),
+	})
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
+
+/**
+ * Whether this signed-in user already has a recent allowed lobby location check
+ * for the appointment (`session.locationVerification.getLobbyStatus`).
+ */
+export function useLobbyLocationStatusQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	const enabled = Boolean(appointmentId) && (options?.enabled ?? true)
+	const appointmentKey = appointmentId ?? "__none__"
+	const fallbackKey = ["session", "locationVerification", "getLobbyStatus", appointmentKey] as const
+	const queryOptions = api.session?.locationVerification?.getLobbyStatus?.queryOptions as
+		| ((args: { input: { appointmentId: string } }) => {
+				queryKey: readonly unknown[]
+				queryFn?: () => Promise<LobbyLocationStatusResult>
+		  })
+		| undefined
+	const generated =
+		typeof queryOptions === "function"
+			? queryOptions({ input: { appointmentId: appointmentKey } })
+			: null
+
+	return useQuery<LobbyLocationStatusResult>({
+		queryKey: generated?.queryKey ?? fallbackKey,
+		queryFn: generated?.queryFn,
+		enabled: enabled && typeof generated?.queryFn === "function",
+		staleTime: 5 * 1000,
+		refetchOnMount: "always" as const,
+		retry: false,
 	})
 }
