@@ -4,6 +4,8 @@
  */
 import { NOTARIAL_REQUEST_ENTRY_NOT_MATCHED_MESSAGE } from "@repo/contracts"
 
+import type * as PdfLib from "pdf-lib"
+
 import { NotarialRequestsService } from "./notarial-requests.service"
 
 type Row = Record<string, unknown>
@@ -74,8 +76,7 @@ jest.mock("@/modules/v1/registry/registry.service", () => ({ RegistryService: cl
 jest.mock("@/modules/v1/notarial-record-requests/lib/notarial-record-documents", () => ({
 	// A real one-page PDF per letter, so the released copy can be merged for real.
 	renderNotarialRecordPdf: jest.fn(async () => {
-		// eslint-disable-next-line @typescript-eslint/no-require-imports
-		const { PDFDocument } = require("pdf-lib") as typeof import("pdf-lib")
+		const { PDFDocument }: typeof PdfLib = jest.requireActual("pdf-lib")
 		const doc = await PDFDocument.create()
 		doc.addPage([300, 300])
 		return Buffer.from(await doc.save())
