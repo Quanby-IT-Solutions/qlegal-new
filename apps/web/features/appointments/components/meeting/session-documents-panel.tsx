@@ -402,7 +402,10 @@ function MeetingDocumentsPosTotal({
 				)}
 			>
 				<CollapsibleTrigger
-					className="group flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
+					className={cn(
+						"group flex min-w-0 flex-1 items-center gap-2 text-left",
+						compact && "min-h-11"
+					)}
 					aria-label="Toggle session charges"
 				>
 					<div className="min-w-0 flex-1">
