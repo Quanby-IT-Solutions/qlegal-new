@@ -131,17 +131,34 @@ function useTabBarInsetVar(navRef: React.RefObject<HTMLElement | null>) {
 	}, [navRef])
 }
 
-/** Bottom tab bar: 44px+ targets, live badges, safe-area aware. Compact layout only. */
-export function CompactTabBar({ items }: { items: CompactTabItem[] }) {
+/**
+ * Bottom tab bar: 44px+ targets, live badges, safe-area aware. Compact layout only.
+ *
+ * The bar is full-bleed (it cancels the compact shell's side padding) and owns the bottom
+ * safe-area padding, so a docked panel above it and the bar read as one surface. While a panel
+ * is `joined` the full-width top border becomes a short inset hairline.
+ */
+export function CompactTabBar({ items, joined = false }: { items: CompactTabItem[]; joined?: boolean }) {
 	const navRef = React.useRef<HTMLElement>(null)
 	useTabBarInsetVar(navRef)
 	return (
 		<nav
 			ref={navRef}
 			data-slot="meeting-compact-tabbar"
+			data-joined={joined ? "true" : undefined}
 			aria-label="Session panels"
-			className="bg-background border-border/70 flex h-14 shrink-0 items-stretch border-t landscape:h-11"
+			className={cn(
+				"bg-background border-border/70 relative -ml-[max(0.5rem,env(safe-area-inset-left))] -mr-[max(0.5rem,env(safe-area-inset-right))] flex h-[calc(3.5rem+max(0.5rem,env(safe-area-inset-bottom)))] shrink-0 items-stretch pr-[env(safe-area-inset-right)] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] landscape:h-[calc(2.75rem+max(0.5rem,env(safe-area-inset-bottom)))]",
+				!joined && "border-t"
+			)}
 		>
+			{joined ? (
+				<span
+					aria-hidden
+					data-slot="meeting-compact-tabbar-hairline"
+					className="bg-border/70 pointer-events-none absolute inset-x-4 top-0 h-px"
+				/>
+			) : null}
 			{items.map(item => (
 				<button
 					key={item.key}
@@ -153,24 +170,25 @@ export function CompactTabBar({ items }: { items: CompactTabItem[] }) {
 					disabled={item.disabled}
 					onClick={item.onSelect}
 					className={cn(
-						"relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset landscape:flex-row landscape:gap-1.5",
+						"relative flex min-h-11 min-w-11 flex-1 items-center justify-center text-[0.6875rem] font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
 						item.active ? "text-primary" : "text-muted-foreground hover:text-foreground",
 						"disabled:opacity-40"
 					)}
 				>
-					{item.active ? (
-						<span
-							aria-hidden
-							className="bg-primary absolute inset-x-[22%] top-0 h-0.5 rounded-b-full"
-						/>
-					) : null}
-					<span className="relative">
-						<HugeiconsIcon icon={item.icon} className="size-[1.375rem]" strokeWidth={1.8} />
-						{item.badge ? (
-							<BadgeMark badge={item.badge} className="absolute -top-1.5 left-3.5" />
-						) : null}
+					<span
+						className={cn(
+							"flex max-w-full flex-col items-center justify-center gap-0.5 rounded-xl px-3.5 py-1 transition-colors landscape:flex-row landscape:gap-1.5 landscape:py-0.5",
+							item.active && "bg-primary/10"
+						)}
+					>
+						<span className="relative">
+							<HugeiconsIcon icon={item.icon} className="size-[1.375rem]" strokeWidth={1.8} />
+							{item.badge ? (
+								<BadgeMark badge={item.badge} className="absolute -top-1.5 left-3.5" />
+							) : null}
+						</span>
+						<span className="max-w-full truncate px-0.5 leading-tight">{item.label}</span>
 					</span>
-					<span className="max-w-full truncate px-0.5 leading-tight">{item.label}</span>
 				</button>
 			))}
 		</nav>

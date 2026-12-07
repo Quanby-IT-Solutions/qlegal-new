@@ -100,7 +100,7 @@ const SHEET_BACKDROP_FILTER = "blur(14px) saturate(0.9)"
  * `--live-vvh` (it shrinks with the iOS keyboard instead of being pushed off screen).
  */
 const compactSheetClassName =
-	"fixed inset-x-0 z-[60] overflow-hidden overscroll-contain rounded-t-2xl shadow-[0_-10px_32px_rgba(0,0,0,0.45)] transition-[height] duration-200 ease-out motion-reduce:transition-none"
+	"fixed inset-x-0 z-[60] overflow-hidden overscroll-contain rounded-t-2xl shadow-[0_-12px_24px_-12px_rgba(0,0,0,0.45)] transition-[height] duration-200 ease-out motion-reduce:transition-none"
 
 /** Dimmed, blurred layer behind the portrait sheet; tapping it closes the sheet. */
 function CompactSheetBackdrop({ onClose }: { onClose?: () => void }) {

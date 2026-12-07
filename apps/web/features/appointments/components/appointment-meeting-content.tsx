@@ -4069,7 +4069,9 @@ export function AppointmentMeetingContent({
 						</div>
 					</LiveKitRoomBoundary>
 				</div>
-				{isCompactLayout ? <CompactTabBar items={compactTabItems} /> : null}
+				{isCompactLayout ? (
+					<CompactTabBar items={compactTabItems} joined={compactPanelOpen} />
+				) : null}
 			</div>
 			{isCompactLayout ? (
 				<>
