@@ -181,6 +181,8 @@ export const env = createEnv({
 		CLAMAV_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
 		/** Receives a security alert when a file scan exhausts all retries. */
 		FILE_SCAN_OPERATOR_EMAIL: z.string().email().optional(),
+		/** Notarial Request (CTC) copies for Quanby, comma-separated. Default: chrisma@ + accounting@quanbyit.com. */
+		NOTARIAL_REQUEST_QUANBY_EMAILS: z.string().optional(),
 
 		// Hyperverge (identity / KYC). Optional: without app id+key the start endpoint still creates DB rows but returns a null sdkToken for local-only flows.
 		HYPERVERGE_APP_ID: z.string().optional(),
@@ -305,8 +307,8 @@ export const env = createEnv({
 		 * When set, requests must send matching `Authorization` header.
 		 */
 		BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION: z.string().optional(),
-		/** Days after a postpaid statement is issued before it goes overdue and suspends postpaid. */
-		POSTPAID_GRACE_DAYS: z.coerce.number().int().nonnegative().default(7),
+		/** Manila calendar day of the month a postpaid statement is due (issue month; late issues roll forward). */
+		POSTPAID_DUE_DAY_OF_MONTH: z.coerce.number().int().min(1).max(28).default(10),
 		/** Days before `dueAt` the "statement due soon" reminder is sent. */
 		POSTPAID_REMINDER_DAYS_BEFORE_DUE: z.coerce.number().int().nonnegative().default(3),
 		/**

@@ -70,6 +70,16 @@ export function enpCoversExtensionActionLabel(shortLabel: string): string {
 	return `Extend ${shortLabel} (ENP covers fee)`
 }
 
+/** Cancel unpaid Client-pays wait and grant the block as ENP-covers. */
+export function switchToEnpCoversExtensionActionLabel(): string {
+	return "Switch to ENP covers"
+}
+
+/** Hint on unpaid Client-pays surfaces while the wait is still open. */
+export function unpaidClientPaysEnpCanCoverHint(feeLabel: string): string {
+	return `If the client does not pay ${feeLabel}, you can switch to ENP covers (1 Qredit, ₱0 client).`
+}
+
 export function renExtensionControls(input: {
 	isClient: boolean
 	isEnp: boolean

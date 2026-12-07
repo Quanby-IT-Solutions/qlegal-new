@@ -6,6 +6,7 @@ import {
 	endSessionConfirmVariant,
 	HYBRID_END_SESSION_CONFIRM_COPY,
 	notarizationCompleteBlocksCancel,
+	STANDARD_END_SESSION_CONFIRM_COPY,
 } from "./meeting-client-no-show"
 
 describe("clientNoShowAppliesToSession", () => {
@@ -104,13 +105,33 @@ describe("endSessionConfirmVariant", () => {
 		)
 	})
 
-	it("ends REN and IEN sessions directly once the client joined (unchanged)", () => {
-		expect(
-			endSessionConfirmVariant({ sessionMode: "remote", clientHasJoinedRoom: true })
-		).toBeNull()
-		expect(
-			endSessionConfirmVariant({ sessionMode: "in_person", clientHasJoinedRoom: true })
-		).toBeNull()
+	it("confirms REN and IEN sessions with the standard copy once the client joined", () => {
+		expect(endSessionConfirmVariant({ sessionMode: "remote", clientHasJoinedRoom: true })).toBe(
+			"standard"
+		)
+		expect(endSessionConfirmVariant({ sessionMode: "in_person", clientHasJoinedRoom: true })).toBe(
+			"standard"
+		)
+	})
+
+	it("never returns null: every ENP End confirms first", () => {
+		for (const sessionMode of ["hybrid", "remote", "in_person", undefined, null]) {
+			for (const clientHasJoinedRoom of [true, false]) {
+				expect(endSessionConfirmVariant({ sessionMode, clientHasJoinedRoom })).not.toBeNull()
+			}
+		}
+	})
+})
+
+describe("STANDARD_END_SESSION_CONFIRM_COPY", () => {
+	it("states that ending is final for everyone", () => {
+		const copy = STANDARD_END_SESSION_CONFIRM_COPY
+		expect(copy.title).toBe("End this session?")
+		expect(copy.description).toBe(
+			"This ends the meeting for everyone and marks it completed. Clients can no longer rejoin. This can't be undone."
+		)
+		expect(copy.cancelLabel).toBe("Cancel")
+		expect(copy.confirmLabel).toBe("End session")
 	})
 })
 

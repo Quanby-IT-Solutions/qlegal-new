@@ -10,7 +10,8 @@ import {
 	registryActs,
 	signingAuditEvents,
 } from "@repo/db/schema"
-import { clauseKeyForAct, type FrameSkipReport } from "@repo/notarial-pdf"
+import { clauseKeyForRenderInput, type FrameSkipReport } from "@repo/notarial-pdf"
+import { certificateTextFieldsRequired } from "@repo/qsign-contracts/jurat-layout"
 import {
 	PdfSanitizeError,
 	type CertificateSource,
@@ -34,16 +35,21 @@ import { assertCtcCertificationAllowed } from "@/modules/v1/document-review-requ
 import { FilesService } from "@/modules/v1/files/files.service"
 import { renderSnapshotValues } from "@/modules/v1/notarized-revisions/lib/render-snapshot"
 import { createQsignDocumentAccess } from "@/modules/v1/qsign-document-access/lib/create-qsign-document-access"
+import { isCtcQuicksignProject } from "@/modules/v1/qsign-signing/qsign-ctc-fields"
 import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry/lib/complete-registry-act-on-qsign-seal"
 import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
 import { assertQuicksignCeremonyScopeOpen } from "./qsign-ceremony-scope"
+import { footerNoteAppointmentId, notarizedFooterNoteFor } from "./qsign-footer-note"
 import {
 	assertEnpLedgerSignature,
+	certificateTextFieldsMessage,
 	composeQsignNotarizedPackageWithReport,
 	loadNotarialRenderInput,
 	loadNotaryCertificateFieldGeometry,
 	loadNotaryCertificateSignatureInk,
+	loadNotaryTextFields,
+	pdfPageCount,
 	sha256Hex,
 	withNotaryCertificateInk,
 	type ComposedQsignPackage,
@@ -51,8 +57,8 @@ import {
 	type PdfaOutcome,
 } from "./qsign-notarize-package"
 import { certificateLayoutVersionForNotaryField } from "./qsign-notary-certificate-field"
-import { loadSealInk } from "./qsign-seal-ink"
 import { sealFailure } from "./qsign-seal-failure"
+import { loadSealInk } from "./qsign-seal-ink"
 import { handoffEnpNotarization, type HeldEnpKeystore } from "./qsign-signing.enp"
 import { readCeremonyLink, type SigningTx } from "./qsign-signing.lock"
 import type {
@@ -261,19 +267,35 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		// Filled text/date fields always print on the sealed PDF (same as signatures/initials).
 		// QSIGN_STAMP_TEXT_FIELDS remains for revision diffs / older snapshots that omitted them.
 		const includeTextFields = true
-		const [signatures, renderInput, ceremonyNotaryInk, field] = await Promise.all([
-			loadSealInk(input.tx, input.ctx.scope, input.project, { includeTextFields }),
-			this.loadRenderInput(input),
-			loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
-			loadNotaryCertificateFieldGeometry(input.tx, input.ctx.scope),
-		])
+		const [signatures, renderInput, ceremonyNotaryInk, field, footerNote, ctcCopy] =
+			await Promise.all([
+				loadSealInk(input.tx, input.ctx.scope, input.project, { includeTextFields }),
+				this.loadRenderInput(input),
+				loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
+				loadNotaryCertificateFieldGeometry(input.tx, input.ctx.scope),
+				// Partner-page clients (JuanNotario, PRC, DFA) get their channel's footer note.
+				notarizedFooterNoteFor(input.tx, footerNoteAppointmentId(input.project, input.ctx.scope)),
+				isCtcQuicksignProject(input.tx, input.project.id),
+			])
 		const sealedInput = withNotaryCertificateInk(renderInput, ceremonyNotaryInk)
 		assertEnpLedgerSignature(sealedInput.enp.signatureImage)
+		const clause = clauseKeyForRenderInput(sealedInput)
 		const layoutVersion = certificateLayoutVersionForNotaryField(
 			field,
 			sealedInput.affiants.length,
-			clauseKeyForAct(sealedInput.actType)
+			clause
 		)
+		// Contract Affecting Land: no seal until the ENP's text fields on the certificate's empty
+		// pages and parcels blanks are plotted and filled. Every other act requires none.
+		const requiredTextFields = certificateTextFieldsRequired(clause)
+		if (requiredTextFields > 0) {
+			const message = certificateTextFieldsMessage(
+				await loadNotaryTextFields(input.tx, input.ctx.scope),
+				await pdfPageCount(original),
+				requiredTextFields
+			)
+			if (message) throw new ORPCError("BAD_REQUEST", { message })
+		}
 		// Every read on `tx` is done. What is left is PDF work with no connection, so it can be
 		// abandoned at the cap without leaving a query running on a transaction that has rolled
 		// back. The caller turns the timeout into a friendly error and the lock is released.
@@ -289,6 +311,10 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 				orgSeal: input.orgSeal,
 				layoutVersion,
 				preSanitized,
+				...(footerNote ? { footerNote } : {}),
+				// RON-216: a Certified True Copy's pages are the sealed original, already framed.
+				// RON-236: each copied page gets the CERTIFIED TRUE COPY stamp and the ENP's signature.
+				...(ctcCopy ? { preframedContentPages: true, ctcCopyStamp: true } : {}),
 				// QSIGN_PDFA_ENABLED: PDF/A-2b, with a conversion that ends PDFA_RESERVE_MS before
 				// the seal cap. The notarized PDF never carries an open password.
 				pdfa: isQsignPdfaEnabled()

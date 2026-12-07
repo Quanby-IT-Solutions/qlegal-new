@@ -250,7 +250,7 @@ function rectsInStream(content: string): Rect[] {
 	let path: Array<[number, number]> = []
 	let cursor: [number, number] = [0, 0]
 
-	const paint = () => {
+	const closeSubpath = () => {
 		if (path.length === 4) {
 			const xs = path.map(point => point[0])
 			const ys = path.map(point => point[1])
@@ -265,6 +265,7 @@ function rectsInStream(content: string): Rect[] {
 		}
 		path = []
 	}
+	const paint = closeSubpath
 
 	for (const token of tokens) {
 		if (/^[-+]?(?:\d+\.\d+|\d+\.|\.\d+|\d+)$/.test(token)) {
@@ -279,11 +280,16 @@ function rectsInStream(content: string): Rect[] {
 			const [a, b, c, d, e, f] = nums.slice(-6) as Matrix
 			ctm = multiply(ctm, [a, b, c, d, e, f])
 		} else if (token === "m" && nums.length >= 2) {
+			// A QR is one fill holding many rectangle subpaths: close the last one.
+			closeSubpath()
 			cursor = apply(ctm, nums[nums.length - 2]!, nums[nums.length - 1]!)
 			path = [cursor]
 		} else if (token === "l" && nums.length >= 2) {
 			cursor = apply(ctm, nums[nums.length - 2]!, nums[nums.length - 1]!)
 			path.push(cursor)
+		} else if (token === "n" || token === "S" || token === "s") {
+			// A clip or a stroke, not a fill: drop the path so the next `m` does not report it.
+			path = []
 		} else if (token === "h") {
 			// Close the path without duplicating the first corner.
 		} else if (token === "f" || token === "f*" || token === "B" || token === "b") {

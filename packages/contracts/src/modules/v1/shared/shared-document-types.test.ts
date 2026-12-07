@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { documentTypeRequiresUnsigned } from "./ph-notarial-document-type.js"
 import {
+	certificateInstrumentForDocumentType,
 	findSharedDocumentType,
 	persistedFieldsForSharedDocumentType,
 	SHARED_DOCUMENT_TYPE_NAMES,
@@ -18,6 +19,7 @@ describe("shared document type catalog (QUA-304)", () => {
 			"Powers of Attorney (POAs)",
 			"Sworn Statements",
 			"Real Estate Deeds",
+			"Contract Affecting Land",
 			"Mortgage Documents",
 			"Bid Security",
 			"Lien Releases",
@@ -59,5 +61,30 @@ describe("shared document type catalog (QUA-304)", () => {
 				})
 			).toBe(false)
 		}
+	})
+
+	it("selects the land certificate for Contract Affecting Land only", () => {
+		expect(certificateInstrumentForDocumentType("Contract Affecting Land")).toBe(
+			"CONTRACT_AFFECTING_LAND"
+		)
+		expect(certificateInstrumentForDocumentType("  contract affecting land ")).toBe(
+			"CONTRACT_AFFECTING_LAND"
+		)
+		// The legacy catalog title that already named it.
+		expect(
+			certificateInstrumentForDocumentType("Deed of Absolute Sale (Contract Affecting Land)")
+		).toBe("CONTRACT_AFFECTING_LAND")
+		expect(persistedFieldsForSharedDocumentType("Contract Affecting Land")).toEqual({
+			phDocumentType: "deed",
+			documentType: "Contract Affecting Land",
+		})
+		for (const name of ["Real Estate Deeds", "Deed of Absolute Sale", "Lease Agreements", ""]) {
+			expect(certificateInstrumentForDocumentType(name), name).toBeNull()
+		}
+		expect(certificateInstrumentForDocumentType(null)).toBeNull()
+		const instruments = SHARED_DOCUMENT_TYPES.filter(
+			entry => certificateInstrumentForDocumentType(entry.name) !== null
+		).map(entry => entry.name)
+		expect(instruments).toEqual(["Contract Affecting Land"])
 	})
 })

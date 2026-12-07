@@ -38,6 +38,7 @@ import {
 } from "@/core/components/ui/select"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import { TakenSchedulesForDay } from "@/features/appointments/components/taken-schedules-for-day"
+import { useHideSendQuoteMobileHints } from "@/features/document-review/lib/send-quote-mobile-hints"
 
 const LIVE_SIGNER_COUNT_OPTIONS = Array.from(
 	{ length: EXPECTED_SESSION_SIGNER_COUNT_MAX - EXPECTED_SESSION_SIGNER_COUNT_MIN + 1 },
@@ -201,6 +202,7 @@ export function SessionSignerRolesField({
 	/** Exclude this review's own proposed slots from the taken list. */
 	excludeReviewId?: string | null
 }) {
+	const hideHelpers = useHideSendQuoteMobileHints()
 	const isPreSigned = signingMode === "pre_signed"
 	const minCount = isPreSigned
 		? PRE_SIGNED_SESSION_SIGNER_COUNT_MIN
@@ -298,7 +300,7 @@ export function SessionSignerRolesField({
 							))}
 						</SelectContent>
 					</Select>
-					{isPreSigned ? (
+					{isPreSigned && !hideHelpers ? (
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{
 								"The client's signature is already on the document. Assign ENP and any witnesses who still need to sign during the session."
@@ -334,7 +336,7 @@ export function SessionSignerRolesField({
 						</Button>
 					)}
 				</div>
-				{HIDE_SCHEDULE_TIMES || sharedSchedule ? null : (
+				{hideHelpers || HIDE_SCHEDULE_TIMES || sharedSchedule ? null : (
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{queueBySchedule
 							? "Each signer joins at their own time. The earliest schedule signs first. You sign last, after the last client or witness."
@@ -417,12 +419,19 @@ export function SessionSignerRolesField({
 											))}
 										</SelectContent>
 									</Select>
-									{!HIDE_SCHEDULE_TIMES && queueBySchedule && index === firstSignerIndex ? (
+									{!hideHelpers &&
+									!HIDE_SCHEDULE_TIMES &&
+									queueBySchedule &&
+									index === firstSignerIndex ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											Signs first — earliest schedule.
 										</p>
 									) : null}
-									{!HIDE_SCHEDULE_TIMES && !sharedSchedule && hideEnpSchedule && isEnpRow ? (
+									{!hideHelpers &&
+									!HIDE_SCHEDULE_TIMES &&
+									!sharedSchedule &&
+									hideEnpSchedule &&
+									isEnpRow ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											{queueBySchedule
 												? "Signs last — schedule follows the last client or witness."
@@ -434,9 +443,11 @@ export function SessionSignerRolesField({
 									<div className="space-y-1.5 sm:col-span-2">
 										<Label
 											htmlFor={`${id}-schedule-${index}`}
-											className="text-muted-foreground text-xs"
+											className={hideHelpers ? "sr-only" : "text-muted-foreground text-xs"}
 										>
-											Please schedule the appointment in advance of the current time slot.
+											{hideHelpers
+												? "Schedule"
+												: "Please schedule the appointment in advance of the current time slot."}
 										</Label>
 										<DateTimeLocalPicker
 											id={`${id}-schedule-${index}`}
@@ -476,8 +487,13 @@ export function SessionSignerRolesField({
 				</ul>
 				{sharedSchedule && !HIDE_SCHEDULE_TIMES ? (
 					<div className="max-w-md space-y-1.5">
-						<Label htmlFor={`${id}-schedule`} className="text-muted-foreground text-xs">
-							Please schedule the appointment in advance of the current time slot.
+						<Label
+							htmlFor={`${id}-schedule`}
+							className={hideHelpers ? "sr-only" : "text-muted-foreground text-xs"}
+						>
+							{hideHelpers
+								? "Schedule"
+								: "Please schedule the appointment in advance of the current time slot."}
 						</Label>
 						<DateTimeLocalPicker
 							id={`${id}-schedule`}

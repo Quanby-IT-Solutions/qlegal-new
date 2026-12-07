@@ -64,11 +64,10 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 	}
 
 	// Incomplete ENB slots are registered with SC without a notarized PDF by design.
-	if (
-		act.completionStatus !== "incomplete" &&
-		act.pdfUploadPending &&
-		!act.documentFileObjectId
-	) {
+	// Never gate Retry/Sync on a notarized file for those rows — that left the button stuck disabled.
+	const needsNotarizedPdf =
+		act.completionStatus === "completed" && act.pdfUploadPending && !act.documentFileObjectId
+	if (needsNotarizedPdf) {
 		return (
 			<Tooltip>
 				<TooltipTrigger

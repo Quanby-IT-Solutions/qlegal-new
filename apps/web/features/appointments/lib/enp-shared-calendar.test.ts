@@ -4,6 +4,7 @@ import type { Appointment } from "@repo/contracts"
 
 import {
 	buildEnpCalendarEntries,
+	enpAppointmentsCalendarDetailsHref,
 	enpCalendarSource,
 	keepOnEnpAppointmentsCalendar,
 } from "./enp-shared-calendar"
@@ -109,5 +110,31 @@ describe("enp shared calendar", () => {
 		expect(entries).toHaveLength(1)
 		expect(entries[0]?.appointment.id).toBe("consult-1")
 		expect(entries[0]?.start.toISOString()).toBe("2026-11-25T02:00:00.000Z")
+	})
+})
+
+describe("enpAppointmentsCalendarDetailsHref", () => {
+	const uploads = new Map([["upload-apt", "upload-1"]])
+
+	it("opens the appointment page for sessions the ENP conducts", () => {
+		expect(
+			enpAppointmentsCalendarDetailsHref({ id: "upload-apt", status: "ended" }, "scheduled", uploads)
+		).toBe("/appointments/upload-apt")
+	})
+
+	it("opens the document-review page for uploads with a linked request", () => {
+		expect(
+			enpAppointmentsCalendarDetailsHref(
+				{ id: "upload-apt", status: "confirmed" },
+				"uploaded",
+				uploads
+			)
+		).toBe("/upload-document/upload-1")
+	})
+
+	it("falls back to the appointment page when an upload has no linked request", () => {
+		expect(
+			enpAppointmentsCalendarDetailsHref({ id: "direct", status: "confirmed" }, "uploaded", uploads)
+		).toBe("/appointments/direct")
 	})
 })

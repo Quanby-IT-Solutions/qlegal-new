@@ -4,10 +4,13 @@ import {
 	applyCtcRecordPrefill,
 	buildCtcRecordPrefill,
 	CTC_OPEN_STAGES,
+	ctcOpenRequestConflictMessage,
 	ctcPrincipalNames,
+	ctcReviewRowIsOpen,
 	ctcSupportingFileIds,
 	formatCtcLetterDate,
 	normalizeCtcSupportingFiles,
+	pickCtcReviewForRecord,
 } from "./ctc-request"
 
 /** 1×1 transparent PNG. */
@@ -175,5 +178,71 @@ describe("RON-127 Certified True Copy request", () => {
 	it("treats denied and released requests as closed", () => {
 		expect(CTC_OPEN_STAGES).not.toContain("denied")
 		expect(CTC_OPEN_STAGES).not.toContain("certified_released")
+	})
+})
+
+describe("RON-237: repeat Certified True Copy requests on one record", () => {
+	type Row = Parameters<typeof pickCtcReviewForRecord>[0][number]
+	const row = (id: string, stage: Row["stage"], day: number, status = "pending"): Row => ({
+		id,
+		stage,
+		status,
+		referenceNo: `CTC-REF-${id}`,
+		createdAt: new Date(`2026-12-0${day}T00:00:00.000Z`),
+	})
+
+	it.each([
+		["certified_released", "completed"],
+		["denied", "rejected"],
+		["cancelled", "cancelled"],
+	] as const)("a %s request no longer blocks a new one", (stage, status) => {
+		expect(ctcReviewRowIsOpen({ stage, status })).toBe(false)
+	})
+
+	it.each(["received", "under_review", "approved_awaiting_payment", "paid_ready"] as const)(
+		"a %s request blocks a new one",
+		stage => {
+			expect(ctcReviewRowIsOpen({ stage, status: "pending" })).toBe(true)
+		}
+	)
+
+	it("a closed review whose stage was never repaired does not block (RON-149)", () => {
+		expect(ctcReviewRowIsOpen({ stage: "received", status: "cancelled" })).toBe(false)
+	})
+
+	it("names the open request in the refusal", () => {
+		expect(ctcOpenRequestConflictMessage("CTC-20261204-ABC")).toBe(
+			"You already have an open Certified True Copy request (CTC-20261204-ABC) for this record. You can request another once it is released, denied or cancelled."
+		)
+	})
+
+	it("shows the open request over a later closed one, and keeps the latest release", () => {
+		const picked = pickCtcReviewForRecord([
+			row("r1", "certified_released", 1, "completed"),
+			row("open", "under_review", 2),
+			row("r3", "denied", 3, "rejected"),
+		])
+		expect(picked.shown?.id).toBe("open")
+		expect(picked.latestRelease).toEqual({ reviewRequestId: "r1", referenceNo: "CTC-REF-r1" })
+	})
+
+	it("shows the latest request when none is open, with the latest of several releases", () => {
+		const picked = pickCtcReviewForRecord([
+			row("r1", "certified_released", 1, "completed"),
+			row("r2", "certified_released", 3, "completed"),
+			row("c4", "cancelled", 4, "cancelled"),
+		])
+		expect(picked.shown?.id).toBe("c4")
+		expect(picked.latestRelease).toEqual({ reviewRequestId: "r2", referenceNo: "CTC-REF-r2" })
+	})
+
+	it("shows a closed review with an unrepaired open stage as cancelled", () => {
+		const picked = pickCtcReviewForRecord([row("x", "paid_ready", 1, "cancelled")])
+		expect(picked.shown?.stage).toBe("cancelled")
+		expect(picked.latestRelease).toBeNull()
+	})
+
+	it("is empty for a record with no CTC", () => {
+		expect(pickCtcReviewForRecord([])).toEqual({ shown: null, latestRelease: null })
 	})
 })

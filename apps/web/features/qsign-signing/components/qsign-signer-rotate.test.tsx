@@ -114,7 +114,32 @@ async function acceptConsent(user: ReturnType<typeof userEvent.setup>) {
 	await waitFor(() => expect(screen.queryAllByText(accepted).length).toBeGreaterThan(0))
 }
 
-describe("Signer rotates their own mark (AD4)", () => {
+function notaryRows() {
+	return [
+		field("n-1", "Signature 1", {
+			role: "notary",
+			quicksignSignerId: "notary-1",
+			signed: true,
+			signatureValue: "data:image/png;base64,QQ==",
+		}),
+	]
+}
+
+function renderNotary() {
+	return render(
+		<QsignSignerCeremony
+			scope={scope}
+			signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
+			fieldOwnerId="notary-1"
+		/>
+	)
+}
+
+const ENP_ROTATE = /^Rotate .*Signature 90 degrees clockwise$/
+
+// BC-14: a client must not be able to alter the orientation of a plotted signature.
+// Rotation is the ENP's control only (AD4 is narrowed to the notary's own marks).
+describe("Rotation of plotted signatures is locked for clients (BC-14)", () => {
 	beforeEach(() => {
 		rotateSigningField.mockReset()
 		rotateSigningField.mockImplementation(async (input: { fieldId: string; rotation: number }) => ({
@@ -131,57 +156,48 @@ describe("Signer rotates their own mark (AD4)", () => {
 	})
 	afterEach(() => cleanup())
 
-	it("offers rotate on signature fields only, on the document and in the list", async () => {
+	it("never offers a client rotate, on the document or in the list", async () => {
 		const user = userEvent.setup()
 		renderPrincipal()
-		await waitFor(() => expect(viewerFields()).toBe("p-1:0:rotatable:signed,p-2:0"))
+		await waitFor(() => expect(viewerFields()).toBe("p-1:0:signed,p-2:0"))
+		expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveAttribute("data-rotate-wired", "no")
+		await acceptConsent(user)
+		expect(screen.queryByRole("button", { name: /^Rotate / })).toBeNull()
+		expect(rotateSigningField).not.toHaveBeenCalled()
+	})
+
+	it("shows a client's signature in its stored orientation without any way to change it", async () => {
+		rows = [field("p-1", "Signature 1", { rotation: 90 })]
+		renderPrincipal()
+		await waitFor(() => expect(viewerFields()).toBe("p-1:90"))
+		expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveAttribute("data-rotate-wired", "no")
+		expect(screen.queryByRole("button", { name: /^Rotate / })).toBeNull()
+	})
+
+	it("lets the ENP turn their own signature by the next 90° step", async () => {
+		const user = userEvent.setup()
+		rows = notaryRows()
+		renderNotary()
+		await waitFor(() => expect(viewerFields()).toBe("n-1:0:rotatable:signed"))
 		expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveAttribute("data-rotate-wired", "yes")
 		await acceptConsent(user)
-		expect(
-			(
-				await screen.findAllByRole("button", {
-					name: "Rotate Maria Santos — Signature 90 degrees clockwise",
-				})
-			).length
-		).toBeGreaterThan(0)
-		expect(
-			screen.queryByRole("button", { name: "Rotate Maria Santos — Date 90 degrees clockwise" })
-		).toBeNull()
-	})
-
-	it("saves the next 90° step and keeps the placed signature signed", async () => {
-		const user = userEvent.setup()
-		renderPrincipal()
-		await acceptConsent(user)
-		const [rotate] = await screen.findAllByRole("button", {
-			name: "Rotate Maria Santos — Signature 90 degrees clockwise",
-		})
+		const [rotate] = await screen.findAllByRole("button", { name: ENP_ROTATE })
 		await user.click(rotate!)
 		await waitFor(() => expect(rotateSigningField).toHaveBeenCalledTimes(1))
-		expect(rotateSigningField).toHaveBeenCalledWith({ scope, fieldId: "p-1", rotation: 90 })
-		await waitFor(() => expect(viewerFields()).toBe("p-1:90:rotatable:signed,p-2:0"))
-
-		const [again] = await screen.findAllByRole("button", {
-			name: "Rotate Maria Santos — Signature 90 degrees clockwise",
-		})
-		await waitFor(() => expect(again).toBeEnabled())
-		await user.click(again!)
-		await waitFor(() => expect(rotateSigningField).toHaveBeenCalledTimes(2))
-		expect(rotateSigningField.mock.calls[1]?.[0]).toMatchObject({ rotation: 180 })
-		await waitFor(() => expect(viewerFields()).toBe("p-1:180:rotatable:signed,p-2:0"))
+		expect(rotateSigningField).toHaveBeenCalledWith({ scope, fieldId: "n-1", rotation: 90 })
+		await waitFor(() => expect(viewerFields()).toBe("n-1:90:rotatable:signed"))
 	})
 
-	it("leaves the rotation as it was when saving fails", async () => {
+	it("leaves the ENP's rotation as it was when saving fails", async () => {
 		const user = userEvent.setup()
 		rotateSigningField.mockRejectedValueOnce(new Error("Not now"))
-		renderPrincipal()
+		rows = notaryRows()
+		renderNotary()
 		await acceptConsent(user)
-		const [rotate] = await screen.findAllByRole("button", {
-			name: "Rotate Maria Santos — Signature 90 degrees clockwise",
-		})
+		const [rotate] = await screen.findAllByRole("button", { name: ENP_ROTATE })
 		await user.click(rotate!)
 		await waitFor(() => expect(rotateSigningField).toHaveBeenCalledTimes(1))
-		expect(viewerFields()).toBe("p-1:0:rotatable:signed,p-2:0")
+		expect(viewerFields()).toBe("n-1:0:rotatable:signed")
 	})
 
 	it("never offers rotate on the notary's locked certificate slot", async () => {

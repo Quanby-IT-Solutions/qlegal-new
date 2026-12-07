@@ -8,7 +8,7 @@ import { PostpaidService } from "./postpaid.service"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
-		POSTPAID_GRACE_DAYS: 15,
+		POSTPAID_DUE_DAY_OF_MONTH: 10,
 		POSTPAID_REMINDER_DAYS_BEFORE_DUE: 3,
 		POSTPAID_STATEMENT_EMAILS_ENABLED: "false",
 	},
@@ -643,7 +643,7 @@ describe("PostpaidService monthly statements", () => {
 			subtotalPhp: 200,
 			vatPhp: 24,
 			amountPhp: 224,
-			dueAt: new Date("2026-10-16T00:05:00Z"),
+			dueAt: new Date("2026-10-09T16:00:00.000Z"),
 			metadata: { collection: "bank_transfer" },
 		})
 	})
@@ -1141,7 +1141,12 @@ describe("PostpaidService waive requests", () => {
 	it("creates a pending waive for an unbilled postpaid row", async () => {
 		const { svc } = makeService()
 		results.push(
-			[ledgerDebit()], // ledger lookup
+			[
+				{
+					ledger: ledgerDebit({ createdAt: new Date("2026-12-02T00:00:00Z") }),
+					appointmentScheduledAt: new Date("2026-12-02T08:00:00Z"),
+				},
+			], // ledger + appointment billableAt
 			[], // existing waives
 			[waiveRequest({ reason: "Voided act" })] // insert
 		)
@@ -1165,7 +1170,15 @@ describe("PostpaidService waive requests", () => {
 
 	it("refuses free-only rows", async () => {
 		const { svc } = makeService()
-		results.push([ledgerDebit({ postpaidTokens: 0 })], [])
+		results.push(
+			[
+				{
+					ledger: ledgerDebit({ postpaidTokens: 0, createdAt: new Date("2026-12-02T00:00:00Z") }),
+					appointmentScheduledAt: new Date("2026-12-02T08:00:00Z"),
+				},
+			],
+			[]
+		)
 
 		await expect(
 			svc.createWaiveRequest(ctx, { ledgerEntryId: "led-1", reason: "Please" })
@@ -1179,6 +1192,7 @@ describe("PostpaidService waive requests", () => {
 		results.push(
 			[waiveRequest()], // lock request
 			[ledgerDebit()], // lock ledger
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }], // appointment billableAt
 			[], // ledger postpaid -> 0
 			[{ unbilled: 5 }], // wallet lock
 			[], // wallet unbilled update
@@ -1228,6 +1242,7 @@ describe("PostpaidService waive requests", () => {
 			[waiveRequest()],
 			[ledgerDebit({ postpaidStatementId: "st-1" })],
 			[issued], // statement lock
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }], // appointment billableAt
 			[], // ledger zero
 			[], // statement amount update (clears paymentIntentId)
 			[], // cancel payment intent
@@ -1264,6 +1279,7 @@ describe("PostpaidService waive requests", () => {
 			[waiveRequest()],
 			[ledgerDebit({ postpaidStatementId: "st-1" })],
 			[issued],
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }], // appointment billableAt
 			[], // ledger zero
 			[], // void statement
 			[], // cancel payment intent
@@ -1625,7 +1641,8 @@ describe("PostpaidService admin decisions: CAS and audit (T-008 §3.3)", () => {
 		results.push(
 			[waiveRequest()],
 			[ledgerDebit()],
-			[],
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }], // appointment billableAt
+			[], // ledger postpaid -> 0
 			[{ unbilled: 5 }],
 			[],
 			[waiveRequest({ status: "approved", decidedByUserId: "ops-1" })],

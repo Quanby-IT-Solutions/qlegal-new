@@ -711,6 +711,18 @@ export function useCreateBookingQuotePaymentMutation(appointmentId: string) {
 	})
 }
 
+async function refreshExternalQuotePaymentQueries(
+	queryClient: ReturnType<typeof useQueryClient>
+) {
+	await Promise.all([
+		queryClient.invalidateQueries({
+			predicate: q => JSON.stringify(q.queryKey).includes("getBookingQuotePaymentStatus"),
+		}),
+		queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+		queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+	])
+}
+
 function useExternalQuotePaymentMutation<TInput extends { id: string }>(
 	call: (input: TInput) => Promise<BookingQuotePaymentStatus>
 ) {
@@ -719,13 +731,11 @@ function useExternalQuotePaymentMutation<TInput extends { id: string }>(
 		mutationFn: call,
 		onSuccess: async (data, variables) => {
 			patchBookingQuotePaymentStatusCache(queryClient, variables.id, data)
-			await Promise.all([
-				queryClient.invalidateQueries({
-					predicate: q => JSON.stringify(q.queryKey).includes("getBookingQuotePaymentStatus"),
-				}),
-				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
-				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
-			])
+			await refreshExternalQuotePaymentQueries(queryClient)
+		},
+		// RON-187: refetch so a stranded Paid / Ready card clears after a failed confirm.
+		onError: async () => {
+			await refreshExternalQuotePaymentQueries(queryClient)
 		},
 	})
 }

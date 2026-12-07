@@ -105,3 +105,31 @@ describe("NotarizationAppointmentCard taken schedules", () => {
 		)
 	})
 })
+
+describe("NotarizationAppointmentCard mobile flat", () => {
+	it("shows the Select date and time placeholder until a time is set, and keeps the helper", () => {
+		const { rerender } = render(
+			<NotarizationAppointmentCard
+				scheduledNotarizationAt=""
+				onScheduleChange={() => {}}
+				mobileFlat
+			/>
+		)
+		expect(screen.getByText("Select date and time")).toBeInTheDocument()
+		expect(screen.getByText("Appointment time (PHT)")).toHaveClass("max-md:sr-only")
+		expect(
+			screen.getByText("One appointment time for every document in this request.")
+		).toHaveClass("max-md:hidden")
+		expect(
+			screen.getByText("This is the appointment time, not the date the document was signed.")
+		).toBeInTheDocument()
+		rerender(
+			<NotarizationAppointmentCard
+				scheduledNotarizationAt="2099-11-17T14:40"
+				onScheduleChange={() => {}}
+				mobileFlat
+			/>
+		)
+		expect(screen.queryByText("Select date and time")).not.toBeInTheDocument()
+	})
+})

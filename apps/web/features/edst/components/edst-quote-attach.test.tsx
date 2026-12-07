@@ -84,17 +84,9 @@ describe("EdstQuoteAttach", () => {
 	})
 
 	it("shows amount × quantity as the charged DST total", () => {
-		render(
-			<EdstQuoteAttach
-				editable
-				count={3}
-				stamps={[{ amountPhp: "30", atcCode: "DS114" }]}
-			/>
-		)
+		render(<EdstQuoteAttach editable count={3} stamps={[{ amountPhp: "30", atcCode: "DS114" }]} />)
 
-		expect(
-			screen.getByText("Includes ₱90 DST in the notarial fee (₱30 × 3 stamps).")
-		).toBeVisible()
+		expect(screen.getByText("Includes ₱90 DST in the notarial fee (₱30 × 3 stamps).")).toBeVisible()
 	})
 
 	it("accepts letters and numbers and explains the expected format", async () => {

@@ -31,6 +31,10 @@ import {
 	rawPdfBlocked,
 	type QsignBackdropFailure,
 } from "../lib/backdrop-failure"
+import {
+	certificateTextFieldsPlotted,
+	certificateTextFieldsReminder,
+} from "../lib/certificate-text-fields"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 import {
 	PLACEMENT_SYNC_MS,
@@ -105,6 +109,8 @@ export function QsignFieldPlacement({
 	const [error, setError] = React.useState<string | null>(null)
 	const [loading, setLoading] = React.useState(true)
 	const fieldsDocumentKeyRef = React.useRef<string | null>(null)
+	// Bumped by every applied field list, so an older read that lands later is dropped.
+	const fieldsListSeqRef = React.useRef(0)
 	const listenersRef = React.useRef({ onSaved, closeOnSave, onClose })
 	listenersRef.current = { onSaved, closeOnSave, onClose }
 	const currentSignersRef = React.useRef(signers)
@@ -151,9 +157,19 @@ export function QsignFieldPlacement({
 					loadQsignNotarialBackdropOutcome(scope),
 				])
 				const loadedBackdrop = outcome.backdrop
+				// Contract Affecting Land: the backdrop just placed the certificate's fields. Read the
+				// list again before the editor opens, so its first save cannot drop them.
+				const placedList = loadedBackdrop?.certificateFieldsPlaced
+					? await dataSource.listFields(documentId).catch(() => null)
+					: null
 				if (cancelled) {
 					loadedBackdrop?.release()
 					return
+				}
+				if (placedList) {
+					fieldsListSeqRef.current += 1
+					setFields(placedList)
+					setWorkingFields(null)
 				}
 				backdropRef.current?.release()
 				backdropRef.current = loadedBackdrop
@@ -183,11 +199,13 @@ export function QsignFieldPlacement({
 			setFields([])
 			setWorkingFields(null)
 		}
+		const seq = ++fieldsListSeqRef.current
 		void dataSource
 			.listFields(documentId)
 			.then(listed => {
 				if (cancelled) return
-				setFields(listed)
+				// A newer list (the land fields the backdrop placed) already arrived.
+				if (seq === fieldsListSeqRef.current) setFields(listed)
 				setFrozen(listed.some(field => field.signed))
 				setFieldsReady(true)
 			})
@@ -297,7 +315,25 @@ export function QsignFieldPlacement({
 					!isServerOwnedField(field)
 			)
 		)
-	const completionDisabled = requireSignaturesToComplete && !signaturesComplete
+	// Contract Affecting Land: the ENP's own text fields on the certificate's empty blanks.
+	const certificateTextFieldsRequired = backdrop?.certificateTextFieldsRequired ?? 0
+	const notaryRecipientIds = React.useMemo(
+		() =>
+			new Set(placeableSigners.filter(signer => signer.role === "notary").map(signer => signer.id)),
+		[placeableSigners]
+	)
+	const certificateTextFieldsMissing = certificateTextFieldsReminder(
+		certificateTextFieldsRequired,
+		certificateTextFieldsRequired > 0 && backdrop
+			? certificateTextFieldsPlotted(
+					workingFields ?? existingFields,
+					notaryRecipientIds,
+					backdrop.contentPageCount
+				)
+			: 0
+	)
+	const completionDisabled =
+		requireSignaturesToComplete && (!signaturesComplete || certificateTextFieldsMissing !== null)
 	// The preview shows the working copy, so a field placed a moment ago is already in it.
 	// Built only while the preview is open; it never feeds completionDisabled.
 	const previewFields = React.useMemo(
@@ -334,6 +370,11 @@ export function QsignFieldPlacement({
 				</p>
 			) : null}
 			<QsignFrameSkipNotice skips={frameSkips} />
+			{certificateTextFieldsMissing ? (
+				<p role="note" className="text-muted-foreground text-xs">
+					{certificateTextFieldsMissing}
+				</p>
+			) : null}
 			{error ? (
 				<p className="text-destructive text-sm" role="alert">
 					{error}
@@ -369,10 +410,17 @@ export function QsignFieldPlacement({
 						initialFieldType={null}
 						onFieldsChange={handleWorkingFieldsChange}
 						doneDisabled={completionDisabled}
-						doneDisabledReason="Finish plotting signature fields for every client who still needs to sign."
+						doneDisabledReason={
+							signaturesComplete && certificateTextFieldsMissing
+								? certificateTextFieldsMissing
+								: "Finish plotting signature fields for every client who still needs to sign."
+						}
 						onPreview={() => setPreviewOpen(true)}
 						signersFixed
-						fieldablePageCount={backdrop?.contentPageCount}
+						fieldablePageCount={
+							// Contract Affecting Land: the certificate page is plotted like any page.
+							backdrop?.certificateFieldable ? undefined : backdrop?.contentPageCount
+						}
 						dataSource={dataSource}
 						onRegisterFlush={onRegisterFlush}
 						onDone={onDone}

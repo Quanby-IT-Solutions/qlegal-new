@@ -1280,6 +1280,28 @@ export class MeetingEnbSigningService {
 						.returning()
 					return
 				}
+				// Premature "active" (status poll completed→reopened before MSRs/ENB rows existed).
+				// Reset so End session / Complete notarization UX is not stuck on a fake ENB open.
+				if (!docsCompleteIncludingNotary) {
+					const now = new Date()
+					const [healed] = await db
+						.update(appointments)
+						.set({
+							enbSigningStatus: "not_started",
+							enbSigningStartedAt: null,
+							enbSigningCompletedAt: null,
+							enbWitnessInvitesSentAt: null,
+							updatedAt: now,
+						})
+						.where(eq(appointments.id, apt.id))
+						.returning()
+					if (healed) {
+						this.log.warn(
+							`ENB signing: reset premature active for appointment ${apt.id} (no signature requests; documents incomplete)`
+						)
+					}
+					return
+				}
 				this.log.warn(
 					`ENB signing: appointment ${apt.id} is active but has no signature requests — not auto-completing`
 				)
@@ -1288,6 +1310,16 @@ export class MeetingEnbSigningService {
 			const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
 			if (progress.assignedPrincipalCount > 0) return
 			if (progress.documentSignedPrincipalCount > 0) return
+			// Session start can race MSR creation while registry acts already exist from booking.
+			// Empty principal progress then is not "nothing to notarize" — do not false-complete.
+			const notarizableIds = await this.resolveNotarizableMeetingDocumentIds(apt, apt.enpUserId)
+			if (notarizableIds.length > 0) return
+			const [act] = await db
+				.select({ id: registryActs.id })
+				.from(registryActs)
+				.where(eq(registryActs.appointmentId, apt.id))
+				.limit(1)
+			if (act) return
 
 			const now = new Date()
 			const [updated] = await db
@@ -2185,11 +2217,44 @@ export class MeetingEnbSigningService {
 		const fullyComplete = await this.isEnbSigningReadyToEndSession(apt)
 		if (fullyComplete) return apt
 
+		const enbRows = await db
+			.select({ id: meetingEnbSignatureRequests.id })
+			.from(meetingEnbSignatureRequests)
+			.where(eq(meetingEnbSignatureRequests.appointmentId, apt.id))
+			.limit(1)
+		const docsComplete = await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
+			includeNotary: true,
+		})
+		// False completion before any ENB row existed (e.g. status poll raced MSR creation):
+		// reopen to active with null startedAt leaves the session stuck. Reset instead.
+		if (!enbRows.length && !docsComplete) {
+			const now = new Date()
+			const [reset] = await db
+				.update(appointments)
+				.set({
+					enbSigningStatus: "not_started",
+					enbSigningStartedAt: null,
+					enbSigningCompletedAt: null,
+					enbWitnessInvitesSentAt: null,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, apt.id))
+				.returning()
+			if (reset) {
+				this.log.warn(
+					`ENB signing: reset false completion for appointment ${apt.id} (no ENB requests; documents incomplete)`
+				)
+				return reset
+			}
+			return apt
+		}
+
 		const now = new Date()
 		const [reopened] = await db
 			.update(appointments)
 			.set({
 				enbSigningStatus: "active",
+				enbSigningStartedAt: apt.enbSigningStartedAt ?? now,
 				enbSigningCompletedAt: null,
 				enbWitnessInvitesSentAt: null,
 				updatedAt: now,

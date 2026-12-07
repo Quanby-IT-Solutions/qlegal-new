@@ -5,6 +5,8 @@ import {
 	applyProofRejection,
 	applyProofSubmission,
 	assertCanConfirmExternalPayment,
+	EXTERNAL_QUOTE_NO_OPEN_PAYMENT_MESSAGE,
+	EXTERNAL_QUOTE_NOT_DIRECT_MESSAGE,
 	externalPaymentBrandLabel,
 	externalProofPausesQuoteTimer,
 	externalQuotePaymentSummary,
@@ -260,6 +262,18 @@ describe("assertCanConfirmExternalPayment", () => {
 
 	it("refuses before the client submits proof", () => {
 		expect(() => assertCanConfirmExternalPayment(makeIntent())).toThrow(/has not submitted proof/)
+	})
+
+	it("RON-187: uses a distinct message when there is no open payment", () => {
+		expect(() => assertCanConfirmExternalPayment(null)).toThrow(
+			EXTERNAL_QUOTE_NO_OPEN_PAYMENT_MESSAGE
+		)
+	})
+
+	it("RON-187: keeps the channel message when the intent is not external", () => {
+		expect(() =>
+			assertCanConfirmExternalPayment(makeIntent({ provider: "esnapped" }))
+		).toThrow(EXTERNAL_QUOTE_NOT_DIRECT_MESSAGE)
 	})
 })
 

@@ -24,6 +24,16 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 	})
 
+	it("RON-208: requires only the ENP's attestation template for a Certified True Copy", () => {
+		const approveForQuicksign = source.slice(source.indexOf("private async approveForQuicksign"))
+		const gate = approveForQuicksign.slice(
+			0,
+			approveForQuicksign.indexOf("bootstrapQuicksignForReviewFile")
+		)
+		expect(gate).toContain("attestationTemplateRolesFor(")
+		expect(gate).toContain("row.ctcStage ? CTC_NOTARIZATION_TYPE : notarizationType")
+	})
+
 	it("repairs stale approved uploads to their accepted replacement appointment", () => {
 		expect(source).toContain("relinkAcceptedReassignment")
 		expect(source).toContain("appointmentReassignmentProposals.acceptedReplacementAppointmentId")
@@ -127,6 +137,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(rejectFn).not.toContain("deckOfferedEnpUserId")
 		expect(rejectFn).toContain("notifyClientUploadNotAccepted")
 		expect(rejectFn).toContain('status: "rejected"')
+		expect(rejectFn).toContain('closed.kind === "cancelled_pool"')
 		const helper = source.slice(
 			source.indexOf("private async closeOrPoolUpload("),
 			source.indexOf("private async cancelDirectEnpBooking(")
@@ -136,6 +147,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(helper).toContain("row.directEnpUserId")
 		expect(helper).toContain("status: opts.enpInitiated.status")
+		expect(helper).toContain('kind: "cancelled_pool"')
 	})
 
 	it("closes ENP-initiated uploads instead of releasing them to the open pool", () => {

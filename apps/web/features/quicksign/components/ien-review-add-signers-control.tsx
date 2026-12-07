@@ -96,9 +96,9 @@ export function IenReviewAddSignersControl({
 	return (
 		<div className="space-y-2">
 			<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-				{formatIenReviewPartySummary(parties)}. Check the parties to include on the plot.
-				Checked parties who still need to sign are Signers. Checked presigned parties are
-				added as Viewers. Unchecked parties are not included.
+				{formatIenReviewPartySummary(parties)}. Check only parties who still need to sign in
+				session — those become Signers on the plot. Already-signed parties are included as
+				viewers automatically.
 			</p>
 			<Button
 				type="button"
@@ -113,9 +113,8 @@ export function IenReviewAddSignersControl({
 			</Button>
 			{signersConfirmedAt ? (
 				<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-					Signers saved. Plot signature to place fields — checked parties who still need
-					to sign are Signers, checked presigned parties are Viewers, unchecked parties
-					are not included, and you sign last.
+					Signers saved. Plot signature to place fields — parties who still need to sign
+					are Signers, already-signed parties are viewers automatically, and you sign last.
 				</p>
 			) : (
 				<p className="text-muted-foreground text-[0.6875rem] leading-snug">

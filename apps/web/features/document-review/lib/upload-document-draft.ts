@@ -577,6 +577,58 @@ export function uploadDraftToSigningDetails(
 }
 
 /**
+ * Restore Step 2 draft state from a cancelled review's stored `clientSigningDetails`.
+ * Used when re-uploading so the client does not re-enter the long form.
+ */
+export function uploadDraftFromSigningDetails(
+	details: DocumentSigningDetails | null | undefined,
+	uploader: UploaderIdentity,
+	fallbackMode?: DocumentNotarizationMode | null
+): UploadDocumentDraft {
+	if (!details) return createUploadDocumentDraft(uploader, fallbackMode)
+	const partyType: UploadPartyType =
+		details.partyStructure === "multiple" ? "multiple" : "individual"
+	const mode = details.notarizationMode ?? fallbackMode ?? null
+	const parties =
+		partyType === "individual" ? details.parties.slice(0, 1) : details.parties.slice()
+	const signers: UploadSignerDraft[] = parties.map((party, index) => {
+		const isUploader = index === 0
+		const split = isUploader
+			? legalNamePartsFromIdentity(uploader)
+			: {
+					firstName: clean(party.firstName ?? ""),
+					middleName: clean(party.middleName ?? ""),
+					lastName: clean(party.lastName ?? ""),
+					suffix: clean(party.suffix ?? ""),
+				}
+		const hasSplit = Boolean(split.firstName || split.lastName)
+		const fromName = hasSplit ? split : splitUploaderDisplayName(party.name ?? "")
+		return {
+			key: nextSignerKey(),
+			isUploader,
+			firstName: hasSplit ? split.firstName : clean(fromName.firstName),
+			middleName: hasSplit ? split.middleName : "",
+			lastName: hasSplit ? split.lastName : clean(fromName.lastName),
+			suffix: hasSplit ? split.suffix : "",
+			email: isUploader
+				? (uploader.email?.trim() ?? "")
+				: (party.email?.trim().toLowerCase() ?? ""),
+			role: isUploader ? "client" : (party.role ?? "witness"),
+			capacity: party.principalCapacity ?? (isUploader ? details.principalCapacity : null),
+			signingType: party.signingStatus ?? (details.mode === "pre_signed" ? "pre_signed" : "to_sign"),
+			signedAt: party.signedAt?.trim() ?? "",
+			signedLocation: party.signedLocation?.trim() ?? "",
+			method: party.appearanceMode ?? null,
+			...(party.pendingInvite
+				? { accountStatus: "pending_invite" as const, accountNamesLocked: false }
+				: {}),
+		}
+	})
+	if (signers.length === 0) return createUploadDocumentDraft(uploader, mode)
+	return { partyType, mode, signers }
+}
+
+/**
  * Request-level session mode from the documents' own modes: one shared mode when every
  * document agrees, otherwise Hybrid.
  */

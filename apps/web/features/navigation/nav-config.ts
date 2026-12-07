@@ -57,6 +57,7 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Templates", href: "/templates" as Route },
 	{ label: "QChat", href: "/qchat" as Route },
 	{ label: "Billing accounts", href: "/billing-accounts" as Route, overflow: true },
+	{ label: "Notarial Request", href: "/notarial-request" as Route, overflow: true },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -90,6 +91,7 @@ export const enpNavSections: readonly EnpNavSection[] = [
 			"/registry",
 			"/enb-access",
 			"/templates",
+			"/notarial-request",
 		],
 	},
 	{
@@ -120,6 +122,7 @@ export const enpNavHelpTextByHref: Record<string, string> = {
 	"/notarized": "Your own documents that have been notarized.",
 	"/qchat": "Chat with clients and support.",
 	"/billing-accounts": "Your billing accounts and statements.",
+	"/notarial-request": "Certified true copy requests you filed, and requests addressed to you.",
 }
 
 /** Hover/focus helper text for each client sidebar item. */
@@ -319,6 +322,12 @@ export const adminNavItems: NavItem[] = [
 		shortLabel: "CTC",
 		href: "/admin/ctc-requests" as Route,
 		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Notarial Requests",
+		shortLabel: "Notarial",
+		href: "/admin/notarial-requests" as Route,
+		roles: ["super_admin"],
 	},
 	{
 		label: "Reports",

@@ -47,7 +47,6 @@ import { LandingUploadResumeHandler } from "@/features/document-review/component
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import { isConsultationOnlyAccount } from "@/features/profile/lib/account-role-badge"
 import {
 	isWaivedConsultationAppointment,
 	matchesEnpTransactionsAppointment,
@@ -64,6 +63,7 @@ import {
 	type TransactionsDirectory,
 	type TransactionsView,
 } from "@/features/notary-directory/lib/transactions-view"
+import { isConsultationOnlyAccount } from "@/features/profile/lib/account-role-badge"
 
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
@@ -160,9 +160,17 @@ export function BookNotarizationContent() {
 	}, [uploads])
 
 	function viewDetails(appointment: Appointment) {
-		const destination = transactionViewDetailsDestination(appointment, uploadIdByAppointment)
+		// A client's finished notarization opens its transaction page, like a scheduled one;
+		// an ENP keeps the ledger sheet for finished sessions.
+		const destination = transactionViewDetailsDestination(appointment, uploadIdByAppointment, {
+			endedOpensPage: !isEnp,
+		})
 		if (destination.kind === "upload") {
 			router.push(`/upload-document/${destination.uploadId}?from=transactions` as Route)
+			return
+		}
+		if (destination.kind === "appointment") {
+			router.push(`/appointments/${destination.appointmentId}` as Route)
 			return
 		}
 		setDetailsTarget(appointment)

@@ -1,6 +1,10 @@
 import { evaluatePostpaidWaiveEligibility } from "./postpaid-waive-eligibility"
 
 describe("evaluatePostpaidWaiveEligibility", () => {
+	const now = new Date("2026-12-03T04:00:00.000Z") // Dec 3 Manila morning
+	const currentMonthBillableAt = new Date("2026-12-02T10:00:00.000Z")
+	const priorMonthBillableAt = new Date("2026-11-15T10:00:00.000Z")
+
 	const base = {
 		ownsLedger: true,
 		postpaidTokens: 2,
@@ -8,12 +12,26 @@ describe("evaluatePostpaidWaiveEligibility", () => {
 		statementStatus: null as null,
 		statementAmountPaidPhp: 0,
 		waiveStatus: null as null,
+		billableAt: currentMonthBillableAt,
+		now,
 	}
 
-	it("allows unbilled postpaid rows", () => {
+	it("allows unbilled postpaid rows in the current Manila month", () => {
 		expect(evaluatePostpaidWaiveEligibility(base)).toEqual({
 			canRequestWaive: true,
 			blockReason: null,
+		})
+	})
+
+	it("blocks unbilled postpaid rows from a prior Manila month", () => {
+		expect(
+			evaluatePostpaidWaiveEligibility({
+				...base,
+				billableAt: priorMonthBillableAt,
+			})
+		).toEqual({
+			canRequestWaive: false,
+			blockReason: "Waive requests are only available for this month's charges.",
 		})
 	})
 
@@ -24,6 +42,17 @@ describe("evaluatePostpaidWaiveEligibility", () => {
 				postpaidStatementId: "st-1",
 				statementStatus: "issued",
 				statementAmountPaidPhp: 0,
+				billableAt: priorMonthBillableAt,
+			})
+		).toMatchObject({ canRequestWaive: true })
+	})
+
+	it("allows deciding a prior-month unbilled row when the month gate is skipped", () => {
+		expect(
+			evaluatePostpaidWaiveEligibility({
+				...base,
+				billableAt: priorMonthBillableAt,
+				requireCurrentMonthUnbilled: false,
 			})
 		).toMatchObject({ canRequestWaive: true })
 	})

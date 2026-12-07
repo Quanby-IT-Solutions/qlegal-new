@@ -3392,6 +3392,46 @@ export class SessionsService {
 		input: { reason: string; idempotencyKey: string }
 	) {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const apt = await this.requireAssignedEnpForExtension(ctx, appointmentId)
+		const result = await this.tokens.grantEnpFaultMeetingExtension({
+			appointmentId,
+			actorUserId: ctx.userId,
+			reason: input.reason,
+			idempotencyKey: input.idempotencyKey,
+		})
+		await this.emitEnpFaultMeetingTimeBlock(apt, appointmentId, result)
+		return result
+	}
+
+	/**
+	 * Cancel an unpaid Client-pays wait and grant the block as ENP-covers
+	 * (₱0 client / 1 Qredit). Same announcement path as a direct ENP-fault grant.
+	 */
+	async switchPendingExtensionToEnpFault(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: { reason: string; idempotencyKey: string }
+	) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const apt = await this.requireAssignedEnpForExtension(ctx, appointmentId)
+		const result = await this.tokens.switchPendingExtensionToEnpFault({
+			appointmentId,
+			actorUserId: ctx.userId,
+			reason: input.reason,
+			idempotencyKey: input.idempotencyKey,
+		})
+		await this.emitEnpFaultMeetingTimeBlock(apt, appointmentId, result)
+		return result
+	}
+
+	private async requireAssignedEnpForExtension(
+		ctx: QlegalSessionContext,
+		appointmentId: string
+	): Promise<{
+		id: string
+		enpUserId: string
+		clientUserId: string
+	}> {
 		const [apt] = await db
 			.select({
 				id: appointments.id,
@@ -3414,44 +3454,53 @@ export class SessionsService {
 				message: "Only the assigned ENP can cover an extension",
 			})
 		}
-		const result = await this.tokens.grantEnpFaultMeetingExtension({
-			appointmentId,
-			actorUserId: ctx.userId,
-			reason: input.reason,
-			idempotencyKey: input.idempotencyKey,
-		})
-		if (!result.replayed && result.sessionRoomId && result.meetingEndsAt) {
-			const notice = confirmedExtensionAnnouncement({
-				blocksJustCharged: result.blocksJustCharged,
-				replayed: result.replayed,
-				payer: "enp",
-				addedMinutes: 30,
-				clientFeePhp: 0,
-			})
-			if (notice.emit) {
-				await emitSessionMeetingTimeBlock(this.events, {
-					sessionRoomId: result.sessionRoomId,
-					clientUserId: apt.clientUserId,
-					enpUserId: apt.enpUserId,
-					payload: {
-						sessionRoomId: result.sessionRoomId,
-						appointmentId,
-						meetingEndsAt: result.meetingEndsAt,
-						timeBlocksCharged: result.blocksChargedTotal,
-						blocksJustCharged: result.blocksJustCharged,
-						tokensCharged: result.tokensCharged,
-						nextBlockWillChargeTokens: result.nextBlockWillChargeTokens,
-						message: notice.message,
-						payer: notice.payer,
-						addedMinutes: notice.addedMinutes,
-						clientFeePhp: notice.clientFeePhp,
-						availableTokens: result.availableTokens,
-						tokenDebt: result.tokenDebt,
-					},
-				})
-			}
+		return apt
+	}
+
+	private async emitEnpFaultMeetingTimeBlock(
+		apt: { clientUserId: string; enpUserId: string },
+		appointmentId: string,
+		result: {
+			replayed: boolean
+			blocksJustCharged: number
+			blocksChargedTotal: number
+			tokensCharged: number
+			meetingEndsAt: string | null
+			nextBlockWillChargeTokens: number
+			availableTokens: number
+			tokenDebt: number
+			sessionRoomId: string | null
 		}
-		return result
+	): Promise<void> {
+		if (result.replayed || !result.sessionRoomId || !result.meetingEndsAt) return
+		const notice = confirmedExtensionAnnouncement({
+			blocksJustCharged: result.blocksJustCharged,
+			replayed: result.replayed,
+			payer: "enp",
+			addedMinutes: 30,
+			clientFeePhp: 0,
+		})
+		if (!notice.emit) return
+		await emitSessionMeetingTimeBlock(this.events, {
+			sessionRoomId: result.sessionRoomId,
+			clientUserId: apt.clientUserId,
+			enpUserId: apt.enpUserId,
+			payload: {
+				sessionRoomId: result.sessionRoomId,
+				appointmentId,
+				meetingEndsAt: result.meetingEndsAt,
+				timeBlocksCharged: result.blocksChargedTotal,
+				blocksJustCharged: result.blocksJustCharged,
+				tokensCharged: result.tokensCharged,
+				nextBlockWillChargeTokens: result.nextBlockWillChargeTokens,
+				message: notice.message,
+				payer: notice.payer,
+				addedMinutes: notice.addedMinutes,
+				clientFeePhp: notice.clientFeePhp,
+				availableTokens: result.availableTokens,
+				tokenDebt: result.tokenDebt,
+			},
+		})
 	}
 }
 

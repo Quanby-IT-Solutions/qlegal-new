@@ -1,22 +1,8 @@
 import { MAX_SIGNATURE_DATA_URL_LENGTH } from "@repo/qsign-contracts/signature-value"
 
-import {
-	analyzeSignaturePixels,
-	DEFAULT_REMOVAL_STRENGTH,
-	renderSignatureInk,
-	type InkMode,
-	type PixelImage,
-	type SignatureAnalysis,
-} from "./signature-keyer.js"
+import { analyzeSignaturePixels, renderSignatureInk, type PixelImage, type SignatureAnalysis } from "./signature-keyer.js"
 
-export {
-	DEFAULT_REMOVAL_STRENGTH,
-	MAX_REMOVAL_STRENGTH,
-	MIN_REMOVAL_STRENGTH,
-	type InkMode,
-	type PixelImage,
-	type SignatureAnalysis,
-} from "./signature-keyer.js"
+export { DEFAULT_REMOVAL_STRENGTH, type PixelImage, type SignatureAnalysis } from "./signature-keyer.js"
 
 /** Matches the existing SignaturePad upload cap. */
 export const SIGNATURE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024
@@ -32,7 +18,7 @@ const MIN_STORED_EDGE = 64
 export type PreparedSignatureUpload = {
 	/** Raster capped to {@link SIGNATURE_PROCESS_MAX_EDGE}. */
 	source: PixelImage
-	/** Slider-independent keying state, cached so re-keying only redoes the mask. */
+	/** One-shot analysis used to render the keyed PNG at the fixed default strength. */
 	analysis: SignatureAnalysis
 	/** Resized and re-encoded, background left as-is. */
 	originalDataUrl: string
@@ -122,16 +108,9 @@ export function encodeTransparentPng(
 	return dataUrl
 }
 
-/**
- * Key an analysed upload at a removal strength (0-100) and ink colour.
- * Null when no ink survives at that strength.
- */
-export function renderProcessedSignature(
-	analysis: SignatureAnalysis,
-	strength: number = DEFAULT_REMOVAL_STRENGTH,
-	ink: InkMode = "auto"
-): string | null {
-	const keyed = renderSignatureInk(analysis, strength, ink)
+/** Key an analysed upload at the fixed default strength, in near-black ink. */
+export function renderProcessedSignature(analysis: SignatureAnalysis): string | null {
+	const keyed = renderSignatureInk(analysis)
 	return keyed ? encodeTransparentPng(keyed.image) : null
 }
 
@@ -200,11 +179,7 @@ function nextFrame(): Promise<void> {
  * analyse it once, and produce both a background-removed PNG and a "keep
  * original" re-encode. Re-encoding as PNG strips EXIF.
  */
-export async function loadSignatureUpload(
-	file: File,
-	strength: number = DEFAULT_REMOVAL_STRENGTH,
-	ink: InkMode = "auto"
-): Promise<PreparedSignatureUpload> {
+export async function loadSignatureUpload(file: File): Promise<PreparedSignatureUpload> {
 	if (!isAllowedSignatureImageFile(file)) {
 		if (isHeicSignatureFile(file)) throw new SignatureUploadError("HEIC", HEIC_MESSAGE)
 		throw new SignatureUploadError("TYPE", "Please choose a PNG or JPG image")
@@ -227,6 +202,6 @@ export async function loadSignatureUpload(
 	await nextFrame()
 	const analysis = analyzeSignaturePixels(source)
 	const originalDataUrl = encodeTransparentPng(source)
-	const processedDataUrl = renderProcessedSignature(analysis, strength, ink)
+	const processedDataUrl = renderProcessedSignature(analysis)
 	return { source, analysis, originalDataUrl, processedDataUrl }
 }

@@ -9,6 +9,8 @@ import {
 
 import { cn } from "@/core/lib/utils"
 
+import { useHideSendQuoteMobileHints } from "../lib/send-quote-mobile-hints"
+
 /** hh:mm:ss; ceil so the last second does not flash 00:00:00 early. */
 function formatRemaining(ms: number): string {
 	return formatQuotePaymentCountdown(Math.ceil(ms / 1000))
@@ -17,8 +19,11 @@ function formatRemaining(ms: number): string {
 interface MarketplaceOfferCountdownProps {
 	offersOpenUntil: string | null | undefined
 	className?: string
-	/** Compact inline badge vs callout block. */
-	variant?: "badge" | "callout"
+	/**
+	 * Compact inline badge vs callout block. `embedded` sits inside another card (the mobile
+	 * waiting card): a divider, the label, a large countdown, the bar and the explanation.
+	 */
+	variant?: "badge" | "callout" | "embedded"
 	isEnp?: boolean
 	/**
 	 * `send-quote` = assigned ENP must send within 30 minutes.
@@ -41,6 +46,7 @@ export function MarketplaceOfferCountdown({
 	mode = "send-quote",
 	paused = false,
 }: MarketplaceOfferCountdownProps) {
+	const hideHelpers = useHideSendQuoteMobileHints()
 	const untilMs = offersOpenUntil ? Date.parse(offersOpenUntil) : NaN
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
 
@@ -110,6 +116,38 @@ export function MarketplaceOfferCountdown({
 				? "The notary did not send a quote in time. Cancel and upload again, or book another notary."
 				: "New quotes are closed. If any offers arrived, accept one below. Otherwise cancel and upload again."
 
+	if (variant === "embedded") {
+		return (
+			<div
+				role="timer"
+				className={cn("border-border mt-3.5 border-t pt-3.5", className)}
+				aria-live="polite"
+			>
+				<p className="text-muted-foreground text-[12.5px] font-semibold">{title}</p>
+				<p
+					className={cn(
+						"mt-0.5 font-mono text-[34px] leading-[1.15] font-semibold tracking-[0.01em] tabular-nums",
+						urgent && open ? "text-amber-800 dark:text-amber-300" : "text-foreground"
+					)}
+				>
+					{open ? formatRemaining(remaining) : "00:00:00"}
+				</p>
+				<div className="bg-foreground/14 mt-2.5 h-[5px] overflow-hidden rounded-full">
+					<div
+						className={cn(
+							"h-full min-w-1.5 rounded-full transition-[width] duration-200 ease-linear",
+							urgent && open ? "bg-amber-500" : "bg-primary dark:bg-[#8fb4ff]"
+						)}
+						style={{ width: `${Math.min(100, Math.max(0, elapsedRatio * 100))}%` }}
+					/>
+				</div>
+				{hideHelpers ? null : (
+					<p className="text-muted-foreground mt-2.5 text-[12.5px] leading-normal">{detail}</p>
+				)}
+			</div>
+		)
+	}
+
 	return (
 		<div
 			className={cn(
@@ -139,7 +177,9 @@ export function MarketplaceOfferCountdown({
 					style={{ width: `${Math.min(100, Math.max(0, elapsedRatio * 100))}%` }}
 				/>
 			</div>
-			<p className="text-muted-foreground text-[0.6875rem] leading-relaxed">{detail}</p>
+			{hideHelpers ? null : (
+				<p className="text-muted-foreground text-[0.6875rem] leading-relaxed">{detail}</p>
+			)}
 		</div>
 	)
 }

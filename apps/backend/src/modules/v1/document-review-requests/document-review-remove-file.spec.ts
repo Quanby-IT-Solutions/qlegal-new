@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { appointmentDocuments, documentReviewRequestFiles, fileObjects } from "@repo/db/schema"
+import {
+	appointmentDocuments,
+	documentReviewOffers,
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	fileObjects,
+} from "@repo/db/schema"
 
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
@@ -16,6 +22,8 @@ type ReviewRow = {
 	title: string
 	sessionMode: string
 	subOrgId?: string
+	createdAt?: Date
+	directEnpUserId?: string | null
 }
 
 const state: {
@@ -23,7 +31,8 @@ const state: {
 	updates: Array<{ table: unknown; values: Record<string, unknown> }>
 	deletes: unknown[]
 	inserts: Array<{ table: unknown; values: unknown }>
-} = { review: null, updates: [], deletes: [], inserts: [] }
+	withdrawnOffers: Array<{ enpUserId: string }>
+} = { review: null, updates: [], deletes: [], inserts: [], withdrawnOffers: [] }
 
 function chain(result: () => unknown) {
 	const node: Record<string, unknown> = {}
@@ -49,6 +58,7 @@ jest.mock("@/common/database/database.client", () => ({
 			let values: Record<string, unknown> = {}
 			const node = chain(() => {
 				state.updates.push({ table, values })
+				if (table === documentReviewOffers) return state.withdrawnOffers
 				return state.review ? [{ ...state.review, ...values }] : []
 			})
 			node.set = jest.fn((v: Record<string, unknown>) => {
@@ -151,6 +161,7 @@ beforeEach(() => {
 	state.updates = []
 	state.deletes = []
 	state.inserts = []
+	state.withdrawnOffers = []
 })
 
 describe("DocumentReviewRequestsService.removeFile", () => {
@@ -257,26 +268,19 @@ describe("DocumentReviewRequestsService.removeFile", () => {
 		expect(state.deletes).toHaveLength(0)
 	})
 
-	it("allows only the assigned ENP", async () => {
+	it("allows only the client or the assigned ENP", async () => {
 		const { service } = makeService()
 
 		await expect(
 			service.removeFile(null, { id: "rev-1", fileObjectId: "file-a", reason: "Not mine" })
 		).rejects.toThrow("Authentication required")
 		await expect(
-			service.removeFile({ userId: "client-1" } as never, {
-				id: "rev-1",
-				fileObjectId: "file-a",
-				reason: "Not mine",
-			})
-		).rejects.toThrow("Only the assigned ENP can remove a document")
-		await expect(
 			service.removeFile({ userId: "enp-2" } as never, {
 				id: "rev-1",
 				fileObjectId: "file-a",
 				reason: "Not mine",
 			})
-		).rejects.toThrow("Only the assigned ENP can remove a document")
+		).rejects.toThrow("Only the client or the assigned ENP can remove a document")
 	})
 
 	it("refuses removal after the request is approved", async () => {
@@ -290,6 +294,88 @@ describe("DocumentReviewRequestsService.removeFile", () => {
 				reason: "Too late now",
 			})
 		).rejects.toThrow("Documents can only be removed while the request is open, pending, or quoted")
+	})
+})
+
+describe("DocumentReviewRequestsService.removeFile as the client", () => {
+	const pending: ReviewRow = {
+		...quoted,
+		status: "pending",
+		quoteAppointmentId: null,
+		createdAt: new Date("2026-12-01T00:00:00Z"),
+		directEnpUserId: null,
+	}
+	const fileRows = (ids: string[]) =>
+		ids.map(fileObjectId => ({
+			fileObjectId,
+			signingMode: "live",
+			expectedSessionSignerCount: 2,
+			clientSigningDetails: null,
+		}))
+
+	it("soft-removes a document before the quote, keeps the stored file, and withdraws stale offers", async () => {
+		state.review = { ...pending }
+		state.withdrawnOffers = [{ enpUserId: "enp-9" }]
+		const { service, events, internals } = makeService()
+		internals.loadOrderedReviewFiles
+			.mockResolvedValueOnce(fileRows(["file-a", "file-b"]))
+			.mockResolvedValueOnce(fileRows(["file-b"]))
+
+		await service.removeFile({ userId: "client-1" } as never, {
+			id: "rev-1",
+			fileObjectId: "file-a",
+			reason: "Client removed this document before the quote.",
+		})
+
+		const fileUpdate = state.updates.find(update => update.table === documentReviewRequestFiles)
+		expect(fileUpdate?.values).toMatchObject({
+			removedByUserId: "client-1",
+			removedReason: "Client removed this document before the quote.",
+		})
+		expect(fileUpdate?.values.removedAt).toBeInstanceOf(Date)
+		expect(state.updates.some(update => update.table === fileObjects)).toBe(false)
+		expect(state.deletes).not.toContain(fileObjects)
+		const offerUpdate = state.updates.find(update => update.table === documentReviewOffers)
+		expect(offerUpdate?.values).toMatchObject({ status: "withdrawn" })
+		const requestUpdate = state.updates.find(update => update.table === documentReviewRequests)
+		expect(requestUpdate?.values).toMatchObject({ signingMode: "live" })
+		expect(requestUpdate?.values.offersOpenUntil).toBeInstanceOf(Date)
+		for (const userId of ["client-1", "enp-1", "enp-9"]) {
+			expect(events.emitToUser).toHaveBeenCalledWith(
+				userId,
+				"document-review:updated",
+				expect.objectContaining({ reviewRequestId: "rev-1", status: "pending" })
+			)
+		}
+	})
+
+	it("refuses to remove the last remaining document", async () => {
+		state.review = { ...pending }
+		const { service, internals } = makeService()
+		internals.loadOrderedReviewFiles.mockResolvedValueOnce(fileRows(["file-a"]))
+
+		await expect(
+			service.removeFile({ userId: "client-1" } as never, {
+				id: "rev-1",
+				fileObjectId: "file-a",
+				reason: "Only copy",
+			})
+		).rejects.toThrow("A notarization needs at least one document")
+		expect(state.updates).toHaveLength(0)
+	})
+
+	it.each(["quote_sent", "approved"])("refuses once the request is %s", async status => {
+		state.review = { ...pending, status }
+		const { service } = makeService()
+
+		await expect(
+			service.removeFile({ userId: "client-1" } as never, {
+				id: "rev-1",
+				fileObjectId: "file-a",
+				reason: "Too late now",
+			})
+		).rejects.toThrow("Documents can only be removed before the notary sends a quote")
+		expect(state.updates).toHaveLength(0)
 	})
 })
 

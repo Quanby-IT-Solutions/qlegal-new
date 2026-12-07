@@ -47,7 +47,7 @@ function summary(overrides: Partial<PostpaidSummary> = {}): PostpaidSummary {
 		currentPeriodStart: "2026-10-01T00:00:00.000Z",
 		currentPeriodEnd: "2026-11-01T00:00:00.000Z",
 		currentPeriodLabel: "October 2026",
-		graceDays: 15,
+		dueDayOfMonth: 10,
 		openStatement,
 		creditLimitTokens: 1000,
 		outstandingTokens: 12,

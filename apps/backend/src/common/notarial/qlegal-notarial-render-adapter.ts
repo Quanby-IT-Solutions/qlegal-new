@@ -1,7 +1,8 @@
 import { HttpException, HttpStatus, Logger, NotFoundException } from "@nestjs/common"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or } from "drizzle-orm"
 
 import {
+	certificateInstrumentForDocumentType,
 	normalizeEdstAtcCode,
 	resolveEdstStampsFromRow,
 	resolveNotarialBookFooterFields,
@@ -23,8 +24,9 @@ import {
 	users,
 } from "@repo/db/schema"
 import {
+	CERTIFICATE_NOT_APPLICABLE_AFFIANT,
 	certificateNotaryPrefill,
-	clauseKeyForAct,
+	clauseKeyForRenderInput,
 	EDST_STATUS_LABELS,
 	edstDetailLines,
 	formatCalendarDate,
@@ -198,6 +200,9 @@ type RegistryActRow = {
 	scExternalRef?: string | null
 	/** `stub` is a mock sync and is never a live registry id. */
 	scEnvironment?: string | null
+	/** `qlegal-file:<fileObjectId>` (plus DocOnChain markers): the document the act is for. */
+	description?: string | null
+	completionStatus?: string | null
 }
 
 type ReceiptRow = {
@@ -401,8 +406,27 @@ function enbFromRegistryAct(act: RegistryActRow): EnbBlock {
 	}
 }
 
-function edstFromReceipt(receipt: ReceiptRow | null, documentTitle: string): EdstBlock {
+/**
+ * eDST block the certificate prints. `certifiedTrueCopy` (RON-234): a Certified True Copy is eDST
+ * exempt and always prints eDST EXEMPT, even when its file still carries the eDST quoted while
+ * RON-223 was live.
+ */
+function edstFromReceipt(
+	receipt: ReceiptRow | null,
+	documentTitle: string,
+	options: { certifiedTrueCopy?: boolean } = {}
+): EdstBlock {
 	const docType = text(receipt?.documentType) || text(documentTitle) || null
+	if (options.certifiedTrueCopy) {
+		return {
+			status: "EXEMPT",
+			reference: null,
+			amount: null,
+			paidAt: null,
+			dsCode: null,
+			docType,
+		}
+	}
 	const hasReceipt = Boolean(
 		receipt &&
 		(text(receipt.transactionNo) ||
@@ -666,13 +690,70 @@ function locationFromAudit(payload: unknown): string | null {
 	return address ? shortenGeocodedAddress(address) : null
 }
 
-function pickRegistryAct(
-	acts: RegistryActRow[],
-	entryNumber: string | null
+const REGISTRY_FILE_MARKER = "qlegal-file:"
+
+/** The `qlegal-file:` id an act was reserved or sealed for (the registry module's rule). */
+export function registryActFileObjectId(description: string | null | undefined): string | null {
+	if (!description?.trim()) return null
+	for (const part of description.split("|")) {
+		const segment = part.trim()
+		if (segment.startsWith(REGISTRY_FILE_MARKER)) {
+			return segment.slice(REGISTRY_FILE_MARKER.length).trim() || null
+		}
+	}
+	return null
+}
+
+/**
+ * The registry act whose Doc/Page/Book/Series a document's certificate prints (BC-14).
+ *
+ * An appointment can carry more than one act: an IEN quote reserves the entry on
+ * the review upload's file, and the QuickSign document is a different file. The
+ * old rule ("the receipt's entry, else the only act on the appointment") then
+ * found no act on the meeting page and left the ENB box blank, or printed the
+ * orphan reservation instead of the act on the book. In order:
+ *
+ * 1. acts marked for this document (never void): the one on the receipt's entry,
+ *    else a completed one, else the newest;
+ * 2. the act on the receipt's entry number (a live one first);
+ * 3. the only live act on the appointment that is not marked for another document.
+ */
+export function pickRegistryActForDocument(
+	acts: readonly RegistryActRow[],
+	args: {
+		entryNumber: string | null
+		appointmentId: string | null
+		documentFileObjectId: string | null
+	}
 ): RegistryActRow | null {
-	const entry = text(entryNumber)
-	if (entry) return acts.find(act => text(act.entryNumber) === entry) ?? null
-	return acts.length === 1 ? (acts[0] ?? null) : null
+	const entry = text(args.entryNumber)
+	const documentId = text(args.documentFileObjectId)
+	const live = acts.filter(act => act.completionStatus !== "void")
+	const onEntry = (act: RegistryActRow) => Boolean(entry) && text(act.entryNumber) === entry
+
+	if (documentId) {
+		const onDocument = live.filter(act => registryActFileObjectId(act.description) === documentId)
+		if (onDocument.length) {
+			return (
+				onDocument.find(onEntry) ??
+				onDocument.find(act => (act.completionStatus ?? "completed") === "completed") ??
+				onDocument[0] ??
+				null
+			)
+		}
+	}
+
+	if (entry) {
+		const byEntry = live.find(onEntry) ?? acts.find(onEntry)
+		if (byEntry) return byEntry
+	}
+
+	const candidates = live.filter(act => {
+		if (args.appointmentId && act.appointmentId !== args.appointmentId) return false
+		const marked = registryActFileObjectId(act.description)
+		return !documentId || !marked || marked === documentId
+	})
+	return candidates.length === 1 ? (candidates[0] ?? null) : null
 }
 
 /**
@@ -696,6 +777,8 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 	const verifyUrl = qlegalNotarialVerifyUrl(entry, origin)
 	const notarialRegistryId = liveNotarialRegistryId(rows.act.scExternalRef, rows.act.scEnvironment)
 	const actType = mapQlegalActType(rows.notarizationType)
+	// A document type with its own certificate (Contract Affecting Land) picks it here.
+	const instrument = certificateInstrumentForDocumentType(rows.receipt?.documentType)
 	return {
 		enp: {
 			fullName: sealDisplayName(rows.enp),
@@ -717,9 +800,10 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 			signatureImage: signatureDataUrl(rows.enp.ledgerSignatureImageData),
 		},
 		enb,
-		edst: edstFromReceipt(rows.receipt, rows.act.title),
+		edst: edstFromReceipt(rows.receipt, rows.act.title, { certifiedTrueCopy: Boolean(rows.ctc) }),
 		affiants: rows.affiants,
 		actType,
+		...(instrument ? { instrument } : {}),
 		...(actType === "COPY_CERTIFICATION" && rows.ctc
 			? {
 					clauseText: {
@@ -895,9 +979,20 @@ async function loadRegistryAct(
 	enpUserId: string,
 	appointmentId: string | null,
 	entryNumber: string | null,
+	documentFileObjectId: string | null,
 	x: ReadExecutor = db
 ): Promise<RegistryActRow | null> {
 	const entry = text(entryNumber)
+	const documentId = text(documentFileObjectId)
+	// Every act that could be this document's: on its appointment, on its receipt's
+	// entry, or marked for its file. `pickRegistryActForDocument` chooses among them.
+	const scopes = [
+		...(appointmentId ? [eq(registryActs.appointmentId, appointmentId)] : []),
+		...(entry ? [eq(registryActs.entryNumber, entry)] : []),
+		...(documentId
+			? [like(registryActs.description, `%${REGISTRY_FILE_MARKER}${documentId}%`)]
+			: []),
+	]
 	const acts = await x
 		.select({
 			actNumber: registryActs.actNumber,
@@ -910,23 +1005,26 @@ async function loadRegistryAct(
 			appointmentId: registryActs.appointmentId,
 			scExternalRef: registryActs.scExternalRef,
 			scEnvironment: registryActs.scEnvironment,
+			description: registryActs.description,
+			completionStatus: registryActs.completionStatus,
 		})
 		.from(registryActs)
 		.where(
-			entry
-				? and(eq(registryActs.enpUserId, enpUserId), eq(registryActs.entryNumber, entry))
-				: appointmentId
-					? and(
-							eq(registryActs.enpUserId, enpUserId),
-							eq(registryActs.appointmentId, appointmentId)
-						)
-					: eq(registryActs.enpUserId, enpUserId)
+			scopes.length
+				? and(eq(registryActs.enpUserId, enpUserId), or(...scopes))
+				: eq(registryActs.enpUserId, enpUserId)
 		)
-		.limit(20)
-	return pickRegistryAct(
+		.orderBy(desc(registryActs.createdAt))
+		.limit(50)
+	return pickRegistryActForDocument(
 		acts.map(act => ({ ...act, executedAt: asDate(act.executedAt) ?? new Date(Number.NaN) })),
-		entry || null
+		{ entryNumber: entry || null, appointmentId, documentFileObjectId: documentId || null }
 	)
+}
+
+/** A review file that is a Certified True Copy (`isCtcQuicksignProject`'s rule). */
+function isCtcReviewFile(file: { notarizationType: string | null }): boolean {
+	return file.notarizationType === "copy_certification"
 }
 
 function isCopyCertificationAct(notarizationType: string | null | undefined): boolean {
@@ -938,11 +1036,12 @@ function isCopyCertificationAct(notarizationType: string | null | undefined): bo
 }
 
 /**
- * RON-129: the Certified True Copy a certificate on this appointment certifies, or null. The CTC
- * review links to the quote appointment its QuickSign project is booked on.
+ * RON-129: the Certified True Copy a certificate certifies, or null. By its review request when the
+ * QuickSign project's review file names one (RON-235: the placement preview runs before the
+ * project is linked to an appointment), else by the quote appointment the CTC review links to.
  */
 async function loadCtcCertificateContext(
-	appointmentId: string,
+	by: { reviewRequestId: string } | { appointmentId: string },
 	certifiedAt: Date,
 	x: ReadExecutor
 ): Promise<CtcCertificateContext | null> {
@@ -962,10 +1061,12 @@ async function loadCtcCertificateContext(
 		.where(
 			and(
 				isNotNull(documentReviewRequests.ctcStage),
-				or(
-					eq(documentReviewRequests.quoteAppointmentId, appointmentId),
-					eq(documentReviewRequests.approvedAppointmentId, appointmentId)
-				)
+				"reviewRequestId" in by
+					? eq(documentReviewRequests.id, by.reviewRequestId)
+					: or(
+							eq(documentReviewRequests.quoteAppointmentId, by.appointmentId),
+							eq(documentReviewRequests.approvedAppointmentId, by.appointmentId)
+						)
 			)
 		)
 		.limit(1)
@@ -1003,6 +1104,8 @@ async function rowsFromParties(args: {
 	signers: SignerRow[]
 	receipt: ReceiptRow | null
 	appointmentId: string | null
+	/** The document the certificate is for: picks its act among the appointment's (BC-14). */
+	documentFileObjectId?: string | null
 	sessionMode: SessionMode | null
 	fallbackNotarizationType: string | null
 	notarizedAt: Date
@@ -1010,6 +1113,11 @@ async function rowsFromParties(args: {
 	kycLogs?: KycLogsSource
 	/** Reads run here; the seal passes its signing transaction so it sees its own writes. */
 	executor?: ReadExecutor
+	/**
+	 * RON-235: the CTC review request this document certifies, when its review file says so. Set
+	 * whether or not the QuickSign project is linked to an appointment yet.
+	 */
+	ctcReviewRequestId?: string | null
 }): Promise<LooseNotarialRows | null> {
 	const x = args.executor ?? db
 	const [enpRow] = await x
@@ -1019,24 +1127,24 @@ async function rowsFromParties(args: {
 		.limit(1)
 	if (!enpRow) return null
 
-	// RON-129: a Certified True Copy is certified by the ENP alone; the requesting principal is the
-	// person who presented the record, so the certificate names them.
+	// RON-129: the Certified True Copy this certificate certifies (its record details).
+	const ctcReviewRequestId = text(args.ctcReviewRequestId)
 	const ctc =
-		args.appointmentId &&
+		(ctcReviewRequestId
+			? await loadCtcCertificateContext(
+					{ reviewRequestId: ctcReviewRequestId },
+					args.notarizedAt,
+					x
+				)
+			: null) ??
+		(args.appointmentId &&
 		isCopyCertificationAct(args.receipt?.notarizationType || args.fallbackNotarizationType)
-			? await loadCtcCertificateContext(args.appointmentId, args.notarizedAt, x)
-			: null
-	const signers: SignerRow[] =
-		ctc && args.signers.length === 0
-			? [
-					{
-						userId: ctc.requester.userId,
-						email: ctc.requester.email,
-						name: ctc.requester.name,
-						sequence: 0,
-					},
-				]
-			: args.signers
+			? await loadCtcCertificateContext({ appointmentId: args.appointmentId }, args.notarizedAt, x)
+			: null)
+	// RON-235: a CTC is certified by the ENP alone and no principal signs it, so its signer table
+	// is one "N/A" row, in the placement preview and on the seal alike.
+	const certifiedTrueCopy = Boolean(ctc) || Boolean(ctcReviewRequestId)
+	const signers: SignerRow[] = certifiedTrueCopy ? [] : args.signers
 
 	const accounts = await loadAccounts(
 		args.enpUserId,
@@ -1057,17 +1165,25 @@ async function rowsFromParties(args: {
 	]
 	const [identity, act, ipLocation] = await Promise.all([
 		loadIdentity(signerIds, x),
-		loadRegistryAct(args.enpUserId, args.appointmentId, args.receipt?.edstEntryNumber ?? null, x),
+		loadRegistryAct(
+			args.enpUserId,
+			args.appointmentId,
+			args.receipt?.edstEntryNumber ?? null,
+			args.documentFileObjectId ?? null,
+			x
+		),
 		loadIpLocation(args.enpUserId, args.appointmentId, enpRow.cityProvince, x),
 	])
-	const affiants = await affiantsFromSigners(
-		signers,
-		accounts,
-		identity.clients,
-		identity.enps,
-		identity.txns,
-		args.kycLogs
-	)
+	const affiants: Affiant[] = certifiedTrueCopy
+		? [ctcNotApplicableAffiant()]
+		: await affiantsFromSigners(
+				signers,
+				accounts,
+				identity.clients,
+				identity.enps,
+				identity.txns,
+				args.kycLogs
+			)
 	return {
 		kind: args.kind,
 		enp: {
@@ -1086,6 +1202,14 @@ async function rowsFromParties(args: {
 		notarizedAt: args.notarizedAt,
 		verifyOrigin: args.verifyOrigin,
 		ctc,
+	}
+}
+
+/** RON-235: the one signer-table row of a Certified True Copy (N/A in all three columns). */
+function ctcNotApplicableAffiant(): Affiant {
+	return {
+		fullName: CERTIFICATE_NOT_APPLICABLE_AFFIANT.fullName,
+		competentEvidence: { ...CERTIFICATE_NOT_APPLICABLE_AFFIANT.competentEvidence },
 	}
 }
 
@@ -1247,6 +1371,7 @@ async function loadQuicksign(
 				.select({
 					sessionMode: documentReviewRequests.sessionMode,
 					notarizationType: documentReviewRequests.notarizationType,
+					ctcStage: documentReviewRequests.ctcStage,
 				})
 				.from(documentReviewRequests)
 				.where(eq(documentReviewRequests.id, reviewFile.reviewRequestId))
@@ -1255,6 +1380,12 @@ async function loadQuicksign(
 		: null
 
 	const receiptSource = mergeQuicksignEdstReceiptSources(appointmentDoc, reviewFile)
+	// RON-235: the CTC is known from the project's review file, linked to an appointment or not
+	// (the same test as `isCtcQuicksignProject`, plus the review's CTC stage).
+	const ctcReviewRequestId =
+		reviewFile && (isCtcReviewFile(reviewFile) || review?.ctcStage)
+			? reviewFile.reviewRequestId
+			: null
 	let affiantSigners: SignerRow[] = signers.map(signer => ({
 		userId: null,
 		email: signer.email,
@@ -1287,6 +1418,7 @@ async function loadQuicksign(
 		kind: "quicksign",
 		enpUserId: project.enpUserId,
 		signers: affiantSigners,
+		documentFileObjectId: project.documentFileObjectId,
 		receipt: receiptSource
 			? {
 					transactionNo: receiptSource.transactionNo,
@@ -1307,6 +1439,7 @@ async function loadQuicksign(
 		verifyOrigin,
 		kycLogs,
 		executor: x,
+		ctcReviewRequestId,
 	})
 }
 
@@ -1440,7 +1573,7 @@ async function loadMeeting(
 		.limit(1)
 	if (!appointment) throw new NotFoundException("Notarial document not found.")
 
-	const [requests, appointmentDoc] = await Promise.all([
+	const [requests, appointmentDoc, linkedReviewFile] = await Promise.all([
 		x
 			.select({
 				userId: meetingSignatureRequests.signerUserId,
@@ -1469,6 +1602,26 @@ async function loadMeeting(
 			)
 			.limit(1)
 			.then(rows => rows[0] ?? null),
+		// BC-14: on IEN the QuickSign document is a different file from the review
+		// upload, and the eDST receipt (entry no. included) was locked on the review
+		// file. Link it through the QuickSign project, as `loadQuicksign` does.
+		x
+			.select(reviewReceiptColumns)
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				quicksignProjects,
+				eq(quicksignProjects.id, documentReviewRequestFiles.quicksignProjectId)
+			)
+			.where(
+				and(
+					eq(quicksignProjects.appointmentId, appointmentId),
+					eq(quicksignProjects.documentFileObjectId, documentFileObjectId),
+					isNull(documentReviewRequestFiles.removedAt)
+				)
+			)
+			.orderBy(asc(documentReviewRequestFiles.sortOrder))
+			.limit(1)
+			.then(rows => rows[0] ?? null),
 	])
 
 	let signers: SignerRow[] = requests.map(request => ({
@@ -1490,10 +1643,15 @@ async function loadMeeting(
 
 	return rowsFromParties({
 		kind: "meeting",
+		ctcReviewRequestId:
+			linkedReviewFile && isCtcReviewFile(linkedReviewFile)
+				? linkedReviewFile.reviewRequestId
+				: null,
 		enpUserId: appointment.enpUserId,
 		signers,
-		receipt: appointmentDoc,
+		receipt: mergeQuicksignEdstReceiptSources(appointmentDoc, linkedReviewFile),
 		appointmentId,
+		documentFileObjectId,
 		sessionMode: appointment.sessionMode,
 		fallbackNotarizationType: appointment.notarizationType,
 		notarizedAt,
@@ -1676,7 +1834,7 @@ export async function qlegalNotaryCertificatePrefill(
 export type CertificatePlacementPrefill = {
 	prefill: CertificatePrefill
 	actType: NotarialRenderAct
-	clause: ReturnType<typeof clauseKeyForAct>
+	clause: ReturnType<typeof clauseKeyForRenderInput>
 	signerCount: number
 }
 
@@ -1704,14 +1862,28 @@ function actTypeForPlacement(notarizationType: string | null | undefined): Notar
 	}
 }
 
-function enbEntryForPlacement(act: RegistryActRow | null): string {
-	if (!act) return ""
-	try {
-		return enbFromRegistryAct(act).display ?? ""
-	} catch (error) {
-		if (error instanceof NotarialRenderError) return ""
-		throw error
+/**
+ * `14-008-12-2026` → `14 - 8 - 12 - 2026`: an entry locked on the eDST receipt,
+ * shown the way the act will print it (BC-14).
+ */
+export function enbDisplayFromEntryNumber(entryNumber: string | null | undefined): string {
+	const match = /^(\d+)-(\d{3})-(\d{2})-(\d{4})$/.exec(text(entryNumber))
+	if (!match) return ""
+	const [, docNo, pageNo, bookNo, series] = match
+	return `${Number(docNo)} - ${Number(pageNo)} - ${Number(bookNo)} - ${series}`
+}
+
+function enbEntryForPlacement(act: RegistryActRow | null, receiptEntry?: string | null): string {
+	if (act) {
+		try {
+			const display = enbFromRegistryAct(act).display
+			if (display) return display
+		} catch (error) {
+			if (!(error instanceof NotarialRenderError)) throw error
+		}
 	}
+	// No act on the book yet: the number reserved on the receipt is the one the seal uses.
+	return enbDisplayFromEntryNumber(receiptEntry)
 }
 
 /**
@@ -1732,7 +1904,9 @@ export async function certificatePrefillForPlacement(
 	const actType = actTypeForPlacement(loose?.notarizationType)
 	const mode = mapQlegalNotarizationMode(loose?.sessionMode)
 	const notary = loose?.enp ? await qlegalNotaryCertificatePrefill(loose.enp.userId, mode) : null
-	const edst = edstFromReceipt(loose?.receipt ?? null, loose?.act?.title ?? "")
+	const edst = edstFromReceipt(loose?.receipt ?? null, loose?.act?.title ?? "", {
+		certifiedTrueCopy: Boolean(loose?.ctc),
+	})
 	const details = edstDetailLines({
 		status: edst.status,
 		amount: edst.amount,
@@ -1743,9 +1917,11 @@ export async function certificatePrefillForPlacement(
 		stamps: edst.stamps,
 	})
 	const location = text(loose?.ipLocation)
+	const instrument = certificateInstrumentForDocumentType(loose?.receipt?.documentType)
 	return {
 		actType,
-		clause: clauseKeyForAct(actType),
+		// Same clause the seal resolves, so the backdrop's notary slot pins the same layout.
+		clause: clauseKeyForRenderInput({ actType, ...(instrument ? { instrument } : {}) }),
 		signerCount: affiants.length,
 		prefill: {
 			notary,
@@ -1756,7 +1932,7 @@ export async function certificatePrefillForPlacement(
 			edstLabel: EDST_STATUS_LABELS[edst.status],
 			edstReference: edst.reference ?? null,
 			edstDetails: details,
-			enbEntry: enbEntryForPlacement(loose?.act ?? null),
+			enbEntry: enbEntryForPlacement(loose?.act ?? null, loose?.receipt?.edstEntryNumber),
 			swornDate: formatManilaSwornDate(now),
 			signedStamp: `Digitally signed on ${formatManilaSignedStamp(now)}`,
 			ipLocation: location ? `IP Geolocation: ${location}` : "IP Geolocation: Not available",

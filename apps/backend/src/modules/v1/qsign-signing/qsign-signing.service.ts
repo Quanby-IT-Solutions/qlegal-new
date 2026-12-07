@@ -38,16 +38,25 @@ import {
 	users,
 } from "@repo/db/schema"
 import {
+	A4_PAGE_HEIGHT,
+	A4_PAGE_WIDTH,
 	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	certificateLayout,
 	composeCertificateTemplate,
 	describeFrameSkips,
 	enpCommissionVerifyUrl,
+	landBlankFieldBoxes,
+	landMarginSignatureFieldBoxes,
 	NotarialRenderError,
 	stampNotarialDocumentPages,
 	type CertificateLayout,
+	type CertificatePrefill,
 	type FrameSkipReport,
 } from "@repo/notarial-pdf"
+import {
+	certificateTextFieldsRequired,
+	clauseAcceptsCertificateFields,
+} from "@repo/qsign-contracts/jurat-layout"
 import { signatureValueProblem } from "@repo/qsign-contracts/signature-value"
 import type { TrustAnchorStore } from "@repo/signing"
 
@@ -91,6 +100,17 @@ import { sessionCheckPlace, signingCapture, type SigningCapture } from "./lib/si
 import { unsignedBackdropPrefill } from "./lib/unsigned-backdrop-prefill"
 import { BACKDROP_CODES, backdropStep, type BackdropStep } from "./qsign-backdrop-failure"
 import { assertQuicksignCeremonyScopeOpen } from "./qsign-ceremony-scope"
+import {
+	CTC_COPY_PAGES_LOCKED_MESSAGE,
+	fieldsTouchCtcCopyPages,
+	isCtcQuicksignProject,
+} from "./qsign-ctc-fields"
+import {
+	LAND_AUTO_PLACED_METADATA_KEY,
+	planLandCertificateFields,
+	type LandFieldOwner,
+	type LandMarginSigner,
+} from "./qsign-land-certificate-fields"
 import {
 	certificateFirstPageNumber,
 	certificateLayoutVersionForNotaryField,
@@ -227,6 +247,14 @@ export class QsignSigningService {
 			return
 		}
 		if (scope.kind !== "meeting") return
+		// Persist a missing meeting attestation before the hard gate. Lobby/sessionStorage can
+		// look "acked" while `ien_notarial_attestations` was never written (empty docs on enter,
+		// or reopening `/qsign-sign` without the meeting dialog). Assent/sign then recover.
+		await this.attestation.ensureRecordedForMeetingSign?.({
+			appointmentId: scope.appointmentId,
+			documentFileObjectId: scope.documentFileObjectId,
+			signerUserId: userId,
+		})
 		await this.attestation.assertBeforeMeetingSign({
 			appointmentId: scope.appointmentId,
 			documentFileObjectId: scope.documentFileObjectId,
@@ -369,9 +397,22 @@ export class QsignSigningService {
 			const message = signerBindingMessage(scope, field, document.signers, preSignedSignerIds)
 			if (message) throw new ORPCError("BAD_REQUEST", { message })
 		}
-		const pages = await this.readPageSizes(document.fileObjectId)
+		const contentPages = await this.readPageSizes(document.fileObjectId)
+		// A Contract Affecting Land certificate page takes the ENP's fields like any other page.
+		const pages = fields.some(field => field.page > contentPages.length)
+			? [...contentPages, ...(await this.plottableCertificatePages(scope, contentPages.length))]
+			: contentPages
 		const offPage = offPageMessage(fields, pages)
 		if (offPage) throw new ORPCError("BAD_REQUEST", { message: offPage })
+		// RON-216: a Certified True Copy's own pages are the unchanged ENB copy. The ENP signs and
+		// seals only the Certification of True Copy page, so nothing may be plotted on the copy.
+		if (
+			scope.kind === "quicksign" &&
+			fieldsTouchCtcCopyPages(fields, contentPages.length) &&
+			(await isCtcQuicksignProject(db, scope.quicksignProjectId))
+		) {
+			throw new ORPCError("BAD_REQUEST", { message: CTC_COPY_PAGES_LOCKED_MESSAGE })
+		}
 
 		const placedAt = new Date()
 		const plotCompletedAt: string | null = null
@@ -559,6 +600,16 @@ export class QsignSigningService {
 				message: "Accept the electronic signing consent before signing in Notario.PH by Qlegal.",
 			})
 		}
+		// Meeting parties: electronic assent is the last explicit accept before ink. Also persist
+		// the notarial attestation when still missing so a lobby/sessionStorage-only ack cannot
+		// leave sign blocked after reopen or a skipped lobby document bind.
+		if (input.scope.kind === "meeting") {
+			await this.attestation?.ensureRecordedForMeetingSign?.({
+				appointmentId: input.scope.appointmentId,
+				documentFileObjectId: input.scope.documentFileObjectId,
+				signerUserId: userId,
+			})
+		}
 		return {
 			acceptedAt: result.acceptedAt.toISOString(),
 			assentVersionId: result.assentVersionId,
@@ -643,6 +694,10 @@ export class QsignSigningService {
 	 * The notary's locked certificate slot is painted by the certificate
 	 * renderer, which does not rotate, so it is refused rather than silently
 	 * shown turned in the preview only.
+	 *
+	 * BC-14: only the notary may rotate. A client (principal or witness) cannot
+	 * change the orientation of a plotted signature, so a stray tap on a phone
+	 * can no longer turn it and leave the ENP unable to undo it.
 	 */
 	async rotateSigningField(
 		userId: string,
@@ -650,6 +705,11 @@ export class QsignSigningService {
 		options?: SigningLockOptions
 	): Promise<SigningField> {
 		const party = await this.loadParty(userId, input.scope)
+		if (party.caller.role !== "notary") {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the notary can change the orientation of a plotted signature.",
+			})
+		}
 		const rotatedAt = new Date()
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
@@ -2509,16 +2569,8 @@ export class QsignSigningService {
 		})
 		const contentPageCount = pdf.getPageCount()
 
-		const ref =
-			scope.kind === "quicksign"
-				? { kind: "quicksign" as const, projectId: scope.quicksignProjectId }
-				: {
-						kind: "meeting" as const,
-						appointmentId: scope.appointmentId,
-						documentFileObjectId: scope.documentFileObjectId,
-					}
 		const placement = await step("prefill", () =>
-			certificatePrefillForPlacement(ref, {
+			certificatePrefillForPlacement(notarialDocumentRef(scope), {
 				notarizedAt: new Date(),
 				kycLogs: this.kycLogs,
 			})
@@ -2569,6 +2621,8 @@ export class QsignSigningService {
 		// v11 only. A v10 backdrop is exactly the 4759584 one (QUA-562).
 		let frameSkips: FrameSkipReport[] = []
 		if (layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION) {
+			const ctcCopy =
+				scope.kind === "quicksign" && (await isCtcQuicksignProject(db, scope.quicksignProjectId))
 			const skips = await step("frame", () =>
 				stampNotarialDocumentPages(pdf, {
 					layoutVersion: layout.version,
@@ -2586,6 +2640,10 @@ export class QsignSigningService {
 						: "",
 					totalPages: contentPageCount + certificatePages,
 					certificatePages,
+					// RON-216: a Certified True Copy's pages are the sealed original, already framed.
+					// RON-236: the CERTIFIED TRUE COPY stamp shows on them with an empty signature
+					// line; the seal prints the ENP's signature.
+					...(ctcCopy ? { preframedPages: contentPageCount, ctcCopyStamp: {} } : {}),
 				})
 			)
 			for (const skip of skips) {
@@ -2593,6 +2651,7 @@ export class QsignSigningService {
 			}
 			frameSkips = describeFrameSkips(skips)
 		}
+		let certificateFieldsPlaced = 0
 		if (certificatePages > 0 && (userId === party.enpUserId || party.secretaryViewer)) {
 			await step("field", () =>
 				this.ensureNotaryCertificateSignatureField({
@@ -2603,6 +2662,25 @@ export class QsignSigningService {
 					layout,
 				})
 			)
+			// Contract Affecting Land: the blanks' text fields and each principal's and
+			// witness's margin signature are placed for the ENP, once each. The editor still opens if this fails.
+			if (clauseAcceptsCertificateFields(placement.clause)) {
+				try {
+					certificateFieldsPlaced = await this.ensureLandCertificateFields({
+						scope,
+						userId,
+						party,
+						contentPageCount,
+						certificatePageCount: certificatePages,
+						layout,
+						prefill,
+					})
+				} catch (error) {
+					backdropLog.warn(
+						`Land certificate fields not placed: ${error instanceof Error ? error.message : String(error)}`
+					)
+				}
+			}
 		}
 		const composed = await step("compose", () => pdf.save())
 		return {
@@ -2610,8 +2688,175 @@ export class QsignSigningService {
 			pdfBase64: Buffer.from(composed).toString("base64"),
 			pageCount: contentPageCount + certificatePages,
 			contentPageCount,
+			// Contract Affecting Land: the ENP plots on the certificate page too, and must plot
+			// (and later fill) a text field for each empty blank. Absent for every other act.
+			...(certificatePages > 0 && clauseAcceptsCertificateFields(placement.clause)
+				? {
+						certificateFieldable: true,
+						certificateTextFieldsRequired: certificateTextFieldsRequired(placement.clause),
+						// This open placed fields the editor's first list may not have had yet.
+						...(certificateFieldsPlaced > 0 ? { certificateFieldsPlaced: true } : {}),
+					}
+				: {}),
 			frameSkips,
 		}
+	}
+
+	/**
+	 * The certificate pages a field may be saved on: none for most acts, whose certificate is
+	 * generated and takes no fields; every certificate page of a Contract Affecting Land
+	 * acknowledgment, sized and counted as the backdrop composes them.
+	 */
+	private async plottableCertificatePages(
+		scope: SigningScope,
+		contentPageCount: number
+	): Promise<Array<{ width: number; height: number }>> {
+		const placement = await certificatePrefillForPlacement(notarialDocumentRef(scope), {
+			notarizedAt: new Date(),
+			kycLogs: this.kycLogs,
+		})
+		if (!clauseAcceptsCertificateFields(placement.clause) || contentPageCount < 1) return []
+		const signerCount = Math.max(placement.signerCount, 1)
+		const layout = certificateLayout(
+			certificateLayoutVersionForNotaryField(
+				await this.notaryCertificateFieldBox(scope),
+				signerCount,
+				placement.clause
+			),
+			signerCount,
+			placement.clause
+		)
+		return Array.from({ length: layout.pageCount }, () => ({
+			width: A4_PAGE_WIDTH,
+			height: A4_PAGE_HEIGHT,
+		}))
+	}
+
+	/**
+	 * Contract Affecting Land: place the certificate's four blank text fields for the ENP and one
+	 * margin signature per principal and per witness, as ordinary fields the ENP may move, resize or delete.
+	 * Each is placed once (see `qsign-land-certificate-fields.ts`): an audit row records its key,
+	 * and a recorded key is never placed again. Nothing is placed once a field is signed or the
+	 * plot was sent. Runs under the same scope lock as a field save. Returns how many were placed.
+	 */
+	private async ensureLandCertificateFields(input: {
+		scope: SigningScope
+		userId: string
+		party: ViewerDocument
+		contentPageCount: number
+		certificatePageCount: number
+		layout: CertificateLayout
+		prefill: CertificatePrefill
+	}): Promise<number> {
+		const { scope, party } = input
+		const blanks = await landBlankFieldBoxes(input.layout, input.prefill)
+		const preSigned = await this.preSignedPartySignerIds(scope)
+		// Principals first, then witnesses, each in roster order. The ENP gets none.
+		const marginSigners: LandMarginSigner[] = (["principal", "witness"] as const).flatMap(role =>
+			party.signers
+				.filter(signer => signer.role === role && !preSigned.has(signer.id))
+				.map(signer => ({
+					...(scope.kind === "quicksign"
+						? { quicksignSignerId: signer.id, signerUserId: null }
+						: { quicksignSignerId: null, signerUserId: signer.userId ?? null }),
+					role,
+				}))
+				.filter(owner => owner.quicksignSignerId ?? owner.signerUserId)
+		)
+		const marginBoxes = landMarginSignatureFieldBoxes(input.layout, marginSigners.length)
+		if (blanks.length === 0 && marginBoxes.length === 0) return 0
+		const notary: LandFieldOwner | null =
+			blanks.length === 0
+				? null
+				: scope.kind === "quicksign"
+					? {
+							quicksignSignerId: await this.ensureQuicksignNotarySigner(
+								scope.quicksignProjectId,
+								party.enpUserId
+							),
+							signerUserId: null,
+						}
+					: { quicksignSignerId: null, signerUserId: party.enpUserId }
+		const page = certificateFirstPageNumber(input.contentPageCount, input.certificatePageCount)
+		const actorRole = input.userId === party.enpUserId ? "enp" : "secretary"
+
+		return runSigningTransaction(scope, undefined, async tx => {
+			const [signed] = await tx
+				.select({ id: signingDocumentFields.id })
+				.from(signingDocumentFields)
+				.where(signedFieldFilter(scope))
+				.limit(1)
+			if (signed) return 0
+			if (await landPlotClosed(tx, scope, this.placementSent.bind(this))) return 0
+			const recorded = await tx
+				.select({
+					key: sql<
+						string | null
+					>`${signingAuditEvents.metadata} ->> ${LAND_AUTO_PLACED_METADATA_KEY}`,
+				})
+				.from(signingAuditEvents)
+				.where(
+					and(
+						auditScopeFilter(scope),
+						eq(signingAuditEvents.event, "field_placed"),
+						sql`${signingAuditEvents.metadata} ? ${LAND_AUTO_PLACED_METADATA_KEY}`
+					)
+				)
+			const planned = planLandCertificateFields({
+				page,
+				blanks,
+				notary,
+				marginSigners,
+				marginBoxes,
+				placed: new Set(recorded.flatMap(row => (row.key ? [row.key] : []))),
+			})
+			if (planned.length === 0) return 0
+			const now = new Date()
+			const rows = planned.map(field => ({
+				id: crypto.randomUUID(),
+				quicksignProjectId: scope.kind === "quicksign" ? scope.quicksignProjectId : null,
+				appointmentId: scope.kind === "meeting" ? scope.appointmentId : null,
+				documentFileObjectId: scope.kind === "meeting" ? scope.documentFileObjectId : null,
+				quicksignSignerId: field.quicksignSignerId,
+				signerUserId: field.signerUserId,
+				role: field.role,
+				type: field.type,
+				page: field.page,
+				x: field.x,
+				y: field.y,
+				width: field.width,
+				height: field.height,
+				rotation: field.rotation,
+				label: field.label,
+				purpose: null,
+				signedAt: null,
+				signatureValue: null,
+				signatureType: null,
+				createdAt: now,
+				updatedAt: now,
+			}))
+			await tx.insert(signingDocumentFields).values(rows)
+			await tx.insert(signingAuditEvents).values(
+				rows.map((row, index) => ({
+					quicksignProjectId: row.quicksignProjectId,
+					appointmentId: row.appointmentId,
+					documentFileObjectId: row.documentFileObjectId,
+					actorUserId: input.userId,
+					event: "field_placed" as const,
+					createdAt: now,
+					metadata: {
+						fieldId: row.id,
+						role: row.role,
+						type: row.type,
+						page: row.page,
+						change: "added",
+						[LAND_AUTO_PLACED_METADATA_KEY]: planned[index]!.key,
+						actorRole,
+					},
+				}))
+			)
+			return rows.length
+		})
 	}
 
 	/** The locked notary field, if placement already stored one. */
@@ -2838,6 +3083,30 @@ async function assertQuicksignPlotOpen(reader: Pick<typeof db, "select">, projec
 		.where(eq(quicksignProjects.id, projectId))
 		.limit(1)
 	if (plot?.plotCompletedAt) throw new ORPCError("CONFLICT", { message: PLOTTING_SENT_MESSAGE })
+}
+
+/** Whether placement is over: the plot was sent, or the meeting ended. Nothing is placed then. */
+async function landPlotClosed(
+	tx: SigningTx,
+	scope: SigningScope,
+	placementSent: (reader: Pick<typeof db, "select">, scope: SigningScope) => Promise<boolean>
+): Promise<boolean> {
+	if (scope.kind === "quicksign") {
+		const [project] = await tx
+			.select({ plotCompletedAt: quicksignProjects.plotCompletedAt })
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, scope.quicksignProjectId))
+			.limit(1)
+		return !project || Boolean(project.plotCompletedAt)
+	}
+	if (await placementSent(tx, scope)) return true
+	const [appointment] = await tx
+		.select({ status: appointments.status })
+		.from(appointments)
+		.where(eq(appointments.id, scope.appointmentId))
+		.limit(1)
+	const status = appointment?.status ?? null
+	return status === "ended" || status === "declined" || status === "cancelled"
 }
 
 function scopeFilter(scope: SigningScope): SQL {
@@ -3162,4 +3431,15 @@ function assertNoSecrets(value: unknown, secrets: string[]) {
 function formatNameList(names: string[]): string {
 	if (names.length <= 1) return names[0] ?? "another signer"
 	return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+}
+
+/** The adapter's document reference for a signing scope. */
+function notarialDocumentRef(scope: SigningScope) {
+	return scope.kind === "quicksign"
+		? { kind: "quicksign" as const, projectId: scope.quicksignProjectId }
+		: {
+				kind: "meeting" as const,
+				appointmentId: scope.appointmentId,
+				documentFileObjectId: scope.documentFileObjectId,
+			}
 }

@@ -9,6 +9,8 @@ import {
 	type RevisionWarning,
 } from "@repo/contracts"
 
+import { AFFIANT_FIELDS } from "./overrides"
+
 /**
  * T-015b Certificate details: pure helpers over `overrides.certificate`. A value typed back to
  * the version being corrected drops out of the draft, and editing a value again clears its
@@ -256,6 +258,8 @@ export type CertificateSummary = {
 	clauseMismatch: boolean
 	/** Changed keys with a blocking fit finding (can't be printed). */
 	cantPrint: string[]
+	/** Changed signer fields (`signer.<index>.<field>`); they count toward the counter. */
+	signers?: string[]
 }
 
 export function certificateSummary(
@@ -287,12 +291,24 @@ export function certificateSummary(
 			warning => warning.fieldKey === key && isFitFinding(warning) && isBlockingFinding(warning)
 		)
 	)
-	return { changed, unconfirmed, clauseMismatch, cantPrint }
+	return { changed, unconfirmed, clauseMismatch, cantPrint, signers: signerChanges(overrides) }
+}
+
+/** Signer fields the draft changes, as `signer.<index>.<field>` keys (rows keep their order). */
+export function signerChanges(overrides: RevisionOverrides): string[] {
+	return [...overrides.affiants]
+		.sort((a, b) => a.index - b.index)
+		.flatMap(affiant =>
+			AFFIANT_FIELDS.filter(field => affiant[field] !== undefined).map(
+				field => `signer.${affiant.index}.${field}`
+			)
+		)
 }
 
 export function counterLabel(summary: CertificateSummary): string {
-	if (summary.changed.length === 0) return "No certificate changes."
-	const changes = `${summary.changed.length} change${summary.changed.length === 1 ? "" : "s"}`
+	const total = summary.changed.length + (summary.signers?.length ?? 0)
+	if (total === 0) return "No certificate changes."
+	const changes = `${total} change${total === 1 ? "" : "s"}`
 	return summary.unconfirmed.length
 		? `${changes} · ${summary.unconfirmed.length} need${summary.unconfirmed.length === 1 ? "s" : ""} confirmation`
 		: changes
@@ -323,4 +339,98 @@ export function displayCertificateValue(key: string, value: string): string {
 	if (key === "actType") return actLabel(value)
 	if (key === "clause.text") return value ? "Custom wording" : "Standard wording"
 	return value.trim() ? value : "—"
+}
+
+/** The NRID row sits with the locked fields but is not one of the 11 L fields. */
+export const NRID_KEY = "locked.nrid"
+
+/** How many L fields the "N locked fields" disclosure holds (derived, never hardcoded). */
+export function lockedFieldCount(state: Pick<CertificateEditorState, "fields">): number {
+	return state.fields.filter(field => field.tier === "locked" && field.key !== NRID_KEY).length
+}
+
+export type AttentionKind = "blocking" | "advisory" | "confirm"
+
+export type AttentionItem = {
+	key: string
+	kind: AttentionKind
+	label: string
+	message: string
+}
+
+/**
+ * The "Needs attention" queue (sidebar UX §5): blocking findings, then advisories, then rows
+ * waiting for their confirm tick (the eDST group is one item) and unreviewed custom wording.
+ */
+export function attentionItems(
+	state: CertificateEditorState,
+	overrides: RevisionOverrides,
+	warnings: readonly RevisionWarning[]
+): AttentionItem[] {
+	const label = (key: string) => state.fields.find(field => field.key === key)?.label ?? key
+	const findings = state.fields.flatMap(field =>
+		warnings
+			.filter(warning => warning.fieldKey === field.key && isFitFinding(warning))
+			.map(warning => ({
+				key: field.key,
+				kind: (isBlockingFinding(warning) ? "blocking" : "advisory") as AttentionKind,
+				label: field.label,
+				message: warning.message,
+			}))
+	)
+	const summary = certificateSummary(state, overrides, warnings)
+	const confirms: AttentionItem[] = []
+	for (const key of summary.unconfirmed) {
+		if (key.startsWith("edst.")) {
+			if (confirms.some(item => item.key.startsWith("edst."))) continue
+			confirms.push({
+				key,
+				kind: "confirm",
+				label: "eDST details",
+				message: "Confirm the eDST change.",
+			})
+			continue
+		}
+		confirms.push({
+			key,
+			kind: "confirm",
+			label: label(key),
+			message: `Confirm the ${label(key)} change.`,
+		})
+	}
+	if (summary.clauseMismatch && !confirms.some(item => item.key === "clause.text")) {
+		confirms.push({
+			key: "clause.text",
+			kind: "confirm",
+			label: label("clause.text"),
+			message: "Review the notarial wording for the new act type.",
+		})
+	}
+	return [
+		...findings.filter(item => item.kind === "blocking"),
+		...findings.filter(item => item.kind === "advisory"),
+		...confirms,
+	]
+}
+
+/** One-line section summary for a collapsed section header (derived from the printed values). */
+export function sectionSummary(
+	state: CertificateEditorState,
+	overrides: RevisionOverrides,
+	section: CertificateSectionKey
+): string {
+	if (section === "act") {
+		const clauseField = state.fields.find(field => field.key === "clause.text")
+		const custom =
+			clauseField && certificateValue(overrides, clauseField)
+				? "custom wording"
+				: "standard wording"
+		return `${actLabel(effectiveActType(overrides, state))} · ${custom}`
+	}
+	return state.fields
+		.filter(field => field.section === section && field.tier !== "locked")
+		.map(field => certificateValue(overrides, field).trim())
+		.filter(Boolean)
+		.slice(0, 3)
+		.join(" · ")
 }

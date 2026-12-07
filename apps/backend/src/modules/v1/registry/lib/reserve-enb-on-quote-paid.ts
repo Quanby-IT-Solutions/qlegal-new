@@ -1,15 +1,17 @@
 import { Logger } from "@nestjs/common"
-import { and, asc, eq, isNull, like, or } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, like, or } from "drizzle-orm"
 
 import {
 	appointmentDocuments,
 	appointments,
 	documentReviewRequestFiles,
 	documentReviewRequests,
+	quicksignProjects,
 	registryActs,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { isSessionRecordingDocumentType } from "@/modules/v1/appointments/lib/resolve-instrument-document-type"
 import { computeInitialStorageExpiresAt } from "@/modules/v1/registry/lib/registry-storage-validation"
 
 import {
@@ -63,7 +65,10 @@ export async function loadNotarizationDocsForAppointment(
 		.from(appointmentDocuments)
 		.where(eq(appointmentDocuments.appointmentId, appointmentId))
 		.orderBy(asc(appointmentDocuments.createdAt))
-	if (meetingDocs.length) return meetingDocs
+	// Session recordings are linked as appointment_documents but are not notarization instruments.
+	// If the meeting already has document rows, do not fall through to IEN review files.
+	const notarizationDocs = meetingDocs.filter(doc => !isSessionRecordingDocumentType(doc.documentType))
+	if (meetingDocs.length) return notarizationDocs
 
 	return executor
 		.select({
@@ -89,6 +94,103 @@ export async function loadNotarizationDocsForAppointment(
 			)
 		)
 		.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
+}
+
+type LinkedEntryAct = {
+	description: string | null
+	entryNumber: string | null
+	completionStatus: string | null
+}
+
+type LinkedReviewEntry = { fileObjectId: string | null; edstEntryNumber: string | null }
+
+/**
+ * BC-14: the entry already locked for each meeting document whose own row has none.
+ *
+ * On IEN the QuickSign document is a different file object from the review upload.
+ * The paid quote reserved the Doc No on the review file (its act carries the review
+ * file's marker), so the meeting copy of the QuickSign document arrived with a null
+ * entry and was allocated a SECOND number: the book and the certificate then named
+ * different entries, and the meeting page found no act for the document at all.
+ *
+ * Per document, in order:
+ * 1. an act already marked for this file (a sealed or retargeted document keeps its number);
+ * 2. the entry on the review file linked through the QuickSign project, unless an act for
+ *    another live document of this appointment already holds that entry.
+ */
+export function pickLinkedEntryNumbers(
+	fileObjectIds: readonly string[],
+	liveFileObjectIds: readonly string[],
+	acts: readonly LinkedEntryAct[],
+	linked: readonly LinkedReviewEntry[]
+): Map<string, string> {
+	const wanted = new Set(fileObjectIds.map(id => id.trim()).filter(Boolean))
+	const liveIds = new Set(liveFileObjectIds.map(id => id.trim()).filter(Boolean))
+	const result = new Map<string, string>()
+	const liveActs = acts.filter(act => act.completionStatus !== "void" && act.entryNumber?.trim())
+	const ranked = [...liveActs].sort(
+		(a, b) => Number(a.completionStatus !== "completed") - Number(b.completionStatus !== "completed")
+	)
+	for (const act of ranked) {
+		const file = parseDocumentFileObjectId(act.description)
+		const entry = act.entryNumber?.trim()
+		if (!file || !entry || !wanted.has(file) || result.has(file)) continue
+		result.set(file, entry)
+	}
+	for (const row of linked) {
+		const file = row.fileObjectId?.trim()
+		const entry = row.edstEntryNumber?.trim()
+		if (!file || !entry || !wanted.has(file) || result.has(file)) continue
+		const heldElsewhere = liveActs.some(act => {
+			if (act.entryNumber?.trim() !== entry) return false
+			const marked = parseDocumentFileObjectId(act.description)
+			return Boolean(marked && marked !== file && liveIds.has(marked))
+		})
+		if (heldElsewhere) continue
+		result.set(file, entry)
+	}
+	return result
+}
+
+/** Reads for {@link pickLinkedEntryNumbers}: the appointment's acts and the linked review files. */
+export async function loadLinkedEntryNumbers(
+	enpUserId: string,
+	appointmentId: string,
+	fileObjectIds: readonly string[],
+	liveFileObjectIds: readonly string[],
+	executor: EntryExecutor = db
+): Promise<Map<string, string>> {
+	const ids = [...new Set(fileObjectIds.map(id => id.trim()).filter(Boolean))]
+	if (!ids.length) return new Map()
+	const acts = await executor
+		.select({
+			description: registryActs.description,
+			entryNumber: registryActs.entryNumber,
+			completionStatus: registryActs.completionStatus,
+		})
+		.from(registryActs)
+		.where(
+			and(eq(registryActs.enpUserId, enpUserId), eq(registryActs.appointmentId, appointmentId))
+		)
+	const linked = await executor
+		.select({
+			fileObjectId: quicksignProjects.documentFileObjectId,
+			edstEntryNumber: documentReviewRequestFiles.edstEntryNumber,
+		})
+		.from(documentReviewRequestFiles)
+		.innerJoin(
+			quicksignProjects,
+			eq(quicksignProjects.id, documentReviewRequestFiles.quicksignProjectId)
+		)
+		.where(
+			and(
+				eq(quicksignProjects.appointmentId, appointmentId),
+				inArray(quicksignProjects.documentFileObjectId, ids),
+				isNull(documentReviewRequestFiles.removedAt)
+			)
+		)
+		.orderBy(asc(documentReviewRequestFiles.sortOrder))
+	return pickLinkedEntryNumbers(ids, liveFileObjectIds, acts, linked)
 }
 
 function actTypeFromNotarization(
@@ -249,12 +351,32 @@ export async function reserveEnbEntriesForPaidQuote(
 
 	const reserve = async (tx: EntryExecutor) => {
 		await lockEnpEntryAllocation(tx, apt.enpUserId)
-		const missing = docs.filter(doc => !doc.edstEntryNumber?.trim())
 		const assigned = new Map<string, string>()
 		for (const doc of docs) {
 			const locked = doc.edstEntryNumber?.trim()
 			if (locked) assigned.set(doc.fileObjectId, locked)
 		}
+
+		// BC-14: a document with no entry on its own row may already own one (its act, or the
+		// IEN review file it was copied from). Lock that instead of allocating a second number,
+		// and write it onto the row so every later reader agrees.
+		const unlocked = docs.filter(doc => !assigned.has(doc.fileObjectId))
+		if (unlocked.length) {
+			const linked = await loadLinkedEntryNumbers(
+				apt.enpUserId,
+				appointmentId,
+				unlocked.map(doc => doc.fileObjectId),
+				docs.map(doc => doc.fileObjectId),
+				tx
+			)
+			for (const doc of unlocked) {
+				const entry = linked.get(doc.fileObjectId)
+				if (!entry) continue
+				assigned.set(doc.fileObjectId, entry)
+				await syncEntryNumber(apt.enpUserId, doc.fileObjectId, entry, tx)
+			}
+		}
+		const missing = docs.filter(doc => !assigned.has(doc.fileObjectId))
 
 		if (missing.length) {
 			const cursor = await loadAllocationCursor(apt.enpUserId, referenceDate, tx)

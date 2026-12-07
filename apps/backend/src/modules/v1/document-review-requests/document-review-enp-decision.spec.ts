@@ -180,4 +180,41 @@ describe("ENP approval is final", () => {
 		const release = section("async releaseUploadToOpenPool(", "private notifySecretaryUsersForEnp(")
 		expect(release).toContain("clientAcceptedEnpAt: null")
 	})
+
+	it("stops open-pool recirculation after retention, past schedule, or too many declines", () => {
+		const release = section("async releaseUploadToOpenPool(", "private notifySecretaryUsersForEnp(")
+		expect(release).toContain("openPoolCancelInsteadOfReleaseReason")
+		expect(release).toContain("cancelOpenPoolUpload")
+		expect(release).toContain("countOpenPoolEnpDeclines")
+		const expire = section(
+			"async expireStaleOpenPoolUploads(",
+			"private async notifyClientOpenPoolCompletenessReminder("
+		)
+		expect(expire).toContain("openPoolCancelInsteadOfReleaseReason")
+		expect(expire).toContain("cancelOpenPoolUpload")
+		const claim = section("async claim(", "async acceptAssignedEnp(")
+		expect(claim).toContain("openPoolCancelInsteadOfReleaseReason")
+		expect(claim).toContain("proposed meeting time has passed")
+	})
+
+	it("notifies the client in-app and by email when decline cancels instead of re-pooling", () => {
+		const close = section(
+			"private async closeOrPoolUpload(",
+			"private async cancelDirectEnpBooking("
+		)
+		expect(close).toContain('kind: "cancelled_pool"')
+		expect(close).toContain('released.status === "cancelled"')
+
+		const rejectFn = section("async reject(", "async cancel(")
+		expect(rejectFn).toContain('closed.kind === "cancelled_pool"')
+		expect(rejectFn).toContain('status: "cancelled"')
+
+		const cancelHelper = section(
+			"private async cancelOpenPoolUpload(",
+			"private async releaseUploadToOpenPool("
+		)
+		expect(cancelHelper).toContain("notifyClientOpenPoolUploadExpired")
+		expect(cancelHelper).toContain("reuploadRequired: true")
+		expect(cancelHelper).toContain("clientNotice: reason")
+	})
 })

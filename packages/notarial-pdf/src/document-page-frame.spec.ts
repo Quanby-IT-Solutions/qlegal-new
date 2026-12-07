@@ -40,6 +40,8 @@ import {
 	type CertificatePrefill,
 } from "./render-certificate-template.js"
 import { type RenderedNotaryProfile } from "./render-model.js"
+import { decodedPageContent } from "./testing/certificate-fixtures.js"
+import { filledSubpaths } from "./testing/pdf-fills.js"
 import { colorImageObjects, imageSize, imageSoftMaskBytes } from "./testing/pdf-images.js"
 import { measurePdfStyle } from "./testing/pdf-style.js"
 import { extractPdfText } from "./testing/pdf-text.js"
@@ -381,7 +383,7 @@ describe("seal-card QR encodes the ENP commission page (QUA-564)", () => {
 		const url = "https://notario.ph/verify/enp-commission?commission=FAKE-01&roll=10001"
 		const decodeCard = async (commissionUrl: string) => {
 			const pdf = await PDFDocument.create()
-			const page = pdf.addPage([595, 842])
+			pdf.addPage([595, 842])
 			await stampNotarialDocumentPages(pdf, {
 				layoutVersion: 11,
 				notary: NOTARY,
@@ -390,10 +392,14 @@ describe("seal-card QR encodes the ENP commission page (QUA-564)", () => {
 				certificatePages: 0,
 			})
 			const card = referenceDocumentCard(595, 842)!
-			const modules = contentPieces(page).filter(
+			// The QR is one filled path of merged module rectangles: read each subpath.
+			const modules = filledSubpaths(
+				decodedPageContent(await PDFDocument.load(await pdf.save()), 0)
+			).filter(
 				piece =>
-					piece.width < 3 &&
-					piece.height < 3 &&
+					piece.dark &&
+					piece.width < 30 &&
+					piece.height < 30 &&
 					piece.x > card.x + card.width * 0.78 &&
 					piece.x < card.x + card.width &&
 					piece.y > card.y &&

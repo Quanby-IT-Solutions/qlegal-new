@@ -140,7 +140,16 @@ export const CtcSupportingFilesSchema = z.object({
 	principalCopyFileObjectId: z.string().nullable(),
 })
 
-/** The latest v2 CTC request on a signed document. */
+/** RON-237: a released CTC on the record, whose certified copy the principal can download. */
+export const SignedDocumentCtcReleaseSchema = z.object({
+	reviewRequestId: z.string(),
+	referenceNo: z.string(),
+})
+
+/**
+ * The v2 CTC request shown on a signed document: the open one if any, else the latest
+ * (RON-237: a principal may request a CTC of the same record any number of times, one open at a time).
+ */
 export const SignedDocumentCtcReviewSchema = z.object({
 	reviewRequestId: z.string(),
 	referenceNo: z.string(),
@@ -150,6 +159,8 @@ export const SignedDocumentCtcReviewSchema = z.object({
 	denialReason: z.string().nullable().optional(),
 	/** RON-154: a denied request's official Denial letter can be opened. */
 	denialLetterAvailable: z.boolean().optional(),
+	/** RON-237: the latest released CTC on the record (may be this one), for its certified copy. */
+	latestRelease: SignedDocumentCtcReleaseSchema.nullable().optional(),
 })
 
 export type SignedDocumentCtcReview = z.infer<typeof SignedDocumentCtcReviewSchema>

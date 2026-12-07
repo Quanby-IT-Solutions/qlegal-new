@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import {
 	bytesForUploadLimitMb,
+	PRESIGNED_PDF_NOTICE,
 	type DocumentReviewRequest,
 	type ReplacementSignerStatus,
 } from "@repo/contracts"
@@ -15,18 +16,19 @@ import {
 	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
 } from "@/features/appointments/lib/convert-file-to-pdf"
+import { pdfFileHasPriorSignature } from "@/features/appointments/lib/presigned-pdf"
 import {
 	uploadDocumentReviewFile,
 	uploadDocumentReviewFileForClient,
 	uploadOpenDocumentFile,
 } from "@/features/appointments/lib/upload-appointment-file"
 
+import { useUploadDocumentReviewFileVersionMutation } from "../api/document-review.hooks"
 import {
 	isReplacementChangesSessionSignersError,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID,
 	replacementChangesSessionSignersToastMessage,
 } from "../lib/replacement-changes-session-signers"
-import { useUploadDocumentReviewFileVersionMutation } from "../api/document-review.hooks"
 import {
 	replacementRequiresUnsigned,
 	replacementSigners,
@@ -46,6 +48,8 @@ interface ReplaceReviewFileVersionButtonProps {
 	disabled?: boolean
 	disabledReason?: string
 	className?: string
+	/** Shown before the label (e.g. the mobile documents sheet). */
+	icon?: React.ReactNode
 	onReplaced?: () => void
 }
 
@@ -61,6 +65,7 @@ export function ReplaceReviewFileVersionButton({
 	disabled,
 	disabledReason,
 	className,
+	icon,
 	onReplaced,
 }: ReplaceReviewFileVersionButtonProps) {
 	const inputRef = React.useRef<HTMLInputElement>(null)
@@ -110,15 +115,12 @@ export function ReplaceReviewFileVersionButton({
 				signerStatuses,
 			})
 			toast.success(`Replaced ${displayName ?? "document"} with ${pdf.name}`)
+			if (await pdfFileHasPriorSignature(pdf)) toast.info(PRESIGNED_PDF_NOTICE)
 			setPendingFile(null)
 			onReplaced?.()
 		} catch (e) {
 			toast.error(
-				replacementChangesSessionSignersToastMessage(
-					e,
-					viewer,
-					"Could not replace document"
-				),
+				replacementChangesSessionSignersToastMessage(e, viewer, "Could not replace document"),
 				{
 					id: isReplacementChangesSessionSignersError(e)
 						? REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID
@@ -155,6 +157,7 @@ export function ReplaceReviewFileVersionButton({
 				title={disabledReason}
 				aria-label={`Replace ${displayName ?? "document"}`}
 			>
+				{busy ? null : icon}
 				{busy ? "Replacing…" : "Replace"}
 			</Button>
 			<ReplaceSignerStatusDialog

@@ -8,7 +8,7 @@ import { Document } from "@repo/signing-ui/pdf"
 import { cn } from "./cn.js"
 import { clampDocumentZoom, DOCUMENT_ZOOM_MAX, DOCUMENT_ZOOM_MIN } from "./document-zoom.js"
 import { rotatedContentStyle, type FieldRotation } from "./field-rotation.js"
-import { computeFitScale } from "./fit-scale.js"
+import { AUTO_FIT_MOBILE_BREAKPOINT, computeFitScale, defaultFitScale } from "./fit-scale.js"
 import { DEFAULT_PDF_WORKER_SRC } from "./pdf-worker.js"
 import { PdfZoomPageLayers } from "./pdf-zoom-page-layers.js"
 import { Button, Card, CardContent } from "./ui.js"
@@ -18,11 +18,11 @@ import { usePdfZoomRaster } from "./use-pdf-zoom-raster.js"
 const ZOOM_STEP = 0.1
 
 /**
- * A placed signature fits INSIDE its field: the whole image is visible, its aspect
- * ratio kept, centred, with empty space at the sides rather than a crop. The wrapper
- * around it is given the field's full size, because percentage sizes only resolve
- * against a definite parent. Overflow is clipped by the field box so a mark that
- * would spill is visibly cut off at the border.
+ * A placed signature fits INSIDE its field: the whole image is visible, its aspect ratio kept,
+ * centred, with empty space at the sides rather than a crop. mergeSignatures draws the sealed
+ * PDF the same way (containFit). The wrapper around it is given the field's full size, because
+ * percentage sizes only resolve against a definite parent. Overflow is clipped by the field box
+ * so a mark that would spill is visibly cut off at the border.
  */
 const SIGNATURE_IMAGE_FIT_STYLE: React.CSSProperties = {
 	width: "100%",
@@ -177,6 +177,9 @@ export function PdfViewerWithOverlay({
 	const pdfContainerRef = useRef<HTMLDivElement>(null)
 	const [numPages, setNumPages] = useState(0)
 	const isMobile = useIsMobile()
+	// The default zoom follows the placement editor's breakpoint, not the 768
+	// layout one, so both open at the same scale.
+	const fitAsMobile = useIsMobile(AUTO_FIT_MOBILE_BREAKPOINT)
 	const [pageIntrinsics, setPageIntrinsics] = useState<
 		Record<number, { width: number; height: number }>
 	>({})
@@ -236,9 +239,9 @@ export function PdfViewerWithOverlay({
 		})
 
 		if (fitScale !== null) {
-			commitFit(fitScale)
+			commitFit(defaultFitScale(fitScale, fitAsMobile))
 		}
-	}, [isMobile, fitMode, commitFit])
+	}, [isMobile, fitAsMobile, fitMode, commitFit])
 
 	useEffect(() => {
 		const timer = setTimeout(() => applyAutoFit(), 100)
@@ -729,6 +732,7 @@ export function PdfViewerWithOverlay({
 																				display: "flex",
 																				alignItems: "center",
 																				justifyContent: "center",
+																				...(showsImage ? { padding: 0 } : {}),
 																			}
 																		: undefined
 																}

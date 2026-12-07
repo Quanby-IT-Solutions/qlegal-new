@@ -79,8 +79,10 @@ export function shouldShowPlotSignatureFields(args: {
 
 /**
  * Edit signature fields on a qsign document that is not plot-completed yet.
- * Shown when Plot is not (including once fields are placed), as long as the
- * caller may still place fields and nothing is signed or sent.
+ * Shown only once hand-placed fields exist (e.g. after Save and close), as
+ * long as the caller may still place fields and nothing is signed or sent.
+ * Hidden while Plot is the first-time entry point, and also when Plot is
+ * hidden only because signers are not assigned or confirmed yet.
  */
 export function shouldShowEditSignatureFields(args: {
 	declined: boolean
@@ -90,6 +92,8 @@ export function shouldShowEditSignatureFields(args: {
 	allSignersDone: boolean
 	showPlotFields: boolean
 	canEditFields: boolean
+	/** Hand-placed qsign signer fields (the notary certificate slot is not counted). */
+	placedFieldCount?: number
 }): boolean {
 	return (
 		!args.declined &&
@@ -98,7 +102,8 @@ export function shouldShowEditSignatureFields(args: {
 		!args.plotCompleted &&
 		!args.showPlotFields &&
 		!args.allSignersDone &&
-		args.canEditFields
+		args.canEditFields &&
+		(args.placedFieldCount ?? 0) > 0
 	)
 }
 

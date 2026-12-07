@@ -42,6 +42,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { attestationTemplateRolesFor } from "@/modules/v1/ien-attestation/attestation-template-roles"
 import { markQsignPreSignedPartiesSigned } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
@@ -804,6 +805,32 @@ export class IenAttestationService {
 				message: `Could not open signing: ${msg.slice(0, 240)}`,
 			})
 		}
+	}
+
+	/**
+	 * Persist the caller's meeting attestation when required and still missing.
+	 * Recovers from lobby/sessionStorage-only acks that never wrote `ien_notarial_attestations`
+	 * (empty document list on enter, direct `/qsign-sign` reopen, etc.).
+	 */
+	async ensureUserAttestationForMeetingSign(args: {
+		appointmentId: string
+		documentFileId: string
+		signerUserId: string
+	}): Promise<void> {
+		const apt = await this.loadAppointment(args.appointmentId)
+		if (!this.isAttestationRequired(apt)) return
+		const role = await this.resolveUserAttestationRole(
+			apt,
+			args.documentFileId,
+			args.signerUserId
+		)
+		if (!role) return
+		await this.recordAppointmentAttestationIfRequired(
+			{ userId: args.signerUserId } as QlegalSessionContext,
+			apt.id,
+			args.documentFileId,
+			role
+		)
 	}
 
 	async assertUserAttestationBeforeMeetingSign(args: {
@@ -1747,7 +1774,8 @@ export class IenAttestationService {
 				roles.push("witness")
 			}
 
-			for (const role of roles) {
+			// RON-208: a Certified True Copy is certified by the ENP alone.
+			for (const role of attestationTemplateRolesFor(apt.notarizationType, roles)) {
 				const key = {
 					notarizationType: apt.notarizationType,
 					sessionMode: apt.sessionMode,

@@ -190,6 +190,7 @@
 			"^@repo/contracts$": "<rootDir>/../../../packages/contracts/src/index.ts",
 			"^@repo/auth/mfa-requirement$": "<rootDir>/../../../packages/auth/src/mfa-requirement.ts",
 			"^@repo/auth/auth-secret$": "<rootDir>/../../../packages/auth/src/auth-secret.ts",
+			"^@repo/auth/signup-channel$": "<rootDir>/../../../packages/auth/src/signup-channel.ts",
 			"^(\\.{1,2}/.*)\\.js$": "$1",
 			"^@/(.*)\\.js$": "<rootDir>/$1",
 			"^@/(.*)$": "<rootDir>/$1"

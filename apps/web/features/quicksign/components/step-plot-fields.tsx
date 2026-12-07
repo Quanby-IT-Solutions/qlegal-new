@@ -16,6 +16,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Spinner } from "@/core/components/ui/spinner"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc } from "@/services/orpc/client"
 import { usePublishIenToNotarialBookMutation } from "@/features/appointments/api/appointments.hooks"
@@ -45,8 +46,10 @@ import {
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
 import { isIenSinglePlotSession } from "../lib/ien-enp-ceremony-target"
+import { resolveIenFinishSessionFooter } from "../lib/ien-session-mobile-footer"
 import { isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { IenReviewDocumentsPanel } from "./ien-review-documents-panel"
+import { ienMobileFooterSpacerClass, IenSessionMobileFooter } from "./mobile/ien-session-mobile"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -118,10 +121,12 @@ export function StepPlotFields({
 		if (!reviewQueue?.reviewRequestId || typeof sessionStorage === "undefined") return false
 		return sessionStorage.getItem(reviewInitiatedStorageKey(reviewQueue.reviewRequestId)) === "1"
 	})
+	const isMobile = useIsMobile()
 	const [allLinksSent, setAllLinksSent] = React.useState(false)
 	const [headlinePhase, setHeadlinePhase] = React.useState<IenSessionHeadlinePhase>("plotting")
 	const [reviewAppointmentIds, setReviewAppointmentIds] = React.useState<string[]>([])
 	const [notarialBookPublished, setNotarialBookPublished] = React.useState(false)
+	const [notarizationComplete, setNotarizationComplete] = React.useState(false)
 	const autoInitiateAttemptedRef = React.useRef(false)
 	const [autoInitiateFailed, setAutoInitiateFailed] = React.useState(false)
 	const publishToNotarialBook = usePublishIenToNotarialBookMutation()
@@ -380,6 +385,16 @@ export function StepPlotFields({
 		}
 	}
 
+	const finishSessionFooter =
+		isMobile && showReviewDocumentsPanel
+			? resolveIenFinishSessionFooter({
+					notarizationComplete,
+					notarialBookPublished,
+					publishing: publishToNotarialBook.isPending,
+					disabled: isLoading || initiateLoading,
+				})
+			: null
+
 	async function handleContinueToSendLinks() {
 		if (needsInitiate) {
 			const initiated = await handleInitiateSigning()
@@ -533,6 +548,7 @@ export function StepPlotFields({
 							onAppointmentIdsChange={setReviewAppointmentIds}
 							onHeadlinePhaseChange={setHeadlinePhase}
 							onNotarialBookPublishedChange={setNotarialBookPublished}
+							onNotarizationCompleteChange={setNotarizationComplete}
 							onPlotterOpenChange={onIenPlotterOpenChange}
 						/>
 					) : needsInitiate ? null : (
@@ -612,7 +628,8 @@ export function StepPlotFields({
 							</Button>
 						) : null}
 						{showReviewDocumentsPanel ? (
-							notarialBookPublished ? (
+							// Mobile: Done lives in the fixed footer as Finish session, never in the page body.
+							isMobile && !notarialBookPublished ? null : notarialBookPublished ? (
 								<div
 									className="flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1.5"
 									role="status"
@@ -657,6 +674,17 @@ export function StepPlotFields({
 							</Button>
 						)}
 					</div>
+					{finishSessionFooter ? (
+						<>
+							<div aria-hidden className={ienMobileFooterSpacerClass(finishSessionFooter)} />
+							<IenSessionMobileFooter
+								footer={finishSessionFooter}
+								onAction={key => {
+									if (key === "finish-session") void handleDone()
+								}}
+							/>
+						</>
+					) : null}
 				</CardContent>
 			</Card>
 

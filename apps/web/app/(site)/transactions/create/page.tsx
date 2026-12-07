@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Create transaction" }
 export default function Page() {
 	return (
 		<Suspense fallback={<p className="px-4 py-6">Loading transaction…</p>}>
-			<SearchableSelectScope>
+			<SearchableSelectScope mobileSheet>
 				<CreateTransactionPage />
 			</SearchableSelectScope>
 		</Suspense>

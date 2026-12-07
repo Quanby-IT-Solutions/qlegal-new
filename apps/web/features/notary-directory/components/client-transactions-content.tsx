@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
 	Calendar03Icon,
 	Cancel01Icon,
+	Certificate01Icon,
 	CreditCardIcon,
 	File01Icon,
 	InformationCircleIcon,
@@ -88,6 +89,7 @@ import { PrincipalIenSigningContent } from "@/features/appointments/components/p
 import { canClientCancelAppointment } from "@/features/appointments/lib/can-client-cancel-appointment"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { viewerIsIenGuestInvitee } from "@/features/appointments/lib/meeting-access"
+import { useBookingClientSessionEntry } from "@/features/appointments/lib/use-booking-client-session-entry"
 import { useCancelDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
@@ -117,6 +119,7 @@ import {
 	type ClientTransactionTab,
 } from "../lib/client-transaction-rows"
 import { sessionRecordingAction } from "../lib/session-recording-action"
+import { notarizationCompleteByAppointment } from "../lib/transaction-calendar"
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
 import { StatusPill } from "./client-status-pill"
@@ -337,6 +340,10 @@ export function ClientTransactionsContent({
 	const calendarAppointments = filtered
 		.map(row => row.appointment)
 		.filter((appointment): appointment is Appointment => appointment !== null)
+	const completeByAppointment = React.useMemo(
+		() => notarizationCompleteByAppointment(uploads),
+		[uploads]
+	)
 
 	const transactionPrimaryColors =
 		"bg-[#0047ff] text-white hover:bg-[#003bd6] hover:text-white dark:bg-[#2563eb] dark:hover:bg-[#1d4ed8]"
@@ -458,8 +465,10 @@ export function ClientTransactionsContent({
 				</div>
 				<div
 					className={cn(
-						"grid w-full gap-2 sm:w-auto",
-						location.tab === "consultation" ? "sm:grid-cols-2" : "sm:grid-cols-3"
+						"grid w-full min-w-0 gap-2 sm:w-auto",
+						location.tab === "consultation"
+							? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
+							: "grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4"
 					)}
 				>
 					{DIRECTORY_ACTIONS.map(action => {
@@ -491,6 +500,18 @@ export function ClientTransactionsContent({
 					 * upload is. The component stays mounted either way — it owns the dialog the
 					 * lawyer directory hands off to (`upload=1` with a locked professional).
 					 */}
+					<Button
+						type="button"
+						variant="outline"
+						className={cn(
+							"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
+							"text-[#0047ff] dark:text-[#60a5fa]"
+						)}
+						onClick={() => router.push("/notarial-request" as Route)}
+					>
+						<HugeiconsIcon icon={Certificate01Icon} className="size-4" aria-hidden />
+						Notarial Request
+					</Button>
 					<BookNotarizationPageActions
 						label="Upload a document"
 						className={cn(uploadButtonClass, "h-11 w-full px-4 text-sm")}
@@ -691,6 +712,7 @@ export function ClientTransactionsContent({
 							loading={loading}
 							viewerId={viewerId}
 							onViewDetails={onViewDetails}
+							notarizationCompleteByAppointment={completeByAppointment}
 						/>
 					) : (
 						<TransactionsTable
@@ -1101,10 +1123,12 @@ function TransactionActions({
 	const inviteeHasNoIenSigningToOpen =
 		Boolean(row.appointment && viewerIsIenGuestInvitee(row.appointment)) &&
 		(signingState === "signed" || signingState === "notarized" || signingState === "waiting")
+	// The booking client's own Join (live session, or confirmed once the window opens).
+	const bookingEntry = useBookingClientSessionEntry(row.appointment, !invitee)
 	const joinHref =
 		invitee && row.appointment && !inviteeHasNoIenSigningToOpen
 			? guestInviteJoinHref(row.appointment)
-			: null
+			: (bookingEntry?.href ?? null)
 	const completed = row.status === "completed"
 	const sessionClosed = completed || row.status === "incomplete"
 	const canCancelAppointment =

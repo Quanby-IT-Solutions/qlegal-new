@@ -2,6 +2,7 @@ import { DEFAULT_BRAND_ID, emailPalette, type Brand, type EmailPalette } from "@
 import { currentBrand } from "@/common/brand/brand-context"
 import { privacyPolicyUrl, publicAppUrl, termsUrl } from "@/config/env.config"
 import { isNotarialRecordEmailTemplate } from "@/modules/v1/notarial-record-requests/lib/notarial-record-step-emails"
+import { isNotarialRequestEmailTemplate } from "@/modules/v1/notarial-requests/lib/notarial-request-step-emails"
 
 import {
 	renderCtcLetterEmail,
@@ -10,6 +11,7 @@ import {
 } from "./ctc-notice-templates"
 import type { TransactionalEmailTemplate } from "./email-adapter"
 import { renderNotarialRecordEmail } from "./notarial-record-notice-templates"
+import { renderNotarialRequestEmail } from "./notarial-request-notice-templates"
 
 export type RenderedEmail = { subject: string; text: string; html?: string }
 
@@ -732,11 +734,14 @@ function renderOpenPoolUploadExpiredEmail(vars: Vars, subjectFallback?: string):
 	const name = vars.name?.trim() || "there"
 	const title = vars.title?.trim() || "your document"
 	const uploadUrl = vars.uploadUrl?.trim() || publicAppUrl()
-	const subject = subjectFallback ?? "Your upload expired — please upload again"
+	const reason =
+		vars.reason?.trim() ||
+		`Your upload "${title}" was removed from Available Documents because it was not claimed by a notary within 24 hours.`
+	const subject = subjectFallback ?? "Your upload closed — please upload again"
 	const text = [
 		`Hello ${name},`,
 		"",
-		`Your upload "${title}" was removed from Available Documents because it was not claimed by a notary within 24 hours.`,
+		reason,
 		"Please upload a new document (or an updated version) so an ENP can review a complete file for notarization.",
 		"Upload a new document:",
 		uploadUrl,
@@ -1684,6 +1689,10 @@ export function renderTransactionalEmail(
 
 	if (isNotarialRecordEmailTemplate(template)) {
 		return renderNotarialRecordEmail(template, vars)
+	}
+
+	if (isNotarialRequestEmailTemplate(template)) {
+		return renderNotarialRequestEmail(template, vars)
 	}
 
 	if (template === "password_reset") {

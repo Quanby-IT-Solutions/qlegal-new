@@ -29,12 +29,8 @@ export type PixelImage = {
 
 export type Rgb = readonly [number, number, number]
 
-/** Ink colour choice: Auto picks near-black or dark blue from the pen. */
-export type InkMode = "auto" | "black" | "blue"
-
+/** Fixed removal strength used for every new upload. */
 export const DEFAULT_REMOVAL_STRENGTH = 50
-export const MIN_REMOVAL_STRENGTH = 0
-export const MAX_REMOVAL_STRENGTH = 100
 
 /** Longest edge of the grid the mask and components are computed on. */
 export const MASK_MAX_EDGE = 1000
@@ -42,7 +38,6 @@ export const MASK_MAX_EDGE = 1000
 export const BACKGROUND_MAX_EDGE = 160
 
 export const BLACK_INK: Rgb = [17, 17, 17]
-export const BLUE_INK: Rgb = [24, 48, 140]
 
 /** Paper darker than this is treated as this bright, so desk/shadow noise is not amplified. */
 const BACKGROUND_FLOOR = 64
@@ -112,11 +107,7 @@ export function isTransparentSignatureSource(image: PixelImage): boolean {
 	return clear >= total * 0.2 && solid >= Math.max(1, total * 0.0005)
 }
 
-function gridSize(
-	width: number,
-	height: number,
-	maxEdge: number
-): { width: number; height: number } {
+function gridSize(width: number, height: number, maxEdge: number): { width: number; height: number } {
 	const longest = Math.max(width, height)
 	if (longest <= maxEdge) return { width, height }
 	const scale = maxEdge / longest
@@ -247,11 +238,7 @@ function darknessAt(gray: number, background: number): number {
 
 const HISTOGRAM_BINS = 1024
 
-function histogramQuantile(
-	values: Float32Array,
-	quantile: number,
-	filter?: (index: number) => boolean
-): number {
+function histogramQuantile(values: Float32Array, quantile: number, filter?: (index: number) => boolean): number {
 	const bins = new Uint32Array(HISTOGRAM_BINS)
 	let total = 0
 	for (let i = 0; i < values.length; i++) {
@@ -357,11 +344,9 @@ function union(parent: Int32Array, a: number, b: number): void {
 
 export type MaskThresholds = { lo: number; hi: number; strength: number }
 
-/** Hysteresis thresholds from the paper grain; higher strength removes more. */
-export function maskThresholds(median: number, sigma: number, strength: number): MaskThresholds {
-	const t = clamp01(
-		(strength - MIN_REMOVAL_STRENGTH) / (MAX_REMOVAL_STRENGTH - MIN_REMOVAL_STRENGTH)
-	)
+/** Hysteresis thresholds from the paper grain, at the fixed default strength. */
+export function maskThresholds(median: number, sigma: number): MaskThresholds {
+	const t = 0.5
 	const hi = Math.min(0.6, median + Math.max(lerp(3.5, 9, t) * sigma, lerp(0.05, 0.12, t)))
 	const lo = Math.min(hi * 0.8, median + Math.max(lerp(1.8, 4.5, t) * sigma, lerp(0.025, 0.06, t)))
 	return { lo, hi, strength: t }
@@ -432,10 +417,9 @@ export function buildInkMask(mask: Grid, thresholds: MaskThresholds): KeptMask |
 	}
 	const reference = Math.max(hi + 0.05, histogramQuantile(data, 0.9, survivor))
 
-	// A solid blob (shadow patch, desk, thumb) is thick both ways. A straight pen stroke
-	// also fills its bounding box, so fill alone cannot tell them apart: without a
-	// thickness test any axis-aligned stroke longer than 0.5% of the image area / its
-	// width was dropped as a "blob".
+	// A solid blob (shadow patch, desk, thumb) is thick both ways. A straight pen stroke also fills
+	// its bounding box, so fill alone cannot tell them apart: without a thickness test any
+	// axis-aligned stroke longer than 0.5% of the image area / its width was dropped as a "blob".
 	const blobMinSide = Math.max(4, Math.round(Math.max(width, height) * 0.025))
 	const faintRatio = lerp(0.35, 0.55, t)
 	for (const c of components.values()) {
@@ -444,12 +428,10 @@ export function buildInkMask(mask: Grid, thresholds: MaskThresholds): KeptMask |
 		const boxH = c.maxY - c.minY + 1
 		const fill = c.area / (boxW * boxH)
 		if (c.maxD < faintRatio * reference) c.keep = false
-		else if (c.area >= n * 0.005 && fill >= 0.5 && Math.min(boxW, boxH) >= blobMinSide)
-			c.keep = false
+		else if (c.area >= n * 0.005 && fill >= 0.5 && Math.min(boxW, boxH) >= blobMinSide) c.keep = false
 	}
 
-	const touches = (c: Component) =>
-		c.minX === 0 || c.minY === 0 || c.maxX === width - 1 || c.maxY === height - 1
+	const touches = (c: Component) => c.minX === 0 || c.minY === 0 || c.maxX === width - 1 || c.maxY === height - 1
 	const core = [...components.values()].filter(c => c.keep && !touches(c))
 	const coreArea = core.reduce((sum, c) => sum + c.area, 0)
 	if (core.length > 0 && coreArea >= minArea * 2) {
@@ -468,11 +450,9 @@ export function buildInkMask(mask: Grid, thresholds: MaskThresholds): KeptMask |
 			const boxW = c.maxX - c.minX + 1
 			const boxH = c.maxY - c.minY + 1
 			const fill = c.area / (boxW * boxH)
-			const spans =
-				(c.minX === 0 && c.maxX === width - 1) || (c.minY === 0 && c.maxY === height - 1)
+			const spans = (c.minX === 0 && c.maxX === width - 1) || (c.minY === 0 && c.maxY === height - 1)
 			const band = spans || c.border >= contactLimit || fill >= 0.45 || c.area >= n * 0.03
-			const nearCore =
-				c.maxX >= box.minX && c.minX <= box.maxX && c.maxY >= box.minY && c.minY <= box.maxY
+			const nearCore = c.maxX >= box.minX && c.minX <= box.maxX && c.maxY >= box.minY && c.minY <= box.maxY
 			if (band || !nearCore) c.keep = false
 		}
 	}
@@ -509,20 +489,6 @@ export function buildInkMask(mask: Grid, thresholds: MaskThresholds): KeptMask |
 	return { strong, region, alphaFloor, reference, strongCount }
 }
 
-/** Flat ink colour from the measured (white-balanced) pen colour. */
-export function resolveInkColor(mode: InkMode, measured: Rgb | null): Rgb {
-	if (mode === "black") return BLACK_INK
-	if (mode === "blue") return BLUE_INK
-	if (!measured) return BLACK_INK
-	const [r, g, b] = measured
-	const chroma = Math.max(r, g, b) - Math.min(r, g, b)
-	if (chroma < 28) return BLACK_INK
-	if (b >= r + 16 && b >= g + 6) return BLUE_INK
-	const lum = luminance(r, g, b)
-	const factor = lum > 60 ? 60 / lum : 1
-	return [Math.round(r * factor), Math.round(g * factor), Math.round(b * factor)]
-}
-
 function cropRect(
 	minX: number,
 	minY: number,
@@ -531,10 +497,7 @@ function cropRect(
 	width: number,
 	height: number
 ): { x: number; y: number; width: number; height: number } {
-	const pad = Math.max(
-		MIN_CROP_PADDING,
-		Math.round(0.04 * Math.max(maxX - minX + 1, maxY - minY + 1))
-	)
+	const pad = Math.max(MIN_CROP_PADDING, Math.round(0.04 * Math.max(maxX - minX + 1, maxY - minY + 1)))
 	const x = Math.max(0, minX - pad)
 	const y = Math.max(0, minY - pad)
 	const right = Math.min(width - 1, maxX + pad)
@@ -553,35 +516,25 @@ function fillInk(alpha: Uint8ClampedArray, ink: Rgb, width: number, height: numb
 	return { data: out, width, height }
 }
 
-function renderTransparent(source: PixelImage, mode: InkMode): KeyedSignature | null {
+function renderTransparent(source: PixelImage): KeyedSignature | null {
 	const { width, height, data } = source
 	let minX = width
 	let minY = height
 	let maxX = -1
 	let maxY = -1
-	let r = 0
-	let g = 0
-	let b = 0
-	let weight = 0
+	let solid = 0
 	for (let y = 0; y < height; y++) {
 		for (let x = 0; x < width; x++) {
-			const i = (y * width + x) * 4
-			const a = data[i + 3]!
+			const a = data[(y * width + x) * 4 + 3]!
 			if (a < 16) continue
 			if (x < minX) minX = x
 			if (y < minY) minY = y
 			if (x > maxX) maxX = x
 			if (y > maxY) maxY = y
-			if (a >= 200) {
-				r += data[i]!
-				g += data[i + 1]!
-				b += data[i + 2]!
-				weight++
-			}
+			if (a >= 200) solid++
 		}
 	}
-	if (maxX < 0 || weight < MIN_STRONG_INK_PIXELS) return null
-	const ink = resolveInkColor(mode, [r / weight, g / weight, b / weight])
+	if (maxX < 0 || solid < MIN_STRONG_INK_PIXELS) return null
 	const bounds = cropRect(minX, minY, maxX, maxY, width, height)
 	const alpha = new Uint8ClampedArray(bounds.width * bounds.height)
 	for (let y = 0; y < bounds.height; y++) {
@@ -589,22 +542,18 @@ function renderTransparent(source: PixelImage, mode: InkMode): KeyedSignature | 
 			alpha[y * bounds.width + x] = data[((bounds.y + y) * width + bounds.x + x) * 4 + 3]!
 		}
 	}
-	return { image: fillInk(alpha, ink, bounds.width, bounds.height), inkColor: ink, bounds }
+	return { image: fillInk(alpha, BLACK_INK, bounds.width, bounds.height), inkColor: BLACK_INK, bounds }
 }
 
 /**
- * Key a signature at a removal strength (0-100, higher removes more) with an
- * ink colour. Null when no ink survives.
+ * Key a signature at the fixed default strength, with near-black ink.
+ * Null when no ink survives.
  */
-export function renderSignatureInk(
-	analysis: SignatureAnalysis,
-	strength: number = DEFAULT_REMOVAL_STRENGTH,
-	mode: InkMode = "auto"
-): KeyedSignature | null {
-	if (analysis.kind === "transparent") return renderTransparent(analysis.source, mode)
+export function renderSignatureInk(analysis: SignatureAnalysis): KeyedSignature | null {
+	if (analysis.kind === "transparent") return renderTransparent(analysis.source)
 
 	const { source, background, mask, maskScale } = analysis
-	const kept = buildInkMask(mask, maskThresholds(analysis.median, analysis.sigma, strength))
+	const kept = buildInkMask(mask, maskThresholds(analysis.median, analysis.sigma))
 	if (!kept) return null
 
 	let minX = mask.width
@@ -632,10 +581,6 @@ export function renderSignatureInk(
 
 	const alpha = new Uint8ClampedArray(bounds.width * bounds.height)
 	const span = Math.max(0.05, kept.reference - kept.alphaFloor)
-	let r = 0
-	let g = 0
-	let b = 0
-	let weight = 0
 	let solid = 0
 	for (let y = 0; y < bounds.height; y++) {
 		const sy = bounds.y + y
@@ -649,19 +594,10 @@ export function renderSignatureInk(
 			if (d <= kept.alphaFloor) continue
 			const a = Math.pow(clamp01((d - kept.alphaFloor) / span), 0.8)
 			alpha[y * bounds.width + x] = Math.round(a * 255)
-			if (a >= 0.75) {
-				// White-balance against the local paper so a warm photo does not tint the pen.
-				const gain = 255 / Math.max(paper, BACKGROUND_FLOOR)
-				r += Math.min(255, data[i]! * gain)
-				g += Math.min(255, data[i + 1]! * gain)
-				b += Math.min(255, data[i + 2]! * gain)
-				weight++
-			}
 			if (a >= 0.5) solid++
 		}
 	}
 	if (solid < MIN_STRONG_INK_PIXELS) return null
 
-	const ink = resolveInkColor(mode, weight > 0 ? [r / weight, g / weight, b / weight] : null)
-	return { image: fillInk(alpha, ink, bounds.width, bounds.height), inkColor: ink, bounds }
+	return { image: fillInk(alpha, BLACK_INK, bounds.width, bounds.height), inkColor: BLACK_INK, bounds }
 }

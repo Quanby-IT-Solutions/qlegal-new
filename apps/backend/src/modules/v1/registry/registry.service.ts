@@ -125,6 +125,7 @@ import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { pdfIsEncrypted } from "@/common/signing/pdf-encryption"
 import { env, publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { resolveEnpQuoteVatApplied } from "@/modules/v1/appointments/lib/enp-quote-vat"
+import { isSessionRecordingDocumentType } from "@/modules/v1/appointments/lib/resolve-instrument-document-type"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
@@ -198,7 +199,10 @@ import {
 	loadNotarizationDocsForAppointment,
 	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 } from "./lib/reserve-enb-on-quote-paid"
-import { registryActHasSyncablePrincipal } from "./lib/cancelled-act-parties"
+import {
+	registryActHasSyncablePrincipal,
+	shouldSkipScSyncForIncompleteAct,
+} from "./lib/cancelled-act-parties"
 import { sealedActCompletionPromotion } from "./lib/sealed-notarized-enb-act"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
@@ -632,13 +636,27 @@ function rowToAct(
 	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode } =
 		parseRegistryActDescription(row.description)
 	const storage = deriveRegistryStorageValidation(row.storageExpiresAt, now)
+	// Live NRID means the Supreme Court already has the registry row. Never surface that as Failed
+	// just because SoftCopy PDF upload is missing (normal for incomplete ENB slots).
+	const liveScRef = hasLiveScExternalRef(row.scExternalRef)
+	const scStatus =
+		liveScRef && (row.scStatus === "sync_failed" || row.scStatus === "draft")
+			? "synced"
+			: row.scStatus
+	const completionStatus = row.completionStatus ?? "completed"
+	// Older web builds disabled SC Sync whenever `documentUrl` was empty. Incomplete ENB slots
+	// never have a notarized PDF — expose a non-empty sentinel so Retry stays clickable until
+	// those clients pick up the incomplete-aware Sync button.
+	const documentUrl =
+		row.documentUrl?.trim() ||
+		(completionStatus === "incomplete" ? "incomplete-enb-no-notarized-pdf" : null)
 
 	return {
 		id: row.id,
 		enpId: row.enpUserId,
 		actNumber: row.actNumber,
 		entryNumber: entryNumberForRow(row),
-		completionStatus: row.completionStatus ?? "completed",
+		completionStatus,
 		incompleteReason: row.incompleteReason ?? null,
 		incompleteCircumstances: row.incompleteCircumstances ?? null,
 		voidRequestReason: row.voidRequestReason ?? null,
@@ -650,15 +668,15 @@ function rowToAct(
 		title: row.title,
 		parties,
 		executedAt: executedAtToIso(row.executedAt),
-		documentUrl: row.documentUrl ?? null,
+		documentUrl,
 		documentFileObjectId,
 		doconchainProjectUuid,
 		doconchainDocumentCode,
 		documentPassword: null,
-		scStatus: row.scStatus,
+		scStatus,
 		scSubmittedAt: toIso(row.scSubmittedAt),
 		scSyncedAt: toIso(row.scSyncedAt),
-		scRejectionReason: row.scRejectionReason ?? null,
+		scRejectionReason: liveScRef ? null : (row.scRejectionReason ?? null),
 		scExternalRef: row.scExternalRef ?? null,
 		scEnvironment: row.scEnvironment ?? null,
 		appointmentId: row.appointmentId ?? null,
@@ -1252,6 +1270,9 @@ export class RegistryService {
 				if (args.onlyFileObjectId && link.fileObjectId !== args.onlyFileObjectId) {
 					continue
 				}
+				if (isSessionRecordingDocumentType(link.documentType)) {
+					continue
+				}
 				const instrumentLabel =
 					link.documentType?.trim() || link.displayName?.trim() || link.notarizationType?.trim()
 				if (!instrumentLabel) {
@@ -1774,10 +1795,15 @@ export class RegistryService {
 			.limit(1)
 		if (!latestEnded) return
 
-		const docs = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
-			.from(appointmentDocuments)
-			.where(eq(appointmentDocuments.appointmentId, latestEnded.id))
+		const docs = (
+			await db
+				.select({
+					fileObjectId: appointmentDocuments.fileObjectId,
+					documentType: appointmentDocuments.documentType,
+				})
+				.from(appointmentDocuments)
+				.where(eq(appointmentDocuments.appointmentId, latestEnded.id))
+		).filter(doc => !isSessionRecordingDocumentType(doc.documentType))
 
 		let needsPopulate = docs.length === 0
 		if (docs.length > 0) {
@@ -4972,6 +4998,13 @@ export class RegistryService {
 				.where(and(eq(registryActs.enpUserId, enpUserId), eq(registryActs.id, actId)))
 				.limit(1)
 			if (!row) return { actId, success: false, error: `Act ${actId} not found` }
+			if (shouldSkipScSyncForIncompleteAct(row)) {
+				return {
+					actId,
+					success: false,
+					error: "Incomplete entry has no principal name; skipped Supreme Court sync."
+				}
+			}
 
 			const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
 				row.appointmentId,
@@ -5117,7 +5150,9 @@ export class RegistryService {
 			.orderBy(asc(registryActs.executedAt))
 			.limit(SC_AUTO_SYNC_BATCH)
 
-		const pending = candidates.map(c => c.row).filter(row => !isUnresolvedDoconchainStampAct(row))
+		const pending = candidates
+			.map(c => c.row)
+			.filter(row => !isUnresolvedDoconchainStampAct(row) && !shouldSkipScSyncForIncompleteAct(row))
 		if (pending.length === 0) return 0
 
 		const byEnp = new Map<string, (typeof registryActs.$inferSelect)[]>()

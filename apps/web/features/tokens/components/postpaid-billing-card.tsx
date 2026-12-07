@@ -30,6 +30,7 @@ import {
 	useStartPostpaidBankTransferMutation,
 } from "../api/tokens.hooks"
 import {
+	formatDueDayOfMonth,
 	formatPhpAmount,
 	formatPostpaidDate,
 	postpaidLimitUsage,
@@ -190,11 +191,11 @@ export function PostpaidBillingCard({
 					</div>
 					<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
 						{isFirmBill && canPay
-							? "Firm ENP spends beyond balance are billed to you on the 1st of each month. Invoices are due "
+							? "Firm ENP spends beyond balance are billed to you on the 1st of each month. Invoices are due on the "
 							: isFirmBill
-								? "Your firm-workspace usage is billed to your firm admin on the 1st of each month. Invoices are due "
-								: "Spends beyond your balance are billed on the 1st of each month. Invoices are due "}
-						{summary.graceDays} days after they&apos;re sent.
+								? "Your firm-workspace usage is billed to your firm admin on the 1st of each month. Invoices are due on the "
+								: "Spends beyond your balance are billed on the 1st of each month. Invoices are due on the "}
+						{formatDueDayOfMonth(summary.dueDayOfMonth)} of each month.
 					</p>
 				</div>
 				<Link

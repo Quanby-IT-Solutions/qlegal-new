@@ -68,6 +68,7 @@ import {
 	resolveDefaultIenSignDocumentFileId,
 	viewerIsHybridIenBookingClient,
 	viewerIsHybridIenGuestInvitee,
+	viewerIsInPersonIenBookingClient,
 } from "@/features/appointments/lib/meeting-access"
 import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
@@ -230,15 +231,18 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	// Links without `documentFileId` (e.g. the hybrid client's "Open signing link" button):
 	// pick the viewer's document, then reopen this page with it in the query string.
-	// Hybrid only: pure IEN QuickSign keeps its original behavior (waiting card until a link
-	// with `documentFileId` is used).
+	// Hybrid, plus the pure in-person booking client's own "Join session" link (principal
+	// role): pure IEN QuickSign guests keep the waiting card until a link with `documentFileId`
+	// is used.
+	const isInPersonIenBookingClient = Boolean(
+		apt && role === "principal" && viewerIsInPersonIenBookingClient(apt, userId)
+	)
 	const needsDefaultDocument = Boolean(
 		!documentFileId &&
 		userId &&
 		apt &&
-		apt.sessionMode === "hybrid" &&
-		role !== "enp" &&
-		appointmentSupportsIenSigning(apt)
+		((apt.sessionMode === "hybrid" && role !== "enp" && appointmentSupportsIenSigning(apt)) ||
+			(isInPersonIenBookingClient && appointmentSupportsIenSigning(apt)))
 	)
 	const isHybridIenBookingClient = Boolean(
 		apt && role === "principal" && viewerIsHybridIenBookingClient(apt, userId)
@@ -289,7 +293,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		}
 		return resolveDefaultIenSignDocumentFileId({
 			isHybridIenBookingClient,
-			allowAppointmentDocumentFallback: allowHybridDocumentFallback,
+			// The in-person booking client only gets a document already assigned to them, never the
+			// oldest-attachment fallback (the server refuses an unassigned attestation).
+			allowAppointmentDocumentFallback:
+				allowHybridDocumentFallback || (isInPersonIenBookingClient && assigned.length > 0),
 			assignedDocumentFileIds: assigned,
 			attachments:
 				(defaultDocAttachmentsQ.data as
@@ -300,6 +307,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		allowHybridDocumentFallback,
 		appointmentId,
 		defaultDocAttachmentsQ.data,
+		isInPersonIenBookingClient,
 		guestAssignedDocs.documentIds,
 		isHybridIenBookingClient,
 		isIenGuestInvitee,

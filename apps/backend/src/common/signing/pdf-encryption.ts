@@ -1,13 +1,14 @@
 /**
- * Whether a PDF is password-encrypted. Two checks, either one is enough to say yes:
+ * Whether a PDF is password-encrypted. Used before anything goes to the Supreme Court: an encrypted
+ * copy must never be sent there.
  *
- * - the bytes mention `/Encrypt` anywhere (cheap; may over-report on a document that merely
- *   contains that text, which errs on the safe side);
- * - a trailer (or cross-reference stream dictionary) reached from the last `startxref`, following
- *   `/Prev`, carries an `/Encrypt` entry.
- *
- * Used before anything goes to the Supreme Court: an encrypted copy must never be sent there.
+ * {@link pdfIsEncrypted} reads the parsed trailer chain (`startxref` -> `/Prev` -> `/XRefStm`,
+ * classic tables and cross-reference streams alike, shared with uploads via `@repo/contracts`).
+ * A document whose text merely contains "/Encrypt" is no longer refused; only when no trailer can be
+ * read at all does it fall back to the byte scan, which still errs on the safe side.
  */
+
+import { pdfIsEncrypted as pdfTrailerChainEncrypted } from "@repo/contracts"
 
 const ENCRYPT = Buffer.from("/Encrypt")
 const STARTXREF = Buffer.from("startxref")
@@ -41,9 +42,14 @@ export function pdfTrailerEncrypted(bytes: Uint8Array): boolean {
 	return false
 }
 
-/** Both checks. Prefer this one. */
+/**
+ * The parsed trailer chain, or either legacy check when the file is unusual enough that pdf-lib
+ * style parsing found no trailer (so nothing the old check refused for a real `/Encrypt` entry
+ * now passes). Prefer this one.
+ */
 export function pdfIsEncrypted(bytes: Uint8Array): boolean {
-	return pdfBytesMentionEncrypt(bytes) || pdfTrailerEncrypted(bytes)
+	if (bytes.length === 0) return false
+	return pdfTrailerChainEncrypted(bytes) || pdfTrailerEncrypted(bytes)
 }
 
 /**

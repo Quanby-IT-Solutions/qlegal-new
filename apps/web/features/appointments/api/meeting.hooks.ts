@@ -243,6 +243,30 @@ export function useGrantEnpFaultMeetingExtensionMutation() {
 	})
 }
 
+export function useSwitchPendingExtensionToEnpFaultMutation() {
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; reason: string; idempotencyKey: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.switchPendingExtensionToEnpFault({
+				appointmentId: input.appointmentId,
+				reason: input.reason,
+				idempotencyKey: input.idempotencyKey,
+			}) as Promise<{
+				replayed: boolean
+				charged: boolean
+				blocksChargedTotal: number
+				blocksJustCharged: number
+				tokensCharged: number
+				meetingEndsAt: string | null
+				nextBlockWillChargeTokens: number
+				message: string | null
+				availableTokens: number
+				tokenDebt: number
+				sessionRoomId: string | null
+			}>,
+	})
+}
+
 export function useSyncMeetingTimeBlockMutation() {
 	return useMutation({
 		mutationFn: async (input: {

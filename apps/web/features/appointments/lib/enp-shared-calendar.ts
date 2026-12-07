@@ -4,6 +4,7 @@ import { appointmentsForSessionList } from "@/features/appointments/lib/appointm
 import {
 	transactionDayKey,
 	transactionStart,
+	transactionViewDetailsDestination,
 } from "@/features/notary-directory/lib/transaction-calendar"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
@@ -75,4 +76,26 @@ export function groupEnpCalendarByDay(
 	}
 	for (const day of byDay.values()) day.sort((a, b) => a.start.getTime() - b.start.getTime())
 	return byDay
+}
+
+/**
+ * Where Appointments calendar "View details" goes.
+ *
+ * Sessions the ENP conducts always open the appointment page. Documents the ENP uploaded
+ * for another notary open the existing document-review page when a linked upload exists,
+ * otherwise they fall back to the appointment page.
+ */
+export function enpAppointmentsCalendarDetailsHref(
+	appointment: Pick<Appointment, "id" | "status"> &
+		Partial<Pick<Appointment, "viewerIsGuestInvitee">>,
+	source: EnpCalendarSource,
+	uploadIdByAppointment: ReadonlyMap<string, string>
+): `/appointments/${string}` | `/upload-document/${string}` {
+	if (source === "uploaded") {
+		const destination = transactionViewDetailsDestination(appointment, uploadIdByAppointment, {
+			opensPage: true,
+		})
+		if (destination.kind === "upload") return `/upload-document/${destination.uploadId}`
+	}
+	return `/appointments/${appointment.id}`
 }

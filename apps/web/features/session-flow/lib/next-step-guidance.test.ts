@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest"
 import { AppointmentStatusEnum, DocumentReviewRequestStatusEnum } from "@repo/contracts"
 
 import {
+	CERTIFY_CTC_ACTION,
 	clientAppointmentNextStep,
 	clientReviewNextStep,
 	CONFIRM_NOTARIAL_BOOK_ACTION,
-	CERTIFY_CTC_ACTION,
 	ctcClientPaymentStep,
 	enpAppointmentNextStep,
-	PAY_CTC_FEE_ACTION,
 	enpReviewNextStep,
+	PAY_CTC_FEE_ACTION,
 	VERIFY_PRESENCE_AND_SIGN_ACTION,
 } from "./next-step-guidance"
 
@@ -29,6 +29,8 @@ describe("CTC fee quote guidance (RON-141)", () => {
 		const step = ctcClientPaymentStep(true)
 		expect(step.action).toBeNull()
 		expect(step.waitingOnOthers).toBe(true)
+		expect(step.instruction).toBe("Waiting for the ENP's confirmation of your payment")
+		expect(step.instruction).not.toMatch(/Review quote|confirm the session|approval/i)
 	})
 })
 
@@ -108,6 +110,13 @@ describe("ENP next-step guidance map", () => {
 		expect(enpAppointmentNextStep("confirmed", openGates).action).toBe("Start session")
 	})
 
+	it("offers Open IEN session on a live in-person IEN appointment, Rejoin session otherwise", () => {
+		expect(
+			enpAppointmentNextStep("in_session", { ...openGates, ienInPersonQuicksign: true }).action
+		).toBe("Open IEN session")
+		expect(enpAppointmentNextStep("in_session", openGates).action).toBe("Rejoin session")
+	})
+
 	it("offers Open IEN session on a confirmed in-person IEN appointment once details are reviewed", () => {
 		const step = enpAppointmentNextStep("confirmed", {
 			...openGates,
@@ -141,6 +150,13 @@ describe("ENP next-step guidance map", () => {
 		const step = enpAppointmentNextStep("ended", openGates)
 		expect(step.waitingOnOthers).toBe(true)
 		expect(step.instruction).toMatch(/notarized document publishes shortly/i)
+	})
+
+	it("says the notarized document is published once the notarization is complete", () => {
+		const step = enpAppointmentNextStep("ended", { ...openGates, notarizationComplete: true })
+		expect(step.waitingOnOthers).toBe(false)
+		expect(step.instruction).toMatch(/notarized document has been published/i)
+		expect(step.instruction).not.toMatch(/publishes shortly/i)
 	})
 
 	it("describes a complete consultation upload without notarization delivery copy", () => {

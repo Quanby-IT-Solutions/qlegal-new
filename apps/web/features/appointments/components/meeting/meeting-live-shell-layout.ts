@@ -13,3 +13,21 @@ export const meetingVideoColumnClassName =
 
 export const meetingSidebarColumnClassName =
 	"bg-background border-border flex h-full min-h-[min(50vh,28rem)] min-w-0 flex-col overflow-hidden border-t px-3 py-3 lg:min-h-0 lg:border-t-0 lg:border-l"
+
+/**
+ * Compact (below lg) Meet-style shell: fixed to the visible viewport (`--live-vvh` from
+ * `useLiveSessionViewportLock`, falling back to `100dvh`), no page scroll, safe-area insets.
+ * Fixed rather than in-flow so ancestor `min-h-screen` (100vh = iOS large viewport) can't
+ * add a scrollable gap. Desktop keeps the classes above untouched.
+ */
+export const meetingCompactShellClassName =
+	"fixed inset-x-0 top-0 z-0 flex h-[var(--live-vvh,100dvh)] w-full min-w-0 translate-y-[var(--live-vvt,0px)] flex-col overflow-hidden overscroll-none bg-background pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-0 pl-[max(0.5rem,env(safe-area-inset-left))]"
+
+export const meetingCompactStageCardClassName =
+	"min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl bg-black shadow-md"
+
+export const meetingCompactVideoColumnClassName =
+	"relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-black"
+
+export const meetingCompactSheetClassName =
+	"gap-2 rounded-t-2xl px-3 pt-12 pb-[max(0.75rem,env(safe-area-inset-bottom))] data-[side=bottom]:h-[min(85dvh,46rem)]"

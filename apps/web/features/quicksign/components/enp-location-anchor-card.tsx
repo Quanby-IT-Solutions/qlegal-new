@@ -24,6 +24,15 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetFooter,
+	SheetHeader,
+	SheetTitle,
+} from "@/core/components/ui/sheet"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import {
@@ -45,6 +54,9 @@ import {
 } from "@/features/sessions/components/lobby-location-blocker"
 
 import { enpCertificationRequired } from "../lib/ien-enp-signing-steps"
+import { useViewportCappedSheetStyle } from "../lib/use-viewport-capped-sheet-style"
+
+const ATTESTATION_PLACEHOLDER_PATTERN = /\{\{[A-Z0-9_]+\}\}/
 
 interface EnpLocationAnchorCardProps {
 	appointmentId: string | undefined
@@ -91,6 +103,8 @@ export function EnpLocationAnchorCard({
 	)
 	/** Prevents auto-capture from re-firing when mutation/query objects change identity. */
 	const autoCaptureStartedRef = React.useRef(false)
+	const isMobile = useIsMobile()
+	const mobileSheetStyle = useViewportCappedSheetStyle(open && isMobile)
 	const profileQ = useAuthProfileMeQuery()
 	const dailyLivenessRequired = profileQ.data?.dailyLivenessRequired === true
 
@@ -234,6 +248,19 @@ export function EnpLocationAnchorCard({
 		setEditableAttestationText(attestationText)
 	}, [attestationText])
 
+	/** Mobile: set when the primary starts the certification → location chain. */
+	const mobileChainStartedRef = React.useRef(false)
+	React.useEffect(() => {
+		if (!open) mobileChainStartedRef.current = false
+	}, [open])
+	React.useEffect(() => {
+		if (!isMobile || !open || !ready || !mobileChainStartedRef.current) return
+		// The chain finished: close, or carry on to the ENP seal, without a second tap.
+		mobileChainStartedRef.current = false
+		if (continueToEnpSeal) onContinueToEnpSeal()
+		else onOpenChange(false)
+	}, [continueToEnpSeal, isMobile, onContinueToEnpSeal, onOpenChange, open, ready])
+
 	async function recordCertification() {
 		if (
 			!requireEnpAttestation ||
@@ -263,6 +290,215 @@ export function EnpLocationAnchorCard({
 	}
 
 	if (!enabled || !appointmentId) return null
+
+	const locationChecks = locationReady ? (
+		<div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+			<HugeiconsIcon icon={CheckmarkCircle02FreeIcons} className="size-4" />
+			Signing location set
+		</div>
+	) : certificationSatisfied ? (
+		<div className={cn("grid grid-cols-1 gap-3", dailyLivenessRequired && "sm:grid-cols-2")}>
+			<DailyLivenessSessionGate
+				onVerifiedChange={setLivenessVerified}
+				compact
+				title="Today's liveness"
+				description="Once per day (Asia/Manila). Start it here on your first session; later sessions reuse the pass."
+				className="bg-background h-full"
+			/>
+			<LobbyLocationBlocker
+				appointmentId={appointmentId}
+				role="enp"
+				livenessVerified={livenessVerified}
+				requiresPriorLiveness={dailyLivenessRequired}
+				onVerifiedChange={setLocationVerified}
+				compact
+				title="Confirm anchor location"
+				compactDescription={
+					dailyLivenessRequired
+						? "After today's liveness, we check VPN/proxy and GPS before saving this ENP anchor."
+						: "We check VPN/proxy and GPS before saving this ENP anchor."
+				}
+				description={
+					dailyLivenessRequired
+						? "After today's liveness is complete, we check for VPN or proxy, then verify GPS before saving this ENP anchor."
+						: "We check for VPN or proxy, then verify GPS before saving this ENP anchor."
+				}
+				awaitingLivenessMessage={
+					dailyLivenessRequired
+						? "Complete today's liveness above first. Location access will be requested after that."
+						: "Allow location access so we can save this ENP anchor."
+				}
+				permissionPromptMessage="Allow location access so we can save this ENP anchor."
+				geolocationTimeoutMs={60_000}
+				onVerifiedLocationChange={setVerifiedLocation}
+				className="bg-background h-full"
+			/>
+		</div>
+	) : null
+
+	if (isMobile) {
+		// Mobile: one primary chains the certification, then the location check (which runs on its own
+		// once the certification is saved). A failed save becomes "Try again" for the location only.
+		const hasPlaceholders = ATTESTATION_PLACEHOLDER_PATTERN.test(attestationText)
+		const primary: {
+			label: string
+			disabled: boolean
+			loading: boolean
+			hint: string | null
+			onClick: () => void
+		} = certificationLoading
+			? {
+					label: "Confirm location",
+					disabled: true,
+					loading: true,
+					hint: null,
+					onClick: () => {},
+				}
+			: certificationRequired
+				? {
+						label: "Confirm location",
+						disabled: !acknowledged || previewQ.isPending || recordAttestation.isPending,
+						loading: recordAttestation.isPending,
+						hint: acknowledged
+							? "Records your certification, then verifies your location."
+							: "Tick the acknowledgment to continue.",
+						onClick: () => {
+							mobileChainStartedRef.current = true
+							void recordCertification()
+						},
+					}
+				: !locationReady
+					? captureError
+						? {
+								label: "Try again",
+								disabled: capturing,
+								loading: capturing,
+								hint: requireEnpAttestation
+									? "Certification is already saved. Only the location check runs again."
+									: null,
+								onClick: () => {
+									mobileChainStartedRef.current = true
+									capture(true)
+								},
+							}
+						: {
+								label: capturing ? "Recording location…" : "Checking location…",
+								disabled: true,
+								loading: capturing,
+								hint: capturing ? null : "Finish the location check above.",
+								onClick: () => {},
+							}
+					: {
+							label: continueToEnpSeal ? "Continue to ENP seal" : "Done",
+							disabled: false,
+							loading: false,
+							hint: null,
+							onClick: () => {
+								if (continueToEnpSeal) onContinueToEnpSeal()
+								else onOpenChange(false)
+							},
+						}
+
+		return (
+			<Sheet open={open} onOpenChange={onOpenChange} disablePointerDismissal={false}>
+				<SheetContent
+					side="bottom"
+					className="max-h-[90dvh] gap-0 overflow-hidden rounded-t-2xl p-0 sm:max-w-none"
+					style={mobileSheetStyle}
+					data-testid="enp-location-sheet"
+				>
+					<SheetHeader className="shrink-0 border-b px-4 pt-4 pb-3">
+						<div className="flex items-start gap-3 pr-10">
+							<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-full">
+								<HugeiconsIcon icon={MapPinFreeIcons} className="size-5" />
+							</div>
+							<div className="min-w-0 space-y-1">
+								<SheetTitle className="text-lg font-semibold">Confirm signing location</SheetTitle>
+								<SheetDescription className="text-xs leading-snug">
+									Your signing location will be recorded for this session. Turn off any VPN and make
+									sure your IP and GPS location are available.
+								</SheetDescription>
+							</div>
+						</div>
+					</SheetHeader>
+					<div
+						data-testid="enp-location-sheet-body"
+						className="min-h-0 flex-1 touch-pan-y space-y-3 overflow-y-auto overscroll-contain px-4 py-3"
+					>
+						{certificationRequired ? (
+							certificationLoading || previewQ.isPending ? (
+								<div className="text-muted-foreground flex items-center gap-2 text-sm">
+									<HugeiconsIcon icon={Loading01FreeIcons} className="size-4 animate-spin" />
+									Loading notarial certification…
+								</div>
+							) : (
+								<IenAttestationPrompt
+									role="enp"
+									notarizationType={
+										(notarizationType ?? "acknowledgment") as NotarialAttestationActType
+									}
+									attestationText={attestationText}
+									editable={hasPlaceholders}
+									editableText={editableAttestationText}
+									onEditableTextChange={setEditableAttestationText}
+									acknowledged={acknowledged}
+									onAcknowledgedChange={setAcknowledged}
+									disabled={recordAttestation.isPending}
+									compact
+									expandText
+								/>
+							)
+						) : requireEnpAttestation && attestationDocumentReady && sessionAttested ? (
+							<div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+								<HugeiconsIcon icon={CheckmarkCircle02FreeIcons} className="size-4" />
+								Notarial certification confirmed for this session
+							</div>
+						) : null}
+						{certificationError ? (
+							<p className="text-destructive text-sm" role="alert">
+								{certificationError}
+							</p>
+						) : null}
+						{locationChecks}
+						{captureError ? (
+							<p className="text-destructive text-sm" role="alert">
+								{captureError}
+							</p>
+						) : null}
+					</div>
+					<SheetFooter className="shrink-0 gap-2 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+						<div className="flex gap-2">
+							<Button
+								type="button"
+								variant="outline"
+								className="h-12 flex-1 rounded-xl text-base"
+								onClick={() => onOpenChange(false)}
+							>
+								Cancel
+							</Button>
+							<Button
+								type="button"
+								className="h-12 flex-[1.4] rounded-xl text-base font-semibold"
+								disabled={primary.disabled}
+								aria-busy={primary.loading || undefined}
+								onClick={primary.onClick}
+							>
+								{primary.loading ? (
+									<HugeiconsIcon icon={Loading01FreeIcons} className="mr-2 size-4 animate-spin" />
+								) : null}
+								{primary.label}
+							</Button>
+						</div>
+						{primary.hint ? (
+							<p className="text-muted-foreground text-right text-xs leading-snug">
+								{primary.hint}
+							</p>
+						) : null}
+					</SheetFooter>
+				</SheetContent>
+			</Sheet>
+		)
+	}
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -340,55 +576,7 @@ export function EnpLocationAnchorCard({
 						</div>
 					) : null}
 
-					{locationReady ? (
-						<div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-							<HugeiconsIcon icon={CheckmarkCircle02FreeIcons} className="size-4" />
-							Signing location set
-						</div>
-					) : certificationSatisfied ? (
-						<div
-							className={cn(
-								"grid grid-cols-1 gap-3",
-								dailyLivenessRequired && "sm:grid-cols-2"
-							)}
-						>
-							<DailyLivenessSessionGate
-								onVerifiedChange={setLivenessVerified}
-								compact
-								title="Today's liveness"
-								description="Once per day (Asia/Manila). Start it here on your first session; later sessions reuse the pass."
-								className="bg-background h-full"
-							/>
-							<LobbyLocationBlocker
-								appointmentId={appointmentId}
-								role="enp"
-								livenessVerified={livenessVerified}
-								requiresPriorLiveness={dailyLivenessRequired}
-								onVerifiedChange={setLocationVerified}
-								compact
-								title="Confirm anchor location"
-								compactDescription={
-									dailyLivenessRequired
-										? "After today's liveness, we check VPN/proxy and GPS before saving this ENP anchor."
-										: "We check VPN/proxy and GPS before saving this ENP anchor."
-								}
-								description={
-									dailyLivenessRequired
-										? "After today's liveness is complete, we check for VPN or proxy, then verify GPS before saving this ENP anchor."
-										: "We check for VPN or proxy, then verify GPS before saving this ENP anchor."
-								}
-								awaitingLivenessMessage={
-									dailyLivenessRequired
-										? "Complete today's liveness above first. Location access will be requested after that."
-										: "Allow location access so we can save this ENP anchor."
-								}
-								permissionPromptMessage="Allow location access so we can save this ENP anchor."
-								geolocationTimeoutMs={60_000}
-								onVerifiedLocationChange={setVerifiedLocation}
-								className="bg-background h-full"
-							/>
-						</div>
-					) : null}
+					{locationChecks}
 
 					{capturing ? (
 						<div className="text-muted-foreground flex items-center gap-2 text-sm">

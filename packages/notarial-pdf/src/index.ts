@@ -56,11 +56,30 @@ export {
 	type Rect,
 	type StoredCertificateGeometry,
 } from "./certificate-layout.js"
-export { CERTIFICATE_V11 } from "./certificate-layout-v11.js"
+export {
+	CERTIFICATE_V11,
+	// QLegal host patch: the land acknowledgment's wide, empty left margin.
+	CERTIFICATE_V11_MARGIN,
+	mapRectToPage,
+	wideLeftMarginWidth,
+	type CertificateBodyTransform,
+} from "./certificate-layout-v11.js"
+// QLegal host patch: the land certificate's auto-placed field boxes.
+export {
+	LAND_BLANK_FIELD,
+	LAND_BLANK_KEYS,
+	LAND_MARGIN_SIGNATURE,
+	landBlankFieldBoxes,
+	landMarginSignatureFieldBoxes,
+	type CertificateFieldBox,
+	type LandBlankKey,
+} from "./certificate-land-fields.js"
 // QLegal host patch (T-015b): the host pre-checks a corrected ENP name/roll.
 export { assertNotaryTextFitsV11 } from "./certificate-v11-render.js"
 export { certificateNotaryPrefill, type CertificateNotaryPrefill } from "./certificate-prefill.js"
 export {
+	CERTIFICATE_NOT_APPLICABLE,
+	CERTIFICATE_NOT_APPLICABLE_AFFIANT,
 	certificateDetailValues,
 	certificateNotarialRegistryId,
 	edstDetailLines,
@@ -73,9 +92,11 @@ export { composeResolvedNotarizedPdf } from "./compose-resolved-notarized-pdf.js
 export { CertificateLayoutOverflowError, NotarialRenderError } from "./errors.js"
 export {
 	clauseKeyForAct,
+	clauseKeyForRenderInput,
 	clauseOverrideFor,
 	enbEntryFor,
 	juratSnapshotFromNotarialRenderInput,
+	notarialLayoutForRenderInput,
 	parseNotarialRenderInput,
 	renderNotarialCertificate,
 } from "./render-notarial-certificate.js"
@@ -182,6 +203,8 @@ export {
 	REFERENCE_SC_PORTALS,
 	CARD_CORNER_MARGIN,
 	CARD_LABEL_GAP,
+	CTC_COPY_STAMP_FRAME,
+	ctcCopyStampBox,
 	MIN_CARD_SCALE,
 	referenceCardBorderPath,
 	referenceDocumentCard,
@@ -189,6 +212,11 @@ export {
 	notarialPageLayouts,
 	placedSealCard,
 	stampNotarialDocumentPages,
+	JUANNOTARIO_FOOTER_NOTE,
+	PRC_FOOTER_NOTE,
+	DFA_FOOTER_NOTE,
+	FOOTER_NOTE_FRAME,
+	footerNoteLayout,
 	type DocumentPageStamp,
 	type NotarialPageLayout,
 	describeFrameSkips,

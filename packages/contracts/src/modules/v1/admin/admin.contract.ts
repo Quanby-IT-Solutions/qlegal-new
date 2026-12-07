@@ -35,6 +35,11 @@ import {
 	ProfessionalDossierSchema,
 } from "./admin-professionals.schema.js"
 import {
+	AdminManualIdentityInputSchema,
+	AdminManualIdentitySummarySchema,
+	AdminSaveManualIdentityInputSchema,
+} from "./admin-manual-identity.schema.js"
+import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
@@ -345,6 +350,28 @@ export const adminContract = {
 		})
 		.input(AdminSetUserEmailMfaSchema)
 		.output(AdminUserSchema),
+
+	getUserManualIdentity: oc
+		.route({
+			method: "GET",
+			path: "/admin/users/manual-identity",
+			summary:
+				"A user's manual government ID (if any) with short-lived signed image links, plus their latest HyperVerge attempt (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminManualIdentityInputSchema)
+		.output(AdminManualIdentitySummarySchema),
+
+	saveUserManualIdentity: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/manual-identity",
+			summary:
+				"Record or replace a manual government ID HyperVerge does not support and mark the user identity-verified (super_admin, audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminSaveManualIdentityInputSchema)
+		.output(AdminManualIdentitySummarySchema),
 
 	setUserAccountTier: oc
 		.route({

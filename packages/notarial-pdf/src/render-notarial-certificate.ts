@@ -1,6 +1,10 @@
 import { PDFDocument } from "pdf-lib"
 
-import { type CertificateClauseKey } from "@repo/qsign-contracts/jurat-layout"
+import {
+	NOTARIAL_INSTRUMENT_INFO,
+	type CertificateClauseKey,
+	type NotarialLayoutKey,
+} from "@repo/qsign-contracts/jurat-layout"
 import {
 	NotarialRenderInputSchema,
 	type NotarialRenderAct,
@@ -56,6 +60,28 @@ export function clauseKeyForAct(act: NotarialRenderAct): CertificateClauseKey {
 		default:
 			return "JURAT"
 	}
+}
+
+/**
+ * Clause key for a whole render input: the instrument's own clause when the
+ * host names one and the act is the instrument's (QLegal host patch, e.g. a
+ * Contract Affecting Land acknowledgment), otherwise {@link clauseKeyForAct}.
+ */
+export function clauseKeyForRenderInput(
+	input: Pick<NotarialRenderInput, "actType" | "instrument">
+): CertificateClauseKey {
+	const instrument = input.instrument ? NOTARIAL_INSTRUMENT_INFO[input.instrument] : null
+	if (instrument && clauseKeyForAct(input.actType) === instrument.act) return instrument.clause
+	return clauseKeyForAct(input.actType)
+}
+
+/** The `NOTARIAL_LAYOUTS` key a render input's certificate is composed as. */
+export function notarialLayoutForRenderInput(
+	input: Pick<NotarialRenderInput, "actType" | "instrument">
+): NotarialLayoutKey | null {
+	const instrument = input.instrument ? NOTARIAL_INSTRUMENT_INFO[input.instrument] : null
+	if (instrument && clauseKeyForRenderInput(input) === instrument.clause) return instrument.layout
+	return null
 }
 
 /** Host wording for this act, or undefined so the current template is used. */
@@ -160,7 +186,7 @@ export async function renderNotarialCertificate(
 ): Promise<Uint8Array> {
 	const input = parseNotarialRenderInput(raw)
 	const override = clauseOverrideFor(input)
-	const clause = clauseKeyForAct(input.actType)
+	const clause = clauseKeyForRenderInput(input)
 	// New host renders use the Rule I seal. Omitted clause text still follows
 	// the current template: a jurat keeps v6's sentence, every other act keeps
 	// v8's sections. The version number is what makes v1–v9 re-renderable.
