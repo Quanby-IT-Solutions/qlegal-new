@@ -3249,8 +3249,11 @@ export function AppointmentMeetingContent({
 			className={cn(
 				"flex min-h-11 w-full shrink-0 items-center gap-1 rounded-md border pr-1 pl-3 text-xs leading-snug short-landscape:min-h-8",
 				compactNoticeToneClassName[firstCompactNotice.tone],
-				// Short landscape: the open drawer needs the height, and the notice is in Documents too.
-				compactPanelOpen && "short-landscape:hidden"
+				// Short landscape: hide only the dismissible payment-received notice, and only while Documents is open.
+				firstCompactNoticeIsPaymentReceived &&
+					compactPanelOpen &&
+					meetingSidebarTab === "docs" &&
+					"short-landscape:hidden"
 			)}
 		>
 			<button
