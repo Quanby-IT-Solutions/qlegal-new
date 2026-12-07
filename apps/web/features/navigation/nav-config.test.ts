@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { ENTERPRISE_SECRETARY_HREFS } from "@/features/secretary/lib/secretary-kind-context"
 
 import {
+	clientNavItems,
 	enpNavHelpTextByHref,
 	enpNavItems,
 	enpNavSections,
@@ -151,6 +152,14 @@ describe("admin navigation", () => {
 		for (const role of ["admin", "super_admin", "operations_admin", "enp", "client"] as const) {
 			expect(getNavItemsByRole(role).map(item => item.href)).not.toContain("/admin/bookings")
 		}
+	})
+})
+
+describe("client navigation", () => {
+	it("does not put Notarial Request in the client sidebar; it lives on Transactions", () => {
+		expect(clientNavItems.map(item => item.href)).not.toContain("/notarial-request")
+		expect(getNavItemsByRole("client").map(item => item.href)).not.toContain("/notarial-request")
+		expect(enpNavItems.map(item => item.href)).toContain("/notarial-request")
 	})
 })
 

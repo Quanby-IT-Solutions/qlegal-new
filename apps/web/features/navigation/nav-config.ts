@@ -41,7 +41,6 @@ export const clientNavItems: NavItem[] = [
 	// ENB Access lives under admin (ENA) — not principal/client nav.
 	{ label: "QChat", href: "/qchat" as Route },
 	{ label: "Billing statements", href: "/billing-statements" as Route, overflow: true },
-	{ label: "Notarial Request", href: "/notarial-request" as Route, overflow: true },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -135,7 +134,6 @@ export const clientNavHelpTextByHref: Record<string, string> = {
 	"/notarized": "Your documents that have been notarized.",
 	"/qchat": "Chat with your notary and support.",
 	"/billing-statements": "Your billing statements and payment history.",
-	"/notarial-request": "Request a certified true copy of a notarized document.",
 }
 
 export const adminNavItems: NavItem[] = [
