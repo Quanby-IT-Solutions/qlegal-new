@@ -3,8 +3,8 @@
 @source "../../../../packages/signing-ui/src";
 
 @custom-variant dark (&:is(.dark *));
-/* Short landscape phones (compact live session): 500px tall or less. */
-@custom-variant short-landscape (@media (orientation: landscape) and (max-height: 500px));
+/* Short landscape phones (compact live session): 500px tall or less, under the compact max width. */
+@custom-variant short-landscape (@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px));
 
 @theme inline {
 	--color-background: var(--background);
