@@ -976,12 +976,33 @@ function DocumentInstrumentCard({
 								total: signersResult?.totalCount ?? 0,
 							}
 						: { kind: "plain" }
-	const rowStatusKey = JSON.stringify(rowStatus)
 	const attachmentFileObjectId = attachment.fileObjectId
+	const rowStatusKind = rowStatus.kind
+	const rowStatusSigned = rowStatus.kind === "signing" ? rowStatus.signed : 0
+	const rowStatusTotal = rowStatus.kind === "signing" ? rowStatus.total : 0
+	const rowStatusPreSigned = rowStatus.kind === "unsigned" ? rowStatus.preSigned : false
+	const rowStatusLocked = rowStatus.kind === "signed" ? rowStatus.locked : false
 	React.useEffect(() => {
 		if (!compact || !onRowStatus) return
-		onRowStatus(attachmentFileObjectId, JSON.parse(rowStatusKey) as DocRowStatus)
-	}, [compact, onRowStatus, attachmentFileObjectId, rowStatusKey])
+		const status: DocRowStatus =
+			rowStatusKind === "unsigned"
+				? { kind: "unsigned", preSigned: rowStatusPreSigned }
+				: rowStatusKind === "signing"
+					? { kind: "signing", signed: rowStatusSigned, total: rowStatusTotal }
+					: rowStatusKind === "signed"
+						? { kind: "signed", locked: rowStatusLocked }
+						: { kind: rowStatusKind }
+		onRowStatus(attachmentFileObjectId, status)
+	}, [
+		compact,
+		onRowStatus,
+		attachmentFileObjectId,
+		rowStatusKind,
+		rowStatusSigned,
+		rowStatusTotal,
+		rowStatusPreSigned,
+		rowStatusLocked,
+	])
 	React.useEffect(() => {
 		if (!compact || !onRowStatus) return undefined
 		return () => onRowStatus(attachmentFileObjectId, null)
