@@ -315,9 +315,9 @@ export function CompactPanelFrame({
 				>
 					{docked ? (
 						<div
-						aria-hidden
-						className="flex h-4 w-full items-center justify-center short-landscape:hidden"
-					>
+							aria-hidden
+							className="flex h-4 w-full items-center justify-center short-landscape:hidden"
+						>
 							<span className="bg-muted-foreground/30 h-1 w-10 rounded-full" />
 						</div>
 					) : (
