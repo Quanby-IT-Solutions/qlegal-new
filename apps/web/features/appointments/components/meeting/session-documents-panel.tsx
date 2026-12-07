@@ -396,7 +396,7 @@ function MeetingDocumentsPosTotal({
 			<div
 				className={cn(
 					compact
-						? "flex min-h-14 w-full flex-nowrap items-center gap-2 ps-3 pe-0"
+						? "flex min-h-14 w-full flex-nowrap items-center gap-2 ps-3 pe-0 short-landscape:min-h-9"
 						: "hover:bg-muted/40 flex w-full flex-wrap items-center gap-x-2 gap-y-1.5 transition-colors",
 					!compact && (stickyFooter ? "px-3 py-2" : "px-4 py-2.5")
 				)}
@@ -404,7 +404,7 @@ function MeetingDocumentsPosTotal({
 				<CollapsibleTrigger
 					className={cn(
 						"group flex min-w-0 flex-1 items-center gap-2 text-left",
-						compact && "min-h-11"
+						compact && "min-h-11 short-landscape:min-h-9"
 					)}
 					aria-label="Toggle session charges"
 				>
@@ -412,12 +412,12 @@ function MeetingDocumentsPosTotal({
 						<p
 							className={cn(
 								"text-[0.625rem] font-semibold uppercase",
-								compact ? "tracking-[0.14em]" : "tracking-[0.2em]"
+								compact ? "tracking-[0.14em] short-landscape:hidden" : "tracking-[0.2em]"
 							)}
 						>
 							Session charges
 						</p>
-						<p className="mt-0.5 text-sm font-semibold tabular-nums">
+						<p className={cn("mt-0.5 text-sm font-semibold tabular-nums", compact && "short-landscape:mt-0 short-landscape:text-xs")}>
 							{formatFeePhp(headerTotalPhp)}
 							{paymentStatus?.paid ? (
 								<span className="text-muted-foreground ml-2 text-xs font-normal">· Paid</span>
@@ -444,12 +444,14 @@ function MeetingDocumentsPosTotal({
 						exportInput={exportInput}
 						paymentStatus={paymentStatus}
 						size={compact ? "lg" : "xs"}
-						className={compact ? undefined : "max-sm:ms-0 max-sm:w-full max-sm:justify-end"}
+						className={cn(
+							compact ? "short-landscape:hidden" : "max-sm:ms-0 max-sm:w-full max-sm:justify-end"
+						)}
 					/>
 				) : null}
 				{compact ? (
 					<CollapsibleTrigger
-						className="group text-muted-foreground flex size-11 shrink-0 items-center justify-center focus-visible:ring-2 focus-visible:outline-none"
+						className="group text-muted-foreground flex size-11 shrink-0 items-center justify-center focus-visible:ring-2 focus-visible:outline-none short-landscape:size-9"
 						aria-label="Toggle session charges"
 					>
 						<HugeiconsIcon
@@ -2313,9 +2315,14 @@ export function SessionDocumentsPanel({
 					{!isConsultationViewOnly ? (
 						<div
 							data-slot="compact-signing-bar"
-							className="flex min-h-12 shrink-0 items-center justify-between gap-2 ps-3 pe-3"
+							className={cn(
+								"flex min-h-12 shrink-0 items-center justify-between gap-2 ps-3 pe-3",
+								showCompactInitiateAll
+									? "short-landscape:h-9 short-landscape:min-h-9 short-landscape:justify-end short-landscape:py-0"
+									: "short-landscape:hidden"
+							)}
 						>
-							<div aria-live="polite" className="flex min-w-0 items-center">
+							<div aria-live="polite" className="flex min-w-0 items-center short-landscape:hidden">
 								{allSigned ? (
 									<HugeiconsIcon
 										icon={Tick02Icon}
@@ -2373,7 +2380,7 @@ export function SessionDocumentsPanel({
 							{showCompactInitiateAll ? (
 								<Button
 									type="button"
-									className="h-11 shrink-0 px-4 text-sm font-semibold"
+									className="h-11 shrink-0 px-4 text-sm font-semibold short-landscape:h-9"
 									disabled={isInitiatingAll || createProject.isPending}
 									onClick={openInitiateAllFlow}
 								>
@@ -2389,7 +2396,7 @@ export function SessionDocumentsPanel({
 					<div
 						ref={listRef}
 						onScroll={updateListFade}
-						className="border-border/70 min-h-[7.5rem] flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain border-t [scrollbar-gutter:stable] short-landscape:min-h-0"
+						className="border-border/70 min-h-[7.5rem] flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain border-t [scrollbar-gutter:stable] short-landscape:min-h-11"
 					>
 						<div className="mx-auto w-full max-w-[40rem]">
 							{bookedTypesQ.isError ? (
