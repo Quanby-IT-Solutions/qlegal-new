@@ -152,7 +152,6 @@ export function CompactTabBar({
 		<nav
 			ref={navRef}
 			data-slot="meeting-compact-tabbar"
-			data-joined={joined ? "true" : undefined}
 			aria-label="Session panels"
 			className={cn(
 				"bg-background border-border/70 relative -mr-[max(0.5rem,env(safe-area-inset-right))] -ml-[max(0.5rem,env(safe-area-inset-left))] flex h-[calc(3.5rem+max(0.5rem,env(safe-area-inset-bottom)))] shrink-0 items-stretch pr-[env(safe-area-inset-right)] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] landscape:h-[calc(2.75rem+max(0.5rem,env(safe-area-inset-bottom)))]",
@@ -256,7 +255,12 @@ export function CompactPanelFrame({
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key !== "Escape" || event.defaultPrevented) return
 			// An open dialog or action sheet handles its own Escape first.
-			if (document.querySelector('[role="dialog"][data-state="open"]')) return
+			if (
+				document.querySelector(
+					'[role="dialog"][data-open], [role="alertdialog"][data-open], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+				)
+			)
+				return
 			actions.current.onClose()
 		}
 		document.addEventListener("keydown", onKeyDown)
