@@ -8,11 +8,12 @@ import { ClientTransactionsContent } from "./client-transactions-content"
 
 const nav = vi.hoisted(() => ({
 	replace: vi.fn(),
+	push: vi.fn(),
 	searchParams: new URLSearchParams(),
 }))
 
 vi.mock("next/navigation", () => ({
-	useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
+	useRouter: () => ({ replace: nav.replace, push: nav.push }),
 	usePathname: () => "/transactions",
 	useSearchParams: () => nav.searchParams,
 }))
@@ -37,12 +38,20 @@ vi.mock("@/features/notary-directory/components/transaction-directories", () => 
 	FindLawyerDirectory: () => <div>lawyer directory</div>,
 	FindNotaryDirectory: () => <div>notary directory</div>,
 }))
-vi.mock("@/features/notary-directory/components/transactions-calendar", () => ({ TransactionsCalendar: () => null }))
+vi.mock("@/features/notary-directory/components/transactions-calendar", () => ({
+	TransactionsCalendar: () => null,
+}))
 vi.mock("@/features/notary-directory/components/book-notarization-booking-quotes", () => ({
 	BookNotarizationBookingQuotes: () => null,
 }))
 vi.mock("@/features/notary-directory/components/book-notarization-page-actions", () => ({
-	BookNotarizationPageActions: () => null,
+	BookNotarizationPageActions: ({
+		label,
+		showButton = true,
+	}: {
+		label?: string
+		showButton?: boolean
+	}) => (showButton === false ? null : <button type="button">{label}</button>),
 }))
 vi.mock("@/features/appointments/components/principal-ien-signing-content", () => ({
 	PrincipalIenSigningContent: () => null,
@@ -140,6 +149,18 @@ describe("the Transactions bar separates filters from actions", () => {
 			expect(action).not.toHaveAttribute("role", "tab")
 			expect(action).not.toHaveAttribute("aria-selected")
 		}
+	})
+
+	it("puts Notarial Request in the action row, just before Upload a document", () => {
+		renderBar()
+		const request = screen.getByRole("button", { name: "Notarial Request" })
+		expect(request).not.toHaveAttribute("role", "tab")
+		const labels = [...(request.parentElement?.querySelectorAll("button, a") ?? [])]
+			.map(el => (el.textContent ?? "").replace(/\s+/g, " ").trim())
+			.filter(Boolean)
+		expect(labels.indexOf("Notarial Request")).toBe(labels.indexOf("Upload a document") - 1)
+		fireEvent.click(request)
+		expect(nav.push).toHaveBeenCalledWith("/notarial-request")
 	})
 
 	it("names the service rather than the person, because the consultation directory lists both", () => {

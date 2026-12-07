@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
 	Calendar03Icon,
 	Cancel01Icon,
+	Certificate01Icon,
 	CreditCardIcon,
 	File01Icon,
 	InformationCircleIcon,
@@ -463,8 +464,10 @@ export function ClientTransactionsContent({
 				</div>
 				<div
 					className={cn(
-						"grid w-full gap-2 sm:w-auto",
-						location.tab === "consultation" ? "sm:grid-cols-2" : "sm:grid-cols-3"
+						"grid w-full min-w-0 gap-2 sm:w-auto",
+						location.tab === "consultation"
+							? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
+							: "grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4"
 					)}
 				>
 					{DIRECTORY_ACTIONS.map(action => {
@@ -496,6 +499,18 @@ export function ClientTransactionsContent({
 					 * upload is. The component stays mounted either way — it owns the dialog the
 					 * lawyer directory hands off to (`upload=1` with a locked professional).
 					 */}
+					<Button
+						type="button"
+						variant="outline"
+						className={cn(
+							"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
+							"text-[#0047ff] dark:text-[#60a5fa]"
+						)}
+						onClick={() => router.push("/notarial-request" as Route)}
+					>
+						<HugeiconsIcon icon={Certificate01Icon} className="size-4" aria-hidden />
+						Notarial Request
+					</Button>
 					<BookNotarizationPageActions
 						label="Upload a document"
 						className={cn(uploadButtonClass, "h-11 w-full px-4 text-sm")}
