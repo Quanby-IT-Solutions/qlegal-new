@@ -424,6 +424,7 @@ export function IenReviewDocumentsPanel({
 						onStatusChange={handleStatusChange}
 						onDocumentCompleteChange={handleDocumentCompleteChange}
 						onSessionPhaseChange={handleSessionPhaseChange}
+						mobileFooterPlacement={rows.length > 1 ? "inline" : "fixed"}
 					/>
 				))}
 			</div>

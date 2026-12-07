@@ -16,7 +16,9 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Spinner } from "@/core/components/ui/spinner"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { usePublishIenToNotarialBookMutation } from "@/features/appointments/api/appointments.hooks"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
@@ -118,6 +120,7 @@ export function StepPlotFields({
 		if (!reviewQueue?.reviewRequestId || typeof sessionStorage === "undefined") return false
 		return sessionStorage.getItem(reviewInitiatedStorageKey(reviewQueue.reviewRequestId)) === "1"
 	})
+	const isMobile = useIsMobile()
 	const [allLinksSent, setAllLinksSent] = React.useState(false)
 	const [headlinePhase, setHeadlinePhase] = React.useState<IenSessionHeadlinePhase>("plotting")
 	const [reviewAppointmentIds, setReviewAppointmentIds] = React.useState<string[]>([])
@@ -612,7 +615,8 @@ export function StepPlotFields({
 							</Button>
 						) : null}
 						{showReviewDocumentsPanel ? (
-							notarialBookPublished ? (
+							// Mobile: no lone Done at the page end until it can publish (all links sent).
+							isMobile && !allLinksSent && !notarialBookPublished ? null : notarialBookPublished ? (
 								<div
 									className="flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1.5"
 									role="status"
@@ -625,6 +629,7 @@ export function StepPlotFields({
 							) : (
 								<Button
 									type="button"
+									className={cn(isMobile && "h-12 w-full rounded-xl text-base font-semibold")}
 									disabled={
 										!allLinksSent ||
 										isLoading ||
@@ -657,6 +662,9 @@ export function StepPlotFields({
 							</Button>
 						)}
 					</div>
+					{isMobile && showReviewDocumentsPanel && allLinksSent ? (
+						<div aria-hidden className="h-[calc(10.5rem+max(1rem,env(safe-area-inset-bottom)))]" />
+					) : null}
 				</CardContent>
 			</Card>
 

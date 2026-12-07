@@ -20,6 +20,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -77,6 +78,7 @@ import {
 import { isIenProjectCancelled } from "../lib/refresh-after-ien-cancel"
 import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
 import { IenSessionCancelActions } from "./ien-session-cancel-actions"
+import { IenSessionMobileHeader } from "./mobile/ien-session-mobile"
 import { StepAssignSigner } from "./step-assign-signer"
 import { StepCreateMeeting } from "./step-create-meeting"
 import { StepPlotFields } from "./step-plot-fields"
@@ -88,6 +90,7 @@ const api = orpc as any
 
 export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPageMode }) {
 	const router = useRouter()
+	const isMobile = useIsMobile()
 	const queryClient = useQueryClient()
 	const ienSessionMode = mode === "ien-session"
 	const [state, setState] = React.useState<QuickSignState>(createInitialQuickSignState)
@@ -754,22 +757,44 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 	})
 	const { showAsIenSession, showStandaloneWizard, showWizardProgress } = pageMode
 
+	/** Mobile Back leaves the page without clearing the session (it resumes from the appointment). */
+	function handleMobileBack() {
+		if (typeof window !== "undefined" && window.history.length > 1) router.back()
+		else router.push("/appointments" as Route)
+	}
+
 	return (
 		<div className="space-y-4">
-			<PageHeader
-				title={pageMode.title}
-				description={pageMode.description}
-				actions={
-					showAsIenSession ? (
+			{showAsIenSession && isMobile ? (
+				<IenSessionMobileHeader
+					title={pageMode.title}
+					description={pageMode.description}
+					onBack={handleMobileBack}
+					options={
 						<IenSessionCancelActions
 							project={activeProjectQ.data as QuicksignProject | undefined}
 							appointmentId={state.appointmentId}
 							userId={profile?.id}
 							onCancelled={handleExitIenSession}
 						/>
-					) : null
-				}
-			/>
+					}
+				/>
+			) : (
+				<PageHeader
+					title={pageMode.title}
+					description={pageMode.description}
+					actions={
+						showAsIenSession ? (
+							<IenSessionCancelActions
+								project={activeProjectQ.data as QuicksignProject | undefined}
+								appointmentId={state.appointmentId}
+								userId={profile?.id}
+								onCancelled={handleExitIenSession}
+							/>
+						) : null
+					}
+				/>
+			)}
 
 			{showStandaloneWizard && (
 				<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
