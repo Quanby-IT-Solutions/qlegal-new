@@ -120,6 +120,8 @@ import {
 	isInPersonIenNotarizationAppointment,
 	isInPersonQuicksignAppointment,
 	viewerIsHybridIenBookingClient,
+	viewerIsInPersonIenBookingClient,
+	viewerSignsOnIenAsBookingClient,
 } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentCancellationDetails } from "./appointment-cancellation-details"
@@ -420,14 +422,21 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		Boolean(appointment.appliedSavedPaymentCredit) ||
 		appointment.status === "cancelled" ||
 		appointment.status === "ended"
-	const clientUsesIenSigning = viewerIsHybridIenBookingClient(appointment, profile?.id)
+	const clientUsesIenSigning = viewerSignsOnIenAsBookingClient(appointment, profile?.id)
+	// Pure in-person (IEN) booking client: "Join session" opens `/ien-sign` as the principal. A
+	// live session is always joinable (`canStart` is only a confirmed-booking window flag and is
+	// false once in session); a confirmed booking unlocks with `canStart`.
+	const clientJoinsInPersonIen = viewerIsInPersonIenBookingClient(appointment, profile?.id)
 	const viewerSigningState = viewerSigningStates.get(appointment.id)
-	const showIenSigningAction =
+	const clientHasIenSigningOpen =
 		clientUsesIenSigning &&
 		viewerSigningState !== "signed" &&
 		viewerSigningState !== "notarized" &&
-		kycVerified &&
-		(appointment.status === "confirmed" || appointment.status === "in_session")
+		(clientJoinsInPersonIen
+			? appointment.status === "in_session" ||
+				(appointment.status === "confirmed" && appointment.canStart === true)
+			: appointment.status === "confirmed" || appointment.status === "in_session")
+	const showIenSigningAction = clientHasIenSigningOpen && kycVerified
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
 	const childAppointmentIds = appointment.childAppointmentIds ?? []
 	const hasSplitRenChildren = childAppointmentIds.length > 0
@@ -517,7 +526,8 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		!isConsultation &&
 		showQsignEnpPreSessionPrep(appointment.status) &&
 		documentsCount > 0
-	const showKycHint = usesMeetingLobby && !kycVerified
+	const showKycHint =
+		(usesMeetingLobby || (clientHasIenSigningOpen && clientJoinsInPersonIen)) && !kycVerified
 	const documentsLabel = `${documentsCount} ${documentsCount === 1 ? "document" : "documents"}`
 	const headerScheduleLabel = showPerChildMeetingStarts
 		? "Separate signer meetings"
@@ -544,7 +554,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const ienSessionStatusOk = uiStatus === "confirmed" || appointment.status === "in_session"
 	/** Show the control whenever this is a confirmed IEN for the assigned ENP — not only after the linked review finishes loading. */
 	const showOpenIenButton = isEnpForAppointment && isIenInPerson && ienSessionStatusOk
-	const ienReviewReady = reviewIsReadyForEnpIenSession(linkedReviewRequest)
+	// A live IEN session was already prepared (by its review or created directly), so
+	// reopening it needs no linked review: it is just the `/ien-session` workspace.
+	const ienSessionAlreadyLive = appointment.status === "in_session"
+	const ienReviewReady = ienSessionAlreadyLive
+		? true
+		: reviewIsReadyForEnpIenSession(linkedReviewRequest)
 	const canOpenIen = showOpenIenButton && ienReviewReady
 	const openIenBlockedReason = !showOpenIenButton
 		? undefined
@@ -557,12 +572,22 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				: undefined
 
 	async function openIenSession() {
-		if (!canOpenIen || ienSessionLaunchOpen || edstBlocksOpenIen || !linkedReviewRequest) {
+		if (
+			!canOpenIen ||
+			ienSessionLaunchOpen ||
+			edstBlocksOpenIen ||
+			(!linkedReviewRequest && !ienSessionAlreadyLive)
+		) {
 			if (showOpenIenButton && openIenBlockedReason) {
 				toast.error(openIenBlockedReason)
 			}
 			return
 		}
+		if (ienSessionAlreadyLive) {
+			router.push("/ien-session" as Route)
+			return
+		}
+		if (!linkedReviewRequest) return
 		setIenSessionLaunchOpen(true)
 		try {
 			await Promise.all([
@@ -592,7 +617,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		: null
 	const showEnpSessionProgress =
 		enpRedesign &&
-		enpStep?.action !== "Open IEN session" &&
+		!(enpStep?.action === "Open IEN session" && !ienSessionAlreadyLive) &&
 		shouldShowSessionProgress({
 			viewer: "enp",
 			isApprovedMeeting:
@@ -658,6 +683,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			<HugeiconsIcon icon={PlayIcon} strokeWidth={2} className="size-4" />
 			{joinMeetingLabel}
 		</Link>
+	) : showOpenIenButton && ienSessionAlreadyLive ? (
+		<Button
+			type="button"
+			onClick={() => void openIenSession()}
+			disabled={Boolean(openIenBlockedReason)}
+			title={openIenBlockedReason}
+		>
+			<HugeiconsIcon icon={PlayIcon} strokeWidth={2} className="size-4" />
+			Open IEN session
+		</Button>
 	) : showStartAction && enpStartBlocked ? (
 		<Button
 			type="button"
@@ -838,7 +873,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					href={buildIenSignHref({ appointmentId: appointment.id, role: "principal" }) as Route}
 					className={buttonVariants()}
 				>
-					Open signing link
+					{clientJoinsInPersonIen ? "Join session" : "Open signing link"}
 				</Link>
 			) : null}
 			{showStartAction &&
@@ -938,7 +973,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				>
 					{ienSessionLaunchOpen
 						? "Opening..."
-						: reviewListQ.isPending || linkedReviewQ.isPending
+						: !ienSessionAlreadyLive && (reviewListQ.isPending || linkedReviewQ.isPending)
 							? "Loading IEN…"
 							: "Open IEN session"}
 				</Button>

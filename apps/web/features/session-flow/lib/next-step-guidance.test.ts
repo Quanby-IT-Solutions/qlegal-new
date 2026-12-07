@@ -110,6 +110,13 @@ describe("ENP next-step guidance map", () => {
 		expect(enpAppointmentNextStep("confirmed", openGates).action).toBe("Start session")
 	})
 
+	it("offers Open IEN session on a live in-person IEN appointment, Rejoin session otherwise", () => {
+		expect(
+			enpAppointmentNextStep("in_session", { ...openGates, ienInPersonQuicksign: true }).action
+		).toBe("Open IEN session")
+		expect(enpAppointmentNextStep("in_session", openGates).action).toBe("Rejoin session")
+	})
+
 	it("offers Open IEN session on a confirmed in-person IEN appointment once details are reviewed", () => {
 		const step = enpAppointmentNextStep("confirmed", {
 			...openGates,

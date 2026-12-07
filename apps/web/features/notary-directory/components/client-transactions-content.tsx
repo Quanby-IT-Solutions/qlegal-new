@@ -89,6 +89,7 @@ import { PrincipalIenSigningContent } from "@/features/appointments/components/p
 import { canClientCancelAppointment } from "@/features/appointments/lib/can-client-cancel-appointment"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { viewerIsIenGuestInvitee } from "@/features/appointments/lib/meeting-access"
+import { useBookingClientSessionEntry } from "@/features/appointments/lib/use-booking-client-session-entry"
 import { useCancelDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
@@ -1122,10 +1123,12 @@ function TransactionActions({
 	const inviteeHasNoIenSigningToOpen =
 		Boolean(row.appointment && viewerIsIenGuestInvitee(row.appointment)) &&
 		(signingState === "signed" || signingState === "notarized" || signingState === "waiting")
+	// The booking client's own Join (live session, or confirmed once the window opens).
+	const bookingEntry = useBookingClientSessionEntry(row.appointment, !invitee)
 	const joinHref =
 		invitee && row.appointment && !inviteeHasNoIenSigningToOpen
 			? guestInviteJoinHref(row.appointment)
-			: null
+			: (bookingEntry?.href ?? null)
 	const completed = row.status === "completed"
 	const sessionClosed = completed || row.status === "incomplete"
 	const canCancelAppointment =

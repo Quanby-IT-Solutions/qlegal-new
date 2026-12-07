@@ -2285,4 +2285,82 @@ describe("AppointmentDetailPageContent", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Confirm notarial book" }))
 		expect(routerPush).toHaveBeenCalledWith("/appointments/apt_123/enb-sign")
 	})
+
+	describe("in-session join actions", () => {
+		const inPersonIen = {
+			...appointmentFixture,
+			status: "in_session" as const,
+			sessionMode: "in_person" as const,
+			kind: "quicksign" as const,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			quoteSentAt: null,
+			bookingPaymentMethod: "online" as const,
+			canStart: false,
+			canRejoin: true,
+		}
+		const signHref = "/appointments/apt_123/ien-sign?role=principal"
+
+		it.each([
+			["desktop", false],
+			["mobile", true],
+		])("gives the in-person IEN client a Join session link on %s", (_label, mobile) => {
+			viewport.mobile = mobile
+			appointmentData = inPersonIen
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByRole("link", { name: "Join session" })).toHaveAttribute("href", signHref)
+		})
+
+		it("keeps the identity lock: no join link and a hint until the client is verified", () => {
+			profileData = { id: "client_123", identityStatus: "pending" }
+			appointmentData = inPersonIen
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByRole("link", { name: "Join session" })).not.toBeInTheDocument()
+			expect(screen.getByText("Verify identity on Profile to join")).toBeVisible()
+		})
+
+		it("unlocks a confirmed in-person IEN booking on desktop with canStart", () => {
+			appointmentData = { ...inPersonIen, status: "confirmed", canRejoin: false, canStart: true }
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByRole("link", { name: "Join session" })).toHaveAttribute("href", signHref)
+		})
+
+		it("offers no join on a confirmed in-person IEN booking before its window opens", () => {
+			appointmentData = { ...inPersonIen, status: "confirmed", canRejoin: false, canStart: false }
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByRole("link", { name: "Join session" })).not.toBeInTheDocument()
+		})
+
+		it("reopens a live IEN session for the ENP without a linked review", async () => {
+			profileData = { id: "enp_123", identityStatus: "verified" }
+			appointmentData = inPersonIen
+			linkedReview.current = null
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const buttons = screen.getAllByRole("button", { name: "Open IEN session" })
+			expect(buttons.length).toBeGreaterThan(0)
+			for (const button of buttons) expect(button).toBeEnabled()
+			await userEvent.click(buttons[0]!)
+			expect(routerPush).toHaveBeenCalledWith("/ien-session")
+			expect(prepareReviewQuicksignSession).not.toHaveBeenCalled()
+		})
+
+		it("shows the ENP an Open IEN session next step on mobile too", () => {
+			viewport.mobile = true
+			profileData = { id: "enp_123", identityStatus: "verified" }
+			appointmentData = inPersonIen
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getAllByRole("button", { name: "Open IEN session" }).length).toBeGreaterThan(0)
+		})
+	})
 })

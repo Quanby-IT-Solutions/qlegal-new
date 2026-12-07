@@ -23,6 +23,9 @@ vi.mock("@/services/orpc/client", () => ({ orpc: {}, orpcClient: {} }))
 vi.mock("@/features/appointments/components/ien-guest-session-status-card", () => ({
 	useGuestInviteSigningStates: () => new Map(),
 }))
+vi.mock("@/features/appointments/lib/use-booking-client-session-entry", () => ({
+	useBookingClientSessionEntry: () => null,
+}))
 vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 	useAllMeetingRecordingsQuery: () => ({
 		data: [],
