@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { IenDocumentStep } from "../../lib/ien-enp-signing-steps"
 import {
+	IenSessionCompletedMobileCard,
 	IenSessionMobileFooter,
 	IenSessionMobileHeader,
 	IenSessionMobileStepProgress,
@@ -138,5 +139,20 @@ describe("IenSessionMobileFooter", () => {
 		const footer = screen.getByTestId("ien-mobile-footer")
 		expect(within(footer).getByRole("button", { name: "Documents" })).toBeInTheDocument()
 		expect(within(footer).getByRole("status")).toHaveTextContent("Signing links sent")
+	})
+})
+
+describe("IenSessionCompletedMobileCard", () => {
+	it("shows Completed, Synced to notarial book, the Notarized chip and the principal", () => {
+		render(<IenSessionCompletedMobileCard principalName="clients Testing" />)
+		const card = screen.getByTestId("ien-session-completed-mobile")
+		expect(within(card).getByText("Completed")).toBeInTheDocument()
+		expect(within(card).getByText("Synced to notarial book")).toBeInTheDocument()
+		expect(within(card).getByText("Notarized")).toBeInTheDocument()
+		expect(within(card).getByText("Principal")).toBeInTheDocument()
+		expect(within(card).getByText("clients Testing")).toBeInTheDocument()
+		expect(
+			screen.queryByText(/Download the sealed PDFs below or return to Appointments/)
+		).not.toBeInTheDocument()
 	})
 })

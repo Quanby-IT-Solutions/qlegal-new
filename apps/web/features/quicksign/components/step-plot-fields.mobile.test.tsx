@@ -177,7 +177,10 @@ describe("StepPlotFields mobile Finish session", () => {
 		env.published = true
 		renderStep()
 
-		expect(await screen.findByText("Completed · synced to notarial book")).toBeInTheDocument()
+		// The completed status card lives in the documents panel on phones; no page pill.
+		await waitFor(() =>
+			expect(screen.queryByText("Completed · synced to notarial book")).not.toBeInTheDocument()
+		)
 		expect(screen.queryByRole("button", { name: "Finish session" })).not.toBeInTheDocument()
 	})
 

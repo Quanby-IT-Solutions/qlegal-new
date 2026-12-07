@@ -127,6 +127,8 @@ export function StepPlotFields({
 	const [reviewAppointmentIds, setReviewAppointmentIds] = React.useState<string[]>([])
 	const [notarialBookPublished, setNotarialBookPublished] = React.useState(false)
 	const [notarizationComplete, setNotarizationComplete] = React.useState(false)
+	/** Mobile, one document: the panel docks Finish session inside the notarized sheet. */
+	const [finishFooterInSheet, setFinishFooterInSheet] = React.useState(false)
 	const autoInitiateAttemptedRef = React.useRef(false)
 	const [autoInitiateFailed, setAutoInitiateFailed] = React.useState(false)
 	const publishToNotarialBook = usePublishIenToNotarialBookMutation()
@@ -550,6 +552,18 @@ export function StepPlotFields({
 							onNotarialBookPublishedChange={setNotarialBookPublished}
 							onNotarizationCompleteChange={setNotarizationComplete}
 							onPlotterOpenChange={onIenPlotterOpenChange}
+							mobileFinishFooter={
+								finishSessionFooter ? (
+									<IenSessionMobileFooter
+										footer={finishSessionFooter}
+										placement="inline"
+										onAction={key => {
+											if (key === "finish-session") void handleDone()
+										}}
+									/>
+								) : undefined
+							}
+							onMobileFinishFooterClaimedChange={setFinishFooterInSheet}
 						/>
 					) : needsInitiate ? null : (
 						<>
@@ -629,7 +643,8 @@ export function StepPlotFields({
 						) : null}
 						{showReviewDocumentsPanel ? (
 							// Mobile: Done lives in the fixed footer as Finish session, never in the page body.
-							isMobile && !notarialBookPublished ? null : notarialBookPublished ? (
+							// Mobile shows completion in the status card at the top instead of this pill.
+							isMobile ? null : notarialBookPublished ? (
 								<div
 									className="flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1.5"
 									role="status"
@@ -674,7 +689,7 @@ export function StepPlotFields({
 							</Button>
 						)}
 					</div>
-					{finishSessionFooter ? (
+					{finishSessionFooter && !finishFooterInSheet ? (
 						<>
 							<div aria-hidden className={ienMobileFooterSpacerClass(finishSessionFooter)} />
 							<IenSessionMobileFooter

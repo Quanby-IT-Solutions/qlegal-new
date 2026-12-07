@@ -157,6 +157,7 @@ import {
 	useGuestInviteSigningStates,
 } from "./ien-guest-session-status-card"
 import { ClientConfirmedAppointmentMobile } from "./mobile/client-confirmed-appointment-mobile"
+import { ClientIenSessionAppointmentMobile } from "./mobile/client-ien-session-appointment-mobile"
 import { EnpConfirmedAppointmentMobile } from "./mobile/enp-confirmed-appointment-mobile"
 import {
 	EnpMobileChecklist,
@@ -1113,6 +1114,72 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					onOpenChat={() => setClientChatOpen(true)}
 					onReschedule={() => setClientRescheduleOpen(true)}
 					onCancelled={() => void appointmentQ.refetch()}
+				/>
+				{appointment.enpId ? (
+					<DmPeerChatSheet
+						open={clientChatOpen}
+						onOpenChange={setClientChatOpen}
+						peerUserId={appointment.enpId}
+						peerName={appointment.enpName}
+						contextLabel={appointment.title}
+					/>
+				) : null}
+			</div>
+		)
+	}
+
+	// Phones, booking client, in-person IEN that is live or has ended: the approved client
+	// in-session / completed mobile design (schedule card, one message, document sheet).
+	const clientIenSessionMobile =
+		isMobile &&
+		isClientForAppointment &&
+		!isEnpForAppointment &&
+		(appointment.status === "in_session" || appointment.status === "ended") &&
+		isIenInPerson &&
+		!isConsultation
+	if (clientIenSessionMobile) {
+		let mobileClientStep = clientAppointmentNextStep(appointment.status, {
+			...appointment,
+			verifiedIenEnpTurn,
+		})
+		if (clientEnbManagedInIenFlow && mobileClientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION) {
+			mobileClientStep = {
+				action: null,
+				instruction:
+					"Your notarial book step is handled in the IEN signing flow after presence verification.",
+				waitingOnOthers: true,
+			}
+		}
+		return (
+			<div className="space-y-5">
+				<ClientRescheduleDialog
+					open={clientRescheduleOpen}
+					onOpenChange={setClientRescheduleOpen}
+					appointment={appointment}
+				/>
+				<ClientIenSessionAppointmentMobile
+					appointment={appointment}
+					displayTitle={displayTitle}
+					statusLabel={appointmentCompletedDisplayLabel(completionInput, completionOpts)}
+					completed={appointmentCompleted}
+					nextStep={mobileClientStep}
+					// Same rule as the client header Reschedule button.
+					canReschedule={appointment.status === "in_session"}
+					onReschedule={() => setClientRescheduleOpen(true)}
+					join={
+						clientHasIenSigningOpen
+							? {
+									href: buildIenSignHref({ appointmentId: appointment.id, role: "principal" }),
+									label: clientJoinsInPersonIen ? "Join session" : "Open signing link",
+									locked: !kycVerified,
+								}
+							: null
+					}
+					confirmNotarialBookHref={
+						showConfirmNotarialBook ? `/appointments/${appointment.id}/enb-sign` : null
+					}
+					showChat={Boolean(appointment.enpId)}
+					onOpenChat={() => setClientChatOpen(true)}
 				/>
 				{appointment.enpId ? (
 					<DmPeerChatSheet

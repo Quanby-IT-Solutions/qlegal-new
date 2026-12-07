@@ -10,6 +10,7 @@ import type {
 
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import {
@@ -99,6 +100,7 @@ export function IenPresenceGate({
 	target = "document",
 }: IenPresenceGateProps) {
 	const manual = completion === "manual"
+	const isMobile = useIsMobile()
 	const forNotarialBook = target === "notarial_book"
 	const profileQ = useAuthProfileMeQuery()
 	const dailyLivenessRequired = profileQ.data?.dailyLivenessRequired === true
@@ -255,19 +257,120 @@ export function IenPresenceGate({
 						? "Acknowledge the statement, then confirm your location before opening the document."
 						: "Confirm your location before opening the document."
 
+	const pageTitle = manual
+		? "Attest & verify before notarization"
+		: forNotarialBook
+			? "Verify before signing the notarial book"
+			: showAttestation
+				? "Acknowledge & verify before signing"
+				: "Verify before signing"
+
+	// Phones: one flat page. No subtitle or helper copy, the statement scrolls on its own,
+	// the checkbox is a bare row and the location checks are two status rows under a rule.
+	// The gate still opens by itself once everything passes (manual mode keeps Done).
+	if (isMobile) {
+		return (
+			<div className="w-full px-4 pt-5 pb-6" data-testid="ien-presence-gate-mobile">
+				<div className="flex flex-col gap-4">
+					<h1 className="text-foreground text-[22px] leading-tight font-bold tracking-tight">
+						{pageTitle}
+					</h1>
+					{showAttestation && attestation ? (
+						<>
+							<IenAttestationPrompt
+								role={attestation.role}
+								notarizationType={attestation.notarizationType}
+								attestationText={attestation.attestationText}
+								editable={attestation.editable}
+								editableText={attestation.editableText}
+								onEditableTextChange={attestation.onEditableTextChange}
+								acknowledged={attestation.acknowledged}
+								onAcknowledgedChange={attestation.onAcknowledgedChange}
+								disabled={attestation.disabled || preparingOpen}
+								layout="flat"
+							/>
+							<div aria-hidden className="bg-border -mx-4 h-px shrink-0" />
+						</>
+					) : null}
+					{/* Renders nothing (and reports verified) when daily liveness is off. */}
+					<DailyLivenessSessionGate
+						onVerifiedChange={setLivenessVerified}
+						compact
+						className={cn(!acknowledgmentOk && "pointer-events-none opacity-50")}
+					/>
+					<LobbyLocationBlocker
+						appointmentId={appointmentId}
+						role={role === "enp" ? "enp" : "client"}
+						livenessVerified={livenessVerified}
+						pipelineEnabled={acknowledgmentOk && livenessVerified}
+						requiresPriorLiveness={dailyLivenessRequired}
+						onVerifiedChange={setLobbyLocationVerified}
+						onVerifiedLocationChange={setVerifiedLocation}
+						geolocationTimeoutMs={60_000}
+						variant="steps"
+						className={cn(!acknowledgmentOk && "pointer-events-none")}
+					/>
+					{capturingPresence || (preparingOpen && !manual) ? (
+						<div className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
+							<Spinner className="size-4" />
+							{preparingOpen ? openingCopy : "Recording your verified presence…"}
+						</div>
+					) : !manual && presenceChecksComplete && acknowledgmentOk ? (
+						<div
+							className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400"
+							role="status"
+						>
+							<Spinner className="size-4" />
+							{openingCopy}
+						</div>
+					) : null}
+					{captureError ? (
+						<div className="space-y-2">
+							<p className="text-destructive text-sm" role="alert">
+								{captureError}
+							</p>
+							<button
+								type="button"
+								className="text-primary text-sm underline"
+								onClick={() => recordPresenceCapture(true)}
+							>
+								Retry presence capture
+							</button>
+						</div>
+					) : null}
+					{blockedCopy ? (
+						<p className="text-muted-foreground text-sm" role="status">
+							{blockedCopy}
+						</p>
+					) : null}
+					{manual ? (
+						<Button
+							type="button"
+							className="h-12 w-full rounded-xl text-base font-semibold"
+							disabled={!readyToComplete || preparingOpen || attestation?.disabled}
+							onClick={() => void finishGateOpen()}
+						>
+							{preparingOpen && <Spinner className="mr-2" />}
+							Done
+						</Button>
+					) : null}
+					{onBack ? (
+						<div>
+							<Button type="button" variant="ghost" size="sm" className="-ml-2" onClick={onBack}>
+								{backLabel}
+							</Button>
+						</div>
+					) : null}
+				</div>
+			</div>
+		)
+	}
+
 	return (
 		<div className="mx-auto w-full max-w-2xl px-3 py-5 sm:px-4">
 			<div className="space-y-3">
 				<header className="space-y-1">
-					<h1 className="text-foreground text-lg font-semibold tracking-tight">
-						{manual
-							? "Attest & verify before notarization"
-							: forNotarialBook
-								? "Verify before signing the notarial book"
-								: showAttestation
-									? "Acknowledge & verify before signing"
-									: "Verify before signing"}
-					</h1>
+					<h1 className="text-foreground text-lg font-semibold tracking-tight">{pageTitle}</h1>
 					<p className="text-muted-foreground text-sm leading-snug">
 						{roleHint}
 						{showAttestation && !acknowledgmentOk
