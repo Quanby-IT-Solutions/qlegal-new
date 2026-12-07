@@ -2275,6 +2275,12 @@ export class TokensService {
 		requestId: string
 		appointmentId: string | null
 		referenceNo: string
+		/** Ledger detail line; defaults to the reproduction wording. */
+		detail?: string
+		/** Extra ledger metadata (for example `source`) so other flows stay distinguishable. */
+		metadata?: Record<string, unknown>
+		/** Refusal messages worded for the calling flow. */
+		messages?: { insufficient: string; postpaidLimit: string }
 	}): Promise<{ charged: boolean; availableTokens: number; tokenDebt: number }> {
 		const requestId = input.requestId.trim()
 		if (!requestId) throw new ORPCError("BAD_REQUEST", { message: "Request is required" })
@@ -2288,17 +2294,7 @@ export class TokensService {
 		}
 		if (await this.findNotarialProcessingLedger(input.userId, requestId)) return walletResult()
 
-		const postpaid = await loadPostpaidWalletStatus(input.userId, workspaceSubOrgId)
-		const buckets = await this.loadWalletBuckets(input.userId, workspaceSubOrgId)
-		if (!postpaid.active && buckets.availableTokens < 1) {
-			throw new ORPCError("BAD_REQUEST", { message: NOTARIAL_PROCESSING_INSUFFICIENT_QREDITS })
-		}
-		if (postpaid.active) {
-			const fromBonus = Math.min(Math.max(0, buckets.bonusTokens), 1)
-			if (1 - fromBonus > postpaid.remainingTokens) {
-				throw new ORPCError("BAD_REQUEST", { message: NOTARIAL_PROCESSING_POSTPAID_LIMIT })
-			}
-		}
+		await this.assertNotarialProcessingAffordable(input.userId, workspaceSubOrgId, input.messages)
 
 		const plan = await this.prepareEnpSpend({
 			userId: input.userId,
@@ -2322,8 +2318,8 @@ export class TokensService {
 			if (!applied) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: plan.postpaid
-						? NOTARIAL_PROCESSING_POSTPAID_LIMIT
-						: NOTARIAL_PROCESSING_INSUFFICIENT_QREDITS,
+						? (input.messages?.postpaidLimit ?? NOTARIAL_PROCESSING_POSTPAID_LIMIT)
+						: (input.messages?.insufficient ?? NOTARIAL_PROCESSING_INSUFFICIENT_QREDITS),
 				})
 			}
 			await tx.insert(clientTokenLedger).values({
@@ -2338,7 +2334,9 @@ export class TokensService {
 					reason: "notarial_request_processing",
 					notarialRequestId: requestId,
 					referenceNo: input.referenceNo,
-					detail: "Reproduction request processing. 1 Qredit (PHP 50) is non-refundable.",
+					detail:
+						input.detail ?? "Reproduction request processing. 1 Qredit (PHP 50) is non-refundable.",
+					...(input.metadata ?? {}),
 					debitedFromBalance: applied.debitedFromBalance,
 					tokenDebtAfter: applied.tokenDebt,
 					bonusTokensUsed: plan.fromBonus,
@@ -2366,6 +2364,45 @@ export class TokensService {
 			if (redeem) void this.syncWalletWithBilleroo(input.userId, workspaceSubOrgId, { fresh: true })
 		}
 		return result
+	}
+
+	/**
+	 * Notarial Request (CTC): refuse before the ENP agrees or disagrees when the 1 Qredit that
+	 * is debited at the super admin's final decision could not be covered. Reads only; a request
+	 * whose Qredit was already debited always passes.
+	 */
+	async assertEnpNotarialRequestProcessingAffordable(input: {
+		userId: string
+		requestId: string
+		messages?: { insufficient: string; postpaidLimit: string }
+	}): Promise<void> {
+		const requestId = input.requestId.trim()
+		if (!requestId) throw new ORPCError("BAD_REQUEST", { message: "Request is required" })
+		if (await this.findNotarialProcessingLedger(input.userId, requestId)) return
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(null, input.userId)
+		await this.assertNotarialProcessingAffordable(input.userId, workspaceSubOrgId, input.messages)
+	}
+
+	private async assertNotarialProcessingAffordable(
+		userId: string,
+		workspaceSubOrgId: string,
+		messages?: { insufficient: string; postpaidLimit: string }
+	): Promise<void> {
+		const postpaid = await loadPostpaidWalletStatus(userId, workspaceSubOrgId)
+		const buckets = await this.loadWalletBuckets(userId, workspaceSubOrgId)
+		if (!postpaid.active && buckets.availableTokens < 1) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: messages?.insufficient ?? NOTARIAL_PROCESSING_INSUFFICIENT_QREDITS,
+			})
+		}
+		if (postpaid.active) {
+			const fromBonus = Math.min(Math.max(0, buckets.bonusTokens), 1)
+			if (1 - fromBonus > postpaid.remainingTokens) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: messages?.postpaidLimit ?? NOTARIAL_PROCESSING_POSTPAID_LIMIT,
+				})
+			}
+		}
 	}
 
 	private async findNotarialProcessingLedger(

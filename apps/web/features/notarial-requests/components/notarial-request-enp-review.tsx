@@ -12,7 +12,10 @@ import {
 	NOTARIAL_CTC_RECORD_RESULTS,
 	NOTARIAL_CTC_RELEASE_ITEM_LABELS,
 	NOTARIAL_CTC_RELEASE_ITEMS,
+	NOTARIAL_REQUEST_FEE_INVALID_MESSAGE,
+	NOTARIAL_REQUEST_FEE_MAX_PHP,
 	NotarialRequestEnpDecisionInputSchema,
+	NotarialRequestFeePhpSchema,
 	notarialRequestFieldMatch,
 	type NotarialCtcCommissionResult,
 	type NotarialCtcDenialReason,
@@ -30,7 +33,10 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 
 import { useSavedSignatureDefault } from "../api/enp-saved-signature"
-import { useEnpDecideNotarialRequestMutation } from "../api/notarial-requests.hooks"
+import {
+	useEnpDecideNotarialRequestMutation,
+	useEnpUpdateNotarialRequestFeeMutation,
+} from "../api/notarial-requests.hooks"
 import { NotarialSignatureField, type NotarialSignatureValue } from "./notarial-signature-field"
 
 const MATCH_STYLE = {
@@ -128,6 +134,7 @@ export function NotarialRequestEnpDecisionForm({ request }: { request: NotarialR
 	])
 	const [releaseOther, setReleaseOther] = React.useState("")
 	const [signature, setSignature] = React.useState<NotarialSignatureValue | null>(null)
+	const [feeText, setFeeText] = React.useState("")
 	const [reasons, setReasons] = React.useState<NotarialCtcDenialReason[]>([])
 	const [reasonOther, setReasonOther] = React.useState("")
 
@@ -148,6 +155,7 @@ export function NotarialRequestEnpDecisionForm({ request }: { request: NotarialR
 							}
 						: null,
 					signature,
+					feePhp: feeText.trim() ? Number(feeText) : undefined,
 				}
 			: { reasons, reasonOther }),
 	}
@@ -267,6 +275,13 @@ export function NotarialRequestEnpDecisionForm({ request }: { request: NotarialR
 							/>
 						) : null}
 					</fieldset>
+					<NotarialFeeField
+						id="nr-fee"
+						label="4. Processing fee the client pays (PHP)"
+						value={feeText}
+						onChange={setFeeText}
+						disabled={busy}
+					/>
 					<NotarialSignatureField
 						value={signature}
 						onChange={setSignature}
@@ -311,6 +326,10 @@ export function NotarialRequestEnpDecisionForm({ request }: { request: NotarialR
 					className="min-h-16 text-sm"
 				/>
 			</div>
+			<p className="text-muted-foreground text-xs">
+				1 Qredit is debited from your Qredit wallet when the super admin makes the final decision
+				on this request (approve or decline). You need at least 1 Qredit available to decide.
+			</p>
 			{error ? <p className="text-destructive text-xs">{error}</p> : null}
 			<Button
 				type="button"
@@ -321,5 +340,112 @@ export function NotarialRequestEnpDecisionForm({ request }: { request: NotarialR
 				{decision === "agreed" ? "Sign and agree" : "Disagree"}
 			</Button>
 		</section>
+	)
+}
+
+/** Whole-peso amount field for the processing fee (digits only, no spinner). */
+function NotarialFeeField({
+	id,
+	label,
+	value,
+	onChange,
+	disabled,
+}: {
+	id: string
+	label: string
+	value: string
+	onChange: (value: string) => void
+	disabled?: boolean
+}) {
+	return (
+		<div className="space-y-1">
+			<Label htmlFor={id} className="text-xs font-semibold">
+				{label}
+			</Label>
+			<div className="flex items-center gap-2">
+				<span className="text-sm">₱</span>
+				<Input
+					id={id}
+					inputMode="numeric"
+					autoComplete="off"
+					value={value}
+					onChange={e => onChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
+					disabled={disabled}
+					className="h-8 w-32 text-sm"
+				/>
+			</div>
+			<p className="text-muted-foreground text-xs">
+				Whole pesos, up to ₱{NOTARIAL_REQUEST_FEE_MAX_PHP.toLocaleString("en-PH")}. This is the
+				Standard Verification and Records Processing Fee on the client&apos;s Acknowledgment. You can
+				change it until the client pays.
+			</p>
+		</div>
+	)
+}
+
+/** The ENP changes the fee while the request still awaits the client's payment. */
+export function NotarialRequestEnpFeeEditor({ request }: { request: NotarialRequestDetail }) {
+	const update = useEnpUpdateNotarialRequestFeeMutation()
+	const current = request.fee.feePhp
+	const [feeText, setFeeText] = React.useState(current ? String(current) : "")
+	const parsed = NotarialRequestFeePhpSchema.safeParse(feeText.trim() ? Number(feeText) : undefined)
+	const unchanged = parsed.success && parsed.data === current
+
+	async function onSave() {
+		if (!parsed.success) {
+			toast.error(NOTARIAL_REQUEST_FEE_INVALID_MESSAGE)
+			return
+		}
+		try {
+			await update.mutateAsync({ id: request.id, feePhp: parsed.data })
+			toast.success("Processing fee updated. The client was notified.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not update the fee."))
+		}
+	}
+
+	return (
+		<section className="space-y-3 rounded-lg border p-4">
+			<p className="text-sm font-semibold">Processing fee</p>
+			<p className="text-muted-foreground text-xs">
+				The client has not paid yet, so you can still change the fee. They get an updated
+				Acknowledgment.
+			</p>
+			<NotarialFeeField
+				id="nr-fee-edit"
+				label="Fee the client pays (PHP)"
+				value={feeText}
+				onChange={setFeeText}
+				disabled={update.isPending}
+			/>
+			{feeText.trim() && !parsed.success ? (
+				<p className="text-destructive text-xs">{NOTARIAL_REQUEST_FEE_INVALID_MESSAGE}</p>
+			) : null}
+			<Button
+				type="button"
+				className="w-full sm:w-auto"
+				disabled={update.isPending || !parsed.success || unchanged}
+				onClick={onSave}
+			>
+				Save fee
+			</Button>
+		</section>
+	)
+}
+
+/**
+ * ENP and super admin only: the 1 Qredit debited from the ENP at the final decision, before and
+ * after it happens.
+ */
+export function NotarialRequestQreditNote({ request }: { request: NotarialRequestDetail }) {
+	const qredit = request.qredit
+	if (!qredit) return null
+	const when = qredit.chargedAt ? new Date(qredit.chargedAt) : null
+	return (
+		<p className="text-muted-foreground rounded-lg border p-3 text-xs" data-testid="nr-qredit-note">
+			{when && !Number.isNaN(when.getTime())
+				? `${qredit.qredits} Qredit debited from ${request.viewerRole === "enp" ? "your wallet" : request.enpName} on ${when.toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })} (request ${qredit.outcome ?? "decided"}). Non-refundable.`
+				: `${qredit.qredits} Qredit will be debited from ${request.viewerRole === "enp" ? "your wallet" : request.enpName} when the super admin approves or declines this request.`}
+		</p>
 	)
 }

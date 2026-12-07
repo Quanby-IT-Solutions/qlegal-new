@@ -124,6 +124,14 @@ export class NotarialRequestsController {
 		})
 	}
 
+	@Implement(v1.notarialRequests.enpUpdateFee)
+	async enpUpdateFee(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarialRequests.enpUpdateFee).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.enpUpdateFee(ctx, input)
+		})
+	}
+
 	@Implement(v1.notarialRequests.submitPayment)
 	async submitPayment(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.notarialRequests.submitPayment).handler(async ({ input, context }) => {

@@ -16,6 +16,8 @@ import {
  *       │                          └──────── admin returns payment ◀───────────┤
  *       │                                                           admin confirms
  *       │                                                                      ▼
+ *       │         (the ENP may change the fee while it awaits payment; the ENP is debited 1 Qredit
+ *       │          at the super admin's final decision, approve or decline)
  *       ├──ENP disagrees──▶ enp_disagreed ──admin declines──▶ declined ◀── paid_awaiting_admin
  *       │                                                                      │
  *       └──client cancels──▶ cancelled                          admin approves ▼
@@ -28,6 +30,7 @@ export type NotarialRequestAction =
 	| "cancel"
 	| "enpAgree"
 	| "enpDisagree"
+	| "enpUpdateFee"
 	| "submitPayment"
 	| "adminConfirmPayment"
 	| "adminRejectPayment"
@@ -38,6 +41,7 @@ const ACTOR: Record<NotarialRequestAction, NotarialRequestViewerRole> = {
 	cancel: "client",
 	enpAgree: "enp",
 	enpDisagree: "enp",
+	enpUpdateFee: "enp",
 	submitPayment: "client",
 	adminConfirmPayment: "admin",
 	adminRejectPayment: "admin",
@@ -49,6 +53,7 @@ const FROM: Record<NotarialRequestAction, readonly NotarialRequestStatus[]> = {
 	cancel: ["submitted"],
 	enpAgree: ["submitted"],
 	enpDisagree: ["submitted"],
+	enpUpdateFee: ["enp_agreed_awaiting_payment"],
 	submitPayment: ["enp_agreed_awaiting_payment"],
 	adminConfirmPayment: ["payment_submitted"],
 	adminRejectPayment: ["payment_submitted"],
@@ -65,6 +70,7 @@ const TO: Record<NotarialRequestAction, NotarialRequestStatus> = {
 	cancel: "cancelled",
 	enpAgree: "enp_agreed_awaiting_payment",
 	enpDisagree: "enp_disagreed",
+	enpUpdateFee: "enp_agreed_awaiting_payment",
 	submitPayment: "payment_submitted",
 	adminConfirmPayment: "paid_awaiting_admin",
 	adminRejectPayment: "enp_agreed_awaiting_payment",

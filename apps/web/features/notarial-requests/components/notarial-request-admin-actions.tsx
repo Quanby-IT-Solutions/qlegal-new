@@ -76,6 +76,14 @@ export function NotarialRequestAdminActions({ request }: { request: NotarialRequ
 						? `${request.enpReview.decision === "agreed" ? "Agreed" : "Disagreed"}${request.enpReview.note ? ` — ${request.enpReview.note}` : ""}`
 						: "Pending"}
 				</dd>
+				<dt className="text-muted-foreground">Processing fee</dt>
+				<dd>{request.fee.feePhp ? `₱${request.fee.feePhp.toLocaleString("en-PH")}` : "Not set"}</dd>
+				<dt className="text-muted-foreground">ENP Qredit</dt>
+				<dd data-testid="nr-admin-qredit">
+					{request.qredit?.chargedAt
+						? `${request.qredit.qredits} Qredit debited from ${request.enpName} (${request.qredit.outcome ?? "decided"})`
+						: `${request.qredit?.qredits ?? 1} Qredit is debited from ${request.enpName} when you approve or decline`}
+				</dd>
 				<dt className="text-muted-foreground">Payment</dt>
 				<dd>
 					{request.payment.paidAt

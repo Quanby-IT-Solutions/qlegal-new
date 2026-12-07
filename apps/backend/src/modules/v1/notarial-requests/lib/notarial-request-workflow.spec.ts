@@ -33,6 +33,25 @@ describe("notarial request workflow", () => {
 		expect(notarialRequestNextStatus("adminDecline")).toBe("declined")
 	})
 
+	it("lets only the ENP change the fee, and only while the request awaits payment", () => {
+		expect(notarialRequestActor("enpUpdateFee")).toBe("enp")
+		expect(notarialRequestNextStatus("enpUpdateFee")).toBe("enp_agreed_awaiting_payment")
+		expect(
+			notarialRequestTransitionError("enpUpdateFee", { status: "enp_agreed_awaiting_payment" })
+		).toBeNull()
+		for (const status of [
+			"submitted",
+			"payment_submitted",
+			"paid_awaiting_admin",
+			"enp_disagreed",
+			"approved_released",
+			"declined",
+			"cancelled",
+		]) {
+			expect(notarialRequestTransitionError("enpUpdateFee", { status })).toMatch(/moved on/)
+		}
+	})
+
 	it("only lets the ENP decide a submitted request", () => {
 		expect(notarialRequestTransitionError("enpAgree", { status: "submitted" })).toBeNull()
 		expect(notarialRequestTransitionError("enpAgree", { status: "enp_disagreed" })).toMatch(

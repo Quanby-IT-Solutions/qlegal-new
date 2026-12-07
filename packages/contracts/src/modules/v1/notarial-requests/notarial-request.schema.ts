@@ -10,8 +10,8 @@ import {
  * Notarial Request (CTC first) — a signed-in client asks for a Certified True Copy of an
  * electronic notarization from the Notarial Request page. The client picks the ENP and types
  * the ENB entry number; the chosen ENP cross-checks it against their ENB and agrees or
- * disagrees; after an agreement the client pays NotarioPH (1 Qredit + PHP 500); the super admin
- * gives the final decision and the release. Separate from Upload Document for notarization and
+ * disagrees (an agreement sets the processing fee the client pays NotarioPH); the super admin
+ * gives the final decision and the release, and 1 Qredit is debited from the ENP for it. Separate from Upload Document for notarization and
  * from the RON-237 CTC that starts on Notarized.
  */
 
@@ -63,13 +63,36 @@ export const NOTARIAL_REQUEST_ACCOUNTING_EMAIL = "accounting@quanbyit.com"
 export const NOTARIAL_REQUEST_WEBSITE = "www.quanbylegal.com"
 export const NOTARIAL_REQUEST_PROCESSING_BUSINESS_DAYS = 14
 
-/** Settled to NotarioPH, non-refundable: 1 Qredit (PHP 50) + PHP 500 = PHP 550. */
-export const NOTARIAL_REQUEST_CTC_FEE = {
-	platformQredits: 1,
-	qreditPhp: 50,
-	processingFeePhp: 500,
-	totalPhp: 550,
-} as const
+/**
+ * The processing fee is not fixed: the ENP types it (whole pesos) when they agree and may change
+ * it while the request still awaits payment. The client pays that amount to NotarioPH,
+ * non-refundable. It is stored in `fee_php` (0 until the ENP sets it).
+ */
+export const NOTARIAL_REQUEST_FEE_MIN_PHP = 1
+export const NOTARIAL_REQUEST_FEE_MAX_PHP = 50_000
+export const NOTARIAL_REQUEST_FEE_INVALID_MESSAGE =
+	"Enter the processing fee in whole pesos, from PHP 1 to PHP 50,000"
+export const NotarialRequestFeePhpSchema = z
+	.number()
+	.int(NOTARIAL_REQUEST_FEE_INVALID_MESSAGE)
+	.min(NOTARIAL_REQUEST_FEE_MIN_PHP, NOTARIAL_REQUEST_FEE_INVALID_MESSAGE)
+	.max(NOTARIAL_REQUEST_FEE_MAX_PHP, NOTARIAL_REQUEST_FEE_INVALID_MESSAGE)
+
+/**
+ * Qredits debited from the request's ENP when the super admin makes the final decision (approve
+ * or decline), once per request. A Certified True Copy never needs eDST.
+ */
+export const NOTARIAL_REQUEST_ENP_DECISION_QREDITS = 1
+export const NOTARIAL_REQUEST_ENP_QREDITS_REQUIRED_MESSAGE =
+	"Each Notarial Request debits 1 Qredit from your Qredit wallet when the super admin makes the final decision. You need at least 1 Qredit available. Add Qredits, then try again. Your decision was not saved."
+export const NOTARIAL_REQUEST_ENP_POSTPAID_LIMIT_MESSAGE =
+	"The 1 Qredit debited for this Notarial Request would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again. Your decision was not saved."
+export function notarialRequestAdminQreditsMessage(enpName: string, kind: "balance" | "postpaid") {
+	const who = enpName.trim() || "The ENP"
+	return kind === "postpaid"
+		? `${who} is at their postpaid Qredit limit, so the 1 Qredit decision charge cannot be debited. Ask them to buy Qredits or pay their open statement, then try again. The request was not changed.`
+		: `${who} does not have 1 Qredit available for the decision charge. Ask them to add Qredits, then try again. The request was not changed.`
+}
 
 // ── ENP verification results (Notice of Approval, section II / III) ─────────────────────────
 
@@ -291,6 +314,8 @@ export const NotarialRequestEnpDecisionInputSchema = z
 		verification: NotarialCtcVerificationInputSchema.nullish(),
 		/** The ENP's e-signature for the Notice of Approval; required to agree. */
 		signature: NotarialSignatureInputSchema.nullish(),
+		/** The processing fee (whole PHP) the client pays; required to agree. */
+		feePhp: NotarialRequestFeePhpSchema.nullish(),
 		reasons: z.array(z.enum(NOTARIAL_CTC_DENIAL_REASONS)).default([]),
 		reasonOther: text(300),
 	})
@@ -308,6 +333,13 @@ export const NotarialRequestEnpDecisionInputSchema = z
 					code: z.ZodIssueCode.custom,
 					message: ENP_AGREE_SIGNATURE_REQUIRED_MESSAGE,
 					path: ["signature"],
+				})
+			}
+			if (value.feePhp === null || value.feePhp === undefined) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					message: NOTARIAL_REQUEST_FEE_INVALID_MESSAGE,
+					path: ["feePhp"],
 				})
 			}
 			if (
@@ -338,6 +370,13 @@ export const NotarialRequestEnpDecisionInputSchema = z
 		}
 	})
 export type NotarialRequestEnpDecisionInput = z.input<typeof NotarialRequestEnpDecisionInputSchema>
+
+/** The ENP changes the processing fee while the request still awaits the client's payment. */
+export const NotarialRequestEnpFeeInputSchema = z.object({
+	id: z.string().min(1),
+	feePhp: NotarialRequestFeePhpSchema,
+})
+export type NotarialRequestEnpFeeInput = z.input<typeof NotarialRequestEnpFeeInputSchema>
 
 export const SubmitNotarialRequestPaymentInputSchema = z.object({
 	id: z.string().min(1),
@@ -480,12 +519,19 @@ export const NotarialRequestDetailSchema = NotarialRequestSummarySchema.extend({
 			decidedAt: z.string(),
 		})
 		.nullable(),
-	fee: z.object({
-		platformQredits: z.number(),
-		qreditPhp: z.number(),
-		processingFeePhp: z.number(),
-		totalPhp: z.number(),
-	}),
+	/** The ENP-set processing fee the client pays (null until the ENP agrees). */
+	fee: z.object({ feePhp: z.number().nullable() }),
+	/**
+	 * The 1 Qredit debited from the ENP at the super admin's final decision. Shown to the ENP and
+	 * the super admin only (null for the client).
+	 */
+	qredit: z
+		.object({
+			qredits: z.number(),
+			chargedAt: z.string().nullable(),
+			outcome: z.enum(["approved", "declined"]).nullable(),
+		})
+		.nullable(),
 	payment: z.object({
 		reference: z.string().nullable(),
 		proofFileObjectId: z.string().nullable(),

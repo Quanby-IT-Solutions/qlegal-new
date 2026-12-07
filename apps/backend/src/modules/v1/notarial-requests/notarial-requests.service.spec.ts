@@ -73,6 +73,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 jest.mock("@/modules/v1/registry/registry.service", () => ({ RegistryService: class {} }))
+jest.mock("@/modules/v1/tokens/tokens.service", () => ({ TokensService: class {} }))
 jest.mock("@/modules/v1/notarial-record-requests/lib/notarial-record-documents", () => ({
 	// A real one-page PDF per letter, so the released copy can be merged for real.
 	renderNotarialRecordPdf: jest.fn(async () => {
@@ -95,7 +96,7 @@ const OTHER_ENP = { userId: "enp-2", role: "enp" } as never
 const ADMIN = { userId: "admin-1", role: "admin" } as never
 const SUPER = { userId: "super-1", role: "super_admin" } as never
 const ENP_SIGNATURE = {
-	imageDataUrl: "data:image/png;base64,BB==",
+	imageDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==",
 	signatureType: "drawn" as const,
 }
 
@@ -184,7 +185,8 @@ function requestRow(over: Row = {}): Row {
 		enpReasons: [],
 		enpReasonOther: null,
 		enpDecidedAt: null,
-		feePhp: 550,
+		// 0 until the ENP sets the processing fee when they agree.
+		feePhp: 0,
 		feeQredits: 1,
 		paymentReference: null,
 		paymentProofFileObjectId: null,
@@ -211,13 +213,22 @@ function makeService() {
 	const email = { sendTransactional: jest.fn(async () => undefined) }
 	const registry = { streamActNotarizedPdf: jest.fn(async () => undefined) }
 	const storage = { openReadStream: jest.fn() }
+	const tokens = {
+		chargeEnpNotarialRequestProcessing: jest.fn(async (..._args: unknown[]) => ({
+			charged: true,
+			availableTokens: 4,
+			tokenDebt: 0,
+		})),
+		assertEnpNotarialRequestProcessingAffordable: jest.fn(async (..._args: unknown[]) => undefined),
+	}
 	const service = new NotarialRequestsService(
 		registry as never,
 		rateLimit as never,
 		email as never,
-		storage as never
+		storage as never,
+		tokens as never
 	)
-	return { service, rateLimit, email, registry }
+	return { service, rateLimit, email, registry, tokens }
 }
 
 beforeEach(() => {
@@ -395,6 +406,7 @@ describe("NotarialRequestsService ENP decision", () => {
 			recordResults: ["enb_matched" as const],
 			releaseItems: ["notarized_document" as const],
 		},
+		feePhp: 750,
 	}
 
 	it("refuses an agreement without the ENP's e-signature", async () => {
@@ -420,12 +432,149 @@ describe("NotarialRequestsService ENP decision", () => {
 		})
 	})
 
+	it("saves the ENP-set fee on agreement and puts it on the Acknowledgment", async () => {
+		const { service } = makeService()
+		const row = requestRow()
+		state.selects = [[row], []]
+		state.updateBase = row
+		const detail = await service.enpDecide(ENP, { ...agree, signature: ENP_SIGNATURE } as never)
+		expect(state.updates[0]).toMatchObject({ feePhp: 750 })
+		const notices = state.updates[0]!.notices as { acknowledgment: { feePhp: number } }
+		expect(notices.acknowledgment.feePhp).toBe(750)
+		expect(detail.fee).toEqual({ feePhp: 750 })
+		expect(JSON.stringify(detail.fee)).not.toMatch(/qredit|550/i)
+	})
+
+	it.each([
+		["missing", undefined],
+		["zero", 0],
+		["negative", -5],
+		["fractional", 10.5],
+		["too large", 50_001],
+	])("refuses an agreement when the fee is %s", async (_label, feePhp) => {
+		const { service } = makeService()
+		state.selects = [[requestRow()]]
+		await expect(
+			service.enpDecide(ENP, { ...agree, feePhp, signature: ENP_SIGNATURE } as never)
+		).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringMatching(/processing fee/i) })
+		expect(state.updates).toEqual([])
+	})
+
+	it("blocks the ENP's agree and disagree when 1 Qredit is not available, saving nothing", async () => {
+		const { service, tokens } = makeService()
+		tokens.assertEnpNotarialRequestProcessingAffordable.mockRejectedValue(
+			Object.assign(new Error("Each Notarial Request debits 1 Qredit"), { code: "BAD_REQUEST" })
+		)
+		state.selects = [[requestRow()], [requestRow()]]
+		await expect(
+			service.enpDecide(ENP, { ...agree, signature: ENP_SIGNATURE } as never)
+		).rejects.toMatchObject({ message: expect.stringMatching(/1 Qredit/) })
+		await expect(
+			service.enpDecide(ENP, {
+				id: "req-1",
+				decision: "disagreed",
+				note: "No",
+				reasons: ["no_matching_records"],
+			} as never)
+		).rejects.toMatchObject({ message: expect.stringMatching(/1 Qredit/) })
+		expect(state.updates).toEqual([])
+		expect(tokens.chargeEnpNotarialRequestProcessing).not.toHaveBeenCalled()
+	})
+
+	it("never charges the Qredit at the ENP's decision (only at the final decision)", async () => {
+		const { service, tokens } = makeService()
+		const row = requestRow()
+		state.selects = [[row], []]
+		state.updateBase = row
+		await service.enpDecide(ENP, { ...agree, signature: ENP_SIGNATURE } as never)
+		expect(tokens.assertEnpNotarialRequestProcessingAffordable).toHaveBeenCalledWith(
+			expect.objectContaining({ userId: "enp-1", requestId: "req-1" })
+		)
+		expect(tokens.chargeEnpNotarialRequestProcessing).not.toHaveBeenCalled()
+	})
+
 	it("only lets the addressed ENP decide", async () => {
 		const { service } = makeService()
 		state.selects = [[requestRow()]]
 		await expect(
 			service.enpDecide(OTHER_ENP, { ...agree, signature: ENP_SIGNATURE } as never)
 		).rejects.toMatchObject({ code: "NOT_FOUND" })
+	})
+})
+
+describe("NotarialRequestsService ENP fee edit", () => {
+	const awaiting = () =>
+		requestRow({
+			status: "enp_agreed_awaiting_payment",
+			enpDecision: "agreed",
+			enpDecidedAt: new Date(),
+			feePhp: 750,
+			notices: {
+				acknowledgment: {
+					dateLabel: "December 7, 2026",
+					referenceNo: "CTC-20261207-ABCDEF",
+					requester: { name: "Juan Dela Cruz", address: "Albay", email: "juan@example.com" },
+					dateOfRequest: "December 7, 2026",
+					record: {
+						enpName: "Atty. Maria Santos",
+						commissionNo: "ENP-2026-01",
+						dateOfNotarization: "April 10, 2026",
+						documentType: "Special Power of Attorney",
+						principals: "Pedro Penduko",
+						enbEntryNo: "2026-0042",
+					},
+					feePhp: 750,
+				},
+			},
+		})
+
+	it("lets the ENP change the fee while awaiting payment, rebuilds the Acknowledgment and tells the client", async () => {
+		const { service, email } = makeService()
+		const row = awaiting()
+		state.selects = [
+			[row],
+			[
+				{ id: "client-1", email: "juan@example.com" },
+				{ id: "enp-1", email: "maria@example.com" },
+			],
+		]
+		state.updateBase = row
+		const detail = await service.enpUpdateFee(ENP, { id: "req-1", feePhp: 900 })
+		expect(state.updates[0]).toMatchObject({ feePhp: 900, status: "enp_agreed_awaiting_payment" })
+		const notices = state.updates[0]!.notices as { acknowledgment: { feePhp: number } }
+		expect(notices.acknowledgment.feePhp).toBe(900)
+		expect(detail.fee).toEqual({ feePhp: 900 })
+		const calls = email.sendTransactional.mock.calls as unknown as Array<
+			[string, string, Record<string, string>]
+		>
+		const client = calls.find(c => c[0] === "juan@example.com")
+		expect(client?.[1]).toBe("notarial_ctc_fee_updated_client")
+		expect(client?.[2].fee).toBe("PHP 900.00")
+	})
+
+	it("refuses once the client has paid or the fee is out of range", async () => {
+		const { service } = makeService()
+		state.selects = [[{ ...awaiting(), status: "payment_submitted" }]]
+		await expect(service.enpUpdateFee(ENP, { id: "req-1", feePhp: 900 })).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+		})
+		state.selects = [[awaiting()]]
+		await expect(service.enpUpdateFee(ENP, { id: "req-1", feePhp: 0 })).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+		})
+		expect(state.updates).toEqual([])
+	})
+
+	it("is only for the addressed ENP", async () => {
+		const { service } = makeService()
+		state.selects = [[awaiting()]]
+		await expect(service.enpUpdateFee(CLIENT, { id: "req-1", feePhp: 900 })).rejects.toMatchObject({
+			code: "FORBIDDEN",
+		})
+		state.selects = [[awaiting()]]
+		await expect(service.enpUpdateFee(SUPER, { id: "req-1", feePhp: 900 })).rejects.toMatchObject({
+			code: "FORBIDDEN",
+		})
 	})
 })
 
@@ -622,6 +771,131 @@ describe("NotarialRequestsService final approval gate", () => {
 		})
 		expect(state.updates[0]).not.toHaveProperty("adminSignature")
 		expect(email.sendTransactional).toHaveBeenCalled()
+	})
+
+	it("debits 1 Qredit from the ENP on approval, records it, and shows it to the admin but not the client", async () => {
+		const { service, tokens } = makeService()
+		const row = requestRow({
+			status: "paid_awaiting_admin",
+			enpDecision: "agreed",
+			enpDecidedAt: new Date(),
+			feePhp: 750,
+			enpVerification: {
+				commissionResult: "valid",
+				recordResults: [],
+				releaseItems: ["notarized_document"],
+				releaseOther: "",
+			},
+			paidAt: new Date(),
+			enpSignature: ENP_SIGNATURE,
+		})
+		state.selects = [[row], []]
+		state.updateBase = row
+		const detail = await service.adminApprove(SUPER, { id: "req-1", modeOfRelease: "Email" })
+		expect(tokens.chargeEnpNotarialRequestProcessing).toHaveBeenCalledTimes(1)
+		expect(tokens.chargeEnpNotarialRequestProcessing).toHaveBeenCalledWith(
+			expect.objectContaining({
+				userId: "enp-1",
+				requestId: "req-1",
+				referenceNo: "CTC-20261207-ABCDEF",
+				metadata: { source: "notarial_requests_ctc", outcome: "approved" },
+			})
+		)
+		const notices = state.updates[0]!.notices as { qredit: { qredits: number; outcome: string } }
+		expect(notices.qredit).toMatchObject({ qredits: 1, outcome: "approved" })
+		const history = state.updates[0]!.history as Array<{ note: string | null }>
+		expect(history.at(-1)?.note).toMatch(/1 Qredit debited from the ENP/)
+		expect(detail.qredit).toMatchObject({ qredits: 1, outcome: "approved" })
+		expect(detail.qredit?.chargedAt).toEqual(expect.any(String))
+
+		state.selects = [
+			[
+				{
+					...row,
+					status: "approved_released",
+					notices: state.updates[0]!.notices,
+					history: state.updates[0]!.history,
+				},
+			],
+		]
+		const forClient = await service.get(CLIENT, "req-1")
+		expect(forClient.qredit).toBeNull()
+		expect(forClient.history.every(h => h.note === null)).toBe(true)
+	})
+
+	it("debits 1 Qredit from the ENP on decline too", async () => {
+		const { service, tokens } = makeService()
+		const row = requestRow({
+			status: "enp_disagreed",
+			enpDecision: "disagreed",
+			enpReasons: ["no_matching_records"],
+			enpDecidedAt: new Date(),
+		})
+		state.selects = [[row], []]
+		state.updateBase = row
+		const detail = await service.adminDecline(SUPER, {
+			id: "req-1",
+			explanation: "No matching record.",
+		} as never)
+		expect(tokens.chargeEnpNotarialRequestProcessing).toHaveBeenCalledTimes(1)
+		expect(tokens.chargeEnpNotarialRequestProcessing).toHaveBeenCalledWith(
+			expect.objectContaining({
+				userId: "enp-1",
+				requestId: "req-1",
+				metadata: { source: "notarial_requests_ctc", outcome: "declined" },
+			})
+		)
+		expect(detail.qredit).toMatchObject({ qredits: 1, outcome: "declined" })
+	})
+
+	it("fails the admin action with a clear message when the ENP cannot cover the Qredit, saving nothing", async () => {
+		const { service, tokens } = makeService()
+		tokens.chargeEnpNotarialRequestProcessing.mockRejectedValue(
+			Object.assign(new Error("charge refused"), { code: "BAD_REQUEST" })
+		)
+		state.selects = [
+			[
+				requestRow({
+					status: "paid_awaiting_admin",
+					enpDecision: "agreed",
+					paidAt: new Date(),
+				}),
+			],
+		]
+		await expect(
+			service.adminApprove(SUPER, { id: "req-1", modeOfRelease: "Email" })
+		).rejects.toThrow("charge refused")
+		expect(state.updates).toEqual([])
+		// The refusal text handed to the Qredit service names the ENP and says nothing changed.
+		const arg = tokens.chargeEnpNotarialRequestProcessing.mock.calls[0]![0] as {
+			messages: { insufficient: string; postpaidLimit: string }
+		}
+		expect(arg.messages.insufficient).toMatch(/Atty\. Maria Santos does not have 1 Qredit/)
+		expect(arg.messages.insufficient).toMatch(/request was not changed/)
+		expect(arg.messages.postpaidLimit).toMatch(/postpaid Qredit limit/)
+	})
+
+	it("charges exactly once: a second final decision hits the status guard and the ledger key is the request id", async () => {
+		const { service, tokens } = makeService()
+		const row = requestRow({
+			status: "enp_disagreed",
+			enpDecision: "disagreed",
+			enpReasons: ["no_matching_records"],
+			enpDecidedAt: new Date(),
+		})
+		state.selects = [[row], []]
+		state.updateBase = row
+		await service.adminDecline(SUPER, { id: "req-1", explanation: "No." } as never)
+		// The request is now declined; approving or declining it again is refused before any charge.
+		state.updateBase = null
+		state.selects = [[{ ...row, status: "declined" }], [{ ...row, status: "declined" }]]
+		await expect(
+			service.adminDecline(SUPER, { id: "req-1", explanation: "Again." } as never)
+		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+		await expect(
+			service.adminApprove(SUPER, { id: "req-1", modeOfRelease: "Email" })
+		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+		expect(tokens.chargeEnpNotarialRequestProcessing).toHaveBeenCalledTimes(1)
 	})
 
 	it("lets the super admin decline a request the ENP disagreed with, using the ENP's reasons", async () => {

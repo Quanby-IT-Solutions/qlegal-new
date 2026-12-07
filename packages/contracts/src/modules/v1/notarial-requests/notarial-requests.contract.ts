@@ -11,6 +11,7 @@ import {
 	NotarialRequestDetailSchema,
 	NotarialRequestDocumentPdfSchema,
 	NotarialRequestEnpDecisionInputSchema,
+	NotarialRequestEnpFeeInputSchema,
 	NotarialRequestEnpOptionSchema,
 	NotarialRequestEntryMatchInputSchema,
 	NotarialRequestEntryMatchResultSchema,
@@ -117,11 +118,21 @@ export const notarialRequestsContract = {
 		.input(NotarialRequestEnpDecisionInputSchema)
 		.output(NotarialRequestDetailSchema),
 
+	enpUpdateFee: oc
+		.route({
+			method: "POST",
+			path: "/notarial-requests/{id}/enp-fee",
+			summary: "The ENP changes the processing fee while the request awaits payment",
+			tags: [TAG],
+		})
+		.input(NotarialRequestEnpFeeInputSchema)
+		.output(NotarialRequestDetailSchema),
+
 	submitPayment: oc
 		.route({
 			method: "POST",
 			path: "/notarial-requests/{id}/payment",
-			summary: "Client submits the payment reference and proof (PHP 550 to NotarioPH)",
+			summary: "Client submits the payment reference and proof (the ENP-set fee to NotarioPH)",
 			tags: [TAG],
 		})
 		.input(SubmitNotarialRequestPaymentInputSchema)

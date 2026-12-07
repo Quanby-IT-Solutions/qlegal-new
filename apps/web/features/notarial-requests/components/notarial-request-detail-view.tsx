@@ -22,6 +22,8 @@ import { NotarialRequestAdminActions } from "./notarial-request-admin-actions"
 import {
 	NotarialRequestComparison,
 	NotarialRequestEnpDecisionForm,
+	NotarialRequestEnpFeeEditor,
+	NotarialRequestQreditNote,
 } from "./notarial-request-enp-review"
 import { NotarialRequestFilesPanel } from "./notarial-request-files-panel"
 import { NotarialRequestPaymentPanel } from "./notarial-request-payment"
@@ -29,7 +31,7 @@ import { NotarialRequestStatusBadge } from "./notarial-requests-list"
 
 const CLIENT_NEXT_STEP: Partial<Record<NotarialRequestStatus, string>> = {
 	submitted: "The ENP is checking your request against their notarial book.",
-	enp_agreed_awaiting_payment: "The ENP confirmed the record. Settle the fee below to continue.",
+	enp_agreed_awaiting_payment: "The ENP confirmed the record and set the processing fee. Settle it below to continue.",
 	payment_submitted: "We are confirming your payment.",
 	paid_awaiting_admin:
 		"Payment confirmed. Your request is with Quanby Legal for the final decision.",
@@ -114,9 +116,13 @@ export function NotarialRequestDetailView({ id }: { id: string }) {
 				</section>
 
 				{role !== "client" ? <NotarialRequestComparison request={request} /> : null}
+				{role !== "client" ? <NotarialRequestQreditNote request={request} /> : null}
 				<NotarialRequestFilesPanel request={request} />
 				{role === "enp" && request.status === "submitted" ? (
 					<NotarialRequestEnpDecisionForm request={request} />
+				) : null}
+				{role === "enp" && request.status === "enp_agreed_awaiting_payment" ? (
+					<NotarialRequestEnpFeeEditor request={request} />
 				) : null}
 				{role === "enp" && request.enpReview ? (
 					<p className="text-muted-foreground text-xs">

@@ -1,5 +1,6 @@
 import {
 	DEFAULT_NOTARIAL_REQUEST_QUANBY_EMAILS,
+	NOTARIAL_REQUEST_EMAIL_TEMPLATES,
 	isNotarialRequestEmailTemplate,
 	notarialRequestStepEmails,
 	parseQuanbyRecipients,
@@ -38,6 +39,21 @@ describe("notarial request step emails", () => {
 		const messages = notarialRequestStepEmails("enp_agreed", ctx)
 		const client = messages.find(m => m.to === "juan@example.com")
 		expect(client?.attachment).toBe("acknowledgment")
+	})
+
+	it("passes the ENP-set fee to the client's agreed and fee-updated emails", () => {
+		const agreed = notarialRequestStepEmails("enp_agreed", { ...ctx, feePhp: 750 })
+		expect(agreed.every(m => m.vars.fee === "PHP 750.00")).toBe(true)
+		const updated = notarialRequestStepEmails("fee_updated", { ...ctx, feePhp: 900 })
+		const client = updated.find(m => m.to === "juan@example.com")
+		expect(client?.template).toBe("notarial_ctc_fee_updated_client")
+		expect(client?.attachment).toBe("acknowledgment")
+		expect(client?.vars.fee).toBe("PHP 900.00")
+		expect(updated.some(m => m.to === "maria@example.com")).toBe(false)
+	})
+
+	it("has no eDST email or step (a Certified True Copy is eDST exempt)", () => {
+		expect(NOTARIAL_REQUEST_EMAIL_TEMPLATES.some(t => /edst/i.test(t))).toBe(false)
 	})
 
 	it("does not email the client when the ENP disagrees (the super admin decides)", () => {

@@ -15,7 +15,6 @@ import {
 	NOTARIAL_REQUEST_ACCOUNTING_EMAIL,
 	NOTARIAL_REQUEST_CEO_EMAIL,
 	NOTARIAL_REQUEST_CEO_NAME,
-	NOTARIAL_REQUEST_CTC_FEE,
 	NOTARIAL_REQUEST_ENF_NAME,
 	NOTARIAL_REQUEST_WEBSITE,
 	type NotarialCtcCommissionResult,
@@ -45,7 +44,7 @@ export const NOTARIAL_CTC_NOTICE_OF_DENIAL_TITLE =
 
 /** The template's processing note under the request letter's signature block (verbatim). */
 export const NOTARIAL_CTC_REQUEST_PROCESSING_NOTE =
-	"The response to process this request through accounting@quanbyit.com and chrisma@quanbyit.com Ms. Maxwell requires 1 Qredit plus processing fee of Php 500.00 standard fee settled directly to NotarioPH by QLegal , this request does not go to the pool but directly to QLegal CEO account"
+	"The response to process this request through accounting@quanbyit.com and chrisma@quanbyit.com Ms. Maxwell requires a standard processing fee, set by the Electronic Notary Public who handles the request, settled directly to NotarioPH by QLegal , this request does not go to the pool but directly to QLegal CEO account"
 
 const FILE_PREFIX: Record<NotarialRequestDocumentKind, string> = {
 	request_letter: "CTC-Request-Letter",
@@ -215,12 +214,14 @@ export type NotarialCtcAcknowledgment = {
 	requester: NotarialCtcRequester
 	dateOfRequest: string
 	record: NotarialCtcRecordDetails
+	/** The processing fee (whole PHP) the ENP set when they agreed. */
+	feePhp: number
 }
 
 export function buildNotarialCtcAcknowledgment(
 	n: NotarialCtcAcknowledgment
 ): NotarialLetterDocument {
-	const fee = NOTARIAL_REQUEST_CTC_FEE
+	const feeLabel = `₱${n.feePhp.toFixed(2)}`
 	return {
 		title: NOTARIAL_CTC_ACKNOWLEDGMENT_TITLE,
 		subject: `Acknowledgment of Request and Notice of Processing — ${n.referenceNo}`,
@@ -269,24 +270,17 @@ export function buildNotarialCtcAcknowledgment(
 					"Status Updates and Release – Communication of the request status and release of available records or the appropriate response upon completion of the verification process.",
 				],
 			},
-			{ type: "heading", text: "II. PROCESSING FEES AND QREDIT REQUIREMENT" },
+			{ type: "heading", text: "II. PROCESSING FEE" },
 			{
 				type: "para",
-				text: "To proceed with the processing of this request, the following charges shall apply:",
+				text: "To proceed with the processing of this request, the following fee shall apply:",
 			},
 			{
 				type: "rows",
 				rows: [
 					{ label: "Description", value: "Amount" },
-					{
-						label: "NotarioPH Platform Fee",
-						value: `${fee.platformQredits} Qredit = ₱${fee.qreditPhp}`,
-					},
-					{
-						label: "Standard Verification and Records Processing Fee",
-						value: `₱${fee.processingFeePhp.toFixed(2)}`,
-					},
-					{ label: "Total", value: `₱${fee.totalPhp.toFixed(2)}` },
+					{ label: "Standard Verification and Records Processing Fee", value: feeLabel },
+					{ label: "Total", value: feeLabel },
 				],
 			},
 			{ type: "subheading", text: "Payment and Processing Conditions:" },
@@ -327,7 +321,7 @@ export function buildNotarialCtcAcknowledgment(
 			{ type: "heading", text: "V. CONFIRMATION TO PROCEED" },
 			{
 				type: "para",
-				text: "To authorize the commencement of processing, kindly confirm your acceptance of the applicable fees and processing conditions and ensure that the required Qredit and processing fee have been settled.",
+				text: "To authorize the commencement of processing, kindly confirm your acceptance of the applicable fees and processing conditions and ensure that the processing fee has been settled.",
 			},
 			{
 				type: "para",

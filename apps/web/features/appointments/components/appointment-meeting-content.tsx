@@ -1360,10 +1360,15 @@ export function AppointmentMeetingContent({
 							)
 							return
 						} catch (e) {
+							// Local lobby ack without a DB row — force the in-meeting dialog so signing
+							// cannot open against a missing `ien_notarial_attestations` record.
+							writeRenLobbyAttestationAck(
+								renLobbyAttestationStorageKey(appointmentId, role),
+								false
+							)
 							toast.error(
 								getOrpcMutationErrorMessage(e, "Could not record your notarial acknowledgment.")
 							)
-							return
 						}
 					}
 

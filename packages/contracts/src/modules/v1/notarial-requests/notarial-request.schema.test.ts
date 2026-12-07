@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	buildNotarialCtcAcknowledgment,
 	buildNotarialCtcApprovalNotice,
 	buildNotarialCtcDenialNotice,
 	buildNotarialCtcRequestLetter,
@@ -10,7 +11,10 @@ import {
 import {
 	ENP_AGREE_SIGNATURE_REQUIRED_MESSAGE,
 	isNotarialRequestOpen,
+	NOTARIAL_REQUEST_FEE_INVALID_MESSAGE,
+	NOTARIAL_REQUEST_STATUSES,
 	NotarialRequestEnpDecisionInputSchema,
+	NotarialRequestEnpFeeInputSchema,
 	NotarialRequestEntryMatchResultSchema,
 	SubmitCtcNotarialRequestSchema,
 } from "./notarial-request.schema.js"
@@ -84,6 +88,7 @@ describe("NotarialRequestEnpDecisionInputSchema", () => {
 			recordResults: ["enb_matched"],
 			releaseItems: ["notarized_document"],
 		},
+		feePhp: 750,
 	}
 
 	it("accepts a signed agreement with verification results", () => {
@@ -95,6 +100,40 @@ describe("NotarialRequestEnpDecisionInputSchema", () => {
 		const r = NotarialRequestEnpDecisionInputSchema.safeParse(AGREE)
 		expect(r.success).toBe(false)
 		expect(r.error?.issues.map(i => i.message)).toContain(ENP_AGREE_SIGNATURE_REQUIRED_MESSAGE)
+	})
+
+	it("needs the ENP to set the processing fee (whole pesos, 1 to 50,000) to agree", () => {
+		const noFee: Partial<typeof AGREE> = { ...AGREE }
+		delete noFee.feePhp
+		const missing = NotarialRequestEnpDecisionInputSchema.safeParse({
+			...noFee,
+			signature: SIGNATURE,
+		})
+		expect(missing.success).toBe(false)
+		expect(missing.error?.issues.map(i => i.message)).toContain(NOTARIAL_REQUEST_FEE_INVALID_MESSAGE)
+		for (const bad of [0, -1, 10.5, 50_001]) {
+			expect(
+				NotarialRequestEnpDecisionInputSchema.safeParse({ ...AGREE, feePhp: bad, signature: SIGNATURE })
+					.success
+			).toBe(false)
+		}
+		for (const ok of [1, 550, 50_000]) {
+			expect(
+				NotarialRequestEnpDecisionInputSchema.safeParse({ ...AGREE, feePhp: ok, signature: SIGNATURE })
+					.success
+			).toBe(true)
+		}
+	})
+
+	it("does not ask for a fee when the ENP disagrees", () => {
+		expect(
+			NotarialRequestEnpDecisionInputSchema.safeParse({
+				id: "r1",
+				decision: "disagreed",
+				note: "No",
+				reasons: ["no_matching_records"],
+			}).success
+		).toBe(true)
 	})
 
 	it("needs at least one reason to disagree", () => {
@@ -113,6 +152,21 @@ describe("NotarialRequestEnpDecisionInputSchema", () => {
 				reasons: ["no_matching_records"],
 			}).success
 		).toBe(true)
+	})
+})
+
+describe("NotarialRequestEnpFeeInputSchema", () => {
+	it("takes a whole-peso fee from 1 to 50,000", () => {
+		expect(NotarialRequestEnpFeeInputSchema.safeParse({ id: "r1", feePhp: 900 }).success).toBe(true)
+		expect(NotarialRequestEnpFeeInputSchema.safeParse({ id: "r1", feePhp: 0 }).success).toBe(false)
+		expect(NotarialRequestEnpFeeInputSchema.safeParse({ id: "r1", feePhp: 50_001 }).success).toBe(false)
+		expect(NotarialRequestEnpFeeInputSchema.safeParse({ id: "r1" }).success).toBe(false)
+	})
+})
+
+describe("no eDST in the Notarial Request flow", () => {
+	it("has no eDST status (a Certified True Copy is eDST exempt)", () => {
+		expect(NOTARIAL_REQUEST_STATUSES.some(s => /edst/i.test(s))).toBe(false)
 	})
 })
 
@@ -138,6 +192,39 @@ describe("letters", () => {
 		expect(text).toContain("Whether Atty. Maria Santos held a valid and subsisting")
 		expect(text).toContain("This request is being made for due diligence.")
 		expect(text).toContain(NOTARIAL_CTC_REQUEST_PROCESSING_NOTE)
+		// The fee is set by the ENP now, not fixed.
+		expect(NOTARIAL_CTC_REQUEST_PROCESSING_NOTE).not.toMatch(/Qredit|500|550/)
+	})
+
+	it("shows the ENP-set fee as the total on the Acknowledgment, with no Qredit line", () => {
+		const doc = buildNotarialCtcAcknowledgment({
+			dateLabel: "December 8, 2026",
+			referenceNo: "CTC-20261207-ABC123",
+			requester: { name: "Juan", address: "Legazpi", email: "j@example.com" },
+			dateOfRequest: "December 7, 2026",
+			record: {
+				enpName: "Atty. Maria Santos",
+				commissionNo: "2026-001",
+				dateOfNotarization: "April 1, 2026",
+				documentType: "Affidavit",
+				principals: "Juan",
+				enbEntryNo: "1-001-04-2026",
+			},
+			feePhp: 750,
+		})
+		const feeRows = doc.blocks.find(
+			b =>
+				b.type === "rows" &&
+				b.rows.some(r => r.label === "Standard Verification and Records Processing Fee")
+		)
+		expect(feeRows && "rows" in feeRows ? feeRows.rows : []).toEqual([
+			{ label: "Description", value: "Amount" },
+			{ label: "Standard Verification and Records Processing Fee", value: "₱750.00" },
+			{ label: "Total", value: "₱750.00" },
+		])
+		const text = JSON.stringify(doc.blocks)
+		expect(text).not.toMatch(/Qredit|Platform Fee|550|₱50\b/)
+		expect(text).toContain("II. PROCESSING FEE")
 	})
 
 	it("ticks only the chosen verification results and signs as the ENP", () => {

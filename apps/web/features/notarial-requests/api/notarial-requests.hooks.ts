@@ -7,6 +7,7 @@ import type {
 	NotarialRequestDocumentKind,
 	NotarialRequestDocumentPdf,
 	NotarialRequestEnpDecisionInput,
+	NotarialRequestEnpFeeInput,
 	NotarialRequestEnpOption,
 	NotarialRequestEntryMatchInput,
 	NotarialRequestEntryMatchResult,
@@ -116,6 +117,11 @@ export const useCancelNotarialRequestMutation = () =>
 export const useEnpDecideNotarialRequestMutation = () =>
 	useDetailMutation((input: NotarialRequestEnpDecisionInput) =>
 		client.notarialRequests.enpDecide(input)
+	)
+
+export const useEnpUpdateNotarialRequestFeeMutation = () =>
+	useDetailMutation((input: NotarialRequestEnpFeeInput) =>
+		client.notarialRequests.enpUpdateFee(input)
 	)
 
 export const useSubmitNotarialRequestPaymentMutation = () =>

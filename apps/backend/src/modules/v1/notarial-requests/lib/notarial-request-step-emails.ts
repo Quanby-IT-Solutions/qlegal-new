@@ -12,6 +12,8 @@ export const NOTARIAL_REQUEST_EMAIL_TEMPLATES = [
 	"notarial_ctc_received_quanby",
 	"notarial_ctc_enp_agreed_client",
 	"notarial_ctc_enp_agreed_quanby",
+	"notarial_ctc_fee_updated_client",
+	"notarial_ctc_fee_updated_quanby",
 	"notarial_ctc_enp_disagreed_quanby",
 	"notarial_ctc_payment_submitted_quanby",
 	"notarial_ctc_payment_rejected_client",
@@ -37,6 +39,8 @@ export const NOTARIAL_REQUEST_EMAIL_SUBJECTS: Record<NotarialRequestEmailTemplat
 	notarial_ctc_enp_agreed_client:
 		"Acknowledgment of Request and Notice of Processing — please settle the fee",
 	notarial_ctc_enp_agreed_quanby: "ENP agreed — Certified True Copy request awaiting payment",
+	notarial_ctc_fee_updated_client: "Updated processing fee — Certified True Copy request",
+	notarial_ctc_fee_updated_quanby: "ENP changed the processing fee — Certified True Copy request",
 	notarial_ctc_enp_disagreed_quanby:
 		"ENP disagreed — Certified True Copy request needs your decision",
 	notarial_ctc_payment_submitted_quanby: "Payment submitted — Certified True Copy request",
@@ -57,6 +61,8 @@ export const NOTARIAL_REQUEST_EMAIL_ATTACHMENT: Record<
 	notarial_ctc_received_quanby: "request_letter",
 	notarial_ctc_enp_agreed_client: "acknowledgment",
 	notarial_ctc_enp_agreed_quanby: "acknowledgment",
+	notarial_ctc_fee_updated_client: "acknowledgment",
+	notarial_ctc_fee_updated_quanby: null,
 	notarial_ctc_enp_disagreed_quanby: null,
 	notarial_ctc_payment_submitted_quanby: null,
 	notarial_ctc_payment_rejected_client: null,
@@ -70,6 +76,7 @@ export const NOTARIAL_REQUEST_EMAIL_ATTACHMENT: Record<
 export type NotarialRequestStep =
 	| "submitted"
 	| "enp_agreed"
+	| "fee_updated"
 	| "enp_disagreed"
 	| "payment_submitted"
 	| "payment_rejected"
@@ -90,6 +97,10 @@ const STEP_TEMPLATES: Record<
 	enp_agreed: [
 		{ who: "client", template: "notarial_ctc_enp_agreed_client" },
 		{ who: "quanby", template: "notarial_ctc_enp_agreed_quanby" },
+	],
+	fee_updated: [
+		{ who: "client", template: "notarial_ctc_fee_updated_client" },
+		{ who: "quanby", template: "notarial_ctc_fee_updated_quanby" },
 	],
 	enp_disagreed: [{ who: "quanby", template: "notarial_ctc_enp_disagreed_quanby" }],
 	payment_submitted: [{ who: "quanby", template: "notarial_ctc_payment_submitted_quanby" }],
@@ -128,6 +139,8 @@ export type NotarialRequestStepContext = {
 	quanbyEmails: string[]
 	appUrl: string
 	note?: string | null
+	/** The ENP-set processing fee in whole PHP (0 or missing when not set). */
+	feePhp?: number | null
 }
 
 export type NotarialRequestEmailMessage = {
@@ -148,6 +161,7 @@ export function notarialRequestStepEmails(
 		enpName: ctx.enpName,
 		entryNumber: ctx.entryNumber,
 		note: ctx.note?.trim() ?? "",
+		fee: ctx.feePhp && ctx.feePhp > 0 ? `PHP ${ctx.feePhp.toFixed(2)}` : "",
 	}
 	const out: NotarialRequestEmailMessage[] = []
 	for (const { who, template } of STEP_TEMPLATES[step]) {

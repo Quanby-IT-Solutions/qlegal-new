@@ -17,23 +17,18 @@ import { useSubmitNotarialRequestPaymentMutation } from "../api/notarial-request
 
 const php = (n: number) => `₱${n.toLocaleString("en-PH")}`
 
+/** The ENP-set processing fee is the whole amount the client pays NotarioPH. */
 export function NotarialRequestFeeBreakdown({ fee }: { fee: NotarialRequestDetail["fee"] }) {
 	return (
 		<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
-			<dt>
-				{fee.platformQredits} Qredit (platform fee, 1 Qredit = {php(fee.qreditPhp)})
-			</dt>
-			<dd className="text-right">{php(fee.platformQredits * fee.qreditPhp)}</dd>
-			<dt>Processing fee</dt>
-			<dd className="text-right">{php(fee.processingFeePhp)}</dd>
-			<dt className="font-semibold">Total, paid to NotarioPH</dt>
-			<dd className="text-right font-semibold">{php(fee.totalPhp)}</dd>
+			<dt className="font-semibold">Processing fee, paid to NotarioPH</dt>
+			<dd className="text-right font-semibold">{fee.feePhp ? php(fee.feePhp) : "—"}</dd>
 		</dl>
 	)
 }
 
 /**
- * After the ENP agrees: the client settles ₱550 with NotarioPH (non-refundable) and submits
+ * After the ENP agrees: the client settles the ENP-set processing fee with NotarioPH (non-refundable) and submits
  * the reference and proof; the super admin confirms it. No payment if the ENP disagreed.
  */
 export function NotarialRequestPaymentPanel({ request }: { request: NotarialRequestDetail }) {

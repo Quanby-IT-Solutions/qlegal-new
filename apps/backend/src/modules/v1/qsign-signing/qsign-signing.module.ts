@@ -77,6 +77,17 @@ import { SignerEmailCorrectionNoticesService } from "./signer-email-correction-n
 						signerUserId,
 					})
 				},
+				async ensureRecordedForMeetingSign({
+					appointmentId,
+					documentFileObjectId,
+					signerUserId,
+				}) {
+					await attestation.ensureUserAttestationForMeetingSign({
+						appointmentId,
+						documentFileId: documentFileObjectId,
+						signerUserId,
+					})
+				},
 				async assertBeforeQuicksignSign({ quicksignProjectId, signerUserId }) {
 					await attestation.assertEnpAttestationBeforeQuicksignSign({
 						quicksignProjectId,

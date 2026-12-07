@@ -23,9 +23,13 @@ const INTROS: Record<NotarialRequestEmailTemplate, string> = {
 	notarial_ctc_received_quanby:
 		"A Certified True Copy notarial request was filed. A copy of the signed request letter is attached for your records.",
 	notarial_ctc_enp_agreed_client:
-		"The Electronic Notary Public agreed to your Certified True Copy request. The Acknowledgment of Request and Notice of Processing is attached. Please settle the PHP 550.00 fee (1 Qredit = PHP 50 plus the PHP 500.00 processing fee) to NotarioPH and submit your proof of payment from your request page.",
+		"The Electronic Notary Public agreed to your Certified True Copy request. The Acknowledgment of Request and Notice of Processing is attached. Please settle the processing fee set by the ENP{feeClause} to NotarioPH and submit your proof of payment from your request page.",
 	notarial_ctc_enp_agreed_quanby:
-		"The Electronic Notary Public agreed to this Certified True Copy request. The client was asked to settle the PHP 550.00 fee.",
+		"The Electronic Notary Public agreed to this Certified True Copy request. The client was asked to settle the processing fee set by the ENP{feeClause}.",
+	notarial_ctc_fee_updated_client:
+		"The Electronic Notary Public changed the processing fee for your Certified True Copy request{feeClause}. The updated Acknowledgment of Request and Notice of Processing is attached. Please settle the updated amount to NotarioPH and submit your proof of payment from your request page.",
+	notarial_ctc_fee_updated_quanby:
+		"The Electronic Notary Public changed the processing fee for this Certified True Copy request{feeClause}. The client has not paid yet and was sent the updated Acknowledgment.",
 	notarial_ctc_enp_disagreed_quanby:
 		"The Electronic Notary Public disagreed with this Certified True Copy request. Open it to record the decision and issue the Notice of Declined Request.",
 	notarial_ctc_payment_submitted_quanby:
@@ -75,5 +79,10 @@ export function renderNotarialRequestEmail(
 	template: NotarialRequestEmailTemplate,
 	vars: Vars
 ): RenderedEmail {
-	return renderLetterEmailShell(summaryDocument(template, vars), vars, INTROS[template])
+	const feeClause = vars.fee?.trim() ? ` of ${vars.fee.trim()}` : ""
+	return renderLetterEmailShell(
+		summaryDocument(template, vars),
+		vars,
+		INTROS[template].replaceAll("{feeClause}", feeClause)
+	)
 }

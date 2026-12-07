@@ -11,9 +11,14 @@ import {
 	ENP_AGREE_SIGNATURE_REQUIRED_MESSAGE,
 	NOTARIAL_CTC_RELEASE_ITEM_LABELS,
 	NOTARIAL_REQUEST_CLOSED_STATUSES,
-	NOTARIAL_REQUEST_CTC_FEE,
 	NOTARIAL_REQUEST_ENF_NAME,
+	NOTARIAL_REQUEST_ENP_DECISION_QREDITS,
+	NOTARIAL_REQUEST_ENP_POSTPAID_LIMIT_MESSAGE,
+	NOTARIAL_REQUEST_ENP_QREDITS_REQUIRED_MESSAGE,
 	NOTARIAL_REQUEST_ENTRY_NOT_MATCHED_MESSAGE,
+	NOTARIAL_REQUEST_FEE_INVALID_MESSAGE,
+	NotarialRequestFeePhpSchema,
+	notarialRequestAdminQreditsMessage,
 	notarialRequestDocumentFilename,
 	type AdminApproveNotarialRequestInput,
 	type AdminDeclineNotarialRequestInput,
@@ -29,6 +34,7 @@ import {
 	type NotarialRequestDocumentKind,
 	type NotarialRequestDocumentPdf,
 	type NotarialRequestEnpDecisionInput,
+	type NotarialRequestEnpFeeInput,
 	type NotarialRequestEnpOption,
 	type NotarialRequestEntryMatchInput,
 	type NotarialRequestEntryMatchResult,
@@ -61,6 +67,7 @@ import {
 } from "@/modules/v1/files/file-storage.adapter"
 import { renderNotarialRecordPdf } from "@/modules/v1/notarial-record-requests/lib/notarial-record-documents"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
+import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { formatCtcLetterDate } from "@/modules/v1/signed/lib/ctc-request"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
@@ -69,6 +76,7 @@ import {
 	mergePdfBuffers,
 	notarialRequestReleasedCopyFilename,
 	releaseIncludesSealedCopy,
+	stampCertifiedTrueCopyOnSealedPages,
 } from "./lib/notarial-request-release-pdf"
 import {
 	mergeEmailDeliveryNotice,
@@ -156,7 +164,8 @@ export class NotarialRequestsService {
 		private readonly registry: RegistryService,
 		private readonly rateLimit: SlidingWindowRateLimitService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
-		@Inject(FILE_STORAGE_ADAPTER) private readonly storage: FileStorageAdapter
+		@Inject(FILE_STORAGE_ADAPTER) private readonly storage: FileStorageAdapter,
+		private readonly tokens: TokensService
 	) {}
 
 	// ── client ───────────────────────────────────────────────────────────────────────────────
@@ -294,8 +303,10 @@ export class NotarialRequestsService {
 						signedAt: now,
 						files,
 						enbSnapshot: snapshot,
-						feePhp: NOTARIAL_REQUEST_CTC_FEE.totalPhp,
-						feeQredits: NOTARIAL_REQUEST_CTC_FEE.platformQredits,
+						// The ENP sets the processing fee when they agree (0 = not set yet). The ENP is
+						// debited 1 Qredit at the super admin's final decision.
+						feePhp: 0,
+						feeQredits: NOTARIAL_REQUEST_ENP_DECISION_QREDITS,
 						history: [{ at: now.toISOString(), status, byUserId: clientUserId }],
 					})
 					.returning()
@@ -367,7 +378,11 @@ export class NotarialRequestsService {
 		return this.act(ctx, input.id, action, async row => {
 			const now = new Date()
 			const note = input.note.trim()
+			// 1 Qredit is debited from this ENP at the super admin's final decision (approve or
+			// decline), so refuse here, before anything is saved, when it could not be covered.
+			await this.assertEnpCanCoverDecision(row)
 			if (input.decision === "agreed") {
+				const feePhp = this.parseFee(input.feePhp)
 				const v = input.verification!
 				const signature = input.signature
 				if (!signature?.imageDataUrl?.startsWith("data:image/")) {
@@ -387,9 +402,11 @@ export class NotarialRequestsService {
 					requester: this.requesterOf(row),
 					dateOfRequest: this.letterOf(row).dateOfRequest,
 					record: this.clientRecordOf(row),
+					feePhp,
 				}
 				return {
 					patch: {
+						feePhp,
 						enpDecision: "agreed",
 						enpNote: note,
 						enpVerification: verification as unknown as Record<string, unknown>,
@@ -409,6 +426,7 @@ export class NotarialRequestsService {
 					},
 					step: "enp_agreed",
 					note,
+					historyNote: `${note ? `${note} — ` : ""}Processing fee set to ₱${feePhp.toLocaleString("en-PH")}`,
 				}
 			}
 			return {
@@ -421,6 +439,38 @@ export class NotarialRequestsService {
 					enpDecidedAt: now,
 				},
 				step: "enp_disagreed",
+				note,
+			}
+		})
+	}
+
+	/**
+	 * The ENP changes the processing fee while the request still awaits the client's payment
+	 * (before a payment is submitted; also after the super admin returned one). The
+	 * Acknowledgment is rebuilt with the new amount and the client is told.
+	 */
+	async enpUpdateFee(
+		ctx: QlegalSessionContext | null,
+		input: NotarialRequestEnpFeeInput
+	): Promise<NotarialRequestDetail> {
+		return this.act(ctx, input.id, "enpUpdateFee", async row => {
+			const feePhp = this.parseFee(input.feePhp)
+			const previous = row.feePhp
+			const notice = row.notices?.acknowledgment as unknown as NotarialCtcAcknowledgment | undefined
+			if (!notice) {
+				throw new ORPCError("BAD_REQUEST", { message: "This request has no Acknowledgment yet" })
+			}
+			const acknowledgment: NotarialCtcAcknowledgment = { ...notice, feePhp }
+			const note = `Processing fee changed from ₱${previous.toLocaleString("en-PH")} to ₱${feePhp.toLocaleString("en-PH")}`
+			return {
+				patch: {
+					feePhp,
+					notices: {
+						...row.notices,
+						acknowledgment: acknowledgment as unknown as Record<string, unknown>,
+					},
+				},
+				step: "fee_updated",
 				note,
 			}
 		})
@@ -478,6 +528,7 @@ export class NotarialRequestsService {
 	): Promise<NotarialRequestDetail> {
 		return this.act(ctx, input.id, "adminApprove", async row => {
 			const now = new Date()
+			const qredit = await this.chargeEnpDecisionQredit(row, "approved", now)
 			const verification = (row.enpVerification ?? {}) as Partial<NotarialCtcVerificationInput>
 			const items = (verification.releaseItems ?? []) as NotarialCtcReleaseItem[]
 			const other = verification.releaseOther?.trim() ?? ""
@@ -515,10 +566,15 @@ export class NotarialRequestsService {
 					adminDecidedAt: now,
 					release: { modeOfRelease: notice.modeOfRelease, dateOfRelease, items, other },
 					releasedAt: now,
-					notices: { ...row.notices, approval: notice as unknown as Record<string, unknown> },
+					notices: {
+						...row.notices,
+						approval: notice as unknown as Record<string, unknown>,
+						qredit: qredit as unknown as Record<string, unknown>,
+					},
 				},
 				step: "approved",
 				note: input.note?.trim() || null,
+				historyNote: this.qreditHistoryNote(input.note?.trim() || null),
 			}
 		})
 	}
@@ -535,6 +591,7 @@ export class NotarialRequestsService {
 				throw new ORPCError("BAD_REQUEST", { message: "Tick at least one reason for declining." })
 			}
 			const now = new Date()
+			const qredit = await this.chargeEnpDecisionQredit(row, "declined", now)
 			const notice: NotarialCtcDenialNotice = {
 				dateOfDenial: formatCtcLetterDate(now),
 				denialReferenceNo: `${row.referenceNo}-D`,
@@ -552,10 +609,15 @@ export class NotarialRequestsService {
 					adminNote: input.explanation.trim(),
 					adminDecidedByUserId: ctx!.userId,
 					adminDecidedAt: now,
-					notices: { ...row.notices, denial: notice as unknown as Record<string, unknown> },
+					notices: {
+						...row.notices,
+						denial: notice as unknown as Record<string, unknown>,
+						qredit: qredit as unknown as Record<string, unknown>,
+					},
 				},
 				step: "declined",
 				note: input.explanation.trim(),
+				historyNote: this.qreditHistoryNote(input.explanation.trim()),
 			}
 		})
 	}
@@ -640,7 +702,14 @@ export class NotarialRequestsService {
 				message: "The sealed notarized document could not be attached to the approval letter.",
 			})
 		}
-		return mergePdfBuffers([approval, sealed])
+		// Overlay only: a copy of the sealed pages gets "CERTIFIED TRUE COPY" and this
+		// request's ENP signature inside the existing seal card; the registry original is never written.
+		const stamped = await stampCertifiedTrueCopyOnSealedPages(
+			sealed,
+			row.enpSignature?.imageDataUrl ?? null,
+			row.enbSnapshot?.enpName ?? this.letterOf(row).enpName ?? null
+		)
+		return mergePdfBuffers([approval, stamped])
 	}
 
 	/**
@@ -682,6 +751,66 @@ export class NotarialRequestsService {
 
 	// ── internals ────────────────────────────────────────────────────────────────────────────
 
+	/** Whole pesos from `NOTARIAL_REQUEST_FEE_MIN_PHP` to `NOTARIAL_REQUEST_FEE_MAX_PHP`. */
+	private parseFee(value: number | null | undefined): number {
+		const parsed = NotarialRequestFeePhpSchema.safeParse(value)
+		if (!parsed.success) {
+			throw new ORPCError("BAD_REQUEST", { message: NOTARIAL_REQUEST_FEE_INVALID_MESSAGE })
+		}
+		return parsed.data
+	}
+
+	private enpNameOf(row: RequestRow): string {
+		return row.enbSnapshot?.enpName ?? this.letterOf(row).enpName ?? ""
+	}
+
+	/** Before the ENP decides: refuse when the 1 Qredit due at the final decision is not covered. */
+	private async assertEnpCanCoverDecision(row: RequestRow): Promise<void> {
+		await this.tokens.assertEnpNotarialRequestProcessingAffordable({
+			userId: row.enpUserId,
+			requestId: row.id,
+			messages: {
+				insufficient: NOTARIAL_REQUEST_ENP_QREDITS_REQUIRED_MESSAGE,
+				postpaidLimit: NOTARIAL_REQUEST_ENP_POSTPAID_LIMIT_MESSAGE,
+			},
+		})
+	}
+
+	/**
+	 * Debit 1 Qredit from the request's ENP at the super admin's final decision (approve and
+	 * decline alike). Exactly once per request: the ledger entry is keyed by the request id (a
+	 * repeat finds it and charges nothing) and the status-guarded transition lets only one final
+	 * decision through. Throws, before anything is saved, when the ENP cannot cover it.
+	 */
+	private async chargeEnpDecisionQredit(
+		row: RequestRow,
+		outcome: "approved" | "declined",
+		now: Date
+	): Promise<{ qredits: number; chargedAt: string; outcome: "approved" | "declined" }> {
+		const enpName = this.enpNameOf(row)
+		await this.tokens.chargeEnpNotarialRequestProcessing({
+			userId: row.enpUserId,
+			requestId: row.id,
+			appointmentId: null,
+			referenceNo: row.referenceNo,
+			detail: `Notarial Request ${row.referenceNo} ${outcome} by the super admin. 1 Qredit (PHP 50) is non-refundable.`,
+			metadata: { source: "notarial_requests_ctc", outcome },
+			messages: {
+				insufficient: notarialRequestAdminQreditsMessage(enpName, "balance"),
+				postpaidLimit: notarialRequestAdminQreditsMessage(enpName, "postpaid"),
+			},
+		})
+		return {
+			qredits: NOTARIAL_REQUEST_ENP_DECISION_QREDITS,
+			chargedAt: now.toISOString(),
+			outcome,
+		}
+	}
+
+	private qreditHistoryNote(note: string | null): string {
+		return `${note ? `${note} — ` : ""}${NOTARIAL_REQUEST_ENP_DECISION_QREDITS} Qredit debited from the ENP`
+	}
+
 	private async act(
 		ctx: QlegalSessionContext | null,
 		id: string,
@@ -690,6 +819,8 @@ export class NotarialRequestsService {
 			patch: Patch
 			step: NotarialRequestStep | null
 			note: string | null
+			/** Shown in the history instead of `note` (the email keeps `note`). */
+			historyNote?: string | null
 		}>
 	): Promise<NotarialRequestDetail> {
 		const userId = this.requireUser(ctx)
@@ -708,7 +839,13 @@ export class NotarialRequestsService {
 		const error = notarialRequestTransitionError(action, row)
 		if (error) throw new ORPCError("BAD_REQUEST", { message: error })
 		const result = await work(row)
-		const updated = await this.transition(row, action, userId, result.patch, result.note)
+		const updated = await this.transition(
+			row,
+			action,
+			userId,
+			result.patch,
+			result.historyNote === undefined ? result.note : result.historyNote
+		)
 		if (result.step) await this.sendStepEmails(updated, result.step, result.note)
 		return this.toDetail(updated, viewerRole)
 	}
@@ -891,7 +1028,11 @@ export class NotarialRequestsService {
 		switch (kind) {
 			case "acknowledgment":
 				return renderNotarialRecordPdf(
-					buildNotarialCtcAcknowledgment(notice as NotarialCtcAcknowledgment)
+					buildNotarialCtcAcknowledgment({
+						...(notice as NotarialCtcAcknowledgment),
+						// Acknowledgments saved before the ENP set the fee carry the row's amount.
+						feePhp: (notice as Partial<NotarialCtcAcknowledgment>).feePhp ?? row.feePhp,
+					})
 				)
 			case "approval":
 				return renderNotarialRecordPdf(
@@ -930,6 +1071,7 @@ export class NotarialRequestsService {
 				quanbyEmails: parseQuanbyRecipients(env.NOTARIAL_REQUEST_QUANBY_EMAILS),
 				appUrl: publicAppUrl(),
 				note,
+				feePhp: row.feePhp,
 			})
 			const pdfs = new Map<string, Buffer>()
 			for (const message of messages) {
@@ -1098,6 +1240,17 @@ export class NotarialRequestsService {
 		}
 	}
 
+	private qreditOf(row: RequestRow): NotarialRequestDetail["qredit"] {
+		const charged = row.notices?.qredit as
+			| { chargedAt?: string; outcome?: "approved" | "declined" }
+			| undefined
+		return {
+			qredits: NOTARIAL_REQUEST_ENP_DECISION_QREDITS,
+			chargedAt: charged?.chargedAt ?? null,
+			outcome: charged?.outcome ?? null,
+		}
+	}
+
 	private toDetail(row: RequestRow, viewerRole: NotarialRequestViewerRole): NotarialRequestDetail {
 		const isClient = viewerRole === "client"
 		const iso = (d: Date | null | undefined) => (d ? dateToIsoOrEpoch(d) : null)
@@ -1139,12 +1292,9 @@ export class NotarialRequestsService {
 							decidedAt: dateToIsoOrEpoch(row.enpDecidedAt),
 						}
 					: null,
-			fee: {
-				platformQredits: row.feeQredits,
-				qreditPhp: NOTARIAL_REQUEST_CTC_FEE.qreditPhp,
-				processingFeePhp: row.feePhp - row.feeQredits * NOTARIAL_REQUEST_CTC_FEE.qreditPhp,
-				totalPhp: row.feePhp,
-			},
+			fee: { feePhp: row.feePhp > 0 ? row.feePhp : null },
+			// The 1 Qredit debited from the ENP at the final decision: ENP and super admin only.
+			qredit: isClient ? null : this.qreditOf(row),
 			payment: {
 				reference: row.paymentReference ?? null,
 				proofFileObjectId: row.paymentProofFileObjectId ?? null,

@@ -61,8 +61,10 @@ import {
 	buildGuestSignupPath,
 } from "@/features/appointments/lib/guest-session-url"
 import {
+	renLobbyAttestationStorageKey,
 	renSessionAttestationRequired,
 	roleNeedsRenAttestation,
+	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -926,14 +928,19 @@ export function AppointmentLobbyContent({
 
 	async function persistLobbyAttestations(): Promise<boolean> {
 		if (!attestationGateActive || !meetingApt) return true
-		const documentIds = (
-			(attachmentsQ.data as
-				| { fileObjectId: string; quicksignProjectId?: string | null; signingMode?: string }[]
-				| undefined) ?? []
-		)
+		// Attachments can still be loading when the checkbox is checked; refetch so we do not
+		// enter with sessionStorage "acked" and zero `ien_notarial_attestations` rows.
+		const refreshed = await attachmentsQ.refetch().catch(() => null)
+		const attachmentRows = (refreshed?.data ?? attachmentsQ.data) as
+			| { fileObjectId: string; quicksignProjectId?: string | null; signingMode?: string }[]
+			| undefined
+		const documentIds = (attachmentRows ?? [])
 			.filter(a => Boolean(a.quicksignProjectId) || a.signingMode === "pre_signed")
 			.map(a => a.fileObjectId)
-		if (!documentIds.length) return true
+		if (!documentIds.length) {
+			// Enter stays available; meeting sign + server ensure recover when the document binds.
+			return true
+		}
 		try {
 			for (const documentFileId of documentIds) {
 				await recordAttestation.mutateAsync({
@@ -945,8 +952,17 @@ export function AppointmentLobbyContent({
 						lobbyAttestationRole === "enp" ? attestationDraft.trim() || undefined : undefined,
 				})
 			}
+			writeRenLobbyAttestationAck(
+				renLobbyAttestationStorageKey(appointmentId, lobbyAttestationRole),
+				true
+			)
 			return true
 		} catch (e) {
+			writeRenLobbyAttestationAck(
+				renLobbyAttestationStorageKey(appointmentId, lobbyAttestationRole),
+				false
+			)
+			onAttestationChange(false)
 			setMeetErr(getOrpcMutationErrorMessage(e, "Could not record your notarial acknowledgment."))
 			return false
 		}
