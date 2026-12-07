@@ -536,5 +536,5 @@
 .dfa-site{--dfa-blue:#0038a8;--dfa-navy:#060e2e;--dfa-gold:#fcd116;--dfa-red:#ce1126}
 .dfa-site .stamp{border-color:var(--dfa-red);color:var(--dfa-red)}
 .dfa-site .seal{background:linear-gradient(145deg,#e8434f,var(--dfa-red))}
-/* The wordmark's "Notaryo" is flag red, so the sign-in pill matches it. */
+/* Sign-in accent matches DFA flag red. */
 .dfa-site .jn-signin em{color:var(--dfa-red)}

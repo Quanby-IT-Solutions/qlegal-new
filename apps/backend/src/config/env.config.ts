@@ -181,6 +181,8 @@ export const env = createEnv({
 		CLAMAV_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
 		/** Receives a security alert when a file scan exhausts all retries. */
 		FILE_SCAN_OPERATOR_EMAIL: z.string().email().optional(),
+		/** Notarial Request (CTC) copies for Quanby, comma-separated. Default: chrisma@ + accounting@quanbyit.com. */
+		NOTARIAL_REQUEST_QUANBY_EMAILS: z.string().optional(),
 
 		// Hyperverge (identity / KYC). Optional: without app id+key the start endpoint still creates DB rows but returns a null sdkToken for local-only flows.
 		HYPERVERGE_APP_ID: z.string().optional(),

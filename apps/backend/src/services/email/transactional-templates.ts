@@ -2,6 +2,7 @@ import { DEFAULT_BRAND_ID, emailPalette, type Brand, type EmailPalette } from "@
 import { currentBrand } from "@/common/brand/brand-context"
 import { privacyPolicyUrl, publicAppUrl, termsUrl } from "@/config/env.config"
 import { isNotarialRecordEmailTemplate } from "@/modules/v1/notarial-record-requests/lib/notarial-record-step-emails"
+import { isNotarialRequestEmailTemplate } from "@/modules/v1/notarial-requests/lib/notarial-request-step-emails"
 
 import {
 	renderCtcLetterEmail,
@@ -10,6 +11,7 @@ import {
 } from "./ctc-notice-templates"
 import type { TransactionalEmailTemplate } from "./email-adapter"
 import { renderNotarialRecordEmail } from "./notarial-record-notice-templates"
+import { renderNotarialRequestEmail } from "./notarial-request-notice-templates"
 
 export type RenderedEmail = { subject: string; text: string; html?: string }
 
@@ -1687,6 +1689,10 @@ export function renderTransactionalEmail(
 
 	if (isNotarialRecordEmailTemplate(template)) {
 		return renderNotarialRecordEmail(template, vars)
+	}
+
+	if (isNotarialRequestEmailTemplate(template)) {
+		return renderNotarialRequestEmail(template, vars)
 	}
 
 	if (template === "password_reset") {

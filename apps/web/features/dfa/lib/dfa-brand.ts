@@ -22,7 +22,7 @@ export const DFA_BRAND: ChannelBrand = {
 	notariophOnly: true,
 	firstNameExample: "Juan",
 	assets: {
-		logo: { src: "/dfa/dfa-logo-clean.png", width: 1283, height: 308 },
+		logo: { src: "/dfa/dfa-logo-clean.png", width: 629, height: 304 },
 		mark: { src: "/dfa/dfa-mark.png", width: 160, height: 160 },
 		partner: { src: "/dfa/dfa-seal.png", width: 400, height: 400 },
 		notarioph: NOTARIOPH_ASSET,

@@ -868,6 +868,13 @@ export function ClientActivityBento({
 							description="Send a document for notarization."
 						/>
 						<QuickAction
+							href={"/notarial-request" as Route}
+							icon={StampFreeIcons}
+							tone="crimson"
+							title="Notarial Request"
+							description="Request a certified true copy."
+						/>
+						<QuickAction
 							href={"/billing-statements" as Route}
 							icon={CreditCardIcon}
 							tone="teal"

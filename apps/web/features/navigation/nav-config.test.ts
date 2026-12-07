@@ -186,6 +186,7 @@ describe("ENP sidebar sections", () => {
 			"Templates",
 			"QChat",
 			"Billing accounts",
+			"Notarial Request",
 		])
 	})
 
