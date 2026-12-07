@@ -46,9 +46,18 @@ import {
 import { edstReceiptIsSaved } from "@/features/edst/lib/edst-session-start-gate"
 
 
+/** Smallest gap between the layout and visual viewport bottoms that counts as the keyboard being open. */
+const KEYBOARD_OPEN_MIN_INSET_PX = 120
+/** Gap kept above the sheet while the keyboard is open. */
+const KEYBOARD_TOP_GAP_PX = 8
+/** Delay before a blur counts as leaving every field, so moving between fields doesn't flicker. */
+const FIELD_BLUR_DEBOUNCE_MS = 150
+
 /**
- * Caps a bottom sheet to the visible viewport, including when the iOS keyboard
- * shrinks `visualViewport`, so the header and Save footer stay on screen.
+ * Bounds a bottom sheet to the visual viewport. With the iOS keyboard open the layout viewport
+ * keeps its full height (and the page may be panned), so a `bottom`-anchored `fixed` sheet can
+ * end up partly off-screen. While the keyboard is open the sheet is pinned to the visual
+ * viewport's top with an explicit height, so its header, scrolling body and footer all fit.
  */
 function useViewportCappedSheetStyle(open: boolean): React.CSSProperties | undefined {
 	const [style, setStyle] = React.useState<React.CSSProperties>()
@@ -66,14 +75,18 @@ function useViewportCappedSheetStyle(open: boolean): React.CSSProperties | undef
 				0,
 				Math.round(window.innerHeight - viewport.height - viewport.offsetTop)
 			)
-			const maxHeight = Math.round(
-				keyboardInset > 0
-					? viewport.height
-					: Math.min(viewport.height, window.innerHeight * 0.9)
-			)
+			if (keyboardInset >= KEYBOARD_OPEN_MIN_INSET_PX) {
+				const height = Math.max(0, Math.round(viewport.height - KEYBOARD_TOP_GAP_PX))
+				setStyle({
+					top: Math.round(viewport.offsetTop) + KEYBOARD_TOP_GAP_PX,
+					bottom: "auto",
+					height,
+					maxHeight: height,
+				})
+				return
+			}
 			setStyle({
-				maxHeight,
-				bottom: keyboardInset,
+				maxHeight: Math.round(Math.min(viewport.height, window.innerHeight * 0.9)),
 			})
 		}
 		update()
@@ -88,6 +101,12 @@ function useViewportCappedSheetStyle(open: boolean): React.CSSProperties | undef
 	}, [open])
 
 	return style
+}
+
+function isTextEntryElement(element: HTMLElement): boolean {
+	return element instanceof HTMLInputElement
+		? !element.readOnly
+		: element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement
 }
 
 /**
@@ -121,23 +140,38 @@ export function EnpConfirmedEdstSheet({
 	const txnRef = React.useRef<HTMLInputElement>(null)
 	const paidAtRef = React.useRef<HTMLInputElement>(null)
 	const focusScrollTimeoutRef = React.useRef<number>(undefined)
+	const fieldBlurTimeoutRef = React.useRef<number>(undefined)
+	const [fieldFocused, setFieldFocused] = React.useState(false)
 	const sheetStyle = useViewportCappedSheetStyle(open)
 
 	React.useEffect(() => {
 		return () => {
-			if (focusScrollTimeoutRef.current !== undefined) {
-				window.clearTimeout(focusScrollTimeoutRef.current)
-			}
+			window.clearTimeout(focusScrollTimeoutRef.current)
+			window.clearTimeout(fieldBlurTimeoutRef.current)
 		}
 	}, [])
+
+	React.useEffect(() => {
+		if (!open) setFieldFocused(false)
+	}, [open])
 
 	function onSheetFieldFocus(event: React.FocusEvent<HTMLDivElement>) {
 		const target = event.target
 		if (!(target instanceof HTMLElement)) return
+		window.clearTimeout(fieldBlurTimeoutRef.current)
+		if (isTextEntryElement(target)) setFieldFocused(true)
 		window.clearTimeout(focusScrollTimeoutRef.current)
 		focusScrollTimeoutRef.current = window.setTimeout(() => {
 			target.scrollIntoView({ block: "center" })
 		}, 300)
+	}
+
+	function onSheetFieldBlur() {
+		window.clearTimeout(fieldBlurTimeoutRef.current)
+		fieldBlurTimeoutRef.current = window.setTimeout(
+			() => setFieldFocused(false),
+			FIELD_BLUR_DEBOUNCE_MS
+		)
 	}
 
 	React.useEffect(() => {
@@ -279,6 +313,7 @@ export function EnpConfirmedEdstSheet({
 						data-testid="enp-confirmed-edst-sheet-body"
 						className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain"
 						onFocus={onSheetFieldFocus}
+						onBlur={onSheetFieldBlur}
 					>
 						{documents.length > 1 ? (
 							<div className="border-b px-4 py-3">
@@ -439,11 +474,27 @@ export function EnpConfirmedEdstSheet({
 							) : null}
 						</div>
 						<div className="px-4 py-3">
-							<EdstCertificatePreview
-								doc={activeDoc}
-								label={documentLabel(activeDoc, activeIndex >= 0 ? activeIndex : 0)}
-								draft={activeDraft}
-							/>
+							{fieldFocused ? (
+								<Button
+									type="button"
+									variant="outline"
+									className="h-10 w-full rounded-lg text-sm"
+									onClick={() => {
+										if (document.activeElement instanceof HTMLElement) {
+											document.activeElement.blur()
+										}
+										setFieldFocused(false)
+									}}
+								>
+									Show preview
+								</Button>
+							) : (
+								<EdstCertificatePreview
+									doc={activeDoc}
+									label={documentLabel(activeDoc, activeIndex >= 0 ? activeIndex : 0)}
+									draft={activeDraft}
+								/>
+							)}
 							{activeDraft.saveError ? (
 								<p className="text-destructive mt-2 text-sm" role="alert">
 									{activeDraft.saveError}

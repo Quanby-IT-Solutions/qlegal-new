@@ -261,4 +261,73 @@ describe("EnpConfirmedEdstSheet", () => {
 			"overscroll-contain"
 		)
 	})
+
+	it("collapses the preview to a Show preview toggle while a field is focused and restores it on blur, keeping the header", async () => {
+		const user = userEvent.setup()
+		render(
+			<EnpConfirmedEdstSheet
+				source="appointment"
+				id="apt-1"
+				open
+				onOpenChange={() => {}}
+			/>
+		)
+
+		expect(screen.getByText("Notarial certificate eDST preview")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Show preview" })).not.toBeInTheDocument()
+
+		await user.click(screen.getByLabelText("eDST transaction no."))
+		expect(screen.queryByText("Notarial certificate eDST preview")).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Show preview" })).toBeVisible()
+		expect(screen.getByText("BIR eDST receipt details")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Close" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Save eDST details" })).toBeVisible()
+
+		// Moving to another field keeps it collapsed (the blur is debounced).
+		await user.click(screen.getByLabelText("BIR payment date & time (PHT)"))
+		expect(screen.queryByText("Notarial certificate eDST preview")).not.toBeInTheDocument()
+
+		await user.click(screen.getByText("BIR eDST receipt details"))
+		await waitFor(() =>
+			expect(screen.getByText("Notarial certificate eDST preview")).toBeVisible()
+		)
+		expect(screen.queryByRole("button", { name: "Show preview" })).not.toBeInTheDocument()
+	})
+
+	it("pins the sheet to the visual viewport while the keyboard is open", async () => {
+		const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 })
+		const innerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight")
+		Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport })
+		Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 })
+		try {
+			render(
+				<EnpConfirmedEdstSheet
+					source="appointment"
+					id="apt-1"
+					open
+					onOpenChange={() => {}}
+				/>
+			)
+			const sheet = screen.getByTestId("enp-confirmed-edst-sheet")
+			expect(sheet.style.height).toBe("")
+			expect(sheet.style.maxHeight).toBe("720px")
+
+			viewport.height = 420
+			viewport.offsetTop = 30
+			viewport.dispatchEvent(new Event("resize"))
+			await waitFor(() => expect(sheet.style.height).toBe("412px"))
+			expect(sheet.style.top).toBe("38px")
+			expect(sheet.style.bottom).toBe("auto")
+			expect(sheet.style.maxHeight).toBe("412px")
+
+			viewport.height = 800
+			viewport.offsetTop = 0
+			viewport.dispatchEvent(new Event("resize"))
+			await waitFor(() => expect(sheet.style.height).toBe(""))
+			expect(sheet.style.top).toBe("")
+		} finally {
+			delete (window as { visualViewport?: unknown }).visualViewport
+			if (innerHeight) Object.defineProperty(window, "innerHeight", innerHeight)
+		}
+	})
 })
