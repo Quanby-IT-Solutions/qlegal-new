@@ -3205,7 +3205,10 @@ export function AppointmentMeetingContent({
 		<div className="flex shrink-0 items-center gap-1.5">
 			<Link
 				href={appointmentsHomeHref}
-				className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ms-1 size-11 shrink-0")}
+				className={cn(
+					buttonVariants({ variant: "ghost", size: "icon" }),
+					"-ms-1 size-11 shrink-0 short-landscape:size-9"
+				)}
 				aria-label={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
 				title={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
 			>
@@ -3244,8 +3247,10 @@ export function AppointmentMeetingContent({
 		<div
 			data-slot="meeting-compact-notice"
 			className={cn(
-				"flex min-h-11 w-full shrink-0 items-center gap-1 rounded-md border pr-1 pl-3 text-xs leading-snug",
-				compactNoticeToneClassName[firstCompactNotice.tone]
+				"flex min-h-11 w-full shrink-0 items-center gap-1 rounded-md border pr-1 pl-3 text-xs leading-snug short-landscape:min-h-8",
+				compactNoticeToneClassName[firstCompactNotice.tone],
+				// Short landscape: the open drawer needs the height, and the notice is in Documents too.
+				compactPanelOpen && "short-landscape:hidden"
 			)}
 		>
 			<button
@@ -3260,7 +3265,7 @@ export function AppointmentMeetingContent({
 						? `${firstCompactNotice.label}. View documents and payment.`
 						: `Session notices (${visibleCompactNotices.length}). Tap to view.`
 				}
-				className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none"
+				className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none short-landscape:min-h-8"
 			>
 				<span className="min-w-0 flex-1 truncate font-medium">{firstCompactNotice.label}</span>
 				{visibleCompactNotices.length > 1 ? (
@@ -3283,7 +3288,7 @@ export function AppointmentMeetingContent({
 				<Button
 					type="button"
 					variant="destructive"
-					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60"
+					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60 short-landscape:h-9"
 					disabled={endSessionDisabled}
 					aria-label="End session"
 					title={endSessionDisabled ? endSessionTitle : "End the meeting for everyone"}
@@ -3295,7 +3300,7 @@ export function AppointmentMeetingContent({
 				<Button
 					type="button"
 					variant="destructive"
-					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60"
+					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60 short-landscape:h-9"
 					aria-label="Leave meeting"
 					title={leaveMeetingTitle}
 					onClick={onLeave}
@@ -3850,7 +3855,7 @@ export function AppointmentMeetingContent({
 			<div
 				className={
 					isCompactLayout
-						? "flex min-h-0 flex-1 flex-col gap-2"
+						? "flex min-h-0 flex-1 flex-col gap-2 short-landscape:gap-1"
 						: "flex min-h-0 flex-1 flex-col gap-2 sm:gap-4"
 				}
 			>
