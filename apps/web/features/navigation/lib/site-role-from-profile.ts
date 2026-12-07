@@ -29,9 +29,9 @@ export function siteRoleFromUserProfile(
 	}
 }
 
-/** ENP portal chrome: session role is `enp`; `attorney_enp` is still accepted by nav. */
+/** ENP portal chrome: session / profile role maps to site `enp`. */
 export function isEnpPortalRole(
 	role: UserProfile["role"] | SessionBootstrap["role"] | null | undefined
 ): boolean {
-	return siteRoleFromUserProfile(role) === "enp" || role === "attorney_enp"
+	return siteRoleFromUserProfile(role) === "enp"
 }
