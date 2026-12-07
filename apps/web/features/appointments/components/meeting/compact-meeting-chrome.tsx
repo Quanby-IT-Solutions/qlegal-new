@@ -256,7 +256,12 @@ export function CompactPanelFrame({
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key !== "Escape" || event.defaultPrevented) return
 			// An open dialog or action sheet handles its own Escape first.
-			if (document.querySelector('[role="dialog"][data-state="open"]')) return
+			if (
+				document.querySelector(
+					'[role="dialog"][data-open], [role="alertdialog"][data-open], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+				)
+			)
+				return
 			actions.current.onClose()
 		}
 		document.addEventListener("keydown", onKeyDown)
