@@ -139,6 +139,12 @@ import {
 import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
 import { IenSessionStepper } from "./ien-session-stepper"
 import {
+	IenMobileDocumentsSheet,
+	IenMobileHowSigningWorks,
+	IenMobilePartyLinkRow,
+	type IenMobileSheetDocument,
+} from "./mobile/ien-parties-mobile"
+import {
 	ienMobileFooterSpacerClass,
 	IenSessionMobileFooter,
 	IenSessionMobileStepProgress,
@@ -346,6 +352,10 @@ interface IenReviewDocumentCardProps {
 	 * end of each card when the review has several documents.
 	 */
 	mobileFooterPlacement?: "fixed" | "inline"
+	/** Mobile Parties sign: every document of the review, for the Documents sheet switcher. */
+	mobileDocuments?: IenMobileSheetDocument[]
+	/** Mobile: the session-level Finish session footer owns the bottom of the screen. */
+	hideMobileFooter?: boolean
 }
 
 export function IenReviewDocumentCard({
@@ -365,6 +375,8 @@ export function IenReviewDocumentCard({
 	onDocumentCompleteChange,
 	onSessionPhaseChange,
 	mobileFooterPlacement = "fixed",
+	mobileDocuments,
+	hideMobileFooter = false,
 }: IenReviewDocumentCardProps) {
 	const isMobile = useIsMobile()
 	const [finalizeResult, setFinalizeResult] = React.useState<FinalizeResult | null>(null)
@@ -1698,44 +1710,56 @@ export function IenReviewDocumentCard({
 		handleStageChange("enp")
 	}, [deepLink?.action, deepLinkEnpSignReady, deepLinkTarget, enpSigned, handleStageChange])
 
-	const mobileFooter = isMobile
-		? resolveIenMobileFooter({
-				stage: activeStage,
-				nextStepLocked: documentSteps.steps[activeStepIndex + 1]?.state === "locked",
-				isPreSigned: Boolean(isPreSigned),
-				plotDone,
-				placementActive: qsignPlacementActive,
-				placeLabel: isQsignSigningProvider(project?.signingProvider)
-					? "Place signature field"
-					: "Plot signature fields",
-				placeDisabled:
-					!plotReady ||
-					plotting.isPlottingPending ||
-					sendLoading ||
-					quoteSignersDirty ||
-					quoteSignersBlockPlot ||
-					reviewSignersBlockPlot,
-				placeLoading: plotting.isPlottingPending,
-				linksSent: effectiveLinksSent,
-				locationRequired: Boolean(appointmentId) && !enpAnchorReady,
-				sendLabel: sendButtonLabel,
-				sendDisabled:
-					!plotDone ||
-					sendLoading ||
-					quoteSignersDirty ||
-					quoteSignersBlockPlot ||
-					reviewSignersBlockPlot ||
-					(Boolean(appointmentId) && !enpAnchorReady),
-				sendLoading,
-				partiesComplete: partiesDocumentComplete,
-				enpSigned,
-				enpReady: Boolean(
-					enpReadyToSign && (isQsignSigningProvider(project?.signingProvider) || enpSignUrl)
-				),
-				signLabel: qsignSignTabOpen ? "Continue signing" : "Sign document",
-				signDisabled: enpCeremonyLoading || enpCeremonyError,
-			})
-		: null
+	const mobileFooter =
+		isMobile && !hideMobileFooter
+			? resolveIenMobileFooter({
+					stage: activeStage,
+					nextStepLocked: documentSteps.steps[activeStepIndex + 1]?.state === "locked",
+					isPreSigned: Boolean(isPreSigned),
+					plotDone,
+					placementActive: qsignPlacementActive,
+					placeLabel: isQsignSigningProvider(project?.signingProvider)
+						? "Place signature field"
+						: "Plot signature fields",
+					placeDisabled:
+						!plotReady ||
+						plotting.isPlottingPending ||
+						sendLoading ||
+						quoteSignersDirty ||
+						quoteSignersBlockPlot ||
+						reviewSignersBlockPlot,
+					placeLoading: plotting.isPlottingPending,
+					linksSent: effectiveLinksSent,
+					locationRequired: Boolean(appointmentId) && !enpAnchorReady,
+					sendLabel: sendButtonLabel,
+					sendDisabled:
+						!plotDone ||
+						sendLoading ||
+						quoteSignersDirty ||
+						quoteSignersBlockPlot ||
+						reviewSignersBlockPlot ||
+						(Boolean(appointmentId) && !enpAnchorReady),
+					sendLoading,
+					partiesComplete: partiesDocumentComplete,
+					enpSigned,
+					enpReady: Boolean(
+						enpReadyToSign && (isQsignSigningProvider(project?.signingProvider) || enpSignUrl)
+					),
+					signLabel: qsignSignTabOpen ? "Continue signing" : "Sign document",
+					signDisabled: enpCeremonyLoading || enpCeremonyError,
+				})
+			: null
+	// Mobile Parties sign: the preview moves into the bottom Documents sheet (peek in the footer).
+	const mobilePreviewInSheet = isMobile && activeStage === "parties"
+	const mobileSheetDocuments: IenMobileSheetDocument[] = (
+		mobileDocuments?.length
+			? mobileDocuments
+			: [{ key: projectId, title: documentTitle, documentFileId }]
+	).map(document =>
+		document.key === projectId
+			? { ...document, documentFileId: documentFileId ?? document.documentFileId }
+			: document
+	)
 	// Mobile: the footer owns each step's actions, so the step panel shows only what is left.
 	const mobileHidesStepPanel =
 		isMobile &&
@@ -1871,7 +1895,7 @@ export function IenReviewDocumentCard({
 					</div>
 				</div>
 				<div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
-					<div className="min-w-0">
+					<div className={cn("min-w-0", mobilePreviewInSheet && "hidden")}>
 						{activeStage === "plot" &&
 						qsignPlacementActive &&
 						isQsignSigningProvider(project?.signingProvider) ? (
@@ -1891,7 +1915,7 @@ export function IenReviewDocumentCard({
 									onDone={() => void handleInlinePlotDone()}
 								/>
 							</div>
-						) : (
+						) : mobilePreviewInSheet ? null : (
 							<IenDocumentPreview
 								documentFileId={documentFileId ?? project?.documentFileId}
 								documentName={documentTitle}
@@ -1918,7 +1942,33 @@ export function IenReviewDocumentCard({
 								</p>
 							</header>
 							<div className="space-y-4 p-4">
-								{activeStage === "parties" && appointmentId ? (
+								{activeStage === "parties" && appointmentId && isMobile ? (
+									<div
+										data-testid="ien-mobile-location-row"
+										className="flex items-center gap-2 border-b pb-4"
+									>
+										<p className="min-w-0 flex-1 text-sm leading-snug font-medium">
+											Signing location and ENP attestation
+										</p>
+										<Badge
+											variant={enpAnchorReady ? "default" : "outline"}
+											className="shrink-0 text-[0.6875rem] font-medium"
+										>
+											{enpAnchorReady ? "Ready" : "Required"}
+										</Badge>
+										{enpAnchorReady ? (
+											<Button
+												type="button"
+												variant="link"
+												size="sm"
+												className="h-auto shrink-0 px-1"
+												onClick={() => openEnpLocationDialog("setup")}
+											>
+												Review
+											</Button>
+										) : null}
+									</div>
+								) : activeStage === "parties" && appointmentId ? (
 									<div className="space-y-2 border-b pb-4">
 										<div className="flex items-start justify-between gap-3">
 											<div className="space-y-1">
@@ -2327,6 +2377,28 @@ export function IenReviewDocumentCard({
 													const waitingOnPrincipal = isWitness && !principalSigned && !signed
 													const showWitnessHandoff = isWitness && principalSigned && !signed
 
+													if (isMobile) {
+														if (
+															isWitness &&
+															!showWitnessHandoff &&
+															!signed &&
+															!waitingOnPrincipal
+														) {
+															return null
+														}
+														return (
+															<IenMobilePartyLinkRow
+																roleLabel={link.role === "principal" ? "Principal" : "Witness"}
+																name={link.name}
+																status={
+																	signed ? "signed" : waitingOnPrincipal ? "locked" : "waiting"
+																}
+																signUrl={link.signUrl}
+																qrLabel={`QR code for ${link.name} to sign the document`}
+															/>
+														)
+													}
+
 													if (signed) {
 														return (
 															<div className="border-border/60 flex items-center justify-between gap-2 border-b py-2.5 last:border-0">
@@ -2386,12 +2458,26 @@ export function IenReviewDocumentCard({
 											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 												Waiting for all assigned parties to finish signing this document.
 											</p>
-										) : effectiveLinksSent ? (
+										) : effectiveLinksSent && !isMobile ? (
 											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 												Party signing status updates here as each signer completes the document.
 											</p>
 										) : null}
-										{!signingComplete ? (
+										{!signingComplete && isMobile ? (
+											<IenMobileHowSigningWorks>
+												{effectiveLinksSent ? (
+													<p className="text-muted-foreground text-xs leading-snug">
+														Party signing status updates here as each signer completes the document.
+													</p>
+												) : null}
+												<p className="text-muted-foreground text-xs leading-snug">
+													Order: parties sign their assigned documents → you seal as ENP. Notarial
+													book (ENB) confirmations run separately (any order once a party finished
+													their documents). Witness document links unlock after the principal
+													finishes every document.
+												</p>
+											</IenMobileHowSigningWorks>
+										) : !signingComplete ? (
 											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 												Order: parties sign their assigned documents → you seal as ENP. Notarial
 												book (ENB) confirmations run separately (any order once a party finished
@@ -2537,12 +2623,20 @@ export function IenReviewDocumentCard({
 				{mobileFooter ? (
 					<>
 						{mobileFooterPlacement === "fixed" ? (
-							<div aria-hidden className={ienMobileFooterSpacerClass(mobileFooter)} />
+							<div
+								aria-hidden
+								className={ienMobileFooterSpacerClass(mobileFooter, mobilePreviewInSheet)}
+							/>
 						) : null}
 						<IenSessionMobileFooter
 							footer={mobileFooter}
 							placement={mobileFooterPlacement}
 							onAction={handleMobileFooterAction}
+							peek={
+								mobilePreviewInSheet ? (
+									<IenMobileDocumentsSheet documents={mobileSheetDocuments} activeKey={projectId} />
+								) : undefined
+							}
 						/>
 					</>
 				) : null}

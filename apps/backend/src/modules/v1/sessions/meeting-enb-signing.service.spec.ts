@@ -20,6 +20,36 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 		)
 	})
 
+	it("does not false-complete ENB when notarizable docs or registry acts exist without MSRs", () => {
+		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
+		const start = source.indexOf("private async maybeCompleteSigning(")
+		const end = source.indexOf("async finalizeDoconchainIenAfterEnpSeal(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/resolveNotarizableMeetingDocumentIds\(apt, apt\.enpUserId\)/)
+		expect(method).toMatch(/if \(notarizableIds\.length > 0\) return/)
+		expect(method).toMatch(/registryActs\.appointmentId/)
+		expect(method).toMatch(/if \(act\) return/)
+		expect(method).toMatch(/reset premature active for appointment/)
+		expect(method).toMatch(/documents incomplete/)
+	})
+
+	it("resets false completed ENB to not_started instead of active when no ENB rows exist", () => {
+		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
+		const start = source.indexOf("private async ensureEnbSigningStillOpen(")
+		const end = source.indexOf("private async resolveNotarizableMeetingDocumentIds(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/!enbRows\.length && !docsComplete/)
+		expect(method).toMatch(/enbSigningStatus:\s*"not_started"/)
+		expect(method).toMatch(/no ENB requests; documents incomplete/)
+		expect(method).toMatch(/enbSigningStartedAt:\s*apt\.enbSigningStartedAt \?\? now/)
+	})
+
 	it("requires notary-complete docs and per-sealed-doc ENB coverage before fully complete", () => {
 		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
 		const start = source.indexOf("private async isEnbSigningFullyComplete(")

@@ -234,11 +234,13 @@ const CONTINUE_ACTIONS: IenMobileFooterActionKey[] = [
 ]
 
 /** Room the fixed footer needs at the end of the page so nothing hides behind it. */
-export function ienMobileFooterSpacerClass(footer: IenMobileFooter): string {
-	const rows = footer.actions.length + (footer.status ? 1 : 0)
-	return rows > 1
-		? "h-[calc(10.5rem+max(1rem,env(safe-area-inset-bottom)))]"
-		: "h-[calc(6.5rem+max(1rem,env(safe-area-inset-bottom)))]"
+export function ienMobileFooterSpacerClass(footer: IenMobileFooter, withPeek = false): string {
+	const rows = footer.actions.length + (footer.status ? 1 : 0) + (withPeek ? 1 : 0)
+	return rows > 2
+		? "h-[calc(14.5rem+max(1rem,env(safe-area-inset-bottom)))]"
+		: rows > 1
+			? "h-[calc(10.5rem+max(1rem,env(safe-area-inset-bottom)))]"
+			: "h-[calc(6.5rem+max(1rem,env(safe-area-inset-bottom)))]"
 }
 
 /**
@@ -249,10 +251,13 @@ export function IenSessionMobileFooter({
 	footer,
 	placement = "fixed",
 	onAction,
+	peek,
 }: {
 	footer: IenMobileFooter
 	placement?: "fixed" | "inline"
 	onAction: (key: IenMobileFooterActionKey) => void
+	/** Optional row above the actions (e.g. the Documents sheet peek on Parties sign). */
+	peek?: React.ReactNode
 }) {
 	return (
 		<div
@@ -265,6 +270,7 @@ export function IenSessionMobileFooter({
 					: "pt-1"
 			)}
 		>
+			{peek ? <div className="border-b pb-3">{peek}</div> : null}
 			{footer.status ? (
 				<div
 					role="status"
