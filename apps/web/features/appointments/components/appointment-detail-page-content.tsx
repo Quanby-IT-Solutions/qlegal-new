@@ -684,9 +684,10 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		startWindowOpen,
 	})
 	const mobileEdstDocuments = mobileEdstQ.data?.documents ?? []
+	// Same rows on phone and desktop: the saved-eDST row must not vanish on the wider layout.
 	const enpChecklist: EnpChecklistItem[] = enpRedesign
 		? [
-				...(showEdstDetails && mobileEdstDocuments.length > 0 && !desktopEnpLayout
+				...(showEdstDetails && mobileEdstDocuments.length > 0
 					? [
 							{
 								key: "edst",
@@ -708,7 +709,10 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 								label: "Signers and fields",
 								done: signersReadiness === "ready",
 								doneLabel: "Ready",
-								pendingLabel: "Needs setup",
+								// Optional: it can be set up before or during the session, so it never blocks Start REN.
+								optional: true,
+								pendingLabel: "Optional",
+								hint: "Set up now or during the session",
 								onSelect: () => scrollToCard(ENP_SIGNERS_CARD_ID),
 							},
 						]

@@ -1,17 +1,13 @@
 "use client"
 
 import * as React from "react"
-import {
-	ArrowDown01Icon,
-	ArrowUp01Icon,
-	Cancel01Icon,
-	InformationCircleIcon,
-} from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, ArrowUp01Icon, Cancel01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { notarialActRequiresUnsigned, type DocumentNotarizationMode } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { InfoHelp } from "@/core/components/field-help"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
@@ -51,44 +47,27 @@ interface ChoiceOption<T extends string> {
 }
 
 function ChoiceHelp({ label, description }: { label: string; description: string }) {
-	const [open, setOpen] = React.useState(false)
 	return (
-		<Tooltip open={open} onOpenChange={setOpen}>
-			<TooltipTrigger
-				type="button"
-				aria-label={`About ${label}`}
-				onClick={() => setOpen(true)}
-				className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute top-1 right-0 flex size-11 items-center justify-center rounded-md outline-none focus-visible:ring-2"
-			>
-				<HugeiconsIcon icon={InformationCircleIcon} className="size-4" />
-			</TooltipTrigger>
-			<TooltipContent className="max-w-[min(20rem,calc(100vw-2rem))] text-sm leading-relaxed">
-				{description}
-			</TooltipContent>
-		</Tooltip>
+		<InfoHelp
+			label={`About ${label}`}
+			className="focus-visible:ring-ring absolute top-1 right-0 size-11 rounded-md outline-none hover:bg-transparent focus-visible:ring-2"
+		>
+			{description}
+		</InfoHelp>
 	)
 }
 
 /** Info button beside a heading; tap shows the note (compact mobile layout). */
 function InlineHelp({ label, children }: { label: string; children: React.ReactNode }) {
-	const [open, setOpen] = React.useState(false)
 	return (
-		<Tooltip open={open} onOpenChange={setOpen}>
-			<TooltipTrigger
-				type="button"
-				aria-label={label}
-				onClick={() => setOpen(true)}
-				className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-2"
-			>
-				<HugeiconsIcon icon={InformationCircleIcon} className="size-4" />
-			</TooltipTrigger>
-			<TooltipContent className="max-w-[min(20rem,calc(100vw-2rem))] text-sm leading-relaxed">
-				{children}
-			</TooltipContent>
-		</Tooltip>
+		<InfoHelp
+			label={label}
+			className="focus-visible:ring-ring rounded-md outline-none hover:bg-transparent focus-visible:ring-2"
+		>
+			{children}
+		</InfoHelp>
 	)
 }
-
 /** "Online (REN)" → ["Online", "(REN)"] for the two-line segmented buttons. */
 function splitOptionLabel(label: string): [string, string | null] {
 	const match = /^(.*?)\s*(\([^)]*\))$/.exec(label)

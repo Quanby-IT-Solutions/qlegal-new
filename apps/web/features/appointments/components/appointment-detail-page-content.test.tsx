@@ -733,14 +733,15 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.getByText("Preview document")).toBeVisible()
 		})
 
-		it("shows Signers and fields Needs setup from the signers card", () => {
+		it("shows Signers and fields as Optional (not a blocker) from the signers card", () => {
 			signersReadiness.current = "needs_setup"
 
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-			expect(screen.getByRole("button", { name: /Signers and fields/ })).toHaveTextContent(
-				"Needs setup"
-			)
+			const row = screen.getByRole("button", { name: /Signers and fields/ })
+			expect(row).toHaveTextContent("Optional")
+			expect(row).toHaveTextContent("Set up now or during the session")
+			expect(row).not.toHaveTextContent("Needs setup")
 			expect(screen.getByTestId("qsign-pre-session-fields")).toHaveAttribute(
 				"data-layout",
 				"mobile"
@@ -840,34 +841,40 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.getByRole("dialog")).toHaveTextContent("QChat sheet")
 		})
 
-		it("hides the eDST checklist chip and keeps the side card always expanded", () => {
+		it("shows the eDST checklist row like mobile and keeps the side card always expanded", () => {
 			edstDocs.current = [{ ...savedEdst, transactionNo: null, paidAt: null }]
 
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-			const checklist = screen.queryByRole("list", { name: "Before the session" })
-			if (checklist) {
-				expect(
-					within(checklist).queryByRole("button", { name: /BIR eDST receipt details/ })
-				).not.toBeInTheDocument()
-			} else {
-				expect(
-					screen.queryByRole("button", { name: /BIR eDST receipt details/ })
-				).not.toBeInTheDocument()
-			}
+			const checklist = screen.getByRole("list", { name: "Before the session" })
+			expect(
+				within(checklist).getByRole("button", { name: /BIR eDST receipt details/ })
+			).toHaveTextContent("Needs details")
 			const card = screen.getByTestId("edst-details-card")
 			expect(card).toHaveAttribute("data-variant", "mobile")
 			expect(card).toHaveAttribute("data-always-expanded", "true")
 		})
 
-		it("shows Signers and fields Needs setup", () => {
+		it("keeps the saved eDST row on desktop once the receipt is saved", () => {
+			edstDocs.current = [savedEdst]
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const checklist = screen.getByRole("list", { name: "Before the session" })
+			expect(
+				within(checklist).getByRole("button", { name: /BIR eDST receipt details/ })
+			).toHaveTextContent("Saved")
+		})
+
+		it("shows Signers and fields as Optional and never blocks Start REN", () => {
 			signersReadiness.current = "needs_setup"
 
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
 			expect(screen.getByRole("button", { name: /Signers and fields/ })).toHaveTextContent(
-				"Needs setup"
+				"Optional"
 			)
+			expect(screen.queryByText("Needs setup")).not.toBeInTheDocument()
 		})
 
 		it("hides Upload and the Preview document card, and keeps Replace and View", () => {
