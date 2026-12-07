@@ -82,7 +82,11 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
-import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
+import {
+	appointmentDetailPath,
+	appointmentLobbyPath,
+	usesAdminAppointmentShell,
+} from "../lib/appointment-lobby-routes"
 import { sessionModeDisplayLabel } from "../lib/labels"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import {
@@ -283,10 +287,13 @@ export function AppointmentLobbyContent({
 	appointmentId,
 	guestInviteToken,
 	adminShell = false,
+	cameFromDetails = false,
 }: {
 	appointmentId: string
 	guestInviteToken?: string | null
 	adminShell?: boolean
+	/** True when the person arrived from the appointment detail page. */
+	cameFromDetails?: boolean
 }) {
 	const hasGuestToken = Boolean(guestInviteToken?.trim())
 	const queryClient = useQueryClient()
@@ -811,10 +818,18 @@ export function AppointmentLobbyContent({
 	const isQueuedAdmission =
 		!isCommissionHearing && meetingApt?.signerAdmissionMode === "queued_1to1"
 	const isEnaHost = isCommissionHearing && isClientForAppointment
+	const returnToLiveAppointment =
+		!isGuestInvite && !isEnaHost && (cameFromDetails || meetingApt?.status === "in_session")
 	const lobbyBackHref = isEnaHost
 		? ("/admin/commission-applications" as Route)
-		: ("/appointments" as Route)
-	const lobbyBackLabel = isEnaHost ? "← Commission applications" : "← Appointments"
+		: returnToLiveAppointment
+			? appointmentDetailPath(appointmentId, { fromLobby: true })
+			: ("/appointments" as Route)
+	const lobbyBackLabel = isEnaHost
+		? "← Commission applications"
+		: returnToLiveAppointment
+			? "← Appointment"
+			: "← Appointments"
 	const meetingNotStartedYet =
 		!isGuestInvite &&
 		meetingApt?.status === "confirmed" &&
@@ -920,8 +935,8 @@ export function AppointmentLobbyContent({
 												: !canEnterMeeting
 													? "You cannot enter this session from the lobby yet."
 													: isEnpForAppointment &&
-													  edstBlocksStartRen &&
-													  enterButtonLabel === "Start REN"
+														  edstBlocksStartRen &&
+														  enterButtonLabel === "Start REN"
 														? EDST_SESSION_START_BLOCKED_TITLE
 														: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
@@ -1163,9 +1178,7 @@ export function AppointmentLobbyContent({
 
 				{!isGuestInvite && !isConsultation ? (
 					<LobbyLocationBlocker
-						className={
-							profile?.dailyLivenessRequired === true ? "lg:col-span-6" : "lg:col-span-12"
-						}
+						className={profile?.dailyLivenessRequired === true ? "lg:col-span-6" : "lg:col-span-12"}
 						appointmentId={appointmentId}
 						role={profile?.role ?? "client"}
 						livenessVerified={livenessOk}

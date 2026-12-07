@@ -325,7 +325,51 @@ describe("reserveEnbEntriesForPaidQuote: IEN entry linked through the QuickSign 
 		expect(inserts).toHaveLength(1)
 		expect(inserts[0]).toMatchObject({ description: "qlegal-file:qs-file" })
 	})
+
+	it("reserves one act when a meeting has a real document and a session recording", async () => {
+		const recordingDoc = {
+			fileObjectId: "rec-file",
+			displayName: "Session recording 2026-12-07T07:21:22.842Z",
+			documentType: "SESSION_RECORDING",
+			notarizationType: null,
+			edstEntryNumber: null,
+			createdAt: new Date("2026-12-07T07:21:22.842Z"),
+		}
+		const { executor, inserts } = scriptedExecutor([
+			[confirmedApt],
+			[quicksignDoc, recordingDoc],
+			[],
+			[],
+			[{ id: "apt-1" }],
+			[],
+			[],
+			[],
+		])
+
+		await expect(reserveEnbEntriesForPaidQuote("apt-1", executor as never)).resolves.toBe(2)
+		expect(allocateEnbEntries).toHaveBeenCalledTimes(1)
+		expect(allocateEnbEntries).toHaveBeenCalledWith(expect.anything(), 1, expect.any(Date))
+		expect(inserts).toHaveLength(1)
+		expect(inserts[0]).toMatchObject({ description: "qlegal-file:qs-file" })
+	})
+
+	it("does not reserve an act when the only meeting document is a session recording", async () => {
+		const recordingDoc = {
+			fileObjectId: "rec-file",
+			displayName: "Session recording 2026-12-07T07:21:22.842Z",
+			documentType: "SESSION_RECORDING",
+			notarizationType: null,
+			edstEntryNumber: null,
+			createdAt: new Date("2026-12-07T07:21:22.842Z"),
+		}
+		const { executor, inserts } = scriptedExecutor([[confirmedApt], [recordingDoc]])
+
+		await expect(reserveEnbEntriesForPaidQuote("apt-1", executor as never)).resolves.toBe(0)
+		expect(allocateEnbEntries).not.toHaveBeenCalled()
+		expect(inserts).toEqual([])
+	})
 })
+
 
 describe("pickLinkedEntryNumbers (BC-14)", () => {
 	it("does not take a linked entry another live document's act already holds", () => {

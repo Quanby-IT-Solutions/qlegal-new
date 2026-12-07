@@ -15,6 +15,8 @@ import { FirmClientInviteModule } from "../firm-client-invite/firm-client-invite
 import { OnboardingModule } from "../onboarding/onboarding.module"
 import { PaymentsModule } from "../payments/payments.module"
 import { WalletModule } from "../wallet/wallet.module"
+import { AdminManualIdentityController } from "./admin-manual-identity.controller"
+import { AdminManualIdentityService } from "./admin-manual-identity.service"
 import { AdminNotarizedDocumentBackfillService } from "./admin-notarized-document-backfill.service"
 import { AdminProfessionalsController } from "./admin-professionals.controller"
 import { AdminProfessionalsService } from "./admin-professionals.service"
@@ -38,10 +40,11 @@ import { NpnCommissionVerificationService } from "./lib/npn-commission-verificat
 		FilesModule,
 		NotarizedPdfArchiveModule,
 	],
-	controllers: [AdminController, AdminProfessionalsController],
+	controllers: [AdminController, AdminProfessionalsController, AdminManualIdentityController],
 	providers: [
 		AdminService,
 		AdminProfessionalsService,
+		AdminManualIdentityService,
 		AdminNotarizedDocumentBackfillService,
 		NpnCommissionVerificationService,
 		emailAdapterProvider,

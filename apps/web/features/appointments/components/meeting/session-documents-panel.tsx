@@ -987,12 +987,33 @@ function DocumentInstrumentCard({
 								total: signersResult?.totalCount ?? 0,
 							}
 						: { kind: "plain" }
-	const rowStatusKey = JSON.stringify(rowStatus)
 	const attachmentFileObjectId = attachment.fileObjectId
+	const rowStatusKind = rowStatus.kind
+	const rowStatusSigned = rowStatus.kind === "signing" ? rowStatus.signed : 0
+	const rowStatusTotal = rowStatus.kind === "signing" ? rowStatus.total : 0
+	const rowStatusPreSigned = rowStatus.kind === "unsigned" ? rowStatus.preSigned : false
+	const rowStatusLocked = rowStatus.kind === "signed" ? rowStatus.locked : false
 	React.useEffect(() => {
 		if (!compact || !onRowStatus) return
-		onRowStatus(attachmentFileObjectId, JSON.parse(rowStatusKey) as DocRowStatus)
-	}, [compact, onRowStatus, attachmentFileObjectId, rowStatusKey])
+		const status: DocRowStatus =
+			rowStatusKind === "unsigned"
+				? { kind: "unsigned", preSigned: rowStatusPreSigned }
+				: rowStatusKind === "signing"
+					? { kind: "signing", signed: rowStatusSigned, total: rowStatusTotal }
+					: rowStatusKind === "signed"
+						? { kind: "signed", locked: rowStatusLocked }
+						: { kind: rowStatusKind }
+		onRowStatus(attachmentFileObjectId, status)
+	}, [
+		compact,
+		onRowStatus,
+		attachmentFileObjectId,
+		rowStatusKind,
+		rowStatusSigned,
+		rowStatusTotal,
+		rowStatusPreSigned,
+		rowStatusLocked,
+	])
 	React.useEffect(() => {
 		if (!compact || !onRowStatus) return undefined
 		return () => onRowStatus(attachmentFileObjectId, null)
@@ -2192,7 +2213,7 @@ export function SessionDocumentsPanel({
 		} as const
 		const paymentChipClassName = paymentChip
 			? cn(
-					"flex min-h-9 w-full items-center gap-2 rounded-lg border px-3 py-1 text-left text-xs font-semibold [@media(max-height:420px)]:hidden [@media(max-height:560px)]:min-h-7",
+					"flex min-h-9 w-full items-center gap-2 rounded-lg border px-3 py-1 text-left text-xs font-semibold [@media(max-height:560px)]:min-h-7",
 					paymentChipToneClassName[paymentChip.tone]
 				)
 			: ""
@@ -2208,14 +2229,12 @@ export function SessionDocumentsPanel({
 				: "Signing flow"
 		const showCompactInitiateAll = showInitiateAllButton && pendingInitiationDocs.length >= 2
 
-		const rowsFor = (sectionItems: AppointmentAttachment[]) => renderInstrumentCards(sectionItems)
-
 		return (
 			<div data-slot="compact-documents-panel" className="flex min-h-0 flex-1 flex-col">
 				{compactHeaderActive && headerSlots?.subtitle
 					? createPortal(
 							<>
-								<span className="block [@media(max-height:560px)]:hidden">{countLabel}</span>
+								<span className="block [@media(max-height:420px)]:hidden">{countLabel}</span>
 								<span className="hidden [@media(max-height:420px)]:block">
 									{paymentChip && uploadsLocked ? "Paid · " : ""}
 									{countLabel}
@@ -2245,7 +2264,14 @@ export function SessionDocumentsPanel({
 				<div className="mx-auto w-full max-w-[40rem] shrink-0">
 					<div aria-live="polite" className="shrink-0 empty:hidden">
 						{paymentChip ? (
-							<div className="px-3 pb-2">
+							<div
+								className={cn(
+									"px-3 pb-2",
+									paymentChip.tone === "emerald" &&
+										uploadsLocked &&
+										"[@media(max-height:420px)]:hidden"
+								)}
+							>
 								{paymentChip.onPress ? (
 									<button
 										type="button"
@@ -2400,7 +2426,7 @@ export function SessionDocumentsPanel({
 					<div
 						ref={listRef}
 						onScroll={updateListFade}
-						className="border-border/70 min-h-[7.5rem] flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain border-t [scrollbar-gutter:stable] short-landscape:min-h-11"
+						className="border-border/70 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain border-t [scrollbar-gutter:stable] short-landscape:min-h-11"
 					>
 						<div className="mx-auto w-full max-w-[40rem]">
 							{bookedTypesQ.isError ? (
@@ -2461,7 +2487,7 @@ export function SessionDocumentsPanel({
 													No document attached for this type yet.
 												</p>
 											) : (
-												rowsFor(section.items)
+												renderInstrumentCards(section.items)
 											)}
 										</section>
 									))}
@@ -2470,12 +2496,12 @@ export function SessionDocumentsPanel({
 											<div className="bg-background/95 border-border/70 sticky top-0 z-10 flex min-h-9 items-center border-b px-3 backdrop-blur">
 												<h3 className="text-xs font-semibold">Other documents</h3>
 											</div>
-											{rowsFor(grouped.uncategorized)}
+											{renderInstrumentCards(grouped.uncategorized)}
 										</section>
 									) : null}
 								</>
 							) : (
-								rowsFor(items)
+								renderInstrumentCards(items)
 							)}
 						</div>
 					</div>

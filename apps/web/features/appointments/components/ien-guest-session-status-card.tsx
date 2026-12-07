@@ -33,8 +33,8 @@ import { env } from "@/env"
 
 import {
 	buildIenSignHref,
-	viewerIsHybridIenBookingClient,
 	viewerIsHybridIenGuestInvitee,
+	viewerSignsOnIenAsBookingClient,
 } from "../lib/meeting-access"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -101,12 +101,12 @@ export function useGuestInviteSigningStates(
 	const viewerUserId = session?.user?.id
 	const tracksViewer = (appointment: Appointment) =>
 		appointment.viewerIsGuestInvitee === true ||
-		viewerIsHybridIenBookingClient(appointment, viewerUserId)
+		viewerSignsOnIenAsBookingClient(appointment, viewerUserId)
 	const open = appointments.filter(
 		appointment =>
 			guestInviteIsOpen(appointment) ||
 			(appointment.viewerIsGuestInvitee !== true &&
-				viewerIsHybridIenBookingClient(appointment, viewerUserId) &&
+				viewerSignsOnIenAsBookingClient(appointment, viewerUserId) &&
 				(appointment.status === "confirmed" || appointment.status === "in_session") &&
 				appointment.enbSigningStatus !== "completed")
 	)

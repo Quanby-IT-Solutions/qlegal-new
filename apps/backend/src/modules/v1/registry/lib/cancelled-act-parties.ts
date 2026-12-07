@@ -21,3 +21,15 @@ export function registryActHasSyncablePrincipal(parties: unknown): boolean {
 	})
 	return named.length > 0
 }
+
+/**
+ * Incomplete ENB placeholders (empty parties, or notary-only) must not be sent to the
+ * Supreme Court and must not be retried until a principal name is written on the act.
+ * Completed acts are unchanged even when parties are empty.
+ */
+export function shouldSkipScSyncForIncompleteAct(row: {
+	completionStatus?: string | null
+	parties: unknown
+}): boolean {
+	return row.completionStatus === "incomplete" && !registryActHasSyncablePrincipal(row.parties)
+}

@@ -8,6 +8,7 @@ import {
 	parseHypervergeResultsSnapshot,
 	type HypervergeResultsSnapshot,
 } from "./hyperverge-results-snapshot"
+import { isAdminManualIdentityRaw } from "./manual-identity-txn"
 
 function asRawRecord(raw: unknown): Record<string, unknown> {
 	if (raw && typeof raw === "object" && !Array.isArray(raw)) {
@@ -16,10 +17,14 @@ function asRawRecord(raw: unknown): Record<string, unknown> {
 	return {}
 }
 
-/** True when reconcile/artifacts already decided HyperVerge has no record for this ID. */
+/**
+ * True when reconcile/artifacts already decided HyperVerge has no record for this ID, or the row
+ * is an admin-recorded manual ID (never a HyperVerge transaction).
+ */
 export function isHypervergeTxnPermanentlySkipped(raw: unknown): boolean {
 	const record = asRawRecord(raw)
 	return (
+		isAdminManualIdentityRaw(record) ||
 		record.lastReconcileSkip === "transaction_not_found" ||
 		record.kycArtifactsUnavailable === "transaction_not_found"
 	)

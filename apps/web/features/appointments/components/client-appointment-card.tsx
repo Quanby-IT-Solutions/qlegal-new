@@ -33,7 +33,8 @@ import {
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
-	viewerIsHybridIenBookingClient,
+	viewerIsInPersonIenBookingClient,
+	viewerSignsOnIenAsBookingClient,
 } from "../lib/meeting-access"
 import { formatQuoteDeadline } from "../lib/quote-payment-deadline"
 import { viewerSessionEntry } from "../lib/viewer-session-entry"
@@ -97,17 +98,21 @@ export function ClientAppointmentCard({
 			})
 		: null
 	const canOpenMeetingLobby = !invitee && canAccessMeetingLobby(a, { viewerUserId: a.clientId })
-	const clientUsesIenSigning = !invitee && viewerIsHybridIenBookingClient(a, a.clientId)
+	const clientUsesIenSigning = !invitee && viewerSignsOnIenAsBookingClient(a, a.clientId)
+	// Pure in-person (IEN): a live session is always joinable (`canStart` is false once in
+	// session); a confirmed booking unlocks with `canStart`. Hybrid keeps its confirmed link.
+	const clientJoinsInPersonIen = !invitee && viewerIsInPersonIenBookingClient(a, a.clientId)
+	const clientIenSigningOpen = clientJoinsInPersonIen
+		? a.status === "in_session" || (a.status === "confirmed" && startWindowOpen)
+		: a.status === "confirmed" || a.status === "in_session"
 	const showIenSigning =
-		clientUsesIenSigning &&
-		!viewerSigned &&
-		kycVerified &&
-		(a.status === "confirmed" || a.status === "in_session")
+		clientUsesIenSigning && !viewerSigned && kycVerified && clientIenSigningOpen
 	const showJoinSlot = canOpenMeetingLobby && (meetingStarted || meetingConfirmed) && kycVerified
 	const showClientStart = showJoinSlot && meetingConfirmed && startWindowOpen && !meetingStarted
 	const showClientWaitingForWindow =
 		showJoinSlot && meetingConfirmed && !startWindowOpen && !meetingStarted
-	const showKycHint = (canOpenMeetingLobby || clientUsesIenSigning) && !kycVerified
+	const showKycHint =
+		(canOpenMeetingLobby || (clientUsesIenSigning && clientIenSigningOpen)) && !kycVerified
 	const modeLabel = sessionModeDisplayLabel(a, "client")
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
 	const displayedScheduledAt = clientDisplayedSchedule(a)
@@ -237,7 +242,7 @@ export function ClientAppointmentCard({
 						"inline-flex"
 					)}
 				>
-					Open signing link
+					{clientJoinsInPersonIen ? "Join session" : "Open signing link"}
 				</Link>
 			) : null}
 			{showJoinSlot ? (

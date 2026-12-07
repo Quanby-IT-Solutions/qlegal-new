@@ -101,12 +101,12 @@ describe("resolveIenMobileFooter", () => {
 		expect(done.actions.map(a => [a.key, a.disabled])).toEqual([["continue-to-enp", false]])
 	})
 
-	it("ENP seal: Sign document with the recorded-action hint; nothing once sealed", () => {
+	it("ENP seal: Sign document with no hint (approved mobile design); nothing once sealed", () => {
 		const ready = resolveIenMobileFooter({ ...base, stage: "enp", enpReady: true })!
 		expect(ready.actions.map(a => [a.key, a.label, a.disabled])).toEqual([
 			["sign-document", "Sign document", false],
 		])
-		expect(ready.hint).toBe("This action will be recorded in your session.")
+		expect(ready.hint).toBeNull()
 
 		const waiting = resolveIenMobileFooter({ ...base, stage: "enp" })!
 		expect(waiting.actions[0]?.disabled).toBe(true)

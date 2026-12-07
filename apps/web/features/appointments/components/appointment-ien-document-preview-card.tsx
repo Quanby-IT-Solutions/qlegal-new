@@ -50,21 +50,28 @@ function pdfName(name: string, suffix = ""): string {
 	return `${base}${suffix}.pdf`
 }
 
-function AppointmentIenDocumentPreviewItem({
-	appointmentId,
-	attachment,
-	index,
-	paymentStatus,
-	paymentStatusReady,
-	paymentStatusError,
-}: {
+type AppointmentIenDocumentStateArgs = {
 	appointmentId: string
 	attachment: AppointmentAttachment
 	index: number
 	paymentStatus: MeetingPaymentStatus | undefined
 	paymentStatusReady: boolean
 	paymentStatusError: boolean
-}) {
+}
+
+/**
+ * One IEN session document as the client sees it: the original until signing completes,
+ * then the password-protected notarized copy once payment allows and the PDF is ready.
+ * Shared by the desktop card and the mobile documents sheet.
+ */
+export function useAppointmentIenDocumentState({
+	appointmentId,
+	attachment,
+	index,
+	paymentStatus,
+	paymentStatusReady,
+	paymentStatusError,
+}: AppointmentIenDocumentStateArgs) {
 	const signersQ = useListMeetingDocumentSignersQuery(appointmentId, attachment.fileObjectId, {
 		pollWhileSigning: true,
 	})
@@ -96,10 +103,73 @@ function AppointmentIenDocumentPreviewItem({
 		error: notarizedPdfError,
 	} = useNotarizedPdfPrefetch(notarizedPdfUrl, notarizedPdfFetchable, signersQ.dataUpdatedAt)
 	const showNotarizedDocument = notarizedPdfFetchable && notarizedPdfReady
-	const [previewOpen, setPreviewOpen] = React.useState(false)
-	const [previewNotarized, setPreviewNotarized] = React.useState(false)
 	const documentName = meetingDocumentDisplayName(attachment, index)
 	const password = signersResult?.documentPassword?.trim() || null
+	const statusNote: { tone: "error" | "muted"; text: string } | null =
+		signingComplete && paymentStatusError
+			? {
+					tone: "error",
+					text: "Could not confirm payment eligibility for the notarized copy. Refresh this page to try again.",
+				}
+			: signingComplete && !paymentStatusReady
+				? { tone: "muted", text: "Checking payment eligibility for the notarized copy…" }
+				: signingComplete && notarizedPdfLocked
+					? {
+							tone: "muted",
+							text: "The notarized copy is available after session payment is complete.",
+						}
+					: notarizedPdfLoading
+						? { tone: "muted", text: "Preparing the notarized document…" }
+						: notarizedPdfError
+							? { tone: "error", text: notarizedPdfError }
+							: null
+
+	return {
+		signersQ,
+		signersResult,
+		signingComplete,
+		notarizedPdfLocked,
+		notarizedPdfLoading,
+		notarizedPdfError,
+		notarizedPdfUrl,
+		notarizedPdfName,
+		showNotarizedDocument,
+		documentName,
+		password,
+		statusNote,
+	}
+}
+
+function AppointmentIenDocumentPreviewItem({
+	appointmentId,
+	attachment,
+	index,
+	paymentStatus,
+	paymentStatusReady,
+	paymentStatusError,
+}: AppointmentIenDocumentStateArgs) {
+	const {
+		signersQ,
+		signersResult,
+		signingComplete,
+		notarizedPdfLocked,
+		notarizedPdfLoading,
+		notarizedPdfError,
+		notarizedPdfUrl,
+		notarizedPdfName,
+		showNotarizedDocument,
+		documentName,
+		password,
+	} = useAppointmentIenDocumentState({
+		appointmentId,
+		attachment,
+		index,
+		paymentStatus,
+		paymentStatusReady,
+		paymentStatusError,
+	})
+	const [previewOpen, setPreviewOpen] = React.useState(false)
+	const [previewNotarized, setPreviewNotarized] = React.useState(false)
 
 	return (
 		<div className="flex min-w-0 flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between">

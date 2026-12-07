@@ -170,7 +170,7 @@ export function resolveIenMobileFooter(args: {
 						disabled: args.signDisabled,
 					},
 				],
-				hint: "This action will be recorded in your session.",
+				hint: null,
 			}
 	}
 }

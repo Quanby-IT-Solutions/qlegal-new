@@ -17,6 +17,14 @@ const edstGate = vi.hoisted(() => ({
 	lastDetailsEnabled: undefined as boolean | undefined,
 }))
 const routerPush = vi.hoisted(() => vi.fn())
+const routerReplace = vi.hoisted(() => vi.fn())
+const detailSearch = vi.hoisted(() => ({ from: "" }))
+const lobbyLocation = vi.hoisted(() => ({
+	verified: false,
+	isSuccess: false,
+	isError: false,
+	isPending: false,
+}))
 const viewport = vi.hoisted(() => ({ mobile: false }))
 const edstDocs = vi.hoisted(() => ({ current: [] as Array<Record<string, unknown>> }))
 const signersReadiness = vi.hoisted(() => ({ current: null as null | "ready" | "needs_setup" }))
@@ -64,7 +72,17 @@ vi.mock("@/services/orpc/client", () => ({
 }))
 
 vi.mock("next/navigation", () => ({
-	useRouter: () => ({ push: routerPush, replace: vi.fn(), prefetch: vi.fn() }),
+	useRouter: () => ({ push: routerPush, replace: routerReplace, prefetch: vi.fn() }),
+	useSearchParams: () => new URLSearchParams(detailSearch.from ? { from: detailSearch.from } : {}),
+}))
+
+vi.mock("@/features/sessions/api/location-verification.hooks", () => ({
+	useLobbyLocationStatusQuery: () => ({
+		data: lobbyLocation.isSuccess ? { verified: lobbyLocation.verified } : undefined,
+		isSuccess: lobbyLocation.isSuccess,
+		isError: lobbyLocation.isError,
+		isPending: lobbyLocation.isPending,
+	}),
 }))
 
 vi.mock("@/features/document-review/lib/launch-review-quicksign", () => ({
@@ -196,11 +214,26 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 
 vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 	useAppointmentAttachmentsQuery: () => ({ data: ienSigningTurn.attachments }),
+	useMeetingPaymentStatusQuery: () => ({ data: undefined, isSuccess: false, isError: false }),
 }))
 
 // The document preview card has its own tests; here only the page's signing-turn copy matters.
 vi.mock("./appointment-ien-document-preview-card", () => ({
 	AppointmentIenDocumentPreviewCard: () => null,
+	useAppointmentIenDocumentState: () => ({
+		signersQ: { isPending: false },
+		signersResult: undefined,
+		signingComplete: false,
+		notarizedPdfLocked: false,
+		notarizedPdfLoading: false,
+		notarizedPdfError: false,
+		notarizedPdfUrl: null,
+		notarizedPdfName: null,
+		showNotarizedDocument: false,
+		documentName: "Affidavit.pdf",
+		password: null,
+		statusNote: null,
+	}),
 }))
 
 const linkedReview = vi.hoisted(() => ({
@@ -374,6 +407,12 @@ describe("AppointmentDetailPageContent", () => {
 		edstGate.appointment = false
 		edstGate.documentReviewRequest = false
 		routerPush.mockReset()
+		routerReplace.mockReset()
+		detailSearch.from = ""
+		lobbyLocation.verified = false
+		lobbyLocation.isSuccess = false
+		lobbyLocation.isError = false
+		lobbyLocation.isPending = false
 		appointmentData = appointmentFixture
 		profileData = {
 			id: "client_123",
@@ -663,7 +702,6 @@ describe("AppointmentDetailPageContent", () => {
 			)
 		})
 
-
 		it("keeps the eDST checklist, Upload and the Preview document card on phones", () => {
 			edstDocs.current = [{ ...savedEdst, transactionNo: null, paidAt: null }]
 			linkedReview.current = {
@@ -705,21 +743,20 @@ describe("AppointmentDetailPageContent", () => {
 				"false"
 			)
 			expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled()
-			expect(
-				screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })
-			).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })).toBeEnabled()
 			expect(screen.getByRole("button", { name: "View" })).toBeVisible()
 			expect(screen.getByText("Preview document")).toBeVisible()
 		})
 
-		it("shows Signers and fields Needs setup from the signers card", () => {
+		it("shows Signers and fields as Optional (not a blocker) from the signers card", () => {
 			signersReadiness.current = "needs_setup"
 
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-			expect(screen.getByRole("button", { name: /Signers and fields/ })).toHaveTextContent(
-				"Needs setup"
-			)
+			const row = screen.getByRole("button", { name: /Signers and fields/ })
+			expect(row).toHaveTextContent("Optional")
+			expect(row).toHaveTextContent("Set up now or during the session")
+			expect(row).not.toHaveTextContent("Needs setup")
 			expect(screen.getByTestId("qsign-pre-session-fields")).toHaveAttribute(
 				"data-layout",
 				"mobile"
@@ -819,36 +856,41 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.getByRole("dialog")).toHaveTextContent("QChat sheet")
 		})
 
-		it("hides the eDST checklist chip and keeps the side card always expanded", () => {
+		it("shows the eDST checklist row like mobile and keeps the side card always expanded", () => {
 			edstDocs.current = [{ ...savedEdst, transactionNo: null, paidAt: null }]
 
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-			const checklist = screen.queryByRole("list", { name: "Before the session" })
-			if (checklist) {
-				expect(
-					within(checklist).queryByRole("button", { name: /BIR eDST receipt details/ })
-				).not.toBeInTheDocument()
-			} else {
-				expect(
-					screen.queryByRole("button", { name: /BIR eDST receipt details/ })
-				).not.toBeInTheDocument()
-			}
+			const checklist = screen.getByRole("list", { name: "Before the session" })
+			expect(
+				within(checklist).getByRole("button", { name: /BIR eDST receipt details/ })
+			).toHaveTextContent("Needs details")
 			const card = screen.getByTestId("edst-details-card")
 			expect(card).toHaveAttribute("data-variant", "mobile")
 			expect(card).toHaveAttribute("data-always-expanded", "true")
 		})
 
-		it("shows Signers and fields Needs setup", () => {
+		it("keeps the saved eDST row on desktop once the receipt is saved", () => {
+			edstDocs.current = [savedEdst]
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const checklist = screen.getByRole("list", { name: "Before the session" })
+			expect(
+				within(checklist).getByRole("button", { name: /BIR eDST receipt details/ })
+			).toHaveTextContent("Saved")
+		})
+
+		it("shows Signers and fields as Optional and never blocks Start REN", () => {
 			signersReadiness.current = "needs_setup"
 
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
 			expect(screen.getByRole("button", { name: /Signers and fields/ })).toHaveTextContent(
-				"Needs setup"
+				"Optional"
 			)
+			expect(screen.queryByText("Needs setup")).not.toBeInTheDocument()
 		})
-
 
 		it("hides Upload and the Preview document card, and keeps Replace and View", () => {
 			linkedReview.current = {
@@ -884,14 +926,10 @@ describe("AppointmentDetailPageContent", () => {
 
 			expect(screen.getByText("Affidavit-of-Loss.pdf")).toBeVisible()
 			expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
-			expect(
-				screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })
-			).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })).toBeEnabled()
 			expect(screen.getByRole("button", { name: "View" })).toBeVisible()
 			expect(screen.queryByText("Preview document")).not.toBeInTheDocument()
-			expect(
-				screen.queryByRole("button", { name: /Preview document/ })
-			).not.toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: /Preview document/ })).not.toBeInTheDocument()
 		})
 
 		it("opens the schedule editor inline from the summary card", async () => {
@@ -1011,7 +1049,9 @@ describe("AppointmentDetailPageContent", () => {
 			const footer = screen.getByTestId("enp-confirmed-footer")
 			expect(within(footer).getByRole("button", { name: "Cancel" })).toBeVisible()
 			expect(within(footer).getByRole("button", { name: /Open IEN session/ })).toBeDisabled()
-			expect(screen.queryByText(/Save the eDST details below to enable the session/)).not.toBeInTheDocument()
+			expect(
+				screen.queryByText(/Save the eDST details below to enable the session/)
+			).not.toBeInTheDocument()
 		})
 
 		it("opens the eDST sheet from the checklist row", async () => {
@@ -1036,9 +1076,7 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.queryByTestId("enp-qchat-fab")).not.toBeInTheDocument()
 			expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
 			expect(screen.queryByText("Preview document")).not.toBeInTheDocument()
-			expect(
-				screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })
-			).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })).toBeEnabled()
 			expect(screen.getByRole("button", { name: "View Affidavit-of-Loss.pdf" })).toBeVisible()
 		})
 
@@ -1057,9 +1095,10 @@ describe("AppointmentDetailPageContent", () => {
 		it("hides Reschedule when the IEN session would hide it", () => {
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-			const summary = within(
-				screen.getByTestId("enp-confirmed-appointment-mobile")
-			).getByRole("region", { name: "Appointment summary" })
+			const summary = within(screen.getByTestId("enp-confirmed-appointment-mobile")).getByRole(
+				"region",
+				{ name: "Appointment summary" }
+			)
 			expect(within(summary).queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
 		})
 
@@ -1075,13 +1114,16 @@ describe("AppointmentDetailPageContent", () => {
 
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-			const summary = within(
-				screen.getByTestId("enp-confirmed-appointment-mobile")
-			).getByRole("region", { name: "Appointment summary" })
+			const summary = within(screen.getByTestId("enp-confirmed-appointment-mobile")).getByRole(
+				"region",
+				{ name: "Appointment summary" }
+			)
 			const reschedule = within(summary).getByRole("button", { name: "Reschedule" })
 			expect(reschedule).toBeVisible()
 			expect(reschedule).toHaveClass("px-0")
-			expect(screen.queryByRole("heading", { name: "Reschedule IEN signers" })).not.toBeInTheDocument()
+			expect(
+				screen.queryByRole("heading", { name: "Reschedule IEN signers" })
+			).not.toBeInTheDocument()
 
 			await userEvent.click(reschedule)
 			expect(screen.getByRole("heading", { name: "Reschedule IEN signers" })).toBeVisible()
@@ -1099,9 +1141,10 @@ describe("AppointmentDetailPageContent", () => {
 
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-			const summary = within(
-				screen.getByTestId("enp-confirmed-appointment-mobile")
-			).getByRole("region", { name: "Appointment summary" })
+			const summary = within(screen.getByTestId("enp-confirmed-appointment-mobile")).getByRole(
+				"region",
+				{ name: "Appointment summary" }
+			)
 			expect(within(summary).queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
 		})
 
@@ -1302,7 +1345,7 @@ describe("AppointmentDetailPageContent", () => {
 		})
 	})
 
-		it("shows the client's mobile number under their name", () => {
+	it("shows the client's mobile number under their name", () => {
 		appointmentData = { ...appointmentFixture, clientPhone: "+639171234567" }
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
@@ -2284,5 +2327,171 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.getByText(/Confirm the electronic notarial book entry/i)).toBeVisible()
 		await userEvent.click(screen.getByRole("button", { name: "Confirm notarial book" }))
 		expect(routerPush).toHaveBeenCalledWith("/appointments/apt_123/enb-sign")
+	})
+
+	describe("in-session join actions", () => {
+		const inPersonIen = {
+			...appointmentFixture,
+			status: "in_session" as const,
+			sessionMode: "in_person" as const,
+			kind: "quicksign" as const,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			quoteSentAt: null,
+			bookingPaymentMethod: "online" as const,
+			canStart: false,
+			canRejoin: true,
+		}
+		const signHref = "/appointments/apt_123/ien-sign?role=principal"
+
+		it.each([
+			["desktop", false],
+			["mobile", true],
+		])("gives the in-person IEN client a Join session link on %s", (_label, mobile) => {
+			viewport.mobile = mobile
+			appointmentData = inPersonIen
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByRole("link", { name: "Join session" })).toHaveAttribute("href", signHref)
+		})
+
+		it("uses the approved client in-session mobile page on phones only", () => {
+			viewport.mobile = true
+			appointmentData = inPersonIen
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByTestId("client-ien-session-appointment-mobile")).toBeInTheDocument()
+			expect(screen.getByTestId("client-ien-status-chip")).toHaveTextContent("In Session")
+			expect(screen.getByTestId("client-ien-reschedule")).toBeInTheDocument()
+			expect(screen.queryByText("Session in progress")).not.toBeInTheDocument()
+		})
+
+		it("desktop keeps the existing in-session page", () => {
+			viewport.mobile = false
+			appointmentData = inPersonIen
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("client-ien-session-appointment-mobile")).not.toBeInTheDocument()
+		})
+
+		it("an ended in-person IEN booking uses the mobile page without Reschedule", () => {
+			viewport.mobile = true
+			appointmentData = { ...inPersonIen, status: "ended" as const, canRejoin: false }
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByTestId("client-ien-session-appointment-mobile")).toBeInTheDocument()
+			expect(screen.queryByTestId("client-ien-reschedule")).not.toBeInTheDocument()
+		})
+
+		it("keeps the identity lock: no join link and a hint until the client is verified", () => {
+			profileData = { id: "client_123", identityStatus: "pending" }
+			appointmentData = inPersonIen
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByRole("link", { name: "Join session" })).not.toBeInTheDocument()
+			expect(screen.getByText("Verify identity on Profile to join")).toBeVisible()
+		})
+
+		it("unlocks a confirmed in-person IEN booking on desktop with canStart", () => {
+			appointmentData = { ...inPersonIen, status: "confirmed", canRejoin: false, canStart: true }
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByRole("link", { name: "Join session" })).toHaveAttribute("href", signHref)
+		})
+
+		it("offers no join on a confirmed in-person IEN booking before its window opens", () => {
+			appointmentData = { ...inPersonIen, status: "confirmed", canRejoin: false, canStart: false }
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByRole("link", { name: "Join session" })).not.toBeInTheDocument()
+		})
+
+		it("reopens a live IEN session for the ENP without a linked review", async () => {
+			profileData = { id: "enp_123", identityStatus: "verified" }
+			appointmentData = inPersonIen
+			linkedReview.current = null
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const buttons = screen.getAllByRole("button", { name: "Open IEN session" })
+			expect(buttons.length).toBeGreaterThan(0)
+			for (const button of buttons) expect(button).toBeEnabled()
+			await userEvent.click(buttons[0]!)
+			expect(routerPush).toHaveBeenCalledWith("/ien-session")
+			expect(prepareReviewQuicksignSession).not.toHaveBeenCalled()
+		})
+
+		it("shows the ENP an Open IEN session next step on mobile too", () => {
+			viewport.mobile = true
+			profileData = { id: "enp_123", identityStatus: "verified" }
+			appointmentData = inPersonIen
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getAllByRole("button", { name: "Open IEN session" }).length).toBeGreaterThan(0)
+		})
+	})
+
+	describe("live remote lobby redirect", () => {
+		const liveRemote: Appointment = {
+			...appointmentFixture,
+			status: "in_session",
+			sessionMode: "remote",
+			kind: "standard",
+			appointmentPurpose: "notarization",
+			canStart: false,
+			canRejoin: true,
+		}
+
+		beforeEach(() => {
+			appointmentData = liveRemote
+			lobbyLocation.isSuccess = true
+			lobbyLocation.verified = false
+		})
+
+		it("replaces a live remote client to the lobby when location is not verified", () => {
+			profileData = { id: "client_123", identityStatus: "verified" }
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).toHaveBeenCalledWith("/appointments/apt_123/lobby?from=details")
+		})
+
+		it("does not redirect when the location check is already done", () => {
+			lobbyLocation.verified = true
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).not.toHaveBeenCalled()
+		})
+
+		it("does not redirect when the page was opened from the lobby", () => {
+			detailSearch.from = "lobby"
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).not.toHaveBeenCalled()
+		})
+
+		it("does not redirect a confirmed appointment or an in-person IEN session", () => {
+			appointmentData = { ...liveRemote, status: "confirmed", canRejoin: false }
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).not.toHaveBeenCalled()
+
+			routerReplace.mockReset()
+			appointmentData = {
+				...liveRemote,
+				sessionMode: "in_person",
+				kind: "quicksign",
+			}
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).not.toHaveBeenCalled()
+		})
+
+		it("does not redirect an admin who is not a participant", () => {
+			profileData = { id: "admin_99", identityStatus: "verified", role: "super_admin" }
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(routerReplace).not.toHaveBeenCalled()
+		})
 	})
 })

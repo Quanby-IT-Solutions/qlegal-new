@@ -31,6 +31,7 @@ import {
 } from "../lib/ien-document-party-signing-status"
 import { IenReviewDocumentCard } from "./ien-review-document-card"
 import type { IenMobileSheetDocument } from "./mobile/ien-parties-mobile"
+import { IenSessionCompletedMobileCard } from "./mobile/ien-session-mobile"
 
 interface ReviewDocumentRow {
 	projectId: string
@@ -58,6 +59,13 @@ interface IenReviewDocumentsPanelProps {
 	/** True once every document is done and Done / Finish session can publish. */
 	onNotarizationCompleteChange?: (complete: boolean) => void
 	onPlotterOpenChange?: (open: boolean) => void
+	/**
+	 * Mobile: the session Finish session footer. With one document it docks inside that
+	 * document's notarized sheet (`onMobileFinishFooterClaimedChange(true)`); otherwise the
+	 * caller keeps rendering it as the fixed footer.
+	 */
+	mobileFinishFooter?: React.ReactNode
+	onMobileFinishFooterClaimedChange?: (claimed: boolean) => void
 }
 
 function resolveDocumentTitle(
@@ -132,6 +140,8 @@ export function IenReviewDocumentsPanel({
 	onHeadlinePhaseChange,
 	onNotarialBookPublishedChange,
 	onNotarizationCompleteChange,
+	mobileFinishFooter,
+	onMobileFinishFooterClaimedChange,
 }: IenReviewDocumentsPanelProps) {
 	const isMobile = useIsMobile()
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
@@ -282,6 +292,19 @@ export function IenReviewDocumentsPanel({
 
 	/** Mobile: one session-level Finish session replaces every card footer once all is done. */
 	const sessionFinishActive = isMobile && notarizationComplete && !notarialBookPublished
+	/** One document: Finish session docks inside its notarized sheet instead of its own bar. */
+	const finishFooterInSheet =
+		sessionFinishActive && rows.length === 1 && Boolean(mobileFinishFooter)
+	React.useEffect(() => {
+		onMobileFinishFooterClaimedChange?.(finishFooterInSheet)
+	}, [finishFooterInSheet, onMobileFinishFooterClaimedChange])
+	React.useEffect(
+		() => () => onMobileFinishFooterClaimedChange?.(false),
+		[onMobileFinishFooterClaimedChange]
+	)
+	const mobileCompleted = isMobile && notarialBookPublished
+	const principalName =
+		[principal.firstName, principal.lastName].filter(Boolean).join(" ").trim() || principal.email
 
 	const mobileDocuments = React.useMemo<IenMobileSheetDocument[]>(
 		() =>
@@ -366,7 +389,9 @@ export function IenReviewDocumentsPanel({
 				</React.Fragment>
 			))}
 
-			{notarialBookPublished ? (
+			{mobileCompleted ? (
+				<IenSessionCompletedMobileCard principalName={principalName} />
+			) : notarialBookPublished ? (
 				<div
 					className="flex items-start gap-2.5 rounded-2xl bg-emerald-500/10 px-4 py-3"
 					role="status"
@@ -450,6 +475,8 @@ export function IenReviewDocumentsPanel({
 						mobileFooterPlacement={rows.length > 1 ? "inline" : "fixed"}
 						mobileDocuments={mobileDocuments}
 						hideMobileFooter={sessionFinishActive}
+						mobileSheetFooter={finishFooterInSheet ? mobileFinishFooter : undefined}
+						mobileCompleted={mobileCompleted}
 					/>
 				))}
 			</div>

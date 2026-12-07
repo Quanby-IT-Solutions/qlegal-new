@@ -11,6 +11,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { isSessionRecordingDocumentType } from "@/modules/v1/appointments/lib/resolve-instrument-document-type"
 import { computeInitialStorageExpiresAt } from "@/modules/v1/registry/lib/registry-storage-validation"
 
 import {
@@ -64,7 +65,10 @@ export async function loadNotarizationDocsForAppointment(
 		.from(appointmentDocuments)
 		.where(eq(appointmentDocuments.appointmentId, appointmentId))
 		.orderBy(asc(appointmentDocuments.createdAt))
-	if (meetingDocs.length) return meetingDocs
+	// Session recordings are linked as appointment_documents but are not notarization instruments.
+	// If the meeting already has document rows, do not fall through to IEN review files.
+	const notarizationDocs = meetingDocs.filter(doc => !isSessionRecordingDocumentType(doc.documentType))
+	if (meetingDocs.length) return notarizationDocs
 
 	return executor
 		.select({
