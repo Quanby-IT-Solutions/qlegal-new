@@ -1,6 +1,7 @@
 import * as React from "react"
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { format } from "date-fns"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
@@ -1123,6 +1124,181 @@ describe("AppointmentDetailPageContent", () => {
 				screen.queryByRole("button", { name: /BIR eDST receipt details, needs details/ })
 			).not.toBeInTheDocument()
 			expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
+		})
+	})
+
+	describe("client confirmed IEN mobile layout", () => {
+		const scheduledAt = new Date(Date.now() + 2 * 60 * 60_000)
+		scheduledAt.setSeconds(0, 0)
+		const confirmedIen: Appointment = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			sessionMode: "in_person",
+			isVirtual: false,
+			kind: "standard",
+			scheduledAt: scheduledAt.toISOString(),
+			canStart: false,
+			canRejoin: false,
+			clientPhone: "+639967867867",
+			title: "1 Affidavit of Loss",
+			documentsCount: 1,
+		}
+		const linkedClientReview = {
+			id: "review_123",
+			clientName: "Maya Cruz",
+			status: "approved",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_123",
+			quoteAppointmentId: "apt_123",
+			childAppointmentIds: [],
+			notarizationComplete: false,
+			uploadLimitMb: 15,
+			enpId: "enp_123",
+			clientId: "client_123",
+			ctc: false,
+			files: [
+				{
+					fileObjectId: "file_new",
+					documentKey: "doc_1",
+					displayName: "Affidavit-of-Loss.pdf",
+					sizeBytes: 2200,
+					feePhp: 60,
+					mimeType: "application/pdf",
+					signingLocked: false,
+					versions: [{ fileObjectId: "file_new", displayName: "Affidavit-of-Loss.pdf" }],
+				},
+			],
+		}
+		const unlockLabel = `Unlocks at ${format(new Date(scheduledAt.getTime() - 15 * 60_000), "h:mm a")}`
+
+		beforeEach(() => {
+			viewport.mobile = true
+			profileData = { id: "client_123", identityStatus: "verified" }
+			appointmentData = confirmedIen
+			linkedReview.current = linkedClientReview
+		})
+
+		it("renders the client layout with the notary, no eDST, and a locked Join session", () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const page = screen.getByTestId("client-confirmed-appointment-mobile")
+			expect(within(page).getByRole("heading", { name: "1 Affidavit of Loss" })).not.toHaveClass(
+				"sr-only"
+			)
+			const summary = within(page).getByRole("region", { name: "Appointment summary" })
+			expect(within(summary).getByText("Confirmed")).toBeVisible()
+			expect(within(summary).getByText("IEN · Acknowledgment")).toBeVisible()
+			expect(within(summary).getByText("In-Person")).toBeVisible()
+			expect(within(summary).getByText("Atty. Reyes")).toBeVisible()
+			expect(within(summary).getByText("Notary")).toBeVisible()
+			expect(within(summary).queryByText("Maya Cruz")).not.toBeInTheDocument()
+			expect(within(summary).getByText(/^Confirmed on /)).toBeVisible()
+			expect(screen.getByRole("status")).toHaveTextContent(
+				"Join session — You're booked. Join the session here when the scheduled window opens."
+			)
+			expect(screen.queryByText(/eDST/)).not.toBeInTheDocument()
+			expect(screen.queryByText("Notarization mode")).not.toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
+			expect(screen.getByRole("region", { name: "Documents" })).toBeInTheDocument()
+			expect(screen.getByTestId("client-qchat-fab")).toBeVisible()
+
+			const footer = screen.getByTestId("client-confirmed-footer")
+			expect(within(footer).getByRole("button", { name: "Cancel" })).toBeVisible()
+			const join = within(footer).getByRole("button", { name: "Join session" })
+			expect(join).toBeDisabled()
+			expect(join).toHaveAttribute("title", unlockLabel)
+			expect(within(footer).getByText(unlockLabel)).toBeVisible()
+		})
+
+		it("unlocks Join session once the session window opens", () => {
+			appointmentData = { ...confirmedIen, canStart: true }
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const footer = screen.getByTestId("client-confirmed-footer")
+			expect(within(footer).getByRole("link", { name: "Join session" })).toHaveAttribute(
+				"href",
+				"/appointments/apt_123/ien-sign?role=principal"
+			)
+			expect(within(footer).queryByText(/^Unlocks at/)).not.toBeInTheDocument()
+			expect(screen.getByRole("status")).toHaveTextContent("Your session window is open.")
+		})
+
+		it("keeps Join session locked until the client verifies identity", () => {
+			appointmentData = { ...confirmedIen, canStart: true }
+			profileData = { id: "client_123", identityStatus: "pending" }
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const footer = screen.getByTestId("client-confirmed-footer")
+			expect(within(footer).getByRole("button", { name: "Join session" })).toBeDisabled()
+			expect(within(footer).getByText("Verify identity on Profile to join")).toBeVisible()
+		})
+
+		it("shows Reschedule under the schedule and opens the client reschedule dialog", async () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const summary = within(screen.getByTestId("client-confirmed-appointment-mobile")).getByRole(
+				"region",
+				{ name: "Appointment summary" }
+			)
+			const reschedule = within(summary).getByRole("button", { name: "Reschedule" })
+			expect(reschedule).toHaveClass("px-0")
+			expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+			await userEvent.click(reschedule)
+			expect(screen.getByRole("heading", { name: "Reschedule" })).toBeVisible()
+		})
+
+		it("keeps Replace and View in the Documents sheet and hides the FAB while it is open", async () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			await userEvent.click(screen.getByRole("button", { name: /Documents/ }))
+			expect(screen.queryByTestId("client-qchat-fab")).not.toBeInTheDocument()
+			expect(screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })).toBeEnabled()
+			expect(screen.getByRole("button", { name: "View Affidavit-of-Loss.pdf" })).toBeVisible()
+			expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
+		})
+
+		it("opens QChat with the notary from the FAB", async () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			await userEvent.click(screen.getByTestId("client-qchat-fab"))
+			expect(screen.getByRole("dialog")).toHaveTextContent("QChat sheet")
+		})
+
+		it("keeps the desktop client page unchanged", () => {
+			viewport.mobile = false
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("client-confirmed-appointment-mobile")).not.toBeInTheDocument()
+			expect(screen.queryByTestId("client-confirmed-footer")).not.toBeInTheDocument()
+			expect(screen.getByRole("status")).toHaveTextContent(
+				"You're booked. Join the session from this page when the scheduled window opens."
+			)
+			expect(screen.getByRole("button", { name: "Reschedule" })).toBeVisible()
+			expect(screen.getByRole("button", { name: "Cancel appointment" })).toBeVisible()
+		})
+
+		it.each([
+			["the assigned ENP", { profile: { id: "enp_123", identityStatus: "verified" } }],
+			["a remote booking", { appointment: { sessionMode: "remote" as const, isVirtual: true } }],
+			["a consultation", { appointment: { appointmentPurpose: "consultation" as const } }],
+			["a pending booking", { appointment: { status: "pending" as const } }],
+		])("keeps the previous layout for %s", (_label, overrides) => {
+			if ("profile" in overrides && overrides.profile) profileData = overrides.profile
+			if ("appointment" in overrides && overrides.appointment) {
+				appointmentData = { ...confirmedIen, ...overrides.appointment }
+			}
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("client-confirmed-appointment-mobile")).not.toBeInTheDocument()
+			expect(screen.queryByTestId("client-confirmed-footer")).not.toBeInTheDocument()
 		})
 	})
 

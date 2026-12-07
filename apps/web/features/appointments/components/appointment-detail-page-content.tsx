@@ -154,6 +154,7 @@ import {
 	type EnpChecklistItem,
 } from "./mobile/enp-mobile-status-panel"
 import { EnpMobileSummaryCard } from "./mobile/enp-mobile-summary-card"
+import { ClientConfirmedAppointmentMobile } from "./mobile/client-confirmed-appointment-mobile"
 import { EnpConfirmedAppointmentMobile } from "./mobile/enp-confirmed-appointment-mobile"
 import { EnpQuoteSentAppointmentMobile } from "./mobile/enp-quote-sent-appointment-mobile"
 import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
@@ -997,6 +998,45 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						onOpenChange={setEnpChatOpen}
 						peerUserId={appointment.clientId}
 						peerName={appointment.clientName}
+						contextLabel={appointment.title}
+					/>
+				) : null}
+			</div>
+		)
+	}
+
+	// Phones, booking client, confirmed in-person IEN: the approved client mobile design.
+	const clientConfirmedIenMobile =
+		isMobile &&
+		isClientForAppointment &&
+		!isEnpForAppointment &&
+		appointment.status === "confirmed" &&
+		uiStatus === "confirmed" &&
+		isIenInPerson &&
+		!isConsultation
+	if (clientConfirmedIenMobile) {
+		return (
+			<div className="space-y-5">
+				<ClientRescheduleDialog
+					open={clientRescheduleOpen}
+					onOpenChange={setClientRescheduleOpen}
+					appointment={appointment}
+				/>
+				<ClientConfirmedAppointmentMobile
+					appointment={appointment}
+					displayTitle={displayTitle}
+					request={linkedReviewRequest && !linkedReviewRequest.ctc ? linkedReviewRequest : null}
+					kycVerified={kycVerified}
+					onOpenChat={() => setClientChatOpen(true)}
+					onReschedule={() => setClientRescheduleOpen(true)}
+					onCancelled={() => void appointmentQ.refetch()}
+				/>
+				{appointment.enpId ? (
+					<DmPeerChatSheet
+						open={clientChatOpen}
+						onOpenChange={setClientChatOpen}
+						peerUserId={appointment.enpId}
+						peerName={appointment.enpName}
 						contextLabel={appointment.title}
 					/>
 				) : null}
