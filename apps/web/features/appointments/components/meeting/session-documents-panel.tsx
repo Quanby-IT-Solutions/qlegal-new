@@ -2326,7 +2326,7 @@ export function SessionDocumentsPanel({
 							data-slot="compact-signing-bar"
 							className="flex min-h-12 shrink-0 items-center justify-between gap-2 ps-3 pe-3 short-landscape:hidden"
 						>
-							<div aria-live="polite" className="flex min-w-0 items-center short-landscape:hidden">
+							<div aria-live="polite" className="flex min-w-0 items-center">
 								{allSigned ? (
 									<HugeiconsIcon
 										icon={Tick02Icon}
@@ -2384,7 +2384,7 @@ export function SessionDocumentsPanel({
 							{showCompactInitiateAll ? (
 								<Button
 									type="button"
-									className="h-11 shrink-0 px-4 text-sm font-semibold short-landscape:h-9"
+									className="h-11 shrink-0 px-4 text-sm font-semibold"
 									disabled={isInitiatingAll || createProject.isPending}
 									onClick={openInitiateAllFlow}
 								>
