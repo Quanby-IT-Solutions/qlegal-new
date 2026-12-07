@@ -2218,8 +2218,6 @@ export function SessionDocumentsPanel({
 				: "Signing flow"
 		const showCompactInitiateAll = showInitiateAllButton && pendingInitiationDocs.length >= 2
 
-		const rowsFor = (sectionItems: AppointmentAttachment[]) => renderInstrumentCards(sectionItems)
-
 		return (
 			<div data-slot="compact-documents-panel" className="flex min-h-0 flex-1 flex-col">
 				{compactHeaderActive && headerSlots?.subtitle
@@ -2478,7 +2476,7 @@ export function SessionDocumentsPanel({
 													No document attached for this type yet.
 												</p>
 											) : (
-												rowsFor(section.items)
+												renderInstrumentCards(section.items)
 											)}
 										</section>
 									))}
@@ -2487,12 +2485,12 @@ export function SessionDocumentsPanel({
 											<div className="bg-background/95 border-border/70 sticky top-0 z-10 flex min-h-9 items-center border-b px-3 backdrop-blur">
 												<h3 className="text-xs font-semibold">Other documents</h3>
 											</div>
-											{rowsFor(grouped.uncategorized)}
+											{renderInstrumentCards(grouped.uncategorized)}
 										</section>
 									) : null}
 								</>
 							) : (
-								rowsFor(items)
+								renderInstrumentCards(items)
 							)}
 						</div>
 					</div>
