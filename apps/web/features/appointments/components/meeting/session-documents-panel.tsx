@@ -2204,7 +2204,7 @@ export function SessionDocumentsPanel({
 				{compactHeaderActive && headerSlots?.subtitle
 					? createPortal(
 							<>
-								<span className="block [@media(max-height:560px)]:hidden">{countLabel}</span>
+								<span className="block [@media(max-height:420px)]:hidden">{countLabel}</span>
 								<span className="hidden [@media(max-height:420px)]:block">
 									{paymentChip && uploadsLocked ? "Paid · " : ""}
 									{countLabel}
