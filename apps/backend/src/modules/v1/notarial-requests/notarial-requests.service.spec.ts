@@ -324,6 +324,57 @@ describe("NotarialRequestsService viewing", () => {
 		expect(detail.viewerRole).toBe("enp")
 		expect(detail.enbEntry?.principals).toBe("Pedro Penduko")
 	})
+
+	it("lists requests addressed to the signed-in ENP by enp user id", async () => {
+		const { service } = makeService()
+		state.selects = [[requestRow()]]
+		const rows = await service.listForEnp(ENP)
+		expect(rows).toEqual([
+			expect.objectContaining({
+				id: "req-1",
+				referenceNo: "CTC-20261207-ABCDEF",
+				enpUserId: "enp-1",
+				status: "submitted",
+			}),
+		])
+	})
+})
+
+describe("NotarialRequestsService step emails", () => {
+	it("still completes the step when Resend fails, and records the failure on notices", async () => {
+		const { service, email } = makeService()
+		email.sendTransactional.mockRejectedValue(
+			new Error("Resend transactional email failed with status 422")
+		)
+		const row = requestRow({
+			status: "paid_awaiting_admin",
+			enpDecision: "agreed",
+			enpDecidedAt: new Date(),
+			enpVerification: {
+				commissionResult: "valid",
+				recordResults: ["reflected"],
+				releaseItems: ["notarized_document"],
+				releaseOther: "",
+			},
+			paidAt: new Date(),
+			enpSignature: ENP_SIGNATURE,
+			enpSignedByUserId: "enp-1",
+		})
+		state.selects = [
+			[row],
+			[
+				{ id: "client-1", email: "juan@example.com" },
+				{ id: "enp-1", email: "maria@example.com" },
+			],
+		]
+		state.updateBase = row
+		await service.adminApprove(SUPER, { id: "req-1", modeOfRelease: "Email" })
+		expect(state.updates[0]).toMatchObject({ status: "approved_released" })
+		const delivery = state.updates
+			.map(update => (update.notices as { emailDelivery?: { approved?: { ok: boolean } } })?.emailDelivery)
+			.find(Boolean)
+		expect(delivery?.approved?.ok).toBe(false)
+	})
 })
 
 describe("NotarialRequestsService ENP decision", () => {

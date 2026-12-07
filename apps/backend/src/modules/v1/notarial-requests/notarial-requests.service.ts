@@ -65,6 +65,10 @@ import { formatCtcLetterDate } from "@/modules/v1/signed/lib/ctc-request"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import {
+	mergeEmailDeliveryNotice,
+	type EmailDeliveryItem,
+} from "./lib/notarial-request-email-delivery"
+import {
 	notarialRequestStepEmails,
 	parseQuanbyRecipients,
 	type NotarialRequestStep,
@@ -866,6 +870,8 @@ export class NotarialRequestsService {
 		step: NotarialRequestStep,
 		note: string | null = null
 	): Promise<void> {
+		const items: EmailDeliveryItem[] = []
+		let fatal: string | undefined
 		try {
 			const people = await db
 				.select({ id: users.id, email: users.email })
@@ -903,14 +909,42 @@ export class NotarialRequestsService {
 					await this.email.sendTransactional(message.to, message.template, message.vars, {
 						attachments,
 					})
+					items.push({ template: message.template, to: message.to, ok: true })
 				} catch (err) {
+					const error = String(err)
 					this.logger.warn(
-						`Notarial request email ${message.template} for ${row.referenceNo} failed: ${String(err)}`
+						`Notarial request email ${message.template} for ${row.referenceNo} failed: ${error}`
 					)
+					items.push({ template: message.template, to: message.to, ok: false, error })
 				}
 			}
 		} catch (err) {
-			this.logger.warn(`Notarial request emails for ${row.referenceNo} failed: ${String(err)}`)
+			fatal = String(err)
+			this.logger.warn(`Notarial request emails for ${row.referenceNo} failed: ${fatal}`)
+		}
+		await this.persistEmailDelivery(row, step, items, fatal)
+	}
+
+	/** Persist send results on `notices.emailDelivery` (never throws). */
+	private async persistEmailDelivery(
+		row: RequestRow,
+		step: NotarialRequestStep,
+		items: EmailDeliveryItem[],
+		error?: string
+	): Promise<void> {
+		try {
+			const notices = mergeEmailDeliveryNotice(
+				((row.notices ?? {}) as Record<string, Record<string, unknown>>),
+				step,
+				items,
+				error
+			)
+			await db.update(notarialRequests).set({ notices }).where(eq(notarialRequests.id, row.id))
+			row.notices = notices as RequestRow["notices"]
+		} catch (err) {
+			this.logger.warn(
+				`Notarial request email log for ${row.referenceNo} failed: ${String(err)}`
+			)
 		}
 	}
 

@@ -5,6 +5,7 @@ import type { UserProfile } from "@repo/contracts"
 import { Alert, AlertDescription } from "@/core/components/ui/alert"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { isEnpPortalRole } from "@/features/navigation/lib/site-role-from-profile"
 
 import {
 	useEnpNotarialRequestsQuery,
@@ -17,11 +18,14 @@ import { NotarialRequestsList } from "./notarial-requests-list"
 export function NotarialRequestsHome() {
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
-	const isEnp = profile?.role === "enp"
+	const isEnp = isEnpPortalRole(profile?.role)
 	const isPrincipal = profile?.role === "client" || isEnp
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+	// listForEnp filters by enp_user_id only — always fetch when signed in so a
+	// mis-tagged role still shows "Requests for your review".
 	const mineQ = useMyNotarialRequestsQuery(Boolean(profile))
-	const enpQ = useEnpNotarialRequestsQuery(isEnp)
+	const enpQ = useEnpNotarialRequestsQuery(Boolean(profile))
+	const showEnpReview = isEnp || (enpQ.data?.length ?? 0) > 0
 
 	return (
 		<div className="space-y-8">
@@ -41,11 +45,17 @@ export function NotarialRequestsHome() {
 				<NotarialRequestTypePicker disabled={!profile || !isPrincipal || !kycVerified} />
 			</section>
 
-			{isEnp ? (
+			{showEnpReview ? (
 				<section className="space-y-3">
 					<h2 className="text-base font-semibold">Requests for your review</h2>
 					{enpQ.isPending ? (
 						<p className="text-muted-foreground text-sm">Loading…</p>
+					) : enpQ.isError ? (
+						<Alert>
+							<AlertDescription>
+								Could not load requests for your review. Refresh the page and try again.
+							</AlertDescription>
+						</Alert>
 					) : (
 						<NotarialRequestsList
 							requests={enpQ.data ?? []}

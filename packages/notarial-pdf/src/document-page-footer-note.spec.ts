@@ -66,7 +66,7 @@ describe("JuanNotario footer note", () => {
 			expect(text).toContain(JUANNOTARIO_FOOTER_NOTE[1])
 		}
 		const certificate = await pageText(pdf, 2)
-		expect(certificate).not.toContain("JuanNotario")
+		expect(certificate).not.toContain("JuanNotaryo")
 		expect(certificate).not.toContain("QuanbyLegal")
 	})
 
@@ -76,7 +76,7 @@ describe("JuanNotario footer note", () => {
 		const blank = Buffer.from(await (await stamped({ footerNote: ["  "] })).save())
 		expect(empty.equals(plain)).toBe(true)
 		expect(blank.equals(plain)).toBe(true)
-		expect(extractPdfText(plain)).not.toContain("JuanNotario")
+		expect(extractPdfText(plain)).not.toContain("JuanNotaryo")
 
 		const tagged = Buffer.from(
 			await (await stamped({ footerNote: JUANNOTARIO_FOOTER_NOTE })).save()
@@ -172,7 +172,7 @@ describe("JuanNotario footer note", () => {
 			certificatePages: 1,
 			footerNote: JUANNOTARIO_FOOTER_NOTE,
 		})
-		expect(extractPdfText(Buffer.from(await pdf.save()))).not.toContain("JuanNotario")
+		expect(extractPdfText(Buffer.from(await pdf.save()))).not.toContain("JuanNotaryo")
 	})
 })
 

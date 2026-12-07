@@ -42,6 +42,7 @@ const FILTERS: { key: Filter; label: string }[] = [
 	{ key: "upload", label: "Uploads" },
 	{ key: "invite", label: "Invites" },
 	{ key: "message", label: "Messages" },
+	{ key: "request", label: "Requests" },
 ]
 
 export const KIND_STYLES: Record<SiteNotificationKind, { icon: typeof Message01Icon; tile: string }> = {
@@ -60,6 +61,10 @@ export const KIND_STYLES: Record<SiteNotificationKind, { icon: typeof Message01I
 	invite: {
 		icon: SignatureIcon,
 		tile: "bg-[#F3EFFB] text-[#5A3A9E] dark:bg-[#B9A5F0]/16 dark:text-[#B9A5F0]",
+	},
+	request: {
+		icon: SignatureIcon,
+		tile: "bg-[#E6F4F1] text-[#0F6B5C] dark:bg-[#7FD4C4]/16 dark:text-[#7FD4C4]",
 	},
 	message: {
 		icon: Message01Icon,
