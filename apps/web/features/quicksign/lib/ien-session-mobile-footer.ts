@@ -11,6 +11,7 @@ export type IenMobileFooterActionKey =
 	| "send-links"
 	| "continue-to-enp"
 	| "sign-document"
+	| "finish-session"
 
 export type IenMobileFooterAction = {
 	key: IenMobileFooterActionKey
@@ -171,5 +172,32 @@ export function resolveIenMobileFooter(args: {
 				],
 				hint: "This action will be recorded in your session.",
 			}
+	}
+}
+
+/**
+ * Session-level mobile footer once every document is done: one "Finish session" that publishes
+ * the entries to the notarial book. Only shown when publishing can succeed (sealed, plus ENB for
+ * pre-signed sessions), and gone once the book is updated.
+ */
+export function resolveIenFinishSessionFooter(args: {
+	notarizationComplete: boolean
+	notarialBookPublished: boolean
+	publishing: boolean
+	disabled: boolean
+}): IenMobileFooter | null {
+	if (!args.notarizationComplete || args.notarialBookPublished) return null
+	return {
+		status: null,
+		actions: [
+			{
+				key: "finish-session",
+				label: "Finish session",
+				variant: "default",
+				disabled: args.disabled,
+				loading: args.publishing,
+			},
+		],
+		hint: "Adds the entries to your notarial book",
 	}
 }

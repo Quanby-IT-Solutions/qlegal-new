@@ -8,6 +8,7 @@ import { IenReviewDocumentCard } from "./ien-review-document-card"
 
 const env = vi.hoisted(() => ({
 	mobile: false,
+	anchorReady: false,
 	project: undefined as Record<string, unknown> | undefined,
 }))
 
@@ -121,10 +122,23 @@ vi.mock("@/features/qsign-signing/components/qsign-field-placement", () => ({
 	QsignFieldPlacement: () => <div data-testid="qsign-placement" />,
 }))
 
-vi.mock("./enp-location-anchor-card", () => ({
-	EnpLocationAnchorCard: ({ open }: { open?: boolean }) =>
-		open ? <div data-testid="enp-location-dialog" /> : null,
-}))
+vi.mock("./enp-location-anchor-card", async () => {
+	const React = await import("react")
+	return {
+		EnpLocationAnchorCard: ({
+			open,
+			onReady,
+		}: {
+			open?: boolean
+			onReady: (ready: boolean) => void
+		}) => {
+			React.useEffect(() => {
+				if (env.anchorReady) onReady(true)
+			}, [onReady])
+			return open ? <div data-testid="enp-location-dialog" /> : null
+		},
+	}
+})
 
 vi.mock("@/features/edst/components/edst-details-card", () => ({ EdstDetailsCard: () => null }))
 vi.mock("@/features/appointments/components/meeting/dialogs/plot-confirm-dialog", () => ({
@@ -177,7 +191,7 @@ const NO_ROLES: never[] = []
 const PRINCIPAL = { email: "client@example.com", firstName: "clients", lastName: "Testing" }
 const MEETING = {} as never
 
-function renderCard() {
+function renderCard(extra: Partial<React.ComponentProps<typeof IenReviewDocumentCard>> = {}) {
 	return render(
 		<IenReviewDocumentCard
 			projectId="qs-1"
@@ -189,12 +203,14 @@ function renderCard() {
 			reviewParties={NO_PARTIES}
 			notarizationType={"jurat" as never}
 			meeting={MEETING}
+			{...extra}
 		/>
 	)
 }
 
 beforeEach(() => {
 	env.mobile = false
+	env.anchorReady = false
 	env.project = makeProject()
 })
 
@@ -273,6 +289,85 @@ describe("IenReviewDocumentCard mobile layout", () => {
 		await user.click(confirm)
 		expect(screen.getByTestId("enp-location-dialog")).toBeInTheDocument()
 	})
+
+	it("Parties sign: the preview moves into a peeking Documents sheet", async () => {
+		env.mobile = true
+		env.project = makeProject({
+			plotCompletedAt: "2026-12-06T04:00:00Z",
+			appointmentId: "appt-1",
+			status: "pending_signatures",
+		})
+		const user = userEvent.setup()
+		renderCard()
+
+		expect(screen.queryByTestId("ien-preview")).not.toBeInTheDocument()
+		const footer = screen.getByTestId("ien-mobile-footer")
+		const peek = within(footer).getByTestId("ien-mobile-documents-peek")
+		expect(peek).toHaveTextContent("Documents")
+		expect(peek).toHaveTextContent("1 document · Affidavit-of-Loss.pdf")
+
+		await user.click(peek)
+		const sheet = await screen.findByTestId("ien-mobile-documents-sheet")
+		expect(within(sheet).getByTestId("ien-preview")).toHaveAttribute("data-mobile", "true")
+		expect(within(sheet).queryByRole("tablist")).not.toBeInTheDocument()
+	})
+
+	it("Parties sign: several documents get a switcher in the Documents sheet", async () => {
+		env.mobile = true
+		env.project = makeProject({
+			plotCompletedAt: "2026-12-06T04:00:00Z",
+			appointmentId: "appt-1",
+			status: "pending_signatures",
+		})
+		const user = userEvent.setup()
+		renderCard({
+			mobileFooterPlacement: "inline",
+			mobileDocuments: [
+				{ key: "qs-1", title: "Affidavit-of-Loss.pdf", documentFileId: "file-1" },
+				{ key: "qs-2", title: "OT beacon.pdf", documentFileId: "file-2" },
+			],
+		})
+
+		await user.click(screen.getByTestId("ien-mobile-documents-peek"))
+		const tabs = within(await screen.findByTestId("ien-mobile-documents-sheet")).getAllByRole("tab")
+		expect(tabs.map(tab => tab.textContent)).toEqual([
+			"1. Affidavit-of-Loss.pdf",
+			"2. OT beacon.pdf",
+		])
+		expect(tabs[0]).toHaveAttribute("aria-selected", "true")
+		await user.click(tabs[1]!)
+		expect(tabs[1]).toHaveAttribute("aria-selected", "true")
+	})
+
+	it("Parties sign: location is one row with Ready and a Review button that opens the sheet", async () => {
+		env.mobile = true
+		env.anchorReady = true
+		env.project = makeProject({
+			plotCompletedAt: "2026-12-06T04:00:00Z",
+			appointmentId: "appt-1",
+			status: "pending_signatures",
+		})
+		const user = userEvent.setup()
+		renderCard()
+
+		const row = await screen.findByTestId("ien-mobile-location-row")
+		expect(row).toHaveTextContent("Signing location and ENP attestation")
+		expect(within(row).getByText("Ready")).toBeInTheDocument()
+		expect(
+			screen.queryByText(
+				"Your notarial certification and signing location are ready for this session."
+			)
+		).not.toBeInTheDocument()
+		await user.click(within(row).getByRole("button", { name: "Review" }))
+		expect(screen.getByTestId("enp-location-dialog")).toBeInTheDocument()
+	})
+
+	it("hides the step footer while the session-level Finish session owns the screen", () => {
+		env.mobile = true
+		renderCard({ hideMobileFooter: true })
+
+		expect(screen.queryByTestId("ien-mobile-footer")).not.toBeInTheDocument()
+	})
 })
 
 describe("IenReviewDocumentCard desktop layout", () => {
@@ -287,5 +382,22 @@ describe("IenReviewDocumentCard desktop layout", () => {
 		expect(screen.getByRole("button", { name: "Place signature field" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: /Continue to parties sign/ })).toBeDisabled()
 		expect(screen.getByTestId("ien-preview")).toHaveAttribute("data-mobile", "false")
+	})
+
+	it("Parties sign keeps the inline preview and the full location card", () => {
+		env.mobile = false
+		env.project = makeProject({
+			plotCompletedAt: "2026-12-06T04:00:00Z",
+			appointmentId: "appt-1",
+			status: "pending_signatures",
+		})
+		renderCard()
+
+		expect(screen.getByTestId("ien-preview")).toHaveAttribute("data-mobile", "false")
+		expect(screen.queryByTestId("ien-mobile-documents-peek")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("ien-mobile-location-row")).not.toBeInTheDocument()
+		expect(
+			screen.getByRole("button", { name: "Confirm location and attestation" })
+		).toBeInTheDocument()
 	})
 })
