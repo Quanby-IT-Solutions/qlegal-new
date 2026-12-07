@@ -75,8 +75,12 @@ export function UploadedDocumentsSheet({
 	title,
 	hint,
 	renderRowActions,
+	renderRowMeta,
+	hideRowPreview = false,
+	renderRowEnd,
 	label = "Uploaded documents",
 	selectionMissing = false,
+	offscreen = false,
 	floatingAction,
 }: {
 	documents: UploadedDocument[]
@@ -99,12 +103,31 @@ export function UploadedDocumentsSheet({
 	title?: string
 	/** One line at the top of the open list. */
 	hint?: React.ReactNode
-	/** Actions on their own line under each row, e.g. Replace and Remove. */
-	renderRowActions?: (doc: UploadedDocument, index: number) => React.ReactNode
+	/**
+	 * Actions on their own line under each row, e.g. Replace and Remove. `openPreview`
+	 * opens this sheet's own full-screen preview on that document.
+	 */
+	renderRowActions?: (
+		doc: UploadedDocument,
+		index: number,
+		helpers: { openPreview: () => void }
+	) => React.ReactNode
+	/** Replaces the size line under the file name (e.g. size · Latest version and a chip). */
+	renderRowMeta?: (doc: UploadedDocument, index: number) => React.ReactNode
+	/** Drop the eye button on each row (a caller's row action opens the preview instead). */
+	hideRowPreview?: boolean
+	/** Trailing content on the file-name row, e.g. a fee. */
+	renderRowEnd?: (doc: UploadedDocument, index: number) => React.ReactNode
 	/** Accessible name of the sheet. */
 	label?: string
 	/** Next was tapped before any document was picked: rows and checkboxes turn red. */
 	selectionMissing?: boolean
+	/**
+	 * Slide the sheet off screen and out of sight while the on-screen keyboard is up for a
+	 * field elsewhere on the page. It stays mounted, so its open/closed state and height
+	 * come back untouched.
+	 */
+	offscreen?: boolean
 	/**
 	 * A round button that rides on the sheet's top edge, right side (e.g. QChat). It lives
 	 * inside the sheet, so it follows the edge as the sheet opens, closes or is dragged.
@@ -245,16 +268,27 @@ export function UploadedDocumentsSheet({
 	const peek = current ?? first
 	return (
 		<>
+			{/*
+			  Open height uses lvh, not dvh. iOS Safari shrinks dvh (and often the layout
+			  viewport) when the keyboard opens; this sheet is position:fixed; bottom:0, so a
+			  dvh max-height retargets to the visible area above the keyboard and the sheet
+			  appears to grow over the form. lvh stays at the pre-keyboard size. The viewport
+			  cap applies only while the list is shown; a collapsed sheet is content-sized so
+			  a keyboard resize cannot stretch it or snap it open.
+			*/}
 			<section
 				ref={sectionRef}
 				aria-label={label}
 				data-state={expanded ? "expanded" : "collapsed"}
 				data-dragging={drag ? "" : undefined}
+				data-offscreen={offscreen ? "" : undefined}
 				className={cn(
-					"bg-card text-card-foreground fixed inset-x-0 bottom-0 z-30 flex max-h-[min(70dvh,calc(100dvh-7rem))] flex-col rounded-t-3xl border-t shadow-[0_-8px_28px_-12px_rgb(0_0_0/0.18)]",
+					"bg-card text-card-foreground fixed inset-x-0 bottom-0 z-30 flex flex-col rounded-t-3xl border-t shadow-[0_-8px_28px_-12px_rgb(0_0_0/0.18)]",
+					showList && "max-h-[min(70lvh,calc(100lvh-7rem))]",
 					className,
 					showList && expandedClassName,
-					drag?.settling && "transition-transform duration-200 ease-out"
+					drag?.settling && "transition-transform duration-200 ease-out",
+					offscreen && "pointer-events-none invisible translate-y-full"
 				)}
 				style={drag ? { transform: `translateY(${drag.offset}px)` } : undefined}
 				onTransitionEnd={event => {
@@ -357,9 +391,13 @@ export function UploadedDocumentsSheet({
 										<span className="block truncate text-sm font-medium" title={doc.displayName}>
 											{doc.displayName}
 										</span>
-										<span className="text-muted-foreground block text-xs">
-											{formatBytes(doc.sizeBytes)}
-										</span>
+										{renderRowMeta ? (
+											renderRowMeta(doc, index)
+										) : (
+											<span className="text-muted-foreground block text-xs">
+												{formatBytes(doc.sizeBytes)}
+											</span>
+										)}
 									</span>
 								</>
 							)
@@ -422,16 +460,21 @@ export function UploadedDocumentsSheet({
 											Done
 										</span>
 									) : null}
-									<Button
-										type="button"
-										variant="ghost"
-										size="icon"
-										className="text-muted-foreground size-11 shrink-0"
-										aria-label={`Preview ${doc.displayName}`}
-										onClick={() => setPreviewIndex(index)}
-									>
-										<HugeiconsIcon icon={EyeIcon} className="size-5" aria-hidden />
-									</Button>
+									{renderRowEnd ? (
+										<span className="ml-auto shrink-0 pl-2">{renderRowEnd(doc, index)}</span>
+									) : null}
+									{hideRowPreview ? null : (
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											className="text-muted-foreground size-11 shrink-0"
+											aria-label={`Preview ${doc.displayName}`}
+											onClick={() => setPreviewIndex(index)}
+										>
+											<HugeiconsIcon icon={EyeIcon} className="size-5" aria-hidden />
+										</Button>
+									)}
 									{onRemove ? (
 										<Button
 											type="button"
@@ -445,7 +488,11 @@ export function UploadedDocumentsSheet({
 										</Button>
 									) : null}
 									{renderRowActions ? (
-										<div className="w-full min-w-0">{renderRowActions(doc, index)}</div>
+										<div className="w-full min-w-0">
+											{renderRowActions(doc, index, {
+												openPreview: () => setPreviewIndex(index),
+											})}
+										</div>
 									) : null}
 								</li>
 							)

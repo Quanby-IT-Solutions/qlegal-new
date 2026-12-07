@@ -153,8 +153,8 @@ export type NotarizedPackageInput = {
 	ltv?: ((options: { encrypted: boolean; pdfa?: boolean }) => PadesArchiver) | null
 	/**
 	 * Small lines printed on the left of every uploaded page's footer (v11 only, never the
-	 * certificate): the JuanNotario note when the requesting client registered through the
-	 * JuanNotario page (`notarizedFooterNoteFor`). Absent leaves the package exactly as before.
+	 * certificate): the JuanNotario, PRC or DFA note when the requesting client registered
+	 * through that partner page (`notarizedFooterNoteFor`). Absent leaves the package exactly as before.
 	 */
 	footerNote?: readonly string[]
 }

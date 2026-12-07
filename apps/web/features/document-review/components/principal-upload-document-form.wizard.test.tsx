@@ -2,7 +2,7 @@
 
 import type { ReactElement } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -1255,6 +1255,141 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(screen.queryByText(instruction)).not.toBeInTheDocument()
 		} finally {
 			Object.defineProperty(window, "innerWidth", { configurable: true, value: width })
+		}
+	}, 60_000)
+
+	it.each([
+		["collapsed", false],
+		["expanded", true],
+	])(
+		"mobile Document details: the keyboard hides the %s sheet and Submit bar, then restores them",
+		async (_name, startExpanded) => {
+			localStorage.setItem("create-page-spotlight-v1:transaction", "dismissed")
+			const width = window.innerWidth
+			const innerHeight = window.innerHeight
+			const original = Object.getOwnPropertyDescriptor(window, "visualViewport")
+			Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
+			Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 })
+			const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 })
+			Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport })
+			const resizeTo = (height: number) =>
+				act(() => {
+					viewport.height = height
+					viewport.dispatchEvent(new Event("resize"))
+				})
+			try {
+				const user = userEvent.setup()
+				const { container } = renderForm(<PrincipalUploadDocumentForm pageLayout />)
+				const input = container.querySelector('input[type="file"]') as HTMLInputElement
+				Object.defineProperty(input, "files", {
+					configurable: true,
+					value: [new File(["%PDF-1.4"], "one.pdf", { type: "application/pdf" })],
+				})
+				fireEvent.change(input)
+				await screen.findByText("1 document", undefined, { timeout: 20_000 })
+				const next = await screen.findByRole("button", { name: "Next" }, { timeout: 20_000 })
+				await waitFor(() => expect(next).toBeEnabled(), { timeout: 20_000 })
+				fireEvent.click(next)
+				await screen.findByText("Select a document below to fill in its details.")
+				const sheet = screen.getByRole("region", { name: "Uploaded documents" })
+				await user.click(within(sheet).getByRole("button", { name: /^one\.pdf/ }))
+				if (startExpanded) fireEvent.click(within(sheet).getByRole("button", { expanded: false }))
+				const state = startExpanded ? "expanded" : "collapsed"
+				expect(sheet).toHaveAttribute("data-state", state)
+				const actions = container.querySelector('[data-create-guide="actions"]') as HTMLElement
+				const beforeClass = sheet.className
+				const beforeStyle = sheet.getAttribute("style")
+				expect(sheet).not.toHaveAttribute("data-offscreen")
+				expect(actions).not.toHaveClass("max-md:invisible")
+
+				const purpose = screen.getByLabelText("Purpose of notarization or notarial request")
+				expect(purpose).toHaveAttribute("autocomplete", "off")
+				act(() => purpose.focus())
+				expect(sheet).not.toHaveAttribute("data-offscreen")
+				resizeTo(420)
+				expect(sheet).toHaveAttribute("data-offscreen")
+				expect(sheet).toHaveClass("invisible", "translate-y-full")
+				expect(sheet).toHaveAttribute("data-state", state)
+				expect(actions).toHaveClass("max-md:invisible")
+
+				act(() => purpose.blur())
+				resizeTo(800)
+				await waitFor(() => expect(sheet).not.toHaveAttribute("data-offscreen"))
+				expect(actions).not.toHaveClass("max-md:invisible")
+				expect(sheet).toHaveAttribute("data-state", state)
+				expect(sheet.className).toBe(beforeClass)
+				expect(sheet.getAttribute("style")).toBe(beforeStyle)
+			} finally {
+				Object.defineProperty(window, "innerWidth", { configurable: true, value: width })
+				Object.defineProperty(window, "innerHeight", { configurable: true, value: innerHeight })
+				if (original) Object.defineProperty(window, "visualViewport", original)
+				else delete (window as { visualViewport?: unknown }).visualViewport
+			}
+		},
+		60_000
+	)
+
+	it("mobile Document details: focusing Purpose with the keyboard open does not expand or resize the documents sheet", async () => {
+		localStorage.setItem("create-page-spotlight-v1:transaction", "dismissed")
+		const width = window.innerWidth
+		const innerHeight = window.innerHeight
+		const visualViewport = window.visualViewport
+		Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
+		try {
+			const user = userEvent.setup()
+			const { container } = renderForm(<PrincipalUploadDocumentForm pageLayout />)
+			const input = container.querySelector('input[type="file"]') as HTMLInputElement
+			Object.defineProperty(input, "files", {
+				configurable: true,
+				value: [new File(["%PDF-1.4"], "one.pdf", { type: "application/pdf" })],
+			})
+			fireEvent.change(input)
+			await screen.findByText("1 document", undefined, { timeout: 20_000 })
+			const next = await screen.findByRole("button", { name: "Next" }, { timeout: 20_000 })
+			await waitFor(() => expect(next).toBeEnabled(), { timeout: 20_000 })
+			fireEvent.click(next)
+			const instruction = "Select a document below to fill in its details."
+			await screen.findByText(instruction, undefined, { timeout: 20_000 })
+			const sheet = screen.getByRole("region", { name: "Uploaded documents" })
+			await user.click(within(sheet).getByRole("button", { name: /^one\.pdf/ }))
+			expect(sheet).toHaveAttribute("data-state", "collapsed")
+			const beforeClass = sheet.className
+			const beforeStyle = sheet.getAttribute("style")
+			expect(beforeClass).not.toMatch(/dvh|svh|lvh/)
+			expect(beforeStyle ?? "").not.toMatch(/height/)
+
+			const purpose = screen.getByLabelText("Purpose of notarization or notarial request")
+			purpose.focus()
+			expect(purpose).toHaveFocus()
+
+			Object.defineProperty(window, "innerHeight", { configurable: true, value: 400 })
+			const viewport = {
+				height: 400,
+				width: 390,
+				offsetTop: 0,
+				offsetLeft: 0,
+				scale: 1,
+				addEventListener: vi.fn(),
+				removeEventListener: vi.fn(),
+				dispatchEvent: vi.fn(() => true),
+			}
+			Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport })
+			window.dispatchEvent(new Event("resize"))
+			window.visualViewport?.dispatchEvent(new Event("resize"))
+
+			expect(sheet).toHaveAttribute("data-state", "collapsed")
+			expect(sheet.className).toBe(beforeClass)
+			expect(sheet.getAttribute("style")).toBe(beforeStyle)
+			expect(screen.getByTestId("uploaded-documents-sheet-list")).not.toBeVisible()
+			expect(purpose).toBeVisible()
+		} finally {
+			Object.defineProperty(window, "innerWidth", { configurable: true, value: width })
+			Object.defineProperty(window, "innerHeight", { configurable: true, value: innerHeight })
+			if (visualViewport)
+				Object.defineProperty(window, "visualViewport", {
+					configurable: true,
+					value: visualViewport,
+				})
 		}
 	}, 60_000)
 })

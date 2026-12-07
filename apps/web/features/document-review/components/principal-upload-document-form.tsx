@@ -42,6 +42,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { useMobileKeyboardOpen } from "@/core/hooks/use-mobile-keyboard-open"
 import { isGuidedUploadEnabled } from "@/core/lib/guided-upload-flag"
 import { isoToManilaDateTimeLocal, manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -79,6 +80,7 @@ import type {
 	WizardClientAppearanceMode,
 	WizardSessionMode,
 } from "../lib/constants"
+import { seedUploadFromCancelledReview } from "../lib/seed-upload-from-cancelled-review"
 import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-schedule"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import {
@@ -215,6 +217,8 @@ function mutationErrorMessage(error: unknown): string {
 interface PrincipalUploadDocumentFormProps {
 	pageLayout?: boolean
 	rmsHandoffToken?: string
+	/** Cancelled open-pool review to restore into this create form. */
+	seedFromCancelledId?: string
 	onCancel?: () => void
 	onSubmitted?: () => void
 	/** When set (e.g. from an independent ENP invite QR), uploads go only to this notary. */
@@ -248,6 +252,8 @@ interface PrincipalUploadDocumentFormProps {
 	 * action (null on the upload step), so the page header's back icon can use it.
 	 */
 	onBackToUploadChange?: (back: (() => void) | null) => void
+	/** After a cancelled review is seeded, strip `fromCancelled` from the URL. */
+	onCancelledSeedApplied?: () => void
 }
 
 function SectionHeading({
@@ -329,6 +335,7 @@ export function PrincipalUploadDocumentForm({
 	onCancel,
 	onSubmitted,
 	rmsHandoffToken,
+	seedFromCancelledId,
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
@@ -338,6 +345,7 @@ export function PrincipalUploadDocumentForm({
 	onHasSelectedFiles,
 	onUploadLocationVerificationRequired,
 	onBackToUploadChange,
+	onCancelledSeedApplied,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
 	const kycPathname = usePathname()
@@ -511,6 +519,9 @@ export function PrincipalUploadDocumentForm({
 	const [rmsRetry, setRmsRetry] = React.useState(0)
 	const importedRmsId = React.useRef<string | null>(null)
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
+	const cancelledSeedAppliedRef = React.useRef<string | null>(null)
+	const [cancelledSeedError, setCancelledSeedError] = React.useState("")
+	const [cancelledSeedLoading, setCancelledSeedLoading] = React.useState(false)
 	React.useEffect(() => {
 		if (!rmsHandoffToken) return
 		let active = true
@@ -573,7 +584,7 @@ export function PrincipalUploadDocumentForm({
 		}
 	}, [rmsHandoffToken, kycVerified, requiresNotaryPick, targetEnpId, rmsRetry, router])
 	const [manualDocsUploading, setDocsUploading] = React.useState(false)
-	const docsUploading = manualDocsUploading || rmsImporting
+	const docsUploading = manualDocsUploading || rmsImporting || cancelledSeedLoading
 	React.useEffect(() => {
 		onHasSelectedFiles?.(uploadedDocs.length > 0 || docsUploading)
 	}, [docsUploading, onHasSelectedFiles, uploadedDocs.length])
@@ -588,6 +599,8 @@ export function PrincipalUploadDocumentForm({
 	/** Below `md` the page uses the bottom-sheet layout (files in a sheet, floating Next). */
 	const isMobile = useIsMobile()
 	const mobileSheetLayout = pageLayout && isMobile
+	/** Keyboard up for a field on the page: the sheet and the floating action row step aside. */
+	const keyboardOpen = useMobileKeyboardOpen(mobileSheetLayout)
 	const uploadSectionRef = React.useRef<HTMLElement>(null)
 	const scrollToDocumentsPending = React.useRef(false)
 	React.useLayoutEffect(() => {
@@ -739,6 +752,86 @@ export function PrincipalUploadDocumentForm({
 	const updateProfile = useUpdateAuthProfileMutation()
 	/** Find an ENP booking: every document is REN. */
 	const lockedDocumentMode = lockNotarizationRen ? ("remote" as const) : null
+
+	// Restore a cancelled open-pool upload into this create form (Reupload modal / card CTA).
+	React.useEffect(() => {
+		const id = seedFromCancelledId?.trim()
+		if (!id || rmsHandoffToken) return
+		if (cancelledSeedAppliedRef.current === id) return
+		if (!uploader.name.trim() && !uploader.email) return
+
+		let active = true
+		cancelledSeedAppliedRef.current = id
+		setCancelledSeedLoading(true)
+		setCancelledSeedError("")
+		void (orpcClient as unknown as ContractRouterClient<typeof v1Contract>).documentReviewRequest
+			.get({ id })
+			.then(review => {
+				if (!active) return
+				if (review.status !== "cancelled") {
+					setCancelledSeedError("That upload is not available to reupload.")
+					cancelledSeedAppliedRef.current = null
+					return
+				}
+				const seed = seedUploadFromCancelledReview(review, uploader)
+				setUploadedDocs(seed.uploadedDocs)
+				setDraftByFile(seed.draftByFile)
+				setNotarizationByFile(seed.notarizationByFile)
+				setNote(seed.note)
+				setCompanyRetainerName(seed.companyRetainerName)
+				if (!lockedPurpose && !lockConsultationRen) {
+					setAppointmentPurpose(seed.appointmentPurpose)
+				}
+				if (!lockConsultationRen && !lockNotarizationRen && seed.sessionMode) {
+					setSessionMode(seed.sessionMode)
+				}
+				setClientAppearanceMode(seed.clientAppearanceMode)
+				setHybridParticipants(seed.hybridParticipants)
+				setClientRecordingRequested(seed.clientRecordingRequested)
+				setLegalSpecializations(seed.legalSpecializations)
+				if (seed.disclaimerAccepted) setDisclaimerAccepted(true)
+				if (seed.scheduledSlotIso) {
+					setScheduledSlotIso(seed.scheduledSlotIso)
+					setNotarizationRequest(current => ({
+						...current,
+						scheduledNotarizationAt:
+							seed.scheduledNotarizationAtLocal || current.scheduledNotarizationAt,
+					}))
+				}
+				if (seed.consultationDurationMinutes) {
+					setConsultationDurationMinutes(seed.consultationDurationMinutes)
+				}
+				if (seed.sessionDurationMinutes) {
+					setSessionDurationMinutes(seed.sessionDurationMinutes)
+				}
+				setUploadLimitMb(seed.uploadLimitMb)
+				if (seed.advanceToDetails) setWizardStep("details")
+				toast.message("Details restored from your cancelled upload", {
+					description: "Review everything, update the meeting time if needed, then submit.",
+				})
+				onCancelledSeedApplied?.()
+			})
+			.catch(() => {
+				if (!active) return
+				cancelledSeedAppliedRef.current = null
+				setCancelledSeedError("Could not restore that cancelled upload. Start a new upload instead.")
+			})
+			.finally(() => {
+				if (active) setCancelledSeedLoading(false)
+			})
+
+		return () => {
+			active = false
+		}
+	}, [
+		lockConsultationRen,
+		lockNotarizationRen,
+		lockedPurpose,
+		onCancelledSeedApplied,
+		rmsHandoffToken,
+		seedFromCancelledId,
+		uploader,
+	])
 
 	// One draft per uploaded document; the uploader row follows the account
 	// unless the client has already edited their legal name in this form.
@@ -895,7 +988,8 @@ export function PrincipalUploadDocumentForm({
 		setDetailsAttempted(false)
 		setDocumentPageIndex(0)
 		setMobileDocumentPicked(false)
-		setMobileSheetExpanded(true)
+		// Guided upload shows the form before a pick, so the switcher starts closed over it.
+		setMobileSheetExpanded(!guide.enabled)
 		setMobileSelectionMissing(false)
 		setWizardStep("details")
 	}
@@ -1524,6 +1618,16 @@ export function PrincipalUploadDocumentForm({
 					)}
 				</div>
 			)}
+			{cancelledSeedLoading ? (
+				<p className="text-muted-foreground rounded-lg border border-dashed p-3 text-sm">
+					Restoring your cancelled upload…
+				</p>
+			) : null}
+			{cancelledSeedError ? (
+				<p role="alert" className="text-destructive rounded-lg border border-destructive/30 p-3 text-sm">
+					{cancelledSeedError}
+				</p>
+			) : null}
 			<ClientUploadPhoneGate phone={profile?.phone} onSaved={() => setPhoneReady(true)}>
 				{requiresNotaryPick && !notary ? (
 					<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
@@ -1611,6 +1715,7 @@ export function PrincipalUploadDocumentForm({
 			{mobileSheetLayout && uploadedDocs.length > 0 ? (
 				<UploadedDocumentsSheet
 					documents={uploadedDocs}
+					offscreen={keyboardOpen}
 					onRemove={
 						wizardStep === "request" || isConsultation
 							? fileObjectId =>
@@ -1629,8 +1734,8 @@ export function PrincipalUploadDocumentForm({
 								// Expanded, the switcher reaches up to the title (below the instruction
 								// before anything is picked) so the form behind stays covered.
 								expandedClassName: mobileDocumentPicked
-									? "h-[calc(100dvh-7rem)] max-h-[calc(100dvh-7rem)]"
-									: "h-[calc(100dvh-10.5rem)] max-h-[calc(100dvh-10.5rem)]",
+									? "h-[calc(100lvh-7rem)] max-h-[calc(100lvh-7rem)]"
+									: "h-[calc(100lvh-10.5rem)] max-h-[calc(100lvh-10.5rem)]",
 							}
 						: {})}
 				/>
@@ -2141,7 +2246,8 @@ export function PrincipalUploadDocumentForm({
 							"sticky bottom-0 z-20 rounded-b-2xl px-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-sm lg:static",
 						// Mobile: Next floats over the page and the documents sheet, with no bar behind it.
 						pageLayout &&
-							"max-md:pointer-events-none max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:rounded-none max-md:border-t-0 max-md:bg-transparent max-md:pt-0 max-md:shadow-none"
+							"max-md:pointer-events-none max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:rounded-none max-md:border-t-0 max-md:bg-transparent max-md:pt-0 max-md:shadow-none",
+						keyboardOpen && "max-md:invisible"
 					)}
 				>
 					{(wizardStep === "details" || isConsultation) && submissionBlockers.length > 0 ? (

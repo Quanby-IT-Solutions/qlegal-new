@@ -43,6 +43,34 @@ const OFFICE_ADDRESS = {
 
 const CONTACT_EMAIL = "inquiries@notario.ph"
 
+/** Partner QR codes in the wave, bottom right (left of the support button). Each opens its site. */
+const PARTNER_QR_CODES = [
+	{
+		href: "/juannotaryo",
+		label: "JuanNotaryo",
+		ariaLabel: "Open the JuanNotaryo page",
+		src: "/juannotaryo/juannotaryo-qr.png",
+		alt: "QR code for the JuanNotaryo page",
+		labelClassName: "text-[#0b2a55]",
+	},
+	{
+		href: "/prc",
+		label: "PRC",
+		ariaLabel: "Open the PRC page",
+		src: "/prc/prc-qr.png",
+		alt: "QR code for the PRC page",
+		labelClassName: "text-[#041c52]",
+	},
+	{
+		href: "/dfa",
+		label: "DFA",
+		ariaLabel: "Open the DFA page",
+		src: "/dfa/dfa-qr.png",
+		alt: "QR code for the DFA page",
+		labelClassName: "text-[#060e2e]",
+	},
+] as const
+
 const navLinks = landingNavItemsForSubpage()
 
 const legalLinks = [
@@ -344,19 +372,32 @@ export function Footer() {
 			<div className="relative h-[min(22vh,180px)] w-full overflow-hidden sm:h-[min(24vh,200px)]">
 				<BrandWave tone="light" idPrefix="footer-wave-light" className="h-full dark:hidden" />
 				<BrandWave tone="onDark" idPrefix="footer-wave-dark" className="hidden h-full dark:block" />
-				<Link
-					href={"/juannotaryo" as Route}
-					aria-label="Open the JuanNotaryo page"
-					className="absolute right-[5.75rem] bottom-3 z-10 rounded-xl bg-white p-1.5 shadow-md sm:right-[6.5rem] sm:bottom-4"
-				>
-					<Image
-						src="/juannotaryo/juannotaryo-qr.png"
-						alt="QR code for the JuanNotaryo page"
-						width={112}
-						height={112}
-						className="size-[5.5rem] sm:size-28"
-					/>
-				</Link>
+				<div className="absolute right-[5.75rem] bottom-3 z-10 flex items-end gap-1 sm:right-[6.5rem] sm:bottom-4 sm:gap-3">
+					{PARTNER_QR_CODES.map(qr => (
+						<Link
+							key={qr.href}
+							href={qr.href as Route}
+							aria-label={qr.ariaLabel}
+							className="flex flex-col items-center gap-0.5 rounded-xl bg-white p-1 shadow-md sm:p-1.5"
+						>
+							<Image
+								src={qr.src}
+								alt={qr.alt}
+								width={112}
+								height={112}
+								className="size-14 sm:size-24"
+							/>
+							<span
+								className={cn(
+									"text-[0.5625rem] leading-none font-semibold tracking-tight whitespace-nowrap sm:text-xs sm:tracking-normal",
+									qr.labelClassName
+								)}
+							>
+								{qr.label}
+							</span>
+						</Link>
+					))}
+				</div>
 			</div>
 		</footer>
 	)

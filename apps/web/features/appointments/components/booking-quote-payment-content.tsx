@@ -288,7 +288,9 @@ export function BookingQuotePaymentContent({
 		)
 	}
 
-	const primaryAction =
+	/** Sheet footer: the external proof panel renders Submit or the waiting status there instead of the hint. */
+	const externalSubmitInFooter = actionsExternal && showOnlineFlow && !quotePaid && externalMode
+	const inlinePrimaryAction =
 		cashQuote || (isInPerson && paymentMethod === "cash") ? (
 			<Button
 				type="button"
@@ -312,6 +314,7 @@ export function BookingQuotePaymentContent({
 						: "Pay the e-invoice sent to your email to confirm"}
 			</p>
 		) : null
+	const primaryAction = externalSubmitInFooter ? null : inlinePrimaryAction
 
 	return (
 		<div className="space-y-4">
@@ -364,6 +367,7 @@ export function BookingQuotePaymentContent({
 					enabled={enabled && showOnlineFlow}
 					onPaid={handlePaid}
 					hideFeeBreakdown={hideFeeBreakdown}
+					submitContainer={actionsContainer}
 				/>
 			) : (
 				<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">

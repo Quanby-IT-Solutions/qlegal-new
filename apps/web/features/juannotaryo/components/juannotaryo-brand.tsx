@@ -1,16 +1,15 @@
+"use client"
+
 import Image from "next/image"
 
-/**
- * JuanNotario website artwork, served from `public/juannotaryo/` (copied from the approved
- * prototype's assets). Sizes are the files' own pixels; CSS sets the drawn size.
- */
-const ASSETS = {
-	logo: { src: "/juannotaryo/juannotaryo-logo-clean.png", width: 595, height: 154 },
-	mark: { src: "/juannotaryo/juannotaryo-mark.png", width: 120, height: 147 },
-	juanpay: { src: "/juannotaryo/juanpay-logo-clean.png", width: 299, height: 311 },
-	notarioph: { src: "/juannotaryo/notarioph-quanbylegal-new-clean.png", width: 334, height: 301 },
-} as const
+import type { ChannelBrand } from "../lib/channel-brand"
+import { useChannelBrand } from "./channel-brand-context"
 
+/**
+ * Partner-site artwork, from the brand in context (JuanNotaryo by default, served from
+ * `public/juannotaryo/`; PRC from `public/prc/`, DFA from `public/dfa/`). Sizes are the files' own pixels; CSS
+ * sets the drawn size.
+ */
 export const JUANNOTARYO_LOGO_ALT = "JuanNotaryo — Notary services for every Juan"
 export const JUANPAY_ALT = "JuanPay"
 export const NOTARIOPH_ALT = "NotarioPH — Operated by Quanby Legal"
@@ -21,12 +20,12 @@ export function JnImage({
 	className,
 	priority = false,
 }: {
-	asset: keyof typeof ASSETS
+	asset: keyof ChannelBrand["assets"]
 	alt: string
 	className?: string
 	priority?: boolean
 }) {
-	const { src, width, height } = ASSETS[asset]
+	const { src, width, height } = useChannelBrand().assets[asset]
 	return (
 		<Image
 			src={src}

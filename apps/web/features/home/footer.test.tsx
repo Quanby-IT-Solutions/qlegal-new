@@ -53,4 +53,25 @@ describe("Footer", () => {
 		expect(qrLink).toHaveAttribute("href", "/juannotaryo")
 		expect(qrLink.querySelector("img")?.getAttribute("src")).toContain("juannotaryo-qr.png")
 	})
+	it("shows the PRC QR beside the JuanNotaryo one, both labelled", () => {
+		render(<Footer />)
+		const prcLink = screen.getByRole("link", { name: "Open the PRC page" })
+		expect(prcLink).toHaveAttribute("href", "/prc")
+		expect(prcLink.querySelector("img")?.getAttribute("src")).toContain("prc-qr.png")
+		expect(prcLink).toHaveTextContent("PRC")
+		expect(screen.getByRole("link", { name: "Open the JuanNotaryo page" })).toHaveTextContent(
+			"JuanNotaryo"
+		)
+	})
+	it("shows the DFA QR as the third labelled partner QR", () => {
+		render(<Footer />)
+		const dfaLink = screen.getByRole("link", { name: "Open the DFA page" })
+		expect(dfaLink).toHaveAttribute("href", "/dfa")
+		expect(dfaLink.querySelector("img")?.getAttribute("src")).toContain("dfa-qr.png")
+		expect(dfaLink).toHaveTextContent("DFA")
+		const qrLinks = screen
+			.getAllByRole("link", { name: /^Open the .* page$/ })
+			.map(link => link.getAttribute("href"))
+		expect(qrLinks).toEqual(["/juannotaryo", "/prc", "/dfa"])
+	})
 })

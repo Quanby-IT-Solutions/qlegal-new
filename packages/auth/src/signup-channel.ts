@@ -7,15 +7,28 @@
  * can add or change it.
  */
 
-/** Request header the JuanNotario page sets on its sign-up. Must match the web constant. */
+/** Request header the partner pages set on their sign-up. Must match the web constant. */
 export const SIGNUP_CHANNEL_HEADER = "x-qlegal-signup-channel"
 
 /** Registered on the JuanNotario page (the JuanPay QR, `/juannotaryo`). */
 export const JUANNOTARYO_SIGNUP_CHANNEL = "juannotaryo"
 
-export type SignupChannel = typeof JUANNOTARYO_SIGNUP_CHANNEL
+/** Registered on the PRC page (the PRC QR, `/prc`). */
+export const PRC_SIGNUP_CHANNEL = "prc"
 
-const SIGNUP_CHANNELS: readonly SignupChannel[] = [JUANNOTARYO_SIGNUP_CHANNEL]
+/** Registered on the DFA page (the DFA QR, `/dfa`). */
+export const DFA_SIGNUP_CHANNEL = "dfa"
+
+export type SignupChannel =
+	| typeof JUANNOTARYO_SIGNUP_CHANNEL
+	| typeof PRC_SIGNUP_CHANNEL
+	| typeof DFA_SIGNUP_CHANNEL
+
+const SIGNUP_CHANNELS: readonly SignupChannel[] = [
+	JUANNOTARYO_SIGNUP_CHANNEL,
+	PRC_SIGNUP_CHANNEL,
+	DFA_SIGNUP_CHANNEL,
+]
 
 /** Only the email/password sign-up. Google, email OTP and admin-created users are never tagged. */
 const TAGGABLE_PATHS = new Set(["/sign-up/email"])

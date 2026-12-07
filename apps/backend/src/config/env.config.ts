@@ -305,8 +305,8 @@ export const env = createEnv({
 		 * When set, requests must send matching `Authorization` header.
 		 */
 		BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION: z.string().optional(),
-		/** Days after a postpaid statement is issued before it goes overdue and suspends postpaid. */
-		POSTPAID_GRACE_DAYS: z.coerce.number().int().nonnegative().default(7),
+		/** Manila calendar day of the month a postpaid statement is due (issue month; late issues roll forward). */
+		POSTPAID_DUE_DAY_OF_MONTH: z.coerce.number().int().min(1).max(28).default(10),
 		/** Days before `dueAt` the "statement due soon" reminder is sent. */
 		POSTPAID_REMINDER_DAYS_BEFORE_DUE: z.coerce.number().int().nonnegative().default(3),
 		/**

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -9,6 +10,10 @@ import type { DocumentReviewRequest } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import {
+	CancelledReuploadDialog,
+	cancelledReuploadCreateHref,
+} from "@/features/document-review/components/cancelled-reupload-dialog"
 import {
 	notifyPrincipalReviewAttention,
 	principalReviewAttentionCopy,
@@ -39,6 +44,10 @@ async function fetchReview(reviewRequestId: string): Promise<DocumentReviewReque
 export function PrincipalDocumentApprovedNotifier() {
 	const router = useRouter()
 	const queryClient = useQueryClient()
+	const [cancelledReupload, setCancelledReupload] = React.useState<{
+		reviewRequestId: string
+		reason: string
+	} | null>(null)
 
 	React.useEffect(() => {
 		void ensureNotificationServiceWorker()
@@ -67,7 +76,7 @@ export function PrincipalDocumentApprovedNotifier() {
 		}
 
 		const alertPrincipal = (reviewRequestId: string, status: PrincipalReviewAttentionStatus) => {
-			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 
 			const shown = notifyPrincipalReviewAttention({
 				reviewRequestId,
@@ -101,6 +110,17 @@ export function PrincipalDocumentApprovedNotifier() {
 			if (payload.status === "pending" && payload.enpApprovalFinal) {
 				alertPrincipal(payload.reviewRequestId, "enp_decision")
 			}
+			if (
+				payload.status === "cancelled" &&
+				payload.reuploadRequired &&
+				payload.clientNotice?.trim()
+			) {
+				void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+				setCancelledReupload({
+					reviewRequestId: payload.reviewRequestId,
+					reason: payload.clientNotice.trim(),
+				})
+			}
 		})
 
 		return () => {
@@ -108,5 +128,17 @@ export function PrincipalDocumentApprovedNotifier() {
 		}
 	}, [queryClient, router])
 
-	return null
+	return (
+		<CancelledReuploadDialog
+			open={Boolean(cancelledReupload)}
+			onOpenChange={open => {
+				if (!open) setCancelledReupload(null)
+			}}
+			reason={cancelledReupload?.reason ?? ""}
+			onReupload={() => {
+				if (!cancelledReupload) return
+				router.push(cancelledReuploadCreateHref(cancelledReupload.reviewRequestId) as Route)
+			}}
+		/>
+	)
 }

@@ -42,6 +42,8 @@ interface BookingQuotePaymentPanelProps {
 	 * client quotation (Platform fee / VAT) and a second breakdown confuses totals.
 	 */
 	hideFeeBreakdown?: boolean
+	/** Mobile quote sheet footer slot for the external-proof Submit button. */
+	submitContainer?: HTMLElement | null
 }
 
 /**
@@ -55,6 +57,7 @@ export function BookingQuotePaymentPanel({
 	enabled = true,
 	onPaid,
 	hideFeeBreakdown = false,
+	submitContainer,
 }: BookingQuotePaymentPanelProps) {
 	const queryClient = useQueryClient()
 
@@ -220,6 +223,7 @@ export function BookingQuotePaymentPanel({
 					appointmentId={appointmentId}
 					summary={externalPayment}
 					amountDuePhp={amountDuePhp}
+					submitContainer={submitContainer}
 				/>
 			) : paymongoMode ? (
 				<div className="space-y-3 rounded-lg border p-3">

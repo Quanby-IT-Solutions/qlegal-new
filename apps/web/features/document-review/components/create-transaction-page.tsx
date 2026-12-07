@@ -27,6 +27,9 @@ export function CreateTransactionPage() {
 	const handoffToken = params.get("rmsHandoff")
 	const rmsHandoffToken =
 		handoffToken && /^qlh_[A-Za-z0-9_-]{43}$/.test(handoffToken) ? handoffToken : undefined
+	const fromCancelledRaw = params.get("fromCancelled")?.trim() || ""
+	const seedFromCancelledId =
+		fromCancelledRaw && !rmsHandoffToken ? fromCancelledRaw : undefined
 	const purpose =
 		!rmsHandoffToken && params.get("purpose") === "consultation" ? "consultation" : "notarization"
 	const [hasFiles, setHasFiles] = React.useState(false)
@@ -100,6 +103,7 @@ export function CreateTransactionPage() {
 					<PrincipalUploadDocumentForm
 						pageLayout
 						rmsHandoffToken={rmsHandoffToken}
+						seedFromCancelledId={seedFromCancelledId}
 						lockedPurpose={purpose}
 						lockedEnp={
 							target
@@ -121,6 +125,12 @@ export function CreateTransactionPage() {
 						onCancel={cancel}
 						onUploadLocationVerificationRequired={reverify}
 						onBackToUploadChange={handleBackToUploadChange}
+						onCancelledSeedApplied={() => {
+							const next = new URLSearchParams(params.toString())
+							next.delete("fromCancelled")
+							const qs = next.toString()
+							router.replace((qs ? `/transactions/create?${qs}` : "/transactions/create") as never)
+						}}
 					/>
 				)}
 			/>

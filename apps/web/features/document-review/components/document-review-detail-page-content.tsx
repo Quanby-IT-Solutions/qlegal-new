@@ -131,6 +131,7 @@ import {
 } from "../api/document-review.hooks"
 import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { assignedEnpRoleLabel } from "../lib/client-enp-decision"
+import { formatClientRequestedTime } from "../lib/client-requested-time"
 import {
 	formatBytes,
 	formatSlotIso,
@@ -144,6 +145,7 @@ import {
 	documentReviewClaimAndQuoteRequested,
 	documentReviewClaimTokenFrom,
 } from "../lib/document-review-claim-link"
+import { renRecordingSummary, requestTotalPhp } from "../lib/enp-quote-sent-summary"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
 import {
 	formatSignerScheduleLabel,
@@ -170,6 +172,14 @@ import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
+import {
+	EnpClientIdCard,
+	EnpDirectPaymentCard,
+	EnpQuoteSentMobileDock,
+	EnpQuoteSentStatusCard,
+	EnpSessionDetailsCard,
+	EnpSigningPartiesCards,
+} from "./mobile/enp-quote-sent-mobile"
 import { MobileDocumentPreviewCard } from "./mobile/mobile-document-preview-card"
 import {
 	MobileTransactionActionBar,
@@ -246,18 +256,6 @@ function documentPreviewRows(files: DocumentReviewRequest["files"]): DocumentPre
 	})
 }
 
-function renRecordingSummary(request: DocumentReviewRequest): string | null {
-	if ((request.appointmentPurpose ?? "notarization") === "consultation") return null
-	if (!sessionUsesVideoMeeting(request.sessionMode)) return null
-
-	const clientOpted = Boolean(request.clientRecordingRequested)
-	const enpOpted = Boolean(request.enpRecordingRequested)
-	if (clientOpted && enpOpted) return "Yes — client and ENP"
-	if (clientOpted) return "Yes — client only"
-	if (enpOpted) return "Yes — ENP only"
-	return "No"
-}
-
 function SigningPartiesOnRequest({
 	request,
 	layout = "list",
@@ -311,21 +309,6 @@ function SigningPartiesOnRequest({
 			))}
 		</div>
 	)
-}
-
-function requestTotalPhp(request: DocumentReviewRequest): number | null {
-	// A consultation carries its duration-based estimate (₱50 / 30 min) on the request from
-	// upload time, before the ENP has quoted anything. Money shows only once a quote was
-	// actually sent — the same rule the client transactions list applies to its Amount column.
-	if (!request.quoteSentAt) return null
-	if (typeof request.quoteTotalPhp === "number" && request.quoteTotalPhp > 0) {
-		return request.quoteTotalPhp
-	}
-	const total = request.files.reduce(
-		(sum, file) => sum + (typeof file.feePhp === "number" && file.feePhp > 0 ? file.feePhp : 0),
-		0
-	)
-	return total > 0 ? total : null
 }
 
 /**
@@ -910,6 +893,30 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					mimeType: file.mimeType,
 				}))
 		: []
+	// Phones, assigned ENP, quote sent: status card on top, documents in the bottom sheet,
+	// Cancel quote / Send payment notice (View proof once the client sent one) pinned below.
+	const enpQuoteSentMobileLayout =
+		isMobile && isAssignedEnp && request.status === "quote_sent" && !request.ctc
+	const enpSheetDocuments = enpQuoteSentMobileLayout
+		? request.files
+				.filter(file => !file.removedReason?.trim() && !file.removedAt)
+				.map(file => ({
+					fileObjectId: file.fileObjectId,
+					displayName: file.displayName ?? "Document",
+					sizeBytes: file.sizeBytes,
+					mimeType: file.mimeType,
+				}))
+		: []
+	const enpQuotePaymentNotice =
+		enpQuoteSentMobileLayout &&
+		request.quoteAppointmentId &&
+		quoteRequiresClientPayment({
+			quotePaymentChannel: request.quotePaymentChannel,
+			quoteExternalPaidFeePhp: request.quoteExternalPaidFeePhp,
+			quoteTotalPhp: request.quoteTotalPhp ?? 0,
+		})
+			? { appointmentId: request.quoteAppointmentId, quoteExpiresAt: request.quoteExpiresAt }
+			: null
 	const mobileModeLabel = isConsultation
 		? null
 		: (documentNotarizationModeLabel(
@@ -1147,7 +1154,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 				<div className="min-w-0 space-y-3">
 					<div className="min-w-0 space-y-2">
-						{waitingQuoteMobileLayout ? (
+						{waitingQuoteMobileLayout || enpQuoteSentMobileLayout ? (
 							<h1 className="sr-only">{request.title}</h1>
 						) : (
 							<div className="flex flex-wrap items-center gap-2">
@@ -1187,7 +1194,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								paymentStatus={quotePaymentStatus}
 							/>
 						) : null}
-						{!waitingQuoteMobileLayout ? (
+						{!waitingQuoteMobileLayout && !enpQuoteSentMobileLayout ? (
 							<p className="text-muted-foreground text-sm">
 								{request.enpName
 									? request.enpName
@@ -1238,7 +1245,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 
 					{!isMeetingStopped(approvedMeeting) ? (
-						isEnp ? (
+						enpQuoteSentMobileLayout ? (
+							<EnpQuoteSentStatusCard
+								code={request.title}
+								statusLabel={pageStatusLabel}
+								clientName={request.clientName}
+								proofSubmitted={externalPaymentSubmitted}
+							/>
+						) : isEnp ? (
 							<NextStepBanner
 								className="w-full min-w-0"
 								step={withSessionProgress(
@@ -1311,7 +1325,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					<div
 						className={cn(
 							"flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between",
-							waitingQuoteMobileLayout && "hidden"
+							(waitingQuoteMobileLayout || enpQuoteSentMobileLayout) && "hidden"
 						)}
 					>
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1323,7 +1337,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{CONFIRM_NOTARIAL_BOOK_ACTION}
 								</Link>
 							) : null}
-							{showChatButton && !mobileActionBar ? (
+							{showChatButton && !mobileActionBar && !enpQuoteSentMobileLayout ? (
 								<Button
 									type="button"
 									variant="outline"
@@ -1385,7 +1399,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									Send quote
 								</Button>
 							) : null}
-							{canDeclineReview ? (
+							{canDeclineReview && !enpQuoteSentMobileLayout ? (
 								<Button
 									type="button"
 									variant="outline"
@@ -1413,7 +1427,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									}}
 								/>
 							) : null}
-							{isAssignedEnp &&
+							{!enpQuoteSentMobileLayout &&
+							isAssignedEnp &&
 							request.status === "quote_sent" &&
 							// RON-200: a CTC stays quote_sent after payment; offer the notice only while unpaid.
 							(!isCtc || ctcPaymentUi.showSendPaymentNotice) &&
@@ -1559,7 +1574,81 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 			</header>
 
-			{request.status === "quote_sent" && request.quoteExpiresAt ? (
+			{enpQuoteSentMobileLayout ? (
+				<div className="space-y-3">
+					{request.quoteAppointmentId ? (
+						<EnpDirectPaymentCard appointmentId={request.quoteAppointmentId} />
+					) : null}
+					{request.quoteExpiresAt ? (
+						<QuotePaymentCountdown
+							className="min-w-0"
+							quoteSentAt={request.quoteSentAt}
+							quoteExpiresAt={request.quoteExpiresAt}
+							paused={quotePaymentTimerPaused(quotePaymentStatus)}
+						/>
+					) : null}
+					<EnpSigningPartiesCards request={request} fallbackModeLabel={mobileModeLabel} />
+					<EnpSessionDetailsCard
+						requestedLabel={
+							!HIDE_SCHEDULE_TIMES && request.proposedSlots[0]
+								? formatClientRequestedTime(request.proposedSlots[0])
+								: null
+						}
+						quoteLabel={
+							request.quoteSentAt
+								? totalPhp
+									? formatPhp(totalPhp)
+									: typeof request.quoteExternalPaidFeePhp === "number" &&
+										  request.quoteExternalPaidFeePhp > 0
+										? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
+										: "No notarial fee"
+								: null
+						}
+						recordingLabel={recordingLabel}
+						meetingAddress={request.quoteMeetingAddress}
+						durationLabel={consultationDurationLabel}
+					>
+						<ConsultationScheduleSummary request={request} viewer="enp" />
+					</EnpSessionDetailsCard>
+					{previewKyc ? (
+						<EnpClientIdCard
+							kyc={previewKyc}
+							document={
+								selectedPreview && !selectedPreview.removedReason
+									? {
+											fileObjectId: selectedPreview.fileObjectId,
+											displayName: selectedPreview.displayName ?? "Document",
+										}
+									: null
+							}
+						/>
+					) : null}
+					{enpSheetDocuments.length === 0 && uploadViewer !== "other" ? (
+						<section
+							aria-label="Documents"
+							className="bg-card flex items-center justify-between gap-3 rounded-2xl border p-3.5 shadow-xs"
+						>
+							<h2 className="text-[15px] font-semibold">Documents</h2>
+							<UploadReviewFileVersionButton
+								request={request}
+								documents={request.files.map(file => ({
+									documentKey: file.documentKey ?? file.fileObjectId,
+									displayName: file.displayName,
+								}))}
+								viewer={uploadViewer}
+								disabledReason={
+									canUploadVersions
+										? (uploadClosedReason ?? undefined)
+										: "Available after the client has paid the quote"
+								}
+								className="h-11 shrink-0 px-4 text-sm"
+							/>
+						</section>
+					) : null}
+				</div>
+			) : null}
+
+			{!enpQuoteSentMobileLayout && request.status === "quote_sent" && request.quoteExpiresAt ? (
 				<QuotePaymentCountdown
 					className="min-w-0"
 					quoteSentAt={request.quoteSentAt}
@@ -1598,7 +1687,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				/>
 			) : null}
 
-			{previewRows.length > 0 && !waitingQuoteMobileLayout ? (
+			{previewRows.length > 0 && !waitingQuoteMobileLayout && !enpQuoteSentMobileLayout ? (
 				<Card className="min-w-0">
 					<CardHeader
 						className={cn(
@@ -1811,7 +1900,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					approvedMeeting.activeReassignmentProposal ? (
 						<AppointmentEnpChangeRequestPanel appointment={approvedMeeting} />
 					) : null}
-					{!approvedMeeting ? (
+					{!approvedMeeting && !enpQuoteSentMobileLayout ? (
 						<ConsultationScheduleSummary request={request} viewer={isEnp ? "enp" : "client"} />
 					) : null}
 					{showClientClaimShare && !waitingQuoteMobileLayout ? (
@@ -1855,6 +1944,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							: undefined
 					}
 					enpRoleLabel={isConsultation ? "Lawyer" : "ENP"}
+					accordion={enpQuoteSentMobileLayout}
 				>
 					{request.quoteSentAt && !waitingQuoteMobileLayout ? (
 						<div className="space-y-1">
@@ -1978,7 +2068,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						billingArrangementFeePhp={request.quoteExternalPaidFeePhp}
 					/>
 				) : null}
-				{canReviewExternalPayment &&
+				{!enpQuoteSentMobileLayout &&
+				canReviewExternalPayment &&
 				request.quoteAppointmentId &&
 				(isCtc ? ctcPaymentUi.showProofReviewCard : request.status === "quote_sent") ? (
 					<>
@@ -2129,6 +2220,22 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</div>
 					) : null}
 				</>
+			) : enpQuoteSentMobileLayout ? (
+				<EnpQuoteSentMobileDock
+					request={request}
+					documents={enpSheetDocuments}
+					uploadViewer={uploadViewer}
+					canUploadVersions={canUploadVersions}
+					uploadClosedReason={uploadClosedReason}
+					chatPeerId={chatPeerId}
+					showChat={showChatButton}
+					onOpenChat={() => setChatOpen(true)}
+					showCancel={canDeclineReview}
+					onCancelQuote={() => setDeclineOpen(true)}
+					paymentNotice={enpQuotePaymentNotice}
+					proofAppointmentId={request.quoteAppointmentId ?? null}
+					proofSubmitted={externalPaymentSubmitted}
+				/>
 			) : mobileActionBar ? (
 				<>
 					<MobileTransactionActionBarSpacer />

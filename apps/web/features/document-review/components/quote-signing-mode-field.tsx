@@ -6,6 +6,8 @@ import type { SigningMode } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
 
+import { useHideSendQuoteMobileHints } from "../lib/send-quote-mobile-hints"
+
 import {
 	CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS,
 	CLIENT_JURAT_UNSIGNED_TITLE,
@@ -52,6 +54,7 @@ export function QuoteSigningModeField({
 	/** Jurats / unsigned-required document types: principal signs in front of the notary. */
 	unsignedOnly?: boolean
 }) {
+	const hideHelpers = useHideSendQuoteMobileHints()
 	const modes = allowedModes?.length ? new Set(allowedModes) : null
 	const liveOnly = unsignedOnly || (modes !== null && !modes.has("pre_signed") && modes.has("live"))
 	const visibleOptions = OPTIONS.filter(option => {
@@ -92,9 +95,11 @@ export function QuoteSigningModeField({
 							)}
 						>
 							<span className="text-sm font-medium">{option.label}</span>
-							<span className="text-muted-foreground text-xs leading-snug">
-								{option.description}
-							</span>
+							{hideHelpers ? null : (
+								<span className="text-muted-foreground text-xs leading-snug">
+									{option.description}
+								</span>
+							)}
 						</button>
 					)
 				})}

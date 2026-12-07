@@ -213,6 +213,8 @@ export {
 	placedSealCard,
 	stampNotarialDocumentPages,
 	JUANNOTARIO_FOOTER_NOTE,
+	PRC_FOOTER_NOTE,
+	DFA_FOOTER_NOTE,
 	FOOTER_NOTE_FRAME,
 	footerNoteLayout,
 	type DocumentPageStamp,

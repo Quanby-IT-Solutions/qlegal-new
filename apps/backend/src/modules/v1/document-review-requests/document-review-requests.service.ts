@@ -28,6 +28,8 @@ import {
 	DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS,
 	documentReviewOpenPoolExpiresAt,
 	documentReviewQuoteSendExpiresAt,
+	openPoolCancelInsteadOfReleaseNotice,
+	openPoolCancelInsteadOfReleaseReason,
 	DocumentSigningDetailsSchema,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	formatQuotePaymentWindow,
@@ -2751,6 +2753,11 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				appointmentPurpose: documentReviewRequests.appointmentPurpose,
 				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
 				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
+				sessionSignerSlots: documentReviewRequests.sessionSignerSlots,
+				proposedSlots: documentReviewRequests.proposedSlots,
+				createdAt: documentReviewRequests.createdAt,
+				status: documentReviewRequests.status,
+				enpUserId: documentReviewRequests.enpUserId,
 				clientRecordingRequested: documentReviewRequests.clientRecordingRequested,
 				enpRecordingRequested: documentReviewRequests.enpRecordingRequested,
 				uploadLimitMb: documentReviewRequests.uploadLimitMb,
@@ -2768,6 +2775,33 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		}
 		if (openRow.clientUserId === ctx.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "You cannot claim your own upload" })
+		}
+		if (openRow.status === "open" && !openRow.enpUserId) {
+			const staleReason = openPoolCancelInsteadOfReleaseReason({
+				createdAt: openRow.createdAt,
+				proposedSlots: openRow.proposedSlots,
+				sessionSignerSlots: openRow.sessionSignerSlots,
+				enpDeclineCount: 0,
+				nowMs: Date.now(),
+			})
+			if (staleReason) {
+				const [full] = await db
+					.select()
+					.from(documentReviewRequests)
+					.where(eq(documentReviewRequests.id, id))
+					.limit(1)
+				if (full) {
+					await this.cancelOpenPoolUpload(full, {
+						notice: openPoolCancelInsteadOfReleaseNotice(staleReason),
+					})
+				}
+				throw new ORPCError("CONFLICT", {
+					message:
+						staleReason === "schedule_past"
+							? "This upload is no longer available because the proposed meeting time has passed"
+							: "This upload is no longer available in the open pool",
+				})
+			}
 		}
 
 		const isConsultation = (openRow.appointmentPurpose ?? "notarization") === "consultation"
@@ -5734,6 +5768,11 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				reviewRequestId: row.id,
 				status: "open",
 			})
+		} else if (closed.kind === "cancelled_pool" && row.enpUserId) {
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "cancelled",
+			})
 		}
 
 		return (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
@@ -6558,6 +6597,12 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				reason: rejectionReason.trim(),
 				appointmentPurpose: row.appointmentPurpose,
 			})
+		} else if (closed.kind === "cancelled_pool") {
+			// cancelOpenPoolUpload already emailed + emitted cancelled to the client.
+			this.notifySecretaryUsersForEnp(actingEnpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "cancelled",
+			})
 		}
 
 		return (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
@@ -6601,7 +6646,11 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		}
 
 		if (isOpenPoolUpload && poolAction === "cancel_completely") {
-			const cancelled = await this.cancelOpenPoolUpload(row)
+			const cancelled = await this.cancelOpenPoolUpload(row, {
+				notice: "Upload cancelled by the client",
+				notifyClientToReupload: false,
+				recordAssignedEnpApproval: true,
+			})
 			return (await this.shapeMany([cancelled], { viewerUserId: ctx.userId }))[0]!
 		}
 
@@ -6649,58 +6698,6 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		}
 
 		return (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
-	}
-
-	private async cancelOpenPoolUpload(
-		row: typeof documentReviewRequests.$inferSelect
-	): Promise<typeof documentReviewRequests.$inferSelect> {
-		const now = new Date()
-		const reason = "Upload cancelled by the client"
-
-		if (row.enpUserId) await this.recordEnpApproval(row.id, row.enpUserId)
-
-		if (row.quoteAppointmentId) {
-			await db
-				.update(appointments)
-				.set({ status: "cancelled", declineReason: reason, updatedAt: now })
-				.where(
-					and(
-						eq(appointments.id, row.quoteAppointmentId),
-						inArray(appointments.status, ["quote_sent", "confirmed"])
-					)
-				)
-			await this.quoteEinvoice.supersedeOpen({ appointmentId: row.quoteAppointmentId }, reason)
-			await this.quoteExternalPayment.supersedeOpen(row.quoteAppointmentId, reason)
-		}
-
-		await db
-			.update(documentReviewOffers)
-			.set({ status: "withdrawn", updatedAt: now })
-			.where(
-				and(
-					eq(documentReviewOffers.reviewRequestId, row.id),
-					eq(documentReviewOffers.status, "active")
-				)
-			)
-
-		const [updated] = await db
-			.update(documentReviewRequests)
-			.set({ status: "cancelled", offersOpenUntil: null, respondedAt: now, updatedAt: now })
-			.where(eq(documentReviewRequests.id, row.id))
-			.returning()
-		if (!updated) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to cancel review request" })
-		}
-
-		const payload = { reviewRequestId: row.id, status: "cancelled" as const }
-		this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
-		if (row.enpUserId) {
-			this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
-			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
-		} else {
-			void this.notifyCertifiedEnpsOfExpiredOpenUpload(row.id, row.clientUserId).catch(() => {})
-		}
-		return updated
 	}
 
 	async replaceFile(
@@ -8409,7 +8406,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			}
 		}
 	): Promise<{
-		kind: "enp_closed" | "direct_cancelled" | "pooled"
+		kind: "enp_closed" | "direct_cancelled" | "pooled" | "cancelled_pool"
 		row: typeof documentReviewRequests.$inferSelect
 	}> {
 		if (row.initiatedBy === "enp") {
@@ -8433,6 +8430,10 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 					? (opts.enpInitiated.rejectionReason ?? opts.clientNotice)
 					: null,
 		})
+		// Decline/expiry may cancel instead of recirculating — do not treat as re-pooled.
+		if (released.status === "cancelled") {
+			return { kind: "cancelled_pool", row: released }
+		}
 		return { kind: "pooled", row: released }
 	}
 
@@ -8599,6 +8600,114 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		return updated
 	}
 
+	private async countOpenPoolEnpDeclines(reviewRequestId: string): Promise<number> {
+		const rows = await db
+			.select({ enpUserId: documentReviewEnpApprovals.enpUserId })
+			.from(documentReviewEnpApprovals)
+			.where(
+				and(
+					eq(documentReviewEnpApprovals.reviewRequestId, reviewRequestId),
+					isNotNull(documentReviewEnpApprovals.enpDeclinedAt)
+				)
+			)
+		return rows.length
+	}
+
+	/**
+	 * Cancel an open-pool upload in place (no recirculation / no Available Documents row).
+	 * Used when retention ends, the client's proposed time is past, too many ENPs declined,
+	 * or the client withdraws completely.
+	 */
+	private async cancelOpenPoolUpload(
+		row: typeof documentReviewRequests.$inferSelect,
+		opts: {
+			notice: string
+			now?: Date
+			/** Email + in-app WS so the client knows to re-upload. Default true. */
+			notifyClientToReupload?: boolean
+			/** Client withdraw while an ENP still holds the upload. */
+			recordAssignedEnpApproval?: boolean
+		}
+	): Promise<typeof documentReviewRequests.$inferSelect> {
+		const now = opts.now ?? new Date()
+		const reason = opts.notice.trim() || openPoolCancelInsteadOfReleaseNotice("retention_expired")
+		const notifyClientToReupload = opts.notifyClientToReupload !== false
+
+		if (opts.recordAssignedEnpApproval && row.enpUserId) {
+			await this.recordEnpApproval(row.id, row.enpUserId)
+		}
+
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				status: "cancelled",
+				enpUserId: null,
+				rejectionReason: reason,
+				respondedAt: now,
+				offersOpenUntil: null,
+				clientAcceptedEnpAt: null,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, row.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Failed to cancel open-pool upload",
+			})
+		}
+
+		await db
+			.update(documentReviewOffers)
+			.set({ status: "withdrawn", updatedAt: now })
+			.where(
+				and(
+					eq(documentReviewOffers.reviewRequestId, row.id),
+					eq(documentReviewOffers.status, "active")
+				)
+			)
+
+		if (row.quoteAppointmentId) {
+			await db
+				.update(appointments)
+				.set({
+					status: "cancelled",
+					declineReason: reason,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(appointments.id, row.quoteAppointmentId),
+						inArray(appointments.status, ["quote_sent", "confirmed"])
+					)
+				)
+			await this.quoteEinvoice.supersedeOpen({ appointmentId: row.quoteAppointmentId }, reason)
+			await this.quoteExternalPayment.supersedeOpen(row.quoteAppointmentId, reason)
+		}
+
+		const payload = {
+			reviewRequestId: row.id,
+			status: "cancelled" as const,
+			...(notifyClientToReupload ? { clientNotice: reason, reuploadRequired: true as const } : {}),
+		}
+		this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
+		if (row.enpUserId) {
+			this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+		} else {
+			void this.notifyCertifiedEnpsOfExpiredOpenUpload(row.id, row.clientUserId).catch(() => {})
+		}
+
+		if (notifyClientToReupload) {
+			await this.notifyClientOpenPoolUploadExpired({
+				clientUserId: row.clientUserId,
+				title: row.title,
+				reviewId: row.id,
+				reason,
+			})
+		}
+		return updated
+	}
+
 	private async releaseUploadToOpenPool(
 		row: typeof documentReviewRequests.$inferSelect,
 		opts: {
@@ -8618,6 +8727,21 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			} else {
 				await this.recordEnpApproval(row.id, previousEnpUserId)
 			}
+		}
+
+		const declineCount = await this.countOpenPoolEnpDeclines(row.id)
+		const cancelReason = openPoolCancelInsteadOfReleaseReason({
+			createdAt: row.createdAt,
+			proposedSlots: row.proposedSlots,
+			sessionSignerSlots: row.sessionSignerSlots,
+			enpDeclineCount: declineCount,
+			nowMs: now.getTime(),
+		})
+		if (cancelReason) {
+			return this.cancelOpenPoolUpload(row, {
+				notice: openPoolCancelInsteadOfReleaseNotice(cancelReason),
+				now,
+			})
 		}
 
 		if (row.quoteAppointmentId) {
@@ -8818,64 +8942,34 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 	}
 
 	/**
-	 * Cancel unclaimed open-pool uploads older than 24 hours and email the client to re-upload.
+	 * Cancel unclaimed open-pool uploads that should no longer recirculate:
+	 * older than 24 hours, or whose client-proposed meeting time has passed.
 	 */
 	async expireStaleOpenPoolUploads(now = new Date()): Promise<number> {
-		const cutoff = new Date(now.getTime() - DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS)
-		const notice =
-			"This upload was removed from Available Documents because it was not claimed within 24 hours. Please upload a new document."
 		const rows = await db
 			.select()
 			.from(documentReviewRequests)
 			.where(
-				and(
-					eq(documentReviewRequests.status, "open"),
-					isNull(documentReviewRequests.enpUserId),
-					lt(documentReviewRequests.createdAt, cutoff)
-				)
+				and(eq(documentReviewRequests.status, "open"), isNull(documentReviewRequests.enpUserId))
 			)
 
 		let expired = 0
+		const nowMs = now.getTime()
 		for (const row of rows) {
 			try {
-				const [updated] = await db
-					.update(documentReviewRequests)
-					.set({
-						status: "cancelled",
-						rejectionReason: notice,
-						respondedAt: now,
-						offersOpenUntil: null,
-						updatedAt: now,
-					})
-					.where(
-						and(
-							eq(documentReviewRequests.id, row.id),
-							eq(documentReviewRequests.status, "open"),
-							isNull(documentReviewRequests.enpUserId)
-						)
-					)
-					.returning()
-				if (!updated) continue
-
-				await db
-					.update(documentReviewOffers)
-					.set({ status: "withdrawn", updatedAt: now })
-					.where(
-						and(
-							eq(documentReviewOffers.reviewRequestId, row.id),
-							eq(documentReviewOffers.status, "active")
-						)
-					)
-
-				this.events.emitToUser(row.clientUserId, "document-review:updated", {
-					reviewRequestId: row.id,
-					status: "cancelled",
+				const reason = openPoolCancelInsteadOfReleaseReason({
+					createdAt: row.createdAt,
+					proposedSlots: row.proposedSlots,
+					sessionSignerSlots: row.sessionSignerSlots,
+					// Cron expiry is not decline-driven; only retention / schedule apply here.
+					enpDeclineCount: 0,
+					nowMs,
 				})
-				void this.notifyCertifiedEnpsOfExpiredOpenUpload(row.id, row.clientUserId).catch(() => {})
-				await this.notifyClientOpenPoolUploadExpired({
-					clientUserId: row.clientUserId,
-					title: row.title,
-					reviewId: row.id,
+				if (!reason) continue
+
+				await this.cancelOpenPoolUpload(row, {
+					notice: openPoolCancelInsteadOfReleaseNotice(reason),
+					now,
 				})
 				expired++
 			} catch (error) {
@@ -8914,6 +9008,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		clientUserId: string
 		title: string
 		reviewId: string
+		reason?: string | null
 	}): Promise<void> {
 		try {
 			const email = await this.emailForUser(input.clientUserId)
@@ -8922,6 +9017,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			await this.email.sendTransactional(email, "open_pool_upload_expired", {
 				name,
 				title: input.title,
+				reason: input.reason?.trim() ?? "",
 				uploadUrl: `${publicAppUrl()}/upload-document`,
 			})
 		} catch (error) {

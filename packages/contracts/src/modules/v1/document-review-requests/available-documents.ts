@@ -6,7 +6,10 @@ import {
 	PhNotarialDocumentTypeEnum,
 	type PhNotarialDocumentType,
 } from "../shared/ph-notarial-document-type.js"
-import { isOpenPoolUploadWithinRetention } from "./document-review-requests.schema.js"
+import {
+	isOpenPoolClientSchedulePast,
+	isOpenPoolUploadWithinRetention,
+} from "./document-review-requests.schema.js"
 
 /**
  * One client file inside an Available Documents upload row.
@@ -70,6 +73,8 @@ export interface AvailableDocumentSourceRequest {
 	viewerBusyWithExclusiveUpload?: boolean | null
 	reclaimAvailableAt?: string | null
 	appointmentPurpose?: "notarization" | "consultation" | null
+	proposedSlots?: readonly unknown[] | null
+	sessionSignerSlots?: readonly unknown[] | null
 	files?: readonly AvailableDocumentSourceFile[] | null
 }
 
@@ -184,6 +189,17 @@ export function toAvailableDocumentRows(
 		if (request.clientId === viewerUserId) continue
 		if (!isUnclaimedOpenPoolRequest(request)) continue
 		if (!isOpenPoolUploadWithinRetention(request.createdAt, nowMs)) continue
+		if (
+			isOpenPoolClientSchedulePast(
+				{
+					proposedSlots: request.proposedSlots,
+					sessionSignerSlots: request.sessionSignerSlots,
+				},
+				nowMs
+			)
+		) {
+			continue
+		}
 		if (!availableDocumentQuoteWindowOpen(request.offersOpenUntil, nowMs)) continue
 
 		const activeFiles = (request.files ?? []).filter(file => !file.removedAt)

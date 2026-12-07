@@ -875,59 +875,60 @@ export function DocumentReviewQuoteDialog({
 								) : null}
 							</div>
 
-							<div className="shrink-0 space-y-3 border-t px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+							<div className="group/sheet-footer grid shrink-0 grid-cols-2 gap-3 border-t px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
 								{feeRequired ? (
-									<p className="text-muted-foreground flex items-baseline justify-end gap-2 text-sm">
+									<p
+										data-testid="review-quote-sheet-total"
+										className="text-muted-foreground col-span-2 flex items-baseline justify-end gap-2 text-sm group-has-[[data-proof-submit]]/sheet-footer:justify-start group-has-[[data-proof-waiting]]/sheet-footer:col-span-1 group-has-[[data-proof-waiting]]/sheet-footer:row-start-1"
+									>
 										Total
 										<span className="text-foreground text-xl font-bold tabular-nums">
 											{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}
 										</span>
 									</p>
 								) : isBillingArrangement ? null : (
-									<p className="text-muted-foreground flex items-baseline justify-end gap-2 text-sm">
+									<p className="text-muted-foreground col-span-2 flex items-baseline justify-end gap-2 text-sm">
 										{isWaivedQuote ? "Platform due" : "Total"}
 										<span className="text-foreground text-xl font-bold tabular-nums">
 											{formatPhp(isWaivedQuote ? 0 : quoteTotalPhp)}
 										</span>
 									</p>
 								)}
-								<div className="grid grid-cols-2 gap-3">
-									<Button
-										type="button"
-										variant="outline"
-										className="h-12 rounded-xl text-base"
-										onClick={() => setMode("decline")}
-									>
-										Decline
-									</Button>
-									{feeRequired ? (
-										<div className="flex">
-											<div
-												ref={setSheetActionsEl}
-												data-testid="review-quote-sheet-actions"
-												className="peer flex flex-1 items-center empty:hidden [&>button]:h-12 [&>button]:w-full [&>button]:rounded-xl [&>button]:text-base"
-											/>
-											<Button
-												type="button"
-												disabled
-												className="hidden h-12 flex-1 rounded-xl text-base peer-empty:inline-flex"
-											>
-												Continue
-											</Button>
-										</div>
-									) : (
+								<Button
+									type="button"
+									variant="outline"
+									className="col-start-1 row-start-2 h-12 w-full rounded-xl text-base group-has-[[data-proof-waiting]]/sheet-footer:col-span-2"
+									onClick={() => setMode("decline")}
+								>
+									Decline
+								</Button>
+								{feeRequired ? (
+									<div className="col-start-2 row-start-2 flex group-has-[[data-proof-waiting]]/sheet-footer:row-start-1 group-has-[[data-proof-waiting]]/sheet-footer:items-center group-has-[[data-proof-waiting]]/sheet-footer:justify-end">
+										<div
+											ref={setSheetActionsEl}
+											data-testid="review-quote-sheet-actions"
+											className="peer flex flex-1 items-center empty:hidden group-has-[[data-proof-waiting]]/sheet-footer:flex-none [&>button]:h-12 [&>button]:w-full [&>button]:rounded-xl [&>button]:text-base"
+										/>
 										<Button
 											type="button"
-											className="h-12 rounded-xl text-base"
-											onClick={handleAcceptZeroFee}
-											disabled={
-												acceptQuote.isPending || (requiresSlot && !selectedSlot) || !hybridGateOpen
-											}
+											disabled
+											className="hidden h-12 flex-1 rounded-xl text-base peer-empty:inline-flex"
 										>
-											{acceptQuote.isPending ? "Accepting…" : "Accept"}
+											Continue
 										</Button>
-									)}
-								</div>
+									</div>
+								) : (
+									<Button
+										type="button"
+										className="col-start-2 row-start-2 h-12 w-full rounded-xl text-base"
+										onClick={handleAcceptZeroFee}
+										disabled={
+											acceptQuote.isPending || (requiresSlot && !selectedSlot) || !hybridGateOpen
+										}
+									>
+										{acceptQuote.isPending ? "Accepting…" : "Accept"}
+									</Button>
+								)}
 							</div>
 						</>
 					) : (

@@ -510,8 +510,23 @@ describe("quote lifecycle transactional emails", () => {
 			uploadUrl: "http://localhost:3001/upload-document",
 		})
 
-		expect(mail.subject).toBe("Your upload expired — please upload again")
+		expect(mail.subject).toBe("Your upload closed — please upload again")
 		expect(mail.text).toContain("not claimed by a notary within 24 hours")
+		expect(mail.text).toContain("upload a new document")
+		expect(mail.text).toContain("http://localhost:3001/upload-document")
+	})
+
+	it("includes the cancel reason when an open-pool upload is closed instead of re-pooled", () => {
+		const mail = renderTransactionalEmail("open_pool_upload_expired", {
+			name: "Ada Client",
+			title: "Deed of Absolute Sale",
+			reason:
+				"This upload was removed from Available Documents after several notaries declined it. Please upload a new document (check IEN vs REN and your meeting time).",
+			uploadUrl: "http://localhost:3001/upload-document",
+		})
+
+		expect(mail.subject).toBe("Your upload closed — please upload again")
+		expect(mail.text).toContain("several notaries declined")
 		expect(mail.text).toContain("upload a new document")
 		expect(mail.text).toContain("http://localhost:3001/upload-document")
 	})

@@ -3,7 +3,8 @@
 import type { Route } from "next"
 import Link from "next/link"
 
-import { JnImage, JUANNOTARYO_LOGO_ALT } from "./juannotaryo-brand"
+import { useChannelBrand } from "./channel-brand-context"
+import { JnImage } from "./juannotaryo-brand"
 
 export type JuanNotaryoScreen = "landing" | "enp" | "lawyers" | "auth"
 
@@ -14,23 +15,25 @@ export const HELP_HREF = "/#faqs" as Route
 export const FOR_ENPS_HREF = "/enp-partner-network" as Route
 
 export function SignInButton({ onClick }: { onClick: () => void }) {
+	const brand = useChannelBrand()
 	return (
 		<button
 			type="button"
 			className="jn-signin"
 			onClick={onClick}
-			aria-label="Sign in or sign up to JuanNotaryo"
+			aria-label={`Sign in or sign up to ${brand.name}`}
 		>
 			<JnImage asset="mark" alt="" />
 			<span>
-				<b>Juan</b>
-				<em>Notaryo</em> · Sign in / Sign up
+				<b>{brand.nameLead}</b>
+				{brand.nameAccent ? <em>{brand.nameAccent}</em> : null} · Sign in / Sign up
 			</span>
 		</button>
 	)
 }
 
 export function SiteNav({ go }: { go: (screen: JuanNotaryoScreen, section?: string) => void }) {
+	const brand = useChannelBrand()
 	return (
 		<header className="site-nav d-only">
 			<div className="site-nav-in">
@@ -42,7 +45,7 @@ export function SiteNav({ go }: { go: (screen: JuanNotaryoScreen, section?: stri
 						go("landing")
 					}}
 				>
-					<JnImage asset="logo" alt={JUANNOTARYO_LOGO_ALT} priority />
+					<JnImage asset="logo" alt={brand.logoAlt} priority />
 				</a>
 				<nav className="nav-links" aria-label="Primary">
 					<a
@@ -62,4 +65,3 @@ export function SiteNav({ go }: { go: (screen: JuanNotaryoScreen, section?: stri
 		</header>
 	)
 }
-

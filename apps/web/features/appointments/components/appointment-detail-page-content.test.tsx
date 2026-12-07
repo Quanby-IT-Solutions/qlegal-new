@@ -79,6 +79,10 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useEdstDocumentsQuery: (_source: string, _id: string, options?: { enabled?: boolean }) => ({
 		data: options?.enabled === false ? undefined : { documents: edstDocs.current, editable: true },
 	}),
+	useUpdateEdstDocumentMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
 	useSessionStartBlockedByEdst: (
 		source: "appointment" | "documentReviewRequest",
 		_id: string | null | undefined,
@@ -164,6 +168,10 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
+	useRescheduleIenSignerSlotsMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
 	useRescheduleConsultationMutation: () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
@@ -207,6 +215,11 @@ vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 		data: id && linkedReview.current?.id === id ? linkedReview.current : undefined,
 		isPending: false,
 	}),
+	useDocumentReviewClientKycIdQuery: () => ({ data: undefined, isLoading: false, isError: false }),
+}))
+
+vi.mock("@/features/document-review/components/mobile/pdf-first-page-thumbnail", () => ({
+	PdfFirstPageThumbnail: () => null,
 }))
 
 vi.mock("@/features/document-review/components/upload-review-file-version-button", () => ({
@@ -311,8 +324,21 @@ vi.mock("./appointment-payment-receipt-disclosure", () => ({
 }))
 
 vi.mock("@/features/edst/components/edst-details-card", () => ({
-	EdstDetailsCard: ({ variant = "default" }: { variant?: string }) => (
-		<div data-testid="edst-details-card" data-variant={variant} />
+	EdstDetailsCard: ({
+		variant = "default",
+		alwaysExpanded = false,
+	}: {
+		variant?: string
+		alwaysExpanded?: boolean
+	}) => (
+		<div
+			data-testid="edst-details-card"
+			data-variant={variant}
+			data-always-expanded={alwaysExpanded ? "true" : "false"}
+		/>
+	),
+	EdstStatusChip: ({ saved }: { saved: boolean }) => (
+		<span>{saved ? "Saved" : "Needs details"}</span>
 	),
 }))
 
@@ -360,6 +386,121 @@ describe("AppointmentDetailPageContent", () => {
 		viewport.mobile = false
 		edstDocs.current = []
 		signersReadiness.current = null
+	})
+
+	describe("ENP mobile quote-sent layout", () => {
+		const quoteSentReview = {
+			id: "review_123",
+			title: "Affidavit of Loss",
+			status: "quote_sent",
+			clientName: "Maya Cruz",
+			quoteAppointmentId: "apt_123",
+			quoteSentAt: "2026-08-10T10:00:00.000Z",
+			quoteTotalPhp: 1500,
+			approvedPath: null,
+			approvedAppointmentId: null,
+			activeQuicksignProjectId: null,
+			notarizationComplete: false,
+			sessionMode: "in_person",
+			proposedSlots: [],
+			files: [
+				{
+					fileObjectId: "file_1",
+					documentKey: "doc_1",
+					displayName: "Affidavit.pdf",
+					sizeBytes: 1024,
+					mimeType: "application/pdf",
+				},
+			],
+		}
+		const quoteSentIen: Appointment = {
+			...appointmentFixture,
+			status: "quote_sent",
+			kind: "standard",
+			sessionMode: "in_person",
+			isVirtual: false,
+			quotePaymentChannel: "external",
+			quoteExpiresAt: null,
+		}
+
+		beforeEach(() => {
+			profileData = { id: "enp_123", identityStatus: "verified" }
+			appointmentData = quoteSentIen
+			linkedReview.current = quoteSentReview
+		})
+
+		it("renders the redesigned page with the pinned Cancel quote and Send payment notice footer on phones", () => {
+			viewport.mobile = true
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const page = screen.getByTestId("enp-quote-sent-appointment-mobile")
+			const status = within(page).getByRole("region", { name: "Request status" })
+			expect(within(status).getByText("Document notarization")).toBeVisible()
+			expect(within(status).getByText("Quote sent")).toBeVisible()
+			expect(
+				within(status).getByText("Waiting for the client to review and pay your quote.")
+			).toBeVisible()
+			expect(within(page).getByRole("region", { name: "Session details" })).toBeVisible()
+			expect(within(page).getByRole("region", { name: "Client ID" })).toBeVisible()
+			expect(within(page).getByRole("button", { name: "Open QChat" })).toBeVisible()
+
+			const footer = screen.getByTestId("enp-quote-footer")
+			expect(within(footer).getByRole("button", { name: "Cancel quote" })).toBeVisible()
+			expect(within(footer).getByRole("button", { name: "Send payment notice" })).toBeVisible()
+			// The old layout's pieces are gone: the Schedule grid summary and the QChat + Cancel bar.
+			expect(screen.queryByRole("region", { name: "Appointment summary" })).toBeNull()
+			expect(screen.queryByRole("region", { name: "Transaction actions" })).toBeNull()
+		})
+
+		it("keeps the deadline countdown and Change deadline once a payment window is set", () => {
+			viewport.mobile = true
+			appointmentData = { ...quoteSentIen, quoteExpiresAt: "2099-01-01T00:00:00.000Z" }
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const footer = screen.getByTestId("enp-quote-footer")
+			expect(within(footer).getByRole("button", { name: "Change deadline" })).toBeVisible()
+			expect(within(footer).getByRole("button", { name: "Cancel quote" })).toBeVisible()
+			expect(screen.getByText(/Pay by/)).toBeVisible()
+		})
+
+		it("opens QChat from the round button", () => {
+			viewport.mobile = true
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			fireEvent.click(screen.getByRole("button", { name: "Open QChat" }))
+
+			expect(screen.getByRole("dialog")).toHaveTextContent("QChat sheet")
+		})
+
+		it("keeps the old layout on desktop", () => {
+			viewport.mobile = false
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("enp-quote-sent-appointment-mobile")).toBeNull()
+			expect(screen.queryByTestId("enp-quote-footer")).toBeNull()
+			expect(screen.getByRole("heading", { name: "Document notarization" })).toBeVisible()
+			expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+			expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible()
+			expect(screen.queryByRole("button", { name: "Cancel quote" })).toBeNull()
+		})
+
+		it("keeps the existing phone layout when no review is linked to the appointment", () => {
+			viewport.mobile = true
+			linkedReview.current = null
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("enp-quote-sent-appointment-mobile")).toBeNull()
+			expect(screen.getByRole("region", { name: "Appointment summary" })).toBeVisible()
+			expect(screen.getByRole("region", { name: "Transaction actions" })).toBeVisible()
+		})
+
+		it("does not change the client's view on phones", () => {
+			viewport.mobile = true
+			profileData = { id: "client_123", identityStatus: "verified" }
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("enp-quote-sent-appointment-mobile")).toBeNull()
+		})
 	})
 
 	describe("ENP mobile layout", () => {
@@ -505,6 +646,10 @@ describe("AppointmentDetailPageContent", () => {
 			const row = screen.getByRole("button", { name: /BIR eDST receipt details/ })
 			expect(row).toHaveTextContent("Saved")
 			expect(screen.getByTestId("edst-details-card")).toHaveAttribute("data-variant", "mobile")
+			expect(screen.getByTestId("edst-details-card")).toHaveAttribute(
+				"data-always-expanded",
+				"false"
+			)
 		})
 
 		it("marks eDST Needs details while a receipt is unsaved", () => {
@@ -515,6 +660,55 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent(
 				"Needs details"
 			)
+		})
+
+
+		it("keeps the eDST checklist, Upload and the Preview document card on phones", () => {
+			edstDocs.current = [{ ...savedEdst, transactionNo: null, paidAt: null }]
+			linkedReview.current = {
+				id: "review_123",
+				clientName: "Maya Cruz",
+				status: "approved",
+				approvedAppointmentId: "apt_123",
+				quoteAppointmentId: "apt_123",
+				childAppointmentIds: [],
+				notarizationComplete: false,
+				uploadLimitMb: 15,
+				enpId: "enp_123",
+				clientId: "client_123",
+				files: [
+					{
+						fileObjectId: "file_new",
+						documentKey: "doc_1",
+						displayName: "Affidavit-of-Loss.pdf",
+						sizeBytes: 2200,
+						feePhp: 60,
+						signingLocked: false,
+						versions: [
+							{
+								fileObjectId: "file_new",
+								displayName: "Affidavit-of-Loss.pdf",
+							},
+						],
+					},
+				],
+			}
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent(
+				"Needs details"
+			)
+			expect(screen.getByTestId("edst-details-card")).toHaveAttribute(
+				"data-always-expanded",
+				"false"
+			)
+			expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled()
+			expect(
+				screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })
+			).toBeEnabled()
+			expect(screen.getByRole("button", { name: "View" })).toBeVisible()
+			expect(screen.getByText("Preview document")).toBeVisible()
 		})
 
 		it("shows Signers and fields Needs setup from the signers card", () => {
@@ -624,20 +818,24 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.getByRole("dialog")).toHaveTextContent("QChat sheet")
 		})
 
-		it("marks eDST Saved or Needs details in the side-by-side checklist", () => {
-			edstDocs.current = [savedEdst]
-			const { unmount } = render(<AppointmentDetailPageContent appointmentId="apt_123" />)
-			expect(screen.getByRole("list", { name: "Before the session" })).toHaveClass("sm:grid-cols-2")
-			expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent(
-				"Saved"
-			)
-			unmount()
-
+		it("hides the eDST checklist chip and keeps the side card always expanded", () => {
 			edstDocs.current = [{ ...savedEdst, transactionNo: null, paidAt: null }]
+
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
-			expect(screen.getByRole("button", { name: /BIR eDST receipt details/ })).toHaveTextContent(
-				"Needs details"
-			)
+
+			const checklist = screen.queryByRole("list", { name: "Before the session" })
+			if (checklist) {
+				expect(
+					within(checklist).queryByRole("button", { name: /BIR eDST receipt details/ })
+				).not.toBeInTheDocument()
+			} else {
+				expect(
+					screen.queryByRole("button", { name: /BIR eDST receipt details/ })
+				).not.toBeInTheDocument()
+			}
+			const card = screen.getByTestId("edst-details-card")
+			expect(card).toHaveAttribute("data-variant", "mobile")
+			expect(card).toHaveAttribute("data-always-expanded", "true")
 		})
 
 		it("shows Signers and fields Needs setup", () => {
@@ -648,6 +846,51 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.getByRole("button", { name: /Signers and fields/ })).toHaveTextContent(
 				"Needs setup"
 			)
+		})
+
+
+		it("hides Upload and the Preview document card, and keeps Replace and View", () => {
+			linkedReview.current = {
+				id: "review_123",
+				clientName: "Maya Cruz",
+				status: "approved",
+				approvedAppointmentId: "apt_123",
+				quoteAppointmentId: "apt_123",
+				childAppointmentIds: [],
+				notarizationComplete: false,
+				uploadLimitMb: 15,
+				enpId: "enp_123",
+				clientId: "client_123",
+				files: [
+					{
+						fileObjectId: "file_new",
+						documentKey: "doc_1",
+						displayName: "Affidavit-of-Loss.pdf",
+						sizeBytes: 2200,
+						feePhp: 60,
+						signingLocked: false,
+						versions: [
+							{
+								fileObjectId: "file_new",
+								displayName: "Affidavit-of-Loss.pdf",
+							},
+						],
+					},
+				],
+			}
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByText("Affidavit-of-Loss.pdf")).toBeVisible()
+			expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
+			expect(
+				screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })
+			).toBeEnabled()
+			expect(screen.getByRole("button", { name: "View" })).toBeVisible()
+			expect(screen.queryByText("Preview document")).not.toBeInTheDocument()
+			expect(
+				screen.queryByRole("button", { name: /Preview document/ })
+			).not.toBeInTheDocument()
 		})
 
 		it("opens the schedule editor inline from the summary card", async () => {
@@ -663,7 +906,227 @@ describe("AppointmentDetailPageContent", () => {
 		})
 	})
 
-	it("shows the client's mobile number under their name", () => {
+	describe("ENP confirmed IEN mobile layout", () => {
+		const confirmedIen: Appointment = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			sessionMode: "in_person",
+			isVirtual: false,
+			kind: "standard",
+			canStart: false,
+			canRejoin: false,
+			clientPhone: "+639967867867",
+			title: "1 Affidavit of Loss",
+			documentsCount: 1,
+		}
+		const unsavedEdst = {
+			fileObjectId: "file_1",
+			displayName: "Affidavit-of-Loss.pdf",
+			documentType: "Affidavit of Loss",
+			edstCount: 1,
+			amountPhp: 30,
+			atcCode: "DS114",
+			transactionNo: null,
+			paidAt: null,
+			entryNumber: "70-058-12-2026",
+			entryNumberLocked: true,
+			stamps: [],
+		}
+		const savedEdst = {
+			...unsavedEdst,
+			transactionNo: "25-0000184-0000417",
+			paidAt: "2026-12-05T08:23:00.000Z",
+		}
+		const linkedIenReview = {
+			id: "review_123",
+			clientName: "Maya Cruz",
+			status: "approved",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_123",
+			quoteAppointmentId: "apt_123",
+			activeQuicksignProjectId: "qs_123",
+			childAppointmentIds: [],
+			notarizationComplete: false,
+			uploadLimitMb: 15,
+			enpId: "enp_123",
+			clientId: "client_123",
+			ctc: false,
+			files: [
+				{
+					fileObjectId: "file_new",
+					documentKey: "doc_1",
+					displayName: "Affidavit-of-Loss.pdf",
+					sizeBytes: 2200,
+					feePhp: 60,
+					mimeType: "application/pdf",
+					signingLocked: false,
+					versions: [
+						{
+							fileObjectId: "file_new",
+							displayName: "Affidavit-of-Loss.pdf",
+						},
+					],
+				},
+			],
+		}
+
+		beforeEach(() => {
+			viewport.mobile = true
+			profileData = { id: "enp_123", identityStatus: "verified" }
+			appointmentData = confirmedIen
+			edstDocs.current = [unsavedEdst]
+			linkedReview.current = linkedIenReview
+		})
+
+		it("renders the confirmed mobile layout without the title, info table, Upload, or Preview document", () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const page = screen.getByTestId("enp-confirmed-appointment-mobile")
+			expect(within(page).getByRole("heading", { name: "1 Affidavit of Loss" })).toHaveClass(
+				"sr-only"
+			)
+			expect(screen.queryByText("Notarization mode")).not.toBeInTheDocument()
+			const summary = within(page).getByRole("region", { name: "Appointment summary" })
+			expect(within(summary).queryByText(/^Documents$/)).not.toBeInTheDocument()
+			expect(within(summary).getByText("Confirmed")).toBeVisible()
+			expect(within(summary).getByText("IEN · Acknowledgment")).toBeVisible()
+			expect(within(summary).getByText("In-Person")).toBeVisible()
+			expect(within(summary).getByText("Maya Cruz")).toBeVisible()
+			expect(within(summary).getByText("Client · +639967867867")).toBeVisible()
+			expect(
+				screen.getByRole("button", { name: /BIR eDST receipt details, needs details/ })
+			).toBeVisible()
+			expect(screen.getByRole("status")).toHaveTextContent(
+				"Save eDST details — the IEN session unlocks after that."
+			)
+			expect(screen.queryByTestId("edst-details-card")).not.toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
+			expect(screen.queryByText("Preview document")).not.toBeInTheDocument()
+			expect(screen.getByRole("region", { name: "Documents" })).toBeInTheDocument()
+			expect(screen.getByTestId("enp-qchat-fab")).toBeVisible()
+			const footer = screen.getByTestId("enp-confirmed-footer")
+			expect(within(footer).getByRole("button", { name: "Cancel" })).toBeVisible()
+			expect(within(footer).getByRole("button", { name: /Open IEN session/ })).toBeDisabled()
+			expect(screen.queryByText(/Save the eDST details below to enable the session/)).not.toBeInTheDocument()
+		})
+
+		it("opens the eDST sheet from the checklist row", async () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			await userEvent.click(
+				screen.getByRole("button", { name: /BIR eDST receipt details, needs details/ })
+			)
+
+			expect(screen.getByTestId("enp-confirmed-edst-sheet")).toBeVisible()
+			expect(screen.getByLabelText("BIR payment date & time (PHT)")).toHaveAttribute(
+				"type",
+				"datetime-local"
+			)
+		})
+
+		it("hides the QChat FAB while the Documents sheet is expanded, and keeps Replace and View", async () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByTestId("enp-qchat-fab")).toBeVisible()
+			await userEvent.click(screen.getByRole("button", { name: /Documents/ }))
+			expect(screen.queryByTestId("enp-qchat-fab")).not.toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
+			expect(screen.queryByText("Preview document")).not.toBeInTheDocument()
+			expect(
+				screen.getByRole("button", { name: "Replace Affidavit-of-Loss.pdf" })
+			).toBeEnabled()
+			expect(screen.getByRole("button", { name: "View Affidavit-of-Loss.pdf" })).toBeVisible()
+		})
+
+		it("enables Open IEN session once eDST details are saved", () => {
+			edstDocs.current = [savedEdst]
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(
+				within(screen.getByTestId("enp-confirmed-footer")).getByRole("button", {
+					name: "Open IEN session",
+				})
+			).toBeEnabled()
+		})
+
+		it("hides Reschedule when the IEN session would hide it", () => {
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const summary = within(
+				screen.getByTestId("enp-confirmed-appointment-mobile")
+			).getByRole("region", { name: "Appointment summary" })
+			expect(within(summary).queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
+		})
+
+		it("shows Reschedule when the IEN session would show it, and opens the same dialog", async () => {
+			appointmentData = {
+				...confirmedIen,
+				sessionSignerSlots: [
+					{ role: "enp", scheduledAt: confirmedIen.scheduledAt },
+					{ role: "principal", scheduledAt: confirmedIen.scheduledAt },
+				],
+				sessionSignerSlotSigned: [false, false],
+			}
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const summary = within(
+				screen.getByTestId("enp-confirmed-appointment-mobile")
+			).getByRole("region", { name: "Appointment summary" })
+			const reschedule = within(summary).getByRole("button", { name: "Reschedule" })
+			expect(reschedule).toBeVisible()
+			expect(reschedule).toHaveClass("px-0")
+			expect(screen.queryByRole("heading", { name: "Reschedule IEN signers" })).not.toBeInTheDocument()
+
+			await userEvent.click(reschedule)
+			expect(screen.getByRole("heading", { name: "Reschedule IEN signers" })).toBeVisible()
+		})
+
+		it("hides Reschedule when every IEN signer slot is already signed", () => {
+			appointmentData = {
+				...confirmedIen,
+				sessionSignerSlots: [
+					{ role: "enp", scheduledAt: confirmedIen.scheduledAt },
+					{ role: "principal", scheduledAt: confirmedIen.scheduledAt },
+				],
+				sessionSignerSlotSigned: [true, true],
+			}
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const summary = within(
+				screen.getByTestId("enp-confirmed-appointment-mobile")
+			).getByRole("region", { name: "Appointment summary" })
+			expect(within(summary).queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
+		})
+
+		it("keeps the desktop confirmed IEN page on the previous layout", () => {
+			viewport.mobile = false
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("enp-confirmed-appointment-mobile")).not.toBeInTheDocument()
+			expect(screen.queryByTestId("enp-confirmed-footer")).not.toBeInTheDocument()
+			expect(screen.getByRole("heading", { name: "1 Affidavit of Loss" })).not.toHaveClass(
+				"sr-only"
+			)
+			expect(screen.getByTestId("enp-desktop-layout")).toBeInTheDocument()
+			expect(screen.getByTestId("edst-details-card")).toHaveAttribute(
+				"data-always-expanded",
+				"true"
+			)
+			expect(
+				screen.queryByRole("button", { name: /BIR eDST receipt details, needs details/ })
+			).not.toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
+		})
+	})
+
+		it("shows the client's mobile number under their name", () => {
 		appointmentData = { ...appointmentFixture, clientPhone: "+639171234567" }
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
@@ -1266,13 +1729,15 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.getByText("A-DEED OF ABSOLUTE SALE v1.pdf")).toBeVisible()
 		expect(screen.getByText(/upload new versions/i)).toBeVisible()
 		expect(screen.getByText(/Latest version/)).toBeVisible()
-		expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled()
+		expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
 		expect(
 			screen.getByRole("button", { name: "Replace A-DEED OF ABSOLUTE SALE.pdf" })
 		).toBeEnabled()
 		expect(
 			screen.queryByRole("button", { name: "Replace A-DEED OF ABSOLUTE SALE v1.pdf" })
 		).not.toBeInTheDocument()
+		expect(screen.getAllByRole("button", { name: "View" }).length).toBeGreaterThan(0)
+		expect(screen.queryByText("Preview document")).not.toBeInTheDocument()
 	})
 
 	it("closes shared document versions once REN has started", () => {
