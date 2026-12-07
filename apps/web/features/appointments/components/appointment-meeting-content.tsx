@@ -3044,7 +3044,11 @@ export function AppointmentMeetingContent({
 			<TabsContent
 				value="docs"
 				keepMounted={isCompactLayout}
-				className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pt-0.5 pb-2 sm:px-3"
+				className={
+					isCompactLayout
+						? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-0 pt-0 pb-0"
+						: "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pt-0.5 pb-2 sm:px-3"
+				}
 			>
 				<DynamicSessionDocumentsPanel
 					appointmentId={appointmentId}
@@ -3055,6 +3059,8 @@ export function AppointmentMeetingContent({
 					documentSigning={gatedDocumentSigning}
 					documentPlotting={documentPlotting}
 					onOpenPaymentTab={showPaymentTab ? () => setMeetingSidebarTab("payment") : undefined}
+					compact={isCompactLayout}
+					compactHeaderActive={isCompactLayout && compactPanelOpen && meetingSidebarTab === "docs"}
 				/>
 			</TabsContent>
 			{showPaymentTab ? (
@@ -3301,11 +3307,15 @@ export function AppointmentMeetingContent({
 	)
 
 	// ---- Compact (below lg) tab bar, docked panel, action strip and action sheets.
+	// Documents has one fixed height (no expand button); Chat, People, Payment and Recordings
+	// keep the peek and expand behaviour.
 	const compactPanelState: CompactPanelState = !compactPanelOpen
 		? "closed"
-		: compactPanelExpanded
-			? "expanded"
-			: "peek"
+		: meetingSidebarTab === "docs"
+			? "docked"
+			: compactPanelExpanded
+				? "expanded"
+				: "peek"
 	const compactDocsBadge = showSessionFeeStatus
 		? ({ kind: "dot", tone: sessionFeesSatisfied ? "emerald" : "amber" } as const)
 		: !isEnp && showPaymentTab
@@ -3434,9 +3444,18 @@ export function AppointmentMeetingContent({
 					: meetingSidebarTab === "participants"
 						? "People"
 						: "Documents"
+	const compactPanelIcon =
+		meetingSidebarTab === "chat"
+			? Message01Icon
+			: meetingSidebarTab === "participants"
+				? UserGroupIcon
+				: meetingSidebarTab === "docs"
+					? File02Icon
+					: undefined
 	const compactPanel = isCompactLayout ? (
 		<CompactPanelFrame
 			title={compactPanelTitle}
+			icon={compactPanelIcon}
 			state={compactPanelState}
 			onToggleExpanded={() => setCompactPanelExpanded(value => !value)}
 			onClose={() => setCompactPanelOpen(false)}
@@ -4069,7 +4088,9 @@ export function AppointmentMeetingContent({
 						</div>
 					</LiveKitRoomBoundary>
 				</div>
-				{isCompactLayout ? <CompactTabBar items={compactTabItems} /> : null}
+				{isCompactLayout ? (
+					<CompactTabBar items={compactTabItems} joined={compactPanelOpen} />
+				) : null}
 			</div>
 			{isCompactLayout ? (
 				<>
