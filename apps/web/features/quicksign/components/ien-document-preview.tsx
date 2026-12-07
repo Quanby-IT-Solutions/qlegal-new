@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import {
 	DocumentPreviewWithKycPanel,
 	downloadFile,
@@ -15,11 +16,14 @@ export function IenDocumentPreview({
 	documentFileId,
 	documentName,
 	mobile = false,
+	className,
 }: {
 	documentFileId: string | null | undefined
 	documentName: string
 	/** Mobile (< md) toolbar: page indicator and a Download PDF icon instead of the footer. */
 	mobile?: boolean
+	/** Overrides the default preview height (e.g. fill a bottom sheet). */
+	className?: string
 }) {
 	const previewRef = React.useRef<HTMLDivElement>(null)
 	const [nearViewport, setNearViewport] = React.useState(false)
@@ -42,7 +46,12 @@ export function IenDocumentPreview({
 
 	if (!documentFileId) {
 		return (
-			<div className="bg-muted/20 text-muted-foreground flex h-[min(72vh,820px)] min-h-[28rem] items-center justify-center rounded-2xl border px-6 text-center text-sm">
+			<div
+				className={cn(
+					"bg-muted/20 text-muted-foreground flex h-[min(72vh,820px)] min-h-[28rem] items-center justify-center rounded-2xl border px-6 text-center text-sm",
+					className
+				)}
+			>
 				The document preview is not available yet.
 			</div>
 		)
@@ -51,7 +60,10 @@ export function IenDocumentPreview({
 	return (
 		<div
 			ref={previewRef}
-			className="bg-background relative flex h-[min(72vh,820px)] min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-2xl border"
+			className={cn(
+				"bg-background relative flex h-[min(72vh,820px)] min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-2xl border",
+				className
+			)}
 		>
 			{mobile ? (
 				<div className="border-border flex shrink-0 items-center justify-between gap-3 border-b py-1.5 pr-1.5 pl-4">

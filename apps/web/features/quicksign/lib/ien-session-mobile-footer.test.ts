@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { resolveIenMobileFooter } from "./ien-session-mobile-footer"
+import { resolveIenFinishSessionFooter, resolveIenMobileFooter } from "./ien-session-mobile-footer"
 
 const base = {
 	stage: "witnesses" as const,
@@ -113,5 +113,41 @@ describe("resolveIenMobileFooter", () => {
 		expect(waiting.hint).toBe("Complete party signing before sealing this document.")
 
 		expect(resolveIenMobileFooter({ ...base, stage: "enp", enpSigned: true })).toBeNull()
+	})
+})
+
+describe("resolveIenFinishSessionFooter", () => {
+	const finish = {
+		notarizationComplete: true,
+		notarialBookPublished: false,
+		publishing: false,
+		disabled: false,
+	}
+
+	it("shows one Finish session with the notarial book hint once the session is done", () => {
+		expect(resolveIenFinishSessionFooter(finish)).toEqual({
+			status: null,
+			actions: [
+				{
+					key: "finish-session",
+					label: "Finish session",
+					variant: "default",
+					disabled: false,
+					loading: false,
+				},
+			],
+			hint: "Adds the entries to your notarial book",
+		})
+	})
+
+	it("is absent until publishing can succeed, and after the book is updated", () => {
+		expect(resolveIenFinishSessionFooter({ ...finish, notarizationComplete: false })).toBeNull()
+		expect(resolveIenFinishSessionFooter({ ...finish, notarialBookPublished: true })).toBeNull()
+	})
+
+	it("shows loading while publishing", () => {
+		expect(
+			resolveIenFinishSessionFooter({ ...finish, publishing: true })?.actions[0]
+		).toMatchObject({ loading: true })
 	})
 })

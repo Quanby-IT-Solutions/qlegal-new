@@ -126,4 +126,17 @@ describe("IenSessionMobileFooter", () => {
 		await user.click(within(footer).getByRole("button", { name: "Place signature field" }))
 		expect(onAction).toHaveBeenCalledWith("place-field")
 	})
+
+	it("renders an optional peek row above the status", () => {
+		render(
+			<IenSessionMobileFooter
+				footer={{ status: "Signing links sent", hint: null, actions: [] }}
+				onAction={vi.fn()}
+				peek={<button type="button">Documents</button>}
+			/>
+		)
+		const footer = screen.getByTestId("ien-mobile-footer")
+		expect(within(footer).getByRole("button", { name: "Documents" })).toBeInTheDocument()
+		expect(within(footer).getByRole("status")).toHaveTextContent("Signing links sent")
+	})
 })
