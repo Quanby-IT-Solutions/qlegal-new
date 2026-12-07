@@ -118,6 +118,26 @@ vi.mock("./ien-document-preview", () => ({
 	),
 }))
 
+vi.mock("@/features/document-review/components/mobile/mobile-fullscreen-document-viewer", () => ({
+	MobileFullscreenDocumentViewer: ({
+		open,
+		fileObjectId,
+		displayName,
+	}: {
+		open: boolean
+		fileObjectId: string
+		displayName: string
+	}) =>
+		open ? (
+			<div
+				role="dialog"
+				aria-label={`Preview of ${displayName}`}
+				data-testid="mobile-fullscreen-document-viewer"
+				data-file={fileObjectId}
+			/>
+		) : null,
+}))
+
 vi.mock("@/features/qsign-signing/components/qsign-field-placement", () => ({
 	QsignFieldPlacement: () => <div data-testid="qsign-placement" />,
 }))
@@ -290,7 +310,7 @@ describe("IenReviewDocumentCard mobile layout", () => {
 		expect(screen.getByTestId("enp-location-dialog")).toBeInTheDocument()
 	})
 
-	it("Parties sign: the preview moves into a peeking Documents sheet", async () => {
+	it("Parties sign: the peeking Documents bar opens the full-screen viewer, not an embedded sheet", async () => {
 		env.mobile = true
 		env.project = makeProject({
 			plotCompletedAt: "2026-12-06T04:00:00Z",
@@ -307,12 +327,14 @@ describe("IenReviewDocumentCard mobile layout", () => {
 		expect(peek).toHaveTextContent("1 document · Affidavit-of-Loss.pdf")
 
 		await user.click(peek)
-		const sheet = await screen.findByTestId("ien-mobile-documents-sheet")
-		expect(within(sheet).getByTestId("ien-preview")).toHaveAttribute("data-mobile", "true")
-		expect(within(sheet).queryByRole("tablist")).not.toBeInTheDocument()
+		const viewer = await screen.findByTestId("mobile-fullscreen-document-viewer")
+		expect(viewer).toHaveAttribute("data-file", "file-1")
+		expect(viewer).toHaveAttribute("aria-label", "Preview of Affidavit-of-Loss.pdf")
+		expect(screen.queryByTestId("ien-mobile-documents-sheet")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("ien-preview")).not.toBeInTheDocument()
 	})
 
-	it("Parties sign: several documents get a switcher in the Documents sheet", async () => {
+	it("Parties sign: several documents list in a sheet and the tapped one opens the viewer", async () => {
 		env.mobile = true
 		env.project = makeProject({
 			plotCompletedAt: "2026-12-06T04:00:00Z",
@@ -329,14 +351,15 @@ describe("IenReviewDocumentCard mobile layout", () => {
 		})
 
 		await user.click(screen.getByTestId("ien-mobile-documents-peek"))
-		const tabs = within(await screen.findByTestId("ien-mobile-documents-sheet")).getAllByRole("tab")
-		expect(tabs.map(tab => tab.textContent)).toEqual([
-			"1. Affidavit-of-Loss.pdf",
-			"2. OT beacon.pdf",
-		])
-		expect(tabs[0]).toHaveAttribute("aria-selected", "true")
-		await user.click(tabs[1]!)
-		expect(tabs[1]).toHaveAttribute("aria-selected", "true")
+		const list = await screen.findByTestId("ien-mobile-documents-sheet")
+		expect(within(list).queryByTestId("ien-preview")).not.toBeInTheDocument()
+		expect(
+			within(list).getByRole("button", { name: /1\. Affidavit-of-Loss\.pdf/ })
+		).toBeInTheDocument()
+		await user.click(within(list).getByRole("button", { name: /2\. OT beacon\.pdf/ }))
+		const viewer = await screen.findByTestId("mobile-fullscreen-document-viewer")
+		expect(viewer).toHaveAttribute("data-file", "file-2")
+		expect(viewer).toHaveAttribute("aria-label", "Preview of OT beacon.pdf")
 	})
 
 	it("Parties sign: location is one row with Ready and a Review button that opens the sheet", async () => {
