@@ -149,6 +149,7 @@ import {
 	pendingInviteSignerParticipants,
 	type GuestInviteForSignerList,
 } from "@/modules/v1/sessions/lib/pending-invite-signer-participants"
+import { resolvePresignedAutoViewerUserIds } from "@/modules/v1/sessions/lib/presigned-auto-viewers"
 import { computePendingSignerReorder } from "@/modules/v1/sessions/lib/reorder-meeting-document-signers"
 import { loadSignerDisplayNames } from "@/modules/v1/sessions/lib/signer-display-names"
 import {
@@ -1518,8 +1519,11 @@ export class MeetingSignersService {
 				}
 			})
 
-		const signedCount = signers.filter(s => s.status === "signed").length
-		const totalCount = signers.length
+		// Progress / completion count live session signers only. Upload pre_signed
+		// viewers stay on the roster with a Presigned badge but do not inflate Signing X of Y.
+		const liveSigners = signers.filter(s => !s.isViewer)
+		const signedCount = liveSigners.filter(s => s.status === "signed").length
+		const totalCount = liveSigners.length
 		const doconchainDeclined = this.dcDeclinedDocs.has(declineKey)
 		const enpForCompletion = enp
 		const partiesComplete =
@@ -1536,7 +1540,10 @@ export class MeetingSignersService {
 					)
 				: true
 		const completed =
-			!doconchainDeclined && totalCount > 0 && signedCount === totalCount && partiesComplete
+			!doconchainDeclined &&
+			totalCount > 0 &&
+			signedCount === totalCount &&
+			partiesComplete
 
 		// Do not resolve vault PDF URLs here — that blocks the meeting UI. View/Download use
 		// GET …/notarized-pdf on demand; background job copies the sealed file into our storage.
@@ -5474,8 +5481,6 @@ export class MeetingSignersService {
 	}): Promise<{ userId: string; role: MeetingSignerRole }[]> {
 		const skip = new Set(args.existingUserIds)
 		skip.add(args.enpUserId)
-		const byUserId = new Map<string, MeetingSignerRole>()
-		const emailRoles = new Map<string, MeetingSignerRole>()
 
 		const details = await reviewFileSigningDetailsForAppointmentFile(
 			args.appointmentId,
@@ -5485,37 +5490,35 @@ export class MeetingSignersService {
 		const toSignEmails = new Set(
 			toSignInvitedPartyEmailsFromSigningDetails(details).map(p => p.email)
 		)
-		for (const party of preSignedInvitedPartyEmailsFromSigningDetails(details)) {
-			emailRoles.set(party.email, party.role)
-		}
+		// Auto-viewers come only from upload pre_signed parties (not unchecked room invites).
+		const uploadPreSignedParties = preSignedInvitedPartyEmailsFromSigningDetails(details)
 
+		const invites: Array<{ email: string; userId: string | null }> = []
 		const [room] = await db
 			.select({ id: sessionRooms.id })
 			.from(sessionRooms)
 			.where(eq(sessionRooms.appointmentId, args.appointmentId))
 			.limit(1)
 		if (room?.id) {
-			const invites = await db
+			const inviteRows = await db
 				.select({
 					inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
 					inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
-					intendedRole: sessionRoomGuestInvites.intendedRole,
 				})
 				.from(sessionRoomGuestInvites)
 				.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
-			for (const invite of invites) {
-				const role: MeetingSignerRole = invite.intendedRole === "witness" ? "witness" : "principal"
-				const email = invite.inviteeEmail.trim().toLowerCase()
-				if (email && toSignEmails.has(email)) continue
-				if (invite.inviteeUserId && !skip.has(invite.inviteeUserId)) {
-					byUserId.set(invite.inviteeUserId, role)
-					continue
-				}
-				if (email && !emailRoles.has(email)) emailRoles.set(email, role)
+			for (const invite of inviteRows) {
+				invites.push({
+					email: invite.inviteeEmail.trim().toLowerCase(),
+					userId: invite.inviteeUserId,
+				})
 			}
 		}
 
-		const emails = [...emailRoles.keys()].filter(email => !toSignEmails.has(email))
+		const emails = uploadPreSignedParties
+			.map(party => party.email.trim().toLowerCase())
+			.filter(email => email.length > 0 && !toSignEmails.has(email))
+		const userIdByEmail = new Map<string, string>()
 		if (emails.length) {
 			const emailMatchers = emails.map(email => sql`lower(${users.email}) = ${email}`)
 			const userRows = await db
@@ -5523,13 +5526,17 @@ export class MeetingSignersService {
 				.from(users)
 				.where(or(...emailMatchers))
 			for (const row of userRows) {
-				if (skip.has(row.id) || byUserId.has(row.id)) continue
-				const email = row.email.trim().toLowerCase()
-				if (toSignEmails.has(email)) continue
-				byUserId.set(row.id, emailRoles.get(email) ?? "principal")
+				userIdByEmail.set(row.email.trim().toLowerCase(), row.id)
 			}
 		}
 
+		const byUserId = resolvePresignedAutoViewerUserIds({
+			uploadPreSignedParties,
+			toSignEmails,
+			invites,
+			skipUserIds: skip,
+			userIdByEmail,
+		})
 		return [...byUserId.entries()].map(([userId, role]) => ({ userId, role }))
 	}
 

@@ -68,4 +68,23 @@ describe("MeetingSignersService pre-signed viewer assignment", () => {
 			/if \(apt\.sessionMode !== "hybrid"\) \{\s*const uploadList = uploadListAnnotationsFromSigningDetails/
 		)
 	})
+
+	it("resolves auto-viewers from upload pre_signed parties via resolvePresignedAutoViewerUserIds", () => {
+		const start = source.indexOf("private async resolvePresignedInvitedViewerSigners(")
+		const end = source.indexOf("private async syncDoconchainPlotSigners(", start + 1)
+		const method = source.slice(start, end > start ? end : start + 20_000)
+		expect(method).toContain("resolvePresignedAutoViewerUserIds")
+		expect(method).toContain("preSignedInvitedPartyEmailsFromSigningDetails")
+		expect(method).not.toContain("byUserId.set(invite.inviteeUserId")
+		expect(method).not.toContain("if (email && !emailRoles.has(email)) emailRoles.set(email, role)")
+	})
+
+	it("counts Signing X of Y from live non-viewer roster rows only", () => {
+		const start = source.indexOf("async listMeetingDocumentSigners(")
+		const end = source.indexOf("private async syncMeetingSignaturesFromDoconchain(", start + 1)
+		const method = source.slice(start, end > start ? end : start + 80_000)
+		expect(method).toContain("const liveSigners = signers.filter(s => !s.isViewer)")
+		expect(method).toContain("liveSigners.filter(s => s.status === \"signed\")")
+		expect(method).toContain("const totalCount = liveSigners.length")
+	})
 })
