@@ -220,7 +220,10 @@ import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-mo
 import { cancelIenReviewRequestsForProjects } from "../quicksign/lib/cancel-ien-review-requests"
 import { cancelMeetingReviewRequestsForAppointment } from "../quicksign/lib/cancel-meeting-review-requests"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
-import { reviewFileSigningModeForAppointmentFile } from "../quicksign/lib/review-file-signing-mode"
+import {
+	appointmentUploaderIsRequesterOnly,
+	reviewFileSigningModeForAppointmentFile,
+} from "../quicksign/lib/review-file-signing-mode"
 import {
 	esnappedInvoiceSummary,
 	QuoteEinvoiceService,
@@ -7311,7 +7314,10 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 			return { status: "skipped", reason: "Appointment is not in an active meeting." }
 		}
 		/** Hybrid: the client may appear in person, so a client no-show (and its fee) never applies. */
-		const hybridBlockedReason = clientNoShowCancelBlockedReason({ sessionMode: row.sessionMode })
+		const hybridBlockedReason = clientNoShowCancelBlockedReason({
+			sessionMode: row.sessionMode,
+			uploaderRequesterOnly: await appointmentUploaderIsRequesterOnly(appointmentId),
+		})
 		if (hybridBlockedReason) {
 			return { status: "skipped", reason: hybridBlockedReason }
 		}

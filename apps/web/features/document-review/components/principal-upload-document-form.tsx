@@ -56,12 +56,12 @@ import { ConsultationDisclaimer } from "@/features/consultation/components/consu
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { notarizationRefusalMessage } from "@/features/consultation/lib/notarization-availability"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { CreatePageGuide } from "@/features/document-review/components/create-page-guide"
 import {
 	clearEnpClientInviteTarget,
 	effectiveLockedEnpForUpload,
 	stripLockedEnpSearchParams,
 } from "@/features/enp-client-invite/lib/enp-client-invite-target"
-import { CreatePageGuide } from "@/features/document-review/components/create-page-guide"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import {
 	BOOK_NOTARIZATION_TOUR,
@@ -80,8 +80,12 @@ import type {
 	WizardClientAppearanceMode,
 	WizardSessionMode,
 } from "../lib/constants"
-import { seedUploadFromCancelledReview } from "../lib/seed-upload-from-cancelled-review"
 import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-schedule"
+import {
+	copyDocumentDetailsFrom,
+	copySourceOptions,
+	restoreDocumentEntry,
+} from "../lib/copy-document-details"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import {
 	canSubmitDocumentUpload,
@@ -108,6 +112,7 @@ import {
 	type NotarizationRequestDetails,
 } from "../lib/notarization-request-details"
 import { firstInvalidField, revealAndFocusFirstInvalidField } from "../lib/scroll-form-error"
+import { seedUploadFromCancelledReview } from "../lib/seed-upload-from-cancelled-review"
 import {
 	canShowNextQuoteDocument,
 	canShowPreviousQuoteDocument,
@@ -624,10 +629,11 @@ export function PrincipalUploadDocumentForm({
 	/** Multi-doc details: one card at a time (same pattern as Send quote). */
 	const [documentPageIndex, setDocumentPageIndex] = React.useState(0)
 	/**
-	 * Mobile Document details: the documents sheet is the switcher. It opens expanded with
-	 * nothing picked; picking a document shows its form and collapses the sheet.
+	 * Mobile Document details: the documents sheet is the switcher. The first document is
+	 * picked by default; picking another row switches the form. With one document the sheet
+	 * starts collapsed, with several it opens expanded.
 	 */
-	const [mobileDocumentPicked, setMobileDocumentPicked] = React.useState(false)
+	const [mobileDocumentPicked, setMobileDocumentPicked] = React.useState(true)
 	const [mobileSheetExpanded, setMobileSheetExpanded] = React.useState(true)
 	/** Next was tapped before a document was picked: the sheet's rows and the instruction turn red. */
 	const [mobileSelectionMissing, setMobileSelectionMissing] = React.useState(false)
@@ -814,7 +820,9 @@ export function PrincipalUploadDocumentForm({
 			.catch(() => {
 				if (!active) return
 				cancelledSeedAppliedRef.current = null
-				setCancelledSeedError("Could not restore that cancelled upload. Start a new upload instead.")
+				setCancelledSeedError(
+					"Could not restore that cancelled upload. Start a new upload instead."
+				)
 			})
 			.finally(() => {
 				if (active) setCancelledSeedLoading(false)
@@ -869,6 +877,37 @@ export function PrincipalUploadDocumentForm({
 
 	function notarizationDetailsFor(fileObjectId: string): NotarizationDocumentDetails {
 		return notarizationByFile[fileObjectId] ?? createInitialNotarizationDocumentDetails()
+	}
+
+	/** "Copy details from document X": one-shot copy into one document, with an undo toast. */
+	function copyDetailsInto(targetId: string, sourceId: string) {
+		const result = copyDocumentDetailsFrom({
+			sourceId,
+			targetId,
+			detailsByFile: notarizationByFile,
+			draftsByFile: draftByFile,
+			uploader,
+			lockedMode: lockedDocumentMode,
+		})
+		setNotarizationByFile(result.detailsByFile)
+		setDraftByFile(result.draftsByFile)
+		// Keep "Autofill all documents" from overwriting the copied document.
+		autofillPinnedDetailsIdsRef.current.add(targetId)
+		autofillPinnedDraftIdsRef.current.add(targetId)
+		const sourceIndex = uploadedDocs.findIndex(doc => doc.fileObjectId === sourceId)
+		const sourceName =
+			uploadedDocs[sourceIndex]?.displayName?.trim() || `Document ${sourceIndex + 1}`
+		toast.success(`Copied details from ${sourceName}.`, {
+			action: {
+				label: "Undo",
+				onClick: () => {
+					setNotarizationByFile(current =>
+						restoreDocumentEntry(current, targetId, result.snapshot.details)
+					)
+					setDraftByFile(current => restoreDocumentEntry(current, targetId, result.snapshot.draft))
+				},
+			},
+		})
 	}
 
 	// Book Notarization tour: the dropzone step shows Step 1 (upload only); the
@@ -987,9 +1026,10 @@ export function PrincipalUploadDocumentForm({
 		guide.noteNextPressed()
 		setDetailsAttempted(false)
 		setDocumentPageIndex(0)
-		setMobileDocumentPicked(false)
-		// Guided upload shows the form before a pick, so the switcher starts closed over it.
-		setMobileSheetExpanded(!guide.enabled)
+		setMobileDocumentPicked(true)
+		// One document: the sheet stays collapsed so its form is visible straight away.
+		// Guided upload also keeps the switcher closed over the form.
+		setMobileSheetExpanded(uploadedDocs.length > 1 && !guide.enabled)
 		setMobileSelectionMissing(false)
 		setWizardStep("details")
 	}
@@ -1148,6 +1188,19 @@ export function PrincipalUploadDocumentForm({
 	}
 
 	const mobileDetailsStep = mobileSheetLayout && wizardStep === "details" && !isConsultation
+	// Entering Document details other than through Next (e.g. a restored cancelled upload):
+	// the first document is picked, and a single document keeps the sheet collapsed.
+	const enteredMobileDetailsRef = React.useRef(false)
+	React.useLayoutEffect(() => {
+		if (!mobileDetailsStep) {
+			enteredMobileDetailsRef.current = false
+			return
+		}
+		if (enteredMobileDetailsRef.current || uploadedDocs.length === 0) return
+		enteredMobileDetailsRef.current = true
+		setMobileDocumentPicked(true)
+		if (uploadedDocs.length === 1) setMobileSheetExpanded(false)
+	}, [mobileDetailsStep, uploadedDocs.length])
 	const documentsComplete = uploadedDocs.map((_, index) => documentDetailsComplete(index))
 	const mobileCurrentIndex = mobileDocumentPicked ? safeDocumentPage : null
 	const mobileCurrentComplete =
@@ -1624,7 +1677,10 @@ export function PrincipalUploadDocumentForm({
 				</p>
 			) : null}
 			{cancelledSeedError ? (
-				<p role="alert" className="text-destructive rounded-lg border border-destructive/30 p-3 text-sm">
+				<p
+					role="alert"
+					className="text-destructive border-destructive/30 rounded-lg border p-3 text-sm"
+				>
 					{cancelledSeedError}
 				</p>
 			) : null}
@@ -1991,7 +2047,14 @@ export function PrincipalUploadDocumentForm({
 								</section>
 							) : null}
 							{stepTwoDetailErrors.length > 0 ? (
-								<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
+								<ul
+									className={cn(
+										"text-destructive list-disc space-y-1 pl-5 text-sm",
+										// Mobile: each field shows its own error, so no summary list at the top.
+										pageLayout && "max-md:hidden"
+									)}
+									role="alert"
+								>
 									{stepTwoDetailErrors.map((error, index) => (
 										<li key={`${index}-${error}`}>{error}</li>
 									))}
@@ -2094,6 +2157,8 @@ export function PrincipalUploadDocumentForm({
 											<UploadDocumentDetailsCard
 												index={index}
 												documentName={doc.displayName?.trim() || `Document ${index + 1}`}
+												copySources={copySourceOptions(uploadedDocs, doc.fileObjectId)}
+												onCopyFrom={sourceId => copyDetailsInto(doc.fileObjectId, sourceId)}
 												info={notarizationDetailsFor(doc.fileObjectId)}
 												onInfoChange={value =>
 													setNotarizationByFile(current => {

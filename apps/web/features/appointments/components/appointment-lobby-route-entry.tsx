@@ -8,6 +8,7 @@ import {
 	AppointmentLobbyContent,
 	AppointmentLobbySkeleton,
 } from "@/features/appointments/components/appointment-lobby-content"
+import { appointmentLobbyCameFromDetails } from "@/features/appointments/lib/appointment-lobby-routes"
 import {
 	buildGuestMeetingPath,
 	readGuestInviteTokenFromSearchParams,
@@ -23,6 +24,7 @@ export function AppointmentLobbyRouteEntry({
 	const router = useRouter()
 	const searchParams = useSearchParams()
 	const guestInviteToken = readGuestInviteTokenFromSearchParams(searchParams)
+	const cameFromDetails = appointmentLobbyCameFromDetails(searchParams)
 
 	React.useEffect(() => {
 		if (!guestInviteToken) return
@@ -33,5 +35,11 @@ export function AppointmentLobbyRouteEntry({
 		return <AppointmentLobbySkeleton />
 	}
 
-	return <AppointmentLobbyContent appointmentId={appointmentId} adminShell={adminShell} />
+	return (
+		<AppointmentLobbyContent
+			appointmentId={appointmentId}
+			adminShell={adminShell}
+			cameFromDetails={cameFromDetails}
+		/>
+	)
 }

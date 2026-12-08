@@ -131,7 +131,7 @@ export const NOTARIAL_AUTHORITY_REQUIRED_MESSAGE =
 export const NotarialSignatureInputSchema = z.object({
 	imageDataUrl: z
 		.string()
-		.regex(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/, NOTARIAL_SIGNATURE_REQUIRED_MESSAGE)
+		.regex(/^data:image\/(png|jpe?g);base64,[A-Za-z0-9+/=]+$/i, NOTARIAL_SIGNATURE_REQUIRED_MESSAGE)
 		.max(2_000_000),
 	signatureType: z.enum(["drawn", "typed", "uploaded"], {
 		message: NOTARIAL_SIGNATURE_REQUIRED_MESSAGE,

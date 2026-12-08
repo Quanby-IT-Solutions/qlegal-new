@@ -122,6 +122,29 @@ export interface UploadDocumentDraft {
 	partyType: UploadPartyType | null
 	mode: DocumentNotarizationMode | null
 	signers: UploadSignerDraft[]
+	/**
+	 * "I'm not a signer of this document": the uploader is only the requester. Saved as
+	 * `requesterOnly` on party 0. Needs other signers, so the party type is multiple.
+	 */
+	uploaderNotSigner?: boolean
+}
+
+/** Tick or untick "I'm not a signer". Ticking forces multiple parties and drops Hybrid. */
+export function setUploaderNotSigner(
+	draft: UploadDocumentDraft,
+	notSigner: boolean
+): UploadDocumentDraft {
+	if (Boolean(draft.uploaderNotSigner) === notSigner) return draft
+	if (!notSigner) return { ...draft, uploaderNotSigner: false }
+	const uploader = draft.signers[0]!
+	const signers = draft.signers.length > 1 ? draft.signers : [uploader, createEmptySigner()]
+	return {
+		...draft,
+		uploaderNotSigner: true,
+		partyType: "multiple",
+		mode: draft.mode === "hybrid" ? null : draft.mode,
+		signers: signers.map(signer => ({ ...signer, method: null })),
+	}
 }
 
 export interface UploaderIdentity {
@@ -330,6 +353,7 @@ export function changePartyType(
 	partyType: UploadPartyType
 ): UploadDocumentDraft {
 	if (draft.partyType === partyType) return draft
+	if (draft.uploaderNotSigner) return draft
 	const uploader = draft.signers[0]!
 	const signers =
 		partyType === "individual"
@@ -383,12 +407,23 @@ export function validateUploadDocumentDraft(
 	} else if (draft.partyType === "individual" && draft.mode === "hybrid") {
 		errors.mode = "Hybrid needs more than one signer. Choose online (REN) or in person (IEN)."
 	}
+	if (draft.uploaderNotSigner) {
+		if (draft.mode === "hybrid") {
+			errors.mode =
+				"Hybrid isn't available when you're not a signer. Choose online (REN) or in person (IEN)."
+		}
+		if (!draft.signers.some(signer => !signer.isUploader)) {
+			errors.signers = "Add at least one other signer, since you are not signing."
+		}
+	}
 	if (!draft.partyType) return errors
 	const signers = draft.partyType === "individual" ? draft.signers.slice(0, 1) : draft.signers
 	const reserved = options.uploaderEmail?.trim().toLowerCase() ?? ""
 	const seenEmails = new Set<string>()
 	signers.forEach((signer, index) => {
 		const at = (field: string) => `signers.${index}.${field}`
+		// Not a signer: no name, signing status or capacity is needed from the uploader.
+		if (signer.isUploader && draft.uploaderNotSigner) return
 		if (signer.isUploader) {
 			if (!signer.firstName.trim()) errors[at("firstName")] = "Enter your first name."
 			if (!signer.lastName.trim()) errors[at("lastName")] = "Enter your last name."
@@ -550,6 +585,7 @@ export function uploadDraftToSigningDetails(
 			partyIndex: index,
 			name,
 			...(signer.isUploader ? {} : { role: signer.role ?? "witness" }),
+			...(signer.isUploader && draft.uploaderNotSigner ? { requesterOnly: true } : {}),
 			...(firstName && lastName
 				? { firstName, middleName: middleName || null, lastName, suffix: suffix || null }
 				: {}),
@@ -589,8 +625,7 @@ export function uploadDraftFromSigningDetails(
 	const partyType: UploadPartyType =
 		details.partyStructure === "multiple" ? "multiple" : "individual"
 	const mode = details.notarizationMode ?? fallbackMode ?? null
-	const parties =
-		partyType === "individual" ? details.parties.slice(0, 1) : details.parties.slice()
+	const parties = partyType === "individual" ? details.parties.slice(0, 1) : details.parties.slice()
 	const signers: UploadSignerDraft[] = parties.map((party, index) => {
 		const isUploader = index === 0
 		const split = isUploader
@@ -615,7 +650,8 @@ export function uploadDraftFromSigningDetails(
 				: (party.email?.trim().toLowerCase() ?? ""),
 			role: isUploader ? "client" : (party.role ?? "witness"),
 			capacity: party.principalCapacity ?? (isUploader ? details.principalCapacity : null),
-			signingType: party.signingStatus ?? (details.mode === "pre_signed" ? "pre_signed" : "to_sign"),
+			signingType:
+				party.signingStatus ?? (details.mode === "pre_signed" ? "pre_signed" : "to_sign"),
 			signedAt: party.signedAt?.trim() ?? "",
 			signedLocation: party.signedLocation?.trim() ?? "",
 			method: party.appearanceMode ?? null,
@@ -625,7 +661,12 @@ export function uploadDraftFromSigningDetails(
 		}
 	})
 	if (signers.length === 0) return createUploadDocumentDraft(uploader, mode)
-	return { partyType, mode, signers }
+	return {
+		partyType,
+		mode,
+		signers,
+		...(parties[0]?.requesterOnly ? { uploaderNotSigner: true } : {}),
+	}
 }
 
 /**
@@ -723,7 +764,12 @@ export function copyEligibleUploadDocumentDraft(
 		}
 	})
 	const resolvedMode = partyType === "individual" && mode === "hybrid" ? null : mode
-	return { partyType, mode: resolvedMode, signers }
+	return {
+		partyType,
+		mode: resolvedMode,
+		signers,
+		...(source.uploaderNotSigner ? { uploaderNotSigner: true } : {}),
+	}
 }
 
 function signerDraftEqual(left: UploadSignerDraft, right: UploadSignerDraft): boolean {
@@ -748,6 +794,7 @@ export function uploadDraftsRawEqual(
 	right: UploadDocumentDraft
 ): boolean {
 	if (left.partyType !== right.partyType || left.mode !== right.mode) return false
+	if (Boolean(left.uploaderNotSigner) !== Boolean(right.uploaderNotSigner)) return false
 	if (left.signers.length !== right.signers.length) return false
 	return left.signers.every((signer, index) => {
 		const other = right.signers[index]
@@ -787,11 +834,13 @@ function signersSummary(draft: UploadDocumentDraft): string {
 					.filter(Boolean)
 					.join(" ") || `Signer ${index + 1}`
 		const status =
-			signer.signingType === "pre_signed"
-				? "pre-signed"
-				: signer.signingType === "to_sign"
-					? "for signature"
-					: "signing unset"
+			signer.isUploader && draft.uploaderNotSigner
+				? "not signing"
+				: signer.signingType === "pre_signed"
+					? "pre-signed"
+					: signer.signingType === "to_sign"
+						? "for signature"
+						: "signing unset"
 		return `${who} (${status})`
 	})
 	return parts.join(", ")
@@ -822,6 +871,7 @@ function draftFieldDiffers(
 ): boolean {
 	if (field === "partyType") return source.partyType !== dest.partyType
 	if (field === "mode") return source.mode !== dest.mode
+	if (Boolean(source.uploaderNotSigner) !== Boolean(dest.uploaderNotSigner)) return true
 	const left = source.partyType === "individual" ? source.signers.slice(0, 1) : source.signers
 	const right = dest.partyType === "individual" ? dest.signers.slice(0, 1) : dest.signers
 	if (left.length !== right.length) return true

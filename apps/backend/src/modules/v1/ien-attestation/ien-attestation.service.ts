@@ -807,6 +807,32 @@ export class IenAttestationService {
 		}
 	}
 
+	/**
+	 * Persist the caller's meeting attestation when required and still missing.
+	 * Recovers from lobby/sessionStorage-only acks that never wrote `ien_notarial_attestations`
+	 * (empty document list on enter, direct `/qsign-sign` reopen, etc.).
+	 */
+	async ensureUserAttestationForMeetingSign(args: {
+		appointmentId: string
+		documentFileId: string
+		signerUserId: string
+	}): Promise<void> {
+		const apt = await this.loadAppointment(args.appointmentId)
+		if (!this.isAttestationRequired(apt)) return
+		const role = await this.resolveUserAttestationRole(
+			apt,
+			args.documentFileId,
+			args.signerUserId
+		)
+		if (!role) return
+		await this.recordAppointmentAttestationIfRequired(
+			{ userId: args.signerUserId } as QlegalSessionContext,
+			apt.id,
+			args.documentFileId,
+			role
+		)
+	}
+
 	async assertUserAttestationBeforeMeetingSign(args: {
 		apt: AppointmentRow
 		documentFileId: string

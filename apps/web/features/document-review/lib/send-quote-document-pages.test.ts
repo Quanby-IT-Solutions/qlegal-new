@@ -7,6 +7,9 @@ import {
 	canShowPreviousQuoteDocument,
 	clampQuoteDocumentPage,
 	findFirstInvalidQuoteLine,
+	QUOTE_FEE_INVALID_MESSAGE,
+	QUOTE_FEE_REQUIRED_MESSAGE,
+	validateQuotedFeeInput,
 	pageIndexForDocumentId,
 	patchQuoteLineById,
 	quoteDocumentPositionLabel,
@@ -223,5 +226,22 @@ describe("send quote document pages", () => {
 				isConsultation: true,
 			})?.field
 		).toBe("documentType")
+	})
+
+	it("requires a Fee (PHP) entry and a whole number, allowing an explicit 0", () => {
+		expect(validateQuotedFeeInput("")).toBe(QUOTE_FEE_REQUIRED_MESSAGE)
+		expect(validateQuotedFeeInput("   ")).toBe(QUOTE_FEE_REQUIRED_MESSAGE)
+		expect(validateQuotedFeeInput("abc")).toBe(QUOTE_FEE_INVALID_MESSAGE)
+		expect(validateQuotedFeeInput("12.5")).toBe(QUOTE_FEE_INVALID_MESSAGE)
+		expect(validateQuotedFeeInput("-5")).toBe(QUOTE_FEE_INVALID_MESSAGE)
+		expect(validateQuotedFeeInput("0")).toBeNull()
+		expect(validateQuotedFeeInput("1500")).toBeNull()
+
+		expect(
+			findFirstInvalidQuoteLine([line("doc-a", { feePhp: "" })], { isConsultation: false })
+		).toMatchObject({ fileObjectId: "doc-a", field: "feePhp", message: QUOTE_FEE_REQUIRED_MESSAGE })
+		expect(
+			findFirstInvalidQuoteLine([line("doc-a", { feePhp: "0" })], { isConsultation: false })
+		).toBeNull()
 	})
 })

@@ -6,6 +6,9 @@ import { documentReviewRequestFiles, documentReviewRequests, fileObjects } from 
 import { db } from "@/common/database/database.client"
 import { activeReviewFileSql } from "@/modules/v1/document-review-requests/lib/active-review-file"
 
+import { allSigningDetailsRequesterOnly } from "./requester-only-uploader"
+import { replacePartyEmailInSigningDetails } from "./signing-details-party-email"
+
 /**
  * Signing mode for one meeting file. A review can mix pre-signed and unsigned
  * instruments, so the review-level mode is not used when those files disagree.
@@ -199,6 +202,62 @@ export async function reviewFileSigningDetailsForAppointmentFile(
 		if (match) return match.clientSigningDetails ?? null
 	}
 	return files.length === 1 ? (files[0]!.clientSigningDetails ?? null) : null
+}
+
+/** True when the uploader ticked "I'm not a signer" on every active document of the meeting. */
+export async function appointmentUploaderIsRequesterOnly(appointmentId: string): Promise<boolean> {
+	const files = await db
+		.select({ clientSigningDetails: documentReviewRequestFiles.clientSigningDetails })
+		.from(documentReviewRequestFiles)
+		.innerJoin(
+			documentReviewRequests,
+			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+		)
+		.where(
+			and(eq(documentReviewRequests.approvedAppointmentId, appointmentId), activeReviewFileSql())
+		)
+	return allSigningDetailsRequesterOnly(files.map(file => file.clientSigningDetails))
+}
+
+/**
+ * Writes a corrected invite email into the meeting's active review files' signing details.
+ * Returns how many files changed.
+ */
+export async function replacePartyEmailInAppointmentReviewFiles(
+	appointmentId: string,
+	oldEmail: string,
+	newEmail: string
+): Promise<number> {
+	const files = await db
+		.select({
+			reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+			fileObjectId: documentReviewRequestFiles.fileObjectId,
+			clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
+		})
+		.from(documentReviewRequestFiles)
+		.innerJoin(
+			documentReviewRequests,
+			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+		)
+		.where(
+			and(eq(documentReviewRequests.approvedAppointmentId, appointmentId), activeReviewFileSql())
+		)
+	let changed = 0
+	for (const file of files) {
+		const next = replacePartyEmailInSigningDetails(file.clientSigningDetails, oldEmail, newEmail)
+		if (!next) continue
+		await db
+			.update(documentReviewRequestFiles)
+			.set({ clientSigningDetails: next })
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, file.reviewRequestId),
+					eq(documentReviewRequestFiles.fileObjectId, file.fileObjectId)
+				)
+			)
+		changed += 1
+	}
+	return changed
 }
 
 /** ENP-confirmed signing verdict for one meeting file (matched by id, then sha256). */

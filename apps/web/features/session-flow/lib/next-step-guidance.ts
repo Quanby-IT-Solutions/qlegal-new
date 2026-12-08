@@ -182,11 +182,18 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 					waitingOnOthers: false,
 				}
 	},
-	in_session: () => ({
-		action: "Rejoin session",
-		instruction: "The session is live. Rejoin it if you stepped out.",
-		waitingOnOthers: false,
-	}),
+	in_session: gates =>
+		gates.ienInPersonQuicksign
+			? {
+					action: "Open IEN session",
+					instruction: "The IEN session is live. Open it to continue with the signers.",
+					waitingOnOthers: false,
+				}
+			: {
+					action: "Rejoin session",
+					instruction: "The session is live. Rejoin it if you stepped out.",
+					waitingOnOthers: false,
+				},
 	ended: gates =>
 		isConsultationOnlyPurpose(gates.appointmentPurpose)
 			? {

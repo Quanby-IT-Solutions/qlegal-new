@@ -6,13 +6,17 @@ import type { Appointment } from "@repo/contracts"
 
 import { ClientTransactionsContent } from "./client-transactions-content"
 
+const viewport = vi.hoisted(() => ({ mobile: false }))
+vi.mock("@/core/hooks/use-mobile", () => ({ useIsMobile: () => viewport.mobile }))
+
 const nav = vi.hoisted(() => ({
 	replace: vi.fn(),
+	push: vi.fn(),
 	searchParams: new URLSearchParams(),
 }))
 
 vi.mock("next/navigation", () => ({
-	useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
+	useRouter: () => ({ replace: nav.replace, push: nav.push }),
 	usePathname: () => "/transactions",
 	useSearchParams: () => nav.searchParams,
 }))
@@ -21,6 +25,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/services/orpc/client", () => ({ orpc: {}, orpcClient: {} }))
 vi.mock("@/features/appointments/components/ien-guest-session-status-card", () => ({
 	useGuestInviteSigningStates: () => new Map(),
+}))
+vi.mock("@/features/appointments/lib/use-booking-client-session-entry", () => ({
+	useBookingClientSessionEntry: () => null,
 }))
 vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 	useAllMeetingRecordingsQuery: () => ({
@@ -37,12 +44,20 @@ vi.mock("@/features/notary-directory/components/transaction-directories", () => 
 	FindLawyerDirectory: () => <div>lawyer directory</div>,
 	FindNotaryDirectory: () => <div>notary directory</div>,
 }))
-vi.mock("@/features/notary-directory/components/transactions-calendar", () => ({ TransactionsCalendar: () => null }))
+vi.mock("@/features/notary-directory/components/transactions-calendar", () => ({
+	TransactionsCalendar: () => null,
+}))
 vi.mock("@/features/notary-directory/components/book-notarization-booking-quotes", () => ({
 	BookNotarizationBookingQuotes: () => null,
 }))
 vi.mock("@/features/notary-directory/components/book-notarization-page-actions", () => ({
-	BookNotarizationPageActions: () => null,
+	BookNotarizationPageActions: ({
+		label,
+		showButton = true,
+	}: {
+		label?: string
+		showButton?: boolean
+	}) => (showButton === false ? null : <button type="button">{label}</button>),
 }))
 vi.mock("@/features/appointments/components/principal-ien-signing-content", () => ({
 	PrincipalIenSigningContent: () => null,
@@ -142,6 +157,18 @@ describe("the Transactions bar separates filters from actions", () => {
 		}
 	})
 
+	it("puts Notarial Request in the action row, just before Upload a document", () => {
+		renderBar()
+		const request = screen.getByRole("button", { name: "Notarial Request" })
+		expect(request).not.toHaveAttribute("role", "tab")
+		const labels = [...(request.parentElement?.querySelectorAll("button, a") ?? [])]
+			.map(el => (el.textContent ?? "").replace(/\s+/g, " ").trim())
+			.filter(Boolean)
+		expect(labels.indexOf("Notarial Request")).toBe(labels.indexOf("Upload a document") - 1)
+		fireEvent.click(request)
+		expect(nav.push).toHaveBeenCalledWith("/notarial-request")
+	})
+
 	it("names the service rather than the person, because the consultation directory lists both", () => {
 		renderBar()
 		expect(screen.queryByRole("button", { name: /find a lawyer/i })).not.toBeInTheDocument()
@@ -173,5 +200,62 @@ describe("completed client transactions show a payment receipt", () => {
 		fireEvent.click(kebabs[0]!)
 		expect(screen.getByRole("menuitem", { name: /view details/i })).toBeInTheDocument()
 		expect(screen.getByRole("menuitem", { name: /payment receipt/i })).toBeInTheDocument()
+	})
+})
+
+describe("mobile layout (< 768px)", () => {
+	function withMobile(run: () => void) {
+		viewport.mobile = true
+		try {
+			run()
+		} finally {
+			viewport.mobile = false
+		}
+	}
+
+	it("folds the two policy cards into one collapsed row that expands to the full text", () => {
+		withMobile(() => {
+			renderBar()
+			const toggle = screen.getByRole("button", { name: "Payment & cancellation policy" })
+			expect(toggle).toHaveAttribute("aria-expanded", "false")
+			expect(screen.getByText("Payment Policy")).not.toBeVisible()
+			expect(
+				screen.getAllByText(/Full payment is required before your notarization/).length
+			).toBeGreaterThan(0)
+			fireEvent.click(toggle)
+			expect(toggle).toHaveAttribute("aria-expanded", "true")
+			expect(screen.getByText("Payment Policy")).toBeVisible()
+			expect(screen.getByText("Cancellation Policy")).toBeVisible()
+		})
+	})
+
+	it("puts Upload a document first, then three action tiles, above the tabs", () => {
+		withMobile(() => {
+			renderBar()
+			const upload = screen.getAllByRole("button", { name: "Upload a document" })[0]!
+			const tiles = ["Book a Notarization", "Book a Consultation", "Notarial Request"].map(name =>
+				screen.getByRole("button", { name })
+			)
+			const firstTab = screen.getAllByRole("tab")[0]!
+			for (const tile of tiles) {
+				expect(upload.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+				expect(
+					tile.compareDocumentPosition(firstTab) & Node.DOCUMENT_POSITION_FOLLOWING
+				).toBeTruthy()
+			}
+			fireEvent.click(tiles[2]!)
+			expect(nav.push).toHaveBeenCalledWith("/notarial-request")
+			fireEvent.click(tiles[0]!)
+			expect(nav.replace).toHaveBeenCalledWith("/transactions?tab=find-notary", { scroll: false })
+		})
+	})
+
+	it("desktop keeps both policy cards open and the original action row", () => {
+		renderBar()
+		expect(screen.getByText("Payment Policy")).toBeVisible()
+		expect(screen.getByText("Cancellation Policy")).toBeVisible()
+		expect(
+			screen.queryByRole("button", { name: "Payment & cancellation policy" })
+		).not.toBeInTheDocument()
 	})
 })

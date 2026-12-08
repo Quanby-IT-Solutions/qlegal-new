@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { BubbleChatIcon, PlayIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueries, type UseQueryResult } from "@tanstack/react-query"
@@ -60,6 +60,11 @@ import { SplitRenChildMeetingActions } from "@/features/document-review/componen
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { prepareReviewQuicksignSession } from "@/features/document-review/lib/launch-review-quicksign"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
+import {
+	MIXED_REQUESTER_ONLY_CLIENT_NOTE,
+	REQUESTER_ONLY_CLIENT_INSTRUCTION,
+	uploaderRequesterOnlyScope,
+} from "@/features/document-review/lib/uploader-requester-only"
 import { reviewIsReadyForEnpIenSession } from "@/features/document-review/lib/review-is-ready-for-enp-ien-session"
 import {
 	useEdstDocumentsQuery,
@@ -92,8 +97,13 @@ import {
 	sessionProgressIndex,
 	shouldShowSessionProgress,
 } from "@/features/session-flow/lib/session-progress"
+import { useLobbyLocationStatusQuery } from "@/features/sessions/api/location-verification.hooks"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
+import {
+	appointmentCameFromLobby,
+	appointmentLobbyPathFromDetails,
+} from "../lib/appointment-lobby-routes"
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
 import {
 	appointmentCompletedDisplayLabel,
@@ -114,12 +124,15 @@ import {
 	appointmentWaitingForQuotePayment,
 	linkedReviewShowsQuotePaid,
 } from "../lib/linked-review-shows-quote-paid"
+import { shouldRedirectAppointmentDetailToLobby } from "../lib/live-session-lobby-redirect"
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
 	isInPersonIenNotarizationAppointment,
 	isInPersonQuicksignAppointment,
 	viewerIsHybridIenBookingClient,
+	viewerIsInPersonIenBookingClient,
+	viewerSignsOnIenAsBookingClient,
 } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentCancellationDetails } from "./appointment-cancellation-details"
@@ -148,13 +161,15 @@ import {
 	IenGuestSessionStatusCard,
 	useGuestInviteSigningStates,
 } from "./ien-guest-session-status-card"
+import { ClientConfirmedAppointmentMobile } from "./mobile/client-confirmed-appointment-mobile"
+import { ClientIenSessionAppointmentMobile } from "./mobile/client-ien-session-appointment-mobile"
+import { EnpConfirmedAppointmentMobile } from "./mobile/enp-confirmed-appointment-mobile"
 import {
 	EnpMobileChecklist,
 	EnpMobileStatusPanel,
 	type EnpChecklistItem,
 } from "./mobile/enp-mobile-status-panel"
 import { EnpMobileSummaryCard } from "./mobile/enp-mobile-summary-card"
-import { EnpConfirmedAppointmentMobile } from "./mobile/enp-confirmed-appointment-mobile"
 import { EnpQuoteSentAppointmentMobile } from "./mobile/enp-quote-sent-appointment-mobile"
 import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
 import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
@@ -220,6 +235,48 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const profileQ = useAuthProfileMeQuery()
 	const appointmentPreview = appointmentQ.data
 	const profile = profileQ.data as UserProfile | undefined
+	const searchParams = useSearchParams()
+	const escapedFromLobby = appointmentCameFromLobby(searchParams)
+	const mayNeedLiveLobbyRedirect = Boolean(
+		appointmentPreview?.status === "in_session" &&
+		(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
+		sessionUsesVideoMeeting(appointmentPreview.sessionMode) &&
+		profile?.id &&
+		(profile.id === appointmentPreview.clientId ||
+			profile.id === appointmentPreview.enpId ||
+			appointmentPreview.viewerIsGuestInvitee === true) &&
+		!escapedFromLobby
+	)
+	const lobbyLocationStatusQ = useLobbyLocationStatusQuery(appointmentId, {
+		enabled: mayNeedLiveLobbyRedirect,
+	})
+	const locationStatusReady = lobbyLocationStatusQ.isSuccess || lobbyLocationStatusQ.isError
+	const locationVerified = lobbyLocationStatusQ.data?.verified === true
+
+	React.useEffect(() => {
+		if (
+			!shouldRedirectAppointmentDetailToLobby({
+				appointment: appointmentPreview,
+				viewerUserId: profile?.id,
+				locationVerified,
+				locationStatusReady,
+				escapedFromLobby,
+			})
+		) {
+			return
+		}
+		router.replace(appointmentLobbyPathFromDetails(appointmentId, profile?.role))
+	}, [
+		appointmentId,
+		appointmentPreview,
+		escapedFromLobby,
+		locationStatusReady,
+		locationVerified,
+		profile?.id,
+		profile?.role,
+		router,
+	])
+
 	const viewerIsAssignedEnp = Boolean(profile?.id && appointmentPreview?.enpId === profile.id)
 	const clientIenSessionActive = Boolean(
 		profile?.id &&
@@ -419,14 +476,21 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		Boolean(appointment.appliedSavedPaymentCredit) ||
 		appointment.status === "cancelled" ||
 		appointment.status === "ended"
-	const clientUsesIenSigning = viewerIsHybridIenBookingClient(appointment, profile?.id)
+	const clientUsesIenSigning = viewerSignsOnIenAsBookingClient(appointment, profile?.id)
+	// Pure in-person (IEN) booking client: "Join session" opens `/ien-sign` as the principal. A
+	// live session is always joinable (`canStart` is only a confirmed-booking window flag and is
+	// false once in session); a confirmed booking unlocks with `canStart`.
+	const clientJoinsInPersonIen = viewerIsInPersonIenBookingClient(appointment, profile?.id)
 	const viewerSigningState = viewerSigningStates.get(appointment.id)
-	const showIenSigningAction =
+	const clientHasIenSigningOpen =
 		clientUsesIenSigning &&
 		viewerSigningState !== "signed" &&
 		viewerSigningState !== "notarized" &&
-		kycVerified &&
-		(appointment.status === "confirmed" || appointment.status === "in_session")
+		(clientJoinsInPersonIen
+			? appointment.status === "in_session" ||
+				(appointment.status === "confirmed" && appointment.canStart === true)
+			: appointment.status === "confirmed" || appointment.status === "in_session")
+	const showIenSigningAction = clientHasIenSigningOpen && kycVerified
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
 	const childAppointmentIds = appointment.childAppointmentIds ?? []
 	const hasSplitRenChildren = childAppointmentIds.length > 0
@@ -455,13 +519,18 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		isEnpForAppointment &&
 		!isConsultation &&
 		(appointment.status === "confirmed" || appointment.status === "in_session")
+	// "I'm not a signer" is per document: only when the booking client ticked it on every
+	// document of the linked upload are Start REN / Join REN hidden for them.
+	const requesterOnlyScope = uploaderRequesterOnlyScope(linkedReviewRequest?.files)
+	const clientUploaderRequesterOnly = isClientForAppointment && requesterOnlyScope === "all"
+	const clientMixedRequesterOnly = isClientForAppointment && requesterOnlyScope === "some"
 	const showStartAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
 		startWindowOpen &&
 		!showPerChildMeetingStarts &&
 		kycVerified &&
-		(isEnpForAppointment || isClientForAppointment)
+		(isEnpForAppointment || (isClientForAppointment && !clientUploaderRequesterOnly))
 	const showPrepareLobbyAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
@@ -472,7 +541,11 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const showRescheduleAction =
 		!HIDE_SCHEDULE_TIMES && isEnpForAppointment && canEnpRescheduleRenAppointment(appointment)
 	const showJoinAction =
-		usesMeetingLobby && meetingStarted && kycVerified && !showPerChildMeetingStarts
+		usesMeetingLobby &&
+		meetingStarted &&
+		kycVerified &&
+		!showPerChildMeetingStarts &&
+		!clientUploaderRequesterOnly
 	const showWaitingForSchedule =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
@@ -516,7 +589,8 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		!isConsultation &&
 		showQsignEnpPreSessionPrep(appointment.status) &&
 		documentsCount > 0
-	const showKycHint = usesMeetingLobby && !kycVerified
+	const showKycHint =
+		(usesMeetingLobby || (clientHasIenSigningOpen && clientJoinsInPersonIen)) && !kycVerified
 	const documentsLabel = `${documentsCount} ${documentsCount === 1 ? "document" : "documents"}`
 	const headerScheduleLabel = showPerChildMeetingStarts
 		? "Separate signer meetings"
@@ -543,7 +617,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const ienSessionStatusOk = uiStatus === "confirmed" || appointment.status === "in_session"
 	/** Show the control whenever this is a confirmed IEN for the assigned ENP — not only after the linked review finishes loading. */
 	const showOpenIenButton = isEnpForAppointment && isIenInPerson && ienSessionStatusOk
-	const ienReviewReady = reviewIsReadyForEnpIenSession(linkedReviewRequest)
+	// A live IEN session was already prepared (by its review or created directly), so
+	// reopening it needs no linked review: it is just the `/ien-session` workspace.
+	const ienSessionAlreadyLive = appointment.status === "in_session"
+	const ienReviewReady = ienSessionAlreadyLive
+		? true
+		: reviewIsReadyForEnpIenSession(linkedReviewRequest)
 	const canOpenIen = showOpenIenButton && ienReviewReady
 	const openIenBlockedReason = !showOpenIenButton
 		? undefined
@@ -556,12 +635,22 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				: undefined
 
 	async function openIenSession() {
-		if (!canOpenIen || ienSessionLaunchOpen || edstBlocksOpenIen || !linkedReviewRequest) {
+		if (
+			!canOpenIen ||
+			ienSessionLaunchOpen ||
+			edstBlocksOpenIen ||
+			(!linkedReviewRequest && !ienSessionAlreadyLive)
+		) {
 			if (showOpenIenButton && openIenBlockedReason) {
 				toast.error(openIenBlockedReason)
 			}
 			return
 		}
+		if (ienSessionAlreadyLive) {
+			router.push("/ien-session" as Route)
+			return
+		}
+		if (!linkedReviewRequest) return
 		setIenSessionLaunchOpen(true)
 		try {
 			await Promise.all([
@@ -591,7 +680,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		: null
 	const showEnpSessionProgress =
 		enpRedesign &&
-		enpStep?.action !== "Open IEN session" &&
+		!(enpStep?.action === "Open IEN session" && !ienSessionAlreadyLive) &&
 		shouldShowSessionProgress({
 			viewer: "enp",
 			isApprovedMeeting:
@@ -610,9 +699,10 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		startWindowOpen,
 	})
 	const mobileEdstDocuments = mobileEdstQ.data?.documents ?? []
+	// Same rows on phone and desktop: the saved-eDST row must not vanish on the wider layout.
 	const enpChecklist: EnpChecklistItem[] = enpRedesign
 		? [
-				...(showEdstDetails && mobileEdstDocuments.length > 0 && !desktopEnpLayout
+				...(showEdstDetails && mobileEdstDocuments.length > 0
 					? [
 							{
 								key: "edst",
@@ -634,7 +724,10 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 								label: "Signers and fields",
 								done: signersReadiness === "ready",
 								doneLabel: "Ready",
-								pendingLabel: "Needs setup",
+								// Optional: it can be set up before or during the session, so it never blocks Start REN.
+								optional: true,
+								pendingLabel: "Optional",
+								hint: "Set up now or during the session",
 								onSelect: () => scrollToCard(ENP_SIGNERS_CARD_ID),
 							},
 						]
@@ -657,6 +750,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			<HugeiconsIcon icon={PlayIcon} strokeWidth={2} className="size-4" />
 			{joinMeetingLabel}
 		</Link>
+	) : showOpenIenButton && ienSessionAlreadyLive ? (
+		<Button
+			type="button"
+			onClick={() => void openIenSession()}
+			disabled={Boolean(openIenBlockedReason)}
+			title={openIenBlockedReason}
+		>
+			<HugeiconsIcon icon={PlayIcon} strokeWidth={2} className="size-4" />
+			Open IEN session
+		</Button>
 	) : showStartAction && enpStartBlocked ? (
 		<Button
 			type="button"
@@ -837,7 +940,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					href={buildIenSignHref({ appointmentId: appointment.id, role: "principal" }) as Route}
 					className={buttonVariants()}
 				>
-					Open signing link
+					{clientJoinsInPersonIen ? "Join session" : "Open signing link"}
 				</Link>
 			) : null}
 			{showStartAction &&
@@ -919,6 +1022,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					childAppointmentIds={childAppointmentIds}
 					slots={appointment.sessionSignerSlots ?? []}
 					viewerIsEnp={isEnpForAppointment}
+					hideClientMeetingActions={clientUploaderRequesterOnly}
 				/>
 			) : null}
 			{showWaitingForSchedule ? (
@@ -937,7 +1041,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				>
 					{ienSessionLaunchOpen
 						? "Opening..."
-						: reviewListQ.isPending || linkedReviewQ.isPending
+						: !ienSessionAlreadyLive && (reviewListQ.isPending || linkedReviewQ.isPending)
 							? "Loading IEN…"
 							: "Open IEN session"}
 				</Button>
@@ -984,11 +1088,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					onCancelled={() => void appointmentQ.refetch()}
 					onOpenIen={() => void openIenSession()}
 					ienDisabled={!edstSaved || !canOpenIen || Boolean(openIenBlockedReason)}
-					ienDisabledReason={
-						!edstSaved
-							? "Save the eDST details first"
-							: openIenBlockedReason
-					}
+					ienDisabledReason={!edstSaved ? "Save the eDST details first" : openIenBlockedReason}
 					ienLaunching={ienSessionLaunchOpen}
 				/>
 				{showEnpQchat ? (
@@ -997,6 +1097,111 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						onOpenChange={setEnpChatOpen}
 						peerUserId={appointment.clientId}
 						peerName={appointment.clientName}
+						contextLabel={appointment.title}
+					/>
+				) : null}
+			</div>
+		)
+	}
+
+	// Phones, booking client, confirmed in-person IEN: the approved client mobile design.
+	const clientConfirmedIenMobile =
+		isMobile &&
+		isClientForAppointment &&
+		!isEnpForAppointment &&
+		appointment.status === "confirmed" &&
+		uiStatus === "confirmed" &&
+		isIenInPerson &&
+		!isConsultation
+	if (clientConfirmedIenMobile) {
+		return (
+			<div className="space-y-5">
+				<ClientRescheduleDialog
+					open={clientRescheduleOpen}
+					onOpenChange={setClientRescheduleOpen}
+					appointment={appointment}
+				/>
+				<ClientConfirmedAppointmentMobile
+					appointment={appointment}
+					displayTitle={displayTitle}
+					request={linkedReviewRequest && !linkedReviewRequest.ctc ? linkedReviewRequest : null}
+					kycVerified={kycVerified}
+					onOpenChat={() => setClientChatOpen(true)}
+					onReschedule={() => setClientRescheduleOpen(true)}
+					onCancelled={() => void appointmentQ.refetch()}
+				/>
+				{appointment.enpId ? (
+					<DmPeerChatSheet
+						open={clientChatOpen}
+						onOpenChange={setClientChatOpen}
+						peerUserId={appointment.enpId}
+						peerName={appointment.enpName}
+						contextLabel={appointment.title}
+					/>
+				) : null}
+			</div>
+		)
+	}
+
+	// Phones, booking client, in-person IEN that is live or has ended: the approved client
+	// in-session / completed mobile design (schedule card, one message, document sheet).
+	const clientIenSessionMobile =
+		isMobile &&
+		isClientForAppointment &&
+		!isEnpForAppointment &&
+		(appointment.status === "in_session" || appointment.status === "ended") &&
+		isIenInPerson &&
+		!isConsultation
+	if (clientIenSessionMobile) {
+		let mobileClientStep = clientAppointmentNextStep(appointment.status, {
+			...appointment,
+			verifiedIenEnpTurn,
+		})
+		if (clientEnbManagedInIenFlow && mobileClientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION) {
+			mobileClientStep = {
+				action: null,
+				instruction:
+					"Your notarial book step is handled in the IEN signing flow after presence verification.",
+				waitingOnOthers: true,
+			}
+		}
+		return (
+			<div className="space-y-5">
+				<ClientRescheduleDialog
+					open={clientRescheduleOpen}
+					onOpenChange={setClientRescheduleOpen}
+					appointment={appointment}
+				/>
+				<ClientIenSessionAppointmentMobile
+					appointment={appointment}
+					displayTitle={displayTitle}
+					statusLabel={appointmentCompletedDisplayLabel(completionInput, completionOpts)}
+					completed={appointmentCompleted}
+					nextStep={mobileClientStep}
+					// Same rule as the client header Reschedule button.
+					canReschedule={appointment.status === "in_session"}
+					onReschedule={() => setClientRescheduleOpen(true)}
+					join={
+						clientHasIenSigningOpen
+							? {
+									href: buildIenSignHref({ appointmentId: appointment.id, role: "principal" }),
+									label: clientJoinsInPersonIen ? "Join session" : "Open signing link",
+									locked: !kycVerified,
+								}
+							: null
+					}
+					confirmNotarialBookHref={
+						showConfirmNotarialBook ? `/appointments/${appointment.id}/enb-sign` : null
+					}
+					showChat={Boolean(appointment.enpId)}
+					onOpenChat={() => setClientChatOpen(true)}
+				/>
+				{appointment.enpId ? (
+					<DmPeerChatSheet
+						open={clientChatOpen}
+						onOpenChange={setClientChatOpen}
+						peerUserId={appointment.enpId}
+						peerName={appointment.enpName}
 						contextLabel={appointment.title}
 					/>
 				) : null}
@@ -1132,6 +1337,17 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 											waitingOnOthers: true,
 										}
 									}
+									if (
+										clientUploaderRequesterOnly &&
+										(appointment.status === "confirmed" || appointment.status === "in_session") &&
+										(!clientStep.action || clientStep.action === "Join session")
+									) {
+										clientStep = {
+											action: null,
+											instruction: REQUESTER_ONLY_CLIENT_INSTRUCTION,
+											waitingOnOthers: true,
+										}
+									}
 									return (
 										<NextStepBanner
 											step={clientStep}
@@ -1146,6 +1362,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									)
 								})()
 							: null}
+
+					{clientMixedRequesterOnly ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							{MIXED_REQUESTER_ONLY_CLIENT_NOTE}
+						</p>
+					) : null}
 
 					{viewerIsInvitedSigner ? <IenGuestSessionStatusCard appointment={appointment} /> : null}
 

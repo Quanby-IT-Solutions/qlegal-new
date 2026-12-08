@@ -247,6 +247,14 @@ export class QsignSigningService {
 			return
 		}
 		if (scope.kind !== "meeting") return
+		// Persist a missing meeting attestation before the hard gate. Lobby/sessionStorage can
+		// look "acked" while `ien_notarial_attestations` was never written (empty docs on enter,
+		// or reopening `/qsign-sign` without the meeting dialog). Assent/sign then recover.
+		await this.attestation.ensureRecordedForMeetingSign?.({
+			appointmentId: scope.appointmentId,
+			documentFileObjectId: scope.documentFileObjectId,
+			signerUserId: userId,
+		})
 		await this.attestation.assertBeforeMeetingSign({
 			appointmentId: scope.appointmentId,
 			documentFileObjectId: scope.documentFileObjectId,
@@ -590,6 +598,16 @@ export class QsignSigningService {
 		if (!result) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Accept the electronic signing consent before signing in Notario.PH by Qlegal.",
+			})
+		}
+		// Meeting parties: electronic assent is the last explicit accept before ink. Also persist
+		// the notarial attestation when still missing so a lobby/sessionStorage-only ack cannot
+		// leave sign blocked after reopen or a skipped lobby document bind.
+		if (input.scope.kind === "meeting") {
+			await this.attestation?.ensureRecordedForMeetingSign?.({
+				appointmentId: input.scope.appointmentId,
+				documentFileObjectId: input.scope.documentFileObjectId,
+				signerUserId: userId,
 			})
 		}
 		return {
@@ -1375,7 +1393,7 @@ export class QsignSigningService {
 			})
 		}
 		const confirmedAt = new Date()
-		return runSigningTransaction(scope, undefined, async tx => {
+		const status = await runSigningTransaction(scope, undefined, async tx => {
 			await this.assertCeremonyOpen(tx, scope)
 			await this.assertPlacementWindow(tx, scope, "enp")
 			const review = await readFieldReview(tx, scope)
@@ -1402,6 +1420,10 @@ export class QsignSigningService {
 			}
 			return this.placementStatusFor(tx, scope, "enp")
 		})
+		// Signing opens to signers once the ENP confirms, so every open card (and the compact
+		// Sign tab / "Your turn to sign" banner) re-reads its placement status.
+		await this.notifySigningUpdated(scope)
+		return status
 	}
 
 	private async placementStatusFor(

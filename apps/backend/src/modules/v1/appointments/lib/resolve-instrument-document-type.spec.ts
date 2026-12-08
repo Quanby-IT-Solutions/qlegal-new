@@ -1,4 +1,7 @@
-import { resolveInstrumentDocumentType } from "./resolve-instrument-document-type"
+import {
+	isSessionRecordingDocumentType,
+	resolveInstrumentDocumentType,
+} from "./resolve-instrument-document-type"
 
 describe("resolveInstrumentDocumentType", () => {
 	it("keeps the quote instrument, including an Other title, ahead of the request title", () => {
@@ -20,5 +23,17 @@ describe("resolveInstrumentDocumentType", () => {
 				fallbackTitle: "deed.pdf",
 			})
 		).toBe("Deed of Absolute Sale")
+	})
+
+	it("treats SESSION_RECORDING as a non-instrument document type", () => {
+		expect(isSessionRecordingDocumentType("SESSION_RECORDING")).toBe(true)
+		expect(isSessionRecordingDocumentType("  SESSION_RECORDING  ")).toBe(true)
+		expect(isSessionRecordingDocumentType("Quitclaim")).toBe(false)
+		expect(
+			resolveInstrumentDocumentType({
+				documentType: "SESSION_RECORDING",
+				reviewRequestTitle: "Quitclaim",
+			})
+		).toBe("Quitclaim")
 	})
 })

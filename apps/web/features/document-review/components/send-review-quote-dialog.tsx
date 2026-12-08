@@ -198,6 +198,15 @@ function formatPhpLabel(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
+/**
+ * Fee (PHP) input text for a computed amount. A zero amount leaves the field empty so the
+ * ENP types from a blank field, unless the ENP had already typed a fee (then it shows ₱0).
+ */
+function quotedFeeInputText(amount: number, previous?: string): string {
+	if (amount > 0) return String(amount)
+	return previous !== undefined && previous.trim() !== "" ? "0" : ""
+}
+
 function quoteLineMustStayUnsigned(input: {
 	notarizationType: string
 	documentType?: string
@@ -629,7 +638,7 @@ function BookingSendReviewQuoteDialog({
 						fileObjectId: f.fileObjectId,
 						label: f.displayName ?? f.fileObjectId.slice(0, 8),
 						notarizationType: initialAct,
-						feePhp: String(
+						feePhp: quotedFeeInputText(
 							isConsultation
 								? seedQuotedFeePhp(
 										typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
@@ -1626,6 +1635,7 @@ function BookingSendReviewQuoteDialog({
 														? ZERO_PLATFORM_FEE_HELPER
 														: null
 												const feeHelpText = [dstNote, feeHelper].filter(Boolean).join(" ")
+												const feeError = quoteLineFieldMessage(line.fileObjectId, "feePhp")
 												const feeRemarksError = quoteLineFieldMessage(
 													line.fileObjectId,
 													"feeRemarks"
@@ -1881,8 +1891,9 @@ function BookingSendReviewQuoteDialog({
 																				enpDocumentTypeId: catalog ? selected : undefined,
 																				...(typeof serviceRate === "number"
 																					? {
-																							feePhp: String(
-																								seedQuotedFeePhp(serviceRate, stampAmount)
+																							feePhp: quotedFeeInputText(
+																								seedQuotedFeePhp(serviceRate, stampAmount),
+																								line.feePhp
 																							),
 																						}
 																					: {}),
@@ -1991,13 +2002,14 @@ function BookingSendReviewQuoteDialog({
 																					: {}),
 																				...(rate !== null
 																					? {
-																							feePhp: String(
+																							feePhp: quotedFeeInputText(
 																								seedQuotedFeePhp(
 																									rate,
 																									nextEdstCount > 0
 																										? edstQuotedAmountPhp(nextEdstStamps, nextEdstCount)
 																										: 0
-																								)
+																								),
+																								line.feePhp
 																							),
 																						}
 																					: {}),
@@ -2026,7 +2038,20 @@ function BookingSendReviewQuoteDialog({
 																		onChange={e =>
 																			patchLine(line.fileObjectId, { feePhp: e.target.value })
 																		}
+																		aria-invalid={feeError ? true : undefined}
+																		aria-describedby={
+																			feeError ? `rq-fee-error-${line.fileObjectId}` : undefined
+																		}
 																	/>
+																	{feeError ? (
+																		<p
+																			id={`rq-fee-error-${line.fileObjectId}`}
+																			role="alert"
+																			className="text-destructive text-xs font-medium"
+																		>
+																			{feeError}
+																		</p>
+																	) : null}
 
 																	{showFeeRemarks ? (
 																		<FeeRemarksField
@@ -2110,12 +2135,13 @@ function BookingSendReviewQuoteDialog({
 																			patchLine(line.fileObjectId, {
 																				edstCount,
 																				edstStamps: nextStamps,
-																				feePhp: String(
+																				feePhp: quotedFeeInputText(
 																					adjustQuotedFeePhpForEdstAmount(
 																						parseQuotedFeePhp(line.feePhp),
 																						previousAmount,
 																						nextAmount
-																					)
+																					),
+																					line.feePhp
 																				),
 																			})
 																		}}
@@ -2130,12 +2156,13 @@ function BookingSendReviewQuoteDialog({
 																			)
 																			patchLine(line.fileObjectId, {
 																				edstStamps,
-																				feePhp: String(
+																				feePhp: quotedFeeInputText(
 																					adjustQuotedFeePhpForEdstAmount(
 																						parseQuotedFeePhp(line.feePhp),
 																						previousAmount,
 																						nextAmount
-																					)
+																					),
+																					line.feePhp
 																				),
 																			})
 																		}}

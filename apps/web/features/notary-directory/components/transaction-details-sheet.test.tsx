@@ -12,6 +12,7 @@ import { TransactionDetailsSheet } from "./transaction-details-sheet"
 
 const queries = vi.hoisted(() => ({
 	signedEnabled: false,
+	sessionEntry: null as { href: string; kind: "sign" | "join" | "waiting" } | null,
 	signed: {
 		isSuccess: false,
 		data: undefined as Array<{ appointmentId: string }> | undefined,
@@ -61,6 +62,10 @@ vi.mock("@/features/signed/api/signed.hooks", () => ({
 	},
 }))
 
+vi.mock("@/features/appointments/lib/use-booking-client-session-entry", () => ({
+	useBookingClientSessionEntry: () => queries.sessionEntry,
+}))
+
 vi.mock("@/features/appointments/components/appointment-payment-receipt-disclosure", () => ({
 	AppointmentPaymentReceiptDisclosure: () => null,
 }))
@@ -89,9 +94,14 @@ function appointment(overrides: Partial<Appointment> = {}): Appointment {
 
 function renderSheet(
 	overrides: Partial<Appointment> = {},
-	options: { viewerIsClient?: boolean; notarizationComplete?: boolean | null } = {}
+	options: {
+		viewerIsClient?: boolean
+		notarizationComplete?: boolean | null
+		sessionEntry?: { href: string; kind: "sign" | "join" | "waiting" } | null
+	} = {}
 ) {
 	queries.signedEnabled = false
+	queries.sessionEntry = options.sessionEntry ?? null
 	return render(
 		<TransactionDetailsSheet
 			appointment={appointment(overrides)}
@@ -209,5 +219,25 @@ describe("TransactionDetailsSheet documents", () => {
 		expect(screen.getByText("+971 501234567 (WhatsApp)")).toBeInTheDocument()
 		expect(screen.getByText("Job title")).toBeInTheDocument()
 		expect(screen.getByText("Nurse")).toBeInTheDocument()
+	})
+})
+
+describe("TransactionDetailsSheet join action", () => {
+	it("offers Join session to the booking client when their session entry is open", () => {
+		renderSheet(
+			{ status: "in_session", sessionMode: "in_person" },
+			{ sessionEntry: { href: "/appointments/apt-1/ien-sign?role=principal", kind: "sign" } }
+		)
+
+		expect(screen.getByRole("link", { name: "Join session" })).toHaveAttribute(
+			"href",
+			"/appointments/apt-1/ien-sign?role=principal"
+		)
+	})
+
+	it("shows no Join session without an open session entry", () => {
+		renderSheet({ status: "in_session", sessionMode: "in_person" })
+
+		expect(screen.queryByRole("link", { name: "Join session" })).not.toBeInTheDocument()
 	})
 })

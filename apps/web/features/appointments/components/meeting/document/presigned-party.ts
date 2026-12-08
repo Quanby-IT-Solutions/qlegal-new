@@ -10,14 +10,12 @@ export function isPresignedMeetingParty(
 	return party?.signingStatus === "pre_signed"
 }
 
-type LiveRosterParticipant = Pick<
-	SignerParticipant,
-	"userId" | "role" | "signingStatus" | "pendingJoin"
->
+type LiveRosterParticipant = Pick<SignerParticipant, "userId" | "role" | "signingStatus"> &
+	Partial<Pick<SignerParticipant, "onUploadList" | "pendingJoin" | "documentUploaderRequesterOnly">>
 
 /**
  * Keep ENP + rostered non–pre-signed participants who have joined (or have an account).
- * Drops orphan assignment IDs, pending invites, and pre_signed auto-viewers.
+ * Drops orphan assignment IDs, pending invites, requester-only uploaders, and pre_signed auto-viewers.
  */
 export function isLiveRosterSignerUserId(
 	userId: string,
@@ -30,6 +28,7 @@ export function isLiveRosterSignerUserId(
 	const party = args.participants.find(p => p.userId === userId)
 	if (!party) return false
 	if (party.pendingJoin) return false
+	if (party.documentUploaderRequesterOnly) return false
 	return !isPresignedMeetingParty(party)
 }
 
@@ -47,12 +46,16 @@ export function filterLiveRosterSignerUserIds(args: {
 /**
  * Add Signers default: ENP + parties who still need to sign in session.
  * Pre-signed parties are auto-included as viewers on save — never pre-checked here.
- * Live documents (no `pre_signed` parties) keep the old empty-open default: ENP only.
+ * Live documents start with the ENP plus the signers the uploader listed on this document
+ * (`onUploadList`) who can be assigned now, up to the document's signer cap. Invitees who
+ * have not joined stay unselected. Without an upload list: ENP only.
  */
 export function defaultLiveSignerUserIds(args: {
 	participants: LiveRosterParticipant[]
 	enpUserId?: string
 	existingUserIds?: string[]
+	/** This document's signer cap, ENP included. */
+	maxSignerCount?: number
 }): string[] {
 	const existing = args.existingUserIds ?? []
 	if (existing.length > 0) {
@@ -64,14 +67,24 @@ export function defaultLiveSignerUserIds(args: {
 	}
 	const hasPresigned = args.participants.some(party => isPresignedMeetingParty(party))
 	if (!hasPresigned) {
-		return args.enpUserId ? [args.enpUserId] : []
+		const selected = args.enpUserId ? [args.enpUserId] : []
+		const cap = args.maxSignerCount ?? Number.POSITIVE_INFINITY
+		for (const party of args.participants) {
+			if (selected.length >= cap) break
+			if (!party.onUploadList || party.pendingJoin || party.documentUploaderRequesterOnly) continue
+			if (party.role === "enp" || party.userId === args.enpUserId) continue
+			if (!selected.includes(party.userId)) selected.push(party.userId)
+		}
+		return selected
 	}
 	return args.participants
 		.filter(
 			participant =>
 				(args.enpUserId && participant.userId === args.enpUserId) ||
 				participant.role === "enp" ||
-				(!participant.pendingJoin && participant.signingStatus !== "pre_signed")
+				(!participant.pendingJoin &&
+					participant.signingStatus !== "pre_signed" &&
+					!participant.documentUploaderRequesterOnly)
 		)
 		.map(participant => participant.userId)
 }

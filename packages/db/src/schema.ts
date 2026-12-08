@@ -1846,6 +1846,21 @@ export const hypervergeTransactions = createTable(
 		/** Final HyperVerge Results payloads, keyed by lookup slot (`default`, `modules`). */
 		hvResultsJson: t.jsonb("hv_results_json"),
 		hvResultsFetchedAt: t.timestamp("hv_results_fetched_at"),
+		/**
+		 * `admin_manual`: a super admin recorded a government ID HyperVerge does not support. Such a
+		 * row has no `hv_transaction_id` and is never read from or synced with HyperVerge.
+		 */
+		source: t
+			.text("source")
+			.notNull()
+			.default("hyperverge")
+			.$type<"hyperverge" | "admin_manual">(),
+		/** Super admin who recorded a manual ID (`source = admin_manual`). */
+		verifiedByUserId: t
+			.text("verified_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		verifiedAt: t.timestamp("verified_at"),
+		adminNotes: t.text("admin_notes"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -6304,6 +6319,140 @@ export const notarialRecordRequests = createTable(
 	]
 )
 
+/** Notarial Request (CTC): server-captured snapshot of the matched ENB entry. */
+export type NotarialRequestEnbSnapshot = {
+	registryActId: string
+	entryNumber: string
+	actNumber: string
+	bookNo: string | null
+	pageNo: string | null
+	actType: string
+	title: string
+	executedAt: string
+	dateOfNotarization: string
+	principals: string
+	parties: Array<{ name: string; role: string }>
+	completionStatus: string
+	enpName: string
+	commissionNo: string
+	enpAddress: string
+	enpEmail: string
+	appointmentId: string | null
+}
+
+/** Notarial Request (CTC): the client's uploads (identity, authority, optional own copy). */
+export type NotarialRequestFiles = {
+	validIdFileObjectId: string
+	actingOnBehalf: boolean
+	authorityFileObjectId: string | null
+	notarizedDocumentFileObjectId: string | null
+}
+
+/**
+ * Notarial Request (CTC first) — started from the Notarial Request page by a signed-in client,
+ * addressed to the ENP the client picks, matched to that ENP's ENB entry. The ENP agrees or
+ * disagrees, the client pays NotarioPH after an agreement, and the super admin decides last.
+ * Separate from `notarial_record_requests` (RON-142, started from Notarized).
+ */
+export const notarialRequests = createTable(
+	"notarial_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		type: t.text("type").notNull().default("ctc").$type<"ctc">(),
+		status: t.text("status").notNull().default("submitted"),
+		referenceNo: t.text("reference_no").notNull(),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		/** The ENB entry number exactly as the client typed it. */
+		enteredEntryNo: t.text("entered_entry_no").notNull(),
+		registryActId: t
+			.text("registry_act_id")
+			.notNull()
+			.references(() => registryActs.id, { onDelete: "restrict" }),
+		/** The request letter fields as e-signed (record lines as the client typed them). */
+		letter: t.jsonb("letter").notNull().$type<Record<string, string>>(),
+		signature: t
+			.jsonb("signature")
+			.notNull()
+			.$type<{ imageDataUrl: string; signatureType: "drawn" | "typed" | "uploaded" }>(),
+		signedAt: t.timestamp("signed_at").notNull(),
+		files: t.jsonb("files").notNull().$type<NotarialRequestFiles>(),
+		enbSnapshot: t.jsonb("enb_snapshot").notNull().$type<NotarialRequestEnbSnapshot>(),
+		enpDecision: t.text("enp_decision").$type<"agreed" | "disagreed">(),
+		enpNote: t.text("enp_note"),
+		enpVerification: t.jsonb("enp_verification").$type<Record<string, unknown>>(),
+		enpReasons: t
+			.jsonb("enp_reasons")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		enpReasonOther: t.text("enp_reason_other"),
+		enpDecidedAt: t.timestamp("enp_decided_at"),
+		/** The ENP's e-signature given at Agree; it signs the Notice of Approval. */
+		enpSignature: t
+			.jsonb("enp_signature")
+			.$type<{ imageDataUrl: string; signatureType: "drawn" | "typed" | "uploaded" }>(),
+		enpSignedByUserId: t
+			.text("enp_signed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		enpSignedAt: t.timestamp("enp_signed_at"),
+		feePhp: t.integer("fee_php").notNull().default(550),
+		feeQredits: t.integer("fee_qredits").notNull().default(1),
+		paymentReference: t.text("payment_reference"),
+		paymentProofFileObjectId: t.text("payment_proof_file_object_id"),
+		paymentSubmittedAt: t.timestamp("payment_submitted_at"),
+		paymentRejectedNote: t.text("payment_rejected_note"),
+		paidAt: t.timestamp("paid_at"),
+		paymentConfirmedByUserId: t
+			.text("payment_confirmed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		adminDecision: t.text("admin_decision").$type<"approved" | "declined">(),
+		adminNote: t.text("admin_note"),
+		adminDecidedByUserId: t
+			.text("admin_decided_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		adminDecidedAt: t.timestamp("admin_decided_at"),
+		release: t.jsonb("release").$type<{
+			modeOfRelease: string
+			dateOfRelease: string
+			items: string[]
+			other: string
+		}>(),
+		releasedAt: t.timestamp("released_at"),
+		/** Issued notices keyed by document kind (the builder input, as issued). */
+		notices: t
+			.jsonb("notices")
+			.notNull()
+			.default(sql`'{}'::jsonb`)
+			.$type<Record<string, Record<string, unknown>>>(),
+		history: t
+			.jsonb("history")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<
+				Array<{ at: string; status: string; byUserId: string | null; note?: string | null }>
+			>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("notarial_requests_reference_no_uidx").on(t.referenceNo),
+		index("notarial_requests_client_user_id_idx").on(t.clientUserId),
+		index("notarial_requests_enp_user_id_idx").on(t.enpUserId),
+		index("notarial_requests_status_idx").on(t.status),
+		index("notarial_requests_registry_act_id_idx").on(t.registryActId),
+	]
+)
+
 /** Rule 24-10-14-SC (e): full protest proceedings for drafts, bills, notes. */
 export const registryProtestProceedings = createTable("registry_protest_proceedings", t => ({
 	registryActId: t
@@ -7244,6 +7393,8 @@ export const documentReviewRequestFiles = createTable(
 				signingStatus?: "pre_signed" | "to_sign" | null
 				/** Hybrid documents only: this signer's mode. */
 				appearanceMode?: "in_person" | "remote" | null
+				/** Party 0 only: the uploader is the requester and does not sign ("I'm not a signer"). */
+				requesterOnly?: boolean
 				signedAt: string | null
 				signedLocation: string | null
 			}[]

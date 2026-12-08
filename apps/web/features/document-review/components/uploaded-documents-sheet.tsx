@@ -82,6 +82,7 @@ export function UploadedDocumentsSheet({
 	selectionMissing = false,
 	offscreen = false,
 	floatingAction,
+	collapsedBottomSpacerClassName = FLOATING_NEXT_SPACER,
 }: {
 	documents: UploadedDocument[]
 	/** Omit to list the files without a remove button (e.g. on the details step). */
@@ -120,7 +121,7 @@ export function UploadedDocumentsSheet({
 	renderRowEnd?: (doc: UploadedDocument, index: number) => React.ReactNode
 	/** Accessible name of the sheet. */
 	label?: string
-	/** Next was tapped before any document was picked: rows and checkboxes turn red. */
+	/** Next was tapped before any document was picked: rows and radio buttons turn red. */
 	selectionMissing?: boolean
 	/**
 	 * Slide the sheet off screen and out of sight while the on-screen keyboard is up for a
@@ -133,6 +134,11 @@ export function UploadedDocumentsSheet({
 	 * inside the sheet, so it follows the edge as the sheet opens, closes or is dragged.
 	 */
 	floatingAction?: React.ReactNode
+	/**
+	 * Room under the collapsed header for whatever is pinned over the sheet's bottom (the
+	 * floating Next, or a page's Cancel row). Defaults to the create transaction clearance.
+	 */
+	collapsedBottomSpacerClassName?: string
 }) {
 	const [expandedState, setExpandedState] = React.useState(false)
 	const expanded = expandedProp ?? expandedState
@@ -423,25 +429,21 @@ export function UploadedDocumentsSheet({
 										>
 											<span
 												aria-hidden="true"
-												data-testid="uploaded-document-checkbox"
+												data-testid="uploaded-document-radio"
 												data-checked={isCurrent ? "true" : undefined}
 												className={cn(
-													"border-muted-foreground bg-background flex size-[22px] shrink-0 items-center justify-center rounded-[6px] border-[1.75px] text-transparent",
-													isCurrent &&
-														"border-[#1e3a8a] bg-[#1e3a8a] text-white dark:border-[#8fb4ff] dark:bg-[#8fb4ff] dark:text-[#061530]",
+													"border-muted-foreground bg-background flex size-[22px] shrink-0 items-center justify-center rounded-full border-[1.75px]",
+													isCurrent && "border-[#1e3a8a] dark:border-[#8fb4ff]",
 													selectionMissing &&
 														"border-destructive shadow-[0_0_0_3px_color-mix(in_oklab,var(--destructive)_20%,transparent)]"
 												)}
 											>
-												<svg viewBox="0 0 24 24" fill="none" className="size-3.5">
-													<path
-														d="M5 12.5l4.5 4.5L19 7.5"
-														stroke="currentColor"
-														strokeWidth="2.6"
-														strokeLinecap="round"
-														strokeLinejoin="round"
-													/>
-												</svg>
+												<span
+													className={cn(
+														"size-3 rounded-full",
+														isCurrent ? "bg-[#1e3a8a] dark:bg-[#8fb4ff]" : "bg-transparent"
+													)}
+												/>
 											</span>
 											{fileInfo}
 											<span className="sr-only">
@@ -500,7 +502,7 @@ export function UploadedDocumentsSheet({
 					</ul>
 				</div>
 				{showList ? null : (
-					<div aria-hidden="true" className={cn("shrink-0", FLOATING_NEXT_SPACER)} />
+					<div aria-hidden="true" className={cn("shrink-0", collapsedBottomSpacerClassName)} />
 				)}
 			</section>
 			<UploadedDocumentPreviewSheet

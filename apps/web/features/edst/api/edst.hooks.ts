@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import * as React from "react"
+import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query"
 
 import type {
 	AppointmentEdstDocument,
@@ -25,10 +26,69 @@ export function useEdstDocumentsQuery(
 	id: string,
 	options?: { enabled?: boolean }
 ) {
+	const queryClient = useQueryClient()
+	const enabled = options?.enabled ?? true
+
+	// `editable` is computed on the server from the appointment/review status. The list can be
+	// fetched while the quote is still unpaid (editable: false). The appointment and review
+	// queries on the page are refreshed by polling and sockets; when either one's status
+	// changes, re-read the eDST list too so the inputs unlock without a page reload.
+	React.useEffect(() => {
+		if (!enabled || !id) return
+		const readStatus = (query: Query): string | null => {
+			const key = query.queryKey as readonly unknown[]
+			const path = Array.isArray(key[0]) ? (key[0] as unknown[]) : []
+			const isAppointment = path[0] === "appointment" && path[1] === "get"
+			const isReview = path[0] === "documentReviewRequest" && path[1] === "get"
+			if (!isAppointment && !isReview) return null
+			const data = query.state.data as
+				| {
+						status?: unknown
+						id?: unknown
+						approvedAppointmentId?: unknown
+						quoteAppointmentId?: unknown
+				  }
+				| undefined
+			if (!data || typeof data.status !== "string") return null
+			const related =
+				source === "appointment"
+					? isAppointment
+						? data.id === id
+						: data.approvedAppointmentId === id || data.quoteAppointmentId === id
+					: isReview && data.id === id
+			return related ? data.status : null
+		}
+		const cache = queryClient.getQueryCache()
+		const statuses = new Map<string, string>()
+		for (const query of cache.getAll()) {
+			const status = readStatus(query)
+			if (status !== null) statuses.set(query.queryHash, status)
+		}
+		return cache.subscribe(event => {
+			if (event.type !== "updated" && event.type !== "added") return
+			const status = readStatus(event.query)
+			if (status === null) return
+			const cacheKey = event.query.queryHash
+			const previous = statuses.get(cacheKey)
+			statuses.set(cacheKey, status)
+			if (previous === undefined || previous === status) return
+			void queryClient.invalidateQueries({
+				queryKey:
+					source === "appointment"
+						? api.appointment.listEdstDocuments.key({ input: { id } })
+						: api.documentReviewRequest.listEdstDocuments.key({ input: { id } }),
+			})
+		})
+	}, [enabled, id, queryClient, source])
+
 	return useQuery<AppointmentEdstDocumentsResponse>({
 		...api[source].listEdstDocuments.queryOptions({ input: { id } }),
-		enabled: options?.enabled ?? true,
+		enabled,
 		staleTime: 30 * 1000,
+		// editable depends on the appointment/review status. A list cached while the quote
+		// was unpaid says editable: false, so re-read it whenever the card (re)mounts instead
+		// of leaving the eDST inputs disabled until the cache goes stale or the page reloads.
+		refetchOnMount: "always",
 	})
 }
 

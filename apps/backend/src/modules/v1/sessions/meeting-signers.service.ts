@@ -7,6 +7,7 @@ import {
 	defaultSignerAppearance,
 	documentSigningInputFromUnknown,
 	expectedSessionSignerCountForDocumentSigning,
+	isRequesterOnlyParty,
 	isQueuedSignerAdmission,
 	orderQueuedSignersBySchedule,
 	sessionUsesVideoMeeting,
@@ -114,6 +115,7 @@ import {
 	toSignInvitedPartyEmailsFromSigningDetails,
 	toSignUserIdsFromSigningDetails,
 } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
+import { uploadListAnnotationsFromSigningDetails } from "@/modules/v1/quicksign/lib/upload-list-annotations"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { isSealedQsignProject } from "@/modules/v1/registry/lib/registry-act-populate-guard"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
@@ -398,6 +400,29 @@ export class MeetingSignersService {
 				participant.signingStatus = annotation.signingStatus
 				participant.signedAt = annotation.signedAt
 				participant.signedLocation = annotation.signedLocation
+			}
+			// Who the uploader listed on this document, so Add Signers starts prefilled.
+			if (apt.sessionMode !== "hybrid") {
+				const uploadList = uploadListAnnotationsFromSigningDetails(details, {
+					clientUserId: apt.clientUserId,
+					emailByUserId,
+				})
+				for (const participant of out) {
+					if (uploadList.onlyMe) participant.documentOnlyMe = true
+					// "I'm not a signer" on this document: Add Signers leaves the uploader out.
+					if (
+						uploadList.requesterOnly &&
+						participant.role === "client" &&
+						participant.userId === apt.clientUserId
+					) {
+						participant.documentUploaderRequesterOnly = true
+					}
+					const listed = uploadList.byUserId.get(participant.userId)
+					if (!listed) continue
+					participant.onUploadList = true
+					participant.uploadName = listed.uploadName
+					participant.uploadRole = listed.uploadRole
+				}
 			}
 		}
 		return out
@@ -745,6 +770,7 @@ export class MeetingSignersService {
 		// viewers below, while to-sign parties still receive live signing fields.
 		const preSignedClientPrincipalId =
 			isPreSigned &&
+			!(await this.isRequesterOnlyUploader(apt.id, documentId)) &&
 			apt.clientUserId &&
 			apt.clientUserId !== apt.enpUserId &&
 			!nonEnp.some(signer => signer.userId === apt.clientUserId)
@@ -898,8 +924,7 @@ export class MeetingSignersService {
 			isPreSigned,
 			sessionMode: apt.sessionMode,
 		})
-		const qsignLinksSent =
-			!isPreSigned && Boolean(quicksignProject.principalSigningInviteSentAt)
+		const qsignLinksSent = !isPreSigned && Boolean(quicksignProject.principalSigningInviteSentAt)
 		if (signerRowsSync === "reconcile" && qsignLinksSent) {
 			const existingQsignSigners = await db
 				.select({
@@ -4648,12 +4673,25 @@ export class MeetingSignersService {
 	 * IEN review queues create one QuickSign appointment per document. If finalize was retried
 	 * after `appointment_id` was set but before signers were assigned, repair rows so PDF view works.
 	 */
+	/** "I'm not a signer": party 0 of this document's signing details is only the requester. */
+	private async isRequesterOnlyUploader(
+		appointmentId: string,
+		documentId: string
+	): Promise<boolean> {
+		const details = await reviewFileSigningDetailsForAppointmentFile(appointmentId, documentId)
+		return isRequesterOnlyParty(documentSigningInputFromUnknown(details)?.parties[0])
+	}
+
 	private async backfillMeetingSignatureRequestsIfMissing(
 		appointmentId: string,
 		documentId: string,
 		enpUserId: string,
-		clientUserId: string | null
+		bookingClientUserId: string | null
 	): Promise<void> {
+		// A requester-only uploader is never seeded as a signer.
+		const clientUserId = (await this.isRequesterOnlyUploader(appointmentId, documentId))
+			? null
+			: bookingClientUserId
 		const [existing] = await db
 			.select({ id: meetingSignatureRequests.id })
 			.from(meetingSignatureRequests)

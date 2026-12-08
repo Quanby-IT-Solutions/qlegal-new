@@ -45,6 +45,70 @@ import {
 } from "@/features/edst/lib/edst-receipt-draft"
 import { edstReceiptIsSaved } from "@/features/edst/lib/edst-session-start-gate"
 
+
+/** Smallest gap between the layout and visual viewport bottoms that counts as the keyboard being open. */
+const KEYBOARD_OPEN_MIN_INSET_PX = 120
+/** Gap kept above the sheet while the keyboard is open. */
+const KEYBOARD_TOP_GAP_PX = 8
+/** Delay before a blur counts as leaving every field, so moving between fields doesn't flicker. */
+const FIELD_BLUR_DEBOUNCE_MS = 150
+
+/**
+ * Bounds a bottom sheet to the visual viewport. With the iOS keyboard open the layout viewport
+ * keeps its full height (and the page may be panned), so a `bottom`-anchored `fixed` sheet can
+ * end up partly off-screen. While the keyboard is open the sheet is pinned to the visual
+ * viewport's top with an explicit height, so its header, scrolling body and footer all fit.
+ */
+function useViewportCappedSheetStyle(open: boolean): React.CSSProperties | undefined {
+	const [style, setStyle] = React.useState<React.CSSProperties>()
+
+	React.useEffect(() => {
+		if (!open) {
+			setStyle(undefined)
+			return
+		}
+		const viewport = window.visualViewport
+		if (!viewport) return
+
+		const update = () => {
+			const keyboardInset = Math.max(
+				0,
+				Math.round(window.innerHeight - viewport.height - viewport.offsetTop)
+			)
+			if (keyboardInset >= KEYBOARD_OPEN_MIN_INSET_PX) {
+				const height = Math.max(0, Math.round(viewport.height - KEYBOARD_TOP_GAP_PX))
+				setStyle({
+					top: Math.round(viewport.offsetTop) + KEYBOARD_TOP_GAP_PX,
+					bottom: "auto",
+					height,
+					maxHeight: height,
+				})
+				return
+			}
+			setStyle({
+				maxHeight: Math.round(Math.min(viewport.height, window.innerHeight * 0.9)),
+			})
+		}
+		update()
+		viewport.addEventListener("resize", update)
+		viewport.addEventListener("scroll", update)
+		window.addEventListener("resize", update)
+		return () => {
+			viewport.removeEventListener("resize", update)
+			viewport.removeEventListener("scroll", update)
+			window.removeEventListener("resize", update)
+		}
+	}, [open])
+
+	return style
+}
+
+function isTextEntryElement(element: HTMLElement): boolean {
+	return element instanceof HTMLInputElement
+		? !element.readOnly
+		: element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement
+}
+
 /**
  * Mobile confirmed-appointment eDST editor: a bottom sheet with no inner cards,
  * sections split by separators, a single datetime-local payment field, and a
@@ -75,6 +139,40 @@ export function EnpConfirmedEdstSheet({
 	}>({})
 	const txnRef = React.useRef<HTMLInputElement>(null)
 	const paidAtRef = React.useRef<HTMLInputElement>(null)
+	const focusScrollTimeoutRef = React.useRef<number>(undefined)
+	const fieldBlurTimeoutRef = React.useRef<number>(undefined)
+	const [fieldFocused, setFieldFocused] = React.useState(false)
+	const sheetStyle = useViewportCappedSheetStyle(open)
+
+	React.useEffect(() => {
+		return () => {
+			window.clearTimeout(focusScrollTimeoutRef.current)
+			window.clearTimeout(fieldBlurTimeoutRef.current)
+		}
+	}, [])
+
+	React.useEffect(() => {
+		if (!open) setFieldFocused(false)
+	}, [open])
+
+	function onSheetFieldFocus(event: React.FocusEvent<HTMLDivElement>) {
+		const target = event.target
+		if (!(target instanceof HTMLElement)) return
+		window.clearTimeout(fieldBlurTimeoutRef.current)
+		if (isTextEntryElement(target)) setFieldFocused(true)
+		window.clearTimeout(focusScrollTimeoutRef.current)
+		focusScrollTimeoutRef.current = window.setTimeout(() => {
+			target.scrollIntoView({ block: "center" })
+		}, 300)
+	}
+
+	function onSheetFieldBlur() {
+		window.clearTimeout(fieldBlurTimeoutRef.current)
+		fieldBlurTimeoutRef.current = window.setTimeout(
+			() => setFieldFocused(false),
+			FIELD_BLUR_DEBOUNCE_MS
+		)
+	}
 
 	React.useEffect(() => {
 		setDrafts(previous => {
@@ -162,6 +260,7 @@ export function EnpConfirmedEdstSheet({
 			})
 			setDraft(activeDoc.fileObjectId, { ...draftFromDocument(savedDoc), saveError: null })
 			toast.success("eDST details saved.")
+			onOpenChange(false)
 		} catch (e) {
 			const message = getOrpcMutationErrorMessage(e, "Could not save eDST details.")
 			setDraft(activeDoc.fileObjectId, { ...activeDraft, saveError: message })
@@ -193,13 +292,14 @@ export function EnpConfirmedEdstSheet({
 	const amountPhp = activeDoc ? quotedAmountPhp(activeDoc) : null
 
 	return (
-		<Sheet open={open} onOpenChange={onOpenChange}>
+		<Sheet open={open} onOpenChange={onOpenChange} disablePointerDismissal={false}>
 			<SheetContent
 				side="bottom"
-				className="gap-0 rounded-t-2xl p-0 sm:max-w-none"
+				className="max-h-[90dvh] gap-0 overflow-hidden rounded-t-2xl p-0 sm:max-w-none"
+				style={sheetStyle}
 				data-testid="enp-confirmed-edst-sheet"
 			>
-				<SheetHeader className="border-b px-4 pt-3 pb-3">
+				<SheetHeader className="shrink-0 border-b px-4 pt-3 pb-3">
 					<SheetTitle className="pr-10 text-lg font-semibold">BIR eDST receipt details</SheetTitle>
 					<SheetDescription className="sr-only">
 						Enter the BIR eDST receipt payment details, then save.
@@ -209,7 +309,12 @@ export function EnpConfirmedEdstSheet({
 					</div>
 				</SheetHeader>
 				{activeDoc && activeDraft ? (
-					<div className="min-h-0 flex-1 overflow-y-auto">
+					<div
+						data-testid="enp-confirmed-edst-sheet-body"
+						className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain"
+						onFocus={onSheetFieldFocus}
+						onBlur={onSheetFieldBlur}
+					>
 						{documents.length > 1 ? (
 							<div className="border-b px-4 py-3">
 								<label className="block space-y-1.5">
@@ -369,11 +474,27 @@ export function EnpConfirmedEdstSheet({
 							) : null}
 						</div>
 						<div className="px-4 py-3">
-							<EdstCertificatePreview
-								doc={activeDoc}
-								label={documentLabel(activeDoc, activeIndex >= 0 ? activeIndex : 0)}
-								draft={activeDraft}
-							/>
+							{fieldFocused ? (
+								<Button
+									type="button"
+									variant="outline"
+									className="h-10 w-full rounded-lg text-sm"
+									onClick={() => {
+										if (document.activeElement instanceof HTMLElement) {
+											document.activeElement.blur()
+										}
+										setFieldFocused(false)
+									}}
+								>
+									Show preview
+								</Button>
+							) : (
+								<EdstCertificatePreview
+									doc={activeDoc}
+									label={documentLabel(activeDoc, activeIndex >= 0 ? activeIndex : 0)}
+									draft={activeDraft}
+								/>
+							)}
 							{activeDraft.saveError ? (
 								<p className="text-destructive mt-2 text-sm" role="alert">
 									{activeDraft.saveError}
@@ -386,7 +507,7 @@ export function EnpConfirmedEdstSheet({
 						No documents need eDST details on this appointment.
 					</p>
 				)}
-				<SheetFooter className="border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+				<SheetFooter className="shrink-0 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
 					<Button
 						type="button"
 						className={cn("h-12 w-full rounded-xl text-base font-semibold")}

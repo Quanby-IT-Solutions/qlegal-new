@@ -67,6 +67,7 @@ export default async function PublicProfilePage({ params, searchParams }: PagePr
 		<Navbar
 			user={user ? { name: user.name, email: user.email, image: user.image } : null}
 			homeHref={homeHrefForRole(sessionProfile?.role)}
+			role={sessionProfile?.role}
 			items={landingNavItemsForSubpage()}
 		/>
 	)

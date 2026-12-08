@@ -781,6 +781,7 @@ export {
 	defaultSessionSignerRolesForSigningMode,
 	expectedSessionSignerCountForDocumentSigning,
 	quotedSessionSignerCountForDocumentSigning,
+	isRequesterOnlyParty,
 	quotedSessionSignerRolesFromDocumentSigning,
 	documentSigningInputFromUnknown,
 	sessionSignerRolesFromDocumentSigning,
@@ -848,6 +849,7 @@ export * from "./modules/v1/shared/external-payment.schema.js"
 export * from "./modules/v1/shared/external-paid-fee.js"
 export * from "./modules/v1/client-billing/client-billing.schema.js"
 export * from "./modules/v1/notarial-record-requests/index.js"
+export * from "./modules/v1/notarial-requests/index.js"
 export * from "./modules/v1/notario-billing/notario-billing.schema.js"
 export {
 	collectNotarialCredentialIssues,
@@ -1608,12 +1610,17 @@ export type {
 export {
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
 	DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS,
+	DOCUMENT_REVIEW_OPEN_POOL_MAX_ENP_DECLINES,
 	DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS,
 	DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS,
 	documentReviewOpenPoolExpiresAt,
 	documentReviewQuoteSendExpiresAt,
+	isOpenPoolClientSchedulePast,
 	isOpenPoolUploadWithinRetention,
+	openPoolCancelInsteadOfReleaseNotice,
+	openPoolCancelInsteadOfReleaseReason,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export type { OpenPoolCancelInsteadOfReleaseReason } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	availableDocumentCategories,
 	availableDocumentQuoteWindowOpen,
@@ -2065,6 +2072,29 @@ export {
 	type ProfessionalRole,
 	type ProfessionalValidity,
 } from "./modules/v1/admin/admin-professionals.schema.js"
+export {
+	AdminManualIdentityImageSchema,
+	AdminManualIdentityImageUploadResultSchema,
+	AdminManualIdentityInputSchema,
+	AdminManualIdentityRecordSchema,
+	AdminManualIdentitySummarySchema,
+	AdminSaveManualIdentityInputSchema,
+	MANUAL_ID_DEFAULT_REASON,
+	MANUAL_ID_IMAGE_MAX_BYTES,
+	MANUAL_ID_IMAGE_MIMES,
+	MANUAL_ID_ISSUING_AUTHORITY,
+	MANUAL_ID_TYPE_LABELS,
+	MANUAL_ID_TYPE_OTHER,
+	ManualIdExpiryKindEnum,
+	ManualIdTypeOptionEnum,
+	ManualIdYmdSchema,
+	manilaTodayYmd,
+	type AdminManualIdentityImageUploadResult,
+	type AdminManualIdentityRecord,
+	type AdminManualIdentitySummary,
+	type AdminSaveManualIdentityInput,
+	type ManualIdTypeOption,
+} from "./modules/v1/admin/admin-manual-identity.schema.js"
 export {
 	SIGNER_ACCOUNT_SEARCH_MAX_RESULTS,
 	SIGNER_ACCOUNT_SEARCH_MIN_LENGTH,

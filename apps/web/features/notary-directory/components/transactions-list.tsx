@@ -90,6 +90,7 @@ export function TransactionsList({
 	viewerId,
 	viewControls,
 	renderCalendar,
+	renderDayStrip,
 	onViewDetails,
 }: {
 	appointments: Appointment[]
@@ -98,6 +99,15 @@ export function TransactionsList({
 	renderCalendar?: (filters: {
 		matches: (appointment: Appointment) => boolean
 		day: Date | null
+	}) => React.ReactNode
+	/**
+	 * Mobile list view: a collapsed calendar (week strip) above the rows. Picking a day
+	 * narrows the rows to it, the same as the Date filter.
+	 */
+	renderDayStrip?: (args: {
+		matchesQuery: (appointment: Appointment) => boolean
+		day: Date | null
+		onSelectDay: (day: Date) => void
 	}) => React.ReactNode
 	viewControls?: React.ReactNode
 	onViewDetails: (appointment: Appointment) => void
@@ -119,6 +129,10 @@ export function TransactionsList({
 			)
 		},
 		[day, deferredSearch]
+	)
+	const matchesQuery = React.useCallback(
+		(appointment: Appointment) => matchesSearch(appointment, deferredSearch),
+		[deferredSearch]
 	)
 
 	const transactions = React.useMemo(() => {
@@ -319,6 +333,7 @@ export function TransactionsList({
 					</div>
 				</DialogContent>
 			</Dialog>
+			{renderDayStrip ? renderDayStrip({ matchesQuery, day, onSelectDay: setDay }) : null}
 			{renderCalendar ? (
 				renderCalendar({ matches, day })
 			) : loading ? (

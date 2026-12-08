@@ -29,6 +29,7 @@ import {
 	NOTARIZATION_TYPE_LABELS,
 	SESSION_MODE_LABELS,
 } from "@/features/appointments/lib/labels"
+import { useBookingClientSessionEntry } from "@/features/appointments/lib/use-booking-client-session-entry"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import { clientAppointmentNextStep } from "@/features/session-flow/lib/next-step-guidance"
@@ -121,6 +122,7 @@ function TransactionDetailsBody({
 		appointmentPurpose: appointment.appointmentPurpose,
 		clientStatus,
 	})
+	const sessionEntry = useBookingClientSessionEntry(appointment, viewerIsClient)
 	const signedQ = useSignedDocumentsQuery(replaceOriginals)
 	const notarizedLink = notarizedDocumentLinkState({
 		replaceOriginals,
@@ -216,6 +218,11 @@ function TransactionDetailsBody({
 							notarizationComplete,
 						})}
 					/>
+				) : null}
+				{viewerIsClient && sessionEntry ? (
+					<Link href={sessionEntry.href} className={cn(buttonVariants(), "w-full")}>
+						Join session
+					</Link>
 				) : null}
 				{appointment.viewerIsGuestInvitee
 					? (() => {

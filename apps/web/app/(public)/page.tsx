@@ -75,6 +75,7 @@ export default async function Page() {
 				<Navbar
 					user={user ? { name: user.name, email: user.email, image: user.image } : null}
 					homeHref={homeHref}
+					role={profile?.role}
 				/>
 				<main id="main">
 					{/* Wireframe order: hero → ENS announcement → help paths → … */}

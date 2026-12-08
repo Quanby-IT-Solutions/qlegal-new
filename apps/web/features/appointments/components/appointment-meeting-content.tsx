@@ -99,6 +99,7 @@ import {
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
+import { isInitiatedQsignAttachment } from "@/features/appointments/lib/attachment-signing-project-gate"
 import {
 	useAppointmentAttachmentsQuery,
 	useApproveUnfinishedClientExtensionMutation,
@@ -106,6 +107,8 @@ import {
 	useDeleteMeetingRecordingMutation,
 	useGrantEnpFaultMeetingExtensionMutation,
 	useListMeetingDocumentSignersQuery,
+	useSharedNotaryPresencePoll,
+	SessionNotaryPresenceProvider,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
@@ -160,15 +163,18 @@ import { useClientNotarizationCompleteToast } from "@/features/appointments/lib/
 import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
+import { useLobbyLocationStatusQuery } from "@/features/sessions/api/location-verification.hooks"
 import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
 import { env } from "@/env"
 
 import { useRecordingStart } from "../hooks/use-recording-start"
+import { appointmentLobbyPath } from "../lib/appointment-lobby-routes"
 import {
 	isConsultationEndSessionBlocked,
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
 import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
+import { shouldRedirectMeetingToLobby } from "../lib/live-session-lobby-redirect"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { liveKitTokenRefreshDelayMs } from "../lib/livekit-token-expiry"
 import {
@@ -191,6 +197,10 @@ import {
 	notarizationCompleteBlocksCancel,
 	STANDARD_END_SESSION_CONFIRM_COPY,
 } from "../lib/meeting-client-no-show"
+import {
+	isLocationVerificationJoinError,
+	resolveMeetingConnectionIssue,
+} from "../lib/meeting-connection-issue"
 import {
 	clientPaysExtensionActionLabel,
 	enpCoversExtensionActionLabel,
@@ -226,7 +236,11 @@ import {
 } from "./meeting/document/document-sign-turn"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
-import { CompactPeopleList, type CompactPanelState } from "./meeting/meeting-compact-stage"
+import {
+	CompactPeopleList,
+	isCompactDockedPanelTab,
+	type CompactPanelState,
+} from "./meeting/meeting-compact-stage"
 import {
 	DynamicEnbSigningModal,
 	DynamicMeetingPaymentPanel,
@@ -287,13 +301,19 @@ const NO_SHOW_CANCEL_ACTION_CLASS =
 
 export function AppointmentMeetingConnectionIssueDialog({
 	appointmentsHomeHref,
-	error: _error,
+	lobbyHref,
+	error,
 	onRetry,
 }: {
 	appointmentsHomeHref: Route
+	lobbyHref?: Route
 	error: string
 	onRetry: () => void
 }) {
+	const issue = resolveMeetingConnectionIssue(error)
+	const goToLobby = issue.primaryAction === "lobby" && Boolean(lobbyHref)
+	const isMediaIssue = issue.kind === "media"
+
 	return (
 		<Dialog open>
 			<DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
@@ -308,54 +328,89 @@ export function AppointmentMeetingConnectionIssueDialog({
 									Meeting connection needs attention
 								</DialogTitle>
 								<DialogDescription className="text-sm leading-6">
-									We could not open the encrypted video room. Your appointment is still available;
-									use the lobby to recheck session readiness, identity, location, and device access.
+									{isMediaIssue
+										? "We could not open the encrypted video room. Check that this browser can use your camera and microphone, then try again."
+										: goToLobby
+											? "We could not open the encrypted video room. Your appointment is still available; finish the required checks in the session lobby, then enter the meeting."
+											: "We could not open the encrypted video room. Your appointment is still available; try again, or reopen the session lobby."}
 								</DialogDescription>
 							</div>
 						</div>
 					</DialogHeader>
 
 					<div className="border-destructive/20 bg-destructive/5 text-destructive rounded-lg border px-3 py-2 text-sm">
-						Check your camera and microphone permissions, then try again. Make sure a working camera
-						and microphone are available on this device.
+						{issue.message}
 					</div>
 
-					<div className="grid gap-3 sm:grid-cols-3">
-						<div className="rounded-lg border p-3">
-							<HugeiconsIcon icon={Video01Icon} className="text-primary size-4" strokeWidth={2} />
-							<p className="mt-2 text-sm font-medium">Video room</p>
-							<p className="text-muted-foreground mt-1 text-xs leading-5">
-								Make sure a working camera and microphone are available.
-							</p>
+					{isMediaIssue ? (
+						<div className="grid gap-3 sm:grid-cols-3">
+							<div className="rounded-lg border p-3">
+								<HugeiconsIcon icon={Video01Icon} className="text-primary size-4" strokeWidth={2} />
+								<p className="mt-2 text-sm font-medium">Video room</p>
+								<p className="text-muted-foreground mt-1 text-xs leading-5">
+									Make sure a working camera and microphone are available.
+								</p>
+							</div>
+							<div className="rounded-lg border p-3">
+								<HugeiconsIcon icon={RefreshIcon} className="text-primary size-4" strokeWidth={2} />
+								<p className="mt-2 text-sm font-medium">Retry</p>
+								<p className="text-muted-foreground mt-1 text-xs leading-5">
+									Try again after allowing camera and microphone permissions.
+								</p>
+							</div>
+							<div className="rounded-lg border p-3">
+								<HugeiconsIcon
+									icon={Calendar03FreeIcons}
+									className="text-primary size-4"
+									strokeWidth={2}
+								/>
+								<p className="mt-2 text-sm font-medium">Lobby</p>
+								<p className="text-muted-foreground mt-1 text-xs leading-5">
+									Reopen checks before entering the meeting room.
+								</p>
+							</div>
 						</div>
-						<div className="rounded-lg border p-3">
-							<HugeiconsIcon icon={RefreshIcon} className="text-primary size-4" strokeWidth={2} />
-							<p className="mt-2 text-sm font-medium">Retry</p>
-							<p className="text-muted-foreground mt-1 text-xs leading-5">
-								Try again after allowing camera and microphone permissions.
-							</p>
+					) : (
+						<div className="grid gap-3 sm:grid-cols-2">
+							<div className="rounded-lg border p-3">
+								<HugeiconsIcon
+									icon={Calendar03FreeIcons}
+									className="text-primary size-4"
+									strokeWidth={2}
+								/>
+								<p className="mt-2 text-sm font-medium">Lobby</p>
+								<p className="text-muted-foreground mt-1 text-xs leading-5">
+									Finish location, identity, and device checks before entering the meeting.
+								</p>
+							</div>
+							<div className="rounded-lg border p-3">
+								<HugeiconsIcon icon={RefreshIcon} className="text-primary size-4" strokeWidth={2} />
+								<p className="mt-2 text-sm font-medium">
+									{goToLobby ? "Return and continue" : "Retry"}
+								</p>
+								<p className="text-muted-foreground mt-1 text-xs leading-5">
+									{goToLobby
+										? "Open the lobby to complete the step that blocked this connection."
+										: "Try again after checking your connection, then reopen the lobby if it still fails."}
+								</p>
+							</div>
 						</div>
-						<div className="rounded-lg border p-3">
-							<HugeiconsIcon
-								icon={Calendar03FreeIcons}
-								className="text-primary size-4"
-								strokeWidth={2}
-							/>
-							<p className="mt-2 text-sm font-medium">Lobby</p>
-							<p className="text-muted-foreground mt-1 text-xs leading-5">
-								Reopen checks before entering the meeting room.
-							</p>
-						</div>
-					</div>
+					)}
 				</div>
 
 				<DialogFooter className="mx-0 mb-0 w-full flex-row flex-wrap items-center justify-between gap-3 border-t px-6 pt-4 pb-6">
 					<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "ghost" })}>
 						Back to appointments
 					</Link>
-					<Button type="button" onClick={onRetry}>
-						Try again
-					</Button>
+					{goToLobby && lobbyHref ? (
+						<Link href={lobbyHref} className={buttonVariants()}>
+							Go to lobby
+						</Link>
+					) : (
+						<Button type="button" onClick={onRetry}>
+							Try again
+						</Button>
+					)}
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
@@ -385,6 +440,14 @@ export function AppointmentMeetingContent({
 	const issueJoin = useIssueJoinTokenMutation()
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const startSession = useAppointmentStatusMutation()
+	const meetingLobbyHref = appointmentLobbyPath(appointmentId)
+	const meetingIsConsultation = (apt?.appointmentPurpose ?? "notarization") === "consultation"
+	const canOpenVideoMeeting = Boolean(
+		isGuestInvite || (apt && canAccessMeetingLobby(apt, { viewerUserId: session?.user?.id }))
+	)
+	const lobbyLocationStatusQ = useLobbyLocationStatusQuery(appointmentId, {
+		enabled: !isGuestInvite && !meetingIsConsultation && Boolean(apt && canOpenVideoMeeting),
+	})
 	const applyClientNoShow = useApplyClientNoShowMutation()
 	const applyEnpNoShow = useApplyEnpNoShowMutation()
 	const recordingsQ = useMeetingRecordingsQuery(payload?.sessionRoomId ? appointmentId : undefined)
@@ -798,7 +861,8 @@ export function AppointmentMeetingContent({
 	const clientNoShowGraceMinutes = payload?.clientNoShowGraceMinutes ?? 10
 	const enpNoShowGraceMinutes = payload?.enpNoShowGraceMinutes ?? 10
 	/** Only hybrid turns this off; REN / IEN (and not-yet-loaded) keep the client no-show flow. */
-	const clientNoShowEnabled = clientNoShowAppliesToSession(apt?.sessionMode)
+	const uploaderRequesterOnly = payload?.uploaderRequesterOnly === true
+	const clientNoShowEnabled = clientNoShowAppliesToSession(apt?.sessionMode, uploaderRequesterOnly)
 	const cancelAppointment = useCancelAppointmentMutation()
 	const renInSessionCancelPreviewQ = useClientCancelPreviewQuery(
 		appointmentId,
@@ -957,6 +1021,21 @@ export function AppointmentMeetingContent({
 	const hasPreSignedMeetingDocuments = (
 		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
 	).some(a => a.signingMode === "pre_signed")
+	// One notary-presence poll per session (PR #1296 Q1): poll one qsign document's signers list
+	// and expose its meeting-level notaryPresent to the document cards through context.
+	const notaryPresenceDocumentId = (
+		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+	).find(isInitiatedQsignAttachment)?.fileObjectId
+	const sessionNotaryPresence = useSharedNotaryPresencePoll({
+		meetingId: appointmentId,
+		documentId: notaryPresenceDocumentId,
+		enabled:
+			!isEnp &&
+			!isConsultation &&
+			Boolean(payload?.sessionRoomId) &&
+			// In-person sessions have no notary-presence gate (server reports notaryPresent true).
+			(apt?.sessionMode === "remote" || apt?.sessionMode === "hybrid"),
+	})
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const myEnbPending = enbSigningData?.myPending ?? []
@@ -968,6 +1047,7 @@ export function AppointmentMeetingContent({
 		clientHasJoinedRoom,
 		appointmentPurpose: apt?.appointmentPurpose,
 		enbSigningStatus,
+		uploaderRequesterOnly,
 	})
 	const showNoShowCancelButton = isEnp && clientNoShowEligible && keepWaitingAfterNoShow
 	const showEnpNoShowCancelButton =
@@ -1237,6 +1317,21 @@ export function AppointmentMeetingContent({
 			} else {
 				void queryClient.invalidateQueries({ queryKey: api.session.key() })
 			}
+			// The compact Sign tab / "Sign now" banner follow each card's Sign Document button, which
+			// also depends on the field-placement status (ENP confirmation of secretary-placed fields).
+			// oRPC .key() is a partial-matching key, so without a document id this covers every
+			// document of this meeting.
+			void queryClient.invalidateQueries({
+				queryKey: api.qsignSigning.getFieldPlacementStatus.key({
+					input: {
+						kind: "meeting",
+						appointmentId,
+						...(event.documentFileObjectId
+							? { documentFileObjectId: event.documentFileObjectId }
+							: {}),
+					},
+				}),
+			})
 		})
 		return () => off()
 	}, [appointmentId, aptQ, attachmentsQ, enbSigningQ, payload?.sessionRoomId, queryClient])
@@ -1360,10 +1455,12 @@ export function AppointmentMeetingContent({
 							)
 							return
 						} catch (e) {
+							// Local lobby ack without a DB row — force the in-meeting dialog so signing
+							// cannot open against a missing `ien_notarial_attestations` record.
+							writeRenLobbyAttestationAck(renLobbyAttestationStorageKey(appointmentId, role), false)
 							toast.error(
 								getOrpcMutationErrorMessage(e, "Could not record your notarial acknowledgment.")
 							)
-							return
 						}
 					}
 
@@ -1623,6 +1720,41 @@ export function AppointmentMeetingContent({
 			}
 		})()
 	}
+
+	const locationStatusReady = lobbyLocationStatusQ.isSuccess || lobbyLocationStatusQ.isError
+	const locationVerified = lobbyLocationStatusQ.data?.verified === true
+	const issueJoinLocationFailed = Boolean(error && isLocationVerificationJoinError(error))
+
+	React.useEffect(() => {
+		if (
+			!shouldRedirectMeetingToLobby({
+				isGuestInvite,
+				isConsultation: meetingIsConsultation,
+				canOpenMeeting: Boolean(
+					apt && canAccessMeetingLobby(apt, { viewerUserId: session?.user?.id })
+				),
+				locationStatusReady,
+				locationVerified,
+				issueJoinLocationFailed,
+			})
+		) {
+			return
+		}
+		clearJoinPayload(appointmentId)
+		setPayload(null)
+		router.replace(meetingLobbyHref)
+	}, [
+		appointmentId,
+		apt,
+		isGuestInvite,
+		issueJoinLocationFailed,
+		locationStatusReady,
+		locationVerified,
+		meetingIsConsultation,
+		meetingLobbyHref,
+		router,
+		session?.user?.id,
+	])
 
 	React.useEffect(() => {
 		let cancelled = false
@@ -2174,6 +2306,7 @@ export function AppointmentMeetingContent({
 		const confirmVariant = endSessionConfirmVariant({
 			sessionMode: apt?.sessionMode,
 			clientHasJoinedRoom,
+			uploaderRequesterOnly,
 		})
 		if (confirmVariant === "hybrid") {
 			setEndHybridSessionOpen(true)
@@ -2439,13 +2572,35 @@ export function AppointmentMeetingContent({
 			/>
 		)
 	}
+	const redirectingToLobby = shouldRedirectMeetingToLobby({
+		isGuestInvite,
+		isConsultation: meetingIsConsultation,
+		canOpenMeeting: Boolean(apt && canAccessMeetingLobby(apt, { viewerUserId: session?.user?.id })),
+		locationStatusReady,
+		locationVerified,
+		issueJoinLocationFailed,
+	})
+	const waitingForLobbyLocation =
+		!isGuestInvite &&
+		!meetingIsConsultation &&
+		Boolean(apt && canAccessMeetingLobby(apt, { viewerUserId: session?.user?.id })) &&
+		lobbyLocationStatusQ.isPending &&
+		!locationVerified
 	if (
 		(!payload?.token || !payload.livekitUrl?.trim()) &&
-		(issueJoin.isPending || issueGuestJoin.isPending || startSession.isPending)
+		(issueJoin.isPending ||
+			issueGuestJoin.isPending ||
+			startSession.isPending ||
+			waitingForLobbyLocation ||
+			redirectingToLobby)
 	) {
 		return (
 			<p className="text-muted-foreground px-4 py-8 text-sm">
-				{isGuestInvite ? "Joining meeting…" : "Connecting…"}
+				{isGuestInvite
+					? "Joining meeting…"
+					: redirectingToLobby
+						? "Opening the session lobby…"
+						: "Connecting…"}
 			</p>
 		)
 	}
@@ -2472,6 +2627,7 @@ export function AppointmentMeetingContent({
 				</div>
 				<AppointmentMeetingConnectionIssueDialog
 					appointmentsHomeHref={appointmentsHomeHref}
+					lobbyHref={isGuestInvite ? undefined : meetingLobbyHref}
 					error={connectionError}
 					onRetry={retryMeetingConnection}
 				/>
@@ -3034,12 +3190,17 @@ export function AppointmentMeetingContent({
 					selfDisplayHint={payload.displayName}
 					messages={(chatQ.data as SessionChatMessage[] | undefined) ?? []}
 					isLoading={chatQ.isLoading}
+					active={meetingSidebarTab === "chat" && (!isCompactLayout || compactPanelOpen)}
 				/>
 			</TabsContent>
 			<TabsContent
 				value="docs"
 				keepMounted={isCompactLayout}
-				className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pt-0.5 pb-2 sm:px-3"
+				className={
+					isCompactLayout
+						? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-0 pt-0 pb-0"
+						: "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pt-0.5 pb-2 sm:px-3"
+				}
 			>
 				<DynamicSessionDocumentsPanel
 					appointmentId={appointmentId}
@@ -3050,6 +3211,8 @@ export function AppointmentMeetingContent({
 					documentSigning={gatedDocumentSigning}
 					documentPlotting={documentPlotting}
 					onOpenPaymentTab={showPaymentTab ? () => setMeetingSidebarTab("payment") : undefined}
+					compact={isCompactLayout}
+					compactHeaderActive={isCompactLayout && compactPanelOpen && meetingSidebarTab === "docs"}
 				/>
 			</TabsContent>
 			{showPaymentTab ? (
@@ -3100,7 +3263,7 @@ export function AppointmentMeetingContent({
 		setCompactPanelOpen(true)
 	}
 
-	/** Bottom tab: open that panel in peek, or close it when it is already showing. */
+	/** Bottom tab: open that panel (docked, or peek for More panels), or close it when it is showing. */
 	function toggleCompactPanel(tab: string) {
 		if (compactPanelOpen && meetingSidebarTab === tab) {
 			setCompactPanelOpen(false)
@@ -3189,12 +3352,23 @@ export function AppointmentMeetingContent({
 	const firstCompactNotice = visibleCompactNotices[0]
 	const firstCompactNoticeIsPaymentReceived =
 		firstCompactNotice?.key === "payment" && firstCompactNotice.tone === "emerald"
+	// Short landscape + Documents: skip a leading payment-received notice and show the next one.
+	const skipLeadingPaymentReceivedInDocs =
+		firstCompactNoticeIsPaymentReceived &&
+		compactPanelOpen &&
+		meetingSidebarTab === "docs"
+	const nextCompactNoticeAfterPaymentReceived = skipLeadingPaymentReceivedInDocs
+		? visibleCompactNotices[1]
+		: undefined
 
 	const compactHeader = (
 		<div className="flex shrink-0 items-center gap-1.5">
 			<Link
 				href={appointmentsHomeHref}
-				className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ms-1 size-11 shrink-0")}
+				className={cn(
+					buttonVariants({ variant: "ghost", size: "icon" }),
+					"-ms-1 size-11 shrink-0 short-landscape:size-9"
+				)}
 				aria-label={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
 				title={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
 			>
@@ -3230,40 +3404,69 @@ export function AppointmentMeetingContent({
 	)
 
 	const compactNoticeLine = firstCompactNotice ? (
-		<div
-			data-slot="meeting-compact-notice"
-			className={cn(
-				"flex min-h-11 w-full shrink-0 items-center gap-1 rounded-md border pr-1 pl-3 text-xs leading-snug",
-				compactNoticeToneClassName[firstCompactNotice.tone]
-			)}
-		>
-			<button
-				type="button"
-				onClick={() =>
-					firstCompactNoticeIsPaymentReceived
-						? openCompactPanel("docs")
-						: setCompactNoticesOpen(true)
-				}
-				aria-label={
-					firstCompactNoticeIsPaymentReceived
-						? `${firstCompactNotice.label}. View documents and payment.`
-						: `Session notices (${visibleCompactNotices.length}). Tap to view.`
-				}
-				className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none"
+		<>
+			<div
+				data-slot="meeting-compact-notice"
+				className={cn(
+					"flex min-h-11 w-full shrink-0 items-center gap-1 rounded-md border pr-1 pl-3 text-xs leading-snug short-landscape:min-h-8",
+					compactNoticeToneClassName[firstCompactNotice.tone],
+					skipLeadingPaymentReceivedInDocs && "short-landscape:hidden"
+				)}
 			>
-				<span className="min-w-0 flex-1 truncate font-medium">{firstCompactNotice.label}</span>
-				{visibleCompactNotices.length > 1 ? (
-					<span className="shrink-0 opacity-80">+{visibleCompactNotices.length - 1} more</span>
+				<button
+					type="button"
+					onClick={() =>
+						firstCompactNoticeIsPaymentReceived
+							? openCompactPanel("docs")
+							: setCompactNoticesOpen(true)
+					}
+					aria-label={
+						firstCompactNoticeIsPaymentReceived
+							? `${firstCompactNotice.label}. View documents and payment.`
+							: `Session notices (${visibleCompactNotices.length}). Tap to view.`
+					}
+					className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none short-landscape:min-h-8"
+				>
+					<span className="min-w-0 flex-1 truncate font-medium">{firstCompactNotice.label}</span>
+					{visibleCompactNotices.length > 1 ? (
+						<span className="shrink-0 opacity-80">+{visibleCompactNotices.length - 1} more</span>
+					) : null}
+					<span className="shrink-0 underline underline-offset-2">View</span>
+				</button>
+				{firstCompactNoticeIsPaymentReceived ? (
+					<CompactDismissButton
+						label="Dismiss"
+						onClick={() => setDismissedCompactNotices(prev => new Set(prev).add("payment-received"))}
+					/>
 				) : null}
-				<span className="shrink-0 underline underline-offset-2">View</span>
-			</button>
-			{firstCompactNoticeIsPaymentReceived ? (
-				<CompactDismissButton
-					label="Dismiss"
-					onClick={() => setDismissedCompactNotices(prev => new Set(prev).add("payment-received"))}
-				/>
+			</div>
+			{nextCompactNoticeAfterPaymentReceived ? (
+				<div
+					data-slot="meeting-compact-notice"
+					className={cn(
+						"hidden min-h-11 w-full shrink-0 items-center gap-1 rounded-md border pr-1 pl-3 text-xs leading-snug short-landscape:flex short-landscape:min-h-8",
+						compactNoticeToneClassName[nextCompactNoticeAfterPaymentReceived.tone]
+					)}
+				>
+					<button
+						type="button"
+						onClick={() => setCompactNoticesOpen(true)}
+						aria-label={`Session notices (${visibleCompactNotices.length - 1}). Tap to view.`}
+						className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none short-landscape:min-h-8"
+					>
+						<span className="min-w-0 flex-1 truncate font-medium">
+							{nextCompactNoticeAfterPaymentReceived.label}
+						</span>
+						{visibleCompactNotices.length > 2 ? (
+							<span className="shrink-0 opacity-80">
+								+{visibleCompactNotices.length - 2} more
+							</span>
+						) : null}
+						<span className="shrink-0 underline underline-offset-2">View</span>
+					</button>
+				</div>
 			) : null}
-		</div>
+		</>
 	) : null
 
 	const compactControlsEnd = (
@@ -3272,7 +3475,7 @@ export function AppointmentMeetingContent({
 				<Button
 					type="button"
 					variant="destructive"
-					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60"
+					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60 short-landscape:h-9"
 					disabled={endSessionDisabled}
 					aria-label="End session"
 					title={endSessionDisabled ? endSessionTitle : "End the meeting for everyone"}
@@ -3284,7 +3487,7 @@ export function AppointmentMeetingContent({
 				<Button
 					type="button"
 					variant="destructive"
-					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60"
+					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60 short-landscape:h-9"
 					aria-label="Leave meeting"
 					title={leaveMeetingTitle}
 					onClick={onLeave}
@@ -3296,11 +3499,15 @@ export function AppointmentMeetingContent({
 	)
 
 	// ---- Compact (below lg) tab bar, docked panel, action strip and action sheets.
+	// Documents, Chat and People share one fixed height (no expand button). Payment and
+	// Recordings keep the peek and expand behaviour.
 	const compactPanelState: CompactPanelState = !compactPanelOpen
 		? "closed"
-		: compactPanelExpanded
-			? "expanded"
-			: "peek"
+		: isCompactDockedPanelTab(meetingSidebarTab)
+			? "docked"
+			: compactPanelExpanded
+				? "expanded"
+				: "peek"
 	const compactDocsBadge = showSessionFeeStatus
 		? ({ kind: "dot", tone: sessionFeesSatisfied ? "emerald" : "amber" } as const)
 		: !isEnp && showPaymentTab
@@ -3429,9 +3636,18 @@ export function AppointmentMeetingContent({
 					: meetingSidebarTab === "participants"
 						? "People"
 						: "Documents"
+	const compactPanelIcon =
+		meetingSidebarTab === "chat"
+			? Message01Icon
+			: meetingSidebarTab === "participants"
+				? UserGroupIcon
+				: meetingSidebarTab === "docs"
+					? File02Icon
+					: undefined
 	const compactPanel = isCompactLayout ? (
 		<CompactPanelFrame
 			title={compactPanelTitle}
+			icon={compactPanelIcon}
 			state={compactPanelState}
 			onToggleExpanded={() => setCompactPanelExpanded(value => !value)}
 			onClose={() => setCompactPanelOpen(false)}
@@ -3822,11 +4038,12 @@ export function AppointmentMeetingContent({
 	)
 
 	return (
+		<SessionNotaryPresenceProvider value={sessionNotaryPresence}>
 		<div className={isCompactLayout ? meetingCompactShellClassName : meetingLiveShellClassName}>
 			<div
 				className={
 					isCompactLayout
-						? "flex min-h-0 flex-1 flex-col gap-2"
+						? "flex min-h-0 flex-1 flex-col gap-2 short-landscape:gap-1"
 						: "flex min-h-0 flex-1 flex-col gap-2 sm:gap-4"
 				}
 			>
@@ -3957,7 +4174,7 @@ export function AppointmentMeetingContent({
 						<SigningScreenShareGate ref={signingScreenShareGateRef} appointmentId={appointmentId} />
 						{isEnp ? (
 							<ClientJoinPresenceWatcher
-								enabled={!clientHasJoinedRoom}
+								enabled={!clientHasJoinedRoom && !uploaderRequesterOnly}
 								clientUserId={apt?.clientId}
 								onClientJoined={() => setClientHasJoinedRoom(true)}
 							/>
@@ -4064,7 +4281,9 @@ export function AppointmentMeetingContent({
 						</div>
 					</LiveKitRoomBoundary>
 				</div>
-				{isCompactLayout ? <CompactTabBar items={compactTabItems} /> : null}
+				{isCompactLayout ? (
+					<CompactTabBar items={compactTabItems} joined={compactPanelOpen} />
+				) : null}
 			</div>
 			{isCompactLayout ? (
 				<>
@@ -4683,6 +4902,7 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 		</div>
+	</SessionNotaryPresenceProvider>
 	)
 }
 

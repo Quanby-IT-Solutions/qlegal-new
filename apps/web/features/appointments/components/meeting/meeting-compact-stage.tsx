@@ -35,7 +35,7 @@ function compactTileKey(track: TrackReferenceOrPlaceholder): string {
 const SWIPE_THRESHOLD_PX = 40
 
 const compactToggleClassName =
-	"lk-button inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 p-0 text-white hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none data-[lk-enabled=false]:bg-red-600/90 data-[lk-enabled=false]:border-red-500 [&_svg]:size-5"
+	"lk-button inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 p-0 text-white hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none short-landscape:size-9 data-[lk-enabled=false]:bg-red-600/90 data-[lk-enabled=false]:border-red-500 [&_svg]:size-5"
 
 export function MeetingCompactControls({
 	requireCamera,
@@ -50,7 +50,7 @@ export function MeetingCompactControls({
 	return (
 		<div
 			data-slot="meeting-compact-controls"
-			className="flex shrink-0 items-center justify-center gap-2 border-t border-white/10 bg-black px-2 pt-2 pb-2"
+			className="flex shrink-0 items-center justify-center gap-2 border-t border-white/10 bg-black px-2 pt-2 pb-2 short-landscape:py-1"
 		>
 			<MeetingScreenShareRequiredGuard requireScreenShare={requireScreenShare}>
 				<MeetingCameraOffWarningGuard requireCamera={requireCamera}>
@@ -85,12 +85,28 @@ export function MeetingCompactControls({
 	)
 }
 
-export type CompactPanelState = "closed" | "peek" | "expanded"
+/**
+ * `docked` is a panel with one fixed height and no expand control (Documents, Chat, People):
+ * about 85% of the viewport, so a strip of the video stays visible above it.
+ */
+export type CompactPanelState = "closed" | "peek" | "expanded" | "docked"
+
+/**
+ * Sidebar tabs that open as the docked sheet. They share `SHEET_DOCKED_HEIGHT` and have no
+ * expand button. Payment and Recordings keep the peek and expand behaviour.
+ */
+const COMPACT_DOCKED_PANEL_TABS: ReadonlySet<string> = new Set(["docs", "chat", "participants"])
+
+export function isCompactDockedPanelTab(tab: string): boolean {
+	return COMPACT_DOCKED_PANEL_TABS.has(tab)
+}
 
 /** Bottom edge of the sheet and its backdrop: the top of the compact tab bar. */
 const SHEET_BOTTOM = "var(--compact-tabbar-inset, 4rem)"
 /** Tallest sheet: the live viewport minus a 44px sliver of the blurred header and the tab bar. */
 const SHEET_MAX_HEIGHT = `calc(var(--live-vvh, 100dvh) - 2.75rem - ${SHEET_BOTTOM})`
+/** Docked sheet: 85% of the viewport, never taller than the expanded sheet (keyboard-safe). */
+const SHEET_DOCKED_HEIGHT = `min(85dvh, ${SHEET_MAX_HEIGHT})`
 const SHEET_PEEK_HEIGHT = `min(calc(var(--live-vvh, 100dvh) * 0.6), ${SHEET_MAX_HEIGHT})`
 const SHEET_BACKDROP_FILTER = "blur(14px) saturate(0.9)"
 
@@ -100,7 +116,7 @@ const SHEET_BACKDROP_FILTER = "blur(14px) saturate(0.9)"
  * `--live-vvh` (it shrinks with the iOS keyboard instead of being pushed off screen).
  */
 const compactSheetClassName =
-	"fixed inset-x-0 z-[60] overflow-hidden overscroll-contain rounded-t-2xl shadow-[0_-10px_32px_rgba(0,0,0,0.45)] transition-[height] duration-200 ease-out motion-reduce:transition-none"
+	"fixed inset-x-0 z-[60] overflow-hidden overscroll-contain rounded-t-2xl shadow-[0_-12px_24px_-12px_rgba(0,0,0,0.45)] transition-[height] duration-200 ease-out motion-reduce:transition-none"
 
 /** Dimmed, blurred layer behind the portrait sheet; tapping it closes the sheet. */
 function CompactSheetBackdrop({ onClose }: { onClose?: () => void }) {
@@ -407,7 +423,7 @@ export function MeetingCompactStage({
 									? cn(
 											!hasPanel && "hidden",
 											hasPanel &&
-												(panelState === "expanded"
+												(panelState === "expanded" || panelState === "docked"
 													? "h-full w-[min(30rem,62%)] shrink-0"
 													: "h-full w-[min(22rem,50%)] shrink-0")
 										)
@@ -418,7 +434,12 @@ export function MeetingCompactStage({
 									? undefined
 									: {
 											bottom: SHEET_BOTTOM,
-											height: panelState === "expanded" ? SHEET_MAX_HEIGHT : SHEET_PEEK_HEIGHT,
+											height:
+												panelState === "expanded"
+													? SHEET_MAX_HEIGHT
+													: panelState === "docked"
+														? SHEET_DOCKED_HEIGHT
+														: SHEET_PEEK_HEIGHT,
 										}
 							}
 						>

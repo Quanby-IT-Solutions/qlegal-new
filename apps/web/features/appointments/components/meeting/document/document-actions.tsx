@@ -58,6 +58,7 @@ import {
 	useReorderMeetingDocumentSignersMutation,
 	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
+	useSessionNotaryPresence,
 } from "../../../api/meeting.hooks"
 import {
 	placedFieldsText,
@@ -136,6 +137,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	sessionSignerSlots,
 	documentName,
 	plotReturnTo = "meeting",
+	pollNotaryPresence,
 }: {
 	meetingId: string
 	documentId: string
@@ -182,6 +184,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 	documentName?: string
 	/** Where the qsign plot tab returns when it cannot close (the secretary page passes `secretary`). */
 	plotReturnTo?: QsignPlotReturnTo
+	/**
+	 * Non-notary signers re-read notary presence while the ENP is absent. Defaults to !isEnp.
+	 * The live session passes false: it runs one shared presence poll for all documents
+	 * (useSharedNotaryPresencePoll).
+	 */
+	pollNotaryPresence?: boolean
 }) {
 	const canManageSigning = canManageSigningProp ?? isEnp
 	// Appointment details / secretary prep keep Plot + Edit fields; Sign Document
@@ -292,14 +300,16 @@ export const DocumentActions = React.memo(function DocumentActions({
 		// Parent meeting document card already polls; avoid duplicate DocOnChain sync.
 		pollWhileSigning: false,
 		// Other signers re-read presence so signing unlocks when the ENP joins.
-		pollNotaryPresence: !isEnp,
+		pollNotaryPresence: pollNotaryPresence ?? !isEnp,
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
 	const reorderSigners = useReorderMeetingDocumentSignersMutation(meetingId, documentId)
 	const restartSigning = useRestartMeetingDocumentSigningMutation(meetingId, documentId)
+	// Per-document roster: pre-signed annotations, and the upload list that prefills Add Signers.
+	const loadDocumentRoster = presignedEnpDoconchain || sessionMode !== "hybrid"
 	const annotatedParticipantsQ = useMeetingSignerParticipantsQuery(
-		presignedEnpDoconchain ? meetingId : undefined,
-		presignedEnpDoconchain ? documentId : undefined
+		loadDocumentRoster ? meetingId : undefined,
+		loadDocumentRoster ? documentId : undefined
 	)
 	const participantsForAssignment = Array.isArray(annotatedParticipantsQ.data)
 		? annotatedParticipantsQ.data
@@ -418,7 +428,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	// Remote qsign meeting: signers other than the ENP wait until the ENP is connected.
 	// The server refuses the same actions, so this only explains the disabled button.
-	const waitingForNotary = isQsignPlacement && !isEnp && signersResult?.notaryPresent === false
+	// Live session: the shared session-level presence (one poll) instead of this document's own
+	// cached value; elsewhere the card's own signers list value.
+	const notaryPresent = useSessionNotaryPresence(signersResult?.notaryPresent)
+	const waitingForNotary = isQsignPlacement && !isEnp && notaryPresent === false
 
 	const isUsersTurnToSign =
 		isCurrentUserSigner &&

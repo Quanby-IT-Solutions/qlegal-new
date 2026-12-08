@@ -16,6 +16,7 @@ export function assertPartySigningStatuses(
 				parties?: ReadonlyArray<{
 					signingStatus?: string | null
 					appearanceMode?: string | null
+					requesterOnly?: boolean | null
 				}> | null
 		  }
 		| null
@@ -26,6 +27,8 @@ export function assertPartySigningStatuses(
 	const parties = details.parties ?? []
 	const hybrid = details.notarizationMode === "hybrid"
 	parties.forEach((party, index) => {
+		// "I'm not a signer": the uploader has no signing status or appearance mode.
+		if (index === 0 && party.requesterOnly) return
 		if (hybrid && party.appearanceMode !== "in_person" && party.appearanceMode !== "remote") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: `Party ${index + 1}: choose IEN or REN for this signer on a hybrid document.`,

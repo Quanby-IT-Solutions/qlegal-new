@@ -56,13 +56,17 @@ import {
 } from "@/features/appointments/api/session-guest.hooks"
 import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
 import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
+import { useAppointmentRequesterOnly } from "@/features/appointments/lib/use-appointment-requester-only"
+import { REQUESTER_ONLY_CLIENT_INSTRUCTION } from "@/features/document-review/lib/uploader-requester-only"
 import {
 	buildGuestMeetingPath,
 	buildGuestSignupPath,
 } from "@/features/appointments/lib/guest-session-url"
 import {
+	renLobbyAttestationStorageKey,
 	renSessionAttestationRequired,
 	roleNeedsRenAttestation,
+	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -80,7 +84,11 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
-import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
+import {
+	appointmentDetailPath,
+	appointmentLobbyPath,
+	usesAdminAppointmentShell,
+} from "../lib/appointment-lobby-routes"
 import { sessionModeDisplayLabel } from "../lib/labels"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import {
@@ -281,10 +289,13 @@ export function AppointmentLobbyContent({
 	appointmentId,
 	guestInviteToken,
 	adminShell = false,
+	cameFromDetails = false,
 }: {
 	appointmentId: string
 	guestInviteToken?: string | null
 	adminShell?: boolean
+	/** True when the person arrived from the appointment detail page. */
+	cameFromDetails?: boolean
 }) {
 	const hasGuestToken = Boolean(guestInviteToken?.trim())
 	const queryClient = useQueryClient()
@@ -465,6 +476,10 @@ export function AppointmentLobbyContent({
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
 	const currentUserId = session?.user?.id
+	// A booking client who ticked "I'm not a signer" on every document doesn't enter the REN.
+	const { bookingClientRequesterOnly: lobbyRequesterOnly } = useAppointmentRequesterOnly(
+		isGuestInvite ? null : apt
+	)
 
 	// Hybrid: the notary must set IEN or REN for every invited signer before starting.
 	const hybridSetupQ = useHybridSignerSetupQuery(
@@ -809,10 +824,18 @@ export function AppointmentLobbyContent({
 	const isQueuedAdmission =
 		!isCommissionHearing && meetingApt?.signerAdmissionMode === "queued_1to1"
 	const isEnaHost = isCommissionHearing && isClientForAppointment
+	const returnToLiveAppointment =
+		!isGuestInvite && !isEnaHost && (cameFromDetails || meetingApt?.status === "in_session")
 	const lobbyBackHref = isEnaHost
 		? ("/admin/commission-applications" as Route)
-		: ("/appointments" as Route)
-	const lobbyBackLabel = isEnaHost ? "← Commission applications" : "← Appointments"
+		: returnToLiveAppointment
+			? appointmentDetailPath(appointmentId, { fromLobby: true })
+			: ("/appointments" as Route)
+	const lobbyBackLabel = isEnaHost
+		? "← Commission applications"
+		: returnToLiveAppointment
+			? "← Appointment"
+			: "← Appointments"
 	const meetingNotStartedYet =
 		!isGuestInvite &&
 		meetingApt?.status === "confirmed" &&
@@ -918,22 +941,27 @@ export function AppointmentLobbyContent({
 												: !canEnterMeeting
 													? "You cannot enter this session from the lobby yet."
 													: isEnpForAppointment &&
-													  edstBlocksStartRen &&
-													  enterButtonLabel === "Start REN"
+														  edstBlocksStartRen &&
+														  enterButtonLabel === "Start REN"
 														? EDST_SESSION_START_BLOCKED_TITLE
 														: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function persistLobbyAttestations(): Promise<boolean> {
 		if (!attestationGateActive || !meetingApt) return true
-		const documentIds = (
-			(attachmentsQ.data as
-				| { fileObjectId: string; quicksignProjectId?: string | null; signingMode?: string }[]
-				| undefined) ?? []
-		)
+		// Attachments can still be loading when the checkbox is checked; refetch so we do not
+		// enter with sessionStorage "acked" and zero `ien_notarial_attestations` rows.
+		const refreshed = await attachmentsQ.refetch().catch(() => null)
+		const attachmentRows = (refreshed?.data ?? attachmentsQ.data) as
+			| { fileObjectId: string; quicksignProjectId?: string | null; signingMode?: string }[]
+			| undefined
+		const documentIds = (attachmentRows ?? [])
 			.filter(a => Boolean(a.quicksignProjectId) || a.signingMode === "pre_signed")
 			.map(a => a.fileObjectId)
-		if (!documentIds.length) return true
+		if (!documentIds.length) {
+			// Enter stays available; meeting sign + server ensure recover when the document binds.
+			return true
+		}
 		try {
 			for (const documentFileId of documentIds) {
 				await recordAttestation.mutateAsync({
@@ -945,8 +973,17 @@ export function AppointmentLobbyContent({
 						lobbyAttestationRole === "enp" ? attestationDraft.trim() || undefined : undefined,
 				})
 			}
+			writeRenLobbyAttestationAck(
+				renLobbyAttestationStorageKey(appointmentId, lobbyAttestationRole),
+				true
+			)
 			return true
 		} catch (e) {
+			writeRenLobbyAttestationAck(
+				renLobbyAttestationStorageKey(appointmentId, lobbyAttestationRole),
+				false
+			)
+			onAttestationChange(false)
 			setMeetErr(getOrpcMutationErrorMessage(e, "Could not record your notarial acknowledgment."))
 			return false
 		}
@@ -1147,9 +1184,7 @@ export function AppointmentLobbyContent({
 
 				{!isGuestInvite && !isConsultation ? (
 					<LobbyLocationBlocker
-						className={
-							profile?.dailyLivenessRequired === true ? "lg:col-span-6" : "lg:col-span-12"
-						}
+						className={profile?.dailyLivenessRequired === true ? "lg:col-span-6" : "lg:col-span-12"}
 						appointmentId={appointmentId}
 						role={profile?.role ?? "client"}
 						livenessVerified={livenessOk}
@@ -1295,6 +1330,14 @@ export function AppointmentLobbyContent({
 							</p>
 						) : null}
 
+						{lobbyRequesterOnly ? (
+							<p
+								className="text-muted-foreground bg-muted/40 rounded-lg border p-3 text-sm leading-snug"
+								data-testid="lobby-requester-only-note"
+							>
+								{REQUESTER_ONLY_CLIENT_INSTRUCTION}
+							</p>
+						) : (
 						<div className="flex flex-wrap items-center gap-3 pt-1">
 							<TooltipProvider delay={100}>
 								<Tooltip>
@@ -1328,6 +1371,7 @@ export function AppointmentLobbyContent({
 								</Tooltip>
 							</TooltipProvider>
 						</div>
+						)}
 					</CardContent>
 				</Card>
 			</div>

@@ -162,6 +162,8 @@ function docSteps(
 	const multiple = draft.partyType === "multiple"
 	const signers = multiple ? draft.signers : draft.signers.slice(0, 1)
 	signers.forEach((signer, i) => {
+		// "I'm not a signer": the uploader has no signer steps.
+		if (signer.isUploader && draft.uploaderNotSigner) return
 		const who = signer.isUploader ? "You" : `Signer ${i + 1}`
 		const at = (field: string) => draftErr[`signers.${i}.${field}`]
 		const a = (field: string) => `${key}-s${i}-${field}`

@@ -10,8 +10,15 @@ import {
 	openPoolCancelInsteadOfReleaseNotice,
 	openPoolCancelInsteadOfReleaseReason,
 } from "./document-review-requests.schema.js"
+import * as contractsBarrel from "../../../index.js"
 
 describe("document review open-pool retention", () => {
+	it("re-exports cancel helpers from the @repo/contracts barrel (claim imports these)", () => {
+		expect(typeof contractsBarrel.openPoolCancelInsteadOfReleaseReason).toBe("function")
+		expect(typeof contractsBarrel.openPoolCancelInsteadOfReleaseNotice).toBe("function")
+		expect(contractsBarrel.DOCUMENT_REVIEW_OPEN_POOL_MAX_ENP_DECLINES).toBe(5)
+	})
+
 	it("is 24 hours, with a 12-hour completeness reminder", () => {
 		expect(DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS).toBe(24 * 60 * 60 * 1000)
 		expect(DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS).toBe(12 * 60 * 60 * 1000)

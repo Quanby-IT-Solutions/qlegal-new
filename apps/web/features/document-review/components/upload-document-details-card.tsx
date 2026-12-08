@@ -1,19 +1,16 @@
 "use client"
 
 import * as React from "react"
-import {
-	ArrowDown01Icon,
-	ArrowUp01Icon,
-	Cancel01Icon,
-	InformationCircleIcon,
-} from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, ArrowUp01Icon, Cancel01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { notarialActRequiresUnsigned, type DocumentNotarizationMode } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { InfoHelp } from "@/core/components/field-help"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/tooltip"
@@ -26,6 +23,7 @@ import type { NotarizationDocumentDetails } from "../lib/notarization-request-de
 import {
 	changePartyType,
 	createEmptySigner,
+	setUploaderNotSigner,
 	signerPatchForAccountPick,
 	signerPatchForClearedAccount,
 	signerPatchForPendingInvite,
@@ -51,44 +49,27 @@ interface ChoiceOption<T extends string> {
 }
 
 function ChoiceHelp({ label, description }: { label: string; description: string }) {
-	const [open, setOpen] = React.useState(false)
 	return (
-		<Tooltip open={open} onOpenChange={setOpen}>
-			<TooltipTrigger
-				type="button"
-				aria-label={`About ${label}`}
-				onClick={() => setOpen(true)}
-				className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute top-1 right-0 flex size-11 items-center justify-center rounded-md outline-none focus-visible:ring-2"
-			>
-				<HugeiconsIcon icon={InformationCircleIcon} className="size-4" />
-			</TooltipTrigger>
-			<TooltipContent className="max-w-[min(20rem,calc(100vw-2rem))] text-sm leading-relaxed">
-				{description}
-			</TooltipContent>
-		</Tooltip>
+		<InfoHelp
+			label={`About ${label}`}
+			className="focus-visible:ring-ring absolute top-1 right-0 size-11 rounded-md outline-none hover:bg-transparent focus-visible:ring-2"
+		>
+			{description}
+		</InfoHelp>
 	)
 }
 
 /** Info button beside a heading; tap shows the note (compact mobile layout). */
 function InlineHelp({ label, children }: { label: string; children: React.ReactNode }) {
-	const [open, setOpen] = React.useState(false)
 	return (
-		<Tooltip open={open} onOpenChange={setOpen}>
-			<TooltipTrigger
-				type="button"
-				aria-label={label}
-				onClick={() => setOpen(true)}
-				className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-2"
-			>
-				<HugeiconsIcon icon={InformationCircleIcon} className="size-4" />
-			</TooltipTrigger>
-			<TooltipContent className="max-w-[min(20rem,calc(100vw-2rem))] text-sm leading-relaxed">
-				{children}
-			</TooltipContent>
-		</Tooltip>
+		<InfoHelp
+			label={label}
+			className="focus-visible:ring-ring rounded-md outline-none hover:bg-transparent focus-visible:ring-2"
+		>
+			{children}
+		</InfoHelp>
 	)
 }
-
 /** "Online (REN)" → ["Online", "(REN)"] for the two-line segmented buttons. */
 function splitOptionLabel(label: string): [string, string | null] {
 	const match = /^(.*?)\s*(\([^)]*\))$/.exec(label)
@@ -992,7 +973,13 @@ export function UploadDocumentDetailsCard({
 	guided = false,
 	holdPurposeError = false,
 	mobileFlat = false,
+	copySources,
+	onCopyFrom,
 }: {
+	/** Other documents this card can copy its details from. Hidden when empty. */
+	copySources?: ReadonlyArray<{ id: string; label: string }>
+	/** One-shot copy of another document's details into this one. */
+	onCopyFrom?: (sourceId: string) => void
 	/**
 	 * Create transaction page below md: the fields sit on the page (no card or title; the
 	 * documents sheet names the file) and "Who signs" is one row.
@@ -1075,6 +1062,33 @@ export function UploadDocumentDetailsCard({
 				</CardTitle>
 			</CardHeader>
 			<CardContent className={cn("space-y-5", mobileFlat && "max-md:space-y-4 max-md:px-0")}>
+				{copySources && copySources.length > 0 && onCopyFrom ? (
+					<div className="min-w-0 space-y-1.5">
+						<Label htmlFor={`${idPrefix}copy-from`}>Copy details from another document</Label>
+						<select
+							id={`${idPrefix}copy-from`}
+							value=""
+							disabled={disabled}
+							onChange={event => {
+								const sourceId = event.target.value
+								if (sourceId) onCopyFrom(sourceId)
+							}}
+							aria-describedby={`${idPrefix}copy-from-help`}
+							className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-11 w-full min-w-0 rounded-md border px-3 text-sm outline-none focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							<option value="">Choose a document…</option>
+							{copySources.map(source => (
+								<option key={source.id} value={source.id}>
+									{source.label}
+								</option>
+							))}
+						</select>
+						<p id={`${idPrefix}copy-from-help`} className="text-muted-foreground text-xs">
+							Copies the notarial act, document type, purpose, who signs, meeting mode and signers.
+							You can undo it.
+						</p>
+					</div>
+				) : null}
 				<NotarizationDocumentInfoFields
 					idPrefix={idPrefix}
 					value={info}
@@ -1087,16 +1101,48 @@ export function UploadDocumentDetailsCard({
 					holdPurposeError={holdPurposeError}
 					mobileFlat={mobileFlat}
 				/>
-				<ChoiceGroup
-					label="Who signs this document?"
-					mobileRow={mobileFlat}
-					value={draft.partyType}
-					options={PARTY_TYPE_OPTIONS}
-					onChange={partyType => onDraftChange(changePartyType(draft, partyType))}
-					disabled={disabled}
-					error={shown.partyType}
-					anchor={anchor("party")}
-				/>
+				<label
+					htmlFor={`${idPrefix}-not-signer`}
+					data-guide-field={anchor("not-signer")}
+					className={cn(
+						"border-primary/30 bg-primary/5 flex min-h-14 w-full cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3.5",
+						draft.uploaderNotSigner && "border-primary bg-primary/10 ring-primary/30 ring-1",
+						disabled && "cursor-not-allowed opacity-60"
+					)}
+				>
+					<Checkbox
+						id={`${idPrefix}-not-signer`}
+						checked={Boolean(draft.uploaderNotSigner)}
+						disabled={disabled}
+						onCheckedChange={value => onDraftChange(setUploaderNotSigner(draft, value === true))}
+						aria-describedby={`${idPrefix}-not-signer-help`}
+						className="mt-0.5 size-5"
+					/>
+					<span className="min-w-0 space-y-1">
+						<span className="block text-sm leading-snug font-semibold">
+							I&apos;m not a signer of this document
+						</span>
+						<span
+							id={`${idPrefix}-not-signer-help`}
+							className="text-muted-foreground block text-xs leading-relaxed"
+						>
+							Uploading for someone else? Check this if you won&apos;t sign. You won&apos;t need to
+							join the session.
+						</span>
+					</span>
+				</label>
+				{draft.uploaderNotSigner ? null : (
+					<ChoiceGroup
+						label="Who signs this document?"
+						mobileRow={mobileFlat}
+						value={draft.partyType}
+						options={PARTY_TYPE_OPTIONS}
+						onChange={partyType => onDraftChange(changePartyType(draft, partyType))}
+						disabled={disabled}
+						error={shown.partyType}
+						anchor={anchor("party")}
+					/>
+				)}
 				{draft.partyType ? (
 					lockedMode ? (
 						<LockedChoice
@@ -1120,7 +1166,9 @@ export function UploadDocumentDetailsCard({
 							labelClassName={cn(compact && "text-[15px] font-semibold")}
 							segmented={compact}
 							value={draft.mode}
-							options={multiple ? MULTI_MODE_OPTIONS : SINGLE_MODE_OPTIONS}
+							options={
+								multiple && !draft.uploaderNotSigner ? MULTI_MODE_OPTIONS : SINGLE_MODE_OPTIONS
+							}
 							onChange={mode =>
 								onDraftChange({
 									...draft,
@@ -1138,43 +1186,47 @@ export function UploadDocumentDetailsCard({
 					)
 				) : null}
 				{draft.partyType
-					? signers.map((signer, signerIndex) => (
-							<SignerFields
-								key={signer.key}
-								idPrefix={idPrefix}
-								index={signerIndex}
-								signer={signer}
-								uploader={uploader}
-								multiple={multiple}
-								mode={draft.mode}
-								renForced={signerUsesRen(draft, signer)}
-								unsignedOnly={mustBeUnsigned}
-								uploaderNameEditable={uploaderNameEditable}
-								accountEmailSearch={accountEmailSearch}
-								otherSignerEmails={[
-									...(uploader.email ? [uploader.email] : []),
-									...draft.signers
-										.filter((other, otherIndex) => otherIndex !== signerIndex && !other.isUploader)
-										.map(other => other.email),
-								]}
-								guideKey={guideKey ? `${guideKey}-s${signerIndex}` : undefined}
-								compact={compact}
-								open={!compact || signer.key === openKey}
-								onToggle={() => setOpenSignerKey(signer.key === openKey ? "" : signer.key)}
-								errors={shown}
-								disabled={disabled}
-								onChange={patch => updateSigner(signerIndex, patch)}
-								onRemove={
-									signer.isUploader || draft.signers.length <= 2
-										? undefined
-										: () =>
-												onDraftChange({
-													...draft,
-													signers: draft.signers.filter((_, i) => i !== signerIndex),
-												})
-								}
-							/>
-						))
+					? signers.map((signer, signerIndex) =>
+							signer.isUploader && draft.uploaderNotSigner ? null : (
+								<SignerFields
+									key={signer.key}
+									idPrefix={idPrefix}
+									index={signerIndex}
+									signer={signer}
+									uploader={uploader}
+									multiple={multiple}
+									mode={draft.mode}
+									renForced={signerUsesRen(draft, signer)}
+									unsignedOnly={mustBeUnsigned}
+									uploaderNameEditable={uploaderNameEditable}
+									accountEmailSearch={accountEmailSearch}
+									otherSignerEmails={[
+										...(uploader.email ? [uploader.email] : []),
+										...draft.signers
+											.filter(
+												(other, otherIndex) => otherIndex !== signerIndex && !other.isUploader
+											)
+											.map(other => other.email),
+									]}
+									guideKey={guideKey ? `${guideKey}-s${signerIndex}` : undefined}
+									compact={compact}
+									open={!compact || signer.key === openKey}
+									onToggle={() => setOpenSignerKey(signer.key === openKey ? "" : signer.key)}
+									errors={shown}
+									disabled={disabled}
+									onChange={patch => updateSigner(signerIndex, patch)}
+									onRemove={
+										signer.isUploader || draft.signers.length <= 2
+											? undefined
+											: () =>
+													onDraftChange({
+														...draft,
+														signers: draft.signers.filter((_, i) => i !== signerIndex),
+													})
+									}
+								/>
+							)
+						)
 					: null}
 				{multiple ? (
 					<Button

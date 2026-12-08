@@ -8047,6 +8047,18 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			args.fileLink.signingMode ?? args.review.signingMode,
 			args.notarizationType
 		)
+		// "I'm not a signer": the uploader (party 0) is only the requester, so do not seed them.
+		const [signingRow] = await db
+			.select({ details: documentReviewRequestFiles.clientSigningDetails })
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, args.review.id),
+					eq(documentReviewRequestFiles.fileObjectId, args.fileLink.fileObjectId)
+				)
+			)
+			.limit(1)
+		const requesterOnly = signingRow?.details?.parties?.[0]?.requesterOnly === true
 
 		const project = await this.quicksign.create(
 			ctx,
@@ -8054,7 +8066,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				title: documentTitle,
 				description: `QuickSign · ${args.notarizationType}`,
 				documentFileId: qsFileId,
-				...(signingMode === "pre_signed" ? {} : { signer: clientSigner }),
+				...(signingMode === "pre_signed" || requesterOnly ? {} : { signer: clientSigner }),
 				signingMode,
 			},
 			{ sessionMode: "in_person", deferDoconchainProject: true }

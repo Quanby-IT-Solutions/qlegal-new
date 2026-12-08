@@ -133,7 +133,7 @@ export const REFERENCE_SC_PORTALS = {
  * when the client who requested the notarization registered through the JuanNotario page.
  */
 export const JUANNOTARIO_FOOTER_NOTE = [
-	"This document was processed and notarized through JuanNotario",
+	"This document was processed and notarized through JuanNotaryo",
 	"powered by JuanPay and NotarioPH Operated by QuanbyLegal",
 ] as const
 
