@@ -43,6 +43,7 @@ import {
 } from "@/core/components/ui/collapsible"
 import { Spinner } from "@/core/components/ui/spinner"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { showPopupBlockedBanner } from "@/core/lib/mobile-banner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
@@ -1662,6 +1663,15 @@ export function IenReviewDocumentCard({
 			)
 			if (!tab) {
 				toast.error(QSIGN_WORK_POPUP_BLOCKED)
+				// Phones hide the toast: "Open" retries from a tap.
+				showPopupBlockedBanner(() => {
+					const retryTab = openQsignWorkTab(
+						href,
+						`qsign-ien-sign-${qsignWorkSessionId}-${qsignSignDocumentId}`
+					)
+					if (!retryTab) return false
+					trackQsignSignTab(retryTab)
+				})
 				return
 			}
 			trackQsignSignTab(tab)

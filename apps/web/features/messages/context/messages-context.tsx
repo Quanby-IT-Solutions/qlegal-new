@@ -61,6 +61,10 @@ type MessagesContextValue = {
 	userId: string
 	isSuperAdmin: boolean
 	isSending: boolean
+	/** The last send in the open conversation failed; the draft or attachment is still there. */
+	sendFailed: boolean
+	/** Sends again what failed. */
+	retrySend: () => void
 	isOpeningConversation: boolean
 	isPeerTyping: boolean
 	typingParticipantName: string | null
@@ -269,6 +273,13 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 
 	const [isUploadingAttachment, setIsUploadingAttachment] = React.useState(false)
+	// Conversation whose last send failed. Keyed by id so switching conversations clears it.
+	const [failedSendConversationId, setFailedSendConversationId] = React.useState<string | null>(
+		null
+	)
+	const lastSendOptsRef = React.useRef<{ file?: File | null; content?: string } | undefined>(
+		undefined
+	)
 
 	const sendMessage = React.useCallback(
 		(opts?: { file?: File | null; content?: string }) => {
@@ -280,6 +291,9 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			if ((!text && !file && sharedFiles.length === 0) || !selectedId) return Promise.resolve(false)
 			if (text.length > DM_MESSAGE_MAX_LENGTH) return Promise.resolve(false)
 			if (text && textFilter.blocked.length > 0) return Promise.resolve(false)
+
+			lastSendOptsRef.current = opts
+			setFailedSendConversationId(null)
 
 			const run = async (): Promise<boolean> => {
 				try {
@@ -345,6 +359,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 							? error.message
 							: "Could not send message. Please try again."
 					toast.error(message)
+					setFailedSendConversationId(selectedId)
 					return false
 				} finally {
 					setIsUploadingAttachment(false)
@@ -355,6 +370,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		},
 		[draft, draftFilter.blocked.length, filterTermsQuery.data, pendingSharedFiles, replyingTo?.id, selectedId, send]
 	)
+
+	const retrySend = React.useCallback(() => {
+		void sendMessage(lastSendOptsRef.current)
+	}, [sendMessage])
 
 	const loadOlderMessages = React.useCallback(() => {
 		if (!hasOlderMessages || loadingOlderMessages) return
@@ -457,6 +476,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			userId,
 			isSuperAdmin,
 			isSending: send.isPending || isUploadingAttachment,
+			sendFailed: failedSendConversationId !== null && failedSendConversationId === selectedId,
+			retrySend,
 			isOpeningConversation: openConversation.isPending,
 			isPeerTyping,
 			typingParticipantName,
@@ -489,6 +510,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			isSuperAdmin,
 			send.isPending,
 			isUploadingAttachment,
+			failedSendConversationId,
+			retrySend,
 			openConversation.isPending,
 			isPeerTyping,
 			typingParticipantName,

@@ -4,6 +4,7 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
+import { showPopupBlockedBanner } from "@/core/lib/mobile-banner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
@@ -264,6 +265,12 @@ export function useQuicksignPlotting(projectId: string | null) {
 			const pendingTab = existingTab ?? openDoconchainPendingTab()
 			if (!pendingTab) {
 				toast.error(PLOT_POPUP_BLOCKED_MSG)
+				// Phones hide the toast: "Open" retries from a tap.
+				showPopupBlockedBanner(() => {
+					const retryTab = openDoconchainPendingTab()
+					if (!retryTab) return false
+					void openDoconchainPlotting(retryTab)
+				})
 				return
 			}
 			await openDoconchainPlotting(pendingTab)

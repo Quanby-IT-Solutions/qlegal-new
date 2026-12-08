@@ -24,9 +24,11 @@ import {
 
 import { useReplaceDocumentReviewFileMutation } from "../api/document-review.hooks"
 import {
+	dismissReplacementFailureBanner,
 	isReplacementChangesSessionSignersError,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID,
 	replacementChangesSessionSignersToastMessage,
+	showReplacementFailureBanner,
 } from "../lib/replacement-changes-session-signers"
 import {
 	replacementRequiresUnsigned,
@@ -102,6 +104,7 @@ export function ReplaceReviewFileButton({
 				signerStatuses,
 			})
 			toast.success(`Replaced ${displayName ?? "document"} with ${pdf.name}`)
+			dismissReplacementFailureBanner(request.id)
 			if (await pdfFileHasPriorSignature(pdf)) toast.info(PRESIGNED_PDF_NOTICE)
 			setPendingFile(null)
 		} catch (e) {
@@ -113,6 +116,7 @@ export function ReplaceReviewFileButton({
 						: `replace-review-file:${request.id}`,
 				}
 			)
+			showReplacementFailureBanner(e, "client", "Could not replace document", request.id)
 		} finally {
 			inFlightRef.current = false
 			setUploading(false)
