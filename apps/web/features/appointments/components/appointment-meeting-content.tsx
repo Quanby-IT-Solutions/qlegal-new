@@ -99,6 +99,7 @@ import {
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
+import { isInitiatedQsignAttachment } from "@/features/appointments/lib/attachment-signing-project-gate"
 import {
 	useAppointmentAttachmentsQuery,
 	useApproveUnfinishedClientExtensionMutation,
@@ -106,6 +107,8 @@ import {
 	useDeleteMeetingRecordingMutation,
 	useGrantEnpFaultMeetingExtensionMutation,
 	useListMeetingDocumentSignersQuery,
+	useSharedNotaryPresencePoll,
+	SessionNotaryPresenceProvider,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
@@ -1014,6 +1017,21 @@ export function AppointmentMeetingContent({
 	const hasPreSignedMeetingDocuments = (
 		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
 	).some(a => a.signingMode === "pre_signed")
+	// One notary-presence poll per session (PR #1296 Q1): poll one qsign document's signers list
+	// and expose its meeting-level notaryPresent to the document cards through context.
+	const notaryPresenceDocumentId = (
+		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+	).find(isInitiatedQsignAttachment)?.fileObjectId
+	const sessionNotaryPresence = useSharedNotaryPresencePoll({
+		meetingId: appointmentId,
+		documentId: notaryPresenceDocumentId,
+		enabled:
+			!isEnp &&
+			!isConsultation &&
+			Boolean(payload?.sessionRoomId) &&
+			// In-person sessions have no notary-presence gate (server reports notaryPresent true).
+			(apt?.sessionMode === "remote" || apt?.sessionMode === "hybrid"),
+	})
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const myEnbPending = enbSigningData?.myPending ?? []
@@ -1295,6 +1313,21 @@ export function AppointmentMeetingContent({
 			} else {
 				void queryClient.invalidateQueries({ queryKey: api.session.key() })
 			}
+			// The compact Sign tab / "Sign now" banner follow each card's Sign Document button, which
+			// also depends on the field-placement status (ENP confirmation of secretary-placed fields).
+			// oRPC .key() is a partial-matching key, so without a document id this covers every
+			// document of this meeting.
+			void queryClient.invalidateQueries({
+				queryKey: api.qsignSigning.getFieldPlacementStatus.key({
+					input: {
+						kind: "meeting",
+						appointmentId,
+						...(event.documentFileObjectId
+							? { documentFileObjectId: event.documentFileObjectId }
+							: {}),
+					},
+				}),
+			})
 		})
 		return () => off()
 	}, [appointmentId, aptQ, attachmentsQ, enbSigningQ, payload?.sessionRoomId, queryClient])
@@ -4000,6 +4033,7 @@ export function AppointmentMeetingContent({
 	)
 
 	return (
+		<SessionNotaryPresenceProvider value={sessionNotaryPresence}>
 		<div className={isCompactLayout ? meetingCompactShellClassName : meetingLiveShellClassName}>
 			<div
 				className={
@@ -4863,6 +4897,7 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 		</div>
+	</SessionNotaryPresenceProvider>
 	)
 }
 
