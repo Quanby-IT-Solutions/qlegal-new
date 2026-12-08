@@ -14,11 +14,14 @@ export const QUOTE_SIGNING_STATUS_CONFIRM_MESSAGE =
 	"Confirm the signing status before sending the quote."
 export const QUOTE_EDST_AMOUNT_REQUIRED_MESSAGE = "Enter the eDST amount paid."
 export const QUOTE_EDST_ATC_REQUIRED_MESSAGE = "Enter the eDST ATC code."
+export const QUOTE_FEE_REQUIRED_MESSAGE = "Enter the fee."
+export const QUOTE_FEE_INVALID_MESSAGE = "Enter the fee as a whole number of pesos."
 
 export type QuoteLineField =
 	| "documentType"
 	| "documentTypeConfirmed"
 	| "signingStatusConfirmed"
+	| "feePhp"
 	| "feeRemarks"
 	| "edstCount"
 	| "edstAmount"
@@ -127,6 +130,7 @@ const QUOTE_LINE_PATCH_KEYS: Record<QuoteLineField, readonly string[]> = {
 	documentType: ["documentType", "documentTypeSelection"],
 	documentTypeConfirmed: ["documentTypeConfirmed"],
 	signingStatusConfirmed: ["signingStatusConfirmed"],
+	feePhp: ["feePhp"],
 	feeRemarks: ["feeRemarks"],
 	edstCount: ["edstCount"],
 	edstAmount: ["edstStamps"],
@@ -150,6 +154,8 @@ export function quoteLineFieldFocusId(fileObjectId: string, field: QuoteLineFiel
 			return `rq-document-type-confirm-${fileObjectId}`
 		case "signingStatusConfirmed":
 			return `rq-signing-status-confirm-${fileObjectId}`
+		case "feePhp":
+			return `rq-fee-${fileObjectId}`
 		case "feeRemarks":
 			return `rq-fee-remarks-${fileObjectId}`
 		case "sessionSigners":
@@ -165,6 +171,17 @@ function issue(
 	message: string
 ): QuoteLineFieldIssue {
 	return { fileObjectId: line.fileObjectId, label: line.label, field, message }
+}
+
+/**
+ * Send quote Fee (PHP) starts empty. Empty is missing (required); anything that is not a
+ * whole number of pesos is invalid. An explicit 0 is allowed (with its remarks).
+ */
+export function validateQuotedFeeInput(feePhp: string): string | null {
+	const text = feePhp.trim()
+	if (!text) return QUOTE_FEE_REQUIRED_MESSAGE
+	if (!/^\d+$/.test(text)) return QUOTE_FEE_INVALID_MESSAGE
+	return null
 }
 
 /**
@@ -190,6 +207,12 @@ export function findFirstInvalidQuoteLine(
 				return issue(line, "documentTypeConfirmed", QUOTE_DOCUMENT_TYPE_CONFIRM_MESSAGE)
 			}
 		}
+		for (const line of lines) {
+			const feeIssue = validateQuotedFeeInput(line.feePhp)
+			if (feeIssue) {
+				return issue(line, "feePhp", feeIssue)
+			}
+		}
 		return null
 	}
 
@@ -206,6 +229,13 @@ export function findFirstInvalidQuoteLine(
 		const remarksIssue = validateNotarialFeeRemarks({ feeRemarks: line.feeRemarks })
 		if (remarksIssue) {
 			return issue(line, "feeRemarks", remarksIssue)
+		}
+	}
+
+	for (const line of lines) {
+		const feeIssue = validateQuotedFeeInput(line.feePhp)
+		if (feeIssue) {
+			return issue(line, "feePhp", feeIssue)
 		}
 	}
 

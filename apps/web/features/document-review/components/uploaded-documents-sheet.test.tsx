@@ -105,11 +105,11 @@ describe("UploadedDocumentsSheet", () => {
 		expect(header.className).toContain("border-[#1e3a8a]")
 	})
 
-	it("shows a checkbox per row only on the details step, ticked for the current document", () => {
+	it("shows a radio per row only on the details step, selected for the current document", () => {
 		const { unmount } = render(
 			<UploadedDocumentsSheet documents={documents} onRemove={vi.fn()} expanded />
 		)
-		expect(screen.queryByTestId("uploaded-document-checkbox")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("uploaded-document-radio")).not.toBeInTheDocument()
 		unmount()
 
 		const onSelect = vi.fn()
@@ -122,7 +122,7 @@ describe("UploadedDocumentsSheet", () => {
 				selectionMissing
 			/>
 		)
-		const boxes = screen.getAllByTestId("uploaded-document-checkbox")
+		const boxes = screen.getAllByTestId("uploaded-document-radio")
 		expect(boxes).toHaveLength(6)
 		for (const box of boxes) expect(box).toHaveClass("border-destructive")
 		for (const row of screen.getAllByRole("listitem")) expect(row).toHaveClass("border-destructive")
@@ -138,10 +138,10 @@ describe("UploadedDocumentsSheet", () => {
 			/>
 		)
 		const ticked = screen
-			.getAllByTestId("uploaded-document-checkbox")
+			.getAllByTestId("uploaded-document-radio")
 			.map(box => box.getAttribute("data-checked"))
 		expect(ticked).toEqual([null, null, "true", null, null, null])
-		expect(screen.getAllByTestId("uploaded-document-checkbox")[0]).not.toHaveClass(
+		expect(screen.getAllByTestId("uploaded-document-radio")[0]).not.toHaveClass(
 			"border-destructive"
 		)
 		fireEvent.click(screen.getByRole("button", { name: "Preview Document_4.pdf" }))

@@ -2135,6 +2135,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						documents={waitingSheetDocuments}
 						title="Documents"
 						label="Documents"
+						// Collapsed peek: just the Cancel row (h-12 over a max(1rem, safe) inset), so the
+						// Documents header sits right above Cancel with no extra gap.
+						collapsedBottomSpacerClassName="h-[calc(3rem+max(1rem,env(safe-area-inset-bottom)))]"
 						floatingAction={
 							showMobileChatFab ? (
 								<Button
