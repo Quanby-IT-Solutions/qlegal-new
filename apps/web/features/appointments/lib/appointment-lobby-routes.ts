@@ -2,11 +2,10 @@ import type { Route } from "next"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { usesAdminProfileShell } from "@/features/profile/lib/profile-routes"
-
-/** Admin / ENA workflows use the `/admin/*` shell (sidebar), not the site top nav. */
+/** Admin / ENA and firm-admin workflows use the `/admin/*` shell, not the site top nav. */
 export function usesAdminAppointmentShell(role: UserProfile["role"] | null | undefined): boolean {
-	return usesAdminProfileShell(role) || role === "sub_org_admin"
+	// Operations Admin (`maxwell`) stays on the site shell: appointments are outside that allow-list.
+	return role === "admin" || role === "super_admin" || role === "sub_org_admin"
 }
 
 export function appointmentLobbyPath(
