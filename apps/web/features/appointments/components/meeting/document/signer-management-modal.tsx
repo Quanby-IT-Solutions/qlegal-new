@@ -58,6 +58,7 @@ import {
 import {
 	countsTowardDocumentSignerCap,
 	defaultLiveSignerUserIds,
+	filterLiveRosterSignerUserIds,
 	formatPresignedPartyBadge,
 	isPresignedMeetingParty,
 } from "./presigned-party"
@@ -368,9 +369,30 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	)
 
 	const handleSave = React.useCallback(async () => {
-		const ordered = queuedAdmission
+		const rawOrdered = queuedAdmission
 			? selectedUserIds
 			: buildSigningOrder(orderedUserIds, orderOptions)
+		const ordered = filterLiveRosterSignerUserIds({
+			userIds: rawOrdered,
+			participants,
+			enpUserId,
+		})
+		const dropped = rawOrdered.filter(userId => !ordered.includes(userId))
+		if (dropped.length > 0) {
+			const labels = dropped.map(userId => {
+				const p = participants.find(x => x.userId === userId)
+				if (p?.pendingJoin) return p.email || "an invited person who has not joined yet"
+				if (p && isPresignedMeetingParty(p)) {
+					return `${getFullName(p)} (pre-signed; included as a viewer automatically)`
+				}
+				return p ? `${getFullName(p)} (${p.email})` : "someone who is not in this meeting"
+			})
+			toast.message(
+				labels.length === 1
+					? `Skipped ${labels[0]} — only meeting participants can be live signers.`
+					: `Skipped people who are not live meeting participants: ${labels.join(", ")}.`
+			)
+		}
 		if (!ordered.length) {
 			toast.error("Signing order is empty.")
 			return

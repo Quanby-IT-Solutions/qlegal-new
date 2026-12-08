@@ -279,6 +279,7 @@ interface QuoteLineDraft {
  * Seed overrides only when the ENP can edit them (pre-signed + multiple parties).
  * Otherwise return [] so live / single-party quotes keep the file's stored statuses
  * and do not invent Pre-signed badges or rewrite clientSigningDetails on send.
+ * Requester-only uploaders keep a null slot so array length still matches parties.
  */
 function seedPartySigningStatuses(
 	parties:
@@ -286,6 +287,7 @@ function seedPartySigningStatuses(
 				signingStatus?: string | null
 				signedAt?: string | null
 				signedLocation?: string | null
+				requesterOnly?: boolean | null
 		  }>
 		| null
 		| undefined,
@@ -296,6 +298,9 @@ function seedPartySigningStatuses(
 		return []
 	}
 	return parties.map(party => {
+		if (party.requesterOnly) {
+			return { signingStatus: null, signedAt: null, signedLocation: null }
+		}
 		const signingStatus: PartySigningStatus =
 			party.signingStatus === "to_sign" ? "to_sign" : "pre_signed"
 		return {
@@ -311,12 +316,13 @@ function partiesWithQuoteSigningStatuses<
 		signingStatus?: string | null
 		signedAt?: string | null
 		signedLocation?: string | null
+		requesterOnly?: boolean | null
 	},
 >(parties: readonly T[], statuses: readonly QuotePartySigningStatusUpdate[]): T[] {
 	if (statuses.length === 0) return [...parties]
 	return parties.map((party, index) => {
 		const update = statuses[index]
-		if (!update) return party
+		if (!update || party.requesterOnly || update.signingStatus === null) return party
 		if (update.signingStatus === "to_sign") {
 			return {
 				...party,

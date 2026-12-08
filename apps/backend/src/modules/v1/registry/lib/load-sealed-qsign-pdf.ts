@@ -14,11 +14,22 @@ export type SealedQsignPackageRef = {
 
 const PDF_MAGIC = "%PDF"
 
+/**
+ * True when the project's signing provider should load a sealed package from file storage.
+ * Explicit `"qsign"` and legacy null/empty providers (pre-signed rows that stored a sealed PDF
+ * without setting the provider) qualify. Explicit DocOnChain / other providers do not.
+ */
+export function isSealedQsignStorageProvider(signingProvider: string | null | undefined): boolean {
+	const provider = signingProvider?.trim()
+	return !provider || provider === "qsign"
+}
+
 /** The file object holding a sealed QSIGN package, or null when the project is not sealed QSIGN. */
 export function sealedQsignPackageFileId(
 	project: SealedQsignPackageRef | null | undefined
 ): string | null {
-	if (!project || project.signingProvider !== "qsign" || project.status !== "completed") return null
+	if (!project || project.status !== "completed") return null
+	if (!isSealedQsignStorageProvider(project.signingProvider)) return null
 	return project.notarizedFileObjectId?.trim() || null
 }
 

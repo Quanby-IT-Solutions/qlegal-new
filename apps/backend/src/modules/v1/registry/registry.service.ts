@@ -158,7 +158,10 @@ import {
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
 import { getEnpLedgerSignatureDto, loadEnpDigitalSignature } from "./lib/load-enp-digital-signature"
-import { loadSealedQsignPdfBytes } from "./lib/load-sealed-qsign-pdf"
+import {
+	loadSealedQsignPdfBytes,
+	sealedQsignPackageFileId,
+} from "./lib/load-sealed-qsign-pdf"
 import {
 	MONTHLY_BOOK_BLOCKING_UPLOAD_STATUSES,
 	monthlyBookUploadGateFromRows,
@@ -3276,6 +3279,18 @@ export class RegistryService {
 		}
 	}
 
+	/**
+	 * Prefer a sealed package when duplicate QuickSign rows share an appointment/document
+	 * (legacy pre-signed flows sometimes left an empty completed twin beside the sealed one).
+	 */
+	private quicksignProjectPreferSealedOrder() {
+		return [
+			sql`(${quicksignProjects.notarizedFileObjectId} is not null) desc`,
+			desc(quicksignProjects.updatedAt),
+			desc(quicksignProjects.createdAt),
+		] as const
+	}
+
 	private async loadQuicksignProjectForDocument(
 		enpUserId: string,
 		documentFileObjectId: string,
@@ -3298,6 +3313,7 @@ export class RegistryService {
 						eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
 					)
 				)
+				.orderBy(...this.quicksignProjectPreferSealedOrder())
 				.limit(1)
 			if (byAppointmentDoc) return byAppointmentDoc
 
@@ -3312,7 +3328,7 @@ export class RegistryService {
 				})
 				.from(quicksignProjects)
 				.where(eq(quicksignProjects.appointmentId, appointmentId))
-				.orderBy(desc(quicksignProjects.createdAt))
+				.orderBy(...this.quicksignProjectPreferSealedOrder())
 				.limit(1)
 			if (byAppointment?.documentFileObjectId === documentFileObjectId) return byAppointment
 		}
@@ -3333,7 +3349,7 @@ export class RegistryService {
 					eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
 				)
 			)
-			.orderBy(desc(quicksignProjects.createdAt))
+			.orderBy(...this.quicksignProjectPreferSealedOrder())
 			.limit(1)
 		return row
 	}
@@ -3358,12 +3374,10 @@ export class RegistryService {
 				documentFileObjectId,
 				appointmentId
 			)
-			if (qs?.signingProvider === "qsign") {
-				if (qs.status === "completed" && qs.notarizedFileObjectId) {
-					return `/api/v1/quicksign/${qs.id}/notarized-pdf`
-				}
-				return null
+			if (sealedQsignPackageFileId(qs) && qs) {
+				return `/api/v1/quicksign/${qs.id}/notarized-pdf`
 			}
+			if (qs?.signingProvider === "qsign") return null
 			const projectUuid = qs?.doconchainProjectUuid?.trim()
 			if (!projectUuid || qs?.status !== "completed") return null
 
@@ -4212,11 +4226,18 @@ export class RegistryService {
 		})
 		const now = new Date()
 		const reupload = isScReuploadStatus(row.scUploadStatus)
+		const uploadColumns = this.scUploadColumns(upload, now, reupload)
+		// Upload-only retry can leave `sync_failed` after a later error; restore synced once the
+		// PDF lands so monthly `pendingSyncCount` and raw DB status match the live NRN.
+		const restoreSynced =
+			upload.status === "uploaded" && hasLiveScExternalRef(row.scExternalRef)
+				? { scStatus: "synced" as const, scRejectionReason: null }
+				: {}
 		// T-015: never clobber a newer `reupload_pending` from revision N+1 (CAS on updated_at).
 		const written = await writeScUploadOutcome(
 			db,
 			row,
-			{ ...this.scUploadColumns(upload, now, reupload), updatedAt: now },
+			{ ...uploadColumns, ...restoreSynced, updatedAt: now },
 			{ compareAndSwap: reupload }
 		)
 		if (!written) {
@@ -4387,7 +4408,7 @@ export class RegistryService {
 			documentFileObjectId,
 			row.appointmentId
 		)
-		if (qsignProject?.signingProvider === "qsign") {
+		if (sealedQsignPackageFileId(qsignProject)) {
 			const sealed = await loadSealedQsignPdfBytes(
 				qsignProject,
 				fileId => this.files.readStoredFileBuffer(fileId),
@@ -4404,6 +4425,7 @@ export class RegistryService {
 			}
 			return { bytes: sealed, fileName }
 		}
+		if (qsignProject?.signingProvider === "qsign") return null
 
 		// Stored DocOnChain links are pre-signed and expire; resolve a fresh one from the file object.
 		const fresh = await fetchPdf(

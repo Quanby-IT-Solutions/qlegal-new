@@ -124,6 +124,34 @@ describe("session signer slots", () => {
 		expect(isRequesterOnlyParty(null)).toBe(false)
 	})
 
+	it("names the principal from the signing client when the uploader is requester-only", () => {
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }],
+				signingMode: "live",
+				enpName: "Atty. Rivera",
+				clientName: "Booking Client",
+				parties: [
+					{ name: "Uploader Only", requesterOnly: true },
+					{ name: "Sean Palacay", role: "client" },
+				],
+			})
+		).toEqual(["Atty. Rivera", "Sean Palacay"])
+
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }],
+				signingMode: "pre_signed",
+				enpName: "Atty. Rivera",
+				clientName: "Booking Client",
+				parties: [
+					{ name: "Uploader Only", requesterOnly: true },
+					{ name: "Sean Palacay", role: "client" },
+				],
+			})
+		).toEqual(["Atty. Rivera", "Sean Palacay"])
+	})
+
 	it("maps a later to_sign witness as witness and ignores a stale all-unsigned pre_signed flip", () => {
 		const mixedWitness = [
 			{ partyIndex: 0, role: "client", signingStatus: "pre_signed" },

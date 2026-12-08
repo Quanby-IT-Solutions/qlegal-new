@@ -19,7 +19,11 @@ import {
 } from "@/core/components/ui/select"
 import { cn } from "@/core/lib/utils"
 
-import { signingPartyStatusLine, type SigningPartyStatusInput } from "../lib/signing-party-status"
+import {
+	signingPartiesForDisplay,
+	signingPartyStatusLine,
+	type SigningPartyStatusInput,
+} from "../lib/signing-party-status"
 
 const PARTY_STATUS_OPTIONS: { value: PartySigningStatus; label: string }[] = [
 	{ value: "pre_signed", label: "Pre-signed" },
@@ -57,7 +61,8 @@ export function SigningPartyStatusList({
 	/** `rows` only: drop the row border so rows sit flat on a sheet section. */
 	bareRows?: boolean
 }) {
-	if (parties.length === 0) return null
+	const signingRows = signingPartiesForDisplay(parties)
+	if (signingRows.length === 0) return null
 	const modeLabel = documentNotarizationModeLabel(notarizationMode)
 	const hybrid = notarizationMode === "hybrid"
 	const canEdit = editable && typeof onPartySigningStatusChange === "function"
@@ -77,9 +82,9 @@ export function SigningPartyStatusList({
 					</div>
 				) : null}
 				<ul className="space-y-2">
-					{parties.map((party, index) => {
+					{signingRows.map(({ party, originalIndex, displayIndex }) => {
 						const name = signingPartyDisplayName(party)
-						const role = signingPartyRoleLabel(party.role, index)
+						const role = signingPartyRoleLabel(party.role, displayIndex)
 						const statusLabel = partySigningStatusLabel(party.signingStatus)
 						const signerMode = hybrid ? documentNotarizationModeLabel(party.appearanceMode) : null
 						const initials =
@@ -91,7 +96,7 @@ export function SigningPartyStatusList({
 								.join("") || "?"
 						return (
 							<li
-								key={`${party.name ?? "party"}-${index}`}
+								key={`${party.name ?? "party"}-${originalIndex}`}
 								className={cn(
 									"flex min-h-14 items-center gap-3 rounded-xl border px-3 py-2.5",
 									bareRows && "rounded-none border-0 px-0"
@@ -136,7 +141,7 @@ export function SigningPartyStatusList({
 				</p>
 			) : null}
 			<ul className="text-muted-foreground space-y-1 text-xs leading-relaxed">
-				{parties.map((party, index) => {
+				{signingRows.map(({ party, originalIndex, displayIndex }) => {
 					const statusLabel = partySigningStatusLabel(party.signingStatus)
 					const signerMode = hybrid ? documentNotarizationModeLabel(party.appearanceMode) : null
 					const statusValue =
@@ -146,11 +151,11 @@ export function SigningPartyStatusList({
 					const showEditor = canEdit && statusValue !== null
 					return (
 						<li
-							key={`${party.name ?? "party"}-${index}`}
+							key={`${party.name ?? "party"}-${originalIndex}`}
 							className="flex flex-wrap items-center gap-2"
 						>
 							<span className="min-w-0 flex-1">
-								{signingPartyStatusLine(party, index, signingMode)}
+								{signingPartyStatusLine(party, displayIndex, signingMode)}
 							</span>
 							{signerMode ? <Badge variant="outline">{signerMode}</Badge> : null}
 							{showEditor ? (
@@ -159,14 +164,14 @@ export function SigningPartyStatusList({
 									disabled={disabled}
 									onValueChange={next => {
 										if (next === "pre_signed" || next === "to_sign") {
-											onPartySigningStatusChange(index, next)
+											onPartySigningStatusChange(originalIndex, next)
 										}
 									}}
 								>
 									<SelectTrigger
 										size="sm"
 										className="h-7 w-[8.5rem] shrink-0 text-xs"
-										aria-label={`Signing status for ${party.name ?? `signatory ${index + 1}`}`}
+										aria-label={`Signing status for ${party.name ?? `signatory ${displayIndex + 1}`}`}
 									>
 										<SelectValue>
 											{(selected: string | null) =>
