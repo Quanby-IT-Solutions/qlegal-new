@@ -5,6 +5,7 @@ import {
 	JUANNOTARYO_SIGNUP_CHANNEL,
 	PRC_SIGNUP_CHANNEL,
 	SIGNUP_CHANNEL_HEADER,
+	signupChannelFromOAuthState,
 	signupChannelFromRequest,
 } from "./signup-channel.js"
 
@@ -62,5 +63,42 @@ describe("signupChannelFromRequest", () => {
 	it("ignores user creation outside a request", () => {
 		expect(signupChannelFromRequest(null)).toBeNull()
 		expect(signupChannelFromRequest(undefined)).toBeNull()
+	})
+})
+
+const googleCallback = { path: "/callback/:id", params: { id: "google" } }
+
+describe("signupChannelFromOAuthState", () => {
+	it.each([
+		["juannotaryo", JUANNOTARYO_SIGNUP_CHANNEL],
+		["prc", PRC_SIGNUP_CHANNEL],
+		["dfa", DFA_SIGNUP_CHANNEL],
+		[" DFA ", DFA_SIGNUP_CHANNEL],
+	])("tags a new Google account started with channel %s", (raw, expected) => {
+		expect(signupChannelFromOAuthState(googleCallback, { signupChannel: raw })).toBe(expected)
+		expect(
+			signupChannelFromOAuthState({ path: "/callback/google" }, { signupChannel: raw })
+		).toBe(expected)
+	})
+
+	it("ignores a Google sign-in without a channel or with an unknown value", () => {
+		expect(signupChannelFromOAuthState(googleCallback, { callbackURL: "/oauth/callback" })).toBeNull()
+		expect(signupChannelFromOAuthState(googleCallback, { signupChannel: "partner:x" })).toBeNull()
+		expect(signupChannelFromOAuthState(googleCallback, { signupChannel: 42 })).toBeNull()
+		expect(signupChannelFromOAuthState(googleCallback, null)).toBeNull()
+	})
+
+	it.each([
+		{ path: "/sign-up/email" },
+		{ path: "/sign-in/email" },
+		{ path: "/callback/:id", params: { id: "facebook" } },
+		{ path: "/admin/create-user" },
+	])("never reads the OAuth state outside the Google callback: %o", context => {
+		expect(signupChannelFromOAuthState(context, { signupChannel: "dfa" })).toBeNull()
+	})
+
+	it("ignores user creation outside a request", () => {
+		expect(signupChannelFromOAuthState(null, { signupChannel: "dfa" })).toBeNull()
+		expect(signupChannelFromOAuthState(undefined, { signupChannel: "prc" })).toBeNull()
 	})
 })
