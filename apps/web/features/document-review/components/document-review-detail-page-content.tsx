@@ -66,6 +66,7 @@ import {
 	quotePaymentTimerPaused,
 } from "@/features/appointments/components/quote-payment-countdown"
 import { QuotePaymentDeadlineControl } from "@/features/appointments/components/quote-payment-deadline-control"
+import { canClientCancelAppointment } from "@/features/appointments/lib/can-client-cancel-appointment"
 import {
 	announceExternalPaymentRejected,
 	forgetExternalPaymentRejection,
@@ -172,6 +173,7 @@ import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
+import { ClientIenApprovedMobile } from "./mobile/client-ien-approved-mobile"
 import {
 	EnpClientIdCard,
 	EnpDirectPaymentCard,
@@ -897,6 +899,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	// Cancel quote / Send payment notice (View proof once the client sent one) pinned below.
 	const enpQuoteSentMobileLayout =
 		isMobile && isAssignedEnp && request.status === "quote_sent" && !request.ctc
+	// Phones, client, approved IEN upload: one status card, Waiting / Next step, documents in a
+	// peeking sheet whose sticky footer holds Cancel and Sign IEN.
+	const clientIenApprovedMobileLayout =
+		mobileClientLayout &&
+		request.status === "approved" &&
+		request.approvedPath === "quicksign" &&
+		!request.ctc &&
+		!request.notarizationComplete &&
+		!isMeetingStopped(approvedMeeting) &&
+		approvedMeeting?.status !== "ended"
 	const enpSheetDocuments = enpQuoteSentMobileLayout
 		? request.files
 				.filter(file => !file.removedReason?.trim() && !file.removedAt)
@@ -924,6 +936,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					file => !file.removedReason?.trim() && file.clientSigningDetails?.notarizationMode
 				)?.clientSigningDetails?.notarizationMode
 			) ?? documentNotarizationModeLabel(request.sessionMode))
+	// The latest version of each document (older versions stay on the desktop Documents card).
+	const clientIenApprovedDocuments = clientIenApprovedMobileLayout
+		? previewRows.filter(row => row.latest && !row.removedReason)
+		: []
 	// The 4-step progress indicator sits in the status banner for the client and the assigned
 	// ENP, on phones and on desktop.
 	const showSessionProgress = shouldShowSessionProgress({
@@ -977,6 +993,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		showWaitingForSchedule
 	// QChat and Cancel move into the pinned bar on phones; the inline copies are not rendered.
 	const mobileActionBar =
+		!clientIenApprovedMobileLayout &&
 		mobileClientLayout &&
 		(showMobileJoinPrimary ||
 			showMobileStartPrimary ||
@@ -1156,6 +1173,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					<div className="min-w-0 space-y-2">
 						{waitingQuoteMobileLayout || enpQuoteSentMobileLayout ? (
 							<h1 className="sr-only">{request.title}</h1>
+						) : clientIenApprovedMobileLayout ? (
+							<h1 className="text-2xl leading-tight font-semibold text-pretty">{request.title}</h1>
 						) : (
 							<div className="flex flex-wrap items-center gap-2">
 								<h1 className="text-2xl leading-tight font-semibold text-pretty">
@@ -1194,7 +1213,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								paymentStatus={quotePaymentStatus}
 							/>
 						) : null}
-						{!waitingQuoteMobileLayout && !enpQuoteSentMobileLayout ? (
+						{!waitingQuoteMobileLayout &&
+						!enpQuoteSentMobileLayout &&
+						!clientIenApprovedMobileLayout ? (
 							<p className="text-muted-foreground text-sm">
 								{request.enpName
 									? request.enpName
@@ -1235,7 +1256,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						) : null}
 					</div>
 
-					{mobileClientLayout && !waitingQuoteMobileLayout && !isMeetingStopped(approvedMeeting) ? (
+					{mobileClientLayout &&
+					!waitingQuoteMobileLayout &&
+					!clientIenApprovedMobileLayout &&
+					!isMeetingStopped(approvedMeeting) ? (
 						<MobileTransactionSummaryCard
 							modeLabel={mobileModeLabel}
 							scheduleNote={
@@ -1301,6 +1325,46 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								/>
 								<NotarizationModeRow modeLabel={mobileModeLabel} />
 							</>
+						) : clientIenApprovedMobileLayout ? (
+							<ClientIenApprovedMobile
+								request={request}
+								statusLabel={pageStatusLabel}
+								nextStep={clientStep}
+								documents={clientIenApprovedDocuments}
+								replace={
+									uploadViewer === "client" && !request.ctc
+										? {
+												viewer: "client",
+												canUploadVersions,
+												closedReason: uploadClosedReason,
+											}
+										: null
+								}
+								sign={{
+									documents: ienSignDocuments,
+									activeIenSigning: activeIenSigningForLiveSign,
+									currentIndex: ienSignCurrentIndex,
+									locationPending: Boolean(activeIenSigning) && !ienEnpAnchorQ.data?.anchorFresh,
+								}}
+								cancel={
+									showClientAppointmentCancel &&
+									approvedMeeting &&
+									canClientCancelAppointment(
+										approvedMeeting.status,
+										approvedMeeting.sessionMode
+									) ? (
+										<ClientCancelAppointmentButton
+											appointment={approvedMeeting}
+											onCancelled={() => {
+												void approvedMeetingQ.refetch()
+												void requestQ.refetch()
+											}}
+										/>
+									) : null
+								}
+								showChat={showChatButton}
+								onOpenChat={() => setChatOpen(true)}
+							/>
 						) : profile?.id === request.clientId && !signIenOwnsPresenceAction ? (
 							<NextStepBanner
 								className="w-full min-w-0"
@@ -1325,7 +1389,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					<div
 						className={cn(
 							"flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between",
-							(waitingQuoteMobileLayout || enpQuoteSentMobileLayout) && "hidden"
+							(waitingQuoteMobileLayout ||
+								enpQuoteSentMobileLayout ||
+								clientIenApprovedMobileLayout) &&
+								"hidden"
 						)}
 					>
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1657,7 +1724,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				/>
 			) : null}
 
-			{showClientIenSignActions && multipleIenDocuments ? (
+			{showClientIenSignActions && multipleIenDocuments && !clientIenApprovedMobileLayout ? (
 				<ClientIenSignActions
 					documents={ienSignDocuments}
 					activeIenSigning={activeIenSigningForLiveSign}
@@ -1687,7 +1754,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				/>
 			) : null}
 
-			{previewRows.length > 0 && !waitingQuoteMobileLayout && !enpQuoteSentMobileLayout ? (
+			{previewRows.length > 0 &&
+			!waitingQuoteMobileLayout &&
+			!enpQuoteSentMobileLayout &&
+			!clientIenApprovedMobileLayout ? (
 				<Card className="min-w-0">
 					<CardHeader
 						className={cn(
@@ -1913,7 +1983,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 			)}
 
-			{mobileClientLayout && previewRows.length > 0 ? (
+			{mobileClientLayout && !clientIenApprovedMobileLayout && previewRows.length > 0 ? (
 				<SigningPartiesOnRequest
 					request={request}
 					layout="cards"
@@ -1923,7 +1993,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			{mobileClientLayout && selectedPreview && principalCtcLocked ? (
 				<CtcPreviewLockedPlaceholder />
 			) : null}
-			{mobileClientLayout && !waitingQuoteMobileLayout && selectedPreview && !principalCtcLocked ? (
+			{mobileClientLayout &&
+			!waitingQuoteMobileLayout &&
+			!clientIenApprovedMobileLayout &&
+			selectedPreview &&
+			!principalCtcLocked ? (
 				<MobileDocumentPreviewCard
 					key={selectedPreview.fileObjectId}
 					fileObjectId={selectedPreview.fileObjectId}
@@ -1931,7 +2005,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				/>
 			) : null}
 
-			<div className="space-y-4">
+			<div className={cn("space-y-4", clientIenApprovedMobileLayout && "hidden")}>
 				<ContactDetailsCard
 					request={request}
 					enpPhone={viewerIsAssignedEnp ? profile?.phone : null}
