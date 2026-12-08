@@ -739,7 +739,6 @@ export type SessionNotaryPresence = {
 	active: boolean
 	/** `undefined` until the polled signers list has loaded, or when the poll is inactive. */
 	notaryPresent: boolean | undefined
-	dataUpdatedAt: number
 }
 
 export function useSharedNotaryPresencePoll(args: {
@@ -758,11 +757,7 @@ export function useSharedNotaryPresencePoll(args: {
 	const notaryPresent = active
 		? (q.data as ListMeetingDocumentSignersResult | undefined)?.notaryPresent
 		: undefined
-	const dataUpdatedAt = active ? q.dataUpdatedAt : 0
-	return useMemo(
-		() => ({ active, notaryPresent, dataUpdatedAt }),
-		[active, notaryPresent, dataUpdatedAt]
-	)
+	return useMemo(() => ({ active, notaryPresent }), [active, notaryPresent])
 }
 
 const SessionNotaryPresenceContext = createContext<SessionNotaryPresence | null>(null)

@@ -1017,7 +1017,7 @@ export function AppointmentMeetingContent({
 		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
 	).some(a => a.signingMode === "pre_signed")
 	// One notary-presence poll per session (PR #1296 Q1): poll one qsign document's signers list
-	// and share its meeting-level notaryPresent with the other documents' cached lists.
+	// and expose its meeting-level notaryPresent to the document cards through context.
 	const notaryPresenceDocumentId = (
 		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
 	).find(isInitiatedQsignAttachment)?.fileObjectId
