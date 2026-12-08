@@ -99,6 +99,7 @@ import {
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
+import { isInitiatedQsignAttachment } from "@/features/appointments/lib/attachment-signing-project-gate"
 import {
 	useAppointmentAttachmentsQuery,
 	useApproveUnfinishedClientExtensionMutation,
@@ -106,6 +107,7 @@ import {
 	useDeleteMeetingRecordingMutation,
 	useGrantEnpFaultMeetingExtensionMutation,
 	useListMeetingDocumentSignersQuery,
+	useSharedNotaryPresencePoll,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
@@ -1013,6 +1015,21 @@ export function AppointmentMeetingContent({
 	const hasPreSignedMeetingDocuments = (
 		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
 	).some(a => a.signingMode === "pre_signed")
+	// One notary-presence poll per session (PR #1296 Q1): poll one qsign document's signers list
+	// and share its meeting-level notaryPresent with the other documents' cached lists.
+	const notaryPresenceDocumentId = (
+		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+	).find(isInitiatedQsignAttachment)?.fileObjectId
+	useSharedNotaryPresencePoll({
+		meetingId: appointmentId,
+		documentId: notaryPresenceDocumentId,
+		enabled:
+			!isEnp &&
+			!isConsultation &&
+			Boolean(payload?.sessionRoomId) &&
+			// In-person sessions have no notary-presence gate (server reports notaryPresent true).
+			(apt?.sessionMode === "remote" || apt?.sessionMode === "hybrid"),
+	})
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const myEnbPending = enbSigningData?.myPending ?? []

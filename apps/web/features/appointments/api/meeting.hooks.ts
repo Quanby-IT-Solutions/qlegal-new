@@ -716,6 +716,41 @@ function listsSigner(data: unknown, userId: string): boolean {
 }
 
 /**
+ * One notary-presence poll per live session instead of one per document (PR #1296 Q1).
+ *
+ * `notaryPresent` is a meeting-level fact (is the ENP connected), returned inside each
+ * document's signers list. This polls the signers list of a single qsign document every
+ * NOTARY_PRESENCE_POLL_MS while the server says the ENP is absent, then copies the value
+ * into the cached signers lists of the meeting's other documents, so every card (and the
+ * compact Sign tab / "Sign now" banner) sees the same presence without its own poll.
+ */
+export function useSharedNotaryPresencePoll(args: {
+	meetingId: string | undefined
+	/** A qsign document of this meeting whose signers list carries `notaryPresent`. */
+	documentId: string | undefined
+	enabled: boolean
+}) {
+	const { meetingId, documentId } = args
+	const active = Boolean(args.enabled && meetingId && documentId)
+	const queryClient = useQueryClient()
+	const q = useListMeetingDocumentSignersQuery(
+		active ? meetingId : undefined,
+		active ? documentId : undefined,
+		{ pollNotaryPresence: active }
+	)
+	const notaryPresent = (q.data as ListMeetingDocumentSignersResult | undefined)?.notaryPresent
+
+	useEffect(() => {
+		if (!active || !meetingId || notaryPresent === undefined) return
+		queryClient.setQueriesData<ListMeetingDocumentSignersResult>(
+			{ queryKey: api.session.listMeetingDocumentSigners.key({ input: { meetingId } }) },
+			old =>
+				old && old.notaryPresent !== notaryPresent ? { ...old, notaryPresent } : old
+		)
+	}, [active, meetingId, notaryPresent, queryClient])
+}
+
+/**
  * Re-reads every signers list of a meeting (all documents). Used when LiveKit reports the
  * ENP joining or leaving, so the notary-presence gate updates without waiting for a poll.
  */

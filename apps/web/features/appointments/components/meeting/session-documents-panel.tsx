@@ -1373,6 +1373,8 @@ function DocumentInstrumentCard({
 			sessionSignerSlots={
 				attachment.sessionSignerSlots?.length ? attachment.sessionSignerSlots : sessionSignerSlots
 			}
+			// One shared notary-presence poll per session (appointment-meeting-content).
+			pollNotaryPresence={false}
 		/>
 	) : null
 
