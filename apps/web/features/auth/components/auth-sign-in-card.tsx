@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { authIntroDelay, useAuthIntro } from "@/features/auth/components/auth-intro"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
 
@@ -39,6 +40,7 @@ export function AuthSignInCard({
 }: AuthSignInCardProps) {
 	const isRegister = viewMode === "register"
 	const shouldReduceMotion = useReducedMotion()
+	const intro = useAuthIntro()
 
 	const markTermsConsented = React.useCallback(() => {
 		try {
@@ -104,9 +106,19 @@ export function AuthSignInCard({
 	const formContent = !isRegister ? (
 		<>
 			{emailForm}
-			{divider}
+			<div
+				className={intro ? "auth-intro-item" : undefined}
+				style={intro ? authIntroDelay("0.86s") : undefined}
+			>
+				{divider}
+			</div>
 			{errorAlert}
-			{googleButton}
+			<div
+				className={intro ? "auth-intro-item" : undefined}
+				style={intro ? authIntroDelay("0.96s") : undefined}
+			>
+				{googleButton}
+			</div>
 		</>
 	) : (
 		<>
@@ -121,7 +133,12 @@ export function AuthSignInCard({
 
 	return (
 		<div className="flex w-full flex-col gap-3">
-			<AuthModeSegment mode={viewMode} onChange={onSwitchMode} className="w-full" />
+			<div
+				className={intro ? "auth-intro-item" : undefined}
+				style={intro ? authIntroDelay("0.44s") : undefined}
+			>
+				<AuthModeSegment mode={viewMode} onChange={onSwitchMode} className="w-full" />
+			</div>
 
 			<div className="overflow-hidden">
 				<AnimatePresence mode="wait" initial={false}>
@@ -140,8 +157,10 @@ export function AuthSignInCard({
 
 			<p
 				className={cn(
-					"text-muted-foreground border-border/60 border-t pt-3 text-center text-sm dark:border-white/10 dark:text-white/55"
+					"text-muted-foreground border-border/60 border-t pt-3 text-center text-sm dark:border-white/10 dark:text-white/55",
+					intro && "auth-intro-item"
 				)}
+				style={intro ? authIntroDelay("1.08s") : undefined}
 			>
 				{isRegister ? (
 					<>

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Copy01Icon, Time04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { createPortal } from "react-dom"
 import { toast } from "sonner"
 
 import { EXTERNAL_PAYMENT_METHOD_LABELS, type ExternalQuotePaymentSummary } from "@repo/contracts"
@@ -90,6 +91,11 @@ interface ExternalPaymentPanelProps {
 	appointmentId: string
 	summary: ExternalQuotePaymentSummary
 	amountDuePhp: number
+	/**
+	 * Mobile quote sheet: render a compact "Submit" button into this sticky-footer element
+	 * instead of the inline full-width button. `null` while the element mounts.
+	 */
+	submitContainer?: HTMLElement | null
 }
 
 /** Client view of a quote the ENP asked to be paid directly (GCash, Maya, bank transfer). */
@@ -97,13 +103,18 @@ export function ExternalPaymentPanel({
 	appointmentId,
 	summary,
 	amountDuePhp,
+	submitContainer,
 }: ExternalPaymentPanelProps) {
+	const submitInFooter = submitContainer !== undefined
+	const formId = `external-proof-form-${appointmentId}`
 	const submit = useSubmitExternalQuotePaymentMutation()
 	const [file, setFile] = React.useState<File | null>(null)
 	const [referenceNo, setReferenceNo] = React.useState("")
 	const [error, setError] = React.useState<string | null>(null)
 	const [uploading, setUploading] = React.useState(false)
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
+	const referenceInputRef = React.useRef<HTMLInputElement>(null)
+	const [invalidField, setInvalidField] = React.useState<"reference" | "receipt" | null>(null)
 	/** File id from an upload whose proof submit did not finish. */
 	const uploadedProofRef = React.useRef<{
 		name: string
@@ -118,6 +129,19 @@ export function ExternalPaymentPanel({
 		const next = e.target.files?.[0] ?? null
 		setError(next ? validateQuotePaymentProofFile(next) : null)
 		setFile(next)
+		if (next && !validateQuotePaymentProofFile(next)) {
+			setInvalidField(current => (current === "receipt" ? null : current))
+		}
+	}
+
+	function revealInvalidField(field: "reference" | "receipt") {
+		setInvalidField(field)
+		if (!submitInFooter) return
+		const el = field === "reference" ? referenceInputRef.current : fileInputRef.current
+		requestAnimationFrame(() => {
+			el?.scrollIntoView({ block: "center" })
+			el?.focus()
+		})
 	}
 
 	async function handleSubmit(e: React.FormEvent) {
@@ -126,18 +150,22 @@ export function ExternalPaymentPanel({
 		const ref = referenceNo.trim()
 		if (!file) {
 			setError("Attach a screenshot or receipt of your payment.")
+			revealInvalidField(ref ? "receipt" : "reference")
 			return
 		}
 		if (!ref) {
 			setError("Enter the reference number from your payment.")
+			revealInvalidField("reference")
 			return
 		}
 		const fileError = validateQuotePaymentProofFile(file)
 		if (fileError) {
 			setError(fileError)
+			revealInvalidField("receipt")
 			return
 		}
 		setError(null)
+		setInvalidField(null)
 		setUploading(true)
 		try {
 			const previous = uploadedProofRef.current
@@ -178,18 +206,39 @@ export function ExternalPaymentPanel({
 			) : null}
 
 			{submitted ? (
-				<Alert>
-					<HugeiconsIcon icon={Time04Icon} strokeWidth={2} />
-					<AlertTitle>Waiting for your notary to confirm</AlertTitle>
-					<AlertDescription>
-						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							Proof sent{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""}. Your
-							booking is confirmed once your notary checks the payment.
-						</p>
-					</AlertDescription>
-				</Alert>
+				<>
+					<Alert>
+						<HugeiconsIcon icon={Time04Icon} strokeWidth={2} />
+						<AlertTitle>Waiting for your notary to confirm</AlertTitle>
+						<AlertDescription>
+							<p className="text-muted-foreground text-left text-xs leading-relaxed">
+								Proof sent{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""}. Your
+								booking is confirmed once your notary checks the payment.
+							</p>
+						</AlertDescription>
+					</Alert>
+					{submitInFooter && submitContainer
+						? createPortal(
+								<div
+									role="status"
+									data-proof-submit=""
+									data-proof-waiting=""
+									className="text-muted-foreground flex items-center gap-1.5 text-sm whitespace-nowrap"
+								>
+									<HugeiconsIcon
+										icon={Time04Icon}
+										strokeWidth={2}
+										className="size-4 shrink-0"
+										aria-hidden
+									/>
+									Awaiting approval
+								</div>,
+								submitContainer
+							)
+						: null}
+				</>
 			) : (
-				<form className="space-y-3" onSubmit={e => void handleSubmit(e)} noValidate>
+				<form id={formId} className="space-y-3" onSubmit={e => void handleSubmit(e)} noValidate>
 					{summary.proofStatus === "rejected" ? (
 						<Alert variant="destructive">
 							<AlertTitle>Your notary couldn&apos;t confirm the payment</AlertTitle>
@@ -203,12 +252,19 @@ export function ExternalPaymentPanel({
 					<div className="space-y-1.5">
 						<Label htmlFor={`external-proof-ref-${appointmentId}`}>Reference number</Label>
 						<Input
+							ref={referenceInputRef}
 							id={`external-proof-ref-${appointmentId}`}
 							value={referenceNo}
-							onChange={e => setReferenceNo(e.target.value)}
+							onChange={e => {
+								setReferenceNo(e.target.value)
+								if (e.target.value.trim()) {
+									setInvalidField(current => (current === "reference" ? null : current))
+								}
+							}}
 							maxLength={100}
 							placeholder="e.g. 1234 567 890123"
 							disabled={busy}
+							aria-invalid={invalidField === "reference" || undefined}
 						/>
 					</div>
 					<div className="space-y-1.5">
@@ -220,6 +276,7 @@ export function ExternalPaymentPanel({
 							accept={QUOTE_PAYMENT_PROOF_ACCEPT}
 							onChange={handleFileChange}
 							disabled={busy}
+							aria-invalid={invalidField === "receipt" || undefined}
 						/>
 						<p className="text-muted-foreground text-xs">PDF, PNG, JPG, or WEBP up to 10MB.</p>
 					</div>
@@ -228,9 +285,26 @@ export function ExternalPaymentPanel({
 							{error}
 						</p>
 					) : null}
-					<Button type="submit" size="sm" className="w-full" disabled={busy}>
-						{uploading ? "Uploading…" : submit.isPending ? "Sending…" : "Submit proof of payment"}
-					</Button>
+					{submitInFooter ? (
+						submitContainer ? (
+							createPortal(
+								<Button
+									type="submit"
+									form={formId}
+									data-proof-submit=""
+									className="h-12 w-full rounded-xl text-base"
+									disabled={busy}
+								>
+									{uploading ? "Uploading…" : submit.isPending ? "Sending…" : "Submit"}
+								</Button>,
+								submitContainer
+							)
+						) : null
+					) : (
+						<Button type="submit" size="sm" className="w-full" disabled={busy}>
+							{uploading ? "Uploading…" : submit.isPending ? "Sending…" : "Submit proof of payment"}
+						</Button>
+					)}
 				</form>
 			)}
 		</div>

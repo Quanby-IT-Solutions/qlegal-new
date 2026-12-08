@@ -1,6 +1,12 @@
 "use client"
 
 import * as React from "react"
+import {
+	ArrowDown01Icon,
+	InformationCircleIcon,
+	Tick02Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type { AppointmentEdstDocument } from "@repo/contracts"
@@ -22,6 +28,7 @@ import {
 	SheetTitle,
 } from "@/core/components/ui/sheet"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import {
 	useEdstDocumentsQuery,
 	useUpdateEdstDocumentMutation,
@@ -63,10 +70,47 @@ function labeledDocumentsFrom(documents: AppointmentEdstDocument[]) {
 	return documents.map((doc, index) => ({ doc, label: documentLabel(doc, index), index }))
 }
 
+/** "Saved" (green) or "Needs details" (amber): the ENP mobile card and page checklist chip. */
+export function EdstStatusChip({ saved, className }: { saved: boolean; className?: string }) {
+	return (
+		<span
+			className={cn(
+				"inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap",
+				saved
+					? "border-emerald-600/25 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+					: "border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300",
+				className
+			)}
+		>
+			{saved ? (
+				<HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} className="size-3" aria-hidden />
+			) : null}
+			{saved ? "Saved" : "Needs details"}
+		</span>
+	)
+}
+
+/** One-line receipt summary for the collapsed mobile card: PHP amount, ATC code, No. */
+export function edstReceiptSummaryParts(doc: AppointmentEdstDocument): string[] {
+	if (!edstReceiptIsSaved(doc)) return []
+	const amountPhp = quotedAmountPhp(doc)
+	const atc = doc.atcCode?.trim().toUpperCase() || doc.stamps?.[0]?.atcCode?.trim().toUpperCase()
+	return [
+		amountPhp !== null && amountPhp > 0 ? formatPhp(amountPhp) : null,
+		atc ? `ATC ${atc}` : null,
+		doc.transactionNo?.trim() ? `No. ${doc.transactionNo.trim()}` : null,
+	].filter((part): part is string => Boolean(part))
+}
+
 export function EdstDetailsCard({
 	source,
 	id,
 	collapseWhenSaved = false,
+	variant = "default",
+	expanded: expandedProp,
+	onExpandedChange,
+	anchorId,
+	alwaysExpanded = false,
 }: {
 	source: EdstDocumentsSource
 	id: string
@@ -75,6 +119,22 @@ export function EdstDetailsCard({
 	 * stay primary. Expand to edit BIR corrections.
 	 */
 	collapseWhenSaved?: boolean
+	/**
+	 * `mobile`: the ENP phone card — a collapsible header with a Saved / Needs details chip,
+	 * a one-line summary when collapsed, and a document picker plus the compact editor
+	 * when expanded. Saving works exactly as in the default card.
+	 */
+	variant?: "default" | "mobile"
+	/** Mobile only: controlled open state (the page checklist opens the card). */
+	expanded?: boolean
+	onExpandedChange?: (expanded: boolean) => void
+	/** Anchor id, so the page checklist can scroll to this card. */
+	anchorId?: string
+	/**
+	 * Desktop ENP appointment page: keep the mobile card always open as a plain
+	 * card (no accordion trigger, no chevron). The collapsed summary stays in the header.
+	 */
+	alwaysExpanded?: boolean
 }) {
 	const edstQ = useEdstDocumentsQuery(source, id)
 	const documents = React.useMemo(() => edstQ.data?.documents ?? [], [edstQ.data?.documents])
@@ -91,6 +151,12 @@ export function EdstDetailsCard({
 	const isDesktop = useEdstDesktopLayout()
 	const updateMut = useUpdateEdstDocumentMutation(source)
 	const showCompact = collapseWhenSaved && allSaved && !expanded
+	const [mobileOpenState, setMobileOpenState] = React.useState(false)
+	const mobileOpen = expandedProp ?? mobileOpenState
+	function setMobileOpen(next: boolean) {
+		setMobileOpenState(next)
+		onExpandedChange?.(next)
+	}
 	const labeledDocuments = React.useMemo(() => labeledDocumentsFrom(documents), [documents])
 	const multi = labeledDocuments.length > 1
 
@@ -291,6 +357,168 @@ export function EdstDetailsCard({
 		? (drafts[activeItem.doc.fileObjectId] ?? draftFromDocument(activeItem.doc))
 		: null
 	const isPending = savingAll || Boolean(activeItem && savingId === activeItem.doc.fileObjectId)
+
+	if (variant === "mobile") {
+		const panelId = `${anchorId ?? `edst-${id}`}-panel`
+		const open = alwaysExpanded || mobileOpen
+		const header = (
+			<>
+				<span className="min-w-0 flex-1">
+					<span className="block text-base leading-snug font-semibold">
+						BIR eDST receipt details
+					</span>
+					<span className="text-muted-foreground block text-sm">Required before signing</span>
+				</span>
+				<EdstStatusChip saved={allSaved} className="mt-0.5" />
+				{alwaysExpanded ? null : (
+					<HugeiconsIcon
+						icon={ArrowDown01Icon}
+						strokeWidth={2}
+						aria-hidden
+						className={cn(
+							"text-muted-foreground mt-1 size-5 shrink-0 transition-transform",
+							mobileOpen && "rotate-180"
+						)}
+					/>
+				)}
+			</>
+		)
+		return (
+			<Card id={anchorId} className="min-w-0 scroll-mt-4 gap-0 py-0">
+				{alwaysExpanded ? (
+					<div className="flex min-h-11 w-full items-start gap-3 p-4 text-left">{header}</div>
+				) : (
+					<button
+						type="button"
+						aria-expanded={mobileOpen}
+						aria-controls={panelId}
+						onClick={() => setMobileOpen(!mobileOpen)}
+						className="focus-visible:ring-ring flex min-h-11 w-full items-start gap-3 p-4 text-left outline-none focus-visible:ring-2"
+					>
+						{header}
+					</button>
+				)}
+				{alwaysExpanded || !mobileOpen ? (
+					<div
+						className={cn("space-y-1.5 px-4", alwaysExpanded ? "pb-3" : "pb-4")}
+						data-testid="edst-mobile-summary"
+					>
+						{labeledDocuments.map(({ doc, label, index }) => {
+							const parts = edstReceiptSummaryParts(doc)
+							return (
+								<div key={doc.fileObjectId} className="flex min-w-0 flex-wrap items-center gap-1.5">
+									{multi ? (
+										<span className="text-muted-foreground w-full truncate text-xs" title={label}>
+											#{index + 1} {label}
+										</span>
+									) : null}
+									{parts.length > 0 ? (
+										parts.map(part => (
+											<span
+												key={part}
+												className="bg-muted text-foreground rounded-md px-2 py-1 text-xs font-medium tabular-nums"
+											>
+												{part}
+											</span>
+										))
+									) : (
+										<span className="text-muted-foreground text-xs">Receipt details not saved yet</span>
+									)}
+								</div>
+							)
+						})}
+					</div>
+				) : null}
+				{open ? (
+					<div id={panelId} className="min-w-0 space-y-4 border-t p-4">
+						<div className="flex items-start gap-2 rounded-lg border border-blue-500/20 bg-blue-50 px-3 py-2.5 text-sm text-blue-900 dark:bg-blue-500/10 dark:text-blue-200">
+							<HugeiconsIcon
+								icon={InformationCircleIcon}
+								strokeWidth={1.8}
+								className="mt-0.5 size-4 shrink-0"
+								aria-hidden
+							/>
+							<p className="leading-relaxed">
+								{editable
+									? "Before signing and notarization, enter the BIR eDST receipt payment details for each document type."
+									: "BIR eDST receipt details printed on the notarial certificate."}
+								{editable && missing > 0 && multi
+									? ` ${missing} documents still need details.`
+									: ""}
+							</p>
+						</div>
+						{multi ? (
+							<label className="block space-y-1.5">
+								<span className="sr-only">Document</span>
+								<select
+									aria-label="Document"
+									value={activeItem?.doc.fileObjectId ?? ""}
+									onChange={event => setActiveId(event.target.value)}
+									className="border-primary/20 bg-primary/5 focus-visible:ring-ring h-12 w-full rounded-lg border px-3 text-sm font-semibold outline-none focus-visible:ring-2"
+								>
+									{labeledDocuments.map(({ doc, label, index }) => (
+										<option key={doc.fileObjectId} value={doc.fileObjectId}>
+											{`${index + 1}. ${label}${edstReceiptIsSaved(doc) ? " (saved)" : ""}`}
+										</option>
+									))}
+								</select>
+							</label>
+						) : activeItem ? (
+							<div className="border-primary/20 bg-primary/5 flex min-h-12 items-center gap-3 rounded-lg border px-3 py-2">
+								<span
+									aria-hidden
+									className="bg-background text-primary flex size-8 shrink-0 items-center justify-center rounded-md border text-[0.625rem] font-bold"
+								>
+									PDF
+								</span>
+								<span className="min-w-0 truncate text-sm font-semibold" title={activeItem.label}>
+									{activeItem.label}
+								</span>
+							</div>
+						) : null}
+						{multi && editable ? (
+							<EdstSharedDetails
+								value={shared}
+								onChange={setShared}
+								editable={editable}
+								documentCount={labeledDocuments.length}
+								selectedCount={selectedIds.size}
+								onApplyToAll={() => applyToIds(documents.map(doc => doc.fileObjectId))}
+								onApplyToSelected={() => applyToIds([...selectedIds])}
+								onClearSelection={() => setSelectedIds(new Set())}
+							/>
+						) : null}
+						{activeItem && activeDraft ? (
+							<EdstReceiptEditor
+								layout="compact"
+								doc={activeItem.doc}
+								index={activeItem.index}
+								total={labeledDocuments.length}
+								label={activeItem.label}
+								draft={activeDraft}
+								editable={editable}
+								isPending={isPending}
+								onDraftChange={draft => setDraft(activeItem.doc.fileObjectId, draft)}
+								onSave={() => void saveDocument(activeItem.doc, activeDraft)}
+								showNavigation={false}
+							/>
+						) : null}
+						{multi && editable && readyCount > 0 ? (
+							<Button
+								type="button"
+								variant="outline"
+								className="h-11 w-full text-sm"
+								onClick={() => void saveAllComplete()}
+								disabled={savingAll}
+							>
+								{savingAll ? "Saving..." : `Save all (${readyCount})`}
+							</Button>
+						) : null}
+					</div>
+				) : null}
+			</Card>
+		)
+	}
 
 	if (showCompact) {
 		return (

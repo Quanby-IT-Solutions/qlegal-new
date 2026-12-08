@@ -24,13 +24,72 @@ export type CtcSupportingFilesStored = NonNullable<
 	(typeof documentReviewRequests.$inferSelect)["ctcSupportingFiles"]
 >
 
-/** A principal may hold one open request per record. Denied and released requests are closed. */
+/**
+ * A principal may hold one open request per record. Denied, cancelled and released requests are
+ * closed, and RON-237: once closed, the principal may request again, without limit.
+ */
 export const CTC_OPEN_STAGES = [
 	"received",
 	"under_review",
 	"approved_awaiting_payment",
 	"paid_ready",
 ] as const satisfies readonly CtcStage[]
+
+/** Review statuses that close a request for good, whatever its stage says (RON-149). */
+const CTC_CLOSED_STATUSES = ["cancelled", "declined", "rejected"] as const
+
+/** True when this CTC review still blocks a new request on the same record. */
+export function ctcReviewRowIsOpen(row: { stage: string | null; status: string }): boolean {
+	return (
+		(CTC_OPEN_STAGES as readonly string[]).includes(row.stage ?? "") &&
+		!(CTC_CLOSED_STATUSES as readonly string[]).includes(row.status)
+	)
+}
+
+/** RON-237: the refusal names the open request so the principal can find it. */
+export function ctcOpenRequestConflictMessage(referenceNo: string | null | undefined): string {
+	const ref = referenceNo?.trim()
+	return `You already have an open Certified True Copy request${ref ? ` (${ref})` : ""} for this record. You can request another once it is released, denied or cancelled.`
+}
+
+export type CtcReviewPickRow = {
+	id: string
+	stage: CtcStage | null
+	status: string
+	referenceNo: string | null
+	createdAt: Date
+}
+
+/**
+ * RON-237: of a record's CTC reviews, the one the Notarized page shows (the open one if any, else
+ * the latest) and the latest released one (for "Download certified copy"). A closed review whose
+ * stage was never repaired is shown as cancelled, so it never reads as open.
+ */
+export function pickCtcReviewForRecord<T extends CtcReviewPickRow>(
+	rows: readonly T[]
+): {
+	shown: (T & { stage: CtcStage; referenceNo: string }) | null
+	latestRelease: { reviewRequestId: string; referenceNo: string } | null
+} {
+	const usable = rows
+		.filter((row): row is T & { stage: CtcStage; referenceNo: string } =>
+			Boolean(row.stage && row.referenceNo)
+		)
+		.map(row =>
+			(CTC_OPEN_STAGES as readonly string[]).includes(row.stage) && !ctcReviewRowIsOpen(row)
+				? { ...row, stage: "cancelled" as const }
+				: row
+		)
+		.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+	const shown = usable.find(ctcReviewRowIsOpen) ?? usable[0] ?? null
+	const released = usable.find(row => row.stage === "certified_released")
+	return {
+		shown,
+		latestRelease: released
+			? { reviewRequestId: released.id, referenceNo: released.referenceNo }
+			: null,
+	}
+}
 
 const LETTER_DATE = new Intl.DateTimeFormat("en-US", {
 	timeZone: "Asia/Manila",

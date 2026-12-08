@@ -117,6 +117,7 @@ import {
 	type ClientTransactionTab,
 } from "../lib/client-transaction-rows"
 import { sessionRecordingAction } from "../lib/session-recording-action"
+import { notarizationCompleteByAppointment } from "../lib/transaction-calendar"
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
 import { StatusPill } from "./client-status-pill"
@@ -337,6 +338,10 @@ export function ClientTransactionsContent({
 	const calendarAppointments = filtered
 		.map(row => row.appointment)
 		.filter((appointment): appointment is Appointment => appointment !== null)
+	const completeByAppointment = React.useMemo(
+		() => notarizationCompleteByAppointment(uploads),
+		[uploads]
+	)
 
 	const transactionPrimaryColors =
 		"bg-[#0047ff] text-white hover:bg-[#003bd6] hover:text-white dark:bg-[#2563eb] dark:hover:bg-[#1d4ed8]"
@@ -691,6 +696,7 @@ export function ClientTransactionsContent({
 							loading={loading}
 							viewerId={viewerId}
 							onViewDetails={onViewDetails}
+							notarizationCompleteByAppointment={completeByAppointment}
 						/>
 					) : (
 						<TransactionsTable

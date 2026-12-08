@@ -49,15 +49,18 @@ function SheetContent({
 	side = "right",
 	showCloseButton = true,
 	overlayClassName,
+	keepMounted,
 	...props
 }: SheetPrimitive.Popup.Props & {
 	side?: "top" | "right" | "bottom" | "left"
 	showCloseButton?: boolean
 	/** Extra classes for the backdrop (e.g. higher z-index over nested dialogs). */
 	overlayClassName?: string
+	/** Keep the popup mounted while closed (preserves panel state such as chat scroll). */
+	keepMounted?: boolean
 }) {
 	return (
-		<SheetPortal>
+		<SheetPortal keepMounted={keepMounted}>
 			<SheetOverlay className={overlayClassName} />
 			<SheetPrimitive.Popup
 				data-slot="sheet-content"

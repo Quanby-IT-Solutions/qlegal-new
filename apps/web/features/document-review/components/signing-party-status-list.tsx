@@ -3,6 +3,8 @@
 import {
 	documentNotarizationModeLabel,
 	partySigningStatusLabel,
+	signingPartyDisplayName,
+	signingPartyRoleLabel,
 	type PartySigningStatus,
 	type SessionSigningMode,
 } from "@repo/contracts"
@@ -15,6 +17,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { cn } from "@/core/lib/utils"
 
 import { signingPartyStatusLine, type SigningPartyStatusInput } from "../lib/signing-party-status"
 
@@ -32,6 +35,9 @@ export function SigningPartyStatusList({
 	showStatusBadges = true,
 	disabled = false,
 	onPartySigningStatusChange,
+	layout = "list",
+	hideModeLine = false,
+	bareRows = false,
 }: {
 	parties: readonly SigningPartyStatusInput[]
 	signingMode: SessionSigningMode
@@ -44,11 +50,79 @@ export function SigningPartyStatusList({
 	showStatusBadges?: boolean
 	disabled?: boolean
 	onPartySigningStatusChange?: (partyIndex: number, status: PartySigningStatus) => void
+	/** `rows`: read-only tappable-size rows with initials and status pills (mobile detail page). */
+	layout?: "list" | "rows"
+	/** `rows` only: skip the "Notarization mode" line when the page already shows it above. */
+	hideModeLine?: boolean
+	/** `rows` only: drop the row border so rows sit flat on a sheet section. */
+	bareRows?: boolean
 }) {
 	if (parties.length === 0) return null
 	const modeLabel = documentNotarizationModeLabel(notarizationMode)
 	const hybrid = notarizationMode === "hybrid"
 	const canEdit = editable && typeof onPartySigningStatusChange === "function"
+
+	if (layout === "rows") {
+		return (
+			<div className="space-y-3">
+				{heading || (modeLabel && !hideModeLine) ? (
+					<div className="space-y-0.5">
+						{heading ? <p className="text-base font-semibold">{heading}</p> : null}
+						{modeLabel && !hideModeLine ? (
+							<p className="text-muted-foreground text-sm">
+								Notarization mode:{" "}
+								<span className="text-foreground font-semibold">{modeLabel}</span>
+							</p>
+						) : null}
+					</div>
+				) : null}
+				<ul className="space-y-2">
+					{parties.map((party, index) => {
+						const name = signingPartyDisplayName(party)
+						const role = signingPartyRoleLabel(party.role, index)
+						const statusLabel = partySigningStatusLabel(party.signingStatus)
+						const signerMode = hybrid ? documentNotarizationModeLabel(party.appearanceMode) : null
+						const initials =
+							name
+								.split(/\s+/)
+								.filter(Boolean)
+								.slice(0, 2)
+								.map(part => part[0]?.toUpperCase() ?? "")
+								.join("") || "?"
+						return (
+							<li
+								key={`${party.name ?? "party"}-${index}`}
+								className={cn(
+									"flex min-h-14 items-center gap-3 rounded-xl border px-3 py-2.5",
+									bareRows && "rounded-none border-0 px-0"
+								)}
+							>
+								<span
+									aria-hidden
+									className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
+								>
+									{initials}
+								</span>
+								<span className="min-w-0 flex-1">
+									<span className="block truncate font-semibold">{name}</span>
+									<span className="text-muted-foreground block truncate text-sm">{role}</span>
+								</span>
+								{signerMode ? <Badge variant="outline">{signerMode}</Badge> : null}
+								{statusLabel && showStatusBadges ? (
+									<Badge
+										variant={party.signingStatus === "to_sign" ? "secondary" : "outline"}
+										className="rounded-full px-2.5"
+									>
+										{statusLabel}
+									</Badge>
+								) : null}
+							</li>
+						)
+					})}
+				</ul>
+			</div>
+		)
+	}
 
 	return (
 		<div className="space-y-2">

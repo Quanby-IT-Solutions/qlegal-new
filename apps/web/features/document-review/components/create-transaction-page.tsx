@@ -2,16 +2,21 @@
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
 	PageNoticeButton,
 	showPhNoticeOnFirstCreateVisit,
 } from "@/core/components/enotarization-ph-notice"
+import { Button } from "@/core/components/ui/button"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import {
 	clearEnpClientInviteTarget,
 	resolveLockedEnpFromSearchParams,
 } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 
+import { CreatePageGuide } from "./create-page-guide"
 import { GatedUploadDocumentDialog } from "./gated-upload-document-dialog"
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
@@ -22,9 +27,19 @@ export function CreateTransactionPage() {
 	const handoffToken = params.get("rmsHandoff")
 	const rmsHandoffToken =
 		handoffToken && /^qlh_[A-Za-z0-9_-]{43}$/.test(handoffToken) ? handoffToken : undefined
+	const fromCancelledRaw = params.get("fromCancelled")?.trim() || ""
+	const seedFromCancelledId =
+		fromCancelledRaw && !rmsHandoffToken ? fromCancelledRaw : undefined
 	const purpose =
 		!rmsHandoffToken && params.get("purpose") === "consultation" ? "consultation" : "notarization"
 	const [hasFiles, setHasFiles] = React.useState(false)
+	const isMobile = useIsMobile()
+	/** Set while on Document details: the back icon returns to upload documents instead. */
+	const [backToUpload, setBackToUpload] = React.useState<(() => void) | null>(null)
+	const handleBackToUploadChange = React.useCallback(
+		(back: (() => void) | null) => setBackToUpload(() => back),
+		[]
+	)
 	React.useEffect(() => {
 		showPhNoticeOnFirstCreateVisit()
 	}, [])
@@ -45,8 +60,22 @@ export function CreateTransactionPage() {
 	}
 	return (
 		<main className="mx-auto w-full max-w-[1900px] space-y-6">
-			<header className="flex items-start justify-between gap-3">
-				<div className="min-w-0">
+			<header className="flex items-start justify-between gap-3 max-md:items-center">
+				<div className="min-w-0 max-md:flex max-md:items-center max-md:gap-1">
+					{/*
+					 * Mobile: Cancel is a back icon beside the title (the bottom row only has Next).
+					 * On Document details it goes back to the upload documents step instead.
+					 */}
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon"
+						className="-ml-2.5 size-11 shrink-0 md:hidden"
+						aria-label={backToUpload ? "Back to upload documents" : "Cancel"}
+						onClick={backToUpload ?? cancel}
+					>
+						<HugeiconsIcon icon={ArrowLeft01Icon} className="size-5" aria-hidden />
+					</Button>
 					<h1
 						id="create-transaction-heading"
 						tabIndex={-1}
@@ -54,12 +83,14 @@ export function CreateTransactionPage() {
 					>
 						Create transaction
 					</h1>
-					<p className="text-muted-foreground mt-1 text-sm leading-relaxed sm:text-base">
+					<p className="text-muted-foreground mt-1 text-sm leading-relaxed max-md:hidden sm:text-base">
 						Upload your documents, review the preview and complete your request details.
 					</p>
 				</div>
-				<div className="flex shrink-0 items-center gap-2">
+				<div className="flex shrink-0 items-center gap-2 max-md:[&_button]:size-11">
 					<PageNoticeButton />
+					{/* Mobile: the start guide sits in the header; desktop keeps it beside Cancel and Next. */}
+					{isMobile ? <CreatePageGuide kind="transaction" placement="header" /> : null}
 				</div>
 			</header>
 			<GatedUploadDocumentDialog
@@ -72,6 +103,7 @@ export function CreateTransactionPage() {
 					<PrincipalUploadDocumentForm
 						pageLayout
 						rmsHandoffToken={rmsHandoffToken}
+						seedFromCancelledId={seedFromCancelledId}
 						lockedPurpose={purpose}
 						lockedEnp={
 							target
@@ -92,6 +124,13 @@ export function CreateTransactionPage() {
 						onHasSelectedFiles={setHasFiles}
 						onCancel={cancel}
 						onUploadLocationVerificationRequired={reverify}
+						onBackToUploadChange={handleBackToUploadChange}
+						onCancelledSeedApplied={() => {
+							const next = new URLSearchParams(params.toString())
+							next.delete("fromCancelled")
+							const qs = next.toString()
+							router.replace((qs ? `/transactions/create?${qs}` : "/transactions/create") as never)
+						}}
 					/>
 				)}
 			/>

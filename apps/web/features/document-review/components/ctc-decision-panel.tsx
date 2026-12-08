@@ -30,14 +30,12 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
-import { env } from "@/env"
 import {
 	EnpExternalPaymentSetupFields,
 	useEnpExternalPaymentSetup,
 } from "@/features/appointments/components/enp-external-payment-setup"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-
-import { CtcLetterButton as LetterDownloadButton } from "./ctc-letter-button"
+import { env } from "@/env"
 
 import {
 	openCtcRequestLetterPdf,
@@ -58,6 +56,7 @@ import {
 	type ApproveCtcFormState,
 	type DenyCtcFormState,
 } from "../lib/ctc-decision-form"
+import { CtcLetterButton as LetterDownloadButton } from "./ctc-letter-button"
 
 type CtcDecisionRequest = Pick<
 	DocumentReviewRequest,
@@ -335,8 +334,8 @@ export function SendCtcQuoteDialog({
 					<DialogTitle>Send Certified True Copy fee quote</DialogTitle>
 					<DialogDescription>
 						You decide the fee. The principal chooses an available payment method after you send the
-						quote. Add direct-payment details below to offer GCash, Maya, or bank transfer; direct-payment
-						proof must be confirmed before certification.
+						quote. Add direct-payment details below to offer GCash, Maya, or bank transfer;
+						direct-payment proof must be confirmed before certification.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-1.5">

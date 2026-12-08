@@ -30,6 +30,8 @@ function readerReturning(
 		fileSha256?: string | null
 		pinnedFileObjectId?: string | null
 		pinnedSha256?: string | null
+		edstCount?: number | null
+		edstTransactionNo?: string | null
 	}>
 ) {
 	const chain = {
@@ -77,6 +79,15 @@ describe("RON-129 CTC certification", () => {
 		const reader = readerReturning([])
 		await assertCtcCertificationAllowed(reader, [])
 		expect((reader as unknown as { select: jest.Mock }).select).not.toHaveBeenCalled()
+	})
+
+	it("seals a paid CTC with no eDST details, even one quoted with eDST under RON-223 (RON-234)", async () => {
+		await expect(
+			assertCtcCertificationAllowed(
+				readerReturning([{ stage: "paid_ready", ...PIN, edstCount: 2, edstTransactionNo: null }]),
+				["qs-1"]
+			)
+		).resolves.toBeUndefined()
 	})
 
 	it("refuses to seal a paid CTC whose file is not the pinned ENB copy (RON-150)", async () => {

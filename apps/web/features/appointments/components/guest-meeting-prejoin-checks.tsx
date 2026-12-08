@@ -45,6 +45,8 @@ interface GuestMeetingPrejoinChecksProps {
 	guestInviteToken?: string | null
 	geoOk: boolean
 	errorMessage?: string | null
+	/** True while the lobby is minting a join token / navigating into the meeting. */
+	joining?: boolean
 	onGeoVerifiedChange: (verified: boolean) => void
 	onAllStepsReady: (ready: boolean) => void
 }
@@ -58,6 +60,7 @@ export function GuestMeetingPrejoinChecks({
 	guestInviteToken = null,
 	geoOk,
 	errorMessage,
+	joining = false,
 	onGeoVerifiedChange,
 	onAllStepsReady,
 }: GuestMeetingPrejoinChecksProps) {
@@ -314,12 +317,20 @@ export function GuestMeetingPrejoinChecks({
 		<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
 			<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
 			<p className="text-muted-foreground text-sm">
-				{witnessInvite
-					? "Allow your camera and microphone, then complete identity verification, acknowledgment, and location. You will enter the meeting automatically."
-					: "Allow your camera and microphone, then complete the checks below. You will enter the meeting automatically."}
+				{joining
+					? "Checks complete. Opening the encrypted meeting…"
+					: witnessInvite
+						? "Allow your camera and microphone, then complete identity verification, acknowledgment, and location. You will enter the meeting automatically."
+						: "Allow your camera and microphone, then complete the checks below. You will enter the meeting automatically."}
 			</p>
 
-			<LobbyMediaCheck onReadyChange={setMediaOk} />
+			{joining ? (
+				<p className="text-muted-foreground text-sm font-medium" aria-live="polite">
+					Joining meeting…
+				</p>
+			) : null}
+
+			<LobbyMediaCheck onReadyChange={setMediaOk} release={joining} />
 
 			{witnessInvite && !kycComplete ? (
 				<LobbyGuestKycCheck
@@ -348,6 +359,7 @@ export function GuestMeetingPrejoinChecks({
 					acknowledged={attestationAcknowledged}
 					onAcknowledgedChange={onAttestationChange}
 					compact
+					disabled={joining}
 				/>
 			) : null}
 

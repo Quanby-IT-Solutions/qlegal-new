@@ -61,6 +61,24 @@ export function notaryDetailValues(notary: RenderedNotary, mode: NotarizationMod
 	]
 }
 
+/** What a signer-table cell prints when the act has no signer for it (RON-235). */
+export const CERTIFICATE_NOT_APPLICABLE = "N/A"
+
+/**
+ * The one signer-table row of a certificate no principal signs (RON-235: a Certified True Copy,
+ * certified by the ENP alone). NAME OF SIGNERS, VALID ID AND NUMBER and DATE AND PLACE OF
+ * ISSUANCE each print "N/A"; one row keeps the singular wording and the table's geometry.
+ */
+export const CERTIFICATE_NOT_APPLICABLE_AFFIANT = Object.freeze({
+	fullName: CERTIFICATE_NOT_APPLICABLE,
+	competentEvidence: Object.freeze({
+		idType: CERTIFICATE_NOT_APPLICABLE,
+		idNumber: "",
+		issuedOn: "",
+		issuedPlace: CERTIFICATE_NOT_APPLICABLE,
+	}),
+})
+
 /**
  * The "valid ID and number" cell for one signer.
  *
@@ -76,6 +94,9 @@ export function signerIdentityText(
 ): string {
 	const type = idType.trim()
 	const number = idNumber.trim()
+	// RON-235: a row with no signer (a Certified True Copy) prints a bare "N/A", not "N/A ID Number:".
+	if (!number && type.toUpperCase() === CERTIFICATE_NOT_APPLICABLE)
+		return CERTIFICATE_NOT_APPLICABLE
 	if (layoutVersion === CERTIFICATE_REFERENCE_LAYOUT_VERSION) {
 		return `${type ? `${type} ` : ""}ID Number:${number ? ` ${number}` : ""}`
 	}

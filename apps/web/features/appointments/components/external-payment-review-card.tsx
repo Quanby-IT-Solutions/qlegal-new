@@ -39,6 +39,11 @@ interface ExternalPaymentReviewCardProps {
 	appointmentId: string
 	enabled?: boolean
 	className?: string
+	/**
+	 * RON-187: `confirmed-readonly` shows Payment confirmed + View proof only (no Confirm/Reject).
+	 * Used once CTC stage is paid_ready.
+	 */
+	variant?: "review" | "confirmed-readonly"
 }
 
 /**
@@ -49,6 +54,7 @@ export function ExternalPaymentReviewCard({
 	appointmentId,
 	enabled = true,
 	className,
+	variant = "review",
 }: ExternalPaymentReviewCardProps) {
 	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, {
 		enabled,
@@ -70,9 +76,11 @@ export function ExternalPaymentReviewCard({
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const summary = status?.externalPayment
-	if (!enabled || !status || !summary || status.paid) return null
+	const readonly = variant === "confirmed-readonly"
+	if (!enabled || !status || !summary) return null
+	if (!readonly && status.paid) return null
 
-	const submitted = summary.proofStatus === "submitted"
+	const submitted = summary.proofStatus === "submitted" || readonly
 	const submittedAt = formatSubmittedAt(summary.proofSubmittedAt)
 	const amountDuePhp =
 		typeof status.amountDuePhp === "number" ? status.amountDuePhp : (status.totalFeePhp ?? 0)
@@ -104,6 +112,27 @@ export function ExternalPaymentReviewCard({
 				onError: err =>
 					toast.error(getOrpcMutationErrorMessage(err, "Could not reject the payment")),
 			}
+		)
+	}
+
+	if (readonly) {
+		return (
+			<div className={cn("space-y-2 rounded-lg border p-3", className)}>
+				<p className="text-sm font-medium text-green-700 dark:text-green-400">
+					Payment confirmed
+				</p>
+				<div className="flex flex-wrap gap-2">
+					<Button type="button" variant="outline" size="sm" onClick={() => setProofOpen(true)}>
+						View proof
+					</Button>
+				</div>
+				<ExternalPaymentProofDialog
+					appointmentId={appointmentId}
+					open={proofOpen}
+					onOpenChange={setProofOpen}
+					referenceNo={summary.referenceNo}
+				/>
+			</div>
 		)
 	}
 

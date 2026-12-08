@@ -394,6 +394,12 @@ export function IenReviewDocumentCard({
 		}
 	}, [profileQ.data])
 	const plotDone = Boolean(project?.plotCompletedAt)
+	/**
+	 * RON-216: a Certified True Copy is certified by the ENP alone. There is nothing to plot (the
+	 * system signs and seals the certificate page) and no party signs, so the card completes the
+	 * plot with no fields, prepares the session, and goes straight to ENP seal.
+	 */
+	const isCtcCopy = notarizationType === "copy_certification"
 	const isPreSigned = project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
 	const liveQsign = isQsignSigningProvider(project?.signingProvider) && !isPreSigned
 	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
@@ -931,6 +937,7 @@ export function IenReviewDocumentCard({
 	const canAccessNotarized = isPreSigned ? enpSigned : signingComplete
 	const documentSigningComplete = signingComplete
 	const documentSteps = resolveIenDocumentSteps({
+		enpOnly: isCtcCopy,
 		isPreSigned: Boolean(isPreSigned),
 		signersReady: !quoteSignersDirty && !quoteSignersBlockPlot && !reviewSignersBlockPlot,
 		plotDone,
@@ -940,8 +947,9 @@ export function IenReviewDocumentCard({
 			: partiesDocumentComplete,
 		enpSigned,
 	})
-	const activeStage =
-		selectedStage ?? documentSteps.steps[documentSteps.currentIndex]?.key ?? ("enp" as const)
+	const activeStage = isCtcCopy
+		? ("enp" as const)
+		: (selectedStage ?? documentSteps.steps[documentSteps.currentIndex]?.key ?? ("enp" as const))
 	const activeStepIndex = Math.max(
 		0,
 		documentSteps.steps.findIndex(step => step.key === activeStage)
@@ -955,7 +963,9 @@ export function IenReviewDocumentCard({
 		parties: isPreSigned
 			? "Set the signing location so parties can verify presence and attest."
 			: "Choose the signing location, then share a link with each party.",
-		enp: "Review the document and sign it as the ENP.",
+		enp: isCtcCopy
+			? "Sign and seal as the ENP. Your signature and seal go on the Certification of True Copy page only; the copied pages stay unchanged."
+			: "Review the document and sign it as the ENP.",
 	}[activeStage]
 	const showEnpLocationAnchor =
 		Boolean(appointmentId && documentFileId && !enpSigned) &&
@@ -1478,9 +1488,23 @@ export function IenReviewDocumentCard({
 		onStatusChange?.()
 	}
 
+	// RON-216: complete the (empty) plot once for a Certified True Copy so the pre-signed auto
+	// session below prepares it; the ENP never plots a field on the copied pages.
+	const ctcAutoPlotRef = React.useRef(false)
+	React.useEffect(() => {
+		if (!isCtcCopy || !project || plotDone || enpSigned || ctcAutoPlotRef.current) return
+		ctcAutoPlotRef.current = true
+		void handleConfirmPlotDone().then(ok => {
+			if (!ok) ctcAutoPlotRef.current = false
+		})
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- run once per CTC project load
+	}, [isCtcCopy, project, plotDone, enpSigned])
+
 	const refetchProject = projectQ.refetch
 	const handleStageChange = React.useCallback(
 		(stage: IenDocumentStage) => {
+			// RON-216: a Certified True Copy has only the ENP seal step.
+			if (isCtcCopy && stage !== "enp") return
 			const finishNavigation = () => {
 				placementFlushRef.current = null
 				setQsignPlacementActive(false)
@@ -1499,7 +1523,7 @@ export function IenReviewDocumentCard({
 				.then(finishNavigation)
 				.catch(() => toast.error("Could not save the fields before changing steps."))
 		},
-		[onStatusChange, qsignPlacementActive, refetchProject]
+		[isCtcCopy, onStatusChange, qsignPlacementActive, refetchProject]
 	)
 
 	function openEnpLocationDialog(action: EnpLocationDialogAction = "setup") {
@@ -2070,8 +2094,7 @@ export function IenReviewDocumentCard({
 										</Button>
 										{appointmentId && !enpAnchorReady ? (
 											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-												Confirm signing location and ENP attestation above before sending
-												links.
+												Confirm signing location and ENP attestation above before sending links.
 											</p>
 										) : null}
 									</div>

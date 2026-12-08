@@ -400,6 +400,8 @@ function interpret(
 
 	/** Current path, as the points it has visited. */
 	let path: Array<[number, number]> = []
+	/** Earlier subpaths of the current path, closed off by a later `m`. */
+	let subpaths: Array<Array<[number, number]>> = []
 	let pendingRects: Array<{ x: number; y: number; width: number; height: number }> = []
 
 	const operands: Token[] = []
@@ -427,18 +429,31 @@ function interpret(
 
 		for (const rect of pendingRects) emit(rect.x, rect.y, rect.width, rect.height)
 
-		// pdf-lib draws a rectangle as a four-point path rather than with `re`,
-		// so our own output only appears if that shape is recognised too.
-		if (path.length >= 4) {
-			const xs = path.map(point => point[0])
-			const ys = path.map(point => point[1])
+		const emitPoints = (points: Array<[number, number]>) => {
+			const xs = points.map(point => point[0])
+			const ys = points.map(point => point[1])
 			const width = Math.max(...xs) - Math.min(...xs)
 			const height = Math.max(...ys) - Math.min(...ys)
 			if (width > 0 || height > 0) emit(Math.min(...xs), Math.min(...ys), width, height)
 		}
 
+		// pdf-lib draws a rectangle as a four-point path rather than with `re`,
+		// so our own output only appears if that shape is recognised too.
+		if (filled && !stroked && subpaths.length > 0) {
+			// One fill that holds several subpaths, the way the QR drawer paints all
+			// of its dark modules. Each subpath is one rectangle of ink, so report
+			// them one by one rather than as a single box around the whole symbol.
+			for (const subpath of [...subpaths, path]) {
+				if (subpath.length >= 4) emitPoints(subpath)
+			}
+		} else if (path.length + subpaths.length > 0) {
+			const points = [...subpaths.flat(), ...path]
+			if (points.length >= 4) emitPoints(points)
+		}
+
 		pendingRects = []
 		path = []
+		subpaths = []
 	}
 
 	const show = (text: string) => {
@@ -569,6 +584,9 @@ function interpret(
 				pendingRects.push({ x: num(4), y: num(3), width: num(2), height: num(1) })
 				break
 			case "m":
+				if (path.length > 0) subpaths.push(path)
+				path = [[num(2), num(1)]]
+				break
 			case "l":
 				path.push([num(2), num(1)])
 				break
@@ -599,6 +617,7 @@ function interpret(
 				// the next painting operator.
 				pendingRects = []
 				path = []
+				subpaths = []
 				break
 			default:
 				break

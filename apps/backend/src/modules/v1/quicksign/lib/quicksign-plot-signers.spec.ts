@@ -172,7 +172,7 @@ describe("buildQuicksignDoconchainPlotPayload", () => {
 			})
 		).toBe(false)
 	})
-	it("document(245): checked presigned is a Viewer and unchecked parties are left off the plot", () => {
+	it("document(245): all upload pre_signed parties are auto Viewers; selected to_sign are Signers", () => {
 		const uploadParties = [
 			{
 				partyIndex: 0,
@@ -206,7 +206,7 @@ describe("buildQuicksignDoconchainPlotPayload", () => {
 			},
 		]
 		const planned = planReviewDocumentSigners({
-			selectedToSignEmails: ["luketest01@yopmail.com", "clienttestaccount@yopmail.com"],
+			selectedToSignEmails: ["luketest01@yopmail.com"],
 			presignedViewers: [],
 			uploadParties,
 			party0Email: "luketest01@yopmail.com",
@@ -216,10 +216,10 @@ describe("buildQuicksignDoconchainPlotPayload", () => {
 		expect(planned.ok).toBe(true)
 		if (!planned.ok) return
 		expect(planned.toSign.map(row => row.email)).toEqual(["luketest01@yopmail.com"])
-		expect(planned.viewers.map(row => row.email)).toEqual(["clienttestaccount@yopmail.com"])
-		expect(planned.toSign.concat(planned.viewers).map(row => row.email)).not.toContain(
-			"chanomontesor@gmail.com"
-		)
+		expect(planned.viewers.map(row => row.email)).toEqual([
+			"clienttestaccount@yopmail.com",
+			"chanomontesor@gmail.com",
+		])
 		expect(
 			plotDoconchainRoleForGuest({
 				preSignedDocument: true,

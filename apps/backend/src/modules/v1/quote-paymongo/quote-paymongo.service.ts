@@ -11,10 +11,11 @@ import { paymongoBookingQuotePaymentCallbackUrl } from "@/services/tlpe/tlpe-cal
 import { db } from "@/common/database/database.client"
 import {
 	computeMeetingPaymentBreakdown,
-	estimateAppointmentQreditsConsumed,
+	estimateQuoteAppointmentQreditsConsumed,
 } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { resolveUploadLimitMbForAppointment } from "@/modules/v1/appointments/lib/resolve-upload-limit-mb"
+import { findCtcReviewForQuoteAppointment } from "@/modules/v1/document-review-requests/lib/ctc-quote-appointment"
 
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
 
@@ -244,11 +245,12 @@ export class QuotePaymongoService {
 		breakdown: MeetingFeeBreakdown
 		totalPhp: number
 	}> {
-		const [notarialFeePhp, uploadLimitMb] = await Promise.all([
+		const [notarialFeePhp, uploadLimitMb, ctc] = await Promise.all([
 			resolveMeetingSessionFeeTotal(apt.id),
 			resolveUploadLimitMbForAppointment(apt.id),
+			findCtcReviewForQuoteAppointment(apt.id),
 		])
-		const qreditsConsumed = estimateAppointmentQreditsConsumed({
+		const qreditsConsumed = estimateQuoteAppointmentQreditsConsumed({
 			expectedSessionSignerCount: apt.expectedSessionSignerCount,
 			sessionSignerRoles: apt.sessionSignerRoles,
 			sessionMode: apt.sessionMode,
@@ -258,6 +260,7 @@ export class QuotePaymongoService {
 			enpRecordingRequested: apt.enpRecordingRequested,
 			enpUserId: apt.enpUserId,
 			uploadLimitMb,
+			isCtc: Boolean(ctc),
 		})
 		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, {
 			qreditsConsumed,

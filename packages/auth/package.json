@@ -28,6 +28,10 @@
 		"./auth-secret": {
 			"types": "./dist/auth-secret.d.ts",
 			"default": "./dist/auth-secret.js"
+		},
+		"./signup-channel": {
+			"types": "./dist/signup-channel.d.ts",
+			"default": "./dist/signup-channel.js"
 		}
 	},
 	"scripts": {

@@ -62,11 +62,12 @@ import {
 import {
 	placedFieldsText,
 	shouldShowAddSigners,
-	shouldShowEditSignatureFields,
 	shouldShowChangeSigningOrder,
+	shouldShowEditSignatureFields,
 	shouldShowPlotSignatureFields,
 } from "./add-signers-visibility"
 import { AssignedSignerList } from "./assigned-signer-list"
+import { useRegisterDocumentSignTurn } from "./document-sign-turn"
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
 import { buildMeetingDocumentSignerEntries, effectiveAddSignerCap } from "./presigned-party"
 import { ReorderSigningOrderDialog } from "./reorder-signing-order-dialog"
@@ -565,9 +566,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const pendingNonNotaryCount = React.useMemo(
 		() =>
-			rosterSigners.filter(
-				s => s.status !== "signed" && s.role !== "notary" && !s.isViewer
-			).length,
+			rosterSigners.filter(s => s.status !== "signed" && s.role !== "notary" && !s.isViewer).length,
 		[rosterSigners]
 	)
 
@@ -591,6 +590,46 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const signLoading = isSigningThisDocument
 	const plotLoading = isPlottingThisDocument
+
+	const signDocumentDisabled = isQsignPlacement
+		? signLoading || currentUserSigned || waitingForNotary
+		: !isUsersTurnToSign || signLoading
+
+	/** Sign Document: also run by the compact Sign tab / "Sign now" strip (see document-sign-turn). */
+	function startSigning() {
+		if (waitingForNotary) {
+			toast.message(NOTARY_NOT_PRESENT_MESSAGE)
+			return
+		}
+		const role: IenAttestationRole = isEnp
+			? "enp"
+			: currentUserId && signerRoles[currentUserId] === "witness"
+				? "witness"
+				: "principal"
+		const ownAppearance = currentUserId ? signerAppearances[currentUserId] : undefined
+		const useIenSign =
+			isInPersonQuickSign || (sessionMode === "hybrid" && ownAppearance === "in_person")
+		if (useIenSign) {
+			router.push(
+				`/appointments/${meetingId}/ien-sign?documentFileId=${encodeURIComponent(documentId)}&role=${role}` as Route
+			)
+			return
+		}
+		if (isQsignPlacement) {
+			openQsignSignTab(role === "enp" ? "enp" : role)
+			return
+		}
+		if (!currentUserEmail) return
+		onSignClick(currentUserEmail, documentId, role)
+	}
+
+	// The compact Sign tab follows this exact button: shown and enabled means "your turn".
+	useRegisterDocumentSignTurn(
+		showSignDocument && !signDocumentDisabled,
+		documentId,
+		documentName,
+		startSigning
+	)
 
 	const statusMessage = React.useMemo(() => {
 		if (declined) {
@@ -630,7 +669,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 				return "Add or confirm signers first, then plot signature fields."
 			}
 			if (mixedNeedsLiveSigners && pendingLiveSigners.length === 0) {
-				return "Add the Unsigned principals/witnesses as signers first (Pre-signed parties stay viewers)."
+				return "Add the Unsigned principals/witnesses as signers first (already-signed parties are viewers automatically)."
 			}
 			if (qsignFieldsPlaced) return placedFieldsText(placedFieldCount)
 			return mixedNeedsLiveSigners
@@ -769,11 +808,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 			) : null}
 
 			{fieldReviewMessage ? (
-				<p className="text-xs font-medium leading-relaxed text-amber-600 dark:text-amber-500">
+				<p className="text-xs leading-relaxed font-medium text-amber-600 dark:text-amber-500">
 					{fieldReviewMessage}
 				</p>
 			) : statusMessage ? (
-				<p className={cn("text-xs font-medium leading-relaxed", statusTone)}>{statusMessage}</p>
+				<p className={cn("text-xs leading-relaxed font-medium", statusTone)}>{statusMessage}</p>
 			) : null}
 
 			{showConfirmFields ? (
@@ -867,37 +906,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 					variant="default"
 					size="sm"
 					className="h-9 w-full text-xs"
-					disabled={
-						isQsignPlacement
-							? signLoading || currentUserSigned || waitingForNotary
-							: !isUsersTurnToSign || signLoading
-					}
-					onClick={() => {
-						if (waitingForNotary) {
-							toast.message(NOTARY_NOT_PRESENT_MESSAGE)
-							return
-						}
-						const role: IenAttestationRole = isEnp
-							? "enp"
-							: currentUserId && signerRoles[currentUserId] === "witness"
-								? "witness"
-								: "principal"
-						const ownAppearance = currentUserId ? signerAppearances[currentUserId] : undefined
-						const useIenSign =
-							isInPersonQuickSign || (sessionMode === "hybrid" && ownAppearance === "in_person")
-						if (useIenSign) {
-							router.push(
-								`/appointments/${meetingId}/ien-sign?documentFileId=${encodeURIComponent(documentId)}&role=${role}` as Route
-							)
-							return
-						}
-						if (isQsignPlacement) {
-							openQsignSignTab(role === "enp" ? "enp" : role)
-							return
-						}
-						if (!currentUserEmail) return
-						onSignClick(currentUserEmail, documentId, role)
-					}}
+					disabled={signDocumentDisabled}
+					onClick={startSigning}
 				>
 					{signLoading ? (
 						<HugeiconsIcon

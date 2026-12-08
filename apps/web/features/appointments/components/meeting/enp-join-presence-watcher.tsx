@@ -3,19 +3,7 @@
 import { useEffect, useRef } from "react"
 import { useParticipants } from "@livekit/components-react"
 
-function participantLooksLikeEnp(
-	participant: { identity: string; metadata?: string },
-	enpUserId: string | null | undefined
-): boolean {
-	if (enpUserId && participant.identity === enpUserId) return true
-	if (!participant.metadata) return false
-	try {
-		const meta = JSON.parse(participant.metadata) as { role?: string }
-		return meta.role === "enp"
-	} catch {
-		return false
-	}
-}
+import { participantLooksLikeEnp } from "./participant-role"
 
 /**
  * Reports once when the assigned ENP appears in the LiveKit room

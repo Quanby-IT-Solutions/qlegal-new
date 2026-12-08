@@ -102,19 +102,23 @@ async function original() {
 	return pdf
 }
 
-/** Recorded at 4759584. */
+/**
+ * Recorded at 4759584, then re-recorded (V10_RECORD, on this tree) when the shared QR
+ * drawer moved to one merged vector path in pure black. Only the QR operators
+ * differ; layout coordinates and the visible QR bounds are unchanged.
+ */
 const GOLDEN: Record<string, { backdrop: string[]; package: string[] }> = {
 	"v10-jurat": {
-		backdrop: ["595x842:26363d12304f63d1", "595x842:8109fa16184c0ce8", "595x842:d24f6607bcab53ff"],
-		package: ["595x842:a8cd51c25fea44cd", "595x842:c8213fe2744de5f6", "595x842:d963c5576edcc4be"],
+		backdrop: ["595x842:26363d12304f63d1", "595x842:8109fa16184c0ce8", "595x842:37961c317e706b1b"],
+		package: ["595x842:7b9c041fc9252fef", "595x842:4c9ce8bae7569c6d", "595x842:733dfef7762abeef"],
 	},
 	"v10-ack": {
-		backdrop: ["595x842:26363d12304f63d1", "595x842:8109fa16184c0ce8", "595x842:e22d19c176c0a2c9"],
-		package: ["595x842:278866a1c6a97d78", "595x842:8d0834ff95febdb9", "595x842:78adbfdc4c1a6c67"],
+		backdrop: ["595x842:26363d12304f63d1", "595x842:8109fa16184c0ce8", "595x842:8af75ba5b702c2dd"],
+		package: ["595x842:b77f44a8c94daf8c", "595x842:e94ecb7df9f38aca", "595x842:080f622de9941e97"],
 	},
 	"v9-jurat": {
-		backdrop: ["595x842:26363d12304f63d1", "595x842:8109fa16184c0ce8", "595x842:47af9bcd7023e92b"],
-		package: ["595x842:ea44149a8c327ae3", "595x842:01408622600651db", "595x842:bc98f00d3aeaf38d"],
+		backdrop: ["595x842:26363d12304f63d1", "595x842:8109fa16184c0ce8", "595x842:064ac31e64702713"],
+		package: ["595x842:c86d77cea491bfbe", "595x842:e265f56ae4aca9e3", "595x842:67f413ebc6989215"],
 	},
 }
 

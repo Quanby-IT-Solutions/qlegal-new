@@ -19,6 +19,7 @@ import {
 
 import { CompleteQsignSignatureRequestSchema, SigningFieldInputSchema } from "@repo/contracts"
 import { certificateNotaryPrefill, type RenderedNotaryProfile } from "@repo/notarial-pdf"
+import { measurePdfStyle } from "@repo/notarial-pdf/testing"
 
 import { db } from "@/common/database/database.client"
 import * as renderAdapter from "@/common/notarial/qlegal-notarial-render-adapter"
@@ -101,6 +102,7 @@ const state: {
 	locks: string[] | null
 	audits: Row[]
 	locationAudits: Row[]
+	reviewFiles: Row[]
 } = {
 	project: null,
 	signers: [],
@@ -115,6 +117,7 @@ const state: {
 	locks: null,
 	audits: [],
 	locationAudits: [],
+	reviewFiles: [],
 }
 
 function rowsFor(table: unknown): Row[] {
@@ -137,6 +140,8 @@ function rowsFor(table: unknown): Row[] {
 			return state.locationAudits
 		case "appointment_documents":
 			return state.appointmentDocument ? [state.appointmentDocument] : []
+		case "document_review_request_files":
+			return state.reviewFiles
 		default:
 			return []
 	}
@@ -2658,6 +2663,36 @@ describe("the placement backdrop and preview stamp the frame over any content, a
 		expect(backdrop.frameSkips[1]!.message).toBe(
 			"Page 1: The seal card was left off because the page is too small to hold it."
 		)
+	})
+
+	async function ctcStampRuns(backdrop: { pdfBase64: string; pageCount: number }) {
+		const bytes = Buffer.from(backdrop.pdfBase64, "base64")
+		const found: number[] = []
+		for (let index = 0; index < backdrop.pageCount; index += 1) {
+			const { runs } = await measurePdfStyle(bytes, index)
+			if (runs.some(run => run.text.includes("CERTIFIED TRUE COPY"))) found.push(index + 1)
+		}
+		return found
+	}
+
+	it("RON-236: a CTC backdrop stamps CERTIFIED TRUE COPY on the copied pages only", async () => {
+		state.reviewFiles = [{ notarizationType: "copy_certification" }]
+		try {
+			const backdrop = await backdropFor(() => undefined, "enp")
+			expect(backdrop.contentPageCount).toBe(1)
+			expect(backdrop.frameSkips).toEqual([])
+			expect(await ctcStampRuns(backdrop)).toEqual([1])
+			// The copied page is the sealed original: no second page label on it (RON-216).
+			const { runs } = await measurePdfStyle(Buffer.from(backdrop.pdfBase64, "base64"), 0)
+			expect(runs.some(run => /^Page \d+ of \d+$/.test(run.text.trim()))).toBe(false)
+		} finally {
+			state.reviewFiles = []
+		}
+	})
+
+	it("RON-236: a non-CTC backdrop has no CERTIFIED TRUE COPY stamp", async () => {
+		const backdrop = await backdropFor(() => undefined, "enp")
+		expect(await ctcStampRuns(backdrop)).toEqual([])
 	})
 
 	it("reports nothing for a clean-margin page (AC3)", async () => {

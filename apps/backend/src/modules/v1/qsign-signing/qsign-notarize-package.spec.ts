@@ -379,9 +379,11 @@ describe("qsign notarized package PAdES", () => {
 		// a sealed jurat package. Recorded by running the same compose in a
 		// worktree of 4759584, before v10 was touched; zero difference is the bar.
 		// Re-record from such a worktree with V10_RECORD=/tmp/out.json.
+		// Re-recorded on the QR-drawer change (one merged vector path, pure black): only the
+		// QR operators differ; layout coordinates and the visible QR bounds do not.
 		const V10_PACKAGE_GOLDEN: Record<number, string[]> = {
-			10: ["595.28x841.89:ee1c8c3b5c242290", "595x842:719ddf3a189505b6"],
-			9: ["595.28x841.89:f292321382c0276b", "595x842:83c2692dc212ccfb"],
+			10: ["595.28x841.89:58cebca5b05ac682", "595x842:318599e16f3783c6"],
+			9: ["595.28x841.89:73408dd2509c17d5", "595x842:63908de1db26d45a"],
 		}
 
 		it.each([10, 9])(

@@ -4,12 +4,15 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { BubbleChatIcon, PlayIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueries, type UseQueryResult } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
 import {
 	appointmentSupportsIenSigning,
+	documentNotarizationModeLabel,
 	quoteRequiresClientPayment,
 	sessionUsesVideoMeeting,
 	type Appointment,
@@ -34,6 +37,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
@@ -48,23 +52,34 @@ import {
 	useDocumentReviewRequestsQuery,
 } from "@/features/document-review/api/document-review.hooks"
 import { IenSessionLaunchDialog } from "@/features/document-review/components/ien-session-launch-dialog"
+import {
+	MobileTransactionActionBar,
+	MobileTransactionActionBarSpacer,
+} from "@/features/document-review/components/mobile/mobile-transaction-action-bar"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { prepareReviewQuicksignSession } from "@/features/document-review/lib/launch-review-quicksign"
-import { reviewIsReadyForEnpIenSession } from "@/features/document-review/lib/review-is-ready-for-enp-ien-session"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
+import { reviewIsReadyForEnpIenSession } from "@/features/document-review/lib/review-is-ready-for-enp-ien-session"
 import {
+	useEdstDocumentsQuery,
 	useSessionStartBlockedByEdst,
 	useSessionStartBlockedByUnreviewedDetails,
 } from "@/features/edst/api/edst.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import {
 	EDST_SESSION_START_BLOCKED_TITLE,
+	edstReceiptIsSaved,
 	VIEW_DETAILS_REVIEW_REQUIRED_TITLE,
 } from "@/features/edst/lib/edst-session-start-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
-import { QsignPreSessionFieldsCard } from "@/features/qsign-signing/components/qsign-pre-session-fields-card"
+import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
+import { NotarizedDocumentCard } from "@/features/notary-directory/components/notarized-document-card"
+import {
+	QsignPreSessionFieldsCard,
+	type QsignPreSessionReadiness,
+} from "@/features/qsign-signing/components/qsign-pre-session-fields-card"
 import { showQsignEnpPreSessionPrep } from "@/features/qsign-signing/lib/field-placement-access"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
@@ -73,24 +88,32 @@ import {
 	enpAppointmentNextStep,
 	OPEN_QCHAT_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
+import {
+	sessionProgressIndex,
+	shouldShowSessionProgress,
+} from "@/features/session-flow/lib/session-progress"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
+import {
+	appointmentCompletedDisplayLabel,
+	COMPLETED_STATUS_BADGE_CLASSNAME,
+	isAppointmentCompleted,
+} from "../lib/completed-status"
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import { resolveIenClientSigningTurn } from "../lib/ien-client-signing-turn"
 import {
-	appointmentUiStatusAfterQuotePayment,
-	appointmentWaitingForQuotePayment,
-	linkedReviewShowsQuotePaid,
-} from "../lib/linked-review-shows-quote-paid"
-import {
-	appointmentStatusDisplayLabel,
 	isAppointmentRescheduledWaiting,
 	NOTARIZATION_TYPE_LABELS,
 	RESCHEDULED_STATUS_BADGE_CLASSNAME,
 	sessionModeDisplayLabel,
 	type AppointmentStatus,
 } from "../lib/labels"
+import {
+	appointmentUiStatusAfterQuotePayment,
+	appointmentWaitingForQuotePayment,
+	linkedReviewShowsQuotePaid,
+} from "../lib/linked-review-shows-quote-paid"
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
@@ -114,7 +137,10 @@ import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
 import { ClientRescheduleDialog } from "./client-reschedule-dialog"
 import { ConsultationRescheduleDialog } from "./consultation-reschedule-dialog"
-import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
+import {
+	enpCanCancelAppointment,
+	EnpCancelAppointmentButton,
+} from "./enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "./external-payment-review-card"
 import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
@@ -122,10 +148,27 @@ import {
 	IenGuestSessionStatusCard,
 	useGuestInviteSigningStates,
 } from "./ien-guest-session-status-card"
+import {
+	EnpMobileChecklist,
+	EnpMobileStatusPanel,
+	type EnpChecklistItem,
+} from "./mobile/enp-mobile-status-panel"
+import { EnpMobileSummaryCard } from "./mobile/enp-mobile-summary-card"
+import { EnpConfirmedAppointmentMobile } from "./mobile/enp-confirmed-appointment-mobile"
+import { EnpQuoteSentAppointmentMobile } from "./mobile/enp-quote-sent-appointment-mobile"
 import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
 import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
+
+const ENP_EDST_CARD_ID = "enp-edst-card"
+const ENP_SIGNERS_CARD_ID = "enp-signers-card"
+
+function scrollToCard(id: string) {
+	window.requestAnimationFrame(() => {
+		document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+	})
+}
 
 const STATUS_VARIANT: Record<
 	AppointmentStatus,
@@ -286,6 +329,18 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	// SE-6: the client's "Open QChat" banner action opens the chat with their ENP.
 	const [clientChatOpen, setClientChatOpen] = React.useState(false)
 	const [ienSessionLaunchOpen, setIenSessionLaunchOpen] = React.useState(false)
+	// Phones (below md): the assigned ENP gets the stacked layout with a pinned action bar.
+	// Desktop and every other viewer are unchanged.
+	const isMobile = useIsMobile()
+	const [enpChatOpen, setEnpChatOpen] = React.useState(false)
+	const [mobileRescheduleOpen, setMobileRescheduleOpen] = React.useState(false)
+	const [mobileEdstOpen, setMobileEdstOpen] = React.useState(false)
+	const [signersReadiness, setSignersReadiness] = React.useState<QsignPreSessionReadiness | null>(
+		null
+	)
+	const mobileEdstQ = useEdstDocumentsQuery("appointment", appointmentId, {
+		enabled: viewerIsAssignedEnp,
+	})
 
 	React.useEffect(() => {
 		const status = appointmentQ.data?.status
@@ -329,6 +384,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		)
 	}
 	const uiStatus = appointmentUiStatusAfterQuotePayment(appointment.status, linkedReviewRequest)
+	// Completed = the session ended AND the notarized document is published (the linked upload
+	// is notarization-complete, or the notarial book is signed). Until then it stays "Ended".
+	const completionInput = { ...appointment, status: uiStatus }
+	const completionOpts = {
+		notarizationComplete: Boolean(linkedReviewRequest?.notarizationComplete),
+	}
+	const appointmentCompleted = isAppointmentCompleted(completionInput, completionOpts)
 
 	const usesMeetingLobby = canAccessMeetingLobby(appointment, {
 		viewerUserId: profile?.id,
@@ -514,6 +576,219 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		}
 	}
 
+	// The ENP redesign: phones get the stacked layout with a pinned bar (mobileEnpLayout);
+	// desktop gets a two-column layout with the actions in the header (desktopEnpLayout).
+	const enpRedesign = isEnpForAppointment
+	const mobileEnpLayout = isMobile && enpRedesign
+	const desktopEnpLayout = !isMobile && enpRedesign
+	const enpStep = isEnpForAppointment
+		? enpAppointmentNextStep(uiStatus, {
+				detailsReviewBlocked: detailsBlockSessionStart || edstBlocksStartRen,
+				appointmentPurpose: appointment.appointmentPurpose,
+				ienInPersonQuicksign: isIenInPerson,
+				notarizationComplete: appointmentCompleted,
+			})
+		: null
+	const showEnpSessionProgress =
+		enpRedesign &&
+		enpStep?.action !== "Open IEN session" &&
+		shouldShowSessionProgress({
+			viewer: "enp",
+			isApprovedMeeting:
+				usesMeetingLobby &&
+				(uiStatus === "confirmed" || uiStatus === "in_session" || uiStatus === "ended"),
+			meetingStopped: false,
+			isConsultation,
+			hasSplitRenChildren,
+			clientUsesIenSigning: false,
+			isAssignedEnp: true,
+		})
+	const enpProgressIndex = sessionProgressIndex({
+		notarizationComplete: Boolean(linkedReviewRequest?.notarizationComplete),
+		meetingStatus: appointment.status,
+		sessionLive: meetingStarted,
+		startWindowOpen,
+	})
+	const mobileEdstDocuments = mobileEdstQ.data?.documents ?? []
+	const enpChecklist: EnpChecklistItem[] = enpRedesign
+		? [
+				...(showEdstDetails && mobileEdstDocuments.length > 0 && !desktopEnpLayout
+					? [
+							{
+								key: "edst",
+								label: "BIR eDST receipt details",
+								done: mobileEdstDocuments.every(edstReceiptIsSaved),
+								doneLabel: "Saved",
+								pendingLabel: "Needs details",
+								onSelect: () => {
+									setMobileEdstOpen(true)
+									scrollToCard(ENP_EDST_CARD_ID)
+								},
+							},
+						]
+					: []),
+				...(showPreSessionFields && signersReadiness
+					? [
+							{
+								key: "signers",
+								label: "Signers and fields",
+								done: signersReadiness === "ready",
+								doneLabel: "Ready",
+								pendingLabel: "Needs setup",
+								onSelect: () => scrollToCard(ENP_SIGNERS_CARD_ID),
+							},
+						]
+					: []),
+			]
+		: []
+	// Reschedule lives in the summary card on phones: inline schedule editor for REN,
+	// the existing dialog otherwise.
+	const mobileRescheduleMode: "inline" | "dialog" | null = !enpRedesign
+		? null
+		: canEditRenSchedules && !hasSplitRenChildren
+			? "inline"
+			: showRescheduleAction
+				? "dialog"
+				: null
+	const enpStartBlocked =
+		(startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockSessionStart
+	const mobileEnpPrimary = !mobileEnpLayout ? null : showJoinAction ? (
+		<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
+			<HugeiconsIcon icon={PlayIcon} strokeWidth={2} className="size-4" />
+			{joinMeetingLabel}
+		</Link>
+	) : showStartAction && enpStartBlocked ? (
+		<Button
+			type="button"
+			disabled
+			title={
+				detailsBlockSessionStart
+					? VIEW_DETAILS_REVIEW_REQUIRED_TITLE
+					: EDST_SESSION_START_BLOCKED_TITLE
+			}
+		>
+			<HugeiconsIcon icon={PlayIcon} strokeWidth={2} className="size-4" />
+			{startMeetingLabel}
+		</Button>
+	) : showStartAction ? (
+		<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
+			<HugeiconsIcon icon={PlayIcon} strokeWidth={2} className="size-4" />
+			{startMeetingLabel}
+		</Link>
+	) : showPrepareLobbyAction ? (
+		<Button
+			type="button"
+			disabled
+			title={
+				isConsultation
+					? "This consultation’s scheduled window has ended. Reschedule to continue."
+					: "Start opens shortly before the scheduled signing time."
+			}
+		>
+			<HugeiconsIcon icon={PlayIcon} strokeWidth={2} className="size-4" />
+			{startMeetingLabel}
+		</Button>
+	) : null
+	const showEnpQchat =
+		enpRedesign &&
+		Boolean(appointment.clientId) &&
+		appointment.status !== "cancelled" &&
+		appointment.status !== "declined" &&
+		appointment.status !== "ended"
+	const showEnpMobileCancel = mobileEnpLayout && enpCanCancelAppointment(appointment)
+	const mobileEnpActionBar = Boolean(mobileEnpPrimary || showEnpQchat || showEnpMobileCancel)
+	const summaryReplacesStatusCard = uiStatus === "confirmed" || appointment.status === "in_session"
+	const mobileRenScheduleReadOnly = isRenSession && mobileRescheduleMode !== "inline"
+	const showMobileDetailsCard =
+		enpRedesign &&
+		(!summaryReplacesStatusCard ||
+			appointment.status === "cancelled" ||
+			Boolean(appointment.description?.trim() || appointment.notes?.trim()) ||
+			mobileRenScheduleReadOnly ||
+			(hasSplitRenChildren && !isRenSession && !HIDE_SCHEDULE_TIMES) ||
+			showGuestInviteActions)
+
+	const enpSummaryCard = (
+		<EnpMobileSummaryCard
+			scheduleLabel={headerScheduleLabel}
+			rescheduleMode={mobileRescheduleMode}
+			rescheduleOpen={mobileRescheduleOpen}
+			onReschedule={() =>
+				mobileRescheduleMode === "inline"
+					? setMobileRescheduleOpen(open => !open)
+					: setRescheduleOpen(true)
+			}
+			rescheduleContent={
+				<RenSignerScheduleEditor appointment={appointment} canEdit={canEditRenSchedules} />
+			}
+			rows={[
+				...(isConsultation
+					? [
+							{
+								label: "Duration",
+								value: formatConsultationDurationLabel(appointment.durationMinutes),
+							},
+						]
+					: [
+							{
+								label: "Notarization mode",
+								value: documentNotarizationModeLabel(appointment.sessionMode) ?? "—",
+							},
+						]),
+				{ label: "Session", value: sessionModeDisplayLabel(appointment, "enp") },
+				{
+					label: "Notarization",
+					value: isConsultation
+						? "Consultation"
+						: NOTARIZATION_TYPE_LABELS[appointment.notarizationType],
+				},
+				{ label: "Documents", value: documentsLabel },
+			]}
+			clientName={appointment.clientName}
+			clientPhone={appointment.clientPhone}
+			layout={desktopEnpLayout ? "desktop" : "mobile"}
+		/>
+	)
+	const enpEdstCard = (
+		<EdstDetailsCard
+			source="appointment"
+			id={appointment.id}
+			variant="mobile"
+			alwaysExpanded={desktopEnpLayout}
+			anchorId={ENP_EDST_CARD_ID}
+			expanded={mobileEdstOpen}
+			onExpandedChange={setMobileEdstOpen}
+		/>
+	)
+	const enpSignersCard = (
+		<QsignPreSessionFieldsCard
+			appointment={appointment}
+			currentUserId={profile?.id}
+			currentUserEmail={profile?.email}
+			layout="mobile"
+			id={ENP_SIGNERS_CARD_ID}
+			onReadinessChange={setSignersReadiness}
+		/>
+	)
+	const enpStatusSection =
+		showEnpSessionProgress && enpStep ? (
+			<EnpMobileStatusPanel
+				progressIndex={enpProgressIndex}
+				nextStep={enpStep}
+				checklist={enpChecklist}
+				layout={desktopEnpLayout ? "desktop" : "mobile"}
+			/>
+		) : enpStep ? (
+			<div className="space-y-3">
+				<NextStepBanner
+					step={enpStep}
+					onAction={enpStep.action === "Open IEN session" ? () => void openIenSession() : undefined}
+					actionDisabled={ienSessionLaunchOpen || Boolean(openIenBlockedReason)}
+				/>
+				<EnpMobileChecklist items={enpChecklist} columns={desktopEnpLayout ? 2 : 1} />
+			</div>
+		) : null
+
 	const headerActions = (
 		<>
 			{waitingForQuotePayment ? (
@@ -538,7 +813,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				</Button>
 			) : null}
 			{isClientForAppointment ? <ClientCancelAppointmentButton appointment={appointment} /> : null}
-			{isEnpForAppointment ? (
+			{isEnpForAppointment && !mobileEnpLayout ? (
 				<EnpCancelAppointmentButton
 					appointment={appointment}
 					onCancelled={() => void appointmentQ.refetch()}
@@ -566,6 +841,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				</Link>
 			) : null}
 			{showStartAction &&
+			!mobileEnpLayout &&
 			((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockSessionStart) ? (
 				<TooltipProvider delay={150}>
 					<Tooltip>
@@ -587,6 +863,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				</TooltipProvider>
 			) : null}
 			{showStartAction &&
+			!mobileEnpLayout &&
 			!((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockSessionStart) ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
 					{startMeetingLabel}
@@ -594,17 +871,19 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 			{showPrepareLobbyAction ? (
 				<>
-					<Button
-						type="button"
-						disabled
-						title={
-							isConsultation
-								? "This consultation’s scheduled window has ended. Reschedule to continue."
-								: "Start opens shortly before the scheduled signing time."
-						}
-					>
-						{startMeetingLabel}
-					</Button>
+					{!mobileEnpLayout ? (
+						<Button
+							type="button"
+							disabled
+							title={
+								isConsultation
+									? "This consultation’s scheduled window has ended. Reschedule to continue."
+									: "Start opens shortly before the scheduled signing time."
+							}
+						>
+							{startMeetingLabel}
+						</Button>
+					) : null}
 					<Link
 						href={`/appointments/${appointment.id}/lobby` as Route}
 						className={buttonVariants({ variant: "outline" })}
@@ -613,15 +892,27 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					</Link>
 				</>
 			) : null}
-			{showRescheduleAction ? (
+			{showRescheduleAction && !mobileRescheduleMode ? (
 				<Button type="button" variant="outline" onClick={() => setRescheduleOpen(true)}>
 					Reschedule
 				</Button>
 			) : null}
-			{showJoinAction ? (
+			{showJoinAction && !mobileEnpLayout ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
 					{joinMeetingLabel}
 				</Link>
+			) : null}
+			{desktopEnpLayout && showEnpQchat ? (
+				<Button
+					type="button"
+					variant="outline"
+					className="text-primary relative"
+					onClick={() => setEnpChatOpen(true)}
+				>
+					<HugeiconsIcon icon={BubbleChatIcon} strokeWidth={2} className="size-4" />
+					QChat
+					<DmPeerUnreadBadge peerUserId={appointment.clientId} />
+				</Button>
 			) : null}
 			{showSplitRenActions ? (
 				<SplitRenChildMeetingActions
@@ -653,8 +944,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 			{showOpenIenButton && edstBlocksOpenIen ? (
 				<span className="text-muted-foreground text-xs">
-					{VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the
-					session.
+					{VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the session.
 				</span>
 			) : null}
 			{showKycHint ? (
@@ -662,6 +952,84 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 		</>
 	)
+
+	// Phones, assigned ENP, quote out (not a CTC): the approved mobile quote-sent design, fed by
+	// the linked review. Without a linked review the existing layout below stays.
+	const enpQuoteSentMobile =
+		mobileEnpLayout && appointment.status === "quote_sent" && uiStatus === "quote_sent"
+	if (
+		enpQuoteSentMobile &&
+		!linkedReviewRequest &&
+		(reviewListQ.isLoading || (Boolean(linkedReviewId) && linkedReviewQ.isLoading))
+	) {
+		return <LoadingState message="Loading quote..." />
+	}
+	const enpConfirmedIenMobile =
+		mobileEnpLayout &&
+		appointment.status === "confirmed" &&
+		uiStatus === "confirmed" &&
+		isIenInPerson &&
+		!isConsultation
+	if (enpConfirmedIenMobile) {
+		const edstSaved =
+			mobileEdstDocuments.length > 0 && mobileEdstDocuments.every(edstReceiptIsSaved)
+		return (
+			<div className="space-y-5">
+				<IenSessionLaunchDialog open={ienSessionLaunchOpen} />
+				<EnpConfirmedAppointmentMobile
+					appointment={appointment}
+					request={linkedReviewRequest && !linkedReviewRequest.ctc ? linkedReviewRequest : null}
+					showChat={showEnpQchat}
+					onOpenChat={() => setEnpChatOpen(true)}
+					onCancelled={() => void appointmentQ.refetch()}
+					onOpenIen={() => void openIenSession()}
+					ienDisabled={!edstSaved || !canOpenIen || Boolean(openIenBlockedReason)}
+					ienDisabledReason={
+						!edstSaved
+							? "Save the eDST details first"
+							: openIenBlockedReason
+					}
+					ienLaunching={ienSessionLaunchOpen}
+				/>
+				{showEnpQchat ? (
+					<DmPeerChatSheet
+						open={enpChatOpen}
+						onOpenChange={setEnpChatOpen}
+						peerUserId={appointment.clientId}
+						peerName={appointment.clientName}
+						contextLabel={appointment.title}
+					/>
+				) : null}
+			</div>
+		)
+	}
+
+	if (enpQuoteSentMobile && linkedReviewRequest && !linkedReviewRequest.ctc) {
+		return (
+			<div className="space-y-5">
+				<EnpQuoteSentAppointmentMobile
+					appointment={appointment}
+					request={linkedReviewRequest}
+					statusLabel={appointmentCompletedDisplayLabel(completionInput, completionOpts)}
+					paymentStatus={paymentStatusQ.data}
+					enpPhone={profile?.phone}
+					enpEmail={profile?.email}
+					showChat={showEnpQchat}
+					onOpenChat={() => setEnpChatOpen(true)}
+					onCancelled={() => void appointmentQ.refetch()}
+				/>
+				{showEnpQchat ? (
+					<DmPeerChatSheet
+						open={enpChatOpen}
+						onOpenChange={setEnpChatOpen}
+						peerUserId={appointment.clientId}
+						peerName={appointment.clientName}
+						contextLabel={appointment.title}
+					/>
+				) : null}
+			</div>
+		)
+	}
 
 	return (
 		<div className="space-y-5">
@@ -721,10 +1089,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									className={
 										isAppointmentRescheduledWaiting(appointment)
 											? RESCHEDULED_STATUS_BADGE_CLASSNAME
-											: undefined
+											: appointmentCompleted
+												? COMPLETED_STATUS_BADGE_CLASSNAME
+												: undefined
 									}
 								>
-									{appointmentStatusDisplayLabel({ ...appointment, status: uiStatus })}
+									{appointmentCompletedDisplayLabel(completionInput, completionOpts)}
 								</Badge>
 								{uiStatus === "confirmed" ? (
 									<AppointmentQuotePaymentHoldNotice
@@ -733,59 +1103,49 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									/>
 								) : null}
 							</div>
-							{headerScheduleLabel ? (
+							{headerScheduleLabel && !desktopEnpLayout ? (
 								<p className="text-muted-foreground text-sm">{headerScheduleLabel}</p>
 							) : null}
 						</div>
 					</div>
 
-					{isEnpForAppointment ? (
-						(() => {
-							const enpStep = enpAppointmentNextStep(uiStatus, {
-								detailsReviewBlocked: detailsBlockSessionStart || edstBlocksStartRen,
-								appointmentPurpose: appointment.appointmentPurpose,
-								ienInPersonQuicksign: isIenInPerson,
-							})
-							return (
-								<NextStepBanner
-									step={enpStep}
-									onAction={
-										enpStep.action === "Open IEN session"
-											? () => void openIenSession()
-											: undefined
-									}
-									actionDisabled={ienSessionLaunchOpen || Boolean(openIenBlockedReason)}
-								/>
-							)
-						})()
-					) : isClientForAppointment ? (
-						(() => {
-							let clientStep = clientAppointmentNextStep(appointment.status, {
-								...appointment,
-								verifiedIenEnpTurn,
-							})
-							if (clientEnbManagedInIenFlow && clientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION) {
-								clientStep = {
-									action: null,
-									instruction:
-										"Your notarial book step is handled in the IEN signing flow after presence verification.",
-									waitingOnOthers: true,
-								}
-							}
-							return (
-								<NextStepBanner
-									step={clientStep}
-									onAction={
+					{mobileEnpLayout ? enpSummaryCard : null}
+
+					{enpRedesign
+						? mobileEnpLayout
+							? enpStatusSection
+							: null
+						: isClientForAppointment
+							? (() => {
+									let clientStep = clientAppointmentNextStep(appointment.status, {
+										...appointment,
+										verifiedIenEnpTurn,
+									})
+									if (
+										clientEnbManagedInIenFlow &&
 										clientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION
-											? () => router.push(`/appointments/${appointment.id}/enb-sign` as Route)
-											: clientStep.action === OPEN_QCHAT_ACTION && appointment.enpId
-												? () => setClientChatOpen(true)
-												: undefined
+									) {
+										clientStep = {
+											action: null,
+											instruction:
+												"Your notarial book step is handled in the IEN signing flow after presence verification.",
+											waitingOnOthers: true,
+										}
 									}
-								/>
-							)
-						})()
-					) : null}
+									return (
+										<NextStepBanner
+											step={clientStep}
+											onAction={
+												clientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION
+													? () => router.push(`/appointments/${appointment.id}/enb-sign` as Route)
+													: clientStep.action === OPEN_QCHAT_ACTION && appointment.enpId
+														? () => setClientChatOpen(true)
+														: undefined
+											}
+										/>
+									)
+								})()
+							: null}
 
 					{viewerIsInvitedSigner ? <IenGuestSessionStatusCard appointment={appointment} /> : null}
 
@@ -802,9 +1162,11 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				/>
 			) : null}
 
-			{showEdstDetails ? <EdstDetailsCard source="appointment" id={appointment.id} /> : null}
+			{showEdstDetails && !enpRedesign ? (
+				<EdstDetailsCard source="appointment" id={appointment.id} />
+			) : null}
 
-			{showPreSessionFields ? (
+			{showPreSessionFields && !enpRedesign ? (
 				<QsignPreSessionFieldsCard
 					appointment={appointment}
 					currentUserId={profile?.id}
@@ -826,10 +1188,40 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				/>
 			) : null}
 
-			<AppointmentDocumentsCard
-				appointment={appointment}
-				viewer={isEnpForAppointment ? "assigned-enp" : isClientForAppointment ? "client" : "other"}
-			/>
+			{desktopEnpLayout ? (
+				<div
+					className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
+					data-testid="enp-desktop-layout"
+				>
+					<div className="min-w-0 space-y-5">
+						{enpSummaryCard}
+						{enpStatusSection}
+						<AppointmentDocumentsCard
+							appointment={appointment}
+							viewer="assigned-enp"
+							layout="mobile"
+							hideUploadButton
+							hidePreviewCard
+						/>
+					</div>
+					<div className="min-w-0 space-y-5">
+						{showEdstDetails ? enpEdstCard : null}
+						{showPreSessionFields ? enpSignersCard : null}
+					</div>
+				</div>
+			) : (
+				<AppointmentDocumentsCard
+					appointment={appointment}
+					viewer={
+						isEnpForAppointment ? "assigned-enp" : isClientForAppointment ? "client" : "other"
+					}
+					layout={mobileEnpLayout ? "mobile" : "default"}
+				/>
+			)}
+
+			{mobileEnpLayout && showEdstDetails ? enpEdstCard : null}
+
+			{mobileEnpLayout && showPreSessionFields ? enpSignersCard : null}
 
 			<div
 				className={cn(
@@ -837,87 +1229,126 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					showPaymentCard && "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)]"
 				)}
 			>
-				<Card className="min-w-0">
-					<CardHeader>
-						{viewerIsInvitedSigner ? null : (
-							<AppointmentStatusSummary
-								appointment={appointment}
-								verifiedIenEnpTurn={verifiedIenEnpTurn}
-							/>
-						)}
-						<AppointmentCancellationDetails appointment={appointment} />
-					</CardHeader>
-					<CardContent className="space-y-5">
-						<div className="grid max-w-2xl min-w-0 gap-x-8 gap-y-4 sm:grid-cols-2">
-							<DetailItem label="Notary" value={appointment.enpName} />
-							<DetailItem
-								label="Client"
-								value={
-									<span className="block">
-										{appointment.clientName}
-										{appointment.clientPhone ? (
-											<span className="text-muted-foreground mt-0.5 block font-normal">
-												{appointment.clientPhone}
-											</span>
-										) : null}
-									</span>
-								}
-							/>
-							<DetailItem
-								label="Session"
-								value={sessionModeDisplayLabel(
-									appointment,
-									isEnpForAppointment ? "enp" : isClientForAppointment ? "client" : "other"
-								)}
-							/>
-							{isConsultation ? (
-								<DetailItem
-									label="Duration"
-									value={formatConsultationDurationLabel(appointment.durationMinutes)}
-								/>
-							) : null}
-							<DetailItem
-								label="Notarization"
-								value={
-									isConsultation
-										? "Consultation"
-										: NOTARIZATION_TYPE_LABELS[appointment.notarizationType]
-								}
-							/>
-							{!HIDE_SCHEDULE_TIMES && !isRenSession && !hasSplitRenChildren ? (
-								<div className="sm:col-span-2">
-									<DetailItem
-										label="Schedule"
-										value={formatAppointmentDate(appointment.scheduledAt)}
+				{enpRedesign ? (
+					showMobileDetailsCard ? (
+						<Card className="min-w-0" data-testid="enp-mobile-details-card">
+							<CardHeader>
+								{summaryReplacesStatusCard ? null : (
+									<AppointmentStatusSummary
+										appointment={appointment}
+										verifiedIenEnpTurn={verifiedIenEnpTurn}
 									/>
+								)}
+								<AppointmentCancellationDetails appointment={appointment} />
+							</CardHeader>
+							<CardContent className="space-y-5">
+								<AppointmentRegistrationIntakeSection
+									description={appointment.description}
+									notes={appointment.notes}
+								/>
+								{mobileRenScheduleReadOnly ? (
+									<RenSignerScheduleEditor
+										appointment={appointment}
+										canEdit={canEditRenSchedules}
+									/>
+								) : null}
+								{hasSplitRenChildren && !isRenSession && !HIDE_SCHEDULE_TIMES ? (
+									<p className="text-muted-foreground text-sm">
+										Separate signer meetings are scheduled for this appointment.
+									</p>
+								) : null}
+								{showGuestInviteActions ? (
+									<AppointmentGuestInviteActions
+										appointment={appointment}
+										childAppointmentIds={showPerChildMeetingStarts ? childAppointmentIds : []}
+									/>
+								) : null}
+							</CardContent>
+						</Card>
+					) : null
+				) : (
+					<Card className="min-w-0">
+						<CardHeader>
+							{viewerIsInvitedSigner ? null : (
+								<AppointmentStatusSummary
+									appointment={appointment}
+									verifiedIenEnpTurn={verifiedIenEnpTurn}
+								/>
+							)}
+							<AppointmentCancellationDetails appointment={appointment} />
+						</CardHeader>
+						<CardContent className="space-y-5">
+							<div className="grid max-w-2xl min-w-0 gap-x-8 gap-y-4 sm:grid-cols-2">
+								<DetailItem label="Notary" value={appointment.enpName} />
+								<DetailItem
+									label="Client"
+									value={
+										<span className="block">
+											{appointment.clientName}
+											{appointment.clientPhone ? (
+												<span className="text-muted-foreground mt-0.5 block font-normal">
+													{appointment.clientPhone}
+												</span>
+											) : null}
+										</span>
+									}
+								/>
+								<DetailItem
+									label="Session"
+									value={sessionModeDisplayLabel(
+										appointment,
+										isEnpForAppointment ? "enp" : isClientForAppointment ? "client" : "other"
+									)}
+								/>
+								{isConsultation ? (
+									<DetailItem
+										label="Duration"
+										value={formatConsultationDurationLabel(appointment.durationMinutes)}
+									/>
+								) : null}
+								<DetailItem
+									label="Notarization"
+									value={
+										isConsultation
+											? "Consultation"
+											: NOTARIZATION_TYPE_LABELS[appointment.notarizationType]
+									}
+								/>
+								{!HIDE_SCHEDULE_TIMES && !isRenSession && !hasSplitRenChildren ? (
+									<div className="sm:col-span-2">
+										<DetailItem
+											label="Schedule"
+											value={formatAppointmentDate(appointment.scheduledAt)}
+										/>
+									</div>
+								) : null}
+								<DetailItem label="Documents" value={documentsLabel} />
+							</div>
+							<AppointmentRegistrationIntakeSection
+								description={appointment.description}
+								notes={appointment.notes}
+							/>
+							{isRenSession ? (
+								<RenSignerScheduleEditor appointment={appointment} canEdit={canEditRenSchedules} />
+							) : hasSplitRenChildren && !HIDE_SCHEDULE_TIMES ? (
+								<div className="min-w-0 space-y-2">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Signer schedules
+									</p>
+									<p className="text-muted-foreground text-sm">
+										Separate signer meetings are scheduled for this appointment.
+									</p>
 								</div>
 							) : null}
-							<DetailItem label="Documents" value={documentsLabel} />
-						</div>
-						<AppointmentRegistrationIntakeSection
-							description={appointment.description}
-							notes={appointment.notes}
-						/>
-						{isRenSession ? (
-							<RenSignerScheduleEditor appointment={appointment} canEdit={canEditRenSchedules} />
-						) : hasSplitRenChildren && !HIDE_SCHEDULE_TIMES ? (
-							<div className="min-w-0 space-y-2">
-								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									Signer schedules
-								</p>
-								<p className="text-muted-foreground text-sm">
-									Separate signer meetings are scheduled for this appointment.
-								</p>
-							</div>
-						) : null}
-						{showGuestInviteActions ? (
-							<AppointmentGuestInviteActions
-								appointment={appointment}
-								childAppointmentIds={showPerChildMeetingStarts ? childAppointmentIds : []}
-							/>
-						) : null}
-					</CardContent>
-				</Card>
+							{showGuestInviteActions ? (
+								<AppointmentGuestInviteActions
+									appointment={appointment}
+									childAppointmentIds={showPerChildMeetingStarts ? childAppointmentIds : []}
+								/>
+							) : null}
+						</CardContent>
+					</Card>
+				)}
 
 				{showPaymentCard ? (
 					<Card className="min-w-0">
@@ -961,6 +1392,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									viewer={isEnpForAppointment ? "enp" : "client"}
 								/>
 							) : null}
+							{isClientForAppointment && appointmentCompleted && !isConsultation ? (
+								<NotarizedDocumentCard appointmentId={appointment.id} enabled />
+							) : null}
 							{appointment.status === "ended" ? (
 								<AppointmentPaymentReceiptDisclosure
 									isConsultation={appointment.appointmentPurpose === "consultation"}
@@ -992,6 +1426,48 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					peerName={appointment.enpName}
 					contextLabel={appointment.title}
 				/>
+			) : null}
+
+			{showEnpQchat ? (
+				<DmPeerChatSheet
+					open={enpChatOpen}
+					onOpenChange={setEnpChatOpen}
+					peerUserId={appointment.clientId}
+					peerName={appointment.clientName}
+					contextLabel={appointment.title}
+				/>
+			) : null}
+
+			{mobileEnpLayout && mobileEnpActionBar ? (
+				<>
+					<MobileTransactionActionBarSpacer />
+					<MobileTransactionActionBar
+						primary={mobileEnpPrimary ?? undefined}
+						secondary={[
+							showEnpQchat ? (
+								<Button
+									key="qchat"
+									type="button"
+									variant="outline"
+									className="text-primary relative"
+									onClick={() => setEnpChatOpen(true)}
+								>
+									<HugeiconsIcon icon={BubbleChatIcon} strokeWidth={2} className="size-4" />
+									QChat
+									<DmPeerUnreadBadge peerUserId={appointment.clientId} />
+								</Button>
+							) : null,
+							showEnpMobileCancel ? (
+								<EnpCancelAppointmentButton
+									key="cancel"
+									appointment={appointment}
+									className="border-destructive/40 bg-background text-destructive hover:bg-destructive/5 h-11 w-full border text-sm"
+									onCancelled={() => void appointmentQ.refetch()}
+								/>
+							) : null,
+						]}
+					/>
+				</>
 			) : null}
 		</div>
 	)

@@ -9,14 +9,27 @@ import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { betterAuthError } from "@/features/auth/lib/better-auth-error"
 import { completeProvisionedSubOrgAdminSignup } from "@/features/auth/lib/complete-provisioned-sub-org-admin-signup"
 import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
+import {
+	signUpRequestHeaders,
+	type SignupChannel,
+} from "@/features/juannotaryo/lib/juannotaryo-signup"
 import { partnerSignUpFetchOptions } from "@/features/partner-connect/lib/partner-referral"
 
 import { composeRegisterDisplayName, type Register } from "./register.schema"
 
-export function useRegisterMutation(options?: { postAuthRedirectPath?: string | null }) {
+export function useRegisterMutation(options?: {
+	postAuthRedirectPath?: string | null
+	/**
+	 * The front door this sign-up comes from (`juannotaryo` on the JuanNotario page, `prc` on the
+	 * PRC Notaryo page, `dfa` on the DFA Notaryo page). Sent as a request header on the sign-up itself; the server stores it on
+	 * the new account.
+	 */
+	signupChannel?: SignupChannel
+}) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const postAuthRedirectPath = options?.postAuthRedirectPath
+	const signupChannel = options?.signupChannel
 
 	return useMutation({
 		mutationFn: async (data: Register) => {
@@ -30,7 +43,7 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 			const name = composeRegisterDisplayName({ firstName, middleName, lastName, suffix })
 			const email = data.email.trim()
 
-			const fetchOptions = partnerSignUpFetchOptions()
+			const fetchOptions = signUpRequestHeaders(partnerSignUpFetchOptions(), signupChannel)
 			const result = await authClient.signUp.email({
 				name,
 				email,

@@ -732,11 +732,14 @@ function renderOpenPoolUploadExpiredEmail(vars: Vars, subjectFallback?: string):
 	const name = vars.name?.trim() || "there"
 	const title = vars.title?.trim() || "your document"
 	const uploadUrl = vars.uploadUrl?.trim() || publicAppUrl()
-	const subject = subjectFallback ?? "Your upload expired — please upload again"
+	const reason =
+		vars.reason?.trim() ||
+		`Your upload "${title}" was removed from Available Documents because it was not claimed by a notary within 24 hours.`
+	const subject = subjectFallback ?? "Your upload closed — please upload again"
 	const text = [
 		`Hello ${name},`,
 		"",
-		`Your upload "${title}" was removed from Available Documents because it was not claimed by a notary within 24 hours.`,
+		reason,
 		"Please upload a new document (or an updated version) so an ENP can review a complete file for notarization.",
 		"Upload a new document:",
 		uploadUrl,
