@@ -9,6 +9,7 @@ import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error
 import { destroyQlegalSocket } from "@/services/ws/ws-client"
 import { sessionOptions } from "@/features/auth/api/session.hooks"
 import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
+import { channelAwareLoginHref } from "@/features/auth/lib/logout-channel"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 const RECOVERY_MAX_FAILURES = 12
@@ -59,9 +60,9 @@ export function SessionRecoveryShell({ children }: { children: React.ReactNode }
 
 	function loginHrefWithReturn(): string {
 		const returnPath = `${window.location.pathname}${window.location.search}`
-		if (!returnPath.startsWith("/") || returnPath.startsWith("//")) return loginBase
+		if (!returnPath.startsWith("/") || returnPath.startsWith("//")) return channelAwareLoginHref(loginBase)
 		savePostLoginRedirect(returnPath)
-		return `${loginBase}?redirect=${encodeURIComponent(returnPath)}`
+		return channelAwareLoginHref(`${loginBase}?redirect=${encodeURIComponent(returnPath)}`)
 	}
 
 	React.useEffect(() => {

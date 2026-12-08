@@ -505,6 +505,12 @@ export const SessionBootstrapSchema = z.object({
 			})
 			.nullable(),
 	}),
+	/**
+	 * Partner front door the account registered through (`users.signup_channel`), or null.
+	 * The web sends a tagged user to that channel's sign-in page on logout. Optional so older
+	 * bootstrap payloads still parse.
+	 */
+	signupChannel: z.enum(["juannotaryo", "prc", "dfa"]).nullable().optional(),
 })
 
 export const SwitchWorkspaceSchema = z.object({

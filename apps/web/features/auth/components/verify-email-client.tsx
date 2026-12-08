@@ -13,6 +13,7 @@ import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthOtpCard } from "@/features/auth/components/auth-otp-card"
 import { AuthStepHeading } from "@/features/auth/components/auth-step-heading"
+import { logoutLoginHref, signupChannelFromBootstrapCache } from "@/features/auth/lib/logout-channel"
 import { consumePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
@@ -106,8 +107,9 @@ export function VerifyEmailClient() {
 		} catch (error) {
 			console.error("[Verify-Email] sign-out failed", error)
 		}
+		const loginHref = logoutLoginHref(signupChannelFromBootstrapCache(queryClient))
 		await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
-		router.replace("/login")
+		router.replace(loginHref as Route)
 		router.refresh()
 	}, [queryClient, router])
 

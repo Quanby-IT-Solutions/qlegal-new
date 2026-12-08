@@ -6,6 +6,7 @@ import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error
 import { authClient } from "@/services/better-auth/auth-client"
 import { destroyQlegalSocket } from "@/services/ws/ws-client"
 import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
+import { logoutLoginHref, signupChannelFromBootstrapCache } from "@/features/auth/lib/logout-channel"
 import { clearUploadLocationVerification } from "@/features/document-review/lib/upload-location-cache"
 
 /**
@@ -78,11 +79,13 @@ export function useSignOutMutation() {
 		},
 		retryDelay: attempt => Math.min(500 * (attempt + 1), 2_000),
 		onSettled: () => {
+			// Read the account's channel before the cache (and session) are cleared.
+			const loginHref = logoutLoginHref(signupChannelFromBootstrapCache(queryClient))
 			clearBetterAuthBrowserState()
 			destroyQlegalSocket()
 			clearUploadLocationVerification()
 			queryClient.clear()
-			window.location.replace("/login")
+			window.location.replace(loginHref)
 		},
 	})
 }
