@@ -3,7 +3,11 @@ import {
 	sealCompletionPatch,
 	type SealDerivedFields,
 } from "./complete-registry-act-on-qsign-seal"
-import { loadSealedQsignPdfBytes, sealedQsignPackageFileId } from "./load-sealed-qsign-pdf"
+import {
+	isSealedQsignStorageProvider,
+	loadSealedQsignPdfBytes,
+	sealedQsignPackageFileId,
+} from "./load-sealed-qsign-pdf"
 import {
 	MONTHLY_BOOK_BLOCKING_UPLOAD_STATUSES,
 	monthlyBookUploadGateFromRows,
@@ -49,7 +53,7 @@ const reserved = {
 describe("AC1 sealed QSIGN bytes", () => {
 	const pdf = Buffer.from("%PDF-1.7 sealed")
 
-	it("finds the package only on a completed QSIGN project", () => {
+	it("finds the package on completed QSIGN and legacy empty-provider sealed rows", () => {
 		expect(
 			sealedQsignPackageFileId({
 				signingProvider: "qsign",
@@ -57,6 +61,24 @@ describe("AC1 sealed QSIGN bytes", () => {
 				notarizedFileObjectId: "f1",
 			})
 		).toBe("f1")
+		expect(
+			sealedQsignPackageFileId({
+				signingProvider: null,
+				status: "completed",
+				notarizedFileObjectId: "f1",
+			})
+		).toBe("f1")
+		expect(
+			sealedQsignPackageFileId({
+				signingProvider: "",
+				status: "completed",
+				notarizedFileObjectId: "f1",
+			})
+		).toBe("f1")
+		expect(isSealedQsignStorageProvider("qsign")).toBe(true)
+		expect(isSealedQsignStorageProvider(null)).toBe(true)
+		expect(isSealedQsignStorageProvider("")).toBe(true)
+		expect(isSealedQsignStorageProvider("doconchain")).toBe(false)
 		for (const project of [
 			{ signingProvider: "doconchain", status: "completed", notarizedFileObjectId: "f1" },
 			{ signingProvider: "qsign", status: "pending_signatures", notarizedFileObjectId: "f1" },
@@ -108,7 +130,7 @@ describe("AC1 sealed QSIGN bytes", () => {
 		expect(errors).toHaveLength(3)
 	})
 
-	it("does not read storage for a non-QSIGN project", async () => {
+	it("does not read storage for an explicit non-QSIGN project", async () => {
 		const read = jest.fn()
 		expect(
 			await loadSealedQsignPdfBytes(
@@ -117,6 +139,16 @@ describe("AC1 sealed QSIGN bytes", () => {
 			)
 		).toBeNull()
 		expect(read).not.toHaveBeenCalled()
+	})
+
+	it("reads storage for a legacy empty-provider sealed project", async () => {
+		const read = jest.fn(async () => pdf)
+		const bytes = await loadSealedQsignPdfBytes(
+			{ signingProvider: null, status: "completed", notarizedFileObjectId: "f1" },
+			read
+		)
+		expect(bytes).toBe(pdf)
+		expect(read).toHaveBeenCalledWith("f1")
 	})
 })
 

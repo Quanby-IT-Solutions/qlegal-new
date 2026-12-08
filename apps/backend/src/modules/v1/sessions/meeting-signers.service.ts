@@ -666,14 +666,23 @@ export class MeetingSignersService {
 		 * Remote / hybrid-remote require LiveKit (or invite) participation before assignment.
 		 * Pure IEN and hybrid in-person parties skip the video room — assign from the roster
 		 * like IEN when they have an account.
+		 * Pre-signed upload parties / explicit viewers are auto-merged after this gate and
+		 * must not fail the live-join check when re-submitted from a stale assignment list.
 		 */
 		const previouslyAssignedIds = new Set(existingSignerRows.map(r => r.signerUserId))
+		const preSignedPartyUserIds = isPreSigned
+			? await loadQsignPreSignedPartyUserIds(apt.id, documentId)
+			: new Set<string>()
+		const missingLiveJoinUserIds: string[] = []
 		for (const s of signers) {
 			if (isPendingInviteSignerUserId(s.userId)) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
 						"That invitee must join (or have an account) before they can be assigned as a signer",
 				})
+			}
+			if (s.participationRole === "viewer" || preSignedPartyUserIds.has(s.userId)) {
+				continue
 			}
 			const appearanceForGate: SignerAppearanceMode | undefined =
 				s.appearanceMode === "in_person" || s.appearanceMode === "remote"
@@ -682,6 +691,7 @@ export class MeetingSignersService {
 						? defaultSignerAppearance({
 								sessionMode: "hybrid",
 								isAppointmentClient: s.userId === apt.clientUserId,
+								isEnp: s.userId === apt.enpUserId,
 								clientPreferredAppearance: apt.clientAppearanceMode,
 							})
 						: undefined
@@ -689,10 +699,26 @@ export class MeetingSignersService {
 			const skipLiveJoin =
 				options?.allowAssignedWithoutLiveJoin === true && previouslyAssignedIds.has(s.userId)
 			if (needsLiveJoin && !participantIds.has(s.userId) && !skipLiveJoin) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "All signers must be meeting participants",
-				})
+				missingLiveJoinUserIds.push(s.userId)
 			}
+		}
+		if (missingLiveJoinUserIds.length > 0) {
+			const [emails, names] = await Promise.all([
+				this.loadEmails(missingLiveJoinUserIds),
+				this.loadDisplayNames(missingLiveJoinUserIds),
+			])
+			const labels = missingLiveJoinUserIds.map(userId => {
+				const name = names.get(userId)?.trim()
+				const email = emails.get(userId)?.trim()
+				if (name && email) return `${name} (${email})`
+				return name || email || userId
+			})
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					labels.length === 1
+						? `${labels[0]} must join the meeting before they can be assigned as a signer`
+						: `These signers must join the meeting before they can be assigned: ${labels.join(", ")}`,
+			})
 		}
 
 		// Queued admission ignores the submitted sequence and the hybrid uploader pin.
