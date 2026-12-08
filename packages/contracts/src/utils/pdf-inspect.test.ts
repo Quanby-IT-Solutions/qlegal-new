@@ -106,8 +106,7 @@ describe("prior signatures", () => {
 			signerName: "Test Dropbox-like Signer",
 			issuer: "Test Dropbox-like Signer",
 			certification: false,
-			// signed-approval.pdf is an incremental update; ByteRange ends before EOF.
-			coversWholeFile: false,
+			coversWholeFile: true,
 		})
 		// The CMS signingTime (or /M, 2026-12-02 11:30:41 +08:00).
 		expect(sig?.signingTime).toBe("2026-12-02T03:30:41.000Z")
