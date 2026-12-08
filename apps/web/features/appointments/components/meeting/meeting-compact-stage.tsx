@@ -86,10 +86,20 @@ export function MeetingCompactControls({
 }
 
 /**
- * `docked` is a panel with one fixed height and no expand control (Documents): about 85% of the
- * viewport, so a strip of the video stays visible above it.
+ * `docked` is a panel with one fixed height and no expand control (Documents, Chat, People):
+ * about 85% of the viewport, so a strip of the video stays visible above it.
  */
 export type CompactPanelState = "closed" | "peek" | "expanded" | "docked"
+
+/**
+ * Sidebar tabs that open as the docked sheet. They share `SHEET_DOCKED_HEIGHT` and have no
+ * expand button. Payment and Recordings keep the peek and expand behaviour.
+ */
+const COMPACT_DOCKED_PANEL_TABS: ReadonlySet<string> = new Set(["docs", "chat", "participants"])
+
+export function isCompactDockedPanelTab(tab: string): boolean {
+	return COMPACT_DOCKED_PANEL_TABS.has(tab)
+}
 
 /** Bottom edge of the sheet and its backdrop: the top of the compact tab bar. */
 const SHEET_BOTTOM = "var(--compact-tabbar-inset, 4rem)"

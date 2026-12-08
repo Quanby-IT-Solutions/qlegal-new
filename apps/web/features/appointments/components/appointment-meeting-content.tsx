@@ -99,6 +99,7 @@ import {
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
+import { isInitiatedQsignAttachment } from "@/features/appointments/lib/attachment-signing-project-gate"
 import {
 	useAppointmentAttachmentsQuery,
 	useApproveUnfinishedClientExtensionMutation,
@@ -106,6 +107,8 @@ import {
 	useDeleteMeetingRecordingMutation,
 	useGrantEnpFaultMeetingExtensionMutation,
 	useListMeetingDocumentSignersQuery,
+	useSharedNotaryPresencePoll,
+	SessionNotaryPresenceProvider,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
@@ -233,7 +236,11 @@ import {
 } from "./meeting/document/document-sign-turn"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
-import { CompactPeopleList, type CompactPanelState } from "./meeting/meeting-compact-stage"
+import {
+	CompactPeopleList,
+	isCompactDockedPanelTab,
+	type CompactPanelState,
+} from "./meeting/meeting-compact-stage"
 import {
 	DynamicEnbSigningModal,
 	DynamicMeetingPaymentPanel,
@@ -1014,6 +1021,21 @@ export function AppointmentMeetingContent({
 	const hasPreSignedMeetingDocuments = (
 		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
 	).some(a => a.signingMode === "pre_signed")
+	// One notary-presence poll per session (PR #1296 Q1): poll one qsign document's signers list
+	// and expose its meeting-level notaryPresent to the document cards through context.
+	const notaryPresenceDocumentId = (
+		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+	).find(isInitiatedQsignAttachment)?.fileObjectId
+	const sessionNotaryPresence = useSharedNotaryPresencePoll({
+		meetingId: appointmentId,
+		documentId: notaryPresenceDocumentId,
+		enabled:
+			!isEnp &&
+			!isConsultation &&
+			Boolean(payload?.sessionRoomId) &&
+			// In-person sessions have no notary-presence gate (server reports notaryPresent true).
+			(apt?.sessionMode === "remote" || apt?.sessionMode === "hybrid"),
+	})
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const myEnbPending = enbSigningData?.myPending ?? []
@@ -1295,6 +1317,21 @@ export function AppointmentMeetingContent({
 			} else {
 				void queryClient.invalidateQueries({ queryKey: api.session.key() })
 			}
+			// The compact Sign tab / "Sign now" banner follow each card's Sign Document button, which
+			// also depends on the field-placement status (ENP confirmation of secretary-placed fields).
+			// oRPC .key() is a partial-matching key, so without a document id this covers every
+			// document of this meeting.
+			void queryClient.invalidateQueries({
+				queryKey: api.qsignSigning.getFieldPlacementStatus.key({
+					input: {
+						kind: "meeting",
+						appointmentId,
+						...(event.documentFileObjectId
+							? { documentFileObjectId: event.documentFileObjectId }
+							: {}),
+					},
+				}),
+			})
 		})
 		return () => off()
 	}, [appointmentId, aptQ, attachmentsQ, enbSigningQ, payload?.sessionRoomId, queryClient])
@@ -3153,6 +3190,7 @@ export function AppointmentMeetingContent({
 					selfDisplayHint={payload.displayName}
 					messages={(chatQ.data as SessionChatMessage[] | undefined) ?? []}
 					isLoading={chatQ.isLoading}
+					active={meetingSidebarTab === "chat" && (!isCompactLayout || compactPanelOpen)}
 				/>
 			</TabsContent>
 			<TabsContent
@@ -3225,7 +3263,7 @@ export function AppointmentMeetingContent({
 		setCompactPanelOpen(true)
 	}
 
-	/** Bottom tab: open that panel in peek, or close it when it is already showing. */
+	/** Bottom tab: open that panel (docked, or peek for More panels), or close it when it is showing. */
 	function toggleCompactPanel(tab: string) {
 		if (compactPanelOpen && meetingSidebarTab === tab) {
 			setCompactPanelOpen(false)
@@ -3461,11 +3499,11 @@ export function AppointmentMeetingContent({
 	)
 
 	// ---- Compact (below lg) tab bar, docked panel, action strip and action sheets.
-	// Documents has one fixed height (no expand button); Chat, People, Payment and Recordings
-	// keep the peek and expand behaviour.
+	// Documents, Chat and People share one fixed height (no expand button). Payment and
+	// Recordings keep the peek and expand behaviour.
 	const compactPanelState: CompactPanelState = !compactPanelOpen
 		? "closed"
-		: meetingSidebarTab === "docs"
+		: isCompactDockedPanelTab(meetingSidebarTab)
 			? "docked"
 			: compactPanelExpanded
 				? "expanded"
@@ -4000,6 +4038,7 @@ export function AppointmentMeetingContent({
 	)
 
 	return (
+		<SessionNotaryPresenceProvider value={sessionNotaryPresence}>
 		<div className={isCompactLayout ? meetingCompactShellClassName : meetingLiveShellClassName}>
 			<div
 				className={
@@ -4863,6 +4902,7 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 		</div>
+	</SessionNotaryPresenceProvider>
 	)
 }
 

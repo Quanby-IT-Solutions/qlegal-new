@@ -1373,6 +1373,9 @@ function DocumentInstrumentCard({
 			sessionSignerSlots={
 				attachment.sessionSignerSlots?.length ? attachment.sessionSignerSlots : sessionSignerSlots
 			}
+			// Live session (desktop and compact): one shared notary-presence poll per session,
+			// provided by appointment-meeting-content; this card reads it via context.
+			pollNotaryPresence={false}
 		/>
 	) : null
 
@@ -1550,23 +1553,31 @@ function DocumentInstrumentCard({
 							</DropdownMenuContent>
 						</DropdownMenu>
 					</div>
-					{detailOpen ? (
-						<div data-slot="compact-document-detail" className="flex flex-col gap-3 px-3 pt-1 pb-3">
-							<p className="text-muted-foreground text-xs leading-relaxed break-words">{docName}</p>
-							{consultationButtons}
-							{feeSection}
-							{!isConsultationViewOnly && needsDcProjectInitiation && isEnp ? (
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									{isPreSigned
-										? "Pre-signed document — initiate signing, then plot your notary signature fields and sign in QSign. Only the ENP signs here."
-										: "Unsigned document — initiate signing, then assign signers and sign during the session."}
-								</p>
-							) : null}
-							{statusActionsBlock}
-							{presignedNote}
-							{documentActionsBlock}
-						</div>
-					) : null}
+					{/*
+					  Always mounted so DocumentActions keeps registering with the sign-turn registry
+					  (compact Sign tab / "Sign now" banner) while the row is collapsed; hidden with an
+					  hidden attribute. Tailwind v4 preflight sets [hidden] { display: none !important }, so
+					  it wins over the flex class, and it also removes the block from the a11y tree.
+					*/}
+					<div
+						data-slot="compact-document-detail"
+						className="flex flex-col gap-3 px-3 pt-1 pb-3"
+						hidden={!detailOpen}
+					>
+						<p className="text-muted-foreground text-xs leading-relaxed break-words">{docName}</p>
+						{consultationButtons}
+						{feeSection}
+						{!isConsultationViewOnly && needsDcProjectInitiation && isEnp ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{isPreSigned
+									? "Pre-signed document — initiate signing, then plot your notary signature fields and sign in QSign. Only the ENP signs here."
+									: "Unsigned document — initiate signing, then assign signers and sign during the session."}
+							</p>
+						) : null}
+						{statusActionsBlock}
+						{presignedNote}
+						{documentActionsBlock}
+					</div>
 				</div>
 				{dialogsBlock}
 				{previewDialogs}

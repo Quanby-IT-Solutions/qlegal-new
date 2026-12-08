@@ -1393,7 +1393,7 @@ export class QsignSigningService {
 			})
 		}
 		const confirmedAt = new Date()
-		return runSigningTransaction(scope, undefined, async tx => {
+		const status = await runSigningTransaction(scope, undefined, async tx => {
 			await this.assertCeremonyOpen(tx, scope)
 			await this.assertPlacementWindow(tx, scope, "enp")
 			const review = await readFieldReview(tx, scope)
@@ -1420,6 +1420,10 @@ export class QsignSigningService {
 			}
 			return this.placementStatusFor(tx, scope, "enp")
 		})
+		// Signing opens to signers once the ENP confirms, so every open card (and the compact
+		// Sign tab / "Your turn to sign" banner) re-reads its placement status.
+		await this.notifySigningUpdated(scope)
+		return status
 	}
 
 	private async placementStatusFor(
