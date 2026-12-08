@@ -48,6 +48,7 @@ import {
 	useCreateEnpDocumentReviewWithQuoteMutation,
 	useEnpClientsQuery,
 } from "../api/document-review.hooks"
+import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import {
 	HYBRID_CLIENT_APPEARANCE_OPTIONS,
 	SESSION_MODE_OPTIONS,
@@ -64,7 +65,6 @@ import {
 	type OnBehalfUploadDocumentDetailsStepHandle,
 	type OnBehalfUploadDocumentPayload,
 } from "./on-behalf-upload-document-details-step"
-import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { SendReviewQuoteDialog, type DraftQuotePayload } from "./send-review-quote-dialog"
 import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 import { TransactionDocumentPreview } from "./transaction-document-preview"
@@ -227,11 +227,24 @@ export function buildDraftRequest(args: {
 	} as DocumentReviewRequest
 }
 
-export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: boolean }) {
+/** Opens the dialog from a caller's own trigger (the ENP mobile upload sheet). */
+export type EnpUploadForClientDialogHandle = { open: () => void }
+
+export function EnpUploadForClientDialog({
+	pageLayout = false,
+	showTrigger = true,
+	openRef,
+}: {
+	pageLayout?: boolean
+	/** Hide the "Upload for client" button when the caller provides its own trigger. */
+	showTrigger?: boolean
+	openRef?: React.Ref<EnpUploadForClientDialogHandle>
+}) {
 	const router = useRouter()
 	const [previewIndex, setPreviewIndex] = React.useState(0)
 	const pageTopRef = React.useRef<HTMLDivElement>(null)
 	const [open, setOpen] = React.useState(pageLayout)
+	React.useImperativeHandle(openRef, () => ({ open: () => setOpen(true) }), [])
 	const [step, setStep] = React.useState<"details" | "documentDetails" | "quote">("details")
 	const [selectedClient, setSelectedClient] = React.useState<EnpClient | null>(null)
 	const [clientSearch, setClientSearch] = React.useState("")
@@ -783,16 +796,18 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 
 	return (
 		<>
-			<Button
-				type="button"
-				variant="default"
-				size="lg"
-				className="h-10 shrink-0 rounded-xl"
-				onClick={() => setOpen(true)}
-			>
-				<HugeiconsIcon icon={File01Icon} className="mr-1.5 size-4" />
-				Upload for client
-			</Button>
+			{showTrigger ? (
+				<Button
+					type="button"
+					variant="default"
+					size="lg"
+					className="h-10 shrink-0 rounded-xl"
+					onClick={() => setOpen(true)}
+				>
+					<HugeiconsIcon icon={File01Icon} className="mr-1.5 size-4" />
+					Upload for client
+				</Button>
+			) : null}
 
 			<Dialog
 				open={open && step === "details"}
@@ -859,8 +874,8 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 					<DialogHeader className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
 						<DialogTitle>Document details</DialogTitle>
 						<DialogDescription>
-							Fill in the same document type, notarial act, purpose, and signing parties
-							the client would enter when uploading.
+							Fill in the same document type, notarial act, purpose, and signing parties the client
+							would enter when uploading.
 						</DialogDescription>
 					</DialogHeader>
 
