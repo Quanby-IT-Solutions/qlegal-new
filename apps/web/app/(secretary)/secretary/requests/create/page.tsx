@@ -1,12 +1,17 @@
 import type { Metadata } from "next"
 
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { PageHeader } from "@/core/components/page-header"
 import { SearchableSelectScope } from "@/core/components/ui/select"
-import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { SecretaryUploadForClientDialog } from "@/features/secretary/components/secretary-upload-for-client-dialog"
 
 export const metadata: Metadata = { title: "Upload for client" }
-export default function CreateSecretaryRequestPage() {
+export default async function CreateSecretaryRequestPage({
+	searchParams,
+}: {
+	searchParams: Promise<{ rmsHandoff?: string }>
+}) {
+	const { rmsHandoff } = await searchParams
 	return (
 		<div className="w-full space-y-6">
 			<div className="flex items-start justify-between gap-3">
@@ -20,7 +25,7 @@ export default function CreateSecretaryRequestPage() {
 				<PageNoticeButton />
 			</div>
 			<SearchableSelectScope>
-				<SecretaryUploadForClientDialog pageLayout />
+				<SecretaryUploadForClientDialog rmsHandoffToken={rmsHandoff} pageLayout />
 			</SearchableSelectScope>
 		</div>
 	)

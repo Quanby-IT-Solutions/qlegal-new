@@ -43,11 +43,13 @@ import { cn } from "@/core/lib/utils"
 import { uploadDocumentReviewFileForClient } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { CreatePageGuide } from "@/features/document-review/components/create-page-guide"
+import { RmsClientAttachment } from "@/features/document-review/components/rms-client-attachment"
 
 import {
 	useCreateEnpDocumentReviewWithQuoteMutation,
 	useEnpClientsQuery,
 } from "../api/document-review.hooks"
+import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import {
 	HYBRID_CLIENT_APPEARANCE_OPTIONS,
 	SESSION_MODE_OPTIONS,
@@ -64,7 +66,6 @@ import {
 	type OnBehalfUploadDocumentDetailsStepHandle,
 	type OnBehalfUploadDocumentPayload,
 } from "./on-behalf-upload-document-details-step"
-import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { SendReviewQuoteDialog, type DraftQuotePayload } from "./send-review-quote-dialog"
 import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 import { TransactionDocumentPreview } from "./transaction-document-preview"
@@ -227,7 +228,15 @@ export function buildDraftRequest(args: {
 	} as DocumentReviewRequest
 }
 
-export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: boolean }) {
+export function EnpUploadForClientDialog({
+	rmsHandoffToken,
+	pageLayout = false,
+	returnTo = "/appointments?tab=reviews",
+}: {
+	rmsHandoffToken?: string
+	pageLayout?: boolean
+	returnTo?: "/appointments?tab=reviews" | "/transactions"
+}) {
 	const router = useRouter()
 	const [previewIndex, setPreviewIndex] = React.useState(0)
 	const pageTopRef = React.useRef<HTMLDivElement>(null)
@@ -358,7 +367,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 
 	function close() {
 		if (pageLayout) {
-			router.push("/appointments?tab=reviews")
+			router.push(returnTo)
 			return
 		}
 		setOpen(false)
@@ -493,7 +502,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 												type="button"
 												role="option"
 												aria-selected={false}
-												className="group border-border hover:border-primary/50 hover:bg-primary/5 focus-visible:border-primary focus-visible:ring-primary/30 bg-card flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors outline-none focus-visible:ring-2"
+												className="border-border hover:border-primary/50 hover:bg-primary/5 focus-visible:border-primary focus-visible:ring-primary/30 bg-card group flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-left outline-none transition-colors focus-visible:ring-2"
 												onClick={() => {
 													setSelectedClient(client)
 													setUploadedDocs([])
@@ -594,19 +603,29 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 	const uploadFields = (
 		<>
 			{selectedClient && enpUserId ? (
-				<DocumentsUploadStep
-					notaryId={enpUserId}
-					uploaded={uploadedDocs}
-					onChange={setUploadedDocs}
-					onUploadingChange={setDocsUploading}
-					uploadFile={file =>
-						uploadDocumentReviewFileForClient({
-							file,
-							clientUserId: selectedClient.id,
-							clientEmail: selectedClient.email,
-						})
-					}
-				/>
+				<>
+					{rmsHandoffToken && (
+						<RmsClientAttachment
+							token={rmsHandoffToken}
+							notaryId={enpUserId}
+							clientUserId={selectedClient.id}
+							setDocuments={setUploadedDocs}
+						/>
+					)}
+					<DocumentsUploadStep
+						notaryId={enpUserId}
+						uploaded={uploadedDocs}
+						onChange={setUploadedDocs}
+						onUploadingChange={setDocsUploading}
+						uploadFile={file =>
+							uploadDocumentReviewFileForClient({
+								file,
+								clientUserId: selectedClient.id,
+								clientEmail: selectedClient.email,
+							})
+						}
+					/>
+				</>
 			) : (
 				<p className="text-muted-foreground text-xs">Select a client before attaching documents.</p>
 			)}
@@ -735,7 +754,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 								onClick={() => {
 									if (
 										!uploadedDocs.length ||
-										window.confirm("Discard this upload and return to appointments?")
+										window.confirm("Discard this upload and leave this page?")
 									)
 										close()
 								}}
@@ -859,8 +878,8 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 					<DialogHeader className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
 						<DialogTitle>Document details</DialogTitle>
 						<DialogDescription>
-							Fill in the same document type, notarial act, purpose, and signing parties
-							the client would enter when uploading.
+							Fill in the same document type, notarial act, purpose, and signing parties the client
+							would enter when uploading.
 						</DialogDescription>
 					</DialogHeader>
 

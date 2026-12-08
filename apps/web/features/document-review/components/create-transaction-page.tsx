@@ -17,10 +17,36 @@ import {
 } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 
 import { CreatePageGuide } from "./create-page-guide"
+import { EnpUploadForClientDialog } from "./enp-upload-for-client-dialog"
 import { GatedUploadDocumentDialog } from "./gated-upload-document-dialog"
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
 export function CreateTransactionPage() {
+	const params = useSearchParams()
+	if (params.get("uploadFor") === "client") {
+		return (
+			<main className="mx-auto flex min-h-0 w-full max-w-[1900px] flex-1 flex-col gap-6">
+				<header className="flex items-start justify-between gap-3">
+					<div className="min-w-0">
+						<h1 className="text-xl font-semibold sm:text-2xl">Upload for client</h1>
+						<p className="text-muted-foreground mt-1 text-sm leading-relaxed sm:text-base">
+							Upload your client’s documents, complete the document details and send the quote.
+						</p>
+					</div>
+					<PageNoticeButton />
+				</header>
+				<EnpUploadForClientDialog
+					rmsHandoffToken={params.get("rmsHandoff") || undefined}
+					pageLayout
+					returnTo="/transactions"
+				/>
+			</main>
+		)
+	}
+	return <CreatePersonalTransactionPage />
+}
+
+function CreatePersonalTransactionPage() {
 	const router = useRouter()
 	const params = useSearchParams()
 	const target = resolveLockedEnpFromSearchParams(params)

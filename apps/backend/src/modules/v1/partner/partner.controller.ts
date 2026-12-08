@@ -109,7 +109,7 @@ export class PartnerConnectController {
 					req.qlegalSessionContext ??
 					null
 				if (!qlegal || qlegal.userId !== userId) throw new ORPCError("UNAUTHORIZED")
-				return this.documents.prepareRmsUpload(qlegal, input.token, input.notaryId)
+				return this.documents.prepareRmsUpload(qlegal, input.token, input.notaryId, input.clientUserId)
 			})
 		)
 	}

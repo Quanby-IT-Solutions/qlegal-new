@@ -347,7 +347,12 @@ export class PartnerDocumentsService {
 		}
 	}
 
-	async prepareRmsUpload(ctx: QlegalSessionContext, token: string, notaryId?: string) {
+	async prepareRmsUpload(
+		ctx: QlegalSessionContext,
+		token: string,
+		notaryId?: string,
+		clientUserId?: string
+	) {
 		const initial = await this.requireUserVisibleHandoff(ctx.userId, token)
 		if (initial.claimedByUserId !== ctx.userId) throw new NotFoundException("Document not found")
 		const result = await this.locks.withLock(`partner-handoff:${initial.id}`, 120_000, async () => {
@@ -356,18 +361,35 @@ export class PartnerDocumentsService {
 			const attachedReviewRequestId = await findAttachedReviewRequestId(row)
 			if (attachedReviewRequestId)
 				return { document: null, reviewRequestId: attachedReviewRequestId }
-			let fileObjectId = row.fileObjectId
+			if (clientUserId && (!notaryId || (ctx.role !== "secretary" && notaryId !== ctx.userId)))
+				throw new BadRequestException("Select an authorized notary for the client")
+			let fileObjectId = clientUserId ? null : row.fileObjectId
 			// Reuse the imported file only in the same notary's storage.
 			if (fileObjectId && notaryId) {
 				const [matching] = await db
 					.select({ id: fileObjects.id })
 					.from(fileObjects)
 					.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, fileObjects.subOrgId))
-					.where(and(eq(fileObjects.id, fileObjectId), eq(enpProfiles.userId, notaryId)))
+					.where(
+						and(
+							eq(fileObjects.id, fileObjectId),
+							eq(fileObjects.ownerUserId, ctx.userId),
+							eq(enpProfiles.userId, notaryId)
+						)
+					)
 					.limit(1)
 				if (!matching) fileObjectId = null
 			}
-			if (!fileObjectId) fileObjectId = await this.copyStagedFileToUser(ctx, row, notaryId)
+			if (fileObjectId && !notaryId) {
+				const [owned] = await db
+					.select({ id: fileObjects.id })
+					.from(fileObjects)
+					.where(and(eq(fileObjects.id, fileObjectId), eq(fileObjects.ownerUserId, ctx.userId)))
+					.limit(1)
+				if (!owned) fileObjectId = null
+			}
+			if (!fileObjectId)
+				fileObjectId = await this.copyStagedFileToUser(ctx, row, notaryId, clientUserId)
 			return {
 				document: {
 					fileObjectId,
@@ -498,7 +520,8 @@ export class PartnerDocumentsService {
 	private async copyStagedFileToUser(
 		ctx: QlegalSessionContext,
 		row: HandoffRow,
-		notaryId?: string
+		notaryId?: string,
+		clientUserId?: string
 	): Promise<string> {
 		const tmpPath = join(os.tmpdir(), `partner-handoff-${randomUUID()}${extname(row.fileName)}`)
 		const { stream } = await this.storage.openReadStream(STAGING_BUCKET, row.stagedS3Key)
@@ -510,23 +533,38 @@ export class PartnerDocumentsService {
 			size: row.sizeBytes,
 			originalname: row.fileName,
 		} as Express.Multer.File
-		const { fileObjectId } = notaryId
-			? await this.files.uploadAppointmentAttachmentForNotary({
-					notaryUserId: notaryId,
-					userId: ctx.userId,
-					clientActiveContext: ctx.activeContext,
-					file: uploadFile,
-				})
-			: await this.files.uploadOpenDocumentForClient({
-					userId: ctx.userId,
-					activeContext: ctx.activeContext,
-					file: {
-						path: tmpPath,
-						mimetype: row.mime,
-						size: row.sizeBytes,
-						originalname: row.fileName,
-					} as Express.Multer.File,
-				})
+		const { fileObjectId } =
+			clientUserId && notaryId
+				? ctx.role === "secretary"
+					? await this.files.uploadAppointmentAttachmentForNotaryOnBehalf({
+							secretaryUserId: ctx.userId,
+							clientUserId,
+							notaryUserId: notaryId,
+							file: uploadFile,
+						})
+					: await this.files.uploadAppointmentAttachmentForClientByEnp({
+							enpUserId: ctx.userId,
+							clientUserId,
+							activeContext: ctx.activeContext,
+							file: uploadFile,
+						})
+				: notaryId
+					? await this.files.uploadAppointmentAttachmentForNotary({
+							notaryUserId: notaryId,
+							userId: ctx.userId,
+							clientActiveContext: ctx.activeContext,
+							file: uploadFile,
+						})
+					: await this.files.uploadOpenDocumentForClient({
+							userId: ctx.userId,
+							activeContext: ctx.activeContext,
+							file: {
+								path: tmpPath,
+								mimetype: row.mime,
+								size: row.sizeBytes,
+								originalname: row.fileName,
+							} as Express.Multer.File,
+						})
 		await db
 			.update(partnerDocumentHandoffs)
 			.set({ fileObjectId, updatedAt: new Date() })

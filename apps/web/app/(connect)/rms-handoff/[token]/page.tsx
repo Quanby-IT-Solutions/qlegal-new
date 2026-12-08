@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
 	title: "Continue RMS document upload",
@@ -15,5 +16,8 @@ export default async function RmsHandoffPage({ params }: { params: Promise<{ tok
 	const returnTo = `/rms-handoff/${encodeURIComponent(token)}`
 	const auth = await resolveProtectedSession()
 	if (auth.kind === "unauthenticated") redirect(`/login?redirect=${encodeURIComponent(returnTo)}`)
-	redirect(`/transactions/create?rmsHandoff=${encodeURIComponent(token)}`)
+	const bootstrap = await loadSessionBootstrap()
+	if (bootstrap?.role === "secretary")
+		redirect(`/secretary/requests/create?rmsHandoff=${encodeURIComponent(token)}`)
+	redirect(`/transactions?rmsHandoff=${encodeURIComponent(token)}`)
 }

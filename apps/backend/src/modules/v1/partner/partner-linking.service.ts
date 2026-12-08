@@ -102,12 +102,13 @@ export class PartnerLinkingService {
 		return key
 	}
 
-	private async client(tx: Tx, userId: string) {
+	private async linkableAccount(tx: Tx, userId: string) {
 		const [user] = await tx.select().from(users).where(eq(users.id, userId)).for("share")
 		if (!user || user.deletedAt) return null
 		const [client] = await tx.select().from(clientProfiles).where(eq(clientProfiles.userId, userId))
 		const [enp] = await tx.select().from(enpProfiles).where(eq(enpProfiles.userId, userId))
-		if (qlegalRoleFromProfiles(user.platformRole, enp, client) !== "client") return null
+		const role = qlegalRoleFromProfiles(user.platformRole, enp, client)
+		if (role !== "client" && role !== "enp" && role !== "secretary") return null
 		return { id: user.id, name: user.name, email: user.email }
 	}
 
@@ -177,7 +178,7 @@ export class PartnerLinkingService {
 				.from(users)
 				.where(sql`lower(${users.email}) = ${input.nphEmail}`)
 				.limit(2)
-			const user = candidates.length === 1 ? await this.client(tx, candidates[0]!.id) : null
+			const user = candidates.length === 1 ? await this.linkableAccount(tx, candidates[0]!.id) : null
 			const [row] = await tx
 				.insert(integrationLinkRequests)
 				.values({
@@ -222,7 +223,7 @@ export class PartnerLinkingService {
 			.for("update")
 		if (!row) unavailable()
 		const key = await this.partner(tx, row.apiKeyId)
-		const user = await this.client(tx, userId)
+		const user = await this.linkableAccount(tx, userId)
 		if (!user) unavailable()
 		return { row, key, user }
 	}
@@ -379,7 +380,7 @@ export class PartnerLinkingService {
 				await this.event(tx, row, "confirmation_failed", row.externalActorId)
 				return null // Commit failed-attempt counter before returning the error.
 			}
-			if (!row.targetUserId || !(await this.client(tx, row.targetUserId))) unavailable()
+			if (!row.targetUserId || !(await this.linkableAccount(tx, row.targetUserId))) unavailable()
 			await this.lockAndCheckMapping(tx, row)
 			const userToken = generatePartnerUserToken()
 			const [link] = await tx
@@ -438,7 +439,7 @@ export class PartnerLinkingService {
 		if (!link) unavailable()
 		const [user] = await tx.select().from(users).where(eq(users.id, link.userId))
 		if (!user) unavailable()
-		const active = await this.client(tx, link.userId)
+		const active = await this.linkableAccount(tx, link.userId)
 		return {
 			id: link.id,
 			partnerName: key.name,
@@ -489,7 +490,7 @@ export class PartnerLinkingService {
 					)
 				)
 				.for("update")
-			if (!link || !(await this.client(tx, userId))) unavailable()
+			if (!link || !(await this.linkableAccount(tx, userId))) unavailable()
 			await this.partner(tx, link.apiKeyId)
 			await tx
 				.update(integrationUserLinks)

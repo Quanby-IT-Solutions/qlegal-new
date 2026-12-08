@@ -119,7 +119,12 @@ export const partnerConnectContract = {
 			summary: "Attach an RMS PDF to the linked client's upload form",
 			tags: ["Partner Connect"],
 		})
-		.input(PartnerHandoffTokenInputSchema.extend({ notaryId: z.string().min(1).optional() }))
+		.input(
+			PartnerHandoffTokenInputSchema.extend({
+				notaryId: z.string().min(1).optional(),
+				clientUserId: z.string().min(1).optional(),
+			})
+		)
 		.output(
 			z.object({
 				document: z

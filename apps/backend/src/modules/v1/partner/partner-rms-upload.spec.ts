@@ -90,7 +90,7 @@ beforeEach(() => jest.clearAllMocks())
 describe("PartnerDocumentsService.prepareRmsUpload", () => {
 	it("returns the already imported file as the document for the claiming user", async () => {
 		// initial row, row in lock, active link, attached lookup
-		queueSelects([row()], [row()], ACTIVE_LINK, [])
+		queueSelects([row()], [row()], ACTIVE_LINK, [], [{ id: "file-1" }])
 		const { service, copy } = setup()
 		await expect(service.prepareRmsUpload(ctx, "qlh_token")).resolves.toEqual({
 			document: {
@@ -102,6 +102,19 @@ describe("PartnerDocumentsService.prepareRmsUpload", () => {
 			reviewRequestId: null,
 		})
 		expect(copy).not.toHaveBeenCalled()
+	})
+
+	it("imports for the selected client through the secretary upload path", async () => {
+		queueSelects([row()], [row()], ACTIVE_LINK, [])
+		const { service, copy } = setup()
+		const secretary = { userId: "user-1", role: "secretary" } as never
+		await service.prepareRmsUpload(secretary, "qlh_token", "notary", "client")
+		expect(copy).toHaveBeenCalledWith(
+			secretary,
+			expect.objectContaining({ id: "handoff-1" }),
+			"notary",
+			"client"
+		)
 	})
 
 	it("copies the staged file when nothing was imported yet", async () => {

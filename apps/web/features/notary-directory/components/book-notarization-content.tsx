@@ -42,7 +42,6 @@ import { appointmentsForSessionList } from "@/features/appointments/lib/appointm
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useScopedDocumentReviewRequests } from "@/features/document-review/api/scoped-document-review-requests"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
-import { EnpUploadForClientDialog } from "@/features/document-review/components/enp-upload-for-client-dialog"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
@@ -343,7 +342,17 @@ export function BookNotarizationContent() {
 								{option.label}
 							</Button>
 						))}
-						{showUploadForClient ? <EnpUploadForClientDialog /> : null}
+						{showUploadForClient ? (
+							<Button
+								type="button"
+								size="lg"
+								className="h-10 shrink-0 rounded-xl"
+								onClick={() => router.push("/transactions/create?uploadFor=client")}
+							>
+								<HugeiconsIcon icon={Note01Icon} className="size-4" aria-hidden />
+								Upload for client
+							</Button>
+						) : null}
 						<BookNotarizationPageActions
 							purpose={service === "consultation" ? "consultation" : "notarization"}
 							label={isEnp ? "Upload for yourself" : undefined}

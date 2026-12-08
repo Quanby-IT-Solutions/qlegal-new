@@ -39,6 +39,7 @@ import {
 	type OnBehalfUploadDocumentDetailsStepHandle,
 	type OnBehalfUploadDocumentPayload,
 } from "@/features/document-review/components/on-behalf-upload-document-details-step"
+import { RmsClientAttachment } from "@/features/document-review/components/rms-client-attachment"
 import { SharedSessionAdmissionNotice } from "@/features/document-review/components/shared-session-admission-notice"
 import { TransactionDocumentPreview } from "@/features/document-review/components/transaction-document-preview"
 import {
@@ -75,7 +76,13 @@ export function hasCompleteOnBehalfDocumentPayloads(
 	)
 }
 
-export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLayout?: boolean }) {
+export function SecretaryUploadForClientDialog({
+	rmsHandoffToken,
+	pageLayout = false,
+}: {
+	rmsHandoffToken?: string
+	pageLayout?: boolean
+}) {
 	const router = useRouter()
 	const previewFiles = React.useRef(new Map<string, Blob>())
 	const loadPreviewFile = React.useCallback(async (id: string) => {
@@ -407,21 +414,31 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 				</p>
 			) : null}
 			{enpUserId && clientUserId ? (
-				<DocumentsUploadStep
-					notaryId={enpUserId}
-					uploaded={uploadedDocs}
-					onChange={setUploadedDocs}
-					onUploadingChange={setDocsUploading}
-					uploadFile={async file => {
-						const result = await uploadDocumentReviewFileOnBehalf({
-							file,
-							notaryId: enpUserId,
-							clientUserId,
-						})
-						previewFiles.current.set(result.fileObjectId, file)
-						return result
-					}}
-				/>
+				<>
+					{rmsHandoffToken && (
+						<RmsClientAttachment
+							token={rmsHandoffToken}
+							notaryId={enpUserId}
+							clientUserId={clientUserId}
+							setDocuments={setUploadedDocs}
+						/>
+					)}
+					<DocumentsUploadStep
+						notaryId={enpUserId}
+						uploaded={uploadedDocs}
+						onChange={setUploadedDocs}
+						onUploadingChange={setDocsUploading}
+						uploadFile={async file => {
+							const result = await uploadDocumentReviewFileOnBehalf({
+								file,
+								notaryId: enpUserId,
+								clientUserId,
+							})
+							previewFiles.current.set(result.fileObjectId, file)
+							return result
+						}}
+					/>
+				</>
 			) : (
 				<p className="text-muted-foreground text-xs">
 					Select an ENP and client before attaching documents.
@@ -580,8 +597,8 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 				title="Document details"
 				description={
 					<>
-						Fill in the same document type, notarial act, purpose, and signing parties
-						the client would enter when uploading.
+						Fill in the same document type, notarial act, purpose, and signing parties the client
+						would enter when uploading.
 					</>
 				}
 			>
