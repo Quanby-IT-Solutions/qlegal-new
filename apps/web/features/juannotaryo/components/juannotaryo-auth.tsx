@@ -4,10 +4,14 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 
+import { authClient } from "@/services/better-auth/auth-client"
 import { useLoginMutation } from "@/features/auth/login/api/login.hooks"
 import { LoginSchema } from "@/features/auth/login/api/login.schema"
 import { useRegisterMutation } from "@/features/auth/register/api/register.hooks"
 import { RegisterSchema } from "@/features/auth/register/api/register.schema"
+import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
 import { useChannelBrand } from "./channel-brand-context"
 import { JnImage } from "./juannotaryo-brand"
@@ -34,6 +38,30 @@ function firstIssue(error: { issues: { message: string }[] } | undefined): strin
 
 function errorMessage(error: unknown, fallback: string): string {
 	return error instanceof Error && error.message ? error.message : fallback
+}
+
+/** Google's four-colour "G" (the shared GoogleIcon is monochrome and would be tinted blue here). */
+function GoogleGIcon() {
+	return (
+		<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true">
+			<path
+				fill="#FFC107"
+				d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"
+			/>
+			<path
+				fill="#FF3D00"
+				d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
+			/>
+			<path
+				fill="#4CAF50"
+				d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"
+			/>
+			<path
+				fill="#1976D2"
+				d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"
+			/>
+		</svg>
+	)
 }
 
 function AuthPanel({ onBack }: { onBack: () => void }) {
@@ -142,7 +170,42 @@ export function JuanNotaryoAuth({
 	const [showPassword, setShowPassword] = React.useState(false)
 	const [consented, setConsented] = React.useState(false)
 	const [formError, setFormError] = React.useState<string | null>(null)
+	const [googlePending, setGooglePending] = React.useState(false)
 	const pendingAuth = login.isPending || register.isPending
+
+	// Same Better Auth Google flow as the main /login and /register pages. The channel rides in
+	// Better Auth's OAuth state so the server can tag a NEW account (users.signup_channel); an
+	// existing account signing in with Google is never re-tagged. A booking started before sign-in
+	// is saved the way the email flow saves it, so the user lands on it after /mfa.
+	const continueWithGoogle = async () => {
+		if (googlePending || pendingAuth) return
+		setGooglePending(true)
+		setFormError(null)
+		try {
+			await prepareFreshOAuthSignIn()
+			if (redirect) savePostLoginRedirect(redirect)
+			if (signUp) {
+				try {
+					sessionStorage.setItem("ql-terms-consented", "1")
+				} catch {
+					/* private mode */
+				}
+			}
+			const result = await authClient.signIn.social({
+				provider: "google",
+				callbackURL: getOAuthCallbackUrl(),
+				errorCallbackURL: getOAuthErrorUrl(),
+				additionalData: { signupChannel: brand.signupChannel },
+			})
+			if (result?.error) {
+				setFormError(result.error.message || "We couldn’t start Google sign-in. Please try again.")
+				setGooglePending(false)
+			}
+		} catch (error) {
+			setFormError(errorMessage(error, "We couldn’t start Google sign-in. Please try again."))
+			setGooglePending(false)
+		}
+	}
 
 	React.useEffect(() => {
 		setFormError(null)
@@ -355,6 +418,19 @@ export function JuanNotaryoAuth({
 							<ArrowRightIcon />
 						</button>
 					</form>
+					<div className="or jn-oauth-or" aria-hidden="true">
+						or
+					</div>
+					<button
+						type="button"
+						className="btn btn-ghost jn-google"
+						data-testid="channel-continue-with-google"
+						disabled={googlePending || pendingAuth}
+						onClick={continueWithGoogle}
+					>
+						<GoogleGIcon />
+						<span>{googlePending ? "Redirecting…" : "Continue with Google"}</span>
+					</button>
 					<p className="secure">
 						<ShieldIcon />
 						Secure, encrypted sign-in · we’ll email you a one-time code to confirm it’s you
