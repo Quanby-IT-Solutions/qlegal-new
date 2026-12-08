@@ -14,6 +14,7 @@ import {
 } from "@/core/components/ui/command"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { MobilePickerSheet, useMobilePickerSheet } from "@/core/components/ui/mobile-picker-sheet"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { cn } from "@/core/lib/utils"
 import {
@@ -71,64 +72,98 @@ export function DocumentInstrumentSelect({
 	const errorId = error ? `${id}-error` : undefined
 	const customErrorId = customTitleError ? `${id}-other-error` : undefined
 
+	const mobileSheet = useMobilePickerSheet()
+	const triggerProps = {
+		id,
+		"role": "combobox",
+		"aria-expanded": open,
+		"aria-controls": `${id}-listbox`,
+		"aria-invalid": error ? true : undefined,
+		"aria-describedby": errorId,
+		"className": cn(
+			"border-input focus-visible:border-ring focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50 flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border bg-transparent px-2.5 py-2 text-sm transition-colors outline-none select-none focus-visible:ring-3",
+			!selectedLabel && "text-muted-foreground",
+			error &&
+				"border-destructive ring-destructive/20 dark:border-destructive/50 dark:ring-destructive/40 ring-3"
+		),
+		disabled,
+	} as const
+	const triggerContent = (
+		<>
+			<span className="min-w-0 flex-1 text-left leading-snug text-wrap">
+				{selectedLabel ?? placeholder}
+			</span>
+			<HugeiconsIcon
+				icon={UnfoldMoreIcon}
+				strokeWidth={2}
+				className="text-muted-foreground size-4 shrink-0"
+			/>
+		</>
+	)
+
 	return (
 		<div className="space-y-1.5">
 			{label ? <Label htmlFor={id}>{label}</Label> : null}
-			{/* modal={false}: searchable list must work inside Upload Document dialog */}
-			<Popover open={open} onOpenChange={setOpen} modal={false}>
-				<PopoverTrigger
-					id={id}
-					role="combobox"
-					aria-expanded={open}
-					aria-controls={`${id}-listbox`}
-					aria-invalid={error ? true : undefined}
-					aria-describedby={errorId}
-					className={cn(
-						"border-input focus-visible:border-ring focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50 flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border bg-transparent px-2.5 py-2 text-sm transition-colors outline-none select-none focus-visible:ring-3",
-						!selectedLabel && "text-muted-foreground",
-						error &&
-							"border-destructive ring-destructive/20 dark:border-destructive/50 dark:ring-destructive/40 ring-3"
-					)}
-					disabled={disabled}
-				>
-					<span className="min-w-0 flex-1 text-left leading-snug text-wrap">
-						{selectedLabel ?? placeholder}
-					</span>
-					<HugeiconsIcon
-						icon={UnfoldMoreIcon}
-						strokeWidth={2}
-						className="text-muted-foreground size-4 shrink-0"
+			{mobileSheet ? (
+				<>
+					<button
+						type="button"
+						{...triggerProps}
+						aria-haspopup="dialog"
+						onClick={() => setOpen(true)}
+					>
+						{triggerContent}
+					</button>
+					<MobilePickerSheet
+						open={open}
+						onOpenChange={setOpen}
+						title={label || "Select document type"}
+						searchPlaceholder="Search document types…"
+						emptyText="No document type found."
+						listId={`${id}-listbox`}
+						options={options.map(option => ({
+							key: option.value,
+							label: option.label,
+							text: option.label,
+							selected: selected === option.value,
+						}))}
+						onSelect={onSelectedChange}
 					/>
-				</PopoverTrigger>
-				<PopoverContent
-					align="start"
-					sideOffset={4}
-					className="z-[100] w-(--anchor-width) min-w-[min(100%,20rem)] gap-0 overflow-hidden p-0 shadow-lg"
-				>
-					<Command className="rounded-lg">
-						<CommandInput placeholder="Search document types…" />
-						<CommandList id={`${id}-listbox`} className="max-h-64">
-							<CommandEmpty>No document type found.</CommandEmpty>
-							<CommandGroup>
-								{options.map(option => (
-									<CommandItem
-										key={option.value}
-										value={option.label}
-										data-checked={selected === option.value || undefined}
-										onSelect={() => {
-											onSelectedChange(option.value)
-											setOpen(false)
-										}}
-										className="items-start py-2.5 whitespace-normal"
-									>
-										<span className="min-w-0 flex-1 leading-snug">{option.label}</span>
-									</CommandItem>
-								))}
-							</CommandGroup>
-						</CommandList>
-					</Command>
-				</PopoverContent>
-			</Popover>
+				</>
+			) : (
+				/* modal={false}: searchable list must work inside Upload Document dialog */
+				<Popover open={open} onOpenChange={setOpen} modal={false}>
+					<PopoverTrigger {...triggerProps}>{triggerContent}</PopoverTrigger>
+					<PopoverContent
+						align="start"
+						sideOffset={4}
+						className="z-[100] w-(--anchor-width) min-w-[min(100%,20rem)] gap-0 overflow-hidden p-0 shadow-lg"
+					>
+						<Command className="rounded-lg">
+							<CommandInput placeholder="Search document types…" />
+							<CommandList id={`${id}-listbox`} className="max-h-64">
+								<CommandEmpty>No document type found.</CommandEmpty>
+								<CommandGroup>
+									{options.map(option => (
+										<CommandItem
+											key={option.value}
+											value={option.label}
+											data-checked={selected === option.value || undefined}
+											onSelect={() => {
+												onSelectedChange(option.value)
+												setOpen(false)
+											}}
+											className="items-start py-2.5 whitespace-normal"
+										>
+											<span className="min-w-0 flex-1 leading-snug">{option.label}</span>
+										</CommandItem>
+									))}
+								</CommandGroup>
+							</CommandList>
+						</Command>
+					</PopoverContent>
+				</Popover>
+			)}
 			{error ? (
 				<p id={errorId} className="text-destructive text-xs font-medium" role="alert">
 					{error}

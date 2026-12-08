@@ -17,6 +17,7 @@ import {
 } from "@repo/contracts"
 
 import { Spinner } from "@/core/components/ui/spinner"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useMeetingEnbSigningStatusQuery } from "@/features/appointments/api/meeting.hooks"
@@ -29,6 +30,8 @@ import {
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
 import { IenReviewDocumentCard } from "./ien-review-document-card"
+import type { IenMobileSheetDocument } from "./mobile/ien-parties-mobile"
+import { IenSessionCompletedMobileCard } from "./mobile/ien-session-mobile"
 
 interface ReviewDocumentRow {
 	projectId: string
@@ -53,7 +56,16 @@ interface IenReviewDocumentsPanelProps {
 	onHeadlinePhaseChange?: (phase: IenSessionHeadlinePhase) => void
 	/** True after ENP Done published every appointment (status ended). */
 	onNotarialBookPublishedChange?: (published: boolean) => void
+	/** True once every document is done and Done / Finish session can publish. */
+	onNotarizationCompleteChange?: (complete: boolean) => void
 	onPlotterOpenChange?: (open: boolean) => void
+	/**
+	 * Mobile: the session Finish session footer. With one document it docks inside that
+	 * document's notarized sheet (`onMobileFinishFooterClaimedChange(true)`); otherwise the
+	 * caller keeps rendering it as the fixed footer.
+	 */
+	mobileFinishFooter?: React.ReactNode
+	onMobileFinishFooterClaimedChange?: (claimed: boolean) => void
 }
 
 function resolveDocumentTitle(
@@ -127,7 +139,11 @@ export function IenReviewDocumentsPanel({
 	onAppointmentIdsChange,
 	onHeadlinePhaseChange,
 	onNotarialBookPublishedChange,
+	onNotarizationCompleteChange,
+	mobileFinishFooter,
+	onMobileFinishFooterClaimedChange,
 }: IenReviewDocumentsPanelProps) {
+	const isMobile = useIsMobile()
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
 	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(() => new Set())
 	const [phaseByProject, setPhaseByProject] = React.useState<
@@ -270,6 +286,36 @@ export function IenReviewDocumentsPanel({
 		onNotarialBookPublishedChange?.(notarialBookPublished)
 	}, [notarialBookPublished, onNotarialBookPublishedChange])
 
+	React.useEffect(() => {
+		onNotarizationCompleteChange?.(notarizationComplete)
+	}, [notarizationComplete, onNotarizationCompleteChange])
+
+	/** Mobile: one session-level Finish session replaces every card footer once all is done. */
+	const sessionFinishActive = isMobile && notarizationComplete && !notarialBookPublished
+	/** One document: Finish session docks inside its notarized sheet instead of its own bar. */
+	const finishFooterInSheet =
+		sessionFinishActive && rows.length === 1 && Boolean(mobileFinishFooter)
+	React.useEffect(() => {
+		onMobileFinishFooterClaimedChange?.(finishFooterInSheet)
+	}, [finishFooterInSheet, onMobileFinishFooterClaimedChange])
+	React.useEffect(
+		() => () => onMobileFinishFooterClaimedChange?.(false),
+		[onMobileFinishFooterClaimedChange]
+	)
+	const mobileCompleted = isMobile && notarialBookPublished
+	const principalName =
+		[principal.firstName, principal.lastName].filter(Boolean).join(" ").trim() || principal.email
+
+	const mobileDocuments = React.useMemo<IenMobileSheetDocument[]>(
+		() =>
+			rows.map(row => ({
+				key: row.projectId,
+				title: row.documentTitle,
+				documentFileId: projectById.get(row.projectId)?.documentFileId ?? null,
+			})),
+		[projectById, rows]
+	)
+
 	const appointmentIdsKey = appointmentIds.join(",")
 	React.useEffect(() => {
 		onAppointmentIdsChange?.(appointmentIdsKey ? appointmentIdsKey.split(",") : [])
@@ -343,7 +389,9 @@ export function IenReviewDocumentsPanel({
 				</React.Fragment>
 			))}
 
-			{notarialBookPublished ? (
+			{mobileCompleted ? (
+				<IenSessionCompletedMobileCard principalName={principalName} />
+			) : notarialBookPublished ? (
 				<div
 					className="flex items-start gap-2.5 rounded-2xl bg-emerald-500/10 px-4 py-3"
 					role="status"
@@ -383,8 +431,8 @@ export function IenReviewDocumentsPanel({
 						</p>
 						<p className="text-muted-foreground text-xs leading-snug">
 							{isPreSignedReview
-								? "All documents are sealed and ENB signing is finished. Press Done to publish the entries to your notarial book."
-								: "You sealed every document as ENP. Press Done to publish the entries to your notarial book."}
+								? `All documents are sealed and ENB signing is finished. Press ${isMobile ? "Finish session" : "Done"} to publish the entries to your notarial book.`
+								: `You sealed every document as ENP. Press ${isMobile ? "Finish session" : "Done"} to publish the entries to your notarial book.`}
 						</p>
 					</div>
 				</div>
@@ -424,6 +472,11 @@ export function IenReviewDocumentsPanel({
 						onStatusChange={handleStatusChange}
 						onDocumentCompleteChange={handleDocumentCompleteChange}
 						onSessionPhaseChange={handleSessionPhaseChange}
+						mobileFooterPlacement={rows.length > 1 ? "inline" : "fixed"}
+						mobileDocuments={mobileDocuments}
+						hideMobileFooter={sessionFinishActive}
+						mobileSheetFooter={finishFooterInSheet ? mobileFinishFooter : undefined}
+						mobileCompleted={mobileCompleted}
 					/>
 				))}
 			</div>

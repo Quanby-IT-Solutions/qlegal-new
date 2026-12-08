@@ -85,8 +85,9 @@ describe("stampVerification", () => {
 		const pdf = await PDFDocument.load(await stampBytes(await samplePdf(2)))
 
 		expect(pdf.getPageCount()).toBe(3)
-		// A QR is one filled rectangle per dark module. A stamped content page
-		// should carry only the footer's two backing strips.
+		// A QR is one filled path holding a subpath per merged run of dark modules
+		// (236 of them at this URL). A stamped content page should carry only the
+		// footer's two backing strips.
 		expect(filledPathCount(pdf, 0)).toBe(2)
 		expect(filledPathCount(pdf, 1)).toBe(2)
 		expect(filledPathCount(pdf, 2)).toBeGreaterThan(100)

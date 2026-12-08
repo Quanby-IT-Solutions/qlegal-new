@@ -16,6 +16,8 @@ import {
 	shouldRedirectEndedPrincipalLobby,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 	viewerIsHybridIenBookingClient,
+	viewerIsInPersonIenBookingClient,
+	viewerSignsOnIenAsBookingClient,
 } from "./meeting-access"
 
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
@@ -589,5 +591,48 @@ describe("resolveDefaultIenSignDocumentFileId", () => {
 				attachments: [{ fileObjectId: "file-1" }, { fileObjectId: "file-2" }],
 			})
 		).toBe("file-1")
+	})
+})
+
+describe("viewerIsInPersonIenBookingClient", () => {
+	const inPerson = () => appointment({ sessionMode: "in_person", kind: "quicksign" })
+
+	it("is true for the booking client of a pure in-person IEN notarization", () => {
+		expect(viewerIsInPersonIenBookingClient(inPerson(), "client_123")).toBe(true)
+		expect(viewerSignsOnIenAsBookingClient(inPerson(), "client_123")).toBe(true)
+	})
+
+	it("also covers the paid in-person quote shell that is still kind standard", () => {
+		expect(
+			viewerIsInPersonIenBookingClient(
+				appointment({ sessionMode: "in_person", kind: "standard" }),
+				"client_123"
+			)
+		).toBe(true)
+	})
+
+	it("is false for another viewer, a consultation, or remote and hybrid bookings", () => {
+		expect(viewerIsInPersonIenBookingClient(inPerson(), "enp_123")).toBe(false)
+		expect(viewerIsInPersonIenBookingClient(inPerson(), null)).toBe(false)
+		expect(
+			viewerIsInPersonIenBookingClient(
+				appointment({
+					sessionMode: "in_person",
+					kind: "quicksign",
+					appointmentPurpose: "consultation",
+				}),
+				"client_123"
+			)
+		).toBe(false)
+		expect(viewerIsInPersonIenBookingClient(appointment(), "client_123")).toBe(false)
+		expect(
+			viewerIsInPersonIenBookingClient(appointment({ sessionMode: "hybrid" }), "client_123")
+		).toBe(false)
+	})
+
+	it("keeps the hybrid in-person client signing on IEN too", () => {
+		const hybrid = appointment({ sessionMode: "hybrid", clientAppearanceMode: "in_person" })
+		expect(viewerSignsOnIenAsBookingClient(hybrid, "client_123")).toBe(true)
+		expect(viewerSignsOnIenAsBookingClient(appointment(), "client_123")).toBe(false)
 	})
 })

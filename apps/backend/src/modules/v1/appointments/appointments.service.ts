@@ -220,7 +220,10 @@ import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-mo
 import { cancelIenReviewRequestsForProjects } from "../quicksign/lib/cancel-ien-review-requests"
 import { cancelMeetingReviewRequestsForAppointment } from "../quicksign/lib/cancel-meeting-review-requests"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
-import { reviewFileSigningModeForAppointmentFile } from "../quicksign/lib/review-file-signing-mode"
+import {
+	appointmentUploaderIsRequesterOnly,
+	reviewFileSigningModeForAppointmentFile,
+} from "../quicksign/lib/review-file-signing-mode"
 import {
 	esnappedInvoiceSummary,
 	QuoteEinvoiceService,
@@ -279,6 +282,8 @@ import {
 	meetingStartRequiresOnlinePaymentCoverage,
 } from "./lib/booking-quote-payment"
 import { resolveClientSelectableQuoteChannels as listClientSelectableQuoteChannels } from "./lib/booking-quote-client-channels"
+import { findCtcReviewForQuoteAppointment } from "../document-review-requests/lib/ctc-quote-appointment"
+import { CTC_CASH_ACCEPT_BLOCKED_MESSAGE } from "../document-review-requests/lib/ctc-paid-ready-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import {
 	canEnpCancelAppointment,
@@ -332,7 +337,7 @@ import {
 	computeCashMeetingPaymentBreakdown,
 	computeMeetingPaymentBreakdown,
 	computeTokensMeetingPaymentBreakdown,
-	estimateAppointmentQreditsConsumed,
+	estimateQuoteAppointmentQreditsConsumed,
 } from "./lib/meeting-payment-breakdown"
 import {
 	intentPaidWithSavedPaymentCreditPhp,
@@ -5602,6 +5607,27 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 		await assertAppointmentNotarizationNotFrozen(row)
 		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 
+		// RON-188: CTC quote shells cannot be marked paid via cash / billed / waived accept.
+		const ctcReview = await findCtcReviewForQuoteAppointment(row.id)
+		if (ctcReview) {
+			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+			const externalConfirmed =
+				succeeded?.provider === "external" &&
+				Boolean(
+					succeeded.metadata &&
+						typeof succeeded.metadata === "object" &&
+						(succeeded.metadata as { confirmedByUserId?: string }).confirmedByUserId
+				)
+			const onlineSettled =
+				succeeded?.status === "succeeded" &&
+				succeeded.provider !== "cash" &&
+				succeeded.provider !== "external"
+			if (!externalConfirmed && !onlineSettled) {
+				throw new ORPCError("BAD_REQUEST", { message: CTC_CASH_ACCEPT_BLOCKED_MESSAGE })
+			}
+			return this.finalizeBookingQuoteAcceptance(row, "online")
+		}
+
 		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
 		if (row.quotePaymentChannel === "waived") {
 			if (notarialFeePhp > 0) {
@@ -7288,7 +7314,10 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 			return { status: "skipped", reason: "Appointment is not in an active meeting." }
 		}
 		/** Hybrid: the client may appear in person, so a client no-show (and its fee) never applies. */
-		const hybridBlockedReason = clientNoShowCancelBlockedReason({ sessionMode: row.sessionMode })
+		const hybridBlockedReason = clientNoShowCancelBlockedReason({
+			sessionMode: row.sessionMode,
+			uploaderRequesterOnly: await appointmentUploaderIsRequesterOnly(appointmentId),
+		})
 		if (hybridBlockedReason) {
 			return { status: "skipped", reason: hybridBlockedReason }
 		}
@@ -7490,8 +7519,12 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 		return resolveMeetingSessionFeeTotal(appointmentId)
 	}
 
+	/**
+	 * Qredits billed to the client as the Platform fee. RON-238: a Certified True Copy has none —
+	 * the principal pays only the ENP's fee, and the ENP's wallet is charged 1 Qredit instead.
+	 */
 	private async resolveMeetingQreditsConsumed(appointmentId: string): Promise<number> {
-		const [[row], uploadLimitMb] = await Promise.all([
+		const [[row], uploadLimitMb, ctc] = await Promise.all([
 			db
 				.select({
 					expectedSessionSignerCount: appointments.expectedSessionSignerCount,
@@ -7507,9 +7540,10 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 				.where(eq(appointments.id, appointmentId))
 				.limit(1),
 			resolveUploadLimitMbForAppointment(appointmentId),
+			findCtcReviewForQuoteAppointment(appointmentId),
 		])
 		if (!row) return 0
-		return estimateAppointmentQreditsConsumed({
+		return estimateQuoteAppointmentQreditsConsumed({
 			expectedSessionSignerCount: row.expectedSessionSignerCount,
 			sessionSignerRoles: row.sessionSignerRoles,
 			sessionMode: row.sessionMode,
@@ -7519,6 +7553,7 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 			enpRecordingRequested: row.enpRecordingRequested,
 			enpUserId: row.enpUserId,
 			uploadLimitMb,
+			isCtc: Boolean(ctc),
 		})
 	}
 
@@ -9293,9 +9328,21 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 	): Promise<BookingQuotePaymentStatus> {
 		const row = await this.loadExternalQuoteAppointment(ctx, appointmentId, "enp")
 		await this.assertCtcPaymentDecider(ctx!.userId, row)
-		const intent = assertCanConfirmExternalPayment(
-			await this.quoteExternalPayment.latestOpenIntent(row.id)
-		)
+		const open = await this.quoteExternalPayment.latestOpenIntent(row.id)
+		// RON-187: repeat confirm after a succeeded external intent heals the CTC handoff
+		// instead of throwing the misleading "not set up for direct payment" toast.
+		if (!open) {
+			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
+			if (succeeded?.provider === "external") {
+				await this.healOnlineBookingPaymentSideEffects(
+					row.id,
+					row.clientUserId,
+					row.enpUserId
+				)
+				return this.quotePaymentStatusForRow(row.id)
+			}
+		}
+		const intent = assertCanConfirmExternalPayment(open)
 		const meta = externalIntentMetadata(intent)
 		const [stamped] = await db
 			.update(paymentIntents)

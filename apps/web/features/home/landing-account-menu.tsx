@@ -5,6 +5,8 @@ import Link from "next/link"
 import { Home01Icon, Logout01FreeIcons, UserCircleFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import type { UserProfile } from "@repo/contracts"
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import {
 	DropdownMenu,
@@ -16,6 +18,7 @@ import {
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 
 export interface LandingAccountUser {
 	name: string
@@ -28,9 +31,11 @@ const lightPrimaryMenuContentClassName = "w-60"
 export function LandingAccountMenu({
 	user,
 	homeHref = "/dashboard",
+	role,
 }: {
 	user: LandingAccountUser
 	homeHref?: HomeHref
+	role?: UserProfile["role"] | null
 }) {
 	const signOut = useSignOutMutation()
 
@@ -75,7 +80,7 @@ export function LandingAccountMenu({
 								? "Warehouse"
 								: "Dashboard"}
 				</DropdownMenuItem>
-				<DropdownMenuItem render={<Link href={"/profile" as Route} className="gap-2" />}>
+				<DropdownMenuItem render={<Link href={profilePath(role)} className="gap-2" />}>
 					<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
 					My profile
 				</DropdownMenuItem>

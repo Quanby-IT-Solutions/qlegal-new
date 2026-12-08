@@ -69,6 +69,17 @@ export function estimateAppointmentQreditsConsumed(input: {
 	return estimate.totalTokens
 }
 
+/**
+ * RON-190: CTC quotes charge only the ENP's notarial fee — no session Qredit surcharge.
+ * Booking / session quotes keep the normal signer-floor estimate.
+ */
+export function estimateQuoteAppointmentQreditsConsumed(
+	input: Parameters<typeof estimateAppointmentQreditsConsumed>[0] & { isCtc?: boolean }
+): number {
+	if (input.isCtc) return 0
+	return estimateAppointmentQreditsConsumed(input)
+}
+
 export interface MeetingPaymentBreakdownInput {
 	/** TLPE brand label from GET /options; drives AltPayNet MDR estimate. */
 	paymentBrandLabel?: string | null

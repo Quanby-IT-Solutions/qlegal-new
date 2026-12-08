@@ -54,6 +54,29 @@ describe("QuotePaymentDeadlineControl", () => {
 		expect(mutate).not.toHaveBeenCalled()
 	})
 
+	it("sheet presentation: only the trigger renders, the same picker opens as a bottom sheet", async () => {
+		const user = userEvent.setup()
+		mutate.mockClear()
+		render(
+			<QuotePaymentDeadlineControl
+				appointmentId="apt_1"
+				presentation="sheet"
+				triggerClassName="h-12 rounded-xl text-base"
+			/>
+		)
+
+		expect(screen.queryByText("No payment deadline yet. The quote stays open.")).toBeNull()
+		const trigger = screen.getByRole("button", { name: "Send payment notice" })
+		expect(trigger.className).toContain("rounded-xl")
+		expect(trigger.className).not.toContain("rounded-full")
+		await user.click(trigger)
+		const sheet = await screen.findByTestId("payment-window-sheet")
+		expect(sheet).toHaveAttribute("data-side", "bottom")
+		await user.click(screen.getByRole("button", { name: "1 hour" }))
+		await user.click(screen.getByRole("button", { name: "Send notice · 1 hour" }))
+		expect(mutate).toHaveBeenCalledWith({ id: "apt_1", durationMinutes: 60 }, expect.any(Object))
+	})
+
 	describe("time left label", () => {
 		beforeEach(() => {
 			vi.useFakeTimers()

@@ -155,6 +155,106 @@ export function isOpenPoolUploadWithinRetention(
 	return createdMs + retentionMs > nowMs
 }
 
+/**
+ * After this many distinct ENP declines on one open-pool upload, stop recirculating
+ * it back to Available Documents — cancel and ask the client to rebook.
+ */
+export const DOCUMENT_REVIEW_OPEN_POOL_MAX_ENP_DECLINES = 5
+
+function parseOpenPoolScheduleInstant(value: unknown): number | null {
+	if (typeof value !== "string" && !(value instanceof Date)) return null
+	const ms = value instanceof Date ? value.getTime() : Date.parse(value)
+	return Number.isFinite(ms) ? ms : null
+}
+
+/**
+ * Collect client-proposed meeting times from `proposedSlots` and
+ * `sessionSignerSlots[].scheduledAt`. Empty means no schedule constraint.
+ */
+export function openPoolClientScheduleInstants(input: {
+	proposedSlots?: readonly unknown[] | null
+	sessionSignerSlots?: readonly unknown[] | null
+}): number[] {
+	const out: number[] = []
+	for (const slot of input.proposedSlots ?? []) {
+		const ms = parseOpenPoolScheduleInstant(slot)
+		if (ms !== null) out.push(ms)
+	}
+	for (const slot of input.sessionSignerSlots ?? []) {
+		if (!slot || typeof slot !== "object") continue
+		const scheduledAt = (slot as { scheduledAt?: unknown }).scheduledAt
+		const ms = parseOpenPoolScheduleInstant(scheduledAt)
+		if (ms !== null) out.push(ms)
+	}
+	return out
+}
+
+/**
+ * True when the upload listed at least one client schedule time and every such
+ * time is already in the past (grace of 0 ms — callers may pass a padded `nowMs`).
+ */
+export function isOpenPoolClientSchedulePast(
+	input: {
+		proposedSlots?: readonly unknown[] | null
+		sessionSignerSlots?: readonly unknown[] | null
+	},
+	nowMs: number
+): boolean {
+	const instants = openPoolClientScheduleInstants(input)
+	if (instants.length === 0) return false
+	return instants.every(ms => ms <= nowMs)
+}
+
+/**
+ * Reasons an open-pool upload should be cancelled instead of released / kept open.
+ * Used on ENP decline (stop recirculation) and on the retention cron.
+ */
+export type OpenPoolCancelInsteadOfReleaseReason =
+	| "retention_expired"
+	| "schedule_past"
+	| "too_many_declines"
+
+export function openPoolCancelInsteadOfReleaseReason(input: {
+	createdAt: string | Date | null | undefined
+	proposedSlots?: readonly unknown[] | null
+	sessionSignerSlots?: readonly unknown[] | null
+	/** Distinct ENP declines already recorded for this upload (including the current one). */
+	enpDeclineCount: number
+	nowMs: number
+}): OpenPoolCancelInsteadOfReleaseReason | null {
+	if (!isOpenPoolUploadWithinRetention(input.createdAt, input.nowMs)) {
+		return "retention_expired"
+	}
+	if (
+		isOpenPoolClientSchedulePast(
+			{
+				proposedSlots: input.proposedSlots,
+				sessionSignerSlots: input.sessionSignerSlots,
+			},
+			input.nowMs
+		)
+	) {
+		return "schedule_past"
+	}
+	if (input.enpDeclineCount >= DOCUMENT_REVIEW_OPEN_POOL_MAX_ENP_DECLINES) {
+		return "too_many_declines"
+	}
+	return null
+}
+
+export function openPoolCancelInsteadOfReleaseNotice(
+	reason: OpenPoolCancelInsteadOfReleaseReason
+): string {
+	switch (reason) {
+		case "retention_expired":
+			return "This upload was removed from Available Documents because it was not claimed within 24 hours. Please upload a new document."
+		case "schedule_past":
+			return "This upload was removed from Available Documents because the proposed meeting time has passed. Please upload a new document with a new time."
+		case "too_many_declines":
+			return "This upload was removed from Available Documents after several notaries declined it. Please upload a new document (check IEN vs REN and your meeting time)."
+	}
+}
+
 /** Max concurrent exclusive open-pool approvals an ENP may hold at once. */
 export const DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS = 3
 
@@ -461,7 +561,18 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	 * older rows and on signers picked from a registered account.
 	 */
 	pendingInvite: z.boolean().optional(),
+	/**
+	 * Party 0 only: the uploader is the requester and is not a signer of this document.
+	 * They are not seated, invited or registered as a signer; at least one other party
+	 * must sign. Missing or false means the uploader signs as before.
+	 */
+	requesterOnly: z.boolean().optional(),
 })
+
+export const REQUESTER_ONLY_PARTY_ZERO_MESSAGE =
+	"Only the uploader can be tagged as not a signer."
+export const REQUESTER_ONLY_NEEDS_SIGNER_MESSAGE =
+	"Add at least one other signer when you are not a signer of this document."
 
 const DocumentSigningDetailsObjectSchema = z.object({
 	mode: SigningModeEnum,
@@ -492,6 +603,22 @@ function refineDocumentSigningDetails(
 			message: "Individual signing requires one party",
 		})
 	}
+	value.parties.forEach((party, index) => {
+		if (index > 0 && party.requesterOnly) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties", index, "requesterOnly"],
+				message: REQUESTER_ONLY_PARTY_ZERO_MESSAGE,
+			})
+		}
+	})
+	if (value.parties[0]?.requesterOnly && value.parties.length < 2) {
+		ctx.addIssue({
+			code: "custom",
+			path: ["parties"],
+			message: REQUESTER_ONLY_NEEDS_SIGNER_MESSAGE,
+		})
+	}
 	const applies = partySigningStatusApplies(value)
 	value.parties.forEach((party, index) => {
 		if (index > 0) {
@@ -510,6 +637,8 @@ function refineDocumentSigningDetails(
 				message: "Party name is required",
 			})
 		}
+		// A requester-only uploader does not sign, so no signing status or facts are needed.
+		if (index === 0 && party.requesterOnly) return
 		if (
 			options.requireSigningStatus &&
 			value.notarizationMode === "hybrid" &&
@@ -824,7 +953,11 @@ export function withPersistedPartySigningStatus(
 }
 
 export type QuotePartySigningStatusUpdate = {
-	signingStatus: PartySigningStatus
+	/**
+	 * Null keeps a length-aligned slot for a requester-only uploader without
+	 * inventing Pre-signed / Unsigned on that non-signer.
+	 */
+	signingStatus: PartySigningStatus | null
 	signedAt?: string | null
 	signedLocation?: string | null
 }
@@ -896,6 +1029,9 @@ export function applyQuotePartySigningStatuses(
 	const parties = details.parties.map((party, index) => {
 		const update = updates[index]
 		if (!update) return party
+		// Requester-only uploader does not sign; never invent or rewrite status.
+		if (party.requesterOnly) return party
+		if (update.signingStatus === null) return party
 		if (update.signingStatus === "to_sign") {
 			return {
 				...party,

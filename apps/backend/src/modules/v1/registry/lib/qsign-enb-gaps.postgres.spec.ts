@@ -435,6 +435,68 @@ suite("QUA-614 sealed QSIGN act ENB gaps (Postgres)", () => {
 			expect(read).not.toHaveBeenCalled()
 			expect(fetchNotarizedPdfUrl).toHaveBeenCalledTimes(1)
 		})
+
+		it("prefers the sealed twin when duplicate empty-provider projects share a document", async () => {
+			const bytes = await realPdf("sealed twin")
+			await storeSealedPackage("sealed-1", bytes)
+			// Insert the empty completed twin first so a naive limit(1) would pick it.
+			await seedProject({
+				id: "empty-twin",
+				status: "completed",
+				sealed: null,
+				provider: "",
+			})
+			await seedProject({
+				id: "sealed-twin",
+				status: "completed",
+				sealed: "sealed-1",
+				provider: "",
+			})
+			await seedAct({ status: "completed" })
+
+			const loaded = await loadPdf(service({ files: localFiles() }), await actRow())
+			expect(loaded).not.toBeNull()
+			expect(loaded!.bytes.equals(bytes)).toBe(true)
+		})
+
+		it("upload-only retry restores synced after a live NRN when the sealed PDF becomes available", async () => {
+			const bytes = await realPdf("retry upload")
+			await storeSealedPackage("sealed-1", bytes)
+			await seedProject({ status: "completed", sealed: "sealed-1", provider: "" })
+			await seedAct({
+				status: "completed",
+				scStatus: "sync_failed",
+				scUploadStatus: "missing_pdf",
+				scExternalRef: "NRID-1|NRN-1",
+			})
+			const uploadActDocument = jest.fn(async () => ({
+				status: "uploaded" as const,
+				fileKeys: ["key-retry"],
+			}))
+			const svc = service({
+				files: localFiles(),
+				scRegistry: { uploadActDocument },
+				scheduleEnbBackup: () => undefined,
+			})
+
+			const result = await (
+				svc as unknown as {
+					syncActToSupremeCourtInner(
+						enp: string,
+						creds: unknown,
+						id: string
+					): Promise<{ success: boolean; error: string | null }>
+				}
+			).syncActToSupremeCourtInner("enp-1", { rollNumber: "RN-1", npn: "NPN-1" }, "act-1")
+
+			expect(result).toEqual({ actId: "act-1", success: true, error: null })
+			expect(uploadActDocument).toHaveBeenCalledTimes(1)
+			expect(uploadActDocument.mock.calls[0]![0].pdf!.bytes.equals(bytes)).toBe(true)
+			const act = await actRow()
+			expect(act.scUploadStatus).toBe("uploaded")
+			expect(act.scStatus).toBe("synced")
+			expect(act.scRejectionReason).toBeNull()
+		})
 	})
 
 	// ---------------------------------------------------------------- AC2: monthly gate

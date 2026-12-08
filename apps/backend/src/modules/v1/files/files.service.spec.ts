@@ -12,6 +12,7 @@ import { sanitizePdfForSigning } from "@repo/signing"
 
 import { db } from "@/common/database/database.client"
 import { assertEnpCanNotarize } from "@/modules/v1/appointments/lib/assert-enp-can-notarize"
+import { isCtcSourceCopyLockedForViewer } from "@/modules/v1/document-review-requests/lib/ctc-download-gate"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { assertSameFirmOrIndependent } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
@@ -74,6 +75,10 @@ jest.mock("@repo/contracts", () => {
 jest.mock("@/modules/v1/appointments/lib/assert-enp-can-notarize", () => ({
 	...jest.requireActual("@/modules/v1/appointments/lib/assert-enp-can-notarize"),
 	assertEnpCanNotarize: jest.fn().mockResolvedValue(undefined),
+}))
+
+jest.mock("@/modules/v1/document-review-requests/lib/ctc-download-gate", () => ({
+	isCtcSourceCopyLockedForViewer: jest.fn().mockResolvedValue(false),
 }))
 
 jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
@@ -1291,6 +1296,67 @@ describe("FilesService", () => {
 					subOrgIds: ["client-sub-org"],
 				} as never)
 			).resolves.toMatchObject({ contentType: "image/jpeg", fileName: "photo.jpg" })
+		})
+	})
+
+	describe("RON-201: Certified True Copy source copy", () => {
+		const ctcLock = isCtcSourceCopyLockedForViewer as jest.MockedFunction<
+			typeof isCtcSourceCopyLockedForViewer
+		>
+		const ctcCopy = {
+			id: "ctc-copy",
+			subOrgId: "enp-sub-org",
+			ownerUserId: "client-user-id",
+			bucket: "qlegal-documents",
+			s3Key: "sub/ctc-copy/CTC-source.pdf",
+			mime: "application/pdf",
+			purpose: "appointment_attachment",
+			deletedAt: null,
+		}
+		const principal = { userId: "client-user-id", subOrgIds: ["client-sub-org"] } as never
+
+		beforeEach(() => {
+			ctcLock.mockClear()
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([ctcCopy]),
+					}),
+				}),
+			})
+		})
+
+		afterEach(() => {
+			ctcLock.mockResolvedValue(false)
+		})
+
+		it("refuses the owning principal before the copy is certified and released", async () => {
+			ctcLock.mockResolvedValue(true)
+
+			await expect(service.getActiveRecordForUser("ctc-copy", principal)).resolves.toBeNull()
+			await expect(service.userCanAccessFile("ctc-copy", principal)).resolves.toBe(false)
+			expect(ctcLock).toHaveBeenCalledWith("ctc-copy", "client-user-id")
+		})
+
+		it("lets the owning principal read it once released", async () => {
+			ctcLock.mockResolvedValue(false)
+
+			await expect(service.getActiveRecordForUser("ctc-copy", principal)).resolves.toMatchObject({
+				id: "ctc-copy",
+			})
+		})
+
+		it("never checks the lock for a viewer who does not own the copy (the ENP)", async () => {
+			ctcLock.mockResolvedValue(true)
+
+			await expect(
+				service.getActiveRecordForUser("ctc-copy", {
+					userId: "enp-user-id",
+					subOrgIds: ["enp-sub-org"],
+					adminSubOrgIds: ["enp-sub-org"],
+				} as never)
+			).resolves.toMatchObject({ id: "ctc-copy" })
+			expect(ctcLock).not.toHaveBeenCalled()
 		})
 	})
 })

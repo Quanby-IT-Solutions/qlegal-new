@@ -43,6 +43,10 @@ import {
 import { formatVerificationCode } from "@repo/notarial-pdf"
 
 import { db } from "@/common/database/database.client"
+import {
+	CTC_DOWNLOAD_LOCKED_MESSAGE,
+	isNotarizedRecordLockedByOpenCtc,
+} from "@/modules/v1/document-review-requests/lib/ctc-download-gate"
 import { getClientIp } from "@/common/http/client-ip"
 import {
 	affiantCompetentIdType,
@@ -966,6 +970,17 @@ export class QsignDocumentAccessService {
 		opts: { download: boolean; channel: QsignDocumentAccessChannel }
 	): Promise<void> {
 		if (grant.verifier) return this.streamVerifierView(grant, req, res, opts)
+		// RON-201: a principal with an open Certified True Copy request on this record waits
+		// for the certified copy; the original stays locked to them until it is released.
+		if (
+			await isNotarizedRecordLockedByOpenCtc({
+				viewerUserId: grant.userId,
+				appointmentId: grant.access.appointmentId,
+				documentFileId: grant.access.documentFileObjectId,
+			})
+		) {
+			throw new ForbiddenException(CTC_DOWNLOAD_LOCKED_MESSAGE)
+		}
 		const bytes = await this.readPackage(grant.access)
 		const filename = `${formatVerificationCode(grant.access.verificationCode)}.pdf`
 		res.setHeader("Content-Type", "application/pdf")

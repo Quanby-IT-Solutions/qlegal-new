@@ -30,6 +30,17 @@ describe("meeting fee labels", () => {
 		expect(screen.queryByText("ENP Consultation Fee")).not.toBeInTheDocument()
 		expect(screen.getByText("₱200")).toBeInTheDocument()
 	})
+	it("shows no Platform fee for a Certified True Copy quote: the ENP fee is the total (RON-238)", () => {
+		render(
+			<MeetingFeeBreakdownView
+				breakdown={{ ...breakdown, notarialFeePhp: 300, qreditsFeePhp: 0, totalPhp: 300 }}
+			/>
+		)
+		expect(screen.queryByText("Platform fee")).not.toBeInTheDocument()
+		expect(
+			within(screen.getByLabelText("Session fee breakdown")).getAllByText("₱300")
+		).toHaveLength(2)
+	})
 	it("uses the consultation label for zero-fee billing arrangements too", () => {
 		render(
 			<MeetingFeeBreakdownView

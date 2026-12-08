@@ -61,7 +61,12 @@ interface QuicksignNotarizedPdfActionsProps {
 	documentPassword?: string | null
 }
 
-export function QuicksignNotarizedPdfActions({
+/**
+ * View / Download / password state for one notarized QuickSign document, shared by the
+ * desktop action block and the mobile notarized-document sheet. `previewDialog` must be
+ * rendered by the caller.
+ */
+export function useQuicksignNotarizedPdf({
 	quicksignProjectId,
 
 	appointmentId,
@@ -70,14 +75,18 @@ export function QuicksignNotarizedPdfActions({
 
 	documentTitle,
 
-	registrySynced,
-
-	canAccessNotarized,
-
 	isPreSigned = false,
 
 	documentPassword: documentPasswordProp = null,
-}: QuicksignNotarizedPdfActionsProps) {
+}: Pick<
+	QuicksignNotarizedPdfActionsProps,
+	| "quicksignProjectId"
+	| "appointmentId"
+	| "documentFileId"
+	| "documentTitle"
+	| "isPreSigned"
+	| "documentPassword"
+>) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
 	const meetingNotarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
@@ -214,6 +223,72 @@ export function QuicksignNotarizedPdfActions({
 		}
 	}
 
+	const previewDialog = (
+		<DocumentPreviewWithKycDialog
+			open={previewOpen}
+			onOpenChange={setPreviewOpen}
+			pdfSourceUrl={notarizedViewHref}
+			downloadPdfSourceUrl={notarizedDownloadHref}
+			downloadFilename={notarizedDownloadName}
+			documentPassword={documentPassword}
+			displayName={servesOriginalUpload ? docName : notarizedDownloadName}
+			description={previewDescription}
+			kyc={previewKyc}
+			viewerHash="#view=FitH"
+		/>
+	)
+
+	return {
+		documentPassword,
+		servesOriginalUpload,
+		sealedPdfStored,
+		actionsBusy,
+		viewPending: notarizedView.pending,
+		viewOnCooldown: notarizedView.onCooldown,
+		downloading,
+		view: handleViewNotarizedPdf,
+		download: handleDownloadNotarizedPdf,
+		previewDialog,
+	}
+}
+
+export function QuicksignNotarizedPdfActions({
+	quicksignProjectId,
+
+	appointmentId,
+
+	documentFileId,
+
+	documentTitle,
+
+	registrySynced,
+
+	canAccessNotarized,
+
+	isPreSigned = false,
+
+	documentPassword: documentPasswordProp = null,
+}: QuicksignNotarizedPdfActionsProps) {
+	const {
+		documentPassword,
+		servesOriginalUpload,
+		sealedPdfStored,
+		actionsBusy,
+		viewPending,
+		viewOnCooldown,
+		downloading,
+		view: handleViewNotarizedPdf,
+		download: handleDownloadNotarizedPdf,
+		previewDialog,
+	} = useQuicksignNotarizedPdf({
+		quicksignProjectId,
+		appointmentId,
+		documentFileId,
+		documentTitle,
+		isPreSigned,
+		documentPassword: documentPasswordProp,
+	})
+
 	return (
 		<div className="space-y-2">
 			<p className="text-xs font-medium text-green-600 dark:text-green-500">
@@ -248,10 +323,10 @@ export function QuicksignNotarizedPdfActions({
 							disabled={actionsBusy}
 							onClick={() => void handleViewNotarizedPdf()}
 						>
-							{notarizedView.pending ? (
+							{viewPending ? (
 								<>
 									<Spinner className="mr-1.5 size-3.5" />
-									{notarizedView.onCooldown ? "Pending…" : "Loading PDF…"}
+									{viewOnCooldown ? "Pending…" : "Loading PDF…"}
 								</>
 							) : (
 								"View"
@@ -281,18 +356,7 @@ export function QuicksignNotarizedPdfActions({
 				</>
 			) : null}
 
-			<DocumentPreviewWithKycDialog
-				open={previewOpen}
-				onOpenChange={setPreviewOpen}
-				pdfSourceUrl={notarizedViewHref}
-				downloadPdfSourceUrl={notarizedDownloadHref}
-				downloadFilename={notarizedDownloadName}
-				documentPassword={documentPassword}
-				displayName={servesOriginalUpload ? docName : notarizedDownloadName}
-				description={previewDescription}
-				kyc={previewKyc}
-				viewerHash="#view=FitH"
-			/>
+			{previewDialog}
 		</div>
 	)
 }

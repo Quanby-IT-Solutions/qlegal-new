@@ -7,6 +7,8 @@ import { Menu01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion } from "motion/react"
 
+import type { UserProfile } from "@repo/contracts"
+
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -28,10 +30,12 @@ import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution
 export function Navbar({
 	user,
 	homeHref = "/dashboard",
+	role,
 	items = defaultNavItems,
 }: {
 	user?: LandingAccountUser | null
 	homeHref?: HomeHref
+	role?: UserProfile["role"] | null
 	items?: NavbarItem[]
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
@@ -108,7 +112,7 @@ export function Navbar({
 					<QuanbyLegalAttribution className="w-16 sm:w-24 xl:w-28" />
 					<ThemeSwitcher />
 					{user ? (
-						<LandingAccountMenu user={user} homeHref={homeHref} />
+						<LandingAccountMenu user={user} homeHref={homeHref} role={role} />
 					) : (
 						<>
 							{/* Auth CTAs only when center nav is visible — otherwise they live in the sheet */}

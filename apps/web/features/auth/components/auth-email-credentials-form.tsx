@@ -9,6 +9,7 @@ import { Button } from "@/core/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
+import { authIntroDelay, useAuthIntro } from "@/features/auth/components/auth-intro"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
@@ -51,6 +52,7 @@ export function AuthEmailCredentialsForm({
 	onGoogleSignIn,
 }: AuthEmailCredentialsFormProps) {
 	const isRegister = mode === "register"
+	const intro = useAuthIntro()
 	const inputClassName =
 		"auth-input bg-background/80 h-10 dark:border-white/15 dark:bg-[#0a1a3d] dark:text-foreground dark:placeholder:text-white/35 dark:focus-visible:border-[#5b8dff]/50"
 	const labelClassName = "dark:text-white/85"
@@ -113,6 +115,10 @@ export function AuthEmailCredentialsForm({
 			<FieldGroup className="gap-2.5">
 				{isRegister ? (
 					<>
+						<div
+							className={intro ? "auth-intro-item" : undefined}
+							style={intro ? authIntroDelay("0.48s") : undefined}
+						>
 						<SignupLegalConsent
 							idPrefix="auth-register"
 							consented={hasConsented}
@@ -121,7 +127,12 @@ export function AuthEmailCredentialsForm({
 							actionLabel="Create account"
 							variant="inline"
 						/>
+						</div>
 						{onGoogleSignIn ? (
+							<div
+								className={intro ? "auth-intro-item" : undefined}
+								style={intro ? authIntroDelay("0.56s") : undefined}
+							>
 							<Button
 								type="button"
 								variant="outline"
@@ -135,8 +146,12 @@ export function AuthEmailCredentialsForm({
 								</span>
 								{googlePending ? "Redirecting…" : "Continue with Google"}
 							</Button>
+							</div>
 						) : null}
-						<div className="flex items-center gap-3">
+						<div
+							className={intro ? "auth-intro-item flex items-center gap-3" : "flex items-center gap-3"}
+							style={intro ? authIntroDelay("0.64s") : undefined}
+						>
 							<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
 							<span className="text-muted-foreground text-[0.625rem] tracking-wide uppercase dark:text-white/45">
 								or
@@ -147,7 +162,10 @@ export function AuthEmailCredentialsForm({
 				) : null}
 				{isRegister ? (
 					<>
-						<div className="grid gap-2.5 sm:grid-cols-2">
+						<div
+							className={intro ? "auth-intro-item grid gap-2.5 sm:grid-cols-2" : "grid gap-2.5 sm:grid-cols-2"}
+							style={intro ? authIntroDelay("0.72s") : undefined}
+						>
 							<form.Field
 								name="firstName"
 								children={field => {
@@ -264,7 +282,11 @@ export function AuthEmailCredentialsForm({
 							children={field => {
 								const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 								return (
-									<Field data-invalid={isInvalid}>
+									<Field
+										data-invalid={isInvalid}
+										className={intro ? "auth-intro-item" : undefined}
+										style={intro ? authIntroDelay("0.78s") : undefined}
+									>
 										<FieldLabel htmlFor="auth-email" className={labelClassName}>
 											Email
 										</FieldLabel>
@@ -294,7 +316,11 @@ export function AuthEmailCredentialsForm({
 						children={field => {
 							const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 							return (
-								<Field data-invalid={isInvalid}>
+								<Field
+									data-invalid={isInvalid}
+									className={intro ? "auth-intro-item" : undefined}
+									style={intro ? authIntroDelay("0.56s") : undefined}
+								>
 									<FieldLabel htmlFor="auth-email" className={labelClassName}>
 										Email
 									</FieldLabel>
@@ -324,7 +350,11 @@ export function AuthEmailCredentialsForm({
 					children={field => {
 						const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 						return (
-							<Field data-invalid={isInvalid}>
+							<Field
+								data-invalid={isInvalid}
+								className={intro ? "auth-intro-item" : undefined}
+								style={intro ? authIntroDelay("0.68s") : undefined}
+							>
 								<div className="flex items-center justify-between gap-2">
 									<FieldLabel htmlFor="auth-password" className={labelClassName}>
 										Password
@@ -369,7 +399,8 @@ export function AuthEmailCredentialsForm({
 				<Button
 					type="submit"
 					disabled={busy || (isRegister && !hasConsented)}
-					className="h-10 w-full font-medium"
+					className={intro ? "auth-intro-item h-10 w-full font-medium" : "h-10 w-full font-medium"}
+					style={intro ? authIntroDelay("0.78s") : undefined}
 				>
 					{isPending
 						? isRegister

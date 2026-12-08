@@ -139,4 +139,29 @@ describe("GuestMeetingPrejoinChecks", () => {
 
 		expect(onAllStepsReady).toHaveBeenLastCalledWith(true)
 	})
+
+	it("keeps the prejoin shell and shows joining copy while the meeting opens", () => {
+		mocks.lobby = {
+			kind: "ok",
+			detail: "Complete identity verification",
+			guestKycComplete: true,
+		}
+
+		render(
+			<GuestMeetingPrejoinChecks
+				appointmentId="apt-1"
+				guestInviteToken="token"
+				geoOk
+				joining
+				onGeoVerifiedChange={vi.fn()}
+				onAllStepsReady={vi.fn()}
+			/>
+		)
+
+		expect(screen.getByRole("heading", { name: "Join live session" })).toBeVisible()
+		expect(screen.getByText("Joining meeting…")).toBeVisible()
+		expect(
+			screen.getByText("Checks complete. Opening the encrypted meeting…")
+		).toBeVisible()
+	})
 })

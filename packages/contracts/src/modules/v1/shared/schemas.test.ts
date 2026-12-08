@@ -13,6 +13,7 @@ import {
 	HexColorSchema,
 	hybridSessionSignerMinimumMessage,
 	isCalendarYmd,
+	isRequesterOnlyParty,
 	migrateSessionSignerRolesToSigningMode,
 	nonEnpSessionSignerSlots,
 	normalizePhilippineMobile,
@@ -104,6 +105,51 @@ describe("session signer slots", () => {
 			"witness",
 		])
 		expect(quotedSessionSignerCountForDocumentSigning({ mode: "pre_signed", parties })).toBe(2)
+	})
+
+	it("does not seat a requester-only uploader as a principal in a live quote", () => {
+		const added = { partyIndex: 1, email: "ben@example.com", role: "client", signingStatus: "to_sign" }
+		const withUploader = quotedSessionSignerRolesFromDocumentSigning({
+			mode: "live",
+			parties: [{ partyIndex: 0 }, added],
+		})
+		const requesterOnly = quotedSessionSignerRolesFromDocumentSigning({
+			mode: "live",
+			parties: [{ partyIndex: 0, requesterOnly: true }, added],
+		})
+		expect(withUploader).toEqual(["enp", "principal", "principal"])
+		expect(requesterOnly).toEqual(["enp", "principal"])
+		expect(isRequesterOnlyParty({ partyIndex: 0, requesterOnly: true })).toBe(true)
+		expect(isRequesterOnlyParty({ partyIndex: 0 })).toBe(false)
+		expect(isRequesterOnlyParty(null)).toBe(false)
+	})
+
+	it("names the principal from the signing client when the uploader is requester-only", () => {
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }],
+				signingMode: "live",
+				enpName: "Atty. Rivera",
+				clientName: "Booking Client",
+				parties: [
+					{ name: "Uploader Only", requesterOnly: true },
+					{ name: "Sean Palacay", role: "client" },
+				],
+			})
+		).toEqual(["Atty. Rivera", "Sean Palacay"])
+
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }],
+				signingMode: "pre_signed",
+				enpName: "Atty. Rivera",
+				clientName: "Booking Client",
+				parties: [
+					{ name: "Uploader Only", requesterOnly: true },
+					{ name: "Sean Palacay", role: "client" },
+				],
+			})
+		).toEqual(["Atty. Rivera", "Sean Palacay"])
 	})
 
 	it("maps a later to_sign witness as witness and ignores a stale all-unsigned pre_signed flip", () => {

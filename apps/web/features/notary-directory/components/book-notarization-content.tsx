@@ -30,6 +30,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { cn } from "@/core/lib/utils"
 import {
 	selectAppointmentList,
@@ -42,12 +43,14 @@ import { appointmentsForSessionList } from "@/features/appointments/lib/appointm
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useScopedDocumentReviewRequests } from "@/features/document-review/api/scoped-document-review-requests"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
-import { EnpUploadForClientDialog } from "@/features/document-review/components/enp-upload-for-client-dialog"
+import {
+	EnpUploadForClientDialog,
+	type EnpUploadForClientDialogHandle,
+} from "@/features/document-review/components/enp-upload-for-client-dialog"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import { isConsultationOnlyAccount } from "@/features/profile/lib/account-role-badge"
 import {
 	isWaivedConsultationAppointment,
 	matchesEnpTransactionsAppointment,
@@ -59,19 +62,26 @@ import {
 	type TransactionService,
 } from "@/features/notary-directory/lib/transaction-calendar"
 import {
+	effectiveTransactionsView,
+	mobileTransactionsSearch,
 	transactionsLocationFromParams,
 	transactionsSearch,
 	type TransactionsDirectory,
 	type TransactionsView,
 } from "@/features/notary-directory/lib/transactions-view"
+import { isConsultationOnlyAccount } from "@/features/profile/lib/account-role-badge"
 
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
-import { BookNotarizationPageActions } from "./book-notarization-page-actions"
+import {
+	BookNotarizationPageActions,
+	type BookNotarizationPageActionsHandle,
+} from "./book-notarization-page-actions"
 import { BookNotarizationSkeleton } from "./book-notarization-skeleton"
 import { ClientTransactionsContent } from "./client-transactions-content"
 import { TransactionDetailsSheet } from "./transaction-details-sheet"
 import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionsList } from "./transactions-list"
+import { EnpBookButtons, EnpUploadSheet, type EnpUploadChoice } from "./transactions-mobile"
 
 export function BookNotarizationContent() {
 	const router = useRouter()
@@ -88,9 +98,17 @@ export function BookNotarizationContent() {
 	 * clients sent them and the ones they sent another notary; and signing is a button
 	 * that lights up when something is waiting for the principal's signature.
 	 */
-	const { service, view, directory } = transactionsLocationFromParams(
-		new URLSearchParams(searchParams.toString())
+	const location = transactionsLocationFromParams(new URLSearchParams(searchParams.toString()))
+	const { service, directory } = location
+	/** Phones (< 768px) default to the list with a week strip; desktop keeps the calendar. */
+	const isMobile = useIsMobile()
+	const view = effectiveTransactionsView(
+		location,
+		new URLSearchParams(searchParams.toString()),
+		isMobile
 	)
+	const clientUploadRef = React.useRef<EnpUploadForClientDialogHandle>(null)
+	const selfUploadRef = React.useRef<BookNotarizationPageActionsHandle>(null)
 
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -160,9 +178,17 @@ export function BookNotarizationContent() {
 	}, [uploads])
 
 	function viewDetails(appointment: Appointment) {
-		const destination = transactionViewDetailsDestination(appointment, uploadIdByAppointment)
+		// A client's finished notarization opens its transaction page, like a scheduled one;
+		// an ENP keeps the ledger sheet for finished sessions.
+		const destination = transactionViewDetailsDestination(appointment, uploadIdByAppointment, {
+			endedOpensPage: !isEnp,
+		})
 		if (destination.kind === "upload") {
 			router.push(`/upload-document/${destination.uploadId}?from=transactions` as Route)
+			return
+		}
+		if (destination.kind === "appointment") {
+			router.push(`/appointments/${destination.appointmentId}` as Route)
 			return
 		}
 		setDetailsTarget(appointment)
@@ -177,7 +203,7 @@ export function BookNotarizationContent() {
 		view?: TransactionsView
 		directory?: TransactionsDirectory
 	}) {
-		const qs = transactionsSearch({
+		const qs = (isMobile ? mobileTransactionsSearch : transactionsSearch)({
 			service: next.service ?? service,
 			view: next.view ?? view,
 			directory: next.directory ?? null,
@@ -288,6 +314,57 @@ export function BookNotarizationContent() {
 			{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 
 			<div className="space-y-4">
+				{isMobile ? (
+					<div className="space-y-2.5">
+						{/* The desktop buttons' own hosts, without their triggers; the sheet runs them. */}
+						<div className="hidden">
+							{showUploadForClient ? (
+								<EnpUploadForClientDialog showTrigger={false} openRef={clientUploadRef} />
+							) : null}
+							<BookNotarizationPageActions
+								purpose={service === "consultation" ? "consultation" : "notarization"}
+								label="Upload for yourself"
+								listenForInvite={false}
+								tourAnchor={false}
+								showButton={false}
+								actionRef={selfUploadRef}
+							/>
+						</div>
+						<EnpUploadSheet
+							choices={[
+								...(showUploadForClient
+									? [
+											{
+												key: "client",
+												label: "Upload for client",
+												description: "Upload a document on behalf of a client",
+												onSelect: () => clientUploadRef.current?.open(),
+											} satisfies EnpUploadChoice,
+										]
+									: []),
+								{
+									key: "self",
+									label: "Upload for yourself",
+									description: "Send your own document to another notary",
+									onSelect: () => selfUploadRef.current?.activate(),
+								},
+								...(directory === null
+									? [
+											{
+												key: "signing",
+												label: "Principal signing",
+												description: "Documents waiting for your signature as principal",
+												badge: pendingPrincipalCount,
+												active: view === "signing",
+												onSelect: () => navigate({ view: view === "signing" ? "list" : "signing" }),
+											} satisfies EnpUploadChoice,
+										]
+									: []),
+							]}
+						/>
+						<EnpBookButtons current={directory} onOpen={key => navigate({ directory: key })} />
+					</div>
+				) : null}
 				<div className="flex flex-col gap-4 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
 					<div role="tablist" aria-label="Service" className="grid grid-cols-3 gap-2 sm:flex">
 						{TRANSACTION_SERVICES.map(option => (
@@ -314,50 +391,52 @@ export function BookNotarizationContent() {
 							</Button>
 						))}
 					</div>
-					<div className="flex flex-wrap items-center gap-2 xl:ml-auto">
-						{(
-							[
-								{ key: "notary", label: "Book a Notarization" },
-								{ key: "lawyer", label: "Book a Consultation" },
-							] as const
-						).map(option => (
-							<Button
-								key={option.key}
-								variant="outline"
-								className={cn("h-10", directory === option.key && "bg-primary/10 text-primary")}
-								onClick={() => navigate({ directory: option.key })}
-							>
-								<HugeiconsIcon
-									icon={option.key === "notary" ? StampFreeIcons : UserMultiple02Icon}
-									className="size-4"
-									aria-hidden
-								/>
-								{option.label}
-							</Button>
-						))}
-						{showUploadForClient ? <EnpUploadForClientDialog /> : null}
-						<BookNotarizationPageActions
-							purpose={service === "consultation" ? "consultation" : "notarization"}
-							label={isEnp ? "Upload for yourself" : undefined}
-							listenForInvite={false}
-							tourAnchor={false}
-							className="h-10"
-						/>
-						{directory === null && (
-							<Button
-								variant={view === "signing" ? "default" : "outline"}
+					{isMobile ? null : (
+						<div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+							{(
+								[
+									{ key: "notary", label: "Book a Notarization" },
+									{ key: "lawyer", label: "Book a Consultation" },
+								] as const
+							).map(option => (
+								<Button
+									key={option.key}
+									variant="outline"
+									className={cn("h-10", directory === option.key && "bg-primary/10 text-primary")}
+									onClick={() => navigate({ directory: option.key })}
+								>
+									<HugeiconsIcon
+										icon={option.key === "notary" ? StampFreeIcons : UserMultiple02Icon}
+										className="size-4"
+										aria-hidden
+									/>
+									{option.label}
+								</Button>
+							))}
+							{showUploadForClient ? <EnpUploadForClientDialog /> : null}
+							<BookNotarizationPageActions
+								purpose={service === "consultation" ? "consultation" : "notarization"}
+								label={isEnp ? "Upload for yourself" : undefined}
+								listenForInvite={false}
+								tourAnchor={false}
 								className="h-10"
-								aria-pressed={view === "signing"}
-								onClick={() => navigate({ view: view === "signing" ? "calendar" : "signing" })}
-							>
-								<HugeiconsIcon icon={SignatureIcon} className="size-4" />
-								Principal signing
-								{pendingPrincipalCount > 0 && (
-									<Badge variant="secondary">{pendingPrincipalCount}</Badge>
-								)}
-							</Button>
-						)}
-					</div>
+							/>
+							{directory === null && (
+								<Button
+									variant={view === "signing" ? "default" : "outline"}
+									className="h-10"
+									aria-pressed={view === "signing"}
+									onClick={() => navigate({ view: view === "signing" ? "calendar" : "signing" })}
+								>
+									<HugeiconsIcon icon={SignatureIcon} className="size-4" />
+									Principal signing
+									{pendingPrincipalCount > 0 && (
+										<Badge variant="secondary">{pendingPrincipalCount}</Badge>
+									)}
+								</Button>
+							)}
+						</div>
+					)}
 				</div>
 				{directory === null && view !== "list" && view !== "calendar" && view !== "signing" && (
 					<div className="flex justify-end">
@@ -393,6 +472,21 @@ export function BookNotarizationContent() {
 						viewerId={profile?.id}
 						onViewDetails={viewDetails}
 						viewControls={viewControls}
+						renderDayStrip={
+							isMobile && view === "list"
+								? ({ matchesQuery, day, onSelectDay }) => (
+										<EnpSharedCalendar
+											onViewDetails={viewDetails}
+											filterAppointment={appointment =>
+												matchesEnpTransactionsAppointment(appointment, service) &&
+												matchesQuery(appointment)
+											}
+											filterDate={day}
+											strip={{ onSelectDay }}
+										/>
+									)
+								: undefined
+						}
 						renderCalendar={
 							view === "calendar"
 								? ({ matches, day }) => (

@@ -46,6 +46,13 @@ function signingPartyRoleFromUnknown(party: unknown): "client" | "witness" | nul
  * exclude `pre_signed` parties. Pure pre-signed (no live `to_sign`) and live
  * mode stay on {@link quotedSessionSignerRolesFromDocumentSigning}.
  */
+/** Party 0 tagged as the requester who does not sign (see `requesterOnly` on signing parties). */
+export function isRequesterOnlyParty(party: unknown): boolean {
+	return Boolean(
+		party && typeof party === "object" && (party as { requesterOnly?: unknown }).requesterOnly === true
+	)
+}
+
 function signingStatusFromUnknown(party: unknown): "pre_signed" | "to_sign" | null {
 	if (!party || typeof party !== "object" || !("signingStatus" in party)) return null
 	const status = (party as { signingStatus?: unknown }).signingStatus
@@ -86,6 +93,7 @@ function mixedPreSignedLiveSignerRoles(details: {
 	const roles: SessionSignerRole[] = ["enp"]
 	details.parties.forEach((party, index) => {
 		if (signingStatusFromUnknown(party) !== "to_sign") return
+		if (index === 0 && isRequesterOnlyParty(party)) return
 		const partyIndex =
 			party &&
 			typeof party === "object" &&
@@ -124,7 +132,10 @@ export function quotedSessionSignerRolesFromDocumentSigning(details: {
 		}
 		return roles
 	}
-	const roles: SessionSignerRole[] = ["enp", "principal"]
+	// A requester-only uploader (party 0) takes no principal seat.
+	const roles: SessionSignerRole[] = isRequesterOnlyParty(details.parties[0])
+		? ["enp"]
+		: ["enp", "principal"]
 	for (const party of added) {
 		const role = signingPartyRoleFromUnknown(party) ?? "witness"
 		if (role === "client") roles.push("principal")
@@ -202,13 +213,18 @@ export function sessionSignerDisplayNames(args: {
 	signingMode: SessionSigningMode
 	enpName?: string | null
 	clientName?: string | null
-	parties?: ReadonlyArray<{ name?: string | null; role?: string | null }> | null
+	parties?: ReadonlyArray<{
+		name?: string | null
+		role?: string | null
+		requesterOnly?: boolean | null
+	}> | null
 	/** Labels for hybrid participants after the booking client (often emails). */
 	hybridParticipantLabels?: ReadonlyArray<string | null | undefined> | null
 }): Array<string | null> {
 	const enpName = args.enpName?.trim() || null
 	const clientName = args.clientName?.trim() || null
 	const parties = args.parties ?? []
+	const requesterOnlyUploader = isRequesterOnlyParty(parties[0])
 	const hybridLabels = (args.hybridParticipantLabels ?? [])
 		.map(label => label?.trim() || null)
 		.filter((label): label is string => Boolean(label))
@@ -222,6 +238,9 @@ export function sessionSignerDisplayNames(args: {
 		parties.forEach((party, index) => {
 			const name = party.name?.trim() || null
 			if (!name) return
+			// Requester-only party 0 does not sign — skip so the principal seat
+			// names the real signing client.
+			if (index === 0 && requesterOnlyUploader) return
 			const role = index === 0 ? null : signingPartyRoleFromUnknown(party)
 			// Index 0 stays the principal on pre-signed quotes too. A stored role of
 			// `enp` is ignored here so the ENP user record cannot take this name.
@@ -244,12 +263,14 @@ export function sessionSignerDisplayNames(args: {
 		})
 	}
 
-	const partyNames = parties
+	const signingParties = requesterOnlyUploader ? parties.slice(1) : parties
+	const partyNames = signingParties
 		.map(party => party.name?.trim() || null)
 		.filter((name): name is string => Boolean(name))
 
 	const nonEnpPool: string[] = []
 	if (args.signingMode === "pre_signed") {
+		// Witness seats use later signing parties; principal is handled below.
 		nonEnpPool.push(...partyNames.slice(1))
 	} else if (partyNames.length > 0) {
 		nonEnpPool.push(...partyNames)
@@ -269,7 +290,7 @@ export function sessionSignerDisplayNames(args: {
 	return args.slots.map(slot => {
 		if (slot.role === "enp") return enpName
 		// Pre-signed witness seats still use later parties. The principal seat
-		// uses party 0, not the ENP user and not the next witness.
+		// uses the first signing party (skipping a requester-only uploader).
 		if (args.signingMode === "pre_signed" && slot.role === "principal") {
 			if (!usedPrincipalFromParties) {
 				usedPrincipalFromParties = true

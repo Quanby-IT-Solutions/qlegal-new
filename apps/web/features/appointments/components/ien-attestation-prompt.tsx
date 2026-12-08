@@ -160,8 +160,9 @@ export function IenAttestationPrompt({
 	/**
 	 * `banner` — short horizontal tile for the signing gate (text + checkbox in one band).
 	 * `stack` — classic vertical prompt.
+	 * `flat` — no frames: heading, a plain scrolling statement and a bare checkbox row (IEN mobile).
 	 */
-	layout?: "stack" | "banner"
+	layout?: "stack" | "banner" | "flat"
 	className?: string
 }) {
 	const roleLabel = IEN_ATTESTATION_ROLE_LABELS[role]
@@ -184,6 +185,8 @@ export function IenAttestationPrompt({
 
 	const bodyText = frozenText ?? liveText
 	const isBanner = layout === "banner"
+	const isFlat = layout === "flat"
+	const [statementAtEnd, setStatementAtEnd] = React.useState(false)
 	const hint =
 		notarizationType === "jurat"
 			? "Before proceeding, read the statement below and confirm your jurat attestation."
@@ -194,6 +197,77 @@ export function IenAttestationPrompt({
 					: notarizationType === "copy_certification"
 						? "Before proceeding, read the statement below and confirm your copy-certification attestation."
 						: "Before proceeding, read the statement below and confirm your acknowledgment."
+
+	if (isFlat) {
+		return (
+			<div className={cn("min-w-0 space-y-3", className)} data-testid="ien-attestation-flat">
+				{!hideHeading ? (
+					<h2 className="text-[15px] leading-snug font-bold tracking-tight">{heading}</h2>
+				) : null}
+				<div
+					role="region"
+					aria-label={`${heading} statement, scrollable`}
+					tabIndex={0}
+					data-at-end={statementAtEnd || undefined}
+					onScroll={event => {
+						const el = event.currentTarget
+						setStatementAtEnd(el.scrollTop + el.clientHeight >= el.scrollHeight - 4)
+					}}
+					className={cn(
+						"border-primary/35 focus-visible:ring-ring max-h-[236px] overflow-y-auto overscroll-contain border-l-[3px] px-3.5 py-0.5 text-[14.5px] leading-[1.6] outline-none focus-visible:ring-2",
+						!statementAtEnd &&
+							"[mask-image:linear-gradient(#000_82%,transparent)] [-webkit-mask-image:linear-gradient(#000_82%,transparent)]"
+					)}
+				>
+					{editable ? (
+						<EditableAttestationText
+							value={editableText ?? bodyText}
+							onChange={value => onEditableTextChange?.(value)}
+							disabled={disabled || acknowledged}
+						/>
+					) : (
+						<p className="text-foreground whitespace-pre-wrap">{bodyText}</p>
+					)}
+				</div>
+				<div
+					role="checkbox"
+					aria-checked={acknowledged}
+					aria-disabled={disabled || undefined}
+					aria-labelledby={`${checkboxId}-label`}
+					tabIndex={disabled ? -1 : 0}
+					onClick={() => {
+						if (disabled) return
+						onAcknowledgedChange(!acknowledged)
+					}}
+					onKeyDown={event => {
+						if (disabled) return
+						if (event.key !== " " && event.key !== "Enter") return
+						event.preventDefault()
+						onAcknowledgedChange(!acknowledged)
+					}}
+					className={cn(
+						"flex min-h-12 w-full touch-manipulation items-start gap-3 py-1.5 text-left",
+						disabled ? "cursor-not-allowed opacity-70" : "cursor-pointer"
+					)}
+				>
+					<Checkbox
+						id={checkboxId}
+						checked={acknowledged}
+						disabled={disabled}
+						tabIndex={-1}
+						aria-hidden
+						className="border-foreground/45 bg-card data-checked:border-primary data-checked:bg-primary pointer-events-none size-6 shrink-0 rounded-[7px] border-2 after:hidden"
+					/>
+					<span id={`${checkboxId}-label`} className="text-[15px] leading-snug font-semibold">
+						{IEN_ATTESTATION_CHECKBOX_LABEL}
+					</span>
+				</div>
+				<span className="sr-only">
+					Notarial attestation for {roleLabel}, act {notarizationType}
+				</span>
+			</div>
+		)
+	}
 
 	return (
 		<div

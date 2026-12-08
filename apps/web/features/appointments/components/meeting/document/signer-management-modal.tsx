@@ -55,7 +55,13 @@ import {
 	type SignerParticipant,
 	type SignerRole,
 } from "./meeting-signer-types"
-import { countsTowardDocumentSignerCap, formatPresignedPartyBadge } from "./presigned-party"
+import {
+	countsTowardDocumentSignerCap,
+	defaultLiveSignerUserIds,
+	filterLiveRosterSignerUserIds,
+	formatPresignedPartyBadge,
+	isPresignedMeetingParty,
+} from "./presigned-party"
 import {
 	buildSigningOrder,
 	moveSigningOrder,
@@ -176,6 +182,12 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	)
 	const canInviteParticipants = Boolean(appointmentId)
 	const atSessionInviteCap = !canInviteParticipants || participants.length >= sessionSignerCap
+	// "I'm not a signer" on this document: the uploader is not a choice in Select Signers.
+	const selectableParticipants = React.useMemo(
+		() => participants.filter(p => !p.documentUploaderRequesterOnly),
+		[participants]
+	)
+	const requesterOnlyUploaderHidden = selectableParticipants.length < participants.length
 	const orderOptions = React.useMemo<SigningOrderOptions>(
 		() => ({ enpUserId, uploaderUserId: clientUserId, sessionMode }),
 		[enpUserId, clientUserId, sessionMode]
@@ -236,10 +248,13 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 		setStep(atSessionInviteCap ? "select" : "invite")
 		setInviteDialogOpen(false)
-		const initialSelected = [...signerUserIds]
-		if (enpUserId && !initialSelected.includes(enpUserId)) {
-			initialSelected.push(enpUserId)
-		}
+		// Live signers only — pre_signed parties are auto-included as viewers on save.
+		const initialSelected = defaultLiveSignerUserIds({
+			participants,
+			enpUserId,
+			existingUserIds: signerUserIds,
+			maxSignerCount,
+		})
 		setSelectedUserIds(initialSelected)
 		setRoles(seedRoles(signerRoles))
 		setAppearances(seedAppearances(signerAppearances))
@@ -255,11 +270,17 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		queryClient,
 		atSessionInviteCap,
 		appointmentId,
+		maxSignerCount,
 	])
 
 	const selectedNonEnp = React.useMemo(
-		() => selectedUserIds.filter(id => id !== enpUserId),
-		[selectedUserIds, enpUserId]
+		() =>
+			selectedUserIds.filter(id => {
+				if (id === enpUserId) return false
+				const party = participants.find(p => p.userId === id)
+				return !isPresignedMeetingParty(party)
+			}),
+		[selectedUserIds, enpUserId, participants]
 	)
 
 	const openInvite = React.useCallback((role: GuestInviteRole, lock: boolean) => {
@@ -272,14 +293,17 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		(userId: string, checked: boolean) => {
 			// ENP/notary is always included and cannot be removed from the signing list.
 			if (enpUserId && userId === enpUserId) return
-			if (participants.find(p => p.userId === userId)?.pendingJoin) return
+			const party = participants.find(p => p.userId === userId)
+			if (party?.pendingJoin) return
+			// Pre-signed parties are auto-viewers — Add Signers is only for in-session signers.
+			if (isPresignedMeetingParty(party)) return
 			setSelectedUserIds(prev => {
 				if (checked) {
 					if (prev.includes(userId)) return prev
 					const next = [...prev, userId]
 					const counted = next.filter(id => {
-						const party = participants.find(p => p.userId === id)
-						return countsTowardDocumentSignerCap(party ?? { userId: id }, enpUserId)
+						const row = participants.find(p => p.userId === id)
+						return countsTowardDocumentSignerCap(row ?? { userId: id }, enpUserId)
 					})
 					const total =
 						enpUserId && !counted.includes(enpUserId) ? counted.length + 1 : counted.length
@@ -298,10 +322,13 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	)
 
 	const goNextFromSelect = React.useCallback(() => {
-		const withEnp =
-			enpUserId && !selectedUserIds.includes(enpUserId)
-				? [...selectedUserIds, enpUserId]
-				: selectedUserIds
+		const liveOnly = selectedUserIds.filter(id => {
+			if (enpUserId && id === enpUserId) return true
+			const party = participants.find(p => p.userId === id)
+			if (party?.documentUploaderRequesterOnly) return false
+			return !isPresignedMeetingParty(party)
+		})
+		const withEnp = enpUserId && !liveOnly.includes(enpUserId) ? [...liveOnly, enpUserId] : liveOnly
 		const nonEnp = withEnp.filter(id => id !== enpUserId)
 		if (withEnp.length === 0) {
 			toast.error("Select at least one signer.")
@@ -342,9 +369,30 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	)
 
 	const handleSave = React.useCallback(async () => {
-		const ordered = queuedAdmission
+		const rawOrdered = queuedAdmission
 			? selectedUserIds
 			: buildSigningOrder(orderedUserIds, orderOptions)
+		const ordered = filterLiveRosterSignerUserIds({
+			userIds: rawOrdered,
+			participants,
+			enpUserId,
+		})
+		const dropped = rawOrdered.filter(userId => !ordered.includes(userId))
+		if (dropped.length > 0) {
+			const labels = dropped.map(userId => {
+				const p = participants.find(x => x.userId === userId)
+				if (p?.pendingJoin) return p.email || "an invited person who has not joined yet"
+				if (p && isPresignedMeetingParty(p)) {
+					return `${getFullName(p)} (pre-signed; included as a viewer automatically)`
+				}
+				return p ? `${getFullName(p)} (${p.email})` : "someone who is not in this meeting"
+			})
+			toast.message(
+				labels.length === 1
+					? `Skipped ${labels[0]} — only meeting participants can be live signers.`
+					: `Skipped people who are not live meeting participants: ${labels.join(", ")}.`
+			)
+		}
 		if (!ordered.length) {
 			toast.error("Signing order is empty.")
 			return
@@ -427,8 +475,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				: "Invite anyone who must sign as Witness or Principal before you select them on this document."
 			: step === "select"
 				? allowEnpOnly
-					? `The principal already signed. Select any additional parties who still need to sign, or leave ENP only to seal this document (up to ${maxSignerCount} signers).`
-					: `Choose who must sign this instrument (up to ${maxSignerCount} signers including the notary).`
+					? `Select who still needs to sign in this session, or leave ENP only to seal (up to ${maxSignerCount} signers). Already-signed parties are included as viewers automatically.`
+					: `Choose who must sign this instrument in session (up to ${maxSignerCount} signers including the notary). Already-signed parties are included as viewers automatically.`
 				: step === "roles"
 					? isHybrid
 						? "Roles from document upload or invite stay locked. Assign each signer IEN (signing link) or REN (meeting link)."
@@ -511,18 +559,18 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 								<Alert className="border-border bg-muted/40">
 									<AlertTitle className="text-sm">Pre-signed document</AlertTitle>
 									<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
-										The principal has already signed this upload. The ENP can seal it alone, or you can
-										select any additional parties who still need to sign.
+										Check only parties who still need to sign in this session. Already-signed
+										parties are included as viewers automatically. The ENP can seal alone when
+										nobody else needs to sign.
 									</AlertDescription>
 								</Alert>
 							) : !canInviteParticipants ? (
 								<Alert className="border-border bg-muted/40">
 									<AlertTitle className="text-sm">Parties from this document</AlertTitle>
 									<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
-										People on the uploaded document are listed here. Check the parties to
-										include on the plot. Checked parties who still need to sign are Signers.
-										Checked presigned parties are added as Viewers. Unchecked parties are
-										not included. The notary always signs last.
+										Check only parties who still need to sign in this session — those are the
+										Signers on the plot. Already-signed parties are included as viewers
+										automatically and do not need to be checked. The notary always signs last.
 									</AlertDescription>
 								</Alert>
 							) : !atSessionInviteCap ? (
@@ -543,26 +591,43 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 									</AlertDescription>
 								</Alert>
 							)}
+							{requesterOnlyUploaderHidden ? (
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									The uploader ticked &quot;I&apos;m not a signer&quot; on this document, so they are
+									not listed as a signer here.
+								</p>
+							) : null}
 							<div className="border-border max-h-[28rem] space-y-1 overflow-y-auto rounded-lg border p-2">
-								{participants.map(p => {
+								{selectableParticipants.map(p => {
 									const isEnpParticipant = Boolean(enpUserId && p.userId === enpUserId)
 									const pending = Boolean(p.pendingJoin)
+									const isPresigned = isPresignedMeetingParty(p)
+									// Presigned viewers show checked (included) but stay locked — light blue
+									// vs the ENP's dark primary so they are not mistaken for live signers.
 									const checked =
-										!pending && (isEnpParticipant || selectedUserIds.includes(p.userId))
+										!pending &&
+										(isPresigned || isEnpParticipant || selectedUserIds.includes(p.userId))
 									const inviteRole = p.intendedSignerRole
+									const rowLocked = isEnpParticipant || pending || isPresigned
 									return (
 										<label
 											key={p.userId}
 											className={cn(
 												"hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-md px-3 py-3",
-												checked && "bg-muted/60",
-												(isEnpParticipant || pending) && "cursor-default",
+												checked && !isPresigned && "bg-muted/60",
+												isPresigned && "bg-sky-50 dark:bg-sky-950/30",
+												rowLocked && "cursor-default",
 												pending && "opacity-80"
 											)}
 										>
 											<Checkbox
 												checked={checked}
-												disabled={isEnpParticipant || pending}
+												disabled={rowLocked}
+												className={
+													isPresigned
+														? "disabled:opacity-100 data-checked:border-sky-400 data-checked:bg-sky-200 data-checked:text-sky-800 dark:data-checked:border-sky-500 dark:data-checked:bg-sky-800/60 dark:data-checked:text-sky-100"
+														: undefined
+												}
 												onCheckedChange={v => toggleUser(p.userId, v === true)}
 											/>
 											<HugeiconsIcon
@@ -573,8 +638,20 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											<div className="min-w-0 flex-1">
 												<p className="truncate text-sm font-medium">{getFullName(p)}</p>
 												<p className="text-muted-foreground truncate text-xs">{p.email}</p>
+												{p.onUploadList ? (
+													<p className="mt-1 flex flex-wrap items-center gap-1.5">
+														<span className="border-primary/30 bg-primary/10 text-primary rounded-full border px-2 py-0.5 text-[0.6875rem] leading-tight font-medium">
+															From upload
+														</span>
+														{pending ? (
+															<span className="text-muted-foreground text-[0.6875rem]">
+																Invited, waiting to join
+															</span>
+														) : null}
+													</p>
+												) : null}
 											</div>
-											{isHybrid && !isEnpParticipant ? (
+											{isHybrid && !isEnpParticipant && !isPresigned ? (
 												<span className="bg-muted text-foreground shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">
 													{
 														HYBRID_MODE_LABEL[
@@ -591,18 +668,25 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											{(() => {
 												const presigned = formatPresignedPartyBadge(p)
 												return presigned ? (
-													<span className="bg-muted text-foreground shrink-0 rounded-full border px-2 py-0.5 text-left text-[0.6875rem] leading-tight font-medium">
+													<span className="shrink-0 rounded-full border border-sky-200 bg-sky-100 px-2 py-0.5 text-left text-[0.6875rem] leading-tight font-medium text-sky-900 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-100">
 														<span className="block">{presigned.label}</span>
 														{presigned.detail ? (
-															<span className="text-muted-foreground block font-normal">
+															<span className="block font-normal opacity-80">
 																{presigned.detail}
 															</span>
 														) : null}
+														<span className="mt-0.5 block font-normal opacity-80">
+															Viewer (auto)
+														</span>
 													</span>
 												) : null
 											})()}
 											{isEnpParticipant ? (
 												<span className="text-muted-foreground text-xs">ENP · signs last</span>
+											) : isPresigned ? (
+												<span className="text-xs text-sky-700 dark:text-sky-300">
+													Already signed
+												</span>
 											) : pending || p.role === "guest_signer" ? (
 												<span className="flex shrink-0 flex-col items-end gap-1">
 													<span className="text-muted-foreground text-xs">

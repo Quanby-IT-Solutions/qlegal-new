@@ -76,3 +76,39 @@ export function transactionsSearch(
 	if (location.view !== "calendar") params.set("view", location.view)
 	return params.toString()
 }
+
+/**
+ * Phones open the ENP Transactions page on the list (with the week strip above it) instead
+ * of the month calendar. Only the bare page does: an explicit `view=` or an old `tab=` link
+ * still lands where it points, and desktop keeps the calendar default.
+ */
+export function effectiveTransactionsView(
+	location: TransactionsLocation,
+	params: URLSearchParams,
+	isMobile: boolean
+): TransactionsView {
+	if (
+		isMobile &&
+		location.directory === null &&
+		location.view === "calendar" &&
+		!params.has("view") &&
+		!params.has("tab")
+	) {
+		return "list"
+	}
+	return location.view
+}
+
+/**
+ * The query string for a Transactions location on a phone. Calendar is not the phone default,
+ * so it has to be spelled out (`view=calendar`) or the page would fall back to the list.
+ */
+export function mobileTransactionsSearch(
+	location: Omit<TransactionsLocation, "directory"> & { directory?: TransactionsDirectory }
+) {
+	const qs = transactionsSearch(location)
+	if (location.directory || location.view !== "calendar") return qs
+	const params = new URLSearchParams(qs)
+	params.set("view", "calendar")
+	return params.toString()
+}

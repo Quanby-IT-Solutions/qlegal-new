@@ -7,6 +7,7 @@ import {
 	matchesTransactionService,
 	mergeAppointmentLists,
 	monthGridDays,
+	notarizationCompleteByAppointment,
 	transactionCounterpart,
 	transactionStatus,
 	transactionViewDetailsDestination,
@@ -15,12 +16,78 @@ import {
 import { transactionsLocationFromParams, transactionsSearch } from "./transactions-view"
 
 describe("transactionStatus", () => {
-	it("shows confirmed, live and finished bookings as paid until the notary moves them", () => {
+	it("shows confirmed and live bookings as paid", () => {
 		expect(transactionStatus({ status: "confirmed", rescheduledAt: null })).toBe("paid")
+		expect(transactionStatus({ status: "in_session", rescheduledAt: null })).toBe("paid")
+	})
+
+	it("shows an ended session as paid until the work is finished, not Rescheduled", () => {
 		expect(transactionStatus({ status: "ended", rescheduledAt: undefined })).toBe("paid")
-		expect(transactionStatus({ status: "in_session", rescheduledAt: "2026-10-10T00:00:00Z" })).toBe(
-			"rescheduled"
-		)
+		expect(
+			transactionStatus({
+				status: "ended",
+				rescheduledAt: "2026-12-04T02:26:00Z",
+				canStart: false,
+				appointmentPurpose: "notarization",
+				enbSigningStatus: "not_started",
+			})
+		).toBe("paid")
+	})
+
+	it("shows Completed once the session ended and the notarization is finished", () => {
+		expect(
+			transactionStatus(
+				{
+					status: "ended",
+					rescheduledAt: "2026-12-04T02:26:00Z",
+					canStart: false,
+					appointmentPurpose: "notarization",
+					enbSigningStatus: "not_started",
+				},
+				{ notarizationComplete: true }
+			)
+		).toBe("completed")
+		expect(
+			transactionStatus({
+				status: "ended",
+				rescheduledAt: null,
+				appointmentPurpose: "notarization",
+				enbSigningStatus: "completed",
+			})
+		).toBe("completed")
+		expect(
+			transactionStatus({
+				status: "ended",
+				rescheduledAt: null,
+				appointmentPurpose: "consultation",
+				enbSigningStatus: "not_started",
+			})
+		).toBe("completed")
+	})
+
+	it("shows Rescheduled only while a confirmed booking is waiting on the new start window", () => {
+		expect(
+			transactionStatus({
+				status: "confirmed",
+				rescheduledAt: "2026-12-03T00:00:00Z",
+				canStart: false,
+			})
+		).toBe("rescheduled")
+		// A live or finished session that was moved earlier is not still "Rescheduled".
+		expect(
+			transactionStatus({
+				status: "in_session",
+				rescheduledAt: "2026-12-03T00:00:00Z",
+				canStart: true,
+			})
+		).toBe("paid")
+		expect(
+			transactionStatus({
+				status: "confirmed",
+				rescheduledAt: "2026-12-03T00:00:00Z",
+				canStart: true,
+			})
+		).toBe("paid")
 	})
 
 	it("shows waived confirmed bookings as free", () => {
@@ -34,11 +101,20 @@ describe("transactionStatus", () => {
 		).toBe("free")
 		expect(
 			transactionStatus({
-				status: "ended",
+				status: "confirmed",
 				rescheduledAt: null,
 				bookingPaymentMethod: "waived",
 			})
 		).toBe("free")
+		// An ended waived consultation is finished work, not a free upcoming slot.
+		expect(
+			transactionStatus({
+				status: "ended",
+				rescheduledAt: null,
+				appointmentPurpose: "consultation",
+				bookingPaymentMethod: "waived",
+			})
+		).toBe("completed")
 		expect(
 			transactionStatus({
 				status: "confirmed",
@@ -131,6 +207,20 @@ describe("matchesTransactionService", () => {
 	})
 })
 
+describe("notarizationCompleteByAppointment", () => {
+	it("maps finished uploads to their approved appointment id", () => {
+		const map = notarizationCompleteByAppointment([
+			{ approvedAppointmentId: "apt-1", notarizationComplete: true },
+			{ approvedAppointmentId: "apt-2", notarizationComplete: false },
+			{ approvedAppointmentId: "  apt-3  ", notarizationComplete: true },
+			{ approvedAppointmentId: null, notarizationComplete: true },
+		])
+		expect(map.get("apt-1")).toBe(true)
+		expect(map.get("apt-2")).toBeUndefined()
+		expect(map.get("apt-3")).toBe(true)
+	})
+})
+
 describe("groupTransactionsByDay", () => {
 	it("groups by local day, earliest first, and skips unpaid bookings", () => {
 		const make = (id: string, scheduledAt: string, status: "confirmed" | "pending") =>
@@ -144,6 +234,24 @@ describe("groupTransactionsByDay", () => {
 		const day = byDay.get("2026-10-15") ?? []
 		expect(day.map(t => t.appointment.id)).toEqual(["early", "late"])
 		expect(day[0]!.end.getHours()).toBe(10)
+	})
+
+	it("labels a finished, previously rescheduled session as completed", () => {
+		const start = new Date(2026, 11, 4, 10, 30).toISOString()
+		const appointment = {
+			id: "campaign-19",
+			scheduledAt: start,
+			status: "ended",
+			durationMinutes: 30,
+			rescheduledAt: "2026-12-04T02:26:00Z",
+			canStart: false,
+			appointmentPurpose: "notarization",
+			enbSigningStatus: "not_started",
+		} as never
+		const paid = groupTransactionsByDay([appointment])
+		expect(paid.get("2026-12-04")?.[0]?.status).toBe("paid")
+		const done = groupTransactionsByDay([appointment], new Map([["campaign-19", true]]))
+		expect(done.get("2026-12-04")?.[0]?.status).toBe("completed")
 	})
 })
 
@@ -248,6 +356,32 @@ describe("transactionViewDetailsDestination", () => {
 		})
 	})
 
+	it("opens the transaction's upload page for a client's ended appointment", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "apt-1", status: "ended" }, uploads, {
+				endedOpensPage: true,
+			})
+		).toEqual({ kind: "upload", uploadId: "upload-1" })
+	})
+
+	it("opens the booking's own page for a client's ended appointment without an upload", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "direct", status: "ended" }, uploads, {
+				endedOpensPage: true,
+			})
+		).toEqual({ kind: "appointment", appointmentId: "direct" })
+	})
+
+	it("keeps the sheet for an invited signer's ended appointment with no upload", () => {
+		expect(
+			transactionViewDetailsDestination(
+				{ id: "direct", status: "ended", viewerIsGuestInvitee: true },
+				uploads,
+				{ endedOpensPage: true }
+			)
+		).toEqual({ kind: "sheet" })
+	})
+
 	it("opens the upload page for in-progress upload-linked bookings", () => {
 		expect(
 			transactionViewDetailsDestination({ id: "apt-1", status: "confirmed" }, uploads)
@@ -257,6 +391,32 @@ describe("transactionViewDetailsDestination", () => {
 	it("opens the ledger sheet when there is no linked upload", () => {
 		expect(
 			transactionViewDetailsDestination({ id: "direct", status: "confirmed" }, uploads)
+		).toEqual({ kind: "sheet" })
+	})
+
+	it("opens the booking page for a confirmed appointment when opensPage is set", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "direct", status: "confirmed" }, uploads, {
+				opensPage: true,
+			})
+		).toEqual({ kind: "appointment", appointmentId: "direct" })
+	})
+
+	it("still prefers the upload page when opensPage is set", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "apt-1", status: "confirmed" }, uploads, {
+				opensPage: true,
+			})
+		).toEqual({ kind: "upload", uploadId: "upload-1" })
+	})
+
+	it("keeps the sheet for an invited signer even when opensPage is set", () => {
+		expect(
+			transactionViewDetailsDestination(
+				{ id: "direct", status: "confirmed", viewerIsGuestInvitee: true },
+				uploads,
+				{ opensPage: true }
+			)
 		).toEqual({ kind: "sheet" })
 	})
 })

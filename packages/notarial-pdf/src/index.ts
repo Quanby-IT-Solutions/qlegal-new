@@ -78,6 +78,8 @@ export {
 export { assertNotaryTextFitsV11 } from "./certificate-v11-render.js"
 export { certificateNotaryPrefill, type CertificateNotaryPrefill } from "./certificate-prefill.js"
 export {
+	CERTIFICATE_NOT_APPLICABLE,
+	CERTIFICATE_NOT_APPLICABLE_AFFIANT,
 	certificateDetailValues,
 	certificateNotarialRegistryId,
 	edstDetailLines,
@@ -201,6 +203,8 @@ export {
 	REFERENCE_SC_PORTALS,
 	CARD_CORNER_MARGIN,
 	CARD_LABEL_GAP,
+	CTC_COPY_STAMP_FRAME,
+	ctcCopyStampBox,
 	MIN_CARD_SCALE,
 	referenceCardBorderPath,
 	referenceDocumentCard,
@@ -208,6 +212,11 @@ export {
 	notarialPageLayouts,
 	placedSealCard,
 	stampNotarialDocumentPages,
+	JUANNOTARIO_FOOTER_NOTE,
+	PRC_FOOTER_NOTE,
+	DFA_FOOTER_NOTE,
+	FOOTER_NOTE_FRAME,
+	footerNoteLayout,
 	type DocumentPageStamp,
 	type NotarialPageLayout,
 	describeFrameSkips,

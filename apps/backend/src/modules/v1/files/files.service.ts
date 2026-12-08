@@ -20,6 +20,7 @@ import type { Express, Response } from "express"
 
 import {
 	canAccessRenSessionRecording,
+	MANUAL_ID_IMAGE_MAX_BYTES,
 	pdfIsEncrypted,
 	type AdminUploadEnpCommissionCertificateFields,
 	type AdminUploadEnpCommissionCertificateResult,
@@ -64,6 +65,7 @@ import {
 import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { QuoteExternalPaymentService } from "@/modules/v1/quote-external-payment/quote-external-payment.service"
+import { isCtcSourceCopyLockedForViewer } from "@/modules/v1/document-review-requests/lib/ctc-download-gate"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -109,6 +111,7 @@ import {
 	type PresignedPdfCapture,
 	type PresignedPdfUploadInfo,
 } from "./lib/presigned-pdf"
+import { sniffManualIdImageMime } from "./lib/sniff-manual-id-image"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 import {
 	readUploadHead,
@@ -871,6 +874,44 @@ export class FilesService {
 		}
 	}
 
+	/**
+	 * Super admin uploads one side of a government ID HyperVerge does not support, for the manual
+	 * ID record. Stored in `qlegal-kyc` as the target user's `kyc_id` file (like HyperVerge
+	 * artifacts). Images only (JPEG, PNG, WebP, by their bytes), at most 10 MB. Nothing about the
+	 * profile changes until the manual ID is saved.
+	 */
+	async adminUploadManualIdImage(args: {
+		targetUserId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		try {
+			if (args.file.size > MANUAL_ID_IMAGE_MAX_BYTES) {
+				throw new BadRequestException("The image is larger than 10 MB.")
+			}
+			const mime = sniffManualIdImageMime(await readUploadHead(args.file.path, 16))
+			if (!mime) {
+				throw new BadRequestException("Upload a JPEG, PNG or WebP image of the ID.")
+			}
+			const [target] = await db
+				.select({ id: users.id })
+				.from(users)
+				.where(and(eq(users.id, args.targetUserId), isNull(users.deletedAt)))
+				.limit(1)
+			if (!target) throw new NotFoundException("User not found.")
+			const subOrgId = await this.ensureKycOwnerSubOrgId(target.id)
+			const stored = await this.uploadMultipart({
+				subOrgId,
+				userId: target.id,
+				file: { ...args.file, mimetype: mime },
+				rawBucket: "qlegal-kyc",
+				rawPurpose: "kyc_id",
+			})
+			return { fileObjectId: stored.fileObjectId }
+		} finally {
+			await discardTempUpload(args.file)
+		}
+	}
+
 	private async storeAdminEnpCommissionCertificate(args: {
 		actorUserId: string
 		file: Express.Multer.File
@@ -1608,6 +1649,15 @@ export class FilesService {
 		if (!row) {
 			return null
 		}
+		// RON-201: the principal owns their CTC source copy, but may not read it (preview or
+		// download) until the originating ENP certifies and releases the copy.
+		if (
+			row.ownerUserId === ctx.userId &&
+			ctx.userId &&
+			(await isCtcSourceCopyLockedForViewer(fileId, ctx.userId))
+		) {
+			return null
+		}
 		if (fileTenantScope(ctx).includes(row.subOrgId)) {
 			return row
 		}
@@ -1748,6 +1798,8 @@ export class FilesService {
 
 		if (reviewLink) {
 			if (reviewLink.clientUserId === ctx.userId) {
+				// RON-201: same CTC source-copy lock for a copy the principal does not own.
+				if (await isCtcSourceCopyLockedForViewer(fileId, ctx.userId)) return null
 				return row
 			}
 			if (reviewLink.enpUserId === ctx.userId) {

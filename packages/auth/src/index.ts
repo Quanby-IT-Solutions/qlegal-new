@@ -17,6 +17,15 @@ export {
 } from "./config.js"
 export type { Session, User, Account, Verification } from "better-auth/types"
 
+export {
+	JUANNOTARYO_SIGNUP_CHANNEL,
+	PRC_SIGNUP_CHANNEL,
+	DFA_SIGNUP_CHANNEL,
+	SIGNUP_CHANNEL_HEADER,
+	signupChannelFromRequest,
+	type SignupChannel,
+} from "./signup-channel.js"
+
 export { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
 
 export type { AuthGoogleSignUpPayload } from "./google-signup.js"

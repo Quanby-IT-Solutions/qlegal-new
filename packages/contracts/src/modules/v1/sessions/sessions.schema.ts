@@ -284,6 +284,11 @@ export const JoinTokenPayloadSchema = z.object({
 	clientNoShowGraceMinutes: z.number().int().positive().optional(),
 	/** Minutes after session start before client may cancel as ENP no-show. */
 	enpNoShowGraceMinutes: z.number().int().positive().optional(),
+	/**
+	 * The uploader ticked "I'm not a signer" on every document: the booking client is not
+	 * required to join, so the ENP sees no client no-show UI.
+	 */
+	uploaderRequesterOnly: z.boolean().optional(),
 })
 
 export const IssueGuestJoinTokenInputSchema = z.object({
@@ -396,6 +401,16 @@ export const GrantEnpFaultMeetingExtensionResultSchema = z.object({
 	tokenDebt: z.number().int().nonnegative(),
 	sessionRoomId: z.string().nullable(),
 })
+
+/**
+ * Cancel an unpaid Client-pays extension wait and grant the same block as ENP-covers
+ * (₱0 client / 1 Qredit). Same payload shape as {@link GrantEnpFaultMeetingExtensionInputSchema}.
+ */
+export const SwitchPendingExtensionToEnpFaultInputSchema =
+	GrantEnpFaultMeetingExtensionInputSchema
+
+export const SwitchPendingExtensionToEnpFaultResultSchema =
+	GrantEnpFaultMeetingExtensionResultSchema
 
 export const UnfinishedExtensionChoiceSchema = z.object({
 	choiceRequired: z.boolean(),
@@ -628,6 +643,18 @@ export const MeetingSignerParticipantSchema = z.object({
 	signingStatus: z.enum(["pre_signed", "to_sign"]).optional(),
 	signedAt: z.string().nullable().optional(),
 	signedLocation: z.string().nullable().optional(),
+	/** The uploader listed this person as a signer on this document (REN/IEN, not hybrid). */
+	onUploadList: z.boolean().optional(),
+	/** Name and role as typed on the upload. */
+	uploadName: z.string().nullable().optional(),
+	uploadRole: z.enum(["principal", "witness"]).optional(),
+	/** This document's upload is "Only me": the uploader is its only signer. */
+	documentOnlyMe: z.boolean().optional(),
+	/**
+	 * Booking client only: they ticked "I'm not a signer" on this document, so Add Signers
+	 * leaves them out of the selectable signers.
+	 */
+	documentUploaderRequesterOnly: z.boolean().optional(),
 })
 
 export const ListMeetingDocumentSignersInputSchema = z.object({

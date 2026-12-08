@@ -22,13 +22,14 @@ import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
-import { IenGuestSessionStatusCard } from "@/features/appointments/components/ien-guest-session-status-card"
 import { AppointmentRegistrationIntakeSection } from "@/features/appointments/components/appointment-registration-intake-section"
+import { IenGuestSessionStatusCard } from "@/features/appointments/components/ien-guest-session-status-card"
 import {
 	appointmentStatusDisplayLabel,
 	NOTARIZATION_TYPE_LABELS,
 	SESSION_MODE_LABELS,
 } from "@/features/appointments/lib/labels"
+import { useBookingClientSessionEntry } from "@/features/appointments/lib/use-booking-client-session-entry"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import { clientAppointmentNextStep } from "@/features/session-flow/lib/next-step-guidance"
@@ -108,7 +109,7 @@ function TransactionDetailsBody({
 	viewerIsClient: boolean
 	notarizationComplete: boolean | null
 }) {
-	const calendarStatus = transactionStatus(appointment)
+	const calendarStatus = transactionStatus(appointment, { notarizationComplete })
 	const clientStatus = clientStatusFromAppointment(appointment, { notarizationComplete })
 	const start = transactionStart(appointment)
 	const end = start ? new Date(start.getTime() + appointment.durationMinutes * 60_000) : null
@@ -121,6 +122,7 @@ function TransactionDetailsBody({
 		appointmentPurpose: appointment.appointmentPurpose,
 		clientStatus,
 	})
+	const sessionEntry = useBookingClientSessionEntry(appointment, viewerIsClient)
 	const signedQ = useSignedDocumentsQuery(replaceOriginals)
 	const notarizedLink = notarizedDocumentLinkState({
 		replaceOriginals,
@@ -216,6 +218,11 @@ function TransactionDetailsBody({
 							notarizationComplete,
 						})}
 					/>
+				) : null}
+				{viewerIsClient && sessionEntry ? (
+					<Link href={sessionEntry.href} className={cn(buttonVariants(), "w-full")}>
+						Join session
+					</Link>
 				) : null}
 				{appointment.viewerIsGuestInvitee
 					? (() => {

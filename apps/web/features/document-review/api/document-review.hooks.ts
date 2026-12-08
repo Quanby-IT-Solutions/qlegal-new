@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
@@ -5,12 +6,11 @@ import {
 	type AcceptDocumentReviewQuote,
 	type ApproveCtcReview,
 	type ApproveDocumentReviewRequest,
-	type DenyCtcReview,
-	type SendCtcReviewQuote,
 	type CancelDocumentReviewRequest,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
+	type DenyCtcReview,
 	type DocumentReviewClientKycId,
 	type DocumentReviewRequest,
 	type EnpClient,
@@ -19,6 +19,7 @@ import {
 	type ReplaceDocumentReviewFile,
 	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
+	type SendCtcReviewQuote,
 	type SendDocumentReviewQuote,
 	type UploadDocumentReviewFileVersion,
 } from "@repo/contracts"
@@ -38,6 +39,28 @@ function reviewNeedsLiveRefresh(request: DocumentReviewRequest | undefined): boo
 	return (request.childAppointmentIds?.length ?? 0) === 0
 }
 
+/** open/pending wait for a claim or quote; quote_sent and pending REN-split stay on the faster poll. */
+function reviewIsWaitingForLiveUpdate(request: DocumentReviewRequest | undefined): boolean {
+	if (!request) return false
+	if (request.status === "open" || request.status === "pending") return true
+	return reviewNeedsLiveRefresh(request)
+}
+
+function reviewRequestRefetchInterval(
+	request: DocumentReviewRequest | undefined,
+	error: unknown
+): number | false {
+	const isWaiting = reviewIsWaitingForLiveUpdate(request)
+	// On error, last successful data (if any) still tells us the status. If the
+	// first fetch failed and there is no data, status is unknown — keep a 30s
+	// backoff so a transient 500 can recover without a reload or visibility event.
+	if (error) {
+		return isWaiting || !request ? 30_000 : false
+	}
+	if (!isWaiting) return false
+	return reviewNeedsLiveRefresh(request) ? 3_000 : 12_000
+}
+
 export function useDocumentReviewRequestsQuery() {
 	return useQuery<DocumentReviewRequest[]>({
 		...api.documentReviewRequest.list.queryOptions({
@@ -55,19 +78,40 @@ export function useDocumentReviewRequestsQuery() {
 }
 
 export function useDocumentReviewRequestQuery(id: string | undefined) {
-	return useQuery<DocumentReviewRequest>({
+	const query = useQuery<DocumentReviewRequest>({
 		...api.documentReviewRequest.get.queryOptions({
 			input: { id: id ?? "__none__" },
 		}),
 		enabled: Boolean(id),
 		staleTime: 0,
 		refetchOnWindowFocus: true,
-		refetchInterval: query => {
-			if (query.state.error) return false
-			return reviewNeedsLiveRefresh(query.state.data) ? 3_000 : false
-		},
+		refetchInterval: queryState =>
+			reviewRequestRefetchInterval(queryState.state.data, queryState.state.error),
 		refetchIntervalInBackground: false,
 	})
+
+	const refetch = query.refetch
+	const waiting = Boolean(id) && reviewIsWaitingForLiveUpdate(query.data)
+
+	useEffect(() => {
+		if (!waiting) return
+
+		const onVisibilityChange = () => {
+			if (document.visibilityState === "visible") void refetch()
+		}
+		const onPageShow = () => {
+			void refetch()
+		}
+
+		document.addEventListener("visibilitychange", onVisibilityChange)
+		window.addEventListener("pageshow", onPageShow)
+		return () => {
+			document.removeEventListener("visibilitychange", onVisibilityChange)
+			window.removeEventListener("pageshow", onPageShow)
+		}
+	}, [waiting, refetch])
+
+	return query
 }
 
 export function useCreateDocumentReviewRequestMutation() {
@@ -190,8 +234,28 @@ export function useSendCtcQuoteMutation() {
 	return useMutation({
 		mutationFn: async (input: SendCtcReviewQuote) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-			(orpcClient as any).documentReviewRequest.sendCtcQuote(input) as Promise<DocumentReviewRequest>,
+			(orpcClient as any).documentReviewRequest.sendCtcQuote(
+				input
+			) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+/**
+ * RON-209: the originating ENP hands a paid Certified True Copy to QuickSign when the automatic
+ * handoff stalled. Rejects with the server's reason so the ENP sees why it cannot start.
+ */
+export function useStartCtcCertificationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.startCtcCertification(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})

@@ -133,4 +133,52 @@ describe("QuoteSigningPartyList", () => {
 		expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
 		expect(screen.queryByRole("button")).not.toBeInTheDocument()
 	})
+
+	it("hides a requester-only uploader and keeps status callbacks on the original party index", async () => {
+		const user = userEvent.setup()
+		const onPartySigningStatusChange = vi.fn()
+		render(
+			<QuoteSigningPartyList
+				parties={[
+					{ ...principal, name: "Uploader Only", requesterOnly: true, signingStatus: null },
+					{
+						...witness,
+						role: "client",
+						signingStatus: "pre_signed",
+						signedAt: "2026-10-01",
+					},
+				]}
+				signingMode="pre_signed"
+				expectedSessionSignerCount={2}
+				partyStructure="multiple"
+				editable
+				onPartySigningStatusChange={onPartySigningStatusChange}
+			/>
+		)
+
+		expect(screen.queryByText(/Uploader Only/)).not.toBeInTheDocument()
+		expect(screen.getByText(/Ana L\. Reyes — Principal/)).toBeInTheDocument()
+
+		await user.click(screen.getByRole("combobox", { name: /Signing status for Ana/i }))
+		await user.click(await screen.findByRole("option", { name: "Unsigned" }))
+		expect(onPartySigningStatusChange).toHaveBeenCalledWith(1, "to_sign")
+	})
+
+	it("counts only signing parties in the mismatch warning when the uploader is requester-only", () => {
+		render(
+			<QuoteSigningPartyList
+				parties={[
+					{ ...principal, requesterOnly: true },
+					{ ...witness, role: "client", signedAt: null },
+				]}
+				signingMode="live"
+				expectedSessionSignerCount={4}
+			/>
+		)
+
+		expect(screen.getByRole("status")).toHaveTextContent(
+			"The client listed 1 signing party, which calls for 2 session signers. This quote is set to 4."
+		)
+		expect(screen.queryByText(/Juan P\. dela Cruz/)).not.toBeInTheDocument()
+	})
 })

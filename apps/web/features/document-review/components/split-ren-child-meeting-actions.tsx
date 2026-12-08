@@ -36,11 +36,14 @@ export function SplitRenChildMeetingActions({
 	childAppointmentIds,
 	slots,
 	viewerIsEnp,
+	hideClientMeetingActions = false,
 }: {
 	childAppointmentIds: string[]
 	slots: SessionSignerSlot[]
 	/** Non-ENP viewers (booking client) may only start/join their own signer meeting. */
 	viewerIsEnp: boolean
+	/** Booking client ticked "I'm not a signer" on every document: no start/join for them. */
+	hideClientMeetingActions?: boolean
 }) {
 	const queryClient = useQueryClient()
 	const meetings = splitRenSignerMeetings({ slots, childAppointmentIds })
@@ -83,7 +86,10 @@ export function SplitRenChildMeetingActions({
 			{meetings.map((meeting, index) => {
 				const appointment = childAppointments[index]
 
-				if (!viewerIsEnp && meeting.childAppointmentId !== bookingClientChildId) {
+				if (
+					!viewerIsEnp &&
+					(hideClientMeetingActions || meeting.childAppointmentId !== bookingClientChildId)
+				) {
 					return (
 						<span
 							key={meeting.childAppointmentId}

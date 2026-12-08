@@ -216,6 +216,19 @@ describe("AppointmentsController source contract", () => {
 		expect(acceptQuote).toContain("Choose how you will pay this quote before accepting")
 		expect(acceptQuote).toContain("findSucceededMeetingPaymentIntent")
 		expect(acceptQuote).not.toContain("quoteCoveredByWalletCredit")
+		// RON-188: CTC quote shells cannot be finalized via cash / billed / waived.
+		expect(acceptQuote).toContain("findCtcReviewForQuoteAppointment")
+		expect(acceptQuote).toContain("CTC_CASH_ACCEPT_BLOCKED_MESSAGE")
+	})
+
+	it("RON-187: confirmExternalQuotePayment is idempotent when the intent already succeeded", () => {
+		const confirm = serviceSource.slice(
+			serviceSource.indexOf("async confirmExternalQuotePayment("),
+			serviceSource.indexOf("async recordExternalQuotePaymentProofReceived(")
+		)
+		expect(confirm).toContain("latestOpenIntent")
+		expect(confirm).toContain("findSucceededMeetingPaymentIntent")
+		expect(confirm).toContain("healOnlineBookingPaymentSideEffects")
 	})
 
 	it("stamps reassignment replacement appointments with source workspace", () => {

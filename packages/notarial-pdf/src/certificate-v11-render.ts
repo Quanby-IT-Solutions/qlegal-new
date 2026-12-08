@@ -325,6 +325,29 @@ export function fitInkInSlotV11(
 // ---------------------------------------------------------------- chrome ---
 
 /**
+ * Signer-table grid rules (horizontal + vertical).
+ *
+ * Drawn during compose and again after the act's cell white-outs: a 0.75 pt
+ * rule that shares an edge with a later white fill can disappear entirely
+ * under viewer rasterization (especially the identity/issuance divider), so
+ * the sealed page must paint the rules last.
+ */
+function drawSignerTableRulesV11(page: PDFPage, layout: CertificateLayout): void {
+	const shifts = shiftsOf(layout)
+	const top = shifts.top
+	const rows = layout.signerCapacity
+	const t = V.table
+	const edges = t.columnEdges
+	const ruleTops = [
+		t.headerT0 + top,
+		...Array.from({ length: rows + 1 }, (_u, i) => t.headerRuleT + top + i * ROW_PITCH),
+	]
+	for (const ruleTop of ruleTops) fillT(page, t.x0, ruleTop, t.x1 - 0.004, ruleTop + BORDER)
+	const tableBottom = t.firstRowBottomT + belowTable(shifts)
+	for (const left of edges) fillT(page, left, t.headerT0 + top, left + BORDER, tableBottom)
+}
+
+/**
  * The static page: the three boxes, the signer table, the notary card's
  * frame, the ENB and eDST boxes and their printed captions, and the QR
  * captions. Nothing here depends on an act or a notary.
@@ -337,7 +360,6 @@ export function drawCertificateChromeV11(
 	const shift = shiftOf(layout)
 	const shifts = shiftsOf(layout)
 	const top = shifts.top
-	const rows = layout.signerCapacity
 	const [a, b, c] = layout.bounds.containers ?? []
 	if (!a || !b || !c) throw new Error("v11 layout has no containers")
 
@@ -355,15 +377,7 @@ export function drawCertificateChromeV11(
 		const right = k === 2 ? t.x1 - BORDER : edges[k + 1]!
 		fillT(page, left, t.headerFillT0 + top, right, t.headerFillT1 + top, HEADER_FILL)
 	}
-	// Horizontal rules: the top, the header/body rule, and one under each row.
-	const ruleTops = [
-		t.headerT0 + top,
-		...Array.from({ length: rows + 1 }, (_u, i) => t.headerRuleT + top + i * ROW_PITCH),
-	]
-	for (const top of ruleTops) fillT(page, t.x0, top, t.x1 - 0.004, top + BORDER)
-	// Vertical rules, full height of the table.
-	const tableBottom = t.firstRowBottomT + belowTable(shifts)
-	for (const left of edges) fillT(page, left, t.headerT0 + top, left + BORDER, tableBottom)
+	drawSignerTableRulesV11(page, layout)
 
 	const headers = ["NAME OF SIGNERS", "VALID ID AND NUMBER", "DATE AND PLACE OF ISSUANCE"]
 	headers.forEach((label, k) => {
@@ -378,7 +392,6 @@ export function drawCertificateChromeV11(
 			t.headerBaselineT + top
 		)
 	})
-
 	// --- the notary card -------------------------------------------------------
 	const card = V.card
 	const cardT0 = card.t0 + shift

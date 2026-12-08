@@ -160,6 +160,16 @@ export type QsignAttestationGate = {
 		signerUserId: string
 	}): Promise<void>
 	/**
+	 * Persist the caller's notarial attestation when required and still missing.
+	 * Used after electronic signing assent so a lobby/sessionStorage-only ack cannot
+	 * leave signing blocked with "Acknowledge the notarial certification…".
+	 */
+	ensureRecordedForMeetingSign?(args: {
+		appointmentId: string
+		documentFileObjectId: string
+		signerUserId: string
+	}): Promise<void>
+	/**
 	 * The QuickSign-project copy (pre-signed IEN documents are signed and sealed there):
 	 * the appointment's ENP owes the same certification as on the meeting copy.
 	 */

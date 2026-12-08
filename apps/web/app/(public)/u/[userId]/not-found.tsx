@@ -25,6 +25,7 @@ export default async function PublicProfileNotFound() {
 			<Navbar
 				user={user ? { name: user.name, email: user.email, image: user.image } : null}
 				homeHref={homeHrefForRole(profile?.role)}
+				role={profile?.role}
 				items={landingNavItemsForSubpage()}
 			/>
 			<main className="mx-auto w-full max-w-xl px-4 pt-32 pb-16 sm:px-6">

@@ -6,6 +6,7 @@ import {
 	CLIENT_EXTENSION_REQUEST_LIFECYCLE,
 	confirmedExtensionAnnouncement,
 	evaluateEnpFaultExtension,
+	hasOpenUnpaidClientPaysExtensionWait,
 	guestMeetingTimeBlockPayload,
 	holdsSessionForEnpDecision,
 	meetingTimeRecipientIds,
@@ -142,6 +143,16 @@ describe("evaluateEnpFaultExtension", () => {
 		if (!decision.ok) expect(decision.code).toBe("notarization_complete")
 	})
 
+	it("allows a Client-pays → ENP-covers switch after notarization is complete", () => {
+		const decision = evaluateEnpFaultExtension(
+			faultInput({
+				notarizationComplete: true,
+				allowWhenNotarizationComplete: true,
+			})
+		)
+		expect(decision.ok).toBe(true)
+	})
+
 	it("refuses a second open extension", () => {
 		const decision = evaluateEnpFaultExtension(faultInput({ extensionAlreadyOpen: true }))
 		expect(decision.ok).toBe(false)
@@ -170,6 +181,35 @@ describe("evaluateEnpFaultExtension", () => {
 		const closed = evaluateEnpFaultExtension(faultInput({ meetingEndsAtMs: null }))
 		expect(closed.ok).toBe(false)
 		if (!closed.ok) expect(closed.code).toBe("offer_closed")
+	})
+})
+
+describe("hasOpenUnpaidClientPaysExtensionWait", () => {
+	it("is open when the room wait flag is set", () => {
+		expect(
+			hasOpenUnpaidClientPaysExtensionWait({
+				extensionRequestedAt: new Date(),
+				unpaidApprovedRequest: false,
+			})
+		).toBe(true)
+	})
+
+	it("is open for an approved unpaid client_request without a room flag", () => {
+		expect(
+			hasOpenUnpaidClientPaysExtensionWait({
+				extensionRequestedAt: null,
+				unpaidApprovedRequest: true,
+			})
+		).toBe(true)
+	})
+
+	it("is closed when neither wait signal is present", () => {
+		expect(
+			hasOpenUnpaidClientPaysExtensionWait({
+				extensionRequestedAt: null,
+				unpaidApprovedRequest: false,
+			})
+		).toBe(false)
 	})
 })
 

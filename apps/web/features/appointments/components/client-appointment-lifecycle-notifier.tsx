@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { Appointment, ListMeetingDocumentSignersResult } from "@repo/contracts"
+import type { Appointment, DocumentReviewRequest, ListMeetingDocumentSignersResult } from "@repo/contracts"
 
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -18,6 +18,7 @@ import {
 	clientBookingQuoteSentToastCopy,
 	clientRenSessionReadyToastCopy,
 } from "@/features/appointments/lib/client-appointment-lifecycle-toast"
+import { bookingClientIsRequesterOnly } from "@/features/appointments/lib/appointment-requester-only"
 import { viewerSessionEntry } from "@/features/appointments/lib/viewer-session-entry"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -66,6 +67,27 @@ async function fetchAppointment(appointmentId: string): Promise<Appointment | nu
 	} catch {
 		return null
 	}
+}
+
+async function fetchReviewRequests(): Promise<DocumentReviewRequest[]> {
+	try {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+		return ((await (orpcClient as any).documentReviewRequest.list({})) ?? []) as DocumentReviewRequest[]
+	} catch {
+		return []
+	}
+}
+
+/**
+ * A booking client who ticked "I'm not a signer" on every document doesn't need the
+ * "Join Session" prompt when the REN starts.
+ */
+async function skipJoinPromptForRequesterOnly(
+	appointment: Appointment | null,
+	viewerUserId: string | null | undefined
+): Promise<boolean> {
+	if (!appointment || !viewerUserId || appointment.clientId !== viewerUserId) return false
+	return bookingClientIsRequesterOnly(await fetchReviewRequests(), appointment, viewerUserId)
 }
 
 function invalidateAppointment(
@@ -208,7 +230,8 @@ export function ClientAppointmentLifecycleNotifier() {
 				if (onMeetingPath(appointmentId)) return
 				invalidateAppointment(queryClient, appointmentId)
 
-				void fetchAppointment(appointmentId).then(appointment => {
+				void fetchAppointment(appointmentId).then(async appointment => {
+					if (await skipJoinPromptForRequesterOnly(appointment, viewerUserId)) return
 					const target = sessionTarget(appointmentId, appointment)
 					const copy = clientRenSessionReadyToastCopy(
 						appointment ?? {
@@ -241,6 +264,7 @@ export function ClientAppointmentLifecycleNotifier() {
 
 			const documentId = payload.documentFileObjectId?.trim() || null
 			void fetchAppointment(appointmentId).then(async appointment => {
+				if (await skipJoinPromptForRequesterOnly(appointment, viewerUserId)) return
 				const target = sessionTarget(appointmentId, appointment)
 				// Nothing left to open (finished, or not this viewer's session): no prompt.
 				if (appointment && !target.ien && !target.href.endsWith("/lobby")) return

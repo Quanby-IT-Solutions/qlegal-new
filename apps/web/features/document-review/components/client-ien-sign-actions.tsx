@@ -152,14 +152,17 @@ export function buildClientIenSignItems(input: {
 	})
 }
 
+export const WAITING_SIGNING_LINK_HINT = "Available once your notary sends the signing link."
+
 function turnHint(turn: ClientIenSignTurn): string {
 	if (turn === "ready") return "Your turn to sign this document."
 	if (turn === "done") return "This document is already signed."
-	if (turn === "waiting-link") return "Available once your notary sends the signing link."
+	if (turn === "waiting-link") return WAITING_SIGNING_LINK_HINT
 	return "Available when it is this document's turn to sign."
 }
 
-const ENP_LOCATION_REQUIRED_HINT = "Available after your notary verifies the signing location."
+export const ENP_LOCATION_REQUIRED_HINT =
+	"Available after your notary verifies the signing location."
 const PRESENCE_BEFORE_SIGNING_HINT = "We’ll verify your presence before opening the signing ceremony."
 
 function actionHint(item: ClientIenSignItem, actionDisabled: boolean): string {
@@ -167,6 +170,31 @@ function actionHint(item: ClientIenSignItem, actionDisabled: boolean): string {
 		return actionDisabled ? ENP_LOCATION_REQUIRED_HINT : PRESENCE_BEFORE_SIGNING_HINT
 	}
 	return turnHint(item.turn)
+}
+
+/** Sign IEN in the mobile sticky footer: enabled with a link, or disabled with its own hint. */
+export type ClientIenFooterSignState =
+	| { enabled: true; href: Route }
+	| { enabled: false; reason: "waiting-link" | "location"; hint: string }
+
+/**
+ * Whether the phone footer's Sign IEN can open the signing link. Enabled only on the
+ * document whose turn it is once the ENP has sent the links and verified the location.
+ */
+export function clientIenFooterSignState(input: {
+	documents: ClientIenSignDocument[]
+	activeIenSigning: ClientIenActiveSigning | null
+	currentIndex: number
+	actionDisabled: boolean
+}): ClientIenFooterSignState {
+	const ready = buildClientIenSignItems(input).find(item => item.turn === "ready" && item.href)
+	if (!ready?.href) {
+		return { enabled: false, reason: "waiting-link", hint: WAITING_SIGNING_LINK_HINT }
+	}
+	if (input.actionDisabled) {
+		return { enabled: false, reason: "location", hint: ENP_LOCATION_REQUIRED_HINT }
+	}
+	return { enabled: true, href: ready.href }
 }
 
 function SignIenButton({

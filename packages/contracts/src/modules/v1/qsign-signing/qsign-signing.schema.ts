@@ -135,7 +135,8 @@ export const FieldPlacementStatusSchema = z.object({
 export const FrameSkipSchema = z.object({
 	/** 1-based page number in the package, as the backdrop shows it. */
 	pageNumber: z.number().int().positive(),
-	part: z.enum(["header", "footer", "page"]),
+	/** `ctcStamp`: the RON-236 "CERTIFIED TRUE COPY" stamp on a Certified True Copy's copied page. */
+	part: z.enum(["header", "footer", "page", "ctcStamp"]),
 	code: z.enum(["PAGE_TOO_SMALL"]),
 	/** Short machine-oriented reason, for logs and audit. */
 	reason: z.string(),

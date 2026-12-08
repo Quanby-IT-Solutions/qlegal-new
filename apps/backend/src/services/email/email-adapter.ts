@@ -3,6 +3,10 @@ import {
 	NOTARIAL_RECORD_EMAIL_SUBJECTS,
 	type NotarialRecordEmailTemplate,
 } from "@/modules/v1/notarial-record-requests/lib/notarial-record-step-emails"
+import {
+	NOTARIAL_REQUEST_EMAIL_SUBJECTS,
+	type NotarialRequestEmailTemplate,
+} from "@/modules/v1/notarial-requests/lib/notarial-request-step-emails"
 
 export const EMAIL_ADAPTER = Symbol("EMAIL_ADAPTER")
 
@@ -69,6 +73,7 @@ export type TransactionalEmailTemplate =
 	| "ctc_quote_sent"
 	| "ctc_paid_ready_enp"
 	| NotarialRecordEmailTemplate
+	| NotarialRequestEmailTemplate
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -204,7 +209,7 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	failed_client_upload_attempt: "A client tried to upload but it did not go through",
 	upload_not_accepted: "A notary did not accept your upload",
 	open_pool_upload_completeness_reminder: "Please review your uploaded document",
-	open_pool_upload_expired: "Your upload expired — please upload again",
+	open_pool_upload_expired: "Your upload closed — please upload again",
 	quote_sent: "Your notary sent a quote",
 	quote_sent_enp: "Your quote was sent to the client",
 	quote_payment_deadline: "Your notary sent a payment notice",
@@ -225,6 +230,7 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	ctc_quote_sent: "Your Certified True Copy fee quote",
 	ctc_paid_ready_enp: "Certified True Copy paid — ready for you to certify",
 	...NOTARIAL_RECORD_EMAIL_SUBJECTS,
+	...NOTARIAL_REQUEST_EMAIL_SUBJECTS,
 }
 
 /**

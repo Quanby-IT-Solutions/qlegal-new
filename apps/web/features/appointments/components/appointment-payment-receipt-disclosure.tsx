@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
@@ -50,6 +50,35 @@ function receiptMethodNote(cashPayment: boolean, billingArrangement: boolean): s
 	if (billingArrangement) return " (billing arrangement)"
 	if (cashPayment) return " (cash)"
 	return ""
+}
+
+/** Flat page row (IEN mobile): Payment receipt / View breakdown, the total and a chevron. */
+function ReceiptRowTrigger({
+	totalPhp,
+	cashPayment,
+	billingArrangement,
+}: {
+	totalPhp: number
+	cashPayment: boolean
+	billingArrangement: boolean
+}) {
+	const methodNote = receiptMethodNote(cashPayment, billingArrangement)
+	return (
+		<>
+			<span className="min-w-0 flex-1">
+				<span className="block text-base leading-snug font-semibold">Payment receipt</span>
+				<span className="text-primary block text-sm leading-snug font-semibold">
+					View breakdown{methodNote}
+				</span>
+			</span>
+			<span className="shrink-0 text-lg font-bold tabular-nums">{formatFeePhp(totalPhp)}</span>
+			<HugeiconsIcon
+				icon={ArrowRight01Icon}
+				strokeWidth={2}
+				className="text-muted-foreground size-5 shrink-0"
+			/>
+		</>
+	)
 }
 
 function ReceiptTrigger({
@@ -222,7 +251,8 @@ export function AppointmentPaymentReceiptDisclosure({
 	appointmentTitle: string
 	isConsultation?: boolean
 	status: AppointmentStatus
-	variant?: "default" | "compact"
+	/** `row`: a flat separated row that opens the receipt dialog (IEN mobile pages). */
+	variant?: "default" | "compact" | "row"
 	presentation?: "inline" | "dialog"
 	className?: string
 	/** Fee already paid outside QLegal for a ₱0 platform quote. */
@@ -282,6 +312,37 @@ export function AppointmentPaymentReceiptDisclosure({
 		"border-border/80 overflow-hidden border",
 		compact ? "rounded-md" : "rounded-lg"
 	)
+
+	if (variant === "row") {
+		return (
+			<Dialog>
+				<div className={cn("border-y", className)} data-testid="payment-receipt-row">
+					<DialogTrigger
+						className="flex min-h-15 w-full items-center gap-3 py-3 text-left"
+						aria-label="Open payment receipt"
+					>
+						<ReceiptRowTrigger
+							totalPhp={receiptTotalPhp}
+							cashPayment={cashPayment}
+							billingArrangement={billingArrangement}
+						/>
+					</DialogTrigger>
+				</div>
+				<DialogContent className="gap-5 sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Payment receipt</DialogTitle>
+						<DialogDescription className="line-clamp-2">{appointmentTitle}</DialogDescription>
+					</DialogHeader>
+					<ReceiptDetails
+						paymentStatus={paymentStatus}
+						exportInput={exportInput}
+						billingArrangementFeePhp={arrangedFeePhp}
+						compact
+					/>
+				</DialogContent>
+			</Dialog>
+		)
+	}
 
 	if (presentation === "dialog") {
 		return (

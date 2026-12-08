@@ -97,6 +97,43 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/needsLiveJoin && !participantIds\.has/)
 	})
 
+	it("defaults hybrid ENP appearance with isEnp so the notary is not forced remote for the join gate", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/defaultSignerAppearance\(\{/)
+		expect(method).toMatch(/isEnp:\s*s\.userId === apt\.enpUserId/)
+	})
+
+	it("skips the live-join gate for pre-signed parties and explicit viewers", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/loadQsignPreSignedPartyUserIds\(apt\.id, documentId\)/)
+		expect(method).toMatch(
+			/s\.participationRole === "viewer" \|\| preSignedPartyUserIds\.has\(s\.userId\)/
+		)
+		const skipIdx = method.indexOf('s.participationRole === "viewer"')
+		const gateIdx = method.indexOf("needsLiveJoin && !participantIds.has")
+		expect(skipIdx).toBeGreaterThan(-1)
+		expect(gateIdx).toBeGreaterThan(skipIdx)
+	})
+
+	it("names the missing live-join signers in the assign error", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/missingLiveJoinUserIds/)
+		expect(method).toMatch(/must join the meeting before they can be assigned as a signer/)
+		expect(method).not.toMatch(/message: "All signers must be meeting participants"/)
+	})
+
 	it("stores the assigned user on each quicksign signer row it rewrites, never from email (QUA-657)", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("async setMeetingDocumentSigners(")

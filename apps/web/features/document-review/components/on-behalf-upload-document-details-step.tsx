@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
 
 import {
 	notarialActRequiresUnsigned,
@@ -22,6 +23,11 @@ import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { cn } from "@/core/lib/utils"
 
+import {
+	copyDocumentDetailsFrom,
+	copySourceOptions,
+	restoreDocumentEntry,
+} from "../lib/copy-document-details"
 import { deriveGuidedSteps } from "../lib/guided-upload-steps"
 import {
 	autofillPlansMatch,
@@ -286,6 +292,36 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 
 	function notarizationDetailsFor(fileObjectId: string): NotarizationDocumentDetails {
 		return notarizationByFile[fileObjectId] ?? createInitialNotarizationDocumentDetails()
+	}
+
+	/** "Copy details from document X": one-shot copy into one document, with an undo toast. */
+	function copyDetailsInto(targetId: string, sourceId: string) {
+		const result = copyDocumentDetailsFrom({
+			sourceId,
+			targetId,
+			detailsByFile: notarizationByFile,
+			draftsByFile: draftByFile,
+			uploader,
+			lockedMode,
+		})
+		setNotarizationByFile(result.detailsByFile)
+		setDraftByFile(result.draftsByFile)
+		// Keep "Autofill all documents" from overwriting the copied document.
+		autofillPinnedDetailsIdsRef.current.add(targetId)
+		autofillPinnedDraftIdsRef.current.add(targetId)
+		const sourceIndex = documents.findIndex(doc => doc.fileObjectId === sourceId)
+		const sourceName = documents[sourceIndex]?.displayName?.trim() || `Document ${sourceIndex + 1}`
+		toast.success(`Copied details from ${sourceName}.`, {
+			action: {
+				label: "Undo",
+				onClick: () => {
+					setNotarizationByFile(current =>
+						restoreDocumentEntry(current, targetId, result.snapshot.details)
+					)
+					setDraftByFile(current => restoreDocumentEntry(current, targetId, result.snapshot.draft))
+				},
+			},
+		})
 	}
 
 	function draftFor(fileObjectId: string): UploadDocumentDraft {
@@ -591,6 +627,8 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 						<UploadDocumentDetailsCard
 							index={index}
 							documentName={doc.displayName?.trim() || `Document ${index + 1}`}
+							copySources={copySourceOptions(documents, doc.fileObjectId)}
+							onCopyFrom={sourceId => copyDetailsInto(doc.fileObjectId, sourceId)}
 							info={notarizationDetailsFor(doc.fileObjectId)}
 							onInfoChange={value =>
 								setNotarizationByFile(current => {

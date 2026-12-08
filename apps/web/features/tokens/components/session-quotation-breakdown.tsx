@@ -71,6 +71,7 @@ export function SessionQuotationBreakdown({
 	onlineFacilityFeePhp = 0,
 	onlineFacilityHint,
 	className,
+	bare = false,
 }: {
 	qreditLines: SessionQuotationBreakdownLine[]
 	qreditsConsumed: number
@@ -96,6 +97,8 @@ export function SessionQuotationBreakdown({
 	/** e.g. "Card · 3%" from selected TLPE brand. */
 	onlineFacilityHint?: string | null
 	className?: string
+	/** Drop the "Quotation for review" card border so it sits flat on a sheet section. */
+	bare?: boolean
 }) {
 	if (isLoading) {
 		return (
@@ -181,7 +184,10 @@ export function SessionQuotationBreakdown({
 			) : null}
 
 			<section
-				className="border-border space-y-3 rounded-lg border p-4"
+				className={cn(
+					"border-border space-y-3 rounded-lg border p-4",
+					bare && "rounded-none border-0 p-0"
+				)}
 				aria-label="Quotation for review"
 			>
 				<h3 className="text-sm font-semibold">Quotation for review</h3>

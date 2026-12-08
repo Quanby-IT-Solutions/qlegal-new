@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { PresenceStatusResult } from "@repo/contracts"
@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
 	dailyLivenessVerified: false,
 	refetchPresenceStatus: vi.fn(),
 	capturePresence: vi.fn(),
+	mobile: false,
 }))
+
+vi.mock("@/core/hooks/use-mobile", () => ({ useIsMobile: () => mocks.mobile }))
 
 vi.mock("@/features/appointments/api/daily-liveness.hooks", () => ({
 	useDailyLivenessStatusQuery: () => ({
@@ -54,13 +57,16 @@ vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({
 		livenessVerified,
 		pipelineEnabled,
 		geolocationTimeoutMs,
+		variant,
 	}: {
 		livenessVerified: boolean
 		pipelineEnabled?: boolean
 		geolocationTimeoutMs?: number
+		variant?: string
 	}) => (
 		<div
 			data-testid="location-gate"
+			data-variant={variant ?? "card"}
 			data-geolocation-timeout-ms={geolocationTimeoutMs ?? ""}
 			data-pipeline={pipelineEnabled === false ? "held" : "on"}
 		>
@@ -101,6 +107,7 @@ describe("IenPresenceGate", () => {
 		mocks.dailyLivenessVerified = false
 		mocks.refetchPresenceStatus.mockResolvedValue(undefined)
 		mocks.capturePresence.mockReset()
+		mocks.mobile = false
 	})
 
 	it("keeps location locked until today's liveness is complete", () => {
@@ -172,5 +179,54 @@ describe("IenPresenceGate", () => {
 		expect(screen.queryByRole("button", { name: "Start liveness" })).toBeNull()
 		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location unlocked")
 		expect(screen.getByText(/confirm your location before opening the document/i)).toBeTruthy()
+	})
+
+	describe("phone layout (approved IEN mobile redesign)", () => {
+		const attestation = {
+			role: "principal" as const,
+			notarizationType: "acknowledgment" as const,
+			attestationText: "I acknowledge this document.",
+			acknowledged: false,
+			onAcknowledgedChange: vi.fn(),
+			alreadyRecorded: false,
+		}
+
+		it("is flat: heading, statement, bare checkbox, then the location steps; no subtitle", () => {
+			mocks.mobile = true
+			mocks.dailyLivenessRequired = false
+			render(
+				<IenPresenceGate
+					appointmentId="apt-1"
+					role="principal"
+					returnPath="/sign"
+					onGateOpen={vi.fn()}
+					attestation={attestation}
+				/>
+			)
+			const page = screen.getByTestId("ien-presence-gate-mobile")
+			expect(within(page).getByRole("heading", { level: 1 })).toBeInTheDocument()
+			const flat = within(page).getByTestId("ien-attestation-flat")
+			expect(within(flat).getByText("I acknowledge this document.")).toBeInTheDocument()
+			expect(within(flat).getByRole("checkbox")).toBeInTheDocument()
+			expect(screen.getByTestId("location-gate")).toHaveAttribute("data-variant", "steps")
+			expect(screen.queryByText(/confirm your location before opening the document/i)).toBeNull()
+		})
+
+		it("desktop keeps the card layout and its subtitle", () => {
+			mocks.dailyLivenessRequired = false
+			render(
+				<IenPresenceGate
+					appointmentId="apt-1"
+					role="principal"
+					returnPath="/sign"
+					onGateOpen={vi.fn()}
+					attestation={attestation}
+				/>
+			)
+			expect(screen.queryByTestId("ien-presence-gate-mobile")).toBeNull()
+			expect(screen.queryByTestId("ien-attestation-flat")).toBeNull()
+			expect(screen.getByTestId("location-gate")).toHaveAttribute("data-variant", "card")
+			expect(screen.getByText(/confirm your location before opening the document/i)).toBeTruthy()
+		})
 	})
 })

@@ -178,6 +178,22 @@ describe("toAvailableDocumentRows", () => {
 		).toHaveLength(1)
 	})
 
+	it("drops a request once every client-proposed meeting time has passed", () => {
+		expect(
+			toAvailableDocumentRows(
+				[
+					request({
+						createdAt: "2026-10-31T06:00:00.000Z",
+						proposedSlots: ["2026-10-31T07:00:00.000Z"],
+						sessionSignerSlots: [{ role: "enp", scheduledAt: "2026-10-31T07:30:00.000Z" }],
+					}),
+				],
+				"enp-1",
+				NOW
+			)
+		).toEqual([])
+	})
+
 	it("hides the viewer's own uploads and does not copy storage ids", () => {
 		const rows = toAvailableDocumentRows(
 			[request({ clientId: "enp-1", files: [{ documentKey: "file-object-secret" }] })],

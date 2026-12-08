@@ -1,7 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
+import {
+	ArrowDown01Icon,
+	ArrowLeft01Icon,
+	ArrowUp01Icon,
+	Download04FreeIcons,
+	File01Icon,
+	ViewFreeIcons,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -73,7 +80,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { SelectAppearanceContext } from "@/core/components/ui/select"
+import { SearchableSelectScope } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import {
 	Tooltip,
@@ -81,8 +88,10 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
+import { cn } from "@/core/lib/utils"
 import {
 	EnpClientPaymentOptionsPreview,
 	EnpExternalPaymentSetupFields,
@@ -106,6 +115,7 @@ import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolv
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
+import { SendQuoteMobileHintsContext } from "../lib/send-quote-mobile-hints"
 import {
 	EdstQuoteAttach,
 	resizeEdstStampDrafts,
@@ -132,6 +142,7 @@ import {
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
+import { SendCtcQuoteDialog } from "./ctc-decision-panel"
 import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
 import { clampConsultationDurationMinutes } from "../lib/consultation-duration"
 import {
@@ -168,6 +179,8 @@ import {
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
 import { ConsultationSessionLengthStepper } from "./consultation-session-length-stepper"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { UploadedDocumentPreviewSheet } from "./uploaded-documents-sheet"
+import type { UploadedDocument } from "./documents-upload-step"
 import { HybridSetupPanel, type HybridSetupDraftState } from "./hybrid-setup-panel"
 import { MeetingAddressField } from "./meeting-address-field"
 import { NotarialCategoryField } from "./notarial-category-field"
@@ -183,6 +196,15 @@ type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 
 function formatPhpLabel(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+/**
+ * Fee (PHP) input text for a computed amount. A zero amount leaves the field empty so the
+ * ENP types from a blank field, unless the ENP had already typed a fee (then it shows ₱0).
+ */
+function quotedFeeInputText(amount: number, previous?: string): string {
+	if (amount > 0) return String(amount)
+	return previous !== undefined && previous.trim() !== "" ? "0" : ""
 }
 
 function quoteLineMustStayUnsigned(input: {
@@ -257,6 +279,7 @@ interface QuoteLineDraft {
  * Seed overrides only when the ENP can edit them (pre-signed + multiple parties).
  * Otherwise return [] so live / single-party quotes keep the file's stored statuses
  * and do not invent Pre-signed badges or rewrite clientSigningDetails on send.
+ * Requester-only uploaders keep a null slot so array length still matches parties.
  */
 function seedPartySigningStatuses(
 	parties:
@@ -264,6 +287,7 @@ function seedPartySigningStatuses(
 				signingStatus?: string | null
 				signedAt?: string | null
 				signedLocation?: string | null
+				requesterOnly?: boolean | null
 		  }>
 		| null
 		| undefined,
@@ -274,6 +298,9 @@ function seedPartySigningStatuses(
 		return []
 	}
 	return parties.map(party => {
+		if (party.requesterOnly) {
+			return { signingStatus: null, signedAt: null, signedLocation: null }
+		}
 		const signingStatus: PartySigningStatus =
 			party.signingStatus === "to_sign" ? "to_sign" : "pre_signed"
 		return {
@@ -289,12 +316,13 @@ function partiesWithQuoteSigningStatuses<
 		signingStatus?: string | null
 		signedAt?: string | null
 		signedLocation?: string | null
+		requesterOnly?: boolean | null
 	},
 >(parties: readonly T[], statuses: readonly QuotePartySigningStatusUpdate[]): T[] {
 	if (statuses.length === 0) return [...parties]
 	return parties.map((party, index) => {
 		const update = statuses[index]
-		if (!update) return party
+		if (!update || party.requesterOnly || update.signingStatus === null) return party
 		if (update.signingStatus === "to_sign") {
 			return {
 				...party,
@@ -384,7 +412,20 @@ interface SendReviewQuoteDialogProps {
 	draft?: DraftQuoteSubmit
 }
 
-export function SendReviewQuoteDialog({
+/**
+ * RON-192: a Certified True Copy has no signing session, signers, jurat notice, or schedule.
+ * Every Send quote entry point (review list deep link, detail page, secretary menu) routes a
+ * CTC to the fee-only quote dialog, so the booking controls are never rendered for it.
+ */
+export function SendReviewQuoteDialog(props: SendReviewQuoteDialogProps) {
+	const { request, open, onOpenChange, draft } = props
+	if (request?.ctc && !draft) {
+		return <SendCtcQuoteDialog requestId={request.id} open={open} onOpenChange={onOpenChange} />
+	}
+	return <BookingSendReviewQuoteDialog {...props} />
+}
+
+function BookingSendReviewQuoteDialog({
 	request,
 	open,
 	onOpenChange,
@@ -393,6 +434,9 @@ export function SendReviewQuoteDialog({
 }: SendReviewQuoteDialogProps) {
 	const sendQuote = useSendDocumentReviewQuoteMutation()
 	const sendPending = draft ? draft.pending : sendQuote.isPending
+	/** Below md the modal becomes a full-screen page with a Documents sheet (layout only). */
+	const isMobile = useIsMobile()
+	const [mobileDocsOpen, setMobileDocsOpen] = React.useState(false)
 	const profileQ = useAuthProfileMeQuery()
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
@@ -440,6 +484,7 @@ export function SendReviewQuoteDialog({
 	} | null>(null)
 	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
+	const [mobilePreviewDoc, setMobilePreviewDoc] = React.useState<UploadedDocument | null>(null)
 	const removeFile = useRemoveDocumentReviewFileMutation()
 	const [removeTarget, setRemoveTarget] = React.useState<{
 		fileObjectId: string
@@ -599,7 +644,7 @@ export function SendReviewQuoteDialog({
 						fileObjectId: f.fileObjectId,
 						label: f.displayName ?? f.fileObjectId.slice(0, 8),
 						notarizationType: initialAct,
-						feePhp: String(
+						feePhp: quotedFeeInputText(
 							isConsultation
 								? seedQuotedFeePhp(
 										typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
@@ -735,6 +780,16 @@ export function SendReviewQuoteDialog({
 	}
 
 	function handleView(fileObjectId: string, displayName: string | null) {
+		if (isMobile) {
+			const file = request?.files?.find(f => f.fileObjectId === fileObjectId)
+			setMobilePreviewDoc({
+				fileObjectId,
+				displayName: (displayName ?? file?.displayName ?? fileObjectId).trim() || fileObjectId,
+				sizeBytes: typeof file?.sizeBytes === "number" ? file.sizeBytes : 0,
+				mimeType: file?.mimeType?.trim() || "application/pdf",
+			})
+			return
+		}
 		setReviewTarget({ fileObjectId, displayName })
 		setReviewDialogOpen(true)
 	}
@@ -1300,30 +1355,87 @@ export function SendReviewQuoteDialog({
 	}
 
 	return (
-		<SelectAppearanceContext.Provider value={true}>
+		<SearchableSelectScope mobileSheet={isMobile}>
+			<SendQuoteMobileHintsContext.Provider value={isMobile}>
 			<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+				<DialogContent
+					showCloseButton={!isMobile}
+					data-testid={isMobile ? "send-quote-mobile-page" : undefined}
+					overlayClassName={
+						isMobile
+							? "inset-0 z-50 bg-background opacity-100 data-open:animate-none data-closed:animate-none supports-backdrop-filter:backdrop-blur-none"
+							: undefined
+					}
+					className={cn(
+						"flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl",
+						isMobile &&
+							"bg-muted data-open:zoom-in-100 data-closed:zoom-out-100 inset-0 z-50 h-dvh max-h-dvh max-w-none translate-x-0 translate-y-0 rounded-none ring-0 pt-[env(safe-area-inset-top)] data-closed:animate-none data-open:animate-none sm:max-w-none"
+					)}
+				>
 					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-						<DialogHeader className="space-y-2 border-b pr-8 pb-4 text-left">
-							<DialogTitle className="text-lg">{draft?.title ?? "Send quote"}</DialogTitle>
-							<DialogDescription className="text-sm leading-relaxed">
-								Review the details and fees before sending to {request?.clientName || "your client"}
-								.
-							</DialogDescription>
-							<div className="text-muted-foreground flex items-center gap-2 text-xs">
-								<span>
-									{isConsultationQuote ? "Online consultation" : "eDST is non-refundable."}
-								</span>
-								<FieldHelp label="About sending this quote">
-									{draft?.description}{" "}
-									{isConsultationQuote
-										? "Consultations are online meetings between you and your client."
-										: "Review each document before sending. After completion, open Appointments to place signatures."}
-								</FieldHelp>
+						{isMobile ? (
+							<div className="space-y-3">
+								<button
+									type="button"
+									className="text-primary inline-flex items-center gap-1.5 text-sm font-semibold dark:text-blue-300"
+									onClick={() => (draft?.onBack ? draft.onBack() : onOpenChange(false))}
+									disabled={sendPending}
+								>
+									<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" aria-hidden />
+									{draft?.onBack ? "Back" : "Back to reviews"}
+								</button>
+								<div className="bg-card space-y-2 rounded-2xl border p-4 text-left">
+									<DialogTitle className="text-xl font-bold">
+										{draft?.title ?? "Send quote"}
+									</DialogTitle>
+									<DialogDescription className="text-sm leading-relaxed">
+										Review the details and fees before sending to{" "}
+										{request?.clientName || "your client"}.
+									</DialogDescription>
+									<div className="text-muted-foreground flex items-center gap-2 text-xs">
+										<span>
+											{isConsultationQuote ? "Online consultation" : "eDST is non-refundable"}
+										</span>
+										<FieldHelp label="About sending this quote">
+											{draft?.description}{" "}
+											{isConsultationQuote
+												? "Consultations are online meetings between you and your client."
+												: "Review each document before sending. After completion, open Appointments to place signatures."}
+										</FieldHelp>
+									</div>
+									{request?.offersOpenUntil && request.status === "pending" ? (
+										<MarketplaceOfferCountdown
+											offersOpenUntil={request.offersOpenUntil}
+											isEnp
+											mode="send-quote"
+											variant="embedded"
+										/>
+									) : null}
+								</div>
 							</div>
-						</DialogHeader>
+						) : null}
+						{isMobile ? null : (
+							<DialogHeader className="space-y-2 border-b pr-8 pb-4 text-left">
+								<DialogTitle className="text-lg">{draft?.title ?? "Send quote"}</DialogTitle>
+								<DialogDescription className="text-sm leading-relaxed">
+									Review the details and fees before sending to{" "}
+									{request?.clientName || "your client"}.
+								</DialogDescription>
+								<div className="text-muted-foreground flex items-center gap-2 text-xs">
+									<span>
+										{isConsultationQuote ? "Online consultation" : "eDST is non-refundable."}
+									</span>
+									<FieldHelp label="About sending this quote">
+										{draft?.description}{" "}
+										{isConsultationQuote
+											? "Consultations are online meetings between you and your client."
+											: "Review each document before sending. After completion, open Appointments to place signatures."}
+									</FieldHelp>
+								</div>
+							</DialogHeader>
+						)}
 
-						{request?.offersOpenUntil && request.status === "pending" ? (
+						{!isMobile && request?.offersOpenUntil && request.status === "pending" ? (
 							<div className="mt-4">
 								<MarketplaceOfferCountdown
 									offersOpenUntil={request.offersOpenUntil}
@@ -1341,15 +1453,19 @@ export function SendReviewQuoteDialog({
 								className="mt-4 space-y-5"
 							>
 								{isConsultationQuote ? (
-									<section className="space-y-3">
+									<section className={cn("space-y-3", isMobile && MOBILE_CARD)}>
 										{signerAdmissionFields}
 										<div>
 											<h3 className="text-sm font-medium">Meeting time</h3>
-											<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
-												{request.proposedSlots?.[0]
-													? clientRequestedScheduleSentence(request.proposedSlots[0])
-													: "Set the consultation time (Philippine time)."}
-											</p>
+											{request.proposedSlots?.[0] ? (
+												<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
+													{clientRequestedScheduleSentence(request.proposedSlots[0])}
+												</p>
+											) : isMobile ? null : (
+												<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
+													Set the consultation time (Philippine time).
+												</p>
+											)}
 										</div>
 										<ConsultationDateTimeFields
 											key={request.id}
@@ -1370,7 +1486,12 @@ export function SendReviewQuoteDialog({
 									</section>
 								) : null}
 								<section className="space-y-3">
-									<div className="flex items-baseline justify-between gap-3">
+									<div
+										className={cn(
+											"flex items-baseline justify-between gap-3",
+											isMobile && !consultationOnlyQuote && "sr-only"
+										)}
+									>
 										<h3 className="text-sm font-medium">
 											{consultationOnlyQuote ? "Consultation fee" : "Documents & fees"}
 										</h3>
@@ -1410,7 +1531,12 @@ export function SendReviewQuoteDialog({
 									) : null}
 
 									{consultationOnlyQuote ? (
-										<div className="bg-muted/20 space-y-4 rounded-lg border p-4">
+										<div
+											className={cn(
+												"bg-muted/20 space-y-4 rounded-lg border p-4",
+												isMobile && "bg-card rounded-2xl"
+											)}
+										>
 											<p className="text-muted-foreground text-sm">
 												This client requested a consultation
 												{typeof request?.quoteDurationMinutes === "number"
@@ -1434,7 +1560,9 @@ export function SendReviewQuoteDialog({
 													value={consultationFeePhp}
 													onChange={e => setConsultationFeePhp(e.target.value)}
 												/>
-												<p className="text-muted-foreground text-xs">{consultationFeeHelper}</p>
+												{isMobile ? null : (
+													<p className="text-muted-foreground text-xs">{consultationFeeHelper}</p>
+												)}
 											</div>
 											<ConsultationSessionLengthStepper
 												minutes={consultationDurationMinutes}
@@ -1444,7 +1572,7 @@ export function SendReviewQuoteDialog({
 										</div>
 									) : (
 										<div className="space-y-4">
-											{request.proposedSlots?.[0] && !HIDE_SCHEDULE_TIMES ? (
+											{request.proposedSlots?.[0] && !HIDE_SCHEDULE_TIMES && !isMobile ? (
 												<p className="text-muted-foreground text-xs leading-relaxed">
 													{clientRequestedScheduleSentence(request.proposedSlots[0])}
 												</p>
@@ -1513,6 +1641,7 @@ export function SendReviewQuoteDialog({
 														? ZERO_PLATFORM_FEE_HELPER
 														: null
 												const feeHelpText = [dstNote, feeHelper].filter(Boolean).join(" ")
+												const feeError = quoteLineFieldMessage(line.fileObjectId, "feePhp")
 												const feeRemarksError = quoteLineFieldMessage(
 													line.fileObjectId,
 													"feeRemarks"
@@ -1525,78 +1654,206 @@ export function SendReviewQuoteDialog({
 													line.fileObjectId,
 													"sessionSigners"
 												)
+												const signingModeField = (
+													<QuoteSigningModeField
+														idPrefix={`rq-signing-${line.fileObjectId}`}
+														value={line.signingMode}
+														allowedModes={signingModesAllowedForNotarialAct(line.notarizationType)}
+														unsignedOnly={quoteLineMustStayUnsigned({
+															notarizationType: line.notarizationType,
+															documentType: line.documentType,
+															phDocumentType: lineFile?.phDocumentType,
+														})}
+														onChange={signingMode =>
+															patchLine(line.fileObjectId, {
+																signingMode,
+																signingStatusConfirmed: false,
+																partySigningStatuses: seedPartySigningStatuses(
+																	lineFile?.clientSigningDetails?.parties,
+																	{
+																		signingMode,
+																		partyStructure:
+																			lineFile?.clientSigningDetails?.partyStructure ?? null,
+																	}
+																),
+																sessionSignerSlots: migrateSessionSignerSlotsToSigningMode(
+																	line.sessionSignerSlots,
+																	signingMode,
+																	line.sessionSignerSlots[0]?.scheduledAt ||
+																		new Date().toISOString()
+																),
+															})
+														}
+														disabled={sendPending}
+													/>
+												)
+												const signerRolesField = (
+													<>
+														<SessionSignerRolesField
+															addSignerButtons
+															id={`rq-signers-${line.fileObjectId}`}
+															value={line.sessionSignerSlots}
+															signingMode={line.signingMode}
+															sessionMode={request.sessionMode}
+															sharedSchedule={isVideoMeeting}
+															signerNames={sessionSignerDisplayNames({
+																slots: line.sessionSignerSlots,
+																signingMode: line.signingMode,
+																enpName: quoteEnpName,
+																clientName: request.clientName,
+																parties: lineParties,
+																hybridParticipantLabels:
+																	request.sessionMode === "hybrid" ? hybridParticipantLabels : null,
+															})}
+															onChange={sessionSignerSlots =>
+																patchLine(line.fileObjectId, { sessionSignerSlots })
+															}
+															disabled={sendPending}
+															showTakenSchedules
+															excludeReviewId={request.id}
+														/>
+														{signerError ? (
+															<p
+																id={`rq-signers-error-${line.fileObjectId}`}
+																role="alert"
+																className="text-destructive text-xs font-medium"
+															>
+																{signerError}
+															</p>
+														) : null}
+													</>
+												)
+												const signingPartyList = (
+													<QuoteSigningPartyList
+														parties={lineParties}
+														signingMode={line.signingMode}
+														expectedSessionSignerCount={line.sessionSignerSlots.length}
+														notarizationMode={
+															lineFile?.clientSigningDetails?.notarizationMode ?? null
+														}
+														partyStructure={lineFile?.clientSigningDetails?.partyStructure ?? null}
+														editable
+														disabled={sendPending}
+														onPartySigningStatusChange={(partyIndex, status) => {
+															const seedOpts = {
+																signingMode: line.signingMode,
+																partyStructure:
+																	lineFile?.clientSigningDetails?.partyStructure ?? null,
+															}
+															const nextStatuses = (
+																line.partySigningStatuses.length > 0
+																	? line.partySigningStatuses
+																	: seedPartySigningStatuses(
+																			lineFile?.clientSigningDetails?.parties,
+																			seedOpts
+																		)
+															).map((entry, i) =>
+																i === partyIndex
+																	? {
+																			...entry,
+																			signingStatus: status,
+																		}
+																	: entry
+															)
+															patchLine(line.fileObjectId, {
+																partySigningStatuses: nextStatuses,
+															})
+														}}
+													/>
+												)
 												return (
 													<article
 														key={line.fileObjectId}
 														id={`quote-document-card-${line.fileObjectId}`}
 														className="min-w-0 space-y-4"
 													>
-														<div className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
-															<div className="min-w-0 space-y-1">
-																{paginateDocuments ? (
-																	<h4
-																		id={`quote-document-heading-${line.fileObjectId}`}
-																		tabIndex={-1}
-																		className="focus:ring-ring scroll-mt-4 rounded-sm text-sm font-medium break-all outline-none focus:ring-2"
-																	>
-																		<span className="sr-only">
-																			{quoteDocumentPositionLabel(index, lines.length)}
-																		</span>
-																		<span className="mt-1 block" title={line.label}>
-																			{line.label}
-																		</span>
-																	</h4>
-																) : (
-																	<>
-																		<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-																			Document {index + 1}
-																		</p>
-																		<p className="truncate text-sm font-medium" title={line.label}>
-																			{line.label}
-																		</p>
-																	</>
+														{isMobile && lines.length <= 1 ? null : (
+															<div
+																className={cn(
+																	"flex flex-wrap items-start justify-between gap-3 border-b pb-3",
+																	isMobile && "border-b-0 pb-0"
 																)}
-																{line.purposeOfNotarization ? (
-																	<p className="text-muted-foreground text-xs">
-																		Purpose: {line.purposeOfNotarization}
-																	</p>
-																) : null}
+															>
+																<div className="min-w-0 space-y-1">
+																	{paginateDocuments ? (
+																		<h4
+																			id={`quote-document-heading-${line.fileObjectId}`}
+																			tabIndex={-1}
+																			className="focus:ring-ring scroll-mt-4 rounded-sm text-sm font-medium break-all outline-none focus:ring-2"
+																		>
+																			<span className="sr-only">
+																				{quoteDocumentPositionLabel(index, lines.length)}
+																			</span>
+																			<span className="mt-1 block" title={line.label}>
+																				{line.label}
+																			</span>
+																		</h4>
+																	) : (
+																		<>
+																			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+																				Document {index + 1}
+																			</p>
+																			<p
+																				className="truncate text-sm font-medium"
+																				title={line.label}
+																			>
+																				{line.label}
+																			</p>
+																		</>
+																	)}
+																	{line.purposeOfNotarization && !isMobile ? (
+																		<p className="text-muted-foreground text-xs">
+																			Purpose: {line.purposeOfNotarization}
+																		</p>
+																	) : null}
+																</div>
+																{isMobile ? null : (
+																	<div
+																		className={draft ? "hidden" : "flex shrink-0 flex-wrap gap-2"}
+																	>
+																		<Button
+																			type="button"
+																			variant="outline"
+																			size="sm"
+																			disabled={fileBusy !== null}
+																			onClick={() => handleView(line.fileObjectId, line.label)}
+																		>
+																			<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
+																			<span className="ml-1.5">{isViewBusy ? "…" : "Review"}</span>
+																		</Button>
+																		<Button
+																			type="button"
+																			variant="outline"
+																			size="sm"
+																			disabled={fileBusy !== null}
+																			onClick={() =>
+																				void handleDownload(line.fileObjectId, line.label)
+																			}
+																		>
+																			<HugeiconsIcon
+																				icon={Download04FreeIcons}
+																				className="size-3.5"
+																			/>
+																			<span className="ml-1.5">
+																				{isDownloadBusy ? "…" : "Save"}
+																			</span>
+																		</Button>
+																		<Button
+																			type="button"
+																			variant="outline"
+																			size="sm"
+																			className="hover:border-destructive hover:text-destructive"
+																			disabled={fileBusy !== null || removeFile.isPending}
+																			onClick={() => openRemove(line.fileObjectId, line.label)}
+																		>
+																			Remove
+																		</Button>
+																	</div>
+																)}
 															</div>
-															<div className={draft ? "hidden" : "flex shrink-0 flex-wrap gap-2"}>
-																<Button
-																	type="button"
-																	variant="outline"
-																	size="sm"
-																	disabled={fileBusy !== null}
-																	onClick={() => handleView(line.fileObjectId, line.label)}
-																>
-																	<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
-																	<span className="ml-1.5">{isViewBusy ? "…" : "Review"}</span>
-																</Button>
-																<Button
-																	type="button"
-																	variant="outline"
-																	size="sm"
-																	disabled={fileBusy !== null}
-																	onClick={() => void handleDownload(line.fileObjectId, line.label)}
-																>
-																	<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" />
-																	<span className="ml-1.5">{isDownloadBusy ? "…" : "Save"}</span>
-																</Button>
-																<Button
-																	type="button"
-																	variant="outline"
-																	size="sm"
-																	className="hover:border-destructive hover:text-destructive"
-																	disabled={fileBusy !== null || removeFile.isPending}
-																	onClick={() => openRemove(line.fileObjectId, line.label)}
-																>
-																	Remove
-																</Button>
-															</div>
-														</div>
+														)}
 
-														<QuoteSection title="Document details & fees">
+														<QuoteSection title="Document details & fees" mobile={isMobile}>
 															<div className="grid items-start gap-5 sm:grid-cols-2">
 																<div className="space-y-2 sm:col-span-2">
 																	<DocumentInstrumentSelect
@@ -1640,8 +1897,9 @@ export function SendReviewQuoteDialog({
 																				enpDocumentTypeId: catalog ? selected : undefined,
 																				...(typeof serviceRate === "number"
 																					? {
-																							feePhp: String(
-																								seedQuotedFeePhp(serviceRate, stampAmount)
+																							feePhp: quotedFeeInputText(
+																								seedQuotedFeePhp(serviceRate, stampAmount),
+																								line.feePhp
 																							),
 																						}
 																					: {}),
@@ -1750,13 +2008,14 @@ export function SendReviewQuoteDialog({
 																					: {}),
 																				...(rate !== null
 																					? {
-																							feePhp: String(
+																							feePhp: quotedFeeInputText(
 																								seedQuotedFeePhp(
 																									rate,
 																									nextEdstCount > 0
 																										? edstQuotedAmountPhp(nextEdstStamps, nextEdstCount)
 																										: 0
-																								)
+																								),
+																								line.feePhp
 																							),
 																						}
 																					: {}),
@@ -1785,7 +2044,20 @@ export function SendReviewQuoteDialog({
 																		onChange={e =>
 																			patchLine(line.fileObjectId, { feePhp: e.target.value })
 																		}
+																		aria-invalid={feeError ? true : undefined}
+																		aria-describedby={
+																			feeError ? `rq-fee-error-${line.fileObjectId}` : undefined
+																		}
 																	/>
+																	{feeError ? (
+																		<p
+																			id={`rq-fee-error-${line.fileObjectId}`}
+																			role="alert"
+																			className="text-destructive text-xs font-medium"
+																		>
+																			{feeError}
+																		</p>
+																	) : null}
 
 																	{showFeeRemarks ? (
 																		<FeeRemarksField
@@ -1816,122 +2088,30 @@ export function SendReviewQuoteDialog({
 																</div>
 															</div>
 														</QuoteSection>
-														{!isConsultationQuote ? (
+														{!isConsultationQuote && isMobile ? (
+															<>
+																<QuoteSection title="Signers & signing" mobile>
+																	{signingModeField}
+																	{index === 0 ? signerAdmissionFields : null}
+																</QuoteSection>
+																<div className={cn("space-y-3", MOBILE_CARD)}>
+																	{signerRolesField}
+																</div>
+																<div className={MOBILE_CARD}>{signingPartyList}</div>
+															</>
+														) : null}
+														{!isConsultationQuote && !isMobile ? (
 															<QuoteSection title="Signers & signing">
 																<>
-																	<QuoteSigningModeField
-																		idPrefix={`rq-signing-${line.fileObjectId}`}
-																		value={line.signingMode}
-																		allowedModes={signingModesAllowedForNotarialAct(
-																			line.notarizationType
-																		)}
-																		unsignedOnly={quoteLineMustStayUnsigned({
-																			notarizationType: line.notarizationType,
-																			documentType: line.documentType,
-																			phDocumentType: lineFile?.phDocumentType,
-																		})}
-																		onChange={signingMode =>
-																			patchLine(line.fileObjectId, {
-																				signingMode,
-																				signingStatusConfirmed: false,
-																				partySigningStatuses: seedPartySigningStatuses(
-																					lineFile?.clientSigningDetails?.parties,
-																					{
-																						signingMode,
-																						partyStructure:
-																							lineFile?.clientSigningDetails?.partyStructure ??
-																							null,
-																					}
-																				),
-																				sessionSignerSlots: migrateSessionSignerSlotsToSigningMode(
-																					line.sessionSignerSlots,
-																					signingMode,
-																					line.sessionSignerSlots[0]?.scheduledAt ||
-																						new Date().toISOString()
-																				),
-																			})
-																		}
-																		disabled={sendPending}
-																	/>
-
+																	{signingModeField}
 																	{index === 0 ? signerAdmissionFields : null}
-																	<SessionSignerRolesField
-																		addSignerButtons
-																		id={`rq-signers-${line.fileObjectId}`}
-																		value={line.sessionSignerSlots}
-																		signingMode={line.signingMode}
-																		sessionMode={request.sessionMode}
-																		sharedSchedule={isVideoMeeting}
-																		signerNames={sessionSignerDisplayNames({
-																			slots: line.sessionSignerSlots,
-																			signingMode: line.signingMode,
-																			enpName: quoteEnpName,
-																			clientName: request.clientName,
-																			parties: lineParties,
-																			hybridParticipantLabels:
-																				request.sessionMode === "hybrid"
-																					? hybridParticipantLabels
-																					: null,
-																		})}
-																		onChange={sessionSignerSlots =>
-																			patchLine(line.fileObjectId, { sessionSignerSlots })
-																		}
-																		disabled={sendPending}
-																		showTakenSchedules
-																		excludeReviewId={request.id}
-																	/>
-																	{signerError ? (
-																		<p
-																			id={`rq-signers-error-${line.fileObjectId}`}
-																			role="alert"
-																			className="text-destructive text-xs font-medium"
-																		>
-																			{signerError}
-																		</p>
-																	) : null}
-																	<QuoteSigningPartyList
-																		parties={lineParties}
-																		signingMode={line.signingMode}
-																		expectedSessionSignerCount={line.sessionSignerSlots.length}
-																		notarizationMode={
-																			lineFile?.clientSigningDetails?.notarizationMode ?? null
-																		}
-																		partyStructure={
-																			lineFile?.clientSigningDetails?.partyStructure ?? null
-																		}
-																		editable
-																		disabled={sendPending}
-																		onPartySigningStatusChange={(partyIndex, status) => {
-																			const seedOpts = {
-																				signingMode: line.signingMode,
-																				partyStructure:
-																					lineFile?.clientSigningDetails?.partyStructure ?? null,
-																			}
-																			const nextStatuses = (
-																				line.partySigningStatuses.length > 0
-																					? line.partySigningStatuses
-																					: seedPartySigningStatuses(
-																							lineFile?.clientSigningDetails?.parties,
-																							seedOpts
-																						)
-																			).map((entry, i) =>
-																				i === partyIndex
-																					? {
-																							...entry,
-																							signingStatus: status,
-																						}
-																					: entry
-																			)
-																			patchLine(line.fileObjectId, {
-																				partySigningStatuses: nextStatuses,
-																			})
-																		}}
-																	/>
+																	{signerRolesField}
+																	{signingPartyList}
 																</>
 															</QuoteSection>
 														) : null}
 														{!isConsultationQuote ? (
-															<QuoteSection title="eDST">
+															<QuoteSection title="eDST" mobile={isMobile}>
 																<div id={`rq-edst-${line.fileObjectId}`} className="space-y-2">
 																	{edstError ? (
 																		<p
@@ -1961,12 +2141,13 @@ export function SendReviewQuoteDialog({
 																			patchLine(line.fileObjectId, {
 																				edstCount,
 																				edstStamps: nextStamps,
-																				feePhp: String(
+																				feePhp: quotedFeeInputText(
 																					adjustQuotedFeePhpForEdstAmount(
 																						parseQuotedFeePhp(line.feePhp),
 																						previousAmount,
 																						nextAmount
-																					)
+																					),
+																					line.feePhp
 																				),
 																			})
 																		}}
@@ -1981,12 +2162,13 @@ export function SendReviewQuoteDialog({
 																			)
 																			patchLine(line.fileObjectId, {
 																				edstStamps,
-																				feePhp: String(
+																				feePhp: quotedFeeInputText(
 																					adjustQuotedFeePhpForEdstAmount(
 																						parseQuotedFeePhp(line.feePhp),
 																						previousAmount,
 																						nextAmount
-																					)
+																					),
+																					line.feePhp
 																				),
 																			})
 																		}}
@@ -2019,7 +2201,7 @@ export function SendReviewQuoteDialog({
 								) : null}
 
 								{showHybridSetup ? (
-									<section className="space-y-3">
+									<section className={cn("space-y-3", isMobile && MOBILE_CARD)}>
 										<HybridSetupPanel
 											viewer="enp"
 											request={hybridRequest ?? request}
@@ -2046,7 +2228,7 @@ export function SendReviewQuoteDialog({
 
 								{clientPaysOnPlatform ? (
 									<>
-										<section className="space-y-2">
+										<section className={cn("space-y-2", isMobile && MOBILE_CARD)}>
 											<Label htmlFor="rq-secretary-name">Secretary name (optional)</Label>
 											<Input
 												id="rq-secretary-name"
@@ -2056,7 +2238,7 @@ export function SendReviewQuoteDialog({
 												placeholder="Name the client should contact"
 											/>
 										</section>
-										<section className="space-y-2">
+										<section className={cn("space-y-2", isMobile && MOBILE_CARD)}>
 											<Label htmlFor="rq-secretary-phone">Contact number (optional)</Label>
 											<Input
 												id="rq-secretary-phone"
@@ -2066,7 +2248,7 @@ export function SendReviewQuoteDialog({
 												placeholder="Phone number"
 											/>
 										</section>
-										<section className="space-y-2">
+										<section className={cn("space-y-2", isMobile && MOBILE_CARD)}>
 											<p className="text-muted-foreground text-xs">What the client will see</p>
 											<QuoteClientNotice
 												secretaryName={secretaryName.trim()}
@@ -2078,7 +2260,7 @@ export function SendReviewQuoteDialog({
 										</section>
 									</>
 								) : null}
-								<section className="space-y-2">
+								<section className={cn("space-y-2", isMobile && MOBILE_CARD)}>
 									<Label htmlFor="rq-notes">Notes for client (optional)</Label>
 									<Textarea
 										id="rq-notes"
@@ -2091,7 +2273,7 @@ export function SendReviewQuoteDialog({
 								</section>
 
 								{!isConsultationQuote ? (
-									<section className="space-y-3">
+									<section className={cn("space-y-3", isMobile && MOBILE_CARD)}>
 										{typeof request.quoteDurationMinutes === "number" &&
 										request.quoteDurationMinutes > 0 ? (
 											<div className="border-primary/25 bg-primary/5 text-primary rounded-lg border px-3 py-2 text-xs leading-relaxed">
@@ -2121,7 +2303,7 @@ export function SendReviewQuoteDialog({
 								) : null}
 
 								{showQreditQuotation ? (
-									<QuoteSection title="Quote total">
+									<QuoteSection title="Quote total" mobile={isMobile}>
 										<SessionQuotationBreakdown
 											qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
 											qreditsConsumed={qreditsConsumed}
@@ -2152,6 +2334,16 @@ export function SendReviewQuoteDialog({
 										/>
 									</QuoteSection>
 								) : null}
+								{!isMobile && !isConsultationQuote && !clientPaysOnPlatform ? (
+									<p className="text-muted-foreground text-xs">
+										₱0 quote — the client only needs to accept. Remarks above are shown to them.
+									</p>
+								) : !isMobile && isConsultationQuote && !clientPaysOnPlatform ? (
+									<p className="text-muted-foreground text-xs">
+										₱0 consultation — the client only needs to accept.
+									</p>
+								) : null}
+
 								{clientPaysOnPlatform ? (
 									<>
 										<EnpClientPaymentOptionsPreview
@@ -2165,15 +2357,7 @@ export function SendReviewQuoteDialog({
 											idPrefix="review-quote-external"
 										/>
 									</>
-								) : !isConsultationQuote ? (
-									<p className="text-muted-foreground text-xs">
-										₱0 quote — the client only needs to accept. Remarks above are shown to them.
-									</p>
-								) : (
-									<p className="text-muted-foreground text-xs">
-										₱0 consultation — the client only needs to accept.
-									</p>
-								)}
+								) : null}
 
 								{/*
 								 * Last thing before sending, under the documents and the fee: what the
@@ -2186,7 +2370,7 @@ export function SendReviewQuoteDialog({
 										disabled={sendQuote.isPending}
 									/>
 								) : null}
-								<QuoteSection title="Confirmations & recording">
+								<QuoteSection title="Confirmations & recording" mobile={isMobile}>
 									{renderedQuoteLines.map(({ line }) => {
 										const typeConfirmError = quoteLineFieldMessage(
 											line.fileObjectId,
@@ -2327,16 +2511,136 @@ export function SendReviewQuoteDialog({
 						)}
 					</div>
 
-					<div className="bg-background flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-6">
-						<p className="text-muted-foreground text-sm leading-none">
+					{isMobile && request && lines.length > 0 ? (
+						<section
+							aria-label="Documents"
+							className="bg-background shrink-0 rounded-t-3xl border-t shadow-[0_-8px_24px_rgba(15,23,42,0.08)]"
+						>
+							<button
+								type="button"
+								aria-expanded={mobileDocsOpen}
+								onClick={() => setMobileDocsOpen(value => !value)}
+								className="flex w-full flex-col items-center px-4 pt-2 pb-3 text-left"
+							>
+								<span aria-hidden className="bg-muted-foreground/80 h-1.5 w-10 rounded-full" />
+								<span className="mt-2 flex w-full items-center gap-3">
+									<span className="min-w-0 flex-1">
+										<span className="block text-base font-semibold">Documents</span>
+										<span className="text-muted-foreground block text-xs">
+											{lines.length} document{lines.length === 1 ? "" : "s"}
+										</span>
+									</span>
+									<HugeiconsIcon
+										icon={mobileDocsOpen ? ArrowDown01Icon : ArrowUp01Icon}
+										className="size-5"
+										aria-hidden
+									/>
+								</span>
+							</button>
+							{mobileDocsOpen ? (
+								<div className="max-h-[45dvh] space-y-4 overflow-y-auto px-4 pb-4">
+									{lines.map(line => {
+										const isViewBusy =
+											fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
+										const isDownloadBusy =
+											fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
+										return (
+											<div key={line.fileObjectId} className="space-y-3">
+												<div className="flex items-start gap-3">
+													<span className="bg-background text-destructive flex size-11 shrink-0 items-center justify-center rounded-xl border">
+														<HugeiconsIcon icon={File01Icon} className="size-5" aria-hidden />
+													</span>
+													<div className="min-w-0 flex-1">
+														<p className="truncate font-semibold" title={line.label}>
+															{line.label}
+														</p>
+														{line.purposeOfNotarization ? (
+															<p className="text-muted-foreground text-xs">
+																Purpose: {line.purposeOfNotarization}
+															</p>
+														) : null}
+													</div>
+												</div>
+												{draft ? null : (
+													<div className="grid grid-cols-3 gap-2">
+														<Button
+															type="button"
+															variant="outline"
+															className="h-10 rounded-xl"
+															disabled={fileBusy !== null}
+															onClick={() => handleView(line.fileObjectId, line.label)}
+														>
+															<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
+															<span className="ml-1.5">{isViewBusy ? "…" : "Review"}</span>
+														</Button>
+														<Button
+															type="button"
+															variant="outline"
+															className="h-10 rounded-xl"
+															disabled={fileBusy !== null}
+															onClick={() => void handleDownload(line.fileObjectId, line.label)}
+														>
+															<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" />
+															<span className="ml-1.5">{isDownloadBusy ? "…" : "Save"}</span>
+														</Button>
+														<Button
+															type="button"
+															variant="outline"
+															className="border-destructive/60 text-destructive h-10 rounded-xl"
+															disabled={fileBusy !== null || removeFile.isPending}
+															onClick={() => openRemove(line.fileObjectId, line.label)}
+														>
+															Remove
+														</Button>
+													</div>
+												)}
+											</div>
+										)
+									})}
+									{request.proposedSlots?.[0] && !HIDE_SCHEDULE_TIMES && !isConsultationQuote ? (
+										<p className="text-muted-foreground text-xs leading-relaxed">
+											{clientRequestedScheduleSentence(request.proposedSlots[0])}
+										</p>
+									) : null}
+								</div>
+							) : null}
+						</section>
+					) : null}
+
+					<div
+						className={cn(
+							"bg-background shrink-0 border-t px-4 py-3 sm:px-6",
+							isMobile
+								? "flex flex-col flex-nowrap items-stretch gap-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+								: "flex flex-wrap items-center justify-between gap-3"
+						)}
+					>
+						<p
+							className={cn(
+								"text-muted-foreground text-sm leading-none",
+								isMobile && "flex w-full items-baseline justify-between gap-2"
+							)}
+						>
 							Total quoted{" "}
-							<span className="text-foreground text-base font-semibold tabular-nums">
+							<span
+								className={cn(
+									"text-foreground text-base font-semibold tabular-nums",
+									isMobile && "shrink-0 whitespace-nowrap"
+								)}
+							>
 								{formatPhpLabel(showQreditQuotation ? quotedClientTotalPhp : totalPhp)}
 							</span>
 						</p>
-						<div className="flex shrink-0 flex-row justify-end gap-2">
+						<div
+							className={
+								isMobile
+									? "grid w-full grid-cols-2 gap-3"
+									: "flex shrink-0 flex-row justify-end gap-2"
+							}
+						>
 							<Button
 								variant="outline"
+								className={isMobile ? MOBILE_FOOTER_BUTTON : undefined}
 								onClick={() => (draft?.onBack ? draft.onBack() : onOpenChange(false))}
 								disabled={sendPending}
 							>
@@ -2345,13 +2649,19 @@ export function SendReviewQuoteDialog({
 							{!onLastQuoteDocument ? (
 								<Button
 									type="button"
+									className={isMobile ? MOBILE_FOOTER_BUTTON : undefined}
 									disabled={sendPending}
 									onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
 								>
 									{quotePrimaryLabel}
 								</Button>
 							) : (
-								<Button type="submit" form="send-review-quote-form" disabled={sendPending}>
+								<Button
+									type="submit"
+									form="send-review-quote-form"
+									className={isMobile ? MOBILE_FOOTER_BUTTON : undefined}
+									disabled={sendPending}
+								>
 									{quotePrimaryLabel}
 								</Button>
 							)}
@@ -2408,6 +2718,15 @@ export function SendReviewQuoteDialog({
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
+			{isMobile && mobilePreviewDoc ? (
+				<UploadedDocumentPreviewSheet
+					documents={[mobilePreviewDoc]}
+					index={0}
+					onIndexChange={next => {
+						if (next === null) setMobilePreviewDoc(null)
+					}}
+				/>
+			) : null}
 			{request && !draft ? (
 				<EnpReviewDocumentDialog
 					open={reviewDialogOpen}
@@ -2457,13 +2776,27 @@ export function SendReviewQuoteDialog({
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
-		</SelectAppearanceContext.Provider>
+			</SendQuoteMobileHintsContext.Provider>
+		</SearchableSelectScope>
 	)
 }
 
-function QuoteSection({ title, children }: { title: string; children: React.ReactNode }) {
+/** Mobile send-quote page: each form section sits on its own light rounded card. */
+const MOBILE_CARD = "bg-card rounded-2xl border p-4"
+/** Mobile sticky-footer buttons: same rounded-rectangle radius as the other sheets (not a pill). */
+const MOBILE_FOOTER_BUTTON = "h-12 w-full rounded-xl px-4 text-base"
+
+function QuoteSection({
+	title,
+	children,
+	mobile = false,
+}: {
+	title: string
+	children: React.ReactNode
+	mobile?: boolean
+}) {
 	return (
-		<Card className="gap-3 overflow-visible shadow-none">
+		<Card className={cn("gap-3 overflow-visible shadow-none", mobile && "rounded-2xl")}>
 			<CardHeader className="border-b">
 				<CardTitle>
 					<h3 className="text-sm font-semibold">{title}</h3>

@@ -7,6 +7,7 @@ import {
 	defaultSignerAppearance,
 	documentSigningInputFromUnknown,
 	expectedSessionSignerCountForDocumentSigning,
+	isRequesterOnlyParty,
 	isQueuedSignerAdmission,
 	orderQueuedSignersBySchedule,
 	sessionUsesVideoMeeting,
@@ -114,6 +115,7 @@ import {
 	toSignInvitedPartyEmailsFromSigningDetails,
 	toSignUserIdsFromSigningDetails,
 } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
+import { uploadListAnnotationsFromSigningDetails } from "@/modules/v1/quicksign/lib/upload-list-annotations"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { isSealedQsignProject } from "@/modules/v1/registry/lib/registry-act-populate-guard"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
@@ -147,6 +149,7 @@ import {
 	pendingInviteSignerParticipants,
 	type GuestInviteForSignerList,
 } from "@/modules/v1/sessions/lib/pending-invite-signer-participants"
+import { resolvePresignedAutoViewerUserIds } from "@/modules/v1/sessions/lib/presigned-auto-viewers"
 import { computePendingSignerReorder } from "@/modules/v1/sessions/lib/reorder-meeting-document-signers"
 import { loadSignerDisplayNames } from "@/modules/v1/sessions/lib/signer-display-names"
 import {
@@ -398,6 +401,29 @@ export class MeetingSignersService {
 				participant.signingStatus = annotation.signingStatus
 				participant.signedAt = annotation.signedAt
 				participant.signedLocation = annotation.signedLocation
+			}
+			// Who the uploader listed on this document, so Add Signers starts prefilled.
+			// Requester-only annotation applies on hybrid too so the uploader stays unselectable.
+			const uploadList = uploadListAnnotationsFromSigningDetails(details, {
+				clientUserId: apt.clientUserId,
+				emailByUserId,
+			})
+			for (const participant of out) {
+				// "I'm not a signer" on this document: Add Signers leaves the uploader out.
+				if (
+					uploadList.requesterOnly &&
+					participant.role === "client" &&
+					participant.userId === apt.clientUserId
+				) {
+					participant.documentUploaderRequesterOnly = true
+				}
+				if (apt.sessionMode === "hybrid") continue
+				if (uploadList.onlyMe) participant.documentOnlyMe = true
+				const listed = uploadList.byUserId.get(participant.userId)
+				if (!listed) continue
+				participant.onUploadList = true
+				participant.uploadName = listed.uploadName
+				participant.uploadRole = listed.uploadRole
 			}
 		}
 		return out
@@ -666,14 +692,23 @@ export class MeetingSignersService {
 		 * Remote / hybrid-remote require LiveKit (or invite) participation before assignment.
 		 * Pure IEN and hybrid in-person parties skip the video room — assign from the roster
 		 * like IEN when they have an account.
+		 * Pre-signed upload parties / explicit viewers are auto-merged after this gate and
+		 * must not fail the live-join check when re-submitted from a stale assignment list.
 		 */
 		const previouslyAssignedIds = new Set(existingSignerRows.map(r => r.signerUserId))
+		const preSignedPartyUserIds = isPreSigned
+			? await loadQsignPreSignedPartyUserIds(apt.id, documentId)
+			: new Set<string>()
+		const missingLiveJoinUserIds: string[] = []
 		for (const s of signers) {
 			if (isPendingInviteSignerUserId(s.userId)) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
 						"That invitee must join (or have an account) before they can be assigned as a signer",
 				})
+			}
+			if (s.participationRole === "viewer" || preSignedPartyUserIds.has(s.userId)) {
+				continue
 			}
 			const appearanceForGate: SignerAppearanceMode | undefined =
 				s.appearanceMode === "in_person" || s.appearanceMode === "remote"
@@ -682,6 +717,7 @@ export class MeetingSignersService {
 						? defaultSignerAppearance({
 								sessionMode: "hybrid",
 								isAppointmentClient: s.userId === apt.clientUserId,
+								isEnp: s.userId === apt.enpUserId,
 								clientPreferredAppearance: apt.clientAppearanceMode,
 							})
 						: undefined
@@ -689,10 +725,26 @@ export class MeetingSignersService {
 			const skipLiveJoin =
 				options?.allowAssignedWithoutLiveJoin === true && previouslyAssignedIds.has(s.userId)
 			if (needsLiveJoin && !participantIds.has(s.userId) && !skipLiveJoin) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "All signers must be meeting participants",
-				})
+				missingLiveJoinUserIds.push(s.userId)
 			}
+		}
+		if (missingLiveJoinUserIds.length > 0) {
+			const [emails, names] = await Promise.all([
+				this.loadEmails(missingLiveJoinUserIds),
+				this.loadDisplayNames(missingLiveJoinUserIds),
+			])
+			const labels = missingLiveJoinUserIds.map(userId => {
+				const name = names.get(userId)?.trim()
+				const email = emails.get(userId)?.trim()
+				if (name && email) return `${name} (${email})`
+				return name || email || userId
+			})
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					labels.length === 1
+						? `${labels[0]} must join the meeting before they can be assigned as a signer`
+						: `These signers must join the meeting before they can be assigned: ${labels.join(", ")}`,
+			})
 		}
 
 		// Queued admission ignores the submitted sequence and the hybrid uploader pin.
@@ -703,9 +755,15 @@ export class MeetingSignersService {
 			? apptDoc.sessionSignerSlots
 			: apt.sessionSignerSlots
 		const submittedNonEnp = signers.filter(s => s.userId !== apt.enpUserId)
-		const nonEnp = queuedAdmission
+		const requesterOnlyUploader = await this.isRequesterOnlyUploader(apt.id, documentId)
+		const orderedNonEnp = queuedAdmission
 			? orderQueuedSignersBySchedule(submittedNonEnp, quoteSlots ?? [], apt.enpUserId)
 			: pinHybridUploaderFirst(submittedNonEnp, apt)
+		// Stale FE selections must not re-add a requester-only uploader as a signer.
+		const nonEnp =
+			requesterOnlyUploader && apt.clientUserId
+				? orderedNonEnp.filter(signer => signer.userId !== apt.clientUserId)
+				: orderedNonEnp
 		const preSignedEnpOnly =
 			isPreSigned && presignedNeedsEnpSealCeremony(quicksignProject) && nonEnp.length === 0
 		if (nonEnp.length === 0 && !preSignedEnpOnly) {
@@ -719,14 +777,31 @@ export class MeetingSignersService {
 		// viewers below, while to-sign parties still receive live signing fields.
 		const preSignedClientPrincipalId =
 			isPreSigned &&
+			!requesterOnlyUploader &&
 			apt.clientUserId &&
 			apt.clientUserId !== apt.enpUserId &&
 			!nonEnp.some(signer => signer.userId === apt.clientUserId)
 				? apt.clientUserId
 				: null
 
-		// ENP/notary always signs last — ignore client-provided notarial order. Put the uploader
-		// first when they are not already in the submitted roster so party/field order stays stable.
+		// Invited / upload pre_signed parties are auto-viewers — Add Signers only chooses live
+		// in-session signers. Merge them here so MSR + DocOnChain Viewer sync stay in one pass.
+		const autoPresignedViewers = isPreSigned
+			? await this.resolvePresignedInvitedViewerSigners({
+					appointmentId: apt.id,
+					documentId,
+					enpUserId: apt.enpUserId,
+					existingUserIds: new Set([
+						...nonEnp.map(s => s.userId),
+						...(preSignedClientPrincipalId ? [preSignedClientPrincipalId] : []),
+						apt.enpUserId,
+					]),
+				})
+			: []
+
+		// ENP/notary always signs last among live parties; auto viewers follow (same as ENB ensure).
+		// Put the uploader first when they are not already in the submitted roster so party/field
+		// order stays stable.
 		const orderedSigners = [
 			...(preSignedClientPrincipalId
 				? [
@@ -750,6 +825,12 @@ export class MeetingSignersService {
 				appearanceMode: undefined as SignerAppearanceMode | undefined,
 				participationRole: undefined as "signer" | "viewer" | undefined,
 			},
+			...autoPresignedViewers.map(party => ({
+				userId: party.userId,
+				role: (party.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
+				appearanceMode: undefined as SignerAppearanceMode | undefined,
+				participationRole: "viewer" as const,
+			})),
 		]
 
 		const userMeta = await this.loadSignerUserMeta(orderedSigners.map(s => s.userId))
@@ -824,6 +905,10 @@ export class MeetingSignersService {
 								: s.role === "notary"
 									? "notary"
 									: "principal"
+					const alreadySigned =
+						isPreSigned &&
+						role !== "notary" &&
+						(s.participationRole === "viewer" || signedOnUpload(s.userId))
 					return [
 						{
 							firstName: meta.firstName,
@@ -831,7 +916,7 @@ export class MeetingSignersService {
 							email: meta.email,
 							role,
 							sequenceOrder: 0,
-							signedAt: isPreSigned && role !== "notary" && signedOnUpload(s.userId) ? now : null,
+							signedAt: alreadySigned ? now : null,
 							userId: s.userId,
 						},
 					]
@@ -846,8 +931,7 @@ export class MeetingSignersService {
 			isPreSigned,
 			sessionMode: apt.sessionMode,
 		})
-		const qsignLinksSent =
-			!isPreSigned && Boolean(quicksignProject.principalSigningInviteSentAt)
+		const qsignLinksSent = !isPreSigned && Boolean(quicksignProject.principalSigningInviteSentAt)
 		if (signerRowsSync === "reconcile" && qsignLinksSent) {
 			const existingQsignSigners = await db
 				.select({
@@ -986,7 +1070,8 @@ export class MeetingSignersService {
 					userId: s.userId,
 					role: s.role as MeetingSignerRole,
 				}))
-			// Only people the ENP selected on this document — do not auto-assign other invitees.
+			// Live to_sign parties stay Signers; everyone else on the roster (including auto-enrolled
+			// invited pre_signed parties) becomes a DocOnChain Viewer.
 			const viewers = guestSigners.filter(s => !toSignUserIds.has(s.userId))
 			const unsignedSigners = guestSigners.filter(s => toSignUserIds.has(s.userId))
 			const sequences = buildDoconchainSignerSequences({
@@ -1393,41 +1478,52 @@ export class MeetingSignersService {
 			}
 			unlinkedSigners.sort((left, right) => left.sequence - right.sequence)
 		}
-		const signers = rows.map(r => {
-			let status: "signed" | "current" | "waiting" = "waiting"
-			if (r.status === "signed") status = "signed"
-			else if (currentSignerIds.has(r.signerUserId)) status = "current"
-			const lookedUpEmail = emails.get(r.signerUserId)?.trim() ?? ""
-			const role: MeetingSignerRole =
-				r.signerRole === "witness"
-					? "witness"
-					: r.signerRole === "principal"
-						? "principal"
-						: "notary"
-			return {
-				userId: r.signerUserId,
-				email: lookedUpEmail || `missing-email-${r.signerUserId}`,
-				displayName: names.get(r.signerUserId) ?? "Signer",
-				sequence: r.signingOrder,
-				role,
-				signedAt: r.signedAt ? r.signedAt.toISOString() : null,
-				status,
-				appearanceMode:
-					r.appearanceMode === "in_person" || r.appearanceMode === "remote"
-						? r.appearanceMode
-						: null,
-				isViewer:
-					isPreSigned &&
-					role !== "notary" &&
-					(qsignPreSignedPartyIds
-						? qsignPreSignedPartyIds.has(r.signerUserId)
-						: !listedToSignUserIds.has(r.signerUserId)),
-				quicksignSignerId: slotIdByUserId.get(r.signerUserId) ?? null,
-			}
-		})
+		const requesterOnlyUploader = await this.isRequesterOnlyUploader(apt.id, documentId)
+		const omitRequesterOnlyClientId =
+			requesterOnlyUploader && apt.clientUserId && apt.clientUserId !== apt.enpUserId
+				? apt.clientUserId
+				: null
+		const signers = rows
+			.filter(r => r.signerUserId !== omitRequesterOnlyClientId)
+			.map((r, index) => {
+				let status: "signed" | "current" | "waiting" = "waiting"
+				if (r.status === "signed") status = "signed"
+				else if (currentSignerIds.has(r.signerUserId)) status = "current"
+				const lookedUpEmail = emails.get(r.signerUserId)?.trim() ?? ""
+				const role: MeetingSignerRole =
+					r.signerRole === "witness"
+						? "witness"
+						: r.signerRole === "principal"
+							? "principal"
+							: "notary"
+				return {
+					userId: r.signerUserId,
+					email: lookedUpEmail || `missing-email-${r.signerUserId}`,
+					displayName: names.get(r.signerUserId) ?? "Signer",
+					// Reindex only when a requester-only uploader was dropped so the UI shows #1..N.
+					sequence: omitRequesterOnlyClientId ? index + 1 : r.signingOrder,
+					role,
+					signedAt: r.signedAt ? r.signedAt.toISOString() : null,
+					status,
+					appearanceMode:
+						r.appearanceMode === "in_person" || r.appearanceMode === "remote"
+							? r.appearanceMode
+							: null,
+					isViewer:
+						isPreSigned &&
+						role !== "notary" &&
+						(qsignPreSignedPartyIds
+							? qsignPreSignedPartyIds.has(r.signerUserId)
+							: !listedToSignUserIds.has(r.signerUserId)),
+					quicksignSignerId: slotIdByUserId.get(r.signerUserId) ?? null,
+				}
+			})
 
-		const signedCount = signers.filter(s => s.status === "signed").length
-		const totalCount = signers.length
+		// Progress / completion count live session signers only. Upload pre_signed
+		// viewers stay on the roster with a Presigned badge but do not inflate Signing X of Y.
+		const liveSigners = signers.filter(s => !s.isViewer)
+		const signedCount = liveSigners.filter(s => s.status === "signed").length
+		const totalCount = liveSigners.length
 		const doconchainDeclined = this.dcDeclinedDocs.has(declineKey)
 		const enpForCompletion = enp
 		const partiesComplete =
@@ -1444,7 +1540,10 @@ export class MeetingSignersService {
 					)
 				: true
 		const completed =
-			!doconchainDeclined && totalCount > 0 && signedCount === totalCount && partiesComplete
+			!doconchainDeclined &&
+			totalCount > 0 &&
+			signedCount === totalCount &&
+			partiesComplete
 
 		// Do not resolve vault PDF URLs here — that blocks the meeting UI. View/Download use
 		// GET …/notarized-pdf on demand; background job copies the sealed file into our storage.
@@ -4595,12 +4694,25 @@ export class MeetingSignersService {
 	 * IEN review queues create one QuickSign appointment per document. If finalize was retried
 	 * after `appointment_id` was set but before signers were assigned, repair rows so PDF view works.
 	 */
+	/** "I'm not a signer": party 0 of this document's signing details is only the requester. */
+	private async isRequesterOnlyUploader(
+		appointmentId: string,
+		documentId: string
+	): Promise<boolean> {
+		const details = await reviewFileSigningDetailsForAppointmentFile(appointmentId, documentId)
+		return isRequesterOnlyParty(documentSigningInputFromUnknown(details)?.parties[0])
+	}
+
 	private async backfillMeetingSignatureRequestsIfMissing(
 		appointmentId: string,
 		documentId: string,
 		enpUserId: string,
-		clientUserId: string | null
+		bookingClientUserId: string | null
 	): Promise<void> {
+		// A requester-only uploader is never seeded as a signer.
+		const clientUserId = (await this.isRequesterOnlyUploader(appointmentId, documentId))
+			? null
+			: bookingClientUserId
 		const [existing] = await db
 			.select({ id: meetingSignatureRequests.id })
 			.from(meetingSignatureRequests)
@@ -5289,6 +5401,8 @@ export class MeetingSignersService {
 	/**
 	 * Persist invited pre-signed parties onto MSR as already-signed so they appear as DocOnChain
 	 * Viewers and receive ENB pad / attestation rows (same path as assigned principals/witnesses).
+	 * `setMeetingDocumentSigners` already merges these on Add Signers save; this remains for ENB
+	 * pad creation when the ENP has not confirmed the roster yet.
 	 */
 	async ensurePresignedInvitedPartiesAsMeetingSigners(args: {
 		appointmentId: string
@@ -5300,7 +5414,7 @@ export class MeetingSignersService {
 			args.documentId,
 			args.appointmentId
 		)
-		// After the ENP confirms the list, do not auto-add unselected presigned viewers.
+		// After confirm, assign already enrolled viewers — skip so ENB does not re-insert.
 		if (qs?.signersConfirmedAt) return []
 
 		const existing = await db
@@ -5367,8 +5481,6 @@ export class MeetingSignersService {
 	}): Promise<{ userId: string; role: MeetingSignerRole }[]> {
 		const skip = new Set(args.existingUserIds)
 		skip.add(args.enpUserId)
-		const byUserId = new Map<string, MeetingSignerRole>()
-		const emailRoles = new Map<string, MeetingSignerRole>()
 
 		const details = await reviewFileSigningDetailsForAppointmentFile(
 			args.appointmentId,
@@ -5378,37 +5490,35 @@ export class MeetingSignersService {
 		const toSignEmails = new Set(
 			toSignInvitedPartyEmailsFromSigningDetails(details).map(p => p.email)
 		)
-		for (const party of preSignedInvitedPartyEmailsFromSigningDetails(details)) {
-			emailRoles.set(party.email, party.role)
-		}
+		// Auto-viewers come only from upload pre_signed parties (not unchecked room invites).
+		const uploadPreSignedParties = preSignedInvitedPartyEmailsFromSigningDetails(details)
 
+		const invites: Array<{ email: string; userId: string | null }> = []
 		const [room] = await db
 			.select({ id: sessionRooms.id })
 			.from(sessionRooms)
 			.where(eq(sessionRooms.appointmentId, args.appointmentId))
 			.limit(1)
 		if (room?.id) {
-			const invites = await db
+			const inviteRows = await db
 				.select({
 					inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
 					inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
-					intendedRole: sessionRoomGuestInvites.intendedRole,
 				})
 				.from(sessionRoomGuestInvites)
 				.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
-			for (const invite of invites) {
-				const role: MeetingSignerRole = invite.intendedRole === "witness" ? "witness" : "principal"
-				const email = invite.inviteeEmail.trim().toLowerCase()
-				if (email && toSignEmails.has(email)) continue
-				if (invite.inviteeUserId && !skip.has(invite.inviteeUserId)) {
-					byUserId.set(invite.inviteeUserId, role)
-					continue
-				}
-				if (email && !emailRoles.has(email)) emailRoles.set(email, role)
+			for (const invite of inviteRows) {
+				invites.push({
+					email: invite.inviteeEmail.trim().toLowerCase(),
+					userId: invite.inviteeUserId,
+				})
 			}
 		}
 
-		const emails = [...emailRoles.keys()].filter(email => !toSignEmails.has(email))
+		const emails = uploadPreSignedParties
+			.map(party => party.email.trim().toLowerCase())
+			.filter(email => email.length > 0 && !toSignEmails.has(email))
+		const userIdByEmail = new Map<string, string>()
 		if (emails.length) {
 			const emailMatchers = emails.map(email => sql`lower(${users.email}) = ${email}`)
 			const userRows = await db
@@ -5416,13 +5526,17 @@ export class MeetingSignersService {
 				.from(users)
 				.where(or(...emailMatchers))
 			for (const row of userRows) {
-				if (skip.has(row.id) || byUserId.has(row.id)) continue
-				const email = row.email.trim().toLowerCase()
-				if (toSignEmails.has(email)) continue
-				byUserId.set(row.id, emailRoles.get(email) ?? "principal")
+				userIdByEmail.set(row.email.trim().toLowerCase(), row.id)
 			}
 		}
 
+		const byUserId = resolvePresignedAutoViewerUserIds({
+			uploadPreSignedParties,
+			toSignEmails,
+			invites,
+			skipUserIds: skip,
+			userIdByEmail,
+		})
 		return [...byUserId.entries()].map(([userId, role]) => ({ userId, role }))
 	}
 

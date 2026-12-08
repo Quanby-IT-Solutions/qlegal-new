@@ -427,4 +427,50 @@ describe("EdstDetailsCard", () => {
 		expect(screen.queryByText(/documents filled/)).not.toBeInTheDocument()
 		expect(sessionStartBlockedByIncompleteEdst(queryState.data!.documents)).toBe(false)
 	})
+
+	it("keeps the mobile card collapsed behind an accordion until it is opened", async () => {
+		const user = userEvent.setup()
+		queryState.data = { editable: true, documents: [unsaved()] }
+		render(<EdstDetailsCard source="appointment" id="apt-1" variant="mobile" />)
+
+		const trigger = screen.getByRole("button", { name: /BIR eDST receipt details/ })
+		expect(trigger).toHaveAttribute("aria-expanded", "false")
+		expect(trigger).toHaveTextContent("Needs details")
+		expect(screen.getByText("Required before signing")).toBeVisible()
+		expect(screen.getByText("Receipt details not saved yet")).toBeVisible()
+		expect(screen.getByTestId("edst-mobile-summary")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Save eDST details" })).not.toBeInTheDocument()
+		expect(
+			screen.queryByText(/enter the BIR eDST receipt payment details for each document type/)
+		).not.toBeInTheDocument()
+
+		await user.click(trigger)
+
+		expect(trigger).toHaveAttribute("aria-expanded", "true")
+		expect(screen.queryByTestId("edst-mobile-summary")).not.toBeInTheDocument()
+		expect(
+			screen.getByText(/enter the BIR eDST receipt payment details for each document type/)
+		).toBeVisible()
+		expect(screen.getByRole("button", { name: "Save eDST details" })).toBeVisible()
+	})
+
+	it("renders the mobile card always expanded with no accordion when alwaysExpanded is set", () => {
+		queryState.data = { editable: true, documents: [unsaved()] }
+		render(
+			<EdstDetailsCard source="appointment" id="apt-1" variant="mobile" alwaysExpanded />
+		)
+
+		expect(
+			screen.queryByRole("button", { name: /BIR eDST receipt details/ })
+		).not.toBeInTheDocument()
+		expect(screen.getByText("BIR eDST receipt details")).toBeVisible()
+		expect(screen.getByText("Required before signing")).toBeVisible()
+		expect(screen.getByText("Needs details")).toBeVisible()
+		expect(screen.getByText("Receipt details not saved yet")).toBeVisible()
+		expect(screen.getByTestId("edst-mobile-summary")).toBeVisible()
+		expect(
+			screen.getByText(/enter the BIR eDST receipt payment details for each document type/)
+		).toBeVisible()
+		expect(screen.getByRole("button", { name: "Save eDST details" })).toBeVisible()
+	})
 })

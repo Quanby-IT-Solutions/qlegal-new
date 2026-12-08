@@ -102,6 +102,8 @@ export const AdminUserSchema = z.object({
 	emailMfaEnabled: z.boolean().optional(),
 	/** Super-admin flag: eKYC and liveness are treated as passed (`users.kyc_bypass`). */
 	kycBypass: z.boolean().optional(),
+	/** The ID on the profile was recorded by a super admin (not HyperVerge). */
+	manualIdentity: z.boolean().optional(),
 	/** Admin label only. Does not control who can offer or take consultations. */
 	accountTier: AccountTierEnum,
 	identityStatus: IdentityStatusEnum,
