@@ -2135,6 +2135,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						documents={waitingSheetDocuments}
 						title="Documents"
 						label="Documents"
+						// Collapsed peek: the Cancel row is h-12 over a max(1rem, safe) inset, plus a
+						// 0.5rem gap, instead of the taller create transaction Next clearance.
+						collapsedBottomSpacerClassName="h-[calc(3.5rem+max(1rem,env(safe-area-inset-bottom)))]"
 						floatingAction={
 							showMobileChatFab ? (
 								<Button
