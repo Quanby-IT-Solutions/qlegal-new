@@ -629,10 +629,11 @@ export function PrincipalUploadDocumentForm({
 	/** Multi-doc details: one card at a time (same pattern as Send quote). */
 	const [documentPageIndex, setDocumentPageIndex] = React.useState(0)
 	/**
-	 * Mobile Document details: the documents sheet is the switcher. It opens expanded with
-	 * nothing picked; picking a document shows its form and collapses the sheet.
+	 * Mobile Document details: the documents sheet is the switcher. The first document is
+	 * picked by default; picking another row switches the form. With one document the sheet
+	 * starts collapsed, with several it opens expanded.
 	 */
-	const [mobileDocumentPicked, setMobileDocumentPicked] = React.useState(false)
+	const [mobileDocumentPicked, setMobileDocumentPicked] = React.useState(true)
 	const [mobileSheetExpanded, setMobileSheetExpanded] = React.useState(true)
 	/** Next was tapped before a document was picked: the sheet's rows and the instruction turn red. */
 	const [mobileSelectionMissing, setMobileSelectionMissing] = React.useState(false)
@@ -1025,9 +1026,10 @@ export function PrincipalUploadDocumentForm({
 		guide.noteNextPressed()
 		setDetailsAttempted(false)
 		setDocumentPageIndex(0)
-		setMobileDocumentPicked(false)
-		// Guided upload shows the form before a pick, so the switcher starts closed over it.
-		setMobileSheetExpanded(!guide.enabled)
+		setMobileDocumentPicked(true)
+		// One document: the sheet stays collapsed so its form is visible straight away.
+		// Guided upload also keeps the switcher closed over the form.
+		setMobileSheetExpanded(uploadedDocs.length > 1 && !guide.enabled)
 		setMobileSelectionMissing(false)
 		setWizardStep("details")
 	}
@@ -1186,6 +1188,19 @@ export function PrincipalUploadDocumentForm({
 	}
 
 	const mobileDetailsStep = mobileSheetLayout && wizardStep === "details" && !isConsultation
+	// Entering Document details other than through Next (e.g. a restored cancelled upload):
+	// the first document is picked, and a single document keeps the sheet collapsed.
+	const enteredMobileDetailsRef = React.useRef(false)
+	React.useLayoutEffect(() => {
+		if (!mobileDetailsStep) {
+			enteredMobileDetailsRef.current = false
+			return
+		}
+		if (enteredMobileDetailsRef.current || uploadedDocs.length === 0) return
+		enteredMobileDetailsRef.current = true
+		setMobileDocumentPicked(true)
+		if (uploadedDocs.length === 1) setMobileSheetExpanded(false)
+	}, [mobileDetailsStep, uploadedDocs.length])
 	const documentsComplete = uploadedDocs.map((_, index) => documentDetailsComplete(index))
 	const mobileCurrentIndex = mobileDocumentPicked ? safeDocumentPage : null
 	const mobileCurrentComplete =
@@ -2032,7 +2047,14 @@ export function PrincipalUploadDocumentForm({
 								</section>
 							) : null}
 							{stepTwoDetailErrors.length > 0 ? (
-								<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
+								<ul
+									className={cn(
+										"text-destructive list-disc space-y-1 pl-5 text-sm",
+										// Mobile: each field shows its own error, so no summary list at the top.
+										pageLayout && "max-md:hidden"
+									)}
+									role="alert"
+								>
 									{stepTwoDetailErrors.map((error, index) => (
 										<li key={`${index}-${error}`}>{error}</li>
 									))}

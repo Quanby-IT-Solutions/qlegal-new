@@ -1176,8 +1176,13 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			fireEvent.click(next)
 
 			const instruction = "Select a document below to fill in its details."
-			await screen.findByText(instruction, undefined, { timeout: 20_000 })
-			const sheet = screen.getByRole("region", { name: "Uploaded documents" })
+			const sheet = await screen.findByRole(
+				"region",
+				{ name: "Uploaded documents" },
+				{ timeout: 20_000 }
+			)
+			// Two documents: the switcher opens expanded, with the first document picked by default.
+			await within(sheet).findByRole("button", { expanded: true }, { timeout: 20_000 })
 			expect(within(sheet).getByRole("button", { expanded: true })).toHaveTextContent(
 				"Uploaded documents"
 			)
@@ -1185,21 +1190,19 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(
 				screen.queryByRole("button", { name: "Autofill all documents" })
 			).not.toBeInTheDocument()
-			// Next is live before a pick: it reopens the sheet and turns the rows red.
-			fireEvent.click(within(sheet).getByRole("button", { expanded: true }))
-			expect(within(sheet).getByRole("button", { expanded: false })).toBeInTheDocument()
-			const unpicked = screen.getByRole("button", { name: "Next document" })
-			expect(unpicked).toBeEnabled()
-			fireEvent.click(unpicked)
-			expect(within(sheet).getByRole("button", { expanded: true })).toBeInTheDocument()
-			expect(screen.getByRole("alert")).toHaveTextContent(instruction)
-			expect(screen.getByText(instruction)).toHaveClass("text-destructive")
-			const checkboxes = within(sheet).getAllByTestId("uploaded-document-checkbox")
-			expect(checkboxes).toHaveLength(2)
-			for (const box of checkboxes) expect(box).toHaveClass("border-destructive")
-
-			await user.click(within(sheet).getByRole("button", { name: /^one\.pdf/ }))
 			expect(screen.queryByText(instruction)).not.toBeInTheDocument()
+			expect(
+				within(sheet)
+					.getAllByTestId("uploaded-document-radio")
+					.map(radio => radio.getAttribute("data-checked"))
+			).toEqual(["true", null])
+			expect(
+				within(sheet)
+					.getByRole("button", { name: /^one\.pdf/ })
+					.closest("li")?.className
+			).toContain("border-[#1e3a8a]")
+
+			fireEvent.click(within(sheet).getByRole("button", { expanded: true }))
 			expect(within(sheet).getByRole("button", { expanded: false })).toHaveTextContent(
 				"Document 1 of 2"
 			)
@@ -1249,7 +1252,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			fireEvent.click(within(sheet).getByRole("button", { expanded: false }))
 			expect(within(sheet).getAllByText("Done")).toHaveLength(2)
 			const ticked = within(sheet)
-				.getAllByTestId("uploaded-document-checkbox")
+				.getAllByTestId("uploaded-document-radio")
 				.map(box => box.getAttribute("data-checked"))
 			expect(ticked).toEqual([null, "true"])
 			expect(screen.queryByText(instruction)).not.toBeInTheDocument()
@@ -1290,9 +1293,14 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 				const next = await screen.findByRole("button", { name: "Next" }, { timeout: 20_000 })
 				await waitFor(() => expect(next).toBeEnabled(), { timeout: 20_000 })
 				fireEvent.click(next)
-				await screen.findByText("Select a document below to fill in its details.")
-				const sheet = screen.getByRole("region", { name: "Uploaded documents" })
-				await user.click(within(sheet).getByRole("button", { name: /^one\.pdf/ }))
+				const sheet = await screen.findByRole(
+					"region",
+					{ name: "Uploaded documents" },
+					{ timeout: 20_000 }
+				)
+				// One document: picked by default and the sheet starts collapsed.
+				await waitFor(() => expect(sheet).toHaveAttribute("data-state", "collapsed"))
+				expect(screen.queryByText("Select a document below to fill in its details.")).toBeNull()
 				if (startExpanded) fireEvent.click(within(sheet).getByRole("button", { expanded: false }))
 				const state = startExpanded ? "expanded" : "collapsed"
 				expect(sheet).toHaveAttribute("data-state", state)
@@ -1349,10 +1357,13 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			await waitFor(() => expect(next).toBeEnabled(), { timeout: 20_000 })
 			fireEvent.click(next)
 			const instruction = "Select a document below to fill in its details."
-			await screen.findByText(instruction, undefined, { timeout: 20_000 })
-			const sheet = screen.getByRole("region", { name: "Uploaded documents" })
-			await user.click(within(sheet).getByRole("button", { name: /^one\.pdf/ }))
-			expect(sheet).toHaveAttribute("data-state", "collapsed")
+			const sheet = await screen.findByRole(
+				"region",
+				{ name: "Uploaded documents" },
+				{ timeout: 20_000 }
+			)
+			await waitFor(() => expect(sheet).toHaveAttribute("data-state", "collapsed"))
+			expect(screen.queryByText(instruction)).toBeNull()
 			const beforeClass = sheet.className
 			const beforeStyle = sheet.getAttribute("style")
 			expect(beforeClass).not.toMatch(/dvh|svh|lvh/)

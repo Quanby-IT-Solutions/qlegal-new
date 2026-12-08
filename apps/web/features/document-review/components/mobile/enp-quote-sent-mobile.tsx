@@ -882,7 +882,7 @@ export function EnpQuoteSentMobileDock({
 				<div
 					data-testid="enp-quote-footer"
 					className={cn(
-						"pointer-events-none fixed inset-x-0 bottom-0 z-40 grid gap-2.5 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]",
+						"bg-card pointer-events-none fixed inset-x-0 bottom-0 z-40 grid gap-2.5 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]",
 						footerCount > 1 ? "grid-cols-2" : "grid-cols-1"
 					)}
 				>
@@ -914,7 +914,11 @@ export function EnpQuoteSentMobileDock({
 									presentation="sheet"
 									appointmentId={paymentNotice.appointmentId}
 									quoteExpiresAt={paymentNotice.quoteExpiresAt}
-									triggerClassName={ENP_QUOTE_FOOTER_BUTTON}
+									triggerClassName={cn(
+										ENP_QUOTE_FOOTER_BUTTON,
+										// Mobile: "Send payment notice" must fit beside Cancel quote.
+										"max-md:px-1.5 max-md:text-[13px]"
+									)}
 								/>
 							) : null}
 						</>
