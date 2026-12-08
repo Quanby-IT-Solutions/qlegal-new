@@ -208,8 +208,8 @@ const SHEET_DRAG_THRESHOLD_PX = 40
  * White panel shown as the compact bottom sheet (portrait) or the right-side drawer (landscape).
  * The bottom tab bar is the only switcher, so the header is just a drag handle, the title of the
  * active tab, expand/collapse and close. Drag the header down to close, up to expand.
- * A `docked` panel (Documents) has one fixed height: no expand button, an inert handle, and
- * swipe up does nothing (swipe down and Close still dismiss it).
+ * A `docked` panel (Documents, Chat, People) has one fixed height: no expand button, an inert
+ * handle, and swipe up does nothing (swipe down and Close still dismiss it).
  * Focus moves into the panel when it opens and back to the opener when it closes; Escape closes.
  */
 export function CompactPanelFrame({

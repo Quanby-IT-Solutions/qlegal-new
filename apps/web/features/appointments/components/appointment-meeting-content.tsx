@@ -233,7 +233,11 @@ import {
 } from "./meeting/document/document-sign-turn"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
-import { CompactPeopleList, type CompactPanelState } from "./meeting/meeting-compact-stage"
+import {
+	CompactPeopleList,
+	isCompactDockedPanelTab,
+	type CompactPanelState,
+} from "./meeting/meeting-compact-stage"
 import {
 	DynamicEnbSigningModal,
 	DynamicMeetingPaymentPanel,
@@ -3222,7 +3226,7 @@ export function AppointmentMeetingContent({
 		setCompactPanelOpen(true)
 	}
 
-	/** Bottom tab: open that panel in peek, or close it when it is already showing. */
+	/** Bottom tab: open that panel (docked, or peek for More panels), or close it when it is showing. */
 	function toggleCompactPanel(tab: string) {
 		if (compactPanelOpen && meetingSidebarTab === tab) {
 			setCompactPanelOpen(false)
@@ -3458,11 +3462,11 @@ export function AppointmentMeetingContent({
 	)
 
 	// ---- Compact (below lg) tab bar, docked panel, action strip and action sheets.
-	// Documents has one fixed height (no expand button); Chat, People, Payment and Recordings
-	// keep the peek and expand behaviour.
+	// Documents, Chat and People share one fixed height (no expand button). Payment and
+	// Recordings keep the peek and expand behaviour.
 	const compactPanelState: CompactPanelState = !compactPanelOpen
 		? "closed"
-		: meetingSidebarTab === "docs"
+		: isCompactDockedPanelTab(meetingSidebarTab)
 			? "docked"
 			: compactPanelExpanded
 				? "expanded"
