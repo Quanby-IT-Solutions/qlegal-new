@@ -382,7 +382,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			const labels = dropped.map(userId => {
 				const p = participants.find(x => x.userId === userId)
 				if (p?.pendingJoin) return p.email || "an invited person who has not joined yet"
-				if (isPresignedMeetingParty(p)) {
+				if (p && isPresignedMeetingParty(p)) {
 					return `${getFullName(p)} (pre-signed; included as a viewer automatically)`
 				}
 				return p ? `${getFullName(p)} (${p.email})` : "someone who is not in this meeting"
