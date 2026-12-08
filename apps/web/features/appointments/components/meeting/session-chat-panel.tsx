@@ -91,7 +91,7 @@ export function SessionChatPanel({
 				<div className="border-input bg-muted/30 flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border">
 					<div
 						ref={messagesRef}
-						className="min-h-[12rem] flex-1 space-y-3 overflow-y-auto overscroll-y-contain p-2 lg:min-h-0"
+						className="min-h-[12rem] flex-1 space-y-3 overflow-y-auto overscroll-y-contain p-2 max-lg:min-h-0 lg:min-h-0"
 					>
 						{isLoading && <p className="text-muted-foreground text-xs">Loading chat…</p>}
 						{!isLoading && messages.length === 0 && (
