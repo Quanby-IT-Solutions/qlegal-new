@@ -181,6 +181,12 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	)
 	const canInviteParticipants = Boolean(appointmentId)
 	const atSessionInviteCap = !canInviteParticipants || participants.length >= sessionSignerCap
+	// "I'm not a signer" on this document: the uploader is not a choice in Select Signers.
+	const selectableParticipants = React.useMemo(
+		() => participants.filter(p => !p.documentUploaderRequesterOnly),
+		[participants]
+	)
+	const requesterOnlyUploaderHidden = selectableParticipants.length < participants.length
 	const orderOptions = React.useMemo<SigningOrderOptions>(
 		() => ({ enpUserId, uploaderUserId: clientUserId, sessionMode }),
 		[enpUserId, clientUserId, sessionMode]
@@ -317,7 +323,9 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	const goNextFromSelect = React.useCallback(() => {
 		const liveOnly = selectedUserIds.filter(id => {
 			if (enpUserId && id === enpUserId) return true
-			return !isPresignedMeetingParty(participants.find(p => p.userId === id))
+			const party = participants.find(p => p.userId === id)
+			if (party?.documentUploaderRequesterOnly) return false
+			return !isPresignedMeetingParty(party)
 		})
 		const withEnp = enpUserId && !liveOnly.includes(enpUserId) ? [...liveOnly, enpUserId] : liveOnly
 		const nonEnp = withEnp.filter(id => id !== enpUserId)
@@ -561,8 +569,14 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 									</AlertDescription>
 								</Alert>
 							)}
+							{requesterOnlyUploaderHidden ? (
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									The uploader ticked &quot;I&apos;m not a signer&quot; on this document, so they are
+									not listed as a signer here.
+								</p>
+							) : null}
 							<div className="border-border max-h-[28rem] space-y-1 overflow-y-auto rounded-lg border p-2">
-								{participants.map(p => {
+								{selectableParticipants.map(p => {
 									const isEnpParticipant = Boolean(enpUserId && p.userId === enpUserId)
 									const pending = Boolean(p.pendingJoin)
 									const isPresigned = isPresignedMeetingParty(p)

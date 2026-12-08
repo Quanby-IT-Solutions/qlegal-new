@@ -409,6 +409,14 @@ export class MeetingSignersService {
 				})
 				for (const participant of out) {
 					if (uploadList.onlyMe) participant.documentOnlyMe = true
+					// "I'm not a signer" on this document: Add Signers leaves the uploader out.
+					if (
+						uploadList.requesterOnly &&
+						participant.role === "client" &&
+						participant.userId === apt.clientUserId
+					) {
+						participant.documentUploaderRequesterOnly = true
+					}
 					const listed = uploadList.byUserId.get(participant.userId)
 					if (!listed) continue
 					participant.onUploadList = true

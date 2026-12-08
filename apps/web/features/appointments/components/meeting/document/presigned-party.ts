@@ -20,7 +20,7 @@ export function isPresignedMeetingParty(
 export function defaultLiveSignerUserIds(args: {
 	participants: Array<
 		Pick<SignerParticipant, "userId" | "role" | "signingStatus"> &
-			Partial<Pick<SignerParticipant, "onUploadList" | "pendingJoin">>
+			Partial<Pick<SignerParticipant, "onUploadList" | "pendingJoin" | "documentUploaderRequesterOnly">>
 	>
 	enpUserId?: string
 	existingUserIds?: string[]
@@ -32,6 +32,7 @@ export function defaultLiveSignerUserIds(args: {
 		const selected = existing.filter(userId => {
 			if (args.enpUserId && userId === args.enpUserId) return true
 			const party = args.participants.find(p => p.userId === userId)
+			if (party?.documentUploaderRequesterOnly) return false
 			return !isPresignedMeetingParty(party)
 		})
 		if (args.enpUserId && !selected.includes(args.enpUserId)) selected.push(args.enpUserId)
@@ -43,7 +44,7 @@ export function defaultLiveSignerUserIds(args: {
 		const cap = args.maxSignerCount ?? Number.POSITIVE_INFINITY
 		for (const party of args.participants) {
 			if (selected.length >= cap) break
-			if (!party.onUploadList || party.pendingJoin) continue
+			if (!party.onUploadList || party.pendingJoin || party.documentUploaderRequesterOnly) continue
 			if (party.role === "enp" || party.userId === args.enpUserId) continue
 			if (!selected.includes(party.userId)) selected.push(party.userId)
 		}
@@ -54,7 +55,8 @@ export function defaultLiveSignerUserIds(args: {
 			participant =>
 				(args.enpUserId && participant.userId === args.enpUserId) ||
 				participant.role === "enp" ||
-				participant.signingStatus !== "pre_signed"
+				(participant.signingStatus !== "pre_signed" &&
+					!participant.documentUploaderRequesterOnly)
 		)
 		.map(participant => participant.userId)
 }

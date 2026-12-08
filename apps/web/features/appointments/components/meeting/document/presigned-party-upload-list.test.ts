@@ -5,6 +5,8 @@ import { defaultLiveSignerUserIds } from "./presigned-party"
 const enp = { userId: "enp", role: "enp" as const }
 const client = { userId: "client", role: "client" as const }
 
+const requesterOnlyClient = { ...client, documentUploaderRequesterOnly: true }
+
 describe("defaultLiveSignerUserIds with the upload list", () => {
 	it("preselects the ENP plus the signers listed on this document's upload", () => {
 		const participants = [
@@ -55,6 +57,16 @@ describe("defaultLiveSignerUserIds with the upload list", () => {
 			{ userId: "ben", role: "guest_signer" as const, onUploadList: true },
 		]
 		expect(defaultLiveSignerUserIds({ participants, enpUserId: "enp" })).toEqual(["enp", "ben"])
+	})
+
+	it("drops a requester-only uploader even when saved rows include them", () => {
+		expect(
+			defaultLiveSignerUserIds({
+				participants: [enp, requesterOnlyClient, { userId: "ben", role: "guest_signer" }],
+				enpUserId: "enp",
+				existingUserIds: ["client", "ben"],
+			})
+		).toEqual(["ben", "enp"])
 	})
 
 	it("keeps existing rows and the ENP-only default without an upload list", () => {

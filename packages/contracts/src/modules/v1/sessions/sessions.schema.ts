@@ -650,6 +650,11 @@ export const MeetingSignerParticipantSchema = z.object({
 	uploadRole: z.enum(["principal", "witness"]).optional(),
 	/** This document's upload is "Only me": the uploader is its only signer. */
 	documentOnlyMe: z.boolean().optional(),
+	/**
+	 * Booking client only: they ticked "I'm not a signer" on this document, so Add Signers
+	 * leaves them out of the selectable signers.
+	 */
+	documentUploaderRequesterOnly: z.boolean().optional(),
 })
 
 export const ListMeetingDocumentSignersInputSchema = z.object({

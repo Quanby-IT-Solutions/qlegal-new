@@ -33,11 +33,11 @@ function uploadPartyName(party: UploadListParty): string | null {
 export function uploadListAnnotationsFromSigningDetails(
 	details: unknown,
 	args: { clientUserId: string | null; emailByUserId: Map<string, string> }
-): { byUserId: Map<string, UploadListAnnotation>; onlyMe: boolean } {
+): { byUserId: Map<string, UploadListAnnotation>; onlyMe: boolean; requesterOnly: boolean } {
 	const byUserId = new Map<string, UploadListAnnotation>()
 	const value = details as { partyStructure?: string | null; parties?: UploadListParty[] } | null
 	const parties = Array.isArray(value?.parties) ? value.parties : []
-	if (parties.length === 0) return { byUserId, onlyMe: false }
+	if (parties.length === 0) return { byUserId, onlyMe: false, requesterOnly: false }
 	const requesterOnly = isRequesterOnlyParty(parties[0])
 	const individual = value?.partyStructure === "individual" || parties.length === 1
 	const onlyMe = individual && !requesterOnly
@@ -65,5 +65,5 @@ export function uploadListAnnotationsFromSigningDetails(
 			uploadRole: party.role === "witness" || party.role === "enp" ? "witness" : "principal",
 		})
 	})
-	return { byUserId, onlyMe }
+	return { byUserId, onlyMe, requesterOnly }
 }

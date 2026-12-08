@@ -115,6 +115,7 @@ import {
 	type NextStep,
 } from "@/features/session-flow/lib/next-step-guidance"
 import {
+	SESSION_PROGRESS_SIGNING_INDEX,
 	sessionProgressIndex,
 	sessionProgressStep,
 	sessionProgressTone,
@@ -155,6 +156,11 @@ import {
 } from "../lib/ren-signer-meeting-schedules"
 import { reviewIsReadyForEnpIenSession } from "../lib/review-is-ready-for-enp-ien-session"
 import { reviewPageStatusLabel } from "../lib/review-page-status"
+import {
+	MIXED_REQUESTER_ONLY_CLIENT_NOTE,
+	REQUESTER_ONLY_CLIENT_INSTRUCTION,
+	uploaderRequesterOnlyScope,
+} from "../lib/uploader-requester-only"
 import { shouldShowSessionRecord } from "../lib/session-record"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { ContactDetailsCard } from "./contact-details-card"
@@ -760,12 +766,18 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const startWindowOpen = approvedMeetingQ.data?.canStart === true
 	const showStartMeeting = meetingEligibleForStart && startWindowOpen
 	const showPrepareLobby = meetingEligibleForStart && isAssignedEnp && !startWindowOpen
+	// "I'm not a signer" is per document: only when every document is tagged is the uploader
+	// not a signer of this session, so only then is Join REN hidden for them.
+	const requesterOnlyScope = uploaderRequesterOnlyScope(request.files)
+	const clientUploaderRequesterOnly = isRequestClient && requesterOnlyScope === "all"
+	const clientMixedRequesterOnly = isRequestClient && requesterOnlyScope === "some"
 	const showJoinMeeting = Boolean(
 		approvedPathIsMeeting &&
 		approvedMeetingHref &&
 		approvedMeetingStarted &&
 		!hasSplitRenChildren &&
-		!clientUsesIenSigning
+		!clientUsesIenSigning &&
+		!clientUploaderRequesterOnly
 	)
 	const showWaitingForSchedule = Boolean(
 		approvedPathIsMeeting &&
@@ -951,8 +963,21 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const sessionProgressBannerTone = showSessionProgress
 		? sessionProgressTone(sessionProgressCurrent)
 		: undefined
-	const withSessionProgress = (step: NextStep | null, viewer: SessionProgressViewer) =>
-		step && showSessionProgress ? sessionProgressStep(step, sessionProgressCurrent, viewer) : step
+	const withSessionProgress = (step: NextStep | null, viewer: SessionProgressViewer) => {
+		const progressed =
+			step && showSessionProgress ? sessionProgressStep(step, sessionProgressCurrent, viewer) : step
+		if (!progressed || viewer !== "client" || !clientUploaderRequesterOnly) return progressed
+		const signingStage =
+			showSessionProgress && sessionProgressCurrent === SESSION_PROGRESS_SIGNING_INDEX
+		if (!signingStage) return progressed
+		// Keep later steps (e.g. confirm the notarial book); only replace "join to sign".
+		if (progressed.action && progressed.action !== "Join session") return progressed
+		return {
+			action: null,
+			instruction: REQUESTER_ONLY_CLIENT_INSTRUCTION,
+			waitingOnOthers: true,
+		}
+	}
 	const showClientAppointmentCancel = Boolean(
 		!isEnp &&
 		approvedMeeting &&
@@ -1317,6 +1342,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 										currentIndex={sessionProgressCurrent}
 										className="border-primary/15 mt-3 border-t pt-3 md:px-6"
 									/>
+								) : null}
+								{clientMixedRequesterOnly ? (
+									<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+										{MIXED_REQUESTER_ONLY_CLIENT_NOTE}
+									</p>
 								) : null}
 							</NextStepBanner>
 						) : null

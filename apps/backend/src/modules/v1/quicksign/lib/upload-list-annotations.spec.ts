@@ -46,6 +46,7 @@ describe("uploadListAnnotationsFromSigningDetails", () => {
 			{ clientUserId: "client-1", emailByUserId }
 		)
 		expect(result.onlyMe).toBe(true)
+		expect(result.requesterOnly).toBe(false)
 		expect([...result.byUserId.keys()]).toEqual(["client-1"])
 	})
 
@@ -61,6 +62,7 @@ describe("uploadListAnnotationsFromSigningDetails", () => {
 			{ clientUserId: "client-1", emailByUserId }
 		)
 		expect(result.onlyMe).toBe(false)
+		expect(result.requesterOnly).toBe(true)
 		expect(result.byUserId.has("client-1")).toBe(false)
 		expect(result.byUserId.has("ben-1")).toBe(true)
 	})

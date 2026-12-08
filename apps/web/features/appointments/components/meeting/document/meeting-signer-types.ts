@@ -23,6 +23,8 @@ export type SignerParticipant = {
 	uploadRole?: "principal" | "witness"
 	/** This document's upload is "Only me". */
 	documentOnlyMe?: boolean
+	/** Booking client only: they ticked "I'm not a signer" on this document. */
+	documentUploaderRequesterOnly?: boolean
 }
 
 export type SignerRole = "principal" | "witness"
