@@ -26,11 +26,17 @@ export function SessionChatPanel({
 	selfDisplayHint,
 	messages,
 	isLoading,
+	active = true,
 }: {
 	sessionRoomId: string
 	selfDisplayHint: string | undefined
 	messages: SessionChatMessage[]
 	isLoading: boolean
+	/**
+	 * Whether this chat is on screen. An inactive tab panel is `hidden` (display:none), so its
+	 * scrollHeight is 0; scroll to the latest message again when it becomes visible.
+	 */
+	active?: boolean
 }) {
 	const send = useSendSessionChatMutation()
 	const filterTermsQuery = useFilterTerms()
@@ -45,11 +51,12 @@ export function SessionChatPanel({
 	}, [draft, filterTermsQuery.data])
 	const hasBlock = draftFilter.blocked.length > 0
 
-	React.useEffect(() => {
+	React.useLayoutEffect(() => {
+		if (!active) return
 		const scroller = messagesRef.current
 		if (!scroller) return
 		scroller.scrollTop = scroller.scrollHeight
-	}, [messages.length])
+	}, [messages.length, active])
 
 	function submit() {
 		const body = draft.trim()

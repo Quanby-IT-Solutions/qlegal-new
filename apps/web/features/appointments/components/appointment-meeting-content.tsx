@@ -3154,6 +3154,7 @@ export function AppointmentMeetingContent({
 					selfDisplayHint={payload.displayName}
 					messages={(chatQ.data as SessionChatMessage[] | undefined) ?? []}
 					isLoading={chatQ.isLoading}
+					active={meetingSidebarTab === "chat" && (!isCompactLayout || compactPanelOpen)}
 				/>
 			</TabsContent>
 			<TabsContent
