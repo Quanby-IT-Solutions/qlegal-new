@@ -31,6 +31,7 @@ export default async function VerifyLayout({
 				<Navbar
 					user={user ? { name: user.name, email: user.email, image: user.image } : null}
 					homeHref={homeHref}
+					role={profile?.role}
 					items={verifyNavItems}
 				/>
 			</div>

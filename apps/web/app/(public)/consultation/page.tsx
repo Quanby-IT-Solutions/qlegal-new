@@ -43,6 +43,7 @@ export default async function ConsultationPage({
 			<Navbar
 				user={user ? { name: user.name, email: user.email, image: user.image } : null}
 				homeHref={homeHrefForRole(profile?.role)}
+				role={profile?.role}
 				items={landingNavItemsForSubpage()}
 			/>
 			<ConsultationDirectoryContent key={purpose} isLoggedIn={Boolean(user)} purpose={purpose} />

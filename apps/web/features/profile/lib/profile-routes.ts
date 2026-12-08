@@ -2,6 +2,7 @@ import type { Route } from "next"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { isAdminRole } from "@/features/auth/lib/admin-role"
 import type { SiteRole } from "@/features/navigation/nav-config"
 
 type ProfileFocus =
@@ -13,13 +14,18 @@ type ProfileFocus =
 	| "tokens"
 	| "wallet"
 
-/** Platform admins manage commission work from `/admin/*` and should stay in that shell for profile/KYC too. */
+/** Admin-portal roles stay in the `/admin/*` shell for profile and KYC. */
 export function usesAdminProfileShell(role: UserProfile["role"] | null | undefined): boolean {
-	return role === "admin" || role === "super_admin"
+	return isAdminRole(role)
 }
 
 function usesAdminProfileShellForSiteRole(role: SiteRole | null | undefined): boolean {
-	return role === "admin" || role === "super_admin"
+	return (
+		role === "admin" ||
+		role === "super_admin" ||
+		role === "sub_org_admin" ||
+		role === "operations_admin"
+	)
 }
 
 export function profilePath(
