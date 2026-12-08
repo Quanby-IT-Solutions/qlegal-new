@@ -402,27 +402,27 @@ export class MeetingSignersService {
 				participant.signedLocation = annotation.signedLocation
 			}
 			// Who the uploader listed on this document, so Add Signers starts prefilled.
-			if (apt.sessionMode !== "hybrid") {
-				const uploadList = uploadListAnnotationsFromSigningDetails(details, {
-					clientUserId: apt.clientUserId,
-					emailByUserId,
-				})
-				for (const participant of out) {
-					if (uploadList.onlyMe) participant.documentOnlyMe = true
-					// "I'm not a signer" on this document: Add Signers leaves the uploader out.
-					if (
-						uploadList.requesterOnly &&
-						participant.role === "client" &&
-						participant.userId === apt.clientUserId
-					) {
-						participant.documentUploaderRequesterOnly = true
-					}
-					const listed = uploadList.byUserId.get(participant.userId)
-					if (!listed) continue
-					participant.onUploadList = true
-					participant.uploadName = listed.uploadName
-					participant.uploadRole = listed.uploadRole
+			// Requester-only annotation applies on hybrid too so the uploader stays unselectable.
+			const uploadList = uploadListAnnotationsFromSigningDetails(details, {
+				clientUserId: apt.clientUserId,
+				emailByUserId,
+			})
+			for (const participant of out) {
+				// "I'm not a signer" on this document: Add Signers leaves the uploader out.
+				if (
+					uploadList.requesterOnly &&
+					participant.role === "client" &&
+					participant.userId === apt.clientUserId
+				) {
+					participant.documentUploaderRequesterOnly = true
 				}
+				if (apt.sessionMode === "hybrid") continue
+				if (uploadList.onlyMe) participant.documentOnlyMe = true
+				const listed = uploadList.byUserId.get(participant.userId)
+				if (!listed) continue
+				participant.onUploadList = true
+				participant.uploadName = listed.uploadName
+				participant.uploadRole = listed.uploadRole
 			}
 		}
 		return out
@@ -754,9 +754,15 @@ export class MeetingSignersService {
 			? apptDoc.sessionSignerSlots
 			: apt.sessionSignerSlots
 		const submittedNonEnp = signers.filter(s => s.userId !== apt.enpUserId)
-		const nonEnp = queuedAdmission
+		const requesterOnlyUploader = await this.isRequesterOnlyUploader(apt.id, documentId)
+		const orderedNonEnp = queuedAdmission
 			? orderQueuedSignersBySchedule(submittedNonEnp, quoteSlots ?? [], apt.enpUserId)
 			: pinHybridUploaderFirst(submittedNonEnp, apt)
+		// Stale FE selections must not re-add a requester-only uploader as a signer.
+		const nonEnp =
+			requesterOnlyUploader && apt.clientUserId
+				? orderedNonEnp.filter(signer => signer.userId !== apt.clientUserId)
+				: orderedNonEnp
 		const preSignedEnpOnly =
 			isPreSigned && presignedNeedsEnpSealCeremony(quicksignProject) && nonEnp.length === 0
 		if (nonEnp.length === 0 && !preSignedEnpOnly) {
@@ -770,7 +776,7 @@ export class MeetingSignersService {
 		// viewers below, while to-sign parties still receive live signing fields.
 		const preSignedClientPrincipalId =
 			isPreSigned &&
-			!(await this.isRequesterOnlyUploader(apt.id, documentId)) &&
+			!requesterOnlyUploader &&
 			apt.clientUserId &&
 			apt.clientUserId !== apt.enpUserId &&
 			!nonEnp.some(signer => signer.userId === apt.clientUserId)
@@ -1471,38 +1477,46 @@ export class MeetingSignersService {
 			}
 			unlinkedSigners.sort((left, right) => left.sequence - right.sequence)
 		}
-		const signers = rows.map(r => {
-			let status: "signed" | "current" | "waiting" = "waiting"
-			if (r.status === "signed") status = "signed"
-			else if (currentSignerIds.has(r.signerUserId)) status = "current"
-			const lookedUpEmail = emails.get(r.signerUserId)?.trim() ?? ""
-			const role: MeetingSignerRole =
-				r.signerRole === "witness"
-					? "witness"
-					: r.signerRole === "principal"
-						? "principal"
-						: "notary"
-			return {
-				userId: r.signerUserId,
-				email: lookedUpEmail || `missing-email-${r.signerUserId}`,
-				displayName: names.get(r.signerUserId) ?? "Signer",
-				sequence: r.signingOrder,
-				role,
-				signedAt: r.signedAt ? r.signedAt.toISOString() : null,
-				status,
-				appearanceMode:
-					r.appearanceMode === "in_person" || r.appearanceMode === "remote"
-						? r.appearanceMode
-						: null,
-				isViewer:
-					isPreSigned &&
-					role !== "notary" &&
-					(qsignPreSignedPartyIds
-						? qsignPreSignedPartyIds.has(r.signerUserId)
-						: !listedToSignUserIds.has(r.signerUserId)),
-				quicksignSignerId: slotIdByUserId.get(r.signerUserId) ?? null,
-			}
-		})
+		const requesterOnlyUploader = await this.isRequesterOnlyUploader(apt.id, documentId)
+		const omitRequesterOnlyClientId =
+			requesterOnlyUploader && apt.clientUserId && apt.clientUserId !== apt.enpUserId
+				? apt.clientUserId
+				: null
+		const signers = rows
+			.filter(r => r.signerUserId !== omitRequesterOnlyClientId)
+			.map((r, index) => {
+				let status: "signed" | "current" | "waiting" = "waiting"
+				if (r.status === "signed") status = "signed"
+				else if (currentSignerIds.has(r.signerUserId)) status = "current"
+				const lookedUpEmail = emails.get(r.signerUserId)?.trim() ?? ""
+				const role: MeetingSignerRole =
+					r.signerRole === "witness"
+						? "witness"
+						: r.signerRole === "principal"
+							? "principal"
+							: "notary"
+				return {
+					userId: r.signerUserId,
+					email: lookedUpEmail || `missing-email-${r.signerUserId}`,
+					displayName: names.get(r.signerUserId) ?? "Signer",
+					// Reindex only when a requester-only uploader was dropped so the UI shows #1..N.
+					sequence: omitRequesterOnlyClientId ? index + 1 : r.signingOrder,
+					role,
+					signedAt: r.signedAt ? r.signedAt.toISOString() : null,
+					status,
+					appearanceMode:
+						r.appearanceMode === "in_person" || r.appearanceMode === "remote"
+							? r.appearanceMode
+							: null,
+					isViewer:
+						isPreSigned &&
+						role !== "notary" &&
+						(qsignPreSignedPartyIds
+							? qsignPreSignedPartyIds.has(r.signerUserId)
+							: !listedToSignUserIds.has(r.signerUserId)),
+					quicksignSignerId: slotIdByUserId.get(r.signerUserId) ?? null,
+				}
+			})
 
 		const signedCount = signers.filter(s => s.status === "signed").length
 		const totalCount = signers.length

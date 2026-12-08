@@ -38,4 +38,34 @@ describe("MeetingSignersService pre-signed viewer assignment", () => {
 		const method = source.slice(start, end > start ? end : start + 20_000)
 		expect(method).not.toContain("ensurePresignedInvitedPartiesAsMeetingSigners")
 	})
+
+	it("strips a requester-only uploader from submitted non-ENP signers on assign", () => {
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async listMeetingDocumentSignerAssignments(", start + 1)
+		const method = source.slice(start, end > start ? end : start + 80_000)
+		expect(method).toContain("requesterOnlyUploader")
+		expect(method).toContain(
+			"orderedNonEnp.filter(signer => signer.userId !== apt.clientUserId)"
+		)
+		expect(method).toContain("!requesterOnlyUploader")
+	})
+
+	it("omits a requester-only booking client from the document SIGNERS roster", () => {
+		const start = source.indexOf("async listMeetingDocumentSigners(")
+		const end = source.indexOf("private async syncMeetingSignaturesFromDoconchain(", start + 1)
+		const method = source.slice(start, end > start ? end : start + 80_000)
+		expect(method).toContain("omitRequesterOnlyClientId")
+		expect(method).toContain("r.signerUserId !== omitRequesterOnlyClientId")
+	})
+
+	it("annotates documentUploaderRequesterOnly on hybrid as well as REN/IEN", () => {
+		const start = source.indexOf("async listMeetingSignerParticipants(")
+		const end = source.indexOf("async listMeetingDocumentSignerAssignments(", start + 1)
+		const method = source.slice(start, end > start ? end : start + 40_000)
+		expect(method).toContain("documentUploaderRequesterOnly = true")
+		expect(method).toContain('if (apt.sessionMode === "hybrid") continue')
+		expect(method).not.toMatch(
+			/if \(apt\.sessionMode !== "hybrid"\) \{\s*const uploadList = uploadListAnnotationsFromSigningDetails/
+		)
+	})
 })

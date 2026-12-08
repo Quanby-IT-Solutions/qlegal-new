@@ -201,6 +201,9 @@ describe("upload document draft", () => {
 		const details = uploadDraftToSigningDetails(draft, uploader)
 		expect(details.partyStructure).toBe("multiple")
 		expect(details.parties[0]!.requesterOnly).toBe(true)
+		expect(details.parties[0]!.signingStatus).toBeNull()
+		expect(details.parties[0]!.signedAt).toBeNull()
+		expect(details.parties[0]!.signedLocation).toBeNull()
 		expect(details.parties[1]!.requesterOnly).toBeUndefined()
 
 		const signer = uploadDraftToSigningDetails(multipleDraft(), uploader)

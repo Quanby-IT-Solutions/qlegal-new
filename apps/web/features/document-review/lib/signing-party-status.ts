@@ -19,6 +19,37 @@ export type SigningPartyStatusInput = {
 	signingStatus?: string | null
 	/** Hybrid documents: this signer's mode (`in_person` or `remote`). */
 	appearanceMode?: string | null
+	/** Party 0 only: uploader ticked "I'm not a signer" and does not sign. */
+	requesterOnly?: boolean | null
+}
+
+/** Parties that actually sign (excludes a requester-only uploader). */
+export function signingPartiesForDisplay(
+	parties: readonly SigningPartyStatusInput[]
+): Array<{ party: SigningPartyStatusInput; originalIndex: number; displayIndex: number }> {
+	const rows: Array<{
+		party: SigningPartyStatusInput
+		originalIndex: number
+		displayIndex: number
+	}> = []
+	for (let index = 0; index < parties.length; index++) {
+		const party = parties[index]
+		if (!party || party.requesterOnly === true) continue
+		rows.push({ party, originalIndex: index, displayIndex: rows.length })
+	}
+	return rows
+}
+
+/** Count of parties who sign (excludes requester-only uploader). */
+export function signingPartyCountForDisplay(parties: readonly unknown[]): number {
+	return parties.filter(
+		party =>
+			!(
+				party &&
+				typeof party === "object" &&
+				(party as { requesterOnly?: unknown }).requesterOnly === true
+			)
+	).length
 }
 
 /** Calendar date for a client-supplied signedAt, stable across time zones. */

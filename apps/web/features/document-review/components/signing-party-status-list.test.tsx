@@ -36,4 +36,19 @@ describe("SigningPartyStatusList notarization mode", () => {
 		render(<SigningPartyStatusList signingMode="live" parties={[{ name: "Ana Cruz" }]} />)
 		expect(screen.queryByText(/Notarization mode/)).not.toBeInTheDocument()
 	})
+
+	it("omits a requester-only uploader from the list", () => {
+		render(
+			<SigningPartyStatusList
+				signingMode="live"
+				heading="Client signing parties"
+				parties={[
+					{ name: "Uploader", requesterOnly: true },
+					{ name: "Sean Palacay", role: "client" },
+				]}
+			/>
+		)
+		expect(screen.queryByText(/Uploader/)).not.toBeInTheDocument()
+		expect(screen.getByText(/Sean Palacay — Principal/)).toBeInTheDocument()
+	})
 })

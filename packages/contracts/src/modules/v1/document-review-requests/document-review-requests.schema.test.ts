@@ -1194,6 +1194,63 @@ describe("witness emails", () => {
 		})
 	})
 
+	it("leaves a requester-only uploader unchanged when applying quote status overrides", () => {
+		const details = DocumentSigningDetailsSchema.parse({
+			mode: "pre_signed",
+			partyStructure: "multiple",
+			principalCapacity: "individual",
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Uploader Only",
+					requesterOnly: true,
+					signingStatus: null,
+					signedAt: null,
+					signedLocation: null,
+				},
+				{
+					partyIndex: 1,
+					name: "Sean Palacay",
+					email: "sean@example.com",
+					role: "client",
+					signingStatus: "pre_signed",
+					signedAt: "2026-10-01",
+					signedLocation: "mfnla",
+				},
+			],
+		})
+
+		const applied = applyQuotePartySigningStatuses(details, [
+			{ signingStatus: "pre_signed", signedAt: "2026-10-01", signedLocation: "Manila" },
+			{ signingStatus: "to_sign" },
+		])
+		expect(applied.parties[0]).toMatchObject({
+			requesterOnly: true,
+			signingStatus: null,
+			signedAt: null,
+			signedLocation: null,
+		})
+		expect(applied.parties[1]).toMatchObject({
+			signingStatus: "to_sign",
+			signedAt: null,
+			signedLocation: null,
+		})
+
+		const nullSlot = applyQuotePartySigningStatuses(details, [
+			{ signingStatus: null },
+			{ signingStatus: "pre_signed", signedAt: "2026-10-02", signedLocation: "Makati" },
+		])
+		expect(nullSlot.parties[0]).toMatchObject({
+			requesterOnly: true,
+			signingStatus: null,
+		})
+		expect(nullSlot.parties[1]).toMatchObject({
+			signingStatus: "pre_signed",
+			signedAt: "2026-10-02",
+			signedLocation: "Makati",
+		})
+	})
+
 	it("reconciles a mode-only flip to pre_signed without inventing signed facts", () => {
 		const details = DocumentSigningDetailsSchema.parse({
 			mode: "live",

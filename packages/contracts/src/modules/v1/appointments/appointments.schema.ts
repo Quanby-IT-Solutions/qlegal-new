@@ -1114,7 +1114,11 @@ const BookingQuoteLineItemBaseSchema = z.object({
 	partySigningStatuses: z
 		.array(
 			z.object({
-				signingStatus: z.enum(["pre_signed", "to_sign"]),
+				/**
+				 * Null is a length-aligned placeholder for a requester-only uploader
+				 * who does not sign (no Pre-signed / Unsigned invent).
+				 */
+				signingStatus: z.enum(["pre_signed", "to_sign"]).nullable(),
 				/** Kept when marking Pre-signed again after a To-sign flip in the same quote. */
 				signedAt: z.string().trim().nullable().optional(),
 				signedLocation: z.string().trim().nullable().optional(),

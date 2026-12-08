@@ -953,7 +953,11 @@ export function withPersistedPartySigningStatus(
 }
 
 export type QuotePartySigningStatusUpdate = {
-	signingStatus: PartySigningStatus
+	/**
+	 * Null keeps a length-aligned slot for a requester-only uploader without
+	 * inventing Pre-signed / Unsigned on that non-signer.
+	 */
+	signingStatus: PartySigningStatus | null
 	signedAt?: string | null
 	signedLocation?: string | null
 }
@@ -1025,6 +1029,9 @@ export function applyQuotePartySigningStatuses(
 	const parties = details.parties.map((party, index) => {
 		const update = updates[index]
 		if (!update) return party
+		// Requester-only uploader does not sign; never invent or rewrite status.
+		if (party.requesterOnly) return party
+		if (update.signingStatus === null) return party
 		if (update.signingStatus === "to_sign") {
 			return {
 				...party,

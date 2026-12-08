@@ -581,22 +581,27 @@ export function uploadDraftToSigningDetails(
 			suffix,
 			name: signer.isUploader ? uploaderName : undefined,
 		})
+		const requesterOnly = Boolean(signer.isUploader && draft.uploaderNotSigner)
 		return {
 			partyIndex: index,
 			name,
 			...(signer.isUploader ? {} : { role: signer.role ?? "witness" }),
-			...(signer.isUploader && draft.uploaderNotSigner ? { requesterOnly: true } : {}),
+			...(requesterOnly ? { requesterOnly: true } : {}),
 			...(firstName && lastName
 				? { firstName, middleName: middleName || null, lastName, suffix: suffix || null }
 				: {}),
 			email: signer.isUploader ? null : signer.email.trim().toLowerCase() || null,
-			// Saved for every signer on every document (FEAT-033).
-			signingStatus: signer.signingType,
+			// Requester-only uploader does not sign — never carry leftover signing facts.
+			signingStatus: requesterOnly ? null : signer.signingType,
 			appearanceMode:
 				partyStructure === "multiple" && draft.mode === "hybrid" ? signer.method : null,
 			principalCapacity: effectiveSignerCapacity(draft, signer),
-			signedAt: preSigned ? signer.signedAt.trim() || null : null,
-			signedLocation: preSigned ? clean(signer.signedLocation) || null : null,
+			signedAt: requesterOnly ? null : preSigned ? signer.signedAt.trim() || null : null,
+			signedLocation: requesterOnly
+				? null
+				: preSigned
+					? clean(signer.signedLocation) || null
+					: null,
 			...(!signer.isUploader && signer.accountStatus === "pending_invite"
 				? { pendingInvite: true }
 				: {}),
