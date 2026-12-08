@@ -1553,13 +1553,13 @@ function DocumentInstrumentCard({
 					{/*
 					  Always mounted so DocumentActions keeps registering with the sign-turn registry
 					  (compact Sign tab / "Sign now" banner) while the row is collapsed; hidden with an
-					  inline display:none, which beats the Tailwind flex class.
+					  hidden attribute. Tailwind v4 preflight sets [hidden] { display: none !important }, so
+					  it wins over the flex class, and it also removes the block from the a11y tree.
 					*/}
 					<div
 						data-slot="compact-document-detail"
 						className="flex flex-col gap-3 px-3 pt-1 pb-3"
-						style={detailOpen ? undefined : { display: "none" }}
-						aria-hidden={detailOpen ? undefined : true}
+						hidden={!detailOpen}
 					>
 						<p className="text-muted-foreground text-xs leading-relaxed break-words">{docName}</p>
 						{consultationButtons}
