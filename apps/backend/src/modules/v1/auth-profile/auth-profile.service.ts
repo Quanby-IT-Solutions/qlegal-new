@@ -1337,6 +1337,7 @@ export class AuthProfileService {
 				termsAcceptedAt: users.termsAcceptedAt,
 				kycBypass: users.kycBypass,
 				deletedAt: users.deletedAt,
+				signupChannel: users.signupChannel,
 			})
 			.from(users)
 			.where(eq(users.id, userId))
@@ -1371,6 +1372,7 @@ export class AuthProfileService {
 				firmBranding: null,
 				activeContext: "personal",
 				availableContexts: { personal: false, firm: null },
+				signupChannel: loadedUser.signupChannel ?? null,
 			}
 		}
 		let userRow = loadedUser
@@ -1508,6 +1510,7 @@ export class AuthProfileService {
 			firmBranding,
 			activeContext: workspace.activeContext,
 			availableContexts: workspace.availableContexts,
+			signupChannel: userRow.signupChannel ?? null,
 		}
 	}
 
