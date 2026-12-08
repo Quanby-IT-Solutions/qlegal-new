@@ -74,6 +74,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	surfaceMark,
@@ -125,8 +126,25 @@ import { BookNotarizationPageActions } from "./book-notarization-page-actions"
 import { StatusPill } from "./client-status-pill"
 import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionsCalendar } from "./transactions-calendar"
+import { TransactionActionTile, TransactionPolicyDisclosure } from "./transactions-mobile"
 
 const PAGE_SIZE = 8
+
+const PAYMENT_POLICY_BODY = (
+	<>
+		Full payment is required before your notarization or consultation can be scheduled or confirmed.
+		For approved Send Bill or Enterprise Account transactions, confirm payment arrangements with
+		your ENP or company representative before the session.
+	</>
+)
+
+const CANCELLATION_POLICY_BODY = (
+	<>
+		Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You may
+		reschedule or apply your service payment to another booking with the same ENP. Review your
+		ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
+	</>
+)
 
 type TabOption = {
 	key: ClientTransactionTab
@@ -287,6 +305,8 @@ export function ClientTransactionsContent({
 		}
 	}
 	const [filtersOpen, setFiltersOpen] = React.useState(false)
+	/** Below 768px the policies fold into one row and the actions sit above the tabs. */
+	const isMobile = useIsMobile()
 
 	const rows = React.useMemo(
 		() => buildClientTransactionRows(appointments, uploads),
@@ -399,34 +419,69 @@ export function ClientTransactionsContent({
 				</div>
 			</div>
 
-			{policyCardsVisible && (
-				<div id="transaction-policy-cards" className="grid gap-4 lg:grid-cols-2">
-					<PolicyCard
-						icon={CreditCardIcon}
-						tone="navy"
-						title="Payment Policy"
-						body={
-							<>
-								Full payment is required before your notarization or consultation can be scheduled
-								or confirmed. For approved Send Bill or Enterprise Account transactions, confirm
-								payment arrangements with your ENP or company representative before the session.
-							</>
-						}
+			{policyCardsVisible &&
+				(isMobile ? (
+					<TransactionPolicyDisclosure
+						id="transaction-policy-cards"
+						items={[
+							{
+								icon: CreditCardIcon,
+								tone: "navy",
+								title: "Payment Policy",
+								body: PAYMENT_POLICY_BODY,
+							},
+							{
+								icon: Calendar03Icon,
+								tone: "crimson",
+								title: "Cancellation Policy",
+								body: CANCELLATION_POLICY_BODY,
+							},
+						]}
 					/>
-					<PolicyCard
-						icon={Calendar03Icon}
-						tone="crimson"
-						title="Cancellation Policy"
-						body={
-							<>
-								Paid platform fees, applicable eDST, and notarial service fees are non-refundable.
-								You may reschedule or apply your service payment to another booking with the same
-								ENP. Review your ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
-							</>
-						}
+				) : (
+					<div id="transaction-policy-cards" className="grid gap-4 lg:grid-cols-2">
+						<PolicyCard
+							icon={CreditCardIcon}
+							tone="navy"
+							title="Payment Policy"
+							body={PAYMENT_POLICY_BODY}
+						/>
+						<PolicyCard
+							icon={Calendar03Icon}
+							tone="crimson"
+							title="Cancellation Policy"
+							body={CANCELLATION_POLICY_BODY}
+						/>
+					</div>
+				))}
+
+			{isMobile ? (
+				<div className="space-y-2.5">
+					{/* Same single upload host as desktop; only one of the two layouts mounts. */}
+					<BookNotarizationPageActions
+						label="Upload a document"
+						className={cn(uploadButtonClass, "h-12 w-full px-4 text-base font-semibold")}
+						block
+						showButton={location.tab !== "consultation"}
 					/>
+					<div role="group" aria-label="Book or request" className="grid grid-cols-3 gap-2">
+						{DIRECTORY_ACTIONS.map(action => (
+							<TransactionActionTile
+								key={action.key}
+								icon={action.icon}
+								label={action.label}
+								current={location.tab === action.key}
+								onClick={() => navigate({ tab: action.key })}
+							/>
+						))}
+						<TransactionActionTile
+							icon={Certificate01Icon}
+							label="Notarial Request"
+							onClick={() => router.push("/notarial-request" as Route)}
+						/>
+					</div>
 				</div>
-			)}
+			) : null}
 
 			<div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
 				<div
@@ -463,62 +518,64 @@ export function ClientTransactionsContent({
 						)
 					})}
 				</div>
-				<div
-					className={cn(
-						"grid w-full min-w-0 gap-2 sm:w-auto",
-						location.tab === "consultation"
-							? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
-							: "grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4"
-					)}
-				>
-					{DIRECTORY_ACTIONS.map(action => {
-						const open = location.tab === action.key
-						return (
-							<Button
-								key={action.key}
-								type="button"
-								variant="outline"
-								// A destination, not a panel: `aria-current`, never `aria-selected`.
-								aria-current={open ? "page" : undefined}
-								onClick={() => navigate({ tab: action.key })}
-								// Brand ink and a tinted border, so an action does not read as a
-								// fourth grey tab: the split only helps if the eye can see it.
-								className={cn(
-									"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
-									"text-[#0047ff] dark:text-[#60a5fa]",
-									open && "bg-blue-50 dark:bg-blue-950"
-								)}
-							>
-								<HugeiconsIcon icon={action.icon} className="size-4" aria-hidden />
-								{action.label}
-							</Button>
-						)
-					})}
-					{/*
-					 * No upload on the Consultations tab: a consultation is booked directly with a
-					 * lawyer through "Book a Consultation", never sent to the shared pool the way an
-					 * upload is. The component stays mounted either way — it owns the dialog the
-					 * lawyer directory hands off to (`upload=1` with a locked professional).
-					 */}
-					<Button
-						type="button"
-						variant="outline"
+				{isMobile ? null : (
+					<div
 						className={cn(
-							"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
-							"text-[#0047ff] dark:text-[#60a5fa]"
+							"grid w-full min-w-0 gap-2 sm:w-auto",
+							location.tab === "consultation"
+								? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
+								: "grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4"
 						)}
-						onClick={() => router.push("/notarial-request" as Route)}
 					>
-						<HugeiconsIcon icon={Certificate01Icon} className="size-4" aria-hidden />
-						Notarial Request
-					</Button>
-					<BookNotarizationPageActions
-						label="Upload a document"
-						className={cn(uploadButtonClass, "h-11 w-full px-4 text-sm")}
-						block
-						showButton={location.tab !== "consultation"}
-					/>
-				</div>
+						{DIRECTORY_ACTIONS.map(action => {
+							const open = location.tab === action.key
+							return (
+								<Button
+									key={action.key}
+									type="button"
+									variant="outline"
+									// A destination, not a panel: `aria-current`, never `aria-selected`.
+									aria-current={open ? "page" : undefined}
+									onClick={() => navigate({ tab: action.key })}
+									// Brand ink and a tinted border, so an action does not read as a
+									// fourth grey tab: the split only helps if the eye can see it.
+									className={cn(
+										"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
+										"text-[#0047ff] dark:text-[#60a5fa]",
+										open && "bg-blue-50 dark:bg-blue-950"
+									)}
+								>
+									<HugeiconsIcon icon={action.icon} className="size-4" aria-hidden />
+									{action.label}
+								</Button>
+							)
+						})}
+						{/*
+						 * No upload on the Consultations tab: a consultation is booked directly with a
+						 * lawyer through "Book a Consultation", never sent to the shared pool the way an
+						 * upload is. The component stays mounted either way — it owns the dialog the
+						 * lawyer directory hands off to (`upload=1` with a locked professional).
+						 */}
+						<Button
+							type="button"
+							variant="outline"
+							className={cn(
+								"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
+								"text-[#0047ff] dark:text-[#60a5fa]"
+							)}
+							onClick={() => router.push("/notarial-request" as Route)}
+						>
+							<HugeiconsIcon icon={Certificate01Icon} className="size-4" aria-hidden />
+							Notarial Request
+						</Button>
+						<BookNotarizationPageActions
+							label="Upload a document"
+							className={cn(uploadButtonClass, "h-11 w-full px-4 text-sm")}
+							block
+							showButton={location.tab !== "consultation"}
+						/>
+					</div>
+				)}
 			</div>
 
 			{location.tab === "find-lawyer" ? (

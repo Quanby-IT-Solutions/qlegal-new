@@ -6,6 +6,9 @@ import type { Appointment } from "@repo/contracts"
 
 import { ClientTransactionsContent } from "./client-transactions-content"
 
+const viewport = vi.hoisted(() => ({ mobile: false }))
+vi.mock("@/core/hooks/use-mobile", () => ({ useIsMobile: () => viewport.mobile }))
+
 const nav = vi.hoisted(() => ({
 	replace: vi.fn(),
 	push: vi.fn(),
@@ -197,5 +200,62 @@ describe("completed client transactions show a payment receipt", () => {
 		fireEvent.click(kebabs[0]!)
 		expect(screen.getByRole("menuitem", { name: /view details/i })).toBeInTheDocument()
 		expect(screen.getByRole("menuitem", { name: /payment receipt/i })).toBeInTheDocument()
+	})
+})
+
+describe("mobile layout (< 768px)", () => {
+	function withMobile(run: () => void) {
+		viewport.mobile = true
+		try {
+			run()
+		} finally {
+			viewport.mobile = false
+		}
+	}
+
+	it("folds the two policy cards into one collapsed row that expands to the full text", () => {
+		withMobile(() => {
+			renderBar()
+			const toggle = screen.getByRole("button", { name: "Payment & cancellation policy" })
+			expect(toggle).toHaveAttribute("aria-expanded", "false")
+			expect(screen.getByText("Payment Policy")).not.toBeVisible()
+			expect(
+				screen.getAllByText(/Full payment is required before your notarization/).length
+			).toBeGreaterThan(0)
+			fireEvent.click(toggle)
+			expect(toggle).toHaveAttribute("aria-expanded", "true")
+			expect(screen.getByText("Payment Policy")).toBeVisible()
+			expect(screen.getByText("Cancellation Policy")).toBeVisible()
+		})
+	})
+
+	it("puts Upload a document first, then three action tiles, above the tabs", () => {
+		withMobile(() => {
+			renderBar()
+			const upload = screen.getAllByRole("button", { name: "Upload a document" })[0]!
+			const tiles = ["Book a Notarization", "Book a Consultation", "Notarial Request"].map(name =>
+				screen.getByRole("button", { name })
+			)
+			const firstTab = screen.getAllByRole("tab")[0]!
+			for (const tile of tiles) {
+				expect(upload.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+				expect(
+					tile.compareDocumentPosition(firstTab) & Node.DOCUMENT_POSITION_FOLLOWING
+				).toBeTruthy()
+			}
+			fireEvent.click(tiles[2]!)
+			expect(nav.push).toHaveBeenCalledWith("/notarial-request")
+			fireEvent.click(tiles[0]!)
+			expect(nav.replace).toHaveBeenCalledWith("/transactions?tab=find-notary", { scroll: false })
+		})
+	})
+
+	it("desktop keeps both policy cards open and the original action row", () => {
+		renderBar()
+		expect(screen.getByText("Payment Policy")).toBeVisible()
+		expect(screen.getByText("Cancellation Policy")).toBeVisible()
+		expect(
+			screen.queryByRole("button", { name: "Payment & cancellation policy" })
+		).not.toBeInTheDocument()
 	})
 })
