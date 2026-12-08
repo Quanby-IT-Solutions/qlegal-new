@@ -51,8 +51,9 @@ import { formatRegistryDateTime, formatRegistryShortDate } from "../lib/format-r
 import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
 import { partyIdLines } from "../lib/party-id-lines"
 import {
-	formatRenotarizationFeeRemarks,
-	setPendingNotarialFeeRemarks,
+	buildRenotarizationHandoffPayload,
+	cancelledSiblingActsForRenotarization,
+	setPendingRenotarizationHandoff,
 } from "../lib/renotarization-handoff"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { EnbSignaturePreview } from "./enb-signature-preview"
@@ -124,12 +125,15 @@ function accessOutcomeBadge(outcome: EnbAccessRequest["outcome"]) {
 
 export function RegistryExpandPanel({
 	act,
+	acts = [],
 	accessRequests = [],
 	onReviewAccessRequest,
 	onClose,
 	variant = "inline",
 }: {
 	act: RegistryAct
+	/** Full registry list used to collect same-appointment siblings for renotarization. */
+	acts?: readonly RegistryAct[]
 	accessRequests?: EnbAccessRequest[]
 	onReviewAccessRequest?: (request: EnbAccessRequest) => void
 	/** Close the enclosing detail dialog before navigating away. */
@@ -391,8 +395,9 @@ export function RegistryExpandPanel({
 							type="button"
 							size="sm"
 							onClick={() => {
-								setPendingNotarialFeeRemarks(
-									formatRenotarizationFeeRemarks(displayEntryNumber(act))
+								const siblings = cancelledSiblingActsForRenotarization(act, acts)
+								setPendingRenotarizationHandoff(
+									buildRenotarizationHandoffPayload(act, siblings)
 								)
 								onClose?.()
 								router.push("/appointments/create")

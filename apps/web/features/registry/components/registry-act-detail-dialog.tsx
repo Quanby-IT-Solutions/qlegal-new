@@ -17,6 +17,7 @@ import { RegistryExpandPanel } from "./registry-expand-panel"
 
 interface RegistryActDetailDialogProps {
 	act: RegistryAct | null
+	acts?: readonly RegistryAct[]
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	accessRequests?: EnbAccessRequest[]
@@ -25,6 +26,7 @@ interface RegistryActDetailDialogProps {
 
 export function RegistryActDetailDialog({
 	act,
+	acts = [],
 	open,
 	onOpenChange,
 	accessRequests = [],
@@ -58,6 +60,7 @@ export function RegistryActDetailDialog({
 						>
 							<RegistryExpandPanel
 								act={act}
+								acts={acts}
 								accessRequests={accessRequests}
 								onReviewAccessRequest={request => {
 									onOpenChange(false)

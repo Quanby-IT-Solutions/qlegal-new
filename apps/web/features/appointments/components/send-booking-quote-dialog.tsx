@@ -206,7 +206,7 @@ export function SendBookingQuoteDialog({
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
 				feePhp: String(seedQuotedFeePhp(seedFeePhp, 0)),
-				feeRemarks: seedFeeRemarks(att.feeRemarks),
+				feeRemarks: seedFeeRemarks(att.feeRemarks, att.fileObjectId),
 				enpDocumentTypeId: defaultType?.id ?? "",
 				edstCount: seededEdstCount,
 				edstStamps: resizeEdstStampDrafts([], seededEdstCount),

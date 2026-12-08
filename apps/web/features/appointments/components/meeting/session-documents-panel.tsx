@@ -1938,7 +1938,7 @@ export function SessionDocumentsPanel({
 		for (const att of pendingInitiationDocs) {
 			const resolved = resolveInitiationFeePhp(att, bookedTypes)
 			fees[att.fileObjectId] = feeDraftFromFeePhp(resolved)
-			const seeded = seedFeeRemarks(att.feeRemarks)
+			const seeded = seedFeeRemarks(att.feeRemarks, att.fileObjectId)
 			if (seeded) remarks[att.fileObjectId] = seeded
 		}
 		setInitiateAllFees(fees)
