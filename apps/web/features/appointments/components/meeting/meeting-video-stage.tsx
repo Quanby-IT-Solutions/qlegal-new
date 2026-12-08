@@ -12,10 +12,16 @@ import {
 } from "@livekit/components-react"
 import { Track } from "livekit-client"
 
+import { useElementSize } from "@/core/hooks/use-element-size"
 import { MeetingCameraOffWarningGuard } from "@/features/appointments/components/meeting-camera-gate"
 import { MeetingScreenShareRequiredGuard } from "@/features/appointments/components/meeting-screen-share-gate"
 
 import { MeetingCompactStage, type CompactPanelState } from "./meeting-compact-stage"
+import {
+	computeRenGalleryGeometry,
+	preferredGalleryColumns,
+	REN_GALLERY_DEFAULT_GAP,
+} from "./ren-gallery-geometry"
 import { deriveRenMeetingLayout, type RenMediaTrack } from "./ren-meeting-layout"
 
 function trackId(track: TrackReferenceOrPlaceholder) {
@@ -53,7 +59,7 @@ function StageTile({
 				className={
 					isShare
 						? "h-full min-h-0 w-full [&_.lk-focus-toggle-button]:hidden [&_video]:h-full [&_video]:w-full [&_video]:object-contain"
-						: "h-full min-h-0 w-full [&_video]:h-full [&_video]:w-full [&_video]:object-contain"
+						: "h-full min-h-0 w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover [&_video]:object-center"
 				}
 			/>
 			{isShare ? (
@@ -66,6 +72,60 @@ function StageTile({
 					{pinned ? "Unpin" : compact ? "Pin" : "Pin screen"}
 				</button>
 			) : null}
+		</div>
+	)
+}
+
+function ParticipantGalleryGrid({
+	tracks,
+	onTogglePin,
+}: {
+	tracks: TrackReferenceOrPlaceholder[]
+	onTogglePin: (track: TrackReferenceOrPlaceholder) => void
+}) {
+	const [galleryRef, gallerySize] = useElementSize<HTMLDivElement>()
+	const geometry = React.useMemo(() => {
+		if (gallerySize.width > 0 && gallerySize.height > 0) {
+			return computeRenGalleryGeometry({
+				count: tracks.length,
+				width: gallerySize.width,
+				height: gallerySize.height,
+				gap: REN_GALLERY_DEFAULT_GAP,
+			})
+		}
+		const columns = preferredGalleryColumns(tracks.length)
+		const rows = Math.max(1, Math.ceil(Math.max(tracks.length, 1) / columns))
+		return { columns, rows, tileWidth: 0, tileHeight: 0 }
+	}, [tracks.length, gallerySize.width, gallerySize.height])
+
+	const measured = geometry.tileWidth > 0 && geometry.tileHeight > 0
+
+	return (
+		<div
+			ref={galleryRef}
+			className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden"
+			data-testid="ren-participant-gallery"
+			data-gallery-columns={geometry.columns}
+			data-gallery-rows={geometry.rows}
+		>
+			<div
+				className="grid max-h-full max-w-full"
+				style={{
+					gap: REN_GALLERY_DEFAULT_GAP,
+					gridTemplateColumns: measured
+						? `repeat(${geometry.columns}, ${geometry.tileWidth}px)`
+						: `repeat(${geometry.columns}, minmax(0, 1fr))`,
+					gridAutoRows: measured ? `${geometry.tileHeight}px` : "minmax(0, 1fr)",
+					width: measured ? undefined : "100%",
+					height: measured ? undefined : "100%",
+				}}
+			>
+				{tracks.map(track => (
+					<div key={trackId(track)} className="min-h-0 min-w-0 overflow-hidden">
+						<StageTile track={track} pinned={false} onPin={() => onTogglePin(track)} />
+					</div>
+				))}
+			</div>
 		</div>
 	)
 }
@@ -190,16 +250,7 @@ function DefaultMeetingVideoStage({
 						}
 					>
 						{layout.mode === "participant-grid" ? (
-							<div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-1 gap-2 sm:grid-cols-2">
-								{stripTracks.map(track => (
-									<StageTile
-										key={trackId(track)}
-										track={track}
-										pinned={false}
-										onPin={() => togglePin(track)}
-									/>
-								))}
-							</div>
+							<ParticipantGalleryGrid tracks={stripTracks} onTogglePin={togglePin} />
 						) : (
 							<>
 								<div
