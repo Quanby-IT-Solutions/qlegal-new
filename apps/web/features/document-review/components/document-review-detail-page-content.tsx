@@ -766,13 +766,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		!approvedMeetingStarted &&
 		!hasSplitRenChildren
 	const startWindowOpen = approvedMeetingQ.data?.canStart === true
-	const showStartMeeting = meetingEligibleForStart && startWindowOpen
-	const showPrepareLobby = meetingEligibleForStart && isAssignedEnp && !startWindowOpen
 	// "I'm not a signer" is per document: only when every document is tagged is the uploader
 	// not a signer of this session, so only then is Join REN hidden for them.
 	const requesterOnlyScope = uploaderRequesterOnlyScope(request.files)
 	const clientUploaderRequesterOnly = isRequestClient && requesterOnlyScope === "all"
 	const clientMixedRequesterOnly = isRequestClient && requesterOnlyScope === "some"
+	// A requester-only uploader (every document tagged "I'm not a signer") never starts the session.
+	const showStartMeeting =
+		meetingEligibleForStart && startWindowOpen && !clientUploaderRequesterOnly
+	const showPrepareLobby = meetingEligibleForStart && isAssignedEnp && !startWindowOpen
 	const showJoinMeeting = Boolean(
 		approvedPathIsMeeting &&
 		approvedMeetingHref &&
@@ -790,7 +792,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		!isAssignedEnp &&
 		!approvedMeetingStarted &&
 		!startWindowOpen &&
-		!hasSplitRenChildren
+		!hasSplitRenChildren &&
+		!clientUploaderRequesterOnly
 	)
 	const showIenSigningLink = Boolean(
 		clientUsesIenSigning &&
@@ -985,7 +988,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		if (!progressed || viewer !== "client" || !clientUploaderRequesterOnly) return progressed
 		const signingStage =
 			showSessionProgress && sessionProgressCurrent === SESSION_PROGRESS_SIGNING_INDEX
-		if (!signingStage) return progressed
+		// Before the signing stage the banner may still tell the client to wait for or use the
+		// session link; a requester-only uploader doesn't need it either.
+		const sessionLinkStage =
+			showSessionProgress &&
+			sessionProgressCurrent < SESSION_PROGRESS_SIGNING_INDEX &&
+			/session link/i.test(progressed.instruction)
+		if (!signingStage && !sessionLinkStage) return progressed
 		// Keep later steps (e.g. confirm the notarial book); only replace "join to sign".
 		if (progressed.action && progressed.action !== "Join session") return progressed
 		return {
@@ -1618,6 +1627,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									childAppointmentIds={childAppointmentIds}
 									slots={signerSlots}
 									viewerIsEnp={isAssignedEnp}
+									hideClientMeetingActions={clientUploaderRequesterOnly}
 								/>
 							) : null}
 							{showWaitingForSchedule && !mobileClientLayout ? (

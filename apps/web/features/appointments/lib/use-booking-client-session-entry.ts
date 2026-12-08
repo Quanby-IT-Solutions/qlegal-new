@@ -8,6 +8,7 @@ import { useGuestInviteSigningStates } from "@/features/appointments/components/
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
+import { useAppointmentRequesterOnly } from "./use-appointment-requester-only"
 import { viewerSessionEntry, type ViewerSessionEntry } from "./viewer-session-entry"
 
 /**
@@ -22,6 +23,8 @@ export function useBookingClientSessionEntry(
 	enabled = true
 ): ViewerSessionEntry | null {
 	const profileQ = useAuthProfileMeQuery()
+	// A booking client who ticked "I'm not a signer" on every document has no session to join.
+	const { bookingClientRequesterOnly } = useAppointmentRequesterOnly(appointment)
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const live = appointment?.status === "in_session" || appointment?.status === "confirmed"
@@ -31,7 +34,7 @@ export function useBookingClientSessionEntry(
 		[appointment, enabled, live]
 	)
 	const states = useGuestInviteSigningStates(list, { poll: false })
-	if (!appointment || list.length === 0 || !kycVerified) return null
+	if (!appointment || list.length === 0 || !kycVerified || bookingClientRequesterOnly) return null
 	const state = states.get(appointment.id)
 	const entry = viewerSessionEntry(appointment, {
 		userId: appointment.clientId,

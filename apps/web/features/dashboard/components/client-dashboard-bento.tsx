@@ -48,6 +48,7 @@ import {
 import { cn } from "@/core/lib/utils"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { useGuestInviteSigningStates } from "@/features/appointments/components/ien-guest-session-status-card"
+import { bookingClientIsRequesterOnly } from "@/features/appointments/lib/appointment-requester-only"
 import { viewerSessionEntry } from "@/features/appointments/lib/viewer-session-entry"
 import { firmDashboardWelcome } from "@/features/dashboard/lib/firm-dashboard-welcome"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
@@ -646,6 +647,8 @@ export function ClientActivityBento({
 									viewerSigned: signingState === "signed" || signingState === "notarized",
 									viewerAwaitingAssignment: signingState === "waiting",
 								})
+								// A booking client who ticked "I'm not a signer" on every document has no session to join.
+								const requesterOnlyClient = bookingClientIsRequesterOnly(reviews, appointment, profile.id)
 								const place = sessionUsesVideoMeeting(appointment.sessionMode)
 									? appointment.sessionMode === "hybrid"
 										? "Hybrid"
@@ -691,7 +694,7 @@ export function ClientActivityBento({
 													{format(new Date(appointment.scheduledAt), "h:mm a")}
 												</p>
 											)}
-											{entry && entry.kind !== "waiting" ? (
+											{entry && entry.kind !== "waiting" && !requesterOnlyClient ? (
 												<Link
 													href={entry.href}
 													className={cn(

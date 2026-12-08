@@ -56,6 +56,8 @@ import {
 } from "@/features/appointments/api/session-guest.hooks"
 import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
 import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
+import { useAppointmentRequesterOnly } from "@/features/appointments/lib/use-appointment-requester-only"
+import { REQUESTER_ONLY_CLIENT_INSTRUCTION } from "@/features/document-review/lib/uploader-requester-only"
 import {
 	buildGuestMeetingPath,
 	buildGuestSignupPath,
@@ -474,6 +476,10 @@ export function AppointmentLobbyContent({
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
 	const currentUserId = session?.user?.id
+	// A booking client who ticked "I'm not a signer" on every document doesn't enter the REN.
+	const { bookingClientRequesterOnly: lobbyRequesterOnly } = useAppointmentRequesterOnly(
+		isGuestInvite ? null : apt
+	)
 
 	// Hybrid: the notary must set IEN or REN for every invited signer before starting.
 	const hybridSetupQ = useHybridSignerSetupQuery(
@@ -1324,6 +1330,14 @@ export function AppointmentLobbyContent({
 							</p>
 						) : null}
 
+						{lobbyRequesterOnly ? (
+							<p
+								className="text-muted-foreground bg-muted/40 rounded-lg border p-3 text-sm leading-snug"
+								data-testid="lobby-requester-only-note"
+							>
+								{REQUESTER_ONLY_CLIENT_INSTRUCTION}
+							</p>
+						) : (
 						<div className="flex flex-wrap items-center gap-3 pt-1">
 							<TooltipProvider delay={100}>
 								<Tooltip>
@@ -1357,6 +1371,7 @@ export function AppointmentLobbyContent({
 								</Tooltip>
 							</TooltipProvider>
 						</div>
+						)}
 					</CardContent>
 				</Card>
 			</div>

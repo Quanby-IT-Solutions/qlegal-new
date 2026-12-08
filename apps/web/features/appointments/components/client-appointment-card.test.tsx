@@ -9,6 +9,14 @@ import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-sessi
 
 import { ClientAppointmentCard } from "./client-appointment-card"
 
+vi.mock("../lib/use-appointment-requester-only", () => ({
+	useAppointmentRequesterOnly: () => ({
+		scope: "none",
+		bookingClientRequesterOnly: false,
+		bookingClientMixedRequesterOnly: false,
+	}),
+}))
+
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: () => false,
 	useSessionStartBlockedByUnreviewedDetails: () => false,

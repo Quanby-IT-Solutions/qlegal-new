@@ -80,20 +80,18 @@ export function restoreDocumentEntry<T>(
 	return next
 }
 
-/** The other documents a card can copy from, by name. Empty when there is only one document. */
+/**
+ * The earlier documents a card can copy from, by name: on document N only documents 1..N-1.
+ * Empty on the first document (or when the target is not in the list), so the card hides it.
+ */
 export function copySourceOptions(
 	documents: ReadonlyArray<{ fileObjectId: string; displayName?: string | null }>,
 	targetId: string
 ): { id: string; label: string }[] {
-	if (documents.length < 2) return []
-	return documents.flatMap((document, index) =>
-		document.fileObjectId === targetId
-			? []
-			: [
-					{
-						id: document.fileObjectId,
-						label: document.displayName?.trim() || `Document ${index + 1}`,
-					},
-				]
-	)
+	const targetIndex = documents.findIndex(document => document.fileObjectId === targetId)
+	if (targetIndex < 1) return []
+	return documents.slice(0, targetIndex).map((document, index) => ({
+		id: document.fileObjectId,
+		label: document.displayName?.trim() || `Document ${index + 1}`,
+	}))
 }

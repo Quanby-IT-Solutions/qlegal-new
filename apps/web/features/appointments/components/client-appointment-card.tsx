@@ -37,6 +37,7 @@ import {
 	viewerSignsOnIenAsBookingClient,
 } from "../lib/meeting-access"
 import { formatQuoteDeadline } from "../lib/quote-payment-deadline"
+import { useAppointmentRequesterOnly } from "../lib/use-appointment-requester-only"
 import { viewerSessionEntry } from "../lib/viewer-session-entry"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
@@ -107,7 +108,13 @@ export function ClientAppointmentCard({
 		: a.status === "confirmed" || a.status === "in_session"
 	const showIenSigning =
 		clientUsesIenSigning && !viewerSigned && kycVerified && clientIenSigningOpen
-	const showJoinSlot = canOpenMeetingLobby && (meetingStarted || meetingConfirmed) && kycVerified
+	// A booking client who ticked "I'm not a signer" on every document doesn't start or join the REN.
+	const { bookingClientRequesterOnly } = useAppointmentRequesterOnly(a)
+	const showJoinSlot =
+		canOpenMeetingLobby &&
+		(meetingStarted || meetingConfirmed) &&
+		kycVerified &&
+		!bookingClientRequesterOnly
 	const showClientStart = showJoinSlot && meetingConfirmed && startWindowOpen && !meetingStarted
 	const showClientWaitingForWindow =
 		showJoinSlot && meetingConfirmed && !startWindowOpen && !meetingStarted

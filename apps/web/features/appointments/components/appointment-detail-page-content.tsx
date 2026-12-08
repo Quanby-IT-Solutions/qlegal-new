@@ -60,6 +60,11 @@ import { SplitRenChildMeetingActions } from "@/features/document-review/componen
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { prepareReviewQuicksignSession } from "@/features/document-review/lib/launch-review-quicksign"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
+import {
+	MIXED_REQUESTER_ONLY_CLIENT_NOTE,
+	REQUESTER_ONLY_CLIENT_INSTRUCTION,
+	uploaderRequesterOnlyScope,
+} from "@/features/document-review/lib/uploader-requester-only"
 import { reviewIsReadyForEnpIenSession } from "@/features/document-review/lib/review-is-ready-for-enp-ien-session"
 import {
 	useEdstDocumentsQuery,
@@ -514,13 +519,18 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		isEnpForAppointment &&
 		!isConsultation &&
 		(appointment.status === "confirmed" || appointment.status === "in_session")
+	// "I'm not a signer" is per document: only when the booking client ticked it on every
+	// document of the linked upload are Start REN / Join REN hidden for them.
+	const requesterOnlyScope = uploaderRequesterOnlyScope(linkedReviewRequest?.files)
+	const clientUploaderRequesterOnly = isClientForAppointment && requesterOnlyScope === "all"
+	const clientMixedRequesterOnly = isClientForAppointment && requesterOnlyScope === "some"
 	const showStartAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
 		startWindowOpen &&
 		!showPerChildMeetingStarts &&
 		kycVerified &&
-		(isEnpForAppointment || isClientForAppointment)
+		(isEnpForAppointment || (isClientForAppointment && !clientUploaderRequesterOnly))
 	const showPrepareLobbyAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
@@ -531,7 +541,11 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const showRescheduleAction =
 		!HIDE_SCHEDULE_TIMES && isEnpForAppointment && canEnpRescheduleRenAppointment(appointment)
 	const showJoinAction =
-		usesMeetingLobby && meetingStarted && kycVerified && !showPerChildMeetingStarts
+		usesMeetingLobby &&
+		meetingStarted &&
+		kycVerified &&
+		!showPerChildMeetingStarts &&
+		!clientUploaderRequesterOnly
 	const showWaitingForSchedule =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
@@ -1008,6 +1022,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					childAppointmentIds={childAppointmentIds}
 					slots={appointment.sessionSignerSlots ?? []}
 					viewerIsEnp={isEnpForAppointment}
+					hideClientMeetingActions={clientUploaderRequesterOnly}
 				/>
 			) : null}
 			{showWaitingForSchedule ? (
@@ -1322,6 +1337,17 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 											waitingOnOthers: true,
 										}
 									}
+									if (
+										clientUploaderRequesterOnly &&
+										(appointment.status === "confirmed" || appointment.status === "in_session") &&
+										(!clientStep.action || clientStep.action === "Join session")
+									) {
+										clientStep = {
+											action: null,
+											instruction: REQUESTER_ONLY_CLIENT_INSTRUCTION,
+											waitingOnOthers: true,
+										}
+									}
 									return (
 										<NextStepBanner
 											step={clientStep}
@@ -1336,6 +1362,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									)
 								})()
 							: null}
+
+					{clientMixedRequesterOnly ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							{MIXED_REQUESTER_ONLY_CLIENT_NOTE}
+						</p>
+					) : null}
 
 					{viewerIsInvitedSigner ? <IenGuestSessionStatusCard appointment={appointment} /> : null}
 

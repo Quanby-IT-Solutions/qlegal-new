@@ -88,14 +88,19 @@ describe("copySourceOptions", () => {
 		{ fileObjectId: "doc-3", displayName: null },
 	]
 
-	it("lists the other documents by name", () => {
+	it("lists only the documents before the target, by name", () => {
 		expect(copySourceOptions(documents, "doc-3")).toEqual([
 			{ id: "doc-1", label: "Affidavit.pdf" },
 			{ id: "doc-2", label: "Document 2" },
 		])
+		expect(copySourceOptions(documents, "doc-2")).toEqual([
+			{ id: "doc-1", label: "Affidavit.pdf" },
+		])
 	})
 
-	it("is empty with fewer than two documents", () => {
+	it("is empty on the first document, with a single document, or an unknown target", () => {
+		expect(copySourceOptions(documents, "doc-1")).toEqual([])
 		expect(copySourceOptions(documents.slice(0, 1), "doc-1")).toEqual([])
+		expect(copySourceOptions(documents, "missing")).toEqual([])
 	})
 })
