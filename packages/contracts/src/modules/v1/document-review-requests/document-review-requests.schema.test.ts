@@ -306,6 +306,72 @@ describe("DocumentSigningDetailsSchema", () => {
 		expect(DocumentSigningDetailsSchema.safeParse(base).success).toBe(true)
 	})
 
+	describe("requesterOnly (I'm not a signer)", () => {
+		const requesterOnlyDetails = {
+			mode: "live" as const,
+			partyStructure: "multiple" as const,
+			principalCapacity: "individual" as const,
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Ana Cruz",
+					requesterOnly: true,
+					signedAt: null,
+					signedLocation: null,
+				},
+				{
+					partyIndex: 1,
+					name: "Ben Reyes",
+					email: "ben@example.com",
+					role: "client" as const,
+					signingStatus: "to_sign" as const,
+					signedAt: null,
+					signedLocation: null,
+				},
+			],
+		}
+
+		it("accepts a requester-only uploader when another signer is added", () => {
+			expect(DocumentSigningDetailsSchema.safeParse(requesterOnlyDetails).success).toBe(true)
+		})
+
+		it("rejects requesterOnly without another signer", () => {
+			const result = DocumentSigningDetailsSchema.safeParse({
+				...requesterOnlyDetails,
+				partyStructure: "individual",
+				parties: [requesterOnlyDetails.parties[0]],
+			})
+			expect(result.success).toBe(false)
+			if (!result.success) {
+				expect(result.error.issues).toContainEqual(
+					expect.objectContaining({
+						path: ["parties"],
+						message: "Add at least one other signer when you are not a signer of this document.",
+					})
+				)
+			}
+		})
+
+		it("rejects requesterOnly on any party other than the uploader", () => {
+			const result = DocumentSigningDetailsSchema.safeParse({
+				...requesterOnlyDetails,
+				parties: [
+					requesterOnlyDetails.parties[0],
+					{ ...requesterOnlyDetails.parties[1], requesterOnly: true },
+				],
+			})
+			expect(result.success).toBe(false)
+			if (!result.success) {
+				expect(result.error.issues).toContainEqual(
+					expect.objectContaining({
+						path: ["parties", 1, "requesterOnly"],
+						message: "Only the uploader can be tagged as not a signer.",
+					})
+				)
+			}
+		})
+	})
+
 	it("rejects incomplete pre-signed facts", () => {
 		const result = DocumentSigningDetailsSchema.safeParse({
 			...base,

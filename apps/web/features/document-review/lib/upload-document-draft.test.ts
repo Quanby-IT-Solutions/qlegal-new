@@ -8,6 +8,7 @@ import {
 	legalNamePartsFromSigner,
 	propagateUploaderLegalName,
 	requestSessionModeFromDrafts,
+	setUploaderNotSigner,
 	splitUploaderDisplayName,
 	summarizeUploadDocumentDraftErrors,
 	syncUploaderIdentity,
@@ -179,6 +180,39 @@ describe("upload document draft", () => {
 		expect(witness.principalCapacity ?? null).toBeNull()
 		expect(details.parties.map(p => p.signingStatus)).toEqual(["to_sign", "pre_signed"])
 		expect(details.parties[0]!.principalCapacity).toBe("individual")
+	})
+
+	it("tags the uploader requesterOnly and skips their validations when not a signer", () => {
+		const base = createUploadDocumentDraft(uploader, null)
+		const draft = setUploaderNotSigner({ ...base, mode: "in_person" }, true)
+		expect(draft.partyType).toBe("multiple")
+		expect(draft.signers).toHaveLength(2)
+		draft.signers[1] = {
+			...draft.signers[1]!,
+			firstName: "Ben",
+			lastName: "Reyes",
+			email: "ben@example.com",
+			role: "client",
+			capacity: "individual",
+			signingType: "to_sign",
+		}
+		const errors = validateUploadDocumentDraft(draft, { uploaderEmail: uploader.email })
+		expect(Object.keys(errors).filter(key => key.startsWith("signers.0."))).toEqual([])
+		const details = uploadDraftToSigningDetails(draft, uploader)
+		expect(details.partyStructure).toBe("multiple")
+		expect(details.parties[0]!.requesterOnly).toBe(true)
+		expect(details.parties[1]!.requesterOnly).toBeUndefined()
+
+		const signer = uploadDraftToSigningDetails(multipleDraft(), uploader)
+		expect(signer.parties[0]!.requesterOnly).toBeUndefined()
+		expect(setUploaderNotSigner(draft, false).uploaderNotSigner).toBe(false)
+	})
+
+	it("does not allow Hybrid when the uploader is not a signer", () => {
+		const draft = { ...setUploaderNotSigner(createUploadDocumentDraft(uploader, null), true) }
+		draft.mode = "hybrid"
+		const errors = validateUploadDocumentDraft(draft, { uploaderEmail: uploader.email })
+		expect(errors.mode).toContain("Hybrid")
 	})
 
 	it("forces Individual capacity for REN signers and REN documents", () => {

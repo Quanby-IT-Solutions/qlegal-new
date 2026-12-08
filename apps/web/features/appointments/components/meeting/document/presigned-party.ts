@@ -13,12 +13,19 @@ export function isPresignedMeetingParty(
 /**
  * Add Signers default: ENP + parties who still need to sign in session.
  * Pre-signed parties are auto-included as viewers on save — never pre-checked here.
- * Live documents (no `pre_signed` parties) keep the old empty-open default: ENP only.
+ * Live documents start with the ENP plus the signers the uploader listed on this document
+ * (`onUploadList`) who can be assigned now, up to the document's signer cap. Invitees who
+ * have not joined stay unselected. Without an upload list: ENP only.
  */
 export function defaultLiveSignerUserIds(args: {
-	participants: Array<Pick<SignerParticipant, "userId" | "role" | "signingStatus">>
+	participants: Array<
+		Pick<SignerParticipant, "userId" | "role" | "signingStatus"> &
+			Partial<Pick<SignerParticipant, "onUploadList" | "pendingJoin">>
+	>
 	enpUserId?: string
 	existingUserIds?: string[]
+	/** This document's signer cap, ENP included. */
+	maxSignerCount?: number
 }): string[] {
 	const existing = args.existingUserIds ?? []
 	if (existing.length > 0) {
@@ -32,7 +39,15 @@ export function defaultLiveSignerUserIds(args: {
 	}
 	const hasPresigned = args.participants.some(party => isPresignedMeetingParty(party))
 	if (!hasPresigned) {
-		return args.enpUserId ? [args.enpUserId] : []
+		const selected = args.enpUserId ? [args.enpUserId] : []
+		const cap = args.maxSignerCount ?? Number.POSITIVE_INFINITY
+		for (const party of args.participants) {
+			if (selected.length >= cap) break
+			if (!party.onUploadList || party.pendingJoin) continue
+			if (party.role === "enp" || party.userId === args.enpUserId) continue
+			if (!selected.includes(party.userId)) selected.push(party.userId)
+		}
+		return selected
 	}
 	return args.participants
 		.filter(

@@ -561,7 +561,18 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	 * older rows and on signers picked from a registered account.
 	 */
 	pendingInvite: z.boolean().optional(),
+	/**
+	 * Party 0 only: the uploader is the requester and is not a signer of this document.
+	 * They are not seated, invited or registered as a signer; at least one other party
+	 * must sign. Missing or false means the uploader signs as before.
+	 */
+	requesterOnly: z.boolean().optional(),
 })
+
+export const REQUESTER_ONLY_PARTY_ZERO_MESSAGE =
+	"Only the uploader can be tagged as not a signer."
+export const REQUESTER_ONLY_NEEDS_SIGNER_MESSAGE =
+	"Add at least one other signer when you are not a signer of this document."
 
 const DocumentSigningDetailsObjectSchema = z.object({
 	mode: SigningModeEnum,
@@ -592,6 +603,22 @@ function refineDocumentSigningDetails(
 			message: "Individual signing requires one party",
 		})
 	}
+	value.parties.forEach((party, index) => {
+		if (index > 0 && party.requesterOnly) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties", index, "requesterOnly"],
+				message: REQUESTER_ONLY_PARTY_ZERO_MESSAGE,
+			})
+		}
+	})
+	if (value.parties[0]?.requesterOnly && value.parties.length < 2) {
+		ctx.addIssue({
+			code: "custom",
+			path: ["parties"],
+			message: REQUESTER_ONLY_NEEDS_SIGNER_MESSAGE,
+		})
+	}
 	const applies = partySigningStatusApplies(value)
 	value.parties.forEach((party, index) => {
 		if (index > 0) {
@@ -610,6 +637,8 @@ function refineDocumentSigningDetails(
 				message: "Party name is required",
 			})
 		}
+		// A requester-only uploader does not sign, so no signing status or facts are needed.
+		if (index === 0 && party.requesterOnly) return
 		if (
 			options.requireSigningStatus &&
 			value.notarizationMode === "hybrid" &&

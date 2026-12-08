@@ -781,6 +781,7 @@ export {
 	defaultSessionSignerRolesForSigningMode,
 	expectedSessionSignerCountForDocumentSigning,
 	quotedSessionSignerCountForDocumentSigning,
+	isRequesterOnlyParty,
 	quotedSessionSignerRolesFromDocumentSigning,
 	documentSigningInputFromUnknown,
 	sessionSignerRolesFromDocumentSigning,

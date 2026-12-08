@@ -123,6 +123,41 @@ describe("endSessionConfirmVariant", () => {
 	})
 })
 
+describe("uploader is requester only (I'm not a signer)", () => {
+	it("never applies the client no-show flow, in any mode", () => {
+		for (const sessionMode of ["remote", "in_person", "hybrid", undefined, null]) {
+			expect(clientNoShowAppliesToSession(sessionMode, true)).toBe(false)
+		}
+		expect(clientNoShowAppliesToSession("remote", false)).toBe(true)
+		expect(clientNoShowAppliesToSession("remote", undefined)).toBe(true)
+	})
+
+	it("shows no banner, grace prompt or no-show cancel while the uploader is absent", () => {
+		const absent = {
+			sessionMode: "remote",
+			status: "in_session",
+			clientHasJoinedRoom: false,
+			appointmentPurpose: "notarization",
+			enbSigningStatus: "not_started",
+		}
+		expect(clientNoShowUiEligible(absent)).toBe(true)
+		expect(clientNoShowUiEligible({ ...absent, uploaderRequesterOnly: true })).toBe(false)
+	})
+
+	it("ends with a plain confirm, never 'End session without the client?'", () => {
+		expect(
+			endSessionConfirmVariant({
+				sessionMode: "remote",
+				clientHasJoinedRoom: false,
+				uploaderRequesterOnly: true,
+			})
+		).toBe("hybrid")
+		expect(endSessionConfirmVariant({ sessionMode: "remote", clientHasJoinedRoom: false })).toBe(
+			"without_client"
+		)
+	})
+})
+
 describe("STANDARD_END_SESSION_CONFIRM_COPY", () => {
 	it("states that ending is final for everyone", () => {
 		const copy = STANDARD_END_SESSION_CONFIRM_COPY

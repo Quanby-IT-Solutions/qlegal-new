@@ -7393,6 +7393,8 @@ export const documentReviewRequestFiles = createTable(
 				signingStatus?: "pre_signed" | "to_sign" | null
 				/** Hybrid documents only: this signer's mode. */
 				appearanceMode?: "in_person" | "remote" | null
+				/** Party 0 only: the uploader is the requester and does not sign ("I'm not a signer"). */
+				requesterOnly?: boolean
 				signedAt: string | null
 				signedLocation: string | null
 			}[]

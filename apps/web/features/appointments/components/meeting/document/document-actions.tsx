@@ -297,9 +297,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
 	const reorderSigners = useReorderMeetingDocumentSignersMutation(meetingId, documentId)
 	const restartSigning = useRestartMeetingDocumentSigningMutation(meetingId, documentId)
+	// Per-document roster: pre-signed annotations, and the upload list that prefills Add Signers.
+	const loadDocumentRoster = presignedEnpDoconchain || sessionMode !== "hybrid"
 	const annotatedParticipantsQ = useMeetingSignerParticipantsQuery(
-		presignedEnpDoconchain ? meetingId : undefined,
-		presignedEnpDoconchain ? documentId : undefined
+		loadDocumentRoster ? meetingId : undefined,
+		loadDocumentRoster ? documentId : undefined
 	)
 	const participantsForAssignment = Array.isArray(annotatedParticipantsQ.data)
 		? annotatedParticipantsQ.data

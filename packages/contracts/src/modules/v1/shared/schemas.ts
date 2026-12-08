@@ -46,6 +46,13 @@ function signingPartyRoleFromUnknown(party: unknown): "client" | "witness" | nul
  * exclude `pre_signed` parties. Pure pre-signed (no live `to_sign`) and live
  * mode stay on {@link quotedSessionSignerRolesFromDocumentSigning}.
  */
+/** Party 0 tagged as the requester who does not sign (see `requesterOnly` on signing parties). */
+export function isRequesterOnlyParty(party: unknown): boolean {
+	return Boolean(
+		party && typeof party === "object" && (party as { requesterOnly?: unknown }).requesterOnly === true
+	)
+}
+
 function signingStatusFromUnknown(party: unknown): "pre_signed" | "to_sign" | null {
 	if (!party || typeof party !== "object" || !("signingStatus" in party)) return null
 	const status = (party as { signingStatus?: unknown }).signingStatus
@@ -86,6 +93,7 @@ function mixedPreSignedLiveSignerRoles(details: {
 	const roles: SessionSignerRole[] = ["enp"]
 	details.parties.forEach((party, index) => {
 		if (signingStatusFromUnknown(party) !== "to_sign") return
+		if (index === 0 && isRequesterOnlyParty(party)) return
 		const partyIndex =
 			party &&
 			typeof party === "object" &&
@@ -124,7 +132,10 @@ export function quotedSessionSignerRolesFromDocumentSigning(details: {
 		}
 		return roles
 	}
-	const roles: SessionSignerRole[] = ["enp", "principal"]
+	// A requester-only uploader (party 0) takes no principal seat.
+	const roles: SessionSignerRole[] = isRequesterOnlyParty(details.parties[0])
+		? ["enp"]
+		: ["enp", "principal"]
 	for (const party of added) {
 		const role = signingPartyRoleFromUnknown(party) ?? "witness"
 		if (role === "client") roles.push("principal")

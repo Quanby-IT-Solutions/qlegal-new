@@ -854,7 +854,8 @@ export function AppointmentMeetingContent({
 	const clientNoShowGraceMinutes = payload?.clientNoShowGraceMinutes ?? 10
 	const enpNoShowGraceMinutes = payload?.enpNoShowGraceMinutes ?? 10
 	/** Only hybrid turns this off; REN / IEN (and not-yet-loaded) keep the client no-show flow. */
-	const clientNoShowEnabled = clientNoShowAppliesToSession(apt?.sessionMode)
+	const uploaderRequesterOnly = payload?.uploaderRequesterOnly === true
+	const clientNoShowEnabled = clientNoShowAppliesToSession(apt?.sessionMode, uploaderRequesterOnly)
 	const cancelAppointment = useCancelAppointmentMutation()
 	const renInSessionCancelPreviewQ = useClientCancelPreviewQuery(
 		appointmentId,
@@ -1024,6 +1025,7 @@ export function AppointmentMeetingContent({
 		clientHasJoinedRoom,
 		appointmentPurpose: apt?.appointmentPurpose,
 		enbSigningStatus,
+		uploaderRequesterOnly,
 	})
 	const showNoShowCancelButton = isEnp && clientNoShowEligible && keepWaitingAfterNoShow
 	const showEnpNoShowCancelButton =
@@ -2267,6 +2269,7 @@ export function AppointmentMeetingContent({
 		const confirmVariant = endSessionConfirmVariant({
 			sessionMode: apt?.sessionMode,
 			clientHasJoinedRoom,
+			uploaderRequesterOnly,
 		})
 		if (confirmVariant === "hybrid") {
 			setEndHybridSessionOpen(true)
@@ -4132,7 +4135,7 @@ export function AppointmentMeetingContent({
 						<SigningScreenShareGate ref={signingScreenShareGateRef} appointmentId={appointmentId} />
 						{isEnp ? (
 							<ClientJoinPresenceWatcher
-								enabled={!clientHasJoinedRoom}
+								enabled={!clientHasJoinedRoom && !uploaderRequesterOnly}
 								clientUserId={apt?.clientId}
 								onClientJoined={() => setClientHasJoinedRoom(true)}
 							/>

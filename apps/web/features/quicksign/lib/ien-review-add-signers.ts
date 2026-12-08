@@ -8,6 +8,7 @@ export const IEN_REVIEW_PARTY_ID_PREFIX = "qs-party:"
 export type IenReviewUploadParty = Pick<
 	DocumentSigningPartyDetail,
 	| "partyIndex"
+	| "requesterOnly"
 	| "name"
 	| "firstName"
 	| "lastName"
@@ -124,6 +125,8 @@ export function buildIenReviewSignerParticipants(args: {
 	]
 	const seen = new Set<string>(enpEmail ? [enpEmail] : [])
 	for (const party of [...args.parties].sort((a, b) => a.partyIndex - b.partyIndex)) {
+		// "I'm not a signer": the uploader (party 0) is not added as a signer.
+		if (party.partyIndex === 0 && party.requesterOnly) continue
 		const email = resolveIenReviewPartyEmail(party, args.party0Email)
 		if (!email || seen.has(email)) continue
 		seen.add(email)

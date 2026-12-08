@@ -66,6 +66,11 @@ import {
 	isAppointmentNotarizationFrozen,
 	NOTARIZATION_UNAVAILABLE_MESSAGE,
 } from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
+import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
+import {
+	appointmentUploaderIsRequesterOnly,
+	replacePartyEmailInAppointmentReviewFiles,
+} from "@/modules/v1/quicksign/lib/review-file-signing-mode"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import {
 	bindGuestInviteOnJoin,
@@ -82,7 +87,6 @@ import {
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import { resolveGuestInviteIntendedRoleForUser } from "@/modules/v1/sessions/lib/guest-invite-intended-role"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
-import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
@@ -626,7 +630,8 @@ export class SessionsService {
 				})
 				if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
 			}
-			if (isClient && !isEnp) {
+			// "I'm not a signer": the uploader may still observe, but no principal slot gates them.
+			if (isClient && !isEnp && !(await appointmentUploaderIsRequesterOnly(apt.id))) {
 				const slotGate = this.signerSlotNotOpen(
 					apt,
 					findSignerSlotScheduledAt({
@@ -748,8 +753,7 @@ export class SessionsService {
 			(await resolveGuestInviteIntendedRoleForUser(sessionRoom.id, ctx.userId, {
 				roomFallback: sessionRoom.guestInviteIntendedRole,
 			}))
-		const guestIntendedRole =
-			inviteRowRole ?? sessionRoom.guestInviteIntendedRole ?? undefined
+		const guestIntendedRole = inviteRowRole ?? sessionRoom.guestInviteIntendedRole ?? undefined
 
 		return {
 			kind: "ok",
@@ -1795,6 +1799,17 @@ export class SessionsService {
 			sendEmail: input.sendEmail ?? true,
 		})
 
+		// Keep the uploaded documents' signer emails in step. Best effort: never fails the fix.
+		try {
+			await replacePartyEmailInAppointmentReviewFiles(apt.id, currentEmail, newEmail)
+		} catch (error) {
+			this.log.warn(
+				`Signing details email update failed appointment=${apt.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+
 		return {
 			...delivered,
 			previousEmail: currentEmail,
@@ -2383,6 +2398,7 @@ export class SessionsService {
 			sessionStartedAt: roomMeta.startedAt ? roomMeta.startedAt.toISOString() : null,
 			clientNoShowGraceMinutes: env.CLIENT_NO_SHOW_GRACE_MINUTES,
 			enpNoShowGraceMinutes: env.ENP_NO_SHOW_GRACE_MINUTES,
+			uploaderRequesterOnly: await appointmentUploaderIsRequesterOnly(roomMeta.appointmentId),
 		}
 	}
 
@@ -2561,7 +2577,8 @@ export class SessionsService {
 			role === "principal" &&
 			apt.clientUserId &&
 			apt.clientUserId !== apt.enpUserId &&
-			(await bookingClientBelongsToMeeting(apt))
+			(await bookingClientBelongsToMeeting(apt)) &&
+			!(await appointmentUploaderIsRequesterOnly(apt.id))
 		) {
 			occurrenceIndex += 1
 		}
