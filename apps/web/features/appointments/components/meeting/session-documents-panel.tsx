@@ -1550,23 +1550,31 @@ function DocumentInstrumentCard({
 							</DropdownMenuContent>
 						</DropdownMenu>
 					</div>
-					{detailOpen ? (
-						<div data-slot="compact-document-detail" className="flex flex-col gap-3 px-3 pt-1 pb-3">
-							<p className="text-muted-foreground text-xs leading-relaxed break-words">{docName}</p>
-							{consultationButtons}
-							{feeSection}
-							{!isConsultationViewOnly && needsDcProjectInitiation && isEnp ? (
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									{isPreSigned
-										? "Pre-signed document — initiate signing, then plot your notary signature fields and sign in QSign. Only the ENP signs here."
-										: "Unsigned document — initiate signing, then assign signers and sign during the session."}
-								</p>
-							) : null}
-							{statusActionsBlock}
-							{presignedNote}
-							{documentActionsBlock}
-						</div>
-					) : null}
+					{/*
+					  Always mounted so DocumentActions keeps registering with the sign-turn registry
+					  (compact Sign tab / "Sign now" banner) while the row is collapsed; hidden with an
+					  inline display:none, which beats the Tailwind flex class.
+					*/}
+					<div
+						data-slot="compact-document-detail"
+						className="flex flex-col gap-3 px-3 pt-1 pb-3"
+						style={detailOpen ? undefined : { display: "none" }}
+						aria-hidden={detailOpen ? undefined : true}
+					>
+						<p className="text-muted-foreground text-xs leading-relaxed break-words">{docName}</p>
+						{consultationButtons}
+						{feeSection}
+						{!isConsultationViewOnly && needsDcProjectInitiation && isEnp ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{isPreSigned
+									? "Pre-signed document — initiate signing, then plot your notary signature fields and sign in QSign. Only the ENP signs here."
+									: "Unsigned document — initiate signing, then assign signers and sign during the session."}
+							</p>
+						) : null}
+						{statusActionsBlock}
+						{presignedNote}
+						{documentActionsBlock}
+					</div>
 				</div>
 				{dialogsBlock}
 				{previewDialogs}
