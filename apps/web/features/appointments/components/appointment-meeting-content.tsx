@@ -1293,6 +1293,21 @@ export function AppointmentMeetingContent({
 			} else {
 				void queryClient.invalidateQueries({ queryKey: api.session.key() })
 			}
+			// The compact Sign tab / "Sign now" banner follow each card's Sign Document button, which
+			// also depends on the field-placement status (ENP confirmation of secretary-placed fields).
+			// oRPC .key() is a partial-matching key, so without a document id this covers every
+			// document of this meeting.
+			void queryClient.invalidateQueries({
+				queryKey: api.qsignSigning.getFieldPlacementStatus.key({
+					input: {
+						kind: "meeting",
+						appointmentId,
+						...(event.documentFileObjectId
+							? { documentFileObjectId: event.documentFileObjectId }
+							: {}),
+					},
+				}),
+			})
 		})
 		return () => off()
 	}, [appointmentId, aptQ, attachmentsQ, enbSigningQ, payload?.sessionRoomId, queryClient])
