@@ -3311,12 +3311,23 @@ export function AppointmentMeetingContent({
 	const firstCompactNotice = visibleCompactNotices[0]
 	const firstCompactNoticeIsPaymentReceived =
 		firstCompactNotice?.key === "payment" && firstCompactNotice.tone === "emerald"
+	// Short landscape + Documents: skip a leading payment-received notice and show the next one.
+	const skipLeadingPaymentReceivedInDocs =
+		firstCompactNoticeIsPaymentReceived &&
+		compactPanelOpen &&
+		meetingSidebarTab === "docs"
+	const nextCompactNoticeAfterPaymentReceived = skipLeadingPaymentReceivedInDocs
+		? visibleCompactNotices[1]
+		: undefined
 
 	const compactHeader = (
 		<div className="flex shrink-0 items-center gap-1.5">
 			<Link
 				href={appointmentsHomeHref}
-				className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ms-1 size-11 shrink-0")}
+				className={cn(
+					buttonVariants({ variant: "ghost", size: "icon" }),
+					"-ms-1 size-11 shrink-0 short-landscape:size-9"
+				)}
 				aria-label={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
 				title={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
 			>
@@ -3352,40 +3363,69 @@ export function AppointmentMeetingContent({
 	)
 
 	const compactNoticeLine = firstCompactNotice ? (
-		<div
-			data-slot="meeting-compact-notice"
-			className={cn(
-				"flex min-h-11 w-full shrink-0 items-center gap-1 rounded-md border pr-1 pl-3 text-xs leading-snug",
-				compactNoticeToneClassName[firstCompactNotice.tone]
-			)}
-		>
-			<button
-				type="button"
-				onClick={() =>
-					firstCompactNoticeIsPaymentReceived
-						? openCompactPanel("docs")
-						: setCompactNoticesOpen(true)
-				}
-				aria-label={
-					firstCompactNoticeIsPaymentReceived
-						? `${firstCompactNotice.label}. View documents and payment.`
-						: `Session notices (${visibleCompactNotices.length}). Tap to view.`
-				}
-				className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none"
+		<>
+			<div
+				data-slot="meeting-compact-notice"
+				className={cn(
+					"flex min-h-11 w-full shrink-0 items-center gap-1 rounded-md border pr-1 pl-3 text-xs leading-snug short-landscape:min-h-8",
+					compactNoticeToneClassName[firstCompactNotice.tone],
+					skipLeadingPaymentReceivedInDocs && "short-landscape:hidden"
+				)}
 			>
-				<span className="min-w-0 flex-1 truncate font-medium">{firstCompactNotice.label}</span>
-				{visibleCompactNotices.length > 1 ? (
-					<span className="shrink-0 opacity-80">+{visibleCompactNotices.length - 1} more</span>
+				<button
+					type="button"
+					onClick={() =>
+						firstCompactNoticeIsPaymentReceived
+							? openCompactPanel("docs")
+							: setCompactNoticesOpen(true)
+					}
+					aria-label={
+						firstCompactNoticeIsPaymentReceived
+							? `${firstCompactNotice.label}. View documents and payment.`
+							: `Session notices (${visibleCompactNotices.length}). Tap to view.`
+					}
+					className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none short-landscape:min-h-8"
+				>
+					<span className="min-w-0 flex-1 truncate font-medium">{firstCompactNotice.label}</span>
+					{visibleCompactNotices.length > 1 ? (
+						<span className="shrink-0 opacity-80">+{visibleCompactNotices.length - 1} more</span>
+					) : null}
+					<span className="shrink-0 underline underline-offset-2">View</span>
+				</button>
+				{firstCompactNoticeIsPaymentReceived ? (
+					<CompactDismissButton
+						label="Dismiss"
+						onClick={() => setDismissedCompactNotices(prev => new Set(prev).add("payment-received"))}
+					/>
 				) : null}
-				<span className="shrink-0 underline underline-offset-2">View</span>
-			</button>
-			{firstCompactNoticeIsPaymentReceived ? (
-				<CompactDismissButton
-					label="Dismiss"
-					onClick={() => setDismissedCompactNotices(prev => new Set(prev).add("payment-received"))}
-				/>
+			</div>
+			{nextCompactNoticeAfterPaymentReceived ? (
+				<div
+					data-slot="meeting-compact-notice"
+					className={cn(
+						"hidden min-h-11 w-full shrink-0 items-center gap-1 rounded-md border pr-1 pl-3 text-xs leading-snug short-landscape:flex short-landscape:min-h-8",
+						compactNoticeToneClassName[nextCompactNoticeAfterPaymentReceived.tone]
+					)}
+				>
+					<button
+						type="button"
+						onClick={() => setCompactNoticesOpen(true)}
+						aria-label={`Session notices (${visibleCompactNotices.length - 1}). Tap to view.`}
+						className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none short-landscape:min-h-8"
+					>
+						<span className="min-w-0 flex-1 truncate font-medium">
+							{nextCompactNoticeAfterPaymentReceived.label}
+						</span>
+						{visibleCompactNotices.length > 2 ? (
+							<span className="shrink-0 opacity-80">
+								+{visibleCompactNotices.length - 2} more
+							</span>
+						) : null}
+						<span className="shrink-0 underline underline-offset-2">View</span>
+					</button>
+				</div>
 			) : null}
-		</div>
+		</>
 	) : null
 
 	const compactControlsEnd = (
@@ -3394,7 +3434,7 @@ export function AppointmentMeetingContent({
 				<Button
 					type="button"
 					variant="destructive"
-					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60"
+					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60 short-landscape:h-9"
 					disabled={endSessionDisabled}
 					aria-label="End session"
 					title={endSessionDisabled ? endSessionTitle : "End the meeting for everyone"}
@@ -3406,7 +3446,7 @@ export function AppointmentMeetingContent({
 				<Button
 					type="button"
 					variant="destructive"
-					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60"
+					className="h-11 shrink-0 rounded-full bg-red-600 px-5 text-white hover:bg-red-700 disabled:opacity-60 short-landscape:h-9"
 					aria-label="Leave meeting"
 					title={leaveMeetingTitle}
 					onClick={onLeave}
@@ -3961,7 +4001,7 @@ export function AppointmentMeetingContent({
 			<div
 				className={
 					isCompactLayout
-						? "flex min-h-0 flex-1 flex-col gap-2"
+						? "flex min-h-0 flex-1 flex-col gap-2 short-landscape:gap-1"
 						: "flex min-h-0 flex-1 flex-col gap-2 sm:gap-4"
 				}
 			>

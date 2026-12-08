@@ -318,7 +318,10 @@ export function CompactPanelFrame({
 					onPointerDown={onHeaderPointerDown}
 				>
 					{docked ? (
-						<div aria-hidden className="flex h-4 w-full items-center justify-center">
+						<div
+							aria-hidden
+							className="flex h-4 w-full items-center justify-center short-landscape:hidden"
+						>
 							<span className="bg-muted-foreground/30 h-1 w-10 rounded-full" />
 						</div>
 					) : (
@@ -333,12 +336,12 @@ export function CompactPanelFrame({
 								onToggleExpanded()
 							}}
 							aria-label={expanded ? "Collapse panel" : "Expand panel"}
-							className="flex h-4 w-full items-center justify-center focus-visible:outline-none [&:focus-visible>span]:ring-2"
+							className="flex h-4 w-full items-center justify-center focus-visible:outline-none short-landscape:hidden [&:focus-visible>span]:ring-2"
 						>
 							<span aria-hidden className="bg-muted-foreground/30 h-1 w-10 rounded-full" />
 						</button>
 					)}
-					<div className="flex min-h-12 items-center gap-2 ps-3 pe-2 pb-1">
+					<div className="flex min-h-12 items-center gap-2 ps-3 pe-2 pb-1 short-landscape:min-h-10 short-landscape:pb-0">
 						{icon ? (
 							<span
 								aria-hidden
@@ -373,7 +376,7 @@ export function CompactPanelFrame({
 								onClick={onToggleExpanded}
 								aria-label={expanded ? "Collapse panel" : "Expand panel"}
 								title={expanded ? "Collapse" : "Expand"}
-								className="text-muted-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+								className="text-muted-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none short-landscape:size-9"
 							>
 								<HugeiconsIcon
 									icon={expanded ? ArrowShrink01Icon : ArrowExpand01Icon}
@@ -386,7 +389,7 @@ export function CompactPanelFrame({
 							onClick={onClose}
 							aria-label="Close panel"
 							title="Close"
-							className="text-muted-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+							className="text-muted-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none short-landscape:size-9"
 						>
 							<HugeiconsIcon icon={Cancel01Icon} className="size-5" />
 						</button>
@@ -437,14 +440,14 @@ export function CompactActionStrip({
 			data-slot="meeting-compact-action-strip"
 			role="status"
 			className={cn(
-				"mx-2 mb-1.5 flex min-h-12 shrink-0 items-center gap-2.5 rounded-xl border py-1 pr-1 pl-3 font-sans text-xs shadow-sm",
+				"mx-2 mb-1.5 flex min-h-12 shrink-0 items-center gap-2.5 rounded-xl border py-1 pr-1 pl-3 font-sans text-xs shadow-sm short-landscape:mb-1 short-landscape:min-h-10 short-landscape:py-0.5",
 				stripToneClassName[tone]
 			)}
 		>
 			<HugeiconsIcon icon={icon} className="size-5 shrink-0" strokeWidth={1.8} />
 			<div className="min-w-0 flex-1 leading-snug">
 				<p className="truncate text-[0.8125rem] font-semibold">{title}</p>
-				{description ? <p className="line-clamp-2 opacity-90">{description}</p> : null}
+				{description ? <p className="line-clamp-2 opacity-90 short-landscape:line-clamp-1">{description}</p> : null}
 			</div>
 			<button
 				type="button"
@@ -452,7 +455,7 @@ export function CompactActionStrip({
 				disabled={actionDisabled}
 				title={actionTitle}
 				className={cn(
-					"h-11 shrink-0 rounded-lg px-4 text-[0.8125rem] font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60",
+					"h-11 shrink-0 rounded-lg px-4 text-[0.8125rem] font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60 short-landscape:h-9",
 					stripActionClassName[tone]
 				)}
 			>
@@ -620,7 +623,7 @@ export function CompactDismissButton({ onClick, label }: { onClick: () => void; 
 			onClick={onClick}
 			aria-label={label}
 			title={label}
-			className="-me-2 flex size-11 shrink-0 items-center justify-center rounded-md opacity-70 hover:opacity-100 focus-visible:ring-2 focus-visible:outline-none"
+			className="-me-2 flex size-11 shrink-0 items-center justify-center rounded-md opacity-70 hover:opacity-100 focus-visible:ring-2 focus-visible:outline-none short-landscape:size-8"
 		>
 			<HugeiconsIcon icon={Cancel01Icon} className="size-4" />
 		</button>

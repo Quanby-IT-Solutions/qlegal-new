@@ -35,7 +35,7 @@ function compactTileKey(track: TrackReferenceOrPlaceholder): string {
 const SWIPE_THRESHOLD_PX = 40
 
 const compactToggleClassName =
-	"lk-button inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 p-0 text-white hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none data-[lk-enabled=false]:bg-red-600/90 data-[lk-enabled=false]:border-red-500 [&_svg]:size-5"
+	"lk-button inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 p-0 text-white hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none short-landscape:size-9 data-[lk-enabled=false]:bg-red-600/90 data-[lk-enabled=false]:border-red-500 [&_svg]:size-5"
 
 export function MeetingCompactControls({
 	requireCamera,
@@ -50,7 +50,7 @@ export function MeetingCompactControls({
 	return (
 		<div
 			data-slot="meeting-compact-controls"
-			className="flex shrink-0 items-center justify-center gap-2 border-t border-white/10 bg-black px-2 pt-2 pb-2"
+			className="flex shrink-0 items-center justify-center gap-2 border-t border-white/10 bg-black px-2 pt-2 pb-2 short-landscape:py-1"
 		>
 			<MeetingScreenShareRequiredGuard requireScreenShare={requireScreenShare}>
 				<MeetingCameraOffWarningGuard requireCamera={requireCamera}>
