@@ -58,6 +58,7 @@ import {
 	useReorderMeetingDocumentSignersMutation,
 	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
+	useSessionNotaryPresence,
 } from "../../../api/meeting.hooks"
 import {
 	placedFieldsText,
@@ -425,7 +426,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	// Remote qsign meeting: signers other than the ENP wait until the ENP is connected.
 	// The server refuses the same actions, so this only explains the disabled button.
-	const waitingForNotary = isQsignPlacement && !isEnp && signersResult?.notaryPresent === false
+	// Live session: the shared session-level presence (one poll) instead of this document's own
+	// cached value; elsewhere the card's own signers list value.
+	const notaryPresent = useSessionNotaryPresence(signersResult?.notaryPresent)
+	const waitingForNotary = isQsignPlacement && !isEnp && notaryPresent === false
 
 	const isUsersTurnToSign =
 		isCurrentUserSigner &&

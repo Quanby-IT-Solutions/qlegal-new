@@ -108,6 +108,7 @@ import {
 	useGrantEnpFaultMeetingExtensionMutation,
 	useListMeetingDocumentSignersQuery,
 	useSharedNotaryPresencePoll,
+	SessionNotaryPresenceProvider,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
@@ -1020,7 +1021,7 @@ export function AppointmentMeetingContent({
 	const notaryPresenceDocumentId = (
 		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
 	).find(isInitiatedQsignAttachment)?.fileObjectId
-	useSharedNotaryPresencePoll({
+	const sessionNotaryPresence = useSharedNotaryPresencePoll({
 		meetingId: appointmentId,
 		documentId: notaryPresenceDocumentId,
 		enabled:
@@ -4029,6 +4030,7 @@ export function AppointmentMeetingContent({
 	)
 
 	return (
+		<SessionNotaryPresenceProvider value={sessionNotaryPresence}>
 		<div className={isCompactLayout ? meetingCompactShellClassName : meetingLiveShellClassName}>
 			<div
 				className={
@@ -4892,6 +4894,7 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 		</div>
+	</SessionNotaryPresenceProvider>
 	)
 }
 

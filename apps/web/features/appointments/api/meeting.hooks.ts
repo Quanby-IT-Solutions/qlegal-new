@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useRef } from "react"
+import {
+	createContext,
+	createElement,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useRef,
+	type ReactNode,
+} from "react"
 import {
 	useMutation,
 	useQueries,
@@ -720,34 +729,66 @@ function listsSigner(data: unknown, userId: string): boolean {
  *
  * `notaryPresent` is a meeting-level fact (is the ENP connected), returned inside each
  * document's signers list. This polls the signers list of a single qsign document every
- * NOTARY_PRESENCE_POLL_MS while the server says the ENP is absent, then copies the value
- * into the cached signers lists of the meeting's other documents, so every card (and the
- * compact Sign tab / "Sign now" banner) sees the same presence without its own poll.
+ * NOTARY_PRESENCE_POLL_MS while the server says the ENP is absent, and exposes that one
+ * value to the session through SessionNotaryPresenceProvider. Nothing is copied into other
+ * documents' cached signer lists (PR #1296 m2), so a document cached later reads the same
+ * value, and a slow poll response cannot spread into sibling caches.
  */
+export type SessionNotaryPresence = {
+	/** Shared poll is running for this viewer (non-ENP, video session, a qsign document exists). */
+	active: boolean
+	/** `undefined` until the polled signers list has loaded, or when the poll is inactive. */
+	notaryPresent: boolean | undefined
+	dataUpdatedAt: number
+}
+
 export function useSharedNotaryPresencePoll(args: {
 	meetingId: string | undefined
 	/** A qsign document of this meeting whose signers list carries `notaryPresent`. */
 	documentId: string | undefined
 	enabled: boolean
-}) {
+}): SessionNotaryPresence {
 	const { meetingId, documentId } = args
 	const active = Boolean(args.enabled && meetingId && documentId)
-	const queryClient = useQueryClient()
 	const q = useListMeetingDocumentSignersQuery(
 		active ? meetingId : undefined,
 		active ? documentId : undefined,
 		{ pollNotaryPresence: active }
 	)
-	const notaryPresent = (q.data as ListMeetingDocumentSignersResult | undefined)?.notaryPresent
+	const notaryPresent = active
+		? (q.data as ListMeetingDocumentSignersResult | undefined)?.notaryPresent
+		: undefined
+	const dataUpdatedAt = active ? q.dataUpdatedAt : 0
+	return useMemo(
+		() => ({ active, notaryPresent, dataUpdatedAt }),
+		[active, notaryPresent, dataUpdatedAt]
+	)
+}
 
-	useEffect(() => {
-		if (!active || !meetingId || notaryPresent === undefined) return
-		queryClient.setQueriesData<ListMeetingDocumentSignersResult>(
-			{ queryKey: api.session.listMeetingDocumentSigners.key({ input: { meetingId } }) },
-			old =>
-				old && old.notaryPresent !== notaryPresent ? { ...old, notaryPresent } : old
-		)
-	}, [active, meetingId, notaryPresent, queryClient])
+const SessionNotaryPresenceContext = createContext<SessionNotaryPresence | null>(null)
+
+/** Provides the session's shared notary-presence value to the document cards below. */
+export function SessionNotaryPresenceProvider({
+	value,
+	children,
+}: {
+	value: SessionNotaryPresence
+	children: ReactNode
+}) {
+	return createElement(SessionNotaryPresenceContext.Provider, { value }, children)
+}
+
+/**
+ * Notary presence for a document card. Inside a live session whose shared poll is active, this
+ * is the shared session-level value; otherwise (pages outside the session, ENP, in-person) it
+ * is the card's own signers list value.
+ */
+export function useSessionNotaryPresence(
+	ownNotaryPresent: boolean | undefined
+): boolean | undefined {
+	const shared = useContext(SessionNotaryPresenceContext)
+	if (shared?.active && shared.notaryPresent !== undefined) return shared.notaryPresent
+	return ownNotaryPresent
 }
 
 /**
