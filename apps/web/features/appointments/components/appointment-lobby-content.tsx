@@ -90,6 +90,7 @@ import {
 	usesAdminAppointmentShell,
 } from "../lib/appointment-lobby-routes"
 import { sessionModeDisplayLabel } from "../lib/labels"
+import { guestJoinErrorMessage } from "../lib/guest-join-failure"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	buildIenSignHref,
@@ -556,14 +557,20 @@ export function AppointmentLobbyContent({
 			router.push(`/appointments/${appointmentId}/meeting` as Route)
 		} catch (e) {
 			setMeetErr(
-				getOrpcMutationErrorMessage(
+				guestJoinErrorMessage(
 					e,
 					"Could not open the meeting. Check identity, liveness, and location, then try again."
 				)
 			)
+			// Keep media/location/ack UI; errorMessage blocks onAllStepsReady until Retry.
 			setGuestPrejoinReady(false)
 		}
 	}, [appointmentId, guestInviteToken, isGuestInvite, issueGuestJoin, router])
+
+	/** Clears the join error so prejoin can report ready again without wiping passed checks. */
+	const retryGuestJoin = React.useCallback(() => {
+		setMeetErr(null)
+	}, [])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || !guestPrejoinReady) return
@@ -686,6 +693,7 @@ export function AppointmentLobbyContent({
 				geoOk={geoOk}
 				errorMessage={meetErr ?? lobbyCheckErr}
 				joining={guestPrejoinReady || issueGuestJoin.isPending}
+				onRetryJoin={meetErr ? retryGuestJoin : undefined}
 				onGeoVerifiedChange={setGeoOk}
 				onAllStepsReady={setGuestPrejoinReady}
 			/>

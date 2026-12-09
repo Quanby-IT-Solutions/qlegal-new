@@ -11,7 +11,7 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
-import { buttonVariants } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
@@ -47,6 +47,8 @@ interface GuestMeetingPrejoinChecksProps {
 	errorMessage?: string | null
 	/** True while the lobby is minting a join token / navigating into the meeting. */
 	joining?: boolean
+	/** Manual re-attempt after a join-token failure; keeps passed media/location/ack state. */
+	onRetryJoin?: () => void
 	onGeoVerifiedChange: (verified: boolean) => void
 	onAllStepsReady: (ready: boolean) => void
 }
@@ -61,6 +63,7 @@ export function GuestMeetingPrejoinChecks({
 	geoOk,
 	errorMessage,
 	joining = false,
+	onRetryJoin,
 	onGeoVerifiedChange,
 	onAllStepsReady,
 }: GuestMeetingPrejoinChecksProps) {
@@ -198,6 +201,11 @@ export function GuestMeetingPrejoinChecks({
 			onAllStepsReady(false)
 			return
 		}
+		// A join-token failure must not auto-ready again (checks still look passed from cache).
+		if (errorMessage) {
+			onAllStepsReady(false)
+			return
+		}
 		onAllStepsReady(
 			kycComplete &&
 				locationVerified &&
@@ -211,6 +219,7 @@ export function GuestMeetingPrejoinChecks({
 	}, [
 		attestPersistErr,
 		attestationOk,
+		errorMessage,
 		geoOk,
 		attestationDocumentIds.length,
 		attestationNeeded,
@@ -373,7 +382,16 @@ export function GuestMeetingPrejoinChecks({
 				/>
 			) : null}
 
-			{errorMessage ? <p className="text-destructive text-sm">{errorMessage}</p> : null}
+			{errorMessage ? (
+				<div className="space-y-2">
+					<p className="text-destructive text-sm">{errorMessage}</p>
+					{onRetryJoin && !joining ? (
+						<Button type="button" variant="outline" size="sm" onClick={onRetryJoin}>
+							Retry
+						</Button>
+					) : null}
+				</div>
+			) : null}
 			{attestPersistErr ? <p className="text-destructive text-sm">{attestPersistErr}</p> : null}
 			{!errorMessage && lobbyQ.data?.kind === "identity_required" && !kycComplete ? (
 				<p className="text-muted-foreground text-sm">{lobbyErr}</p>

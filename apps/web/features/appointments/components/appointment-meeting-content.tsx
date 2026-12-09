@@ -140,6 +140,7 @@ import {
 } from "@/features/appointments/lib/enb-signing-ux"
 import { EXTENSION_CASH_REJECTED_NOTICE } from "@/features/appointments/lib/extension-cash-rejection"
 import {
+	guestJoinErrorMessage,
 	guestJoinFailureOutcome,
 	isGuestInviteAccountMismatch,
 } from "@/features/appointments/lib/guest-join-failure"
@@ -1688,10 +1689,13 @@ export function AppointmentMeetingContent({
 
 		if (isGuestInvite) {
 			guestPreparedRef.current = false
-			setGuestPrejoinReady(false)
-			setGuestGeoOk(false)
+			// Keep geoOk / prejoin shell so Retry does not wipe passed lobby checks.
 			void prepareGuestJoin().catch(e => {
-				setError(getOrpcMutationErrorMessage(e, "Could not join the meeting."))
+				const outcome = guestJoinFailureOutcome(e)
+				guestPreparedRef.current = outcome.keepAttemptGuard
+				setGuestGeoOk(outcome.geoOk)
+				setGuestPrejoinReady(outcome.prejoinReady)
+				setError(guestJoinErrorMessage(e, "Could not join the meeting."))
 			})
 			return
 		}
@@ -1791,13 +1795,13 @@ export function AppointmentMeetingContent({
 						return
 					}
 					const outcome = guestJoinFailureOutcome(e)
-					// A refused join stays refused: keep the guard so only a manual retry asks again.
+					// A refused or network join stays put: keep the guard so only a manual retry asks again.
 					guestPreparedRef.current = outcome.keepAttemptGuard
 					if (cancelled) return
 					setGuestGeoOk(outcome.geoOk)
 					setGuestPrejoinReady(outcome.prejoinReady)
 					setError(
-						getOrpcMutationErrorMessage(
+						guestJoinErrorMessage(
 							e,
 							"Could not join this meeting. Ask the notary to confirm the session is live."
 						)
@@ -2481,6 +2485,16 @@ export function AppointmentMeetingContent({
 				guestInviteToken={guestInviteToken}
 				geoOk={guestGeoOk}
 				errorMessage={error}
+				joining={issueGuestJoin.isPending}
+				onRetryJoin={
+					error
+						? () => {
+								setError(null)
+								guestPreparedRef.current = false
+								setGuestPrejoinReady(true)
+							}
+						: undefined
+				}
 				onGeoVerifiedChange={setGuestGeoOk}
 				onAllStepsReady={setGuestPrejoinReady}
 			/>
