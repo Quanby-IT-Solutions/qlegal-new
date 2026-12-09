@@ -175,7 +175,10 @@ import {
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
 import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
-import { shouldRedirectMeetingToLobby } from "../lib/live-session-lobby-redirect"
+import {
+	isLobbyLocationStatusReadyForRedirect,
+	shouldRedirectMeetingToLobby,
+} from "../lib/live-session-lobby-redirect"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { liveKitTokenRefreshDelayMs } from "../lib/livekit-token-expiry"
 import {
@@ -1725,9 +1728,10 @@ export function AppointmentMeetingContent({
 		})()
 	}
 
-	const locationStatusReady = lobbyLocationStatusQ.isSuccess || lobbyLocationStatusQ.isError
+	const locationStatusReady = isLobbyLocationStatusReadyForRedirect(lobbyLocationStatusQ)
 	const locationVerified = lobbyLocationStatusQ.data?.verified === true
 	const issueJoinLocationFailed = Boolean(error && isLocationVerificationJoinError(error))
+	const hasValidJoinPayload = Boolean(payload?.token?.trim() && payload.livekitUrl?.trim())
 
 	React.useEffect(() => {
 		if (
@@ -1740,6 +1744,7 @@ export function AppointmentMeetingContent({
 				locationStatusReady,
 				locationVerified,
 				issueJoinLocationFailed,
+				hasValidJoinPayload,
 			})
 		) {
 			return
@@ -1750,6 +1755,7 @@ export function AppointmentMeetingContent({
 	}, [
 		appointmentId,
 		apt,
+		hasValidJoinPayload,
 		isGuestInvite,
 		issueJoinLocationFailed,
 		locationStatusReady,
@@ -2593,12 +2599,14 @@ export function AppointmentMeetingContent({
 		locationStatusReady,
 		locationVerified,
 		issueJoinLocationFailed,
+		hasValidJoinPayload,
 	})
 	const waitingForLobbyLocation =
 		!isGuestInvite &&
 		!meetingIsConsultation &&
 		Boolean(apt && canAccessMeetingLobby(apt, { viewerUserId: session?.user?.id })) &&
-		lobbyLocationStatusQ.isPending &&
+		!hasValidJoinPayload &&
+		!locationStatusReady &&
 		!locationVerified
 	if (
 		(!payload?.token || !payload.livekitUrl?.trim()) &&
