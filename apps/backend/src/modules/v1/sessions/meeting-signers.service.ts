@@ -4598,7 +4598,8 @@ export class MeetingSignersService {
 	 */
 	async getMeetingClientKycId(
 		ctx: QlegalSessionContext | null,
-		meetingId: string
+		meetingId: string,
+		documentId: string
 	): Promise<MeetingClientKycId> {
 		this.assertAuthenticated(ctx)
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
@@ -4607,6 +4608,7 @@ export class MeetingSignersService {
 		return getMeetingClientKycIdForEnp({
 			ctx,
 			meetingId,
+			documentId,
 			files: this.files,
 			clientDisplayName,
 		})
@@ -4615,6 +4617,7 @@ export class MeetingSignersService {
 	async streamMeetingClientKycImage(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
+		documentId: string,
 		side: string,
 		res: Response
 	): Promise<void> {
@@ -4622,9 +4625,13 @@ export class MeetingSignersService {
 			if (!ctx?.userId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			}
+			if (!documentId.trim()) {
+				throw new ORPCError("BAD_REQUEST", { message: "documentId is required" })
+			}
 			return openMeetingClientKycImageForEnp({
 				ctx,
 				meetingId,
+				documentId: documentId.trim(),
 				files: this.files,
 				side: side as MeetingKycImageSide,
 			})

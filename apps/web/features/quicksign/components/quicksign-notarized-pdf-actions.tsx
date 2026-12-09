@@ -134,7 +134,7 @@ export function useQuicksignNotarizedPdf({
 	const enpKycQ = useMeetingEnpKycIdQuery(appointmentId, {
 		enabled: showEnpKycInPreview,
 	})
-	const clientKycQ = useMeetingClientKycIdQuery(appointmentId, {
+	const clientKycQ = useMeetingClientKycIdQuery(appointmentId, documentFileId, {
 		enabled: showClientKycInPreview,
 	})
 
@@ -144,13 +144,25 @@ export function useQuicksignNotarizedPdf({
 				governmentIdType: clientKycQ.data?.governmentIdType?.trim() || null,
 				front: clientKycQ.data?.front
 					? {
-							url: meetingKycImageContentUrl(apiBase, appointmentId, "client", "front"),
+							url: meetingKycImageContentUrl(
+								apiBase,
+								appointmentId,
+								"client",
+								"front",
+								documentFileId
+							),
 							contentType: clientKycQ.data.front.contentType,
 						}
 					: null,
 				back: clientKycQ.data?.back
 					? {
-							url: meetingKycImageContentUrl(apiBase, appointmentId, "client", "back"),
+							url: meetingKycImageContentUrl(
+								apiBase,
+								appointmentId,
+								"client",
+								"back",
+								documentFileId
+							),
 							contentType: clientKycQ.data.back.contentType,
 						}
 					: null,

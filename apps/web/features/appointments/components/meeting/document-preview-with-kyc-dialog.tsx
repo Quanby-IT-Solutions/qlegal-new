@@ -108,11 +108,17 @@ export function meetingKycImageContentUrl(
 	apiBase: string,
 	meetingId: string,
 	subject: "client" | "enp",
-	side: "front" | "back"
+	side: "front" | "back",
+	/** Required for client KYC so requester-only docs resolve the first principal. */
+	documentId?: string | null
 ): string {
 	const base = apiBase.replace(/\/$/, "")
 	const segment = subject === "client" ? "client-kyc-id" : "enp-kyc-id"
-	return `${base}/v1/sessions/meetings/${encodeURIComponent(meetingId)}/${segment}/content?side=${side}`
+	const params = new URLSearchParams({ side })
+	if (subject === "client" && documentId?.trim()) {
+		params.set("documentId", documentId.trim())
+	}
+	return `${base}/v1/sessions/meetings/${encodeURIComponent(meetingId)}/${segment}/content?${params.toString()}`
 }
 
 function isMeetingKycContentUrl(url: string): boolean {

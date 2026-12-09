@@ -920,13 +920,17 @@ export function useMeetingEnpKycIdQuery(
 /** Client government ID images for ENP in-meeting document preview (ENP/secretary only). */
 export function useMeetingClientKycIdQuery(
 	meetingId: string | undefined,
+	documentId: string | undefined,
 	options?: { enabled?: boolean }
 ) {
 	return useQuery<MeetingClientKycId>({
 		...api.session.getMeetingClientKycId.queryOptions({
-			input: { meetingId: meetingId ?? "__skip__" },
+			input: {
+				meetingId: meetingId ?? "__skip__",
+				documentId: documentId ?? "__skip__",
+			},
 		}),
-		enabled: Boolean(meetingId) && (options?.enabled ?? true),
+		enabled: Boolean(meetingId) && Boolean(documentId) && (options?.enabled ?? true),
 		staleTime: 60_000,
 	})
 }

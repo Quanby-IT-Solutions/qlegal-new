@@ -875,6 +875,11 @@ export const MeetingIdSchema = z.object({
 	meetingId: z.coerce.string(),
 })
 
+/** Client KYC for ENP document preview — scoped to the opened attachment. */
+export const MeetingClientKycIdInputSchema = MeetingIdSchema.extend({
+	documentId: z.string().min(1),
+})
+
 export const MeetingEnbSignatureRequestSchema = z.object({
 	id: z.string(),
 	appointmentId: z.string(),

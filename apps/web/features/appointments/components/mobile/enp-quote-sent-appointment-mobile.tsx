@@ -75,7 +75,6 @@ export function EnpQuoteSentAppointmentMobile({
 	onOpenChat: () => void
 	onCancelled: () => void
 }) {
-	const kycQ = useDocumentReviewClientKycIdQuery(request.id)
 	const proofSubmitted = paymentStatus?.externalPayment?.proofStatus === "submitted"
 	const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 	const modeLabel = isConsultation
@@ -93,6 +92,7 @@ export function EnpQuoteSentAppointmentMobile({
 			? formatConsultationDurationLabel(request.quoteDurationMinutes)
 			: null
 	const activeFiles = request.files.filter(file => !file.removedReason?.trim() && !file.removedAt)
+	const kycQ = useDocumentReviewClientKycIdQuery(request.id, activeFiles[0]?.fileObjectId)
 	const sheetDocuments = activeFiles.map(file => ({
 		fileObjectId: file.fileObjectId,
 		displayName: file.displayName ?? "Document",

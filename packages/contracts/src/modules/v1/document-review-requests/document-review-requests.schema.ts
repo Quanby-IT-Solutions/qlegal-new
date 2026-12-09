@@ -1802,6 +1802,11 @@ export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+/** Client KYC for ENP in-app document review — scoped to the opened file. */
+export const DocumentReviewClientKycIdInputSchema = DocumentReviewRequestIdSchema.extend({
+	fileObjectId: z.string().min(1),
+})
+
 export const CancelDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
 	/** Pool uploads can be returned to the marketplace or withdrawn permanently. */
 	poolAction: z.enum(["return_to_pool", "cancel_completely"]).optional(),

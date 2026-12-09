@@ -751,7 +751,7 @@ function DocumentInstrumentCard({
 	const enpKycQ = useMeetingEnpKycIdQuery(meetingId, {
 		enabled: documentPreviewOpen && showEnpKycInPreview,
 	})
-	const clientKycQ = useMeetingClientKycIdQuery(meetingId, {
+	const clientKycQ = useMeetingClientKycIdQuery(meetingId, attachment.fileObjectId, {
 		enabled: documentPreviewOpen && showClientKycInPreview,
 	})
 	const enpDisplayName =
@@ -793,13 +793,25 @@ function DocumentInstrumentCard({
 				governmentIdType: clientKycQ.data?.governmentIdType?.trim() || null,
 				front: clientKycQ.data?.front
 					? {
-							url: meetingKycImageContentUrl(apiBaseWithoutSlash, meetingId, "client", "front"),
+							url: meetingKycImageContentUrl(
+								apiBaseWithoutSlash,
+								meetingId,
+								"client",
+								"front",
+								attachment.fileObjectId
+							),
 							contentType: clientKycQ.data.front.contentType,
 						}
 					: null,
 				back: clientKycQ.data?.back
 					? {
-							url: meetingKycImageContentUrl(apiBaseWithoutSlash, meetingId, "client", "back"),
+							url: meetingKycImageContentUrl(
+								apiBaseWithoutSlash,
+								meetingId,
+								"client",
+								"back",
+								attachment.fileObjectId
+							),
 							contentType: clientKycQ.data.back.contentType,
 						}
 					: null,

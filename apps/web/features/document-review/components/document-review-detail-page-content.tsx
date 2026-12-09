@@ -410,7 +410,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const isAssignedProvider = Boolean(profile?.id && requestQ.data?.enpId === profile.id)
 	// Provider UI: ENP role, or assigned lawyer/ENP even if bootstrap still says client.
 	const isEnp = !isRequestClient && (profile?.role === "enp" || isAssignedProvider)
-	const kycQ = useDocumentReviewClientKycIdQuery(reviewRequestId, { enabled: isEnp })
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
@@ -422,6 +421,19 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const startCtcCertificationMutation = useStartCtcCertificationMutation()
 	const [chatOpen, setChatOpen] = React.useState(false)
 	const [selectedFileId, setSelectedFileId] = React.useState<string | null>(null)
+	const previewFileObjectIdForKyc = React.useMemo(() => {
+		const files = requestQ.data ? documentPreviewRows(requestQ.data.files) : []
+		return (
+			files.find(row => row.fileObjectId === selectedFileId)?.fileObjectId ??
+			files[0]?.fileObjectId ??
+			null
+		)
+	}, [requestQ.data, selectedFileId])
+	const kycQ = useDocumentReviewClientKycIdQuery(
+		reviewRequestId,
+		previewFileObjectIdForKyc ?? undefined,
+		{ enabled: isEnp && Boolean(previewFileObjectIdForKyc) }
+	)
 	// Phones (below md) get the stacked client layout with a pinned action bar; desktop is unchanged.
 	const isMobile = useIsMobile()
 	const claimAndQuoteHandledRef = React.useRef(false)
