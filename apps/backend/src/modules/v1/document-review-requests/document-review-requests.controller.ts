@@ -421,7 +421,7 @@ export class DocumentReviewRequestsController {
 			async ({ input, context }) => {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session, req)
-				return this.service.getClientKycId(qlegal, input.id)
+				return this.service.getClientKycId(qlegal, input.id, input.fileObjectId)
 			}
 		)
 	}

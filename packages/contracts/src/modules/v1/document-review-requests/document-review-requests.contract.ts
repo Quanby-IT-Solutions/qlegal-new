@@ -29,6 +29,7 @@ import {
 	CreateEnpInitiatedDocumentReviewSchema,
 	DeclineDocumentReviewQuoteSchema,
 	DenyAssignedEnpSchema,
+	DocumentReviewClientKycIdInputSchema,
 	DocumentReviewClientKycIdSchema,
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
@@ -419,9 +420,9 @@ export const documentReviewRequestsContract = {
 			method: "GET",
 			path: "/document-review-requests/{id}/client-kyc-id",
 			summary:
-				"ENP (or secretary) loads the client's stored KYC ID image(s) for in-app document review",
+				"ENP (or secretary) loads government ID image(s) for in-app document review. Scoped to the opened file so requester-only uploads show the first principal.",
 			tags: ["Document Review Requests"],
 		})
-		.input(DocumentReviewRequestIdSchema)
+		.input(DocumentReviewClientKycIdInputSchema)
 		.output(DocumentReviewClientKycIdSchema),
 }

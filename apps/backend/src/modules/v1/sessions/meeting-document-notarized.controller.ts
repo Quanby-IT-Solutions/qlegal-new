@@ -47,10 +47,13 @@ export class MeetingDocumentNotarizedController {
 		@Res() res: Response
 	): Promise<void> {
 		const side = typeof req.query["side"] === "string" ? req.query["side"] : ""
+		const documentId =
+			typeof req.query["documentId"] === "string" ? req.query["documentId"] : ""
 		try {
 			await this.meetingSigners.streamMeetingClientKycImage(
 				req.qlegalSessionContext ?? null,
 				meetingId,
+				documentId,
 				side,
 				res
 			)

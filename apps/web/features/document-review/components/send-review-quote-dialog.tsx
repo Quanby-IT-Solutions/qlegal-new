@@ -654,7 +654,7 @@ function BookingSendReviewQuoteDialog({
 									)
 								: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, 0)
 						),
-						feeRemarks: seedFeeRemarks(f.feeRemarks),
+						feeRemarks: seedFeeRemarks(f.feeRemarks, f.fileObjectId),
 						documentType: documentTypeName,
 						documentTypeSelection: selection,
 						enpDocumentTypeId:

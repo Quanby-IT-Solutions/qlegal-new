@@ -447,13 +447,18 @@ export function useClaimDocumentReviewRequestMutation() {
 
 export function useDocumentReviewClientKycIdQuery(
 	reviewRequestId: string | undefined,
+	fileObjectId: string | undefined,
 	options?: { enabled?: boolean }
 ) {
 	return useQuery<DocumentReviewClientKycId>({
 		...api.documentReviewRequest.getClientKycId.queryOptions({
-			input: { id: reviewRequestId ?? "__none__" },
+			input: {
+				id: reviewRequestId ?? "__none__",
+				fileObjectId: fileObjectId ?? "__none__",
+			},
 		}),
-		enabled: Boolean(reviewRequestId) && (options?.enabled ?? true),
+		enabled:
+			Boolean(reviewRequestId) && Boolean(fileObjectId) && (options?.enabled ?? true),
 		staleTime: 60_000,
 	})
 }

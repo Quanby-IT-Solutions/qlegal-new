@@ -101,6 +101,11 @@ vi.mock("@/features/appointments/api/session-guest.hooks", () =>
 )
 vi.mock("@/features/appointments/api/meeting.hooks", () => h.stubModule())
 vi.mock("@/features/appointments/api/ien-attestation.hooks", () => h.stubModule())
+vi.mock("@/features/document-review/api/document-review.hooks", () =>
+	h.stubModule({
+		useDocumentReviewRequestsQuery: () => h.query([]),
+	})
+)
 vi.mock("@/features/sessions/api/session-signer-queue.hooks", () => h.stubModule())
 vi.mock("@/features/dashboard/api/dashboard.hooks", () =>
 	h.stubModule({
@@ -124,21 +129,35 @@ vi.mock("../lib/livekit-join-storage", () => ({
 vi.mock("./guest-meeting-prejoin-checks", () => ({
 	GuestMeetingPrejoinChecks: ({
 		joining,
+		errorMessage,
+		onRetryJoin,
 		onAllStepsReady,
 	}: {
 		joining?: boolean
+		errorMessage?: string | null
+		onRetryJoin?: () => void
 		onAllStepsReady: (ready: boolean) => void
 	}) => {
 		React.useEffect(() => {
+			if (errorMessage) {
+				onAllStepsReady(false)
+				return
+			}
 			if (!h.prejoinReady) {
 				h.prejoinReady = true
 				onAllStepsReady(true)
 			}
-		}, [onAllStepsReady])
+		}, [errorMessage, onAllStepsReady])
 		return (
 			<div>
 				<h1>Join live session</h1>
 				{joining ? <p>Joining meeting…</p> : <p>Complete checks</p>}
+				{errorMessage ? <p>{errorMessage}</p> : null}
+				{errorMessage && onRetryJoin ? (
+					<button type="button" onClick={onRetryJoin}>
+						Retry
+					</button>
+				) : null}
 			</div>
 		)
 	},
@@ -176,5 +195,27 @@ describe("AppointmentLobbyContent invited-signer join transition", () => {
 		await waitFor(() => {
 			expect(h.routerPush).toHaveBeenCalledWith("/appointments/apt-1/meeting")
 		})
+	})
+
+	it("maps a Sentry-enhanced fetch failure to a clear Retry message without leaving prejoin", async () => {
+		h.issueGuestJoin.mutateAsync = vi
+			.fn()
+			.mockRejectedValue(new TypeError("Failed to fetch (stg-notario-qsign.quanbyit.com)"))
+
+		renderLobby()
+
+		await waitFor(() => {
+			expect(h.issueGuestJoin.mutateAsync).toHaveBeenCalled()
+		})
+		await waitFor(() => {
+			expect(
+				screen.getByText(
+					"Could not open the meeting — check your connection and tap Retry."
+				)
+			).toBeVisible()
+		})
+		expect(screen.getByRole("button", { name: "Retry" })).toBeVisible()
+		expect(screen.getByRole("heading", { name: "Join live session" })).toBeVisible()
+		expect(h.routerPush).not.toHaveBeenCalled()
 	})
 })

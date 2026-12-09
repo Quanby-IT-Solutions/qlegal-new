@@ -46,6 +46,7 @@ import {
 	MarkMeetingDocumentPlotCompleteResultSchema,
 	MarkSignedForCurrentUserInputSchema,
 	MarkSignedForCurrentUserResultSchema,
+	MeetingClientKycIdInputSchema,
 	MeetingClientKycIdSchema,
 	MeetingDocumentPlotLinkInputSchema,
 	MeetingDocumentPlotLinkResultSchema,
@@ -413,10 +414,10 @@ export const sessionsContract = {
 			method: "GET",
 			path: "/sessions/meetings/{meetingId}/client-kyc-id",
 			summary:
-				"Signed client government ID images for ENP meeting document preview (ENP/secretary only)",
+				"Signed client government ID images for ENP meeting document preview (ENP/secretary only). Scoped to the opened document so requester-only uploads show the first principal.",
 			tags: ["Sessions"],
 		})
-		.input(MeetingIdSchema)
+		.input(MeetingClientKycIdInputSchema)
 		.output(MeetingClientKycIdSchema),
 
 	listMeetingDocumentSignerAssignments: oc

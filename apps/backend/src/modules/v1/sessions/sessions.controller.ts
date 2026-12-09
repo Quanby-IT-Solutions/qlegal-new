@@ -420,7 +420,11 @@ export class SessionsController {
 		return implement(v1.session.getMeetingClientKycId).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.meetingSigners.getMeetingClientKycId(qlegal, input.meetingId)
+			return this.meetingSigners.getMeetingClientKycId(
+				qlegal,
+				input.meetingId,
+				input.documentId
+			)
 		})
 	}
 

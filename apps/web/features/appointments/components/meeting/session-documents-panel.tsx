@@ -751,7 +751,7 @@ function DocumentInstrumentCard({
 	const enpKycQ = useMeetingEnpKycIdQuery(meetingId, {
 		enabled: documentPreviewOpen && showEnpKycInPreview,
 	})
-	const clientKycQ = useMeetingClientKycIdQuery(meetingId, {
+	const clientKycQ = useMeetingClientKycIdQuery(meetingId, attachment.fileObjectId, {
 		enabled: documentPreviewOpen && showClientKycInPreview,
 	})
 	const enpDisplayName =
@@ -793,13 +793,25 @@ function DocumentInstrumentCard({
 				governmentIdType: clientKycQ.data?.governmentIdType?.trim() || null,
 				front: clientKycQ.data?.front
 					? {
-							url: meetingKycImageContentUrl(apiBaseWithoutSlash, meetingId, "client", "front"),
+							url: meetingKycImageContentUrl(
+								apiBaseWithoutSlash,
+								meetingId,
+								"client",
+								"front",
+								attachment.fileObjectId
+							),
 							contentType: clientKycQ.data.front.contentType,
 						}
 					: null,
 				back: clientKycQ.data?.back
 					? {
-							url: meetingKycImageContentUrl(apiBaseWithoutSlash, meetingId, "client", "back"),
+							url: meetingKycImageContentUrl(
+								apiBaseWithoutSlash,
+								meetingId,
+								"client",
+								"back",
+								attachment.fileObjectId
+							),
 							contentType: clientKycQ.data.back.contentType,
 						}
 					: null,
@@ -1938,7 +1950,7 @@ export function SessionDocumentsPanel({
 		for (const att of pendingInitiationDocs) {
 			const resolved = resolveInitiationFeePhp(att, bookedTypes)
 			fees[att.fileObjectId] = feeDraftFromFeePhp(resolved)
-			const seeded = seedFeeRemarks(att.feeRemarks)
+			const seeded = seedFeeRemarks(att.feeRemarks, att.fileObjectId)
 			if (seeded) remarks[att.fileObjectId] = seeded
 		}
 		setInitiateAllFees(fees)

@@ -39,8 +39,8 @@ export function EnpReviewDocumentDialog({
 	const fileObjectId = target?.fileObjectId ?? null
 	const displayName = target?.displayName?.trim() || "Document"
 
-	const kycQ = useDocumentReviewClientKycIdQuery(reviewRequestId, {
-		enabled: open && showClientKyc && Boolean(reviewRequestId),
+	const kycQ = useDocumentReviewClientKycIdQuery(reviewRequestId, fileObjectId ?? undefined, {
+		enabled: open && showClientKyc && Boolean(reviewRequestId) && Boolean(fileObjectId),
 	})
 
 	const signingParties = target?.signingParties ?? []

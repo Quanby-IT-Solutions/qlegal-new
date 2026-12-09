@@ -164,4 +164,33 @@ describe("GuestMeetingPrejoinChecks", () => {
 			screen.getByText("Checks complete. Opening the encrypted meeting…")
 		).toBeVisible()
 	})
+
+	it("blocks auto-ready while a join error is showing and offers Retry", () => {
+		mocks.lobby = {
+			kind: "ok",
+			detail: "Complete identity verification",
+			guestKycComplete: true,
+		}
+		const onAllStepsReady = vi.fn()
+		const onRetryJoin = vi.fn()
+
+		render(
+			<GuestMeetingPrejoinChecks
+				appointmentId="apt-1"
+				guestInviteToken="token"
+				geoOk
+				errorMessage="Could not open the meeting — check your connection and tap Retry."
+				onRetryJoin={onRetryJoin}
+				onGeoVerifiedChange={vi.fn()}
+				onAllStepsReady={onAllStepsReady}
+			/>
+		)
+		fireEvent.click(screen.getByRole("button", { name: "Location passes" }))
+		fireEvent.click(screen.getByRole("button", { name: "Camera and microphone pass" }))
+
+		expect(onAllStepsReady).not.toHaveBeenCalledWith(true)
+		expect(onAllStepsReady).toHaveBeenCalledWith(false)
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+		expect(onRetryJoin).toHaveBeenCalledTimes(1)
+	})
 })

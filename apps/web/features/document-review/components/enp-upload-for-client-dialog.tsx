@@ -40,9 +40,16 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { isGuidedUploadEnabled } from "@/core/lib/guided-upload-flag"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { fetchFileBlob } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import { uploadDocumentReviewFileForClient } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { CreatePageGuide } from "@/features/document-review/components/create-page-guide"
+import {
+	consumePendingRenotarizationHandoff,
+	setPendingRenotarizationFeeRemarksByFile,
+	type RenotarizationHandoffPayload,
+} from "@/features/registry/lib/renotarization-handoff"
 
 import {
 	useCreateEnpDocumentReviewWithQuoteMutation,
@@ -56,6 +63,7 @@ import {
 	type WizardSessionMode,
 } from "../lib/constants"
 import { deriveGuidedSteps } from "../lib/guided-upload-steps"
+import { reuploadRenotarizationSiblingFiles } from "../lib/seed-renotarization-upload"
 import { splitUploaderDisplayName, type UploaderIdentity } from "../lib/upload-document-draft"
 import { useUploadGuide } from "../lib/use-upload-guide"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
@@ -259,6 +267,9 @@ export function EnpUploadForClientDialog({
 	const [documentPayloads, setDocumentPayloads] = React.useState<OnBehalfUploadDocumentPayload[]>(
 		[]
 	)
+	const [renotarizationHandoff, setRenotarizationHandoff] =
+		React.useState<RenotarizationHandoffPayload | null>(null)
+	const renotarizationSeedStartedRef = React.useRef(false)
 	const documentDetailsRef = React.useRef<OnBehalfUploadDocumentDetailsStepHandle>(null)
 	const requestScrollRef = React.useRef<HTMLDivElement>(null)
 	const requestRootRef = React.useRef<HTMLDivElement>(null)
@@ -268,8 +279,20 @@ export function EnpUploadForClientDialog({
 		return () => window.clearTimeout(timer)
 	}, [clientSearch])
 
+	React.useEffect(() => {
+		if (!pageLayout || !open) return
+		const handoff = consumePendingRenotarizationHandoff()
+		if (!handoff) return
+		setRenotarizationHandoff(handoff)
+		renotarizationSeedStartedRef.current = false
+	}, [pageLayout, open])
+
 	const profileQ = useAuthProfileMeQuery()
-	const clientsQ = useEnpClientsQuery(debouncedClientSearch, open && !selectedClient)
+	const clientsQ = useEnpClientsQuery(
+		debouncedClientSearch,
+		open && (!selectedClient || Boolean(renotarizationHandoff))
+	)
+	const appointmentQ = useAppointmentQuery(renotarizationHandoff?.appointmentId ?? undefined)
 	const createMutation = useCreateEnpDocumentReviewWithQuoteMutation()
 
 	const clients = clientsQ.data ?? []
@@ -277,6 +300,83 @@ export function EnpUploadForClientDialog({
 	const isFirmEnp = profileQ.data?.activeContext === "firm"
 	const canContinueToDetails =
 		Boolean(enpUserId) && Boolean(selectedClient) && uploadedDocs.length > 0 && !docsUploading
+
+	React.useEffect(() => {
+		if (!renotarizationHandoff || selectedClient) return
+		const appointment = appointmentQ.data
+		if (!appointment?.clientId) return
+		const matched = clients.find(client => client.id === appointment.clientId)
+		if (matched) {
+			setSelectedClient(matched)
+			return
+		}
+		setSelectedClient({
+			id: appointment.clientId,
+			name: appointment.clientName || "Client",
+			email: "",
+		})
+	}, [renotarizationHandoff, selectedClient, appointmentQ.data, clients])
+
+	React.useEffect(() => {
+		if (!renotarizationHandoff || !selectedClient || renotarizationSeedStartedRef.current) return
+		renotarizationSeedStartedRef.current = true
+		const handoff = renotarizationHandoff
+		const client = selectedClient
+		let cancelled = false
+
+		async function seed() {
+			setDocsUploading(true)
+			try {
+				const { docs, remarksByFileObjectId, failedCount } =
+					await reuploadRenotarizationSiblingFiles({
+						siblings: handoff.siblings,
+						fetchBlob: fetchFileBlob,
+						uploadFile: file =>
+							uploadDocumentReviewFileForClient({
+								file,
+								clientUserId: client.id,
+								clientEmail: client.email,
+							}),
+					})
+				if (cancelled) return
+				if (docs.length === 0) {
+					toast.error(
+						"Could not restore cancelled documents for renotarization. Attach files manually."
+					)
+					return
+				}
+				setPendingRenotarizationFeeRemarksByFile(remarksByFileObjectId)
+				setUploadedDocs(docs)
+				if (failedCount > 0) {
+					toast.warning(
+						`Restored ${docs.length} of ${handoff.siblings.length} documents. Attach any missing files manually.`
+					)
+				} else {
+					toast.success(
+						docs.length === 1
+							? "Restored cancelled document for renotarization."
+							: `Restored ${docs.length} cancelled documents for renotarization.`
+					)
+				}
+				setStep("documentDetails")
+			} catch (error) {
+				if (cancelled) return
+				renotarizationSeedStartedRef.current = false
+				toast.error(
+					error instanceof Error
+						? error.message
+						: "Could not restore cancelled documents for renotarization."
+				)
+			} finally {
+				if (!cancelled) setDocsUploading(false)
+			}
+		}
+
+		void seed()
+		return () => {
+			cancelled = true
+		}
+	}, [renotarizationHandoff, selectedClient])
 
 	const clientUploader = React.useMemo<UploaderIdentity | null>(() => {
 		if (!selectedClient) return null
@@ -361,6 +461,8 @@ export function EnpUploadForClientDialog({
 		setUploadedDocs([])
 		setDocsUploading(false)
 		setDocumentPayloads([])
+		setRenotarizationHandoff(null)
+		renotarizationSeedStartedRef.current = false
 		createMutation.reset()
 	}
 

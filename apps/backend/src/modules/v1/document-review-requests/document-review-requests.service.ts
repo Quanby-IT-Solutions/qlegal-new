@@ -9,7 +9,7 @@ import {
 } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
 import type { Response } from "express"
 
 import {
@@ -28,6 +28,7 @@ import {
 	DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS,
 	documentReviewOpenPoolExpiresAt,
 	documentReviewQuoteSendExpiresAt,
+	documentSigningInputFromUnknown,
 	openPoolCancelInsteadOfReleaseNotice,
 	openPoolCancelInsteadOfReleaseReason,
 	DocumentSigningDetailsSchema,
@@ -126,6 +127,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	hypervergeTransactions,
+	meetingSignatureRequests,
 	partnerDocumentHandoffs,
 	paymentIntents,
 	quicksignProjects,
@@ -229,6 +231,8 @@ import { HybridSignerSetupService } from "../sessions/hybrid-signer-setup.servic
 import { assertUploadLocationVerified } from "../sessions/lib/upload-location-guard"
 import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
+import { resolveDocumentKycSubject } from "@/modules/v1/sessions/lib/resolve-document-kyc-subject"
+
 import { activeReviewFileSql } from "./lib/active-review-file"
 import {
 	assertEnpCanViewClientKycForReview,
@@ -1189,7 +1193,8 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 	 */
 	async getClientKycId(
 		ctx: QlegalSessionContext | null,
-		id: string
+		id: string,
+		fileObjectId: string
 	): Promise<DocumentReviewClientKycId> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -1202,14 +1207,87 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 
 		await assertEnpCanViewClientKycForReview(ctx, row, userId => this.userIsCertifiedEnp(userId))
 
-		const clientName = await this.loadDisplayName(row.clientUserId)
+		const bookingClientName = await this.loadDisplayName(row.clientUserId)
+
+		const [fileRow] = await db
+			.select({
+				clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
+				fileObjectId: documentReviewRequestFiles.fileObjectId,
+			})
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, id),
+					eq(documentReviewRequestFiles.fileObjectId, fileObjectId),
+					activeReviewFileSql()
+				)
+			)
+			.limit(1)
+		if (!fileRow) {
+			throw new ORPCError("NOT_FOUND", { message: `Document file ${fileObjectId} not found` })
+		}
+
+		const parsed = documentSigningInputFromUnknown(fileRow.clientSigningDetails)
+		let msrPrincipals: Array<{ signerUserId: string; signingOrder: number }> = []
+		if (row.approvedAppointmentId) {
+			msrPrincipals = await db
+				.select({
+					signerUserId: meetingSignatureRequests.signerUserId,
+					signingOrder: meetingSignatureRequests.signingOrder,
+				})
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, row.approvedAppointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, fileObjectId),
+						eq(meetingSignatureRequests.signerRole, "principal")
+					)
+				)
+				.orderBy(asc(meetingSignatureRequests.signingOrder))
+		}
+
+		let subject = resolveDocumentKycSubject({
+			bookingClientUserId: row.clientUserId,
+			bookingClientDisplayName: bookingClientName,
+			parties: parsed?.parties ?? null,
+			msrPrincipals,
+		})
+
+		if (subject.source === "party_principal" && !subject.userId && subject.partyEmail) {
+			const [matched] = await db
+				.select({ id: users.id, name: users.name })
+				.from(users)
+				.where(
+					and(sql`lower(${users.email}) = ${subject.partyEmail}`, isNull(users.deletedAt))
+				)
+				.limit(1)
+			if (matched) {
+				subject = {
+					...subject,
+					userId: matched.id,
+					displayName: matched.name?.trim() || subject.displayName,
+				}
+			}
+		}
+
+		if (subject.userId && subject.source === "msr_principal") {
+			const name = await this.loadDisplayName(subject.userId)
+			if (name.trim()) subject = { ...subject, displayName: name.trim() }
+		}
+
+		if (!subject.userId) {
+			return emptyClientKycIdPayload(subject.displayName, null)
+		}
+
+		const subjectUserId = subject.userId
+		const clientName = subject.displayName
 		const [profile] = await db
 			.select({
 				governmentIdType: clientProfiles.governmentIdType,
 				latestHypervergeTxnId: clientProfiles.latestHypervergeTxnId,
 			})
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, row.clientUserId))
+			.where(eq(clientProfiles.userId, subjectUserId))
 			.limit(1)
 
 		const governmentIdType = profile?.governmentIdType?.trim() || null
@@ -1234,12 +1312,12 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			)
 			.limit(1)
 
-		if (!txn || txn.userId !== row.clientUserId) return empty
+		if (!txn || txn.userId !== subjectUserId) return empty
 
 		const expiresInSeconds = 900
 		const [front, back] = await Promise.all([
-			this.signKycIdImage(txn.idImageFileId, row.clientUserId, expiresInSeconds),
-			this.signKycIdImage(txn.idImageBackFileId, row.clientUserId, expiresInSeconds),
+			this.signKycIdImage(txn.idImageFileId, subjectUserId, expiresInSeconds),
+			this.signKycIdImage(txn.idImageBackFileId, subjectUserId, expiresInSeconds),
 		])
 
 		return { clientName, governmentIdType, front, back }

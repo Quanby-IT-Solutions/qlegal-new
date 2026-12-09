@@ -365,6 +365,7 @@ export function RegistryTable({
 
 			<RegistryActDetailDialog
 				act={selectedAct}
+				acts={acts}
 				open={selectedAct !== null}
 				onOpenChange={open => {
 					if (!open) setSelectedId(null)
