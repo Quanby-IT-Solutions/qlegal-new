@@ -49,6 +49,24 @@ describe("AuthProfileService.bootstrapRole ENP Qredits", () => {
 	})
 })
 
+describe("AuthProfileService.cancelEnpOnboarding Qredits", () => {
+	it("forfeits signup bonus before removing the ENP profile", () => {
+		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8").replace(
+			/\r\n/g,
+			"\n"
+		)
+		const start = source.indexOf("async cancelEnpOnboarding(")
+		const end = source.indexOf("async cancelPendingEnpCommissionCertificate(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+		expect(method).toMatch(/forfeitSignupBonusOnLeaveEnpPortal/)
+		expect(method.indexOf("forfeitSignupBonusOnLeaveEnpPortal")).toBeLessThan(
+			method.indexOf("delete(enpProfiles)")
+		)
+	})
+})
+
 describe("T-008 §3.7 notarization capability on profile and bootstrap", () => {
 	it("computes notarization separately from the label and returns it from both", () => {
 		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8").replace(/\r\n/g, "\n")

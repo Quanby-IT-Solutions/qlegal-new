@@ -123,6 +123,7 @@ import {
 	postpaidLimitReachedMessage,
 	type PostpaidWalletStatus,
 } from "@/modules/v1/postpaid/lib/postpaid-status"
+import { isEnpOnboardingComplete } from "@/modules/v1/onboarding/derive-onboarding-step"
 import { secretaryCanViewForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
@@ -486,6 +487,10 @@ export class TokensService {
 			this.log.warn(`Background token purchase sync failed: ${message}`)
 		})
 		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		/** Clients / incomplete ENP applicants do not hold Qredits — never create a wallet on read. */
+		if (!(await this.isEnpPortalEligible(ctx.userId))) {
+			return this.emptyBalanceForNonEnp()
+		}
 		/** Welcome Qredits live on the personal wallet only — never credit a firm inventory wallet. */
 		await this.ensurePersonalSignupBonus(ctx.userId)
 		await db.transaction(async tx => {
@@ -496,12 +501,16 @@ export class TokensService {
 	}
 
 	/**
-	 * Grant TOKEN_SIGNUP_BONUS once per user on their personal workspace wallet.
+	 * Grant TOKEN_SIGNUP_BONUS once per ENP-portal user on their personal workspace wallet.
+	 * Incomplete ENP applicants (still role=client) and pure clients are skipped.
 	 * Idempotent via unique signup_bonus ledger index. Credits repay debt first, then available balance.
 	 */
 	async ensurePersonalSignupBonus(
 		userId: string
 	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
+		if (!(await this.isEnpPortalEligible(userId))) {
+			return { credited: false, availableTokens: 0, tokenDebt: 0 }
+		}
 		const resolvedWorkspaceSubOrgId = await this.resolvePersonalWorkspaceSubOrgId(userId)
 		if (await this.isPostpaidEnp(userId)) {
 			return this.forfeitSignupBonusForPostpaid(userId, resolvedWorkspaceSubOrgId)
@@ -589,14 +598,48 @@ export class TokensService {
 		}
 	}
 
+	/**
+	 * Same eligibility as effectiveAppRole → `enp`: approved commission or QLearn course done.
+	 * Incomplete applicants (enp_profiles exists, still role=client) are not eligible.
+	 */
+	private async isEnpPortalEligible(userId: string): Promise<boolean> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) return false
+		if (isEnpOnboardingComplete(enp)) return true
+		return Boolean(enp.courseCompletedAt)
+	}
+
+	private emptyBalanceForNonEnp(): TokenBalance {
+		return {
+			availableTokens: 0,
+			tokenDebt: 0,
+			fromCancellationTokens: 0,
+			bonusTokens: 0,
+			pendingApprovalTokens: 0,
+			billerooAvailableVouchers: null,
+			outstandingDebts: [],
+			recentLedger: [],
+		}
+	}
+
 	private async isPostpaidEnp(userId: string): Promise<boolean> {
 		if (!(await isPostpaidBillingModuleEnabled())) return false
-		const [enp] = await db
-			.select({ userId: enpProfiles.userId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
+		return this.isEnpPortalEligible(userId)
+	}
+
+	/**
+	 * Remove leftover welcome Qredits when the user leaves the ENP path (cancel onboarding).
+	 * Safe if no wallet / no signup bonus exists. Does not create a personal workspace.
+	 */
+	async forfeitSignupBonusOnLeaveEnpPortal(userId: string): Promise<void> {
+		const [wallet] = await db
+			.select({ workspaceSubOrgId: clientTokenWallets.workspaceSubOrgId })
+			.from(clientTokenWallets)
+			.where(eq(clientTokenWallets.userId, userId))
+			.orderBy(asc(clientTokenWallets.createdAt))
 			.limit(1)
-		return Boolean(enp)
+		if (!wallet) return
+		await this.forfeitSignupBonus(userId, wallet.workspaceSubOrgId, "cancel_enp_onboarding")
 	}
 
 	/**
@@ -608,8 +651,29 @@ export class TokensService {
 		userId: string,
 		workspaceSubOrgId: string
 	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
+		return this.forfeitSignupBonus(userId, workspaceSubOrgId, "postpaid_billing")
+	}
+
+	private async forfeitSignupBonus(
+		userId: string,
+		workspaceSubOrgId: string,
+		reason: "postpaid_billing" | "cancel_enp_onboarding"
+	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
 		try {
 			const result = await db.transaction(async tx => {
+				const [existingWallet] = await tx
+					.select({ userId: clientTokenWallets.userId })
+					.from(clientTokenWallets)
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+						)
+					)
+					.limit(1)
+				if (!existingWallet) {
+					return { forfeited: 0, availableTokens: 0, tokenDebt: 0 }
+				}
 				await this.ensureWalletTx(tx, userId, workspaceSubOrgId)
 				const [[bonus], [alreadyForfeited]] = await Promise.all([
 					tx
@@ -685,7 +749,7 @@ export class TokensService {
 					balanceAfterTokens: after?.availableTokens ?? available - forfeited,
 					entryType: "signup_bonus_forfeit" satisfies ClientTokenLedgerEntryType,
 					metadata: {
-						reason: "postpaid_billing",
+						reason,
 						tokens: forfeited,
 						bonusTokensUsed: forfeited,
 					},
@@ -698,7 +762,9 @@ export class TokensService {
 				}
 			})
 			if (result.forfeited > 0) {
-				this.log.log(`Removed ${result.forfeited} signup bonus Qredits from postpaid ENP ${userId}`)
+				this.log.log(
+					`Removed ${result.forfeited} signup bonus Qredits from user ${userId} (${reason})`
+				)
 				this.emitBalance(userId, result.availableTokens, result.tokenDebt, {
 					reason: "signup_bonus_forfeit",
 				})
@@ -842,6 +908,11 @@ export class TokensService {
 		}
 	): Promise<CreateTokenPurchaseResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (!(await this.isEnpPortalEligible(ctx.userId))) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only ENP and Lawyer portal accounts can purchase Qredits",
+			})
+		}
 
 		await assertFirmEnpCannotSelfPurchase(ctx.userId, ctx.activeContext)
 
@@ -5188,16 +5259,16 @@ export class TokensService {
 			.limit(5)
 
 		const unpaidApprovedRequest = openRows.some(
-			row => row.status === "approved" && row.blockNumber == null
+			row => row.status === "approved" && row.blockNumber === null
 		)
 		const hasOpenUngranted = openRows.some(
 			row =>
-				(row.status === "approved" || row.status === "pending") && row.blockNumber == null
+				(row.status === "approved" || row.status === "pending") && row.blockNumber === null
 		)
 		const alreadyGrantedBlock =
 			!room?.extensionRequestedAt &&
 			!hasOpenUngranted &&
-			openRows.some(row => row.status === "granted" && row.blockNumber != null)
+			openRows.some(row => row.status === "granted" && row.blockNumber !== null)
 
 		return {
 			extensionRequestedAt: room?.extensionRequestedAt ?? null,

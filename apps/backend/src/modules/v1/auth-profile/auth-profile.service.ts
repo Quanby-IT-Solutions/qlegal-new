@@ -812,6 +812,9 @@ export class AuthProfileService {
 		const subOrgId = enp.subOrgId
 		const now = new Date()
 
+		/** Drop welcome Qredits before removing the ENP profile so clients do not keep a free balance. */
+		await this.tokens.forfeitSignupBonusOnLeaveEnpPortal(userId)
+
 		await db.transaction(async tx => {
 			await tx.delete(enpProfiles).where(eq(enpProfiles.userId, userId))
 			await tx
