@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
 	CheckVpnInput,
@@ -29,15 +29,42 @@ interface LocationVerificationClient {
 	}
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
+
+function lobbyLocationStatusQueryKey(appointmentId: string): readonly unknown[] {
+	const fallbackKey = ["session", "locationVerification", "getLobbyStatus", appointmentId] as const
+	const queryOptions = api.session?.locationVerification?.getLobbyStatus?.queryOptions as
+		| ((args: { input: { appointmentId: string } }) => { queryKey: readonly unknown[] })
+		| undefined
+	if (typeof queryOptions === "function") {
+		return queryOptions({ input: { appointmentId } }).queryKey
+	}
+	return fallbackKey
+}
+
 /**
  * Returns the mutating helpers the lobby blocker needs.
+ *
+ * On an allowed verify, warms `getLobbyStatus` so `/meeting` does not briefly see a
+ * stale `{verified:false}` from the first deep-link bounce and kick them back out.
  */
 export function useLocationVerification() {
+	const queryClient = useQueryClient()
 	const verifyLocation = useMutation({
 		mutationFn: async (input: VerifyLocationInput) =>
 			(
 				orpcClient as unknown as LocationVerificationClient
 			).session.locationVerification.verifyLocation(input),
+		onSuccess: (result, input) => {
+			if (!result.allowed || !input.appointmentId) return
+			const status: LobbyLocationStatusResult = {
+				verified: true,
+				verifiedAt: new Date().toISOString(),
+				result,
+			}
+			queryClient.setQueryData(lobbyLocationStatusQueryKey(input.appointmentId), status)
+		},
 	})
 
 	return {
@@ -144,9 +171,6 @@ export function useDisputeVpnBlock() {
 	})
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-const api = orpc as any
-
 /**
  * Whether this signed-in user already has a recent allowed lobby location check
  * for the appointment (`session.locationVerification.getLobbyStatus`).
@@ -157,7 +181,6 @@ export function useLobbyLocationStatusQuery(
 ) {
 	const enabled = Boolean(appointmentId) && (options?.enabled ?? true)
 	const appointmentKey = appointmentId ?? "__none__"
-	const fallbackKey = ["session", "locationVerification", "getLobbyStatus", appointmentKey] as const
 	const queryOptions = api.session?.locationVerification?.getLobbyStatus?.queryOptions as
 		| ((args: { input: { appointmentId: string } }) => {
 				queryKey: readonly unknown[]
@@ -170,7 +193,7 @@ export function useLobbyLocationStatusQuery(
 			: null
 
 	return useQuery<LobbyLocationStatusResult>({
-		queryKey: generated?.queryKey ?? fallbackKey,
+		queryKey: generated?.queryKey ?? lobbyLocationStatusQueryKey(appointmentKey),
 		queryFn: generated?.queryFn,
 		enabled: enabled && typeof generated?.queryFn === "function",
 		staleTime: 5 * 1000,

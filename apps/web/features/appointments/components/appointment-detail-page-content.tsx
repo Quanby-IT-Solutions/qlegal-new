@@ -124,7 +124,10 @@ import {
 	appointmentWaitingForQuotePayment,
 	linkedReviewShowsQuotePaid,
 } from "../lib/linked-review-shows-quote-paid"
-import { shouldRedirectAppointmentDetailToLobby } from "../lib/live-session-lobby-redirect"
+import {
+	isLobbyLocationStatusReadyForRedirect,
+	shouldRedirectAppointmentDetailToLobby,
+} from "../lib/live-session-lobby-redirect"
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
@@ -250,7 +253,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const lobbyLocationStatusQ = useLobbyLocationStatusQuery(appointmentId, {
 		enabled: mayNeedLiveLobbyRedirect,
 	})
-	const locationStatusReady = lobbyLocationStatusQ.isSuccess || lobbyLocationStatusQ.isError
+	const locationStatusReady = isLobbyLocationStatusReadyForRedirect(lobbyLocationStatusQ)
 	const locationVerified = lobbyLocationStatusQ.data?.verified === true
 
 	React.useEffect(() => {

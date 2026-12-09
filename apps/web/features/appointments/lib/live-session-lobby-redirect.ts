@@ -33,6 +33,8 @@ type AppointmentForLobbyRedirect = Pick<
  * - Skip when the lobby location check is already done, still loading, or the
  *   person arrived from the lobby via `?from=lobby` (so Back can show details).
  * - Skip when the lobby is not joinable (`canRejoin` is false).
+ * - `locationStatusReady` must be true only after a successful getLobbyStatus
+ *   fetch for this mount — not a stale React Query cache from an earlier visit.
  */
 export function shouldRedirectAppointmentDetailToLobby(input: {
 	appointment: AppointmentForLobbyRedirect | null | undefined
@@ -74,6 +76,12 @@ export function shouldRedirectAppointmentDetailToLobby(input: {
  * Guest invitees stay on `/meeting` (the lobby route immediately sends `?guest=`
  * links back here). Consultations skip the location gate. Cancelled or otherwise
  * unjoinable appointments keep their existing unavailable panel.
+ *
+ * `locationStatusReady` must mean a successful getLobbyStatus result for this
+ * mount (not a stale React Query cache from the first bounce). A valid join
+ * payload means the lobby already passed the server location gate, so do not
+ * kick them out while status is still refetching or if the TTL later expires
+ * mid-call.
  */
 export function shouldRedirectMeetingToLobby(input: {
 	isGuestInvite: boolean
@@ -82,11 +90,26 @@ export function shouldRedirectMeetingToLobby(input: {
 	locationStatusReady: boolean
 	locationVerified: boolean
 	issueJoinLocationFailed: boolean
+	hasValidJoinPayload?: boolean
 }): boolean {
 	if (input.isGuestInvite) return false
 	if (input.isConsultation) return false
 	if (!input.canOpenMeeting) return false
 	if (input.issueJoinLocationFailed) return true
+	if (input.hasValidJoinPayload) return false
 	if (!input.locationStatusReady) return false
 	return !input.locationVerified
+}
+
+/**
+ * Ready for a lobby redirect decision only after a successful getLobbyStatus
+ * fetch for this mount. Stale `{verified:false}` left from the first bounce to
+ * the lobby must not kick someone who just finished checks and re-entered.
+ * Query errors also stay "not ready" so a flaky status call cannot loop them.
+ */
+export function isLobbyLocationStatusReadyForRedirect(query: {
+	isFetchedAfterMount: boolean
+	isSuccess: boolean
+}): boolean {
+	return query.isFetchedAfterMount && query.isSuccess
 }
