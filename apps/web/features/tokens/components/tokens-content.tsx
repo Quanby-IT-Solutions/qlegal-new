@@ -249,9 +249,11 @@ export function TokensContent({
 
 	const balanceLoaded = balanceQ.data !== undefined
 	const postpaidActive = balanceQ.data?.postpaid?.active === true
+	/** On postpaid plan (active or paused for overdue) — no Increase Qredits; pay statement instead. */
+	const postpaidEnabled = balanceQ.data?.postpaid?.enabled === true
 
 	React.useEffect(() => {
-		if (!focusTokens || !balanceLoaded || postpaidActive) return
+		if (!focusTokens || !balanceLoaded || postpaidEnabled) return
 		if (grantFromSubOrg) {
 			const hasPending = myGrantsQ.data?.items.some(item => item.status === "pending")
 			if (!hasPending) setGrantOpen(true)
@@ -266,7 +268,7 @@ export function TokensContent({
 	}, [
 		focusTokens,
 		balanceLoaded,
-		postpaidActive,
+		postpaidEnabled,
 		tokenPurchaseDisabled,
 		grantFromSubOrg,
 		myGrantsQ.data,
@@ -696,7 +698,7 @@ export function TokensContent({
 							)}
 						</div>
 					</div>
-					{postpaidActive ? (
+					{postpaidEnabled ? (
 						<Link
 							href={postpaidUsageHref() as Route}
 							className={cn(
@@ -794,7 +796,7 @@ export function TokensContent({
 			<PostpaidBillingCard compact={isSummary} />
 			<NotarioBillingInvoicesCard compact={isSummary} />
 
-			{grantFromSubOrg && !postpaidActive && !isSummary ? (
+			{grantFromSubOrg && !postpaidEnabled && !isSummary ? (
 				<section className="space-y-3 rounded-lg border p-4">
 					<div>
 						<h2 className="text-sm font-semibold">Request Qredits from your admin</h2>

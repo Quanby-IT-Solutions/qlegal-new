@@ -151,12 +151,12 @@ describe("TokensContent postpaid", () => {
 		expect(screen.getByText("Postpaid limit reached")).toBeInTheDocument()
 	})
 
-	it("shows Increase Qredits again while postpaid is paused", () => {
-		balanceQ.data = postpaidBalance({ active: false, suspended: true })
+	it("hides Increase Qredits while postpaid is paused and keeps View usage", () => {
+		balanceQ.data = postpaidBalance({ active: false, suspended: true, enabled: true })
 		render(<TokensContent role="enp" />)
 
-		expect(screen.getByRole("button", { name: "Increase Qredits" })).toBeInTheDocument()
-		expect(screen.queryByRole("link", { name: "View usage" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Increase Qredits" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "View usage" })).toBeInTheDocument()
 	})
 })
 
