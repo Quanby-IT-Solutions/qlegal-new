@@ -975,7 +975,9 @@ export class IenAttestationService {
 				appointmentId: apt.id,
 				documentFileObjectId: documentFileId,
 				quicksignProjectId: project.id,
-				signingUpdated: stamped > 0,
+				// Every party attested: tell the ENP's open session page now, even when the
+				// party rows were already marked signed, so it moves straight to the seal.
+				signingUpdated: true,
 			})
 			return true
 		} catch (error) {

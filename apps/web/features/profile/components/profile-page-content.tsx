@@ -577,7 +577,8 @@ export function ProfilePageContent({
 	}
 
 	const isEnp = profile.role === "enp"
-	const isLawyer = isConsultationOnlyAccount(profile)
+	/** Lawyer portal layout — only when session role is already ENP portal (not incomplete applicants still role=client). */
+	const isLawyer = isEnp && isConsultationOnlyAccount(profile)
 	const isClient = profile.role === "client"
 	const isEnpLike =
 		profile.role === "enp" ||

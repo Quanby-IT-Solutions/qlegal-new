@@ -20,12 +20,16 @@ type SigningDetailsParty = {
  * True when the booking client (party 0) already signed the uploaded PDF for QSign.
  * A requester-only uploader never signs, so they are never included. Null status is
  * not treated as pre-signed unless the whole file is a stale all-unsigned flip.
+ * A pre-signed file with no per-party list (legacy or single-signer uploads) has only
+ * the booking client to have signed it, so they are included, as before requester-only.
  */
 export function shouldIncludeBookingClientAsQsignPreSigned(args: {
 	bookingParty: unknown
 	details: unknown
 }): boolean {
 	if (isRequesterOnlyParty(args.bookingParty)) return false
+	const parties = (args.details as { parties?: unknown } | null | undefined)?.parties
+	if (!Array.isArray(parties) || parties.length === 0) return true
 	const status =
 		args.bookingParty &&
 		typeof args.bookingParty === "object" &&

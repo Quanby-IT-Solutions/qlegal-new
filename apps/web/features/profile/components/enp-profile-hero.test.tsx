@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
 
@@ -22,6 +22,10 @@ vi.mock("./enp-notarial-seal-card", () => ({
 }))
 
 describe("EnpProfileHero", () => {
+	beforeEach(() => {
+		tokensContentMock.mockClear()
+	})
+
 	it("shows the ENP account badge and compact token summary", () => {
 		const profile = {
 			name: "Karina Dotsok",
@@ -42,5 +46,23 @@ describe("EnpProfileHero", () => {
 		)
 		expect(screen.getByTestId("tokens-summary")).toHaveTextContent("Tokens variant: summary")
 		expect(screen.getByTestId("notarial-seal")).toBeInTheDocument()
+	})
+
+	it("does not mount Qredits when the profile role is still client", () => {
+		const profile = {
+			name: "Luke Client",
+			email: "luketest01@yopmail.com",
+			role: "client",
+			hasEnpProfile: true,
+			accountRoleBadge: "client",
+			notarization: { available: false },
+		} as UserProfile
+
+		render(<EnpProfileHero profile={profile} />)
+
+		expect(screen.getByText("Luke Client")).toBeInTheDocument()
+		expect(screen.getByText("Client")).toBeInTheDocument()
+		expect(screen.queryByTestId("tokens-summary")).not.toBeInTheDocument()
+		expect(tokensContentMock).not.toHaveBeenCalled()
 	})
 })

@@ -79,4 +79,16 @@ describe("shouldIncludeBookingClientAsQsignPreSigned", () => {
 			})
 		).toBe(true)
 	})
+
+	it("includes the booking client when the pre-signed file has no party list", () => {
+		expect(
+			shouldIncludeBookingClientAsQsignPreSigned({ bookingParty: undefined, details: null })
+		).toBe(true)
+		expect(
+			shouldIncludeBookingClientAsQsignPreSigned({
+				bookingParty: undefined,
+				details: { mode: "pre_signed", parties: [] },
+			})
+		).toBe(true)
+	})
 })

@@ -32,7 +32,7 @@ import {
 } from "@/modules/v1/registry/lib/enb-entry-allocation.db"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
-import { loadEdstFinalizedRecords } from "./edst-finalized-load"
+import { loadEdstAppointmentScope, loadEdstFinalizedRecords } from "./edst-finalized-load"
 import {
 	EDST_FINALIZED_READONLY_MESSAGE,
 	edstDocumentFinalized,
@@ -492,7 +492,10 @@ export async function listAppointmentEdstDocuments(
 		? edstSetFinalized({
 				...(await loadEdstFinalizedRecords(db, {
 					enpUserId,
-					appointmentIds: [rootId, appointment.id],
+					appointmentIds: await loadEdstAppointmentScope(db, {
+						rootId,
+						appointmentId: appointment.id,
+					}),
 					files: rows,
 				})),
 				files: guardFiles(rows, appointment.notarizationType),
@@ -560,7 +563,7 @@ export async function updateAppointmentDocumentEdst(
 		const documents = rows.some(row => row.fileObjectId === target.fileObjectId) ? rows : [target]
 		const records = await loadEdstFinalizedRecords(tx, {
 			enpUserId,
-			appointmentIds: [rootId, appointment.id],
+			appointmentIds: await loadEdstAppointmentScope(tx, { rootId, appointmentId: appointment.id }),
 			files: documents,
 		})
 		const fresh = records.appointments.find(row => row.id === appointment.id)
@@ -574,6 +577,7 @@ export async function updateAppointmentDocumentEdst(
 			edstDocumentFinalized({
 				appointments: records.appointments,
 				projects: records.projects,
+				scopeAppointmentIds: records.scopeAppointmentIds,
 				file: guardFiles([target], appointment.notarizationType)[0]!,
 			})
 		)
@@ -748,6 +752,7 @@ export async function updateReviewRequestDocumentEdst(
 			edstDocumentFinalized({
 				appointments: records.appointments,
 				projects: records.projects,
+				scopeAppointmentIds: records.scopeAppointmentIds,
 				file: guardFiles([target], review.notarizationType)[0]!,
 			})
 		)

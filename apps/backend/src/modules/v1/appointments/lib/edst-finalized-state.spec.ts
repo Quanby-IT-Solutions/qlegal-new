@@ -150,4 +150,162 @@ describe("edst finalized state", () => {
 		).toBe(true)
 		expect(edstSetFinalized({ appointments, files: [], projects: [] })).toBe(false)
 	})
+
+	describe("scoped to this booking's appointments (pre-signed and reused files)", () => {
+		const scopeAppointmentIds = ["apt-1"]
+		const sealedElsewhere = project({
+			id: "qs-old",
+			appointmentId: "apt-old",
+			status: "completed",
+			completedAt: new Date("2026-11-20T02:00:00.000Z"),
+			notarizedFileObjectId: "pdf-old",
+		})
+		const oldAppointment = appointment({ id: "apt-old", status: "ended" })
+
+		it("reproduces Bug 1: unscoped, a file sealed on another booking locks this one", () => {
+			expect(
+				edstDocumentFinalized({
+					appointments: [appointment({ status: "confirmed" }), oldAppointment],
+					file: file({ quicksignProjectId: null }),
+					projects: [sealedElsewhere],
+				})
+			).toBe(true)
+		})
+
+		it("reused file id across projects: another appointment's sealed project never locks", () => {
+			expect(
+				edstDocumentFinalized({
+					appointments: [appointment({ status: "confirmed" }), oldAppointment],
+					file: file({ quicksignProjectId: null }),
+					projects: [sealedElsewhere],
+					scopeAppointmentIds,
+				})
+			).toBe(false)
+			// Even after this booking ends, its own certificate must be the one that is sealed.
+			expect(
+				edstDocumentFinalized({
+					appointments: [appointment({ status: "ended" }), oldAppointment],
+					file: file({ quicksignProjectId: null }),
+					projects: [sealedElsewhere, project({ id: "qs-1" })],
+					scopeAppointmentIds,
+				})
+			).toBe(false)
+		})
+
+		it("pre-signed: a row completed on upload stays editable until this booking completes", () => {
+			const signedOnUpload = project({
+				appointmentId: null,
+				status: "completed",
+				completedAt: new Date("2026-12-08T02:00:00.000Z"),
+			})
+			expect(
+				edstSetFinalized({
+					appointments: [appointment({ status: "confirmed" })],
+					files: [file()],
+					projects: [signedOnUpload],
+					scopeAppointmentIds,
+				})
+			).toBe(false)
+			const openQsign = project({ appointmentId: null, status: "pending_signatures" })
+			expect(
+				edstSetFinalized({
+					appointments: [appointment({ status: "confirmed" }), oldAppointment],
+					files: [file()],
+					projects: [openQsign, sealedElsewhere],
+					scopeAppointmentIds,
+				})
+			).toBe(false)
+			expect(
+				edstSetFinalized({
+					appointments: [appointment({ status: "ended" })],
+					files: [file()],
+					projects: [{ ...openQsign, status: "completed", notarizedFileObjectId: "pdf-1" }],
+					scopeAppointmentIds,
+				})
+			).toBe(true)
+		})
+
+		it("mixed: one pre-signed and one unsigned file lock only once both are sealed here", () => {
+			const preSigned = file({ fileObjectId: "file-pre", quicksignProjectId: null })
+			const unsigned = file()
+			const reusedPreSigned = { ...sealedElsewhere, documentFileObjectId: "file-pre" }
+			const sealedHere = project({ status: "completed", notarizedFileObjectId: "pdf-1" })
+			expect(
+				edstSetFinalized({
+					appointments: [appointment({ status: "ended" }), oldAppointment],
+					files: [preSigned, unsigned],
+					projects: [reusedPreSigned, sealedHere],
+					scopeAppointmentIds,
+				})
+			).toBe(false)
+			expect(
+				edstSetFinalized({
+					appointments: [appointment({ status: "ended" }), oldAppointment],
+					files: [preSigned, unsigned],
+					projects: [
+						reusedPreSigned,
+						sealedHere,
+						project({
+							id: "qs-pre",
+							documentFileObjectId: "file-pre",
+							status: "completed",
+							notarizedFileObjectId: "pdf-pre",
+						}),
+					],
+					scopeAppointmentIds,
+				})
+			).toBe(true)
+		})
+
+		it("unsigned: unchanged inside the booking's scope", () => {
+			const sealed = project({ status: "completed", notarizedFileObjectId: "pdf-1" })
+			expect(
+				edstDocumentFinalized({
+					appointments: [appointment({ status: "confirmed" })],
+					file: file(),
+					projects: [sealed],
+					scopeAppointmentIds,
+				})
+			).toBe(false)
+			expect(
+				edstDocumentFinalized({
+					appointments: [appointment({ status: "ended" })],
+					file: file(),
+					projects: [sealed],
+					scopeAppointmentIds,
+				})
+			).toBe(true)
+			// IEN: the review's quote shell and signing appointment are both in scope.
+			expect(
+				edstDocumentFinalized({
+					appointments: [
+						appointment({ id: "shell", status: "confirmed" }),
+						appointment({ id: "signing", status: "in_session", enbSigningStatus: "completed" }),
+					],
+					file: file({ quicksignProjectId: "qs-copy" }),
+					projects: [
+						project({
+							id: "qs-copy",
+							documentFileObjectId: "copy-file",
+							appointmentId: "signing",
+							completedAt: new Date("2026-11-01T02:00:00.000Z"),
+						}),
+					],
+					scopeAppointmentIds: ["shell", "signing"],
+				})
+			).toBe(true)
+			// The review only knows the shell; the file's linked project brings its signing appointment.
+			expect(
+				edstDocumentFinalized({
+					appointments: [
+						appointment({ id: "shell", status: "confirmed" }),
+						appointment({ id: "signing", status: "ended" }),
+					],
+					file: file(),
+					projects: [project({ appointmentId: "signing", status: "completed" })],
+					scopeAppointmentIds: ["shell"],
+				})
+			).toBe(true)
+		})
+	})
 })

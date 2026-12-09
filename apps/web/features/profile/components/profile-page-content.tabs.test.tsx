@@ -242,6 +242,22 @@ describe("Profile page jump buttons", () => {
 		expect(screen.queryByRole("navigation", { name: "Profile sections" })).not.toBeInTheDocument()
 	})
 
+	it("keeps incomplete ENP applicants on the client profile without Lawyer portal or Qredits", () => {
+		profile.current = baseProfile({
+			role: "client",
+			accountRoleBadge: "client",
+			hasEnpProfile: true,
+			notarization: { available: false, reason: "missing_roll" },
+		} as Partial<UserProfile>)
+		renderPage()
+
+		expect(screen.getByText("Personal Information")).toBeInTheDocument()
+		expect(screen.queryByText(/Lawyer portal/i)).not.toBeInTheDocument()
+		expect(screen.queryByText("Practice readiness")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("tokens-summary")).not.toBeInTheDocument()
+		expect(screen.queryByText("Qredits bank transfer")).not.toBeInTheDocument()
+	})
+
 	it("shows every ENP section at once, with Signature in the jump row", () => {
 		profile.current = enpProfile()
 		renderPage()

@@ -43,6 +43,8 @@ export function EnpProfileHero({
 }) {
 	const accountBadge = resolveProfileAccountRoleBadge(profile)
 	const badgeLabel = accountRoleBadgeLabel(accountBadge)
+	/** Qredits are ENP/lawyer portal only — never on client-role profiles. */
+	const showQredits = profile.role === "enp"
 
 	return (
 		<section className={cn("space-y-5 py-2", className)}>
@@ -113,7 +115,7 @@ export function EnpProfileHero({
 				{accountBadge === "enp" ? <EnpNotarialSealBesideName profile={profile} /> : null}
 			</div>
 
-			<TokensContent role="enp" variant="summary" />
+			{showQredits ? <TokensContent role="enp" variant="summary" /> : null}
 		</section>
 	)
 }

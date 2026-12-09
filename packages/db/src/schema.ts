@@ -3725,7 +3725,10 @@ export const clientCancellationFeeDebts = createTable(
 	]
 )
 
-/** Per-user-per-workspace token balance (client or ENP; ₱50 = 1 token). */
+/**
+ * Per-user-per-workspace Qredit balance (ENP / Lawyer portal; ₱50 = 1 token).
+ * Table name is historical — clients do not hold Qredits.
+ */
 export const clientTokenWallets = createTable(
 	"client_token_wallets",
 	t => ({
