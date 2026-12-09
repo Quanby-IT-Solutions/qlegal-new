@@ -179,3 +179,19 @@ function resolveEnpOnlyDocumentSteps(args: {
 		nextAction: !args.enpSigned && ready ? "sign_enp" : null,
 	}
 }
+
+/**
+ * Once every pre-signed principal attested and every other party signed, the ENP goes
+ * straight to the seal. A step the ENP picked earlier (Parties sign after plotting, or a
+ * step reviewed by hand) is dropped so the stepper lands on ENP seal; a pick of ENP seal is
+ * kept. Returns the step to show, or null to follow the stepper's current step.
+ */
+export function ienStageAfterPartiesDone<Key extends string>(args: {
+	selectedStage: Key | null
+	enpReadyToSign: boolean
+	enpSigned: boolean
+}): Key | null {
+	if (!args.enpReadyToSign || args.enpSigned) return args.selectedStage
+	if (args.selectedStage === null || args.selectedStage === "enp") return args.selectedStage
+	return null
+}

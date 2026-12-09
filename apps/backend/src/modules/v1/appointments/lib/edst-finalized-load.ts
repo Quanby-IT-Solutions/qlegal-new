@@ -1,6 +1,11 @@
 import { and, eq, inArray, isNull, or } from "drizzle-orm"
 
-import { appointments, documentReviewRequestFiles, quicksignProjects } from "@repo/db/schema"
+import {
+	appointments,
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	quicksignProjects,
+} from "@repo/db/schema"
 
 import type { db } from "@/common/database/database.client"
 
@@ -55,6 +60,39 @@ async function selectAppointments(
 }
 
 /**
+ * The appointments one booking's eDST belongs to: the booking and its REN root, the root's
+ * split REN children, and the review's approved / quote appointments (IEN payment shell).
+ * Anything else that shares a file id is a different notarization.
+ */
+export async function loadEdstAppointmentScope(
+	executor: SelectExecutor,
+	args: { rootId: string; appointmentId: string }
+): Promise<string[]> {
+	const children = await executor
+		.select({ id: appointments.id })
+		.from(appointments)
+		.where(eq(appointments.parentAppointmentId, args.rootId))
+	const reviews = await executor
+		.select({
+			approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+			quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+		})
+		.from(documentReviewRequests)
+		.where(
+			or(
+				eq(documentReviewRequests.approvedAppointmentId, args.rootId),
+				eq(documentReviewRequests.quoteAppointmentId, args.rootId)
+			)
+		)
+	return uniqueIds([
+		args.rootId,
+		args.appointmentId,
+		...children.map(row => row.id),
+		...reviews.flatMap(row => [row.approvedAppointmentId, row.quoteAppointmentId]),
+	])
+}
+
+/**
  * Appointments and DocOnChain projects that decide whether these eDST files are finalized.
  * Projects are matched by id, by the upload file, and by the review-file link so a signing
  * copy with a different file id still counts.
@@ -69,6 +107,8 @@ export async function loadEdstFinalizedRecords(
 ): Promise<{
 	appointments: EdstAppointmentCompletion[]
 	projects: EdstCertificateProject[]
+	/** The appointments these files belong to; see `edstDocumentFinalized`. */
+	scopeAppointmentIds: string[]
 }> {
 	const appointmentIds = uniqueIds(args.appointmentIds)
 	const fileIds = uniqueIds(args.files.map(file => file.fileObjectId))
@@ -115,5 +155,5 @@ export async function loadEdstFinalizedRecords(
 		loadedAppointments = mergeById(loadedAppointments, await selectAppointments(executor, extraIds))
 	}
 
-	return { appointments: loadedAppointments, projects }
+	return { appointments: loadedAppointments, projects, scopeAppointmentIds: appointmentIds }
 }
