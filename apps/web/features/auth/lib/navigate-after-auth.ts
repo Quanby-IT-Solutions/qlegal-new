@@ -133,7 +133,9 @@ export async function navigateAfterAuth(
 	await flushPartnerReferral()
 
 	if (storedRedirect) {
-		if (isProfileChatReturn(storedRedirect)) savePostLoginRedirect(storedRedirect)
+		// Always persist the return (cookie + sessionStorage) before any gate detour so
+		// /platform-entry can resume Message/Book after terms/KYC.
+		savePostLoginRedirect(storedRedirect)
 		const profileReady = Boolean(
 			me && me.termsAcceptedAt !== undefined && me.identityStatus !== undefined
 		)
@@ -147,9 +149,15 @@ export async function navigateAfterAuth(
 						identityStatus: me.identityStatus,
 						role: me.role,
 					})
-		// Keep a profile-chat link until QChat opens it. KYC still has to finish first,
-		// and that gate replaces the URL, so consuming here would drop the callback.
-		if (!gated && !isProfileChatReturn(storedRedirect)) {
+		if (gated) {
+			// Public /u/... does not run the (site) platform-entry redirect; sending gated
+			// users there opens Message/Book UI that the API then 403s.
+			replaceRoute(router, "/platform-entry", options)
+			return
+		}
+		// Keep a profile-chat link until QChat opens it. Consuming here would drop the
+		// callback when a later gate (or refresh) replaces the URL.
+		if (!isProfileChatReturn(storedRedirect)) {
 			consumePostLoginRedirect()
 		}
 		replaceRoute(router, storedRedirect, options)

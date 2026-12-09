@@ -36,6 +36,7 @@ import {
 	SheetTitle,
 } from "@/core/components/ui/sheet"
 import { Spinner } from "@/core/components/ui/spinner"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { getInitials } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
@@ -506,9 +507,7 @@ export function DmPeerChatSheet({
 				onSent?.(id)
 			} catch (error) {
 				if (file) setPendingFileFailed(true)
-				toast.error(
-					error instanceof Error && error.message.trim() ? error.message : "Could not send message."
-				)
+				toast.error(getOrpcMutationErrorMessage(error, "Could not send message."))
 			} finally {
 				setUploading(false)
 				setOpening(false)
