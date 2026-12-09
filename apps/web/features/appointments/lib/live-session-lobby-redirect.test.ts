@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	isLobbyLocationStatusReadyForRedirect,
 	shouldRedirectAppointmentDetailToLobby,
 	shouldRedirectMeetingToLobby,
 } from "./live-session-lobby-redirect"
@@ -164,5 +165,34 @@ describe("shouldRedirectMeetingToLobby", () => {
 		expect(shouldRedirectMeetingToLobby({ ...readyUnverified, isGuestInvite: true })).toBe(false)
 		expect(shouldRedirectMeetingToLobby({ ...readyUnverified, isConsultation: true })).toBe(false)
 		expect(shouldRedirectMeetingToLobby({ ...readyUnverified, canOpenMeeting: false })).toBe(false)
+	})
+
+	it("does not redirect when a valid join payload already proves the lobby location gate", () => {
+		expect(
+			shouldRedirectMeetingToLobby({ ...readyUnverified, hasValidJoinPayload: true })
+		).toBe(false)
+	})
+})
+
+describe("isLobbyLocationStatusReadyForRedirect", () => {
+	it("waits until a successful getLobbyStatus fetch has completed for this mount", () => {
+		expect(
+			isLobbyLocationStatusReadyForRedirect({
+				isFetchedAfterMount: false,
+				isSuccess: true,
+			})
+		).toBe(false)
+		expect(
+			isLobbyLocationStatusReadyForRedirect({
+				isFetchedAfterMount: true,
+				isSuccess: false,
+			})
+		).toBe(false)
+		expect(
+			isLobbyLocationStatusReadyForRedirect({
+				isFetchedAfterMount: true,
+				isSuccess: true,
+			})
+		).toBe(true)
 	})
 })

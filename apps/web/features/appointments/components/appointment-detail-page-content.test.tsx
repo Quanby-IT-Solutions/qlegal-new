@@ -82,6 +82,7 @@ vi.mock("@/features/sessions/api/location-verification.hooks", () => ({
 		isSuccess: lobbyLocation.isSuccess,
 		isError: lobbyLocation.isError,
 		isPending: lobbyLocation.isPending,
+		isFetchedAfterMount: lobbyLocation.isSuccess || lobbyLocation.isError,
 	}),
 }))
 
