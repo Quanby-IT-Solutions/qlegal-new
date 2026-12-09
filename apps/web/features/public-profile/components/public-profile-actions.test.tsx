@@ -6,13 +6,37 @@ import { PublicProfileActions } from "./public-profile-actions"
 
 const push = vi.fn()
 const consumeIntent = vi.fn()
-const intentState = vi.hoisted(() => ({
+const mocks = vi.hoisted(() => ({
+	savePostLoginRedirect: vi.fn(),
 	intent: null as null | { action: "message" | "book"; purpose: null; slot: null },
+	me: {
+		data: {
+			role: "client" as const,
+			termsAcceptedAt: "2026-01-01T00:00:00.000Z" as string | null,
+			identityStatus: "verified" as "verified" | "unverified",
+		} as {
+			role: "client"
+			termsAcceptedAt: string | null
+			identityStatus: "verified" | "unverified"
+		} | null,
+		isLoading: false,
+		isPending: false,
+	},
 }))
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }))
 vi.mock("./public-profile-intent-provider", () => ({
-	usePublicProfileIntent: () => ({ intent: intentState.intent, consumeIntent }),
+	usePublicProfileIntent: () => ({ intent: mocks.intent, consumeIntent }),
+}))
+vi.mock("@/features/auth/lib/post-login-redirect", () => ({
+	savePostLoginRedirect: mocks.savePostLoginRedirect,
+}))
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({
+		data: mocks.me.data,
+		isLoading: mocks.me.isLoading,
+		isPending: mocks.me.isPending,
+	}),
 }))
 vi.mock("@/features/consultation/components/consultation-chat-dialog", () => ({
 	ConsultationChatDialog: ({
@@ -36,7 +60,15 @@ describe("PublicProfileActions", () => {
 	beforeEach(() => {
 		push.mockReset()
 		consumeIntent.mockReset()
-		intentState.intent = null
+		mocks.savePostLoginRedirect.mockReset()
+		mocks.intent = null
+		mocks.me.data = {
+			role: "client",
+			termsAcceptedAt: "2026-01-01T00:00:00.000Z",
+			identityStatus: "verified",
+		}
+		mocks.me.isLoading = false
+		mocks.me.isPending = false
 	})
 
 	it("shows a labelled Message button and a Book now link", () => {
@@ -72,6 +104,20 @@ describe("PublicProfileActions", () => {
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 	})
 
+	it("sends a signed-in viewer who still needs terms to /platform-entry", async () => {
+		mocks.me.data = {
+			role: "client",
+			termsAcceptedAt: null,
+			identityStatus: "unverified",
+		}
+		const user = userEvent.setup()
+		render(<PublicProfileActions profile={profile} isLoggedIn isOwner={false} />)
+		await user.click(screen.getByRole("button", { name: /Message/ }))
+		expect(mocks.savePostLoginRedirect).toHaveBeenCalledWith("/u/enp_1?action=message")
+		expect(push).toHaveBeenCalledWith("/platform-entry")
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+	})
+
 	it("passes a lawyer's kind to the chat", async () => {
 		const user = userEvent.setup()
 		render(
@@ -82,20 +128,45 @@ describe("PublicProfileActions", () => {
 	})
 
 	it("reopens the chat once after sign-in (?action=message) and consumes the intent", async () => {
-		intentState.intent = { action: "message", purpose: null, slot: null }
+		mocks.intent = { action: "message", purpose: null, slot: null }
 		render(<PublicProfileActions profile={profile} isLoggedIn isOwner={false} />)
 		await waitFor(() => expect(screen.getByRole("dialog", { name: "chat" })).toBeInTheDocument())
 		expect(consumeIntent).toHaveBeenCalledTimes(1)
 	})
 
+	it("sends ?action=message reopen through /platform-entry when terms are incomplete", async () => {
+		mocks.me.data = {
+			role: "client",
+			termsAcceptedAt: null,
+			identityStatus: "unverified",
+		}
+		mocks.intent = { action: "message", purpose: null, slot: null }
+		render(<PublicProfileActions profile={profile} isLoggedIn isOwner={false} />)
+		await waitFor(() => expect(push).toHaveBeenCalledWith("/platform-entry"))
+		expect(mocks.savePostLoginRedirect).toHaveBeenCalledWith("/u/enp_1?action=message")
+		expect(consumeIntent).toHaveBeenCalledTimes(1)
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+	})
+
+	it("waits for profile/me before reopening chat from ?action=message", () => {
+		mocks.me.isLoading = true
+		mocks.me.isPending = true
+		mocks.me.data = null
+		mocks.intent = { action: "message", purpose: null, slot: null }
+		render(<PublicProfileActions profile={profile} isLoggedIn isOwner={false} />)
+		expect(consumeIntent).not.toHaveBeenCalled()
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+		expect(push).not.toHaveBeenCalled()
+	})
+
 	it("does not open the chat for the owner even if an intent arrives", () => {
-		intentState.intent = { action: "message", purpose: null, slot: null }
+		mocks.intent = { action: "message", purpose: null, slot: null }
 		render(<PublicProfileActions profile={profile} isLoggedIn isOwner />)
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 	})
 
 	it("ignores a book intent", () => {
-		intentState.intent = { action: "book", purpose: null, slot: null }
+		mocks.intent = { action: "book", purpose: null, slot: null }
 		render(<PublicProfileActions profile={profile} isLoggedIn isOwner={false} />)
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 		expect(consumeIntent).not.toHaveBeenCalled()

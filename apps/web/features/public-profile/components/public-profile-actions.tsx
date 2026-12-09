@@ -8,12 +8,18 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { needsPlatformEntryModal } from "@/features/auth/lib/terms-platform-entry-gate"
 import {
 	ConsultationChatDialog,
 	type ConsultationChatPeer,
 } from "@/features/consultation/components/consultation-chat-dialog"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
-import { publicProfileMessageAuthPath } from "../lib/public-profile-links"
+import {
+	publicProfileMessageAuthPath,
+	publicProfileMessageReturnPath,
+} from "../lib/public-profile-links"
 import { usePublicProfileIntent } from "./public-profile-intent-provider"
 
 export const PUBLIC_PROFILE_BOOKING_ANCHOR = "book"
@@ -23,7 +29,8 @@ export const PUBLIC_PROFILE_BOOKING_ANCHOR = "book"
  *
  * Message reuses `ConsultationChatDialog` exactly as the directory's "Chat with me" does: no new
  * API. Opening it creates nothing; the first send starts or reuses the thread. A guest goes to
- * sign-in and comes back to this page with the chat reopened.
+ * sign-in and comes back to this page with the chat reopened. A signed-in viewer who still needs
+ * platform entry is sent to `/platform-entry` first (messaging APIs require terms/KYC).
  */
 export function PublicProfileActions({
 	profile,
@@ -37,15 +44,46 @@ export function PublicProfileActions({
 	const router = useRouter()
 	const { intent, consumeIntent } = usePublicProfileIntent()
 	const [chatPeer, setChatPeer] = React.useState<ConsultationChatPeer | null>(null)
+	const meQuery = useAuthProfileMeQuery(undefined, { enabled: isLoggedIn && !isOwner })
+	const me = meQuery.data
+	const meReady = !meQuery.isLoading && !meQuery.isPending
+	const needsPlatformEntry = Boolean(
+		me &&
+			needsPlatformEntryModal({
+				termsAcceptedAt: me.termsAcceptedAt ?? null,
+				identityStatus: me.identityStatus,
+				role: me.role,
+			})
+	)
 
-	// Back from sign-in with `?action=message`: reopen the chat once. The provider has already
-	// refused this for guests and for the owner, but the guard here is cheap and keeps it local.
+	function goToPlatformEntryForMessage() {
+		savePostLoginRedirect(publicProfileMessageReturnPath(profile.id))
+		router.push("/platform-entry" as Route)
+	}
+
+	function openChat() {
+		setChatPeer({ id: profile.id, name: profile.displayName, kind: profile.kind })
+	}
+
+	// Back from sign-in / platform-entry with `?action=message`: reopen the chat once. The
+	// provider has already refused this for guests and for the owner.
 	React.useEffect(() => {
 		if (intent?.action !== "message") return
+		if (!isLoggedIn || isOwner) {
+			consumeIntent()
+			return
+		}
+		// Wait for /profile/me so we do not open a chat the API will 403.
+		if (!meReady) return
 		consumeIntent()
-		if (!isLoggedIn || isOwner) return
-		setChatPeer({ id: profile.id, name: profile.displayName, kind: profile.kind })
-	}, [consumeIntent, intent, isLoggedIn, isOwner, profile.displayName, profile.id, profile.kind])
+		if (!me || needsPlatformEntry) {
+			goToPlatformEntryForMessage()
+			return
+		}
+		openChat()
+		// profile fields are stable for this page; reopen once per message intent.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot on intent
+	}, [consumeIntent, intent, isLoggedIn, isOwner, me, meReady, needsPlatformEntry, profile.id])
 
 	if (isOwner) return null
 
@@ -54,7 +92,12 @@ export function PublicProfileActions({
 			router.push(publicProfileMessageAuthPath(profile.id) as Route)
 			return
 		}
-		setChatPeer({ id: profile.id, name: profile.displayName, kind: profile.kind })
+		if (!meReady) return
+		if (!me || needsPlatformEntry) {
+			goToPlatformEntryForMessage()
+			return
+		}
+		openChat()
 	}
 
 	return (
