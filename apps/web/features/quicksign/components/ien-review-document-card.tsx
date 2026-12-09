@@ -110,7 +110,7 @@ import {
 } from "../lib/ien-document-party-signing-status"
 import { resolveIenDocumentPrincipal } from "../lib/ien-document-principal"
 import { isIenSinglePlotSession, resolveIenEnpCeremonyTarget } from "../lib/ien-enp-ceremony-target"
-import { resolveIenDocumentSteps } from "../lib/ien-enp-signing-steps"
+import { ienStageAfterPartiesDone, resolveIenDocumentSteps } from "../lib/ien-enp-signing-steps"
 import {
 	formatIenReviewPartySummary,
 	resolveIenReviewPartyEmail,
@@ -939,6 +939,17 @@ export function IenReviewDocumentCard({
 	const partyAttestations = partyAttestationsData?.partyAttestations ?? []
 	const partyAttestationsComplete = partyAttestationsData?.partyAttestationsComplete === true
 	const { refetch: refetchPartyAttestations } = partyAttestationsQ
+	// The server emits a signing update when the last pre-signed party attests: re-read the
+	// attestations at once instead of waiting for the 5 s poll below.
+	const refetchPartyAttestationsNow = React.useCallback(() => {
+		void refetchPartyAttestations()
+	}, [refetchPartyAttestations])
+	useMeetingSigningUpdatedSync(appointmentId ?? undefined, documentFileId ?? undefined, {
+		enabled: Boolean(
+			isPreSigned && effectiveLinksSent && !enpSigned && appointmentId && documentFileId
+		),
+		onUpdated: refetchPartyAttestationsNow,
+	})
 	React.useEffect(() => {
 		if (!isPreSigned || !effectiveLinksSent || enpSigned || partyAttestationsComplete) return
 		const timer = window.setInterval(() => void refetchPartyAttestations(), 5000)
@@ -1028,6 +1039,16 @@ export function IenReviewDocumentCard({
 		if (documentSteps.steps.find(step => step.key === selectedStage)?.state !== "locked") return
 		setSelectedStage(null)
 	}, [documentSteps.steps, selectedStage])
+	// The moment the last attestation (or live signature) lands, leave Parties sign for the seal.
+	const enpReadyToSignRef = React.useRef(enpReadyToSign)
+	React.useEffect(() => {
+		const becameReady = enpReadyToSign && !enpReadyToSignRef.current
+		enpReadyToSignRef.current = enpReadyToSign
+		if (!becameReady || isCtcCopy) return
+		setSelectedStage(current =>
+			ienStageAfterPartiesDone({ selectedStage: current, enpReadyToSign, enpSigned })
+		)
+	}, [enpReadyToSign, enpSigned, isCtcCopy])
 	const headlinePhase = resolveIenDocumentHeadlinePhase({
 		plotDone,
 		clientDone: isPreSigned

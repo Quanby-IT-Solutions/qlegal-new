@@ -579,6 +579,30 @@ describe("pre-signed QSign: hand-off to the ENP once every party attested", () =
 		})
 	})
 
+	it("refreshes the ENP's open page on the last attestation even when rows were already signed", async () => {
+		markParties.mockResolvedValue(0)
+		const service = serviceWithParties([{ attested: true }, { attested: true }])
+		await expect(
+			service.handOffPreSignedQsignDocumentToEnp(
+				apt as never,
+				"file-g",
+				{ ...projectG, enpSigningInviteSentAt: null } as never,
+				[]
+			)
+		).resolves.toBe(true)
+		expect(afterPreSignedPartiesAttested).toHaveBeenCalledWith(
+			expect.objectContaining({ signingUpdated: true })
+		)
+	})
+
+	it("waits while a presigned principal has not attested yet", async () => {
+		const service = serviceWithParties([{ attested: true }, { attested: false }])
+		await expect(
+			service.handOffPreSignedQsignDocumentToEnp(apt as never, "file-g", projectG as never, [])
+		).resolves.toBe(false)
+		expect(afterPreSignedPartiesAttested).not.toHaveBeenCalled()
+	})
+
 	it("hands a Certified True Copy (no parties) straight to the ENP (RON-129)", async () => {
 		markParties.mockResolvedValue(0)
 		const service = serviceWithParties([])

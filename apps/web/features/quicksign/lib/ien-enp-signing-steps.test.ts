@@ -4,6 +4,7 @@ import {
 	CTC_STEP_NOT_NEEDED_HINT,
 	enpCertificationRequired,
 	enpPresenceSatisfied,
+	ienStageAfterPartiesDone,
 	resolveIenDocumentSteps,
 } from "./ien-enp-signing-steps"
 
@@ -191,5 +192,58 @@ describe("resolveIenDocumentSteps — Certified True Copy (RON-216)", () => {
 	it("leaves other documents on the four-step flow", () => {
 		const r = resolveIenDocumentSteps({ ...ctc, enpOnly: false })
 		expect(r.steps.map(s => s.state)).toEqual(["current", "locked", "locked", "locked"])
+	})
+})
+
+describe("pre-signed: the ENP goes straight to the seal once the parties are done", () => {
+	const preSigned = {
+		isPreSigned: true,
+		signersReady: true,
+		plotDone: true,
+		linksSent: true,
+		enpSigned: false,
+	}
+
+	it("opens on ENP seal on (re)load when every presigned principal attested (all presigned)", () => {
+		const r = resolveIenDocumentSteps({ ...preSigned, partiesDone: true })
+		expect(r.steps[r.currentIndex]?.key).toBe("enp")
+		expect(r.nextAction).toBe("sign_enp")
+	})
+
+	it("mixed: waits on Parties sign until the unsigned principal signed, then opens on ENP seal", () => {
+		const waiting = resolveIenDocumentSteps({ ...preSigned, partiesDone: false })
+		expect(waiting.steps[waiting.currentIndex]?.key).toBe("parties")
+		expect(waiting.nextAction).toBeNull()
+		const ready = resolveIenDocumentSteps({ ...preSigned, partiesDone: true })
+		expect(ready.steps[ready.currentIndex]?.key).toBe("enp")
+		expect(ready.nextAction).toBe("sign_enp")
+	})
+
+	it("drops a pinned Parties sign step the moment the last attestation lands (page already open)", () => {
+		expect(
+			ienStageAfterPartiesDone({ selectedStage: "parties", enpReadyToSign: true, enpSigned: false })
+		).toBeNull()
+		expect(
+			ienStageAfterPartiesDone({ selectedStage: "plot", enpReadyToSign: true, enpSigned: false })
+		).toBeNull()
+	})
+
+	it("keeps the ENP's pick while parties are still pending, after sealing, or on ENP seal", () => {
+		expect(
+			ienStageAfterPartiesDone({
+				selectedStage: "parties",
+				enpReadyToSign: false,
+				enpSigned: false,
+			})
+		).toBe("parties")
+		expect(
+			ienStageAfterPartiesDone({ selectedStage: "parties", enpReadyToSign: true, enpSigned: true })
+		).toBe("parties")
+		expect(
+			ienStageAfterPartiesDone({ selectedStage: "enp", enpReadyToSign: true, enpSigned: false })
+		).toBe("enp")
+		expect(
+			ienStageAfterPartiesDone({ selectedStage: null, enpReadyToSign: true, enpSigned: false })
+		).toBeNull()
 	})
 })

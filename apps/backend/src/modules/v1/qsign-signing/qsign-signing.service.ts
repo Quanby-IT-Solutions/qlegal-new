@@ -90,6 +90,7 @@ import { isEnpPresentInMeeting } from "../sessions/lib/enp-meeting-presence"
 import { materializeQsignFieldsToMeetingScope } from "../sessions/lib/materialize-qsign-meeting-fields"
 import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
 import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
+import { qsignPlotNeedsPartyFields } from "./lib/plot-needs-party-fields"
 import {
 	normalizeSignerEmail,
 	signerEmailReassignRefusal,
@@ -323,7 +324,15 @@ export class QsignSigningService {
 							)
 						)
 						.limit(1)
-					if (!existingField) {
+					// Pre-signed with every party signed on upload: an ENP-only plot has no
+					// hand-placed field by design, so there is nothing lost to reopen.
+					const partySlots = existingField
+						? []
+						: await db
+								.select({ role: quicksignSigners.role, signedAt: quicksignSigners.signedAt })
+								.from(quicksignSigners)
+								.where(eq(quicksignSigners.projectId, project.id))
+					if (!existingField && qsignPlotNeedsPartyFields(partySlots)) {
 						await db
 							.update(quicksignProjects)
 							.set({ plotCompletedAt: null, updatedAt: new Date() })
