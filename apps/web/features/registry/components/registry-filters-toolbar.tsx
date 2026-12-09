@@ -214,7 +214,7 @@ export function RegistryFiltersToolbar({
 								placeholder="Doc no., entry no., document, NRID…"
 								value={search}
 								onChange={e => onSearchChange(e.target.value)}
-								className="h-11 rounded-xl pl-9"
+								className="h-11 rounded-xl pl-9 text-ellipsis"
 							/>
 						</div>
 						<Button
