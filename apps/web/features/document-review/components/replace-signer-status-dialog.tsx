@@ -5,6 +5,7 @@ import * as React from "react"
 import {
 	notarialActRequiresUnsigned,
 	replacementChangesSessionSignersMessage,
+	replacementPartyNeedsStatus,
 	type DocumentReviewRequestFile,
 	type ReplacementSignerStatus,
 } from "@repo/contracts"
@@ -37,12 +38,18 @@ type ReplacementFile = Pick<
 
 export type ReplacementSigner = { partyIndex: number; name: string }
 
-/** QUA-266: the signers whose status must be confirmed again for a replaced document. */
+/**
+ * QUA-266: the signers whose status must be confirmed again for a replaced document.
+ * A requester-only party 0 ("I'm not a signer") is left out; the real principal keeps its
+ * stored partyIndex (so the confirm payload maps correctly) and shows as Signer 1.
+ */
 export function replacementSigners(file: ReplacementFile | null | undefined): ReplacementSigner[] {
-	return (file?.clientSigningDetails?.parties ?? []).map(party => ({
-		partyIndex: party.partyIndex,
-		name: party.name?.trim() || `Signer ${party.partyIndex + 1}`,
-	}))
+	return (file?.clientSigningDetails?.parties ?? [])
+		.filter((party, index) => replacementPartyNeedsStatus(party, index))
+		.map(party => ({
+			partyIndex: party.partyIndex,
+			name: party.name?.trim() || `Signer ${party.partyIndex + 1}`,
+		}))
 }
 
 export function replacementRequiresUnsigned(file: ReplacementFile | null | undefined): boolean {

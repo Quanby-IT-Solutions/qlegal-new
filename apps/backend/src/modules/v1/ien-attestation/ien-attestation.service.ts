@@ -4,6 +4,8 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
 import {
 	appointmentSupportsIenSigning,
+	documentSigningInputFromUnknown,
+	isRequesterOnlyParty,
 	meetingAttestationRoleForUser,
 	notarialActAttestationHeading,
 	notarialAttestationTextFor,
@@ -484,7 +486,7 @@ export class IenAttestationService {
 			appointmentId: apt.id,
 			documentFileId,
 			signerUserId: ctx.userId,
-			principalUserId: apt.clientUserId,
+			principalUserId: await this.attestationPrincipalUserId(apt, documentFileId),
 			principalCapacity,
 			signerCount,
 		})
@@ -563,7 +565,7 @@ export class IenAttestationService {
 				appointmentId: apt.id,
 				documentFileId,
 				signerUserId: ctx.userId,
-				principalUserId: apt.clientUserId,
+				principalUserId: await this.attestationPrincipalUserId(apt, documentFileId),
 				principalCapacity,
 				signerCount,
 			}),
@@ -819,11 +821,7 @@ export class IenAttestationService {
 	}): Promise<void> {
 		const apt = await this.loadAppointment(args.appointmentId)
 		if (!this.isAttestationRequired(apt)) return
-		const role = await this.resolveUserAttestationRole(
-			apt,
-			args.documentFileId,
-			args.signerUserId
-		)
+		const role = await this.resolveUserAttestationRole(apt, args.documentFileId, args.signerUserId)
 		if (!role) return
 		await this.recordAppointmentAttestationIfRequired(
 			{ userId: args.signerUserId } as QlegalSessionContext,
@@ -1072,7 +1070,7 @@ export class IenAttestationService {
 				appointmentId: args.apt.id,
 				documentFileId: args.documentFileId,
 				signerUserId: args.enpUserId,
-				principalUserId: args.apt.clientUserId,
+				principalUserId: await this.attestationPrincipalUserId(args.apt, args.documentFileId),
 				// This document's own variant: one principal or several, whatever document A had.
 				signerCount: await this.resolveDocumentAttestationSignerCount(
 					args.apt.id,
@@ -1158,8 +1156,24 @@ export class IenAttestationService {
 			})
 		}
 		const clientUserId = apt.clientUserId?.trim()
+		// "I'm not a signer": a staff booker never attests. Skip the booking-client fallback and
+		// drop an unsigned principal row seeded for them; the document's real principals remain.
+		const requesterOnlyBooker = await this.isRequesterOnlyBookingClient(apt, documentFileId)
+		if (requesterOnlyBooker && clientUserId) {
+			for (let index = parties.length - 1; index >= 0; index--) {
+				const party = parties[index]!
+				if (
+					party.userId === clientUserId &&
+					party.role === "principal" &&
+					party.status !== "signed"
+				) {
+					parties.splice(index, 1)
+				}
+			}
+		}
 		if (
 			clientUserId &&
+			!requesterOnlyBooker &&
 			clientUserId !== apt.enpUserId &&
 			!parties.some(p => p.userId === clientUserId && p.role === "principal")
 		) {
@@ -1186,6 +1200,46 @@ export class IenAttestationService {
 				attested: rows.some(r => r.userId === party.userId && r.role === party.role),
 			}))
 		)
+	}
+
+	/**
+	 * "I'm not a signer": the booking client is the staff member who uploaded the document
+	 * (party 0 tagged `requesterOnly`), not a principal. Self-booked clients are unaffected.
+	 */
+	private async isRequesterOnlyBookingClient(
+		apt: AppointmentRow,
+		documentFileId: string
+	): Promise<boolean> {
+		if (!apt.clientUserId) return false
+		const details = await reviewFileSigningDetailsForAppointmentFile(apt.id, documentFileId)
+		return isRequesterOnlyParty(documentSigningInputFromUnknown(details)?.parties[0])
+	}
+
+	/**
+	 * Principal whose name fills {{PRINCIPAL_NAME}}. Normally the booking client; when the booker
+	 * is a requester-only staff member it is the document's first real principal signer.
+	 */
+	private async attestationPrincipalUserId(
+		apt: AppointmentRow,
+		documentFileId: string
+	): Promise<string> {
+		const clientUserId = apt.clientUserId
+		if (!(await this.isRequesterOnlyBookingClient(apt, documentFileId))) return clientUserId
+		const rows = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+		const real = rows
+			.map(row => row.signerUserId?.trim())
+			.find(id => id && id !== clientUserId && id !== apt.enpUserId)
+		return real || clientUserId
 	}
 
 	private async filterPreSignedPartiesThatMustLiveSign(

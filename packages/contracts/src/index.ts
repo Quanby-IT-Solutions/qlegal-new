@@ -1587,6 +1587,7 @@ export {
 	isStaleAllUnsignedUnderPreSignedMode,
 	reconcileSigningDetailsForMode,
 	applyReplacementSignerStatuses,
+	replacementPartyNeedsStatus,
 	replacementChangesSessionSignersMessage,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE,
