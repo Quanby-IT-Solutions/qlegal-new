@@ -269,6 +269,55 @@ export function buildIenReviewSetQuoteSignersInput(args: {
 	}
 }
 
+export type IenReviewSignerRosterRow = {
+	key: string
+	name: string
+	sub: string
+	viewer: boolean
+}
+
+/**
+ * Mobile Witnesses card: read-only roster. Before signers are saved only the already-signed
+ * upload parties show (as Viewers); after, the live Signers, then the ENP (signs last), then
+ * the Viewers.
+ */
+export function ienReviewSignerRosterRows(args: {
+	participants: SignerParticipant[]
+	enpUserId: string
+	selectedUserIds: string[]
+	signersConfirmed: boolean
+}): IenReviewSignerRosterRow[] {
+	const rows: IenReviewSignerRosterRow[] = []
+	if (args.signersConfirmed) {
+		const selected = new Set(args.selectedUserIds)
+		for (const participant of args.participants) {
+			if (participant.userId === args.enpUserId) continue
+			if (participant.signingStatus === "pre_signed" || !selected.has(participant.userId)) continue
+			rows.push({
+				key: participant.userId,
+				name: participant.displayName,
+				sub: `${participant.intendedSignerRole === "witness" ? "Witness" : "Principal"} · signs in session`,
+				viewer: false,
+			})
+		}
+		const enp = args.participants.find(participant => participant.userId === args.enpUserId)
+		if (enp) {
+			rows.push({ key: enp.userId, name: enp.displayName, sub: "ENP · signs last", viewer: false })
+		}
+	}
+	for (const participant of args.participants) {
+		if (participant.userId === args.enpUserId || participant.signingStatus !== "pre_signed")
+			continue
+		rows.push({
+			key: participant.userId,
+			name: participant.displayName,
+			sub: "Uploaded party · already signed",
+			viewer: true,
+		})
+	}
+	return rows
+}
+
 export function formatIenReviewPartySummary(
 	parties: IenReviewUploadParty[],
 	saved?: { toSignCount: number; viewerCount: number } | null
