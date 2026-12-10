@@ -124,6 +124,7 @@ export function DailyLivenessSessionGate({
 				testId="lobby-liveness-row"
 				className={className}
 				state={loading ? "spin" : isVerified ? "done" : "wait"}
+				statusText={!loading && !isVerified ? "Required" : undefined}
 				title={title}
 				status={
 					loading ? (

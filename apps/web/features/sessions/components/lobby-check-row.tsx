@@ -50,6 +50,7 @@ export function LobbyCheckRow({
 	state,
 	title,
 	status,
+	statusText,
 	autoExpand = false,
 	lockOpen = false,
 	details,
@@ -63,6 +64,8 @@ export function LobbyCheckRow({
 	/** Also names the chevron button, so a screen reader hears which row it opens. */
 	title: string
 	status?: React.ReactNode
+	/** Screen-reader status after the title. Defaults to the text for `state`; liveness uses "Required". */
+	statusText?: string
 	/** Open the row while the person has to act on it (Start, Allow, Use precise location). */
 	autoExpand?: boolean
 	/** Keep the row open and drop the chevron, e.g. while the action button must stay visible. */
@@ -102,7 +105,7 @@ export function LobbyCheckRow({
 				<div className="min-w-0 flex-1">
 					<p className="text-foreground text-[15px] leading-tight font-bold">
 						{title}
-						<span className="sr-only">: {STATE_TEXT[state]}</span>
+						<span className="sr-only">: {statusText ?? STATE_TEXT[state]}</span>
 					</p>
 					{status ? (
 						<div className="text-muted-foreground text-[13px] leading-[1.3]">{status}</div>
