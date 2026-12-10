@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
 import {
 	appointmentSupportsIenSigning,
+	isRequesterOnlyParty,
 	meetingAttestationRoleForUser,
 	notarialActAttestationHeading,
 	notarialAttestationTextFor,
@@ -1157,10 +1158,20 @@ export class IenAttestationService {
 				signingOrder: row.signingOrder ?? null,
 			})
 		}
+		// "I'm not a signer": the booking client only requested the notarization, so they
+		// are not a principal on this document and never attest.
+		const uploaderIsRequesterOnly = isRequesterOnlyParty(
+			(
+				(await reviewFileSigningDetailsForAppointmentFile(apt.id, documentFileId)) as {
+					parties?: unknown[]
+				} | null
+			)?.parties?.[0]
+		)
 		const clientUserId = apt.clientUserId?.trim()
 		if (
 			clientUserId &&
 			clientUserId !== apt.enpUserId &&
+			!uploaderIsRequesterOnly &&
 			!parties.some(p => p.userId === clientUserId && p.role === "principal")
 		) {
 			parties.unshift({
