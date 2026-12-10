@@ -8,6 +8,13 @@ import { cn } from "@/core/lib/utils"
 
 export type LobbyCheckRowState = "done" | "wait" | "spin" | "failed"
 
+const STATE_TEXT: Record<LobbyCheckRowState, string> = {
+	done: "Complete",
+	failed: "Needs attention",
+	spin: "In progress",
+	wait: "Waiting",
+}
+
 /** Lines content up under the row title: 24px status icon plus the 10px gap. */
 export const LOBBY_CHECK_ROW_INSET = "mr-2 ml-[34px]"
 
@@ -20,7 +27,8 @@ export function LobbyCheckRowIcon({ state }: { state: LobbyCheckRowState }) {
 				"grid size-6 shrink-0 place-items-center rounded-full text-[13px] leading-none font-extrabold",
 				state === "done" && "bg-emerald-700 text-white",
 				state === "failed" && "bg-destructive text-white",
-				state === "spin" && "border-border border-t-primary animate-spin border-[3px]",
+				state === "spin" &&
+					"border-border border-t-primary animate-spin border-[3px] motion-reduce:animate-none",
 				state === "wait" && "border-muted-foreground/60 border-2"
 			)}
 		>
@@ -43,6 +51,7 @@ export function LobbyCheckRow({
 	title,
 	status,
 	autoExpand = false,
+	lockOpen = false,
 	details,
 	expandable,
 	chevronLabel = "details",
@@ -51,10 +60,13 @@ export function LobbyCheckRow({
 	testId,
 }: {
 	state: LobbyCheckRowState
-	title: React.ReactNode
+	/** Also names the chevron button, so a screen reader hears which row it opens. */
+	title: string
 	status?: React.ReactNode
 	/** Open the row while the person has to act on it (Start, Allow, Use precise location). */
 	autoExpand?: boolean
+	/** Keep the row open and drop the chevron, e.g. while the action button must stay visible. */
+	lockOpen?: boolean
 	/** Shown only while the row is open. */
 	details?: React.ReactNode
 	/** Show the chevron even without `details`, for rows that read `expanded` in `children`. */
@@ -75,8 +87,8 @@ export function LobbyCheckRow({
 		setLastAutoExpand(autoExpand)
 		if (autoExpand) setUserExpanded(null)
 	}
-	const expanded = userExpanded ?? autoExpand
-	const canExpand = expandable ?? Boolean(details)
+	const expanded = lockOpen || (userExpanded ?? autoExpand)
+	const canExpand = !lockOpen && (expandable ?? Boolean(details))
 
 	return (
 		<div
@@ -88,7 +100,10 @@ export function LobbyCheckRow({
 			<div className="flex min-h-11 items-center gap-2.5">
 				<LobbyCheckRowIcon state={state} />
 				<div className="min-w-0 flex-1">
-					<p className="text-foreground text-[15px] leading-tight font-bold">{title}</p>
+					<p className="text-foreground text-[15px] leading-tight font-bold">
+						{title}
+						<span className="sr-only">: {STATE_TEXT[state]}</span>
+					</p>
 					{status ? (
 						<div className="text-muted-foreground text-[13px] leading-[1.3]">{status}</div>
 					) : null}
@@ -98,14 +113,17 @@ export function LobbyCheckRow({
 						type="button"
 						aria-expanded={expanded}
 						aria-controls={detailsId}
-						aria-label={`${expanded ? "Hide" : "Show"} ${chevronLabel}`}
+						aria-label={`${expanded ? "Hide" : "Show"} ${title} ${chevronLabel}`}
 						onClick={() => setUserExpanded(!expanded)}
 						className="text-muted-foreground hover:bg-muted focus-visible:ring-ring/50 grid size-11 shrink-0 touch-manipulation place-items-center rounded-lg outline-none focus-visible:ring-3"
 					>
 						<HugeiconsIcon
 							icon={ArrowDown01Icon}
 							strokeWidth={2}
-							className={cn("size-5 transition-transform", expanded && "rotate-180")}
+							className={cn(
+								"size-5 transition-transform motion-reduce:transition-none",
+								expanded && "rotate-180"
+							)}
 						/>
 					</button>
 				) : null}

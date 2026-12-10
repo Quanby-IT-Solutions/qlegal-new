@@ -143,6 +143,7 @@ export function DailyLivenessSessionGate({
 					)
 				}
 				autoExpand={!loading && !isVerified}
+				lockOpen={!loading && !isVerified}
 				details={
 					<div className="space-y-1.5">
 						<p className="text-muted-foreground text-xs leading-snug">{description}</p>
