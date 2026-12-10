@@ -31,6 +31,16 @@ const browserControlStyle: React.CSSProperties = {
 	cursor: "pointer",
 }
 
+/** Compact lobby: a full-width, 44px-high control so the native element is easy to tap. */
+const touchControlStyle: React.CSSProperties = {
+	display: "flex",
+	alignItems: "center",
+	justifyContent: "center",
+	boxSizing: "border-box",
+	width: "100%",
+	minHeight: "44px",
+}
+
 /**
  * Chrome's `<geolocation>` control. A click opens the browser permission prompt,
  * including the recovery prompt after location was blocked. Other browsers show
@@ -40,11 +50,14 @@ export function BrowserLocationEnable({
 	onPosition,
 	onDenied,
 	fallbackClassName,
+	touchSize = false,
 }: {
 	onPosition: (position: GeolocationPosition) => void
 	onDenied: () => void
 	/** Extra classes for the fallback button, e.g. a 44px touch size on the compact lobby. */
 	fallbackClassName?: string
+	/** Make the native control full width and at least 44px high. */
+	touchSize?: boolean
 }) {
 	const ref = React.useRef<HTMLElement>(null)
 	const onPositionRef = React.useRef(onPosition)
@@ -70,7 +83,11 @@ export function BrowserLocationEnable({
 	return React.createElement(
 		"geolocation",
 		// eslint-disable-next-line react-hooks/refs
-		{ ref, accuracymode: "precise", style: browserControlStyle },
+		{
+			ref,
+			accuracymode: "precise",
+			style: touchSize ? { ...browserControlStyle, ...touchControlStyle } : browserControlStyle,
+		},
 		<button
 			type="button"
 			className={cn(buttonVariants({ size: "sm" }), fallbackClassName)}
@@ -98,9 +115,12 @@ export function BrowserLocationEnable({
 export function BrowserCameraEnable({
 	onStream,
 	children,
+	touchSize = false,
 }: {
 	onStream: (stream: MediaStream) => void
 	children: React.ReactNode
+	/** Make the native control full width and at least 44px high. */
+	touchSize?: boolean
 }) {
 	const ref = React.useRef<HTMLElement>(null)
 	const onStreamRef = React.useRef(onStream)
@@ -128,5 +148,9 @@ export function BrowserCameraEnable({
 	}, [])
 
 	// eslint-disable-next-line react-hooks/refs
-	return React.createElement("usermedia", { ref, style: browserControlStyle }, children)
+	return React.createElement(
+		"usermedia",
+		{ ref, style: touchSize ? { ...browserControlStyle, ...touchControlStyle } : browserControlStyle },
+		children
+	)
 }

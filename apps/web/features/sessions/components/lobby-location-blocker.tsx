@@ -675,7 +675,7 @@ export function LobbyLocationBlocker({
 			: locationStatus === "vpn_detected"
 				? "text-red-600"
 				: locationStatus === "verifying" || locationStatus === "checking_location"
-					? "text-muted-foreground animate-spin"
+					? "text-muted-foreground animate-spin motion-reduce:animate-none"
 					: "text-muted-foreground"
 
 	const dialogs = (
@@ -840,6 +840,7 @@ export function LobbyLocationBlocker({
 									<BrowserLocationEnable
 										onPosition={acceptBrowserLocation}
 										onDenied={() => setLocationRecoveryFailed(true)}
+										touchSize
 										fallbackClassName="h-11 w-full rounded-xl px-4 text-[15px] font-semibold"
 									/>
 								</div>
@@ -958,7 +959,8 @@ function LocationStepRow({ label, step }: { label: string; step: LocationStepSta
 					"flex size-6 shrink-0 items-center justify-center rounded-full",
 					step.state === "done" && "bg-emerald-500 text-white",
 					step.state === "failed" && "bg-destructive text-white",
-					step.state === "spin" && "border-primary/20 border-t-primary animate-spin border-[2.5px]",
+					step.state === "spin" &&
+						"border-primary/20 border-t-primary animate-spin border-[2.5px] motion-reduce:animate-none",
 					step.state === "wait" && "border-foreground/20 border-2"
 				)}
 			>
