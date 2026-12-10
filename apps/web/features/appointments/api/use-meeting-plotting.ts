@@ -4,6 +4,7 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
+import { showPopupBlockedBanner } from "@/core/lib/mobile-banner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
@@ -324,14 +325,8 @@ export function useMeetingPlotting(meetingId: string) {
 		[applyPlotCompleted, clearPlotWatchers, meetingId, queryClient, tryOpenPlotConfirmDialog]
 	)
 
-	const handlePlotClick = React.useCallback(
-		async (documentId: string) => {
-			const pendingTab = openDoconchainPendingTab()
-			if (!pendingTab) {
-				toast.error(PLOT_POPUP_BLOCKED_MSG)
-				return
-			}
-
+	const plotWithTab = React.useCallback(
+		async (documentId: string, pendingTab: Window) => {
 			try {
 				await openDoconchainPlotting(documentId, pendingTab)
 			} catch (e) {
@@ -340,6 +335,25 @@ export function useMeetingPlotting(meetingId: string) {
 			}
 		},
 		[openDoconchainPlotting]
+	)
+
+	const handlePlotClick = React.useCallback(
+		async (documentId: string) => {
+			const pendingTab = openDoconchainPendingTab()
+			if (!pendingTab) {
+				toast.error(PLOT_POPUP_BLOCKED_MSG)
+				// Phones hide the toast: "Open" retries from a tap.
+				showPopupBlockedBanner(() => {
+					const retryTab = openDoconchainPendingTab()
+					if (!retryTab) return false
+					void plotWithTab(documentId, retryTab)
+				})
+				return
+			}
+
+			await plotWithTab(documentId, pendingTab)
+		},
+		[plotWithTab]
 	)
 
 	const handleConfirmPlotDone = React.useCallback(async () => {

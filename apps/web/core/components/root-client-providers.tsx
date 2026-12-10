@@ -6,6 +6,7 @@ import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
 import { DoconchainOrgAutoJoinSync } from "@/core/components/doconchain-org-auto-join-sync"
 import { FirmThemeApplier } from "@/core/components/firm-theme-applier"
 import { LegacyBrowserBanner } from "@/core/components/legacy-browser-banner"
+import { MobileBannerHost } from "@/core/components/mobile-banner-host"
 import { Toaster } from "@/core/components/ui/sonner"
 import { ThemeProvider } from "@/core/context/theme-provider"
 import { AuthProvider } from "@/services/better-auth/context/auth-provider"
@@ -31,6 +32,7 @@ export function RootClientProviders({ children }: Readonly<{ children: React.Rea
 						<LegacyBrowserBanner />
 						{children}
 						<Toaster richColors closeButton />
+						<MobileBannerHost />
 					</NextStepProvider>
 				</ThemeProvider>
 			</QueryProvider>
