@@ -157,6 +157,11 @@ export const PostpaidPeriodOptionSchema = z.object({
 	amountPhp: z.number().int().nullable(),
 	/** Free/bonus Qredits consumed in a usage-only month. Allows 1-decimal amounts. */
 	freeTokens: z.number().nonnegative().optional(),
+	/**
+	 * personal = ENP wallet; firm = firm-workspace bill (admin ENP usage may list the
+	 * member's share). Defaults to personal for self-serve periods.
+	 */
+	billingScope: PostpaidBillingScopeEnum.default("personal"),
 })
 
 export const ListPostpaidStatementsResultSchema = z.object({
@@ -267,6 +272,11 @@ export const AdminListEnpPostpaidPeriodsInputSchema = z.object({
 /** Accounting/admin: itemized usage for one ENP period. */
 export const AdminListEnpPostpaidUsageInputSchema = ListPostpaidUsageInputSchema.extend({
 	userId: z.string().min(1),
+	/**
+	 * For free-only `periodKey` months: which workspace to read. Firm statements are
+	 * resolved by id (UUID) without this. Default personal.
+	 */
+	billingScope: PostpaidBillingScopeEnum.optional().default("personal"),
 })
 
 /** Accounting/admin: export a statement belonging to a specific ENP. */
