@@ -238,7 +238,11 @@ function LobbyStickyEnterBar({
 	React.useLayoutEffect(() => {
 		const bar = barRef.current
 		if (!bar) return
-		const update = () => setBarHeight(bar.offsetHeight)
+		// While the keyboard is open the bar is `hidden`, so its height reads 0. Keep the last
+		// measured height, so the spacer still clears the bar once it is shown again.
+		const update = () => {
+			if (bar.offsetHeight > 0) setBarHeight(bar.offsetHeight)
+		}
 		update()
 		if (typeof ResizeObserver === "undefined") return
 		const observer = new ResizeObserver(update)
@@ -1193,7 +1197,11 @@ export function AppointmentLobbyContent({
 				type="button"
 				className={cn(
 					placement === "sticky"
-						? "h-12 w-full rounded-xl text-base font-semibold short-landscape:h-11 short-landscape:w-48 short-landscape:shrink-0"
+						? [
+								"h-12 w-full rounded-xl text-base font-semibold short-landscape:h-11",
+								// Short landscape with a reason: one row, reason left, button right. No reason: full width.
+								enterBlockedReason && "short-landscape:w-48 short-landscape:shrink-0",
+							]
 						: "min-w-[12rem]",
 					enterButtonBlocked && !busy && "hover:bg-primary cursor-not-allowed opacity-70"
 				)}
