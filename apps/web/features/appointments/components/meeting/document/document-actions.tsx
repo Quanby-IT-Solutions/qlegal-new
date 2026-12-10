@@ -25,6 +25,7 @@ import {
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { showPopupBlockedBanner } from "@/core/lib/mobile-banner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
@@ -273,6 +274,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 		const tab = openQsignWorkTab(href, `qsign-plot-${meetingId}-${documentId}`)
 		if (!tab) {
 			toast.error(QSIGN_WORK_POPUP_BLOCKED)
+			// Phones hide the toast: "Open" retries from a tap.
+			showPopupBlockedBanner(() => {
+				const retryTab = openQsignWorkTab(href, `qsign-plot-${meetingId}-${documentId}`)
+				if (!retryTab) return false
+				trackOpenedQsignWorkTab(retryTab, "plot")
+			})
 			return
 		}
 		trackOpenedQsignWorkTab(tab, "plot")
@@ -288,6 +295,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 			const tab = openQsignWorkTab(href, `qsign-sign-${meetingId}-${documentId}`)
 			if (!tab) {
 				toast.error(QSIGN_WORK_POPUP_BLOCKED)
+				showPopupBlockedBanner(() => {
+					const retryTab = openQsignWorkTab(href, `qsign-sign-${meetingId}-${documentId}`)
+					if (!retryTab) return false
+					trackOpenedQsignWorkTab(retryTab, "sign")
+				})
 				return
 			}
 			trackOpenedQsignWorkTab(tab, "sign")

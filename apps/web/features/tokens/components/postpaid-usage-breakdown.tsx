@@ -80,33 +80,63 @@ function formatDateTime(iso: string): string {
 	})
 }
 
-function periodSelectValue(statementId: string | null, periodKey: string | null): string {
+function periodSelectValue(
+	statementId: string | null,
+	periodKey: string | null,
+	billingScope: "personal" | "firm" | null
+): string {
 	if (statementId) return `statement:${statementId}`
-	if (periodKey) return `usage:${periodKey}`
+	if (periodKey) {
+		return billingScope === "firm" ? `usage:firm:${periodKey}` : `usage:${periodKey}`
+	}
 	return CURRENT_PERIOD
 }
 
 function parsePeriodSelectValue(value: string | null): {
 	statementId: string | null
 	periodKey: string | null
+	billingScope: "personal" | "firm"
 } {
-	if (!value || value === CURRENT_PERIOD) return { statementId: null, periodKey: null }
+	if (!value || value === CURRENT_PERIOD) {
+		return { statementId: null, periodKey: null, billingScope: "personal" }
+	}
 	if (value.startsWith("statement:")) {
-		return { statementId: value.slice("statement:".length) || null, periodKey: null }
+		return {
+			statementId: value.slice("statement:".length) || null,
+			periodKey: null,
+			billingScope: "personal",
+		}
+	}
+	if (value.startsWith("usage:firm:")) {
+		return {
+			statementId: null,
+			periodKey: value.slice("usage:firm:".length) || null,
+			billingScope: "firm",
+		}
 	}
 	if (value.startsWith("usage:")) {
-		return { statementId: null, periodKey: value.slice("usage:".length) || null }
+		return {
+			statementId: null,
+			periodKey: value.slice("usage:".length) || null,
+			billingScope: "personal",
+		}
 	}
 	// Legacy: bare statement id from older links
-	return { statementId: value, periodKey: null }
+	return { statementId: value, periodKey: null, billingScope: "personal" }
+}
+
+function periodOptionValue(period: PostpaidPeriodOption): string {
+	if (period.kind === "statement") return `statement:${period.id}`
+	return period.billingScope === "firm" ? `usage:firm:${period.id}` : `usage:${period.id}`
 }
 
 function periodOptionLabel(period: PostpaidPeriodOption): string {
+	const firmTag = period.billingScope === "firm" ? " · firm" : ""
 	if (period.kind === "statement") {
-		return `${period.periodLabel} · ${formatPhpAmount(period.amountPhp ?? 0)}`
+		return `${period.periodLabel}${firmTag} · ${formatPhpAmount(period.amountPhp ?? 0)}`
 	}
 	const free = period.freeTokens ?? 0
-	return `${period.periodLabel} · free usage${free > 0 ? ` (${formatQreditsLabel(free)})` : ""}`
+	return `${period.periodLabel}${firmTag} · free usage${free > 0 ? ` (${formatQreditsLabel(free)})` : ""}`
 }
 
 function waiveStatusBadge(status: PostpaidUsageItem["waiveStatus"]) {
@@ -138,6 +168,7 @@ export function PostpaidUsageBreakdown({
 	const [periodKey, setPeriodKey] = React.useState<string | null>(
 		initialStatementId ? null : (initialPeriodKey ?? null)
 	)
+	const [billingScope, setBillingScope] = React.useState<"personal" | "firm">("personal")
 	const [loadingFormat, setLoadingFormat] = React.useState<"csv" | "pdf" | null>(null)
 	const [preview, setPreview] = React.useState<PostpaidInvoicePreview | null>(null)
 	const [waiveItem, setWaiveItem] = React.useState<PostpaidUsageItem | null>(null)
@@ -148,7 +179,11 @@ export function PostpaidUsageBreakdown({
 	const adminPeriodsQ = useAdminEnpPostpaidPeriodsQuery(adminUserId, 24)
 	const statementsQ = isAdmin ? adminPeriodsQ : selfStatementsQ
 	const selfUsageQ = usePostpaidUsageQuery({ statementId, periodKey }, 10, !isAdmin)
-	const adminUsageQ = useAdminEnpPostpaidUsageQuery(adminUserId, { statementId, periodKey }, 10)
+	const adminUsageQ = useAdminEnpPostpaidUsageQuery(
+		adminUserId,
+		{ statementId, periodKey, billingScope },
+		10
+	)
 	const usageQ = isAdmin ? adminUsageQ : selfUsageQ
 	usePostpaidRealtimeSync(!isAdmin && summaryQ.data?.enabled === true)
 	const cancelWaiveM = useCancelPostpaidWaiveRequestMutation()
@@ -167,27 +202,48 @@ export function PostpaidUsageBreakdown({
 			periodEnd: s.periodEnd,
 			periodLabel: s.periodLabel,
 			amountPhp: s.amountPhp,
+			billingScope: s.billingScope === "firm" ? ("firm" as const) : ("personal" as const),
 		}))
 	const selectedStatement = statementId
 		? (statements.find(s => s.id === statementId) ?? statement)
 		: null
+	const selectedPeriod = statementId
+		? periods.find(p => p.kind === "statement" && p.id === statementId)
+		: periodKey
+			? periods.find(
+					p =>
+						p.kind === "usage" &&
+						p.id === periodKey &&
+						(p.billingScope ?? "personal") === billingScope
+				)
+			: null
+	const effectiveBillingScope =
+		selectedStatement?.billingScope === "firm" || selectedPeriod?.billingScope === "firm"
+			? "firm"
+			: billingScope
 
 	const periodLabel = statementId
-		? (selectedStatement?.periodLabel ?? statement?.periodLabel ?? "Invoice")
+		? `${selectedStatement?.periodLabel ?? statement?.periodLabel ?? "Invoice"}${
+				effectiveBillingScope === "firm" ? " · firm" : ""
+			}`
 		: periodKey
-			? (periods.find(p => p.kind === "usage" && p.id === periodKey)?.periodLabel ??
-				firstPage?.periodLabel ??
-				"Usage")
+			? `${
+					selectedPeriod?.periodLabel ??
+					periods.find(p => p.kind === "usage" && p.id === periodKey)?.periodLabel ??
+					firstPage?.periodLabel ??
+					"Usage"
+				}${effectiveBillingScope === "firm" ? " · firm" : ""}`
 			: `This month (unbilled)${!isAdmin && summaryQ.data ? ` · ${summaryQ.data.currentPeriodLabel}` : firstPage?.periodLabel ? ` · ${firstPage.periodLabel}` : ""}`
 
 	React.useEffect(() => {
 		setPageIndex(0)
-	}, [statementId, periodKey, adminUserId])
+	}, [statementId, periodKey, billingScope, adminUserId])
 
 	function selectPeriod(value: string | null) {
 		const next = parsePeriodSelectValue(value)
 		setStatementId(next.statementId)
 		setPeriodKey(next.periodKey)
+		setBillingScope(next.billingScope)
 		if (isAdmin) return
 		const href = next.statementId
 			? postpaidUsageHref(next.statementId)
@@ -240,7 +296,7 @@ export function PostpaidUsageBreakdown({
 				<div className="w-full space-y-1.5 sm:max-w-xs">
 					<Label>Period</Label>
 					<Select
-						value={periodSelectValue(statementId, periodKey)}
+						value={periodSelectValue(statementId, periodKey, billingScope)}
 						onValueChange={selectPeriod}
 					>
 						<SelectTrigger className="w-full">
@@ -250,8 +306,8 @@ export function PostpaidUsageBreakdown({
 							<SelectItem value={CURRENT_PERIOD}>This month (unbilled)</SelectItem>
 							{periods.map(period => (
 								<SelectItem
-									key={`${period.kind}:${period.id}`}
-									value={`${period.kind}:${period.id}`}
+									key={`${period.kind}:${period.billingScope ?? "personal"}:${period.id}`}
+									value={periodOptionValue(period)}
 								>
 									{periodOptionLabel(period)}
 								</SelectItem>
@@ -326,7 +382,11 @@ export function PostpaidUsageBreakdown({
 						<CardTitle className="text-base">
 							{firstPage?.periodLabel ?? "Usage"}
 							{statement ? " invoice" : isFreeOnlyPeriod ? " · free usage" : " · unbilled so far"}
+							{statement?.billingScope === "firm" ? " · firm" : ""}
 						</CardTitle>
+						{statement?.billingScope === "firm" ? (
+							<Badge variant="outline">Firm bill</Badge>
+						) : null}
 						{statement ? (
 							<Badge variant={postpaidStatusBadge(statement.status).variant}>
 								{postpaidStatusBadge(statement.status).label}

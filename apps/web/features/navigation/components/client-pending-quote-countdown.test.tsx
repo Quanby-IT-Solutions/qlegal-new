@@ -5,6 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ClientPendingQuoteCountdown } from "./client-pending-quote-countdown"
 
 const reviewRows = vi.hoisted(() => ({ value: [] as unknown[] }))
+const paymentStatus = vi.hoisted(() => ({ value: undefined as unknown }))
+const viewport = vi.hoisted(() => ({ mobile: false }))
+
+vi.mock("@/core/hooks/use-mobile", () => ({
+	useIsMobile: () => viewport.mobile,
+}))
 
 vi.mock("@/services/orpc/client", () => ({
 	orpc: {
@@ -31,7 +37,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 			],
 		},
 	}),
-	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
+	useBookingQuotePaymentStatusQuery: () => ({ data: paymentStatus.value }),
 }))
 
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
@@ -50,6 +56,8 @@ describe("ClientPendingQuoteCountdown", () => {
 
 	afterEach(() => {
 		reviewRows.value = []
+		paymentStatus.value = undefined
+		viewport.mobile = false
 		vi.useRealTimers()
 	})
 
@@ -93,5 +101,52 @@ describe("ClientPendingQuoteCountdown", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Review and pay" }))
 		expect(screen.getByTestId("document-review-quote-dialog")).toBeVisible()
 		expect(screen.queryByRole("link", { name: "Review and pay" })).not.toBeInTheDocument()
+	})
+
+	describe("ENP payment rejection", () => {
+		const rejected = (reason: string | null) => ({
+			externalPayment: { proofStatus: "rejected", rejectionReason: reason },
+		})
+
+		function renderCountdown() {
+			render(
+				<QueryClientProvider client={new QueryClient()}>
+					<ClientPendingQuoteCountdown />
+				</QueryClientProvider>
+			)
+		}
+
+		it("shows the rejection and its reason in the card on phones", () => {
+			viewport.mobile = true
+			paymentStatus.value = rejected("  Wrong reference number  ")
+			renderCountdown()
+
+			const alert = screen.getByRole("alert")
+			expect(alert).toHaveTextContent("The ENP rejected your payment")
+			expect(alert).toHaveTextContent("Wrong reference number")
+		})
+
+		it("omits the description when the ENP gave no reason", () => {
+			viewport.mobile = true
+			paymentStatus.value = rejected(null)
+			renderCountdown()
+
+			expect(screen.getByRole("alert")).toHaveTextContent(/^The ENP rejected your payment$/)
+		})
+
+		it("adds nothing on desktop", () => {
+			paymentStatus.value = rejected("Wrong reference number")
+			renderCountdown()
+
+			expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+		})
+
+		it("adds nothing on phones unless the proof was rejected", () => {
+			viewport.mobile = true
+			paymentStatus.value = { externalPayment: { proofStatus: "submitted" } }
+			renderCountdown()
+
+			expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+		})
 	})
 })

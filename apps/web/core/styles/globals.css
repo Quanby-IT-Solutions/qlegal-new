@@ -447,3 +447,14 @@ button[data-guide-state="current"] {
 		animation: none;
 	}
 }
+
+/*
+ * Mobile (<768px, same as useIsMobile: max-width 767px): no toasts at all.
+ * CSS-only so there is no flash on first render or hydration; desktop is unchanged.
+ * Targets every sonner toaster, including the extra one in QSign field placement.
+ */
+@media (max-width: 767px) {
+	[data-sonner-toaster] {
+		display: none;
+	}
+}

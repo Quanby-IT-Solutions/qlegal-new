@@ -8,6 +8,7 @@ import { toast } from "sonner"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
+import { showMobileBanner } from "@/core/lib/mobile-banner"
 import { appointmentReviewHref } from "@/features/appointments/lib/appointment-review-link"
 import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { availableDocumentsHref } from "@/features/available-documents/lib/available-documents-route"
@@ -181,6 +182,11 @@ export function EnpDocumentUploadNotifier() {
 					id: `failed-upload-${payload.attemptId}`,
 					description,
 					duration: 12_000,
+				})
+				showMobileBanner({
+					id: `failed-upload-${payload.attemptId}`,
+					title: "Client upload did not go through",
+					description,
 				})
 			}
 		)

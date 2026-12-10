@@ -38,6 +38,37 @@ describe("resolveIenMobileFooter", () => {
 		)
 	})
 
+	it("Witnesses: Add signers until signers are saved, then Continue to plot fields", () => {
+		const before = resolveIenMobileFooter({
+			...base,
+			isPreSigned: true,
+			nextStepLocked: true,
+			needsSigners: true,
+		})
+		expect(before?.actions).toEqual([
+			{ key: "add-signers", label: "Add signers", variant: "default", disabled: false },
+		])
+		expect(before?.hint).toBeNull()
+		expect(
+			resolveIenMobileFooter({
+				...base,
+				isPreSigned: true,
+				needsSigners: true,
+				addSignersDisabled: true,
+			})?.actions[0]?.disabled
+		).toBe(true)
+		expect(
+			resolveIenMobileFooter({ ...base, isPreSigned: true, needsSigners: false })?.actions
+		).toEqual([
+			{
+				key: "continue-to-plot",
+				label: "Continue to plot fields",
+				variant: "default",
+				disabled: false,
+			},
+		])
+	})
+
 	it("Plot: stacked Place + Continue, Continue disabled with the hint until fields are plotted", () => {
 		const locked = resolveIenMobileFooter({ ...base, stage: "plot" })!
 		expect(locked.actions.map(a => [a.key, a.variant, a.disabled])).toEqual([

@@ -126,6 +126,7 @@ export class PostpaidController {
 					userId: input.userId,
 					statementId: input.statementId,
 					periodKey: input.periodKey,
+					billingScope: input.billingScope,
 					cursor: input.cursor,
 					limit: input.limit,
 				})

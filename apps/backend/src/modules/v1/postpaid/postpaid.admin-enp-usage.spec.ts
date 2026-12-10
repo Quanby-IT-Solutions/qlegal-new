@@ -34,4 +34,16 @@ describe("admin ENP postpaid monthly usage", () => {
 		expect(serviceSource).toContain("listStatementsForWallet")
 		expect(serviceSource).toContain("listUsageForWallet")
 	})
+
+	it("merges firm statements for the ENP and filters firm usage/export to that member", () => {
+		expect(serviceSource).toContain("listFirmStatementsForEnpMember")
+		expect(serviceSource).toContain("firmSubOrgIdForEnpUser")
+		expect(serviceSource).toContain("withEnpShareStatementAmounts")
+		expect(serviceSource).toContain("buildAdminEnpStatementInvoice")
+		expect(serviceSource).toContain("loadFirmStatementEnpBreakdown")
+		expect(serviceSource).toMatch(
+			/This month \(unbilled\): union personal \+ firm ledger for this ENP/
+		)
+		expect(controllerSource).toContain("billingScope: input.billingScope")
+	})
 })

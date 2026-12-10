@@ -6,6 +6,7 @@ import {
 	buildIenReviewSignerParticipants,
 	formatIenReviewPartySummary,
 	ienReviewPartyUserId,
+	ienReviewSignerRosterRows,
 	savedIenReviewSignerCounts,
 	selectedIenReviewUserIdsFromSignatories,
 	signerRolesFromIenReviewParticipants,
@@ -228,5 +229,45 @@ describe("buildIenReviewSignerParticipants", () => {
 				])
 			)
 		).toMatch(/1 already signed \(Viewer\)/)
+	})
+})
+
+describe("ienReviewSignerRosterRows (mobile Witnesses card)", () => {
+	const participants = buildIenReviewSignerParticipants({
+		parties: mixedParties,
+		party0Email: "chanomontesor@gmail.com",
+		enp,
+	})
+
+	it("before signers are saved lists only the already-signed party as a Viewer", () => {
+		expect(
+			ienReviewSignerRosterRows({
+				participants,
+				enpUserId: enp.userId,
+				selectedUserIds: [enp.userId],
+				signersConfirmed: false,
+			})
+		).toEqual([
+			{
+				key: ienReviewPartyUserId("clienttestaccount@yopmail.com"),
+				name: "zcxzcxzcx .",
+				sub: "Uploaded party · already signed",
+				viewer: true,
+			},
+		])
+	})
+
+	it("after saving lists live signers, then the ENP (signs last), then Viewers", () => {
+		const rows = ienReviewSignerRosterRows({
+			participants,
+			enpUserId: enp.userId,
+			selectedUserIds: [ienReviewPartyUserId("luketest01@yopmail.com"), enp.userId],
+			signersConfirmed: true,
+		})
+		expect(rows.map(row => [row.name, row.sub, row.viewer])).toEqual([
+			["rfqwedasd ntjyukhjk", "Principal · signs in session", false],
+			["Christian ENP", "ENP · signs last", false],
+			["zcxzcxzcx .", "Uploaded party · already signed", true],
+		])
 	})
 })

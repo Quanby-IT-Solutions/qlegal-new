@@ -20,6 +20,7 @@ import {
 	useStartDailyLivenessMutation,
 } from "@/features/appointments/api/daily-liveness.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { LobbyCheckRow } from "@/features/sessions/components/lobby-check-row"
 
 interface DailyLivenessSessionGateProps {
 	/** When true, parent enables location / join that depend on today's pass. */
@@ -28,6 +29,8 @@ interface DailyLivenessSessionGateProps {
 	compact?: boolean
 	title?: string
 	description?: string
+	/** `row`: one line of the compact lobby checks card. Same states, copy and Start button. */
+	layout?: "card" | "row"
 }
 
 const DEFAULT_DESCRIPTION =
@@ -50,6 +53,7 @@ export function DailyLivenessSessionGate({
 	compact = false,
 	title = "Today's liveness",
 	description = DEFAULT_DESCRIPTION,
+	layout = "card",
 }: DailyLivenessSessionGateProps) {
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data
@@ -112,6 +116,65 @@ export function DailyLivenessSessionGate({
 
 	if (!profileLoaded) {
 		return null
+	}
+
+	if (layout === "row") {
+		return (
+			<LobbyCheckRow
+				testId="lobby-liveness-row"
+				className={className}
+				state={loading ? "spin" : isVerified ? "done" : "wait"}
+				statusText={!loading && !isVerified ? "Required" : undefined}
+				title={title}
+				status={
+					loading ? (
+						"Checking…"
+					) : (
+						<span className="inline-flex flex-wrap items-center gap-1.5">
+							<span className="text-xs">Status</span>
+							<Badge
+								variant="outline"
+								className={cn(
+									isVerified && "border-emerald-200 bg-emerald-50 text-emerald-700"
+								)}
+							>
+								{isVerified ? "Complete" : "Required"}
+							</Badge>
+						</span>
+					)
+				}
+				autoExpand={!loading && !isVerified}
+				lockOpen={!loading && !isVerified}
+				details={
+					<div className="space-y-1.5">
+						<p className="text-muted-foreground text-xs leading-snug">{description}</p>
+						{isVerified ? (
+							<p className="text-[13px] text-emerald-600 dark:text-emerald-400">
+								Today&apos;s check is done. Continue with location verification.
+							</p>
+						) : loading ? null : canStartHere ? (
+							<>
+								<p className="text-muted-foreground text-[13px]">
+									Start today&apos;s selfie check here. It covers the rest of the day.
+								</p>
+								{lastError ? <p className="text-destructive text-[13px]">{lastError}</p> : null}
+								<Button
+									className="mt-2 h-12 w-full rounded-xl text-base font-semibold"
+									disabled={starting}
+									onClick={() => void runDailyLiveness()}
+								>
+									{starting ? "Starting…" : "Start liveness"}
+								</Button>
+							</>
+						) : (
+							<p className="text-muted-foreground text-[13px]">
+								Today&apos;s liveness check is still required before you continue.
+							</p>
+						)}
+					</div>
+				}
+			/>
+		)
 	}
 
 	return (

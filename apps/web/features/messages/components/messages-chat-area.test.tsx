@@ -1,10 +1,21 @@
 import { fireEvent, render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { MessagesChatArea } from "./messages-chat-area"
 
 const usePathname = vi.hoisted(() => vi.fn(() => "/qchat"))
 const threadExtra = vi.hoisted(() => ({ messages: [] as Record<string, unknown>[] }))
+const sendState = vi.hoisted(() => ({
+	failed: false,
+	mobile: false,
+	retrySend: vi.fn(),
+	sendMessage: vi.fn(),
+	draft: "",
+}))
+
+vi.mock("@/core/hooks/use-mobile", () => ({
+	useIsMobile: () => sendState.mobile,
+}))
 
 Object.defineProperty(HTMLElement.prototype, "scrollTo", {
 	value: vi.fn(),
@@ -50,13 +61,15 @@ vi.mock("@/features/messages/context/messages-context", () => ({
 		loadingOlderMessages: false,
 		hasOlderMessages: false,
 		userId: "client-1",
-		draft: "",
+		draft: sendState.draft,
 		draftHasBlock: false,
 		draftMasked: false,
 		draftMaskedText: "",
 		setDraft: vi.fn(),
-		sendMessage: vi.fn(),
+		sendMessage: sendState.sendMessage,
 		isSending: false,
+		sendFailed: sendState.failed,
+		retrySend: sendState.retrySend,
 		clearSelectedConversation: vi.fn(),
 		isPeerTyping: false,
 		typingParticipantName: null,
@@ -222,5 +235,56 @@ describe("MessagesChatArea reply quotes (T-013 §5)", () => {
 		} finally {
 			threadExtra.messages = []
 		}
+	})
+})
+
+describe("MessagesChatArea failed send", () => {
+	afterEach(() => {
+		sendState.failed = false
+		sendState.mobile = false
+		sendState.draft = ""
+		sendState.retrySend.mockReset()
+		sendState.sendMessage.mockReset()
+	})
+
+	it("marks a failed send on phones, and tapping it sends again", () => {
+		sendState.failed = true
+		sendState.mobile = true
+		render(<MessagesChatArea />)
+
+		fireEvent.click(screen.getByRole("button", { name: "Not sent, tap to retry" }))
+
+		expect(sendState.retrySend).toHaveBeenCalledTimes(1)
+	})
+
+	it("retries through the composer when an attachment is waiting", async () => {
+		sendState.failed = true
+		sendState.mobile = true
+		sendState.sendMessage.mockResolvedValue(false)
+		render(<MessagesChatArea />)
+		const screenshot = new File([new Uint8Array([1, 2, 3])], "image.png", { type: "image/png" })
+		fireEvent.paste(screen.getByPlaceholderText("Type a message…"), {
+			clipboardData: { files: [screenshot], getData: () => "" },
+		})
+		await screen.findByRole("button", { name: "Remove attachment" })
+
+		fireEvent.click(screen.getByRole("button", { name: "Not sent, tap to retry" }))
+
+		expect(sendState.sendMessage).toHaveBeenCalledWith({ file: screenshot })
+		expect(sendState.retrySend).not.toHaveBeenCalled()
+	})
+
+	it("adds nothing on desktop", () => {
+		sendState.failed = true
+		render(<MessagesChatArea />)
+
+		expect(screen.queryByText("Not sent, tap to retry")).not.toBeInTheDocument()
+	})
+
+	it("adds nothing on phones when the last send went through", () => {
+		sendState.mobile = true
+		render(<MessagesChatArea />)
+
+		expect(screen.queryByText("Not sent, tap to retry")).not.toBeInTheDocument()
 	})
 })

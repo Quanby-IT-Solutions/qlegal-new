@@ -405,6 +405,8 @@ import { resolveUploadLimitMbForAppointment } from "./lib/resolve-upload-limit-m
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
 import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
+	EDST_SESSION_START_BLOCKED_MESSAGE,
+	sessionStartBlockedByIncompleteEdst,
 	sessionStartBlockedByUnreviewedDetails,
 } from "./lib/session-details-review-gate"
 import {
@@ -10765,6 +10767,35 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 					)
 					throw new ORPCError("UNPROCESSABLE_CONTENT", {
 						message: DETAILS_REVIEW_REQUIRED_MESSAGE,
+					})
+				}
+			}
+			if (
+				isAssignedEnp &&
+				row.sessionMode === "remote" &&
+				(row.appointmentPurpose ?? "notarization") !== "consultation"
+			) {
+				// Remote REN: incomplete eDST must not fail open via lobby deep-links.
+				const rootId = row.parentAppointmentId ?? row.id
+				const stamped = await db
+					.select({
+						edstTransactionNo: appointmentDocuments.edstTransactionNo,
+						edstPaidAt: appointmentDocuments.edstPaidAt,
+						edstAtcCode: appointmentDocuments.edstAtcCode,
+					})
+					.from(appointmentDocuments)
+					.where(
+						and(
+							eq(appointmentDocuments.appointmentId, rootId),
+							gt(appointmentDocuments.edstCount, 0)
+						)
+					)
+				if (sessionStartBlockedByIncompleteEdst(stamped)) {
+					this.log.warn(
+						`Blocked in_session start for remote appointment ${id}: eDST receipt incomplete (user ${ctx.userId})`
+					)
+					throw new ORPCError("UNPROCESSABLE_CONTENT", {
+						message: EDST_SESSION_START_BLOCKED_MESSAGE,
 					})
 				}
 			}
