@@ -47,6 +47,7 @@ import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
 	ExpectedSessionSignerCountSchema,
+	isRequesterOnlyParty,
 	quotedSessionSignerCountForDocumentSigning,
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
@@ -569,8 +570,7 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	requesterOnly: z.boolean().optional(),
 })
 
-export const REQUESTER_ONLY_PARTY_ZERO_MESSAGE =
-	"Only the uploader can be tagged as not a signer."
+export const REQUESTER_ONLY_PARTY_ZERO_MESSAGE = "Only the uploader can be tagged as not a signer."
 export const REQUESTER_ONLY_NEEDS_SIGNER_MESSAGE =
 	"Add at least one other signer when you are not a signer of this document."
 
@@ -1081,6 +1081,15 @@ export const REPLACEMENT_SIGNER_STATUS_REQUIRED =
 	"Confirm whether each signer has already signed the new document."
 
 /**
+ * Whether a stored party must be asked for a signing status on replace. False only for a
+ * requester-only party 0 ("I'm not a signer"): that staff member never signs, so they are
+ * neither listed in the dialog nor required in the confirmed statuses.
+ */
+export function replacementPartyNeedsStatus(party: unknown, index: number): boolean {
+	return !(index === 0 && isRequesterOnlyParty(party))
+}
+
+/**
  * QUA-266: the statuses confirmed for a replaced document. Nothing carries over from the old
  * version: every stored signer needs its own answer, and a pre-signed answer brings its own
  * date and place. Returns the new details (null when the document has no stored signers).
@@ -1103,11 +1112,20 @@ export function applyReplacementSignerStatuses(
 		}
 		byIndex.set(status.partyIndex, status)
 	}
-	if (statuses.length !== parties.length || parties.some(p => !byIndex.has(p.partyIndex))) {
+	// A requester-only party 0 is not asked and keeps its entry unchanged.
+	const askedParties = parties.filter((party, index) => replacementPartyNeedsStatus(party, index))
+	if (
+		statuses.length !== askedParties.length ||
+		askedParties.some(p => !byIndex.has(p.partyIndex))
+	) {
 		return { ok: false, message: REPLACEMENT_SIGNER_STATUS_REQUIRED }
 	}
 	const nextParties = []
-	for (const party of parties) {
+	for (const [index, party] of parties.entries()) {
+		if (!replacementPartyNeedsStatus(party, index)) {
+			nextParties.push(party)
+			continue
+		}
 		const status = byIndex.get(party.partyIndex)!
 		if (status.signingStatus === "to_sign") {
 			nextParties.push({
@@ -1141,7 +1159,12 @@ export function applyReplacementSignerStatuses(
 		}
 		nextParties.push({ ...party, signingStatus: "pre_signed" as const, signedAt, signedLocation })
 	}
-	const mode = nextParties.some(p => p.signingStatus === "pre_signed") ? "pre_signed" : "live"
+	// The mode follows the confirmed signers only; a requester-only party's own entry never sets it.
+	const mode = nextParties.some(
+		(p, index) => replacementPartyNeedsStatus(p, index) && p.signingStatus === "pre_signed"
+	)
+		? "pre_signed"
+		: "live"
 	return {
 		ok: true,
 		details: withPersistedPartySigningStatus({ ...details, mode, parties: nextParties }),
@@ -2159,7 +2182,9 @@ export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSche
 export type EnpClient = z.infer<typeof EnpClientSchema>
 export type ListEnpClientsInput = z.infer<typeof ListEnpClientsInputSchema>
 export type EnpFailedUploadAttempt = z.infer<typeof EnpFailedUploadAttemptSchema>
-export type ListEnpFailedUploadAttemptsInput = z.infer<typeof ListEnpFailedUploadAttemptsInputSchema>
+export type ListEnpFailedUploadAttemptsInput = z.infer<
+	typeof ListEnpFailedUploadAttemptsInputSchema
+>
 export type CreateEnpInitiatedDocumentReview = z.infer<
 	typeof CreateEnpInitiatedDocumentReviewSchema
 >
