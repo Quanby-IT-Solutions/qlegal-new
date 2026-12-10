@@ -206,6 +206,13 @@ vi.mock("./quicksign-notarized-pdf-actions", () => ({
 	}),
 }))
 
+vi.mock("@/features/appointments/components/meeting/document/signer-management-modal", () => ({
+	SignerManagementModal: ({ isOpen }: { isOpen: boolean }) =>
+		isOpen ? (
+			<div role="dialog" aria-label="Select Signers" data-testid="signer-management-stub" />
+		) : null,
+}))
+
 function makeProject(overrides: Record<string, unknown> = {}) {
 	return {
 		id: "qs-1",
@@ -610,5 +617,177 @@ describe("IenReviewDocumentCard mobile notarized", () => {
 
 		expect(screen.queryByTestId("ien-notarized-document-sheet")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("ien-review-document-card-completed")).not.toBeInTheDocument()
+	})
+})
+
+/** Step 1 Witnesses, pre-signed review document (IEN Witnesses mobile redesign). */
+const PRESIGNED_PARTIES = [
+	{
+		partyIndex: 0,
+		name: "John Doe",
+		firstName: "John",
+		lastName: "Doe",
+		email: "johndoe@yopmail.com",
+		signingStatus: "pre_signed" as const,
+		signedAt: "2026-12-01T00:00:00Z",
+		signedLocation: "Manila",
+	},
+] as never
+const WITNESS_SLOTS = [
+	{ role: "principal" as const, scheduledAt: "2026-12-10T02:00:00Z" },
+	{ role: "enp" as const, scheduledAt: "2026-12-10T02:00:00Z" },
+]
+const PRESIGNED_NO_SIGNERS = {
+	signingMode: "pre_signed",
+	signersConfirmedAt: null,
+	signatories: [],
+}
+const PRESIGNED_SIGNERS_SAVED = {
+	signingMode: "pre_signed",
+	signersConfirmedAt: "2026-12-10T01:00:00Z",
+	signatories: [
+		{
+			id: "sig-v",
+			role: "principal",
+			email: "johndoe@yopmail.com",
+			name: "John Doe",
+			order: 0,
+			signedAt: "2026-12-01T00:00:00Z",
+		},
+		{
+			id: "sig-n",
+			role: "notary",
+			email: "enp@example.com",
+			name: "Notary Testing",
+			order: 1,
+			signedAt: null,
+		},
+	],
+}
+
+describe("IenReviewDocumentCard mobile Witnesses", () => {
+	it("decluttered card: roster with the Viewer row, no guide copy, no inline doc or preview", () => {
+		env.mobile = true
+		env.project = makeProject(PRESIGNED_NO_SIGNERS)
+		renderCard({ reviewParties: PRESIGNED_PARTIES, sessionSignerSlots: WITNESS_SLOTS })
+
+		const progress = screen.getByTestId("ien-mobile-step-progress")
+		expect(progress).toHaveTextContent("Step 1 of 4 · Witnesses")
+		// The desktop step-panel header (and its copy) is already `hidden` on phones.
+		expect(
+			within(progress.parentElement!).queryByText(
+				"Confirm the parties and schedules before continuing."
+			)
+		).not.toBeInTheDocument()
+		expect(screen.queryByTestId("ien-preview")).not.toBeInTheDocument()
+		// The inline document card is hidden on phones (the Documents sheet owns it).
+		expect(screen.getByTitle("Affidavit-of-Loss.pdf").closest(".hidden")).not.toBeNull()
+		expect(screen.queryByText(/uploaded part(y|ies) —/)).not.toBeInTheDocument()
+		expect(screen.queryByText(/Add or confirm signers/)).not.toBeInTheDocument()
+		expect(screen.queryByText(/Schedules were set on Send Quote/)).not.toBeInTheDocument()
+
+		const roster = screen.getByTestId("ien-review-signer-roster")
+		expect(within(roster).getAllByRole("listitem")).toHaveLength(1)
+		expect(roster).toHaveTextContent("John Doe")
+		expect(roster).toHaveTextContent("Uploaded party · already signed")
+		expect(within(roster).getByText("Viewer")).toBeInTheDocument()
+
+		const update = screen.getByRole("button", { name: "Update schedules" })
+		expect(update.className).toContain("w-full")
+		expect(update.className).toContain("sm:w-full")
+		expect(update.className).not.toContain("sm:w-auto")
+	})
+
+	it("sticky footer: Add signers opens the signer sheet; the inline button is gone", async () => {
+		env.mobile = true
+		env.project = makeProject(PRESIGNED_NO_SIGNERS)
+		const user = userEvent.setup()
+		renderCard({ reviewParties: PRESIGNED_PARTIES })
+
+		const buttons = screen.getAllByRole("button", { name: /add signers/i })
+		expect(buttons).toHaveLength(1)
+		const footer = screen.getByTestId("ien-mobile-footer")
+		expect(within(footer).getByRole("button", { name: "Add signers" })).toBeEnabled()
+		expect(within(footer).queryByRole("button", { name: /Continue to plot fields/ })).toBeNull()
+
+		await user.click(within(footer).getByRole("button", { name: "Add signers" }))
+		expect(screen.getByTestId("signer-management-stub")).toBeInTheDocument()
+	})
+
+	it("Documents peek sheet: the row has Preview + Download; Preview opens this file only", async () => {
+		env.mobile = true
+		env.project = makeProject(PRESIGNED_NO_SIGNERS)
+		const user = userEvent.setup()
+		renderCard({ reviewParties: PRESIGNED_PARTIES })
+
+		const sheet = screen.getByTestId("ien-seal-documents-sheet")
+		expect(sheet).toHaveTextContent("1 document · Affidavit-of-Loss.pdf")
+		expect(within(sheet).getByTestId("ien-mobile-footer")).toBeInTheDocument()
+		await user.click(within(sheet).getByTestId("ien-peek-sheet-header"))
+		const body = within(sheet).getByTestId("ien-peek-sheet-body")
+		expect(body).toHaveTextContent("Principal:")
+		expect(within(body).getByText("Document 1")).toBeInTheDocument()
+		expect(within(body).getByRole("button", { name: /Download/ })).toBeInTheDocument()
+		await user.click(within(body).getByRole("button", { name: /Preview/ }))
+		const viewer = await screen.findByTestId("mobile-fullscreen-document-viewer")
+		expect(viewer).toHaveAttribute("data-file", "file-1")
+	})
+
+	it("after signers are saved: ENP row joins the roster and the footer is Continue to plot fields", async () => {
+		env.mobile = true
+		env.project = makeProject(PRESIGNED_SIGNERS_SAVED)
+		const user = userEvent.setup()
+		renderCard({ reviewParties: PRESIGNED_PARTIES })
+
+		// Saved signers move the current step on to Plot fields; go back to Witnesses.
+		const progress = screen.getByTestId("ien-mobile-step-progress")
+		expect(progress).toHaveTextContent("Step 2 of 4 · Plot fields")
+		await user.click(progress)
+		const list = await screen.findByRole("list", { name: "Session steps" })
+		await user.click(within(list).getByRole("button", { name: /Witnesses/ }))
+		expect(screen.getByTestId("ien-mobile-step-progress")).toHaveTextContent(
+			"Step 1 of 4 · Witnesses"
+		)
+		const roster = screen.getByTestId("ien-review-signer-roster")
+		expect(
+			within(roster)
+				.getAllByRole("listitem")
+				.map(item => item.textContent)
+		).toEqual([
+			expect.stringContaining("ENP · signs last"),
+			expect.stringContaining("Uploaded party · already signed"),
+		])
+		const footer = screen.getByTestId("ien-mobile-footer")
+		expect(
+			within(footer).getByRole("button", { name: /Continue to plot fields/ })
+		).toBeInTheDocument()
+		expect(within(footer).queryByRole("button", { name: "Add signers" })).toBeNull()
+	})
+
+	it("desktop keeps the step description, inline doc card, preview, blurbs and Add Signers", () => {
+		env.mobile = false
+		env.project = makeProject(PRESIGNED_NO_SIGNERS)
+		renderCard({ reviewParties: PRESIGNED_PARTIES, sessionSignerSlots: WITNESS_SLOTS })
+
+		expect(screen.queryByTestId("ien-mobile-footer")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("ien-seal-documents-sheet")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("ien-review-signer-roster")).not.toBeInTheDocument()
+		expect(
+			screen.getByText("Confirm the parties and schedules before continuing.")
+		).toBeInTheDocument()
+		expect(screen.getByTestId("ien-preview")).toHaveAttribute("data-mobile", "false")
+		expect(screen.getByText("Document 1")).toBeInTheDocument()
+		expect(screen.getByTitle("Affidavit-of-Loss.pdf").closest(".hidden")).toBeNull()
+		expect(
+			screen.getAllByText(/1 uploaded party — 1 already signed \(Viewer\)/).length
+		).toBeGreaterThan(0)
+		expect(
+			screen.getByText("Add or confirm signers first, then plot signature fields.")
+		).toBeInTheDocument()
+		expect(screen.getByText(/Schedules were set on Send Quote/)).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Add Signers" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Update schedules" }).className).toContain(
+			"sm:w-auto"
+		)
 	})
 })
