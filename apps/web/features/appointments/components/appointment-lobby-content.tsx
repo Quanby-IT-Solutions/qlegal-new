@@ -4,6 +4,8 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { Alert02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import {
@@ -31,6 +33,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { useMobileKeyboardOpen } from "@/core/hooks/use-mobile-keyboard-open"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
@@ -55,6 +58,7 @@ import {
 	useIssueGuestJoinTokenMutation,
 } from "@/features/appointments/api/session-guest.hooks"
 import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
+import { useMeetingCompactLayout } from "@/features/appointments/components/meeting/use-meeting-compact-layout"
 import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
 import { useAppointmentRequesterOnly } from "@/features/appointments/lib/use-appointment-requester-only"
 import { REQUESTER_ONLY_CLIENT_INSTRUCTION } from "@/features/document-review/lib/uploader-requester-only"
@@ -80,6 +84,7 @@ import {
 	useJoinSignerWaitingMutation,
 	useSessionSignerQueueQuery,
 } from "@/features/sessions/api/session-signer-queue.hooks"
+import { LobbyCheckRow } from "@/features/sessions/components/lobby-check-row"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
@@ -209,6 +214,80 @@ function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
 	)
 }
 
+/**
+ * Compact lobby only: pins the existing Start/Enter button to the bottom of the screen with
+ * its blocked reason spelled out above it (desktop shows that reason as a tooltip). A
+ * spacer of the bar's measured height keeps the last card scrollable above it. It hides
+ * while the on-screen keyboard is open, so it does not crowd a field the person is typing in
+ * (the ENP's statement), and comes back unchanged afterwards. In a short landscape phone it
+ * shrinks to one row: reason on the left, button on the right.
+ */
+function LobbyStickyEnterBar({
+	reason,
+	reasonId,
+	children,
+}: {
+	reason: string | null
+	reasonId: string
+	children: React.ReactNode
+}) {
+	const barRef = React.useRef<HTMLDivElement>(null)
+	const [barHeight, setBarHeight] = React.useState<number | null>(null)
+	const keyboardOpen = useMobileKeyboardOpen(true)
+
+	React.useLayoutEffect(() => {
+		const bar = barRef.current
+		if (!bar) return
+		// While the keyboard is open the bar is `hidden`, so its height reads 0. Keep the last
+		// measured height, so the spacer still clears the bar once it is shown again.
+		const update = () => {
+			if (bar.offsetHeight > 0) setBarHeight(bar.offsetHeight)
+		}
+		update()
+		if (typeof ResizeObserver === "undefined") return
+		const observer = new ResizeObserver(update)
+		observer.observe(bar)
+		return () => observer.disconnect()
+	}, [])
+
+	return (
+		<>
+			<div
+				aria-hidden
+				className={cn("h-36 shrink-0", keyboardOpen && "hidden")}
+				style={barHeight === null ? undefined : { height: barHeight }}
+			/>
+			{/*
+			  The bottom padding adds `env(safe-area-inset-bottom)`. That is 0 until the viewport meta
+			  has `viewport-fit=cover` (`layout.tsx` is unchanged on purpose). Without it iOS already
+			  keeps a fixed bottom bar above the home indicator, so nothing is clipped. The term only
+			  starts to apply once `viewportFit: "cover"` is set.
+			*/}
+			<div
+				ref={barRef}
+				data-testid="lobby-sticky-enter-bar"
+				className={cn(
+					"bg-background/95 border-border fixed inset-x-0 bottom-0 z-40 border-t px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_16px_rgb(16_24_40/0.06)] backdrop-blur-sm",
+					"short-landscape:pt-2 short-landscape:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]",
+					keyboardOpen && "hidden"
+				)}
+			>
+				<div className="mx-auto w-full max-w-5xl short-landscape:flex short-landscape:items-center short-landscape:gap-3">
+					{reason ? (
+						<p
+							id={reasonId}
+							className="text-foreground mb-2 text-[13px] leading-snug font-bold short-landscape:mb-0 short-landscape:min-w-0 short-landscape:flex-1 short-landscape:text-xs"
+						>
+							{reason}
+						</p>
+					) : null}
+					{children}
+				</div>
+			</div>
+		</>
+	)
+}
+
 export function AppointmentLobbySkeleton() {
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -307,6 +386,8 @@ export function AppointmentLobbyContent({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+	/** Below `lg`: v3 mobile lobby (summary card, one checks card, sticky Start bar). */
+	const compactLobby = useMeetingCompactLayout()
 	const startSession = useAppointmentStatusMutation()
 	const issueJoin = useIssueJoinTokenMutation()
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
@@ -1103,18 +1184,73 @@ export function AppointmentLobbyContent({
 
 	const sessionOpen =
 		canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow && !renOutsideStartWindow
+	const enterReasonId = "lobby-enter-blocked-reason"
+
+	/** The one Start/Enter button: the desktop tooltip trigger, or the compact sticky bar. */
+	function renderEnterButton(placement: "inline" | "sticky") {
+		return (
+			<Button
+				size="lg"
+				disabled={busy}
+				aria-disabled={enterButtonBlocked}
+				aria-describedby={placement === "sticky" && enterBlockedReason ? enterReasonId : undefined}
+				type="button"
+				className={cn(
+					placement === "sticky"
+						? [
+								"h-12 w-full rounded-xl text-base font-semibold short-landscape:h-11",
+								// Short landscape with a reason: one row, reason left, button right. No reason: full width.
+								enterBlockedReason && "short-landscape:w-48 short-landscape:shrink-0",
+							]
+						: "min-w-[12rem]",
+					enterButtonBlocked && !busy && "hover:bg-primary cursor-not-allowed opacity-70"
+				)}
+				onClick={() => {
+					if (enterButtonBlocked) return
+					void enterMeeting()
+				}}
+			>
+				{enterButtonLabel}
+			</Button>
+		)
+	}
+
+	const hybridBadge =
+		meetingApt?.sessionMode === "hybrid" ? (
+			<Badge variant="secondary" className="mt-2">
+				{isGuestInvite
+					? // Guests in the lobby were assigned REN (their link is the meeting link); read-only.
+						sessionModeDisplayLabel(meetingApt, "other", "remote")
+					: sessionModeDisplayLabel(
+							meetingApt,
+							isEnpForAppointment ? "enp" : isClientForAppointment ? "client" : "other"
+						)}
+			</Badge>
+		) : null
+	const witnessSlots = (meetingApt?.sessionSignerSlots ?? []).filter(
+		slot => slot.role === "witness"
+	)
 
 	return (
-		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+		<div className={cn("mx-auto flex w-full max-w-5xl flex-col", compactLobby ? "gap-3" : "gap-6")}>
 			<header className="space-y-1">
 				<Link
 					href={isGuestInvite ? ("/login" as Route) : lobbyBackHref}
-					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ms-2 inline-flex")}
+					className={cn(
+						buttonVariants({ variant: "ghost", size: "sm" }),
+						"-ms-2 inline-flex",
+						compactLobby && "h-11 px-2 text-sm font-semibold"
+					)}
 				>
 					{isGuestInvite ? "← Account" : lobbyBackLabel}
 				</Link>
 				<h1 className="text-xl font-semibold tracking-tight">Session lobby</h1>
-				<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
+				<p
+					className={cn(
+						"text-muted-foreground max-w-2xl",
+						compactLobby ? "text-[13px] leading-snug" : "text-sm leading-relaxed"
+					)}
+				>
 					{isGuestInvite
 						? "You were invited to join a live notarization. Complete the checks below, then enter the meeting."
 						: isCommissionHearing
@@ -1125,49 +1261,99 @@ export function AppointmentLobbyContent({
 				</p>
 			</header>
 
-			<div className="grid auto-rows-min gap-4 md:grid-cols-2 lg:grid-cols-12">
-				<Card className="h-full lg:col-span-4">
-					<CardHeader>
-						<CardTitle className="text-base">Title</CardTitle>
-						<CardDescription>Subject of this booking.</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<p className="text-base leading-snug font-semibold">{title}</p>
-						{meetingApt?.sessionMode === "hybrid" ? (
-							<Badge variant="secondary" className="mt-2">
-								{isGuestInvite
-									? // Guests in the lobby were assigned REN (their link is the meeting link); read-only.
-										sessionModeDisplayLabel(meetingApt, "other", "remote")
-									: sessionModeDisplayLabel(
-											meetingApt,
-											isEnpForAppointment ? "enp" : isClientForAppointment ? "client" : "other"
-										)}
-							</Badge>
-						) : null}
-					</CardContent>
-				</Card>
+			<div
+				className={
+					compactLobby
+						? "flex flex-col gap-3"
+						: "grid auto-rows-min gap-4 md:grid-cols-2 lg:grid-cols-12"
+				}
+			>
+				{compactLobby ? (
+					<Card className="gap-0 py-0" data-testid="lobby-summary-card">
+						<CardContent className="px-3.5 py-3">
+							<div className="flex flex-wrap items-baseline gap-x-1.5">
+								<p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+									Title
+								</p>
+								<p className="text-muted-foreground text-xs leading-snug">Subject of this booking.</p>
+							</div>
+							<p className="mt-0.5 text-base leading-snug font-bold">{title}</p>
+							{hybridBadge}
+							<div className="mt-2.5 flex flex-wrap items-baseline gap-x-1.5">
+								<p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+									Participants
+								</p>
+								<p className="text-muted-foreground text-xs leading-snug">
+									Parties joining this booking.
+								</p>
+							</div>
+							<div className="mt-1.5 grid grid-cols-2 gap-2">
+								<div className="bg-muted/40 min-w-0 rounded-[10px] px-2.5 py-2">
+									<p className="text-muted-foreground text-[11px] leading-tight font-semibold tracking-wide uppercase">
+										{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
+									</p>
+									<p className="mt-0.5 text-sm font-semibold break-words">{clientLabel}</p>
+								</div>
+								<div className="bg-muted/40 min-w-0 rounded-[10px] px-2.5 py-2">
+									<p className="text-muted-foreground text-[11px] leading-tight font-semibold tracking-wide uppercase">
+										{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
+									</p>
+									<p className="mt-0.5 text-sm font-semibold break-words">{enpLabel}</p>
+								</div>
+								{witnessSlots.map((slot, index, witnesses) => (
+									<div
+										key={`witness-slot-${index}-${slot.scheduledAt}`}
+										className="bg-muted/40 min-w-0 rounded-[10px] px-2.5 py-2"
+									>
+										<p className="text-muted-foreground text-[11px] leading-tight font-semibold tracking-wide uppercase">
+											{witnesses.length > 1 ? `Witness ${index + 1}` : "Witness"}
+										</p>
+										<p className="mt-0.5 text-sm font-semibold">Expected in session</p>
+										{slot.scheduledAt ? (
+											<p className="text-muted-foreground mt-0.5 text-xs">
+												{new Date(slot.scheduledAt).toLocaleString()}
+											</p>
+										) : null}
+									</div>
+								))}
+							</div>
+						</CardContent>
+					</Card>
+				) : null}
 
-				<Card className="h-full lg:col-span-8">
-					<CardHeader>
-						<CardTitle className="text-base">Participants</CardTitle>
-						<CardDescription>Parties joining this booking.</CardDescription>
-					</CardHeader>
-					<CardContent className="grid gap-3 sm:grid-cols-2">
-						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-								{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
-							</p>
-							<p className="mt-1 text-sm font-medium">{clientLabel}</p>
-						</div>
-						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-								{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
-							</p>
-							<p className="mt-1 text-sm font-medium">{enpLabel}</p>
-						</div>
-						{(meetingApt?.sessionSignerSlots ?? [])
-							.filter(slot => slot.role === "witness")
-							.map((slot, index, witnesses) => (
+				{compactLobby ? null : (
+					<Card className="h-full lg:col-span-4">
+						<CardHeader>
+							<CardTitle className="text-base">Title</CardTitle>
+							<CardDescription>Subject of this booking.</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<p className="text-base leading-snug font-semibold">{title}</p>
+							{hybridBadge}
+						</CardContent>
+					</Card>
+				)}
+
+				{compactLobby ? null : (
+					<Card className="h-full lg:col-span-8">
+						<CardHeader>
+							<CardTitle className="text-base">Participants</CardTitle>
+							<CardDescription>Parties joining this booking.</CardDescription>
+						</CardHeader>
+						<CardContent className="grid gap-3 sm:grid-cols-2">
+							<div className="bg-muted/40 rounded-lg px-3 py-2.5">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
+								</p>
+								<p className="mt-1 text-sm font-medium">{clientLabel}</p>
+							</div>
+							<div className="bg-muted/40 rounded-lg px-3 py-2.5">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
+								</p>
+								<p className="mt-1 text-sm font-medium">{enpLabel}</p>
+							</div>
+							{witnessSlots.map((slot, index, witnesses) => (
 								<div
 									key={`witness-slot-${index}-${slot.scheduledAt}`}
 									className="bg-muted/40 rounded-lg px-3 py-2.5"
@@ -1183,63 +1369,104 @@ export function AppointmentLobbyContent({
 									) : null}
 								</div>
 							))}
-					</CardContent>
-				</Card>
+						</CardContent>
+					</Card>
+				)}
 
-				{!isGuestInvite && !isConsultation ? (
-					<DailyLivenessSessionGate className="lg:col-span-6" onVerifiedChange={setIdentityOk} />
-				) : null}
+				{/*
+				  Desktop: `contents`, so each check stays its own card in the 12-column grid.
+				  Compact: one "Ready to join" card of one-line rows. The same elements render in
+				  both, so switching layout keeps each check's state (camera stream, GPS run).
+				*/}
+				<div
+					data-testid="lobby-checks"
+					className={
+						compactLobby
+							? "bg-card text-card-foreground ring-foreground/10 overflow-hidden rounded-xl text-sm ring-1"
+							: "contents"
+					}
+				>
+					{compactLobby ? (
+						<div className="px-3.5 pt-3 pb-2">
+							<h2 className="text-base leading-snug font-bold">Ready to join</h2>
+							<p className="text-muted-foreground text-xs">
+								Complete verification, then enter the encrypted{" "}
+								{isCommissionHearing ? "hearing" : "meeting"} room.
+							</p>
+						</div>
+					) : null}
 
-				{!isGuestInvite && !isConsultation ? (
-					<LobbyLocationBlocker
-						className={profile?.dailyLivenessRequired === true ? "lg:col-span-6" : "lg:col-span-12"}
-						appointmentId={appointmentId}
-						role={profile?.role ?? "client"}
-						livenessVerified={livenessOk}
-						requiresPriorLiveness={profile?.dailyLivenessRequired === true}
-						skipVpnCheck={isConsultation}
-						onVerifiedChange={setGeoOk}
+					{!isGuestInvite && !isConsultation ? (
+						<DailyLivenessSessionGate
+							className="lg:col-span-6"
+							layout={compactLobby ? "row" : "card"}
+							onVerifiedChange={setIdentityOk}
+						/>
+					) : null}
+
+					{!isGuestInvite && !isConsultation ? (
+						<LobbyLocationBlocker
+							className={profile?.dailyLivenessRequired === true ? "lg:col-span-6" : "lg:col-span-12"}
+							appointmentId={appointmentId}
+							role={profile?.role ?? "client"}
+							livenessVerified={livenessOk}
+							requiresPriorLiveness={profile?.dailyLivenessRequired === true}
+							skipVpnCheck={isConsultation}
+							onVerifiedChange={setGeoOk}
+							variant={compactLobby ? "row" : "card"}
+						/>
+					) : null}
+
+					<LobbyMediaCheck
+						className={attestationGateActive ? "lg:col-span-6" : "lg:col-span-12"}
+						compact={attestationGateActive}
+						layout={compactLobby ? "row" : "card"}
+						release={busy}
+						onReadyChange={setMediaOk}
 					/>
-				) : null}
 
-				<LobbyMediaCheck
-					className={attestationGateActive ? "lg:col-span-6" : "lg:col-span-12"}
-					compact={attestationGateActive}
-					release={busy}
-					onReadyChange={setMediaOk}
-				/>
+					{attestationGateActive && meetingApt ? (
+						<RenSessionAttestationPanel
+							className="lg:col-span-6"
+							appointmentId={appointmentId}
+							role={lobbyAttestationRole}
+							notarizationType={meetingApt.notarizationType}
+							sessionMode={meetingApt.sessionMode}
+							signingMode={documentSigningMode}
+							appearanceMode={
+								meetingApt.sessionMode === "hybrid"
+									? defaultSignerAppearance({
+											sessionMode: "hybrid",
+											isAppointmentClient: isClientForAppointment,
+											isEnp: isEnpForAppointment,
+											clientPreferredAppearance: meetingApt.clientAppearanceMode,
+										})
+									: undefined
+							}
+							acknowledged={attestationAcknowledged}
+							onAcknowledgedChange={onAttestationChange}
+							disabled={busy}
+							attestationText={attestationPreviewText || resolvedLobbyAttestationText}
+							editable={isEnpForAppointment}
+							editableText={isEnpForAppointment ? attestationDraft : undefined}
+							onEditableTextChange={isEnpForAppointment ? setAttestationDraft : undefined}
+							layout={compactLobby ? "row" : "card"}
+						/>
+					) : null}
 
-				{attestationGateActive && meetingApt ? (
-					<RenSessionAttestationPanel
-						className="lg:col-span-6"
-						appointmentId={appointmentId}
-						role={lobbyAttestationRole}
-						notarizationType={meetingApt.notarizationType}
-						sessionMode={meetingApt.sessionMode}
-						signingMode={documentSigningMode}
-						appearanceMode={
-							meetingApt.sessionMode === "hybrid"
-								? defaultSignerAppearance({
-										sessionMode: "hybrid",
-										isAppointmentClient: isClientForAppointment,
-										isEnp: isEnpForAppointment,
-										clientPreferredAppearance: meetingApt.clientAppearanceMode,
-									})
-								: undefined
-						}
-						acknowledged={attestationAcknowledged}
-						onAcknowledgedChange={onAttestationChange}
-						disabled={busy}
-						attestationText={attestationPreviewText || resolvedLobbyAttestationText}
-						editable={isEnpForAppointment}
-						editableText={isEnpForAppointment ? attestationDraft : undefined}
-						onEditableTextChange={isEnpForAppointment ? setAttestationDraft : undefined}
-					/>
-				) : null}
+					{compactLobby && !isGuestInvite ? (
+						<LobbyCheckRow
+							testId="lobby-session-open-row"
+							state={sessionOpen ? "done" : "wait"}
+							title={isCommissionHearing ? "Hearing open" : "Session open"}
+						/>
+					) : null}
+				</div>
 
 				{enpTemplateMissing ? (
 					<AttestationTemplateReadinessCard
 						className="lg:col-span-12"
+						layout={compactLobby ? "inline" : "card"}
 						readiness={templateReadiness}
 						initialNotarizationType={meetingApt?.notarizationType}
 						initialRole="enp"
@@ -1248,16 +1475,27 @@ export function AppointmentLobbyContent({
 					/>
 				) : null}
 
-				<Card className="bg-muted/20 lg:col-span-12">
-					<CardHeader className="border-b">
-						<CardTitle className="text-base">Ready to join</CardTitle>
-						<CardDescription>
-							Complete verification, then enter the encrypted{" "}
-							{isCommissionHearing ? "hearing" : "meeting"} room.
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="space-y-4 pt-4">
-						{!isGuestInvite ? (
+				{/* Compact: the checklist moved into the checks card and the button into the sticky bar. */}
+				<Card
+					className={
+						compactLobby
+							? "gap-0 overflow-visible rounded-none bg-transparent py-0 ring-0 has-[>[data-slot=card-content]:empty]:hidden"
+							: "bg-muted/20 lg:col-span-12"
+					}
+				>
+					{compactLobby ? null : (
+						<CardHeader className="border-b">
+							<CardTitle className="text-base">Ready to join</CardTitle>
+							<CardDescription>
+								Complete verification, then enter the encrypted{" "}
+								{isCommissionHearing ? "hearing" : "meeting"} room.
+							</CardDescription>
+						</CardHeader>
+					)}
+					<CardContent
+						className={compactLobby ? "space-y-3 px-0 empty:hidden" : "space-y-4 pt-4"}
+					>
+						{!isGuestInvite && !compactLobby ? (
 							<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 								{isConsultation || profile?.dailyLivenessRequired !== true ? null : (
 									<LobbyReadinessStep label="Today's liveness" done={identityOk} />
@@ -1293,6 +1531,7 @@ export function AppointmentLobbyContent({
 								expectedSessionSignerCount={meetingApt.expectedSessionSignerCount}
 								appointmentPurpose={meetingApt.appointmentPurpose ?? "notarization"}
 								durationMinutes={meetingApt.durationMinutes}
+								kvRows={compactLobby}
 							/>
 						) : null}
 
@@ -1332,7 +1571,20 @@ export function AppointmentLobbyContent({
 						{meetErr ? <p className="text-destructive text-sm">{meetErr}</p> : null}
 
 						{isEnpForAppointment && commissionBlocked && !isCommissionHearing ? (
-							<p className="text-destructive bg-destructive/5 border-destructive/30 rounded-lg border p-3 text-sm leading-snug">
+							<p
+								className={cn(
+									"text-destructive bg-destructive/5 border-destructive/30 rounded-lg border p-3 text-sm leading-snug",
+									compactLobby && "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px]"
+								)}
+							>
+								{compactLobby ? (
+									<HugeiconsIcon
+										icon={Alert02Icon}
+										strokeWidth={2}
+										className="size-5 shrink-0"
+										aria-hidden
+									/>
+								) : null}
 								Your notarial commission is not active. Update your profile before starting this
 								session.
 							</p>
@@ -1345,32 +1597,11 @@ export function AppointmentLobbyContent({
 							>
 								{REQUESTER_ONLY_CLIENT_INSTRUCTION}
 							</p>
-						) : (
+						) : compactLobby ? null : (
 						<div className="flex flex-wrap items-center gap-3 pt-1">
 							<TooltipProvider delay={100}>
 								<Tooltip>
-									<TooltipTrigger
-										render={
-											<Button
-												size="lg"
-												disabled={busy}
-												aria-disabled={enterButtonBlocked}
-												type="button"
-												className={cn(
-													"min-w-[12rem]",
-													enterButtonBlocked &&
-														!busy &&
-														"hover:bg-primary cursor-not-allowed opacity-70"
-												)}
-												onClick={() => {
-													if (enterButtonBlocked) return
-													void enterMeeting()
-												}}
-											>
-												{enterButtonLabel}
-											</Button>
-										}
-									/>
+									<TooltipTrigger render={renderEnterButton("inline")} />
 									{enterBlockedReason ? (
 										<TooltipContent className="max-w-80 text-left">
 											{enterBlockedReason}
@@ -1383,6 +1614,12 @@ export function AppointmentLobbyContent({
 					</CardContent>
 				</Card>
 			</div>
+
+			{compactLobby && !lobbyRequesterOnly ? (
+				<LobbyStickyEnterBar reason={enterBlockedReason} reasonId={enterReasonId}>
+					{renderEnterButton("sticky")}
+				</LobbyStickyEnterBar>
+			) : null}
 
 			{profile ? (
 				<EnpCommissionBlockedDialog

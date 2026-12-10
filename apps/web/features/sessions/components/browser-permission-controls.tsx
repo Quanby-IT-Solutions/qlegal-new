@@ -12,7 +12,11 @@ interface GeolocationControl extends HTMLElement {
 
 interface UserMediaControl extends HTMLElement {
 	stream: MediaStream | null
-	setConstraints?: (constraints: MediaStreamConstraints) => void
+	/** Takes track constraint sets, not booleans: `{ audio: true }` throws a TypeError. */
+	setConstraints?: (constraints: {
+		audio?: MediaTrackConstraintSet
+		video?: MediaTrackConstraintSet
+	}) => void
 }
 
 const browserControlStyle: React.CSSProperties = {
@@ -27,6 +31,16 @@ const browserControlStyle: React.CSSProperties = {
 	cursor: "pointer",
 }
 
+/** Compact lobby: a full-width, 44px-high control so the native element is easy to tap. */
+const touchControlStyle: React.CSSProperties = {
+	display: "flex",
+	alignItems: "center",
+	justifyContent: "center",
+	boxSizing: "border-box",
+	width: "100%",
+	minHeight: "44px",
+}
+
 /**
  * Chrome's `<geolocation>` control. A click opens the browser permission prompt,
  * including the recovery prompt after location was blocked. Other browsers show
@@ -35,9 +49,15 @@ const browserControlStyle: React.CSSProperties = {
 export function BrowserLocationEnable({
 	onPosition,
 	onDenied,
+	fallbackClassName,
+	touchSize = false,
 }: {
 	onPosition: (position: GeolocationPosition) => void
 	onDenied: () => void
+	/** Extra classes for the fallback button, e.g. a 44px touch size on the compact lobby. */
+	fallbackClassName?: string
+	/** Make the native control full width and at least 44px high. */
+	touchSize?: boolean
 }) {
 	const ref = React.useRef<HTMLElement>(null)
 	const onPositionRef = React.useRef(onPosition)
@@ -63,10 +83,14 @@ export function BrowserLocationEnable({
 	return React.createElement(
 		"geolocation",
 		// eslint-disable-next-line react-hooks/refs
-		{ ref, accuracymode: "precise", style: browserControlStyle },
+		{
+			ref,
+			accuracymode: "precise",
+			style: touchSize ? { ...browserControlStyle, ...touchControlStyle } : browserControlStyle,
+		},
 		<button
 			type="button"
-			className={cn(buttonVariants({ size: "sm" }))}
+			className={cn(buttonVariants({ size: "sm" }), fallbackClassName)}
 			onClick={() => {
 				if (!navigator.geolocation) {
 					onDeniedRef.current()
@@ -91,9 +115,12 @@ export function BrowserLocationEnable({
 export function BrowserCameraEnable({
 	onStream,
 	children,
+	touchSize = false,
 }: {
 	onStream: (stream: MediaStream) => void
 	children: React.ReactNode
+	/** Make the native control full width and at least 44px high. */
+	touchSize?: boolean
 }) {
 	const ref = React.useRef<HTMLElement>(null)
 	const onStreamRef = React.useRef(onStream)
@@ -105,7 +132,14 @@ export function BrowserCameraEnable({
 	React.useEffect(() => {
 		const element = ref.current as UserMediaControl | null
 		if (!element || !("HTMLUserMediaElement" in window)) return
-		element.setConstraints?.({ audio: true, video: true })
+		// An empty set asks for the device with default settings. The element always requests
+		// both devices. A throw here ran inside this effect, so the denied state took the whole
+		// lobby down to the "Something went wrong" screen instead of showing this control.
+		try {
+			element.setConstraints?.({ audio: {}, video: {} })
+		} catch {
+			// The element keeps its default request for both devices.
+		}
 		const onStreamEvent = () => {
 			if (element.stream) onStreamRef.current(element.stream)
 		}
@@ -114,5 +148,9 @@ export function BrowserCameraEnable({
 	}, [])
 
 	// eslint-disable-next-line react-hooks/refs
-	return React.createElement("usermedia", { ref, style: browserControlStyle }, children)
+	return React.createElement(
+		"usermedia",
+		{ ref, style: touchSize ? { ...browserControlStyle, ...touchControlStyle } : browserControlStyle },
+		children
+	)
 }
