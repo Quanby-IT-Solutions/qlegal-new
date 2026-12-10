@@ -12,7 +12,11 @@ interface GeolocationControl extends HTMLElement {
 
 interface UserMediaControl extends HTMLElement {
 	stream: MediaStream | null
-	setConstraints?: (constraints: MediaStreamConstraints) => void
+	/** Takes track constraint sets, not booleans: `{ audio: true }` throws a TypeError. */
+	setConstraints?: (constraints: {
+		audio?: MediaTrackConstraintSet
+		video?: MediaTrackConstraintSet
+	}) => void
 }
 
 const browserControlStyle: React.CSSProperties = {
@@ -35,9 +39,12 @@ const browserControlStyle: React.CSSProperties = {
 export function BrowserLocationEnable({
 	onPosition,
 	onDenied,
+	fallbackClassName,
 }: {
 	onPosition: (position: GeolocationPosition) => void
 	onDenied: () => void
+	/** Extra classes for the fallback button, e.g. a 44px touch size on the compact lobby. */
+	fallbackClassName?: string
 }) {
 	const ref = React.useRef<HTMLElement>(null)
 	const onPositionRef = React.useRef(onPosition)
@@ -66,7 +73,7 @@ export function BrowserLocationEnable({
 		{ ref, accuracymode: "precise", style: browserControlStyle },
 		<button
 			type="button"
-			className={cn(buttonVariants({ size: "sm" }))}
+			className={cn(buttonVariants({ size: "sm" }), fallbackClassName)}
 			onClick={() => {
 				if (!navigator.geolocation) {
 					onDeniedRef.current()
@@ -105,7 +112,14 @@ export function BrowserCameraEnable({
 	React.useEffect(() => {
 		const element = ref.current as UserMediaControl | null
 		if (!element || !("HTMLUserMediaElement" in window)) return
-		element.setConstraints?.({ audio: true, video: true })
+		// An empty set asks for the device with default settings. The element always requests
+		// both devices. A throw here ran inside this effect, so the denied state took the whole
+		// lobby down to the "Something went wrong" screen instead of showing this control.
+		try {
+			element.setConstraints?.({ audio: {}, video: {} })
+		} catch {
+			// The element keeps its default request for both devices.
+		}
 		const onStreamEvent = () => {
 			if (element.stream) onStreamRef.current(element.stream)
 		}
