@@ -451,20 +451,34 @@ export function usePostpaidUsageQuery(
 /** Accounting/admin: itemized usage for a target ENP. */
 export function useAdminEnpPostpaidUsageQuery(
 	enpUserId: string | null,
-	selection: { statementId?: string | null; periodKey?: string | null },
+	selection: {
+		statementId?: string | null
+		periodKey?: string | null
+		billingScope?: "personal" | "firm" | null
+	},
 	limit = 25
 ) {
 	const userId = enpUserId?.trim() || null
 	const statementId = selection.statementId?.trim() || null
 	const periodKey = !statementId ? selection.periodKey?.trim() || null : null
+	const billingScope = selection.billingScope === "firm" ? "firm" : "personal"
 	return useInfiniteQuery({
-		queryKey: [...POSTPAID_QUERY_KEY, "admin-enp-usage", userId, statementId, periodKey, limit],
+		queryKey: [
+			...POSTPAID_QUERY_KEY,
+			"admin-enp-usage",
+			userId,
+			statementId,
+			periodKey,
+			billingScope,
+			limit,
+		],
 		enabled: Boolean(userId),
 		initialPageParam: null as string | null,
 		queryFn: async ({ pageParam }) =>
 			tokensApi().adminListEnpPostpaidUsage({
 				userId,
 				limit,
+				billingScope,
 				...(statementId ? { statementId } : {}),
 				...(periodKey ? { periodKey } : {}),
 				...(pageParam ? { cursor: pageParam } : {}),
