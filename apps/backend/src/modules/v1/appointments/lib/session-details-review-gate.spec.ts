@@ -1,5 +1,7 @@
 import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
+	EDST_SESSION_START_BLOCKED_MESSAGE,
+	sessionStartBlockedByIncompleteEdst,
 	sessionStartBlockedByUnreviewedDetails,
 } from "./session-details-review-gate"
 
@@ -14,6 +16,7 @@ describe("session-details-review-gate", () => {
 
 	it("does not block when no documents carry stamps — receipts are attached in-session", () => {
 		expect(sessionStartBlockedByUnreviewedDetails([], null)).toBe(false)
+		expect(sessionStartBlockedByIncompleteEdst([])).toBe(false)
 	})
 
 	it("blocks while View Details was never saved", () => {
@@ -28,7 +31,16 @@ describe("session-details-review-gate", () => {
 		expect(sessionStartBlockedByUnreviewedDetails([saved], reviewedAt)).toBe(false)
 	})
 
+	it("blocks remote Start REN while any stamped receipt is incomplete", () => {
+		expect(sessionStartBlockedByIncompleteEdst([unsaved])).toBe(true)
+		expect(sessionStartBlockedByIncompleteEdst([saved, unsaved])).toBe(true)
+		expect(sessionStartBlockedByIncompleteEdst([saved])).toBe(false)
+	})
+
 	it("keeps the SE-1 message the UI and the ticket agreed on", () => {
 		expect(DETAILS_REVIEW_REQUIRED_MESSAGE).toBe("Review details and EDST in View Details first")
+		expect(EDST_SESSION_START_BLOCKED_MESSAGE).toBe(
+			"Save the eDST transaction number, payment date, and ATC code before starting this session."
+		)
 	})
 })

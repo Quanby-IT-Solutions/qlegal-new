@@ -9,8 +9,8 @@ import type {
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 import {
-	sessionStartBlockedByIncompleteEdst,
-	sessionStartBlockedByUnreviewedDetails,
+	sessionStartBlockedByEdstQueryState,
+	sessionStartBlockedByUnreviewedDetailsQueryState,
 } from "@/features/edst/lib/edst-session-start-gate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -92,22 +92,26 @@ export function useEdstDocumentsQuery(
 	})
 }
 
-/** True only when stamps exist and at least one BIR receipt is not saved yet. */
+/** True while eDST data is loading/failed, or stamps exist without a saved BIR receipt. */
 export function useSessionStartBlockedByEdst(
 	source: EdstDocumentsSource,
 	id: string | null | undefined,
 	enabled: boolean
 ) {
+	const queryEnabled = enabled && Boolean(id)
 	const query = useEdstDocumentsQuery(source, id ?? "", {
-		enabled: enabled && Boolean(id),
+		enabled: queryEnabled,
 	})
-	if (!enabled || !query.data) return false
-	return sessionStartBlockedByIncompleteEdst(query.data.documents)
+	return sessionStartBlockedByEdstQueryState({
+		enabled: queryEnabled,
+		hasData: Boolean(query.data),
+		documents: query.data?.documents,
+	})
 }
 
 /**
- * SE-1: true while stamped documents exist and the assigned ENP has not saved View
- * Details (`detailsReviewedAt` empty), or a receipt is still unsaved.
+ * SE-1: true while eDST data is loading/failed, stamped documents exist and the assigned
+ * ENP has not saved View Details (`detailsReviewedAt` empty), or a receipt is still unsaved.
  */
 export function useSessionStartBlockedByUnreviewedDetails(
 	source: EdstDocumentsSource,
@@ -115,11 +119,16 @@ export function useSessionStartBlockedByUnreviewedDetails(
 	enabled: boolean,
 	detailsReviewedAt: string | null | undefined
 ) {
+	const queryEnabled = enabled && Boolean(id)
 	const query = useEdstDocumentsQuery(source, id ?? "", {
-		enabled: enabled && Boolean(id),
+		enabled: queryEnabled,
 	})
-	if (!enabled || !query.data) return false
-	return sessionStartBlockedByUnreviewedDetails(query.data.documents, detailsReviewedAt)
+	return sessionStartBlockedByUnreviewedDetailsQueryState({
+		enabled: queryEnabled,
+		hasData: Boolean(query.data),
+		documents: query.data?.documents,
+		detailsReviewedAt,
+	})
 }
 
 function stampDetailsReviewedAt<T extends { detailsReviewedAt?: string | null }>(

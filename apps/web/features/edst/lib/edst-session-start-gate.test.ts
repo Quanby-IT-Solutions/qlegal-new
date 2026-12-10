@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	sessionStartBlockedByEdstQueryState,
 	sessionStartBlockedByIncompleteEdst,
 	sessionStartBlockedByUnreviewedDetails,
+	sessionStartBlockedByUnreviewedDetailsQueryState,
 	sessionStartEdstBlockAppliesToViewer,
 } from "./edst-session-start-gate"
 
@@ -104,5 +106,85 @@ describe("sessionStartBlockedByUnreviewedDetails", () => {
 
 	it("allows start once View Details is saved and every receipt is complete", () => {
 		expect(sessionStartBlockedByUnreviewedDetails([saved], reviewedAt)).toBe(false)
+	})
+})
+
+describe("sessionStartBlockedByEdstQueryState", () => {
+	it("fails closed while eDST documents have not loaded yet", () => {
+		expect(
+			sessionStartBlockedByEdstQueryState({
+				enabled: true,
+				hasData: false,
+				documents: undefined,
+			})
+		).toBe(true)
+	})
+
+	it("does not block when the gate is disabled", () => {
+		expect(
+			sessionStartBlockedByEdstQueryState({
+				enabled: false,
+				hasData: false,
+				documents: undefined,
+			})
+		).toBe(false)
+	})
+
+	it("uses the incomplete-receipt rule once data is present", () => {
+		expect(
+			sessionStartBlockedByEdstQueryState({
+				enabled: true,
+				hasData: true,
+				documents: [unsaved],
+			})
+		).toBe(true)
+		expect(
+			sessionStartBlockedByEdstQueryState({
+				enabled: true,
+				hasData: true,
+				documents: [saved],
+			})
+		).toBe(false)
+		expect(
+			sessionStartBlockedByEdstQueryState({
+				enabled: true,
+				hasData: true,
+				documents: [],
+			})
+		).toBe(false)
+	})
+})
+
+describe("sessionStartBlockedByUnreviewedDetailsQueryState", () => {
+	const reviewedAt = "2026-11-02T01:00:00.000Z"
+
+	it("fails closed while eDST documents have not loaded yet", () => {
+		expect(
+			sessionStartBlockedByUnreviewedDetailsQueryState({
+				enabled: true,
+				hasData: false,
+				documents: undefined,
+				detailsReviewedAt: reviewedAt,
+			})
+		).toBe(true)
+	})
+
+	it("uses the unreviewed-details rule once data is present", () => {
+		expect(
+			sessionStartBlockedByUnreviewedDetailsQueryState({
+				enabled: true,
+				hasData: true,
+				documents: [saved],
+				detailsReviewedAt: null,
+			})
+		).toBe(true)
+		expect(
+			sessionStartBlockedByUnreviewedDetailsQueryState({
+				enabled: true,
+				hasData: true,
+				documents: [saved],
+				detailsReviewedAt: reviewedAt,
+			})
+		).toBe(false)
 	})
 })

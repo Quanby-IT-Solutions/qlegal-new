@@ -430,7 +430,7 @@ export function AppointmentLobbyContent({
 		Boolean(
 			isEnpHint &&
 			aptHint &&
-			aptHint.status === "confirmed" &&
+			(aptHint.status === "confirmed" || aptHint.status === "in_session") &&
 			(aptHint.appointmentPurpose ?? "notarization") !== "consultation"
 		)
 	)
@@ -1029,9 +1029,7 @@ export function AppointmentLobbyContent({
 													: "This meeting is not open yet. Start activates at the scheduled time."
 												: !canEnterMeeting
 													? "You cannot enter this session from the lobby yet."
-													: isEnpForAppointment &&
-														  edstBlocksStartRen &&
-														  enterButtonLabel === "Start REN"
+													: isEnpForAppointment && edstBlocksStartRen
 														? EDST_SESSION_START_BLOCKED_TITLE
 														: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
@@ -1079,7 +1077,7 @@ export function AppointmentLobbyContent({
 	}
 
 	async function enterMeeting() {
-		if (isEnpForAppointment && edstBlocksStartRen && enterButtonLabel === "Start REN") {
+		if (isEnpForAppointment && edstBlocksStartRen) {
 			setMeetErr(EDST_SESSION_START_BLOCKED_TITLE)
 			return
 		}

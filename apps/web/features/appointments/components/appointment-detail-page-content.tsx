@@ -256,30 +256,6 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const locationStatusReady = isLobbyLocationStatusReadyForRedirect(lobbyLocationStatusQ)
 	const locationVerified = lobbyLocationStatusQ.data?.verified === true
 
-	React.useEffect(() => {
-		if (
-			!shouldRedirectAppointmentDetailToLobby({
-				appointment: appointmentPreview,
-				viewerUserId: profile?.id,
-				locationVerified,
-				locationStatusReady,
-				escapedFromLobby,
-			})
-		) {
-			return
-		}
-		router.replace(appointmentLobbyPathFromDetails(appointmentId, profile?.role))
-	}, [
-		appointmentId,
-		appointmentPreview,
-		escapedFromLobby,
-		locationStatusReady,
-		locationVerified,
-		profile?.id,
-		profile?.role,
-		router,
-	])
-
 	const viewerIsAssignedEnp = Boolean(profile?.id && appointmentPreview?.enpId === profile.id)
 	const clientIenSessionActive = Boolean(
 		profile?.id &&
@@ -356,6 +332,32 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			appointmentPreview.sessionMode === "remote"
 		)
 	)
+	React.useEffect(() => {
+		if (
+			!shouldRedirectAppointmentDetailToLobby({
+				appointment: appointmentPreview,
+				viewerUserId: profile?.id,
+				locationVerified,
+				locationStatusReady,
+				escapedFromLobby,
+				edstStartBlocked: Boolean(viewerIsAssignedEnp && edstBlocksStartRen),
+			})
+		) {
+			return
+		}
+		router.replace(appointmentLobbyPathFromDetails(appointmentId, profile?.role))
+	}, [
+		appointmentId,
+		appointmentPreview,
+		edstBlocksStartRen,
+		escapedFromLobby,
+		locationStatusReady,
+		locationVerified,
+		profile?.id,
+		profile?.role,
+		router,
+		viewerIsAssignedEnp,
+	])
 	// SE-1: hybrid sessions and in-person IEN both require View Details / eDST
 	// saved before the ENP can start. Clients must not be blocked by this.
 	const detailsBlockSessionStart = useSessionStartBlockedByUnreviewedDetails(
@@ -746,9 +748,21 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			: showRescheduleAction
 				? "dialog"
 				: null
-	const enpStartBlocked =
-		(startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockSessionStart
-	const mobileEnpPrimary = !mobileEnpLayout ? null : showJoinAction ? (
+	const enpStartBlocked = edstBlocksStartRen || detailsBlockSessionStart
+	const mobileEnpPrimary = !mobileEnpLayout ? null : showJoinAction && enpStartBlocked ? (
+		<Button
+			type="button"
+			disabled
+			title={
+				detailsBlockSessionStart
+					? VIEW_DETAILS_REVIEW_REQUIRED_TITLE
+					: EDST_SESSION_START_BLOCKED_TITLE
+			}
+		>
+			<HugeiconsIcon icon={PlayIcon} strokeWidth={2} className="size-4" />
+			{joinMeetingLabel}
+		</Button>
+	) : showJoinAction ? (
 		<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
 			<HugeiconsIcon icon={PlayIcon} strokeWidth={2} className="size-4" />
 			{joinMeetingLabel}
@@ -946,9 +960,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					{clientJoinsInPersonIen ? "Join session" : "Open signing link"}
 				</Link>
 			) : null}
-			{showStartAction &&
-			!mobileEnpLayout &&
-			((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockSessionStart) ? (
+			{showStartAction && !mobileEnpLayout && enpStartBlocked ? (
 				<TooltipProvider delay={150}>
 					<Tooltip>
 						<TooltipTrigger
@@ -968,9 +980,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					</Tooltip>
 				</TooltipProvider>
 			) : null}
-			{showStartAction &&
-			!mobileEnpLayout &&
-			!((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockSessionStart) ? (
+			{showStartAction && !mobileEnpLayout && !enpStartBlocked ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
 					{startMeetingLabel}
 				</Link>
@@ -1003,7 +1013,29 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					Reschedule
 				</Button>
 			) : null}
-			{showJoinAction && !mobileEnpLayout ? (
+			{showJoinAction && !mobileEnpLayout && isEnpForAppointment && enpStartBlocked ? (
+				<TooltipProvider delay={150}>
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<span tabIndex={0}>
+									<Button type="button" disabled>
+										{joinMeetingLabel}
+									</Button>
+								</span>
+							}
+						/>
+						<TooltipContent>
+							{detailsBlockSessionStart
+								? VIEW_DETAILS_REVIEW_REQUIRED_TITLE
+								: EDST_SESSION_START_BLOCKED_TITLE}
+						</TooltipContent>
+					</Tooltip>
+				</TooltipProvider>
+			) : null}
+			{showJoinAction &&
+			!mobileEnpLayout &&
+			!(isEnpForAppointment && enpStartBlocked) ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
 					{joinMeetingLabel}
 				</Link>

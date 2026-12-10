@@ -33,6 +33,8 @@ type AppointmentForLobbyRedirect = Pick<
  * - Skip when the lobby location check is already done, still loading, or the
  *   person arrived from the lobby via `?from=lobby` (so Back can show details).
  * - Skip when the lobby is not joinable (`canRejoin` is false).
+ * - Skip when the assigned ENP still needs eDST / View Details on this page
+ *   (`edstStartBlocked`) so a live session cannot bounce them past the receipt card.
  * - `locationStatusReady` must be true only after a successful getLobbyStatus
  *   fetch for this mount — not a stale React Query cache from an earlier visit.
  */
@@ -42,6 +44,8 @@ export function shouldRedirectAppointmentDetailToLobby(input: {
 	locationVerified: boolean
 	locationStatusReady: boolean
 	escapedFromLobby: boolean
+	/** Assigned ENP still blocked by incomplete/loading eDST — keep them on details. */
+	edstStartBlocked?: boolean
 }): boolean {
 	if (input.escapedFromLobby) return false
 
@@ -62,6 +66,9 @@ export function shouldRedirectAppointmentDetailToLobby(input: {
 	const isClient = viewerUserId === apt.clientId
 	const isVideoGuest = apt.viewerIsGuestInvitee === true && sessionUsesVideoMeeting(apt.sessionMode)
 	if (!isEnp && !isClient && !isVideoGuest) return false
+
+	// Incomplete eDST must be finished on the appointment detail page, not the lobby.
+	if (isEnp && input.edstStartBlocked) return false
 
 	if (!apt.canRejoin) return false
 	if (!input.locationStatusReady) return false
