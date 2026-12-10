@@ -41,6 +41,10 @@ describe("shouldRedirectAppointmentDetailToLobby", () => {
 		expect(detail({ viewerUserId: "enp_1" })).toBe(true)
 	})
 
+	it("keeps the assigned ENP on details while eDST still blocks Start/Enter REN", () => {
+		expect(detail({ viewerUserId: "enp_1", edstStartBlocked: true })).toBe(false)
+	})
+
 	it("redirects a remote video guest signer who must join", () => {
 		expect(
 			detail({

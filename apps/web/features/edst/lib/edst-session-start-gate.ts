@@ -31,6 +31,35 @@ export function sessionStartBlockedByIncompleteEdst(
 }
 
 /**
+ * Fail closed for Start REN / Enter REN while the eDST list is still loading or failed.
+ * Returning "not blocked" before data arrives let ENPs deep-link into the lobby and skip
+ * the appointment eDST card.
+ */
+export function sessionStartBlockedByEdstQueryState(args: {
+	enabled: boolean
+	documents: readonly EdstReceiptFields[] | undefined
+	hasData: boolean
+}): boolean {
+	if (!args.enabled) return false
+	if (!args.hasData) return true
+	return sessionStartBlockedByIncompleteEdst(args.documents)
+}
+
+/**
+ * Same fail-closed rule for SE-1 View Details / eDST review gates.
+ */
+export function sessionStartBlockedByUnreviewedDetailsQueryState(args: {
+	enabled: boolean
+	documents: readonly EdstReceiptFields[] | undefined
+	hasData: boolean
+	detailsReviewedAt: string | null | undefined
+}): boolean {
+	if (!args.enabled) return false
+	if (!args.hasData) return true
+	return sessionStartBlockedByUnreviewedDetails(args.documents, args.detailsReviewedAt)
+}
+
+/**
  * eDST receipt completion is the assigned ENP's responsibility.
  * Clients must never see the start-block tooltip or a disabled Start/Join
  * button because receipts are missing.
