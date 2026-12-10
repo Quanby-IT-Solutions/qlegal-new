@@ -130,6 +130,8 @@ export function RenSessionAttestationPanel({
 				title="Notarial acknowledgment"
 				chevronLabel="full statement"
 				expandable
+				// The ENP edits the statement in place, so it starts open and not clipped to 2 lines.
+				autoExpand={editable}
 			>
 				{(expanded, setExpanded) => (
 					<div className={cn(LOBBY_CHECK_ROW_INSET, "pb-1")}>
