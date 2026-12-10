@@ -127,7 +127,7 @@ const ACTION_COPY = {
 	"mark-paid": {
 		title: "Mark statement paid?",
 		description:
-			"Use this for payments collected outside Billeroo. The statement is settled without redeeming vouchers and any suspension is lifted.",
+			"Use this for payments collected outside the platform.",
 		confirm: "Mark paid",
 		success: "Statement marked paid",
 	},

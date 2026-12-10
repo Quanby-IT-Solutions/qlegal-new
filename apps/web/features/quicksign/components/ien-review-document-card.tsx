@@ -43,6 +43,7 @@ import {
 } from "@/core/components/ui/collapsible"
 import { Spinner } from "@/core/components/ui/spinner"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { showPopupBlockedBanner } from "@/core/lib/mobile-banner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
@@ -413,6 +414,7 @@ export function IenReviewDocumentCard({
 	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
 	const [qsignPlacementActive, setQsignPlacementActive] = React.useState(false)
+	const [reviewSignersSheetOpen, setReviewSignersSheetOpen] = React.useState(false)
 	const [qsignSignTabOpen, setQsignSignTabOpen] = React.useState(false)
 	const [selectedStage, setSelectedStage] = React.useState<IenDocumentStage | null>(null)
 	const placementFlushRef = React.useRef<(() => Promise<void>) | null>(null)
@@ -1683,6 +1685,15 @@ export function IenReviewDocumentCard({
 			)
 			if (!tab) {
 				toast.error(QSIGN_WORK_POPUP_BLOCKED)
+				// Phones hide the toast: "Open" retries from a tap.
+				showPopupBlockedBanner(() => {
+					const retryTab = openQsignWorkTab(
+						href,
+						`qsign-ien-sign-${qsignWorkSessionId}-${qsignSignDocumentId}`
+					)
+					if (!retryTab) return false
+					trackQsignSignTab(retryTab)
+				})
 				return
 			}
 			trackQsignSignTab(tab)
@@ -1760,6 +1771,8 @@ export function IenReviewDocumentCard({
 					stage: activeStage,
 					nextStepLocked: documentSteps.steps[activeStepIndex + 1]?.state === "locked",
 					isPreSigned: Boolean(isPreSigned),
+					needsSigners: useReviewAddSigners && !reviewSignersReadyForPlot,
+					addSignersDisabled: signersLocked || plotDone || setQuoteSignersMutation.isPending,
 					plotDone,
 					placementActive: qsignPlacementActive,
 					placeLabel: isQsignSigningProvider(project?.signingProvider)
@@ -1798,6 +1811,11 @@ export function IenReviewDocumentCard({
 	// Mobile ENP seal: flat rows on the page; the document (then the notarized copy) lives in a
 	// peeking sheet that carries the step's footer.
 	const mobileSealSheet = isMobile && activeStage === "enp"
+	// Mobile Witnesses: the document moves into a peeking Documents sheet that carries the footer.
+	const mobileWitnessesSheet = isMobile && activeStage === "witnesses"
+	// Mobile Witnesses (pre-signed review): a read-only roster; Add signers is the sticky footer.
+	const mobileReviewRoster = mobileWitnessesSheet && useReviewAddSigners
+	const witnessesSectionCollapsible = quoteSignersSectionCollapsible && !mobileReviewRoster
 	const mobileNotarizedSheet = Boolean(
 		mobileSealSheet && canAccessNotarized && appointmentId && documentFileId
 	)
@@ -1824,6 +1842,9 @@ export function IenReviewDocumentCard({
 
 	function handleMobileFooterAction(key: IenMobileFooterActionKey) {
 		switch (key) {
+			case "add-signers":
+				setReviewSignersSheetOpen(true)
+				return
 			case "continue-to-plot":
 				handleStageChange("plot")
 				return
@@ -1898,7 +1919,7 @@ export function IenReviewDocumentCard({
 							activeIndex={activeStepIndex}
 							onSelectStage={handleStageChange}
 						/>
-						{mobileSealSheet ? null : (
+						{mobileSealSheet || mobileWitnessesSheet ? null : (
 							<p className="text-muted-foreground text-sm leading-snug">{activeStepDescription}</p>
 						)}
 					</div>
@@ -1910,7 +1931,7 @@ export function IenReviewDocumentCard({
 				<div
 					className={cn(
 						"bg-background flex min-w-0 items-center gap-3 rounded-2xl border px-4 py-3",
-						mobileSealSheet && "hidden"
+						(mobileSealSheet || mobileWitnessesSheet) && "hidden"
 					)}
 				>
 					<div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold">
@@ -1982,7 +2003,12 @@ export function IenReviewDocumentCard({
 					/>
 				) : null}
 				<div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
-					<div className={cn("min-w-0", (mobilePreviewInSheet || mobileSealSheet) && "hidden")}>
+					<div
+						className={cn(
+							"min-w-0",
+							(mobilePreviewInSheet || mobileSealSheet || mobileWitnessesSheet) && "hidden"
+						)}
+					>
 						{activeStage === "plot" &&
 						qsignPlacementActive &&
 						isQsignSigningProvider(project?.signingProvider) ? (
@@ -2002,7 +2028,7 @@ export function IenReviewDocumentCard({
 									onDone={() => void handleInlinePlotDone()}
 								/>
 							</div>
-						) : mobilePreviewInSheet || mobileSealSheet ? null : (
+						) : mobilePreviewInSheet || mobileSealSheet || mobileWitnessesSheet ? null : (
 							<IenDocumentPreview
 								documentFileId={documentFileId ?? project?.documentFileId}
 								documentName={documentTitle}
@@ -2090,13 +2116,16 @@ export function IenReviewDocumentCard({
 								{activeStage === "witnesses" ? (
 									<Collapsible
 										id={tourAnchors.ienAddWitnesses}
-										open={quoteSignersSectionCollapsible ? quoteSignersExpanded : true}
+										open={witnessesSectionCollapsible ? quoteSignersExpanded : true}
 										onOpenChange={open => {
-											if (quoteSignersSectionCollapsible) setQuoteSignersExpanded(open)
+											if (witnessesSectionCollapsible) setQuoteSignersExpanded(open)
 										}}
-										className="space-y-3 border-b pb-4"
+										className={cn(
+											"space-y-3 border-b pb-4",
+											mobileReviewRoster && "border-b-0 pb-0"
+										)}
 									>
-										{quoteSignersSectionCollapsible ? (
+										{witnessesSectionCollapsible ? (
 											<CollapsibleTrigger className="group flex w-full items-start justify-between gap-2 text-left">
 												<div className="min-w-0 space-y-1">
 													<p className="text-xs font-medium">Signers for this document</p>
@@ -2125,7 +2154,14 @@ export function IenReviewDocumentCard({
 												/>
 											</CollapsibleTrigger>
 										) : (
-											<p className="text-xs font-medium">Signers for this document</p>
+											<p
+												className={cn(
+													"text-xs font-medium",
+													mobileReviewRoster && "text-base font-semibold tracking-tight"
+												)}
+											>
+												Signers for this document
+											</p>
 										)}
 										<CollapsibleContent className="space-y-2">
 											{!isPreSigned && ienSinglePlot && effectiveLinksSent ? (
@@ -2156,6 +2192,8 @@ export function IenReviewDocumentCard({
 													disabled={signersLocked || plotDone}
 													saving={setQuoteSignersMutation.isPending}
 													onSave={handleSaveReviewSigners}
+													open={reviewSignersSheetOpen}
+													onOpenChange={setReviewSignersSheetOpen}
 												/>
 											) : null}
 											{useReviewAddSigners ? null : (
@@ -2203,12 +2241,16 @@ export function IenReviewDocumentCard({
 												/>
 											)}
 											{!HIDE_SCHEDULE_TIMES && displaySignerSlots.length > 0 ? (
-												<div className="space-y-1.5">
+												<div className={cn("space-y-1.5", mobileReviewRoster && "pt-1")}>
 													<Button
 														type="button"
 														size="sm"
 														variant="outline"
-														className="w-full sm:w-auto"
+														className={cn(
+															"w-full sm:w-auto",
+															mobileWitnessesSheet &&
+																"h-11 rounded-xl text-sm font-semibold sm:w-full"
+														)}
 														disabled={
 															!schedulesEditable ||
 															!schedulesDirty ||
@@ -2220,7 +2262,7 @@ export function IenReviewDocumentCard({
 														{rescheduleSlotsMutation.isPending && <Spinner className="mr-2" />}
 														Update schedules
 													</Button>
-													{!appointmentId ? (
+													{mobileWitnessesSheet ? null : !appointmentId ? (
 														<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 															Schedules were set on Send Quote. Prepare the session to reschedule
 															signers.
@@ -2765,6 +2807,36 @@ export function IenReviewDocumentCard({
 							}
 						/>
 					</>
+				) : mobileWitnessesSheet ? (
+					<>
+						{mobileFooterPlacement === "fixed" ? (
+							<div aria-hidden className={ienPeekSheetSpacerClass(Boolean(mobileFooter))} />
+						) : null}
+						<IenSealDocumentsSheet
+							documentTitle={documentTitle}
+							principalLabel={principalLabel}
+							documentFileId={documentFileId ?? project?.documentFileId ?? null}
+							placement={mobileFooterPlacement}
+							floatingAction={mobileFooterPlacement === "fixed" ? sessionChat.fab : undefined}
+							chips={
+								<IenSealDocumentChips
+									documentIndex={documentIndex}
+									plotted={plotDone && !signingComplete}
+									linksSent={effectiveLinksSent && !enpSigned}
+									linksLabel={isPreSigned ? "Session ready" : "Links sent"}
+								/>
+							}
+							footer={
+								mobileFooter ? (
+									<IenSessionMobileFooter
+										footer={mobileFooter}
+										placement="inline"
+										onAction={handleMobileFooterAction}
+									/>
+								) : undefined
+							}
+						/>
+					</>
 				) : hideMobileFooter && mobileSheetFooter && mobileFooterPlacement === "fixed" ? (
 					<>
 						<div aria-hidden className="h-[calc(7rem+max(1rem,env(safe-area-inset-bottom)))]" />
@@ -2794,7 +2866,7 @@ export function IenReviewDocumentCard({
 				) : null}
 			</div>
 
-			{mobileSealSheet ? sessionChat.sheet : null}
+			{mobileSealSheet || mobileWitnessesSheet ? sessionChat.sheet : null}
 
 			{showEnpLocationAnchor && appointmentId ? (
 				<EnpLocationAnchorCard

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 
 import {
 	REPLACEMENT_CHANGES_SESSION_SIGNERS,
@@ -7,9 +7,13 @@ import {
 	replacementChangesSessionSignersMessage,
 } from "@repo/contracts"
 
+import { getMobileBanners } from "@/core/lib/mobile-banner"
+
 import {
+	dismissReplacementFailureBanner,
 	isReplacementChangesSessionSignersError,
 	replacementChangesSessionSignersToastMessage,
+	showReplacementFailureBanner,
 } from "./replacement-changes-session-signers"
 
 describe("replacementChangesSessionSignersMessage", () => {
@@ -81,5 +85,53 @@ describe("replacementChangesSessionSignersToastMessage", () => {
 				"Could not replace document"
 			)
 		).toBe("Could not replace document")
+	})
+})
+
+describe("replacement failure banner (phones)", () => {
+	afterEach(() => {
+		dismissReplacementFailureBanner("req-1")
+		window.innerWidth = 1024
+	})
+
+	it("shows the failure on a phone and clears it on success", () => {
+		window.innerWidth = 500
+
+		showReplacementFailureBanner(
+			new Error("Storage is full"),
+			"client",
+			"Could not replace",
+			"req-1"
+		)
+
+		expect(getMobileBanners().map(banner => banner.title)).toEqual(["Storage is full"])
+		dismissReplacementFailureBanner("req-1")
+		expect(getMobileBanners()).toEqual([])
+	})
+
+	it("uses the role-aware paid-quote wording", () => {
+		window.innerWidth = 500
+
+		showReplacementFailureBanner(
+			{ code: REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE },
+			"assigned-enp",
+			"Could not replace",
+			"req-1"
+		)
+
+		expect(getMobileBanners()[0]?.title).toBe(
+			replacementChangesSessionSignersMessage("assigned-enp")
+		)
+	})
+
+	it("shows nothing on desktop", () => {
+		showReplacementFailureBanner(
+			new Error("Storage is full"),
+			"client",
+			"Could not replace",
+			"req-1"
+		)
+
+		expect(getMobileBanners()).toEqual([])
 	})
 })

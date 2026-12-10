@@ -4,6 +4,7 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
+import { showPopupBlockedBanner } from "@/core/lib/mobile-banner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
@@ -185,20 +186,9 @@ export function useIenEnpSignCompletion(
 		signMarkTriggeredRef.current = false
 	}, [clearSignWatchers, documentId, meetingId, queryClient, refetchDocumentSigners])
 
-	const openEnpSigningTab = React.useCallback(
-		(signUrl: string) => {
-			if (!meetingId || !documentId || !signUrl.trim()) return
-
-			clearSignWatchers()
-			signMarkTriggeredRef.current = false
-
-			const tab = openDoconchainTab(signUrl)
-			if (!tab) {
-				toast.error(
-					"Could not open signing. Allow pop-ups for this site, then try Sign as notary again."
-				)
-				return
-			}
+	const trackEnpSignTab = React.useCallback(
+		(tab: Window, signUrl: string) => {
+			if (!meetingId || !documentId) return
 
 			sessionStorage.setItem(ienEnpSignPendingStorageKey(meetingId, documentId), String(Date.now()))
 			signPopupWindowRef.current = tab
@@ -226,7 +216,35 @@ export function useIenEnpSignCompletion(
 				document.removeEventListener("visibilitychange", onVisibility)
 			}
 		},
-		[clearSignWatchers, documentId, meetingId, tryOpenSignConfirmDialog]
+		[documentId, meetingId, tryOpenSignConfirmDialog]
+	)
+
+	const openEnpSigningTab = React.useCallback(
+		(signUrl: string) => {
+			if (!meetingId || !documentId || !signUrl.trim()) return
+
+			clearSignWatchers()
+			signMarkTriggeredRef.current = false
+
+			const tab = openDoconchainTab(signUrl)
+			if (!tab) {
+				toast.error(
+					"Could not open signing. Allow pop-ups for this site, then try Sign as notary again."
+				)
+				// Phones hide the toast: "Open" retries from a tap.
+				showPopupBlockedBanner(() => {
+					const retryTab = openDoconchainTab(signUrl)
+					if (!retryTab) return false
+					clearSignWatchers()
+					signMarkTriggeredRef.current = false
+					trackEnpSignTab(retryTab, signUrl)
+				})
+				return
+			}
+
+			trackEnpSignTab(tab, signUrl)
+		},
+		[clearSignWatchers, documentId, meetingId, trackEnpSignTab]
 	)
 
 	const handleConfirmSignDone = React.useCallback(async () => {

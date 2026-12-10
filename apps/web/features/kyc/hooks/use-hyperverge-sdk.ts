@@ -11,6 +11,7 @@ import type {
 	UserProfile,
 } from "@repo/contracts"
 
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	syncAuthProfileCaches,
@@ -156,6 +157,12 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 	useEffect(() => {
 		onCompleteRef.current = options.onComplete
 	}, [options.onComplete])
+	// Toasts are hidden below md, so a declined or failed check also shows in the flow's error text.
+	const isMobile = useIsMobile()
+	const isMobileRef = useRef(isMobile)
+	useEffect(() => {
+		isMobileRef.current = isMobile
+	}, [isMobile])
 
 	const sdkConfigQ = useHypervergeSdkConfigQuery(workflow)
 	const sdkConfig = sdkConfigQ.data
@@ -427,12 +434,14 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 								}
 							} else if (s === "auto_declined" || s === "declined") {
 								toast.error("Verification was declined. You can try again with clearer documents.")
+								if (isMobileRef.current) setError("Verification was declined.")
 							} else if (s === "needs_review" || s === "manual_review") {
 								toast.message("Verification is under review.")
 							} else if (s === "user_cancelled" || s === "user_canceled") {
 								toast.message("Verification cancelled.")
 							} else if (s === "error") {
 								toast.error("Something went wrong during verification.")
+								if (isMobileRef.current) setError("Something went wrong during verification.")
 							}
 							resolve(s)
 						})

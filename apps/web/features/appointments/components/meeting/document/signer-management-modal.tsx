@@ -6,6 +6,7 @@ import {
 	ArrowLeft01Icon,
 	ArrowRight01Icon,
 	ArrowUp01Icon,
+	Cancel01Icon,
 	Mail01Icon,
 	UserIcon,
 	UserMultiple02Icon,
@@ -39,6 +40,8 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { SheetContent } from "@/core/components/ui/sheet"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
@@ -70,6 +73,55 @@ import {
 } from "./signing-order"
 
 type WizardStep = "invite" | "select" | "roles" | "order"
+
+/**
+ * Mobile sheet header Back. Order goes to Select when Roles was skipped (ENP only: no live
+ * signer besides the notary), otherwise to Roles.
+ */
+export function signerWizardBackStep(
+	step: WizardStep,
+	args: { atSessionInviteCap: boolean; liveSignerCount: number }
+): WizardStep | null {
+	switch (step) {
+		case "invite":
+			return null
+		case "select":
+			return args.atSessionInviteCap ? null : "invite"
+		case "roles":
+			return "select"
+		case "order":
+			return args.liveSignerCount === 0 ? "select" : "roles"
+	}
+}
+
+const WIZARD_STEP_TITLE: Record<WizardStep, string> = {
+	invite: "Invite Witness or Principal",
+	select: "Select Signers",
+	roles: "Confirm Roles",
+	order: "Set Signing Order",
+}
+
+/** Stable default: a fresh `{}` per render re-ran the open effect (and its setState) forever. */
+const NO_SIGNER_APPEARANCES: Record<string, SignerAppearance> = {}
+
+const SHEET_FOOTER_BUTTON = "h-12 w-full rounded-xl text-base font-semibold"
+
+/** Desktop keeps the centered dialog; phones (< 768px) get a bottom sheet. */
+function SignerWizardContent({ mobile, children }: { mobile: boolean; children: React.ReactNode }) {
+	if (mobile) {
+		return (
+			<SheetContent
+				side="bottom"
+				showCloseButton={false}
+				data-testid="signer-management-sheet"
+				className="max-h-[92lvh] gap-4 overflow-y-auto overscroll-contain rounded-t-[20px] px-4 pt-0 pb-0"
+			>
+				{children}
+			</SheetContent>
+		)
+	}
+	return <DialogContent className="max-w-lg gap-5 p-6 sm:max-w-xl">{children}</DialogContent>
+}
 
 function lockedRoleFromUploadOrInvite(p: SignerParticipant | undefined): SignerRole | undefined {
 	if (p?.intendedSignerRole === "witness" || p?.intendedSignerRole === "principal") {
@@ -149,7 +201,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	participants,
 	signerUserIds,
 	signerRoles,
-	signerAppearances = {},
+	signerAppearances = NO_SIGNER_APPEARANCES,
 	sessionMode,
 	clientUserId,
 	clientAppearanceMode,
@@ -175,6 +227,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	const [correctInviteEmail, setCorrectInviteEmail] = React.useState<string | null>(null)
 	const queryClient = useQueryClient()
 	const wasOpenRef = React.useRef(false)
+	const isMobile = useIsMobile()
 
 	const enpUserId = React.useMemo(
 		() => participants.find(p => p.role === "enp")?.userId,
@@ -459,6 +512,19 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		[orderedUserIds, orderOptions]
 	)
 
+	const mobileBackStep = signerWizardBackStep(step, {
+		atSessionInviteCap,
+		liveSignerCount: selectedNonEnp.length,
+	})
+	const mobilePrimary =
+		step === "invite"
+			? { label: "Continue", onClick: () => setStep("select") }
+			: step === "select"
+				? { label: "Next", onClick: goNextFromSelect }
+				: step === "roles"
+					? { label: "Next", onClick: goNextFromRoles }
+					: { label: "Save", onClick: () => void handleSave() }
+
 	const stepTitle =
 		step === "invite"
 			? "Invite Witness or Principal"
@@ -497,14 +563,68 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				}}
 				disablePointerDismissal
 			>
-				<DialogContent className="max-w-lg gap-5 p-6 sm:max-w-xl">
-					<DialogHeader>
-						<DialogTitle className="flex items-center gap-2.5 text-base">
-							<HugeiconsIcon icon={UserMultiple02Icon} className="size-5" strokeWidth={2} />
-							{stepTitle}
-						</DialogTitle>
-						<DialogDescription className="text-sm">{stepDescription}</DialogDescription>
-					</DialogHeader>
+				<SignerWizardContent mobile={isMobile}>
+					{isMobile ? (
+						<>
+							<DialogHeader className="bg-popover sticky top-0 z-10 -mx-4 gap-0 border-b px-4 pb-2">
+								<div aria-hidden className="flex h-6 shrink-0 items-center justify-center pt-2">
+									<span className="bg-foreground/80 h-1.5 w-10 rounded-full" />
+								</div>
+								<div className="flex min-h-11 items-center gap-1">
+									{mobileBackStep ? (
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											className="-ml-2 size-10 shrink-0"
+											aria-label={`Back to ${WIZARD_STEP_TITLE[mobileBackStep]}`}
+											onClick={() => setStep(mobileBackStep)}
+										>
+											<HugeiconsIcon icon={ArrowLeft01Icon} className="size-5" strokeWidth={2} />
+										</Button>
+									) : null}
+									<DialogTitle className="flex min-w-0 flex-1 items-center gap-2.5 text-lg font-semibold tracking-tight">
+										{mobileBackStep ? null : (
+											<HugeiconsIcon
+												icon={UserMultiple02Icon}
+												className="size-5 shrink-0"
+												strokeWidth={2}
+											/>
+										)}
+										<span className="truncate">{stepTitle}</span>
+									</DialogTitle>
+									{step === "invite" || step === "select" ? (
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											className="-mr-2 size-10 shrink-0"
+											aria-label="Close"
+											onClick={() => {
+												setInviteDialogOpen(false)
+												onOpenChange(false)
+											}}
+										>
+											<HugeiconsIcon icon={Cancel01Icon} className="size-5" strokeWidth={2} />
+										</Button>
+									) : null}
+								</div>
+							</DialogHeader>
+							{step === "select" ? null : (
+								<DialogDescription className="text-sm leading-snug">
+									{stepDescription}
+								</DialogDescription>
+							)}
+						</>
+					) : (
+						<DialogHeader>
+							<DialogTitle className="flex items-center gap-2.5 text-base">
+								<HugeiconsIcon icon={UserMultiple02Icon} className="size-5" strokeWidth={2} />
+								{stepTitle}
+							</DialogTitle>
+							<DialogDescription className="text-sm">{stepDescription}</DialogDescription>
+						</DialogHeader>
+					)}
 
 					{step === "invite" && !atSessionInviteCap ? (
 						<div className="space-y-3">
@@ -865,66 +985,107 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 						</div>
 					) : null}
 
-					<DialogFooter className="gap-3 sm:justify-between">
-						{step === "invite" ? (
-							<>
-								<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-									Cancel
-								</Button>
-								<Button type="button" onClick={() => setStep("select")}>
-									Continue to Select Signers
-									<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
-								</Button>
-							</>
-						) : null}
-						{step === "select" ? (
-							<>
-								{atSessionInviteCap ? (
+					{isMobile ? (
+						<div
+							data-testid="signer-management-sheet-footer"
+							className="bg-popover sticky bottom-0 z-10 -mx-4 mt-auto grid shrink-0 grid-cols-2 gap-2.5 border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+						>
+							<Button
+								type="button"
+								variant="outline"
+								className={SHEET_FOOTER_BUTTON}
+								onClick={() => onOpenChange(false)}
+							>
+								Cancel
+							</Button>
+							<Button
+								type="button"
+								className={SHEET_FOOTER_BUTTON}
+								disabled={step === "order" && saving}
+								onClick={mobilePrimary.onClick}
+							>
+								{mobilePrimary.label}
+								{step === "order" ? null : <span aria-hidden>›</span>}
+							</Button>
+						</div>
+					) : (
+						<DialogFooter className="gap-3 sm:justify-between">
+							{step === "invite" ? (
+								<>
 									<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 										Cancel
 									</Button>
-								) : (
-									<Button type="button" variant="outline" onClick={() => setStep("invite")}>
+									<Button type="button" onClick={() => setStep("select")}>
+										Continue to Select Signers
+										<HugeiconsIcon
+											icon={ArrowRight01Icon}
+											className="ml-1 size-4"
+											strokeWidth={2}
+										/>
+									</Button>
+								</>
+							) : null}
+							{step === "select" ? (
+								<>
+									{atSessionInviteCap ? (
+										<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+											Cancel
+										</Button>
+									) : (
+										<Button type="button" variant="outline" onClick={() => setStep("invite")}>
+											<HugeiconsIcon
+												icon={ArrowLeft01Icon}
+												className="mr-1 size-4"
+												strokeWidth={2}
+											/>
+											Back
+										</Button>
+									)}
+									<Button type="button" onClick={goNextFromSelect}>
+										Next
+										<HugeiconsIcon
+											icon={ArrowRight01Icon}
+											className="ml-1 size-4"
+											strokeWidth={2}
+										/>
+									</Button>
+								</>
+							) : null}
+							{step === "roles" ? (
+								<>
+									<Button type="button" variant="outline" onClick={() => setStep("select")}>
 										<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
 										Back
 									</Button>
-								)}
-								<Button type="button" onClick={goNextFromSelect}>
-									Next
-									<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
-								</Button>
-							</>
-						) : null}
-						{step === "roles" ? (
-							<>
-								<Button type="button" variant="outline" onClick={() => setStep("select")}>
-									<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
-									Back
-								</Button>
-								<Button type="button" onClick={goNextFromRoles}>
-									Next
-									<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
-								</Button>
-							</>
-						) : null}
-						{step === "order" ? (
-							<>
-								<Button type="button" variant="outline" onClick={() => setStep("roles")}>
-									<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
-									Back
-								</Button>
-								<div className="flex gap-2">
-									<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-										Cancel
+									<Button type="button" onClick={goNextFromRoles}>
+										Next
+										<HugeiconsIcon
+											icon={ArrowRight01Icon}
+											className="ml-1 size-4"
+											strokeWidth={2}
+										/>
 									</Button>
-									<Button type="button" disabled={saving} onClick={() => void handleSave()}>
-										Save
+								</>
+							) : null}
+							{step === "order" ? (
+								<>
+									<Button type="button" variant="outline" onClick={() => setStep("roles")}>
+										<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
+										Back
 									</Button>
-								</div>
-							</>
-						) : null}
-					</DialogFooter>
-				</DialogContent>
+									<div className="flex gap-2">
+										<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+											Cancel
+										</Button>
+										<Button type="button" disabled={saving} onClick={() => void handleSave()}>
+											Save
+										</Button>
+									</div>
+								</>
+							) : null}
+						</DialogFooter>
+					)}
+				</SignerWizardContent>
 			</Dialog>
 
 			{appointmentId ? (

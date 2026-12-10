@@ -4,6 +4,7 @@
  */
 
 export type IenMobileFooterActionKey =
+	| "add-signers"
 	| "continue-to-plot"
 	| "place-field"
 	| "continue-to-parties"
@@ -33,6 +34,9 @@ export function resolveIenMobileFooter(args: {
 	/** State of the next step ("locked" disables Continue). */
 	nextStepLocked: boolean
 	isPreSigned: boolean
+	// Witnesses: pre-signed review documents need signers saved (`signersConfirmedAt`) first.
+	needsSigners?: boolean
+	addSignersDisabled?: boolean
 	// Plot fields
 	plotDone: boolean
 	placementActive: boolean
@@ -55,6 +59,19 @@ export function resolveIenMobileFooter(args: {
 	const none = { status: null, hint: null }
 	switch (args.stage) {
 		case "witnesses":
+			if (args.needsSigners) {
+				return {
+					...none,
+					actions: [
+						{
+							key: "add-signers",
+							label: "Add signers",
+							variant: "default",
+							disabled: Boolean(args.addSignersDisabled),
+						},
+					],
+				}
+			}
 			return {
 				...none,
 				actions: [

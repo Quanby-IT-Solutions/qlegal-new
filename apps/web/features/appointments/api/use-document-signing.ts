@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import type { IenAttestationRole } from "@repo/contracts"
 
+import { showPopupBlockedBanner } from "@/core/lib/mobile-banner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
@@ -313,45 +314,58 @@ export function useDocumentSigning(meetingId: string) {
 					return
 				}
 
-				const signTab = openDoconchainTab(link)
+				const signLink: string = link
+				const armSignTab = (signTab: Window) => {
+					toast.message("Signing opened in a new tab", {
+						description:
+							"If Blockchain asks you to log in, close that tab and click Sign document again — or open the link on your phone.",
+						duration: 10_000,
+					})
+
+					signPopupWindowRef.current = signTab
+					signPopupDocumentIdRef.current = documentId
+					signPopupOpenedAtRef.current = Date.now()
+
+					lastQuietCheckAtRef.current = 0
+					const onSignTabMaybeClosed = () => {
+						void handleSignTabMaybeDone(documentId)
+					}
+
+					signPollIntervalRef.current = setInterval(onSignTabMaybeClosed, POLL_MS)
+
+					const onFocus = () => {
+						void handleSignTabMaybeDone(documentId, { returnedToApp: true })
+					}
+					const onVisibility = () => {
+						if (document.visibilityState === "visible") {
+							void handleSignTabMaybeDone(documentId, { returnedToApp: true })
+						}
+					}
+					window.addEventListener("focus", onFocus)
+					document.addEventListener("visibilitychange", onVisibility)
+					signListenersCleanupRef.current = () => {
+						window.removeEventListener("focus", onFocus)
+						document.removeEventListener("visibilitychange", onVisibility)
+					}
+				}
+
+				const signTab = openDoconchainTab(signLink)
 				if (!signTab) {
 					toast.error(
 						"Could not open signing. Allow pop-ups for this site, then try Sign Document again."
 					)
+					// Phones hide the toast: "Open" retries from a tap, then arms the same watchers.
+					showPopupBlockedBanner(() => {
+						const retryTab = openDoconchainTab(signLink)
+						if (!retryTab) return false
+						clearSignWatchers()
+						signMarkTriggeredRef.current = false
+						armSignTab(retryTab)
+					})
 					return
 				}
 
-				toast.message("Signing opened in a new tab", {
-					description:
-						"If Blockchain asks you to log in, close that tab and click Sign document again — or open the link on your phone.",
-					duration: 10_000,
-				})
-
-				signPopupWindowRef.current = signTab
-				signPopupDocumentIdRef.current = documentId
-				signPopupOpenedAtRef.current = Date.now()
-
-				lastQuietCheckAtRef.current = 0
-				const onSignTabMaybeClosed = () => {
-					void handleSignTabMaybeDone(documentId)
-				}
-
-				signPollIntervalRef.current = setInterval(onSignTabMaybeClosed, POLL_MS)
-
-				const onFocus = () => {
-					void handleSignTabMaybeDone(documentId, { returnedToApp: true })
-				}
-				const onVisibility = () => {
-					if (document.visibilityState === "visible") {
-						void handleSignTabMaybeDone(documentId, { returnedToApp: true })
-					}
-				}
-				window.addEventListener("focus", onFocus)
-				document.addEventListener("visibilitychange", onVisibility)
-				signListenersCleanupRef.current = () => {
-					window.removeEventListener("focus", onFocus)
-					document.removeEventListener("visibilitychange", onVisibility)
-				}
+				armSignTab(signTab)
 			} catch (e) {
 				toast.error(getOrpcMutationErrorMessage(e, "Could not open document signing."))
 			} finally {

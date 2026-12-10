@@ -32,9 +32,11 @@ import {
 
 import { useUploadDocumentReviewFileVersionMutation } from "../api/document-review.hooks"
 import {
+	dismissReplacementFailureBanner,
 	isReplacementChangesSessionSignersError,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID,
 	replacementChangesSessionSignersToastMessage,
+	showReplacementFailureBanner,
 } from "../lib/replacement-changes-session-signers"
 import {
 	replacementRequiresUnsigned,
@@ -135,6 +137,7 @@ export function UploadReviewFileVersionButton({
 			toast.success(
 				`Uploaded a new version of ${target.displayName ?? "the document"}. Please review it before proceeding.`
 			)
+			dismissReplacementFailureBanner(request.id)
 			if (await pdfFileHasPriorSignature(pdf)) toast.info(PRESIGNED_PDF_NOTICE)
 			setPending(null)
 		} catch (e) {
@@ -146,6 +149,7 @@ export function UploadReviewFileVersionButton({
 						: `replace-review-file:${request.id}`,
 				}
 			)
+			showReplacementFailureBanner(e, viewer, "Could not upload the new version", request.id)
 		} finally {
 			inFlightRef.current = false
 			setUploading(false)

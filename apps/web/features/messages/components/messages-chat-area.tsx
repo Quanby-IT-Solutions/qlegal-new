@@ -33,6 +33,7 @@ import {
 } from "@/core/components/ui/sheet"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { cn, getInitials } from "@/core/lib/utils"
 import { SalesPrefilledEnterpriseForm } from "@/features/enterprise-prefilled-forms/components/sales-prefilled-enterprise-form"
 import {
@@ -138,6 +139,8 @@ function hasGroupBreak(previous: Message | undefined, current: Message): boolean
 
 export function MessagesChatArea() {
 	const pathname = usePathname()
+	// Toasts are hidden below md, so a failed send is marked in the composer on phones.
+	const isMobile = useIsMobile()
 	const {
 		selectedConversation,
 		selectedId,
@@ -153,6 +156,8 @@ export function MessagesChatArea() {
 		setDraft,
 		sendMessage,
 		isSending,
+		sendFailed,
+		retrySend,
 		clearSelectedConversation,
 		isPeerTyping,
 		typingParticipantName,
@@ -665,6 +670,16 @@ export function MessagesChatArea() {
 							{draftHasBlock ? (
 								<p className="text-red-700 dark:text-red-300 text-xs" role="alert">
 									This message can&apos;t be sent.
+								</p>
+							) : isMobile && sendFailed ? (
+								<p role="alert" className="text-xs">
+									<button
+										type="button"
+										onClick={() => (pendingFile ? void handleSubmit() : retrySend())}
+										className="text-red-700 dark:text-red-300 underline underline-offset-2"
+									>
+										Not sent, tap to retry
+									</button>
 								</p>
 							) : draftMasked && draftMaskedText !== draft ? (
 								<p className="text-muted-foreground text-xs">

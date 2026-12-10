@@ -1,6 +1,8 @@
 import { render } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { dismissMobileBanner, getMobileBanners } from "@/core/lib/mobile-banner"
+
 import { EnpDocumentUploadNotifier } from "./enp-document-upload-notifier"
 
 const mocks = vi.hoisted(() => ({
@@ -33,6 +35,9 @@ vi.mock("@/services/orpc/client", () => ({
 	orpc: {
 		documentReviewRequest: {
 			list: { key: () => ["orpc", "documentReviewRequest", "list"] },
+			listFailedUploadAttempts: {
+				key: () => ["orpc", "documentReviewRequest", "listFailedUploadAttempts"],
+			},
 		},
 	},
 	orpcClient: { documentReviewRequest: { get: vi.fn() } },
@@ -78,6 +83,8 @@ describe("EnpDocumentUploadNotifier", () => {
 
 	afterEach(() => {
 		mocks.handlers.clear()
+		window.innerWidth = 1024
+		for (const banner of getMobileBanners()) dismissMobileBanner(banner.id)
 	})
 
 	it("toasts shared-pool uploads in personal workspace", () => {
@@ -132,5 +139,39 @@ describe("EnpDocumentUploadNotifier", () => {
 		expect(mocks.push).toHaveBeenCalledWith(
 			"/appointments?tab=reviews&review=rev-pending-2"
 		)
+	})
+
+	describe("failed client upload", () => {
+		const payload = { attemptId: "att-1", clientName: "Ana Cruz", viaQrInvite: false }
+
+		it("shows a banner on phones", () => {
+			window.innerWidth = 500
+			render(<EnpDocumentUploadNotifier />)
+
+			mocks.handlers.get("document-review:failed-upload-attempt")?.(payload as never)
+
+			expect(getMobileBanners()).toEqual([
+				{
+					id: "failed-upload-att-1",
+					title: "Client upload did not go through",
+					description: "Ana Cruz tried to upload to you, but it did not go through.",
+				},
+			])
+		})
+
+		it("shows no banner on desktop, where the toast still appears", () => {
+			render(<EnpDocumentUploadNotifier />)
+
+			mocks.handlers.get("document-review:failed-upload-attempt")?.({
+				...payload,
+				attemptId: "att-2",
+			} as never)
+
+			expect(mocks.toastMessage).toHaveBeenCalledWith(
+				"Client upload did not go through",
+				expect.anything()
+			)
+			expect(getMobileBanners()).toEqual([])
+		})
 	})
 })

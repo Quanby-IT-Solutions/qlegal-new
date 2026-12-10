@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
+import { showMobileBanner } from "@/core/lib/mobile-banner"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
@@ -47,10 +48,16 @@ export function IdentityRealtimeSync() {
 						toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
 							description: IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE,
 						})
+						showMobileBanner({
+							id: "identity-decision",
+							title: IDENTITY_DUPLICATE_BLOCKED_TITLE,
+							description: IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE,
+						})
 					} else if (profile.identityStatus === "rejected") {
 						toast.error("Identity verification declined", {
 							description: "Your identity verification was not approved. You can try again.",
 						})
+						showMobileBanner({ id: "identity-decision", title: "Identity verification declined" })
 					}
 				})
 				.catch(() => undefined)
