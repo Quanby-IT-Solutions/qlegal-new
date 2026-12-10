@@ -33,6 +33,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { useMobileKeyboardOpen } from "@/core/hooks/use-mobile-keyboard-open"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
@@ -216,7 +217,10 @@ function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
 /**
  * Compact lobby only: pins the existing Start/Enter button to the bottom of the screen with
  * its blocked reason spelled out above it (desktop shows that reason as a tooltip). A
- * spacer of the bar's measured height keeps the last card scrollable above it.
+ * spacer of the bar's measured height keeps the last card scrollable above it. It hides
+ * while the on-screen keyboard is open, so it does not crowd a field the person is typing in
+ * (the ENP's statement), and comes back unchanged afterwards. In a short landscape phone it
+ * shrinks to one row: reason on the left, button on the right.
  */
 function LobbyStickyEnterBar({
 	reason,
@@ -229,6 +233,7 @@ function LobbyStickyEnterBar({
 }) {
 	const barRef = React.useRef<HTMLDivElement>(null)
 	const [barHeight, setBarHeight] = React.useState<number | null>(null)
+	const keyboardOpen = useMobileKeyboardOpen(true)
 
 	React.useLayoutEffect(() => {
 		const bar = barRef.current
@@ -245,17 +250,30 @@ function LobbyStickyEnterBar({
 		<>
 			<div
 				aria-hidden
-				className="h-36 shrink-0"
+				className={cn("h-36 shrink-0", keyboardOpen && "hidden")}
 				style={barHeight === null ? undefined : { height: barHeight }}
 			/>
+			{/*
+			  The bottom padding adds `env(safe-area-inset-bottom)`. That is 0 until the viewport meta
+			  has `viewport-fit=cover` (`layout.tsx` is unchanged on purpose). Without it iOS already
+			  keeps a fixed bottom bar above the home indicator, so nothing is clipped. The term only
+			  starts to apply once `viewportFit: "cover"` is set.
+			*/}
 			<div
 				ref={barRef}
 				data-testid="lobby-sticky-enter-bar"
-				className="bg-background/95 border-border fixed inset-x-0 bottom-0 z-40 border-t px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_16px_rgb(16_24_40/0.06)] backdrop-blur-sm"
+				className={cn(
+					"bg-background/95 border-border fixed inset-x-0 bottom-0 z-40 border-t px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_16px_rgb(16_24_40/0.06)] backdrop-blur-sm",
+					"short-landscape:pt-2 short-landscape:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]",
+					keyboardOpen && "hidden"
+				)}
 			>
-				<div className="mx-auto w-full max-w-5xl">
+				<div className="mx-auto w-full max-w-5xl short-landscape:flex short-landscape:items-center short-landscape:gap-3">
 					{reason ? (
-						<p id={reasonId} className="text-foreground mb-2 text-[13px] leading-snug font-bold">
+						<p
+							id={reasonId}
+							className="text-foreground mb-2 text-[13px] leading-snug font-bold short-landscape:mb-0 short-landscape:min-w-0 short-landscape:flex-1 short-landscape:text-xs"
+						>
 							{reason}
 						</p>
 					) : null}
@@ -1175,7 +1193,7 @@ export function AppointmentLobbyContent({
 				type="button"
 				className={cn(
 					placement === "sticky"
-						? "h-12 w-full rounded-xl text-base font-semibold"
+						? "h-12 w-full rounded-xl text-base font-semibold short-landscape:h-11 short-landscape:w-48 short-landscape:shrink-0"
 						: "min-w-[12rem]",
 					enterButtonBlocked && !busy && "hover:bg-primary cursor-not-allowed opacity-70"
 				)}
@@ -1428,7 +1446,7 @@ export function AppointmentLobbyContent({
 						/>
 					) : null}
 
-					{compactLobby ? (
+					{compactLobby && !isGuestInvite ? (
 						<LobbyCheckRow
 							testId="lobby-session-open-row"
 							state={sessionOpen ? "done" : "wait"}
