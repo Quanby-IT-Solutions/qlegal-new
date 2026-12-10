@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CameraMicrophone01Icon } from "@hugeicons/core-free-icons"
+import { Cancel01Icon, CameraMicrophone01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
@@ -270,12 +270,18 @@ export function LobbyMediaCheck({
 				autoExpand={denied}
 				details={
 					<div className="space-y-2">
-						<p className="text-muted-foreground text-xs leading-snug">
-							This check asks the browser for both devices before you enter, so the meeting does
-							not fail on a permission error.
-						</p>
+						{/* Denied: the status line already carries the browser guidance, as in the mockup. */}
+						{denied ? null : (
+							<p className="text-muted-foreground text-xs leading-snug">
+								This check asks the browser for both devices before you enter, so the meeting does
+								not fail on a permission error.
+							</p>
+						)}
 						{denied ? (
-							<BrowserCameraEnable onStream={stream => adoptStream(stream, generationRef.current)}>
+							<BrowserCameraEnable
+								touchSize
+								onStream={stream => adoptStream(stream, generationRef.current)}
+							>
 								<Button
 									type="button"
 									className="h-12 w-full rounded-xl text-base font-semibold"
@@ -288,7 +294,7 @@ export function LobbyMediaCheck({
 					</div>
 				}
 			>
-				<div className={cn(LOBBY_CHECK_ROW_INSET, "mt-0.5 flex items-center gap-2.5")}>
+				<div className={cn(LOBBY_CHECK_ROW_INSET, "mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-2")}>
 					<div className="bg-muted relative size-11 shrink-0 overflow-hidden rounded-lg">
 						<video
 							ref={videoRef}
@@ -299,12 +305,21 @@ export function LobbyMediaCheck({
 							aria-label="Camera preview"
 						/>
 						{ready && !release ? null : (
-							<div className="text-muted-foreground absolute inset-0 grid place-items-center">
-								<HugeiconsIcon icon={CameraMicrophone01Icon} className="size-5" strokeWidth={1.75} />
+							<div
+								className={cn(
+									"absolute inset-0 grid place-items-center",
+									denied ? "text-destructive" : "text-muted-foreground"
+								)}
+							>
+								<HugeiconsIcon
+									icon={denied ? Cancel01Icon : CameraMicrophone01Icon}
+									className="size-5"
+									strokeWidth={denied ? 2.2 : 1.75}
+								/>
 							</div>
 						)}
 					</div>
-					<div className="min-w-0 flex-1">
+					<div className="min-w-[72px] flex-1">
 						<p className="text-xs leading-tight font-semibold">
 							<span className="block">Microphone</span>
 							<span
@@ -322,7 +337,11 @@ export function LobbyMediaCheck({
 							type="button"
 							variant={ready ? "outline" : "default"}
 							disabled={requesting || release}
-							className="h-11 shrink-0 rounded-xl px-3 text-sm font-semibold"
+							// The long idle label takes its own full-width line, so the meter keeps its width at 360-390px.
+							className={cn(
+								"h-11 rounded-xl px-3 text-sm font-semibold",
+								requesting || ready ? "shrink-0" : "w-full"
+							)}
 							onClick={() => void requestAccess()}
 						>
 							{requesting
