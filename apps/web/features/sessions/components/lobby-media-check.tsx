@@ -21,6 +21,7 @@ import {
 	type LobbyMediaIssue,
 } from "../lib/lobby-media-access"
 import { BrowserCameraEnable } from "./browser-permission-controls"
+import { LobbyCheckRow, LOBBY_CHECK_ROW_INSET } from "./lobby-check-row"
 
 function stopStream(stream: MediaStream | null) {
 	stream?.getTracks().forEach(track => track.stop())
@@ -71,6 +72,7 @@ export function LobbyMediaCheck({
 	onReadyChange,
 	release = false,
 	compact = false,
+	layout = "card",
 }: {
 	className?: string
 	onReadyChange?: (ready: boolean) => void
@@ -78,6 +80,11 @@ export function LobbyMediaCheck({
 	release?: boolean
 	/** Denser card chrome when the check sits beside the acknowledgment — preview stays large. */
 	compact?: boolean
+	/**
+	 * `row`: one line of the compact lobby checks card — 44px preview, mic meter and the
+	 * same button on one line. Same permission flow and copy as the card.
+	 */
+	layout?: "card" | "row"
 }) {
 	const videoRef = React.useRef<HTMLVideoElement>(null)
 	const levelRef = React.useRef<HTMLDivElement>(null)
@@ -219,10 +226,23 @@ export function LobbyMediaCheck({
 		}
 	}, [release, requestAccess])
 
+	// `layout` is a dependency: switching card <-> row mounts a new meter bar to drive.
 	React.useEffect(() => {
 		if (!ready || release || !meterStream) return
 		return attachMicMeter(meterStream, levelRef.current)
-	}, [ready, release, meterStream])
+	}, [ready, release, meterStream, layout])
+
+	// Switching card <-> row mounts a new <video>. Give it the stream that is already live.
+	React.useEffect(() => {
+		const video = videoRef.current
+		if (!video || !meterStream || video.srcObject === meterStream) return
+		try {
+			video.srcObject = meterStream
+			void video.play()?.catch(() => {})
+		} catch {
+			// The preview is extra. The permission is what unblocks the meeting.
+		}
+	}, [layout, meterStream])
 
 	const status = release
 		? "Camera and microphone are allowed. Opening the meeting releases the preview."
@@ -233,6 +253,89 @@ export function LobbyMediaCheck({
 				: issue
 					? lobbyMediaIssueMessage(issue)
 					: "Allow the camera and microphone before entering the session."
+
+	if (layout === "row") {
+		const denied = issue === "denied" && !ready && !release
+		return (
+			<LobbyCheckRow
+				testId="lobby-media-row"
+				className={className}
+				state={ready || release ? "done" : requesting ? "spin" : issue ? "failed" : "wait"}
+				title="Camera and microphone"
+				status={
+					<span className={cn("text-xs", issue && !ready ? "text-destructive" : undefined)}>
+						{status}
+					</span>
+				}
+				autoExpand={denied}
+				details={
+					<div className="space-y-2">
+						<p className="text-muted-foreground text-xs leading-snug">
+							This check asks the browser for both devices before you enter, so the meeting does
+							not fail on a permission error.
+						</p>
+						{denied ? (
+							<BrowserCameraEnable onStream={stream => adoptStream(stream, generationRef.current)}>
+								<Button
+									type="button"
+									className="h-12 w-full rounded-xl text-base font-semibold"
+									onClick={() => void requestAccess()}
+								>
+									Allow camera and microphone
+								</Button>
+							</BrowserCameraEnable>
+						) : null}
+					</div>
+				}
+			>
+				<div className={cn(LOBBY_CHECK_ROW_INSET, "mt-0.5 flex items-center gap-2.5")}>
+					<div className="bg-muted relative size-11 shrink-0 overflow-hidden rounded-lg">
+						<video
+							ref={videoRef}
+							className={cn("size-full object-cover", ready && !release ? "block" : "hidden")}
+							autoPlay
+							muted
+							playsInline
+							aria-label="Camera preview"
+						/>
+						{ready && !release ? null : (
+							<div className="text-muted-foreground absolute inset-0 grid place-items-center">
+								<HugeiconsIcon icon={CameraMicrophone01Icon} className="size-5" strokeWidth={1.75} />
+							</div>
+						)}
+					</div>
+					<div className="min-w-0 flex-1">
+						<p className="text-xs leading-tight font-semibold">
+							<span className="block">Microphone</span>
+							<span
+								className={cn("block", ready ? "text-emerald-600" : "text-muted-foreground")}
+							>
+								{ready ? "Receiving audio" : "Waiting for access"}
+							</span>
+						</p>
+						<div className="bg-muted mt-1.5 h-1.5 overflow-hidden rounded-full">
+							<div ref={levelRef} className="bg-primary h-full w-full origin-left scale-x-[0.04]" />
+						</div>
+					</div>
+					{denied ? null : (
+						<Button
+							type="button"
+							variant={ready ? "outline" : "default"}
+							disabled={requesting || release}
+							className="h-11 shrink-0 rounded-xl px-3 text-sm font-semibold"
+							onClick={() => void requestAccess()}
+						>
+							{requesting
+								? "Requesting access…"
+								: ready
+									? "Test again"
+									: "Allow camera and microphone"}
+						</Button>
+					)}
+				</div>
+			</LobbyCheckRow>
+		)
+	}
 
 	return (
 		<Card className={cn("flex h-full flex-col overflow-visible", className)}>

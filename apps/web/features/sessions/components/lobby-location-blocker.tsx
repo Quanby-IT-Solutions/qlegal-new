@@ -37,6 +37,7 @@ import {
 	useQuickVpnCheck,
 } from "@/features/sessions/api/location-verification.hooks"
 import { BrowserLocationEnable } from "@/features/sessions/components/browser-permission-controls"
+import { LobbyCheckRow } from "@/features/sessions/components/lobby-check-row"
 import { LocationErrorDialog } from "@/features/sessions/components/dialogs/location-error-dialog"
 import { VpnDetectedDialog } from "@/features/sessions/components/dialogs/vpn-detected-dialog"
 import {
@@ -106,8 +107,9 @@ interface LobbyLocationBlockerProps {
 	/**
 	 * `steps`: a flat heading with Network check and GPS rows (IEN mobile gate). Same pipeline,
 	 * dialogs and recovery controls as the card.
+	 * `row`: one line of the compact lobby checks card. Same pipeline, copy, dialogs and controls.
 	 */
-	variant?: "card" | "steps"
+	variant?: "card" | "steps" | "row"
 }
 
 interface VpnInfo {
@@ -759,6 +761,101 @@ export function LobbyLocationBlocker({
 						</p>
 					) : null}
 				</section>
+				{dialogs}
+			</>
+		)
+	}
+
+	if (variant === "row") {
+		const active = livenessVerified && pipelineActive
+		const failed =
+			locationStatus === "vpn_detected" ||
+			locationStatus === "error" ||
+			locationStatus === "permission_denied" ||
+			locationStatus === "unavailable" ||
+			locationStatus === "timeout"
+		const rowState = !active
+			? "wait"
+			: locationStatus === "verified"
+				? "done"
+				: failed
+					? "failed"
+					: "spin"
+		const showPreciseLocation = locationStatus === "permission_denied" && !locationRecoveryFailed
+		// Same messages as the card. Only the pre-liveness hint moves behind the chevron.
+		const note = !livenessVerified
+			? null
+			: !pipelineActive
+				? "Check the acknowledgment to start the location check."
+				: locationStatus === "vpn_detected"
+					? verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_OUTSIDE_COUNTRY"
+						? "A device location outside the Philippines can't join this meeting."
+						: verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_GPS_UNAVAILABLE"
+							? "Allow location access and turn off any VPN or private relay, then try again."
+							: 'Turn off any VPN or private relay, then tap "Try again". If you aren\'t using one, use the report option.'
+					: vpnCheckResult?.decision === "warn" && locationStatus !== "verified"
+						? (vpnCheckResult.warning ?? GPS_FIRST_NETWORK_NOTICE)
+						: showPreciseLocation
+							? null
+							: locationStatus !== "verified"
+								? permissionPromptMessage
+								: null
+		return (
+			<>
+				<LobbyCheckRow
+					testId="lobby-location-row"
+					className={className}
+					state={rowState}
+					title={title}
+					status={
+						<span
+							className={cn(
+								rowState === "done" && "font-semibold text-emerald-700",
+								rowState === "failed" && "text-destructive font-semibold"
+							)}
+						>
+							{statusLabel}
+						</span>
+					}
+					autoExpand={active && failed}
+					details={
+						<div className="space-y-1.5">
+							<p className="text-muted-foreground text-xs leading-snug">
+								{description ??
+									(skipVpnCheck
+										? requiresPriorLiveness
+											? "After identity liveness is complete, we request GPS and verify you are in the Philippines."
+											: "We request GPS and verify you are in the Philippines."
+										: requiresPriorLiveness
+											? "After identity liveness is complete, we look at your network and then confirm your device is in the Philippines."
+											: "We look at your network and then confirm your device is in the Philippines.")}
+							</p>
+							{!livenessVerified ? (
+								<p className="text-muted-foreground text-xs leading-snug">
+									{awaitingLivenessMessage}
+								</p>
+							) : null}
+							{showPreciseLocation ? (
+								<div className="pt-1.5">
+									<BrowserLocationEnable
+										onPosition={acceptBrowserLocation}
+										onDenied={() => setLocationRecoveryFailed(true)}
+										fallbackClassName="h-11 w-full rounded-xl px-4 text-[15px] font-semibold"
+									/>
+								</div>
+							) : null}
+						</div>
+					}
+				>
+					{note ? (
+						<p
+							className="text-muted-foreground mr-2 ml-[34px] pb-1 text-xs leading-snug"
+							role="status"
+						>
+							{note}
+						</p>
+					) : null}
+				</LobbyCheckRow>
 				{dialogs}
 			</>
 		)
