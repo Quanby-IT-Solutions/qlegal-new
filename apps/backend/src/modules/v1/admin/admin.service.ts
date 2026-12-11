@@ -195,7 +195,10 @@ import {
 } from "../onboarding/hyperverge-manual-review-sync.service"
 import { hypervergeRecordMissing } from "../onboarding/lib/hyperverge-txn-not-found"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
-import { atomicCreditTokenWalletAgainstDebt } from "../payments/lib/atomic-balance"
+import {
+	atomicCreditTokenWalletAgainstDebt,
+	resolvePersonalWorkspaceSubOrgIdTx,
+} from "../payments/lib/atomic-balance"
 import { isPaymentInSubOrgScope, PAYMENT_SCOPE_MESSAGE } from "../payments/lib/payment-tenant-scope"
 import {
 	PaymentRefundService,
@@ -6962,7 +6965,11 @@ export class AdminService {
 		/** Free Qredits always credit the shared personal pool (usable in personal + firm). */
 		const workspace = input.workspace ?? "personal"
 		const { ensureClientPersonalSubOrgId } = await import("@/common/session/resolve-user-workspace")
-		const workspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
+		// Same org spend reads via loadSharedBonusTokens (enp_profiles.sub_org_id first).
+		let workspaceSubOrgId = await resolvePersonalWorkspaceSubOrgIdTx(db, input.enpUserId)
+		if (!workspaceSubOrgId) {
+			workspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
+		}
 		if (workspace === "firm") {
 			const firmId = await firmSubOrgIdForEnpUser(input.enpUserId)
 			if (!firmId) {
