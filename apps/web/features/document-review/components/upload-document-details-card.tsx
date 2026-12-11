@@ -21,10 +21,14 @@ import { cn } from "@/core/lib/utils"
 import type { WizardNotarizationType } from "../lib/constants"
 import type { NotarizationDocumentDetails } from "../lib/notarization-request-details"
 import {
+	applyDocumentSigningStatus,
 	changePartyType,
 	createEmptySigner,
+	firstVisibleSignerIndex,
 	setUploaderNotSigner,
+	setUploaderNotSignerForClient,
 	setUploadSignerCount,
+	signerDisplayNumber,
 	signerPatchForAccountPick,
 	signerPatchForClearedAccount,
 	signerPatchForPendingInvite,
@@ -405,7 +409,10 @@ export function SignerSigningStatusFields({
 	errors = {},
 	anchors,
 	segmented = false,
+	label,
 }: {
+	/** Replaces the default question (client upload asks once for the whole document). */
+	label?: string
 	/** Compact mobile layout: the two answers as one-row segmented buttons. */
 	segmented?: boolean
 	/** Guided upload anchors: the "already signed?" choice and the date/place pair. */
@@ -425,9 +432,10 @@ export function SignerSigningStatusFields({
 			{unsignedOnly ? null : (
 				<ChoiceGroup
 					label={
-						isUploader
+						label ??
+						(isUploader
 							? "Have you already signed this document?"
-							: "Has this person already signed the document?"
+							: "Has this person already signed the document?")
 					}
 					value={value.signingType}
 					options={signingTypeOptions(isUploader)}
@@ -536,7 +544,10 @@ function SignerFields({
 	compact = false,
 	open = true,
 	onToggle,
+	displayNumber,
 }: {
+	/** "Signer N" as the client counts it; a hidden requester-only uploader row is skipped. */
+	displayNumber?: number
 	/**
 	 * Compact mobile layout: an accordion row (label, one summary line, chip) and tighter
 	 * fields with paired names, one-row choices and info buttons instead of helper text.
@@ -569,7 +580,7 @@ function SignerFields({
 }) {
 	const at = (field: string) => errors[`signers.${index}.${field}`]
 	const id = (field: string) => `${idPrefix}signer-${index}-${field}`
-	const heading = signer.isUploader ? "You (signer 1)" : `Signer ${index + 1}`
+	const heading = signer.isUploader ? "You (signer 1)" : `Signer ${displayNumber ?? index + 1}`
 	const namesLocked =
 		!signer.isUploader && signer.accountStatus === "linked" && Boolean(signer.accountNamesLocked)
 	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
@@ -957,8 +968,205 @@ function SignerFields({
 }
 
 /**
- * Client upload: "I'm one of the signers" (on by default; off saves the uploader as
- * requester-only) and the number of signers, which adds or removes signer rows.
+ * Client upload: one signer, with only what the notary needs to invite them: name and
+ * email. Role and capacity default to principal / individual when saved (the notary can
+ * change both on the quote), and "already signed?" is asked once for the whole document.
+ */
+function ClientSignerRow({
+	idPrefix,
+	index,
+	displayNumber,
+	signer,
+	uploader,
+	uploaderNameEditable,
+	accountEmailSearch,
+	otherSignerEmails,
+	guideKey,
+	errors,
+	disabled,
+	onChange,
+	onRemove,
+	showMethod,
+}: {
+	idPrefix: string
+	/** Position in `draft.signers`, which error keys use. */
+	index: number
+	displayNumber: number
+	signer: UploadSignerDraft
+	uploader: UploaderIdentity
+	uploaderNameEditable: boolean
+	accountEmailSearch: boolean
+	otherSignerEmails: ReadonlyArray<string>
+	guideKey?: string
+	errors: UploadDocumentDraftErrors
+	disabled: boolean
+	onChange: (patch: Partial<UploadSignerDraft>) => void
+	onRemove?: () => void
+	/** Hybrid documents: each signer picks Online or In person. */
+	showMethod: boolean
+}) {
+	const at = (field: string) => errors[`signers.${index}.${field}`]
+	const id = (field: string) => `${idPrefix}signer-${index}-${field}`
+	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
+	const heading = signer.isUploader ? `Signer ${displayNumber} (you)` : `Signer ${displayNumber}`
+	const namesLocked =
+		!signer.isUploader && signer.accountStatus === "linked" && Boolean(signer.accountNamesLocked)
+	const removeLabel = `Remove signer ${displayNumber}`
+	return (
+		<fieldset
+			className="border-border/80 min-w-0 space-y-4 rounded-xl border p-3 sm:p-4"
+			aria-label={signer.isUploader ? "Your details" : `Signer ${displayNumber}`}
+		>
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<legend className="text-sm font-semibold">{heading}</legend>
+				{onRemove ? (
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon"
+						onClick={onRemove}
+						disabled={disabled}
+						aria-label={removeLabel}
+						className="text-destructive hover:bg-destructive/10 hover:text-destructive size-11 shrink-0"
+					>
+						<HugeiconsIcon icon={Cancel01Icon} className="size-5" />
+					</Button>
+				) : null}
+			</div>
+			{signer.isUploader ? (
+				<div className="grid gap-3 sm:grid-cols-2">
+					<div className="sm:col-span-2">
+						<TextField
+							id={id("email")}
+							label="Email"
+							value={signer.email}
+							readOnly
+							disabled={disabled}
+						/>
+					</div>
+					{uploaderNameEditable ? (
+						<div className="space-y-1.5 sm:col-span-2" data-guide-field={anchor("name")}>
+							<p className="text-muted-foreground text-xs">
+								Use your full legal name as it appears on your government ID. Changes here also
+								update your profile.
+							</p>
+							<div className="grid gap-3 sm:grid-cols-2">
+								<TextField
+									id={id("first-name")}
+									label="First name"
+									value={signer.firstName}
+									onChange={firstName => onChange({ firstName })}
+									disabled={disabled}
+									error={at("firstName")}
+								/>
+								<TextField
+									id={id("last-name")}
+									label="Last name"
+									value={signer.lastName}
+									onChange={lastName => onChange({ lastName })}
+									disabled={disabled}
+									error={at("lastName")}
+								/>
+							</div>
+						</div>
+					) : (
+						<div className="sm:col-span-2">
+							<TextField
+								id={id("name")}
+								label="Full legal name"
+								value={uploaderDisplayName(uploader)}
+								readOnly
+								disabled={disabled}
+								anchor={anchor("name")}
+							/>
+							<p className="text-muted-foreground mt-1.5 text-xs">
+								Filled in from your account. To change it, update your profile.
+							</p>
+						</div>
+					)}
+				</div>
+			) : (
+				<>
+					{accountEmailSearch ? (
+						<SignerAccountEmailField
+							id={id("email")}
+							helper={
+								signer.accountStatus === "pending_invite"
+									? `No ${brand.shortName} account uses this email yet. We'll send their signing invitation here so they can sign up with it.`
+									: "We'll send their signing invitation here. Search an existing account, or type a new email."
+							}
+							value={signer.email}
+							onChange={email => onChange(signerPatchForTypedEmail(signer, email))}
+							onPickAccount={account => onChange(signerPatchForAccountPick(account))}
+							onClearAccount={() => onChange(signerPatchForClearedAccount())}
+							onAddAsNewSigner={email => onChange(signerPatchForPendingInvite(email))}
+							linked={signer.accountStatus === "linked"}
+							pendingInvite={signer.accountStatus === "pending_invite"}
+							excludeEmails={otherSignerEmails}
+							disabled={disabled}
+							error={at("email")}
+							anchor={anchor("email")}
+						/>
+					) : (
+						<TextField
+							id={id("email")}
+							label="Email"
+							helper="We'll send their signing invitation here. Use their own email, not yours."
+							type="email"
+							value={signer.email}
+							onChange={email => onChange({ email })}
+							disabled={disabled}
+							error={at("email")}
+							anchor={anchor("email")}
+						/>
+					)}
+					<div className="grid gap-3 sm:grid-cols-2" data-guide-field={anchor("name")}>
+						<TextField
+							id={id("first-name")}
+							label="First name"
+							value={signer.firstName}
+							onChange={firstName => onChange({ firstName })}
+							readOnly={namesLocked}
+							disabled={disabled}
+							error={at("firstName")}
+						/>
+						<TextField
+							id={id("last-name")}
+							label="Last name"
+							value={signer.lastName}
+							onChange={lastName => onChange({ lastName })}
+							readOnly={namesLocked}
+							disabled={disabled}
+							error={at("lastName")}
+						/>
+						{namesLocked ? (
+							<p className="text-muted-foreground text-xs sm:col-span-2">
+								Filled in from their {brand.shortName} account. To use a different person, choose
+								Change signer.
+							</p>
+						) : null}
+					</div>
+				</>
+			)}
+			{showMethod ? (
+				<ChoiceGroup
+					label="How will this signer join?"
+					value={signer.method}
+					options={SIGNER_METHOD_OPTIONS}
+					onChange={method => onChange({ method })}
+					disabled={disabled}
+					error={at("method")}
+					anchor={anchor("method")}
+				/>
+			) : null}
+		</fieldset>
+	)
+}
+
+/**
+ * Client upload: "I am not a signer" (unticked by default, so the uploader is Signer 1;
+ * ticked saves the uploader as requester-only) and the number of signers, which adds or
+ * removes signer rows.
  */
 function SignerCountFields({
 	idPrefix,
@@ -978,41 +1186,43 @@ function SignerCountFields({
 	notSignerAnchor?: string
 }) {
 	const count = uploadSignerCount(draft)
-	const isSigner = !draft.uploaderNotSigner
+	const notSigner = Boolean(draft.uploaderNotSigner)
 	const minimum = 1
 	const setCount = (next: number) => onDraftChange(setUploadSignerCount(draft, next))
 	return (
 		<div className="space-y-4">
 			<label
-				htmlFor={`${idPrefix}-is-signer`}
+				htmlFor={`${idPrefix}-not-signer`}
 				data-guide-field={notSignerAnchor}
 				className={cn(
 					"border-primary/30 bg-primary/5 flex min-h-14 w-full cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3.5",
-					isSigner && "border-primary bg-primary/10 ring-primary/30 ring-1",
+					notSigner && "border-primary bg-primary/10 ring-primary/30 ring-1",
 					disabled && "cursor-not-allowed opacity-60"
 				)}
 			>
 				<Checkbox
-					id={`${idPrefix}-is-signer`}
-					checked={isSigner}
+					id={`${idPrefix}-not-signer`}
+					checked={notSigner}
 					disabled={disabled}
-					onCheckedChange={value => {
-						const next = setUploaderNotSigner(draft, value !== true)
-						// Ticking it back on keeps the rows; the uploader is simply a signer again.
-						onDraftChange(next.partyType ? next : setUploadSignerCount(next, 1))
-					}}
-					aria-describedby={`${idPrefix}-is-signer-help`}
+					onCheckedChange={value =>
+						onDraftChange(setUploaderNotSignerForClient(draft, value === true))
+					}
+					aria-labelledby={`${idPrefix}-not-signer-label`}
+					aria-describedby={`${idPrefix}-not-signer-help`}
 					className="mt-0.5 size-5"
 				/>
 				<span className="min-w-0 space-y-1">
-					<span className="block text-sm leading-snug font-semibold">
-						I&apos;m one of the signers
+					<span
+						id={`${idPrefix}-not-signer-label`}
+						className="block text-sm leading-snug font-semibold"
+					>
+						I am not a signer
 					</span>
 					<span
-						id={`${idPrefix}-is-signer-help`}
+						id={`${idPrefix}-not-signer-help`}
 						className="text-muted-foreground block text-xs leading-relaxed"
 					>
-						Uploading for someone else? Untick this if you won&apos;t sign. You won&apos;t need to
+						Uploading for someone else? Tick this if you won&apos;t sign. You won&apos;t need to
 						join the session.
 					</span>
 				</span>
@@ -1020,9 +1230,9 @@ function SignerCountFields({
 			<div className="space-y-1.5" data-guide-field={anchor}>
 				<Label id={`${idPrefix}signer-count-label`}>Number of signers</Label>
 				<p id={`${idPrefix}signer-count-help`} className="text-muted-foreground text-xs">
-					{isSigner
-						? "Count yourself and everyone else who signs this document."
-						: "Count everyone who signs this document. You are not counted."}
+					{notSigner
+						? "Count everyone who signs this document. You are not counted."
+						: "Count yourself and everyone else who signs this document."}
 				</p>
 				<div
 					role="group"
@@ -1323,13 +1533,80 @@ export function UploadDocumentDetailsCard({
 						/>
 					)
 				) : null}
+				{clientMinimal && draft.partyType ? (
+					<SignerSigningStatusFields
+						idPrefix={`${idPrefix}signing-`}
+						isUploader
+						label={
+							draft.uploaderNotSigner
+								? "Has this document already been signed?"
+								: "Have you already signed this document?"
+						}
+						value={signers[Math.max(0, firstVisibleSignerIndex(draft))]!}
+						onChange={patch => onDraftChange(applyDocumentSigningStatus(draft, patch))}
+						disabled={disabled}
+						unsignedOnly={mustBeUnsigned}
+						anchors={
+							guideKey
+								? { signed: `${guideKey}-signed`, details: `${guideKey}-signed-details` }
+								: undefined
+						}
+						errors={{
+							signingType:
+								shown[`signers.${Math.max(0, firstVisibleSignerIndex(draft))}.signingType`],
+							signedAt: shown[`signers.${Math.max(0, firstVisibleSignerIndex(draft))}.signedAt`],
+							signedLocation:
+								shown[`signers.${Math.max(0, firstVisibleSignerIndex(draft))}.signedLocation`],
+						}}
+					/>
+				) : null}
 				{draft.partyType
 					? signers.map((signer, signerIndex) =>
-							signer.isUploader && draft.uploaderNotSigner ? null : (
+							signer.isUploader && draft.uploaderNotSigner ? null : clientMinimal ? (
+								<ClientSignerRow
+									key={signer.key}
+									idPrefix={idPrefix}
+									index={signerIndex}
+									displayNumber={signerDisplayNumber(draft, signerIndex)}
+									signer={signer}
+									uploader={uploader}
+									uploaderNameEditable={uploaderNameEditable}
+									accountEmailSearch={accountEmailSearch}
+									otherSignerEmails={[
+										...(uploader.email ? [uploader.email] : []),
+										...draft.signers
+											.filter(
+												(other, otherIndex) => otherIndex !== signerIndex && !other.isUploader
+											)
+											.map(other => other.email),
+									]}
+									guideKey={guideKey ? `${guideKey}-s${signerIndex}` : undefined}
+									errors={shown}
+									disabled={disabled}
+									onChange={patch => updateSigner(signerIndex, patch)}
+									showMethod={multiple && draft.mode === "hybrid"}
+									onRemove={
+										signer.isUploader || uploadSignerCount(draft) <= 1
+											? undefined
+											: () =>
+													onDraftChange(
+														setUploadSignerCount(
+															{
+																...draft,
+																partyType: "multiple",
+																signers: draft.signers.filter((_, i) => i !== signerIndex),
+															},
+															uploadSignerCount(draft) - 1
+														)
+													)
+									}
+								/>
+							) : (
 								<SignerFields
 									key={signer.key}
 									idPrefix={idPrefix}
 									index={signerIndex}
+									displayNumber={signerDisplayNumber(draft, signerIndex)}
 									signer={signer}
 									uploader={uploader}
 									multiple={multiple}

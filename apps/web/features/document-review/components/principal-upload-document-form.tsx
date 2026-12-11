@@ -1449,7 +1449,9 @@ export function PrincipalUploadDocumentForm({
 						fileObjectId: doc.fileObjectId,
 						displayName: doc.displayName,
 						purposeOfNotarization: details.purposeOfNotarization.trim(),
-						signingDetails: uploadDraftToSigningDetails(draftFor(doc.fileObjectId), uploader),
+						signingDetails: uploadDraftToSigningDetails(draftFor(doc.fileObjectId), uploader, {
+							clientMinimal: true,
+						}),
 					}
 				}),
 				proposedSlots: scheduledSlotIso

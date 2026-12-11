@@ -176,7 +176,40 @@ function signerCount(scope: ReturnType<typeof within>) {
 	return within(scope.getByRole("group", { name: "Number of signers" })).getByRole("status")
 }
 
+/** Hidden documents stay in the DOM under aria-hidden, so look only at the one on screen. */
+function maybeVisibleField(label: string): HTMLElement | null {
+	return (
+		screen.queryAllByLabelText(label).find(node => node.closest("[aria-hidden='true']") === null) ??
+		null
+	)
+}
+
+function visibleField(label: string): HTMLElement {
+	const node = maybeVisibleField(label)
+	if (!node) throw new Error(`No visible field labelled ${label}`)
+	return node
+}
+
 function pick(scope: ReturnType<typeof within>, group: string, option: string) {
+	// Client upload: the slim signer rows have no role or "signing for" choice (they default
+	// to principal / individual), and "already signed?" is asked once for the document.
+	if (
+		group === "Who are you signing for?" ||
+		group === "Who is this person signing for?" ||
+		group === "What is this person's role?"
+	)
+		return
+	if (
+		group === "Have you already signed this document?" ||
+		group === "Has this person already signed the document?"
+	) {
+		fireEvent.click(
+			within(
+				screen.getByRole("radiogroup", { name: "Have you already signed this document?" })
+			).getByRole("radio", { name: option })
+		)
+		return
+	}
 	if (group === "Who signs this document?") {
 		setSignerCount(scope, option.startsWith("Only me") ? 1 : 2)
 		return
@@ -199,8 +232,8 @@ function signAsUploader(scope: ReturnType<typeof within>, status: "pre_signed" |
 	pick(you, "Who are you signing for?", "Myself (individual)")
 	if (status === "pre_signed") {
 		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-		fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-		fireEvent.change(you.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
+		fireEvent.change(visibleField("Date signed"), { target: { value: "2026-10-30" } })
+		fireEvent.change(visibleField("Place signed"), { target: { value: "Quezon City" } })
 		return
 	}
 	pick(you, "Have you already signed this document?", "No, not yet (for signature)")
@@ -318,9 +351,8 @@ describe("Principal upload autofill (QUA-380)", () => {
 					{ name: "In person (IEN)" }
 				)
 			).toBeChecked()
-			const you = within(two.getByRole("group", { name: "Your details" }))
-			expect(you.getByRole("radio", { name: "Yes, already signed (pre-signed)" })).toBeChecked()
-			expect(you.getByLabelText("Place signed")).toHaveValue("Quezon City")
+			expect(two.getByRole("radio", { name: "Yes, already signed (pre-signed)" })).toBeChecked()
+			expect(visibleField("Place signed")).toHaveValue("Quezon City")
 		})
 	}, 60_000)
 
@@ -345,10 +377,9 @@ describe("Principal upload autofill (QUA-380)", () => {
 					{ name: "In person (IEN)" }
 				)
 			).toBeChecked()
-			const you = within(two.getByRole("group", { name: "Your details" }))
-			expect(you.getByRole("radio", { name: "Yes, already signed (pre-signed)" })).toBeChecked()
-			expect(you.getByLabelText("Date signed")).toHaveValue("2026-10-30")
-			expect(you.getByLabelText("Place signed")).toHaveValue("Quezon City")
+			expect(two.getByRole("radio", { name: "Yes, already signed (pre-signed)" })).toBeChecked()
+			expect(visibleField("Date signed")).toHaveValue("2026-10-30")
+			expect(visibleField("Place signed")).toHaveValue("Quezon City")
 		})
 	}, 60_000)
 
@@ -504,8 +535,8 @@ describe("Principal upload autofill (QUA-380)", () => {
 			const you = within(two.getByRole("group", { name: "Your details" }))
 			pick(you, "Who are you signing for?", "Myself (individual)")
 			pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-			fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-			fireEvent.change(you.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
+			fireEvent.change(visibleField("Date signed"), { target: { value: "2026-10-30" } })
+			fireEvent.change(visibleField("Place signed"), { target: { value: "Quezon City" } })
 			const signer = within(two.getByRole("group", { name: "Signer 2" }))
 			fireEvent.change(signer.getByLabelText("First name"), { target: { value: "Maria" } })
 			fireEvent.change(signer.getByLabelText("Last name"), { target: { value: "Clara" } })
@@ -529,14 +560,13 @@ describe("Principal upload autofill (QUA-380)", () => {
 			const you = within(two.getByRole("group", { name: "Your details" }))
 			pick(you, "Who are you signing for?", "Myself (individual)")
 			pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-			fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-			fireEvent.change(you.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
+			fireEvent.change(visibleField("Date signed"), { target: { value: "2026-10-30" } })
+			fireEvent.change(visibleField("Place signed"), { target: { value: "Quezon City" } })
 			const signer = within(two.getByRole("group", { name: "Signer 2" }))
 			fireEvent.change(signer.getByLabelText("First name"), { target: { value: "Maria" } })
 			fireEvent.change(signer.getByLabelText("Last name"), { target: { value: "Clara" } })
 			fireEvent.change(signer.getByLabelText("Email"), { target: { value: "maria@example.com" } })
 			pick(signer, "What is this person's role?", "Witness")
-			pick(signer, "Has this person already signed the document?", "No, not yet (for signature)")
 		})
 		await onDocument(user, "one.pdf", one => {
 			setPurpose(one, "Source only")
@@ -564,8 +594,11 @@ describe("Principal upload autofill (QUA-380)", () => {
 		})
 		expect(documents[1]!.signingDetails.parties[1]).toMatchObject({
 			email: "maria@example.com",
-			role: "witness",
-			signingStatus: "to_sign",
+			role: "client",
+			principalCapacity: "individual",
+			// "Already signed?" is one answer for the whole document.
+			signingStatus: "pre_signed",
+			signedLocation: "Quezon City",
 		})
 		expect(JSON.stringify(documents[0])).not.toContain("maria@example.com")
 	}, 60_000)
