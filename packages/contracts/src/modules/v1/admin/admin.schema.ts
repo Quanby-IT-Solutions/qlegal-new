@@ -244,6 +244,11 @@ export const AdminIdentityAuditSchema = z.object({
 	hvDecisionReady: z.boolean(),
 	/** Approved, but the ID images or OCR were never saved; a superadmin sync fetches them once. */
 	kycArtifactsMissing: z.boolean(),
+	/**
+	 * HyperVerge Results API has no record for this KYC ID (purged or never retained).
+	 * Sync cannot apply a decision; use Admin → Users → Upload manual ID (or ask the user to redo KYC).
+	 */
+	hvRecordMissing: z.boolean(),
 	/** Latest incomplete-KYC support outreach email for this transaction, if any. */
 	outreachEmailedAt: z.string().nullable(),
 	/** How many outreach emails admins have sent for this transaction. */

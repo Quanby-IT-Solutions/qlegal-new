@@ -193,6 +193,7 @@ import {
 	hvManualDecisionReady,
 	kycArtifactsMissing,
 } from "../onboarding/hyperverge-manual-review-sync.service"
+import { hypervergeRecordMissing } from "../onboarding/lib/hyperverge-txn-not-found"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import { atomicCreditTokenWalletAgainstDebt } from "../payments/lib/atomic-balance"
 import { isPaymentInSubOrgScope, PAYMENT_SCOPE_MESSAGE } from "../payments/lib/payment-tenant-scope"
@@ -2797,6 +2798,7 @@ export class AdminService {
 				reviewerNotes: meta.reason ?? null,
 				hvDecisionReady: hvManualDecisionReady(t.rawResponseJson),
 				kycArtifactsMissing: kycArtifactsMissing(t),
+				hvRecordMissing: hypervergeRecordMissing(t.rawResponseJson),
 				outreachEmailedAt: outreach?.emailedAt ?? null,
 				outreachEmailCount: outreach?.emailCount ?? 0,
 			})

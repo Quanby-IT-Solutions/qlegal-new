@@ -234,8 +234,14 @@ export function AdminUsersContent() {
 		option: AdminRoleOption
 	} | null>(null)
 
-	const [searchInput, setSearchInput] = React.useState("")
-	const [search, setSearch] = React.useState("")
+	const [searchInput, setSearchInput] = React.useState(() => {
+		if (typeof window === "undefined") return ""
+		return new URLSearchParams(window.location.search).get("search")?.trim() ?? ""
+	})
+	const [search, setSearch] = React.useState(() => {
+		if (typeof window === "undefined") return ""
+		return new URLSearchParams(window.location.search).get("search")?.trim() ?? ""
+	})
 	const [roleFilter, setRoleFilter] = React.useState<AdminUserRole | "all">("all")
 	const [partnerFilter, setPartnerFilter] = React.useState<string | "all">("all")
 	const [accountTierFilter, setAccountTierFilter] = React.useState<AccountTier | "all">("all")

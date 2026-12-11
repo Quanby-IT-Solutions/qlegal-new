@@ -47,6 +47,19 @@ describe("shouldIncludeIdentityAuditTxn", () => {
 		).toBe(false)
 	})
 
+	it("excludes KYC IDs HyperVerge no longer has", () => {
+		expect(
+			shouldIncludeIdentityAuditTxn({
+				workflowRaw: {
+					workflowKind: "onboarding",
+					lastReconcileSkip: "transaction_not_found",
+				},
+				adminStatus: "needs_review",
+				userVerified: false,
+			})
+		).toBe(false)
+	})
+
 	it("excludes stale in_progress rows once the user is already KYC verified", () => {
 		expect(
 			shouldIncludeIdentityAuditTxn({
