@@ -208,6 +208,7 @@ import {
 import { WalletService } from "../wallet/wallet.service"
 import {
 	resolveAdminIdentityStatus,
+	latestRejectionAtByUser,
 	shouldIncludeIdentityAuditTxn,
 	userHasVerifiedIdentity,
 } from "./lib/admin-identity-status"
@@ -2752,6 +2753,15 @@ export class AdminService {
 				])
 		)
 
+		const latestRejectionByUserId = latestRejectionAtByUser(
+			rows.map(t => ({
+				userId: t.userId,
+				workflowRaw: t.rawResponseJson,
+				adminStatus: mapHypervergeTxnToAdminStatus(t.status, t.rawResponseJson),
+				decidedAt: t.updatedAt,
+			}))
+		)
+
 		const out = []
 		for (const t of rows) {
 			const u = usersById.get(t.userId)
@@ -2766,6 +2776,8 @@ export class AdminService {
 					workflowRaw: t.rawResponseJson,
 					adminStatus: apiStatus,
 					userVerified,
+					createdAt: t.createdAt,
+					latestRejectionAt: latestRejectionByUserId.get(t.userId) ?? null,
 				})
 			) {
 				continue
