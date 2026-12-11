@@ -253,6 +253,11 @@ interface PrincipalUploadDocumentFormProps {
 	 */
 	onUploadLocationVerificationRequired?: () => void
 	/**
+	 * Runs the location check as the last step of submit, after the form is valid. Resolves false
+	 * when the user closes the check; the form is kept and nothing is submitted.
+	 */
+	ensureLocationVerified?: () => Promise<boolean>
+	/**
 	 * Page layout: on Document details this gets the step's "back to upload documents"
 	 * action (null on the upload step), so the page header's back icon can use it.
 	 */
@@ -349,6 +354,7 @@ export function PrincipalUploadDocumentForm({
 	initialDurationMinutes = null,
 	onHasSelectedFiles,
 	onUploadLocationVerificationRequired,
+	ensureLocationVerified,
 	onBackToUploadChange,
 	onCancelledSeedApplied,
 }: PrincipalUploadDocumentFormProps = {}) {
@@ -1378,6 +1384,9 @@ export function PrincipalUploadDocumentForm({
 		const submitAppearanceMode = isConsultation
 			? clientAppearanceMode
 			: uploaderAppearanceFromDrafts(documentDrafts)
+
+		// Location verification is the last step: only once everything else is valid.
+		if (!rmsHandoffToken && ensureLocationVerified && !(await ensureLocationVerified())) return
 
 		try {
 			const preferredNotarizationAtIso = isConsultation

@@ -5,10 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import {
-	PageNoticeButton,
-	showPhNoticeOnFirstCreateVisit,
-} from "@/core/components/enotarization-ph-notice"
 import { Button } from "@/core/components/ui/button"
 import { useIsMobile } from "@/core/hooks/use-mobile"
 import {
@@ -28,8 +24,7 @@ export function CreateTransactionPage() {
 	const rmsHandoffToken =
 		handoffToken && /^qlh_[A-Za-z0-9_-]{43}$/.test(handoffToken) ? handoffToken : undefined
 	const fromCancelledRaw = params.get("fromCancelled")?.trim() || ""
-	const seedFromCancelledId =
-		fromCancelledRaw && !rmsHandoffToken ? fromCancelledRaw : undefined
+	const seedFromCancelledId = fromCancelledRaw && !rmsHandoffToken ? fromCancelledRaw : undefined
 	const purpose =
 		!rmsHandoffToken && params.get("purpose") === "consultation" ? "consultation" : "notarization"
 	const [hasFiles, setHasFiles] = React.useState(false)
@@ -40,9 +35,6 @@ export function CreateTransactionPage() {
 		(back: (() => void) | null) => setBackToUpload(() => back),
 		[]
 	)
-	React.useEffect(() => {
-		showPhNoticeOnFirstCreateVisit()
-	}, [])
 	React.useEffect(() => {
 		if (!hasFiles) return
 		const warn = (event: BeforeUnloadEvent) => {
@@ -88,7 +80,6 @@ export function CreateTransactionPage() {
 					</p>
 				</div>
 				<div className="flex shrink-0 items-center gap-2 max-md:[&_button]:size-11">
-					<PageNoticeButton />
 					{/* Mobile: the start guide sits in the header; desktop keeps it beside Cancel and Next. */}
 					{isMobile ? <CreatePageGuide kind="transaction" placement="header" /> : null}
 				</div>
@@ -99,7 +90,7 @@ export function CreateTransactionPage() {
 					if (!open) cancel()
 				}}
 				lockedPurpose={purpose}
-				renderUpload={reverify => (
+				renderUpload={(reverify, ensureLocationVerified) => (
 					<PrincipalUploadDocumentForm
 						pageLayout
 						rmsHandoffToken={rmsHandoffToken}
@@ -124,6 +115,7 @@ export function CreateTransactionPage() {
 						onHasSelectedFiles={setHasFiles}
 						onCancel={cancel}
 						onUploadLocationVerificationRequired={reverify}
+						ensureLocationVerified={ensureLocationVerified}
 						onBackToUploadChange={handleBackToUploadChange}
 						onCancelledSeedApplied={() => {
 							const next = new URLSearchParams(params.toString())

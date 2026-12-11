@@ -4,6 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
+	ArrowLeft01Icon,
 	Calendar03Icon,
 	Cancel01Icon,
 	Certificate01Icon,
@@ -32,7 +33,6 @@ import {
 	type MeetingRecording,
 } from "@repo/contracts"
 
-import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import {
 	flatCardBodyClass,
 	flatCardButtonClass,
@@ -126,25 +126,9 @@ import { BookNotarizationPageActions } from "./book-notarization-page-actions"
 import { StatusPill } from "./client-status-pill"
 import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionsCalendar } from "./transactions-calendar"
-import { TransactionActionTile, TransactionPolicyDisclosure } from "./transactions-mobile"
+import { TransactionActionTile } from "./transactions-mobile"
 
 const PAGE_SIZE = 8
-
-const PAYMENT_POLICY_BODY = (
-	<>
-		Full payment is required before your notarization or consultation can be scheduled or confirmed.
-		For approved Send Bill or Enterprise Account transactions, confirm payment arrangements with
-		your ENP or company representative before the session.
-	</>
-)
-
-const CANCELLATION_POLICY_BODY = (
-	<>
-		Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You may
-		reschedule or apply your service payment to another booking with the same ENP. Review your
-		ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
-	</>
-)
 
 type TabOption = {
 	key: ClientTransactionTab
@@ -271,39 +255,6 @@ export function ClientTransactionsContent({
 	const [page, setPage] = React.useState(1)
 	const [notesRow, setNotesRow] = React.useState<ClientTransactionRow | null>(null)
 	const [policyOpen, setPolicyOpen] = React.useState(false)
-	const [policyCardsVisible, setPolicyCardsVisible] = React.useState(false)
-	React.useEffect(() => {
-		const sync = () => {
-			let hidden = document.cookie
-				.split(";")
-				.some(item => item.trim() === "qlegal_transaction_policies=hidden")
-			try {
-				const value = localStorage.getItem("qlegal_transaction_policies")
-				if (value) hidden = value === "hidden"
-			} catch {
-				/* Use cookie preference. */
-			}
-			setPolicyCardsVisible(!hidden)
-		}
-		sync()
-		window.addEventListener("storage", sync)
-		return () => window.removeEventListener("storage", sync)
-	}, [])
-	function togglePolicyCards() {
-		const next = !policyCardsVisible
-		setPolicyCardsVisible(next)
-		const value = next ? "shown" : "hidden"
-		document.cookie = `qlegal_transaction_policies=${
-			value
-		}; Path=/; Max-Age=31536000; SameSite=Lax${
-			window.location.protocol === "https:" ? "; Secure" : ""
-		}`
-		try {
-			localStorage.setItem("qlegal_transaction_policies", value)
-		} catch {
-			/* Cookie retains preference. */
-		}
-	}
 	const [filtersOpen, setFiltersOpen] = React.useState(false)
 	/** Below 768px the policies fold into one row and the actions sit above the tabs. */
 	const isMobile = useIsMobile()
@@ -379,154 +330,22 @@ export function ClientTransactionsContent({
 			<LandingUploadResumeHandler />
 			<BookNotarizationBookingQuotes />
 
-			<div className="flex w-full items-start justify-between gap-3">
-				<div className="min-w-0 flex-1 space-y-1">
-					<h1 className="text-2xl font-semibold tracking-tight text-[var(--flat-title)]">
-						Transactions
-					</h1>
-					<p className="text-sm text-[var(--flat-muted)]">
-						View and manage your notarizations, consultations, and documents — all in one place.
-					</p>
-				</div>
-				<div className="flex shrink-0 items-start gap-2">
-					<PrincipalBookNotarizationGuidesMenu />
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon"
-						className="size-10 shrink-0"
-						aria-label={
-							policyCardsVisible
-								? "Hide payment and cancellation policies"
-								: "Show payment and cancellation policies"
-						}
-						title={
-							policyCardsVisible
-								? "Hide payment and cancellation policies"
-								: "Show payment and cancellation policies"
-						}
-						aria-expanded={policyCardsVisible}
-						aria-controls="transaction-policy-cards"
-						onClick={togglePolicyCards}
-					>
-						<HugeiconsIcon
-							icon={policyCardsVisible ? Cancel01Icon : CreditCardIcon}
-							className="size-5"
-							aria-hidden
-						/>
-					</Button>
-					<PageNoticeButton />
-				</div>
-			</div>
-
-			{policyCardsVisible &&
-				(isMobile ? (
-					<TransactionPolicyDisclosure
-						id="transaction-policy-cards"
-						items={[
-							{
-								icon: CreditCardIcon,
-								tone: "navy",
-								title: "Payment Policy",
-								body: PAYMENT_POLICY_BODY,
-							},
-							{
-								icon: Calendar03Icon,
-								tone: "crimson",
-								title: "Cancellation Policy",
-								body: CANCELLATION_POLICY_BODY,
-							},
-						]}
-					/>
-				) : (
-					<div id="transaction-policy-cards" className="grid gap-4 lg:grid-cols-2">
-						<PolicyCard
-							icon={CreditCardIcon}
-							tone="navy"
-							title="Payment Policy"
-							body={PAYMENT_POLICY_BODY}
-						/>
-						<PolicyCard
-							icon={Calendar03Icon}
-							tone="crimson"
-							title="Cancellation Policy"
-							body={CANCELLATION_POLICY_BODY}
-						/>
+			<div className="grid w-full items-start gap-4 lg:grid-cols-2">
+				<div className="flex min-w-0 items-start justify-between gap-3">
+					<div className="min-w-0 flex-1 space-y-1">
+						<h1 className="text-2xl font-semibold tracking-tight text-[var(--flat-title)]">
+							Transactions
+						</h1>
+						<p className="text-sm text-[var(--flat-muted)]">
+							View and manage your notarizations, consultations, and documents — all in one place.
+						</p>
 					</div>
-				))}
-
-			{isMobile ? (
-				<div className="space-y-2.5">
-					{/* Same single upload host as desktop; only one of the two layouts mounts. */}
-					<BookNotarizationPageActions
-						label="Upload a document"
-						className={cn(uploadButtonClass, "h-12 w-full px-4 text-base font-semibold")}
-						block
-						showButton={location.tab !== "consultation"}
-					/>
-					<div role="group" aria-label="Book or request" className="grid grid-cols-3 gap-2">
-						{DIRECTORY_ACTIONS.map(action => (
-							<TransactionActionTile
-								key={action.key}
-								icon={action.icon}
-								label={action.label}
-								current={location.tab === action.key}
-								onClick={() => navigate({ tab: action.key })}
-							/>
-						))}
-						<TransactionActionTile
-							icon={Certificate01Icon}
-							label="Notarial Request"
-							onClick={() => router.push("/notarial-request" as Route)}
-						/>
+					<div className="flex shrink-0 items-start gap-2">
+						<PrincipalBookNotarizationGuidesMenu />
 					</div>
-				</div>
-			) : null}
-
-			<div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-				<div
-					role="tablist"
-					aria-label="Transactions"
-					className="grid w-full min-w-0 grid-cols-3 gap-1.5 xl:w-auto"
-				>
-					{RECORD_TABS.map(tab => {
-						const selected = location.tab === tab.key
-						return (
-							<button
-								key={tab.key}
-								type="button"
-								role="tab"
-								aria-selected={selected}
-								onClick={() => navigate({ tab: tab.key })}
-								className={cn(
-									"inline-flex h-11 min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 text-[10px] font-medium transition-colors sm:gap-1.5 sm:px-3 sm:text-xs",
-									selected
-										? cn(transactionPrimaryColors, "border border-transparent shadow-sm")
-										: cn(
-												"border-border bg-card text-foreground border",
-												"hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_6%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_12%,transparent)]"
-											)
-								)}
-							>
-								<HugeiconsIcon
-									icon={tab.icon}
-									className="size-3 shrink-0 sm:size-3.5"
-									aria-hidden
-								/>
-								{tab.label}
-							</button>
-						)
-					})}
 				</div>
 				{isMobile ? null : (
-					<div
-						className={cn(
-							"grid w-full min-w-0 gap-2 sm:w-auto",
-							location.tab === "consultation"
-								? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
-								: "grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4"
-						)}
-					>
+					<div className="grid w-full min-w-0 grid-cols-2 gap-2">
 						{DIRECTORY_ACTIONS.map(action => {
 							const open = location.tab === action.key
 							return (
@@ -578,10 +397,49 @@ export function ClientTransactionsContent({
 				)}
 			</div>
 
-			{location.tab === "find-lawyer" ? (
-				<FindLawyerDirectory />
-			) : location.tab === "find-notary" ? (
-				<FindNotaryDirectory />
+			{isMobile ? (
+				<div className="space-y-2.5">
+					{/* Same single upload host as desktop; only one of the two layouts mounts. */}
+					<BookNotarizationPageActions
+						label="Upload a document"
+						className={cn(uploadButtonClass, "h-12 w-full px-4 text-base font-semibold")}
+						block
+						showButton={location.tab !== "consultation"}
+					/>
+					<div role="group" aria-label="Book or request" className="grid grid-cols-3 gap-2">
+						{DIRECTORY_ACTIONS.map(action => (
+							<TransactionActionTile
+								key={action.key}
+								icon={action.icon}
+								label={action.label}
+								current={location.tab === action.key}
+								onClick={() => navigate({ tab: action.key })}
+							/>
+						))}
+						<TransactionActionTile
+							icon={Certificate01Icon}
+							label="Notarial Request"
+							onClick={() => router.push("/notarial-request" as Route)}
+						/>
+					</div>
+				</div>
+			) : null}
+
+			{location.tab === "find-lawyer" || location.tab === "find-notary" ? (
+				<div className="space-y-4">
+					{/* The record tabs now live in the Filters modal, so the directories need a way back. */}
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						className="-ml-2 gap-1.5"
+						onClick={() => navigate({ tab: "all" })}
+					>
+						<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" aria-hidden />
+						Back to transactions
+					</Button>
+					{location.tab === "find-lawyer" ? <FindLawyerDirectory /> : <FindNotaryDirectory />}
+				</div>
 			) : (
 				<>
 					{/*
@@ -636,6 +494,43 @@ export function ClientTransactionsContent({
 										Choose filters to narrow your transactions. Changes apply immediately.
 									</DialogDescription>
 								</DialogHeader>
+								<div className="space-y-2">
+									<p className="text-sm font-medium">Show</p>
+									<div
+										role="tablist"
+										aria-label="Transactions"
+										className="grid w-full min-w-0 grid-cols-1 gap-1.5 sm:grid-cols-3"
+									>
+										{RECORD_TABS.map(tab => {
+											const selected = location.tab === tab.key
+											return (
+												<button
+													key={tab.key}
+													type="button"
+													role="tab"
+													aria-selected={selected}
+													onClick={() => navigate({ tab: tab.key })}
+													className={cn(
+														"inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors sm:px-2 sm:text-xs",
+														selected
+															? cn(transactionPrimaryColors, "border border-transparent shadow-sm")
+															: cn(
+																	"border-border bg-card text-foreground border",
+																	"hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_6%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_12%,transparent)]"
+																)
+													)}
+												>
+													<HugeiconsIcon
+														icon={tab.icon}
+														className="size-4 shrink-0 sm:size-3.5"
+														aria-hidden
+													/>
+													{tab.label}
+												</button>
+											)
+										})}
+									</div>
+								</div>
 								<div className="space-y-2 lg:hidden">
 									<p className="text-sm font-medium">View</p>
 									<div
@@ -911,28 +806,6 @@ export function ClientTransactionsContent({
 				</DialogContent>
 			</Dialog>
 		</div>
-	)
-}
-
-function PolicyCard({
-	icon,
-	title,
-	body,
-	tone,
-}: {
-	icon: typeof CreditCardIcon
-	title: string
-	body: React.ReactNode
-	tone: SurfaceTone
-}) {
-	return (
-		<section className={cn(flatCardClass, "flex gap-3.5 p-4 sm:px-[22px] sm:py-5")}>
-			<FlatCardIcon icon={icon} tone={tone} />
-			<div className="min-w-0 space-y-1">
-				<p className={flatCardTitleClass}>{title}</p>
-				<p className={flatCardBodyClass}>{body}</p>
-			</div>
-		</section>
 	)
 }
 

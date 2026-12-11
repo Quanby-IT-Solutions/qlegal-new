@@ -26,7 +26,6 @@ import { motion } from "motion/react"
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
 import {
-	EnotarizationPhNotice,
 	NavigationNoticeButton,
 	PageNoticeProvider,
 } from "@/core/components/enotarization-ph-notice"
@@ -164,9 +163,7 @@ function ClientNavLink({
 	const icon = navIconByHref[item.href] ?? Home01Icon
 	const { isMobile } = useSidebar()
 	const helpText = clientNavHelpTextByHref[item.href]
-	const helpId = helpText
-		? `client-nav-help-${item.href.replace(/[^a-z0-9]+/gi, "-")}`
-		: undefined
+	const helpId = helpText ? `client-nav-help-${item.href.replace(/[^a-z0-9]+/gi, "-")}` : undefined
 
 	return (
 		<SidebarMenuItem id={clientNavTourAnchorByHref[item.href]}>
@@ -445,10 +442,6 @@ export function ClientSidebarShell({
 										: "px-4 py-4 sm:px-5 lg:px-6"
 								)}
 							>
-								<EnotarizationPhNotice
-									initiallyHidden={phNoticeHidden}
-									className={cn("shrink-0", fullBleedContent ? "mx-4 mt-4" : "mb-4")}
-								/>
 								<motion.div
 									key={pathname}
 									initial={{ opacity: 0, y: 6 }}
