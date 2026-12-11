@@ -15,9 +15,8 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { useIsMobile } from "@/core/hooks/use-mobile"
-import { manilaDateTimeLocalToIso, manilaNowDateTimeLocal } from "@/core/lib/manila-date-bounds"
+import { manilaNowDateTimeLocal } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
-import { TakenSchedulesForDay } from "@/features/appointments/components/taken-schedules-for-day"
 
 import type { WizardNotarizationType } from "../lib/constants"
 import {
@@ -221,10 +220,6 @@ export function NotarizationAppointmentCard({
 	disabled = false,
 	showErrors = false,
 	scheduleError = null,
-	enpId = null,
-	inviteToken = null,
-	sessionMode = null,
-	holdMinutes,
 	mobileFlat = false,
 }: {
 	/**
@@ -238,13 +233,13 @@ export function NotarizationAppointmentCard({
 	showErrors?: boolean
 	/** Server slot conflict (e.g. CONSULTATION_SLOT_TAKEN_MESSAGE) after submit. */
 	scheduleError?: string | null
-	/**
-	 * Locked ENP for Taken on this day. Invite token optional (QR); directory /
-	 * Book Notarization lock uses enpId alone.
-	 */
+	/** @deprecated Taken on this day is no longer shown for notarization; kept so callers compile. */
 	enpId?: string | null
+	/** @deprecated No longer used. */
 	inviteToken?: string | null
+	/** @deprecated No longer used. */
 	sessionMode?: "remote" | "in_person" | "hybrid" | null
+	/** @deprecated No longer used. */
 	holdMinutes?: number
 }) {
 	const appointmentValidation = validateNotarizationAppointment(scheduledNotarizationAt)
@@ -255,8 +250,6 @@ export function NotarizationAppointmentCard({
 			: undefined
 	const conflictError = scheduleError?.trim() || undefined
 	const appointmentError = conflictError ?? validationError
-	const scheduledAtIso = manilaDateTimeLocalToIso(scheduledNotarizationAt)
-	const showTakenSchedules = Boolean(enpId?.trim())
 	return (
 		<Card data-guide-field="appointment" className={cn(mobileFlat && MOBILE_FLAT_CARD)}>
 			<CardHeader className={cn(mobileFlat && "max-md:px-0")}>
@@ -328,15 +321,6 @@ export function NotarizationAppointmentCard({
 					>
 						{appointmentError}
 					</p>
-				) : null}
-				{showTakenSchedules ? (
-					<TakenSchedulesForDay
-						scheduledAt={scheduledAtIso}
-						enpId={enpId}
-						inviteToken={inviteToken}
-						sessionMode={sessionMode}
-						holdMinutes={holdMinutes}
-					/>
 				) : null}
 			</CardContent>
 		</Card>

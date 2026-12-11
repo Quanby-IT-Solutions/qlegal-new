@@ -216,6 +216,25 @@ function setSignerCount(scope: ReturnType<typeof within>, target: number) {
 }
 
 function pick(scope: ReturnType<typeof within>, group: string, option: string) {
+	// Client upload: the slim signer rows have no role or "signing for" choice (they default
+	// to principal / individual), and "already signed?" is asked once for the document.
+	if (
+		group === "Who are you signing for?" ||
+		group === "Who is this person signing for?" ||
+		group === "What is this person's role?"
+	)
+		return
+	if (
+		group === "Have you already signed this document?" ||
+		group === "Has this person already signed the document?"
+	) {
+		fireEvent.click(
+			within(
+				screen.getByRole("radiogroup", { name: "Have you already signed this document?" })
+			).getByRole("radio", { name: option })
+		)
+		return
+	}
 	if (group === "Who signs this document?") {
 		setSignerCount(scope, option.startsWith("Only me") ? 1 : 2)
 		return
@@ -290,10 +309,11 @@ async function walkDocument(
 	setSignerCount(scope, 1)
 	await atStep(new RegExp(`· ${prefix}How will you meet the notary\\?$`))
 	pick(scope, "How will you meet the notary?", "Online (REN)")
+	// "Already signed?" is asked once for the document, before the signer rows.
+	await atStep(new RegExp(`· ${prefix}Already signed\\?$`))
+	pick(scope, "Have you already signed this document?", "No, not yet (for signature)")
 	await atStep(new RegExp(`· ${prefix}Your full legal name$`))
 	await pressContinue(user)
-	await atStep(new RegExp(`· ${prefix}You: already signed\\?$`))
-	pick(scope, "Have you already signed this document?", "No, not yet (for signature)")
 }
 
 async function walkAppointment(user: ReturnType<typeof userEvent.setup>) {
@@ -583,9 +603,9 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 			target: { value: "Bank requirement" },
 		})
 
-		// Switching to in person brings in "who are you signing for", so the guide reopens there.
-		pick(scope, "How will you meet the notary?", "In person (IEN)")
-		await atStep(/· You: who are you signing for$/)
+		// A second signer brings in their email and name, so the guide reopens there.
+		setSignerCount(scope, 2)
+		await atStep(/· Signer 2: email$/)
 	}, 120_000)
 
 	it("keeps the guide paused while fields change, then Resume lands on the first unfilled field", async () => {
@@ -597,21 +617,18 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		await user.click(within(bar()).getByRole("button", { name: "Exit guide" }))
 		expect(liveText()).toBe("Guide paused. Use Resume guide to continue.")
 
-		// Fill the appointment and switch to in person by hand. That brings in a capacity question.
+		// Fill the appointment and add a second signer by hand. That brings in their email and name.
 		setAppointment()
-		pick(card("deed.pdf"), "How will you meet the notary?", "In person (IEN)")
+		setSignerCount(card("deed.pdf"), 2)
 		await new Promise(resolve => setTimeout(resolve, 900))
 		expect(screen.queryByTestId("upload-guide-bar")).not.toBeInTheDocument()
 		expect(screen.getByTestId("upload-guide-paused")).toBeInTheDocument()
 		expect(container.querySelector("[data-guide-state]")).toBeNull()
 
 		await user.click(screen.getByRole("button", { name: "Resume guide" }))
-		// Six steps were finished before the pause (five confirmed, the appointment filled by hand),
-		// so the resume continues the same run at step 7 instead of starting a new one.
-		await atStep("Step 7 of 7 · You: who are you signing for")
-		expect(liveText()).toBe(
-			"Guide resumed at Step 7 of 7: You: who are you signing for. Pick an option."
-		)
+		// The run continues at the first unfilled field instead of starting over.
+		await atStep(/^Step \d+ of \d+ · Signer 2: email$/)
+		expect(liveText()).toMatch(/^Guide resumed at Step \d+ of \d+: Signer 2: email\./)
 	}, 120_000)
 
 	it("walks the second document on its own page and counts the document in the label", async () => {

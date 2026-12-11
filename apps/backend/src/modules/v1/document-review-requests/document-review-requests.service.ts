@@ -3660,7 +3660,8 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			.filter(slot => slot.role === "enp")
 			.map(slot => slot.scheduledAt)
 		// IEN may overlap REN; REN sessions sync to Google and would falsely conflict.
-		if (row.sessionMode !== "in_person") {
+		// Notarization times may overlap, so Google Calendar busy only blocks consultations.
+		if (isConsultation && row.sessionMode !== "in_person") {
 			await this.googleCalendar.assertSlotsAvailable(
 				quoteEnpId,
 				quoteEnpStarts,
@@ -4928,6 +4929,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
 		const acceptedSlotIso = scheduledAt.toISOString()
 		if (
+			(row.appointmentPurpose ?? "notarization") === "consultation" &&
 			row.sessionMode !== "in_person" &&
 			!enpSubOrgId &&
 			normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0

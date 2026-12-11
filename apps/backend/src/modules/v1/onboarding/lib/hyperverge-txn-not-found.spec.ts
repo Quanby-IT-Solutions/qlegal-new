@@ -1,5 +1,6 @@
 import {
 	clearHypervergeTxnNotFound,
+	hypervergeRecordMissing,
 	isHypervergeTxnPermanentlySkipped,
 	isHypervergeTxnPermanentlySkippedByHvId,
 	markHypervergeTxnNotFound,
@@ -55,6 +56,12 @@ describe("hyperverge-txn-not-found", () => {
 		).toBe(true)
 		expect(isHypervergeTxnPermanentlySkipped({ lastReconcileSkip: "error" })).toBe(false)
 		expect(isHypervergeTxnPermanentlySkipped(null)).toBe(false)
+	})
+
+	it("flags HyperVerge-missing separately from other skip reasons", () => {
+		expect(hypervergeRecordMissing({ lastReconcileSkip: "transaction_not_found" })).toBe(true)
+		expect(hypervergeRecordMissing({ lastReconcileSkip: "still_pending" })).toBe(false)
+		expect(hypervergeRecordMissing({ lastReconcileSkip: "error" })).toBe(false)
 	})
 
 	it("looks up skip by HyperVerge transaction id", async () => {

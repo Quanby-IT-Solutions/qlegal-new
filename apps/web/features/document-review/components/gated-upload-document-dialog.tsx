@@ -16,8 +16,14 @@ import {
 export type GatedUploadDocumentDialogProps = UploadDocumentDialogProps & {
 	/** Runs when the upload dialog actually opens: after the gate passes, or at once when no gate applies. */
 	onDialogOpened?: () => void
-	/** Alternate page content, mounted only after verification. */
-	renderUpload?: (reverify: () => void) => React.ReactNode
+	/**
+	 * Alternate page content. It mounts at once, without a location check: the check runs last,
+	 * when the form calls `ensureLocationVerified` on submit (resolves false if the user closes it).
+	 */
+	renderUpload?: (
+		reverify: () => void,
+		ensureLocationVerified: () => Promise<boolean>
+	) => React.ReactNode
 }
 
 /**
@@ -88,7 +94,8 @@ function AuthenticatedGatedUploadDocumentDialog({
 		}
 		// Wait for the profile so the verification is cached under the right user and a cache
 		// hit is seen. A cold load or an `upload=1` deep link opens before the profile arrives.
-		if (requiresGate && profileReady) start()
+		// Page content defers the check to submit (see `ensureLocationVerified`).
+		if (requiresGate && profileReady && !renderUpload) start()
 		// `start` changes when the user id loads. A late id must not restart a running gate.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [open, requiresGate, profileReady])
@@ -101,6 +108,25 @@ function AuthenticatedGatedUploadDocumentDialog({
 	const dialogOpen = open && (gate.verified || reverifying)
 	useDialogOpened(dialogOpen, onDialogOpened)
 
+	// Submit-time check for page content: settles when the gate passes or the user closes it.
+	const pendingVerifyRef = React.useRef<((verified: boolean) => void) | null>(null)
+	const settlePendingVerify = (verified: boolean) => {
+		const resolve = pendingVerifyRef.current
+		pendingVerifyRef.current = null
+		resolve?.(verified)
+	}
+	React.useEffect(() => {
+		if (verifiedEpoch > 0) settlePendingVerify(true)
+	}, [verifiedEpoch])
+	React.useEffect(() => () => settlePendingVerify(false), [])
+	const ensureLocationVerified = React.useCallback((): Promise<boolean> => {
+		settlePendingVerify(false)
+		if (start()) return Promise.resolve(true)
+		return new Promise<boolean>(resolve => {
+			pendingVerifyRef.current = resolve
+		})
+	}, [start])
+
 	const handleLocationVerificationRequired = React.useCallback(() => {
 		setReverifying(true)
 		gate.reverify()
@@ -109,13 +135,14 @@ function AuthenticatedGatedUploadDocumentDialog({
 
 	const handleGateClose = () => {
 		cancel()
+		settlePendingVerify(false)
 		// Closing the first check leaves the page as it was. Closing a re-check keeps the form.
-		if (!reverifying) onOpenChange(false)
+		if (!reverifying && !renderUpload) onOpenChange(false)
 	}
 
 	// The profile is still loading, so the check has not started: show the labeled verifying state
 	// right away instead of a blank screen for the request.
-	const waitingForProfile = open && requiresGate && !profileReady
+	const waitingForProfile = open && requiresGate && !profileReady && !renderUpload
 	const modal = (
 		<LocationVerificationModal
 			open={gate.modalOpen || waitingForProfile}
@@ -132,8 +159,8 @@ function AuthenticatedGatedUploadDocumentDialog({
 	return (
 		<>
 			{renderUpload ? (
-				dialogOpen ? (
-					renderUpload(handleLocationVerificationRequired)
+				open ? (
+					renderUpload(handleLocationVerificationRequired, ensureLocationVerified)
 				) : null
 			) : (
 				<UploadDocumentDialog

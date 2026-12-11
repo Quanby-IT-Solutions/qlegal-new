@@ -11,10 +11,7 @@ import { AnimatePresence, motion } from "motion/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
-import {
-	EnotarizationPhNotice,
-	PhNoticeHeaderButton,
-} from "@/core/components/enotarization-ph-notice"
+import { PhNoticeHeaderButton } from "@/core/components/enotarization-ph-notice"
 import { LogoIcon } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -1046,9 +1043,6 @@ export function SiteNav({
 							: "mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
 					)}
 				>
-					{isClientRole || isEnpRole ? (
-						<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
-					) : null}
 					<motion.div
 						key={pathname}
 						initial={{ opacity: 0, y: 6 }}

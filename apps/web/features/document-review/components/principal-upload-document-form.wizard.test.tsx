@@ -311,7 +311,40 @@ function setSignerCount(scope: ReturnType<typeof within>, target: number) {
 	throw new Error(`Could not set the number of signers to ${target}`)
 }
 
+/** Hidden documents stay in the DOM under aria-hidden, so look only at the one on screen. */
+function maybeVisibleField(label: string): HTMLElement | null {
+	return (
+		screen.queryAllByLabelText(label).find(node => node.closest("[aria-hidden='true']") === null) ??
+		null
+	)
+}
+
+function visibleField(label: string): HTMLElement {
+	const node = maybeVisibleField(label)
+	if (!node) throw new Error(`No visible field labelled ${label}`)
+	return node
+}
+
 function pick(scope: ReturnType<typeof within>, group: string, option: string) {
+	// Client upload: the slim signer rows have no role or "signing for" choice (they default
+	// to principal / individual), and "already signed?" is asked once for the document.
+	if (
+		group === "Who are you signing for?" ||
+		group === "Who is this person signing for?" ||
+		group === "What is this person's role?"
+	)
+		return
+	if (
+		group === "Have you already signed this document?" ||
+		group === "Has this person already signed the document?"
+	) {
+		fireEvent.click(
+			within(
+				screen.getByRole("radiogroup", { name: "Have you already signed this document?" })
+			).getByRole("radio", { name: option })
+		)
+		return
+	}
 	if (group === "Who signs this document?") {
 		setSignerCount(scope, option.startsWith("Only me") ? 1 : 2)
 		return
@@ -422,7 +455,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(doc, "Who signs this document?", "Only me (single party)")
 		expect(doc.queryByRole("radio", { name: "Hybrid" })).not.toBeInTheDocument()
 		const you = within(doc.getByRole("group", { name: "Your details" }))
-		expect(you.getByText("Full legal name")).toBeInTheDocument()
+		expect(
+			you.getByText(/Use your full legal name as it appears on your government ID/)
+		).toBeInTheDocument()
 		expect(you.getByLabelText("First name")).toHaveValue("Ana")
 		expect(you.getByLabelText("First name")).not.toHaveAttribute("readonly")
 		expect(you.getByLabelText("Last name")).toHaveValue("Cruz")
@@ -442,9 +477,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(doc, "How will you meet the notary?", "In person (IEN)")
 		pick(you, "Who are you signing for?", "Myself (individual)")
 		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-		expect(you.getByLabelText("Date signed")).toBeInTheDocument()
-		fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-		fireEvent.change(you.getByLabelText("Place signed"), {
+		expect(visibleField("Date signed")).toBeInTheDocument()
+		fireEvent.change(visibleField("Date signed"), { target: { value: "2026-10-30" } })
+		fireEvent.change(visibleField("Place signed"), {
 			target: { value: "Quezon City" },
 		})
 		await fillDocumentInfo(user)
@@ -477,22 +512,18 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const you = within(doc.getByRole("group", { name: "Your details" }))
 		pick(you, "Who are you signing for?", "Myself (individual)")
 		pick(you, "Have you already signed this document?", "No, not yet (for signature)")
-		expect(you.queryByLabelText("Date signed")).not.toBeInTheDocument()
+		expect(maybeVisibleField("Date signed")).not.toBeInTheDocument()
 		pick(you, "How will this signer join?", "Online (REN)")
 		expect(
 			you.queryByRole("radiogroup", { name: "Who are you signing for?" })
 		).not.toBeInTheDocument()
-		expect(you.getByText("Myself (individual, locked)")).toBeInTheDocument()
-		expect(you.getByText("Principal (locked)")).toBeInTheDocument()
-		expect(you.getByText(/always sign as a party to the document/)).toBeInTheDocument()
-		expect(you.getByText(/only allows signing in your own name/)).toBeInTheDocument()
+		expect(you.queryByText(/Principal \(locked\)/)).not.toBeInTheDocument()
+		expect(you.queryByText(/Myself \(individual/)).not.toBeInTheDocument()
 		expect(doc.getAllByText("Join by video call from anywhere.").length).toBeGreaterThan(0)
 
 		const two = within(doc.getByRole("group", { name: "Signer 2" }))
 		fireEvent.change(two.getByLabelText("First name"), { target: { value: "Maria Clara" } })
-		fireEvent.change(two.getByLabelText("Middle name (optional)"), {
-			target: { value: "de la" },
-		})
+		expect(two.queryByLabelText("Middle name (optional)")).not.toBeInTheDocument()
 		fireEvent.change(two.getByLabelText("Last name"), { target: { value: "Dela Cruz" } })
 		fireEvent.change(two.getByLabelText("Email"), { target: { value: "maria@example.com" } })
 		pick(two, "What is this person's role?", "Witness")
@@ -523,7 +554,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(details.parties[1]).toMatchObject({
 			firstName: "Maria Clara",
 			lastName: "Dela Cruz",
-			role: "witness",
+			// No role choice on the client form: every listed signer is a principal.
+			role: "client",
 		})
 		expect(details.parties[1]!.name).toContain("Maria Clara")
 		expect(details.parties[1]!.name).toContain("Dela Cruz")
@@ -544,7 +576,6 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(
 			youOne.queryByRole("radiogroup", { name: "Who are you signing for?" })
 		).not.toBeInTheDocument()
-		expect(youOne.getByText("Myself (individual, locked)")).toBeInTheDocument()
 		pick(youOne, "Have you already signed this document?", "No, not yet (for signature)")
 		await fillDocumentInfo(user, card("one.pdf"))
 
@@ -552,7 +583,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(card("two.pdf"), "Who signs this document?", "Only me (single party)")
 		pick(card("two.pdf"), "How will you meet the notary?", "In person (IEN)")
 		const youTwo = within(card("two.pdf").getByRole("group", { name: "Your details" }))
-		pick(youTwo, "Who are you signing for?", "Someone else (representative)")
+		// No "signing for" choice on the client form: everyone signs for themselves.
 		pick(youTwo, "Have you already signed this document?", "No, not yet (for signature)")
 		await fillDocumentInfo(user, card("two.pdf"))
 
@@ -575,7 +606,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		])
 		expect(payload.documents.map(d => d.signingDetails.parties[0]!.principalCapacity)).toEqual([
 			"individual",
-			"representative",
+			"individual",
 		])
 		expect(payload.documents.map(d => d.signingDetails.parties[0]!.signingStatus)).toEqual([
 			"to_sign",
@@ -888,8 +919,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(doc, "How will you meet the notary?", "In person (IEN)")
 		pick(you, "Who are you signing for?", "Myself (individual)")
 		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-		fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-		fireEvent.change(you.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
+		fireEvent.change(visibleField("Date signed"), { target: { value: "2026-10-30" } })
+		fireEvent.change(visibleField("Place signed"), { target: { value: "Quezon City" } })
 		await fillDocumentInfo(user)
 		fireEvent.change(appointmentField(), { target: { value: PAST_APPOINTMENT } })
 
@@ -1019,8 +1050,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		await fillDocumentInfo(user)
 		setAppointment()
 
-		const dateField = you.getByLabelText("Date signed")
-		const placeField = you.getByLabelText("Place signed")
+		const dateField = visibleField("Date signed")
+		const placeField = visibleField("Place signed")
 		const scroller = detailsScroller(container)
 		const placed = placeFieldBelowFold(scroller, dateField.id)
 		const intoView = vi.mocked(Element.prototype.scrollIntoView)
@@ -1084,14 +1115,16 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			"Document 2 (affidavit.pdf): enter the date and place it was signed"
 		)
 		expect(isUploadDocumentVisible("affidavit.pdf")).toBe(true)
-		const dateField = secondYou.getByLabelText("Date signed")
+		const dateField = visibleField("Date signed")
 		expect(dateField).toHaveAttribute("aria-invalid", "true")
-		expect(secondYou.getByLabelText("Place signed")).toHaveAttribute("aria-invalid", "true")
+		expect(visibleField("Place signed")).toHaveAttribute("aria-invalid", "true")
 		expect(dateField).toHaveFocus()
 		expect(createRequest).not.toHaveBeenCalled()
 	}, 60_000)
 
-	it("saves a changed legal name to the profile before submitting the request", async () => {
+	it("saves a changed legal name to the profile and keeps the profile's middle name and suffix", async () => {
+		profile.middleName = "Santos"
+		profile.nameSuffix = "Jr"
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container)
@@ -1103,9 +1136,10 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(you, "Who are you signing for?", "Myself (individual)")
 		pick(you, "Have you already signed this document?", "No, not yet (for signature)")
 		fireEvent.change(you.getByLabelText("First name"), { target: { value: "Ana Maria" } })
-		fireEvent.change(you.getByLabelText("Middle name (optional)"), { target: { value: "Santos" } })
+		// The slim signer row asks only for first and last name; the rest stays as on the profile.
+		expect(you.queryByLabelText("Middle name (optional)")).not.toBeInTheDocument()
+		expect(you.queryByLabelText("Suffix (optional)")).not.toBeInTheDocument()
 		fireEvent.change(you.getByLabelText("Last name"), { target: { value: "Cruz" } })
-		fireEvent.change(you.getByLabelText("Suffix (optional)"), { target: { value: "Jr" } })
 		await fillDocumentInfo(user)
 		setAppointment()
 

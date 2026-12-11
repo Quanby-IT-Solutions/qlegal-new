@@ -29,7 +29,7 @@ export class AppointmentsSessionLimitsCron {
 		private readonly appointments: AppointmentsService
 	) {}
 
-	@Cron(CronExpression.EVERY_MINUTE)
+	@Cron(CronExpression.EVERY_MINUTE, { name: "appointments-session-limits" })
 	async enforceSessionLimits(): Promise<void> {
 		await this.locks.withLock("cron:appointments-session-limits", 55_000, async () => {
 			await this.forEach(
@@ -44,7 +44,7 @@ export class AppointmentsSessionLimitsCron {
 	 * Finished REN sessions whose notary left LiveKit two minutes ago. A notary who is still
 	 * connected, or who rejoins inside that window, is not listed.
 	 */
-	@Cron("*/30 * * * * *")
+	@Cron("*/30 * * * * *", { name: "appointments-end-ren-after-enp-left" })
 	async endNotarizedRenAfterEnpLeft(): Promise<void> {
 		await this.locks.withLock("cron:ren-notarized-enp-left", 25_000, async () => {
 			await this.forEach(

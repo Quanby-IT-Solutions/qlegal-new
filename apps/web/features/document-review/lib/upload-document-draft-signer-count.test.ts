@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	applyDocumentSigningStatus,
 	createUploadDocumentDraft,
 	setUploaderNotSigner,
+	setUploaderNotSignerForClient,
 	setUploadSignerCount,
+	signerDisplayNumber,
 	UPLOAD_SIGNER_COUNT_MAX,
 	uploadDraftToSigningDetails,
 	uploadSignerCount,
@@ -60,5 +63,67 @@ describe("client signer count", () => {
 			signerCountWording: true,
 		})
 		expect(errors.partyType).toBe("Set the number of signers for this document.")
+	})
+
+	it("numbers visible signers from 1 whether or not the uploader signs", () => {
+		const signing = setUploadSignerCount(createUploadDocumentDraft(uploader, null), 3)
+		expect(signing.signers.map((_, i) => signerDisplayNumber(signing, i))).toEqual([1, 2, 3])
+		const notSigning = setUploaderNotSignerForClient(signing, true)
+		expect(notSigning.uploaderNotSigner).toBe(true)
+		// The hidden uploader row is skipped: the first remaining signer is Signer 1.
+		expect(signerDisplayNumber(notSigning, 1)).toBe(1)
+		expect(signerDisplayNumber(notSigning, 2)).toBe(2)
+		const back = setUploaderNotSignerForClient(notSigning, false)
+		expect(back.uploaderNotSigner).toBe(false)
+		expect(signerDisplayNumber(back, 0)).toBe(1)
+	})
+
+	it("defaults listed signers to principal / individual and shares one signing answer", () => {
+		const base = setUploadSignerCount(createUploadDocumentDraft(uploader, null), 2)
+		const answered = applyDocumentSigningStatus(base, {
+			signingType: "pre_signed",
+			signedAt: "2026-10-30",
+			signedLocation: "Quezon City",
+		})
+		const withEmail = {
+			...answered,
+			mode: "in_person" as const,
+			signers: answered.signers.map((signer, i) =>
+				i === 1
+					? { ...signer, firstName: "Ben", lastName: "Reyes", email: "ben@example.com" }
+					: signer
+			),
+		}
+		const details = uploadDraftToSigningDetails(withEmail, uploader, { clientMinimal: true })
+		expect(details.mode).toBe("pre_signed")
+		for (const party of details.parties) {
+			expect(party).toMatchObject({
+				signingStatus: "pre_signed",
+				signedLocation: "Quezon City",
+				principalCapacity: "individual",
+			})
+		}
+		expect(details.parties[1]).toMatchObject({ role: "client" })
+		expect(
+			validateUploadDocumentDraft(withEmail, {
+				uploaderEmail: uploader.email,
+				signerCountWording: true,
+			})
+		).toEqual({})
+	})
+
+	it("does not ask for role or capacity on the slim client form", () => {
+		const draft = {
+			...setUploadSignerCount(createUploadDocumentDraft(uploader, null), 2),
+			mode: "in_person" as const,
+		}
+		const errors = validateUploadDocumentDraft(
+			{
+				...draft,
+				signers: draft.signers.map(signer => ({ ...signer, role: null, capacity: null })),
+			},
+			{ uploaderEmail: uploader.email, signerCountWording: true }
+		)
+		expect(Object.keys(errors).some(key => /role|capacity/.test(key))).toBe(false)
 	})
 })

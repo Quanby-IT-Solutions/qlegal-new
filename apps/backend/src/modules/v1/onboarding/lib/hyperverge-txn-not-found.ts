@@ -17,17 +17,22 @@ function asRawRecord(raw: unknown): Record<string, unknown> {
 	return {}
 }
 
+/** True when Logs already decided HyperVerge has no record for this transaction ID. */
+export function hypervergeRecordMissing(raw: unknown): boolean {
+	const record = asRawRecord(raw)
+	return (
+		record.lastReconcileSkip === "transaction_not_found" ||
+		record.kycArtifactsUnavailable === "transaction_not_found"
+	)
+}
+
 /**
  * True when reconcile/artifacts already decided HyperVerge has no record for this ID, or the row
  * is an admin-recorded manual ID (never a HyperVerge transaction).
  */
 export function isHypervergeTxnPermanentlySkipped(raw: unknown): boolean {
 	const record = asRawRecord(raw)
-	return (
-		isAdminManualIdentityRaw(record) ||
-		record.lastReconcileSkip === "transaction_not_found" ||
-		record.kycArtifactsUnavailable === "transaction_not_found"
-	)
+	return isAdminManualIdentityRaw(record) || hypervergeRecordMissing(record)
 }
 
 export async function isHypervergeTxnPermanentlySkippedByHvId(

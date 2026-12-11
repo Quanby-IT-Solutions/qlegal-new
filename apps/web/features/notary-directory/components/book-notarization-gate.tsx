@@ -47,14 +47,17 @@ export function BookNotarizationGate({
 		const isEnp = bootstrap.role === "enp"
 		return (
 			<div className={isEnp ? "flex flex-col gap-4" : "space-y-6"}>
-				{isEnp ? (
-					<PageHeader
-						title="Transactions"
-						description={isMobile ? ENP_MOBILE_DESCRIPTION : ENP_ENABLED_DESCRIPTION}
-					/>
-				) : null}
 				<Suspense fallback={<BookNotarizationSkeleton />}>
-					<BookNotarizationContent />
+					<BookNotarizationContent
+						header={
+							isEnp
+								? {
+										title: "Transactions",
+										description: isMobile ? ENP_MOBILE_DESCRIPTION : ENP_ENABLED_DESCRIPTION,
+									}
+								: null
+						}
+					/>
 				</Suspense>
 			</div>
 		)
