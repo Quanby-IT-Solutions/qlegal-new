@@ -1502,34 +1502,6 @@ function BookingSendReviewQuoteDialog({
 										) : null}
 									</div>
 
-									{!consultationOnlyQuote && lines.length >= 2 ? (
-										<div className="border-border/80 bg-muted/20 flex items-center gap-3 rounded-xl border px-3.5 py-2">
-											<Checkbox
-												checked={autofillAllDocuments}
-												disabled={sendPending}
-												onCheckedChange={value => requestAutofill(value === true)}
-												aria-labelledby="quote-autofill-all-documents-label"
-												aria-describedby="quote-autofill-all-documents-help"
-												className="mt-0.5"
-											/>
-											<div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-												<span
-													id="quote-autofill-all-documents-label"
-													className="text-sm leading-none font-medium"
-												>
-													Autofill all documents
-												</span>
-												<FieldHelp label="How autofill works">
-													Copies document type, notarial act, fee, eDST, signing status, and signer
-													roles from the first document to every other document.
-												</FieldHelp>
-												<span id="quote-autofill-all-documents-help" className="sr-only">
-													Copies details from the first document to all documents.
-												</span>
-											</div>
-										</div>
-									) : null}
-
 									{consultationOnlyQuote ? (
 										<div
 											className={cn(
@@ -2634,37 +2606,74 @@ function BookingSendReviewQuoteDialog({
 						<div
 							className={
 								isMobile
-									? "grid w-full grid-cols-2 gap-3"
-									: "flex shrink-0 flex-row justify-end gap-2"
+									? "flex w-full flex-col gap-3"
+									: "flex shrink-0 flex-row flex-wrap items-center justify-end gap-3"
 							}
 						>
-							<Button
-								variant="outline"
-								className={isMobile ? MOBILE_FOOTER_BUTTON : undefined}
-								onClick={() => (draft?.onBack ? draft.onBack() : onOpenChange(false))}
-								disabled={sendPending}
+							{!consultationOnlyQuote && lines.length >= 2 ? (
+								<div
+									className={cn(
+										"flex items-center gap-2",
+										isMobile ? "w-full justify-end" : "shrink-0"
+									)}
+								>
+									<Checkbox
+										checked={autofillAllDocuments}
+										disabled={sendPending}
+										onCheckedChange={value => requestAutofill(value === true)}
+										aria-labelledby="quote-autofill-all-documents-label"
+										aria-describedby="quote-autofill-all-documents-help"
+									/>
+									<span
+										id="quote-autofill-all-documents-label"
+										className="text-sm leading-none font-medium"
+									>
+										Autofill all documents
+									</span>
+									<FieldHelp label="How autofill works">
+										Copies document type, notarial act, fee, eDST, signing status, and signer roles
+										from the first document to every other document.
+									</FieldHelp>
+									<span id="quote-autofill-all-documents-help" className="sr-only">
+										Copies details from the first document to all documents.
+									</span>
+								</div>
+							) : null}
+							<div
+								className={
+									isMobile
+										? "grid w-full grid-cols-2 gap-3"
+										: "flex shrink-0 flex-row justify-end gap-2"
+								}
 							>
-								{draft?.onBack ? "Back" : "Cancel"}
-							</Button>
-							{!onLastQuoteDocument ? (
 								<Button
-									type="button"
+									variant="outline"
 									className={isMobile ? MOBILE_FOOTER_BUTTON : undefined}
-									disabled={sendPending}
-									onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
-								>
-									{quotePrimaryLabel}
-								</Button>
-							) : (
-								<Button
-									type="submit"
-									form="send-review-quote-form"
-									className={isMobile ? MOBILE_FOOTER_BUTTON : undefined}
+									onClick={() => (draft?.onBack ? draft.onBack() : onOpenChange(false))}
 									disabled={sendPending}
 								>
-									{quotePrimaryLabel}
+									{draft?.onBack ? "Back" : "Cancel"}
 								</Button>
-							)}
+								{!onLastQuoteDocument ? (
+									<Button
+										type="button"
+										className={isMobile ? MOBILE_FOOTER_BUTTON : undefined}
+										disabled={sendPending}
+										onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
+									>
+										{quotePrimaryLabel}
+									</Button>
+								) : (
+									<Button
+										type="submit"
+										form="send-review-quote-form"
+										className={isMobile ? MOBILE_FOOTER_BUTTON : undefined}
+										disabled={sendPending}
+									>
+										{quotePrimaryLabel}
+									</Button>
+								)}
+							</div>
 						</div>
 					</div>
 				</DialogContent>
