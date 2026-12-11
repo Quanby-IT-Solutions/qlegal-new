@@ -1,4 +1,5 @@
 import {
+	latestRejectionAtByUser,
 	resolveAdminIdentityStatus,
 	shouldIncludeIdentityAuditTxn,
 	userHasVerifiedIdentity,
@@ -86,5 +87,106 @@ describe("userHasVerifiedIdentity", () => {
 		expect(userHasVerifiedIdentity(null, { identityStatus: "verified" })).toBe(true)
 		expect(userHasVerifiedIdentity({ identityStatus: "verified" }, null)).toBe(true)
 		expect(userHasVerifiedIdentity({ identityStatus: "pending" }, null)).toBe(false)
+	})
+})
+
+describe("rejected users: superseded in-progress attempts", () => {
+	const onboarding = { workflowKind: "onboarding" }
+	const rejectedAt = new Date("2026-12-01T10:00:00Z")
+
+	it("hides in_progress attempts started before the user's latest rejection", () => {
+		expect(
+			shouldIncludeIdentityAuditTxn({
+				workflowRaw: onboarding,
+				adminStatus: "in_progress",
+				userVerified: false,
+				createdAt: new Date("2026-12-01T09:00:00Z"),
+				latestRejectionAt: rejectedAt,
+			})
+		).toBe(false)
+	})
+
+	it("keeps in_progress attempts started after the rejection (user retrying)", () => {
+		expect(
+			shouldIncludeIdentityAuditTxn({
+				workflowRaw: onboarding,
+				adminStatus: "in_progress",
+				userVerified: false,
+				createdAt: new Date("2026-12-02T09:00:00Z"),
+				latestRejectionAt: rejectedAt,
+			})
+		).toBe(true)
+	})
+
+	it("keeps in_progress attempts for users with no rejection", () => {
+		expect(
+			shouldIncludeIdentityAuditTxn({
+				workflowRaw: onboarding,
+				adminStatus: "in_progress",
+				userVerified: false,
+				createdAt: new Date("2026-12-01T09:00:00Z"),
+				latestRejectionAt: null,
+			})
+		).toBe(true)
+	})
+
+	it("never hides the rejected attempt itself or other decided rows", () => {
+		for (const adminStatus of [
+			"rejected",
+			"manually_declined",
+			"needs_review",
+			"approved",
+		] as const) {
+			expect(
+				shouldIncludeIdentityAuditTxn({
+					workflowRaw: onboarding,
+					adminStatus,
+					userVerified: false,
+					createdAt: new Date("2026-12-01T09:00:00Z"),
+					latestRejectionAt: rejectedAt,
+				})
+			).toBe(true)
+		}
+	})
+})
+
+describe("latestRejectionAtByUser", () => {
+	const d = (s: string) => new Date(s)
+	it("tracks the latest rejection per user and ignores other statuses and liveness", () => {
+		const map = latestRejectionAtByUser([
+			{
+				userId: "a",
+				workflowRaw: {},
+				adminStatus: "rejected",
+				decidedAt: d("2026-12-01T00:00:00Z"),
+			},
+			{
+				userId: "a",
+				workflowRaw: {},
+				adminStatus: "manually_declined",
+				decidedAt: d("2026-12-03T00:00:00Z"),
+			},
+			{
+				userId: "a",
+				workflowRaw: {},
+				adminStatus: "in_progress",
+				decidedAt: d("2026-12-09T00:00:00Z"),
+			},
+			{
+				userId: "b",
+				workflowRaw: {},
+				adminStatus: "approved",
+				decidedAt: d("2026-12-02T00:00:00Z"),
+			},
+			{
+				userId: "c",
+				workflowRaw: { workflowKind: "liveness" },
+				adminStatus: "rejected",
+				decidedAt: d("2026-12-02T00:00:00Z"),
+			},
+		])
+		expect(map.get("a")).toEqual(d("2026-12-03T00:00:00Z"))
+		expect(map.has("b")).toBe(false)
+		expect(map.has("c")).toBe(false)
 	})
 })
