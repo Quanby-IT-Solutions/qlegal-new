@@ -162,8 +162,9 @@ import {
 import {
 	quoteSignerCount,
 	quoteSignersAsParties,
-	quoteSignersChanged,
+	quoteSignersAwaitNotary,
 	quoteSignersError,
+	quoteSignersMustBeSent,
 	quoteSigningPartiesPayload,
 	realignQuotePartySigningStatuses,
 	seedQuoteSignerDrafts,
@@ -664,10 +665,17 @@ function BookingSendReviewQuoteDialog({
 					const signingMode: SigningMode = allowedModes.includes(requestedSigningMode)
 						? requestedSigningMode
 						: (allowedModes[0] ?? "live")
+					const seededSigners = seedQuoteSignerDrafts(f.clientSigningDetails, {
+						name: request.clientName,
+						email: request.clientEmail,
+					})
 					const derivedRoles = f.clientSigningDetails
 						? quotedSessionSignerRolesFromDocumentSigning({
 								mode: signingMode,
-								parties: f.clientSigningDetails.parties,
+								// Client gave only the number of signers: seat the blank rows too.
+								parties: quoteSignersAwaitNotary(seededSigners)
+									? quoteSignersAsParties(seededSigners)
+									: f.clientSigningDetails.parties,
 							})
 						: defaultSessionSignerRolesForSigningMode(
 								signingMode,
@@ -689,10 +697,6 @@ function BookingSendReviewQuoteDialog({
 									scheduledAt
 								)
 					const sessionSignerSlots = withSharedQuoteSchedule(savedSlots, scheduledAt)
-					const seededSigners = seedQuoteSignerDrafts(f.clientSigningDetails, {
-						name: request.clientName,
-						email: request.clientEmail,
-					})
 					return {
 						fileObjectId: f.fileObjectId,
 						label: f.displayName ?? f.fileObjectId.slice(0, 8),
@@ -1102,7 +1106,7 @@ function BookingSendReviewQuoteDialog({
 								file?.clientSigningDetails?.notarizationMode,
 								Boolean(draft)
 							) ||
-							!quoteSignersChanged(line.signers, line.seededSigners)
+							!quoteSignersMustBeSent(line.signers, line.seededSigners)
 						) {
 							return null
 						}
@@ -1221,7 +1225,7 @@ function BookingSendReviewQuoteDialog({
 								request.files.find(file => file.fileObjectId === line.fileObjectId)
 									?.clientSigningDetails?.notarizationMode,
 								Boolean(draft)
-							) && quoteSignersChanged(line.signers, line.seededSigners)
+							) && quoteSignersMustBeSent(line.signers, line.seededSigners)
 								? { signingParties: quoteSigningPartiesPayload(line.signers) }
 								: {}),
 						}),
@@ -1696,7 +1700,7 @@ function BookingSendReviewQuoteDialog({
 										const lineFile = request.files.find(
 											file => file.fileObjectId === line.fileObjectId
 										)
-										const signersEdited = quoteSignersChanged(line.signers, line.seededSigners)
+										const signersEdited = quoteSignersMustBeSent(line.signers, line.seededSigners)
 										// The ENP's edited signer list replaces the client's for every
 										// seat, status and name shown on this document.
 										const baseParties: DocumentSigningPartyDetail[] = signersEdited

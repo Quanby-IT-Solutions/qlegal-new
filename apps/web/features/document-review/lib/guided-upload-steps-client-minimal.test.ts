@@ -65,28 +65,22 @@ describe("deriveGuidedSteps clientMinimal", () => {
 		).filter(step => step.wizard === "details")
 	}
 
-	it("asks 'already signed?' once, with no per-signer role or capacity steps", () => {
+	it("stops after the number of signers and meeting mode: no signer or 'already signed?' steps", () => {
 		const draft = {
 			...setUploadSignerCount(createUploadDocumentDraft(uploader, null), 3),
 			mode: "in_person" as const,
 		}
-		const ids = detailSteps(draft).map(step => step.id)
-		expect(ids).toEqual([
-			"a:purpose",
-			"a:party",
-			"a:mode",
-			"a:signed",
-			"a:s0-name",
-			"a:s1-email",
-			"a:s1-name",
-			"a:s2-email",
-			"a:s2-name",
-			"appointment",
-		])
-		expect(ids.some(id => /role|capacity/.test(id))).toBe(false)
+		const steps = detailSteps(draft)
+		expect(steps.map(step => step.id)).toEqual(["a:purpose", "a:party", "a:mode", "appointment"])
+		const purpose = steps.find(step => step.id === "a:purpose")!
+		expect(purpose.label).toBe("Purpose of notarization (optional)")
+		expect(purpose.valid).toBe(true)
+		const party = steps.find(step => step.id === "a:party")!
+		expect(party.kind).toBe("confirm")
+		expect(party.valid).toBe(true)
 	})
 
-	it("numbers the first remaining signer 'Signer 1' when the uploader is not a signer", () => {
+	it("has no signer steps when the uploader is not a signer either", () => {
 		const draft = {
 			...setUploaderNotSignerForClient(
 				setUploadSignerCount(createUploadDocumentDraft(uploader, null), 3),
@@ -94,9 +88,8 @@ describe("deriveGuidedSteps clientMinimal", () => {
 			),
 			mode: "in_person" as const,
 		}
-		const labels = detailSteps(draft).map(step => step.label)
-		expect(labels).toContain("Signer 1: email")
-		expect(labels).toContain("Signer 2: email")
-		expect(labels.some(label => label.startsWith("You"))).toBe(false)
+		const steps = detailSteps(draft)
+		expect(steps.map(step => step.id)).toEqual(["a:purpose", "a:party", "a:mode", "appointment"])
+		expect(steps.every(step => step.valid || step.id === "appointment")).toBe(true)
 	})
 })

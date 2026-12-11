@@ -291,7 +291,10 @@ async function guidedToDetails(
 	await screen.findByRole("heading", { name: "Document details" }, { timeout: 20_000 })
 }
 
-/** One document through the guide: online (REN), single party, not yet signed. */
+/**
+ * One document through the guide: optional purpose, 1 signer, online (REN). The notary
+ * collects the signers' details and the signing status on the quote.
+ */
 async function walkDocument(
 	user: ReturnType<typeof userEvent.setup>,
 	name: string,
@@ -299,7 +302,7 @@ async function walkDocument(
 ) {
 	const scope = card(name)
 	// The notary picks the notarial act and document type on the quote.
-	await atStep(new RegExp(`· ${prefix}Purpose of notarization$`))
+	await atStep(new RegExp(`· ${prefix}Purpose of notarization \\(optional\\)$`))
 	await user.type(
 		scope.getByLabelText("Purpose of notarization or notarial request"),
 		"Bank requirement"
@@ -307,12 +310,9 @@ async function walkDocument(
 	await user.keyboard("{Enter}")
 	await atStep(new RegExp(`· ${prefix}Number of signers$`))
 	setSignerCount(scope, 1)
+	await pressContinue(user)
 	await atStep(new RegExp(`· ${prefix}How will you meet the notary\\?$`))
 	pick(scope, "How will you meet the notary?", "Online (REN)")
-	// "Already signed?" is asked once for the document, before the signer rows.
-	await atStep(new RegExp(`· ${prefix}Already signed\\?$`))
-	pick(scope, "Have you already signed this document?", "No, not yet (for signature)")
-	await atStep(new RegExp(`· ${prefix}Your full legal name$`))
 	await pressContinue(user)
 }
 
@@ -411,7 +411,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container, unmount } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		// The total grows as answers (how many sign, how they meet) bring in more fields.
-		expect(barTitle()).toBe("Step 1 of 3 · Purpose of notarization")
+		expect(barTitle()).toMatch(/^Step 1 of \d+ · Purpose of notarization \(optional\)$/)
 		await walkDocument(user, "deed.pdf", "")
 		await walkAppointment(user)
 		expect(liveText()).toBe("Guide finished. All set — review and submit.")
@@ -434,9 +434,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		fireEvent.change(scope.getByLabelText("Purpose of notarization or notarial request"), {
 			target: { value: "Bank requirement" },
 		})
-		pick(scope, "Who signs this document?", "Only me (single party)")
 		pick(scope, "How will you meet the notary?", "Online (REN)")
-		pick(scope, "Have you already signed this document?", "No, not yet (for signature)")
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
 		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
@@ -448,27 +446,29 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		const scope = card("deed.pdf")
-		await atStep(/· Purpose of notarization$/)
+		await atStep(/· Purpose of notarization \(optional\)$/)
 		await user.type(scope.getByLabelText("Purpose of notarization or notarial request"), "Bank")
 		await new Promise(resolve => setTimeout(resolve, 900))
-		expect(barTitle()).toMatch(/· Purpose of notarization$/)
+		expect(barTitle()).toMatch(/· Purpose of notarization \(optional\)$/)
 		await user.keyboard("{Enter}")
 		await atStep(/· Number of signers$/)
 		setSignerCount(scope, 1)
+		await pressContinue(user)
 		await atStep(/· How will you meet the notary\?$/)
 		// Enter inside the outer form must not submit the request.
 		expect(createRequest).not.toHaveBeenCalled()
 	}, 90_000)
 
-	it("holds the Purpose 'required' error until the field is left", async () => {
+	it("never shows a 'required' error on the optional Purpose", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		const scope = card("deed.pdf")
-		await atStep(/· Purpose of notarization$/)
-		expect(scope.queryByText("This field is required.")).not.toBeInTheDocument()
+		await atStep(/· Purpose of notarization \(optional\)$/)
 		fireEvent.blur(scope.getByLabelText("Purpose of notarization or notarial request"))
-		expect(scope.getByText("This field is required.")).toBeInTheDocument()
+		expect(scope.queryByText("This field is required.")).not.toBeInTheDocument()
+		await pressContinue(user)
+		await atStep(/· Number of signers$/)
 	}, 60_000)
 
 	it("moves the guide when a dimmed unfinished field is clicked, and scrolls and focuses it", async () => {
@@ -482,14 +482,11 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 				name: "More signers",
 			})
 		)
-		// The guide jumped to "Number of signers" and took the answer. The field is done, and the
-		// guide returns to the first field that is still open: the purpose.
-		await atStep(/· Purpose of notarization$/)
-		expect(anchor("d0-party")).toHaveAttribute("data-guide-state", "done")
-		expect(anchor("d0-purpose")).toHaveAttribute("data-guide-state", "current")
+		// The guide jumps to "Number of signers"; it starts at 1, so it waits for Continue.
+		await atStep(/· Number of signers$/)
+		expect(anchor("d0-party")).toHaveAttribute("data-guide-state", "current")
 		expect(scrollTo).toHaveBeenCalled()
 		expect(scrollTo.mock.calls.at(-1)?.[0]).toMatchObject({ behavior: "smooth" })
-		expect(anchor("d0-purpose").contains(document.activeElement)).toBe(true)
 	}, 60_000)
 
 	it("focuses the container instead of the input on touch devices and skips smooth scroll with reduced motion", async () => {
@@ -499,7 +496,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		const scope = card("deed.pdf")
-		await atStep(/· Purpose of notarization$/)
+		await atStep(/· Purpose of notarization \(optional\)$/)
 		await user.type(scope.getByLabelText("Purpose of notarization or notarial request"), "Bank")
 		await user.keyboard("{Enter}")
 		await atStep(/· Number of signers$/)
@@ -534,9 +531,9 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 			})
 		)
 		// Filled fields count as done, so the guide resumes at the number of signers.
-		await atStep("Step 2 of 3 · Number of signers")
-		expect(liveText()).toBe(
-			"Guide resumed at Step 2 of 3: Number of signers. Set how many people sign this document."
+		await atStep(/^Step 2 of \d+ · Number of signers$/)
+		expect(liveText()).toMatch(
+			/^Guide resumed at Step 2 of \d+: Number of signers\. Starts at 1\. Use \+ to add more signers, then press Continue/
 		)
 
 		// Exit and resume again.
@@ -560,7 +557,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		const scope = card("deed.pdf")
-		await atStep(/· Purpose of notarization$/)
+		await atStep(/· Purpose of notarization \(optional\)$/)
 		await user.type(scope.getByLabelText("Purpose of notarization or notarial request"), "Bank")
 		await user.keyboard("{Enter}")
 		await atStep(/· Number of signers$/)
@@ -582,7 +579,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		await walkAppointment(user)
 		expect(screen.getByTestId("upload-guide-all-set")).toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Restart guide" }))
-		await atStep("Step 1 of 6 · Purpose of notarization")
+		await atStep(/^Step 1 of \d+ · Purpose of notarization \(optional\)$/)
 	}, 120_000)
 
 	it("reopens the guide only for newly applicable fields, and not when a field is cleared", async () => {
@@ -603,9 +600,10 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 			target: { value: "Bank requirement" },
 		})
 
-		// A second signer brings in their email and name, so the guide reopens there.
+		// More signers bring in no new fields: the notary collects their details on the quote.
 		setSignerCount(scope, 2)
-		await atStep(/· Signer 2: email$/)
+		await new Promise(resolve => setTimeout(resolve, 900))
+		expect(screen.queryByTestId("upload-guide-bar")).not.toBeInTheDocument()
 	}, 120_000)
 
 	it("keeps the guide paused while fields change, then Resume lands on the first unfilled field", async () => {
@@ -617,8 +615,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		await user.click(within(bar()).getByRole("button", { name: "Exit guide" }))
 		expect(liveText()).toBe("Guide paused. Use Resume guide to continue.")
 
-		// Fill the appointment and add a second signer by hand. That brings in their email and name.
-		setAppointment()
+		// Add a second signer by hand. The appointment is still open.
 		setSignerCount(card("deed.pdf"), 2)
 		await new Promise(resolve => setTimeout(resolve, 900))
 		expect(screen.queryByTestId("upload-guide-bar")).not.toBeInTheDocument()
@@ -627,8 +624,8 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 
 		await user.click(screen.getByRole("button", { name: "Resume guide" }))
 		// The run continues at the first unfilled field instead of starting over.
-		await atStep(/^Step \d+ of \d+ · Signer 2: email$/)
-		expect(liveText()).toMatch(/^Guide resumed at Step \d+ of \d+: Signer 2: email\./)
+		await atStep(/^Step \d+ of \d+ · Appointment time$/)
+		expect(liveText()).toMatch(/^Guide resumed at Step \d+ of \d+: Appointment time\./)
 	}, 120_000)
 
 	it("walks the second document on its own page and counts the document in the label", async () => {
@@ -636,7 +633,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container, ["one.pdf", "two.pdf"])
 		await walkDocument(user, "one.pdf", "Document 1: ")
-		await atStep(/· Document 2: Purpose of notarization$/)
+		await atStep(/· Document 2: Purpose of notarization \(optional\)$/)
 		await waitFor(() => expect(isUploadDocumentVisible("two.pdf")).toBe(true), WAIT)
 		expect(isUploadDocumentVisible("one.pdf")).toBe(false)
 	}, 120_000)

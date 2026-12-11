@@ -10,6 +10,8 @@ import { cn } from "@/core/lib/utils"
 import {
 	createQuoteSignerDraft,
 	quoteSignerCount,
+	quoteSignerDisplayNumber,
+	quoteSignersAwaitNotary,
 	type QuoteSignerDraft,
 } from "../lib/quote-signer-drafts"
 
@@ -45,6 +47,8 @@ export function QuoteSignersEditor({
 	const patch = (index: number, value: Partial<QuoteSignerDraft>) =>
 		onChange(signers.map((signer, i) => (i === index ? { ...signer, ...value } : signer)))
 	const countChanged = clientSignerCount !== null && clientSignerCount !== count
+	/** The client gave only the number of signers: the ENP fills in each name and email. */
+	const awaitingDetails = editable && quoteSignersAwaitNotary(signers)
 	return (
 		<section
 			id={idBase}
@@ -58,15 +62,19 @@ export function QuoteSignersEditor({
 					Signers ({count})
 				</h4>
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					{editable
-						? "From the client's upload. Check each name and email; add or remove signers if needed. Invitations go out only after the client accepts and pays this quote."
-						: (readOnlyReason ?? "Signers from the client's upload.")}
+					{awaitingDetails
+						? `The client said ${clientSignerCount ?? count} signer${(clientSignerCount ?? count) === 1 ? "" : "s"} but did not enter their details. Ask the client in the chat for each signer's full legal name and email, then fill them in here. Invitations go out only after the client accepts and pays this quote.`
+						: editable
+							? "From the client's upload. Check each name and email; add or remove signers if needed. Invitations go out only after the client accepts and pays this quote."
+							: (readOnlyReason ?? "Signers from the client's upload.")}
 				</p>
 			</div>
 			<ol className="space-y-3">
 				{signers.map((signer, index) => {
 					const rowId = `${idBase}-${signer.key}`
 					const lockedRow = !editable || signer.isUploader
+					const displayNumber = quoteSignerDisplayNumber(signers, index)
+					const rowLabel = displayNumber === null ? "Requester" : `Signer ${displayNumber}`
 					return (
 						<li
 							key={signer.key}
@@ -77,11 +85,13 @@ export function QuoteSignersEditor({
 						>
 							<div className="flex flex-wrap items-center justify-between gap-2">
 								<div className="flex min-w-0 flex-wrap items-center gap-2">
-									<span className="text-sm font-medium">Signer {index + 1}</span>
+									<span className="text-sm font-medium">{rowLabel}</span>
 									{signer.isUploader ? (
 										<Badge variant="secondary">
 											{signer.requesterOnly ? "Uploader · not signing" : "Uploader"}
 										</Badge>
+									) : signer.fromClientCount ? (
+										<Badge variant="outline">From client&apos;s count</Badge>
 									) : signer.sourcePartyIndex === null ? (
 										<Badge variant="outline">Added by you</Badge>
 									) : null}
@@ -94,7 +104,7 @@ export function QuoteSignersEditor({
 										className="text-destructive h-8"
 										disabled={disabled}
 										onClick={() => onChange(signers.filter((_, i) => i !== index))}
-										aria-label={`Remove signer ${index + 1}`}
+										aria-label={`Remove ${rowLabel.toLowerCase()}`}
 									>
 										Remove
 									</Button>

@@ -163,6 +163,11 @@ export interface NotarizationDocumentDetailsOptions {
 	 * Default true (ENP-on-behalf and older callers still pick it).
 	 */
 	requireDocumentType?: boolean
+	/**
+	 * Client uploads (the notary collects the details on the quote) leave the purpose
+	 * optional. Default true.
+	 */
+	requirePurpose?: boolean
 }
 
 export function notarizationDocumentDetailsFieldErrors(
@@ -170,7 +175,7 @@ export function notarizationDocumentDetailsFieldErrors(
 	options: NotarizationDocumentDetailsOptions = {}
 ): NotarizationDocumentDetailsFieldErrors {
 	const errors: NotarizationDocumentDetailsFieldErrors = {}
-	if (!value.purposeOfNotarization.trim()) {
+	if (options.requirePurpose !== false && !value.purposeOfNotarization.trim()) {
 		errors.purposeOfNotarization = "This field is required."
 	}
 	if (options.requireDocumentType === false) return errors

@@ -591,8 +591,17 @@ const DocumentSigningDetailsObjectSchema = z.object({
 	/**
 	 * How many signers the client listed at upload, kept once the ENP changes the signers on
 	 * the quote so the client can see the difference. Missing until the ENP edits them.
+	 *
+	 * A client upload where the notary collects the signers saves only the uploader (party 0,
+	 * requester-only when they do not sign) and sets this to the number of signers the client
+	 * gave; the ENP adds each signer's name and email on the quote.
 	 */
 	clientPartyCount: z.number().int().min(0).optional(),
+	/**
+	 * Client upload where the notary collects the signers: set with `clientPartyCount` until
+	 * the ENP's quote names every signer (the quote's signer list drops it).
+	 */
+	signersPendingNotary: z.boolean().optional(),
 })
 
 type SigningDetailsDraft = z.infer<typeof DocumentSigningDetailsObjectSchema>
@@ -621,7 +630,11 @@ function refineDocumentSigningDetails(
 			})
 		}
 	})
-	if (value.parties[0]?.requesterOnly && value.parties.length < 2) {
+	if (
+		value.parties[0]?.requesterOnly &&
+		value.parties.length < 2 &&
+		!signingDetailsAwaitNotarySigners(value)
+	) {
 		ctx.addIssue({
 			code: "custom",
 			path: ["parties"],
@@ -1061,6 +1074,27 @@ export function applyQuotePartySigningStatuses(
 	return withPersistedPartySigningStatus({ ...details, parties })
 }
 
+/**
+ * Client upload where the notary collects the signers: only the uploader is stored, with the
+ * number of signers the client gave. The ENP must add each signer's name and email on the
+ * quote before it can be sent.
+ */
+export function signingDetailsAwaitNotarySigners(
+	details:
+		| {
+				clientPartyCount?: number | null
+				signersPendingNotary?: boolean | null
+		  }
+		| null
+		| undefined
+): boolean {
+	return (
+		details?.signersPendingNotary === true &&
+		typeof details.clientPartyCount === "number" &&
+		details.clientPartyCount >= 1
+	)
+}
+
 /** Signers on a document: every party except a requester-only uploader. */
 export function signingPartyCount(
 	parties: ReadonlyArray<{ requesterOnly?: boolean | null }> | null | undefined
@@ -1073,9 +1107,18 @@ export function signingPartyCount(
  * Null when the ENP kept the client's list (or the count is the same).
  */
 export function quoteSignerCountChange(
-	details: { clientPartyCount?: number | null; parties: ReadonlyArray<unknown> } | null | undefined
+	details:
+		| {
+				clientPartyCount?: number | null
+				signersPendingNotary?: boolean | null
+				parties: ReadonlyArray<unknown>
+		  }
+		| null
+		| undefined
 ): { clientCount: number; quotedCount: number } | null {
 	if (!details || typeof details.clientPartyCount !== "number") return null
+	// The notary has not named the signers yet, so there is no quoted list to compare.
+	if (signingDetailsAwaitNotarySigners(details)) return null
 	const quotedCount = signingPartyCount(
 		details.parties as ReadonlyArray<{ requesterOnly?: boolean | null }>
 	)
@@ -1359,11 +1402,17 @@ function withComposedAdditionalPartyNames(details: DocumentSigningDetails): Docu
  * only when no document carries its own details.
  * The request summary is pre-signed when any file is, and the signer count is the max.
  */
-/** The ENP's quote records the client's signer count; an upload never sets it. */
+/**
+ * The ENP's quote records the client's signer count. An upload keeps it only when the client
+ * gave the number of signers without their names (the notary adds them on the quote).
+ */
 function withoutClientPartyCount(details: DocumentSigningDetails): DocumentSigningDetails {
-	if (details.clientPartyCount === undefined) return details
-	const { clientPartyCount: _ignored, ...rest } = details
+	if (signingDetailsAwaitNotarySigners(details)) return details
+	if (details.clientPartyCount === undefined && details.signersPendingNotary === undefined)
+		return details
+	const { clientPartyCount: _ignored, signersPendingNotary: _pending, ...rest } = details
 	void _ignored
+	void _pending
 	return rest
 }
 

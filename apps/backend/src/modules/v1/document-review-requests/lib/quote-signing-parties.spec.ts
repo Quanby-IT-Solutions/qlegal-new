@@ -2,7 +2,11 @@ import { ORPCError } from "@orpc/server"
 
 import type { DocumentSigningDetails } from "@repo/contracts"
 
-import { assertQuoteLineHasSigner, resolveQuoteLineSigningParties } from "./quote-signing-parties"
+import {
+	assertQuoteLineHasSigner,
+	QUOTE_SIGNING_PARTIES_AWAIT_NOTARY_MESSAGE,
+	resolveQuoteLineSigningParties,
+} from "./quote-signing-parties"
 
 const stored: DocumentSigningDetails = {
 	mode: "live",
@@ -102,6 +106,75 @@ describe("resolveQuoteLineSigningParties", () => {
 				})
 			)
 		).toBe("Signer 2: use an email that is not yours.")
+	})
+})
+
+describe("resolveQuoteLineSigningParties: client gave only the number of signers", () => {
+	const countOnly: DocumentSigningDetails = {
+		...stored,
+		parties: [stored.parties[0]!],
+		clientPartyCount: 2,
+		signersPendingNotary: true,
+	}
+
+	it("refuses to send the quote until the ENP names the signers", () => {
+		expect(
+			badRequest(() =>
+				resolveQuoteLineSigningParties({ ...base, stored: countOnly, signingParties: undefined })
+			)
+		).toBe(QUOTE_SIGNING_PARTIES_AWAIT_NOTARY_MESSAGE)
+		expect(
+			badRequest(() =>
+				resolveQuoteLineSigningParties({ ...base, stored: countOnly, signingParties: [] })
+			)
+		).toBe(QUOTE_SIGNING_PARTIES_AWAIT_NOTARY_MESSAGE)
+	})
+
+	it("still ignores signers on a consultation", () => {
+		expect(
+			resolveQuoteLineSigningParties({
+				...base,
+				stored: countOnly,
+				isConsultation: true,
+				signingParties: undefined,
+			})
+		).toBe(countOnly)
+	})
+
+	it("stores the ENP's signers, keeps the client's count and clears the pending marker", () => {
+		const next = resolveQuoteLineSigningParties({
+			...base,
+			stored: countOnly,
+			signingParties: [
+				{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+				{ name: "Maria Santos", email: "maria@example.com", role: "client" },
+				{ name: "Pedro Reyes", email: "pedro@example.com", role: "client" },
+			],
+		})
+		expect(next?.parties.map(party => party.name)).toEqual([
+			"Juan Dela Cruz",
+			"Maria Santos",
+			"Pedro Reyes",
+		])
+		expect(next?.parties[0]?.requesterOnly).toBe(true)
+		expect(next?.clientPartyCount).toBe(2)
+		expect(next?.signersPendingNotary).toBeUndefined()
+		expect(() => assertQuoteLineHasSigner(next ?? null, "live")).not.toThrow()
+	})
+
+	it("rejects a signer without a real name or email", () => {
+		expect(
+			badRequest(() =>
+				resolveQuoteLineSigningParties({
+					...base,
+					stored: countOnly,
+					signingParties: [
+						{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+						{ name: "Maria Santos", email: null, role: "client" },
+					],
+				})
+			)
+		).toMatch(/^Signer 2: /)
 	})
 })
 
