@@ -18,6 +18,10 @@ jest.mock("@orpc/server", () => ({
 }))
 
 jest.mock("@repo/contracts", () => ({
+	documentSigningInputFromUnknown: (details: unknown) => {
+		const parties = (details as { parties?: unknown } | null)?.parties
+		return Array.isArray(parties) ? { mode: "pre_signed", parties } : null
+	},
 	isRequesterOnlyParty: (party: unknown) =>
 		Boolean(party && typeof party === "object" && (party as { requesterOnly?: unknown }).requesterOnly === true),
 	meetingAttestationRoleForUser: jest.fn(),
