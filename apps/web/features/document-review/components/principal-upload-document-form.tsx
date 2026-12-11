@@ -52,7 +52,6 @@ import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointment
 import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { renRecordingAvailable } from "@/features/appointments/lib/ren-recording-availability"
-import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { notarizationRefusalMessage } from "@/features/consultation/lib/notarization-availability"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -366,8 +365,11 @@ export function PrincipalUploadDocumentForm({
 	const [changingNotary, setChangingNotary] = React.useState(false)
 	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
 	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
-	/** Required before a consultation request can be sent; see `ConsultationDisclaimer`. */
-	const [disclaimerAccepted, setDisclaimerAccepted] = React.useState(false)
+	/**
+	 * The Online Consultation Disclaimer is no longer shown on this form; acceptance is sent
+	 * automatically because the API still requires it for consultation requests.
+	 */
+	const disclaimerAccepted = true
 	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(() =>
 		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
 	)
@@ -795,7 +797,6 @@ export function PrincipalUploadDocumentForm({
 				setHybridParticipants(seed.hybridParticipants)
 				setClientRecordingRequested(seed.clientRecordingRequested)
 				setLegalSpecializations(seed.legalSpecializations)
-				if (seed.disclaimerAccepted) setDisclaimerAccepted(true)
 				if (seed.scheduledSlotIso) {
 					setScheduledSlotIso(seed.scheduledSlotIso)
 					setNotarizationRequest(current => ({
@@ -1093,9 +1094,6 @@ export function PrincipalUploadDocumentForm({
 			"Choose an appointment date and time in the future.",
 		isConsultation && !sessionMode && "Select a consultation mode.",
 		isConsultation && !targetEnpId && "Select a professional for your consultation.",
-		isConsultation &&
-			!disclaimerAccepted &&
-			"Accept the Online Consultation Disclaimer before submitting.",
 		rmsImporting && "Wait for the document from DMS to finish attaching.",
 		manualDocsUploading && "Wait for your files to finish uploading.",
 	].filter((message): message is string => typeof message === "string")
@@ -1319,8 +1317,7 @@ export function PrincipalUploadDocumentForm({
 		else if ((isConsultation || lockNotarizationRen) && !isFutureSlot(scheduledSlotIso)) {
 			setScheduleError("Choose an available appointment date and time.")
 			selector = "#consultation-schedule"
-		} else if (isConsultation && !disclaimerAccepted)
-			selector = '[aria-labelledby="e-consultation-disclaimer-title"]'
+		}
 		const root = guideRootRef.current
 		const target =
 			root?.querySelector<HTMLElement>(selector) ??
@@ -1363,11 +1360,6 @@ export function PrincipalUploadDocumentForm({
 
 		if ((isConsultation || lockNotarizationRen) && !isFutureSlot(scheduledSlotIso)) {
 			toast.error("Choose a date and time in the future for your appointment.")
-			return
-		}
-
-		if (isConsultation && !disclaimerAccepted) {
-			toast.error("Read and accept the Online Consultation Disclaimer to continue.")
 			return
 		}
 
@@ -1976,11 +1968,6 @@ export function PrincipalUploadDocumentForm({
 													error={scheduleError}
 												/>
 											) : null}
-
-											<ConsultationDisclaimer
-												accepted={disclaimerAccepted}
-												onAcceptedChange={setDisclaimerAccepted}
-											/>
 
 											<section className="space-y-3">
 												<SectionHeading

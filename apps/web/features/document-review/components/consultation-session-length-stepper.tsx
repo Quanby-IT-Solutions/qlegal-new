@@ -15,6 +15,8 @@ type ConsultationSessionLengthStepperProps = {
 	minutes: number
 	onMinutesChange: (minutes: number) => void
 	disabled?: boolean
+	/** The client chose this length when booking; show it without the add/remove buttons. */
+	readOnly?: boolean
 }
 
 /**
@@ -25,7 +27,21 @@ export function ConsultationSessionLengthStepper({
 	minutes,
 	onMinutesChange,
 	disabled = false,
+	readOnly = false,
 }: ConsultationSessionLengthStepperProps) {
+	if (readOnly) {
+		return (
+			<div className="space-y-2">
+				<Label>Session length</Label>
+				<p className="text-sm font-medium tabular-nums">
+					{formatConsultationDurationLabel(minutes)}
+				</p>
+				<p className="text-muted-foreground text-xs">
+					Set by the client when booking. It cannot be changed.
+				</p>
+			</div>
+		)
+	}
 	return (
 		<div className="space-y-2">
 			<Label>Session length</Label>

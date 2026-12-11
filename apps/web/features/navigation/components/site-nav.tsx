@@ -1047,10 +1047,7 @@ export function SiteNav({
 					)}
 				>
 					{isClientRole || isEnpRole ? (
-						<EnotarizationPhNotice
-							initiallyHidden={phNoticeHidden}
-							className={cn("shrink-0", fullBleedContent ? "mx-4 mt-4" : "mb-4")}
-						/>
+						<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
 					) : null}
 					<motion.div
 						key={pathname}

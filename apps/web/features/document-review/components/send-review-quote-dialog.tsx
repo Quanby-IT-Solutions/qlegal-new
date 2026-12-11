@@ -507,6 +507,11 @@ function BookingSendReviewQuoteDialog({
 	)
 	const hybridRequest = liveRequestQ.data ?? request
 	const isNotarizationQuote = (request?.appointmentPurpose ?? "notarization") !== "consultation"
+	/** Consultation length the client chose when booking; the lawyer/ENP cannot change it. */
+	const consultationLengthSetByClient =
+		!isNotarizationQuote &&
+		typeof request?.quoteDurationMinutes === "number" &&
+		request.quoteDurationMinutes > 0
 	const hybridParticipantsKey =
 		request?.sessionMode === "hybrid" && isNotarizationQuote
 			? JSON.stringify(hybridRequest?.hybridParticipants ?? [])
@@ -1540,6 +1545,7 @@ function BookingSendReviewQuoteDialog({
 												minutes={consultationDurationMinutes}
 												onMinutesChange={setConsultationDurationMinutes}
 												disabled={sendPending}
+												readOnly={consultationLengthSetByClient}
 											/>
 										</div>
 									) : (
@@ -2169,6 +2175,7 @@ function BookingSendReviewQuoteDialog({
 										minutes={consultationDurationMinutes}
 										onMinutesChange={setConsultationDurationMinutes}
 										disabled={sendPending}
+										readOnly={consultationLengthSetByClient}
 									/>
 								) : null}
 

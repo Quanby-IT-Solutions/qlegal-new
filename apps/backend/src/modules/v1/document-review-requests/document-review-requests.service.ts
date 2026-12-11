@@ -382,12 +382,20 @@ function resolveClientRenSessionDurationMinutes(
 /**
  * Prefer the ENP override, else keep the client's stored length, else the purpose default.
  * Notarization must not wipe `quoteDurationMinutes` when the quote payload omits duration.
+ * Consultation: the client's chosen length is final; the lawyer/ENP cannot change it.
  */
 function resolveQuoteDurationMinutes(args: {
 	inputDurationMinutes: number | undefined
 	storedDurationMinutes: number | null | undefined
 	isConsultation: boolean
 }): number {
+	if (
+		args.isConsultation &&
+		typeof args.storedDurationMinutes === "number" &&
+		args.storedDurationMinutes > 0
+	) {
+		return args.storedDurationMinutes
+	}
 	if (typeof args.inputDurationMinutes === "number" && args.inputDurationMinutes > 0) {
 		return args.inputDurationMinutes
 	}
