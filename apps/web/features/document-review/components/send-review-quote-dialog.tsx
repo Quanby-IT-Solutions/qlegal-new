@@ -291,6 +291,11 @@ interface QuoteLineDraft {
 	signers: QuoteSignerDraft[]
 	/** The rows as seeded, to tell whether the ENP changed the client's list. */
 	seededSigners: QuoteSignerDraft[]
+	/**
+	 * The stored details still have `signersPendingNotary` (the client gave only a count):
+	 * the quote always sends the ENP's confirmed list, which clears it.
+	 */
+	signersPending: boolean
 }
 
 /**
@@ -729,6 +734,7 @@ function BookingSendReviewQuoteDialog({
 						purposeOfNotarization: f.purposeOfNotarization?.trim() ?? "",
 						signers: seededSigners,
 						seededSigners,
+						signersPending: f.clientSigningDetails?.signersPendingNotary === true,
 					}
 				})
 		)
@@ -1106,7 +1112,7 @@ function BookingSendReviewQuoteDialog({
 								file?.clientSigningDetails?.notarizationMode,
 								Boolean(draft)
 							) ||
-							!quoteSignersMustBeSent(line.signers, line.seededSigners)
+							!quoteSignersMustBeSent(line.signers, line.seededSigners, line.signersPending)
 						) {
 							return null
 						}
@@ -1225,7 +1231,7 @@ function BookingSendReviewQuoteDialog({
 								request.files.find(file => file.fileObjectId === line.fileObjectId)
 									?.clientSigningDetails?.notarizationMode,
 								Boolean(draft)
-							) && quoteSignersMustBeSent(line.signers, line.seededSigners)
+							) && quoteSignersMustBeSent(line.signers, line.seededSigners, line.signersPending)
 								? { signingParties: quoteSigningPartiesPayload(line.signers) }
 								: {}),
 						}),
@@ -1700,7 +1706,11 @@ function BookingSendReviewQuoteDialog({
 										const lineFile = request.files.find(
 											file => file.fileObjectId === line.fileObjectId
 										)
-										const signersEdited = quoteSignersMustBeSent(line.signers, line.seededSigners)
+										const signersEdited = quoteSignersMustBeSent(
+											line.signers,
+											line.seededSigners,
+											line.signersPending
+										)
 										// The ENP's edited signer list replaces the client's for every
 										// seat, status and name shown on this document.
 										const baseParties: DocumentSigningPartyDetail[] = signersEdited

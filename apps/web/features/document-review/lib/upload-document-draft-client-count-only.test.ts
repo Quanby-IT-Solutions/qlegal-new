@@ -130,3 +130,36 @@ describe("client upload: the notary collects the signers", () => {
 		expect(uploadSignerCount(restored)).toBe(2)
 	})
 })
+
+
+describe("client upload: signersPendingNotary only when someone is left to collect", () => {
+	const pending = (draft: ReturnType<typeof createUploadDocumentDraft>) =>
+		uploadDraftToSigningDetails(draft, uploader, COUNT_ONLY).signersPendingNotary
+
+	it("Case 1: the uploader is the only signer, so nothing is pending", () => {
+		const draft = withClientUploadDefaults(createUploadDocumentDraft(uploader, null))
+		expect(pending(draft)).toBeUndefined()
+		const details = uploadDraftToSigningDetails(draft, uploader, COUNT_ONLY)
+		expect(details.clientPartyCount).toBe(1)
+		expect(details.parties).toHaveLength(1)
+		expect(details.parties[0]!.requesterOnly).toBeUndefined()
+		expect(DocumentSigningDetailsInputSchema.safeParse(details).success).toBe(true)
+	})
+
+	it("Case 2: the uploader signs and others sign too, so the notary must collect them", () => {
+		const draft = setUploadSignerCount(
+			withClientUploadDefaults(createUploadDocumentDraft(uploader, null)),
+			2
+		)
+		expect(pending(draft)).toBe(true)
+	})
+
+	it("Case 3: the uploader is not a signer, even for one signer", () => {
+		const one = setUploaderNotSignerForClient(
+			withClientUploadDefaults(createUploadDocumentDraft(uploader, null)),
+			true
+		)
+		expect(pending(one)).toBe(true)
+		expect(pending(setUploadSignerCount(one, 3))).toBe(true)
+	})
+})
