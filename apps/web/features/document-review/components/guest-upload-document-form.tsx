@@ -17,7 +17,6 @@ import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
-import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
@@ -99,8 +98,6 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 		React.useState<RenSessionDurationMinutes>(DEFAULT_REN_SESSION_DURATION_MINUTES)
 	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
 	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
-	/** Required before a guest consultation can be sent; see `ConsultationDisclaimer`. */
-	const [disclaimerAccepted, setDisclaimerAccepted] = React.useState(false)
 	const [consultationScheduledAtIso, setConsultationScheduledAtIso] = React.useState<string | null>(
 		null
 	)
@@ -119,7 +116,6 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 			appointmentPurpose,
 			documents: uploadedDocsForTitle,
 			note,
-			disclaimerAccepted,
 		}) &&
 		Boolean(title) &&
 		(!isConsultation || isFutureSlot(consultationScheduledAtIso))
@@ -151,7 +147,6 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						: sessionDurationMinutes,
 				legalSpecializations:
 					appointmentPurpose === "consultation" ? legalSpecializations : undefined,
-				disclaimerAccepted: appointmentPurpose === "consultation" ? disclaimerAccepted : undefined,
 				scheduledAtIso:
 					appointmentPurpose === "consultation"
 						? (consultationScheduledAtIso ?? undefined)
@@ -224,14 +219,6 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						value={consultationScheduledAtIso}
 						onChange={setConsultationScheduledAtIso}
 						durationMinutes={consultationDurationMinutes}
-					/>
-				) : null}
-
-				{/* Same disclaimer a signed-in client sees, under the time for the same reason. */}
-				{isConsultation ? (
-					<ConsultationDisclaimer
-						accepted={disclaimerAccepted}
-						onAcceptedChange={setDisclaimerAccepted}
 					/>
 				) : null}
 

@@ -120,7 +120,6 @@ describe("ConsultationBookingDialog returnHref", () => {
 			/>
 		)
 		expect(screen.getByText(/right back to finish booking with this lawyer/)).toBeInTheDocument()
-		await tickDisclaimer(user)
 		await user.click(screen.getByRole("button", { name: "Log in" }))
 		const target = new URL(push.mock.calls[0]![0] as string, "https://x.test")
 		expect(target.origin).toBe("https://x.test")
@@ -147,7 +146,7 @@ describe("ConsultationBookingDialog returnHref", () => {
 		expect(target.searchParams.get("scheduledAt")).toBe(selection.scheduledAtIso)
 	})
 
-	it("starts with the disclaimer unticked, so consent is given again on return", () => {
+	it("shows no disclaimer or checkbox when booking a consultation", () => {
 		render(
 			<ConsultationBookingDialog
 				selection={selection}
@@ -156,7 +155,21 @@ describe("ConsultationBookingDialog returnHref", () => {
 				onOpenChange={vi.fn()}
 			/>
 		)
-		expect(screen.getByRole("button", { name: "Continue booking" })).toBeDisabled()
+		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+		expect(screen.queryByText(/Online Consultation Disclaimer/i)).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Continue booking" })).toBeEnabled()
+	})
+
+	it("still starts a notarization booking with the disclaimer unticked", () => {
+		render(
+			<ConsultationBookingDialog
+				selection={selection}
+				isLoggedIn
+				purpose="notarization"
+				onOpenChange={vi.fn()}
+			/>
+		)
+		expect(screen.getByRole("button", { name: "Upload notarization documents" })).toBeDisabled()
 	})
 })
 
@@ -235,7 +248,6 @@ describe("ConsultationBookingDialog notarization re-check (T-007 §9)", () => {
 	it("never re-checks a consultation booking", async () => {
 		const user = userEvent.setup()
 		render(<ConsultationBookingDialog selection={selection} isLoggedIn onOpenChange={vi.fn()} />)
-		await tickDisclaimer(user)
 		await user.click(screen.getByRole("button", { name: "Continue booking" }))
 		await waitFor(() => expect(push).toHaveBeenCalledTimes(1))
 		expect(readAvailability).not.toHaveBeenCalled()

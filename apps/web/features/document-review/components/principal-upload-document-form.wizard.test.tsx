@@ -738,7 +738,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(document.getElementById(tourAnchors.submitUpload)).toBeInTheDocument()
 	})
 
-	it("shows a locked ENP's saved policy on the consultation step", () => {
+	it("does not show the ENP's payment & cancellation policy on the consultation step", () => {
 		directory.data = [
 			{
 				id: "enp_1",
@@ -756,40 +756,43 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			/>
 		)
 
+		expect(screen.getByLabelText("Description (optional)")).toBeInTheDocument()
+		expect(screen.queryByText(/payment & cancellation policy/i)).not.toBeInTheDocument()
+		expect(screen.queryByText("Important payment information")).not.toBeInTheDocument()
 		expect(
-			screen.getByText("Atty. Maria Santos's payment & cancellation policy")
-		).toBeInTheDocument()
-		expect(screen.getByText("Cancel 48 hours ahead for a courtesy reschedule.")).toBeInTheDocument()
+			screen.queryByText("Cancel 48 hours ahead for a courtesy reschedule.")
+		).not.toBeInTheDocument()
 		expect(
-			screen.queryByText(/at least four \(4\) hours before your scheduled appointment/i)
+			screen.queryByRole("checkbox", { name: /disclaimer|I have read and agree/i })
 		).not.toBeInTheDocument()
 	})
 
-	it("prefers a policy carried on the locked ENP over the directory row", () => {
-		directory.data = [
-			{
-				id: "enp_1",
-				firstName: "Maria",
-				lastName: "Santos",
-				paymentCancellationPolicy: "From the directory.",
-				isOnline: true,
-			},
-		]
-
+	it("skips 'When should we meet?' when Find a Lawyer already chose the time", () => {
+		directory.data = []
+		const chosen = new Date(Date.now() + 3 * 86_400_000).toISOString()
 		renderForm(
 			<PrincipalUploadDocumentForm
 				lockConsultationRen
-				lockedEnp={{
-					id: "enp_1",
-					displayName: "Atty. Maria Santos",
-					source: "invite",
-					paymentCancellationPolicy: "From the invite.",
-				}}
+				initialScheduledAtIso={chosen}
+				lockedEnp={{ id: "enp_1", displayName: "Atty. Maria Santos", source: "directory" }}
 			/>
 		)
 
-		expect(screen.getByText("From the invite.")).toBeInTheDocument()
-		expect(screen.queryByText("From the directory.")).not.toBeInTheDocument()
+		expect(screen.getByLabelText("Description (optional)")).toBeInTheDocument()
+		expect(screen.queryByText("When should we meet?")).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Submit request" })).toBeEnabled()
+	})
+
+	it("still asks 'When should we meet?' when the consultation has no pre-chosen time", () => {
+		directory.data = []
+		renderForm(
+			<PrincipalUploadDocumentForm
+				lockConsultationRen
+				lockedEnp={{ id: "enp_1", displayName: "Atty. Maria Santos", source: "invite" }}
+			/>
+		)
+
+		expect(screen.getByText("When should we meet?")).toBeInTheDocument()
 	})
 
 	it("keeps consultations on a single request step", () => {

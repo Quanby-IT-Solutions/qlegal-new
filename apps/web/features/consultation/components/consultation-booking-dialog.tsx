@@ -80,10 +80,12 @@ function ConsultationBookingDialogContent({
 	// Only a same-site path is ever used as the post-login destination; anything else is ignored
 	// and the guest continues exactly as they do on /consultation.
 	const safeReturnHref = sanitizePostLoginRedirect(returnHref)
-	const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
 	const isNotarization = purpose === "notarization"
+	// Booking a consultation has no disclaimer to tick any more; only the notarization
+	// booking still asks for it.
+	const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
 	const [checking, setChecking] = useState(false)
-	const canContinue = disclaimerAccepted && !checking
+	const canContinue = (!isNotarization || disclaimerAccepted) && !checking
 
 	async function continueTo(kind: "booking" | "login" | "register") {
 		if (!selection || !canContinue) return
@@ -157,10 +159,12 @@ function ConsultationBookingDialogContent({
 							</p>
 						</div>
 
-						<ConsultationDisclaimer
-							accepted={disclaimerAccepted}
-							onAcceptedChange={setDisclaimerAccepted}
-						/>
+						{isNotarization ? (
+							<ConsultationDisclaimer
+								accepted={disclaimerAccepted}
+								onAcceptedChange={setDisclaimerAccepted}
+							/>
+						) : null}
 
 						{isLoggedIn ? (
 							<DialogFooter>

@@ -1860,10 +1860,9 @@ export const CreateDocumentReviewRequestSchema = z
 		/** Consultation only — fields of law the concern falls under; see `LEGAL_EXPERTISE_FIELDS`. */
 		legalSpecializations: LegalSpecializationsSchema.optional(),
 		/**
-		 * Consultation only — the client ticked the Online Consultation Disclaimer.
-		 *
-		 * Required, and recorded with the time the server accepted it. A screen that blocks
-		 * the button proves nothing six months later; a timestamp on the row does.
+		 * @deprecated The Book Consultation form no longer shows the Online Consultation
+		 * Disclaimer, so nothing is required or checked here. Older clients may still send it;
+		 * it is accepted and ignored.
 		 */
 		disclaimerAccepted: z.boolean().optional(),
 		/** New bookings are a shared room. Queued one-at-a-time is rejected. */
@@ -1898,13 +1897,6 @@ export const CreateDocumentReviewRequestSchema = z
 				code: z.ZodIssueCode.custom,
 				path: ["documents"],
 				message: "Attach at least one document for notarization.",
-			})
-		}
-		if (purpose === "consultation" && value.disclaimerAccepted !== true) {
-			ctx.addIssue({
-				code: z.ZodIssueCode.custom,
-				path: ["disclaimerAccepted"],
-				message: "Accept the Online Consultation Disclaimer to request a consultation.",
 			})
 		}
 		if (purpose === "consultation") {
