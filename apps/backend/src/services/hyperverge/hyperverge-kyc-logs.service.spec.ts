@@ -33,11 +33,13 @@ type LookupState = {
 }
 const mockLoadLookupState = jest.fn<Promise<LookupState>, [string]>()
 const mockMarkNotFound = jest.fn<Promise<void>, [string]>()
+const mockClearNotFound = jest.fn<Promise<boolean>, [string]>()
 const mockRememberSource = jest.fn<Promise<void>, [string, string]>()
 const mockRememberModulesAbsent = jest.fn<Promise<void>, [string]>()
 jest.mock("@/modules/v1/onboarding/lib/hyperverge-txn-not-found", () => ({
 	loadHypervergeLogsLookupState: (id: string) => mockLoadLookupState(id),
 	markHypervergeTxnNotFound: (id: string) => mockMarkNotFound(id),
+	clearHypervergeTxnNotFound: (id: string) => mockClearNotFound(id),
 	rememberHypervergeLogsSource: (id: string, source: string) => mockRememberSource(id, source),
 	rememberHypervergeLinkKycModulesAbsent: (id: string) => mockRememberModulesAbsent(id),
 }))
@@ -600,7 +602,7 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 		expect(mockMarkNotFound).not.toHaveBeenCalled()
 	})
 
-	it("marks an old transaction whose output stays empty after Link KYC misses", async () => {
+	it("does not permanently mark an old transaction whose output stays empty after Link KYC misses", async () => {
 		mockLoadLookupState.mockResolvedValue({
 			skipped: false,
 			source: null,
@@ -615,7 +617,7 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 		await expect(service.getKycLogs("old-tid")).rejects.toBeInstanceOf(
 			HypervergeTransactionNotFoundError
 		)
-		expect(mockMarkNotFound).toHaveBeenCalledWith("old-tid")
+		expect(mockMarkNotFound).not.toHaveBeenCalled()
 	})
 
 	it("does not call HyperVerge when the transaction is permanently skipped", async () => {
@@ -626,6 +628,23 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 			HypervergeTransactionNotFoundError
 		)
 		expect(global.fetch).not.toHaveBeenCalled()
+	})
+
+	it("re-fetches both endpoints and clears the skip when retryNotFound is set", async () => {
+		mockLoadLookupState.mockResolvedValue({ skipped: true, source: "output", createdAt: null })
+		mockClearNotFound.mockResolvedValue(true)
+		global.fetch = jest.fn(async (url: string | URL) =>
+			String(url).includes("/v1/output")
+				? jsonResponse(200, detailedOutput)
+				: jsonResponse(422, linkMissingBody)
+		) as unknown as typeof fetch
+
+		await expect(
+			service.getKycLogs("retry-tid", { fresh: true, retryNotFound: true })
+		).resolves.toEqual(detailedOutput)
+		expect(calledUrls().some(url => url.includes("/v1/output"))).toBe(true)
+		expect(mockClearNotFound).toHaveBeenCalledWith("retry-tid")
+		expect(mockMarkNotFound).not.toHaveBeenCalled()
 	})
 
 	it("shares one HTTP fetch between concurrent callers", async () => {

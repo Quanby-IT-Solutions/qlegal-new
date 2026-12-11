@@ -37,6 +37,11 @@ export const env = createEnv({
 		CORS_ORIGINS: z.string(),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
+		/**
+		 * Scheduled jobs: `all` | `core` (document/appointment lifecycle only) | `off`.
+		 * Unset: `all` in production, `core` otherwise (see common/schedule/dev-cron-gate.ts).
+		 */
+		CRON_JOBS: z.enum(["all", "core", "off"]).optional(),
 
 		/** Bearer token required on GET /metrics (EDG-2). Unset fails closed (401 on every scrape). */
 		METRICS_SCRAPE_TOKEN: z.string().optional(),

@@ -116,6 +116,7 @@ describe("HypervergeManualReviewSyncService", () => {
 			requireModules: true,
 			storeAsDefault: true,
 			needsImageUrls: false,
+			retryNotFound: true,
 		})
 		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith(
 			{
@@ -157,6 +158,38 @@ describe("HypervergeManualReviewSyncService", () => {
 			result: "not_found",
 		})
 		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
+	})
+
+	it("applies a manual approval for a row previously marked transaction_not_found", async () => {
+		mockTxn({
+			status: "needs_review",
+			rawResponseJson: {
+				workflowKind: "onboarding",
+				lastReconcileSkip: "transaction_not_found",
+				kycArtifactsUnavailable: "transaction_not_found",
+			},
+		})
+		getKycLogs.mockResolvedValue({
+			status: "success",
+			result: { applicationStatus: "manually_approved" },
+		})
+
+		await expect(service.syncFromHyperverge("txn-1", "admin-1")).resolves.toEqual({
+			result: "applied",
+			status: "manually_approved",
+		})
+		expect(getKycLogs).toHaveBeenCalledWith(
+			"hv-1",
+			expect.objectContaining({ retryNotFound: true })
+		)
+		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith(
+			{
+				transactionId: "hv-1",
+				applicationStatus: "manually_approved",
+				status: "manually_approved",
+			},
+			{ adminSync: true, keepResultsSnapshot: true, logsReady: true }
+		)
 	})
 
 	it("surfaces HyperVerge rate limiting as TOO_MANY_REQUESTS", async () => {
@@ -220,6 +253,7 @@ describe("HypervergeManualReviewSyncService", () => {
 			requireModules: true,
 			storeAsDefault: true,
 			needsImageUrls: true,
+			retryNotFound: true,
 		})
 		expect(syncKycArtifactsFromHyperverge).toHaveBeenCalledWith(expect.anything(), {
 			txnId: "txn-1",

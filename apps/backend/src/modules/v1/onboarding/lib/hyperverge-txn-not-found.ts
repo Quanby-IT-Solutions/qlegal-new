@@ -151,3 +151,44 @@ export async function markHypervergeTxnNotFound(hvTransactionId: string): Promis
 
 	return true
 }
+
+/**
+ * Clear a stale `transaction_not_found` skip so admin Sync can re-read HyperVerge after a false miss.
+ */
+export async function clearHypervergeTxnNotFound(hvTransactionId: string): Promise<boolean> {
+	const [txn] = await db
+		.select({
+			id: hypervergeTransactions.id,
+			rawResponseJson: hypervergeTransactions.rawResponseJson,
+		})
+		.from(hypervergeTransactions)
+		.where(eq(hypervergeTransactions.hvTransactionId, hvTransactionId))
+		.limit(1)
+
+	if (!txn) return false
+
+	const prior = asRawRecord(txn.rawResponseJson)
+	const hadReconcileSkip = prior.lastReconcileSkip === "transaction_not_found"
+	const hadArtifactsSkip = prior.kycArtifactsUnavailable === "transaction_not_found"
+	if (!hadReconcileSkip && !hadArtifactsSkip) return false
+
+	const next = { ...prior }
+	if (hadReconcileSkip) {
+		delete next.lastReconcileSkip
+		delete next.lastReconcileSkipAt
+	}
+	if (hadArtifactsSkip) {
+		delete next.kycArtifactsUnavailable
+		delete next.kycArtifactsUnavailableAt
+	}
+
+	await db
+		.update(hypervergeTransactions)
+		.set({
+			rawResponseJson: next,
+			updatedAt: new Date(),
+		})
+		.where(eq(hypervergeTransactions.id, txn.id))
+
+	return true
+}

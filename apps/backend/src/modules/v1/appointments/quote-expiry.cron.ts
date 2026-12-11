@@ -15,7 +15,7 @@ export class QuoteExpiryCron {
 		private readonly locks: DistributedLockService
 	) {}
 
-	@Cron(CronExpression.EVERY_MINUTE)
+	@Cron(CronExpression.EVERY_MINUTE, { name: "appointments-quote-expiry" })
 	async sweep(): Promise<void> {
 		await this.locks.withLock("cron:quote-expiry", 55_000, async () => {
 			try {

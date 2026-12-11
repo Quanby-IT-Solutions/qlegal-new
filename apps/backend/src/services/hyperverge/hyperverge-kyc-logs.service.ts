@@ -11,6 +11,7 @@ import {
 	type HypervergeResultsSnapshotEntry,
 } from "@/modules/v1/onboarding/lib/hyperverge-results-snapshot"
 import {
+	clearHypervergeTxnNotFound,
 	loadHypervergeLogsLookupState,
 	markHypervergeTxnNotFound,
 	rememberHypervergeLinkKycModulesAbsent,
@@ -185,8 +186,6 @@ export function logsHaveModuleResults(logs: HyperVergeLogsApiResponse | null): b
 
 const LOGS_CACHE_TTL_MS = 120_000
 const LOGS_CACHE_MAX_ENTRIES = 500
-/** A brand-new transaction can briefly return an empty body while HyperVerge finishes processing. */
-const EMPTY_RESPONSE_PERMANENT_AFTER_MS = 15 * 60_000
 const NOT_FOUND_BODY = '{"error":"Transaction id not found"}'
 /** Signed image URLs in a stored Results payload stop working some time after the fetch. */
 const SNAPSHOT_IMAGE_URL_MAX_AGE_MS = 10 * 60_000
@@ -223,6 +222,11 @@ export type GetKycLogsOptions = {
 	 * OCR / expiry / artifact reads that follow are served from it without another HyperVerge call.
 	 */
 	storeAsDefault?: boolean
+	/**
+	 * Admin Sync: ignore a prior `transaction_not_found` skip and re-query both Results endpoints.
+	 * On a successful payload, clears the stale skip markers.
+	 */
+	retryNotFound?: boolean
 }
 
 function hypervergeAuth(): { appId: string; appKey: string } {
@@ -320,16 +324,18 @@ export class HypervergeKycLogsService {
 		opts: GetKycLogsOptions
 	): Promise<HyperVergeLogsApiResponse> {
 		const state = await loadHypervergeLogsLookupState(transactionId)
-		if (state.skipped) {
+		if (state.skipped && !opts.retryNotFound) {
 			throw new HypervergeTransactionNotFoundError(transactionId, 404, NOT_FOUND_BODY)
 		}
-		const stored = usableSnapshot(state.snapshot?.modules, opts)
+		const stored = !opts.retryNotFound ? usableSnapshot(state.snapshot?.modules, opts) : null
 		if (stored) {
 			if (opts.storeAsDefault && logsHaveDetailedKycPayload(stored))
 				cacheLogs(transactionId, stored)
 			return stored
 		}
-		if (state.linkKycModulesAbsent) return this.fetchKycLogs(transactionId, opts, state)
+		if (state.linkKycModulesAbsent && !opts.retryNotFound) {
+			return this.fetchKycLogs(transactionId, opts, state)
+		}
 
 		const res = await this.postLogsEndpoint("link_kyc", transactionId, hypervergeAuth())
 		const logs = parseLogsResponse(res, transactionId, this.logger)
@@ -339,17 +345,24 @@ export class HypervergeKycLogsService {
 				await this.saveSnapshot(transactionId, "default", logs!, "link_kyc")
 				cacheLogs(transactionId, logs!)
 			}
+			await this.clearNotFoundSkip(transactionId, opts)
 			return logs!
 		}
 		if (!isHypervergeTransactionNotFound(res.status, res.text)) {
 			return this.fetchKycLogs(transactionId, opts, state)
 		}
-		await rememberHypervergeLinkKycModulesAbsent(transactionId).catch((error: unknown) => {
-			this.logger.warn(
-				`Failed to remember Link KYC modules absent transactionId=${transactionId}: ${String(error)}`
-			)
-		})
-		return this.fetchKycLogs(transactionId, opts, { ...state, source: "output" })
+		if (!opts.retryNotFound) {
+			await rememberHypervergeLinkKycModulesAbsent(transactionId).catch((error: unknown) => {
+				this.logger.warn(
+					`Failed to remember Link KYC modules absent transactionId=${transactionId}: ${String(error)}`
+				)
+			})
+		}
+		return this.fetchKycLogs(
+			transactionId,
+			opts,
+			opts.retryNotFound ? { ...state, source: null, skipped: false } : { ...state, source: "output" }
+		)
 	}
 
 	private async fetchKycLogs(
@@ -358,17 +371,19 @@ export class HypervergeKycLogsService {
 		preloaded?: HypervergeLogsLookupState
 	): Promise<HyperVergeLogsApiResponse> {
 		const state = preloaded ?? (await loadHypervergeLogsLookupState(transactionId))
-		if (state.skipped) {
+		if (state.skipped && !opts.retryNotFound) {
 			throw new HypervergeTransactionNotFoundError(transactionId, 404, NOT_FOUND_BODY)
 		}
-		const stored = usableSnapshot(state.snapshot?.default, opts)
+		const stored = !opts.retryNotFound ? usableSnapshot(state.snapshot?.default, opts) : null
 		if (stored) return stored
 		const auth = hypervergeAuth()
 
 		// Output carries OCR and summary fields, so it goes first unless Link KYC is already known
 		// to answer for this transaction. Dedupe reads Link KYC modules via `requireModules`.
-		const order: HypervergeLogsSource[] =
-			state.source === "output"
+		// Admin Sync (`retryNotFound`) always probes both endpoints so a stale skip can recover.
+		const order: HypervergeLogsSource[] = opts.retryNotFound
+			? ["output", "link_kyc"]
+			: state.source === "output"
 				? ["output"]
 				: state.source === "link_kyc"
 					? ["link_kyc", "output"]
@@ -376,7 +391,7 @@ export class HypervergeKycLogsService {
 
 		let partial: { logs: HyperVergeLogsApiResponse; source: HypervergeLogsSource } | null = null
 		let outputMissing = false
-		let linkMissing = state.source === "output"
+		let linkMissing = false
 		let last: IdvJsonResult | null = null
 
 		for (const source of order) {
@@ -386,6 +401,7 @@ export class HypervergeKycLogsService {
 			if (logsHaveDetailedKycPayload(logs)) {
 				await this.rememberSource(transactionId, state.source, source)
 				await this.saveSnapshot(transactionId, "default", logs!, source)
+				await this.clearNotFoundSkip(transactionId, opts)
 				return logs!
 			}
 			if (logsHaveKycPayload(logs) && !partial) partial = { logs: logs!, source }
@@ -399,14 +415,17 @@ export class HypervergeKycLogsService {
 			const partialSource = linkMissing ? "output" : partial.source
 			await this.rememberSource(transactionId, state.source, partialSource)
 			await this.saveSnapshot(transactionId, "default", partial.logs, partial.source)
+			await this.clearNotFoundSkip(transactionId, opts)
 			return partial.logs
 		}
-		if (linkMissing) await this.rememberSource(transactionId, state.source, "output")
+		if (linkMissing && !opts.retryNotFound) {
+			await this.rememberSource(transactionId, state.source, "output")
+		}
 
 		if (outputMissing || linkMissing) {
-			const explicitlyMissingEverywhere = outputMissing && linkMissing
-			const ageMs = state.createdAt ? Date.now() - state.createdAt.getTime() : Infinity
-			if (explicitlyMissingEverywhere || ageMs >= EMPTY_RESPONSE_PERMANENT_AFTER_MS) {
+			// Only permanent-mark when both endpoints explicitly said the ID is missing. Empty
+			// output + Link KYC 422 is common for Web SDK and can happen during reviewer updates.
+			if (outputMissing && linkMissing) {
 				await markHypervergeTxnNotFound(transactionId).catch((error: unknown) => {
 					this.logger.warn(
 						`Failed to persist HyperVerge not-found transactionId=${transactionId}: ${String(error)}`
@@ -423,6 +442,15 @@ export class HypervergeKycLogsService {
 		const status = last?.status ?? 0
 		warnLogsFailure(this.logger, status, HV_LOGS_HTTP, transactionId)
 		throw logsHttpError(status, transactionId)
+	}
+
+	private async clearNotFoundSkip(transactionId: string, opts: GetKycLogsOptions): Promise<void> {
+		if (!opts.retryNotFound) return
+		await clearHypervergeTxnNotFound(transactionId).catch((error: unknown) => {
+			this.logger.warn(
+				`Failed to clear HyperVerge not-found skip transactionId=${transactionId}: ${String(error)}`
+			)
+		})
 	}
 
 	private async postLogsEndpoint(

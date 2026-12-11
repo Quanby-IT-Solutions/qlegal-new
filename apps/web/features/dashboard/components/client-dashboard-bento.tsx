@@ -9,8 +9,8 @@ import {
 	ArrowRight01Icon,
 	Award04FreeIcons,
 	Calendar03Icon,
-	Certificate01Icon,
 	Call02Icon,
+	Certificate01Icon,
 	CheckmarkCircle02Icon,
 	CreditCardIcon,
 	File01Icon,
@@ -37,7 +37,7 @@ import {
 } from "@repo/contracts"
 
 import { brand, isNotarioPh } from "@/core/brand/brand"
-import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
+import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
@@ -64,8 +64,8 @@ import { StatusPill } from "@/features/notary-directory/components/client-status
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import {
 	clientStatusFromAppointment,
-	isSyntheticClientTransactionTitle,
 	clientStatusFromCtcStage,
+	isSyntheticClientTransactionTitle,
 	type ClientTransactionStatus,
 } from "@/features/notary-directory/lib/client-transaction-rows"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
@@ -81,6 +81,7 @@ import {
 	FlatAccentStat,
 	type ClientStatTone,
 } from "./dashboard-flat-accent"
+
 const CLOSED_APPOINTMENT = new Set<Appointment["status"]>(["cancelled", "declined"])
 const CLOSED_REVIEW = new Set<DocumentReviewRequest["status"]>([
 	"cancelled",
@@ -475,9 +476,7 @@ export function ClientActivityBento({
 			appointment =>
 				appointment.viewerIsGuestInvitee === true && signingStates.get(appointment.id) === "sign"
 		)
-		.map(appointment =>
-			viewerSessionEntry(appointment, { userId: profile.id, role: profile.role })
-		)
+		.map(appointment => viewerSessionEntry(appointment, { userId: profile.id, role: profile.role }))
 		.filter((entry): entry is NonNullable<typeof entry> => entry !== null)
 	const identityBlocked = isIdentityBlockedAsDuplicate(profile)
 	const identityNeedsAction = identityBlocked || profile.identityStatus !== "verified"
@@ -504,7 +503,7 @@ export function ClientActivityBento({
 	const uploadsHref = bookAppointmentHref("uploads") as Route
 	const signingHref = bookAppointmentHref("ien-signing") as Route
 	const findLawyerHref = bookAppointmentHref("find-lawyer") as Route
-	const bookNotarizationHref = bookAppointmentHref("find-notary") as Route
+	const bookNotarizationHref = "/transactions/create" as Route
 	const actionHref: Route = identityNeedsAction
 		? kycHref
 		: pendingInvites[0]
@@ -525,9 +524,7 @@ export function ClientActivityBento({
 						</AvatarFallback>
 					</Avatar>
 					<div className="min-w-0 flex-1">
-						<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>
-							{welcome}
-						</h1>
+						<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>{welcome}</h1>
 						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 							{welcomeDetail}
 						</p>
@@ -543,7 +540,6 @@ export function ClientActivityBento({
 					</div>
 				</div>
 				<div className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 lg:w-auto lg:flex-nowrap">
-					<PageNoticeButton />
 					<Link
 						href={findLawyerHref}
 						className={cn(
@@ -670,7 +666,11 @@ export function ClientActivityBento({
 									viewerAwaitingAssignment: signingState === "waiting",
 								})
 								// A booking client who ticked "I'm not a signer" on every document has no session to join.
-								const requesterOnlyClient = bookingClientIsRequesterOnly(reviews, appointment, profile.id)
+								const requesterOnlyClient = bookingClientIsRequesterOnly(
+									reviews,
+									appointment,
+									profile.id
+								)
 								const place = sessionUsesVideoMeeting(appointment.sessionMode)
 									? appointment.sessionMode === "hybrid"
 										? "Hybrid"
@@ -1000,6 +1000,8 @@ export function ClientActivityBento({
 					}
 				/>
 			</div>
+
+			<EnotarizationPhNotice />
 
 			<GatedUploadDocumentDialog open={uploadOpen} onOpenChange={setUploadOpen} />
 		</div>

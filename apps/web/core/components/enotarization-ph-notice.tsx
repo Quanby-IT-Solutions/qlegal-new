@@ -96,24 +96,12 @@ function usePhNotice(initiallyHidden: boolean) {
 	return [hidden, update] as const
 }
 
-export function PhNoticeHeaderButton({ initiallyHidden = false }: { initiallyHidden?: boolean }) {
-	const [hidden, update] = usePhNotice(initiallyHidden)
-	return (
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon"
-			className="size-10 shrink-0"
-			aria-label={
-				hidden ? "Show Philippines availability notice" : "Hide Philippines availability notice"
-			}
-			title="Philippines availability notice"
-			aria-expanded={!hidden}
-			onClick={() => update(!hidden)}
-		>
-			<HugeiconsIcon icon={InformationCircleIcon} className="size-5" />
-		</Button>
-	)
+/**
+ * Retired: the PH notice now lives only on the dashboard page, with its own close button.
+ * Kept as a no-op so existing header slots (PageHeader, nav, pages) render nothing.
+ */
+export function PhNoticeHeaderButton(_props: { initiallyHidden?: boolean }) {
+	return null
 }
 
 /**
