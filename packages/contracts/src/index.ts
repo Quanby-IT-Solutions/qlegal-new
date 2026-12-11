@@ -847,6 +847,12 @@ export {
 } from "./modules/v1/shared/canonical-display-name.js"
 export * from "./modules/v1/shared/external-payment.schema.js"
 export * from "./modules/v1/shared/external-paid-fee.js"
+export {
+	QUOTE_SIGNING_PARTIES_MAX,
+	QuoteSigningPartiesSchema,
+	QuoteSigningPartyInputSchema,
+} from "./modules/v1/shared/quote-signing-parties.js"
+export type { QuoteSigningPartyInput } from "./modules/v1/shared/quote-signing-parties.js"
 export * from "./modules/v1/client-billing/client-billing.schema.js"
 export * from "./modules/v1/notarial-record-requests/index.js"
 export * from "./modules/v1/notarial-requests/index.js"
@@ -1584,9 +1590,16 @@ export {
 	SigningPartyRoleSchema,
 	storedSigningPartyRole,
 	applyQuotePartySigningStatuses,
+	applyQuoteSigningParties,
+	quoteSignerCountChange,
+	signingPartyCount,
+	QUOTE_SIGNING_PARTIES_HYBRID_MESSAGE,
+	QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE,
+	QUOTE_SIGNING_PARTIES_UPLOADER_FIRST_MESSAGE,
 	isStaleAllUnsignedUnderPreSignedMode,
 	reconcileSigningDetailsForMode,
 	applyReplacementSignerStatuses,
+	replacementPartyNeedsStatus,
 	replacementChangesSessionSignersMessage,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE,

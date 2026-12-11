@@ -157,6 +157,7 @@ import {
 } from "../lib/ren-signer-meeting-schedules"
 import { reviewIsReadyForEnpIenSession } from "../lib/review-is-ready-for-enp-ien-session"
 import { reviewPageStatusLabel } from "../lib/review-page-status"
+import { sendQuoteHref } from "../lib/send-quote-href"
 import {
 	MIXED_REQUESTER_ONLY_CLIENT_NOTE,
 	REQUESTER_ONLY_CLIENT_INSTRUCTION,
@@ -1083,7 +1084,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			setCredentialsGateOpen(true)
 			return
 		}
-		setSendQuoteOpen(true)
+		// RON-192: a Certified True Copy keeps its fee-only quote dialog; bookings use the page.
+		if (request.ctc) {
+			setSendQuoteOpen(true)
+			return
+		}
+		router.push(sendQuoteHref(request.id) as Route)
 	}
 
 	async function approveUpload() {

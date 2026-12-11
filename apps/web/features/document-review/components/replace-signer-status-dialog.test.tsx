@@ -8,7 +8,7 @@ import {
 } from "@repo/contracts"
 
 import { ReplaceReviewFileVersionButton } from "./replace-review-file-version-button"
-import { ReplaceSignerStatusDialog } from "./replace-signer-status-dialog"
+import { replacementSigners, ReplaceSignerStatusDialog } from "./replace-signer-status-dialog"
 import { UploadReviewFileVersionButton } from "./upload-review-file-version-button"
 
 const mocks = vi.hoisted(() => ({
@@ -49,6 +49,36 @@ function radio(section: string, name: RegExp) {
 		name.test(el.textContent ?? "")
 	)!
 }
+
+describe("replacementSigners requester-only staff", () => {
+	const file = (parties: unknown[]) =>
+		({ clientSigningDetails: { parties } }) as unknown as Parameters<typeof replacementSigners>[0]
+
+	it("leaves out a requester-only party 0 and keeps the real principal's stored partyIndex", () => {
+		expect(
+			replacementSigners(
+				file([
+					{ partyIndex: 0, name: "Staff Member", requesterOnly: true },
+					{ partyIndex: 1, name: "Real Principal" },
+				])
+			)
+		).toEqual([{ partyIndex: 1, name: "Real Principal" }])
+	})
+
+	it("lists every party when the uploader signs", () => {
+		expect(
+			replacementSigners(
+				file([
+					{ partyIndex: 0, name: "Ana Cruz" },
+					{ partyIndex: 1, name: "Ben Reyes" },
+				])
+			)
+		).toEqual([
+			{ partyIndex: 0, name: "Ana Cruz" },
+			{ partyIndex: 1, name: "Ben Reyes" },
+		])
+	})
+})
 
 describe("ReplaceSignerStatusDialog (QUA-266)", () => {
 	it("asks every signer, preselects nothing, and needs date and place for pre-signed", async () => {
@@ -392,4 +422,3 @@ describe("ReplaceReviewFileVersionButton paid-quote error toast (QUA-330)", () =
 		)
 	})
 })
-

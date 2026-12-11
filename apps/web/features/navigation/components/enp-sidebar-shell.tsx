@@ -497,10 +497,7 @@ export function EnpSidebarShell({
 										: "px-4 py-4 sm:px-5 lg:px-6"
 								)}
 							>
-								<EnotarizationPhNotice
-									initiallyHidden={phNoticeHidden}
-									className={cn("shrink-0", fullBleedContent ? "mx-4 mt-4" : "mb-4")}
-								/>
+								<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
 								<motion.div
 									key={pathname}
 									initial={{ opacity: 0, y: 6 }}

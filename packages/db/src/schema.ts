@@ -7403,6 +7403,11 @@ export const documentReviewRequestFiles = createTable(
 			}[]
 			/** This document's own mode. Missing on older rows and single-document uploads. */
 			notarizationMode?: "in_person" | "remote" | "hybrid" | null
+			/**
+			 * Signers the client listed at upload, kept once the ENP changes the signers on the
+			 * quote. Missing until then. jsonb key only; no column change.
+			 */
+			clientPartyCount?: number
 		} | null>(),
 		documentTypeConfirmedAt: t.timestamp("document_type_confirmed_at"),
 		signingStatusConfirmedAt: t.timestamp("signing_status_confirmed_at"),

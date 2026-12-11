@@ -77,6 +77,11 @@ export interface DeriveGuidedStepsInput {
 	includeAppointment?: boolean
 	/** ENP upload-for-client: walk session mode between client and files. Default false. */
 	includeSessionMode?: boolean
+	/**
+	 * Client upload: the notary picks the notarial act and document type on the quote, so the
+	 * guide skips them and asks for the number of signers. Default false.
+	 */
+	clientMinimal?: boolean
 }
 
 const FIELD_HINT_PICK = "Pick an option"
@@ -86,47 +91,53 @@ function docSteps(
 	index: number,
 	total: number,
 	lockedMode: DocumentNotarizationMode | null,
-	uploaderEmail: string | null | undefined
+	uploaderEmail: string | null | undefined,
+	clientMinimal = false
 ): GuidedStep[] {
 	const steps: GuidedStep[] = []
 	const { info, draft } = doc
 	const f = doc.fileObjectId
 	const prefix = total > 1 ? `Document ${index + 1}: ` : ""
-	const mustBeUnsigned = notarialActRequiresUnsigned(info.notarizationType)
-	const infoErr = notarizationDocumentDetailsFieldErrors(info)
+	const mustBeUnsigned = clientMinimal ? false : notarialActRequiresUnsigned(info.notarizationType)
+	const infoErr = notarizationDocumentDetailsFieldErrors(info, {
+		requireDocumentType: !clientMinimal,
+	})
 	const draftErr = validateUploadDocumentDraft(draft, {
 		uploaderEmail,
 		requireUnsigned: mustBeUnsigned,
+		signerCountWording: clientMinimal,
 	})
 	const key = `d${index}`
 	const add = (
 		step: Omit<GuidedStep, "wizard" | "docIndex" | "prefilled"> & { prefilled?: boolean }
 	) => steps.push({ wizard: "details", docIndex: index, prefilled: false, ...step })
 
-	add({
-		id: `${f}:act`,
-		label: `${prefix}Notarial act`,
-		hint: "Acknowledgment is preselected: confirm or change it",
-		kind: "confirm",
-		valid: true,
-		canContinue: true,
-		prefilled: true,
-		anchor: `${key}-act`,
-	})
-	add({
-		id: `${f}:doc-type`,
-		label: `${prefix}Select Document Type`,
-		hint: "Pick a type from the list",
-		kind: "select",
-		valid: !infoErr.documentTypeSelection && !infoErr.customDocumentType,
-		canContinue: true,
-		anchor: `${key}-doc-type`,
-		autoKey:
-			info.documentTypeSelection &&
-			info.documentTypeSelection !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE
-				? info.documentTypeSelection
-				: undefined,
-	})
+	if (!clientMinimal) {
+		add({
+			id: `${f}:act`,
+			label: `${prefix}Notarial act`,
+			hint: "Acknowledgment is preselected: confirm or change it",
+			kind: "confirm",
+			valid: true,
+			canContinue: true,
+			prefilled: true,
+			anchor: `${key}-act`,
+		})
+		add({
+			id: `${f}:doc-type`,
+			label: `${prefix}Select Document Type`,
+			hint: "Pick a type from the list",
+			kind: "select",
+			valid: !infoErr.documentTypeSelection && !infoErr.customDocumentType,
+			canContinue: true,
+			anchor: `${key}-doc-type`,
+			autoKey:
+				info.documentTypeSelection &&
+				info.documentTypeSelection !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE
+					? info.documentTypeSelection
+					: undefined,
+		})
+	}
 	add({
 		id: `${f}:purpose`,
 		label: `${prefix}Purpose of notarization`,
@@ -138,8 +149,8 @@ function docSteps(
 	})
 	add({
 		id: `${f}:party`,
-		label: `${prefix}Who signs this document?`,
-		hint: FIELD_HINT_PICK,
+		label: clientMinimal ? `${prefix}Number of signers` : `${prefix}Who signs this document?`,
+		hint: clientMinimal ? "Set how many people sign this document" : FIELD_HINT_PICK,
 		kind: "choice",
 		valid: !draftErr.partyType,
 		canContinue: false,
@@ -353,7 +364,14 @@ export function deriveGuidedSteps(input: DeriveGuidedStepsInput): GuidedStep[] {
 	}
 
 	const perDoc = input.docs.map((doc, index) =>
-		docSteps(doc, index, input.docs.length, input.lockedMode, input.uploaderEmail)
+		docSteps(
+			doc,
+			index,
+			input.docs.length,
+			input.lockedMode,
+			input.uploaderEmail,
+			input.clientMinimal ?? false
+		)
 	)
 	perDoc.forEach((docList, index) => {
 		const doc = input.docs[index]!

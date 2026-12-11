@@ -1,4 +1,5 @@
 import {
+	clearHypervergeTxnNotFound,
 	isHypervergeTxnPermanentlySkipped,
 	isHypervergeTxnPermanentlySkippedByHvId,
 	markHypervergeTxnNotFound,
@@ -82,5 +83,37 @@ describe("hyperverge-txn-not-found", () => {
 				}),
 			})
 		)
+	})
+
+	it("clears stale transaction_not_found markers", async () => {
+		mockSelectLimit.mockResolvedValueOnce([
+			{
+				id: "row-1",
+				rawResponseJson: {
+					workflowKind: "onboarding",
+					lastReconcileSkip: "transaction_not_found",
+					lastReconcileSkipAt: "2026-11-24T09:58:51.375Z",
+					kycArtifactsUnavailable: "transaction_not_found",
+					kycArtifactsUnavailableAt: "2026-11-24T09:58:51.375Z",
+				},
+			},
+		])
+		mockUpdateWhere.mockResolvedValue(undefined)
+
+		await expect(clearHypervergeTxnNotFound("hv-1")).resolves.toBe(true)
+		expect(mockUpdateSet).toHaveBeenCalledWith(
+			expect.objectContaining({
+				rawResponseJson: { workflowKind: "onboarding" },
+			})
+		)
+	})
+
+	it("returns false when there is no not-found skip to clear", async () => {
+		mockSelectLimit.mockResolvedValueOnce([
+			{ id: "row-1", rawResponseJson: { workflowKind: "onboarding" } },
+		])
+
+		await expect(clearHypervergeTxnNotFound("hv-1")).resolves.toBe(false)
+		expect(mockUpdateSet).not.toHaveBeenCalled()
 	})
 })

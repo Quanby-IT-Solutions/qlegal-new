@@ -327,6 +327,10 @@ import {
 	resolveConsultationQuoteSchedule,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
+import {
+	assertQuoteLineHasSigner,
+	resolveQuoteLineSigningParties,
+} from "./lib/quote-signing-parties"
 import { assertNoEnpSigningPartyRoles } from "./lib/reject-enp-signing-party"
 import { resolveCreateProposedSlots } from "./lib/resolve-create-proposed-slots.js"
 import { validateReviewerQuoteConfirmations } from "./lib/reviewer-confirmations.js"
@@ -382,12 +386,20 @@ function resolveClientRenSessionDurationMinutes(
 /**
  * Prefer the ENP override, else keep the client's stored length, else the purpose default.
  * Notarization must not wipe `quoteDurationMinutes` when the quote payload omits duration.
+ * Consultation: the client's chosen length is final; the lawyer/ENP cannot change it.
  */
 function resolveQuoteDurationMinutes(args: {
 	inputDurationMinutes: number | undefined
 	storedDurationMinutes: number | null | undefined
 	isConsultation: boolean
 }): number {
+	if (
+		args.isConsultation &&
+		typeof args.storedDurationMinutes === "number" &&
+		args.storedDurationMinutes > 0
+	) {
+		return args.storedDurationMinutes
+	}
 	if (typeof args.inputDurationMinutes === "number" && args.inputDurationMinutes > 0) {
 		return args.inputDurationMinutes
 	}
@@ -3836,6 +3848,15 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 
 		const catalogById = new Map(catalogRows.map(row => [row.id, row.name]))
 		const now = new Date()
+		const quoteClientEmail = input.lineItems.some(item => item.signingParties?.length)
+			? ((
+					await db
+						.select({ email: users.email })
+						.from(users)
+						.where(eq(users.id, row.clientUserId))
+						.limit(1)
+				)[0]?.email ?? null)
+			: null
 		for (const item of input.lineItems) {
 			const enpDocTypeId = item.enpDocumentTypeId?.trim()
 			const freeTextDocumentType = item.documentType?.trim()
@@ -3895,7 +3916,16 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 					)
 				)
 				.limit(1)
-			const existingDetails = readClientSigningDetails(existingFile?.clientSigningDetails)
+			const storedDetails = readClientSigningDetails(existingFile?.clientSigningDetails)
+			// The ENP confirms the signers on the quote; their list replaces the client's.
+			const existingDetails = resolveQuoteLineSigningParties({
+				stored: storedDetails,
+				signingParties: item.signingParties,
+				signingMode: lineSigningMode,
+				clientEmail: quoteClientEmail,
+				sessionMode: row.sessionMode,
+				isConsultation,
+			})
 			let nextClientSigningDetails = existingDetails
 			if (existingDetails && item.partySigningStatuses && item.partySigningStatuses.length > 0) {
 				if (item.partySigningStatuses.length !== existingDetails.parties.length) {
@@ -3934,6 +3964,9 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 					existingDetails,
 					lineSigningMode === "pre_signed" ? "pre_signed" : "live"
 				)
+			}
+			if (!isConsultation) {
+				assertQuoteLineHasSigner(nextClientSigningDetails, lineSigningMode)
 			}
 			await db
 				.update(documentReviewRequestFiles)

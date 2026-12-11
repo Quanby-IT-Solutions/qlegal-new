@@ -17,6 +17,7 @@ import {
 	reconcileSigningDetailsForMode,
 	RemoveDocumentReviewFileSchema,
 	ReplaceDocumentReviewFileSchema,
+	replacementPartyNeedsStatus,
 	resolveCreateFileSigning,
 	SendDocumentReviewQuoteSchema,
 	signingPartyEmailLabel,
@@ -1767,6 +1768,67 @@ describe("applyReplacementSignerStatuses (QUA-266)", () => {
 			ok: false,
 			message: "The date Ana Cruz signed the new document can't be in the future.",
 		})
+	})
+})
+
+describe("applyReplacementSignerStatuses: requester-only party 0", () => {
+	const staffDetails = {
+		mode: "pre_signed" as const,
+		partyStructure: "multiple" as const,
+		principalCapacity: "individual" as const,
+		parties: [
+			{
+				partyIndex: 0,
+				name: "Staff Member",
+				requesterOnly: true,
+				signingStatus: "pre_signed" as const,
+				signedAt: "2026-10-01",
+				signedLocation: "Makati",
+			},
+			{
+				partyIndex: 1,
+				name: "Real Principal",
+				signingStatus: "pre_signed" as const,
+				signedAt: "2026-10-02",
+				signedLocation: "Pasig",
+			},
+		],
+	} as unknown as Parameters<typeof applyReplacementSignerStatuses>[0]
+
+	it("replacementPartyNeedsStatus is false only for a requester-only party 0", () => {
+		const [staff, principal] = staffDetails!.parties
+		expect(replacementPartyNeedsStatus(staff, 0)).toBe(false)
+		expect(replacementPartyNeedsStatus(principal, 1)).toBe(true)
+		expect(replacementPartyNeedsStatus({ partyIndex: 0, name: "Self" }, 0)).toBe(true)
+	})
+
+	it("needs a status only for the real principal and keeps the staff entry unchanged", () => {
+		const result = applyReplacementSignerStatuses(staffDetails, [
+			{ partyIndex: 1, signingStatus: "to_sign" },
+		])
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
+		expect(result.details?.parties[0]).toEqual(staffDetails!.parties[0])
+		expect(result.details?.parties[1]?.signingStatus).toBe("to_sign")
+		// Mode is recomputed from the real principal only, not the staff entry.
+		expect(result.details?.mode).toBe("live")
+		const kept = applyReplacementSignerStatuses(staffDetails, [
+			{
+				partyIndex: 1,
+				signingStatus: "pre_signed",
+				signedAt: "2026-11-01",
+				signedLocation: "QC",
+			},
+		])
+		expect(kept.ok && kept.details?.mode).toBe("pre_signed")
+	})
+
+	it("does not accept a status for the requester-only party", () => {
+		const result = applyReplacementSignerStatuses(staffDetails, [
+			{ partyIndex: 0, signingStatus: "to_sign" },
+			{ partyIndex: 1, signingStatus: "to_sign" },
+		])
+		expect(result.ok).toBe(false)
 	})
 })
 

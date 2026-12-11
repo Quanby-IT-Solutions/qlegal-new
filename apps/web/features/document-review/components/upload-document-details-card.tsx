@@ -24,12 +24,15 @@ import {
 	changePartyType,
 	createEmptySigner,
 	setUploaderNotSigner,
+	setUploadSignerCount,
 	signerPatchForAccountPick,
 	signerPatchForClearedAccount,
 	signerPatchForPendingInvite,
 	signerPatchForTypedEmail,
 	signerUsesRen,
+	UPLOAD_SIGNER_COUNT_MAX,
 	uploaderDisplayName,
+	uploadSignerCount,
 	type UploadDocumentDraft,
 	type UploadDocumentDraftErrors,
 	type UploaderIdentity,
@@ -953,6 +956,120 @@ function SignerFields({
 	)
 }
 
+/**
+ * Client upload: "I'm one of the signers" (on by default; off saves the uploader as
+ * requester-only) and the number of signers, which adds or removes signer rows.
+ */
+function SignerCountFields({
+	idPrefix,
+	draft,
+	onDraftChange,
+	disabled,
+	error,
+	anchor,
+	notSignerAnchor,
+}: {
+	idPrefix: string
+	draft: UploadDocumentDraft
+	onDraftChange: (value: UploadDocumentDraft) => void
+	disabled: boolean
+	error?: string
+	anchor?: string
+	notSignerAnchor?: string
+}) {
+	const count = uploadSignerCount(draft)
+	const isSigner = !draft.uploaderNotSigner
+	const minimum = 1
+	const setCount = (next: number) => onDraftChange(setUploadSignerCount(draft, next))
+	return (
+		<div className="space-y-4">
+			<label
+				htmlFor={`${idPrefix}-is-signer`}
+				data-guide-field={notSignerAnchor}
+				className={cn(
+					"border-primary/30 bg-primary/5 flex min-h-14 w-full cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3.5",
+					isSigner && "border-primary bg-primary/10 ring-primary/30 ring-1",
+					disabled && "cursor-not-allowed opacity-60"
+				)}
+			>
+				<Checkbox
+					id={`${idPrefix}-is-signer`}
+					checked={isSigner}
+					disabled={disabled}
+					onCheckedChange={value => {
+						const next = setUploaderNotSigner(draft, value !== true)
+						// Ticking it back on keeps the rows; the uploader is simply a signer again.
+						onDraftChange(next.partyType ? next : setUploadSignerCount(next, 1))
+					}}
+					aria-describedby={`${idPrefix}-is-signer-help`}
+					className="mt-0.5 size-5"
+				/>
+				<span className="min-w-0 space-y-1">
+					<span className="block text-sm leading-snug font-semibold">
+						I&apos;m one of the signers
+					</span>
+					<span
+						id={`${idPrefix}-is-signer-help`}
+						className="text-muted-foreground block text-xs leading-relaxed"
+					>
+						Uploading for someone else? Untick this if you won&apos;t sign. You won&apos;t need to
+						join the session.
+					</span>
+				</span>
+			</label>
+			<div className="space-y-1.5" data-guide-field={anchor}>
+				<Label id={`${idPrefix}signer-count-label`}>Number of signers</Label>
+				<p id={`${idPrefix}signer-count-help`} className="text-muted-foreground text-xs">
+					{isSigner
+						? "Count yourself and everyone else who signs this document."
+						: "Count everyone who signs this document. You are not counted."}
+				</p>
+				<div
+					role="group"
+					aria-labelledby={`${idPrefix}signer-count-label`}
+					aria-describedby={
+						error
+							? `${idPrefix}signer-count-help ${idPrefix}signer-count-error`
+							: `${idPrefix}signer-count-help`
+					}
+					aria-invalid={error ? true : undefined}
+					className="flex items-center gap-3"
+				>
+					<Button
+						type="button"
+						variant="outline"
+						size="icon"
+						className="size-11 rounded-xl text-lg"
+						disabled={disabled || count <= minimum}
+						onClick={() => setCount(count - 1)}
+						aria-label="Fewer signers"
+					>
+						−
+					</Button>
+					<output
+						aria-live="polite"
+						className="min-w-10 text-center text-lg font-semibold tabular-nums"
+					>
+						{count > 0 ? count : "—"}
+					</output>
+					<Button
+						type="button"
+						variant="outline"
+						size="icon"
+						className="size-11 rounded-xl text-lg"
+						disabled={disabled || count >= UPLOAD_SIGNER_COUNT_MAX}
+						onClick={() => setCount(count + 1)}
+						aria-label="More signers"
+					>
+						+
+					</Button>
+				</div>
+				<FieldError id={`${idPrefix}signer-count-error`} message={error} />
+			</div>
+		</div>
+	)
+}
+
 export function UploadDocumentDetailsCard({
 	index,
 	documentName,
@@ -975,7 +1092,14 @@ export function UploadDocumentDetailsCard({
 	mobileFlat = false,
 	copySources,
 	onCopyFrom,
+	clientMinimal = false,
 }: {
+	/**
+	 * Client upload: the notary sets the notarial act and document type on the quote. The
+	 * card asks only for the purpose, "I'm one of the signers", the number of signers and
+	 * each signer's details.
+	 */
+	clientMinimal?: boolean
 	/** Other documents this card can copy its details from. Hidden when empty. */
 	copySources?: ReadonlyArray<{ id: string; label: string }>
 	/** One-shot copy of another document's details into this one. */
@@ -1017,7 +1141,7 @@ export function UploadDocumentDetailsCard({
 	const guideKey = guided ? `d${index}` : undefined
 	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
 	const shown = showErrors ? errors : {}
-	const mustBeUnsigned = notarialActRequiresUnsigned(info.notarizationType)
+	const mustBeUnsigned = clientMinimal ? false : notarialActRequiresUnsigned(info.notarizationType)
 	React.useEffect(() => {
 		if (!mustBeUnsigned) return
 		const needsReset = draft.signers.some(
@@ -1084,8 +1208,9 @@ export function UploadDocumentDetailsCard({
 							))}
 						</select>
 						<p id={`${idPrefix}copy-from-help`} className="text-muted-foreground text-xs">
-							Copies the notarial act, document type, purpose, who signs, meeting mode and signers.
-							You can undo it.
+							{clientMinimal
+								? "Copies the purpose, who signs, meeting mode and signers. You can undo it."
+								: "Copies the notarial act, document type, purpose, who signs, meeting mode and signers. You can undo it."}
 						</p>
 					</div>
 				) : null}
@@ -1100,38 +1225,51 @@ export function UploadDocumentDetailsCard({
 					guideKey={guideKey}
 					holdPurposeError={holdPurposeError}
 					mobileFlat={mobileFlat}
+					hideNotarialDetails={clientMinimal}
 				/>
-				<label
-					htmlFor={`${idPrefix}-not-signer`}
-					data-guide-field={anchor("not-signer")}
-					className={cn(
-						"border-primary/30 bg-primary/5 flex min-h-14 w-full cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3.5",
-						draft.uploaderNotSigner && "border-primary bg-primary/10 ring-primary/30 ring-1",
-						disabled && "cursor-not-allowed opacity-60"
-					)}
-				>
-					<Checkbox
-						id={`${idPrefix}-not-signer`}
-						checked={Boolean(draft.uploaderNotSigner)}
+				{clientMinimal ? (
+					<SignerCountFields
+						idPrefix={idPrefix}
+						draft={draft}
+						onDraftChange={onDraftChange}
 						disabled={disabled}
-						onCheckedChange={value => onDraftChange(setUploaderNotSigner(draft, value === true))}
-						aria-describedby={`${idPrefix}-not-signer-help`}
-						className="mt-0.5 size-5"
+						error={shown.partyType ?? shown.signers}
+						anchor={anchor("party")}
+						notSignerAnchor={anchor("not-signer")}
 					/>
-					<span className="min-w-0 space-y-1">
-						<span className="block text-sm leading-snug font-semibold">
-							I&apos;m not a signer of this document
+				) : (
+					<label
+						htmlFor={`${idPrefix}-not-signer`}
+						data-guide-field={anchor("not-signer")}
+						className={cn(
+							"border-primary/30 bg-primary/5 flex min-h-14 w-full cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3.5",
+							draft.uploaderNotSigner && "border-primary bg-primary/10 ring-primary/30 ring-1",
+							disabled && "cursor-not-allowed opacity-60"
+						)}
+					>
+						<Checkbox
+							id={`${idPrefix}-not-signer`}
+							checked={Boolean(draft.uploaderNotSigner)}
+							disabled={disabled}
+							onCheckedChange={value => onDraftChange(setUploaderNotSigner(draft, value === true))}
+							aria-describedby={`${idPrefix}-not-signer-help`}
+							className="mt-0.5 size-5"
+						/>
+						<span className="min-w-0 space-y-1">
+							<span className="block text-sm leading-snug font-semibold">
+								I&apos;m not a signer of this document
+							</span>
+							<span
+								id={`${idPrefix}-not-signer-help`}
+								className="text-muted-foreground block text-xs leading-relaxed"
+							>
+								Uploading for someone else? Check this if you won&apos;t sign. You won&apos;t need
+								to join the session.
+							</span>
 						</span>
-						<span
-							id={`${idPrefix}-not-signer-help`}
-							className="text-muted-foreground block text-xs leading-relaxed"
-						>
-							Uploading for someone else? Check this if you won&apos;t sign. You won&apos;t need to
-							join the session.
-						</span>
-					</span>
-				</label>
-				{draft.uploaderNotSigner ? null : (
+					</label>
+				)}
+				{draft.uploaderNotSigner || clientMinimal ? null : (
 					<ChoiceGroup
 						label="Who signs this document?"
 						mobileRow={mobileFlat}
@@ -1216,7 +1354,9 @@ export function UploadDocumentDetailsCard({
 									disabled={disabled}
 									onChange={patch => updateSigner(signerIndex, patch)}
 									onRemove={
-										signer.isUploader || draft.signers.length <= 2
+										signer.isUploader ||
+										draft.signers.length <= 2 ||
+										(clientMinimal && uploadSignerCount(draft) <= 1)
 											? undefined
 											: () =>
 													onDraftChange({
@@ -1228,7 +1368,7 @@ export function UploadDocumentDetailsCard({
 							)
 						)
 					: null}
-				{multiple ? (
+				{multiple && !clientMinimal ? (
 					<Button
 						type="button"
 						variant="outline"

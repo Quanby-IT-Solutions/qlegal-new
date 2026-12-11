@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { createPortal } from "react-dom"
 import { Cancel01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -115,21 +116,24 @@ export function PhNoticeHeaderButton({ initiallyHidden = false }: { initiallyHid
 	)
 }
 
-export function EnotarizationPhNotice({
-	initiallyHidden = false,
-	className,
-}: {
-	initiallyHidden?: boolean
-	className?: string
-}) {
+/**
+ * Floating card, outside the page flow. Closing it remembers the choice; the header
+ * info button ({@link PhNoticeHeaderButton}) brings it back. Top-right keeps it clear
+ * of the bottom-right chat widgets and the mobile bottom action bars.
+ */
+export function EnotarizationPhNotice({ initiallyHidden = false }: { initiallyHidden?: boolean }) {
 	const [hidden, setNoticeHidden] = usePhNotice(initiallyHidden)
-	if (hidden) return null
-	return (
+	const [mounted, setMounted] = React.useState(false)
+	React.useEffect(() => setMounted(true), [])
+	if (hidden || !mounted) return null
+	return createPortal(
 		<div
-			role="status"
+			role="dialog"
+			aria-modal="false"
+			aria-label="Philippines availability notice"
 			className={cn(
-				"rounded-xl border border-sky-200 bg-sky-50/80 p-3 sm:p-4 dark:border-sky-800 dark:bg-sky-950/40",
-				className
+				"fixed top-20 right-4 z-40 w-[calc(100%-2rem)] max-w-sm sm:right-6",
+				"animate-in fade-in-0 slide-in-from-top-2 rounded-xl border border-sky-200 bg-sky-50 p-3 shadow-lg sm:p-4 dark:border-sky-800 dark:bg-sky-950"
 			)}
 		>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 sm:gap-3">
@@ -166,6 +170,7 @@ export function EnotarizationPhNotice({
 					</p>
 				</div>
 			</div>
-		</div>
+		</div>,
+		document.body
 	)
 }

@@ -9,6 +9,7 @@ import {
 	ArrowRight01Icon,
 	Award04FreeIcons,
 	Calendar03Icon,
+	Certificate01Icon,
 	Call02Icon,
 	CheckmarkCircle02Icon,
 	CreditCardIcon,
@@ -20,6 +21,7 @@ import {
 	Shield01FreeIcons,
 	StampFreeIcons,
 	Upload04Icon,
+	UserMultiple02Icon,
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -514,7 +516,7 @@ export function ClientActivityBento({
 
 	return (
 		<div className="space-y-4 sm:space-y-5">
-			<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+			<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
 				<div className="flex min-w-0 flex-1 items-center gap-4">
 					<Avatar className="size-12 shrink-0">
 						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
@@ -540,14 +542,34 @@ export function ClientActivityBento({
 						</div>
 					</div>
 				</div>
-				<div className="flex w-full min-w-0 shrink-0 items-center justify-end gap-2 sm:w-auto">
+				<div className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 lg:w-auto lg:flex-nowrap">
 					<PageNoticeButton />
 					<Link
+						href={findLawyerHref}
+						className={cn(
+							buttonVariants({ variant: "outline" }),
+							"min-h-11 min-w-0 flex-1 lg:flex-none"
+						)}
+					>
+						<HugeiconsIcon icon={UserMultiple02Icon} className="size-4" aria-hidden />
+						Book a Consultation
+					</Link>
+					<Link
+						href={"/notarial-request" as Route}
+						className={cn(
+							buttonVariants({ variant: "outline" }),
+							"min-h-11 min-w-0 flex-1 lg:flex-none"
+						)}
+					>
+						<HugeiconsIcon icon={Certificate01Icon} className="size-4" aria-hidden />
+						Notarial Request
+					</Link>
+					<Link
 						href={bookNotarizationHref}
-						className={cn(buttonVariants(), "min-h-11 min-w-0 flex-1 sm:flex-none")}
+						className={cn(buttonVariants(), "min-h-11 min-w-0 flex-1 lg:flex-none")}
 					>
 						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
-						Book a Notarization
+						Notarize a Document
 					</Link>
 				</div>
 			</div>

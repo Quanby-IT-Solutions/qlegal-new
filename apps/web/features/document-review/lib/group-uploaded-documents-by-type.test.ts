@@ -87,22 +87,16 @@ describe("canSubmitDocumentUpload", () => {
 		).toBe(true)
 	})
 
-	/**
-	 * The Online Consultation Disclaimer is the one thing a consultation cannot be sent
-	 * without — a client must not be able to book legal advice while still believing they
-	 * have retained the platform. Documents stay optional; the tick does not.
-	 */
-	it("holds a consultation until the disclaimer is ticked", () => {
+	/** The Online Consultation Disclaimer is gone: a consultation never waits on a tick. */
+	it("does not hold a consultation for a disclaimer", () => {
 		const request = {
 			appointmentPurpose: "consultation",
 			documents: [],
 			note: "Need legal advice",
 		} as const
 
-		expect(canSubmitDocumentUpload({ ...request, disclaimerAccepted: false })).toBe(false)
-		// Unticked and unmentioned are the same answer: a caller that has not been taught
-		// about the disclaimer must not slip past it.
-		expect(canSubmitDocumentUpload(request)).toBe(false)
+		expect(canSubmitDocumentUpload(request)).toBe(true)
+		expect(canSubmitDocumentUpload({ ...request, disclaimerAccepted: false })).toBe(true)
 		expect(canSubmitDocumentUpload({ ...request, disclaimerAccepted: true })).toBe(true)
 	})
 
