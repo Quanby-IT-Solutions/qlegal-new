@@ -4,13 +4,17 @@ import * as React from "react"
 import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
+	ArrowDown01Icon,
+	ArrowLeft01Icon,
 	Calendar03Icon,
+	File01Icon,
 	LeftToRightListBulletIcon,
 	Message01Icon,
 	Note01Icon,
 	PencilEdit02Icon,
 	SignatureIcon,
 	StampFreeIcons,
+	Upload04Icon,
 	UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -21,6 +25,7 @@ import type {
 	UserProfile,
 } from "@repo/contracts"
 
+import { PageHeader } from "@/core/components/page-header"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -30,6 +35,12 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
 import { useIsMobile } from "@/core/hooks/use-mobile"
 import { cn } from "@/core/lib/utils"
 import {
@@ -43,10 +54,6 @@ import { appointmentsForSessionList } from "@/features/appointments/lib/appointm
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useScopedDocumentReviewRequests } from "@/features/document-review/api/scoped-document-review-requests"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
-import {
-	EnpUploadForClientDialog,
-	type EnpUploadForClientDialogHandle,
-} from "@/features/document-review/components/enp-upload-for-client-dialog"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
@@ -71,6 +78,7 @@ import {
 } from "@/features/notary-directory/lib/transactions-view"
 import { isConsultationOnlyAccount } from "@/features/profile/lib/account-role-badge"
 
+import { ACTION_HINTS, ActionHint, ActionHintLabel } from "./action-hint"
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import {
 	BookNotarizationPageActions,
@@ -83,7 +91,12 @@ import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-director
 import { TransactionsList } from "./transactions-list"
 import { EnpBookButtons, EnpUploadSheet, type EnpUploadChoice } from "./transactions-mobile"
 
-export function BookNotarizationContent() {
+export function BookNotarizationContent({
+	header = null,
+}: {
+	/** ENP: title + intro, laid out beside the action buttons. */
+	header?: { title: string; description: string } | null
+} = {}) {
 	const router = useRouter()
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
@@ -107,7 +120,6 @@ export function BookNotarizationContent() {
 		new URLSearchParams(searchParams.toString()),
 		isMobile
 	)
-	const clientUploadRef = React.useRef<EnpUploadForClientDialogHandle>(null)
 	const selfUploadRef = React.useRef<BookNotarizationPageActionsHandle>(null)
 
 	const profileQ = useAuthProfileMeQuery()
@@ -265,7 +277,8 @@ export function BookNotarizationContent() {
 						className={cn("h-8", signingLayout === option.key && "bg-primary/10 text-primary")}
 						onClick={() => setSigningLayout(option.key)}
 					>
-						{option.label}
+						{" "}
+						{option.label}{" "}
 					</Button>
 				))}
 			</div>
@@ -302,6 +315,37 @@ export function BookNotarizationContent() {
 		)
 	}
 
+	const serviceTabs = (
+		<div className="space-y-2">
+			<p className="text-sm font-medium">Show</p>
+			<div role="tablist" aria-label="Service" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+				{TRANSACTION_SERVICES.map(option => (
+					<Button
+						key={option.key}
+						role="tab"
+						aria-selected={directory === null && service === option.key}
+						variant={directory === null && service === option.key ? "default" : "outline"}
+						className="h-11 px-3 text-sm sm:h-10 sm:px-2 sm:text-xs"
+						onClick={() => navigate({ service: option.key, directory: null })}
+					>
+						<HugeiconsIcon
+							icon={
+								option.key === "all"
+									? Note01Icon
+									: option.key === "consultation"
+										? Message01Icon
+										: PencilEdit02Icon
+							}
+							className="size-3.5 sm:size-4"
+							aria-hidden
+						/>
+						{option.key === "all" ? "All Transactions" : option.label}
+					</Button>
+				))}
+			</div>
+		</div>
+	)
+
 	return (
 		<div className="flex flex-col gap-4 [--primary-foreground:#fff] [--primary:#0047ff] dark:[--primary:#2563eb]">
 			<LandingUploadResumeHandler />
@@ -313,23 +357,135 @@ export function BookNotarizationContent() {
 			) : null}
 			{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 
+			{/* Upload hosts without triggers: the mobile sheet and the desktop Upload menu run them. */}
+			<div className="hidden">
+				<BookNotarizationPageActions
+					purpose={service === "consultation" ? "consultation" : "notarization"}
+					label="Upload for yourself"
+					listenForInvite={false}
+					tourAnchor={false}
+					showButton={false}
+					actionRef={selfUploadRef}
+				/>
+			</div>
+			<div className="grid w-full items-start gap-4 lg:grid-cols-2">
+				{header ? (
+					<PageHeader title={header.title} description={header.description} />
+				) : (
+					<div className="hidden lg:block" />
+				)}
+				{isMobile ? null : (
+					<div className="grid w-full min-w-0 grid-cols-3 gap-2 [&>*]:w-full">
+						{(
+							[
+								{ key: "notary", label: "Book a Notarization" },
+								{ key: "lawyer", label: "Book a Consultation" },
+							] as const
+						).map(option => {
+							const open = directory === option.key
+							return (
+								<ActionHint
+									key={option.key}
+									hint={
+										open
+											? "Leave the directory and return to all your transactions."
+											: option.key === "notary"
+												? ACTION_HINTS.bookNotarization
+												: ACTION_HINTS.bookConsultation
+									}
+								>
+									<Button
+										variant="outline"
+										aria-current={open ? "page" : undefined}
+										className={cn(
+											"h-10 w-full",
+											open &&
+												cn(
+													"border-transparent",
+													"bg-[var(--brand-navy,#0b2a68)] text-white hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_88%,black)] hover:text-white dark:bg-slate-200 dark:text-slate-900"
+												)
+										)}
+										onClick={() =>
+											open ? router.push(pathname as Route) : navigate({ directory: option.key })
+										}
+									>
+										<HugeiconsIcon
+											icon={
+												open
+													? ArrowLeft01Icon
+													: option.key === "notary"
+														? StampFreeIcons
+														: UserMultiple02Icon
+											}
+											className="size-4"
+											aria-hidden
+										/>
+										{open ? "Back to transactions" : option.label}
+									</Button>
+								</ActionHint>
+							)
+						})}
+						<DropdownMenu>
+							<ActionHint hint={ACTION_HINTS.upload}>
+								<DropdownMenuTrigger
+									render={<Button className="h-10 w-full gap-2" aria-haspopup="menu" />}
+								>
+									<HugeiconsIcon icon={Upload04Icon} className="size-4" aria-hidden />
+									Upload
+									{directory === null && pendingPrincipalCount > 0 ? (
+										<Badge variant="secondary">{pendingPrincipalCount}</Badge>
+									) : null}
+									<HugeiconsIcon icon={ArrowDown01Icon} className="ml-auto size-4" aria-hidden />
+								</DropdownMenuTrigger>
+							</ActionHint>
+							<DropdownMenuContent align="end" className="w-80">
+								{showUploadForClient ? (
+									<DropdownMenuItem
+										className="items-start py-2"
+										onClick={() => router.push("/appointments/create" as Route)}
+									>
+										<HugeiconsIcon icon={File01Icon} className="mt-0.5" aria-hidden />
+										<ActionHintLabel
+											title="Upload for client"
+											hint={ACTION_HINTS.uploadForClient}
+										/>
+									</DropdownMenuItem>
+								) : null}
+								<DropdownMenuItem
+									className="items-start py-2"
+									onClick={() => selfUploadRef.current?.activate()}
+								>
+									<HugeiconsIcon icon={Upload04Icon} className="mt-0.5" aria-hidden />
+									<ActionHintLabel
+										title={isEnp ? "Upload for yourself" : "Upload a document"}
+										hint={isEnp ? ACTION_HINTS.uploadForYourself : ACTION_HINTS.uploadDocument}
+									/>
+								</DropdownMenuItem>
+								{directory === null ? (
+									<DropdownMenuItem
+										className="items-start py-2"
+										onClick={() => navigate({ view: view === "signing" ? "calendar" : "signing" })}
+									>
+										<HugeiconsIcon icon={SignatureIcon} className="mt-0.5" aria-hidden />
+										<ActionHintLabel
+											title={view === "signing" ? "Close principal signing" : "Principal signing"}
+											hint={ACTION_HINTS.principalSigning}
+										/>
+										{pendingPrincipalCount > 0 ? (
+											<Badge variant="secondary" className="ml-auto">
+												{pendingPrincipalCount}
+											</Badge>
+										) : null}
+									</DropdownMenuItem>
+								) : null}
+							</DropdownMenuContent>
+						</DropdownMenu>
+					</div>
+				)}
+			</div>
 			<div className="space-y-4">
 				{isMobile ? (
 					<div className="space-y-2.5">
-						{/* The desktop buttons' own hosts, without their triggers; the sheet runs them. */}
-						<div className="hidden">
-							{showUploadForClient ? (
-								<EnpUploadForClientDialog showTrigger={false} openRef={clientUploadRef} />
-							) : null}
-							<BookNotarizationPageActions
-								purpose={service === "consultation" ? "consultation" : "notarization"}
-								label="Upload for yourself"
-								listenForInvite={false}
-								tourAnchor={false}
-								showButton={false}
-								actionRef={selfUploadRef}
-							/>
-						</div>
 						<EnpUploadSheet
 							choices={[
 								...(showUploadForClient
@@ -338,7 +494,7 @@ export function BookNotarizationContent() {
 												key: "client",
 												label: "Upload for client",
 												description: "Upload a document on behalf of a client",
-												onSelect: () => clientUploadRef.current?.open(),
+												onSelect: () => router.push("/appointments/create" as Route),
 											} satisfies EnpUploadChoice,
 										]
 									: []),
@@ -365,87 +521,10 @@ export function BookNotarizationContent() {
 						<EnpBookButtons current={directory} onOpen={key => navigate({ directory: key })} />
 					</div>
 				) : null}
-				<div className="flex flex-col gap-4 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
-					<div role="tablist" aria-label="Service" className="grid grid-cols-3 gap-2 sm:flex">
-						{TRANSACTION_SERVICES.map(option => (
-							<Button
-								key={option.key}
-								role="tab"
-								aria-selected={directory === null && service === option.key}
-								variant={directory === null && service === option.key ? "default" : "outline"}
-								className="h-10 px-2 text-xs sm:px-4 sm:text-sm"
-								onClick={() => navigate({ service: option.key, directory: null })}
-							>
-								<HugeiconsIcon
-									icon={
-										option.key === "all"
-											? Note01Icon
-											: option.key === "consultation"
-												? Message01Icon
-												: PencilEdit02Icon
-									}
-									className="size-3.5 sm:size-4"
-									aria-hidden
-								/>
-								{option.key === "all" ? "All Transactions" : option.label}
-							</Button>
-						))}
-					</div>
-					{isMobile ? null : (
-						<div className="flex flex-wrap items-center gap-2 xl:ml-auto">
-							{(
-								[
-									{ key: "notary", label: "Book a Notarization" },
-									{ key: "lawyer", label: "Book a Consultation" },
-								] as const
-							).map(option => (
-								<Button
-									key={option.key}
-									variant="outline"
-									className={cn("h-10", directory === option.key && "bg-primary/10 text-primary")}
-									onClick={() => navigate({ directory: option.key })}
-								>
-									<HugeiconsIcon
-										icon={option.key === "notary" ? StampFreeIcons : UserMultiple02Icon}
-										className="size-4"
-										aria-hidden
-									/>
-									{option.label}
-								</Button>
-							))}
-							{showUploadForClient ? <EnpUploadForClientDialog /> : null}
-							<BookNotarizationPageActions
-								purpose={service === "consultation" ? "consultation" : "notarization"}
-								label={isEnp ? "Upload for yourself" : undefined}
-								listenForInvite={false}
-								tourAnchor={false}
-								className="h-10"
-							/>
-							{directory === null && (
-								<Button
-									variant={view === "signing" ? "default" : "outline"}
-									className="h-10"
-									aria-pressed={view === "signing"}
-									onClick={() => navigate({ view: view === "signing" ? "calendar" : "signing" })}
-								>
-									<HugeiconsIcon icon={SignatureIcon} className="size-4" />
-									Principal signing
-									{pendingPrincipalCount > 0 && (
-										<Badge variant="secondary">{pendingPrincipalCount}</Badge>
-									)}
-								</Button>
-							)}
-						</div>
-					)}
-				</div>
 				{directory === null && view !== "list" && view !== "calendar" && view !== "signing" && (
 					<div className="flex justify-end">
 						<div className="hidden lg:block">{viewControls}</div>
-						<Button
-							variant="outline"
-							className="lg:hidden"
-							onClick={() => setViewOptionsOpen(true)}
-						>
+						<Button variant="outline" className="ml-2" onClick={() => setViewOptionsOpen(true)}>
 							Filters
 						</Button>
 						<Dialog open={viewOptionsOpen} onOpenChange={setViewOptionsOpen}>
@@ -454,19 +533,22 @@ export function BookNotarizationContent() {
 									<DialogTitle>Transaction view</DialogTitle>
 									<DialogDescription>Choose how to display your transactions.</DialogDescription>
 								</DialogHeader>
-								{viewControls}
+								{serviceTabs}
+								<div className="lg:hidden">{viewControls}</div>
 								<Button onClick={() => setViewOptionsOpen(false)}>Done</Button>
 							</DialogContent>
 						</Dialog>
 					</div>
 				)}
 
-				{directory === "lawyer" ? (
-					<FindLawyerDirectory />
-				) : directory === "notary" ? (
-					<FindNotaryDirectory />
+				{directory !== null ? (
+					<div className="space-y-4">
+						{directory === "lawyer" ? <FindLawyerDirectory /> : <FindNotaryDirectory />}
+					</div>
 				) : view === "calendar" || view === "list" ? (
 					<TransactionsList
+						filterSlot={serviceTabs}
+						extraActiveFilters={service === "all" ? 0 : 1}
 						appointments={transactions}
 						loading={transactionsLoading}
 						viewerId={profile?.id}

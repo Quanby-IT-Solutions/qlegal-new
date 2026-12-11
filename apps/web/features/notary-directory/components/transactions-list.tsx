@@ -92,6 +92,8 @@ export function TransactionsList({
 	renderCalendar,
 	renderDayStrip,
 	onViewDetails,
+	filterSlot,
+	extraActiveFilters = 0,
 }: {
 	appointments: Appointment[]
 	loading: boolean
@@ -111,6 +113,10 @@ export function TransactionsList({
 	}) => React.ReactNode
 	viewControls?: React.ReactNode
 	onViewDetails: (appointment: Appointment) => void
+	/** Extra controls shown first in the Filters modal (e.g. the service tabs). */
+	filterSlot?: React.ReactNode
+	/** Counted into the Filters badge, for filters that live in `filterSlot`. */
+	extraActiveFilters?: number
 }) {
 	const [filtersOpen, setFiltersOpen] = React.useState(false)
 	const [search, setSearch] = React.useState("")
@@ -158,7 +164,7 @@ export function TransactionsList({
 
 	const currentPage = clampPage(page, transactions.length, PAGE_SIZE)
 	const pageRows = transactions.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
-	const activeFilters = Number(day !== null) + Number(sort !== "newest")
+	const activeFilters = Number(day !== null) + Number(sort !== "newest") + extraActiveFilters
 
 	return (
 		<div className="space-y-4">
@@ -246,6 +252,7 @@ export function TransactionsList({
 							Choose a date and sort order. Changes apply immediately.
 						</DialogDescription>
 					</DialogHeader>
+					{filterSlot}
 					<div className="lg:hidden" onClick={() => setFiltersOpen(false)}>
 						{viewControls}
 					</div>
