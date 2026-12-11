@@ -10870,7 +10870,9 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 					})
 				) {
 					const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-					const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
+					// Sum all succeeded meeting_session intents — a later ₱50 extension
+					// top-up must not hide the earlier quote payment.
+					const paidOnline = await this.sumSucceededMeetingSessionPhp(id)
 					let coveredByCard = false
 					if (paidOnline > 0) {
 						// e-Snapped invoices and direct ENP payments are billed without MDR.

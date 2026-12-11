@@ -9,6 +9,7 @@
  *
  * Optional overrides:
  *   ENP_EMAIL=… TOKENS=1100 WORKSPACE=firm|personal
+ *   WORKSPACE_SUB_ORG_ID=…   # pin exact wallet (overrides firm/personal lookup)
  *   REASON='…' ACTOR_USER_ID=dev-user-super-admin
  */
 import { existsSync } from "node:fs"
@@ -27,6 +28,7 @@ const dryRun = process.env.DRY_RUN === "1" || process.env.DRY_RUN === "true"
 const enpEmail = (process.env.ENP_EMAIL ?? "jocelynmarquezlaranang@gmail.com").trim()
 const tokens = Math.floor(Number(process.env.TOKENS ?? "1100"))
 const workspace = (process.env.WORKSPACE ?? "firm").trim().toLowerCase()
+const workspaceSubOrgIdOverride = (process.env.WORKSPACE_SUB_ORG_ID ?? "").trim() || null
 const reason = (
 	process.env.REASON ?? "In-person ₱50,000 payment: 1000 pack + 100 free promo"
 ).trim()
@@ -67,7 +69,22 @@ async function main(): Promise<void> {
 
 		let workspaceSubOrgId: string
 		let workspaceName: string | null = null
-		if (workspace === "firm") {
+		if (workspaceSubOrgIdOverride) {
+			const { rows: pinned } = await pool.query<{
+				id: string
+				name: string | null
+				kind: string
+				deleted_at: Date | null
+			}>(`SELECT id, name, kind, deleted_at FROM sub_orgs WHERE id = $1 LIMIT 1`, [
+				workspaceSubOrgIdOverride,
+			])
+			const org = pinned[0]
+			if (!org || org.deleted_at) {
+				throw new Error(`WORKSPACE_SUB_ORG_ID not found or deleted: ${workspaceSubOrgIdOverride}`)
+			}
+			workspaceSubOrgId = org.id
+			workspaceName = org.name
+		} else if (workspace === "firm") {
 			const { rows: firmRows } = await pool.query<{
 				firm_sub_org_id: string | null
 				sub_org_id: string
