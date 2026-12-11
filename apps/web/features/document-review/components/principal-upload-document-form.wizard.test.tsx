@@ -311,20 +311,6 @@ function setSignerCount(scope: ReturnType<typeof within>, target: number) {
 	throw new Error(`Could not set the number of signers to ${target}`)
 }
 
-/** Hidden documents stay in the DOM under aria-hidden, so look only at the one on screen. */
-function maybeVisibleField(label: string): HTMLElement | null {
-	return (
-		screen.queryAllByLabelText(label).find(node => node.closest("[aria-hidden='true']") === null) ??
-		null
-	)
-}
-
-function visibleField(label: string): HTMLElement {
-	const node = maybeVisibleField(label)
-	if (!node) throw new Error(`No visible field labelled ${label}`)
-	return node
-}
-
 function pick(scope: ReturnType<typeof within>, group: string, option: string) {
 	// Client upload: the slim signer rows have no role or "signing for" choice (they default
 	// to principal / individual), and "already signed?" is asked once for the document.
@@ -352,12 +338,6 @@ function pick(scope: ReturnType<typeof within>, group: string, option: string) {
 	fireEvent.click(
 		within(scope.getByRole("radiogroup", { name: group })).getByRole("radio", { name: option })
 	)
-}
-
-function detailsErrorSummary(container: HTMLElement): HTMLElement {
-	const alert = container.querySelector("ul[role='alert']")
-	if (!(alert instanceof HTMLElement)) throw new Error("Details error summary was not rendered")
-	return alert
 }
 
 describe("PrincipalUploadDocumentForm wizard", () => {
@@ -440,48 +420,52 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.getByRole("button", { name: "Back to documents" })).toBeInTheDocument()
 	}, 60_000)
 
-	it("shows inline errors and submits a single pre-signed party with the uploader as client", async () => {
+	it("submits with only the appointment: the uploader is Signer 1, 1 signer, Online (REN)", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container)
 
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		expect(detailsErrorSummary(container)).toHaveTextContent(
-			"Document 1 (deed.pdf): Set the number of signers for this document"
-		)
-		expect(createRequest).not.toHaveBeenCalled()
-
 		const doc = card("deed.pdf")
-		pick(doc, "Who signs this document?", "Only me (single party)")
+		expect(screen.getByRole("checkbox", { name: "I am not a signer" })).not.toBeChecked()
+		expect(signerCountStatus(doc)).toHaveTextContent("1")
 		expect(doc.queryByRole("radio", { name: "Hybrid" })).not.toBeInTheDocument()
-		const you = within(doc.getByRole("group", { name: "Your details" }))
+		// The notary collects every signer's details on the quote.
+		expect(doc.queryByRole("group", { name: "Your details" })).not.toBeInTheDocument()
+		expect(doc.queryByLabelText("Email")).not.toBeInTheDocument()
 		expect(
-			you.getByText(/Use your full legal name as it appears on your government ID/)
-		).toBeInTheDocument()
-		expect(you.getByLabelText("First name")).toHaveValue("Ana")
-		expect(you.getByLabelText("First name")).not.toHaveAttribute("readonly")
-		expect(you.getByLabelText("Last name")).toHaveValue("Cruz")
-		expect(you.getByLabelText("Last name")).not.toHaveAttribute("readonly")
-		expect(you.getByLabelText("Email")).toHaveAttribute("readonly")
-		// QUA-762: the locked account email sits above the legal name.
-		expect(
-			you.getByLabelText("Email").compareDocumentPosition(you.getByLabelText("First name")) &
-				Node.DOCUMENT_POSITION_FOLLOWING
-		).toBeTruthy()
-		expect(
-			you.getByText(
-				"Use your full legal name as it appears on your government ID. Changes here also update your profile."
-			)
-		).toBeInTheDocument()
-		expect(you.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument()
+			doc.queryByRole("radiogroup", { name: "Have you already signed this document?" })
+		).not.toBeInTheDocument()
+		setAppointment()
+
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+		const payload = sentPayload()
+		expect(payload.sessionMode).toBe("remote")
+		const sent = payload.documents[0]! as SentDocument & { purposeOfNotarization?: string }
+		expect(sent.purposeOfNotarization).toBeUndefined()
+		const details = sent.signingDetails as SentDocument["signingDetails"] & {
+			clientPartyCount?: number
+			signersPendingNotary?: boolean
+		}
+		expect(details.partyStructure).toBe("individual")
+		expect(details.mode).toBe("live")
+		expect(details.notarizationMode).toBe("remote")
+		expect(details.clientPartyCount).toBe(1)
+		expect(details.signersPendingNotary).toBe(true)
+		expect(details.parties).toHaveLength(1)
+		expect(details.parties[0]).toMatchObject({ name: "Ana Cruz", signingStatus: "to_sign" })
+	}, 60_000)
+
+	it("'I am not a signer' with 3 signers in person sends only the requester and the count", async () => {
+		const user = userEvent.setup()
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container)
+		const doc = card("deed.pdf")
+		fireEvent.click(screen.getByRole("checkbox", { name: "I am not a signer" }))
+		expect(signerCountStatus(doc)).toHaveTextContent("1")
+		setSignerCount(doc, 3)
 		pick(doc, "How will you meet the notary?", "In person (IEN)")
-		pick(you, "Who are you signing for?", "Myself (individual)")
-		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-		expect(visibleField("Date signed")).toBeInTheDocument()
-		fireEvent.change(visibleField("Date signed"), { target: { value: "2026-10-30" } })
-		fireEvent.change(visibleField("Place signed"), {
-			target: { value: "Quezon City" },
-		})
+		expect(doc.queryByRole("group", { name: /^Signer \d/ })).not.toBeInTheDocument()
 		await fillDocumentInfo(user)
 		setAppointment()
 
@@ -489,76 +473,15 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
 		const payload = sentPayload()
 		expect(payload.sessionMode).toBe("in_person")
-		const details = payload.documents[0]!.signingDetails
-		expect(details.partyStructure).toBe("individual")
-		expect(details.mode).toBe("pre_signed")
-		expect(details.notarizationMode).toBe("in_person")
-		expect(details.parties).toHaveLength(1)
-		expect(details.parties[0]).toMatchObject({
-			principalCapacity: "individual",
-			signingStatus: "pre_signed",
-			signedLocation: "Quezon City",
-		})
-	}, 60_000)
-
-	it("multiple parties: hides capacity for witnesses, needs a method per signer under hybrid and keeps spaces in names", async () => {
-		const user = userEvent.setup()
-		const { container } = renderForm(<PrincipalUploadDocumentForm />)
-		await reachDocumentDetails(container)
-		const doc = card("deed.pdf")
-		pick(doc, "Who signs this document?", "Me and others (multiple parties)")
-		pick(doc, "How will you meet the notary?", "Hybrid")
-
-		const you = within(doc.getByRole("group", { name: "Your details" }))
-		pick(you, "Who are you signing for?", "Myself (individual)")
-		pick(you, "Have you already signed this document?", "No, not yet (for signature)")
-		expect(maybeVisibleField("Date signed")).not.toBeInTheDocument()
-		pick(you, "How will this signer join?", "Online (REN)")
-		expect(
-			you.queryByRole("radiogroup", { name: "Who are you signing for?" })
-		).not.toBeInTheDocument()
-		expect(you.queryByText(/Principal \(locked\)/)).not.toBeInTheDocument()
-		expect(you.queryByText(/Myself \(individual/)).not.toBeInTheDocument()
-		expect(doc.getAllByText("Join by video call from anywhere.").length).toBeGreaterThan(0)
-
-		const two = within(doc.getByRole("group", { name: "Signer 2" }))
-		fireEvent.change(two.getByLabelText("First name"), { target: { value: "Maria Clara" } })
-		expect(two.queryByLabelText("Middle name (optional)")).not.toBeInTheDocument()
-		fireEvent.change(two.getByLabelText("Last name"), { target: { value: "Dela Cruz" } })
-		fireEvent.change(two.getByLabelText("Email"), { target: { value: "maria@example.com" } })
-		pick(two, "What is this person's role?", "Witness")
-		expect(
-			two.queryByRole("radiogroup", { name: "Who is this person signing for?" })
-		).not.toBeInTheDocument()
-		pick(two, "Has this person already signed the document?", "No, not yet (for signature)")
-		await fillDocumentInfo(user)
-		setAppointment()
-
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		expect(detailsErrorSummary(container)).toHaveTextContent(
-			"Document 1 (deed.pdf): Signer 2: Choose how this signer will join"
-		)
-		expect(createRequest).not.toHaveBeenCalled()
-
-		pick(two, "How will this signer join?", "In person (IEN)")
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
-		const payload = sentPayload()
-		expect(payload.sessionMode).toBe("hybrid")
-		const details = payload.documents[0]!.signingDetails
+		const sent = payload.documents[0]! as SentDocument & { purposeOfNotarization?: string }
+		expect(sent.purposeOfNotarization).toBe("Bank requirement")
+		const details = sent.signingDetails as SentDocument["signingDetails"] & {
+			clientPartyCount?: number
+		}
 		expect(details.partyStructure).toBe("multiple")
-		expect(details.mode).toBe("live")
-		expect(details.parties.map(p => p.appearanceMode)).toEqual(["remote", "in_person"])
-		expect(details.parties.map(p => p.signingStatus)).toEqual(["to_sign", "to_sign"])
-		expect(details.parties[0]!.principalCapacity).toBe("individual")
-		expect(details.parties[1]).toMatchObject({
-			firstName: "Maria Clara",
-			lastName: "Dela Cruz",
-			// No role choice on the client form: every listed signer is a principal.
-			role: "client",
-		})
-		expect(details.parties[1]!.name).toContain("Maria Clara")
-		expect(details.parties[1]!.name).toContain("Dela Cruz")
+		expect(details.clientPartyCount).toBe(3)
+		expect(details.parties).toHaveLength(1)
+		expect(details.parties[0]).toMatchObject({ requesterOnly: true, signingStatus: null })
 	}, 60000)
 
 	it("keeps each document's details separate and sends the request mode as hybrid when they differ", async () => {
@@ -570,21 +493,11 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(isUploadDocumentVisible("two.pdf")).toBe(false)
 
 		await showDocument(user, "one.pdf")
-		pick(card("one.pdf"), "Who signs this document?", "Only me (single party)")
 		pick(card("one.pdf"), "How will you meet the notary?", "Online (REN)")
-		const youOne = within(card("one.pdf").getByRole("group", { name: "Your details" }))
-		expect(
-			youOne.queryByRole("radiogroup", { name: "Who are you signing for?" })
-		).not.toBeInTheDocument()
-		pick(youOne, "Have you already signed this document?", "No, not yet (for signature)")
 		await fillDocumentInfo(user, card("one.pdf"))
 
 		await showDocument(user, "two.pdf")
-		pick(card("two.pdf"), "Who signs this document?", "Only me (single party)")
 		pick(card("two.pdf"), "How will you meet the notary?", "In person (IEN)")
-		const youTwo = within(card("two.pdf").getByRole("group", { name: "Your details" }))
-		// No "signing for" choice on the client form: everyone signs for themselves.
-		pick(youTwo, "Have you already signed this document?", "No, not yet (for signature)")
 		await fillDocumentInfo(user, card("two.pdf"))
 
 		await showDocument(user, "one.pdf")
@@ -604,89 +517,40 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			"remote",
 			"in_person",
 		])
-		expect(payload.documents.map(d => d.signingDetails.parties[0]!.principalCapacity)).toEqual([
-			"individual",
-			"individual",
-		])
 		expect(payload.documents.map(d => d.signingDetails.parties[0]!.signingStatus)).toEqual([
 			"to_sign",
 			"to_sign",
 		])
 	}, 60000)
 
-	it("gives each document its own signer list with the uploader on every one", async () => {
+	it("gives each document its own number of signers", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 
-		function fillSigner(
-			scope: ReturnType<typeof within>,
-			label: string,
-			first: string,
-			last: string,
-			email: string
-		) {
-			const signer = within(scope.getByRole("group", { name: label }))
-			fireEvent.change(signer.getByLabelText("First name"), { target: { value: first } })
-			fireEvent.change(signer.getByLabelText("Last name"), { target: { value: last } })
-			fireEvent.change(signer.getByLabelText("Email"), { target: { value: email } })
-			pick(signer, "What is this person's role?", "Witness")
-			pick(signer, "Has this person already signed the document?", "No, not yet (for signature)")
-		}
-
 		await showDocument(user, "one.pdf")
-		pick(card("one.pdf"), "Who signs this document?", "Me and others (multiple parties)")
-		pick(card("one.pdf"), "How will you meet the notary?", "Online (REN)")
-		const youOne = within(card("one.pdf").getByRole("group", { name: "Your details" }))
-		expect(youOne.getByLabelText("First name")).toHaveValue("Ana")
-		expect(youOne.getByLabelText("Last name")).toHaveValue("Cruz")
-		pick(youOne, "Have you already signed this document?", "No, not yet (for signature)")
-		fillSigner(card("one.pdf"), "Signer 2", "Ben", "Reyes", "ben@example.com")
-		await fillDocumentInfo(user, card("one.pdf"))
+		setSignerCount(card("one.pdf"), 2)
 
 		await showDocument(user, "two.pdf")
-		pick(card("two.pdf"), "Who signs this document?", "Me and others (multiple parties)")
-		pick(card("two.pdf"), "How will you meet the notary?", "In person (IEN)")
-		const youTwo = within(card("two.pdf").getByRole("group", { name: "Your details" }))
-		expect(youTwo.getByLabelText("First name")).toHaveValue("Ana")
-		expect(youTwo.getByLabelText("Last name")).toHaveValue("Cruz")
-		pick(youTwo, "Who are you signing for?", "Myself (individual)")
-		pick(youTwo, "Have you already signed this document?", "No, not yet (for signature)")
 		setSignerCount(card("two.pdf"), 4)
-		// "Number of signers" stepper + "Your details" + Signer 2-4.
-		expect(card("two.pdf").getAllByRole("group")).toHaveLength(5)
-		fillSigner(card("two.pdf"), "Signer 2", "Carla", "Santos", "carla@example.com")
-		fillSigner(card("two.pdf"), "Signer 3", "Dan", "Lim", "dan@example.com")
-		fillSigner(card("two.pdf"), "Signer 4", "Eva", "Tan", "eva@example.com")
-		await user.click(card("two.pdf").getByRole("button", { name: "Remove signer 4" }))
-		expect(card("two.pdf").getAllByRole("group")).toHaveLength(4)
+		setSignerCount(card("two.pdf"), 3)
 		expect(signerCountStatus(card("two.pdf"))).toHaveTextContent("3")
-		await fillDocumentInfo(user, card("two.pdf"))
 
 		await showDocument(user, "one.pdf")
-		expect(card("one.pdf").getAllByRole("group")).toHaveLength(3)
-		expect(
-			within(card("one.pdf").getByRole("group", { name: "Signer 2" })).getByLabelText("First name")
-		).toHaveValue("Ben")
+		expect(signerCountStatus(card("one.pdf"))).toHaveTextContent("2")
 
 		await showDocument(user, "two.pdf")
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
 		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
 
-		const [docOne, docTwo] = sentPayload().documents
-		const names = (doc: SentDocument | undefined) =>
-			doc!.signingDetails.parties.map(party => party.name)
-		expect(names(docOne)).toEqual(["Ana Cruz", "Ben Reyes"])
-		expect(names(docTwo)).toEqual(["Ana Cruz", "Carla Santos", "Dan Lim"])
-		expect(docOne!.signingDetails.parties.map(party => party.email)).toEqual([
-			null,
-			"ben@example.com",
-		])
-		expect(docTwo!.signingDetails.parties.map(party => party.email)).toEqual([
-			null,
-			"carla@example.com",
-			"dan@example.com",
+		const docs = sentPayload().documents as Array<
+			SentDocument & { signingDetails: { clientPartyCount?: number } }
+		>
+		expect(docs.map(doc => doc.signingDetails.clientPartyCount)).toEqual([2, 3])
+		expect(docs.map(doc => doc.signingDetails.parties.map(party => party.name))).toEqual([
+			["Ana Cruz"],
+			["Ana Cruz"],
 		])
 	}, 60000)
 
@@ -914,13 +778,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container)
 		const doc = card("deed.pdf")
-		pick(doc, "Who signs this document?", "Only me (single party)")
-		const you = within(doc.getByRole("group", { name: "Your details" }))
 		pick(doc, "How will you meet the notary?", "In person (IEN)")
-		pick(you, "Who are you signing for?", "Myself (individual)")
-		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-		fireEvent.change(visibleField("Date signed"), { target: { value: "2026-10-30" } })
-		fireEvent.change(visibleField("Place signed"), { target: { value: "Quezon City" } })
 		await fillDocumentInfo(user)
 		fireEvent.change(appointmentField(), { target: { value: PAST_APPOINTMENT } })
 
@@ -1001,212 +859,25 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		}
 	}, 60_000)
 
-	it("moves to the first invalid control in document order when several fields fail", async () => {
+	// The client form no longer asks for signer details, pre-signed facts or the legal name:
+	// the notary collects them on the quote (with QChat), so those checks are gone.
+
+	it("focuses the past appointment when it is the only invalid field (Purpose is optional)", async () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container)
 		fireEvent.change(appointmentField(), { target: { value: PAST_APPOINTMENT } })
+		const form = container.querySelector("form")
+		if (!(form instanceof HTMLFormElement)) throw new Error("Upload form was not rendered")
+		fireEvent.submit(form)
 
-		const scroller = detailsScroller(container)
-		const placed = placeFieldBelowFold(scroller, "upload-doc-0-purpose")
-		const intoView = vi.mocked(Element.prototype.scrollIntoView)
-		intoView.mockClear()
-		const windowScroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
-		document.documentElement.scrollTo = vi.fn()
-		try {
-			const form = container.querySelector("form")
-			if (!(form instanceof HTMLFormElement)) throw new Error("Upload form was not rendered")
-			fireEvent.submit(form)
-
-			// The document type is the notary's now; Purpose is the first client field.
-			const purpose = screen.getByLabelText("Purpose of notarization or notarial request")
-			expect(purpose).toHaveFocus()
-			expect(purpose).toHaveAttribute("aria-invalid", "true")
-			expect(purpose.getAttribute("aria-describedby")).toContain("upload-doc-0-purpose-error")
-			expect(appointmentField()).not.toHaveFocus()
-			expect(appointmentField()).toHaveValue(PAST_APPOINTMENT)
-			expect(appointmentField()).toHaveAttribute("aria-invalid", "true")
-			expect(placed.scrollTo).toHaveBeenCalledTimes(1)
-			expect(placed.scrollTo.mock.calls[0]?.[0]).toMatchObject({ behavior: "smooth" })
-			expect(scroller.contains(document.activeElement)).toBe(true)
-			expect(intoView).not.toHaveBeenCalled()
-			expect(windowScroll).not.toHaveBeenCalled()
-			expect(createRequest).not.toHaveBeenCalled()
-		} finally {
-			placed.restore()
-			windowScroll.mockRestore()
-		}
-	}, 60_000)
-
-	it("blocks submit when a pre-signed document is missing the date and place, and focuses Date signed", async () => {
-		const user = userEvent.setup()
-		const { container } = renderForm(<PrincipalUploadDocumentForm />)
-		await reachDocumentDetails(container)
-		const doc = card("deed.pdf")
-		pick(doc, "Who signs this document?", "Only me (single party)")
-		pick(doc, "How will you meet the notary?", "In person (IEN)")
-		const you = within(doc.getByRole("group", { name: "Your details" }))
-		pick(you, "Who are you signing for?", "Myself (individual)")
-		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-		await fillDocumentInfo(user)
-		setAppointment()
-
-		const dateField = visibleField("Date signed")
-		const placeField = visibleField("Place signed")
-		const scroller = detailsScroller(container)
-		const placed = placeFieldBelowFold(scroller, dateField.id)
-		const intoView = vi.mocked(Element.prototype.scrollIntoView)
-		intoView.mockClear()
-		const windowScroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
-		try {
-			await user.click(screen.getByRole("button", { name: "Submit request" }))
-			expect(detailsErrorSummary(container)).toHaveTextContent(
-				"Document 1 (deed.pdf): enter the date and place it was signed"
-			)
-			expect(dateField).toHaveAttribute("aria-invalid", "true")
-			expect(placeField).toHaveAttribute("aria-invalid", "true")
-			expect(dateField).toHaveFocus()
-			expect(placed.scrollTo).toHaveBeenCalled()
-			expect(intoView).not.toHaveBeenCalled()
-			expect(windowScroll).not.toHaveBeenCalled()
-			expect(createRequest).not.toHaveBeenCalled()
-			expect(toastError).toHaveBeenCalledWith(
-				"Document 1 (deed.pdf): enter the date and place it was signed"
-			)
-		} finally {
-			placed.restore()
-			windowScroll.mockRestore()
-		}
-	}, 60_000)
-
-	it("opens the later document that is pre-signed without a date or place", async () => {
-		const user = userEvent.setup()
-		const { container } = renderForm(<PrincipalUploadDocumentForm />)
-		await reachDocumentDetails(container, ["deed.pdf", "affidavit.pdf", "waiver.pdf"])
-
-		async function fillToSignDocument(name: string) {
-			await showDocument(user, name)
-			const doc = card(name)
-			pick(doc, "Who signs this document?", "Only me (single party)")
-			pick(doc, "How will you meet the notary?", "In person (IEN)")
-			const you = within(doc.getByRole("group", { name: "Your details" }))
-			pick(you, "Who are you signing for?", "Myself (individual)")
-			pick(you, "Have you already signed this document?", "No, not yet (for signature)")
-			await fillDocumentInfo(user, doc)
-		}
-
-		await fillToSignDocument("deed.pdf")
-
-		await showDocument(user, "affidavit.pdf")
-		const second = card("affidavit.pdf")
-		pick(second, "Who signs this document?", "Only me (single party)")
-		pick(second, "How will you meet the notary?", "In person (IEN)")
-		const secondYou = within(second.getByRole("group", { name: "Your details" }))
-		pick(secondYou, "Who are you signing for?", "Myself (individual)")
-		pick(secondYou, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-		await fillDocumentInfo(user, second)
-
-		await fillToSignDocument("waiver.pdf")
-		setAppointment()
-		expect(isUploadDocumentVisible("affidavit.pdf")).toBe(false)
-		expect(screen.getByRole("button", { name: "Submit request" })).toBeEnabled()
-
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		expect(detailsErrorSummary(container)).toHaveTextContent(
-			"Document 2 (affidavit.pdf): enter the date and place it was signed"
-		)
-		expect(isUploadDocumentVisible("affidavit.pdf")).toBe(true)
-		const dateField = visibleField("Date signed")
-		expect(dateField).toHaveAttribute("aria-invalid", "true")
-		expect(visibleField("Place signed")).toHaveAttribute("aria-invalid", "true")
-		expect(dateField).toHaveFocus()
+		const purpose = screen.getByLabelText("Purpose of notarization or notarial request")
+		expect(purpose).not.toHaveAttribute("aria-invalid", "true")
+		expect(appointmentField()).toHaveFocus()
+		expect(appointmentField()).toHaveAttribute("aria-invalid", "true")
 		expect(createRequest).not.toHaveBeenCalled()
 	}, 60_000)
 
-	it("saves a changed legal name to the profile and keeps the profile's middle name and suffix", async () => {
-		profile.middleName = "Santos"
-		profile.nameSuffix = "Jr"
-		const user = userEvent.setup()
-		const { container } = renderForm(<PrincipalUploadDocumentForm />)
-		await reachDocumentDetails(container)
-
-		const doc = card("deed.pdf")
-		pick(doc, "Who signs this document?", "Only me (single party)")
-		pick(doc, "How will you meet the notary?", "In person (IEN)")
-		const you = within(doc.getByRole("group", { name: "Your details" }))
-		pick(you, "Who are you signing for?", "Myself (individual)")
-		pick(you, "Have you already signed this document?", "No, not yet (for signature)")
-		fireEvent.change(you.getByLabelText("First name"), { target: { value: "Ana Maria" } })
-		// The slim signer row asks only for first and last name; the rest stays as on the profile.
-		expect(you.queryByLabelText("Middle name (optional)")).not.toBeInTheDocument()
-		expect(you.queryByLabelText("Suffix (optional)")).not.toBeInTheDocument()
-		fireEvent.change(you.getByLabelText("Last name"), { target: { value: "Cruz" } })
-		await fillDocumentInfo(user)
-		setAppointment()
-
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
-		expect(updateProfile).toHaveBeenCalledTimes(1)
-		expect(updateProfile).toHaveBeenCalledWith({
-			firstName: "Ana Maria",
-			middleName: "Santos",
-			lastName: "Cruz",
-			suffix: "Jr",
-		})
-		expect(updateProfile.mock.invocationCallOrder[0]!).toBeLessThan(
-			createRequest.mock.invocationCallOrder[0]!
-		)
-		expect(sentPayload().documents[0]!.signingDetails.parties[0]).toMatchObject({
-			name: "Ana Maria Santos Cruz Jr",
-			firstName: "Ana Maria",
-			middleName: "Santos",
-			lastName: "Cruz",
-			suffix: "Jr",
-		})
-	}, 60_000)
-
-	it("does not call the profile update when the legal name is unchanged", async () => {
-		const user = userEvent.setup()
-		const { container } = renderForm(<PrincipalUploadDocumentForm />)
-		await reachDocumentDetails(container)
-
-		const doc = card("deed.pdf")
-		pick(doc, "Who signs this document?", "Only me (single party)")
-		pick(doc, "How will you meet the notary?", "In person (IEN)")
-		const you = within(doc.getByRole("group", { name: "Your details" }))
-		pick(you, "Who are you signing for?", "Myself (individual)")
-		pick(you, "Have you already signed this document?", "No, not yet (for signature)")
-		await fillDocumentInfo(user)
-		setAppointment()
-
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
-		expect(updateProfile).not.toHaveBeenCalled()
-		expect(sentPayload().documents[0]!.signingDetails.parties[0]?.name).toBe("Ana Cruz")
-	}, 60_000)
-
-	it("does not submit the request when the profile name update fails", async () => {
-		updateProfile.mockRejectedValueOnce(new Error("Profile service unavailable"))
-		const user = userEvent.setup()
-		const { container } = renderForm(<PrincipalUploadDocumentForm />)
-		await reachDocumentDetails(container)
-
-		const doc = card("deed.pdf")
-		pick(doc, "Who signs this document?", "Only me (single party)")
-		pick(doc, "How will you meet the notary?", "In person (IEN)")
-		const you = within(doc.getByRole("group", { name: "Your details" }))
-		pick(you, "Who are you signing for?", "Myself (individual)")
-		pick(you, "Have you already signed this document?", "No, not yet (for signature)")
-		fireEvent.change(you.getByLabelText("First name"), { target: { value: "Ana Maria" } })
-		await fillDocumentInfo(user)
-		setAppointment()
-
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(1))
-		expect(createRequest).not.toHaveBeenCalled()
-		expect(toastError).toHaveBeenCalledWith("Profile service unavailable")
-	}, 60_000)
-
-	it("mobile Document details: the sheet switches documents and the button walks to Submit request", async () => {
+	it("mobile Document details: the sheet switches documents and the button submits once every document is done", async () => {
 		localStorage.setItem("create-page-spotlight-v1:transaction", "dismissed")
 		const width = window.innerWidth
 		Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
@@ -1255,39 +926,20 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(within(sheet).getByRole("button", { expanded: false })).toHaveTextContent(
 				"Document 1 of 2"
 			)
-			pick(card("one.pdf"), "Who signs this document?", "Only me (single party)")
 			pick(card("one.pdf"), "How will you meet the notary?", "Online (REN)")
-			pick(
-				within(card("one.pdf").getByRole("group", { name: "Your details" })),
-				"Have you already signed this document?",
-				"No, not yet (for signature)"
-			)
 			await fillDocumentInfo(user, card("one.pdf"))
-			const nextDocument = screen.getByRole("button", { name: "Next document" })
-			await waitFor(() => expect(nextDocument).toBeEnabled())
-			await user.click(nextDocument)
+			// Every document starts complete (1 signer, Online (REN), optional purpose), so the
+			// button already says Submit request; the sheet still switches documents.
+			expect(screen.queryByRole("button", { name: "Next document" })).not.toBeInTheDocument()
+			expect(screen.getByRole("button", { name: "Submit request" })).toBeInTheDocument()
+			fireEvent.click(within(sheet).getByRole("button", { expanded: false }))
+			fireEvent.click(within(sheet).getByRole("button", { name: /^two\.pdf/ }))
 
 			expect(within(sheet).getByRole("button", { expanded: false })).toHaveTextContent(
 				"Document 2 of 2"
 			)
-			// Missing fields hold Next on this document and mark the first one red.
-			const holdNext = screen.getByRole("button", { name: "Next document" })
-			expect(holdNext).toBeEnabled()
-			await user.click(holdNext)
-			expect(within(sheet).getByRole("button", { expanded: false })).toHaveTextContent(
-				"Document 2 of 2"
-			)
-			expect(card("two.pdf").getByRole("group", { name: "Number of signers" })).toHaveAttribute(
-				"aria-invalid",
-				"true"
-			)
-			pick(card("two.pdf"), "Who signs this document?", "Only me (single party)")
-			pick(card("two.pdf"), "How will you meet the notary?", "Online (REN)")
-			pick(
-				within(card("two.pdf").getByRole("group", { name: "Your details" })),
-				"Have you already signed this document?",
-				"No, not yet (for signature)"
-			)
+			// Nothing else is required on a document: 1 signer and REN are preselected.
+			expect(signerCountStatus(card("two.pdf"))).toHaveTextContent("1")
 			await fillDocumentInfo(user, card("two.pdf"))
 
 			// Both documents are done; the shared appointment still gates the submit.

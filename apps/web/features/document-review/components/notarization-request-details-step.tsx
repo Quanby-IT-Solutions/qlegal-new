@@ -74,7 +74,7 @@ export function NotarizationDocumentInfoFields({
 }: {
 	/**
 	 * Client upload: the notary picks the notarial act and document type on the quote, so
-	 * only the purpose is asked here.
+	 * only the purpose is asked here, and it is optional.
 	 */
 	hideNotarialDetails?: boolean
 	/** Create transaction page below md: drop the document type hint. */
@@ -94,6 +94,7 @@ export function NotarizationDocumentInfoFields({
 	const isMobile = useIsMobile()
 	const fieldErrors = notarizationDocumentDetailsFieldErrors(value, {
 		requireDocumentType: !hideNotarialDetails,
+		requirePurpose: !hideNotarialDetails,
 	})
 	const mustBeUnsigned = hideNotarialDetails
 		? false
@@ -157,6 +158,11 @@ export function NotarizationDocumentInfoFields({
 			)}
 			<div className="space-y-1.5" data-guide-field={anchor("purpose")}>
 				<Label htmlFor={`${idPrefix}purpose`}>Purpose of notarization or notarial request</Label>
+				{hideNotarialDetails ? (
+					<p id={`${idPrefix}purpose-helper`} className="text-muted-foreground text-xs">
+						Optional. Your notary can also ask you about it in the chat.
+					</p>
+				) : null}
 				<Input
 					id={`${idPrefix}purpose`}
 					value={value.purposeOfNotarization}

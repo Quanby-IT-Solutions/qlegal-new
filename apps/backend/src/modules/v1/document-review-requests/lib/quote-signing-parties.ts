@@ -3,16 +3,22 @@ import { ORPCError } from "@orpc/server"
 import {
 	applyQuoteSigningParties,
 	QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE,
+	signingDetailsAwaitNotarySigners,
 	signingPartyCount,
 	type DocumentSigningDetails,
 	type QuoteSigningPartyInput,
 } from "@repo/contracts"
 
+/** The client gave only the number of signers; the ENP has to name them on the quote. */
+export const QUOTE_SIGNING_PARTIES_AWAIT_NOTARY_MESSAGE =
+	"Add each signer's name and email for this document before sending the quote."
+
 /**
  * Send quote: the signers stored on the document after the ENP's changes.
  *
  * Without `signingParties` the client's list is kept as it is (older dialogs and
- * unchanged quotes). Consultations have no signers, so the field is ignored there.
+ * unchanged quotes), unless the client gave only the number of signers: then the ENP
+ * must send the signers. Consultations have no signers, so the field is ignored there.
  * The result is written to `document_review_request_files.client_signing_details`, the
  * same record the REN room, IEN signing and the party invites already read.
  */
@@ -24,7 +30,12 @@ export function resolveQuoteLineSigningParties(input: {
 	sessionMode: string | null
 	isConsultation: boolean
 }): DocumentSigningDetails | null {
-	if (input.isConsultation || !input.signingParties || input.signingParties.length === 0) {
+	if (input.isConsultation) return input.stored
+	if (!input.signingParties || input.signingParties.length === 0) {
+		// Client upload with only a number of signers: the ENP must list them.
+		if (signingDetailsAwaitNotarySigners(input.stored)) {
+			throw new ORPCError("BAD_REQUEST", { message: QUOTE_SIGNING_PARTIES_AWAIT_NOTARY_MESSAGE })
+		}
 		return input.stored
 	}
 	const result = applyQuoteSigningParties(input.stored, input.signingParties, {

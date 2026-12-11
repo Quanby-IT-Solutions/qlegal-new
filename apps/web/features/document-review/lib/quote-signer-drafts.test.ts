@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest"
 import {
 	createQuoteSignerDraft,
 	quoteSignerCount,
+	quoteSignerDisplayNumber,
 	quoteSignersAsParties,
+	quoteSignersAwaitNotary,
 	quoteSignersChanged,
 	quoteSignersError,
+	quoteSignersMustBeSent,
 	quoteSigningPartiesPayload,
 	realignQuotePartySigningStatuses,
 	seedQuoteSignerDrafts,
@@ -124,5 +127,68 @@ describe("quote signer edits", () => {
 			signedAt: null,
 			signedLocation: null,
 		})
+	})
+})
+
+describe("seedQuoteSignerDrafts: client gave only the number of signers", () => {
+	function countOnly(requesterOnly: boolean, clientPartyCount: number) {
+		return {
+			clientPartyCount,
+			signersPendingNotary: true,
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Juan Dela Cruz",
+					...(requesterOnly ? { requesterOnly: true } : {}),
+					signingStatus: requesterOnly ? null : ("to_sign" as const),
+					signedAt: null,
+					signedLocation: null,
+				},
+			],
+		}
+	}
+
+	it("puts the uploader first and adds a blank row for every other signer", () => {
+		const rows = seedQuoteSignerDrafts(countOnly(false, 3), client)
+		expect(rows.map(row => [row.isUploader, row.name, row.email, row.fromClientCount ?? false])).toEqual([
+			[true, "Juan Dela Cruz", "juan@example.com", false],
+			[false, "", "", true],
+			[false, "", "", true],
+		])
+		expect(quoteSignerCount(rows)).toBe(3)
+		expect(rows.map((_, i) => quoteSignerDisplayNumber(rows, i))).toEqual([1, 2, 3])
+		expect(quoteSignersAwaitNotary(rows)).toBe(true)
+		// The list must go out with the quote even before the ENP edits a row.
+		expect(quoteSignersChanged(rows, rows)).toBe(false)
+		expect(quoteSignersMustBeSent(rows, rows)).toBe(true)
+		expect(quoteSignersError(rows)).toMatch(/^Signer 2: /)
+	})
+
+	it("leaves a requester-only uploader out and seeds one blank row per signer", () => {
+		const rows = seedQuoteSignerDrafts(countOnly(true, 2), client)
+		expect(rows).toHaveLength(3)
+		expect(rows[0]).toMatchObject({ isUploader: true, requesterOnly: true })
+		expect(quoteSignerCount(rows)).toBe(2)
+		// The uploader is not numbered, so the first blank row is Signer 1.
+		expect(rows.map((_, i) => quoteSignerDisplayNumber(rows, i))).toEqual([null, 1, 2])
+		expect(quoteSignersError(rows)).toMatch(/^Signer 1: /)
+	})
+
+	it("is valid once the ENP fills in each name and email", () => {
+		const rows = seedQuoteSignerDrafts(countOnly(true, 1), client)
+		const filled = rows.map(row =>
+			row.isUploader ? row : { ...row, name: "Maria Santos", email: "maria@example.com" }
+		)
+		expect(quoteSignersError(filled, { clientEmail: client.email })).toBeNull()
+		expect(quoteSigningPartiesPayload(filled)).toEqual([
+			{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+			{ sourcePartyIndex: null, name: "Maria Santos", email: "maria@example.com", role: "client" },
+		])
+	})
+
+	it("does not pad once the quote named the signers (no pending marker)", () => {
+		const { signersPendingNotary: _pending, ...quoted } = countOnly(false, 3)
+		void _pending
+		expect(seedQuoteSignerDrafts(quoted, client)).toHaveLength(1)
 	})
 })

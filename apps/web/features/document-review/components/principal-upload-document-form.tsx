@@ -144,6 +144,7 @@ import {
 	uploaderAppearanceFromDrafts,
 	uploaderLegalNameChanged,
 	validateUploadDocumentDraft,
+	withClientUploadDefaults,
 	type UploadDocumentDraft,
 	type UploadDraftAutofillPlan,
 	type UploaderIdentity,
@@ -172,6 +173,7 @@ import { UploadedDocumentsSheet } from "./uploaded-documents-sheet"
 /** Client uploads: the notary sets the document type and notarial act on the quote. */
 const CLIENT_DOCUMENT_DETAILS_OPTIONS: NotarizationDocumentDetailsOptions = {
 	requireDocumentType: false,
+	requirePurpose: false,
 }
 
 const rmsHandoffClient = orpcClient as unknown as ContractRouterClient<
@@ -860,6 +862,8 @@ export function PrincipalUploadDocumentForm({
 			const next: Record<string, UploadDocumentDraft> = {}
 			for (const doc of uploadedDocs) {
 				const existing = current[doc.fileObjectId]
+				// Stored drafts stay unanswered until the client changes them, so autofill still
+				// sees them as empty. draftFor() shows the defaults (1 signer, Online (REN)).
 				const synced = existing
 					? syncUploaderIdentity(existing, uploader, previousUploader)
 					: createUploadDocumentDraft(uploader, lockedDocumentMode)
@@ -872,8 +876,15 @@ export function PrincipalUploadDocumentForm({
 		previousUploaderRef.current = uploader
 	}, [lockedDocumentMode, uploadedDocs, uploader])
 
+	/**
+	 * Client upload: the notary adds the signers on the quote, so every draft has at least
+	 * one signer, an Online (REN) or In person (IEN) mode and no per-signer answers.
+	 */
 	function draftFor(fileObjectId: string): UploadDocumentDraft {
-		return draftByFile[fileObjectId] ?? createUploadDocumentDraft(uploader, lockedDocumentMode)
+		return withClientUploadDefaults(
+			draftByFile[fileObjectId] ?? createUploadDocumentDraft(uploader, lockedDocumentMode),
+			lockedDocumentMode
+		)
 	}
 
 	const documentDrafts = uploadedDocs.map(doc => draftFor(doc.fileObjectId))
@@ -1140,6 +1151,7 @@ export function PrincipalUploadDocumentForm({
 			uploaderEmail: profile?.email,
 			requireUnsigned: false,
 			signerCountWording: true,
+			signersByNotary: true,
 		})
 	}
 
@@ -1453,13 +1465,16 @@ export function PrincipalUploadDocumentForm({
 					if (isConsultation) {
 						return { fileObjectId: doc.fileObjectId, displayName: doc.displayName }
 					}
-					// Document type and notarial act stay empty: the notary sets both on the quote.
+					// Document type, notarial act and the signers' names and emails stay empty: the
+					// notary sets them on the quote. Only the number of signers is sent.
+					const purposeOfNotarization = details.purposeOfNotarization.trim()
 					return {
 						fileObjectId: doc.fileObjectId,
 						displayName: doc.displayName,
-						purposeOfNotarization: details.purposeOfNotarization.trim(),
+						...(purposeOfNotarization ? { purposeOfNotarization } : {}),
 						signingDetails: uploadDraftToSigningDetails(draftFor(doc.fileObjectId), uploader, {
 							clientMinimal: true,
+							signersByNotary: true,
 						}),
 					}
 				}),

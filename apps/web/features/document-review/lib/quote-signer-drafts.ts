@@ -2,6 +2,7 @@ import {
 	normalizeWitnessEmail,
 	QUOTE_SIGNING_PARTIES_MAX,
 	signingPartyDisplayName,
+	signingDetailsAwaitNotarySigners,
 	signingPartyLegalNameError,
 	storedSigningPartyRole,
 	type DocumentSigningDetails,
@@ -32,6 +33,11 @@ export interface QuoteSignerDraft {
 	signingStatus: "pre_signed" | "to_sign" | null
 	signedAt: string | null
 	signedLocation: string | null
+	/**
+	 * A blank row for one of the signers the client counted at upload without naming them.
+	 * The ENP fills in the name and email (asking the client in the chat if needed).
+	 */
+	fromClientCount?: boolean
 }
 
 let quoteSignerKeySeq = 0
@@ -59,9 +65,17 @@ export function createQuoteSignerDraft(): QuoteSignerDraft {
 /**
  * Rows for the Send quote page from the client's upload. Older uploads without a signer
  * list start with the booking client as the only signer.
+ *
+ * When the client gave only the number of signers (`clientPartyCount`), the uploader row
+ * comes first (Signer 1 when they sign, or shown as not a signer) and a blank row is added
+ * for every other signer, so the ENP fills in each name and email (asking the client in
+ * the chat on this page).
  */
 export function seedQuoteSignerDrafts(
-	details: Pick<DocumentSigningDetails, "parties"> | null | undefined,
+	details:
+		| Pick<DocumentSigningDetails, "parties" | "clientPartyCount" | "signersPendingNotary">
+		| null
+		| undefined,
 	client: { name?: string | null; email?: string | null }
 ): QuoteSignerDraft[] {
 	const clientName = client.name?.trim() ?? ""
@@ -76,7 +90,7 @@ export function seedQuoteSignerDrafts(
 			},
 		]
 	}
-	return parties.map((party, index) => ({
+	const seeded: QuoteSignerDraft[] = parties.map((party, index) => ({
 		key: nextQuoteSignerKey(),
 		sourcePartyIndex: index,
 		isUploader: index === 0,
@@ -91,6 +105,51 @@ export function seedQuoteSignerDrafts(
 		signedAt: party.signedAt ?? null,
 		signedLocation: party.signedLocation ?? null,
 	}))
+	if (!signingDetailsAwaitNotarySigners(details)) return seeded
+	const missing = Math.min(
+		QUOTE_SIGNING_PARTIES_MAX - seeded.length,
+		(details?.clientPartyCount ?? 0) - quoteSignerCount(seeded)
+	)
+	return missing > 0
+		? [
+				...seeded,
+				...Array.from({ length: missing }, () => ({
+					...createQuoteSignerDraft(),
+					fromClientCount: true,
+				})),
+			]
+		: seeded
+}
+
+/**
+ * Blank signer rows the ENP still has to fill in: the client gave only the number of
+ * signers. The quote must then send the signer list even when no row was edited.
+ */
+export function quoteSignersAwaitNotary(seeded: readonly QuoteSignerDraft[]): boolean {
+	return seeded.some(signer => signer.fromClientCount === true)
+}
+
+/**
+ * The number a row is shown with. A requester-only uploader is not a signer, so the first
+ * real signer is always "Signer 1". Null for that uploader row.
+ */
+export function quoteSignerDisplayNumber(
+	signers: readonly QuoteSignerDraft[],
+	index: number
+): number | null {
+	const signer = signers[index]
+	if (!signer) return null
+	if (signer.isUploader && signer.requesterOnly) return null
+	const skipped = signers[0]?.isUploader && signers[0]?.requesterOnly && index > 0 ? 1 : 0
+	return index + 1 - skipped
+}
+
+/** The signer list goes out with the quote when the ENP changed it or still has to fill it in. */
+export function quoteSignersMustBeSent(
+	signers: readonly QuoteSignerDraft[],
+	seeded: readonly QuoteSignerDraft[]
+): boolean {
+	return quoteSignersAwaitNotary(seeded) || quoteSignersChanged(signers, seeded)
 }
 
 /** Same shape as stored parties, for the existing party list, seat and status helpers. */
@@ -155,7 +214,7 @@ export function quoteSignersError(
 	const reserved = options.clientEmail?.trim().toLowerCase() ?? ""
 	const seen = new Set<string>()
 	for (const [index, signer] of signers.entries()) {
-		const label = `Signer ${index + 1}`
+		const label = `Signer ${quoteSignerDisplayNumber(signers, index) ?? index + 1}`
 		if (index === 0) {
 			if (!signer.name.trim()) return `${label}: enter the full name.`
 			continue

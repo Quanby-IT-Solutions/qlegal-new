@@ -9,6 +9,7 @@ import {
 	createUploadDocumentDraft,
 	uploadDraftToSigningDetails,
 	validateUploadDocumentDraft,
+	withClientUploadDefaults,
 	type UploadDocumentDraft,
 	type UploaderIdentity,
 } from "../lib/upload-document-draft"
@@ -28,10 +29,11 @@ const uploader: UploaderIdentity = {
 let latestDraft: UploadDocumentDraft | null = null
 
 function Harness() {
-	const [draft, setDraft] = React.useState<UploadDocumentDraft>(() => ({
-		...createUploadDocumentDraft(uploader, null),
-		mode: "in_person",
-	}))
+	// Same as the client upload form: every draft gets the client defaults.
+	const [raw, setDraft] = React.useState<UploadDocumentDraft>(() =>
+		createUploadDocumentDraft(uploader, null)
+	)
+	const draft = withClientUploadDefaults(raw)
 	const [info, setInfo] = React.useState(createInitialNotarizationDocumentDetails())
 	React.useEffect(() => {
 		latestDraft = draft
@@ -49,8 +51,9 @@ function Harness() {
 			errors={validateUploadDocumentDraft(draft, {
 				uploaderEmail: uploader.email,
 				signerCountWording: true,
+				signersByNotary: true,
 			})}
-			showErrors={false}
+			showErrors
 			uploaderNameEditable
 			clientMinimal
 		/>
@@ -58,135 +61,92 @@ function Harness() {
 }
 
 const stepper = () => within(screen.getByRole("group", { name: "Number of signers" }))
+const count = () => stepper().getByRole("status")
 const notSigner = () => screen.getByRole("checkbox", { name: "I am not a signer" })
+const more = () => fireEvent.click(stepper().getByRole("button", { name: "More signers" }))
+const fewer = () => fireEvent.click(stepper().getByRole("button", { name: "Fewer signers" }))
 
-function setCount(target: number) {
-	for (let guard = 0; guard < 25; guard++) {
-		const current = Number.parseInt(stepper().getByRole("status").textContent ?? "", 10) || 0
-		if (current === target) return
-		fireEvent.click(
-			stepper().getByRole("button", { name: current < target ? "More signers" : "Fewer signers" })
-		)
-	}
-	throw new Error("could not set the count")
-}
-
-describe("UploadDocumentDetailsCard (client upload, slim signers)", () => {
-	it("starts with 'I am not a signer' unchecked and the uploader as Signer 1", () => {
+describe("UploadDocumentDetailsCard (client upload, the notary collects the signers)", () => {
+	it("starts with 'I am not a signer' unchecked and the number of signers at 1", () => {
 		render(<Harness />)
 		expect(notSigner()).not.toBeChecked()
+		expect(count()).toHaveTextContent("1")
+		expect(
+			stepper().getByRole("button", { name: "Fewer signers" }) as HTMLButtonElement
+		).toBeDisabled()
 		expect(
 			screen.getByText("Count yourself and everyone else who signs this document.")
 		).toBeInTheDocument()
-		setCount(2)
-		expect(screen.getByRole("group", { name: "Your details" })).toHaveTextContent("Signer 1 (you)")
-		expect(screen.getByRole("group", { name: "Signer 2" })).toBeInTheDocument()
 		expect(latestDraft!.uploaderNotSigner).toBeFalsy()
-		expect(latestDraft!.signers[0]!.isUploader).toBe(true)
 	})
 
-	it("drops the uploader when checked and numbers the first remaining signer 'Signer 1'", () => {
+	it("adds and removes signers with + and - without asking for their details", () => {
 		render(<Harness />)
-		setCount(3)
+		more()
+		more()
+		expect(count()).toHaveTextContent("3")
+		fewer()
+		expect(count()).toHaveTextContent("2")
+		expect(screen.queryByLabelText("Email")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("First name")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Last name")).not.toBeInTheDocument()
+		expect(screen.queryByRole("group", { name: "Your details" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("group", { name: /^Signer \d/ })).not.toBeInTheDocument()
+	})
+
+	it("keeps the count at least 1 when 'I am not a signer' is checked", () => {
+		render(<Harness />)
 		fireEvent.click(notSigner())
 		expect(notSigner()).toBeChecked()
+		expect(count()).toHaveTextContent("1")
 		expect(
 			screen.getByText("Count everyone who signs this document. You are not counted.")
 		).toBeInTheDocument()
-		expect(screen.queryByRole("group", { name: "Your details" })).not.toBeInTheDocument()
-		expect(screen.getByRole("group", { name: "Signer 1" })).toBeInTheDocument()
-		expect(screen.getByRole("group", { name: "Signer 2" })).toBeInTheDocument()
-		expect(screen.queryByRole("group", { name: "Signer 3" })).not.toBeInTheDocument()
-		expect(stepper().getByRole("status")).toHaveTextContent("2")
 		expect(latestDraft!.uploaderNotSigner).toBe(true)
-
-		setCount(1)
-		expect(screen.getByRole("group", { name: "Signer 1" })).toBeInTheDocument()
-		expect(screen.queryByRole("group", { name: "Signer 2" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Remove signer 1" })).not.toBeInTheDocument()
+		fireEvent.click(notSigner())
+		expect(count()).toHaveTextContent("1")
+		expect(latestDraft!.uploaderNotSigner).toBe(false)
 	})
 
-	it("saves the uploader as requester-only when checked and as a signer otherwise", () => {
+	it("asks nothing else: no role, 'signing for', 'already signed?' or Hybrid, and no errors", () => {
 		render(<Harness />)
-		setCount(2)
-		const signer = within(screen.getByRole("group", { name: "Signer 2" }))
-		fireEvent.change(signer.getByLabelText("First name"), { target: { value: "Ben" } })
-		fireEvent.change(signer.getByLabelText("Last name"), { target: { value: "Reyes" } })
-		fireEvent.change(signer.getByLabelText("Email"), { target: { value: "ben@example.com" } })
-		fireEvent.click(
-			within(
-				screen.getByRole("radiogroup", { name: "Have you already signed this document?" })
-			).getByRole("radio", { name: "No, not yet (for signature)" })
-		)
-		const asSigner = uploadDraftToSigningDetails(latestDraft!, uploader, { clientMinimal: true })
-		expect(asSigner.parties).toHaveLength(2)
-		expect(asSigner.parties[0]).toMatchObject({ signingStatus: "to_sign" })
+		more()
+		const card = within(screen.getByLabelText("Document 1", { selector: "div" }))
+		expect(card.queryByText(/Role:/)).not.toBeInTheDocument()
+		expect(card.queryByText("Who are you signing for?")).not.toBeInTheDocument()
+		expect(
+			card.queryByRole("radiogroup", { name: "Have you already signed this document?" })
+		).not.toBeInTheDocument()
+		expect(card.queryByRole("radio", { name: /Hybrid/ })).not.toBeInTheDocument()
+		expect(card.getByRole("radio", { name: /Online \(REN\)/ })).toBeChecked()
+		expect(card.queryByRole("alert")).not.toBeInTheDocument()
+		expect(
+			validateUploadDocumentDraft(latestDraft!, {
+				signerCountWording: true,
+				signersByNotary: true,
+			})
+		).toEqual({})
+	})
+
+	it("submits only the uploader and the number of signers", () => {
+		render(<Harness />)
+		more()
+		more()
+		const asSigner = uploadDraftToSigningDetails(latestDraft!, uploader, {
+			clientMinimal: true,
+			signersByNotary: true,
+		})
+		expect(asSigner.parties).toHaveLength(1)
+		expect(asSigner).toMatchObject({ clientPartyCount: 3, signersPendingNotary: true })
 		expect(asSigner.parties[0]!.requesterOnly).toBeUndefined()
 
 		fireEvent.click(notSigner())
 		const requesterOnly = uploadDraftToSigningDetails(latestDraft!, uploader, {
 			clientMinimal: true,
+			signersByNotary: true,
 		})
+		expect(requesterOnly.parties).toHaveLength(1)
 		expect(requesterOnly.parties[0]).toMatchObject({ requesterOnly: true, signingStatus: null })
-		expect(requesterOnly.parties[1]).toMatchObject({
-			firstName: "Ben",
-			role: "client",
-			principalCapacity: "individual",
-			signingStatus: "to_sign",
-		})
-	})
-
-	it("shows only name and email per signer, with one document-level 'already signed?' choice", () => {
-		render(<Harness />)
-		setCount(3)
-		const card = within(screen.getByLabelText("Document 1", { selector: "div" }))
-		expect(card.queryByText(/Role:/)).not.toBeInTheDocument()
-		expect(card.queryByText(/Principal \(locked\)/)).not.toBeInTheDocument()
-		expect(card.queryByText("Who are you signing for?")).not.toBeInTheDocument()
-		expect(card.queryByText("Who is this person signing for?")).not.toBeInTheDocument()
-		expect(card.queryByText("What is this person's role?")).not.toBeInTheDocument()
-		expect(card.queryByLabelText("Middle name (optional)")).not.toBeInTheDocument()
-		expect(card.queryByLabelText("Suffix (optional)")).not.toBeInTheDocument()
-		expect(card.queryByText("Has this person already signed the document?")).not.toBeInTheDocument()
-		expect(
-			card.getAllByRole("radiogroup", { name: "Have you already signed this document?" })
-		).toHaveLength(1)
-		for (const name of ["Your details", "Signer 2", "Signer 3"]) {
-			const signer = within(card.getByRole("group", { name }))
-			expect(signer.getByLabelText("Email")).toBeInTheDocument()
-			expect(signer.getAllByLabelText(/name$/i).length).toBeGreaterThan(0)
-		}
-	})
-
-	it("applies pre-signed, with its date and place, to every signer once", () => {
-		render(<Harness />)
-		setCount(2)
-		fireEvent.click(
-			within(
-				screen.getByRole("radiogroup", { name: "Have you already signed this document?" })
-			).getByRole("radio", { name: "Yes, already signed (pre-signed)" })
-		)
-		fireEvent.change(screen.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-		fireEvent.change(screen.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
-		expect(screen.getAllByLabelText("Date signed")).toHaveLength(1)
-		expect(latestDraft!.signers.map(signer => signer.signingType)).toEqual([
-			"pre_signed",
-			"pre_signed",
-		])
-		expect(latestDraft!.signers.map(signer => signer.signedLocation)).toEqual([
-			"Quezon City",
-			"Quezon City",
-		])
-		// A signer added afterwards shares the same answer.
-		setCount(3)
-		expect(latestDraft!.signers[2]).toMatchObject({
-			signingType: "pre_signed",
-			signedAt: "2026-10-30",
-			signedLocation: "Quezon City",
-		})
-		const errors = validateUploadDocumentDraft(latestDraft!, { signerCountWording: true })
-		expect(
-			Object.keys(errors).filter(key => /signingType|signedAt|signedLocation/.test(key))
-		).toEqual([])
+		expect(requesterOnly.clientPartyCount).toBe(3)
 	})
 })
