@@ -379,6 +379,110 @@ export function uploadSignerCount(draft: UploadDocumentDraft): number {
 	return signers.filter(signer => !(signer.isUploader && draft.uploaderNotSigner)).length
 }
 
+/** Fields the client sets once per document, then every listed signer shares. */
+export type DocumentSigningStatusPatch = Partial<
+	Pick<UploadSignerDraft, "signingType" | "signedAt" | "signedLocation">
+>
+
+/** True for the uploader row when they ticked "I am not a signer": it is never shown or numbered. */
+export function isHiddenUploaderRow(
+	draft: UploadDocumentDraft,
+	signer: UploadSignerDraft
+): boolean {
+	return Boolean(signer.isUploader && draft.uploaderNotSigner)
+}
+
+/**
+ * The number a signer is shown with (1, 2, 3...). A requester-only uploader row is hidden,
+ * so the first visible signer is always "Signer 1" and not "Signer 2".
+ */
+export function signerDisplayNumber(draft: UploadDocumentDraft, index: number): number {
+	let hidden = 0
+	for (let i = 0; i < index; i++) {
+		const signer = draft.signers[i]
+		if (signer && isHiddenUploaderRow(draft, signer)) hidden += 1
+	}
+	return index + 1 - hidden
+}
+
+/** Index in `draft.signers` of the first signer the client sees, or -1 when none is set yet. */
+export function firstVisibleSignerIndex(draft: UploadDocumentDraft): number {
+	if (!draft.partyType) return -1
+	const signers = draft.partyType === "individual" ? draft.signers.slice(0, 1) : draft.signers
+	return signers.findIndex(signer => !isHiddenUploaderRow(draft, signer))
+}
+
+function signingStatusOf(signer: UploadSignerDraft): DocumentSigningStatusPatch {
+	return {
+		signingType: signer.signingType,
+		signedAt: signer.signedAt,
+		signedLocation: signer.signedLocation,
+	}
+}
+
+/**
+ * Client upload: "Have you already signed this document?" is asked once per document.
+ * Copies one answer (with the date and place when pre-signed) onto every visible signer.
+ */
+export function applyDocumentSigningStatus(
+	draft: UploadDocumentDraft,
+	status: DocumentSigningStatusPatch
+): UploadDocumentDraft {
+	return {
+		...draft,
+		signers: draft.signers.map(signer =>
+			isHiddenUploaderRow(draft, signer) ? signer : { ...signer, ...status }
+		),
+	}
+}
+
+/**
+ * Client upload fills in what the slim signer rows never ask for: every listed signer is
+ * a principal signing for themselves (the notary can change it on the quote), and they
+ * share the document's "already signed?" answer.
+ */
+export function withClientSignerDefaults(
+	draft: UploadDocumentDraft,
+	status?: DocumentSigningStatusPatch
+): UploadDocumentDraft {
+	const source = status ?? signingStatusFrom(draft)
+	return {
+		...draft,
+		signers: draft.signers.map(signer =>
+			isHiddenUploaderRow(draft, signer)
+				? signer
+				: {
+						...signer,
+						role: signer.role ?? "client",
+						capacity: signer.capacity ?? "individual",
+						...source,
+					}
+		),
+	}
+}
+
+function signingStatusFrom(draft: UploadDocumentDraft): DocumentSigningStatusPatch {
+	const first = draft.signers.find(
+		signer => !isHiddenUploaderRow(draft, signer) && signer.signingType
+	)
+	return first ? signingStatusOf(first) : {}
+}
+
+/**
+ * Client upload: tick or untick "I am not a signer". Unticked (default) the uploader is
+ * Signer 1. Ticked, the uploader is only the requester and is left out of the session.
+ * The document's "already signed?" answer carries over to whoever is listed after.
+ */
+export function setUploaderNotSignerForClient(
+	draft: UploadDocumentDraft,
+	notSigner: boolean
+): UploadDocumentDraft {
+	const status = signingStatusFrom(draft)
+	const next = setUploaderNotSigner(draft, notSigner)
+	const base = next.partyType ? next : setUploadSignerCount(next, 1)
+	return withClientSignerDefaults(base, status)
+}
+
 /**
  * "Number of signers" on the client upload: grows or trims the signer rows to match.
  * The uploader row always stays first; added rows start empty and the last rows are the
@@ -401,14 +505,20 @@ export function setUploadSignerCount(
 				]
 	const signers = [uploader, ...nextOthers]
 	if (signers.length === 1) {
-		return {
-			...draft,
-			partyType: "individual",
-			mode: draft.mode === "hybrid" ? null : draft.mode,
-			signers: [{ ...uploader, method: null }],
-		}
+		return withClientSignerDefaults(
+			{
+				...draft,
+				partyType: "individual",
+				mode: draft.mode === "hybrid" ? null : draft.mode,
+				signers: [{ ...uploader, method: null }],
+			},
+			signingStatusFrom(draft)
+		)
 	}
-	return { ...draft, partyType: "multiple", signers }
+	return withClientSignerDefaults(
+		{ ...draft, partyType: "multiple", signers },
+		signingStatusFrom(draft)
+	)
 }
 
 export function uploaderDisplayName(uploader: UploaderIdentity): string {
@@ -472,6 +582,10 @@ export function validateUploadDocumentDraft(
 	const signers = draft.partyType === "individual" ? draft.signers.slice(0, 1) : draft.signers
 	const reserved = options.uploaderEmail?.trim().toLowerCase() ?? ""
 	const seenEmails = new Set<string>()
+	// Client upload (slim signer rows): the signing answer is asked once for the document,
+	// so it is checked on the first listed signer, and role and capacity are defaulted.
+	const documentLevelSigning = Boolean(options.signerCountWording)
+	const signingIndex = documentLevelSigning ? firstVisibleSignerIndex(draft) : -1
 	signers.forEach((signer, index) => {
 		const at = (field: string) => `signers.${index}.${field}`
 		// Not a signer: no name, signing status or capacity is needed from the uploader.
@@ -496,7 +610,8 @@ export function validateUploadDocumentDraft(
 				})
 				if (nameError) errors[at("firstName")] = nameError
 			}
-			if (!signer.role) errors[at("role")] = "Choose whether this person is a client or a witness."
+			if (!signer.role && !documentLevelSigning)
+				errors[at("role")] = "Choose whether this person is a client or a witness."
 			const raw = signer.email.trim().toLowerCase()
 			const email = normalizeWitnessEmail(raw)
 			if (!raw) errors[at("email")] = "Enter their email address."
@@ -507,21 +622,29 @@ export function validateUploadDocumentDraft(
 				errors[at("email")] = "Another signer already uses this email. Each signer needs their own."
 			if (email) seenEmails.add(email)
 		}
-		if (!signer.signingType) {
-			errors[at("signingType")] = options.requireUnsigned
-				? "Jurat must be unsigned. You will sign it during the session."
-				: "Say whether this document is already signed or will be signed at the session."
-		} else if (options.requireUnsigned && signer.signingType === "pre_signed") {
-			errors[at("signingType")] = "Jurat must be unsigned. You will sign it during the session."
-		}
-		if (signer.role === "client" && !signerUsesRen(draft, signer) && !signer.capacity) {
-			errors[at("capacity")] = "Choose who this signer is signing for: themselves or someone else."
-		}
-		if (!options.requireUnsigned && signer.signingType === "pre_signed") {
-			if (!signer.signedAt.trim()) errors[at("signedAt")] = "Enter the date it was signed."
-			else if (isFutureDateKey(signer.signedAt)) errors[at("signedAt")] = FUTURE_DATE_ERROR
-			if (!signer.signedLocation.trim())
-				errors[at("signedLocation")] = "Enter the place it was signed (city or municipality)."
+		if (!documentLevelSigning || index === signingIndex) {
+			if (!signer.signingType) {
+				errors[at("signingType")] = options.requireUnsigned
+					? "Jurat must be unsigned. You will sign it during the session."
+					: "Say whether this document is already signed or will be signed at the session."
+			} else if (options.requireUnsigned && signer.signingType === "pre_signed") {
+				errors[at("signingType")] = "Jurat must be unsigned. You will sign it during the session."
+			}
+			if (
+				!documentLevelSigning &&
+				signer.role === "client" &&
+				!signerUsesRen(draft, signer) &&
+				!signer.capacity
+			) {
+				errors[at("capacity")] =
+					"Choose who this signer is signing for: themselves or someone else."
+			}
+			if (!options.requireUnsigned && signer.signingType === "pre_signed") {
+				if (!signer.signedAt.trim()) errors[at("signedAt")] = "Enter the date it was signed."
+				else if (isFutureDateKey(signer.signedAt)) errors[at("signedAt")] = FUTURE_DATE_ERROR
+				if (!signer.signedLocation.trim())
+					errors[at("signedLocation")] = "Enter the place it was signed (city or municipality)."
+			}
 		}
 		if (draft.partyType === "multiple" && draft.mode === "hybrid" && !signer.method) {
 			errors[at("method")] = "Choose how this signer will join: online (REN) or in person (IEN)."
@@ -540,7 +663,7 @@ export function describeUploadDocumentDraftErrors(
 		if (!match) return message
 		const index = Number(match[1])
 		const signer = draft.signers[index]
-		const label = signer?.isUploader ? "You" : `Signer ${index + 1}`
+		const label = signer?.isUploader ? "You" : `Signer ${signerDisplayNumber(draft, index)}`
 		return `${label}: ${message}`
 	})
 }
@@ -581,7 +704,11 @@ export function summarizeUploadDocumentDraftErrors(
 		const missingPlace = Boolean(placeError)
 		const multiple = draft.partyType === "multiple" && draft.signers.length > 1
 		const signer = draft.signers[signerIndex]
-		const who = multiple ? (signer?.isUploader ? "You: " : `Signer ${signerIndex + 1}: `) : ""
+		const who = multiple
+			? signer?.isUploader
+				? "You: "
+				: `Signer ${signerDisplayNumber(draft, signerIndex)}: `
+			: ""
 		if (missingDate && missingPlace) {
 			messages.push(`${label}: ${who}enter the date and place it was signed`)
 		} else if (missingDate) {
@@ -613,9 +740,17 @@ function clean(value: string): string {
  * notarial book export and the quote keep reading the same fields.
  */
 export function uploadDraftToSigningDetails(
-	draft: UploadDocumentDraft,
-	uploader: UploaderIdentity
+	sourceDraft: UploadDocumentDraft,
+	uploader: UploaderIdentity,
+	options: {
+		/**
+		 * Client upload: signers are saved as principals signing for themselves and share
+		 * the document's "already signed?" answer.
+		 */
+		clientMinimal?: boolean
+	} = {}
 ): DocumentSigningDetails {
+	const draft = options.clientMinimal ? withClientSignerDefaults(sourceDraft) : sourceDraft
 	const partyStructure = draft.partyType ?? "individual"
 	const signers = partyStructure === "individual" ? draft.signers.slice(0, 1) : draft.signers
 	const anyPreSigned = signers.some(signer => signer.signingType === "pre_signed")

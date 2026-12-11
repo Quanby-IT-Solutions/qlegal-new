@@ -30,7 +30,6 @@ import { motion } from "motion/react"
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
 import {
-	EnotarizationPhNotice,
 	NavigationNoticeButton,
 	PageNoticeProvider,
 } from "@/core/components/enotarization-ph-notice"
@@ -497,7 +496,6 @@ export function EnpSidebarShell({
 										: "px-4 py-4 sm:px-5 lg:px-6"
 								)}
 							>
-								<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
 								<motion.div
 									key={pathname}
 									initial={{ opacity: 0, y: 6 }}

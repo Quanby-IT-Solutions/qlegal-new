@@ -11,9 +11,11 @@ import {
 	dismissMobileBanner,
 	getMobileBanners,
 	subscribeMobileBanners,
+	type MobileBanner,
 } from "@/core/lib/mobile-banner"
 
-const getServerBanners = () => []
+const SERVER_BANNERS: readonly MobileBanner[] = []
+const getServerBanners = () => SERVER_BANNERS
 
 /** Renders the phone-only error banners from `showMobileBanner`. Renders nothing on desktop. */
 export function MobileBannerHost() {

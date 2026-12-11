@@ -25,8 +25,8 @@ vi.mock("@/features/appointments/components/taken-schedules-for-day", () => ({
 	}) => TakenSchedulesForDay(props),
 }))
 
-describe("NotarizationAppointmentCard taken schedules", () => {
-	it("shows Taken on this day when inviteToken and enpId are set", () => {
+describe("NotarizationAppointmentCard schedule", () => {
+	it("never shows Taken on this day, even when an ENP is locked", () => {
 		render(
 			<NotarizationAppointmentCard
 				scheduledNotarizationAt="2099-11-17T14:40"
@@ -38,21 +38,12 @@ describe("NotarizationAppointmentCard taken schedules", () => {
 			/>
 		)
 
-		expect(screen.getByTestId("taken-schedules-for-day")).toHaveTextContent(
-			"Taken panel for enp_1/invite-token"
-		)
-		expect(TakenSchedulesForDay).toHaveBeenCalledWith(
-			expect.objectContaining({
-				enpId: "enp_1",
-				inviteToken: "invite-token",
-				sessionMode: "remote",
-				holdMinutes: 60,
-				scheduledAt: expect.stringMatching(/Z$/),
-			})
-		)
+		expect(screen.getByLabelText("Appointment time (PHT)")).toBeInTheDocument()
+		expect(screen.queryByTestId("taken-schedules-for-day")).not.toBeInTheDocument()
+		expect(TakenSchedulesForDay).not.toHaveBeenCalled()
 	})
 
-	it("shows Taken on this day for directory lock with enpId only", () => {
+	it("keeps the appointment time picker for a directory lock with enpId only", () => {
 		render(
 			<NotarizationAppointmentCard
 				scheduledNotarizationAt="2099-11-17T14:40"
@@ -63,20 +54,11 @@ describe("NotarizationAppointmentCard taken schedules", () => {
 			/>
 		)
 
-		expect(screen.getByTestId("taken-schedules-for-day")).toHaveTextContent(
-			"Taken panel for enp_1/none"
-		)
-		expect(TakenSchedulesForDay).toHaveBeenCalledWith(
-			expect.objectContaining({
-				enpId: "enp_1",
-				inviteToken: null,
-				sessionMode: "remote",
-				holdMinutes: 60,
-			})
-		)
+		expect(screen.getByLabelText("Appointment time (PHT)")).toHaveValue("2099-11-17T14:40")
+		expect(screen.queryByTestId("taken-schedules-for-day")).not.toBeInTheDocument()
 	})
 
-	it("hides Taken on this day without an enpId", () => {
+	it("keeps the appointment time picker without an enpId", () => {
 		render(
 			<NotarizationAppointmentCard
 				scheduledNotarizationAt="2099-11-17T14:40"
@@ -84,6 +66,7 @@ describe("NotarizationAppointmentCard taken schedules", () => {
 			/>
 		)
 
+		expect(screen.getByLabelText("Appointment time (PHT)")).toBeInTheDocument()
 		expect(screen.queryByTestId("taken-schedules-for-day")).not.toBeInTheDocument()
 	})
 

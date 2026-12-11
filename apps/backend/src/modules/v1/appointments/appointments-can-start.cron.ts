@@ -16,7 +16,7 @@ export class AppointmentsCanStartCron {
 
 	constructor(private readonly locks: DistributedLockService) {}
 
-	@Cron(CronExpression.EVERY_MINUTE)
+	@Cron(CronExpression.EVERY_MINUTE, { name: "appointments-can-start" })
 	async refreshCanStart(): Promise<void> {
 		await this.locks.withLock("cron:appointments-can-start", 55_000, async () => {
 			const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES

@@ -7,6 +7,8 @@ import {
 	type NotarizationDocumentDetails,
 } from "./notarization-request-details"
 import {
+	firstVisibleSignerIndex,
+	signerDisplayNumber,
 	signerUsesRen,
 	validateUploadDocumentDraft,
 	type UploadDocumentDraft,
@@ -172,10 +174,37 @@ function docSteps(
 	}
 	const multiple = draft.partyType === "multiple"
 	const signers = multiple ? draft.signers : draft.signers.slice(0, 1)
+	if (clientMinimal && !mustBeUnsigned) {
+		// Client upload asks "already signed?" once for the document, before the signer rows.
+		const first = signers[Math.max(0, firstVisibleSignerIndex(draft))]
+		const signingAt = (field: string) =>
+			draftErr[`signers.${Math.max(0, firstVisibleSignerIndex(draft))}.${field}`]
+		add({
+			id: `${f}:signed`,
+			label: `${prefix}Already signed?`,
+			hint: FIELD_HINT_PICK,
+			kind: "choice",
+			valid: !signingAt("signingType"),
+			canContinue: false,
+			anchor: `${key}-signed`,
+			autoKey: first?.signingType ?? undefined,
+		})
+		if (first?.signingType === "pre_signed") {
+			add({
+				id: `${f}:signed-details`,
+				label: `${prefix}Date and place signed`,
+				hint: "Fill both, then press Enter or Continue",
+				kind: "text",
+				valid: !signingAt("signedAt") && !signingAt("signedLocation"),
+				canContinue: true,
+				anchor: `${key}-signed-details`,
+			})
+		}
+	}
 	signers.forEach((signer, i) => {
-		// "I'm not a signer": the uploader has no signer steps.
+		// "I am not a signer": the uploader has no signer steps.
 		if (signer.isUploader && draft.uploaderNotSigner) return
-		const who = signer.isUploader ? "You" : `Signer ${i + 1}`
+		const who = signer.isUploader ? "You" : `Signer ${signerDisplayNumber(draft, i)}`
 		const at = (field: string) => draftErr[`signers.${i}.${field}`]
 		const a = (field: string) => `${key}-s${i}-${field}`
 		const id = (field: string) => `${f}:s${i}-${field}`
@@ -203,7 +232,7 @@ function docSteps(
 			prefilled: signer.isUploader,
 			anchor: a("name"),
 		})
-		if (!signer.isUploader) {
+		if (!signer.isUploader && !clientMinimal) {
 			add({
 				id: id("role"),
 				label: `${prefix}${who}: role`,
@@ -215,7 +244,7 @@ function docSteps(
 				autoKey: signer.role ?? undefined,
 			})
 		}
-		if (signer.role === "client" && !signerUsesRen(draft, signer)) {
+		if (!clientMinimal && signer.role === "client" && !signerUsesRen(draft, signer)) {
 			add({
 				id: id("capacity"),
 				label: `${prefix}${who}: ${signer.isUploader ? "who are you signing for" : "who they are signing for"}`,
@@ -227,7 +256,7 @@ function docSteps(
 				autoKey: signer.capacity ?? undefined,
 			})
 		}
-		if (!mustBeUnsigned) {
+		if (!mustBeUnsigned && !clientMinimal) {
 			add({
 				id: id("signed"),
 				label: `${prefix}${who}: already signed?`,

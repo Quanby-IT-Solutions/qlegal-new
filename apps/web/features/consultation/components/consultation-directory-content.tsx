@@ -3,7 +3,11 @@
 import * as React from "react"
 import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { FilterHorizontalFreeIcons, Search01Icon } from "@hugeicons/core-free-icons"
+import {
+	FilterHorizontalFreeIcons,
+	HelpCircleFreeIcons,
+	Search01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
@@ -13,8 +17,23 @@ import {
 } from "@repo/contracts"
 
 import { ErrorState } from "@/core/components/shared-states"
+import {
+	AlertDialog,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
@@ -78,6 +97,8 @@ function matchesSpecialization(entry: NotaryDirectoryEntry, values: string[]): b
 		(entry.legalSpecializations ?? []).some(item => item.trim() === value)
 	)
 }
+
+const CONSULTATION_INTRO = `Browse the list of available lawyers, select your preferred lawyer and their field of specialization, and choose a convenient appointment slot. A platform fee of ₱${CONSULTATION_RATE_PHP_PER_STEP} for the first ${CONSULTATION_DURATION_STEP_MINUTES} minutes applies, with each succeeding ${CONSULTATION_DURATION_STEP_MINUTES}-minute extension charged at an additional ₱${CONSULTATION_RATE_PHP_PER_STEP}, plus the lawyer’s consultation fee and applicable taxes.`
 
 function FilterField({
 	id,
@@ -266,6 +287,8 @@ export function ConsultationDirectoryContent({
 		if (page > totalPages) setPage(totalPages)
 	}, [page, totalPages])
 
+	const [filtersOpen, setFiltersOpen] = React.useState(false)
+	const [howItWorksOpen, setHowItWorksOpen] = React.useState(false)
 	const hasFilters =
 		search.trim() !== "" || specializations.length > 0 || region !== ANY || enterpriseChip !== null
 	const isPending = allQuery.isPending
@@ -292,191 +315,212 @@ export function ConsultationDirectoryContent({
 					: "mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8"
 			}
 		>
-			<div className={embedded ? "space-y-1" : "space-y-2 text-center"}>
-				<Title
-					className={
-						embedded
-							? "text-foreground text-xl font-semibold tracking-tight"
-							: "text-foreground text-2xl font-semibold tracking-tight sm:text-3xl"
-					}
-				>
-					{isNotarization
-						? "Find an ENP in the Philippines"
-						: "Book a Consultation with a Philippine Lawyer"}
-				</Title>
-				<p className="text-muted-foreground text-sm sm:text-base">
-					{firmView
-						? `These are notaries in ${ownEnterpriseName ?? "your enterprise"} and its departments. Switch to Personal workspace to book a public notary.`
-						: isNotarization
-							? "Select an electronic notary and choose an available time slot to schedule your notarization. You can pick REN, IEN, or Hybrid when you upload."
-							: `Browse the list of available lawyers, select your preferred lawyer and their field of specialization, and choose a convenient appointment slot. A platform fee of ₱${CONSULTATION_RATE_PHP_PER_STEP} for the first ${CONSULTATION_DURATION_STEP_MINUTES} minutes applies, with each succeeding ${CONSULTATION_DURATION_STEP_MINUTES}-minute extension charged at an additional ₱${CONSULTATION_RATE_PHP_PER_STEP}, plus the lawyer’s consultation fee and applicable taxes.`}
-				</p>
-			</div>
+			{/* Transactions "find-notary" tab: the results heading carries the title instead. */}
+			{/* Transactions tabs: the results heading (and "How it works" for lawyers) replace the intro. */}
+			{embedded && !firmView ? null : (
+				<div className={embedded ? "space-y-1" : "space-y-2 text-center"}>
+					<Title
+						className={
+							embedded
+								? "text-foreground text-xl font-semibold tracking-tight"
+								: "text-foreground text-2xl font-semibold tracking-tight sm:text-3xl"
+						}
+					>
+						{isNotarization
+							? "Find an ENP in the Philippines"
+							: "Book a Consultation with a Philippine Lawyer"}
+					</Title>
+					<p className="text-muted-foreground text-sm sm:text-base">
+						{firmView
+							? `These are notaries in ${ownEnterpriseName ?? "your enterprise"} and its departments. Switch to Personal workspace to book a public notary.`
+							: isNotarization
+								? "Select an electronic notary and choose an available time slot to schedule your notarization. You can pick REN, IEN, or Hybrid when you upload."
+								: CONSULTATION_INTRO}
+					</p>
+				</div>
+			)}
 
-			<div className="bg-card border-border/70 w-full min-w-0 overflow-hidden rounded-2xl border shadow-sm">
-				<div className="border-border/70 space-y-4 border-b p-4 sm:p-5">
-					<div className="flex flex-wrap items-start justify-between gap-3">
-						<div className="flex items-center gap-2.5">
+			<Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
+				<DialogContent className="sm:max-w-2xl">
+					<DialogHeader>
+						<DialogTitle className="flex items-center gap-2.5">
 							<HugeiconsIcon
 								icon={FilterHorizontalFreeIcons}
 								className="text-primary size-4"
 								strokeWidth={1.8}
 								aria-hidden
 							/>
-							<h2 className="text-foreground text-sm font-semibold">
-								Find the right {isNotarization ? "ENP" : "legal professional"}
-							</h2>
-						</div>
-						{hasFilters ? (
-							<Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-								Clear filters
-							</Button>
-						) : (
-							<span className="text-muted-foreground text-xs">No filters applied</span>
-						)}
-					</div>
+							Find the right {isNotarization ? "ENP" : "legal professional"}
+						</DialogTitle>
+						<DialogDescription>
+							{hasFilters ? "Results update as you change filters." : "No filters applied"}
+						</DialogDescription>
+					</DialogHeader>
+					<div className="min-w-0 space-y-4">
+						<div className="grid gap-3 sm:grid-cols-2">
+							<FilterField id="consultation-search" label="Search">
+								<div className="relative">
+									<HugeiconsIcon
+										icon={Search01Icon}
+										strokeWidth={1.75}
+										className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+										aria-hidden
+									/>
+									<Input
+										id="consultation-search"
+										value={search}
+										onChange={event => setSearch(event.target.value)}
+										placeholder={isNotarization ? "Search ENP by name…" : "Search by name…"}
+										aria-label={isNotarization ? "Search ENPs" : "Search lawyers and ENPs"}
+										className="bg-background h-11 w-full rounded-lg pl-9"
+									/>
+								</div>
+							</FilterField>
 
-					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-						<FilterField id="consultation-search" label="Search">
-							<div className="relative">
-								<HugeiconsIcon
-									icon={Search01Icon}
-									strokeWidth={1.75}
-									className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-									aria-hidden
-								/>
-								<Input
-									id="consultation-search"
-									value={search}
-									onChange={event => setSearch(event.target.value)}
-									placeholder={isNotarization ? "Search ENP by name…" : "Search by name…"}
-									aria-label={isNotarization ? "Search ENPs" : "Search lawyers and ENPs"}
-									className="bg-background h-11 w-full rounded-lg pl-9"
-								/>
+							<FilterField id="consultation-specialization" label="Specialization">
+								<Popover>
+									<PopoverTrigger
+										className={cn(
+											TRIGGER_CLASS,
+											"border-input flex items-center justify-between gap-2 border text-left"
+										)}
+									>
+										<span
+											className={cn(
+												"block min-w-0 flex-1 truncate",
+												specializations.length === 0 && "text-muted-foreground"
+											)}
+										>
+											{selectedSpecializationLabel}
+										</span>
+									</PopoverTrigger>
+									<PopoverContent align="start" className="w-(--anchor-width) gap-0 p-1">
+										<div className="max-h-60 overflow-y-auto">
+											{specializationOptions.length === 0 ? (
+												<p className="text-muted-foreground px-2 py-2 text-sm">
+													No specializations available.
+												</p>
+											) : (
+												specializationOptions.map(option => {
+													const checked = specializations.includes(option)
+													return (
+														<label
+															key={option}
+															className="hover:bg-muted flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm"
+															onMouseDown={event => event.preventDefault()}
+														>
+															<Checkbox
+																checked={checked}
+																onCheckedChange={value =>
+																	setSpecializations(current =>
+																		value === true
+																			? [...current, option]
+																			: current.filter(item => item !== option)
+																	)
+																}
+															/>
+															<span className="min-w-0 truncate">{option}</span>
+														</label>
+													)
+												})
+											)}
+										</div>
+									</PopoverContent>
+								</Popover>
+							</FilterField>
+
+							<FilterField id="consultation-region" label="Location">
+								<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
+									<SelectTrigger
+										id="consultation-region"
+										className={TRIGGER_CLASS}
+										title={selectedRegionLabel}
+									>
+										<SelectValue className={VALUE_CLASS}>{selectedRegionLabel}</SelectValue>
+									</SelectTrigger>
+									<SelectContent alignItemWithTrigger={false} className="max-h-80">
+										<SelectItem value={ANY}>All locations</SelectItem>
+										{regionOptions.map(option => (
+											<SelectItem key={option.value} value={option.value}>
+												<span className="min-w-0 whitespace-normal">{option.label}</span>
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</FilterField>
+
+							<FilterField id="consultation-sort" label="Sort by">
+								<Select
+									value={sort}
+									onValueChange={value => setSort((value as SortOption | null) ?? "recommended")}
+								>
+									<SelectTrigger id="consultation-sort" className={TRIGGER_CLASS}>
+										<SelectValue className={VALUE_CLASS}>
+											{(value: SortOption) =>
+												SORT_OPTIONS.find(option => option.value === value)?.label ?? "Recommended"
+											}
+										</SelectValue>
+									</SelectTrigger>
+									<SelectContent alignItemWithTrigger={false}>
+										{SORT_OPTIONS.map(option => (
+											<SelectItem key={option.value} value={option.value}>
+												{option.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</FilterField>
+						</div>
+
+						{firmView && enterpriseChips.length > 0 ? (
+							<div className="flex flex-wrap gap-2" role="group" aria-label="Filter by department">
+								{[null, ...enterpriseChips].map(name => {
+									const active = enterpriseChip === name
+									return (
+										<Button
+											key={name ?? "all"}
+											type="button"
+											size="sm"
+											variant="outline"
+											aria-pressed={active}
+											className={cn(
+												"rounded-full",
+												active &&
+													"bg-primary/12 text-primary border-primary/30 dark:text-foreground dark:bg-primary/20 dark:border-primary"
+											)}
+											onClick={() => setEnterpriseChip(name)}
+										>
+											{name ?? "All departments"}
+										</Button>
+									)
+								})}
 							</div>
-						</FilterField>
+						) : null}
 
-						<FilterField id="consultation-specialization" label="Specialization">
-							<Popover>
-								<PopoverTrigger
-									className={cn(
-										TRIGGER_CLASS,
-										"border-input flex items-center justify-between gap-2 border text-left"
-									)}
-								>
-									<span
-										className={cn(
-											"block min-w-0 flex-1 truncate",
-											specializations.length === 0 && "text-muted-foreground"
-										)}
-									>
-										{selectedSpecializationLabel}
-									</span>
-								</PopoverTrigger>
-								<PopoverContent align="start" className="w-(--anchor-width) gap-0 p-1">
-									<div className="max-h-60 overflow-y-auto">
-										{specializationOptions.length === 0 ? (
-											<p className="text-muted-foreground px-2 py-2 text-sm">
-												No specializations available.
-											</p>
-										) : (
-											specializationOptions.map(option => {
-												const checked = specializations.includes(option)
-												return (
-													<label
-														key={option}
-														className="hover:bg-muted flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm"
-														onMouseDown={event => event.preventDefault()}
-													>
-														<Checkbox
-															checked={checked}
-															onCheckedChange={value =>
-																setSpecializations(current =>
-																	value === true
-																		? [...current, option]
-																		: current.filter(item => item !== option)
-																)
-															}
-														/>
-														<span className="min-w-0 truncate">{option}</span>
-													</label>
-												)
-											})
-										)}
-									</div>
-								</PopoverContent>
-							</Popover>
-						</FilterField>
-
-						<FilterField id="consultation-region" label="Location">
-							<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
-								<SelectTrigger
-									id="consultation-region"
-									className={TRIGGER_CLASS}
-									title={selectedRegionLabel}
-								>
-									<SelectValue className={VALUE_CLASS}>{selectedRegionLabel}</SelectValue>
-								</SelectTrigger>
-								<SelectContent alignItemWithTrigger={false} className="max-h-80">
-									<SelectItem value={ANY}>All locations</SelectItem>
-									{regionOptions.map(option => (
-										<SelectItem key={option.value} value={option.value}>
-											<span className="min-w-0 whitespace-normal">{option.label}</span>
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</FilterField>
-
-						<FilterField id="consultation-sort" label="Sort by">
-							<Select
-								value={sort}
-								onValueChange={value => setSort((value as SortOption | null) ?? "recommended")}
-							>
-								<SelectTrigger id="consultation-sort" className={TRIGGER_CLASS}>
-									<SelectValue className={VALUE_CLASS}>
-										{(value: SortOption) =>
-											SORT_OPTIONS.find(option => option.value === value)?.label ?? "Recommended"
-										}
-									</SelectValue>
-								</SelectTrigger>
-								<SelectContent alignItemWithTrigger={false}>
-									{SORT_OPTIONS.map(option => (
-										<SelectItem key={option.value} value={option.value}>
-											{option.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</FilterField>
+						{hasFilters ? (
+							<div className="flex justify-end">
+								<Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+									Clear filters
+								</Button>
+							</div>
+						) : null}
 					</div>
+				</DialogContent>
+			</Dialog>
 
-					{firmView && enterpriseChips.length > 0 ? (
-						<div className="flex flex-wrap gap-2" role="group" aria-label="Filter by department">
-							{[null, ...enterpriseChips].map(name => {
-								const active = enterpriseChip === name
-								return (
-									<Button
-										key={name ?? "all"}
-										type="button"
-										size="sm"
-										variant="outline"
-										aria-pressed={active}
-										className={cn(
-											"rounded-full",
-											active &&
-												"bg-primary/12 text-primary border-primary/30 dark:text-foreground dark:bg-primary/20 dark:border-primary"
-										)}
-										onClick={() => setEnterpriseChip(name)}
-									>
-										{name ?? "All departments"}
-									</Button>
-								)
-							})}
-						</div>
-					) : null}
-				</div>
-			</div>
+			<AlertDialog open={howItWorksOpen} onOpenChange={setHowItWorksOpen}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Book a Consultation with a Philippine Lawyer</AlertDialogTitle>
+						<AlertDialogDescription>{CONSULTATION_INTRO}</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<Button type="button" onClick={() => setHowItWorksOpen(false)}>
+							Got it
+						</Button>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 
 			{isPending ? (
 				<div className="space-y-4">
@@ -495,21 +539,49 @@ export function ConsultationDirectoryContent({
 				/>
 			) : (
 				<>
-					<div className="border-border/70 flex items-end justify-between gap-4 border-b pb-4">
+					<div className="border-border/70 flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
 						<div className="min-w-0">
 							<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
 								Directory results
 							</p>
 							<h2 className="text-foreground mt-1 text-lg font-semibold sm:text-xl">
-								Available {isNotarization ? "ENPs" : "legal professionals"}
+								Available {isNotarization ? "ENPs in the Philippines" : "legal professionals"}
 							</h2>
 						</div>
-						<div className="bg-primary/10 text-primary flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium">
-							<HugeiconsIcon icon={Search01Icon} className="size-4" strokeWidth={1.8} aria-hidden />
-							<span>
-								{activeDirectoryCount.toLocaleString("en-PH")}{" "}
-								{isNotarization ? "active ENPs" : "active lawyers"}
-							</span>
+						<div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end [&>button]:min-h-10">
+							<div className="bg-primary/10 text-primary flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium">
+								<HugeiconsIcon
+									icon={Search01Icon}
+									className="size-4"
+									strokeWidth={1.8}
+									aria-hidden
+								/>
+								<span>
+									{activeDirectoryCount.toLocaleString("en-PH")}{" "}
+									{isNotarization ? "active ENPs" : "active lawyers"}
+								</span>
+							</div>
+							{embedded && !isNotarization ? (
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => setHowItWorksOpen(true)}
+								>
+									<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" aria-hidden />
+									How it works
+								</Button>
+							) : null}
+							<Button
+								type="button"
+								variant={hasFilters ? "default" : "outline"}
+								size="sm"
+								onClick={() => setFiltersOpen(true)}
+								aria-label={hasFilters ? "Filters (applied)" : "Filters"}
+							>
+								<HugeiconsIcon icon={FilterHorizontalFreeIcons} className="size-4" aria-hidden />
+								Filters
+							</Button>
 						</div>
 					</div>
 

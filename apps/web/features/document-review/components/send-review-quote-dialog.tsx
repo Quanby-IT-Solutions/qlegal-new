@@ -1792,7 +1792,6 @@ function BookingSendReviewQuoteDialog({
 														patchLine(line.fileObjectId, { sessionSignerSlots })
 													}
 													disabled={sendPending}
-													showTakenSchedules
 													excludeReviewId={request.id}
 												/>
 												{signerError ? (

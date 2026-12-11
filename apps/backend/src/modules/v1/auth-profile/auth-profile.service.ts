@@ -398,6 +398,14 @@ export class AuthProfileService {
 		return row ?? null
 	}
 
+	/** Fire-and-forget auto-join must never reject unhandled: that would crash the process. */
+	private logAutoJoinFailure(userId: string, error: unknown): void {
+		const cause =
+			error instanceof Error && error.cause instanceof Error ? error.cause.message : null
+		const message = error instanceof Error ? error.message.split("\n")[0] : String(error)
+		this.log.warn(`DocOnChain auto-join failed for ${userId}: ${cause ?? message}`)
+	}
+
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
 		if (!user.id) {
 			await this.syncDoconchainParentOrgMembershipForUser(user)
@@ -901,7 +909,11 @@ export class AuthProfileService {
 			.from(clientProfiles)
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
-		const [enpAfter] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [enpAfter] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
 		return this.getProfile(
 			userId,
 			qlegalRoleFromProfiles(userRow.platformRole, enpAfter, clientRow)
@@ -919,7 +931,9 @@ export class AuthProfileService {
 		// Fire-and-forget: returning users (e.g. after staging→prelive) join the configured
 		// DocOnChain parent org on sign-in profile load. Membership is checked first; failures
 		// are logged only. Never await — keeps GET /me fast (see get-profile.spec).
-		void this.tryAutoJoinDoconchainOrganization(userRow)
+		void this.tryAutoJoinDoconchainOrganization(userRow).catch(error =>
+			this.logAutoJoinFailure(userRow.id, error)
+		)
 
 		// Google OAuth users should be treated as verified. Persist off the request path.
 		let emailVerified = Boolean(userRow.emailVerified)
@@ -1398,7 +1412,7 @@ export class AuthProfileService {
 			id: userRow.id,
 			email: userRow.email,
 			name: userRow.name,
-		} as typeof users.$inferSelect)
+		} as typeof users.$inferSelect).catch(error => this.logAutoJoinFailure(userRow.id, error))
 
 		// Not awaited: the web layout time-boxes this endpoint, so a healed firm membership
 		// shows up on the next bootstrap instead of delaying (or timing out) this one.
@@ -1474,9 +1488,7 @@ export class AuthProfileService {
 		const firmBranding = brandingFirmId ? await loadFirmBranding(brandingFirmId) : null
 		const identityStatus = identityStatusForProfile(
 			userRow.kycBypass,
-			mapIdentityFromEnp(
-				resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status
-			)
+			mapIdentityFromEnp(resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status)
 		)
 		const [dailyLiveness, secretaryKind] = await Promise.all([
 			resolveDailyLivenessProfileFields({
