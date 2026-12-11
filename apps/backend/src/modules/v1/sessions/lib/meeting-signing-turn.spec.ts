@@ -1,6 +1,7 @@
 import {
 	currentMeetingRosterTurnIds,
 	currentTurnSignerIds,
+	effectiveSigningTurnRows,
 	isSignerTurn,
 	type SigningTurnRow,
 } from "./meeting-signing-turn"
@@ -63,5 +64,30 @@ describe("meeting signing turn", () => {
 			{ signerUserId: "enp", signingOrder: 1, status: "pending", signerRole: "notary" },
 		]
 		expect(currentMeetingRosterTurnIds(rows)).toEqual(["maria", "juan"])
+	})
+
+	it("does not let pending pre_signed MSR rows block the ENP once treated as signed", () => {
+		const rows: SigningTurnRow[] = [
+			{ signerUserId: "john", signingOrder: 1, status: "pending", signerRole: "principal" },
+			{ signerUserId: "maria", signingOrder: 2, status: "pending", signerRole: "principal" },
+			{ signerUserId: "enp", signingOrder: 3, status: "pending", signerRole: "notary" },
+		]
+		const effective = effectiveSigningTurnRows(rows, new Set(["john", "maria"]))
+		expect(currentMeetingRosterTurnIds(rows)).toEqual(["john"])
+		expect(currentMeetingRosterTurnIds(effective)).toEqual(["enp"])
+		expect(isSignerTurn(effective, "enp")).toBe(true)
+		expect(isSignerTurn(rows, "enp")).toBe(false)
+	})
+
+	it("still holds the ENP for live to_sign parties while pre_signed peers are overlaid", () => {
+		const rows: SigningTurnRow[] = [
+			{ signerUserId: "presigned", signingOrder: 1, status: "pending", signerRole: "principal" },
+			{ signerUserId: "live", signingOrder: 2, status: "pending", signerRole: "witness" },
+			{ signerUserId: "enp", signingOrder: 3, status: "pending", signerRole: "notary" },
+		]
+		const effective = effectiveSigningTurnRows(rows, new Set(["presigned"]))
+		expect(currentMeetingRosterTurnIds(effective)).toEqual(["live"])
+		expect(isSignerTurn(effective, "enp")).toBe(false)
+		expect(isSignerTurn(effective, "live")).toBe(true)
 	})
 })

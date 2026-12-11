@@ -12,6 +12,24 @@ export type SigningTurnRow = {
 	signerRole?: string | null
 }
 
+/**
+ * Overlay for turn math: treat these user ids as already signed (QSign upload pre_signed
+ * parties / DocOnChain viewers whose MSR row was never stamped). Does not mutate `rows`.
+ */
+export function effectiveSigningTurnRows(
+	rows: readonly SigningTurnRow[],
+	treatAsSignedUserIds?: ReadonlySet<string> | null
+): SigningTurnRow[] {
+	if (!treatAsSignedUserIds?.size) return rows as SigningTurnRow[]
+	let changed = false
+	const next = rows.map(row => {
+		if (row.status === "signed" || !treatAsSignedUserIds.has(row.signerUserId)) return row
+		changed = true
+		return { ...row, status: "signed" }
+	})
+	return changed ? next : (rows as SigningTurnRow[])
+}
+
 export function currentTurnSignerIds(rows: readonly SigningTurnRow[]): string[] {
 	return rows
 		.filter(

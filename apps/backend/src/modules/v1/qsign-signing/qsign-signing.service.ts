@@ -81,6 +81,8 @@ import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
 } from "../quicksign/lib/ien-live-signing-gates"
+import { markQsignPreSignedPartiesSigned } from "../quicksign/lib/complete-pre-signed-document-signing"
+import { loadQsignPreSignedPartyUserIds } from "../quicksign/lib/qsign-pre-signed-parties"
 import { ensureQsignNotarySignerRow } from "../quicksign/lib/qsign-ien-plot"
 import {
 	isQsignIenSinglePlot,
@@ -88,7 +90,11 @@ import {
 } from "../quicksign/lib/qsign-ien-single-plot"
 import { isEnpPresentInMeeting } from "../sessions/lib/enp-meeting-presence"
 import { materializeQsignFieldsToMeetingScope } from "../sessions/lib/materialize-qsign-meeting-fields"
-import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
+import {
+	currentTurnSignerIds,
+	effectiveSigningTurnRows,
+	isSignerTurn,
+} from "../sessions/lib/meeting-signing-turn"
 import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
 import { qsignPlotNeedsPartyFields } from "./lib/plot-needs-party-fields"
 import {
@@ -2313,11 +2319,53 @@ export class QsignSigningService {
 	 * are not on it, are not gated here.
 	 */
 	private async assertSignerTurn(tx: SigningTx, party: PartyDocument, userId: string) {
-		const requests = await this.meetingRequestRows(tx, party)
+		let requests = await this.meetingRequestRows(tx, party)
 		const mine = requests.find(row => row.signerUserId === userId)
 		if (!mine || mine.status === "signed") return
-		if (isSignerTurn(requests, userId)) return
-		const currentIds = currentTurnSignerIds(requests)
+
+		const target = await this.meetingTarget(tx, party.scope)
+		let treatAsSigned: ReadonlySet<string> | null = null
+		if (target) {
+			const [qs] = await tx
+				.select({
+					id: quicksignProjects.id,
+					signingMode: quicksignProjects.signingMode,
+					signingProvider: quicksignProjects.signingProvider,
+				})
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, target.appointmentId),
+						eq(quicksignProjects.documentFileObjectId, target.documentFileObjectId)
+					)
+				)
+				.orderBy(desc(quicksignProjects.updatedAt))
+				.limit(1)
+			if (qs?.signingProvider === "qsign" && qs.signingMode === "pre_signed") {
+				treatAsSigned = await loadQsignPreSignedPartyUserIds(
+					target.appointmentId,
+					target.documentFileObjectId
+				)
+				const needsHeal = requests.some(
+					row =>
+						row.signerRole !== "notary" &&
+						row.status !== "signed" &&
+						treatAsSigned!.has(row.signerUserId)
+				)
+				if (needsHeal) {
+					await markQsignPreSignedPartiesSigned({
+						projectId: qs.id,
+						appointmentId: target.appointmentId,
+						documentFileId: target.documentFileObjectId,
+					})
+					requests = await this.meetingRequestRows(tx, party)
+				}
+			}
+		}
+
+		const turnRows = effectiveSigningTurnRows(requests, treatAsSigned)
+		if (isSignerTurn(turnRows, userId)) return
+		const currentIds = currentTurnSignerIds(turnRows)
 		const names = await loadSignerDisplayNames(currentIds, tx)
 		const waitingFor = currentIds.map(id => names.get(id)?.trim() || "another signer")
 		const who = formatNameList(waitingFor)

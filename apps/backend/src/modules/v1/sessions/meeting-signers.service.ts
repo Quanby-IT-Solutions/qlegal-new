@@ -88,7 +88,10 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
 import { findQsignDocumentAccessForProject } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
-import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
+import {
+	completePreSignedDocumentSigning,
+	markQsignPreSignedPartiesSigned,
+} from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
 	ienLivePartySignersFromQuicksign,
@@ -142,6 +145,7 @@ import {
 } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
 import {
 	currentMeetingRosterTurnIds,
+	effectiveSigningTurnRows,
 	isSignerTurn,
 } from "@/modules/v1/sessions/lib/meeting-signing-turn"
 import {
@@ -1421,6 +1425,23 @@ export class MeetingSignersService {
 		}
 		if (isPreSigned && qs?.signingProvider === "qsign") {
 			qsignPreSignedPartyIds = await loadQsignPreSignedPartyUserIds(apt.id, documentId)
+			// Self-heal: upload pre_signed parties must not stay pending on MSR and block the ENP.
+			const needsPreSignedHeal =
+				Boolean(qs.id) &&
+				rows.some(
+					r =>
+						r.signerRole !== "notary" &&
+						r.status !== "signed" &&
+						qsignPreSignedPartyIds!.has(r.signerUserId)
+				)
+			if (needsPreSignedHeal && qs.id) {
+				await markQsignPreSignedPartiesSigned({
+					projectId: qs.id,
+					appointmentId: apt.id,
+					documentFileId: documentId,
+				})
+				rows = await loadSignatureRows()
+			}
 		}
 
 		// Signer status is written by the DocOnChain webhook (Start, Finish, project.signed,
@@ -1432,7 +1453,20 @@ export class MeetingSignersService {
 			this.loadDisplayNames(userIds),
 		])
 
-		const currentSignerIds = new Set(currentMeetingRosterTurnIds(rows))
+		// Turn order ignores pending MSR for parties who already signed the uploaded PDF
+		// (QSign) or who are DocOnChain viewers on a pre_signed file.
+		let treatAsSignedForTurn: ReadonlySet<string> | null = qsignPreSignedPartyIds
+		if (!treatAsSignedForTurn && isPreSigned) {
+			treatAsSignedForTurn = new Set(
+				rows
+					.filter(
+						r => r.signerRole !== "notary" && !listedToSignUserIds.has(r.signerUserId)
+					)
+					.map(r => r.signerUserId)
+			)
+		}
+		const turnRows = effectiveSigningTurnRows(rows, treatAsSignedForTurn)
+		const currentSignerIds = new Set(currentMeetingRosterTurnIds(turnRows))
 		// The signer email correction (QUA-711) addresses the quicksign_signers slot,
 		// so the roster carries the slot id the ENP UI needs to call it (QUA-716).
 		const slotIdByUserId = new Map<string, string>()
@@ -1486,9 +1520,6 @@ export class MeetingSignersService {
 		const signers = rows
 			.filter(r => r.signerUserId !== omitRequesterOnlyClientId)
 			.map((r, index) => {
-				let status: "signed" | "current" | "waiting" = "waiting"
-				if (r.status === "signed") status = "signed"
-				else if (currentSignerIds.has(r.signerUserId)) status = "current"
 				const lookedUpEmail = emails.get(r.signerUserId)?.trim() ?? ""
 				const role: MeetingSignerRole =
 					r.signerRole === "witness"
@@ -1496,6 +1527,16 @@ export class MeetingSignersService {
 						: r.signerRole === "principal"
 							? "principal"
 							: "notary"
+				const isViewer =
+					isPreSigned &&
+					role !== "notary" &&
+					(qsignPreSignedPartyIds
+						? qsignPreSignedPartyIds.has(r.signerUserId)
+						: !listedToSignUserIds.has(r.signerUserId))
+				// Presigned viewers are done for turn/UI even when MSR was never stamped.
+				let status: "signed" | "current" | "waiting" = "waiting"
+				if (r.status === "signed" || isViewer) status = "signed"
+				else if (currentSignerIds.has(r.signerUserId)) status = "current"
 				return {
 					userId: r.signerUserId,
 					email: lookedUpEmail || `missing-email-${r.signerUserId}`,
@@ -1509,12 +1550,7 @@ export class MeetingSignersService {
 						r.appearanceMode === "in_person" || r.appearanceMode === "remote"
 							? r.appearanceMode
 							: null,
-					isViewer:
-						isPreSigned &&
-						role !== "notary" &&
-						(qsignPreSignedPartyIds
-							? qsignPreSignedPartyIds.has(r.signerUserId)
-							: !listedToSignUserIds.has(r.signerUserId)),
+					isViewer,
 					quicksignSignerId: slotIdByUserId.get(r.signerUserId) ?? null,
 				}
 			})
@@ -4089,7 +4125,7 @@ export class MeetingSignersService {
 		signerUserId: string
 		enpUserId: string
 	}): Promise<void> {
-		const rows = await db
+		let rows = await db
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
 				signingOrder: meetingSignatureRequests.signingOrder,
@@ -4114,14 +4150,57 @@ export class MeetingSignersService {
 			throw new ORPCError("BAD_REQUEST", { message: "You have already signed this document" })
 		}
 
-		if (!isSignerTurn(rows, args.signerUserId)) {
+		const qs = await this.loadQuicksignProjectForDocument(
+			args.enpUserId,
+			args.documentId,
+			args.appointmentId
+		)
+		const isPreSignedDoc =
+			qs?.signingMode === "pre_signed" ||
+			(await isPreSignedMeetingDocument(args.appointmentId, args.documentId))
+		let treatAsSigned: ReadonlySet<string> | null = null
+		if (isPreSignedDoc && qs?.signingProvider === "qsign") {
+			treatAsSigned = await loadQsignPreSignedPartyUserIds(args.appointmentId, args.documentId)
+			const needsHeal = rows.some(
+				r =>
+					r.signerRole !== "notary" &&
+					r.status !== "signed" &&
+					treatAsSigned!.has(r.signerUserId)
+			)
+			if (needsHeal && qs.id) {
+				await markQsignPreSignedPartiesSigned({
+					projectId: qs.id,
+					appointmentId: args.appointmentId,
+					documentFileId: args.documentId,
+				})
+				rows = await db
+					.select({
+						signerUserId: meetingSignatureRequests.signerUserId,
+						signingOrder: meetingSignatureRequests.signingOrder,
+						status: meetingSignatureRequests.status,
+						scheduledAt: meetingSignatureRequests.scheduledAt,
+						signerRole: meetingSignatureRequests.signerRole,
+					})
+					.from(meetingSignatureRequests)
+					.where(
+						and(
+							eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+							eq(meetingSignatureRequests.documentFileObjectId, args.documentId)
+						)
+					)
+					.orderBy(asc(meetingSignatureRequests.signingOrder))
+			}
+		}
+
+		const turnRows = effectiveSigningTurnRows(rows, treatAsSigned)
+		if (!isSignerTurn(turnRows, args.signerUserId)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Wait for earlier signers to finish before opening your signing link",
 			})
 		}
 		if (
 			mine.signerRole === "notary" &&
-			rows.some(r => r.signerRole !== "notary" && r.status !== "signed")
+			turnRows.some(r => r.signerRole !== "notary" && r.status !== "signed")
 		) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Wait for principals and witnesses to finish before the notary signs",
