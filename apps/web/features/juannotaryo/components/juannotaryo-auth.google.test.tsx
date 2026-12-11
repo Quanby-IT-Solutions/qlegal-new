@@ -1,6 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { DFA_BRAND } from "@/features/dfa/lib/dfa-brand"
+import { PRC_BRAND } from "@/features/prc/lib/prc-brand"
+
+import { ChannelBrandProvider } from "./channel-brand-context"
+import { JuanNotaryoAuth } from "./juannotaryo-auth"
+
 const { signInSocial, prepareFreshOAuthSignIn, savePostLoginRedirect } = vi.hoisted(() => ({
 	signInSocial: vi.fn(),
 	prepareFreshOAuthSignIn: vi.fn(),
@@ -22,12 +28,6 @@ vi.mock("@/features/auth/login/api/login.hooks", () => ({
 vi.mock("@/features/auth/register/api/register.hooks", () => ({
 	useRegisterMutation: () => ({ isPending: false, mutate: vi.fn() }),
 }))
-
-import { DFA_BRAND } from "@/features/dfa/lib/dfa-brand"
-import { PRC_BRAND } from "@/features/prc/lib/prc-brand"
-
-import { ChannelBrandProvider } from "./channel-brand-context"
-import { JuanNotaryoAuth } from "./juannotaryo-auth"
 
 function renderAuth(
 	brand: typeof DFA_BRAND,
@@ -62,6 +62,11 @@ describe("channel auth Continue with Google", () => {
 			const { unmount } = renderAuth(brand(), signUp)
 			const button = screen.getByTestId("channel-continue-with-google")
 			expect(button).toHaveTextContent("Continue with Google")
+			if (signUp) {
+				expect(screen.getByLabelText("Mobile number")).toBeInTheDocument()
+			} else {
+				expect(screen.queryByLabelText("Mobile number")).not.toBeInTheDocument()
+			}
 			fireEvent.click(button)
 			await waitFor(() => expect(signInSocial).toHaveBeenCalledTimes(1))
 			expect(signInSocial).toHaveBeenCalledWith({

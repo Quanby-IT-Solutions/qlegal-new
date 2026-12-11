@@ -12,6 +12,7 @@ import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/na
 import { partnerSignUpFetchOptions } from "@/features/partner-connect/lib/partner-referral"
 
 import type { BusinessRegister } from "./business-register.schema"
+import { normalizeRegisterMobile } from "./register-mobile"
 
 export function useBusinessRegisterMutation(options?: { postAuthRedirectPath?: string | null }) {
 	const router = useRouter()
@@ -25,13 +26,16 @@ export function useBusinessRegisterMutation(options?: { postAuthRedirectPath?: s
 
 			const name = `${data.firstName.trim()} ${data.lastName.trim()}`.trim()
 			const email = data.email.trim()
+			const phoneE164 = normalizeRegisterMobile(data.mobileNumber)
 			const fetchOptions = partnerSignUpFetchOptions()
-			const result = await authClient.signUp.email({
+			const signUpBody = {
 				name,
 				email,
 				password: data.password,
+				mobileNumber: data.mobileNumber.trim(),
 				...(fetchOptions ? { fetchOptions } : {}),
-			})
+			}
+			const result = await authClient.signUp.email(signUpBody)
 			if (result.error) {
 				const completed = await completeProvisionedSubOrgAdminSignup({
 					email,
@@ -50,6 +54,7 @@ export function useBusinessRegisterMutation(options?: { postAuthRedirectPath?: s
 					firstName: data.firstName.trim(),
 					lastName: data.lastName.trim(),
 					organization: data.businessName.trim(),
+					phone: phoneE164,
 				})
 			} catch {
 				// Best-effort — account is already created.

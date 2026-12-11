@@ -15,6 +15,7 @@ import {
 } from "@/features/juannotaryo/lib/juannotaryo-signup"
 import { partnerSignUpFetchOptions } from "@/features/partner-connect/lib/partner-referral"
 
+import { normalizeRegisterMobile } from "./register-mobile"
 import { composeRegisterDisplayName, type Register } from "./register.schema"
 
 export function useRegisterMutation(options?: {
@@ -42,14 +43,17 @@ export function useRegisterMutation(options?: {
 			const suffix = data.suffix?.trim() ?? ""
 			const name = composeRegisterDisplayName({ firstName, middleName, lastName, suffix })
 			const email = data.email.trim()
+			const phoneE164 = normalizeRegisterMobile(data.mobileNumber)
 
 			const fetchOptions = signUpRequestHeaders(partnerSignUpFetchOptions(), signupChannel)
-			const result = await authClient.signUp.email({
+			const signUpBody = {
 				name,
 				email,
 				password: data.password,
+				mobileNumber: data.mobileNumber.trim(),
 				...(fetchOptions ? { fetchOptions } : {}),
-			})
+			}
+			const result = await authClient.signUp.email(signUpBody)
 			if (result.error) {
 				const completed = await completeProvisionedSubOrgAdminSignup({
 					email,
@@ -77,6 +81,7 @@ export function useRegisterMutation(options?: {
 					firstName,
 					middleName,
 					lastName: suffix ? `${lastName} ${suffix}` : lastName,
+					phone: phoneE164,
 				})
 			} catch {
 				// Best-effort — name can be corrected on the profile page.

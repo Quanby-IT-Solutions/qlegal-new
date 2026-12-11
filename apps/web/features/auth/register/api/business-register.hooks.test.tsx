@@ -78,7 +78,21 @@ describe("useBusinessRegisterMutation", () => {
 			email: "owner@example.com",
 			firstName: "Owner",
 			lastName: "One",
+			mobileNumber: "09181234567",
 			password: "password123",
+		})
+
+		expect(mocks.signUpEmail).toHaveBeenCalledWith({
+			name: "Owner One",
+			email: "owner@example.com",
+			password: "password123",
+			mobileNumber: "09181234567",
+		})
+		expect(mocks.authProfileUpdate).toHaveBeenCalledWith({
+			firstName: "Owner",
+			lastName: "One",
+			organization: "Example LLC",
+			phone: "+639181234567",
 		})
 
 		await waitFor(() => {

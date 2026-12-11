@@ -590,6 +590,7 @@ export class AuthProfileService {
 					firstName,
 					middleName,
 					lastName,
+					phoneE164: userRow.phoneE164,
 					createdAt: now,
 					updatedAt: now,
 				})

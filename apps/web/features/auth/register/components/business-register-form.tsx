@@ -21,6 +21,7 @@ import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
+import { sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-privacy-consent-dialog"
@@ -33,6 +34,7 @@ import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth
 
 import { useBusinessRegisterMutation } from "../api/business-register.hooks"
 import { BusinessRegisterSchema } from "../api/business-register.schema"
+import { RegisterMobileSchema } from "../api/register-mobile"
 
 const BACK_FALLBACK = "/" as const
 
@@ -71,6 +73,7 @@ export function BusinessRegisterForm() {
 			lastName: "",
 			businessName: "",
 			email: "",
+			mobileNumber: "",
 			password: "",
 		},
 		validators: {
@@ -178,7 +181,7 @@ export function BusinessRegisterForm() {
 				<div className="relative z-10 flex flex-1 flex-col justify-center px-4 py-8 sm:px-6 lg:px-10 xl:px-14">
 					<div className="mx-auto w-full max-w-[26rem] lg:mx-0 lg:max-w-[28rem]">
 						<div className="mb-6 space-y-1.5 lg:mb-7">
-							<p className="text-primary text-[0.6875rem] font-semibold tracking-[0.16em] uppercase dark:text-[var(--brand-royal-soft,#6b93ff)]">
+							<p className="text-primary text-[0.6875rem] font-semibold uppercase tracking-[0.16em] dark:text-[var(--brand-royal-soft,#6b93ff)]">
 								Business
 							</p>
 							<h1 className="text-foreground text-2xl font-semibold tracking-tight dark:text-white">
@@ -331,6 +334,44 @@ export function BusinessRegisterForm() {
 								/>
 
 								<form.Field
+									name="mobileNumber"
+									validators={{
+										onBlur: RegisterMobileSchema,
+										onSubmit: RegisterMobileSchema,
+									}}
+									children={field => {
+										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+										return (
+											<Field data-invalid={isInvalid} className="gap-1.5">
+												<FieldLabel
+													htmlFor={field.name}
+													className="text-muted-foreground text-xs font-medium dark:text-white/65"
+												>
+													Mobile number
+												</FieldLabel>
+												<Input
+													id={field.name}
+													name={field.name}
+													type="tel"
+													inputMode="tel"
+													value={field.state.value}
+													onBlur={field.handleBlur}
+													onChange={e => field.handleChange(sanitizePhoneInput(e.target.value))}
+													aria-invalid={isInvalid}
+													autoComplete="tel"
+													placeholder="09XXXXXXXXX or +639XXXXXXXXX"
+													maxLength={32}
+													required
+													disabled={busy}
+													className={fieldInputClass}
+												/>
+												{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+											</Field>
+										)
+									}}
+								/>
+
+								<form.Field
 									name="password"
 									children={field => {
 										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
@@ -387,11 +428,11 @@ export function BusinessRegisterForm() {
 									</Button>
 
 									<div className="flex items-center gap-3">
-										<div className="via-border to-border/40 h-px flex-1 bg-linear-to-r from-transparent dark:via-white/12" />
-										<span className="text-muted-foreground text-[0.625rem] tracking-wider uppercase dark:text-white/40">
+										<div className="via-border to-border/40 bg-linear-to-r dark:via-white/12 h-px flex-1 from-transparent" />
+										<span className="text-muted-foreground text-[0.625rem] uppercase tracking-wider dark:text-white/40">
 											or
 										</span>
-										<div className="via-border to-border/40 h-px flex-1 bg-linear-to-l from-transparent dark:via-white/12" />
+										<div className="via-border to-border/40 bg-linear-to-l dark:via-white/12 h-px flex-1 from-transparent" />
 									</div>
 
 									<Button
@@ -399,7 +440,7 @@ export function BusinessRegisterForm() {
 										variant="outline"
 										disabled={busy}
 										onClick={handleGoogleClick}
-										className="border-border/80 h-10 w-full gap-2.5 text-sm font-medium dark:border-white/12 dark:bg-white/[0.03] dark:text-white dark:hover:bg-white/[0.07]"
+										className="border-border/80 dark:border-white/12 h-10 w-full gap-2.5 text-sm font-medium dark:bg-white/[0.03] dark:text-white dark:hover:bg-white/[0.07]"
 									>
 										<span className="size-4 shrink-0">
 											<GoogleIcon />
@@ -451,14 +492,14 @@ export function BusinessRegisterForm() {
 						alt=""
 						width={800}
 						height={800}
-						className="size-[min(42rem,95%)] max-w-none object-contain opacity-40 blur-[10px] select-none"
+						className="size-[min(42rem,95%)] max-w-none select-none object-contain opacity-40 blur-[10px]"
 					/>
 					<img
 						src={brandAssets.icon}
 						alt=""
 						width={640}
 						height={640}
-						className="absolute size-[min(30rem,72%)] max-w-none object-contain opacity-35 blur-[6px] select-none"
+						className="absolute size-[min(30rem,72%)] max-w-none select-none object-contain opacity-35 blur-[6px]"
 					/>
 				</div>
 				<div
@@ -472,11 +513,11 @@ export function BusinessRegisterForm() {
 				/>
 				<div
 					aria-hidden
-					className="pointer-events-none absolute top-1/3 left-1/2 size-[28rem] -translate-x-1/2 rounded-full bg-[rgb(47,107,255)]/18 blur-3xl"
+					className="bg-[rgb(47,107,255)]/18 pointer-events-none absolute left-1/2 top-1/3 size-[28rem] -translate-x-1/2 rounded-full blur-3xl"
 				/>
 				<div
 					aria-hidden
-					className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-linear-to-t from-black/35 to-transparent"
+					className="bg-linear-to-t pointer-events-none absolute inset-x-0 bottom-0 h-40 from-black/35 to-transparent"
 				/>
 
 				<div className="relative z-10 flex flex-1 flex-col justify-between px-10 py-12 xl:px-14 xl:py-14">
@@ -493,10 +534,10 @@ export function BusinessRegisterForm() {
 
 					<div className="max-w-md space-y-8">
 						<div className="space-y-3">
-							<p className="text-[0.6875rem] font-semibold tracking-[0.18em] text-white/55 uppercase">
+							<p className="text-[0.6875rem] font-semibold uppercase tracking-[0.18em] text-white/55">
 								For teams that notarize at scale
 							</p>
-							<h2 className="text-3xl leading-tight font-semibold tracking-tight text-white xl:text-4xl">
+							<h2 className="text-3xl font-semibold leading-tight tracking-tight text-white xl:text-4xl">
 								Enterprise-ready notarization for firms, ENPs, and government.
 							</h2>
 							<p className="text-sm leading-relaxed text-white/75 xl:text-base">

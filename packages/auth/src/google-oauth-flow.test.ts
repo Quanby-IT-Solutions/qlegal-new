@@ -95,7 +95,13 @@ it("dispatches manual signup provisioning before MFA verification", async () => 
 	setAuthLifecycleHandlers({ onEmailSignUp: handler })
 	const password = "Signup-test-password-42!"
 	const result = await auth.api.signUpEmail({
-		body: { name: "Manual Signup", email: "manual@example.com", password },
+		body: {
+			name: "Manual Signup",
+			email: "manual@example.com",
+			password,
+			// Runtime body schema accepts this field; the generated call type does not list it.
+			mobileNumber: "09171234567",
+		} as { name: string; email: string; password: string },
 	})
 	await Promise.resolve()
 	expect(result.user.email).toBe("manual@example.com")

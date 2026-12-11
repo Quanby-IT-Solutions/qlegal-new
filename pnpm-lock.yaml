@@ -676,6 +676,9 @@ importers:
 
   packages/auth:
     dependencies:
+      '@repo/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@repo/db':
         specifier: workspace:*
         version: link:../db
