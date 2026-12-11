@@ -47,6 +47,26 @@ export function isFutureSlot(iso: string | null | undefined, now: number = Date.
 	return !Number.isNaN(time) && time > now
 }
 
+/**
+ * Whether Book Consultation still has to ask "When should we meet?".
+ *
+ * Find a Lawyer already makes the client pick a time, and it reaches the form as `prefilledIso`
+ * (the `scheduledAt` link parameter), so the picker stays hidden and that time is sent as the
+ * requested time. It comes back only when there is nothing usable to send: no pre-chosen time
+ * (a direct invite link, a form opened without Find a Lawyer), the pre-chosen time has since
+ * passed, or the server rejected the slot (`slotError`) so the client has to pick another.
+ */
+export function shouldShowConsultationSchedulePicker(args: {
+	prefilledIso: string | null | undefined
+	slotIso: string | null | undefined
+	slotError?: string | null
+	now?: number
+}): boolean {
+	if (args.slotError) return true
+	if (!args.prefilledIso?.trim()) return true
+	return !isFutureSlot(args.slotIso, args.now)
+}
+
 /** "Thu, Oct 8 · 2:00 PM" (+ " · 1 hour" when a duration is given), in Manila time. */
 export function formatConsultationSchedule(iso: string, durationMinutes?: number | null): string {
 	const d = new Date(iso)

@@ -7,6 +7,7 @@ import {
 	manilaTodayDateKey,
 	resolveConsultationScheduleDisplay,
 	resolveConsultationTimeDecision,
+	shouldShowConsultationSchedulePicker,
 	splitManilaIso,
 	toManilaIso,
 } from "./consultation-schedule"
@@ -123,5 +124,43 @@ describe("resolveConsultationScheduleDisplay", () => {
 				quoteScheduledAt: requested,
 			})
 		).toBeNull()
+	})
+})
+
+describe("shouldShowConsultationSchedulePicker", () => {
+	const now = Date.parse("2026-12-11T00:00:00.000Z")
+	const future = "2026-12-14T02:00:00.000Z"
+	const past = "2026-12-10T02:00:00.000Z"
+
+	it("hides the picker when Find a Lawyer already chose a future time", () => {
+		expect(
+			shouldShowConsultationSchedulePicker({ prefilledIso: future, slotIso: future, now })
+		).toBe(false)
+	})
+
+	it("shows it when there is no pre-chosen time (e.g. a direct invite)", () => {
+		expect(shouldShowConsultationSchedulePicker({ prefilledIso: null, slotIso: null, now })).toBe(
+			true
+		)
+		expect(shouldShowConsultationSchedulePicker({ prefilledIso: "  ", slotIso: null, now })).toBe(
+			true
+		)
+	})
+
+	it("shows it when the pre-chosen time has passed", () => {
+		expect(shouldShowConsultationSchedulePicker({ prefilledIso: past, slotIso: past, now })).toBe(
+			true
+		)
+	})
+
+	it("shows it again when the server says the slot was taken", () => {
+		expect(
+			shouldShowConsultationSchedulePicker({
+				prefilledIso: future,
+				slotIso: future,
+				slotError: "That time is no longer available.",
+				now,
+			})
+		).toBe(true)
 	})
 })

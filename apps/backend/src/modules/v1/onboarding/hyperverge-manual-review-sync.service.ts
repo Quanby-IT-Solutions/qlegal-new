@@ -176,6 +176,7 @@ export class HypervergeManualReviewSyncService {
 				requireModules: true,
 				storeAsDefault: true,
 				needsImageUrls,
+				retryNotFound: true,
 			})
 		} catch (error) {
 			if (error instanceof HypervergeTransactionNotFoundError) {

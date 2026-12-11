@@ -78,7 +78,11 @@ import type {
 	WizardClientAppearanceMode,
 	WizardSessionMode,
 } from "../lib/constants"
-import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-schedule"
+import {
+	formatConsultationSchedule,
+	isFutureSlot,
+	shouldShowConsultationSchedulePicker,
+} from "../lib/consultation-schedule"
 import {
 	copyDocumentDetailsFrom,
 	copySourceOptions,
@@ -375,11 +379,6 @@ export function PrincipalUploadDocumentForm({
 	const [changingNotary, setChangingNotary] = React.useState(false)
 	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
 	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
-	/**
-	 * The Online Consultation Disclaimer is no longer shown on this form; acceptance is sent
-	 * automatically because the API still requires it for consultation requests.
-	 */
-	const disclaimerAccepted = true
 	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(() =>
 		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
 	)
@@ -1076,6 +1075,11 @@ export function PrincipalUploadDocumentForm({
 	 * `baseValid` refuses the submit.
 	 */
 	const consultationNeedsLawyer = isConsultation && !requiresNotaryPick && !targetEnpId
+	const showConsultationSchedulePicker = shouldShowConsultationSchedulePicker({
+		prefilledIso: initialScheduledAtIso,
+		slotIso: scheduledSlotIso,
+		slotError: scheduleError,
+	})
 	// Notarization checks each document's mode on submit, with inline errors.
 	const baseValid =
 		(!isConsultation || sessionMode !== null) &&
@@ -1084,7 +1088,6 @@ export function PrincipalUploadDocumentForm({
 			appointmentPurpose,
 			documents: uploadedDocs,
 			note,
-			disclaimerAccepted,
 		}) &&
 		Boolean(title) &&
 		(!(isConsultation || lockNotarizationRen) || isFutureSlot(scheduledSlotIso)) &&
@@ -1467,7 +1470,6 @@ export function PrincipalUploadDocumentForm({
 					? {
 							durationMinutes: consultationDurationMinutes,
 							legalSpecializations,
-							disclaimerAccepted,
 						}
 					: { durationMinutes: sessionDurationMinutes }),
 				...(appointmentPurpose === "consultation" ? {} : { uploadLimitMb }),
@@ -1967,8 +1969,14 @@ export function PrincipalUploadDocumentForm({
 												}}
 											/>
 
-											{/* A firm client picks one of the firm's notaries above before the slots load. */}
-											{!requiresNotaryPick || notary ? (
+											{/*
+											 * The client already picked a time in Find a Lawyer; it arrives as
+											 * `initialScheduledAtIso` and is sent as the requested time, so the picker stays
+											 * hidden. It comes back when there is no usable pre-chosen time (a direct invite,
+											 * the time has passed) or the server says the slot was taken.
+											 * A firm client picks one of the firm's notaries above before the slots load.
+											 */}
+											{showConsultationSchedulePicker && (!requiresNotaryPick || notary) ? (
 												<ConsultationSchedulePicker
 													value={scheduledSlotIso}
 													onChange={iso => {
@@ -2003,11 +2011,6 @@ export function PrincipalUploadDocumentForm({
 											<LegalExpertiseFieldsPicker
 												value={legalSpecializations}
 												onChange={setLegalSpecializations}
-											/>
-											<EnpSessionPolicyNotice
-												highlighted={pageLayout}
-												enpName={enpDisplayName}
-												enpPolicy={enpPolicy}
 											/>
 										</>
 									)}
