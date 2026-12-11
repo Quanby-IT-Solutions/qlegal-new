@@ -8,6 +8,15 @@ import { resolveEffectiveIdentityStatus } from "@/modules/v1/auth-profile/lib/re
 
 import type { HypervergeAdminStatus } from "../../onboarding/lib/map-hyperverge-admin-status"
 
+function rawHasMissingHypervergeRecord(raw: unknown): boolean {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false
+	const record = raw as Record<string, unknown>
+	return (
+		record.lastReconcileSkip === "transaction_not_found" ||
+		record.kycArtifactsUnavailable === "transaction_not_found"
+	)
+}
+
 type DbIdentityStatus = "unverified" | "pending" | "verified" | "failed"
 
 type IdentityProfile = {
@@ -84,6 +93,8 @@ export function shouldIncludeIdentityAuditTxn(input: {
 	latestRejectionAt?: Date | null
 }): boolean {
 	if (isLivenessWorkflowKind(workflowKindFromTxnRaw(input.workflowRaw))) return false
+	// HyperVerge Results no longer has this ID — Sync cannot resolve it; hide from the KYC queue.
+	if (rawHasMissingHypervergeRecord(input.workflowRaw)) return false
 	if (input.adminStatus === "in_progress") {
 		if (input.userVerified) return false
 		if (input.createdAt && input.latestRejectionAt && input.createdAt <= input.latestRejectionAt) {

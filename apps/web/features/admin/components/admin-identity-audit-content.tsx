@@ -81,6 +81,8 @@ const QUEUE_STATUS_OPTIONS: Record<Exclude<QueueFilter, "all">, readonly StatusF
 }
 
 function inQueue(entry: AdminIdentityAudit, queue: QueueFilter): boolean {
+	// Orphan HV IDs are already dropped by the API; keep this guard for cached responses.
+	if (entry.hvRecordMissing) return false
 	if (queue === "waiting") return waitingOnKycReview(entry.status) || entry.hvDecisionReady
 	if (queue === "missing_images") return entry.kycArtifactsMissing
 	return true
