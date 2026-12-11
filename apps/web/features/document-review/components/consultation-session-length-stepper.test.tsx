@@ -68,4 +68,15 @@ describe("ConsultationSessionLengthStepper", () => {
 		expect(screen.getByRole("button", { name: "Add 30 min" })).toBeDisabled()
 		expect(screen.getByRole("button", { name: "Remove 30 min" })).toBeEnabled()
 	})
+
+	it("shows the client-chosen length without edit buttons when read-only", () => {
+		render(
+			<ConsultationSessionLengthStepper minutes={60} onMinutesChange={() => {}} readOnly />
+		)
+
+		expect(screen.getByText("1 hour")).toBeInTheDocument()
+		expect(screen.getByText(/Set by the client/)).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Add 30 min" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Remove 30 min" })).not.toBeInTheDocument()
+	})
 })

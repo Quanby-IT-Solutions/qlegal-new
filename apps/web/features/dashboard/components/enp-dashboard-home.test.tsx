@@ -114,13 +114,13 @@ function renderHome(overrides: Partial<UserProfile> = {}) {
 }
 
 describe("EnpDashboardHome welcome header", () => {
-	it("greets the ENP without a client Book a Notarization CTA", () => {
+	it("greets the ENP without a client Notarize a Document CTA", () => {
 		renderHome()
 
 		expect(
 			screen.getByRole("heading", { name: "Welcome back, Atty. Christian ENP!" })
 		).toBeVisible()
-		expect(screen.queryByRole("link", { name: "Book a Notarization" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Notarize a Document" })).not.toBeInTheDocument()
 	})
 })
 

@@ -44,6 +44,10 @@ import {
 	refinePhDocumentTypeSelection,
 } from "../shared/ph-notarial-document-type.js"
 import {
+	QUOTE_SIGNING_PARTIES_MAX,
+	type QuoteSigningPartyInput,
+} from "../shared/quote-signing-parties.js"
+import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
 	ExpectedSessionSignerCountSchema,
@@ -584,6 +588,11 @@ const DocumentSigningDetailsObjectSchema = z.object({
 	 * uploads, which follow the request's session mode.
 	 */
 	notarizationMode: DocumentNotarizationModeSchema.nullable().optional(),
+	/**
+	 * How many signers the client listed at upload, kept once the ENP changes the signers on
+	 * the quote so the client can see the difference. Missing until the ENP edits them.
+	 */
+	clientPartyCount: z.number().int().min(0).optional(),
 })
 
 type SigningDetailsDraft = z.infer<typeof DocumentSigningDetailsObjectSchema>
@@ -1052,6 +1061,150 @@ export function applyQuotePartySigningStatuses(
 	return withPersistedPartySigningStatus({ ...details, parties })
 }
 
+/** Signers on a document: every party except a requester-only uploader. */
+export function signingPartyCount(
+	parties: ReadonlyArray<{ requesterOnly?: boolean | null }> | null | undefined
+): number {
+	return (parties ?? []).filter((party, index) => !(index === 0 && party.requesterOnly)).length
+}
+
+/**
+ * The client's signer count against the quoted one, when the ENP changed the signers.
+ * Null when the ENP kept the client's list (or the count is the same).
+ */
+export function quoteSignerCountChange(
+	details: { clientPartyCount?: number | null; parties: ReadonlyArray<unknown> } | null | undefined
+): { clientCount: number; quotedCount: number } | null {
+	if (!details || typeof details.clientPartyCount !== "number") return null
+	const quotedCount = signingPartyCount(
+		details.parties as ReadonlyArray<{ requesterOnly?: boolean | null }>
+	)
+	if (quotedCount === details.clientPartyCount) return null
+	return { clientCount: details.clientPartyCount, quotedCount }
+}
+
+export const QUOTE_SIGNING_PARTIES_HYBRID_MESSAGE =
+	"Signers on a hybrid document are set in the hybrid signing setup."
+export const QUOTE_SIGNING_PARTIES_UPLOADER_FIRST_MESSAGE =
+	"The uploader must stay the first party on the document."
+export const QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE =
+	"Add at least one signer for this document."
+
+function cleanQuotePartyName(value: string): string {
+	return value.trim().replace(/\s+/g, " ")
+}
+
+/**
+ * Send quote: replace a document's signers with the list the ENP confirmed.
+ *
+ * Party 0 is always the uploader. When the client listed signers, the first row must be
+ * that uploader (`sourcePartyIndex` 0); its name, email and the "I'm not a signer" choice
+ * stay as the client set them. Every other row keeps the stored details of the client
+ * party it came from (signing facts, capacity, name parts when the name is unchanged).
+ * Signers the ENP added sign during the session. The result is validated with the same
+ * rules as an upload (legal names, unique added-party emails, at least one signer).
+ */
+export function applyQuoteSigningParties(
+	existing: DocumentSigningDetails | null,
+	inputs: ReadonlyArray<QuoteSigningPartyInput>,
+	options: {
+		signingMode: "live" | "pre_signed"
+		/** Booking client's email; an added party may not reuse it. */
+		clientEmail?: string | null
+		/** Hybrid sessions keep their own signer setup. */
+		sessionMode?: string | null
+	}
+): { ok: true; details: DocumentSigningDetails } | { ok: false; message: string } {
+	if (inputs.length === 0) return { ok: false, message: QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE }
+	if (inputs.length > QUOTE_SIGNING_PARTIES_MAX) {
+		return { ok: false, message: `List at most ${QUOTE_SIGNING_PARTIES_MAX} signers.` }
+	}
+	if (options.sessionMode === "hybrid" || existing?.notarizationMode === "hybrid") {
+		return { ok: false, message: QUOTE_SIGNING_PARTIES_HYBRID_MESSAGE }
+	}
+	if (existing && inputs[0]?.sourcePartyIndex !== 0) {
+		return { ok: false, message: QUOTE_SIGNING_PARTIES_UPLOADER_FIRST_MESSAGE }
+	}
+	const usedSources = new Set<number>()
+	for (const [index, input] of inputs.entries()) {
+		const source = input.sourcePartyIndex
+		if (source === null || source === undefined) continue
+		if (!existing || source >= existing.parties.length) {
+			return { ok: false, message: `Signer ${index + 1}: unknown client party.` }
+		}
+		if ((source === 0) !== (index === 0) || usedSources.has(source)) {
+			return { ok: false, message: QUOTE_SIGNING_PARTIES_UPLOADER_FIRST_MESSAGE }
+		}
+		usedSources.add(source)
+	}
+
+	const parties: DocumentSigningPartyDetail[] = inputs.map((input, index) => {
+		const source =
+			input.sourcePartyIndex === null || input.sourcePartyIndex === undefined
+				? undefined
+				: existing?.parties[input.sourcePartyIndex]
+		if (index === 0 && source) {
+			// The uploader's name comes from their verified profile and "I'm not a signer" is
+			// theirs to choose; the ENP cannot change either.
+			return { ...source, partyIndex: 0 }
+		}
+		const name = cleanQuotePartyName(input.name)
+		const email = index === 0 ? null : input.email?.trim().toLowerCase() || null
+		const base: DocumentSigningPartyDetail = source ?? {
+			partyIndex: index,
+			name,
+			signedAt: null,
+			signedLocation: null,
+			signingStatus: "to_sign",
+		}
+		const { firstName, middleName, lastName, suffix, pendingInvite, ...rest } = base
+		const keepNameParts = Boolean(source) && signingPartyDisplayName(base) === name
+		const keepPendingInvite =
+			Boolean(pendingInvite) && (source?.email?.trim().toLowerCase() || null) === email
+		const party: DocumentSigningPartyDetail = {
+			...rest,
+			partyIndex: index,
+			name,
+			email,
+			...(keepNameParts ? { firstName, middleName, lastName, suffix } : {}),
+			...(keepPendingInvite ? { pendingInvite: true } : {}),
+		}
+		if (index > 0) {
+			party.role = input.role ?? storedSigningPartyRole(source?.role)
+			delete party.requesterOnly
+		} else {
+			delete party.role
+			delete party.requesterOnly
+		}
+		return party
+	})
+
+	const draft: DocumentSigningDetails = withPersistedPartySigningStatus({
+		mode: options.signingMode === "pre_signed" ? "pre_signed" : "live",
+		partyStructure: parties.length > 1 ? "multiple" : "individual",
+		principalCapacity: existing?.principalCapacity ?? "individual",
+		parties,
+		notarizationMode: existing?.notarizationMode ?? null,
+		...(existing
+			? { clientPartyCount: existing.clientPartyCount ?? signingPartyCount(existing.parties) }
+			: {}),
+	})
+
+	if (signingPartyCount(draft.parties) < 1) {
+		return { ok: false, message: QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE }
+	}
+	const parsed = DocumentSigningDetailsSchema.safeParse(draft)
+	if (!parsed.success) {
+		const issue = parsed.error.issues[0]
+		const partyIndex = issue?.path?.[0] === "parties" ? Number(issue.path[1]) : Number.NaN
+		const label = Number.isFinite(partyIndex) ? `Signer ${partyIndex + 1}: ` : ""
+		return { ok: false, message: `${label}${issue?.message ?? "Invalid signers."}`.trim() }
+	}
+	const emailError = witnessPartyEmailErrors(parsed.data, options.clientEmail)[0]
+	if (emailError) return { ok: false, message: emailError.replace(/^Party /, "Signer ") }
+	return { ok: true, details: parsed.data }
+}
+
 /**
  * QUA-266: one signer's confirmed status for a replaced document. Pre-signed needs the
  * date and place on the new file; Unsigned stores neither.
@@ -1206,6 +1359,14 @@ function withComposedAdditionalPartyNames(details: DocumentSigningDetails): Docu
  * only when no document carries its own details.
  * The request summary is pre-signed when any file is, and the signer count is the max.
  */
+/** The ENP's quote records the client's signer count; an upload never sets it. */
+function withoutClientPartyCount(details: DocumentSigningDetails): DocumentSigningDetails {
+	if (details.clientPartyCount === undefined) return details
+	const { clientPartyCount: _ignored, ...rest } = details
+	void _ignored
+	return rest
+}
+
 export function resolveCreateFileSigning(input: {
 	signingMode?: "live" | "pre_signed"
 	documentSigningDetails?: DocumentSigningDetails
@@ -1219,7 +1380,7 @@ export function resolveCreateFileSigning(input: {
 	const fallbackDetails = input.documentSigningDetails
 		? withPersistedAppearanceModes(
 				withPersistedPartySigningStatus(
-					withComposedAdditionalPartyNames(input.documentSigningDetails)
+					withComposedAdditionalPartyNames(withoutClientPartyCount(input.documentSigningDetails))
 				)
 			)
 		: input.documentSigningDetails
@@ -1243,7 +1404,9 @@ export function resolveCreateFileSigning(input: {
 	}
 
 	const files: CreatedFileSigning[] = input.documents.map(doc => {
-		const rawDetails = doc.signingDetails ?? fallbackDetails
+		const rawDetails = doc.signingDetails
+			? withoutClientPartyCount(doc.signingDetails)
+			: fallbackDetails
 		const details = rawDetails
 			? withPersistedAppearanceModes(
 					withPersistedPartySigningStatus(withComposedAdditionalPartyNames(rawDetails))

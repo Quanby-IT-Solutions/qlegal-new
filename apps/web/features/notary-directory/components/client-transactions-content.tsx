@@ -269,6 +269,8 @@ export function ClientTransactionsContent({
 	 * empty the Consultations list with no visible control to explain why.
 	 */
 	const modeFilterApplies = location.tab !== "consultation"
+	/** Book a Consultation is a focused directory view: no booking or upload actions on top. */
+	const hideHeaderActions = location.tab === "find-lawyer"
 	const appliedSessionMode: SessionModeTab = modeFilterApplies ? sessionMode : "all"
 	const filtered = React.useMemo(
 		() =>
@@ -346,52 +348,56 @@ export function ClientTransactionsContent({
 				</div>
 				{isMobile ? null : (
 					<div className="grid w-full min-w-0 grid-cols-2 gap-2">
-						{DIRECTORY_ACTIONS.map(action => {
-							const open = location.tab === action.key
-							return (
-								<Button
-									key={action.key}
-									type="button"
-									variant="outline"
-									// A destination, not a panel: `aria-current`, never `aria-selected`.
-									aria-current={open ? "page" : undefined}
-									onClick={() => navigate({ tab: action.key })}
-									// Brand ink and a tinted border, so an action does not read as a
-									// fourth grey tab: the split only helps if the eye can see it.
-									className={cn(
-										"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
-										"text-[#0047ff] dark:text-[#60a5fa]",
-										open && "bg-blue-50 dark:bg-blue-950"
-									)}
-								>
-									<HugeiconsIcon icon={action.icon} className="size-4" aria-hidden />
-									{action.label}
-								</Button>
-							)
-						})}
+						{hideHeaderActions
+							? null
+							: DIRECTORY_ACTIONS.map(action => {
+									const open = location.tab === action.key
+									return (
+										<Button
+											key={action.key}
+											type="button"
+											variant="outline"
+											// A destination, not a panel: `aria-current`, never `aria-selected`.
+											aria-current={open ? "page" : undefined}
+											onClick={() => navigate({ tab: action.key })}
+											// Brand ink and a tinted border, so an action does not read as a
+											// fourth grey tab: the split only helps if the eye can see it.
+											className={cn(
+												"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
+												"text-[#0047ff] dark:text-[#60a5fa]",
+												open && "bg-blue-50 dark:bg-blue-950"
+											)}
+										>
+											<HugeiconsIcon icon={action.icon} className="size-4" aria-hidden />
+											{action.label}
+										</Button>
+									)
+								})}
 						{/*
 						 * No upload on the Consultations tab: a consultation is booked directly with a
 						 * lawyer through "Book a Consultation", never sent to the shared pool the way an
 						 * upload is. The component stays mounted either way — it owns the dialog the
 						 * lawyer directory hands off to (`upload=1` with a locked professional).
 						 */}
-						<Button
-							type="button"
-							variant="outline"
-							className={cn(
-								"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
-								"text-[#0047ff] dark:text-[#60a5fa]"
-							)}
-							onClick={() => router.push("/notarial-request" as Route)}
-						>
-							<HugeiconsIcon icon={Certificate01Icon} className="size-4" aria-hidden />
-							Notarial Request
-						</Button>
+						{hideHeaderActions ? null : (
+							<Button
+								type="button"
+								variant="outline"
+								className={cn(
+									"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
+									"text-[#0047ff] dark:text-[#60a5fa]"
+								)}
+								onClick={() => router.push("/notarial-request" as Route)}
+							>
+								<HugeiconsIcon icon={Certificate01Icon} className="size-4" aria-hidden />
+								Notarial Request
+							</Button>
+						)}
 						<BookNotarizationPageActions
 							label="Upload a document"
 							className={cn(uploadButtonClass, "h-11 w-full px-4 text-sm")}
 							block
-							showButton={location.tab !== "consultation"}
+							showButton={location.tab !== "consultation" && !hideHeaderActions}
 						/>
 					</div>
 				)}
@@ -404,24 +410,26 @@ export function ClientTransactionsContent({
 						label="Upload a document"
 						className={cn(uploadButtonClass, "h-12 w-full px-4 text-base font-semibold")}
 						block
-						showButton={location.tab !== "consultation"}
+						showButton={location.tab !== "consultation" && !hideHeaderActions}
 					/>
-					<div role="group" aria-label="Book or request" className="grid grid-cols-3 gap-2">
-						{DIRECTORY_ACTIONS.map(action => (
+					{hideHeaderActions ? null : (
+						<div role="group" aria-label="Book or request" className="grid grid-cols-3 gap-2">
+							{DIRECTORY_ACTIONS.map(action => (
+								<TransactionActionTile
+									key={action.key}
+									icon={action.icon}
+									label={action.label}
+									current={location.tab === action.key}
+									onClick={() => navigate({ tab: action.key })}
+								/>
+							))}
 							<TransactionActionTile
-								key={action.key}
-								icon={action.icon}
-								label={action.label}
-								current={location.tab === action.key}
-								onClick={() => navigate({ tab: action.key })}
+								icon={Certificate01Icon}
+								label="Notarial Request"
+								onClick={() => router.push("/notarial-request" as Route)}
 							/>
-						))}
-						<TransactionActionTile
-							icon={Certificate01Icon}
-							label="Notarial Request"
-							onClick={() => router.push("/notarial-request" as Route)}
-						/>
-					</div>
+						</div>
+					)}
 				</div>
 			) : null}
 

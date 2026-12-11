@@ -366,6 +366,51 @@ export function changePartyType(
 	return { ...draft, partyType, mode, signers }
 }
 
+/** Most signers a client can list on one upload (same cap as the ENP's quote). */
+export const UPLOAD_SIGNER_COUNT_MAX = 20
+
+/**
+ * Signers on a document as the client counts them: every row except a requester-only
+ * uploader. Zero until the client sets the number.
+ */
+export function uploadSignerCount(draft: UploadDocumentDraft): number {
+	if (!draft.partyType) return 0
+	const signers = draft.partyType === "individual" ? draft.signers.slice(0, 1) : draft.signers
+	return signers.filter(signer => !(signer.isUploader && draft.uploaderNotSigner)).length
+}
+
+/**
+ * "Number of signers" on the client upload: grows or trims the signer rows to match.
+ * The uploader row always stays first; added rows start empty and the last rows are the
+ * ones removed. One signer is a single party, more is multiple (Hybrid needs multiple).
+ */
+export function setUploadSignerCount(
+	draft: UploadDocumentDraft,
+	count: number
+): UploadDocumentDraft {
+	const target = Math.min(UPLOAD_SIGNER_COUNT_MAX, Math.max(1, Math.floor(count)))
+	const uploader = draft.signers[0]!
+	const others = draft.signers.slice(1)
+	const othersNeeded = draft.uploaderNotSigner ? target : target - 1
+	const nextOthers =
+		others.length >= othersNeeded
+			? others.slice(0, othersNeeded)
+			: [
+					...others,
+					...Array.from({ length: othersNeeded - others.length }, () => createEmptySigner()),
+				]
+	const signers = [uploader, ...nextOthers]
+	if (signers.length === 1) {
+		return {
+			...draft,
+			partyType: "individual",
+			mode: draft.mode === "hybrid" ? null : draft.mode,
+			signers: [{ ...uploader, method: null }],
+		}
+	}
+	return { ...draft, partyType: "multiple", signers }
+}
+
 export function uploaderDisplayName(uploader: UploaderIdentity): string {
 	return (
 		signingPartyDisplayName({
@@ -397,11 +442,18 @@ export type UploadDocumentDraftErrors = Record<string, string>
 
 export function validateUploadDocumentDraft(
 	draft: UploadDocumentDraft,
-	options: { uploaderEmail?: string | null; requireUnsigned?: boolean } = {}
+	options: {
+		uploaderEmail?: string | null
+		requireUnsigned?: boolean
+		/** Client upload asks for the number of signers instead of "who signs". */
+		signerCountWording?: boolean
+	} = {}
 ): UploadDocumentDraftErrors {
 	const errors: UploadDocumentDraftErrors = {}
 	if (!draft.partyType)
-		errors.partyType = "Choose who signs this document: only you, or you and others."
+		errors.partyType = options.signerCountWording
+			? "Set the number of signers for this document."
+			: "Choose who signs this document: only you, or you and others."
 	if (!draft.mode) {
 		errors.mode = "Choose how you'll meet the notary: online (REN), in person (IEN) or hybrid."
 	} else if (draft.partyType === "individual" && draft.mode === "hybrid") {

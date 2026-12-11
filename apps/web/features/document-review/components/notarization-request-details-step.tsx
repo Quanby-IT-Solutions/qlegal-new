@@ -71,7 +71,13 @@ export function NotarizationDocumentInfoFields({
 	guideKey,
 	holdPurposeError = false,
 	mobileFlat = false,
+	hideNotarialDetails = false,
 }: {
+	/**
+	 * Client upload: the notary picks the notarial act and document type on the quote, so
+	 * only the purpose is asked here.
+	 */
+	hideNotarialDetails?: boolean
 	/** Create transaction page below md: drop the document type hint. */
 	mobileFlat?: boolean
 	/** Guided upload: anchor prefix (`d0`) for this document's fields. */
@@ -87,8 +93,12 @@ export function NotarizationDocumentInfoFields({
 	enpName?: string | null
 }) {
 	const isMobile = useIsMobile()
-	const fieldErrors = notarizationDocumentDetailsFieldErrors(value)
-	const mustBeUnsigned = notarialActRequiresUnsigned(value.notarizationType)
+	const fieldErrors = notarizationDocumentDetailsFieldErrors(value, {
+		requireDocumentType: !hideNotarialDetails,
+	})
+	const mustBeUnsigned = hideNotarialDetails
+		? false
+		: notarialActRequiresUnsigned(value.notarizationType)
 	const started =
 		value.purposeOfNotarization.trim().length > 0 || value.documentTypeSelection.length > 0
 	const showFieldErrors = showErrors || started
@@ -96,46 +106,56 @@ export function NotarizationDocumentInfoFields({
 	const customDocumentTypeError = showFieldErrors ? fieldErrors.customDocumentType : undefined
 	const [purposeAttempted, setPurposeAttempted] = React.useState(false)
 	const purposeHeld = holdPurposeError && !showErrors && !purposeAttempted
+	// Guided upload: leaving Purpose shows its error even before anything else is filled
+	// (the client form now opens on Purpose, with no document type picked first).
 	const purposeError =
-		showFieldErrors && !purposeHeld ? fieldErrors.purposeOfNotarization : undefined
+		(showFieldErrors || (holdPurposeError && purposeAttempted)) && !purposeHeld
+			? fieldErrors.purposeOfNotarization
+			: undefined
 	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
 	return (
 		<div className="space-y-4">
-			<NotarialCategoryField
-				idPrefix={`${idPrefix}notarial`}
-				value={value.notarizationType}
-				onChange={nextType => onChange({ ...value, notarizationType: nextType })}
-				disabled={disabled}
-				guideAnchor={anchor("act")}
-			/>
-			<div className="space-y-1.5" data-guide-field={anchor("doc-type")}>
-				<Label htmlFor={`${idPrefix}document-type`}>Select Document Type</Label>
-				<p className={cn("text-muted-foreground text-xs", mobileFlat && "max-md:hidden")}>
-					Select the document type that closely matches your document. If you cannot find a
-					suitable match, choose &ldquo;Other&rdquo; and enter the document name.
-				</p>
-				<DocumentInstrumentSelect
-					id={`${idPrefix}document-type`}
-					label=""
-					selected={value.documentTypeSelection}
-					customTitle={value.customDocumentType}
-					onSelectedChange={documentTypeSelection => onChange({ ...value, documentTypeSelection })}
-					onCustomTitleChange={customDocumentType => onChange({ ...value, customDocumentType })}
-					disabled={disabled}
-					options={notarizationDocumentTypeOptionsFor(value.documentTypeSelection)}
-					otherValue={NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE}
-					otherMaxLength={PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH}
-					placeholder={`Select document type${value.notarizationType === "jurat" || notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
-					otherDescription="The notary sees this name when reviewing your request."
-					error={documentTypeError}
-					customTitleError={customDocumentTypeError}
-				/>
-				{mustBeUnsigned ? (
-					<JuratUnsignedReminder title={CLIENT_JURAT_UNSIGNED_TITLE}>
-						{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
-					</JuratUnsignedReminder>
-				) : null}
-			</div>
+			{hideNotarialDetails ? null : (
+				<>
+					<NotarialCategoryField
+						idPrefix={`${idPrefix}notarial`}
+						value={value.notarizationType}
+						onChange={nextType => onChange({ ...value, notarizationType: nextType })}
+						disabled={disabled}
+						guideAnchor={anchor("act")}
+					/>
+					<div className="space-y-1.5" data-guide-field={anchor("doc-type")}>
+						<Label htmlFor={`${idPrefix}document-type`}>Select Document Type</Label>
+						<p className={cn("text-muted-foreground text-xs", mobileFlat && "max-md:hidden")}>
+							Select the document type that closely matches your document. If you cannot find a
+							suitable match, choose &ldquo;Other&rdquo; and enter the document name.
+						</p>
+						<DocumentInstrumentSelect
+							id={`${idPrefix}document-type`}
+							label=""
+							selected={value.documentTypeSelection}
+							customTitle={value.customDocumentType}
+							onSelectedChange={documentTypeSelection =>
+								onChange({ ...value, documentTypeSelection })
+							}
+							onCustomTitleChange={customDocumentType => onChange({ ...value, customDocumentType })}
+							disabled={disabled}
+							options={notarizationDocumentTypeOptionsFor(value.documentTypeSelection)}
+							otherValue={NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE}
+							otherMaxLength={PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH}
+							placeholder={`Select document type${value.notarizationType === "jurat" || notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
+							otherDescription="The notary sees this name when reviewing your request."
+							error={documentTypeError}
+							customTitleError={customDocumentTypeError}
+						/>
+						{mustBeUnsigned ? (
+							<JuratUnsignedReminder title={CLIENT_JURAT_UNSIGNED_TITLE}>
+								{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
+							</JuratUnsignedReminder>
+						) : null}
+					</div>
+				</>
+			)}
 			<div className="space-y-1.5" data-guide-field={anchor("purpose")}>
 				<Label htmlFor={`${idPrefix}purpose`}>Purpose of notarization or notarial request</Label>
 				<Input
@@ -157,7 +177,7 @@ export function NotarizationDocumentInfoFields({
 							.join(" ") || undefined
 					}
 				/>
-				
+
 				{purposeError ? (
 					<p
 						id={`${idPrefix}purpose-error`}

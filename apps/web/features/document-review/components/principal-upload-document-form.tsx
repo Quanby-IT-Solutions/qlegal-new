@@ -14,7 +14,6 @@ import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	isConsultationDurationMinutes,
 	isRenSessionDurationMinutes,
-	notarialActRequiresUnsigned,
 	syncParticipantsToClientMode,
 	type ConsultationDurationMinutes,
 	type DocumentUploadLimitMb,
@@ -52,7 +51,6 @@ import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointment
 import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { renRecordingAvailable } from "@/features/appointments/lib/ren-recording-availability"
-import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { notarizationRefusalMessage } from "@/features/consultation/lib/notarization-availability"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -103,12 +101,12 @@ import {
 	planNotarizationDetailsAutofill,
 	propagateAutofillDetailsWhileEnabled,
 	resolveNotarizationDocumentDetails,
-	resolvePersistedNotarizationDocumentType,
 	seedNewlyAddedDocumentDetails,
 	validateNotarizationAppointment,
 	validateNotarizationDocumentDetails,
 	type NotarizationAutofillPlan,
 	type NotarizationDocumentDetails,
+	type NotarizationDocumentDetailsOptions,
 	type NotarizationRequestDetails,
 } from "../lib/notarization-request-details"
 import { firstInvalidField, revealAndFocusFirstInvalidField } from "../lib/scroll-form-error"
@@ -166,6 +164,11 @@ import { UploadDocumentDetailsCard } from "./upload-document-details-card"
 import { UploadGuideBar, UploadGuideOverlay, UploadGuideSpacer } from "./upload-guide-ui"
 import { UploadModeSection } from "./upload-mode-section"
 import { UploadedDocumentsSheet } from "./uploaded-documents-sheet"
+
+/** Client uploads: the notary sets the document type and notarial act on the quote. */
+const CLIENT_DOCUMENT_DETAILS_OPTIONS: NotarizationDocumentDetailsOptions = {
+	requireDocumentType: false,
+}
 
 const rmsHandoffClient = orpcClient as unknown as ContractRouterClient<
 	Pick<typeof v1Contract, "partnerConnect">
@@ -372,8 +375,11 @@ export function PrincipalUploadDocumentForm({
 	const [changingNotary, setChangingNotary] = React.useState(false)
 	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
 	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
-	/** Required before a consultation request can be sent; see `ConsultationDisclaimer`. */
-	const [disclaimerAccepted, setDisclaimerAccepted] = React.useState(false)
+	/**
+	 * The Online Consultation Disclaimer is no longer shown on this form; acceptance is sent
+	 * automatically because the API still requires it for consultation requests.
+	 */
+	const disclaimerAccepted = true
 	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(() =>
 		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
 	)
@@ -801,7 +807,6 @@ export function PrincipalUploadDocumentForm({
 				setHybridParticipants(seed.hybridParticipants)
 				setClientRecordingRequested(seed.clientRecordingRequested)
 				setLegalSpecializations(seed.legalSpecializations)
-				if (seed.disclaimerAccepted) setDisclaimerAccepted(true)
 				if (seed.scheduledSlotIso) {
 					setScheduledSlotIso(seed.scheduledSlotIso)
 					setNotarizationRequest(current => ({
@@ -1099,9 +1104,6 @@ export function PrincipalUploadDocumentForm({
 			"Choose an appointment date and time in the future.",
 		isConsultation && !sessionMode && "Select a consultation mode.",
 		isConsultation && !targetEnpId && "Select a professional for your consultation.",
-		isConsultation &&
-			!disclaimerAccepted &&
-			"Accept the Online Consultation Disclaimer before submitting.",
 		rmsImporting && "Wait for the document from DMS to finish attaching.",
 		manualDocsUploading && "Wait for your files to finish uploading.",
 	].filter((message): message is string => typeof message === "string")
@@ -1130,10 +1132,11 @@ export function PrincipalUploadDocumentForm({
 
 	const draftErrorsByFile: Record<string, ReturnType<typeof validateUploadDocumentDraft>> = {}
 	for (const doc of uploadedDocs) {
-		const details = notarizationDetailsFor(doc.fileObjectId)
+		// The notary sets the notarial act on the quote, so no act-based rule applies here.
 		draftErrorsByFile[doc.fileObjectId] = validateUploadDocumentDraft(draftFor(doc.fileObjectId), {
 			uploaderEmail: profile?.email,
-			requireUnsigned: notarialActRequiresUnsigned(details.notarizationType),
+			requireUnsigned: false,
+			signerCountWording: true,
 		})
 	}
 
@@ -1142,7 +1145,8 @@ export function PrincipalUploadDocumentForm({
 		uploadedDocs.forEach((doc, index) => {
 			const label = documentUploadLabel(index, doc.displayName)
 			const notarization = validateNotarizationDocumentDetails(
-				notarizationDetailsFor(doc.fileObjectId)
+				notarizationDetailsFor(doc.fileObjectId),
+				CLIENT_DOCUMENT_DETAILS_OPTIONS
 			)
 			if (!notarization.valid) {
 				errors.push(...notarization.errors.map(error => `${label}: ${error}`))
@@ -1166,7 +1170,8 @@ export function PrincipalUploadDocumentForm({
 		for (let index = 0; index < uploadedDocs.length; index++) {
 			const doc = uploadedDocs[index]!
 			const notarization = validateNotarizationDocumentDetails(
-				notarizationDetailsFor(doc.fileObjectId)
+				notarizationDetailsFor(doc.fileObjectId),
+				CLIENT_DOCUMENT_DETAILS_OPTIONS
 			)
 			if (!notarization.valid) return index
 			const draftMessages = describeUploadDocumentDraftErrors(
@@ -1182,7 +1187,12 @@ export function PrincipalUploadDocumentForm({
 	function documentDetailsComplete(index: number): boolean {
 		const doc = uploadedDocs[index]
 		if (!doc) return false
-		if (!validateNotarizationDocumentDetails(notarizationDetailsFor(doc.fileObjectId)).valid) {
+		if (
+			!validateNotarizationDocumentDetails(
+				notarizationDetailsFor(doc.fileObjectId),
+				CLIENT_DOCUMENT_DETAILS_OPTIONS
+			).valid
+		) {
 			return false
 		}
 		return (
@@ -1325,8 +1335,7 @@ export function PrincipalUploadDocumentForm({
 		else if ((isConsultation || lockNotarizationRen) && !isFutureSlot(scheduledSlotIso)) {
 			setScheduleError("Choose an available appointment date and time.")
 			selector = "#consultation-schedule"
-		} else if (isConsultation && !disclaimerAccepted)
-			selector = '[aria-labelledby="e-consultation-disclaimer-title"]'
+		}
 		const root = guideRootRef.current
 		const target =
 			root?.querySelector<HTMLElement>(selector) ??
@@ -1369,11 +1378,6 @@ export function PrincipalUploadDocumentForm({
 
 		if ((isConsultation || lockNotarizationRen) && !isFutureSlot(scheduledSlotIso)) {
 			toast.error("Choose a date and time in the future for your appointment.")
-			return
-		}
-
-		if (isConsultation && !disclaimerAccepted) {
-			toast.error("Read and accept the Online Consultation Disclaimer to continue.")
 			return
 		}
 
@@ -1446,21 +1450,11 @@ export function PrincipalUploadDocumentForm({
 					if (isConsultation) {
 						return { fileObjectId: doc.fileObjectId, displayName: doc.displayName }
 					}
-					const persisted = resolvePersistedNotarizationDocumentType(details)
+					// Document type and notarial act stay empty: the notary sets both on the quote.
 					return {
 						fileObjectId: doc.fileObjectId,
 						displayName: doc.displayName,
-						...(persisted
-							? {
-									documentType: persisted.documentType,
-									phDocumentType: persisted.phDocumentType,
-									...(persisted.documentTypeOther
-										? { documentTypeOther: persisted.documentTypeOther }
-										: {}),
-								}
-							: {}),
 						purposeOfNotarization: details.purposeOfNotarization.trim(),
-						notarizationType: details.notarizationType,
 						signingDetails: uploadDraftToSigningDetails(draftFor(doc.fileObjectId), uploader),
 					}
 				}),
@@ -1537,6 +1531,7 @@ export function PrincipalUploadDocumentForm({
 				uploaderEmail: profile?.email,
 				autofillAllDocuments,
 				scheduledAt: notarizationRequest.scheduledNotarizationAt,
+				clientMinimal: true,
 			})
 		: []
 	const guide = useUploadGuide({
@@ -1986,11 +1981,6 @@ export function PrincipalUploadDocumentForm({
 												/>
 											) : null}
 
-											<ConsultationDisclaimer
-												accepted={disclaimerAccepted}
-												onAcceptedChange={setDisclaimerAccepted}
-											/>
-
 											<section className="space-y-3">
 												<SectionHeading
 													icon={NoteIcon}
@@ -2252,6 +2242,7 @@ export function PrincipalUploadDocumentForm({
 												guided={guide.enabled}
 												holdPurposeError={guide.active}
 												mobileFlat={pageLayout}
+												clientMinimal
 											/>
 										</div>
 									)

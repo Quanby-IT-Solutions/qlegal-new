@@ -27,6 +27,7 @@ export type QuoteLineField =
 	| "edstAmount"
 	| "edstAtc"
 	| "sessionSigners"
+	| "signingParties"
 
 export interface QuoteLineValidationInput {
 	fileObjectId: string
@@ -136,6 +137,7 @@ const QUOTE_LINE_PATCH_KEYS: Record<QuoteLineField, readonly string[]> = {
 	edstAmount: ["edstStamps"],
 	edstAtc: ["edstStamps"],
 	sessionSigners: ["sessionSignerSlots"],
+	signingParties: ["signers"],
 }
 
 /** An unrelated edit on the same document must not dismiss another field's inline error. */
@@ -160,6 +162,8 @@ export function quoteLineFieldFocusId(fileObjectId: string, field: QuoteLineFiel
 			return `rq-fee-remarks-${fileObjectId}`
 		case "sessionSigners":
 			return `rq-signers-${fileObjectId}-count`
+		case "signingParties":
+			return `rq-quote-signers-${fileObjectId}`
 		default:
 			return null
 	}

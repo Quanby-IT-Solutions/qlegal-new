@@ -59,9 +59,11 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).toContain('"/recordings"')
 		expect(clientBentoSource).toContain("bookAppointmentHref")
 		expect(clientBentoSource).toContain('"/transactions/create" as Route')
-		expect(clientBentoSource).toContain('href={"/notarial-request" as Route}')
+		expect(clientBentoSource).toContain("Notarize a Document")
+		expect(clientBentoSource).toContain('bookAppointmentHref("find-lawyer")')
+		expect(clientBentoSource).toContain("Book a Consultation")
+		expect(clientBentoSource).toContain('"/notarial-request"')
 		expect(clientBentoSource).toContain("Notarial Request")
-		expect(clientBentoSource).toContain("Book a Notarization")
 		expect(clientBentoSource).toContain("ApplyAsEnpButton")
 		expect(clientBentoSource).toContain('"/enp-partner-network"')
 		expect(clientBentoSource).toContain("brand.supportHours")
@@ -83,9 +85,7 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).toContain('tone="documents"')
 		expect(clientBentoSource).toContain('tone="appointments"')
 		expect(clientBentoSource).toContain('tone="recordings"')
-		expect(clientBentoSource).toContain(
-			'valueColor={actionCount > 0 ? "red" : "ink"}'
-		)
+		expect(clientBentoSource).toContain('valueColor={actionCount > 0 ? "red" : "ink"}')
 		expect(clientBentoSource).toContain("FlatAccentStat")
 		expect(clientBentoSource).toContain(
 			"Join the ${brand.name} network and be part of a growing community of legal professionals."

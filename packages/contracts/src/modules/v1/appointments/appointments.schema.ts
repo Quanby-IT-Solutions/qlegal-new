@@ -19,6 +19,7 @@ import {
 	QuotePaymentChannelEnum,
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
+import { QuoteSigningPartiesSchema } from "../shared/quote-signing-parties.js"
 import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -1125,6 +1126,12 @@ const BookingQuoteLineItemBaseSchema = z.object({
 			})
 		)
 		.optional(),
+	/**
+	 * Document review quotes: the signers the ENP confirmed for this document (names and
+	 * emails), replacing the client's list. Omitted keeps the client's signers unchanged.
+	 * Booking quotes ignore it.
+	 */
+	signingParties: QuoteSigningPartiesSchema.optional(),
 	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 	edstCount: EdstCountSchema.optional().default(0),
 	/**

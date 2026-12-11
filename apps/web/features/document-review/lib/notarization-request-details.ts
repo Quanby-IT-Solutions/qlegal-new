@@ -157,13 +157,23 @@ export type NotarizationDocumentDetailsFieldErrors = {
 	customDocumentType?: string
 }
 
+export interface NotarizationDocumentDetailsOptions {
+	/**
+	 * Client uploads leave the document type to the notary, who sets it on the quote.
+	 * Default true (ENP-on-behalf and older callers still pick it).
+	 */
+	requireDocumentType?: boolean
+}
+
 export function notarizationDocumentDetailsFieldErrors(
-	value: NotarizationDocumentDetails
+	value: NotarizationDocumentDetails,
+	options: NotarizationDocumentDetailsOptions = {}
 ): NotarizationDocumentDetailsFieldErrors {
 	const errors: NotarizationDocumentDetailsFieldErrors = {}
 	if (!value.purposeOfNotarization.trim()) {
 		errors.purposeOfNotarization = "This field is required."
 	}
+	if (options.requireDocumentType === false) return errors
 	const selection = value.documentTypeSelection.trim()
 	const isOther = selection === NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE
 	const known =
@@ -183,11 +193,14 @@ export function notarizationDocumentDetailsFieldErrors(
 	return errors
 }
 
-export function validateNotarizationDocumentDetails(value: NotarizationDocumentDetails): {
+export function validateNotarizationDocumentDetails(
+	value: NotarizationDocumentDetails,
+	options: NotarizationDocumentDetailsOptions = {}
+): {
 	valid: boolean
 	errors: string[]
 } {
-	const field = notarizationDocumentDetailsFieldErrors(value)
+	const field = notarizationDocumentDetailsFieldErrors(value, options)
 	const errors = [
 		field.documentTypeSelection,
 		field.customDocumentType,
