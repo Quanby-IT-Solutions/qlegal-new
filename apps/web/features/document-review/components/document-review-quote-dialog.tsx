@@ -69,6 +69,7 @@ import {
 	QuoteLineSessionDetails,
 	resolveSignerCount,
 } from "./quote-line-session-details"
+import { QuoteSignerCountNote } from "./quote-signer-count-note"
 import { QUOTE_SIGNING_MODE_LABELS } from "./quote-signing-mode-field"
 import { SigningPartyStatusList } from "./signing-party-status-list"
 
@@ -632,6 +633,7 @@ export function DocumentReviewQuoteDialog({
 															: "Sign live"}
 													</p>
 												) : null}
+												<QuoteSignerCountNote details={line.clientSigningDetails} />
 											</section>
 											{documentType ? (
 												<section className="space-y-1 py-5">
@@ -1101,6 +1103,7 @@ export function DocumentReviewQuoteDialog({
 																: "Sign live"}
 														</p>
 													) : null}
+													<QuoteSignerCountNote details={line.clientSigningDetails} />
 												</div>
 												{isBillingArrangement ? null : (
 													<p className="shrink-0 text-right font-medium tabular-nums">

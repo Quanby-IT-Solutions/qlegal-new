@@ -1,0 +1,227 @@
+import { describe, expect, it } from "vitest"
+
+import { ConsultationQuoteLineItemSchema } from "../appointments/appointments.schema.js"
+import {
+	applyQuoteSigningParties,
+	QUOTE_SIGNING_PARTIES_HYBRID_MESSAGE,
+	QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE,
+	QUOTE_SIGNING_PARTIES_UPLOADER_FIRST_MESSAGE,
+	quoteSignerCountChange,
+	resolveCreateFileSigning,
+	signingPartyCount,
+	type DocumentSigningDetails,
+} from "./document-review-requests.schema.js"
+
+const uploader = {
+	partyIndex: 0,
+	name: "Juan Dela Cruz",
+	firstName: "Juan",
+	lastName: "Dela Cruz",
+	email: null,
+	signingStatus: "to_sign" as const,
+	signedAt: null,
+	signedLocation: null,
+}
+
+function clientDetails(patch: Partial<DocumentSigningDetails> = {}): DocumentSigningDetails {
+	return {
+		mode: "live",
+		partyStructure: "multiple",
+		principalCapacity: "individual",
+		parties: [
+			uploader,
+			{
+				partyIndex: 1,
+				name: "Maria Santos",
+				role: "client",
+				email: "maria@example.com",
+				signingStatus: "to_sign",
+				signedAt: null,
+				signedLocation: null,
+			},
+		],
+		...patch,
+	}
+}
+
+describe("applyQuoteSigningParties", () => {
+	it("keeps the uploader and the client's party details, and adds an ENP signer", () => {
+		const result = applyQuoteSigningParties(
+			clientDetails(),
+			[
+				{ sourcePartyIndex: 0, name: "ignored", email: "ignored@example.com" },
+				{ sourcePartyIndex: 1, name: "Maria  Santos", email: "MARIA@example.com", role: "client" },
+				{ name: "Pedro Reyes", email: "pedro@example.com", role: "witness" },
+			],
+			{ signingMode: "live", clientEmail: "juan@example.com" }
+		)
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
+		expect(result.details.parties).toHaveLength(3)
+		expect(result.details.parties[0]).toMatchObject({
+			partyIndex: 0,
+			name: "Juan Dela Cruz",
+			firstName: "Juan",
+		})
+		expect(result.details.parties[1]).toMatchObject({
+			partyIndex: 1,
+			name: "Maria Santos",
+			email: "maria@example.com",
+			role: "client",
+		})
+		expect(result.details.parties[2]).toMatchObject({
+			partyIndex: 2,
+			name: "Pedro Reyes",
+			email: "pedro@example.com",
+			role: "witness",
+			signingStatus: "to_sign",
+		})
+		expect(result.details.partyStructure).toBe("multiple")
+		expect(result.details.clientPartyCount).toBe(2)
+		expect(quoteSignerCountChange(result.details)).toEqual({ clientCount: 2, quotedCount: 3 })
+	})
+
+	it("keeps a requester-only uploader out of the signer count and does not let the ENP flip it", () => {
+		const stored = clientDetails({
+			parties: [
+				{ ...uploader, requesterOnly: true, signingStatus: null },
+				clientDetails().parties[1]!,
+			],
+		})
+		const result = applyQuoteSigningParties(
+			stored,
+			[
+				{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+				{ sourcePartyIndex: 1, name: "Maria Santos", email: "maria@example.com", role: "client" },
+			],
+			{ signingMode: "live" }
+		)
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
+		expect(result.details.parties[0]?.requesterOnly).toBe(true)
+		expect(signingPartyCount(result.details.parties)).toBe(1)
+		expect(quoteSignerCountChange(result.details)).toBeNull()
+	})
+
+	it("rejects removing every signer under a requester-only uploader", () => {
+		const stored = clientDetails({
+			parties: [
+				{ ...uploader, requesterOnly: true, signingStatus: null },
+				clientDetails().parties[1]!,
+			],
+		})
+		const result = applyQuoteSigningParties(
+			stored,
+			[{ sourcePartyIndex: 0, name: "Juan Dela Cruz" }],
+			{
+				signingMode: "live",
+			}
+		)
+		expect(result).toEqual({ ok: false, message: QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE })
+	})
+
+	it("requires the uploader to stay first", () => {
+		const result = applyQuoteSigningParties(
+			clientDetails(),
+			[{ sourcePartyIndex: 1, name: "Maria Santos", email: "maria@example.com" }],
+			{ signingMode: "live" }
+		)
+		expect(result).toEqual({ ok: false, message: QUOTE_SIGNING_PARTIES_UPLOADER_FIRST_MESSAGE })
+	})
+
+	it("validates names and emails of added signers", () => {
+		const badName = applyQuoteSigningParties(
+			clientDetails(),
+			[
+				{ sourcePartyIndex: 0, name: "Juan" },
+				{ name: "J", email: "j@example.com" },
+			],
+			{ signingMode: "live" }
+		)
+		expect(badName.ok).toBe(false)
+		if (!badName.ok) expect(badName.message).toMatch(/^Signer 2:/)
+
+		const missingEmail = applyQuoteSigningParties(
+			clientDetails(),
+			[
+				{ sourcePartyIndex: 0, name: "Juan" },
+				{ name: "Pedro Reyes", email: "" },
+			],
+			{ signingMode: "live" }
+		)
+		expect(missingEmail).toEqual({ ok: false, message: "Signer 2: enter the witness email." })
+
+		const reusedClientEmail = applyQuoteSigningParties(
+			clientDetails(),
+			[
+				{ sourcePartyIndex: 0, name: "Juan" },
+				{ name: "Pedro Reyes", email: "juan@example.com", role: "client" },
+			],
+			{ signingMode: "live", clientEmail: "juan@example.com" }
+		)
+		expect(reusedClientEmail.ok).toBe(false)
+	})
+
+	it("refuses hybrid documents, which keep their own setup", () => {
+		const result = applyQuoteSigningParties(clientDetails(), [{ sourcePartyIndex: 0, name: "x" }], {
+			signingMode: "live",
+			sessionMode: "hybrid",
+		})
+		expect(result).toEqual({ ok: false, message: QUOTE_SIGNING_PARTIES_HYBRID_MESSAGE })
+	})
+
+	it("builds a signer list for an older upload that had none", () => {
+		const result = applyQuoteSigningParties(null, [{ name: "Juan Dela Cruz" }], {
+			signingMode: "live",
+		})
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
+		expect(result.details.partyStructure).toBe("individual")
+		expect(result.details.clientPartyCount).toBeUndefined()
+	})
+
+	it("keeps the client's original count across a second quote", () => {
+		const first = applyQuoteSigningParties(
+			clientDetails(),
+			[{ sourcePartyIndex: 0, name: "Juan Dela Cruz" }],
+			{ signingMode: "live" }
+		)
+		expect(first.ok).toBe(true)
+		if (!first.ok) return
+		const second = applyQuoteSigningParties(
+			first.details,
+			[
+				{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+				{ name: "Ana Lim", email: "ana@example.com", role: "client" },
+			],
+			{ signingMode: "live" }
+		)
+		expect(second.ok).toBe(true)
+		if (second.ok) expect(second.details.clientPartyCount).toBe(2)
+	})
+})
+
+describe("quote line signingParties", () => {
+	it("is optional and validated on the shared quote line schema", () => {
+		const base = { fileObjectId: "f1", notarizationType: "acknowledgment", feePhp: 100 }
+		expect(ConsultationQuoteLineItemSchema.safeParse(base).success).toBe(true)
+		expect(
+			ConsultationQuoteLineItemSchema.safeParse({
+				...base,
+				signingParties: [{ sourcePartyIndex: 0, name: "Juan Dela Cruz" }],
+			}).success
+		).toBe(true)
+		expect(ConsultationQuoteLineItemSchema.safeParse({ ...base, signingParties: [] }).success).toBe(
+			false
+		)
+	})
+})
+
+describe("resolveCreateFileSigning", () => {
+	it("drops a client-sent clientPartyCount", () => {
+		const resolved = resolveCreateFileSigning({
+			documents: [{ signingDetails: { ...clientDetails(), clientPartyCount: 9 } }],
+		})
+		expect(resolved.files[0]?.clientSigningDetails?.clientPartyCount).toBeUndefined()
+	})
+})

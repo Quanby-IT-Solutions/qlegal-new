@@ -103,6 +103,7 @@ import {
 	REVIEW_STATUS_TABS,
 	type ReviewStatusTab,
 } from "../lib/review-status-tabs"
+import { sendQuoteHref } from "../lib/send-quote-href"
 import { DocumentReviewCard } from "./document-review-card"
 import { DocumentReviewDateFilterMenu } from "./document-review-date-filter"
 import { DocumentReviewFilterTrigger } from "./document-review-filter-trigger"
@@ -528,9 +529,14 @@ export function DocumentReviewsContent({
 				setCredentialsGateOpen(true)
 				return
 			}
-			setQuoteTarget(request)
+			// The CTC fee-only quote stays a dialog; bookings open the Send quote page.
+			if (request.ctc) {
+				setQuoteTarget(request)
+				return
+			}
+			router.push(sendQuoteHref(request.id) as Route)
 		},
-		[profile]
+		[profile, router]
 	)
 
 	// A new filter is a new list: start it from the top. A review deep link applies its
