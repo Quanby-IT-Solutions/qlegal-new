@@ -68,7 +68,9 @@ export function IenEnpSigningDialog({
 		isPending: presencePending,
 		isError: presenceError,
 		refetch: refetchPresence,
-	} = usePresenceStatusQuery(appointmentId, { enabled: open && Boolean(appointmentId) })
+	} = usePresenceStatusQuery(appointmentId ?? undefined, {
+		enabled: open && Boolean(appointmentId),
+	})
 
 	React.useEffect(() => {
 		if (!open) {
