@@ -581,7 +581,10 @@ export function DocumentReviewsContent({
 		if (targetPage === null) return
 		focusAppliedRef.current = normalizedFocusId
 		setPage(targetPage)
-		if (isEnp) openSendQuote(request)
+		// Unclaimed open-pool uploads claim from Available Documents only — never auto-open Send quote.
+		if (isEnp && !(request.status === "open" && !request.enpId)) {
+			openSendQuote(request)
+		}
 	}, [
 		activeTab,
 		dateFilter,

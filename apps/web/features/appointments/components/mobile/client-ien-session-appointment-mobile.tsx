@@ -29,7 +29,6 @@ import {
 	useAppointmentAttachmentsQuery,
 	useMeetingPaymentStatusQuery,
 } from "@/features/appointments/api/meeting.hooks"
-import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { DocumentPreviewWithKycDialog } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import { MobileFullscreenDocumentViewer } from "@/features/document-review/components/mobile/mobile-fullscreen-document-viewer"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
@@ -317,7 +316,7 @@ type SheetDocumentProps = {
 	paymentStatus: MeetingPaymentStatus | undefined
 	paymentStatusReady: boolean
 	paymentStatusError: boolean
-	/** Ended: the sheet is the notarized document (Download + View, password inside). */
+	/** Ended: the sheet is the notarized document (Download + View). */
 	notarizedView: boolean
 }
 
@@ -375,7 +374,7 @@ function ClientIenDocumentViewers({
 				downloadPdfSourceUrl={`${state.notarizedPdfUrl}?download=1`}
 				downloadFilename={state.notarizedPdfName}
 				displayName={state.notarizedPdfName}
-				description="Review the password-protected notarized document."
+				description="Review the notarized document."
 				documentPassword={state.password}
 			/>
 		</>
@@ -411,7 +410,7 @@ function StatusNote({ state }: { state: ReturnType<typeof useAppointmentIenDocum
 	)
 }
 
-/** One document: peek header, row (+ password once notarized), and the sticky actions. */
+/** One document: peek header, row, and the sticky actions. */
 function ClientIenSingleDocumentSheet({
 	attachment,
 	floatingAction,
@@ -478,9 +477,6 @@ function ClientIenSingleDocumentSheet({
 					chips={documentChip(state)}
 				/>
 				<StatusNote state={state} />
-				{state.showNotarizedDocument ? (
-					<DocumentPasswordCopy password={state.password} variant="row" />
-				) : null}
 			</IenPeekSheet>
 			<ClientIenDocumentViewers attachment={attachment} state={state} actions={actions} />
 		</>
@@ -539,9 +535,6 @@ function ClientIenDocumentListRow({
 				chips={documentChip(state)}
 			/>
 			<StatusNote state={state} />
-			{state.showNotarizedDocument ? (
-				<DocumentPasswordCopy password={state.password} variant="row" />
-			) : null}
 			<div className={cn("grid gap-2.5", state.showNotarizedDocument && "grid-cols-2")}>
 				{state.showNotarizedDocument ? (
 					<Button

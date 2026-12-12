@@ -15,7 +15,6 @@ import { toast } from "sonner"
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
-import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { downloadFile } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import { MobileFullscreenDocumentViewer } from "@/features/document-review/components/mobile/mobile-fullscreen-document-viewer"
 import { useEdstDocumentsQuery } from "@/features/edst/api/edst.hooks"
@@ -359,7 +358,6 @@ export function IenNotarizedDocumentSheet({
 						</IenSheetChip>
 					}
 				/>
-				<DocumentPasswordCopy password={notarized.documentPassword} variant="row" />
 				{footer ? <IenSheetActionPair>{actions}</IenSheetActionPair> : null}
 			</IenPeekSheet>
 			{notarized.previewDialog}

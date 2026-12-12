@@ -1571,6 +1571,17 @@ export class IenAttestationService {
 		principalCapacity?: AttestationPrincipalCapacity
 		signerCount?: AttestationSignerCount
 	}): Promise<string> {
+		// ENP certifications name every principal of the document. Never trust a client /
+		// lobby default of "individual" when the document has several affiants.
+		const signerCount =
+			args.role === "enp" && args.appointmentId
+				? await this.resolveDocumentAttestationSignerCount(
+						args.appointmentId,
+						args.documentFileId
+					)
+				: (args.signerCount ?? "individual")
+		const resolvedArgs = { ...args, signerCount }
+
 		const [custom] = await db
 			.select({ content: enpNotarialAttestationTemplates.content })
 			.from(enpNotarialAttestationTemplates)
@@ -1581,7 +1592,7 @@ export class IenAttestationService {
 					eq(enpNotarialAttestationTemplates.sessionMode, args.sessionMode),
 					eq(enpNotarialAttestationTemplates.signingMode, args.signingMode),
 					eq(enpNotarialAttestationTemplates.role, args.role),
-					eq(enpNotarialAttestationTemplates.signerCount, args.signerCount ?? "individual"),
+					eq(enpNotarialAttestationTemplates.signerCount, signerCount),
 					eq(
 						enpNotarialAttestationTemplates.principalCapacity,
 						args.principalCapacity ?? "individual"
@@ -1590,17 +1601,17 @@ export class IenAttestationService {
 			)
 			.limit(1)
 		const customText = custom?.content?.trim()
-		if (customText) return this.resolveAttestationTextPlaceholders(customText, args)
+		if (customText) return this.resolveAttestationTextPlaceholders(customText, resolvedArgs)
 
 		const text = this.systemDefaultText({
 			notarizationType: args.notarizationType,
 			sessionMode: args.sessionMode,
 			signingMode: args.signingMode,
 			role: args.role,
-			signerCount: args.signerCount ?? "individual",
+			signerCount,
 			principalCapacity: args.principalCapacity ?? "individual",
 		})
-		if (text) return this.resolveAttestationTextPlaceholders(text, args)
+		if (text) return this.resolveAttestationTextPlaceholders(text, resolvedArgs)
 
 		throw new ORPCError("BAD_REQUEST", {
 			message: `No attestation template is configured for role ${args.role}`,

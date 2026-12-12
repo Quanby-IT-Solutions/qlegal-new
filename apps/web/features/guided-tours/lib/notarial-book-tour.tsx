@@ -225,15 +225,6 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: tourIcon.key,
-			title: "Password",
-			content:
-				"The password protecting the notarized PDF. Use the copy button to share it securely with the document owner.",
-			selector: `#${tourAnchors.notarialBookRowPassword}`,
-		},
-		{
-			...stepDefaults,
-			side: "top",
 			icon: tourIcon.download,
 			title: "Notarized PDF",
 			content: "View or download the final notarized PDF for this act at any time.",

@@ -2,12 +2,15 @@ export const QUANBY_LEGAL_SYSTEM_SENDER = "Quanby Legal"
 
 export type NotarizationModeLabel = "REN" | "IEN"
 
-export type DocumentPasswordDmOptions = {
+export type DocumentReadyDmOptions = {
 	/** REN (remote) or IEN (in-person) electronic notarization. */
 	notarizationMode?: NotarizationModeLabel | null
 	/** Whether the document was pre-signed before notarization. */
 	isPreSigned?: boolean | null
 }
+
+/** @deprecated Use {@link DocumentReadyDmOptions}. */
+export type DocumentPasswordDmOptions = DocumentReadyDmOptions
 
 function describeNotarizationMode(mode: NotarizationModeLabel): string {
 	return mode === "REN"
@@ -16,19 +19,17 @@ function describeNotarizationMode(mode: NotarizationModeLabel): string {
 }
 
 /**
- * Body for Quanby Legal → user system DM threads.
+ * Body for Quanby Legal → user system DM threads when a notarized document is ready.
  *
- * One labeled field per line so the client can render the password on its own
- * prominent line. Order: document, password, notarization mode, signing.
+ * No document-open password: sealed PDFs are not password-protected, and account holders
+ * open them from Signed while signed in.
  */
-export function buildDocumentPasswordDmBody(
+export function buildDocumentReadyDmBody(
 	documentTitle: string,
-	documentPassword: string,
-	options?: DocumentPasswordDmOptions
+	options?: DocumentReadyDmOptions
 ): string {
 	const title = documentTitle.trim() || "Notarized document"
-	const password = documentPassword.trim()
-	const lines = [title, `Document password: ${password}`]
+	const lines = ["Notarized document ready", title]
 
 	if (options?.notarizationMode) {
 		lines.push(`Notarization mode: ${describeNotarizationMode(options.notarizationMode)}`)
@@ -36,11 +37,23 @@ export function buildDocumentPasswordDmBody(
 	if (options?.isPreSigned !== null && options?.isPreSigned !== undefined) {
 		lines.push(`Signing: ${options.isPreSigned ? "Pre-signed document" : "Live signing"}`)
 	}
+	lines.push("Sign in to Quanby Legal and open Signed to view or download it.")
 
 	return lines.join("\n")
 }
 
-/** @deprecated Use {@link buildDocumentPasswordDmBody} for dedicated Quanby Legal threads. */
+/**
+ * @deprecated Password is no longer included. Prefer {@link buildDocumentReadyDmBody}.
+ */
+export function buildDocumentPasswordDmBody(
+	documentTitle: string,
+	_documentPassword: string,
+	options?: DocumentReadyDmOptions
+): string {
+	return buildDocumentReadyDmBody(documentTitle, options)
+}
+
+/** @deprecated Use {@link buildDocumentReadyDmBody} for dedicated Quanby Legal threads. */
 export function buildDocumentPasswordSystemMessageBody(
 	documentTitle: string,
 	documentPassword: string
@@ -49,5 +62,9 @@ export function buildDocumentPasswordSystemMessageBody(
 }
 
 export function isQuanbyLegalSystemMessageBody(body: string): boolean {
-	return body.includes("Document password:")
+	return (
+		body.startsWith("Notarized document ready") ||
+		body.includes("Document password:") ||
+		body.startsWith("Quanby Legal: Notarized document ready")
+	)
 }

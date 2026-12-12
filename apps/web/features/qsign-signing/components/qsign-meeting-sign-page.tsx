@@ -234,8 +234,7 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 						</Badge>
 					</div>
 					<p className="text-muted-foreground mt-0.5 text-xs sm:text-sm">
-						Sign every field, accept the terms, then Complete signature. Meeting video stays in the
-						other tab.
+						Sign every field, then Complete signature. Meeting video stays in the other tab.
 					</p>
 				</div>
 				<Button type="button" variant="outline" className="shrink-0" onClick={finish}>

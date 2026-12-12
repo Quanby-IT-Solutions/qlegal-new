@@ -750,9 +750,6 @@ export function RegistryExpandPanel({
 						/>
 					) : null}
 					{act.projectUuid ? <IdRow label="Project UUID" value={act.projectUuid} /> : null}
-					{!isCancelled && act.documentPassword ? (
-						<IdRow label="Document password" value={act.documentPassword} />
-					) : null}
 				</div>
 			</div>
 

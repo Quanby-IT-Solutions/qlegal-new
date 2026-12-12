@@ -138,10 +138,6 @@ vi.mock("@/features/quicksign/components/enp-location-anchor-card", () => ({
 	EnpLocationAnchorCard: () => null,
 }))
 
-vi.mock("@/features/appointments/components/document-password-copy", () => ({
-	DocumentPasswordCopy: () => null,
-}))
-
 const documentSigning = {
 	handleSignClick: vi.fn(),
 } as never

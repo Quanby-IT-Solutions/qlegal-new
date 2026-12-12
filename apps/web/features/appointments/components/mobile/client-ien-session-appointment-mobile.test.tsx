@@ -214,6 +214,6 @@ describe("ClientIenSessionAppointmentMobile — notarized", () => {
 		expect(screen.getByTestId("notarized-preview")).toBeInTheDocument()
 
 		await user.click(within(sheet).getByTestId("ien-peek-sheet-header"))
-		expect(within(sheet).getByTestId("document-password-row")).toHaveTextContent("QX7-4492")
+		expect(within(sheet).queryByTestId("document-password-row")).not.toBeInTheDocument()
 	})
 })
