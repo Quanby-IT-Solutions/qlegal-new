@@ -37,6 +37,11 @@ export const env = createEnv({
 		CORS_ORIGINS: z.string(),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
+		/**
+		 * Scheduled jobs: `all` | `core` (document/appointment lifecycle only) | `off`.
+		 * Unset: `all` in production, `core` otherwise (see common/schedule/dev-cron-gate.ts).
+		 */
+		CRON_JOBS: z.enum(["all", "core", "off"]).optional(),
 
 		/** Bearer token required on GET /metrics (EDG-2). Unset fails closed (401 on every scrape). */
 		METRICS_SCRAPE_TOKEN: z.string().optional(),
@@ -181,6 +186,8 @@ export const env = createEnv({
 		CLAMAV_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
 		/** Receives a security alert when a file scan exhausts all retries. */
 		FILE_SCAN_OPERATOR_EMAIL: z.string().email().optional(),
+		/** Notarial Request (CTC) copies for Quanby, comma-separated. Default: chrisma@ + accounting@quanbyit.com. */
+		NOTARIAL_REQUEST_QUANBY_EMAILS: z.string().optional(),
 
 		// Hyperverge (identity / KYC). Optional: without app id+key the start endpoint still creates DB rows but returns a null sdkToken for local-only flows.
 		HYPERVERGE_APP_ID: z.string().optional(),
@@ -305,8 +312,14 @@ export const env = createEnv({
 		 * When set, requests must send matching `Authorization` header.
 		 */
 		BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION: z.string().optional(),
-		/** Days after a postpaid statement is issued before it goes overdue and suspends postpaid. */
-		POSTPAID_GRACE_DAYS: z.coerce.number().int().nonnegative().default(7),
+		/**
+		 * When true, syncWalletWithBilleroo may rewrite purchased/available balances from
+		 * Billeroo voucher counts. Default false — platform no longer uses Billeroo for
+		 * Qredit inventory; leaving sync on wiped local free (bonus) Qredits.
+		 */
+		BILLEROO_WALLET_SYNC_ENABLED: z.enum(["true", "false"]).default("false"),
+		/** Manila calendar day of the month a postpaid statement is due (issue month; late issues roll forward). */
+		POSTPAID_DUE_DAY_OF_MONTH: z.coerce.number().int().min(1).max(28).default(10),
 		/** Days before `dueAt` the "statement due soon" reminder is sent. */
 		POSTPAID_REMINDER_DAYS_BEFORE_DUE: z.coerce.number().int().nonnegative().default(3),
 		/**
@@ -314,6 +327,12 @@ export const env = createEnv({
 		 * Default false — billing still runs; only the transactional emails are skipped.
 		 */
 		POSTPAID_STATEMENT_EMAILS_ENABLED: z.enum(["true", "false"]).default("false"),
+		/**
+		 * Comma-separated firm `sub_org` UUIDs that never get monthly firm postpaid statements.
+		 * Unbilled firm-workspace usage for these firms is forgiven on the statement cron instead.
+		 * Example (Quanby Solutions Inc. on qsign-prod): `2d68cafe-a898-4ed3-bd1b-bdeff42320b4`
+		 */
+		POSTPAID_BILLING_EXEMPT_FIRM_SUB_ORG_IDS: z.string().optional().default(""),
 		/**
 		 * e-Snapped Public Integration API (test: https://test-api.e-snapped.com).
 		 * Quanby is the single integrator merchant. When ESNAPPED_ENABLED=true and credentials
@@ -769,12 +788,11 @@ export const env = createEnv({
 		QSIGN_DOCUMENT_REVISIONS_ENABLED: z.enum(["true", "false"]).default("false"),
 
 		/**
-		 * T-015: new seals also print the `text` and `date` fields signers filled (as typed text,
-		 * WinAnsi only). The render snapshot records it, and a corrected copy follows its base.
-		 * Default `"false"`: standard sealing is unchanged until explicitly enabled. A Super Admin
-		 * corrected copy can still opt in per revision.
+		 * T-015: when `"true"`, revision tooling treats text/date stamping as the baseline.
+		 * Live seals always print filled text/date fields; this flag mainly affects older
+		 * snapshots and corrected-copy diffs. Default `"true"`.
 		 */
-		QSIGN_STAMP_TEXT_FIELDS: z.enum(["true", "false"]).default("false"),
+		QSIGN_STAMP_TEXT_FIELDS: z.enum(["true", "false"]).default("true"),
 
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),

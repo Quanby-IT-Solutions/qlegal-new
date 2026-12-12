@@ -125,6 +125,7 @@ import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { pdfIsEncrypted } from "@/common/signing/pdf-encryption"
 import { env, publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { resolveEnpQuoteVatApplied } from "@/modules/v1/appointments/lib/enp-quote-vat"
+import { isSessionRecordingDocumentType } from "@/modules/v1/appointments/lib/resolve-instrument-document-type"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
@@ -157,17 +158,26 @@ import {
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
 import { getEnpLedgerSignatureDto, loadEnpDigitalSignature } from "./lib/load-enp-digital-signature"
-import { loadSealedQsignPdfBytes } from "./lib/load-sealed-qsign-pdf"
+import {
+	loadSealedQsignPdfBytes,
+	sealedQsignPackageFileId,
+} from "./lib/load-sealed-qsign-pdf"
 import {
 	MONTHLY_BOOK_BLOCKING_UPLOAD_STATUSES,
 	monthlyBookUploadGateFromRows,
 } from "./lib/monthly-book-upload-gate"
 import {
+	isCompletedNotarizationProject,
 	isSealedQsignProject,
 	MID_SESSION_INCOMPLETE_REASON,
 	pickQuicksignProjectForRegistryPopulate,
 	registryActNeedsMeetingPopulate,
 } from "./lib/registry-act-populate-guard"
+import {
+	notarialBookCompletedVisibilityWhere,
+	notarialBookListVisibilityWhere,
+	shouldKeepNotarialBookRow,
+} from "./lib/registry-act-book-visibility"
 import {
 	canVoidRegistryAct,
 	meetingSyncCompletionPatch,
@@ -192,6 +202,10 @@ import {
 	loadNotarizationDocsForAppointment,
 	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 } from "./lib/reserve-enb-on-quote-paid"
+import {
+	registryActHasSyncablePrincipal,
+	shouldSkipScSyncForIncompleteAct,
+} from "./lib/cancelled-act-parties"
 import { sealedActCompletionPromotion } from "./lib/sealed-notarized-enb-act"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
@@ -625,13 +639,27 @@ function rowToAct(
 	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode } =
 		parseRegistryActDescription(row.description)
 	const storage = deriveRegistryStorageValidation(row.storageExpiresAt, now)
+	// Live NRID means the Supreme Court already has the registry row. Never surface that as Failed
+	// just because SoftCopy PDF upload is missing (normal for incomplete ENB slots).
+	const liveScRef = hasLiveScExternalRef(row.scExternalRef)
+	const scStatus =
+		liveScRef && (row.scStatus === "sync_failed" || row.scStatus === "draft")
+			? "synced"
+			: row.scStatus
+	const completionStatus = row.completionStatus ?? "completed"
+	// Older web builds disabled SC Sync whenever `documentUrl` was empty. Incomplete ENB slots
+	// never have a notarized PDF — expose a non-empty sentinel so Retry stays clickable until
+	// those clients pick up the incomplete-aware Sync button.
+	const documentUrl =
+		row.documentUrl?.trim() ||
+		(completionStatus === "incomplete" ? "incomplete-enb-no-notarized-pdf" : null)
 
 	return {
 		id: row.id,
 		enpId: row.enpUserId,
 		actNumber: row.actNumber,
 		entryNumber: entryNumberForRow(row),
-		completionStatus: row.completionStatus ?? "completed",
+		completionStatus,
 		incompleteReason: row.incompleteReason ?? null,
 		incompleteCircumstances: row.incompleteCircumstances ?? null,
 		voidRequestReason: row.voidRequestReason ?? null,
@@ -643,15 +671,15 @@ function rowToAct(
 		title: row.title,
 		parties,
 		executedAt: executedAtToIso(row.executedAt),
-		documentUrl: row.documentUrl ?? null,
+		documentUrl,
 		documentFileObjectId,
 		doconchainProjectUuid,
 		doconchainDocumentCode,
 		documentPassword: null,
-		scStatus: row.scStatus,
+		scStatus,
 		scSubmittedAt: toIso(row.scSubmittedAt),
 		scSyncedAt: toIso(row.scSyncedAt),
-		scRejectionReason: row.scRejectionReason ?? null,
+		scRejectionReason: liveScRef ? null : (row.scRejectionReason ?? null),
 		scExternalRef: row.scExternalRef ?? null,
 		scEnvironment: row.scEnvironment ?? null,
 		appointmentId: row.appointmentId ?? null,
@@ -1245,6 +1273,9 @@ export class RegistryService {
 				if (args.onlyFileObjectId && link.fileObjectId !== args.onlyFileObjectId) {
 					continue
 				}
+				if (isSessionRecordingDocumentType(link.documentType)) {
+					continue
+				}
 				const instrumentLabel =
 					link.documentType?.trim() || link.displayName?.trim() || link.notarizationType?.trim()
 				if (!instrumentLabel) {
@@ -1302,7 +1333,8 @@ export class RegistryService {
 				// UUID. Everything below that asks DocOnChain or DocuSign is skipped for it.
 				const isSealedQsign = isSealedQsignProject(project)
 				// A sealed QSIGN package is itself the end of the ceremony, so its entry is published.
-				const publishToNotarialBook = publishWhenSessionEnded || isSealedQsign
+				const publishToNotarialBook =
+					publishWhenSessionEnded || isCompletedNotarizationProject(project)
 				if (!projectUuid && project.signingMode !== "pre_signed" && !isSealedQsign) {
 					skipped++
 					continue
@@ -1766,10 +1798,15 @@ export class RegistryService {
 			.limit(1)
 		if (!latestEnded) return
 
-		const docs = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
-			.from(appointmentDocuments)
-			.where(eq(appointmentDocuments.appointmentId, latestEnded.id))
+		const docs = (
+			await db
+				.select({
+					fileObjectId: appointmentDocuments.fileObjectId,
+					documentType: appointmentDocuments.documentType,
+				})
+				.from(appointmentDocuments)
+				.where(eq(appointmentDocuments.appointmentId, latestEnded.id))
+		).filter(doc => !isSessionRecordingDocumentType(doc.documentType))
 
 		let needsPopulate = docs.length === 0
 		if (docs.length > 0) {
@@ -1886,6 +1923,14 @@ export class RegistryService {
 		if (removedStamps > 0) {
 			this.log.warn(
 				`Purged ${removedStamps} unresolved DocOnChain stamp act(s) for ENP ${enpUserId.slice(0, 8)}…`
+			)
+		}
+
+		const backfilledCancelledParties =
+			await this.backfillCancelledActPartiesFromClient(enpUserId)
+		if (backfilledCancelledParties > 0) {
+			this.log.warn(
+				`Backfilled principal on ${backfilledCancelledParties} cancelled registry act(s) for ENP ${enpUserId.slice(0, 8)}…`
 			)
 		}
 
@@ -2459,22 +2504,9 @@ export class RegistryService {
 			.where(
 				and(
 					eq(registryActs.enpUserId, enpUserId),
-					// Hide mid-session drafts that are still in progress. Ended acts, cancelled
-					// sessions (no-show and similar), and recorded incomplete acts stay in the book.
-					or(
-						eq(appointments.status, "ended"),
-						eq(appointments.status, "cancelled"),
-						and(
-							isNull(registryActs.appointmentId),
-							or(
-								ne(registryActs.completionStatus, "incomplete"),
-								and(
-									isNotNull(registryActs.incompleteReason),
-									ne(registryActs.incompleteReason, MID_SESSION_INCOMPLETE_REASON)
-								)
-							)
-						)
-					)
+					// Hide mid-session reserved drafts. Completed/void IEN and REN acts are
+					// listed even while the appointment is still in_session or confirmed.
+					notarialBookListVisibilityWhere()
 				)
 			)
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
@@ -2487,9 +2519,12 @@ export class RegistryService {
 		const visibleRows = rows.filter(({ row, appointmentStatus }) => {
 			if (!canonicalRowIds.has(row.id)) return false
 			if (shouldHideUnresolvedStampAct(row, appointmentStatus ?? null)) return false
-			// Cancelled reserved slots stay visible even when principals are still Pending.
-			if (appointmentStatus === "cancelled") return true
-			return !isPendingPrincipalBookEntry(row)
+			return shouldKeepNotarialBookRow({
+				completionStatus: row.completionStatus,
+				appointmentStatus: appointmentStatus ?? null,
+				hideUnresolvedStamp: false,
+				pendingPrincipal: isPendingPrincipalBookEntry(row),
+			})
 		})
 
 		const resolvedParties = await Promise.all(
@@ -2570,13 +2605,12 @@ export class RegistryService {
 		const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1)
 		const visibilityWhere = and(
 			eq(registryActs.enpUserId, enpUserId),
-			eq(registryActs.completionStatus, "completed"),
-			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended"))
+			notarialBookCompletedVisibilityWhere()
 		)
 		const pendingScWhere = and(
 			eq(registryActs.enpUserId, enpUserId),
 			inArray(registryActs.completionStatus, ["completed", "incomplete"]),
-			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+			notarialBookListVisibilityWhere(),
 			inArray(registryActs.scStatus, [
 				"draft",
 				"pending_upload",
@@ -2589,7 +2623,7 @@ export class RegistryService {
 		const syncedWhere = and(
 			eq(registryActs.enpUserId, enpUserId),
 			inArray(registryActs.completionStatus, ["completed", "incomplete"]),
-			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+			notarialBookListVisibilityWhere(),
 			inArray(registryActs.scStatus, ["synced", "approved"])
 		)
 
@@ -3245,6 +3279,18 @@ export class RegistryService {
 		}
 	}
 
+	/**
+	 * Prefer a sealed package when duplicate QuickSign rows share an appointment/document
+	 * (legacy pre-signed flows sometimes left an empty completed twin beside the sealed one).
+	 */
+	private quicksignProjectPreferSealedOrder() {
+		return [
+			sql`(${quicksignProjects.notarizedFileObjectId} is not null) desc`,
+			desc(quicksignProjects.updatedAt),
+			desc(quicksignProjects.createdAt),
+		] as const
+	}
+
 	private async loadQuicksignProjectForDocument(
 		enpUserId: string,
 		documentFileObjectId: string,
@@ -3267,6 +3313,7 @@ export class RegistryService {
 						eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
 					)
 				)
+				.orderBy(...this.quicksignProjectPreferSealedOrder())
 				.limit(1)
 			if (byAppointmentDoc) return byAppointmentDoc
 
@@ -3281,7 +3328,7 @@ export class RegistryService {
 				})
 				.from(quicksignProjects)
 				.where(eq(quicksignProjects.appointmentId, appointmentId))
-				.orderBy(desc(quicksignProjects.createdAt))
+				.orderBy(...this.quicksignProjectPreferSealedOrder())
 				.limit(1)
 			if (byAppointment?.documentFileObjectId === documentFileObjectId) return byAppointment
 		}
@@ -3302,7 +3349,7 @@ export class RegistryService {
 					eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
 				)
 			)
-			.orderBy(desc(quicksignProjects.createdAt))
+			.orderBy(...this.quicksignProjectPreferSealedOrder())
 			.limit(1)
 		return row
 	}
@@ -3327,12 +3374,10 @@ export class RegistryService {
 				documentFileObjectId,
 				appointmentId
 			)
-			if (qs?.signingProvider === "qsign") {
-				if (qs.status === "completed" && qs.notarizedFileObjectId) {
-					return `/api/v1/quicksign/${qs.id}/notarized-pdf`
-				}
-				return null
+			if (sealedQsignPackageFileId(qs) && qs) {
+				return `/api/v1/quicksign/${qs.id}/notarized-pdf`
 			}
+			if (qs?.signingProvider === "qsign") return null
 			const projectUuid = qs?.doconchainProjectUuid?.trim()
 			if (!projectUuid || qs?.status !== "completed") return null
 
@@ -4181,11 +4226,18 @@ export class RegistryService {
 		})
 		const now = new Date()
 		const reupload = isScReuploadStatus(row.scUploadStatus)
+		const uploadColumns = this.scUploadColumns(upload, now, reupload)
+		// Upload-only retry can leave `sync_failed` after a later error; restore synced once the
+		// PDF lands so monthly `pendingSyncCount` and raw DB status match the live NRN.
+		const restoreSynced =
+			upload.status === "uploaded" && hasLiveScExternalRef(row.scExternalRef)
+				? { scStatus: "synced" as const, scRejectionReason: null }
+				: {}
 		// T-015: never clobber a newer `reupload_pending` from revision N+1 (CAS on updated_at).
 		const written = await writeScUploadOutcome(
 			db,
 			row,
-			{ ...this.scUploadColumns(upload, now, reupload), updatedAt: now },
+			{ ...uploadColumns, ...restoreSynced, updatedAt: now },
 			{ compareAndSwap: reupload }
 		)
 		if (!written) {
@@ -4356,7 +4408,7 @@ export class RegistryService {
 			documentFileObjectId,
 			row.appointmentId
 		)
-		if (qsignProject?.signingProvider === "qsign") {
+		if (sealedQsignPackageFileId(qsignProject)) {
 			const sealed = await loadSealedQsignPdfBytes(
 				qsignProject,
 				fileId => this.files.readStoredFileBuffer(fileId),
@@ -4373,6 +4425,7 @@ export class RegistryService {
 			}
 			return { bytes: sealed, fileName }
 		}
+		if (qsignProject?.signingProvider === "qsign") return null
 
 		// Stored DocOnChain links are pre-signed and expire; resolve a fresh one from the file object.
 		const fresh = await fetchPdf(
@@ -4643,9 +4696,19 @@ export class RegistryService {
 			a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey
 		)
 
-		const pendingSyncCount = monthActs.filter(
-			a => a.completionStatus !== "void" && a.scStatus !== "synced" && a.scStatus !== "approved"
-		).length
+		const pendingSyncCount = monthActs.filter(a => {
+			if (a.completionStatus === "void") return false
+			if (a.scStatus === "synced" || a.scStatus === "approved") return false
+			// Cancelled slots with no principal cannot sync; keep them in the book but do not
+			// deadlock monthly SCP upload (the PDF still shows Cancelled).
+			if (
+				a.appointmentStatus === "cancelled" &&
+				!registryActHasSyncablePrincipal(a.parties)
+			) {
+				return false
+			}
+			return true
+		}).length
 
 		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
 		const destinationLabel =
@@ -4957,6 +5020,13 @@ export class RegistryService {
 				.where(and(eq(registryActs.enpUserId, enpUserId), eq(registryActs.id, actId)))
 				.limit(1)
 			if (!row) return { actId, success: false, error: `Act ${actId} not found` }
+			if (shouldSkipScSyncForIncompleteAct(row)) {
+				return {
+					actId,
+					success: false,
+					error: "Incomplete entry has no principal name; skipped Supreme Court sync."
+				}
+			}
 
 			const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
 				row.appointmentId,
@@ -5013,6 +5083,10 @@ export class RegistryService {
 			if (!submit.ok) {
 				return { actId, success: false, error: submit.error ?? "SC sync failed" }
 			}
+			// Incomplete ENB slots are Supreme Court registry records without a notarized PDF.
+			if (row.completionStatus === "incomplete") {
+				return { actId, success: true, error: null }
+			}
 			if (submit.upload?.status === "failed" || submit.upload?.status === "missing_pdf") {
 				const reason =
 					submit.upload.status === "failed"
@@ -5068,7 +5142,10 @@ export class RegistryService {
 					enpUserId ? eq(registryActs.enpUserId, enpUserId) : undefined,
 					// Incomplete ENB slots are still Supreme Court / notarial-book records.
 					inArray(registryActs.completionStatus, ["completed", "incomplete"]),
-					or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+					or(
+						isNull(registryActs.appointmentId),
+						inArray(appointments.status, ["ended", "cancelled"])
+					),
 					isNotNull(enpProfiles.rollNo),
 					ne(enpProfiles.rollNo, ""),
 					isNotNull(enpProfiles.npnCommissionNo),
@@ -5095,7 +5172,9 @@ export class RegistryService {
 			.orderBy(asc(registryActs.executedAt))
 			.limit(SC_AUTO_SYNC_BATCH)
 
-		const pending = candidates.map(c => c.row).filter(row => !isUnresolvedDoconchainStampAct(row))
+		const pending = candidates
+			.map(c => c.row)
+			.filter(row => !isUnresolvedDoconchainStampAct(row) && !shouldSkipScSyncForIncompleteAct(row))
 		if (pending.length === 0) return 0
 
 		const byEnp = new Map<string, (typeof registryActs.$inferSelect)[]>()
@@ -5210,6 +5289,7 @@ export class RegistryService {
 			.limit(1)
 		// Keep cancelled rows in the monthly book that reserved their Doc No.
 		const bookDate = apt?.scheduledAt ?? now
+		const clientParties = await this.loadClientPrincipalPartiesForAppointment(args.appointmentId)
 
 		const existing = await db
 			.select()
@@ -5257,12 +5337,16 @@ export class RegistryService {
 
 			if (!shouldPublish) continue
 
+			const shouldBackfillParties =
+				clientParties.length > 0 && !registryActHasSyncablePrincipal(row.parties)
+
 			await db
 				.update(registryActs)
 				.set({
 					completionStatus: "incomplete",
 					incompleteReason: reason,
 					executedAt: bookDate,
+					...(shouldBackfillParties ? { parties: clientParties } : {}),
 					updatedAt: now,
 				})
 				.where(eq(registryActs.id, row.id))
@@ -5301,7 +5385,7 @@ export class RegistryService {
 						doc.notarizationType ?? args.notarizationType
 					),
 					title,
-					parties: [],
+					parties: clientParties,
 					executedAt: bookDate,
 					documentUrl: null,
 					bookNo: fields.bookNo,
@@ -5349,7 +5433,7 @@ export class RegistryService {
 				actNumber,
 				actType: registryActTypeForCancelledSession(args.notarizationType),
 				title: args.title.trim() || "Cancelled notarization session",
-				parties: [],
+				parties: clientParties,
 				executedAt: bookDate,
 				documentUrl: null,
 				bookNo,
@@ -5369,6 +5453,101 @@ export class RegistryService {
 			})
 			.returning({ id: registryActs.id })
 		if (row) this.scheduleEnbBackup(row.id)
+	}
+
+	/** Booking client as Principal for cancelled / incomplete ENB slots. */
+	private async loadClientPrincipalPartiesForAppointment(
+		appointmentId: string
+	): Promise<RegistryActParty[]> {
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		const clientUserId = apt?.clientUserId?.trim()
+		if (!clientUserId) return []
+
+		const [profile] = await db
+			.select({
+				email: users.email,
+				name: users.name,
+				firstName: clientProfiles.firstName,
+				lastName: clientProfiles.lastName,
+			})
+			.from(users)
+			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.where(eq(users.id, clientUserId))
+			.limit(1)
+
+		const name =
+			profile?.firstName?.trim() && profile?.lastName?.trim()
+				? `${profile.firstName.trim()} ${profile.lastName.trim()}`
+				: profile?.name?.trim() ||
+					profile?.email?.split("@")[0]?.trim() ||
+					""
+		if (!name) return []
+
+		const addresses = await this.loadScAddressesByUserId([clientUserId])
+		return [
+			{
+				name,
+				role: "Principal",
+				userId: clientUserId,
+				email: profile?.email ?? null,
+				address: addresses.get(clientUserId) ?? null,
+			},
+		]
+	}
+
+	/**
+	 * Older cancelled ENB rows were written with an empty parties list, which blocked SC sync
+	 * and monthly SCP upload. Fill the booking client as Principal when missing.
+	 */
+	private async backfillCancelledActPartiesFromClient(enpUserId: string): Promise<number> {
+		const rows = await db
+			.select({
+				id: registryActs.id,
+				appointmentId: registryActs.appointmentId,
+				parties: registryActs.parties,
+			})
+			.from(registryActs)
+			.innerJoin(appointments, eq(registryActs.appointmentId, appointments.id))
+			.where(
+				and(
+					eq(registryActs.enpUserId, enpUserId),
+					eq(appointments.status, "cancelled"),
+					eq(registryActs.completionStatus, "incomplete"),
+					isNotNull(registryActs.appointmentId)
+				)
+			)
+
+		const needsBackfill = rows.filter(
+			row => row.appointmentId && !registryActHasSyncablePrincipal(row.parties)
+		)
+		if (needsBackfill.length === 0) return 0
+
+		const partiesByAppointment = new Map<string, RegistryActParty[]>()
+		let updated = 0
+		const now = new Date()
+
+		for (const row of needsBackfill) {
+			const appointmentId = row.appointmentId!
+			let parties = partiesByAppointment.get(appointmentId)
+			if (!parties) {
+				parties = await this.loadClientPrincipalPartiesForAppointment(appointmentId)
+				partiesByAppointment.set(appointmentId, parties)
+			}
+			if (parties.length === 0) continue
+
+			await db
+				.update(registryActs)
+				.set({ parties, updatedAt: now })
+				.where(eq(registryActs.id, row.id))
+			this.scheduleEnbBackup(row.id)
+			updated += 1
+		}
+
+		return updated
 	}
 
 	/**

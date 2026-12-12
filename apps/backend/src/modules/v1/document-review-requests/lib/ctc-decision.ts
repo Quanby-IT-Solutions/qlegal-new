@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm"
 
 import {
+	CTC_DENIAL_REASON_LABELS,
 	CTC_ENF_NAME,
 	CtcCommissionVerificationEnum,
 	CtcDenialReasonEnum,
@@ -85,6 +86,18 @@ function parseReasons(raw: unknown): CtcDenialReason[] {
 function parseKeys<T extends string>(raw: unknown, allowed: readonly T[]): T[] {
 	if (!Array.isArray(raw)) return []
 	return raw.filter((value): value is T => (allowed as readonly unknown[]).includes(value))
+}
+
+/** RON-154: the denial reasons as one line, for places that show only a summary. */
+export function ctcDenialReasonSummary(
+	row: Pick<typeof documentReviewRequests.$inferSelect, "ctcDenialReasons" | "ctcDenialOtherReason">
+): string | null {
+	const labels = parseReasons(row.ctcDenialReasons).map(reason =>
+		reason === "other"
+			? `Other: ${row.ctcDenialOtherReason?.trim() || "Not specified"}`
+			: CTC_DENIAL_REASON_LABELS[reason]
+	)
+	return labels.length > 0 ? labels.join("; ") : null
 }
 
 export function shapeCtcDecision(
@@ -263,6 +276,24 @@ export const CTC_QUOTE_DURATION_MINUTES = 30
 export const CTC_BOOKING_QUOTE_MESSAGE =
 	"Certified True Copy requests are quoted from the request itself after you approve it, not with a booking quote."
 
+/**
+ * RON-141: payment methods a principal may pick for a CTC quote. Direct payment needs the ENP's
+ * saved details; AltPayNet needs invoicing. Cash, billing and waived are never offered.
+ */
+export function ctcClientPaymentChannels(opts: {
+	hasExternalDetails: boolean
+	canInvoice: boolean
+}): Array<"external" | "altpaynet"> {
+	const channels: Array<"external" | "altpaynet"> = []
+	if (opts.hasExternalDetails) channels.push("external")
+	if (opts.canInvoice) channels.push("altpaynet")
+	return channels
+}
+
+/** RON-141: a CTC quote must offer the principal at least one way to pay. */
+export const CTC_NO_PAYMENT_CHANNEL_MESSAGE =
+	"Add your GCash, Maya or bank transfer details (or enable AltPayNet invoicing) before sending this quote, so the principal has a way to pay."
+
 export const CTC_ACCEPT_QUOTE_MESSAGE =
 	"Pay this Certified True Copy quote from your request. Your notary confirms the payment; there is nothing to schedule."
 
@@ -282,6 +313,8 @@ export function ctcQuoteBlockedMessage(
 			return "Approve this Certified True Copy request first, then send the fee quote."
 		case "denied":
 			return "A denied request is not quoted and collects no payment."
+		case "cancelled":
+			return "This request was cancelled."
 		case "paid_ready":
 		case "certified_released":
 			return "This request is already paid."

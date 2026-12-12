@@ -56,6 +56,7 @@ export const TokenLedgerEntryTypeEnum = z.enum([
 	"ren_reschedule",
 	"enp_full_cancellation",
 	"enp_reschedule",
+	"notarial_request_processing",
 	"voucher_redeem",
 	"billeroo_sync",
 	"postpaid_settlement",

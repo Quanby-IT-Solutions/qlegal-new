@@ -39,6 +39,7 @@ import {
 	certificateLayoutFor,
 	certificateLayoutVersionForClause,
 	certificateRects,
+	type CertificateLayout,
 	type Rect,
 } from "./certificate-layout.js"
 import { V11_CLAUSE_METRICS } from "./certificate-v11-render.js"
@@ -63,6 +64,31 @@ function expectRect(actual: Rect | undefined, expected: Rect, label: string) {
 }
 
 const down = (rect: Rect, by: number): Rect => ({ ...rect, y: rect.y - by })
+
+/**
+ * The layout the body is drawn in. A clause with the left-margin signature
+ * strip (the land acknowledgment) draws the unchanged v11 body scaled; its
+ * geometry is pinned on that base, and the mapping on its own (below).
+ */
+const bodyOf = (layout: CertificateLayout): CertificateLayout => layout.body?.base ?? layout
+
+/** A page's runs in the body's own units, so the reference's numbers apply to a scaled body. */
+function inBodyUnits(page: PageStyle, layout: CertificateLayout): PageStyle {
+	const body = layout.body
+	if (!body) return page
+	return {
+		...page,
+		runs: page.runs
+			.map(run => ({
+				...run,
+				x: (run.x - body.dx) / body.scale,
+				y: (run.y - body.dy) / body.scale,
+				size: run.size / body.scale,
+			}))
+			// The strip's captions sit left of the body; they are not the act's wording.
+			.filter(run => run.x >= V.boxLeft),
+	}
+}
 
 /** The page's words in reading order: rows top to bottom, runs left to right. */
 function readingOrder(runs: TextRun[]): string {
@@ -89,7 +115,7 @@ describe.each(ACT_FIXTURES)("v11 layout for $clause", act => {
 	it("is the reference geometry; only the documented growth moves a box", () => {
 		for (const count of SIGNER_COUNTS) {
 			const jurat = certificateLayout(11, count, "JURAT")
-			const layout = certificateLayout(11, count, act.clause)
+			const layout = bodyOf(certificateLayout(11, count, act.clause))
 			expect(layout.version).toBe(11)
 			expect(layout.clause).toBe(act.clause)
 			expect(layout.bounds.shifts).toEqual({
@@ -172,7 +198,7 @@ describe.each(ACT_FIXTURES)("v11 layout for $clause", act => {
 
 	it("puts the closing between the table and the notary card, inside box B", () => {
 		for (const count of SIGNER_COUNTS) {
-			const layout = certificateLayout(11, count, act.clause)
+			const layout = bodyOf(certificateLayout(11, count, act.clause))
 			const closing = layout.rects.clauseClosing
 			const lines = CERTIFICATE_V11_CLAUSE_LINES[act.clause].closing
 			if (lines.length === 0) {
@@ -230,8 +256,14 @@ describe.each(ACT_FIXTURES)("v11 layout for $clause", act => {
 			const pagesOf = async () => {
 				const { composed, resolved } = await composeAndResolve(act.clause, act.key, names)
 				return {
-					composed: (await measurePdfStyleAllPages(composed.bytes))[1]!,
-					resolved: (await measurePdfStyleAllPages(resolved.bytes))[1]!,
+					composed: inBodyUnits(
+						(await measurePdfStyleAllPages(composed.bytes))[1]!,
+						composed.layout
+					),
+					resolved: inBodyUnits(
+						(await measurePdfStyleAllPages(resolved.bytes))[1]!,
+						composed.layout
+					),
 				}
 			}
 
@@ -421,8 +453,8 @@ describe("v11 growth rule", () => {
 			...prefill(["Grace Hopper"]),
 			clauseFacts: { totalPages: 999, parcels: 999 },
 		})
-		const page = (await measurePdfStyleAllPages(await pdf.save()))[1]!
-		const closing = layout.rects.clauseClosing!
+		const page = inBodyUnits((await measurePdfStyleAllPages(await pdf.save()))[1]!, layout)
+		const closing = bodyOf(layout).rects.clauseClosing!
 		const tableBottomT = V.table.firstRowBottomT
 		const cardTopT = V.card.t0 + closingGrowth("ACKNOWLEDGMENT_LAND")
 		const runs = page.runs.filter(run => tOf(run) > tableBottomT && tOf(run) < cardTopT)

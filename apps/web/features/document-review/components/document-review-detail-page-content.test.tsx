@@ -31,6 +31,22 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 	) => (enabled ? edstGate[source] : false),
 }))
 
+const signedDocs = vi.hoisted(() => ({ list: [] as Array<{ appointmentId: string }> }))
+
+vi.mock("@/features/signed/api/signed.hooks", () => ({
+	useSignedDocumentsQuery: () => ({ isSuccess: true, data: signedDocs.list }),
+}))
+
+const viewport = vi.hoisted(() => ({ mobile: false }))
+
+vi.mock("@/core/hooks/use-mobile", () => ({
+	useIsMobile: () => viewport.mobile,
+}))
+
+vi.mock("./mobile/pdf-first-page-thumbnail", () => ({
+	PdfFirstPageThumbnail: () => <div data-testid="pdf-thumbnail" />,
+}))
+
 vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 	useEnpAnchorStatusQuery: () => ({
 		data: { anchorCaptured: true, anchorFresh: true },
@@ -40,6 +56,18 @@ vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 
 const routerPush = vi.hoisted(() => vi.fn())
 const rejectMutate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const startCtcMutate = vi.hoisted(() => vi.fn())
+const prepareQuicksign = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const toastError = vi.hoisted(() => vi.fn())
+
+vi.mock("../lib/launch-review-quicksign", () => ({
+	prepareReviewQuicksignSession: prepareQuicksign,
+}))
+
+vi.mock("sonner", async importOriginal => ({
+	...(await importOriginal<typeof import("sonner")>()),
+	toast: Object.assign(vi.fn(), { error: toastError, success: vi.fn(), info: vi.fn() }),
+}))
 
 const requestFixture: DocumentReviewRequest = {
 	id: "review_123",
@@ -116,6 +144,7 @@ let requestData = requestFixture
 let requestPending = false
 let profileData: unknown = { role: "user" }
 let appointmentData: Appointment | undefined
+let paymentStatusData: unknown
 const clientKyc = {
 	clientName: "Maya Cruz",
 	governmentIdType: "Philippine National ID" as string | null,
@@ -144,6 +173,9 @@ vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 		isPending: false,
 	}),
 	useSaveHybridParticipantsMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useStartCtcCertificationMutation: () => ({ mutateAsync: startCtcMutate, isPending: false }),
+	useRemoveDocumentReviewFileMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useReplaceDocumentReviewFileMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDocumentReviewRequestQuery: () => ({
 		data: requestData,
 		isPending: requestPending,
@@ -175,7 +207,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		refetch: appointmentRefetchMock,
 	}),
 	useBookingQuotePaymentStatusQuery: () => ({
-		data: undefined,
+		data: paymentStatusData,
 		isPending: false,
 		refetch: vi.fn(),
 	}),
@@ -234,7 +266,17 @@ vi.mock("./document-review-offers-dialog", () => ({
 vi.mock("./enp-review-document-dialog", () => ({ EnpReviewDocumentDialog: () => null }))
 vi.mock("./upload-review-file-version-button", () => ({
 	canUploadReviewFileVersion: () => false,
+	CTC_SOURCE_COPY_LOCKED_NOTE: "The source copy is locked.",
 	UploadReviewFileVersionButton: () => null,
+}))
+vi.mock("./ctc-decision-panel", () => ({ CtcDecisionPanel: () => null }))
+vi.mock("./ctc-certified-copy", async () => ({
+	...(await vi.importActual<Record<string, unknown>>("./ctc-certified-copy")),
+	CtcCertifiedCopyButton: () => <button type="button">Download certified copy</button>,
+}))
+vi.mock("./ctc-payment-section", () => ({
+	CtcPaymentSection: () => null,
+	scrollToCtcPaymentSection: () => undefined,
 }))
 vi.mock("./replace-review-file-version-button", () => ({
 	DOCUMENT_REVIEW_REPLACE_ADVISORY:
@@ -246,7 +288,8 @@ vi.mock("./replace-review-file-version-button", () => ({
 	),
 }))
 vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
-	DmPeerChatSheet: () => null,
+	DmPeerChatSheet: ({ open }: { open: boolean }) =>
+		open ? <div data-testid="qchat-sheet-open" /> : null,
 }))
 vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
 	DmPeerUnreadBadge: ({ peerUserId }: { peerUserId: string | null }) => (
@@ -281,10 +324,13 @@ describe("DocumentReviewDetailPageContent", () => {
 	beforeEach(() => {
 		edstGate.appointment = false
 		edstGate.documentReviewRequest = false
+		viewport.mobile = false
 		requestData = requestFixture
 		requestPending = false
 		profileData = { role: "user" }
 		appointmentData = undefined
+		paymentStatusData = undefined
+		signedDocs.list = []
 		refetchMock.mockReset()
 		appointmentRefetchMock.mockReset()
 		routerPush.mockReset()
@@ -658,6 +704,58 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText(/\d+ of \d+ steps/)).not.toBeInTheDocument()
 	})
 
+	describe("client replace and remove before the quote", () => {
+		const secondFile = {
+			...requestFixture.files[0]!,
+			fileObjectId: "file_456",
+			displayName: "deed.pdf",
+			sortOrder: 1,
+		}
+
+		function renderAsClient(overrides: Partial<typeof requestFixture>) {
+			profileData = { id: "client_123", role: "user" }
+			requestData = { ...requestFixture, ...overrides }
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+		}
+
+		it("offers Replace and Remove on every document while the request is pending", () => {
+			renderAsClient({
+				status: "pending",
+				files: [requestFixture.files[0]!, secondFile],
+			})
+
+			expect(screen.getByRole("button", { name: "Replace affidavit.pdf" })).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Remove affidavit.pdf" })).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Remove deed.pdf" })).toBeEnabled()
+		})
+
+		it("keeps Remove off the only document and explains why", () => {
+			renderAsClient({ status: "open", enpId: null, enpName: null })
+
+			expect(screen.getByRole("button", { name: "Replace affidavit.pdf" })).toBeEnabled()
+			expect(screen.getByRole("button", { name: "Remove affidavit.pdf" })).toBeDisabled()
+		})
+
+		it("does not offer Remove once the quote is sent", () => {
+			renderAsClient({ status: "quote_sent", files: [requestFixture.files[0]!, secondFile] })
+
+			expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument()
+		})
+
+		it("does not offer Remove to the ENP", () => {
+			profileData = { id: "enp_123", role: "enp" }
+			requestData = {
+				...requestFixture,
+				enpId: "enp_123",
+				status: "pending",
+				files: [requestFixture.files[0]!, secondFile],
+			}
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument()
+		})
+	})
+
 	it("shows the hybrid signing setup read-only for the client while the quote is open", () => {
 		requestData = {
 			...requestFixture,
@@ -709,6 +807,240 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByText("External payment review")).toBeVisible()
 		expect(screen.queryByText("Waiting for the ENP's approval")).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Review quote" })).not.toBeInTheDocument()
+	})
+
+	describe("RON-200: CTC Send payment notice for the originating ENP", () => {
+		const ctcRequest = (stage: "approved_awaiting_payment" | "paid_ready" | "certified_released") =>
+			({
+				...requestFixture,
+				status: "quote_sent",
+				quoteAppointmentId: "apt_quote",
+				quotePaymentChannel: null,
+				quoteTotalPhp: 300,
+				notarizationType: "copy_certification",
+				ctc: {
+					stage,
+					referenceNo: "CTC-20261203-TEST",
+					registryActId: "act-1",
+					supportingFiles: {
+						validIdFileObjectId: "id-1",
+						actingOnBehalf: false,
+						authorityFileObjectId: null,
+						principalCopyFileObjectId: null,
+					},
+				},
+			}) as typeof requestFixture
+
+		beforeEach(() => {
+			profileData = { id: "enp_123", role: "enp" }
+		})
+
+		it("offers Send payment notice while awaiting payment with no proof", () => {
+			requestData = ctcRequest("approved_awaiting_payment")
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
+		})
+
+		it("removes Send payment notice once a proof is submitted", () => {
+			requestData = ctcRequest("approved_awaiting_payment")
+			paymentStatusData = { paid: false, externalPayment: { proofStatus: "submitted" } }
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
+		})
+
+		it("removes Send payment notice and the Direct payment card at paid_ready; certify is next", () => {
+			requestData = ctcRequest("paid_ready")
+			paymentStatusData = { paid: true, externalPayment: { proofStatus: "confirmed" } }
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
+			expect(screen.queryByText("External payment review")).toBeNull()
+			expect(screen.getAllByText(/Certify the copy/i).length).toBeGreaterThan(0)
+		})
+
+		it("keeps Send payment notice and certify off once certified and released", () => {
+			requestData = ctcRequest("certified_released")
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
+			expect(screen.queryByText("External payment review")).toBeNull()
+			expect(screen.queryByRole("button", { name: /Certify the copy/i })).toBeNull()
+		})
+	})
+
+	describe("RON-209: Certify the copy when the paid handoff stalled", () => {
+		const stalledCtc = () =>
+			({
+				...requestFixture,
+				enpId: "enp_123",
+				status: "quote_sent",
+				quoteAppointmentId: "apt_quote",
+				quotePaymentChannel: null,
+				quoteTotalPhp: 300,
+				notarizationType: "copy_certification",
+				activeQuicksignProjectId: null,
+				ctc: {
+					stage: "paid_ready",
+					referenceNo: "CTC-20261203-TEST",
+					registryActId: "act-1",
+					supportingFiles: {
+						validIdFileObjectId: "id-1",
+						actingOnBehalf: false,
+						authorityFileObjectId: null,
+						principalCopyFileObjectId: null,
+					},
+				},
+			}) as typeof requestFixture
+
+		beforeEach(() => {
+			profileData = { id: "enp_123", role: "enp" }
+			paymentStatusData = { paid: true, externalPayment: { proofStatus: "confirmed" } }
+			startCtcMutate.mockReset()
+			prepareQuicksign.mockClear()
+			toastError.mockClear()
+			routerPush.mockClear()
+		})
+
+		const certifyButtons = () => screen.getAllByRole("button", { name: "Certify the copy" })
+
+		it("shows Certify the copy to the originating ENP while still quote sent", () => {
+			requestData = stalledCtc()
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+			expect(certifyButtons().length).toBeGreaterThan(0)
+		})
+
+		it("starts the handoff, then opens the IEN session", async () => {
+			requestData = stalledCtc()
+			const approved = {
+				...stalledCtc(),
+				status: "approved",
+				approvedPath: "quicksign",
+				activeQuicksignProjectId: "qs-1",
+				notarizationComplete: false,
+			}
+			startCtcMutate.mockResolvedValue(approved)
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			fireEvent.click(certifyButtons()[0]!)
+
+			await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/ien-session"), {
+				timeout: 3000,
+			})
+			expect(startCtcMutate).toHaveBeenCalledWith({ id: "review_123" })
+			expect(prepareQuicksign).toHaveBeenCalledWith(approved)
+		})
+
+		it("shows the server's reason when certification cannot start", async () => {
+			requestData = stalledCtc()
+			startCtcMutate.mockRejectedValue(
+				new Error("Set required notarial attestation template text before approving this request.")
+			)
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			fireEvent.click(certifyButtons()[0]!)
+
+			await waitFor(() =>
+				expect(toastError).toHaveBeenCalledWith(
+					expect.stringContaining("Set required notarial attestation template text")
+				)
+			)
+			expect(routerPush).not.toHaveBeenCalled()
+		})
+
+		it("never shows it to the principal", () => {
+			requestData = stalledCtc()
+			profileData = { id: "client_123", role: "user" }
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+			expect(screen.queryByRole("button", { name: "Certify the copy" })).toBeNull()
+		})
+
+		it("does not show it before payment", () => {
+			requestData = {
+				...stalledCtc(),
+				ctc: { ...stalledCtc().ctc!, stage: "approved_awaiting_payment" },
+			} as typeof requestFixture
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+			expect(screen.queryByRole("button", { name: "Certify the copy" })).toBeNull()
+		})
+	})
+
+	describe("RON-201: the principal's CTC documents before release", () => {
+		const ctcForClient = (
+			stage: "approved_awaiting_payment" | "paid_ready" | "certified_released"
+		) =>
+			({
+				...requestFixture,
+				status: "quote_sent",
+				notarizationType: "copy_certification",
+				ctc: {
+					stage,
+					referenceNo: "CTC-20261203-KB44AU",
+					registryActId: "act-1",
+					supportingFiles: {
+						validIdFileObjectId: "id-1",
+						actingOnBehalf: false,
+						authorityFileObjectId: null,
+						principalCopyFileObjectId: null,
+					},
+				},
+			}) as typeof requestFixture
+
+		beforeEach(() => {
+			profileData = { id: requestFixture.clientId, role: "user" }
+		})
+
+		it.each(["approved_awaiting_payment", "paid_ready"] as const)(
+			"shows no preview and no Download PDF at %s",
+			async stage => {
+				requestData = ctcForClient(stage)
+
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.getByTestId("ctc-preview-locked")).toHaveTextContent(
+					/available once your notary certifies and releases/
+				)
+				expect(screen.queryByTitle("Document preview: affidavit.pdf")).toBeNull()
+				expect(screen.queryByRole("button", { name: "Download PDF" })).toBeNull()
+				expect(screen.queryByRole("link", { name: /Download/ })).toBeNull()
+			}
+		)
+
+		it("brings the preview back once certified and released", async () => {
+			requestData = ctcForClient("certified_released")
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByTestId("ctc-preview-locked")).toBeNull()
+			await waitFor(() => {
+				expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
+			})
+		})
+
+		it("keeps the preview for the originating ENP before release", async () => {
+			profileData = { id: "enp_123", role: "enp" }
+			requestData = ctcForClient("paid_ready")
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByTestId("ctc-preview-locked")).toBeNull()
+			await waitFor(() => {
+				expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
+			})
+		})
+	})
+
+	it("keeps Send payment notice on a non-CTC sent quote for the ENP", () => {
+		profileData = { id: "enp_123", role: "enp" }
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
 	})
 
 	it("lets the assigned ENP edit the hybrid signing setup on a sent quote", () => {
@@ -1279,6 +1611,64 @@ describe("DocumentReviewDetailPageContent", () => {
 		).toBeVisible()
 	})
 
+	describe("completed transaction (opened from the client's Transactions list)", () => {
+		const approved = {
+			...requestFixture,
+			status: "approved" as const,
+			approvedPath: "meeting" as const,
+			approvedAppointmentId: "apt_123",
+		}
+
+		it("reads Completed and links the notarized document once the notarization is complete", () => {
+			profileData = { id: "client_123", role: "user" }
+			requestData = { ...approved, notarizationComplete: true }
+			appointmentData = { id: "apt_123", title: "Affidavit", status: "ended" } as Appointment
+			signedDocs.list = [{ appointmentId: "apt_123" }]
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.getByText("Completed", { selector: "[data-slot='badge']" })).toBeVisible()
+			expect(screen.queryByText("Scheduled")).not.toBeInTheDocument()
+			expect(
+				screen.getByRole("link", { name: /view notarized document/i }).getAttribute("href")
+			).toContain("apt_123")
+			// The receipt that the side panel offered stays reachable on the page.
+			expect(screen.getByTestId("payment-receipt-apt_123")).toBeVisible()
+		})
+
+		it("shows neutral copy instead of a link while the sealed document is not listed yet", () => {
+			profileData = { id: "client_123", role: "user" }
+			requestData = { ...approved, notarizationComplete: true }
+			appointmentData = { id: "apt_123", title: "Affidavit", status: "ended" } as Appointment
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("link", { name: /view notarized document/i })).toBeNull()
+			expect(screen.getByText(/notarized document isn't available yet/i)).toBeVisible()
+		})
+
+		it("reads Session ended, not Scheduled, while the session is over but not yet notarized", () => {
+			profileData = { id: "client_123", role: "user" }
+			requestData = approved
+			appointmentData = { id: "apt_123", title: "Affidavit", status: "ended" } as Appointment
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.getByText("Session ended", { selector: "[data-slot='badge']" })).toBeVisible()
+			expect(screen.queryByRole("link", { name: /view notarized document/i })).toBeNull()
+		})
+
+		it("keeps Scheduled before the session has ended", () => {
+			profileData = { id: "client_123", role: "user" }
+			requestData = approved
+			appointmentData = { id: "apt_123", title: "Affidavit", status: "confirmed" } as Appointment
+
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.getByText("Scheduled", { selector: "[data-slot='badge']" })).toBeVisible()
+		})
+	})
+
 	it("shows the payment receipt after the approved meeting ends", () => {
 		requestData = {
 			...requestFixture,
@@ -1458,6 +1848,29 @@ describe("DocumentReviewDetailPageContent", () => {
 		} as never)
 
 		expect(refetchMock).toHaveBeenCalledTimes(1)
+	})
+
+	it("shows the Review quote CTA after an update to quote_sent and does not auto-open the dialog", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = { ...requestFixture, status: "pending" }
+		const { rerender } = render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("button", { name: "Review quote" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+		socketHandlers.get("document-review:updated")?.({
+			reviewRequestId: "review_123",
+			status: "quote_sent",
+		} as never)
+
+		expect(refetchMock).toHaveBeenCalled()
+
+		requestData = { ...requestFixture, status: "quote_sent" }
+		rerender(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+		expect(screen.queryByText("Quote dialog")).not.toBeInTheDocument()
 	})
 
 	it("applies a stamped websocket update once and drops stale versions (SE-5)", () => {
@@ -1689,5 +2102,664 @@ describe("DocumentReviewDetailPageContent", () => {
 			expect.stringContaining("/v1/files/file_456"),
 			expect.objectContaining({ credentials: "include" })
 		)
+	})
+})
+
+describe("DocumentReviewDetailPageContent — client mobile layout", () => {
+	const scheduledRequest: DocumentReviewRequest = {
+		...requestFixture,
+		status: "approved",
+		approvedPath: "meeting",
+		approvedAppointmentId: "apt_123",
+		files: [
+			{
+				...requestFixture.files[0],
+				clientSigningDetails: {
+					mode: "live" as const,
+					partyStructure: "single" as const,
+					principalCapacity: "individual" as const,
+					notarizationMode: "remote" as const,
+					parties: [{ partyIndex: 0, name: "Luke Client", signingStatus: "to_sign" as const }],
+				},
+			} as DocumentReviewRequest["files"][number],
+		],
+	}
+
+	beforeEach(() => {
+		viewport.mobile = true
+		profileData = { id: "client_123", role: "user" }
+		requestData = scheduledRequest
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canRejoin: false,
+			canStart: false,
+			clientId: "client_123",
+		} as Appointment
+		routerPush.mockReset()
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				blob: async () => new Blob(["%PDF"], { type: "application/pdf" }),
+			})
+		)
+		vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview")
+		vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined)
+	})
+
+	afterEach(() => {
+		viewport.mobile = false
+		vi.restoreAllMocks()
+	})
+
+	it("pins Start REN, QChat and Cancel in the bottom action bar while scheduled", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const bar = screen.getByRole("region", { name: "Transaction actions" })
+		const start = within(bar).getByRole("button", { name: "Start REN" })
+		expect(start).toBeDisabled()
+		expect(start).toHaveAttribute("title", "Start opens at the scheduled meeting time")
+		expect(within(bar).getByRole("button", { name: /QChat/ })).toBeVisible()
+		expect(within(bar).getByTestId("dm-peer-unread-badge")).toHaveAttribute("data-peer", "enp_123")
+		expect(within(bar).getByRole("button", { name: "Cancel appointment" })).toBeVisible()
+		// Each action renders once — the inline desktop copies are not rendered on phones.
+		expect(screen.getAllByRole("button", { name: /QChat/ })).toHaveLength(1)
+		expect(screen.getAllByRole("button", { name: "Cancel appointment" })).toHaveLength(1)
+	})
+
+	it("shows the summary card and the session progress steps", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const summary = screen.getByRole("region", { name: "Transaction summary" })
+		expect(within(summary).getByText("Notarization mode")).toBeVisible()
+		expect(within(summary).getByText("REN")).toBeVisible()
+		expect(within(summary).getByText("Start opens at the scheduled meeting time")).toBeVisible()
+
+		const steps = within(screen.getByRole("list", { name: "Session progress" })).getAllByRole(
+			"listitem"
+		)
+		expect(steps.map(step => step.getAttribute("data-state"))).toEqual([
+			"complete",
+			"current",
+			"upcoming",
+			"upcoming",
+		])
+		expect(steps[1]).toHaveTextContent("Session link via QChat")
+	})
+
+	it("lists signing parties as rows with a status pill", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const parties = screen.getByRole("region", { name: "Signing parties" })
+		expect(within(parties).getByText("Luke Client")).toBeVisible()
+		expect(within(parties).getByText("Principal")).toBeVisible()
+		expect(within(parties).getByText("Unsigned")).toBeVisible()
+	})
+
+	it("replaces the inline PDF with a preview card that opens a full-screen viewer", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("region", { name: /Document preview/ })).not.toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Preview document: affidavit.pdf" }))
+
+		const viewer = screen.getByRole("dialog", { name: "Preview of affidavit.pdf" })
+		expect(within(viewer).getByRole("button", { name: "Close preview" })).toBeVisible()
+		expect(within(viewer).getByRole("button", { name: "Download PDF" })).toBeVisible()
+		expect(within(viewer).getByText("Pinch to zoom")).toBeVisible()
+
+		fireEvent.click(within(viewer).getByRole("button", { name: "Close preview" }))
+		expect(
+			screen.queryByRole("dialog", { name: "Preview of affidavit.pdf" })
+		).not.toBeInTheDocument()
+	})
+
+	it("opens QChat from the action bar", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+		const bar = screen.getByRole("region", { name: "Transaction actions" })
+		expect(screen.queryByTestId("qchat-sheet-open")).not.toBeInTheDocument()
+		fireEvent.click(within(bar).getByRole("button", { name: /QChat/ }))
+		expect(screen.getByTestId("qchat-sheet-open")).toBeInTheDocument()
+	})
+
+	it("uses the Start REN link once the start window opens", () => {
+		appointmentData = { ...appointmentData, canStart: true } as Appointment
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const bar = screen.getByRole("region", { name: "Transaction actions" })
+		expect(within(bar).getByRole("link", { name: "Start REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.getAllByRole("link", { name: "Start REN" })).toHaveLength(1)
+	})
+
+	it("switches the primary action to Join REN when the session is live", () => {
+		appointmentData = {
+			...appointmentData,
+			status: "in_session",
+			canRejoin: true,
+		} as Appointment
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const bar = screen.getByRole("region", { name: "Transaction actions" })
+		expect(within(bar).getByRole("link", { name: "Join REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.getAllByRole("link", { name: "Join REN" })).toHaveLength(1)
+	})
+
+	it("keeps the desktop layout when the viewport is wide", () => {
+		viewport.mobile = false
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("region", { name: "Transaction actions" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("region", { name: "Transaction summary" })).not.toBeInTheDocument()
+		expect(screen.getByText("Start opens at the scheduled meeting time")).toBeVisible()
+	})
+})
+
+describe("DocumentReviewDetailPageContent — session progress indicator", () => {
+	const approvedMeetingRequest: DocumentReviewRequest = {
+		...requestFixture,
+		status: "approved",
+		approvedPath: "meeting",
+		approvedAppointmentId: "apt_123",
+	}
+
+	function steps() {
+		return within(screen.getByRole("list", { name: "Session progress" }))
+			.getAllByRole("listitem")
+			.map(step => step.getAttribute("data-state"))
+	}
+
+	function asClient() {
+		profileData = { id: "client_123", role: "user" }
+	}
+	function asEnp() {
+		profileData = { id: "enp_123", role: "enp" }
+	}
+
+	beforeEach(() => {
+		viewport.mobile = false
+		requestData = approvedMeetingRequest
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canRejoin: false,
+			canStart: false,
+			clientId: "client_123",
+		} as Appointment
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				blob: async () => new Blob(["%PDF"], { type: "application/pdf" }),
+			})
+		)
+		vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview")
+		vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined)
+	})
+
+	afterEach(() => {
+		viewport.mobile = false
+		vi.restoreAllMocks()
+	})
+
+	for (const [label, mobile] of [
+		["desktop", false],
+		["mobile", true],
+	] as const) {
+		for (const [role, setRole] of [
+			["client", asClient],
+			["ENP", asEnp],
+		] as const) {
+			it(`shows the session link step as current for the ${role} on ${label}`, () => {
+				viewport.mobile = mobile
+				setRole()
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(steps()).toEqual(["complete", "current", "upcoming", "upcoming"])
+			})
+		}
+	}
+
+	it("moves to Signing with the session-open copy once the session is live (client)", () => {
+		asClient()
+		appointmentData = { ...appointmentData, status: "in_session", canRejoin: true } as Appointment
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(steps()).toEqual(["complete", "complete", "current", "upcoming"])
+		const banner = screen.getAllByRole("status").find(el => el.getAttribute("data-tone"))
+		expect(banner).toHaveAttribute("data-tone", "signing")
+		expect(within(banner as HTMLElement).getByText("Signing", { selector: "p" })).toBeVisible()
+		expect(
+			within(banner as HTMLElement).getByText("The session is open. Join to sign the document.")
+		).toBeVisible()
+	})
+
+	it("moves the ENP to Signing once the start window opens and keeps Start REN", () => {
+		asEnp()
+		appointmentData = { ...appointmentData, canStart: true } as Appointment
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(steps()).toEqual(["complete", "complete", "current", "upcoming"])
+		expect(
+			screen.getByText("The session is open. Start or join it to sign the document.")
+		).toBeVisible()
+		expect(screen.getByRole("link", { name: "Start REN" })).toBeVisible()
+	})
+
+	it("shows every step done and the Completed banner once notarization is complete", () => {
+		asEnp()
+		requestData = { ...approvedMeetingRequest, notarizationComplete: true }
+		appointmentData = { ...appointmentData, status: "ended" } as Appointment
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(steps()).toEqual(["complete", "complete", "complete", "complete"])
+		const banner = screen.getAllByRole("status").find(el => el.getAttribute("data-tone"))
+		expect(banner).toHaveAttribute("data-tone", "completed")
+		expect(within(banner as HTMLElement).getByText("Completed", { selector: "p" })).toBeVisible()
+		expect(
+			within(banner as HTMLElement).getByText(
+				"All parties have signed. This transaction is complete."
+			)
+		).toBeVisible()
+	})
+
+	it("hides the progress before a meeting is approved", () => {
+		asClient()
+		requestData = { ...requestFixture, status: "pending" }
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("list", { name: "Session progress" })).not.toBeInTheDocument()
+	})
+
+	it("does not show the progress for an ENP who is not assigned to the request", () => {
+		profileData = { id: "enp_other", role: "enp" }
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("list", { name: "Session progress" })).not.toBeInTheDocument()
+	})
+})
+
+describe("DocumentReviewDetailPageContent — mobile waiting for a quote", () => {
+	const secondFile = {
+		...requestFixture.files[0]!,
+		fileObjectId: "file_456",
+		displayName: "deed.pdf",
+		sizeBytes: 2048,
+		sortOrder: 1,
+	}
+	const openRequest: DocumentReviewRequest = {
+		...requestFixture,
+		status: "open",
+		enpId: null,
+		enpName: null,
+		quoteSentAt: null,
+		quoteTotalPhp: null,
+		quoteAppointmentId: null,
+		claimToken: "tok",
+		offersOpenUntil: new Date(Date.now() + 20 * 60_000).toISOString(),
+		files: [
+			{
+				...requestFixture.files[0],
+				clientSigningDetails: {
+					mode: "live" as const,
+					partyStructure: "single" as const,
+					principalCapacity: "individual" as const,
+					notarizationMode: "remote" as const,
+					parties: [{ partyIndex: 0, name: "Luke Client", signingStatus: "to_sign" as const }],
+				},
+			} as DocumentReviewRequest["files"][number],
+			secondFile,
+		],
+	}
+
+	beforeEach(() => {
+		viewport.mobile = true
+		profileData = { id: "client_123", role: "user" }
+		requestData = openRequest
+		appointmentData = undefined
+		paymentStatusData = undefined
+	})
+
+	afterEach(() => {
+		viewport.mobile = false
+		vi.restoreAllMocks()
+	})
+
+	it("puts the waiting card on top with the chip, one sentence and the quote timer", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("link", { name: /Back to upload list/ })).toBeVisible()
+		expect(screen.queryByText("Shared pool — waiting for a notary to approve")).toBeNull()
+		expect(screen.queryByText(/Your request is in the shared pool/)).toBeNull()
+		expect(screen.queryByText("Waiting", { selector: "p" })).toBeNull()
+
+		const card = screen.getByRole("region", { name: "Waiting for a notary" })
+		expect(within(card).getByText("Awaiting notary")).toBeVisible()
+		expect(within(card).getByText("Waiting for an ENP to pick it up.")).toBeVisible()
+		const timer = within(card).getByRole("timer")
+		expect(within(timer).getByText("Notaries can quote for")).toBeVisible()
+		expect(within(timer).getByText(/^\d{2}:\d{2}:\d{2}$/)).toBeVisible()
+		expect(within(timer).getByText(/Certified notaries can send competing quotes/)).toBeVisible()
+		// The timer is folded into the card, not repeated beside it.
+		expect(screen.getAllByText("Notaries can quote for")).toHaveLength(1)
+		expect(screen.getByText("Notarization mode").nextSibling).toHaveTextContent("REN")
+		expect(screen.queryByRole("region", { name: "Transaction summary" })).toBeNull()
+	})
+
+	it("hides the inline QR and opens the share dialog from the QR button", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByLabelText("Claim link for notary")).toBeNull()
+		fireEvent.click(screen.getByRole("button", { name: "Show QR code to share with a notary" }))
+
+		const dialog = screen.getByRole("dialog", { name: "Share with your notary" })
+		expect(
+			within(dialog).getByText(
+				"Your notary can scan the QR code or open the link to see this upload."
+			)
+		).toBeVisible()
+		expect(within(dialog).getByRole("img", { name: /QR code for notary/ })).toBeInTheDocument()
+		expect(within(dialog).getByLabelText("Claim link for notary")).toHaveTextContent(
+			/review=review_123/
+		)
+		expect(within(dialog).getByRole("button", { name: "Copy link" })).toBeVisible()
+	})
+
+	it("lists the documents in the bottom sheet with Replace and Remove", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const sheet = screen.getByRole("region", { name: "Documents" })
+		expect(within(sheet).getByText("2 documents")).toBeVisible()
+		fireEvent.click(within(sheet).getByRole("button", { name: /Documents/, expanded: false }))
+
+		expect(
+			within(sheet).getByText("You can replace or remove a document until a notary sends a quote.")
+		).toBeVisible()
+		expect(within(sheet).getByRole("button", { name: "Preview deed.pdf" })).toBeVisible()
+		expect(within(sheet).getByRole("button", { name: "Replace affidavit.pdf" })).toBeEnabled()
+		expect(within(sheet).getByRole("button", { name: "Remove affidavit.pdf" })).toBeEnabled()
+		expect(within(sheet).getByRole("button", { name: "Remove deed.pdf" })).toBeEnabled()
+		expect(within(sheet).queryByText(/A request needs at least one document/)).toBeNull()
+		// The documents card is replaced by the sheet.
+		expect(screen.queryByText("Documents", { selector: "[data-slot='card-title']" })).toBeNull()
+	})
+
+	it("keeps Remove off the only document and says why", () => {
+		requestData = { ...openRequest, files: [openRequest.files[0]!] }
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const sheet = screen.getByRole("region", { name: "Documents" })
+		fireEvent.click(within(sheet).getByRole("button", { name: /Documents/, expanded: false }))
+		expect(within(sheet).getByRole("button", { name: "Remove affidavit.pdf" })).toBeDisabled()
+		expect(
+			within(sheet).getByText(
+				"A request needs at least one document. Replace this one, or cancel the request instead."
+			)
+		).toBeVisible()
+	})
+
+	it("floats one Cancel and keeps signing parties and the request details", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1)
+		expect(screen.queryByRole("region", { name: "Transaction actions" })).toBeNull()
+		expect(screen.getByRole("region", { name: "Signing parties" })).toBeVisible()
+		expect(screen.getByRole("region", { name: "Request details" })).toBeVisible()
+	})
+
+	it("slims the open lower card to the requested time and recording, without the opt-in line", () => {
+		requestData = {
+			...openRequest,
+			proposedSlots: ["2026-12-04T01:01:00.000Z"],
+			clientRecordingRequested: false,
+		} as DocumentReviewRequest
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const card = screen.getByRole("region", { name: "Request details" })
+		expect(within(card).getByText("Requested time")).toBeVisible()
+		expect(within(card).getByText("Client requested")).toBeVisible()
+		expect(within(card).getByText(/^Fri, Dec 4 · 9:01\s*am$/i)).toBeVisible()
+		expect(within(card).getByText("Recording")).toBeVisible()
+		expect(within(card).getByText("No")).toBeVisible()
+		expect(within(card).queryByText(/opted in/)).toBeNull()
+		expect(within(card).queryByText("ENP")).toBeNull()
+		expect(screen.queryByText("Contact details")).toBeNull()
+		expect(screen.queryByText("Client")).toBeNull()
+		expect(screen.queryByText("Documents", { selector: "p" })).toBeNull()
+	})
+
+	it("drops the repeated notarization mode line inside the signing parties card", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const parties = screen.getByRole("region", { name: "Signing parties" })
+		expect(within(parties).getByText("Luke Client")).toBeVisible()
+		expect(within(parties).queryByText(/Notarization mode/)).toBeNull()
+		expect(screen.getAllByText("Notarization mode")).toHaveLength(1)
+	})
+
+	describe("status pending", () => {
+		const pendingRequest: DocumentReviewRequest = {
+			...openRequest,
+			status: "pending",
+			enpId: "enp_123",
+			enpName: "Atty. Reyes",
+			proposedSlots: ["2026-12-04T01:01:00.000Z"],
+			offersOpenUntil: new Date(Date.now() + 28 * 60_000).toISOString(),
+			files: [openRequest.files[0]!],
+		}
+
+		beforeEach(() => {
+			requestData = pendingRequest
+		})
+
+		it("gives the pending request the redesigned shell with a send-quote timer and no QR", () => {
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.getByRole("link", { name: /Back to upload list/ })).toBeVisible()
+			const card = screen.getByRole("region", { name: "Waiting for a notary" })
+			expect(within(card).getByText("Awaiting review")).toBeVisible()
+			expect(
+				within(card).getByText("Waiting for the ENP to review and send your quote.")
+			).toBeVisible()
+			const timer = within(card).getByRole("timer")
+			expect(within(timer).getByText("Waiting for quote")).toBeVisible()
+			expect(within(timer).getByText(/^\d{2}:\d{2}:\d{2}$/)).toBeVisible()
+			expect(
+				within(timer).getByText(
+					"Your notary has 30 minutes to send a quote. You will review it here once it arrives. If none arrives, cancel and upload again, or book another notary."
+				)
+			).toBeVisible()
+			expect(
+				screen.queryByRole("button", { name: "Show QR code to share with a notary" })
+			).toBeNull()
+			// The card replaces the separate countdown, summary card and approval line.
+			expect(screen.getAllByText("Waiting for quote")).toHaveLength(1)
+			expect(screen.queryByRole("region", { name: "Transaction summary" })).toBeNull()
+			expect(screen.queryByText(/approved this upload and will send a quote next/)).toBeNull()
+			expect(screen.getByText("Notarization mode").nextSibling).toHaveTextContent("REN")
+			expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1)
+			expect(screen.getByRole("region", { name: "Documents" })).toBeVisible()
+		})
+
+		it("shows the ENP and requested time in the lower card with the recording", () => {
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			const card = screen.getByRole("region", { name: "Request details" })
+			expect(within(card).getByText("ENP")).toBeVisible()
+			expect(within(card).getByText("Requested time")).toBeVisible()
+			expect(within(card).getByText("Atty. Reyes")).toBeVisible()
+			expect(within(card).getByText(/^Fri, Dec 4 · 9:01\s*am$/i)).toBeVisible()
+			expect(within(card).getByText("Recording")).toBeVisible()
+			expect(within(card).queryByText(/opted in/)).toBeNull()
+			expect(within(card).queryByText("Client requested")).toBeNull()
+			expect(screen.queryByText("Contact details")).toBeNull()
+			expect(screen.queryByText("Phone")).toBeNull()
+			expect(screen.queryByText("Email")).toBeNull()
+			const parties = screen.getByRole("region", { name: "Signing parties" })
+			expect(within(parties).queryByText(/Notarization mode/)).toBeNull()
+		})
+
+		it("keeps the ENP on the left and leaves the right empty without a requested time", () => {
+			requestData = { ...pendingRequest, proposedSlots: [], enpName: null }
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			const card = screen.getByRole("region", { name: "Request details" })
+			expect(within(card).getByText("ENP")).toBeVisible()
+			expect(within(card).getByText("Not assigned")).toBeVisible()
+			expect(within(card).queryByText("Requested time")).toBeNull()
+		})
+
+		it("floats QChat above the documents sheet, with the unread badge, and opens it", () => {
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			const sheet = screen.getByRole("region", { name: "Documents" })
+			const fab = within(sheet).getByRole("button", { name: "QChat" })
+			expect(within(fab).getByTestId("dm-peer-unread-badge")).toHaveAttribute(
+				"data-peer",
+				"enp_123"
+			)
+			// One QChat only: not in the top card, not duplicated elsewhere.
+			expect(screen.getAllByRole("button", { name: /QChat/ })).toHaveLength(1)
+			const card = screen.getByRole("region", { name: "Waiting for a notary" })
+			expect(within(card).queryByRole("button", { name: /QChat/ })).toBeNull()
+			// Bottom stays the single Cancel; no Review quote while pending.
+			expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1)
+			expect(screen.queryByRole("button", { name: "Review quote" })).toBeNull()
+
+			expect(screen.queryByTestId("qchat-sheet-open")).toBeNull()
+			fireEvent.click(fab)
+			expect(screen.getByTestId("qchat-sheet-open")).toBeInTheDocument()
+		})
+
+		it("keeps the QChat button on the sheet's top edge when the sheet opens", () => {
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			const sheet = screen.getByRole("region", { name: "Documents" })
+			fireEvent.click(within(sheet).getByRole("button", { name: /Documents/, expanded: false }))
+			expect(within(sheet).getByRole("button", { name: "QChat" })).toBeVisible()
+		})
+
+		describe("quote sent", () => {
+			const quoteSentRequest: DocumentReviewRequest = {
+				...pendingRequest,
+				status: "quote_sent",
+				quoteSentAt: "2026-12-04T01:00:00.000Z",
+				quoteExpiresAt: new Date(Date.now() + 40 * 60_000).toISOString(),
+				quoteTotalPhp: 1500,
+				offersOpenUntil: new Date(Date.now() + 10 * 60_000).toISOString(),
+			}
+
+			beforeEach(() => {
+				requestData = quoteSentRequest
+			})
+
+			it("extends the redesigned shell: chip, client line, no waiting timer", () => {
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.getByRole("link", { name: /Back to upload list/ })).toBeVisible()
+				const card = screen.getByRole("region", { name: "Waiting for a notary" })
+				expect(within(card).getByText("Quote sent")).toBeVisible()
+				expect(
+					within(card).getByText("Your quote is ready. Review and pay it to confirm the session.")
+				).toBeVisible()
+				expect(within(card).queryByRole("timer")).toBeNull()
+				expect(screen.queryByText("Waiting for quote")).toBeNull()
+				expect(screen.getByText("Notarization mode").nextSibling).toHaveTextContent("REN")
+				expect(screen.getByRole("region", { name: "Documents" })).toBeVisible()
+				expect(screen.queryByText("Contact details")).toBeNull()
+				const lower = screen.getByRole("region", { name: "Request details" })
+				expect(within(lower).getByText("ENP")).toBeVisible()
+				expect(within(lower).getByText("Atty. Reyes")).toBeVisible()
+				expect(within(lower).getByText("Requested time")).toBeVisible()
+				expect(within(lower).getByText("Recording")).toBeVisible()
+				expect(
+					within(screen.getByRole("region", { name: "Signing parties" })).queryByText(
+						/Notarization mode/
+					)
+				).toBeNull()
+			})
+
+			it("keeps the quote payment countdown", () => {
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.getByText("Time left to pay")).toBeVisible()
+			})
+
+			it("pins Cancel on the left and a filled Review quote on the right", () => {
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				const cancel = screen.getByRole("button", { name: "Cancel" })
+				const review = screen.getByRole("button", { name: "Review quote" })
+				expect(screen.getAllByRole("button", { name: "Review quote" })).toHaveLength(1)
+				expect(cancel.parentElement).toBe(review.parentElement)
+				expect(
+					cancel.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING
+				).toBeTruthy()
+				expect(review.className).toContain("bg-primary")
+				expect(cancel.className).toContain("text-destructive")
+				expect(cancel.className).not.toContain("bg-primary")
+				expect(screen.getByRole("button", { name: "QChat" })).toBeVisible()
+			})
+
+			it("leaves Cancel alone while a payment proof is pending", () => {
+				paymentStatusData = { paid: false, externalPayment: { proofStatus: "submitted" } }
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible()
+				expect(screen.queryByRole("button", { name: "Review quote" })).toBeNull()
+			})
+
+			it("opens nothing editable on the documents: no Replace or Remove", () => {
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.queryByRole("button", { name: /^Replace / })).toBeNull()
+				expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull()
+			})
+
+			it("stays the desktop layout on a wide screen", () => {
+				viewport.mobile = false
+				render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+				expect(screen.queryByRole("region", { name: "Waiting for a notary" })).toBeNull()
+				expect(screen.getByText("Contact details")).toBeVisible()
+				expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+			})
+		})
+
+		it("leaves the desktop pending layout as it was", () => {
+			viewport.mobile = false
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("region", { name: "Waiting for a notary" })).toBeNull()
+			expect(screen.getByText("Contact details")).toBeVisible()
+			expect(screen.getAllByText("Atty. Reyes").length).toBeGreaterThan(0)
+			expect(screen.getByText(/approved this upload and will send a quote next/)).toBeVisible()
+		})
+	})
+
+	it("keeps QR in the top card and shows no QChat while still waiting for an ENP", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const card = screen.getByRole("region", { name: "Waiting for a notary" })
+		expect(
+			within(card).getByRole("button", { name: "Show QR code to share with a notary" })
+		).toBeVisible()
+		expect(screen.queryByRole("button", { name: /QChat/ })).toBeNull()
+		expect(screen.queryByRole("button", { name: "Review quote" })).toBeNull()
+	})
+
+	it("leaves the desktop layout as it was", () => {
+		viewport.mobile = false
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("region", { name: "Waiting for a notary" })).toBeNull()
+		expect(screen.getByText("Shared pool — waiting for a notary to approve")).toBeVisible()
+		expect(screen.getByLabelText("Claim link for notary")).toBeVisible()
+		expect(screen.getByText("Documents", { selector: "[data-slot='card-title']" })).toBeVisible()
 	})
 })

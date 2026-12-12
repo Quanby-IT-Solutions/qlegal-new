@@ -61,6 +61,24 @@ export function notaryDetailValues(notary: RenderedNotary, mode: NotarizationMod
 	]
 }
 
+/** What a signer-table cell prints when the act has no signer for it (RON-235). */
+export const CERTIFICATE_NOT_APPLICABLE = "N/A"
+
+/**
+ * The one signer-table row of a certificate no principal signs (RON-235: a Certified True Copy,
+ * certified by the ENP alone). NAME OF SIGNERS, VALID ID AND NUMBER and DATE AND PLACE OF
+ * ISSUANCE each print "N/A"; one row keeps the singular wording and the table's geometry.
+ */
+export const CERTIFICATE_NOT_APPLICABLE_AFFIANT = Object.freeze({
+	fullName: CERTIFICATE_NOT_APPLICABLE,
+	competentEvidence: Object.freeze({
+		idType: CERTIFICATE_NOT_APPLICABLE,
+		idNumber: "",
+		issuedOn: "",
+		issuedPlace: CERTIFICATE_NOT_APPLICABLE,
+	}),
+})
+
 /**
  * The "valid ID and number" cell for one signer.
  *
@@ -76,6 +94,9 @@ export function signerIdentityText(
 ): string {
 	const type = idType.trim()
 	const number = idNumber.trim()
+	// RON-235: a row with no signer (a Certified True Copy) prints a bare "N/A", not "N/A ID Number:".
+	if (!number && type.toUpperCase() === CERTIFICATE_NOT_APPLICABLE)
+		return CERTIFICATE_NOT_APPLICABLE
 	if (layoutVersion === CERTIFICATE_REFERENCE_LAYOUT_VERSION) {
 		return `${type ? `${type} ` : ""}ID Number:${number ? ` ${number}` : ""}`
 	}
@@ -108,10 +129,10 @@ export function certificateNotarialRegistryId(value: string | null | undefined):
  * The eDST detail block's five lines, in printed order.
  *
  * ```
- * PHP 30.00            the amount paid
+ * PHP 30.00            the amount paid (or "PHP 30.00 / PHP 45.00" for N stamps)
  * 2502342342342342     the reference number
  * 05.Nov.2026 08.33    when it was paid
- * DS114                the BIR documentary-stamp form code
+ * DS114                the BIR ATC (or "DS2114 / DS0100" for N stamps)
  * Affidavit            the instrument type it was paid for
  * ```
  *
@@ -123,6 +144,13 @@ export function certificateNotarialRegistryId(value: string | null | undefined):
  * box visibly reflows when the document is notarized, or a reader of the sealed
  * page finds the amount on the form-code line. One function makes that a
  * property of the code rather than two files agreeing.
+ *
+ * ## Why joined amounts / ATCs when count ≥ 2
+ *
+ * The certificate's eDST box is a fixed five-line slot (v11 draws at most five).
+ * Each stamp still contributes its own amount and ATC; they share the
+ * transaction, payment time, and document type. Joining on the amount and ATC
+ * lines keeps every stamp visible without growing frozen geometry.
  *
  * ## Why an empty array rather than five empty strings
  *
@@ -143,14 +171,35 @@ export function edstDetailLines(input: {
 	paidAt?: Date | null
 	dsCode?: string | null
 	docType?: string | null
+	/** Preferred when the instrument has more than one stamp. */
+	stamps?: ReadonlyArray<{ amount?: string | null; dsCode?: string | null }> | null
 }): string[] {
 	if (input.status !== "PAID") return []
 	const clean = (value: string | null | undefined) => value?.trim() ?? ""
+	const stampRows = (input.stamps ?? [])
+		.map(stamp => ({ amount: clean(stamp.amount), dsCode: clean(stamp.dsCode) }))
+		.filter(stamp => stamp.amount || stamp.dsCode)
+
+	const amountLine =
+		stampRows.length > 1
+			? stampRows
+					.map(stamp => stamp.amount)
+					.filter(Boolean)
+					.join(" / ")
+			: stampRows[0]?.amount || clean(input.amount)
+	const dsCodeLine =
+		stampRows.length > 1
+			? stampRows
+					.map(stamp => stamp.dsCode)
+					.filter(Boolean)
+					.join(" / ")
+			: stampRows[0]?.dsCode || clean(input.dsCode)
+
 	return [
-		clean(input.amount),
+		amountLine,
 		clean(input.reference),
 		input.paidAt ? formatEdstPaidAt(input.paidAt) : "",
-		clean(input.dsCode),
+		dsCodeLine,
 		clean(input.docType),
 	]
 }
@@ -200,6 +249,7 @@ export function resolvedCertificateValues(
 			paidAt: snapshot.edstPaidAt,
 			dsCode: snapshot.edstDsCode,
 			docType: snapshot.edstDocType,
+			stamps: snapshot.edstStamps,
 		}),
 		notaryName: notary.name,
 		notaryRollLines: [
@@ -212,6 +262,8 @@ export function resolvedCertificateValues(
 			value: certificateDetailValues(snapshot)[index] ?? "",
 		})),
 		swornDate: formatManilaSwornDate(snapshot.notarizedAt),
+		// QLegal host patch (T-015b).
+		...(snapshot.clauseOverride ? { clauseOverride: snapshot.clauseOverride } : {}),
 		signedStamp: `Digitally signed on ${formatManilaSignedStamp(snapshot.notarizedAt)}`,
 		ipLocation: `IP Geolocation: ${
 			snapshot.ipLocation?.trim() ? snapshot.ipLocation : "Not available"

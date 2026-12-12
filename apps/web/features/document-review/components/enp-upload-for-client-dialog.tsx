@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import { File01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -39,14 +40,22 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { isGuidedUploadEnabled } from "@/core/lib/guided-upload-flag"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { fetchFileBlob } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import { uploadDocumentReviewFileForClient } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { CreatePageGuide } from "@/features/document-review/components/create-page-guide"
+import {
+	consumePendingRenotarizationHandoff,
+	setPendingRenotarizationFeeRemarksByFile,
+	type RenotarizationHandoffPayload,
+} from "@/features/registry/lib/renotarization-handoff"
 
 import {
 	useCreateEnpDocumentReviewWithQuoteMutation,
 	useEnpClientsQuery,
 } from "../api/document-review.hooks"
+import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import {
 	HYBRID_CLIENT_APPEARANCE_OPTIONS,
 	SESSION_MODE_OPTIONS,
@@ -54,6 +63,7 @@ import {
 	type WizardSessionMode,
 } from "../lib/constants"
 import { deriveGuidedSteps } from "../lib/guided-upload-steps"
+import { reuploadRenotarizationSiblingFiles } from "../lib/seed-renotarization-upload"
 import { splitUploaderDisplayName, type UploaderIdentity } from "../lib/upload-document-draft"
 import { useUploadGuide } from "../lib/use-upload-guide"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
@@ -121,6 +131,7 @@ export function buildDraftRequest(args: {
 			feePhp: null,
 			feeRemarks: null,
 			edstCount: 0,
+			edstStamps: [],
 			signingMode: signingDetails?.mode ?? "live",
 			expectedSessionSignerCount: seats.expectedSessionSignerCount,
 			sessionSignerRoles: seats.sessionSignerRoles,
@@ -224,11 +235,24 @@ export function buildDraftRequest(args: {
 	} as DocumentReviewRequest
 }
 
-export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: boolean }) {
+/** Opens the dialog from a caller's own trigger (the ENP mobile upload sheet). */
+export type EnpUploadForClientDialogHandle = { open: () => void }
+
+export function EnpUploadForClientDialog({
+	pageLayout = false,
+	showTrigger = true,
+	openRef,
+}: {
+	pageLayout?: boolean
+	/** Hide the "Upload for client" button when the caller provides its own trigger. */
+	showTrigger?: boolean
+	openRef?: React.Ref<EnpUploadForClientDialogHandle>
+}) {
 	const router = useRouter()
 	const [previewIndex, setPreviewIndex] = React.useState(0)
 	const pageTopRef = React.useRef<HTMLDivElement>(null)
 	const [open, setOpen] = React.useState(pageLayout)
+	React.useImperativeHandle(openRef, () => ({ open: () => setOpen(true) }), [])
 	const [step, setStep] = React.useState<"details" | "documentDetails" | "quote">("details")
 	const [selectedClient, setSelectedClient] = React.useState<EnpClient | null>(null)
 	const [clientSearch, setClientSearch] = React.useState("")
@@ -243,6 +267,9 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 	const [documentPayloads, setDocumentPayloads] = React.useState<OnBehalfUploadDocumentPayload[]>(
 		[]
 	)
+	const [renotarizationHandoff, setRenotarizationHandoff] =
+		React.useState<RenotarizationHandoffPayload | null>(null)
+	const renotarizationSeedStartedRef = React.useRef(false)
 	const documentDetailsRef = React.useRef<OnBehalfUploadDocumentDetailsStepHandle>(null)
 	const requestScrollRef = React.useRef<HTMLDivElement>(null)
 	const requestRootRef = React.useRef<HTMLDivElement>(null)
@@ -252,8 +279,20 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 		return () => window.clearTimeout(timer)
 	}, [clientSearch])
 
+	React.useEffect(() => {
+		if (!pageLayout || !open) return
+		const handoff = consumePendingRenotarizationHandoff()
+		if (!handoff) return
+		setRenotarizationHandoff(handoff)
+		renotarizationSeedStartedRef.current = false
+	}, [pageLayout, open])
+
 	const profileQ = useAuthProfileMeQuery()
-	const clientsQ = useEnpClientsQuery(debouncedClientSearch, open && !selectedClient)
+	const clientsQ = useEnpClientsQuery(
+		debouncedClientSearch,
+		open && (!selectedClient || Boolean(renotarizationHandoff))
+	)
+	const appointmentQ = useAppointmentQuery(renotarizationHandoff?.appointmentId ?? undefined)
 	const createMutation = useCreateEnpDocumentReviewWithQuoteMutation()
 
 	const clients = clientsQ.data ?? []
@@ -261,6 +300,83 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 	const isFirmEnp = profileQ.data?.activeContext === "firm"
 	const canContinueToDetails =
 		Boolean(enpUserId) && Boolean(selectedClient) && uploadedDocs.length > 0 && !docsUploading
+
+	React.useEffect(() => {
+		if (!renotarizationHandoff || selectedClient) return
+		const appointment = appointmentQ.data
+		if (!appointment?.clientId) return
+		const matched = clients.find(client => client.id === appointment.clientId)
+		if (matched) {
+			setSelectedClient(matched)
+			return
+		}
+		setSelectedClient({
+			id: appointment.clientId,
+			name: appointment.clientName || "Client",
+			email: "",
+		})
+	}, [renotarizationHandoff, selectedClient, appointmentQ.data, clients])
+
+	React.useEffect(() => {
+		if (!renotarizationHandoff || !selectedClient || renotarizationSeedStartedRef.current) return
+		renotarizationSeedStartedRef.current = true
+		const handoff = renotarizationHandoff
+		const client = selectedClient
+		let cancelled = false
+
+		async function seed() {
+			setDocsUploading(true)
+			try {
+				const { docs, remarksByFileObjectId, failedCount } =
+					await reuploadRenotarizationSiblingFiles({
+						siblings: handoff.siblings,
+						fetchBlob: fetchFileBlob,
+						uploadFile: file =>
+							uploadDocumentReviewFileForClient({
+								file,
+								clientUserId: client.id,
+								clientEmail: client.email,
+							}),
+					})
+				if (cancelled) return
+				if (docs.length === 0) {
+					toast.error(
+						"Could not restore cancelled documents for renotarization. Attach files manually."
+					)
+					return
+				}
+				setPendingRenotarizationFeeRemarksByFile(remarksByFileObjectId)
+				setUploadedDocs(docs)
+				if (failedCount > 0) {
+					toast.warning(
+						`Restored ${docs.length} of ${handoff.siblings.length} documents. Attach any missing files manually.`
+					)
+				} else {
+					toast.success(
+						docs.length === 1
+							? "Restored cancelled document for renotarization."
+							: `Restored ${docs.length} cancelled documents for renotarization.`
+					)
+				}
+				setStep("documentDetails")
+			} catch (error) {
+				if (cancelled) return
+				renotarizationSeedStartedRef.current = false
+				toast.error(
+					error instanceof Error
+						? error.message
+						: "Could not restore cancelled documents for renotarization."
+				)
+			} finally {
+				if (!cancelled) setDocsUploading(false)
+			}
+		}
+
+		void seed()
+		return () => {
+			cancelled = true
+		}
+	}, [renotarizationHandoff, selectedClient])
 
 	const clientUploader = React.useMemo<UploaderIdentity | null>(() => {
 		if (!selectedClient) return null
@@ -345,6 +461,8 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 		setUploadedDocs([])
 		setDocsUploading(false)
 		setDocumentPayloads([])
+		setRenotarizationHandoff(null)
+		renotarizationSeedStartedRef.current = false
 		createMutation.reset()
 	}
 
@@ -411,7 +529,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 						displayName: doc.displayName,
 					}))
 		try {
-			await createMutation.mutateAsync({
+			const created = await createMutation.mutateAsync({
 				...quote,
 				clientUserId: selectedClient.id,
 				clientEmail: selectedClient.email,
@@ -421,10 +539,11 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
 				documents,
 			})
+			toast.success(`Sent to ${selectedClient.name}. They can pay the quote right away.`)
+			return { quoteAppointmentId: created.quoteAppointmentId }
 		} catch (error) {
 			throw new Error(getOrpcMutationErrorMessage(error, "Could not send the document"))
 		}
-		toast.success(`Sent to ${selectedClient.name}. They can pay the quote right away.`)
 	}
 
 	const clientFields = (
@@ -617,7 +736,14 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 				if (pageLayout) setStep("documentDetails")
 				else close()
 			}}
-			onSent={pageLayout ? resetForm : undefined}
+			onSent={sent => {
+				const appointmentPath = appointmentPathAfterQuoteSent(sent.quoteAppointmentId)
+				if (appointmentPath) {
+					router.push(appointmentPath as Route)
+					return
+				}
+				if (pageLayout) resetForm()
+			}}
 			draft={{
 				pending: createMutation.isPending,
 				error: createMutation.error,
@@ -772,16 +898,18 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 
 	return (
 		<>
-			<Button
-				type="button"
-				variant="default"
-				size="lg"
-				className="h-10 shrink-0 rounded-xl"
-				onClick={() => setOpen(true)}
-			>
-				<HugeiconsIcon icon={File01Icon} className="mr-1.5 size-4" />
-				Upload for client
-			</Button>
+			{showTrigger ? (
+				<Button
+					type="button"
+					variant="default"
+					size="lg"
+					className="h-10 shrink-0 rounded-xl"
+					onClick={() => setOpen(true)}
+				>
+					<HugeiconsIcon icon={File01Icon} className="mr-1.5 size-4" />
+					Upload for client
+				</Button>
+			) : null}
 
 			<Dialog
 				open={open && step === "details"}
@@ -848,8 +976,8 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 					<DialogHeader className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
 						<DialogTitle>Document details</DialogTitle>
 						<DialogDescription>
-							Fill in the same document type, notarial act or request, purpose, and signing parties
-							the client would enter when uploading.
+							Fill in the same document type, notarial act, purpose, and signing parties the client
+							would enter when uploading.
 						</DialogDescription>
 					</DialogHeader>
 

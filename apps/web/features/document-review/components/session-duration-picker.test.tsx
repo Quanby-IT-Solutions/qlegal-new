@@ -54,4 +54,25 @@ describe("SessionDurationPicker", () => {
 		await user.click(screen.getByRole("radio", { name: /2 Hours/i }))
 		expect(onChange).toHaveBeenCalledWith(120)
 	})
+
+	it("mobile compact: a Session duration heading whose info button toggles the recommendation", async () => {
+		const user = userEvent.setup()
+		render(<SessionDurationPicker value={30} onChange={() => {}} documentCount={5} mobileCompact />)
+		expect(screen.getByRole("heading", { name: /Session duration/ })).toBeInTheDocument()
+		expect(screen.getByText("Choose how long to book.", { exact: false })).toHaveClass(
+			"max-md:hidden"
+		)
+		const info = screen.getByRole("button", { name: "Recommended session duration" })
+		const tip = screen.getByRole("tooltip", { hidden: true })
+		expect(info).toHaveAttribute("aria-expanded", "false")
+		expect(tip).not.toBeVisible()
+		await user.click(info)
+		expect(info).toHaveAttribute("aria-expanded", "true")
+		expect(tip).toBeVisible()
+		expect(tip).toHaveTextContent("Recommended Session Duration")
+		expect(tip).toHaveTextContent(REN_SESSION_DURATION_ADVISORY)
+		expect(tip).toHaveTextContent(REN_SESSION_DURATION_ADVISORY_EXTENSION)
+		await user.click(info)
+		expect(tip).not.toBeVisible()
+	})
 })

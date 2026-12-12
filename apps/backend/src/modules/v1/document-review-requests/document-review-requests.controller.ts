@@ -330,6 +330,17 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.startCtcCertification)
+	async startCtcCertification(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.startCtcCertification).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.startCtcCertification(qlegal, input.id)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.getCtcLetterPdf)
 	async getCtcLetterPdf(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.getCtcLetterPdf).handler(
@@ -416,7 +427,7 @@ export class DocumentReviewRequestsController {
 			async ({ input, context }) => {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session, req)
-				return this.service.getClientKycId(qlegal, input.id)
+				return this.service.getClientKycId(qlegal, input.id, input.fileObjectId)
 			}
 		)
 	}
@@ -442,5 +453,36 @@ export class DmsNotarizedResultsController {
 		res.setHeader("Cache-Control", "private, no-store")
 		res.setHeader("X-Content-Type-Options", "nosniff")
 		res.send(bytes)
+	}
+
+	/** RON-151: the certified copy (sealed PDF) of a released Certified True Copy. */
+	@Get(":id/ctc-certified-pdf")
+	async ctcCertifiedPdf(
+		@Req() req: Request,
+		@Session() session: UserSession,
+		@Param("id") id: string,
+		@Res() res: Response
+	) {
+		requireAuthSession(session)
+		const ctx = resolveQlegalContext({}, session, req)
+		const download =
+			req.query["download"] === "1" ||
+			req.query["download"] === "true" ||
+			req.query["download"] === "attachment"
+		await this.service.streamCtcCertifiedPdf(ctx, id, res, { download })
+	}
+
+	/** RON-151: the password that opens the certified copy, if it has one. */
+	@Get(":id/ctc-certified-pdf/password")
+	async ctcCertifiedPdfPassword(
+		@Req() req: Request,
+		@Session() session: UserSession,
+		@Param("id") id: string,
+		@Res({ passthrough: true }) res: Response
+	) {
+		requireAuthSession(session)
+		const ctx = resolveQlegalContext({}, session, req)
+		res.setHeader("Cache-Control", "private, no-store")
+		return this.service.getCtcCertifiedCopyPassword(ctx, id)
 	}
 }

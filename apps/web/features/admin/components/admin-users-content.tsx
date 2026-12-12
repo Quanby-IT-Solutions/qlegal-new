@@ -92,6 +92,7 @@ import {
 	useSoftDeleteUserMutation,
 	useSyncEnpScCommissionFromScMutation,
 } from "@/features/admin/api/admin.hooks"
+import { AdminManualIdDialog } from "@/features/admin/components/admin-manual-id-dialog"
 import { AdminUserRoleCell } from "@/features/admin/components/admin-user-role-cell"
 import { AdminUserRoleChangeDialog } from "@/features/admin/components/admin-user-role-change-dialog"
 import { adminCertificateViewHref } from "@/features/admin/lib/admin-certificate-view-url"
@@ -233,8 +234,14 @@ export function AdminUsersContent() {
 		option: AdminRoleOption
 	} | null>(null)
 
-	const [searchInput, setSearchInput] = React.useState("")
-	const [search, setSearch] = React.useState("")
+	const [searchInput, setSearchInput] = React.useState(() => {
+		if (typeof window === "undefined") return ""
+		return new URLSearchParams(window.location.search).get("search")?.trim() ?? ""
+	})
+	const [search, setSearch] = React.useState(() => {
+		if (typeof window === "undefined") return ""
+		return new URLSearchParams(window.location.search).get("search")?.trim() ?? ""
+	})
 	const [roleFilter, setRoleFilter] = React.useState<AdminUserRole | "all">("all")
 	const [partnerFilter, setPartnerFilter] = React.useState<string | "all">("all")
 	const [accountTierFilter, setAccountTierFilter] = React.useState<AccountTier | "all">("all")
@@ -717,6 +724,11 @@ export function AdminUsersContent() {
 													<span className="text-muted-foreground text-xs capitalize">
 														{user.identityStatus}
 													</span>
+													{user.manualIdentity ? (
+														<Badge variant="outline" className="font-normal">
+															Manual ID
+														</Badge>
+													) : null}
 													{user.kycBypass ? (
 														<Badge variant="outline" className="font-normal">
 															eKYC + liveness bypass
@@ -1029,6 +1041,7 @@ type PendingDialog =
 	| "editScStatus"
 	| "promoteEnp"
 	| "kycBypass"
+	| "manualId"
 	| "accountTier"
 	| "grantQredits"
 	| null
@@ -1207,6 +1220,9 @@ function AdminUserActionsMenu({
 							<DropdownMenuItem onClick={() => openDialog("kycBypass")}>
 								{kycBypassed ? "Remove eKYC & liveness bypass" : "Bypass eKYC & liveness"}
 							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => openDialog("manualId")}>
+								{user.manualIdentity ? "View or replace manual ID" : "Upload manual ID"}
+							</DropdownMenuItem>
 						</>
 					) : null}
 					{canSetAccountTier ? (
@@ -1365,6 +1381,14 @@ function AdminUserActionsMenu({
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
+
+			{canPromoteEnp ? (
+				<AdminManualIdDialog
+					user={user}
+					open={pendingDialog === "manualId"}
+					onOpenChange={open => !open && closeDialog()}
+				/>
+			) : null}
 
 			<AlertDialog
 				open={pendingDialog === "kycBypass"}

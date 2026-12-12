@@ -7,6 +7,7 @@ import {
 	type NotarizationDocumentDetails,
 } from "./notarization-request-details"
 import {
+	signerDisplayNumber,
 	signerUsesRen,
 	validateUploadDocumentDraft,
 	type UploadDocumentDraft,
@@ -77,6 +78,11 @@ export interface DeriveGuidedStepsInput {
 	includeAppointment?: boolean
 	/** ENP upload-for-client: walk session mode between client and files. Default false. */
 	includeSessionMode?: boolean
+	/**
+	 * Client upload: the notary picks the notarial act and document type on the quote, so the
+	 * guide skips them and asks for the number of signers. Default false.
+	 */
+	clientMinimal?: boolean
 }
 
 const FIELD_HINT_PICK = "Pick an option"
@@ -86,51 +92,63 @@ function docSteps(
 	index: number,
 	total: number,
 	lockedMode: DocumentNotarizationMode | null,
-	uploaderEmail: string | null | undefined
+	uploaderEmail: string | null | undefined,
+	clientMinimal = false
 ): GuidedStep[] {
 	const steps: GuidedStep[] = []
 	const { info, draft } = doc
 	const f = doc.fileObjectId
 	const prefix = total > 1 ? `Document ${index + 1}: ` : ""
-	const mustBeUnsigned = notarialActRequiresUnsigned(info.notarizationType)
-	const infoErr = notarizationDocumentDetailsFieldErrors(info)
+	const mustBeUnsigned = clientMinimal ? false : notarialActRequiresUnsigned(info.notarizationType)
+	const infoErr = notarizationDocumentDetailsFieldErrors(info, {
+		requireDocumentType: !clientMinimal,
+		requirePurpose: !clientMinimal,
+	})
 	const draftErr = validateUploadDocumentDraft(draft, {
 		uploaderEmail,
 		requireUnsigned: mustBeUnsigned,
+		signerCountWording: clientMinimal,
+		signersByNotary: clientMinimal,
 	})
 	const key = `d${index}`
 	const add = (
 		step: Omit<GuidedStep, "wizard" | "docIndex" | "prefilled"> & { prefilled?: boolean }
 	) => steps.push({ wizard: "details", docIndex: index, prefilled: false, ...step })
 
-	add({
-		id: `${f}:act`,
-		label: `${prefix}Notarial act / request`,
-		hint: "Acknowledgment is preselected: confirm or change it",
-		kind: "confirm",
-		valid: true,
-		canContinue: true,
-		prefilled: true,
-		anchor: `${key}-act`,
-	})
-	add({
-		id: `${f}:doc-type`,
-		label: `${prefix}Select Document Type`,
-		hint: "Pick a type from the list",
-		kind: "select",
-		valid: !infoErr.documentTypeSelection && !infoErr.customDocumentType,
-		canContinue: true,
-		anchor: `${key}-doc-type`,
-		autoKey:
-			info.documentTypeSelection &&
-			info.documentTypeSelection !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE
-				? info.documentTypeSelection
-				: undefined,
-	})
+	if (!clientMinimal) {
+		add({
+			id: `${f}:act`,
+			label: `${prefix}Notarial act`,
+			hint: "Acknowledgment is preselected: confirm or change it",
+			kind: "confirm",
+			valid: true,
+			canContinue: true,
+			prefilled: true,
+			anchor: `${key}-act`,
+		})
+		add({
+			id: `${f}:doc-type`,
+			label: `${prefix}Select Document Type`,
+			hint: "Pick a type from the list",
+			kind: "select",
+			valid: !infoErr.documentTypeSelection && !infoErr.customDocumentType,
+			canContinue: true,
+			anchor: `${key}-doc-type`,
+			autoKey:
+				info.documentTypeSelection &&
+				info.documentTypeSelection !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE
+					? info.documentTypeSelection
+					: undefined,
+		})
+	}
 	add({
 		id: `${f}:purpose`,
-		label: `${prefix}Purpose of notarization`,
-		hint: "Type it, then press Enter or Continue",
+		label: clientMinimal
+			? `${prefix}Purpose of notarization (optional)`
+			: `${prefix}Purpose of notarization`,
+		hint: clientMinimal
+			? "Type it, or press Continue to skip"
+			: "Type it, then press Enter or Continue",
 		kind: "text",
 		valid: !infoErr.purposeOfNotarization,
 		canContinue: true,
@@ -138,11 +156,15 @@ function docSteps(
 	})
 	add({
 		id: `${f}:party`,
-		label: `${prefix}Who signs this document?`,
-		hint: FIELD_HINT_PICK,
-		kind: "choice",
+		label: clientMinimal ? `${prefix}Number of signers` : `${prefix}Who signs this document?`,
+		hint: clientMinimal
+			? "Starts at 1. Use + to add more signers, then press Continue"
+			: FIELD_HINT_PICK,
+		// Client upload starts at 1 signer: the client confirms it (or adds more first).
+		kind: clientMinimal ? "confirm" : "choice",
 		valid: !draftErr.partyType,
-		canContinue: false,
+		canContinue: clientMinimal,
+		prefilled: clientMinimal,
 		anchor: `${key}-party`,
 		autoKey: draft.partyType ?? undefined,
 	})
@@ -151,18 +173,24 @@ function docSteps(
 		add({
 			id: `${f}:mode`,
 			label: `${prefix}How will you meet the notary?`,
-			hint: FIELD_HINT_PICK,
-			kind: "choice",
+			hint: clientMinimal ? "Preselected: confirm or change it" : FIELD_HINT_PICK,
+			kind: clientMinimal ? "confirm" : "choice",
 			valid: !draftErr.mode,
-			canContinue: false,
+			canContinue: clientMinimal,
+			prefilled: clientMinimal,
 			anchor: `${key}-mode`,
 			autoKey: draft.mode ?? undefined,
 		})
 	}
+	// Client upload: the notary adds each signer and sets Pre-signed or For signature on
+	// the quote, so the client has no signer steps.
+	if (clientMinimal) return steps
 	const multiple = draft.partyType === "multiple"
 	const signers = multiple ? draft.signers : draft.signers.slice(0, 1)
 	signers.forEach((signer, i) => {
-		const who = signer.isUploader ? "You" : `Signer ${i + 1}`
+		// "I am not a signer": the uploader has no signer steps.
+		if (signer.isUploader && draft.uploaderNotSigner) return
+		const who = signer.isUploader ? "You" : `Signer ${signerDisplayNumber(draft, i)}`
 		const at = (field: string) => draftErr[`signers.${i}.${field}`]
 		const a = (field: string) => `${key}-s${i}-${field}`
 		const id = (field: string) => `${f}:s${i}-${field}`
@@ -190,7 +218,7 @@ function docSteps(
 			prefilled: signer.isUploader,
 			anchor: a("name"),
 		})
-		if (!signer.isUploader) {
+		if (!signer.isUploader && !clientMinimal) {
 			add({
 				id: id("role"),
 				label: `${prefix}${who}: role`,
@@ -202,7 +230,7 @@ function docSteps(
 				autoKey: signer.role ?? undefined,
 			})
 		}
-		if (signer.role === "client" && !signerUsesRen(draft, signer)) {
+		if (!clientMinimal && signer.role === "client" && !signerUsesRen(draft, signer)) {
 			add({
 				id: id("capacity"),
 				label: `${prefix}${who}: ${signer.isUploader ? "who are you signing for" : "who they are signing for"}`,
@@ -214,7 +242,7 @@ function docSteps(
 				autoKey: signer.capacity ?? undefined,
 			})
 		}
-		if (!mustBeUnsigned) {
+		if (!mustBeUnsigned && !clientMinimal) {
 			add({
 				id: id("signed"),
 				label: `${prefix}${who}: already signed?`,
@@ -351,7 +379,14 @@ export function deriveGuidedSteps(input: DeriveGuidedStepsInput): GuidedStep[] {
 	}
 
 	const perDoc = input.docs.map((doc, index) =>
-		docSteps(doc, index, input.docs.length, input.lockedMode, input.uploaderEmail)
+		docSteps(
+			doc,
+			index,
+			input.docs.length,
+			input.lockedMode,
+			input.uploaderEmail,
+			input.clientMinimal ?? false
+		)
 	)
 	perDoc.forEach((docList, index) => {
 		const doc = input.docs[index]!

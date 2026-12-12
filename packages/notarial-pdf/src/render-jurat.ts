@@ -180,9 +180,16 @@ export type JuratSnapshot = {
 	edstPaidAt?: Date | null
 	edstDsCode?: string | null
 	edstDocType?: string | null
+	/** Per-stamp amount + ATC when the instrument carries more than one stamp. */
+	edstStamps?: ReadonlyArray<{ amount?: string | null; dsCode?: string | null }> | null
 	enb: JuratEnb
 	/** Live Notarial Registry ID. Carried on the snapshot; the sealed PDF does not print it. */
 	notarialRegistryId?: string
+	/**
+	 * QLegal host patch (T-015b): the host's own clause wording for a non-CTC act, which the
+	 * act's resolve redraws instead of the template. `{{pages}}` is filled at draw time.
+	 */
+	clauseOverride?: string
 	verifyUrl: string
 	/** PNG or JPEG bytes. The snapshot stores only a storage path. */
 	sealImage: Uint8Array

@@ -1,4 +1,7 @@
 import {
+	concatTransformationMatrix,
+	popGraphicsState,
+	pushGraphicsState,
 	rgb,
 	StandardFontEmbedder,
 	StandardFonts,
@@ -16,6 +19,7 @@ import {
 	BORDER,
 	CERTIFICATE_V11,
 	CLAUSE_PARAGRAPH_GAP,
+	mapRectToPage,
 	rectT,
 	ROW_PITCH,
 	shiftFor,
@@ -32,6 +36,7 @@ import {
 	drawClauseParagraphs,
 	type ClauseMetrics,
 } from "./clause-paragraphs.js"
+import { substituteClauseTokens } from "./clause-tokens.js"
 import { NotarialRenderError } from "./errors.js"
 import { sanitizeWinAnsi, wrapText } from "./render-jurat.js"
 import type {
@@ -142,6 +147,47 @@ function ellipsize(text: string, font: PDFFont, size: number, maxWidth: number):
 	return ""
 }
 
+/**
+ * Signer-table cell lines. Prefer wrapping over clipping a legal ID number.
+ *
+ * Identity cells of the form `<type> ID Number: <number>` break before
+ * `ID Number:` when the whole string does not fit, so the number usually lands
+ * intact on the second line. Other cells wrap on spaces. At most two lines fit
+ * the fixed {@link ROW_PITCH}; a leftover overflow is ellipsized on the last
+ * line only.
+ */
+export function fitSignerCellLines(
+	text: string,
+	font: PDFFont,
+	size: number,
+	maxWidth: number,
+	maxLines = 2
+): string[] {
+	if (!text) return [""]
+	if (maxWidth <= 0 || maxLines < 1) return [ellipsize(text, font, size, maxWidth)]
+	if (font.widthOfTextAtSize(text, size) <= maxWidth) return [text]
+
+	const idMarker = "ID Number:"
+	const idAt = text.indexOf(idMarker)
+	let lines: string[] =
+		idAt > 0
+			? [text.slice(0, idAt).trimEnd(), text.slice(idAt).trimStart()].filter(Boolean)
+			: wrapText(text, font, size, maxWidth)
+
+	// Preferred ID break did not help (or was unavailable) — wrap on spaces / hard breaks.
+	if (lines.length === 1 || lines.some(line => font.widthOfTextAtSize(line, size) > maxWidth)) {
+		lines = wrapText(text, font, size, maxWidth)
+	}
+
+	const kept = lines.slice(0, maxLines)
+	return kept.map((line, index) => {
+		const overflowTail = index === kept.length - 1 && lines.length > maxLines
+		return overflowTail || font.widthOfTextAtSize(line, size) > maxWidth
+			? ellipsize(line, font, size, maxWidth)
+			: line
+	})
+}
+
 type Measure = { widthOfTextAtSize(text: string, size: number): number }
 
 /** Standard-font metrics, no document needed, so a refusal precedes any PDF. */
@@ -164,7 +210,8 @@ export function assertNotaryTextFitsV11(
 	input: { fullName: string; rollNumber: string },
 	layout: CertificateLayout
 ): void {
-	const room = layout.rects.notaryIdentity.width
+	// The card is drawn in the body's own units; a scaled body scales the text with it.
+	const room = (layout.body?.base ?? layout).rects.notaryIdentity.width
 	const bold = measureFont(StandardFonts.TimesRomanBold)
 	const roman = measureFont(StandardFonts.TimesRoman)
 	const floor = V.card.nameSize * 0.75
@@ -278,6 +325,29 @@ export function fitInkInSlotV11(
 // ---------------------------------------------------------------- chrome ---
 
 /**
+ * Signer-table grid rules (horizontal + vertical).
+ *
+ * Drawn during compose and again after the act's cell white-outs: a 0.75 pt
+ * rule that shares an edge with a later white fill can disappear entirely
+ * under viewer rasterization (especially the identity/issuance divider), so
+ * the sealed page must paint the rules last.
+ */
+function drawSignerTableRulesV11(page: PDFPage, layout: CertificateLayout): void {
+	const shifts = shiftsOf(layout)
+	const top = shifts.top
+	const rows = layout.signerCapacity
+	const t = V.table
+	const edges = t.columnEdges
+	const ruleTops = [
+		t.headerT0 + top,
+		...Array.from({ length: rows + 1 }, (_u, i) => t.headerRuleT + top + i * ROW_PITCH),
+	]
+	for (const ruleTop of ruleTops) fillT(page, t.x0, ruleTop, t.x1 - 0.004, ruleTop + BORDER)
+	const tableBottom = t.firstRowBottomT + belowTable(shifts)
+	for (const left of edges) fillT(page, left, t.headerT0 + top, left + BORDER, tableBottom)
+}
+
+/**
  * The static page: the three boxes, the signer table, the notary card's
  * frame, the ENB and eDST boxes and their printed captions, and the QR
  * captions. Nothing here depends on an act or a notary.
@@ -290,7 +360,6 @@ export function drawCertificateChromeV11(
 	const shift = shiftOf(layout)
 	const shifts = shiftsOf(layout)
 	const top = shifts.top
-	const rows = layout.signerCapacity
 	const [a, b, c] = layout.bounds.containers ?? []
 	if (!a || !b || !c) throw new Error("v11 layout has no containers")
 
@@ -308,15 +377,7 @@ export function drawCertificateChromeV11(
 		const right = k === 2 ? t.x1 - BORDER : edges[k + 1]!
 		fillT(page, left, t.headerFillT0 + top, right, t.headerFillT1 + top, HEADER_FILL)
 	}
-	// Horizontal rules: the top, the header/body rule, and one under each row.
-	const ruleTops = [
-		t.headerT0 + top,
-		...Array.from({ length: rows + 1 }, (_u, i) => t.headerRuleT + top + i * ROW_PITCH),
-	]
-	for (const top of ruleTops) fillT(page, t.x0, top, t.x1 - 0.004, top + BORDER)
-	// Vertical rules, full height of the table.
-	const tableBottom = t.firstRowBottomT + belowTable(shifts)
-	for (const left of edges) fillT(page, left, t.headerT0 + top, left + BORDER, tableBottom)
+	drawSignerTableRulesV11(page, layout)
 
 	const headers = ["NAME OF SIGNERS", "VALID ID AND NUMBER", "DATE AND PLACE OF ISSUANCE"]
 	headers.forEach((label, k) => {
@@ -331,7 +392,6 @@ export function drawCertificateChromeV11(
 			t.headerBaselineT + top
 		)
 	})
-
 	// --- the notary card -------------------------------------------------------
 	const card = V.card
 	const cardT0 = card.t0 + shift
@@ -506,6 +566,22 @@ function drawNotaryCard(
 }
 
 /**
+ * The facts the v11 clause is worded from. Shared with the land field locator,
+ * so the blanks it finds are the ones this page prints.
+ */
+export function v11ClauseFacts(
+	values: Pick<V11Values, "swornDate" | "clauseFacts" | "signerRows">
+): Parameters<typeof certificateClauseSections>[1] {
+	return {
+		// No date yet reads as a blank to be filled, not a missing word.
+		date: values.swornDate || "                              ",
+		totalPages: values.clauseFacts?.totalPages ?? 2,
+		parcels: values.clauseFacts?.parcels ?? 1,
+		signerCount: values.clauseFacts?.signerCount ?? clauseSignerCountFromRows(values.signerRows),
+	}
+}
+
+/**
  * Every value the page carries, drawn without erasing anything. The composer
  * calls this on blank paper; the act calls it after erasing.
  */
@@ -523,14 +599,7 @@ export function drawCertificateValuesV11(
 	// table. The jurat is the reference (an opening, no closing); every other act
 	// keeps the title and sections its own template defines.
 	const clause = layout.clause ?? "JURAT"
-	const facts = {
-		// No date yet reads as a blank to be filled, not a missing word.
-		date: values.swornDate || "                              ",
-		totalPages: values.clauseFacts?.totalPages ?? 2,
-		parcels: values.clauseFacts?.parcels ?? 1,
-		signerCount: values.clauseFacts?.signerCount ?? clauseSignerCountFromRows(values.signerRows),
-	}
-	const sections = certificateClauseSections(clause, facts)
+	const sections = certificateClauseSections(clause, v11ClauseFacts(values))
 	const title = values.title?.trim() || sections.title
 	drawCentredAt(
 		page,
@@ -549,10 +618,14 @@ export function drawCertificateValuesV11(
 	if (values.clauseOverride) {
 		// The host's own wording replaces the act's whole template, as in v8-v10:
 		// it is set into the opening rect and the closing region stays blank.
+		// QLegal host patch (T-015b): `{{pages}}` is filled from the clause facts.
+		const override = values.clauseFacts
+			? substituteClauseTokens(values.clauseOverride, { totalPages: values.clauseFacts.totalPages })
+			: values.clauseOverride
 		drawClauseParagraphs(
 			page,
 			layout.rects.swornDate,
-			[[{ text: values.clauseOverride }]],
+			[[{ text: override }]],
 			clauseFaces,
 			V11_CLAUSE_METRICS
 		)
@@ -577,23 +650,31 @@ export function drawCertificateValuesV11(
 
 	// --- signer rows -----------------------------------------------------------
 	const edges = V.table.columnEdges
+	const bodySize = V.table.bodySize
+	const bodyLeading = bodySize + 1.5
 	layout.rects.signerRows.forEach((_row, index) => {
 		const resolved = values.signerRows[index]
 		if (!resolved) return
-		const baselineT = V.table.bodyBaselineT + shiftsOf(layout).top + index * ROW_PITCH
+		const rowBaselineT = V.table.bodyBaselineT + shiftsOf(layout).top + index * ROW_PITCH
 		const cells: Array<[string, number, number]> = [
 			[resolved.name, edges[0]!, edges[1]!],
 			[resolved.identity, edges[1]!, edges[2]!],
 			[resolved.issuance, edges[2]!, edges[3]!],
 		]
 		for (const [raw, left, nextLeft] of cells) {
-			const text = ellipsize(
-				clean(raw, faces.times),
-				faces.times,
-				V.table.bodySize,
-				nextLeft - left - V.table.bodyPadX - 3
-			)
-			drawAt(page, text, faces.times, V.table.bodySize, left + V.table.bodyPadX, baselineT)
+			const maxWidth = nextLeft - left - V.table.bodyPadX - 3
+			const lines = fitSignerCellLines(clean(raw, faces.times), faces.times, bodySize, maxWidth)
+			const firstBaselineT = rowBaselineT - ((lines.length - 1) * bodyLeading) / 2
+			lines.forEach((line, lineIndex) => {
+				drawAt(
+					page,
+					line,
+					faces.times,
+					bodySize,
+					left + V.table.bodyPadX,
+					firstBaselineT + lineIndex * bodyLeading
+				)
+			})
 		}
 	})
 
@@ -719,9 +800,14 @@ export function resolveCertificatePageV11(
 	layout: CertificateLayout
 ): Rect[] {
 	const faces = v11Faces(fonts)
+	// The text-strip reads page space; erasing and drawing happen in the body's
+	// own units, under its `cm` when the body is scaled (see `inCertificateBody`).
 	const { rects } = layout
+	const titleRect = layout.body
+		? mapRectToPage(certificateTitleRectV11(), layout.body)
+		: certificateTitleRectV11()
 	stripTextInPageRects(page, [
-		certificateTitleRectV11(),
+		titleRect,
 		rects.swornDate,
 		...(rects.clauseClosing ? [rects.clauseClosing] : []),
 		rects.signedStamp,
@@ -735,6 +821,28 @@ export function resolveCertificatePageV11(
 	])
 
 	const painted: Rect[] = []
+	inCertificateBody(page, layout, body => {
+		resolveBodyV11(page, values, faces, images, body, painted)
+	})
+	if (values.verifyUrl) {
+		drawCertificateQrsV11(page, layout, values.verifyUrl, {
+			link: true,
+			commissionUrl: values.commissionVerifyUrl,
+		})
+	}
+	return layout.body ? painted.map(rect => mapRectToPage(rect, layout.body!)) : painted
+}
+
+/** The act's erase-and-draw, in the body's own units. */
+function resolveBodyV11(
+	page: PDFPage,
+	values: ResolvedCertificateValues,
+	faces: V11Faces,
+	images: ResolvedCertificateImages | null,
+	layout: CertificateLayout,
+	painted: Rect[]
+): void {
+	const { rects } = layout
 	const erase = (rect: Rect) => {
 		page.drawRectangle({ ...rect, color: PAPER })
 		painted.push(rect)
@@ -768,6 +876,8 @@ export function resolveCertificatePageV11(
 			edstDetails: values.edstDetails,
 			swornDate: values.swornDate,
 			...(values.clauseFacts ? { clauseFacts: values.clauseFacts } : {}),
+			// QLegal host patch (T-015b): a corrected copy's custom wording survives the resolve.
+			...(values.clauseOverride ? { clauseOverride: values.clauseOverride } : {}),
 			signedStamp: values.signedStamp,
 			ipLocation: values.ipLocation,
 			signerRows: values.signerRows,
@@ -780,14 +890,36 @@ export function resolveCertificatePageV11(
 		},
 		images?.supremeCourtSeal ?? null
 	)
-	if (values.verifyUrl) {
-		drawCertificateQrsV11(page, layout, values.verifyUrl, {
-			link: true,
-			commissionUrl: values.commissionVerifyUrl,
-		})
-	}
 	if (images?.signature) {
 		page.drawImage(images.signature, fitInkInSlotV11(images.signature, rects.signature))
 	}
-	return painted
+}
+
+// ------------------------------------------------ the wide left margin ---
+
+/**
+ * Run `draw` with the layout the body is drawn in: the layout itself, or,
+ * when the body is scaled to leave a wide left margin, its unmapped base under
+ * the body's `cm`. The graphics state is restored afterwards, so nothing
+ * drawn after it (the QR links, the frame) is scaled.
+ */
+export function inCertificateBody(
+	page: PDFPage,
+	layout: CertificateLayout,
+	draw: (body: CertificateLayout) => void
+): void {
+	const body = layout.body
+	if (!body) {
+		draw(layout)
+		return
+	}
+	page.pushOperators(
+		pushGraphicsState(),
+		concatTransformationMatrix(body.scale, 0, 0, body.scale, body.dx, body.dy)
+	)
+	try {
+		draw(body.base)
+	} finally {
+		page.pushOperators(popGraphicsState())
+	}
 }

@@ -109,12 +109,15 @@ describe("notarization directory", () => {
 				"These are notaries in Northwind Holdings and its departments. Switch to Personal workspace to book a public notary."
 			)
 		).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "All departments" })).toBeInTheDocument()
 		expect(screen.getByRole("heading", { name: "Northwind Holdings" })).toBeInTheDocument()
 		expect(screen.getByRole("heading", { name: "Cruz & Associates" })).toBeInTheDocument()
 		expect(screen.queryByText(/@/)).not.toBeInTheDocument()
 
+		// Department chips live in the filters modal.
+		await user.click(screen.getByRole("button", { name: "Filters" }))
+		expect(screen.getByRole("button", { name: "All departments" })).toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Cruz & Associates" }))
+		await user.keyboard("{Escape}")
 		expect(screen.getByText("Liza")).toBeInTheDocument()
 		expect(screen.queryByText("Dominic")).not.toBeInTheDocument()
 	})
@@ -142,11 +145,13 @@ describe("notarization directory", () => {
 		render(<ConsultationDirectoryContent isLoggedIn={false} purpose="notarization" />)
 
 		expect(screen.getByText("Directory results")).toBeInTheDocument()
-		expect(screen.getByText("Available ENPs")).toBeInTheDocument()
+		expect(screen.getByText("Available ENPs in the Philippines")).toBeInTheDocument()
 		expect(screen.getByText("1 active ENPs")).toBeInTheDocument()
 
+		await user.click(screen.getByRole("button", { name: "Filters" }))
 		const search = screen.getByRole("textbox", { name: "Search ENPs" })
 		await user.type(search, "Manila")
+		await user.keyboard("{Escape}")
 
 		expect(
 			screen.getByText("No ENPs match your filters or are available right now.")

@@ -14,12 +14,15 @@ export function ScrollablePdfPreview({
 	title,
 	className,
 	withCredentials = false,
+	onVisiblePageChange,
 }: {
 	src: string
 	title: string
 	className?: string
 	/** Only opt in for an authenticated API URL. Blob and public URLs need no cookies. */
 	withCredentials?: boolean
+	/** Called with the page currently in view (1-based) and the page count, as the reader scrolls. */
+	onVisiblePageChange?: (page: number, pageCount: number) => void
 }) {
 	return (
 		<PdfPreviewDocument
@@ -28,6 +31,7 @@ export function ScrollablePdfPreview({
 			title={title}
 			className={className}
 			withCredentials={withCredentials}
+			onVisiblePageChange={onVisiblePageChange}
 		/>
 	)
 }
@@ -37,11 +41,13 @@ function PdfPreviewDocument({
 	title,
 	className,
 	withCredentials,
+	onVisiblePageChange,
 }: {
 	src: string
 	title: string
 	className?: string
 	withCredentials: boolean
+	onVisiblePageChange?: (page: number, pageCount: number) => void
 }) {
 	const [document, setDocument] = React.useState<PDFDocumentProxy | null>(null)
 	const [aspectRatio, setAspectRatio] = React.useState(1 / Math.SQRT2)
@@ -93,6 +99,34 @@ function PdfPreviewDocument({
 		window.addEventListener("resize", measure)
 		return () => window.removeEventListener("resize", measure)
 	}, [])
+
+	const onVisiblePageChangeRef = React.useRef(onVisiblePageChange)
+	React.useEffect(() => {
+		onVisiblePageChangeRef.current = onVisiblePageChange
+	}, [onVisiblePageChange])
+
+	React.useEffect(() => {
+		const root = scrollRef.current
+		const pages = pagesRef.current
+		if (!document || !root || !pages || !onVisiblePageChangeRef.current) return
+		const pageCount = document.numPages
+		let lastReported = 0
+		const report = () => {
+			const callback = onVisiblePageChangeRef.current
+			if (!callback) return
+			const readingLine = root.getBoundingClientRect().top + root.clientHeight / 3
+			let current = 1
+			pages.querySelectorAll<HTMLElement>("[data-pdf-page]").forEach((element, index) => {
+				if (element.getBoundingClientRect().top <= readingLine) current = index + 1
+			})
+			if (current === lastReported) return
+			lastReported = current
+			callback(current, pageCount)
+		}
+		report()
+		root.addEventListener("scroll", report, { passive: true })
+		return () => root.removeEventListener("scroll", report)
+	}, [document])
 
 	return (
 		<div
@@ -260,6 +294,7 @@ function PdfPreviewPage({
 	return (
 		<div
 			ref={pageRef}
+			data-pdf-page={pageNumber}
 			className="relative w-full overflow-hidden bg-white shadow-sm"
 			style={{ aspectRatio: ratio }}
 		>

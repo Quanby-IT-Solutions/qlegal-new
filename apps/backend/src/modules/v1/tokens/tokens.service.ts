@@ -8,6 +8,8 @@ import {
 	ENP_FULL_CANCELLATION_POSTPAID_LIMIT,
 	ENP_RESCHEDULE_INSUFFICIENT_QREDITS,
 	ENP_RESCHEDULE_POSTPAID_LIMIT,
+	NOTARIAL_PROCESSING_INSUFFICIENT_QREDITS,
+	NOTARIAL_PROCESSING_POSTPAID_LIMIT,
 	preferredQuotedSessionSignerRoles,
 	resolveQreditTimeMultiplier,
 	type CreateTokenPurchaseResult,
@@ -39,6 +41,7 @@ import {
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
+import { env } from "@/config/env.config"
 import { intentUsesBillerooGenerateCredit } from "@/services/billeroo/billeroo-mapping"
 import {
 	BILLEROO_REDEEM_OK_STATUS,
@@ -67,7 +70,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import {
 	computeTokensMeetingPaymentBreakdown,
-	estimateAppointmentQreditsConsumed,
+	estimateQuoteAppointmentQreditsConsumed,
 } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/meeting-payment-provider"
 import {
@@ -78,6 +81,8 @@ import {
 import { resolveClientIsInPhilippinesFromUploadAudit } from "@/modules/v1/sessions/lib/upload-location-guard"
 import {
 	evaluateEnpFaultExtension,
+	hasOpenUnpaidClientPaysExtensionWait,
+	normalizeExtensionIdempotencyKey,
 	offerUnfinishedDocumentExtendOrEnd,
 	planClientExtensionRequest,
 	planRejectClientExtension,
@@ -94,6 +99,7 @@ import {
 } from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { resolveUploadLimitMbForAppointment } from "@/modules/v1/appointments/lib/resolve-upload-limit-mb"
+import { findCtcReviewForQuoteAppointment } from "@/modules/v1/document-review-requests/lib/ctc-quote-appointment"
 import { EventsService } from "@/modules/v1/events/events.service"
 import {
 	atomicApplyPostpaidDebit,
@@ -118,6 +124,7 @@ import {
 	postpaidLimitReachedMessage,
 	type PostpaidWalletStatus,
 } from "@/modules/v1/postpaid/lib/postpaid-status"
+import { isEnpOnboardingComplete } from "@/modules/v1/onboarding/derive-onboarding-step"
 import { secretaryCanViewForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
@@ -138,8 +145,10 @@ import {
 } from "./lib/session-signer-roles"
 import {
 	applySessionTokenDebit,
+	buildCtcRequestTokenDebits,
 	buildSessionTokenDebits,
 	buildSessionTokenDebitsFromParticipantCount,
+	ctcRequestTokenChargeEstimate,
 	estimateSessionTokenCharge,
 	isValidTokenPurchaseAmountPhp,
 	resolveConsultationChargeDurationMinutes,
@@ -211,6 +220,8 @@ type SessionChargeComputation = {
 	isInPhilippines: boolean | null
 	debits: SessionTokenDebit[]
 	summary: ReturnType<typeof summarizeSessionTokenDebits>
+	/** RON-238: the appointment is a Certified True Copy quote shell (1 Qredit, ENP only). */
+	certifiedTrueCopy?: boolean
 }
 
 export type SessionQreditRedeem = {
@@ -477,6 +488,10 @@ export class TokensService {
 			this.log.warn(`Background token purchase sync failed: ${message}`)
 		})
 		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		/** Clients / incomplete ENP applicants do not hold Qredits — never create a wallet on read. */
+		if (!(await this.isEnpPortalEligible(ctx.userId))) {
+			return this.emptyBalanceForNonEnp()
+		}
 		/** Welcome Qredits live on the personal wallet only — never credit a firm inventory wallet. */
 		await this.ensurePersonalSignupBonus(ctx.userId)
 		await db.transaction(async tx => {
@@ -487,12 +502,16 @@ export class TokensService {
 	}
 
 	/**
-	 * Grant TOKEN_SIGNUP_BONUS once per user on their personal workspace wallet.
+	 * Grant TOKEN_SIGNUP_BONUS once per ENP-portal user on their personal workspace wallet.
+	 * Incomplete ENP applicants (still role=client) and pure clients are skipped.
 	 * Idempotent via unique signup_bonus ledger index. Credits repay debt first, then available balance.
 	 */
 	async ensurePersonalSignupBonus(
 		userId: string
 	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
+		if (!(await this.isEnpPortalEligible(userId))) {
+			return { credited: false, availableTokens: 0, tokenDebt: 0 }
+		}
 		const resolvedWorkspaceSubOrgId = await this.resolvePersonalWorkspaceSubOrgId(userId)
 		if (await this.isPostpaidEnp(userId)) {
 			return this.forfeitSignupBonusForPostpaid(userId, resolvedWorkspaceSubOrgId)
@@ -580,14 +599,48 @@ export class TokensService {
 		}
 	}
 
+	/**
+	 * Same eligibility as effectiveAppRole → `enp`: approved commission or QLearn course done.
+	 * Incomplete applicants (enp_profiles exists, still role=client) are not eligible.
+	 */
+	private async isEnpPortalEligible(userId: string): Promise<boolean> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) return false
+		if (isEnpOnboardingComplete(enp)) return true
+		return Boolean(enp.courseCompletedAt)
+	}
+
+	private emptyBalanceForNonEnp(): TokenBalance {
+		return {
+			availableTokens: 0,
+			tokenDebt: 0,
+			fromCancellationTokens: 0,
+			bonusTokens: 0,
+			pendingApprovalTokens: 0,
+			billerooAvailableVouchers: null,
+			outstandingDebts: [],
+			recentLedger: [],
+		}
+	}
+
 	private async isPostpaidEnp(userId: string): Promise<boolean> {
 		if (!(await isPostpaidBillingModuleEnabled())) return false
-		const [enp] = await db
-			.select({ userId: enpProfiles.userId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
+		return this.isEnpPortalEligible(userId)
+	}
+
+	/**
+	 * Remove leftover welcome Qredits when the user leaves the ENP path (cancel onboarding).
+	 * Safe if no wallet / no signup bonus exists. Does not create a personal workspace.
+	 */
+	async forfeitSignupBonusOnLeaveEnpPortal(userId: string): Promise<void> {
+		const [wallet] = await db
+			.select({ workspaceSubOrgId: clientTokenWallets.workspaceSubOrgId })
+			.from(clientTokenWallets)
+			.where(eq(clientTokenWallets.userId, userId))
+			.orderBy(asc(clientTokenWallets.createdAt))
 			.limit(1)
-		return Boolean(enp)
+		if (!wallet) return
+		await this.forfeitSignupBonus(userId, wallet.workspaceSubOrgId, "cancel_enp_onboarding")
 	}
 
 	/**
@@ -599,8 +652,29 @@ export class TokensService {
 		userId: string,
 		workspaceSubOrgId: string
 	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
+		return this.forfeitSignupBonus(userId, workspaceSubOrgId, "postpaid_billing")
+	}
+
+	private async forfeitSignupBonus(
+		userId: string,
+		workspaceSubOrgId: string,
+		reason: "postpaid_billing" | "cancel_enp_onboarding"
+	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
 		try {
 			const result = await db.transaction(async tx => {
+				const [existingWallet] = await tx
+					.select({ userId: clientTokenWallets.userId })
+					.from(clientTokenWallets)
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+						)
+					)
+					.limit(1)
+				if (!existingWallet) {
+					return { forfeited: 0, availableTokens: 0, tokenDebt: 0 }
+				}
 				await this.ensureWalletTx(tx, userId, workspaceSubOrgId)
 				const [[bonus], [alreadyForfeited]] = await Promise.all([
 					tx
@@ -676,7 +750,7 @@ export class TokensService {
 					balanceAfterTokens: after?.availableTokens ?? available - forfeited,
 					entryType: "signup_bonus_forfeit" satisfies ClientTokenLedgerEntryType,
 					metadata: {
-						reason: "postpaid_billing",
+						reason,
 						tokens: forfeited,
 						bonusTokensUsed: forfeited,
 					},
@@ -689,7 +763,9 @@ export class TokensService {
 				}
 			})
 			if (result.forfeited > 0) {
-				this.log.log(`Removed ${result.forfeited} signup bonus Qredits from postpaid ENP ${userId}`)
+				this.log.log(
+					`Removed ${result.forfeited} signup bonus Qredits from user ${userId} (${reason})`
+				)
 				this.emitBalance(userId, result.availableTokens, result.tokenDebt, {
 					reason: "signup_bonus_forfeit",
 				})
@@ -833,6 +909,11 @@ export class TokensService {
 		}
 	): Promise<CreateTokenPurchaseResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (!(await this.isEnpPortalEligible(ctx.userId))) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only ENP and Lawyer portal accounts can purchase Qredits",
+			})
+		}
 
 		await assertFirmEnpCannotSelfPurchase(ctx.userId, ctx.activeContext)
 
@@ -1538,6 +1619,8 @@ export class TokensService {
 			billerooAvailableVouchers: null,
 		}
 		if (!this.billeroo.isConfigured()) return storedResult
+		// Legacy Billeroo inventory sync — off by default so free/bonus Qredits are not rewritten.
+		if (env.BILLEROO_WALLET_SYNC_ENABLED !== "true") return storedResult
 
 		try {
 			const companyCode = await this.personalBillerooCompanyCode(userId, workspaceSubOrgId)
@@ -1895,6 +1978,8 @@ export class TokensService {
 		enpRecordingRequested?: boolean
 		uploadLimitMb?: number | null
 		workspaceSubOrgId?: string | null
+		/** RON-238: a Certified True Copy needs exactly 1 Qredit (no signer floor or add-ons). */
+		certifiedTrueCopy?: boolean
 	}): Promise<void> {
 		const enpUserId = input.enpUserId.trim()
 		if (!enpUserId) return
@@ -1910,19 +1995,21 @@ export class TokensService {
 						: null))
 				: null
 
-		const estimate = estimateSessionTokenCharge({
-			expectedSessionSignerCount: input.expectedSessionSignerCount,
-			sessionSignerRoles: input.sessionSignerRoles,
-			documentCount: input.documentCount,
-			sessionMode: input.sessionMode,
-			appointmentPurpose: purpose,
-			durationMinutes: input.durationMinutes,
-			isInPhilippines,
-			clientRecordingRequested: Boolean(input.clientRecordingRequested),
-			enpRecordingRequested: Boolean(input.enpRecordingRequested),
-			uploadLimitMb: input.uploadLimitMb,
-			enpUserId,
-		})
+		const estimate = input.certifiedTrueCopy
+			? ctcRequestTokenChargeEstimate(input.documentCount)
+			: estimateSessionTokenCharge({
+					expectedSessionSignerCount: input.expectedSessionSignerCount,
+					sessionSignerRoles: input.sessionSignerRoles,
+					documentCount: input.documentCount,
+					sessionMode: input.sessionMode,
+					appointmentPurpose: purpose,
+					durationMinutes: input.durationMinutes,
+					isInPhilippines,
+					clientRecordingRequested: Boolean(input.clientRecordingRequested),
+					enpRecordingRequested: Boolean(input.enpRecordingRequested),
+					uploadLimitMb: input.uploadLimitMb,
+					enpUserId,
+				})
 		const wallet = await this.loadWalletState(enpUserId, workspaceSubOrgId)
 		if (wallet.availableTokens >= estimate.totalTokens) return
 		const postpaid = await loadPostpaidWalletStatus(enpUserId, workspaceSubOrgId)
@@ -2252,6 +2339,165 @@ export class TokensService {
 		return result
 	}
 
+	/**
+	 * RON-146: 1 Qredit platform processing charge when the originating ENP accepts a
+	 * reproduction request. Idempotent per request; nonrefundable. Throws BAD_REQUEST with a
+	 * top-up message when the ENP cannot cover it.
+	 */
+	async chargeEnpNotarialRequestProcessing(input: {
+		userId: string
+		requestId: string
+		appointmentId: string | null
+		referenceNo: string
+		/** Ledger detail line; defaults to the reproduction wording. */
+		detail?: string
+		/** Extra ledger metadata (for example `source`) so other flows stay distinguishable. */
+		metadata?: Record<string, unknown>
+		/** Refusal messages worded for the calling flow. */
+		messages?: { insufficient: string; postpaidLimit: string }
+	}): Promise<{ charged: boolean; availableTokens: number; tokenDebt: number }> {
+		const requestId = input.requestId.trim()
+		if (!requestId) throw new ORPCError("BAD_REQUEST", { message: "Request is required" })
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			input.appointmentId,
+			input.userId
+		)
+		const walletResult = async () => {
+			const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
+			return { charged: false, availableTokens: wallet.availableTokens, tokenDebt: wallet.tokenDebt }
+		}
+		if (await this.findNotarialProcessingLedger(input.userId, requestId)) return walletResult()
+
+		await this.assertNotarialProcessingAffordable(input.userId, workspaceSubOrgId, input.messages)
+
+		const plan = await this.prepareEnpSpend({
+			userId: input.userId,
+			workspaceSubOrgId,
+			tokens: 1,
+			referenceId: requestId,
+			entryType: "notarial_request_processing",
+		})
+		const { redeem } = plan
+		const result = await db.transaction(async tx => {
+			if (await this.findNotarialProcessingLedger(input.userId, requestId, tx)) {
+				return walletResult()
+			}
+			const now = new Date()
+			const applied = await this.applyEnpSpendTx(tx, plan, {
+				userId: input.userId,
+				workspaceSubOrgId,
+				tokens: 1,
+				now,
+			})
+			if (!applied) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: plan.postpaid
+						? (input.messages?.postpaidLimit ?? NOTARIAL_PROCESSING_POSTPAID_LIMIT)
+						: (input.messages?.insufficient ?? NOTARIAL_PROCESSING_INSUFFICIENT_QREDITS),
+				})
+			}
+			await tx.insert(clientTokenLedger).values({
+				userId: input.userId,
+				workspaceSubOrgId,
+				amountTokens: -1,
+				balanceAfterTokens: applied.availableTokens,
+				entryType: "notarial_request_processing" satisfies ClientTokenLedgerEntryType,
+				appointmentId: input.appointmentId,
+				postpaidTokens: applied.postpaidTokens,
+				metadata: {
+					reason: "notarial_request_processing",
+					notarialRequestId: requestId,
+					referenceNo: input.referenceNo,
+					detail:
+						input.detail ?? "Reproduction request processing. 1 Qredit (PHP 50) is non-refundable.",
+					...(input.metadata ?? {}),
+					debitedFromBalance: applied.debitedFromBalance,
+					tokenDebtAfter: applied.tokenDebt,
+					bonusTokensUsed: plan.fromBonus,
+					...(plan.postpaid ? { billing: "postpaid", postpaidTokens: applied.postpaidTokens } : {}),
+					...billerooRedeemLedgerMetadata(redeem),
+				},
+				createdAt: now,
+			})
+			return {
+				charged: true,
+				availableTokens: applied.availableTokens,
+				tokenDebt: applied.tokenDebt,
+			}
+		})
+		if (result.charged) {
+			if (plan.postpaid) {
+				await this.emitWalletBalance(input.userId, workspaceSubOrgId, {
+					reason: "notarial_request_processing",
+				})
+			} else {
+				this.emitBalance(input.userId, result.availableTokens, result.tokenDebt, {
+					reason: "notarial_request_processing",
+				})
+			}
+			if (redeem) void this.syncWalletWithBilleroo(input.userId, workspaceSubOrgId, { fresh: true })
+		}
+		return result
+	}
+
+	/**
+	 * Notarial Request (CTC): refuse before the ENP agrees or disagrees when the 1 Qredit that
+	 * is debited at the super admin's final decision could not be covered. Reads only; a request
+	 * whose Qredit was already debited always passes.
+	 */
+	async assertEnpNotarialRequestProcessingAffordable(input: {
+		userId: string
+		requestId: string
+		messages?: { insufficient: string; postpaidLimit: string }
+	}): Promise<void> {
+		const requestId = input.requestId.trim()
+		if (!requestId) throw new ORPCError("BAD_REQUEST", { message: "Request is required" })
+		if (await this.findNotarialProcessingLedger(input.userId, requestId)) return
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(null, input.userId)
+		await this.assertNotarialProcessingAffordable(input.userId, workspaceSubOrgId, input.messages)
+	}
+
+	private async assertNotarialProcessingAffordable(
+		userId: string,
+		workspaceSubOrgId: string,
+		messages?: { insufficient: string; postpaidLimit: string }
+	): Promise<void> {
+		const postpaid = await loadPostpaidWalletStatus(userId, workspaceSubOrgId)
+		const buckets = await this.loadWalletBuckets(userId, workspaceSubOrgId)
+		if (!postpaid.active && buckets.availableTokens < 1) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: messages?.insufficient ?? NOTARIAL_PROCESSING_INSUFFICIENT_QREDITS,
+			})
+		}
+		if (postpaid.active) {
+			const fromBonus = Math.min(Math.max(0, buckets.bonusTokens), 1)
+			if (1 - fromBonus > postpaid.remainingTokens) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: messages?.postpaidLimit ?? NOTARIAL_PROCESSING_POSTPAID_LIMIT,
+				})
+			}
+		}
+	}
+
+	private async findNotarialProcessingLedger(
+		userId: string,
+		requestId: string,
+		tx: DbTx | typeof db = db
+	): Promise<boolean> {
+		const [row] = await tx
+			.select({ id: clientTokenLedger.id })
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.userId, userId),
+					eq(clientTokenLedger.entryType, "notarial_request_processing"),
+					sql`${clientTokenLedger.metadata}->>'notarialRequestId' = ${requestId}`
+				)
+			)
+			.limit(1)
+		return Boolean(row)
+	}
+
 	/** Refuse a reschedule before checkout or a schedule write when 1 Qredit is unavailable. */
 	async assertEnpRescheduleAffordable(input: {
 		userId: string
@@ -2375,20 +2621,22 @@ export class TokensService {
 		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
 		const declaredRoles = row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
 		const timeMultiplier = resolveQreditTimeMultiplier(row.qreditTimeMultiplier)
-		const estimate = estimateSessionTokenCharge({
-			expectedSessionSignerCount: declaredCount,
-			sessionSignerRoles: declaredRoles,
-			documentCount: computed.documentCount,
-			sessionMode: row.sessionMode,
-			appointmentPurpose: row.appointmentPurpose ?? "notarization",
-			durationMinutes: computed.chargeDurationMinutes ?? row.durationMinutes,
-			isInPhilippines: computed.isInPhilippines,
-			timeMultiplier,
-			clientRecordingRequested: Boolean(row.clientRecordingRequested),
-			enpRecordingRequested: Boolean(row.enpRecordingRequested),
-			uploadLimitMb: computed.uploadLimitMb,
-			enpUserId: row.enpUserId,
-		})
+		const estimate = computed.certifiedTrueCopy
+			? ctcRequestTokenChargeEstimate(computed.documentCount)
+			: estimateSessionTokenCharge({
+					expectedSessionSignerCount: declaredCount,
+					sessionSignerRoles: declaredRoles,
+					documentCount: computed.documentCount,
+					sessionMode: row.sessionMode,
+					appointmentPurpose: row.appointmentPurpose ?? "notarization",
+					durationMinutes: computed.chargeDurationMinutes ?? row.durationMinutes,
+					isInPhilippines: computed.isInPhilippines,
+					timeMultiplier,
+					clientRecordingRequested: Boolean(row.clientRecordingRequested),
+					enpRecordingRequested: Boolean(row.enpRecordingRequested),
+					uploadLimitMb: computed.uploadLimitMb,
+					enpUserId: row.enpUserId,
+				})
 		const walletUserId = row.enpUserId === ctx.userId ? ctx.userId : row.enpUserId
 		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, walletUserId)
 		const wallet =
@@ -2469,6 +2717,7 @@ export class TokensService {
 				enpRecordingRequested: documentReviewRequests.enpRecordingRequested,
 				quoteDurationMinutes: documentReviewRequests.quoteDurationMinutes,
 				uploadLimitMb: documentReviewRequests.uploadLimitMb,
+				ctcStage: documentReviewRequests.ctcStage,
 			})
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, reviewRequestId))
@@ -2528,19 +2777,22 @@ export class TokensService {
 			purpose === "consultation"
 				? await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
 				: null
-		const estimate = estimateSessionTokenCharge({
-			expectedSessionSignerCount: declaredCount,
-			sessionSignerRoles: declaredRoles,
-			documentCount,
-			sessionMode: row.sessionMode,
-			appointmentPurpose: purpose,
-			durationMinutes: row.quoteDurationMinutes,
-			isInPhilippines,
-			clientRecordingRequested: Boolean(row.clientRecordingRequested),
-			enpRecordingRequested: Boolean(row.enpRecordingRequested),
-			uploadLimitMb: row.uploadLimitMb,
-			enpUserId,
-		})
+		// RON-238: a Certified True Copy request costs the ENP exactly 1 Qredit.
+		const estimate = row.ctcStage
+			? ctcRequestTokenChargeEstimate(documentCount)
+			: estimateSessionTokenCharge({
+					expectedSessionSignerCount: declaredCount,
+					sessionSignerRoles: declaredRoles,
+					documentCount,
+					sessionMode: row.sessionMode,
+					appointmentPurpose: purpose,
+					durationMinutes: row.quoteDurationMinutes,
+					isInPhilippines,
+					clientRecordingRequested: Boolean(row.clientRecordingRequested),
+					enpRecordingRequested: Boolean(row.enpRecordingRequested),
+					uploadLimitMb: row.uploadLimitMb,
+					enpUserId,
+				})
 		const workspaceSubOrgId = await this.resolveEnpWalletWorkspaceForActor(ctx, enpUserId)
 		const [wallet, postpaid] = await Promise.all([
 			this.syncWalletWithBilleroo(enpUserId, workspaceSubOrgId),
@@ -3613,6 +3865,8 @@ export class TokensService {
 		actorUserId: string
 		reason: string
 		idempotencyKey: string
+		/** Used when switching from an unpaid Client-pays wait after seal. */
+		allowWhenNotarizationComplete?: boolean
 	}): Promise<{
 		replayed: boolean
 		charged: boolean
@@ -3632,6 +3886,7 @@ export class TokensService {
 			reason: input.reason,
 			idempotencyKey: input.idempotencyKey,
 			nowMs: Date.now(),
+			allowWhenNotarizationComplete: input.allowWhenNotarizationComplete === true,
 		})
 		if (!decision.ok) throwEnpFaultBlock(decision)
 
@@ -3693,6 +3948,7 @@ export class TokensService {
 					nowMs: Date.now(),
 					notarizationComplete: renSessionNotarizationComplete(documents),
 					extensionAlreadyOpen: Boolean(room.extensionRequestedAt) || Boolean(pendingRequest),
+					allowWhenNotarizationComplete: input.allowWhenNotarizationComplete === true,
 				})
 				if (!fresh.ok) throwEnpFaultBlock(fresh)
 
@@ -4843,6 +5099,188 @@ export class TokensService {
 	}
 
 	/**
+	 * Cancel an unpaid Client-pays wait and grant the same block as ENP-covers
+	 * (₱0 client / 1 Qredit). Rejects when nothing is pending or a block was already granted.
+	 */
+	async switchPendingExtensionToEnpFault(input: {
+		appointmentId: string
+		actorUserId: string
+		reason: string
+		idempotencyKey: string
+	}): Promise<{
+		replayed: boolean
+		charged: boolean
+		blocksChargedTotal: number
+		blocksJustCharged: number
+		tokensCharged: number
+		meetingEndsAt: string | null
+		nextBlockWillChargeTokens: number
+		message: string | null
+		availableTokens: number
+		tokenDebt: number
+		sessionRoomId: string | null
+	}> {
+		const key = normalizeExtensionIdempotencyKey(input.idempotencyKey)
+		if (key) {
+			const existing = await this.findExtensionRequestByKey(input.appointmentId, key)
+			if (existing?.kind === "enp_fault") {
+				const loaded = await this.loadEnpFaultMeeting(input.appointmentId)
+				return this.replayEnpFaultGrant(existing, input.actorUserId, loaded.wallet)
+			}
+		}
+
+		const open = await this.loadOpenUnpaidClientPaysWait(input.appointmentId)
+		if (
+			!hasOpenUnpaidClientPaysExtensionWait({
+				extensionRequestedAt: open.extensionRequestedAt,
+				unpaidApprovedRequest: open.unpaidApprovedRequest,
+			})
+		) {
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message: open.alreadyGrantedBlock
+					? "This extension block was already granted. It cannot be switched."
+					: "There is no unpaid Client-pays extension wait to switch.",
+			})
+		}
+
+		await this.abandonUnpaidClientPaysExtension({
+			appointmentId: input.appointmentId,
+			actorUserId: input.actorUserId,
+		})
+
+		return this.grantEnpFaultMeetingExtension({
+			appointmentId: input.appointmentId,
+			actorUserId: input.actorUserId,
+			reason: input.reason,
+			idempotencyKey: input.idempotencyKey,
+			allowWhenNotarizationComplete: true,
+		})
+	}
+
+	/**
+	 * Clear `extension_requested_at`, cancel open extension payment intents, and
+	 * terminal-reject any unpaid client_request / enp_client_pays rows not yet granted.
+	 */
+	async abandonUnpaidClientPaysExtension(input: {
+		appointmentId: string
+		actorUserId: string
+	}): Promise<void> {
+		const now = new Date()
+		await db.transaction(async tx => {
+			await tx
+				.update(sessionRooms)
+				.set({ extensionRequestedAt: null, updatedAt: now })
+				.where(
+					and(
+						eq(sessionRooms.appointmentId, input.appointmentId),
+						isNotNull(sessionRooms.extensionRequestedAt)
+					)
+				)
+
+			const openIntents = await tx
+				.select({ id: paymentIntents.id, metadata: paymentIntents.metadata })
+				.from(paymentIntents)
+				.where(
+					and(
+						eq(paymentIntents.appointmentId, input.appointmentId),
+						eq(paymentIntents.purpose, "meeting_session"),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+			const intentIds = openIntents
+				.filter(row => isRenMeetingExtensionPayment(row.metadata))
+				.map(row => row.id)
+			if (intentIds.length > 0) {
+				await tx
+					.update(paymentIntents)
+					.set({ status: "cancelled", updatedAt: now })
+					.where(inArray(paymentIntents.id, intentIds))
+			}
+
+			const closed = await tx
+				.update(meetingExtensionRequests)
+				.set({
+					status: "rejected",
+					closedByUserId: input.actorUserId,
+					closedAt: now,
+					terminalOutcome: "rejected",
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(meetingExtensionRequests.appointmentId, input.appointmentId),
+						inArray(meetingExtensionRequests.kind, ["client_request", "enp_client_pays"]),
+						inArray(meetingExtensionRequests.status, ["pending", "approved"]),
+						isNull(meetingExtensionRequests.blockNumber)
+					)
+				)
+				.returning({ id: meetingExtensionRequests.id })
+			if (closed.length === 0) return
+			await tx.insert(meetingExtensionEvents).values(
+				closed.map(row => ({
+					requestId: row.id,
+					appointmentId: input.appointmentId,
+					eventType: "rejected" as const,
+					actorUserId: input.actorUserId,
+					clientPhp: 0,
+					qredits: 0,
+					reason: "Switched unpaid Client-pays wait to ENP-covers",
+					createdAt: now,
+				}))
+			)
+		})
+	}
+
+	private async loadOpenUnpaidClientPaysWait(appointmentId: string): Promise<{
+		extensionRequestedAt: Date | null
+		unpaidApprovedRequest: boolean
+		alreadyGrantedBlock: boolean
+	}> {
+		const [room] = await db
+			.select({
+				extensionRequestedAt: sessionRooms.extensionRequestedAt,
+			})
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+
+		const openRows = await db
+			.select({
+				status: meetingExtensionRequests.status,
+				blockNumber: meetingExtensionRequests.blockNumber,
+				kind: meetingExtensionRequests.kind,
+			})
+			.from(meetingExtensionRequests)
+			.where(
+				and(
+					eq(meetingExtensionRequests.appointmentId, appointmentId),
+					inArray(meetingExtensionRequests.kind, ["client_request", "enp_client_pays"]),
+					inArray(meetingExtensionRequests.status, ["pending", "approved", "granted"])
+				)
+			)
+			.orderBy(desc(meetingExtensionRequests.createdAt))
+			.limit(5)
+
+		const unpaidApprovedRequest = openRows.some(
+			row => row.status === "approved" && row.blockNumber === null
+		)
+		const hasOpenUngranted = openRows.some(
+			row =>
+				(row.status === "approved" || row.status === "pending") && row.blockNumber === null
+		)
+		const alreadyGrantedBlock =
+			!room?.extensionRequestedAt &&
+			!hasOpenUngranted &&
+			openRows.some(row => row.status === "granted" && row.blockNumber !== null)
+
+		return {
+			extensionRequestedAt: room?.extensionRequestedAt ?? null,
+			unpaidApprovedRequest,
+			alreadyGrantedBlock,
+		}
+	}
+
+	/**
 	 * Pending client requests end with the session. No time is added and no fee is charged.
 	 * The status write and its audit row commit together. A stranger cannot close the request.
 	 */
@@ -5452,20 +5890,24 @@ export class TokensService {
 					: await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
 		}
 
-		const debits = buildSessionTokenDebits({
-			enpUserId: row.enpUserId,
-			clientUserId: row.clientUserId,
-			witnessUserIds,
-			documentCount,
-			sessionMode: row.sessionMode,
-			appointmentPurpose: row.appointmentPurpose ?? "notarization",
-			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
-			isInPhilippines,
-			timeMultiplier,
-			clientRecordingRequested: Boolean(row.clientRecordingRequested),
-			enpRecordingRequested: Boolean(row.enpRecordingRequested),
-			uploadLimitMb,
-		})
+		// RON-238: a Certified True Copy costs the ENP exactly 1 Qredit per request.
+		const certifiedTrueCopy = Boolean(await findCtcReviewForQuoteAppointment(appointmentId))
+		const debits = certifiedTrueCopy
+			? buildCtcRequestTokenDebits(row.enpUserId)
+			: buildSessionTokenDebits({
+					enpUserId: row.enpUserId,
+					clientUserId: row.clientUserId,
+					witnessUserIds,
+					documentCount,
+					sessionMode: row.sessionMode,
+					appointmentPurpose: row.appointmentPurpose ?? "notarization",
+					durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
+					isInPhilippines,
+					timeMultiplier,
+					clientRecordingRequested: Boolean(row.clientRecordingRequested),
+					enpRecordingRequested: Boolean(row.enpRecordingRequested),
+					uploadLimitMb,
+				})
 		const summary = summarizeSessionTokenDebits(debits)
 
 		return {
@@ -5477,6 +5919,7 @@ export class TokensService {
 			isInPhilippines,
 			debits,
 			summary,
+			certifiedTrueCopy,
 		}
 	}
 
@@ -5536,19 +5979,23 @@ export class TokensService {
 			uploadLimitMb,
 			enpUserId: row.enpUserId,
 		})
-		const debits = buildSessionTokenDebitsFromParticipantCount({
-			enpUserId: row.enpUserId,
-			participantCount: estimate.participantCount,
-			documentCount,
-			sessionMode: row.sessionMode,
-			appointmentPurpose: purpose,
-			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
-			isInPhilippines,
-			timeMultiplier,
-			clientRecordingRequested: Boolean(row.clientRecordingRequested),
-			enpRecordingRequested: Boolean(row.enpRecordingRequested),
-			uploadLimitMb,
-		})
+		// RON-238: a Certified True Copy costs the ENP exactly 1 Qredit per request.
+		const certifiedTrueCopy = Boolean(await findCtcReviewForQuoteAppointment(appointmentId))
+		const debits = certifiedTrueCopy
+			? buildCtcRequestTokenDebits(row.enpUserId)
+			: buildSessionTokenDebitsFromParticipantCount({
+					enpUserId: row.enpUserId,
+					participantCount: estimate.participantCount,
+					documentCount,
+					sessionMode: row.sessionMode,
+					appointmentPurpose: purpose,
+					durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
+					isInPhilippines,
+					timeMultiplier,
+					clientRecordingRequested: Boolean(row.clientRecordingRequested),
+					enpRecordingRequested: Boolean(row.enpRecordingRequested),
+					uploadLimitMb,
+				})
 		const summary = summarizeSessionTokenDebits(debits)
 
 		return {
@@ -5560,6 +6007,7 @@ export class TokensService {
 			isInPhilippines,
 			debits,
 			summary,
+			certifiedTrueCopy,
 		}
 	}
 
@@ -5863,9 +6311,10 @@ export class TokensService {
 	}
 
 	private async resolveQuoteTotalPhp(appointmentId: string): Promise<number> {
-		const [notarialFeePhp, uploadLimitMb] = await Promise.all([
+		const [notarialFeePhp, uploadLimitMb, ctc] = await Promise.all([
 			resolveMeetingSessionFeeTotal(appointmentId),
 			resolveUploadLimitMbForAppointment(appointmentId),
+			findCtcReviewForQuoteAppointment(appointmentId),
 		])
 		const [row] = await db
 			.select({
@@ -5883,8 +6332,9 @@ export class TokensService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
+		// RON-238: no platform fee for a Certified True Copy (its Qredit is charged to the ENP).
 		const qreditsConsumed = row
-			? estimateAppointmentQreditsConsumed({
+			? estimateQuoteAppointmentQreditsConsumed({
 					expectedSessionSignerCount: row.expectedSessionSignerCount,
 					sessionSignerRoles: row.sessionSignerRoles,
 					sessionMode: row.sessionMode,
@@ -5894,6 +6344,7 @@ export class TokensService {
 					enpRecordingRequested: row.enpRecordingRequested,
 					enpUserId: row.enpUserId,
 					uploadLimitMb,
+					isCtc: Boolean(ctc),
 				})
 			: 0
 		const breakdownTotal = computeTokensMeetingPaymentBreakdown(

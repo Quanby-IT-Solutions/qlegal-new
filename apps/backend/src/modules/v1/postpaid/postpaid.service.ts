@@ -460,9 +460,19 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			}
 		}
 
+		const { isPostpaidBillingExemptFirm } = await import("./lib/firm-postpaid")
 		let created = 0
 		for (const firmSubOrgId of firmIds) {
 			try {
+				if (isPostpaidBillingExemptFirm(firmSubOrgId)) {
+					await this.forgiveExemptFirmUnbilledForPeriod({
+						firmSubOrgId,
+						periodStart,
+						periodEnd,
+						now,
+					})
+					continue
+				}
 				const made = await this.createFirmStatementForPeriod({
 					firmSubOrgId,
 					periodStart,
@@ -493,6 +503,117 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			}
 		}
 		return created
+	}
+
+	/**
+	 * Internal / company firms on POSTPAID_BILLING_EXEMPT_FIRM_SUB_ORG_IDS: clear unbilled
+	 * firm-workspace postpaid usage for the period without issuing a statement.
+	 */
+	private async forgiveExemptFirmUnbilledForPeriod(input: {
+		firmSubOrgId: string
+		periodStart: Date
+		periodEnd: Date
+		now: Date
+	}): Promise<number> {
+		const { firmSubOrgId, periodStart, periodEnd, now } = input
+		return db.transaction(async tx => {
+			const rows = await tx
+				.select({
+					id: clientTokenLedger.id,
+					userId: clientTokenLedger.userId,
+					postpaidTokens: clientTokenLedger.postpaidTokens,
+					metadata: clientTokenLedger.metadata,
+				})
+				.from(clientTokenLedger)
+				.where(
+					and(
+						eq(clientTokenLedger.workspaceSubOrgId, firmSubOrgId),
+						gt(clientTokenLedger.postpaidTokens, 0),
+						isNull(clientTokenLedger.postpaidStatementId),
+						lt(qreditUsageBillableAtCorrelated, periodEnd),
+						qreditUsageEndedSessionFilterCorrelated()
+					)
+				)
+
+			if (rows.length === 0) return 0
+
+			const byUser = new Map<string, number>()
+			let forgivenTokens = 0
+			for (const row of rows) {
+				const tokens = Math.max(0, Number(row.postpaidTokens) || 0)
+				if (tokens <= 0) continue
+				forgivenTokens += tokens
+				byUser.set(row.userId, (byUser.get(row.userId) ?? 0) + tokens)
+				const prior =
+					row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+						? (row.metadata as Record<string, unknown>)
+						: {}
+				await tx
+					.update(clientTokenLedger)
+					.set({
+						postpaidTokens: 0,
+						metadata: {
+							...prior,
+							postpaidBillingExemptForgiven: true,
+							postpaidBillingExemptFirmSubOrgId: firmSubOrgId,
+							postpaidBillingExemptForgivenAt: now.toISOString(),
+							postpaidBillingExemptForgivenTokens: tokens,
+						},
+					})
+					.where(eq(clientTokenLedger.id, row.id))
+			}
+
+			for (const [userId, userTokens] of byUser) {
+				const [wallet] = await tx
+					.select({ unbilled: clientTokenWallets.postpaidUnbilledTokens })
+					.from(clientTokenWallets)
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, firmSubOrgId)
+						)
+					)
+					.limit(1)
+					.for("update")
+				if (!wallet) continue
+				await tx
+					.update(clientTokenWallets)
+					.set({
+						postpaidUnbilledTokens: Math.max(0, (Number(wallet.unbilled) || 0) - userTokens),
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, firmSubOrgId)
+						)
+					)
+			}
+
+			await tx.insert(auditEvents).values({
+				actorUserId: null,
+				subOrgId: firmSubOrgId,
+				eventType: "postpaid_billing_exempt_forgiven",
+				targetTable: "sub_orgs",
+				targetId: firmSubOrgId,
+				payload: {
+					firmSubOrgId,
+					periodStart: periodStart.toISOString(),
+					periodEnd: periodEnd.toISOString(),
+					forgivenTokens,
+					byEnp: [...byUser.entries()].map(([userId, usageTokens]) => ({
+						userId,
+						usageTokens,
+					})),
+				},
+				occurredAt: now,
+			})
+
+			this.log.log(
+				`postpaid billing-exempt firm forgiven firm=${firmSubOrgId} tokens=${forgivenTokens}`
+			)
+			return forgivenTokens
+		})
 	}
 
 	/** One firm bill for all unattached firm-workspace ENP ledger rows in the period. */
@@ -723,7 +844,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			computePostpaidStatementAmounts(statement.usageTokens),
 			statement.metadata
 		)
-		const dueAt = postpaidDueAt(now, env.POSTPAID_GRACE_DAYS)
+		const dueAt = postpaidDueAt(now, env.POSTPAID_DUE_DAY_OF_MONTH)
 		const statementPayOn = await isPostpaidStatementPaymentEnabled()
 
 		const [row] = await db
@@ -1784,7 +1905,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				currentPeriodStart: periodStart.toISOString(),
 				currentPeriodEnd: periodEnd.toISOString(),
 				currentPeriodLabel: postpaidPeriodLabel(periodStart),
-				graceDays: env.POSTPAID_GRACE_DAYS,
+				dueDayOfMonth: env.POSTPAID_DUE_DAY_OF_MONTH,
 				openStatement: openStatement
 					? await this.statementWithExternalPayment(await this.ensureStatementVat(openStatement))
 					: null,
@@ -1835,7 +1956,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			currentPeriodStart: periodStart.toISOString(),
 			currentPeriodEnd: periodEnd.toISOString(),
 			currentPeriodLabel: postpaidPeriodLabel(periodStart),
-			graceDays: env.POSTPAID_GRACE_DAYS,
+			dueDayOfMonth: env.POSTPAID_DUE_DAY_OF_MONTH,
 			openStatement: openStatement
 				? await this.statementWithExternalPayment(await this.ensureStatementVat(openStatement))
 				: null,
@@ -1858,10 +1979,129 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		return this.listStatementsForWallet(ctx.userId, workspaceSubOrgId, input)
 	}
 
-	/** Accounting/admin: periods for an ENP's personal postpaid wallet. */
+	/**
+	 * Accounting/admin: periods for an ENP — personal wallet plus firm statements where
+	 * this ENP contributed usage (metadata.byEnp / ledger).
+	 */
 	async adminListEnpPeriods(input: { userId: string; limit: number; offset: number }) {
-		const workspaceSubOrgId = await this.personalWorkspaceForUser(input.userId)
-		return this.listStatementsForWallet(input.userId, workspaceSubOrgId, input)
+		const personalWorkspaceId = await this.personalWorkspaceForUser(input.userId)
+		const window = { limit: input.limit + input.offset, offset: 0 }
+		const personal = await this.listStatementsForWallet(
+			input.userId,
+			personalWorkspaceId,
+			window
+		)
+		const { firmSubOrgIdForEnpUser } = await import("@/modules/v1/sub-orgs/lib/firm-scope")
+		const firmId = await firmSubOrgIdForEnpUser(input.userId)
+		if (!firmId) {
+			return {
+				items: personal.items.slice(input.offset, input.offset + input.limit),
+				periods: personal.periods.slice(input.offset, input.offset + input.limit),
+				total: personal.total,
+			}
+		}
+
+		const firm = await this.listFirmStatementsForEnpMember(input.userId, firmId, window)
+		const items = [...personal.items, ...firm.items]
+			.toSorted((a, b) => Date.parse(b.periodStart) - Date.parse(a.periodStart))
+			.slice(input.offset, input.offset + input.limit)
+		const periods = [...personal.periods, ...firm.periods]
+			.toSorted((a, b) => Date.parse(b.periodStart) - Date.parse(a.periodStart))
+			.slice(input.offset, input.offset + input.limit)
+		return {
+			items,
+			periods,
+			total: personal.total + firm.total,
+		}
+	}
+
+	/**
+	 * Firm-scope statements that include this ENP's postpaid usage, with amounts set to
+	 * the ENP's share (not the full firm invoice).
+	 */
+	private async listFirmStatementsForEnpMember(
+		enpUserId: string,
+		firmWorkspaceId: string,
+		input: { limit: number; offset: number }
+	) {
+		const byEnpProbe = JSON.stringify([{ userId: enpUserId }])
+		const contributed = sql`(
+			exists (
+				select 1 from ${clientTokenLedger} ctl
+				where ctl.postpaid_statement_id = ${postpaidStatements.id}
+				and ctl.user_id = ${enpUserId}
+				and ctl.postpaid_tokens > 0
+			)
+			or coalesce(${postpaidStatements.metadata} -> 'byEnp', '[]'::jsonb)
+				@> cast(${byEnpProbe} as jsonb)
+		)`
+		const where = and(
+			eq(postpaidStatements.workspaceSubOrgId, firmWorkspaceId),
+			eq(postpaidStatements.billingScope, "firm"),
+			contributed
+		)
+		const [rows, [totalRow], freeMonths] = await Promise.all([
+			db
+				.select()
+				.from(postpaidStatements)
+				.where(where)
+				.orderBy(desc(postpaidStatements.periodStart))
+				.limit(input.limit)
+				.offset(input.offset),
+			db
+				.select({ n: sql<number>`count(*)::int` })
+				.from(postpaidStatements)
+				.where(where),
+			this.loadFreeUsageMonths(enpUserId, firmWorkspaceId, input.limit + input.offset),
+		])
+		const repaired = await Promise.all(rows.map(row => this.ensureStatementVat(row)))
+		const { loadFirmStatementEnpBreakdown } = await import("./lib/firm-postpaid")
+		const items = await Promise.all(
+			repaired.map(async row => {
+				const view = toStatementView(row)
+				const fromMeta = view.byEnp?.find(e => e.userId === enpUserId)?.usageTokens
+				const breakdown = await loadFirmStatementEnpBreakdown(row.id)
+				const fromLedger = breakdown.find(e => e.userId === enpUserId)?.usageTokens ?? 0
+				const enpTokens = Math.max(0, Math.floor(fromMeta ?? fromLedger))
+				const amounts = computePostpaidStatementAmounts(enpTokens)
+				return {
+					...view,
+					usageTokens: enpTokens,
+					subtotalPhp: amounts.subtotalPhp,
+					vatPhp: amounts.vatPhp,
+					amountPhp: amounts.amountPhp,
+					amountRemainingPhp: Math.max(0, amounts.amountPhp - view.amountPaidPhp),
+				}
+			})
+		)
+		const statementMonthKeys = new Set(
+			items.map(s => postpaidPeriodMonthKey(new Date(s.periodStart)))
+		)
+		const statementPeriods = items.map(s => ({
+			kind: "statement" as const,
+			id: s.id,
+			periodStart: s.periodStart,
+			periodEnd: s.periodEnd,
+			periodLabel: s.periodLabel,
+			amountPhp: s.amountPhp,
+			billingScope: "firm" as const,
+		}))
+		const usagePeriods = freeMonths
+			.filter(m => !statementMonthKeys.has(m.periodKey))
+			.map(m => ({
+				kind: "usage" as const,
+				id: m.periodKey,
+				periodStart: m.periodStart.toISOString(),
+				periodEnd: m.periodEnd.toISOString(),
+				periodLabel: postpaidPeriodLabel(m.periodStart),
+				amountPhp: null as number | null,
+				freeTokens: m.freeTokens,
+				billingScope: "firm" as const,
+			}))
+		const periods = [...statementPeriods, ...usagePeriods]
+			.toSorted((a, b) => Date.parse(b.periodStart) - Date.parse(a.periodStart))
+			.slice(0, input.limit)
+		return { items, periods, total: totalRow?.n ?? 0 }
 	}
 
 	private async listStatementsForWallet(
@@ -1899,6 +2139,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			periodEnd: s.periodEnd,
 			periodLabel: s.periodLabel,
 			amountPhp: s.amountPhp,
+			billingScope: (s.billingScope === "firm" ? "firm" : "personal") as "personal" | "firm",
 		}))
 		const usagePeriods = freeMonths
 			.filter(m => !statementMonthKeys.has(m.periodKey))
@@ -1910,6 +2151,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				periodLabel: postpaidPeriodLabel(m.periodStart),
 				amountPhp: null as number | null,
 				freeTokens: m.freeTokens,
+				billingScope: "personal" as const,
 			}))
 		const periods = [...statementPeriods, ...usagePeriods]
 			.toSorted((a, b) => Date.parse(b.periodStart) - Date.parse(a.periodStart))
@@ -2046,18 +2288,26 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	 * Charge rows for usage: postpaid billable and/or free/bonus-covered.
 	 * `scope` selects statement lines, current open month, or a free-only month key.
 	 * Pass `userId: null` for firm-admin firm bills (all member ENPs).
+	 * Pass multiple workspace ids to union personal + firm unbilled for admin ENP views.
 	 */
 	private usageWhere(
 		userId: string | null,
-		workspaceSubOrgId: string,
+		workspaceSubOrgId: string | readonly string[],
 		scope:
 			| { kind: "statement"; statementId: string; periodStart: Date; periodEnd: Date }
 			| { kind: "current"; periodStart: Date; periodEnd: Date }
 			| { kind: "usage"; periodStart: Date; periodEnd: Date }
 	) {
+		const workspaceIds = (
+			Array.isArray(workspaceSubOrgId) ? workspaceSubOrgId : [workspaceSubOrgId]
+		).filter(id => Boolean(id?.trim()))
+		const workspaceFilter =
+			workspaceIds.length === 1
+				? eq(clientTokenLedger.workspaceSubOrgId, workspaceIds[0]!)
+				: inArray(clientTokenLedger.workspaceSubOrgId, workspaceIds)
 		const base = and(
 			userId ? eq(clientTokenLedger.userId, userId) : undefined,
-			eq(clientTokenLedger.workspaceSubOrgId, workspaceSubOrgId),
+			workspaceFilter,
 			lt(clientTokenLedger.amountTokens, 0),
 			inArray(clientTokenLedger.entryType, [...POSTPAID_USAGE_CHARGE_TYPES])
 		)
@@ -2092,7 +2342,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			return and(base, isNull(clientTokenLedger.postpaidStatementId), freeCovered, inBillablePeriod)
 		}
 
-		// Current: unbilled postpaid + free cover in the current Manila month + active waive rows.
+		// Current: unbilled postpaid + free cover + active waive rows in the current Manila month only.
 		const activeWaive = sql`exists (
 			select 1 from ${postpaidWaiveRequests} w
 			where w.ledger_entry_id = ${clientTokenLedger.id}
@@ -2101,7 +2351,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		return and(
 			base,
 			isNull(clientTokenLedger.postpaidStatementId),
-			or(gt(clientTokenLedger.postpaidTokens, 0), and(freeCovered, inBillablePeriod), activeWaive)
+			inBillablePeriod,
+			or(gt(clientTokenLedger.postpaidTokens, 0), freeCovered, activeWaive)
 		)
 	}
 
@@ -2156,6 +2407,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				statementStatus: matchesStatement ? statement.status : null,
 				statementAmountPaidPhp: matchesStatement ? statementAmountPaidPhp(statement) : 0,
 				waiveStatus: waive?.status ?? null,
+				billableAt: r.appointmentScheduledAt ?? r.createdAt,
 			})
 			// Unbilled rows: statementStatus stays null and eligibility already allows them.
 			// Statement-attached rows need the parent statement; if we only have statement when
@@ -2255,18 +2507,81 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		userId: string
 		statementId?: string | null
 		periodKey?: string | null
+		billingScope?: "personal" | "firm" | null
 		cursor?: string | null
 		limit: number
 	}) {
-		const workspaceSubOrgId = await this.personalWorkspaceForUser(input.userId)
-		return this.listUsageForWallet(input.userId, workspaceSubOrgId, input, {
+		const personalWorkspaceId = await this.personalWorkspaceForUser(input.userId)
+		const { firmSubOrgIdForEnpUser } = await import("@/modules/v1/sub-orgs/lib/firm-scope")
+		const firmId = await firmSubOrgIdForEnpUser(input.userId)
+		const billingScope = input.billingScope === "firm" ? "firm" : "personal"
+
+		if (input.statementId) {
+			try {
+				const personal = await this.listUsageForWallet(
+					input.userId,
+					personalWorkspaceId,
+					input,
+					{ allowWaiveRequests: false }
+				)
+				return personal
+			} catch (err) {
+				if (!(err instanceof ORPCError) || err.code !== "NOT_FOUND" || !firmId) throw err
+			}
+			const firmUsage = await this.listUsageForWallet(input.userId, firmId, input, {
+				allowWaiveRequests: false,
+			})
+			return this.withEnpShareStatementAmounts(firmUsage)
+		}
+
+		if (input.periodKey) {
+			const workspaceSubOrgId =
+				billingScope === "firm" && firmId ? firmId : personalWorkspaceId
+			if (billingScope === "firm" && !firmId) {
+				throw new ORPCError("NOT_FOUND", { message: "Firm workspace not found." })
+			}
+			return this.listUsageForWallet(input.userId, workspaceSubOrgId, input, {
+				allowWaiveRequests: false,
+			})
+		}
+
+		// This month (unbilled): union personal + firm ledger for this ENP.
+		const workspaces = firmId ? [personalWorkspaceId, firmId] : [personalWorkspaceId]
+		return this.listUsageForWallet(input.userId, workspaces, input, {
 			allowWaiveRequests: false,
 		})
 	}
 
+	/** Rewrite firm statement totals to this response's ENP-filtered postpaid share. */
+	private withEnpShareStatementAmounts<
+		T extends {
+			statement: PostpaidStatementView | null
+			totalPhp: number
+			subtotals: Array<{ postpaidTokens: number }>
+		},
+	>(result: T): T {
+		const statement = result.statement
+		if (!statement || statement.billingScope !== "firm") return result
+		const postpaidTokens = result.subtotals.reduce((sum, s) => sum + s.postpaidTokens, 0)
+		const amounts = computePostpaidStatementAmounts(postpaidTokens)
+		const amountPaidPhp = Math.min(statement.amountPaidPhp, amounts.amountPhp)
+		return {
+			...result,
+			statement: {
+				...statement,
+				usageTokens: Math.max(0, Math.floor(postpaidTokens)),
+				subtotalPhp: amounts.subtotalPhp,
+				vatPhp: amounts.vatPhp,
+				amountPhp: amounts.amountPhp,
+				amountPaidPhp,
+				amountRemainingPhp: Math.max(0, amounts.amountPhp - amountPaidPhp),
+			},
+		}
+	}
+
 	private async listUsageForWallet(
 		userId: string,
-		workspaceSubOrgId: string,
+		workspaceSubOrgId: string | readonly string[],
 		input: {
 			statementId?: string | null
 			periodKey?: string | null
@@ -2282,9 +2597,17 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			| { kind: "statement"; statementId: string; periodStart: Date; periodEnd: Date }
 			| { kind: "current"; periodStart: Date; periodEnd: Date }
 			| { kind: "usage"; periodStart: Date; periodEnd: Date }
+		const primaryWorkspaceId = Array.isArray(workspaceSubOrgId)
+			? workspaceSubOrgId[0]!
+			: workspaceSubOrgId
+		let ledgerWorkspaces: string | readonly string[] = workspaceSubOrgId
 
 		if (input.statementId) {
-			const own = await this.loadStatementForWallet(userId, workspaceSubOrgId, input.statementId)
+			const own = await this.loadStatementForWallet(
+				userId,
+				primaryWorkspaceId,
+				input.statementId
+			)
 			statement = own.statement
 			periodStart = statement.periodStart
 			periodEnd = statement.periodEnd
@@ -2294,6 +2617,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				periodStart,
 				periodEnd,
 			}
+			// Firm statements always live on the firm workspace id from the row.
+			ledgerWorkspaces = statement.workspaceSubOrgId
 		} else if (input.periodKey) {
 			const period = periodFromMonthKey(input.periodKey)
 			if (!period) {
@@ -2315,7 +2640,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				: opts.firmAllMembers && !input.statementId
 					? null
 					: userId
-		const where = this.usageWhere(ledgerUserId, workspaceSubOrgId, scope)
+		const where = this.usageWhere(ledgerUserId, ledgerWorkspaces, scope)
 		const allowWaiveRequests = opts.allowWaiveRequests && scope.kind !== "usage"
 		const [rows, subtotals] = await Promise.all([
 			this.loadUsageRows(
@@ -2448,12 +2773,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		userId: string,
 		statementId: string
 	): Promise<{ filename: string; csv: string }> {
-		const workspaceSubOrgId = await this.personalWorkspaceForUser(userId)
-		const invoice = await this.buildStatementInvoiceForWallet(
-			userId,
-			workspaceSubOrgId,
-			statementId
-		)
+		const invoice = await this.buildAdminEnpStatementInvoice(userId, statementId)
 		return buildPostpaidInvoiceCsvExport(invoice)
 	}
 
@@ -2461,13 +2781,77 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		userId: string,
 		statementId: string
 	): Promise<{ filename: string; pdfBase64: string }> {
-		const workspaceSubOrgId = await this.personalWorkspaceForUser(userId)
-		const invoice = await this.buildStatementInvoiceForWallet(
-			userId,
-			workspaceSubOrgId,
-			statementId
-		)
+		const invoice = await this.buildAdminEnpStatementInvoice(userId, statementId)
 		return buildPostpaidInvoicePdf(invoice)
+	}
+
+	/**
+	 * Admin/accounting invoice for one ENP: personal statement as-is, or firm statement
+	 * filtered to that ENP's lines with share amounts.
+	 */
+	private async buildAdminEnpStatementInvoice(
+		userId: string,
+		statementId: string
+	): Promise<PostpaidInvoicePayload> {
+		const personalWorkspaceId = await this.personalWorkspaceForUser(userId)
+		try {
+			return await this.buildStatementInvoiceForWallet(
+				userId,
+				personalWorkspaceId,
+				statementId
+			)
+		} catch (err) {
+			if (!(err instanceof ORPCError) || err.code !== "NOT_FOUND") throw err
+		}
+		const { firmSubOrgIdForEnpUser } = await import("@/modules/v1/sub-orgs/lib/firm-scope")
+		const firmId = await firmSubOrgIdForEnpUser(userId)
+		if (!firmId) throw new ORPCError("NOT_FOUND", { message: "Statement not found." })
+
+		const { statement } = await this.loadStatementForWallet(userId, firmId, statementId)
+		const [items, billTo] = await Promise.all([
+			this.loadUsageRows(
+				this.usageWhere(userId, statement.workspaceSubOrgId, {
+					kind: "statement",
+					statementId: statement.id,
+					periodStart: statement.periodStart,
+					periodEnd: statement.periodEnd,
+				})
+			),
+			this.loadBillTo(userId, personalWorkspaceId),
+		])
+		const postpaidTokens = items.reduce((sum, row) => sum + row.postpaidTokens, 0)
+		const amounts = computePostpaidStatementAmounts(postpaidTokens)
+		const amountPaidPhp = 0
+		return {
+			brand: currentBrand(),
+			invoiceNumber: statement.billerooInvoiceReference?.trim() || statement.id,
+			periodLabel: postpaidPeriodLabel(statement.periodStart),
+			periodMonth: postpaidPeriodMonthKey(statement.periodStart),
+			status: statement.status,
+			issuedAt: iso(statement.issuedAt),
+			dueAt: iso(statement.dueAt),
+			paidAt: iso(statement.paidAt),
+			usageTokens: Math.max(0, Math.floor(postpaidTokens)),
+			subtotalPhp: amounts.subtotalPhp,
+			vatPhp: amounts.vatPhp,
+			amountPhp: amounts.amountPhp,
+			amountPaidPhp,
+			amountRemainingPhp: amounts.amountPhp,
+			billToName: billTo.billToName,
+			billToEmail: billTo.billToEmail,
+			billToFirm: billTo.billToFirm,
+			lines: items.map(item => ({
+				createdAt: item.createdAt,
+				chargeLabel: item.chargeLabel,
+				appointmentTitle: item.appointmentTitle,
+				clientName: item.clientName,
+				totalTokens: item.totalTokens,
+				coveredByBalanceTokens: item.coveredByBalanceTokens,
+				postpaidTokens: item.postpaidTokens,
+				postpaidPhp: item.postpaidPhp,
+				waived: item.waiveStatus === "approved",
+			})),
+		}
 	}
 
 	// ---------------------------------------------------------------------------
@@ -2840,12 +3224,17 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		if (!reason) {
 			throw new ORPCError("BAD_REQUEST", { message: "A reason is required." })
 		}
-		const [ledger] = await db
-			.select()
+		const [ledgerRow] = await db
+			.select({
+				ledger: clientTokenLedger,
+				appointmentScheduledAt: appointments.scheduledAt,
+			})
 			.from(clientTokenLedger)
+			.leftJoin(appointments, eq(appointments.id, clientTokenLedger.appointmentId))
 			.where(eq(clientTokenLedger.id, input.ledgerEntryId))
 			.limit(1)
-		if (!ledger) throw new ORPCError("NOT_FOUND", { message: "Usage row not found." })
+		if (!ledgerRow) throw new ORPCError("NOT_FOUND", { message: "Usage row not found." })
+		const ledger = ledgerRow.ledger
 
 		let statement: StatementRow | null = null
 		if (ledger.postpaidStatementId) {
@@ -2864,6 +3253,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			statementStatus: statement?.status ?? null,
 			statementAmountPaidPhp: statement ? statementAmountPaidPhp(statement) : 0,
 			waiveStatus: existing?.status ?? null,
+			billableAt: ledgerRow.appointmentScheduledAt ?? ledger.createdAt,
 		})
 		if (!eligibility.canRequestWaive) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -3241,6 +3631,13 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					.for("update")
 				statement = st ?? null
 			}
+			const [appt] = ledger.appointmentId
+				? await tx
+						.select({ scheduledAt: appointments.scheduledAt })
+						.from(appointments)
+						.where(eq(appointments.id, ledger.appointmentId))
+						.limit(1)
+				: []
 			const eligibility = evaluatePostpaidWaiveEligibility({
 				ownsLedger: true,
 				postpaidTokens: ledger.postpaidTokens,
@@ -3248,6 +3645,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				statementStatus: statement?.status ?? null,
 				statementAmountPaidPhp: statement ? statementAmountPaidPhp(statement) : 0,
 				waiveStatus: null,
+				billableAt: appt?.scheduledAt ?? ledger.createdAt,
+				// Pending requests created last month must still be decidable after month-end.
+				requireCurrentMonthUnbilled: false,
 			})
 			if (!eligibility.canRequestWaive) {
 				throw new ORPCError("BAD_REQUEST", {

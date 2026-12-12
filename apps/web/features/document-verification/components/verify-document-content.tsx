@@ -56,7 +56,7 @@ const UPLOAD_NOT_FOUND_MESSAGE =
 /**
  * QuickSign seals print `QS-XXXXX-XXXXX`; those live on our own verify page. Matches the
  * prefixed 12-symbol form only, like the backend normalizer. Any other code is checked
- * as a legacy DocOnChain record.
+ * against the local notarial ledger (backfilled vault codes).
  */
 function qsignVerifyRoute(raw: string, via: "entry" | "upload"): Route | null {
 	const cleaned = raw.toUpperCase().replace(/[^0-9A-Z]/g, "")
@@ -77,7 +77,7 @@ export function VerifyDocumentContent() {
 	const [file, setFile] = React.useState<File | null>(null)
 	const [loading, setLoading] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
-	/** Legacy DocOnChain answer for a non-QS code (code tab only). */
+	/** Local-ledger answer for a non-QS vault code (code tab only). */
 	const [result, setResult] = React.useState<VerifyDocumentResponse | null>(null)
 	const [upload, setUpload] = React.useState<UploadOutcome | null>(null)
 	const [certificateOpen, setCertificateOpen] = React.useState(false)
@@ -239,8 +239,8 @@ export function VerifyDocumentContent() {
 									autoComplete="off"
 								/>
 								<p className="text-muted-foreground text-xs">
-									Use the QS code printed in the document footer or embedded in the QR. Older codes
-									from DocOnChain are checked as legacy records.
+									Use the QS code printed in the document footer or embedded in the QR. Older vault
+									codes are checked against this platform&apos;s sealed records.
 								</p>
 							</div>
 							<div className="space-y-2">
@@ -353,8 +353,7 @@ export function VerifyDocumentContent() {
 }
 
 /**
- * A non-QS code checked against DocOnChain (documents notarized before QuickSign seals).
- * Kept only for those legacy records; uploads never reach DocOnChain.
+ * A non-QS vault code checked against the local notarial ledger (backfilled sealed records).
  */
 function LegacyDoconchainResult({
 	result,
@@ -366,11 +365,11 @@ function LegacyDoconchainResult({
 	if (!result.isValid) {
 		return (
 			<Alert variant="destructive">
-				<AlertTitle>Not verified (Legacy record, DocOnChain)</AlertTitle>
+				<AlertTitle>Not verified</AlertTitle>
 				<AlertDescription>
 					{result.reason ??
 						result.message ??
-						"This code could not be verified as a legacy notarized record. For documents sealed on this platform, enter the QS code printed in the footer, or upload the PDF."}
+						"This code could not be verified against the sealed records on this platform. Enter the QS code printed in the footer, or upload the PDF."}
 				</AlertDescription>
 			</Alert>
 		)
@@ -388,7 +387,7 @@ function LegacyDoconchainResult({
 					Document verified
 					<Badge>Authentic</Badge>
 				</CardTitle>
-				<CardDescription>Legacy record (DocOnChain)</CardDescription>
+				<CardDescription>Sealed record on this platform</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3 text-sm">
 				<p className="text-muted-foreground">{result.message}</p>

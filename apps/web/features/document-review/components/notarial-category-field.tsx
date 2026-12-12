@@ -6,30 +6,23 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/compone
 import { cn } from "@/core/lib/utils"
 
 import {
-	defaultTypeForNotarialCategory,
+	NOTARIAL_ACT_TYPE_OPTIONS,
+	NOTARIAL_REQUEST_TYPE_OPTIONS,
 	notarialCategoryForType,
-	optionsForNotarialCategory,
-	type NotarialCategory,
 	type NotarizationType,
 } from "../lib/notarial-category"
 
-const CATEGORY_OPTIONS: {
-	value: NotarialCategory
-	label: string
-	description: string
-}[] = [
-	{
-		value: "act",
-		label: "Notarial Act",
-		description: "Acknowledgment, jurat, oath, or signature witnessing.",
-	},
-	{
-		value: "request",
-		label: "Notarial Request",
-		description: "Certified true copy, inspection, or reproduction.",
-	},
-]
+const LEGACY_REQUEST_LABELS: Record<string, string> = {
+	copy_certification: "Certified True Copy",
+	...Object.fromEntries(NOTARIAL_REQUEST_TYPE_OPTIONS.map(option => [option.value, option.label])),
+}
 
+/**
+ * The notarial act for new work: Acknowledgment, Jurat, Oath / Affirmation or Signature
+ * Witnessing (RON-143). Certified True Copy, inspection and reproduction start from the notarized
+ * record on Notarized, never from here. An existing record of one of those types still shows its
+ * label so it can finish on its old flow.
+ */
 export function NotarialCategoryField({
 	idPrefix = "notarial-category",
 	value,
@@ -49,99 +42,54 @@ export function NotarialCategoryField({
 	onChange: (next: NotarizationType) => void
 	disabled?: boolean
 	allowedTypes?: readonly string[]
-	/** Optional override for the select row label (defaults to the act/request name). */
+	/** Optional override for the select row label (defaults to the act name). */
 	optionLabel?: (type: NotarizationType, label: string) => string
 }) {
-	const category = notarialCategoryForType(value)
 	const allowed = allowedTypes?.length ? new Set(allowedTypes) : null
-	const typeOptions = optionsForNotarialCategory(category).filter(option =>
-		allowed ? allowed.has(option.value) : true
-	)
+	const filtered = NOTARIAL_ACT_TYPE_OPTIONS.filter(option => (allowed ? allowed.has(option.value) : true))
+	const typeOptions = filtered.length > 0 ? filtered : NOTARIAL_ACT_TYPE_OPTIONS
+	const legacyLabel =
+		notarialCategoryForType(value) === "request" ? (LEGACY_REQUEST_LABELS[value] ?? value) : null
 	const selectedLabel =
-		typeOptions.find(option => option.value === value)?.label ??
-		optionsForNotarialCategory(category).find(option => option.value === value)?.label ??
-		value
-
-	function selectCategory(next: NotarialCategory) {
-		if (next === category) return
-		const defaults = optionsForNotarialCategory(next).filter(option =>
-			allowed ? allowed.has(option.value) : true
-		)
-		const nextType =
-			(defaults[0]?.value as NotarizationType | undefined) ?? defaultTypeForNotarialCategory(next)
-		onChange(nextType)
-	}
+		NOTARIAL_ACT_TYPE_OPTIONS.find(option => option.value === value)?.label ?? legacyLabel ?? value
 
 	return (
 		<div className="space-y-2" data-guide-field={guideAnchor}>
 			<div className="flex items-center justify-between gap-2">
-				<Label>Notarial act / request</Label>
+				<Label htmlFor={`${idPrefix}-type`}>Notarial act</Label>
 				{compact && (
-					<FieldHelp label="Notarial act and request explained">
-						Notarial acts include acknowledgment, jurat, oath, and signature witnessing. Notarial
-						requests include certified true copy, inspection, and reproduction.
+					<FieldHelp label="Notarial acts explained">
+						Notarial acts are acknowledgment, jurat, oath / affirmation, and signature witnessing. To
+						request a certified true copy, inspection, or reproduction of a notarized document, open
+						it from Notarized.
 					</FieldHelp>
 				)}
 			</div>
-			<div
-				className="grid gap-2 sm:grid-cols-2"
-				role="radiogroup"
-				aria-label="Notarial act or request"
+			<Select
+				value={value}
+				onValueChange={next => onChange(next as NotarizationType)}
+				disabled={disabled}
 			>
-				{CATEGORY_OPTIONS.map(option => {
-					const selected = category === option.value
-					return (
-						<button
-							key={option.value}
-							id={`${idPrefix}-${option.value}`}
-							type="button"
-							role="radio"
-							aria-checked={selected}
-							disabled={disabled}
-							onClick={() => selectCategory(option.value)}
-							className={cn(
-								"hover:bg-muted/50 flex w-full flex-col items-start gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors disabled:opacity-50",
-								compact && "h-10 justify-center py-0",
-								selected
-									? "border-primary bg-primary/5 ring-primary/25 ring-1"
-									: "border-border/80 bg-background"
-							)}
-						>
-							<span className="text-sm font-medium">{option.label}</span>
-							<span className={compact ? "sr-only" : "text-muted-foreground text-xs leading-snug"}>
-								{option.description}
-							</span>
-						</button>
-					)
-				})}
-			</div>
-			<div className={compact ? "space-y-1.5" : undefined}>
-				{compact && (
-					<Label htmlFor={`${idPrefix}-type`}>
-						{category === "act" ? "Notarial act" : "Notarial request"}
-					</Label>
-				)}
-				<Select
-					value={value}
-					onValueChange={next => onChange(next as NotarizationType)}
-					disabled={disabled || typeOptions.length === 0}
+				<SelectTrigger
+					id={`${idPrefix}-type`}
+					className={cn("w-full", compact && "h-10")}
+					aria-label="Notarial act"
 				>
-					<SelectTrigger
-						id={`${idPrefix}-type`}
-						className={cn("w-full", compact && "h-10")}
-						aria-label={category === "act" ? "Notarial act" : "Notarial request"}
-					>
-						{optionLabel ? optionLabel(value, selectedLabel) : selectedLabel}
-					</SelectTrigger>
-					<SelectContent>
-						{typeOptions.map(option => (
-							<SelectItem key={option.value} value={option.value}>
-								{optionLabel ? optionLabel(option.value, option.label) : option.label}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-			</div>
+					{optionLabel ? optionLabel(value, selectedLabel) : selectedLabel}
+				</SelectTrigger>
+				<SelectContent>
+					{typeOptions.map(option => (
+						<SelectItem key={option.value} value={option.value}>
+							{optionLabel ? optionLabel(option.value, option.label) : option.label}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+			{legacyLabel ? (
+				<p className="text-muted-foreground text-xs">
+					This existing record is a {legacyLabel}. New requests start from Notarized.
+				</p>
+			) : null}
 		</div>
 	)
 }

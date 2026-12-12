@@ -192,7 +192,15 @@ function makeService() {
 	internals.applyMarketplaceOfferForAccept = jest.fn()
 	internals.buildEnpSessionContext = jest.fn(async () => ({ userId: "enp-1" }))
 	internals.bootstrapRenMeetingQuicksignForAppointment = jest.fn(async () => null)
-	return { service, internals, quoteEinvoice, quoteExternalPayment, quicksign, hybridSignerSetup }
+	return {
+		service,
+		internals,
+		events,
+		quoteEinvoice,
+		quoteExternalPayment,
+		quicksign,
+		hybridSignerSetup,
+	}
 }
 
 function reviewUpdates() {
@@ -586,40 +594,46 @@ describe("acceptQuote approving a hybrid review directly", () => {
 		})
 	})
 
-	it("locks the setup and invites participants when a free quote is accepted", async () => {
+	it("promotes the quote shell, locks the setup and invites participants when a free quote is accepted", async () => {
 		state.selectByTable.set(documentReviewRequests, [confirmedRow])
-		const created = {
-			id: "appt-new",
+		const shell = {
+			id: "appt-1",
 			clientUserId: "client-1",
 			enpUserId: "enp-1",
 			title: "Affidavit",
-			status: "confirmed",
+			status: "pending_quote",
 			kind: "standard",
 			sessionMode: "hybrid",
 			scheduledAt: new Date("2026-11-01T02:00:00Z"),
 			createdAt: new Date("2026-10-17T00:00:00Z"),
 			updatedAt: new Date("2026-10-17T00:00:00Z"),
-			confirmedAt: new Date("2026-10-17T00:00:00Z"),
+			confirmedAt: null,
 			durationMinutes: 60,
 		}
-		state.insertReturning.set(appointments, [created])
+		// The ₱0 accept confirms the send-quote shell in place instead of creating a new meeting.
+		state.selectByTable.set(appointments, [shell])
+		state.updateReturning.set(appointments, [
+			{ ...shell, status: "confirmed", confirmedAt: new Date("2026-10-17T00:00:00Z") },
+		])
 		state.updateReturning.set(documentReviewRequests, [{ ...confirmedRow, status: "approved" }])
 		const made = makeService()
 		prepareAccept(made)
 		made.internals.loadOrderedReviewFiles.mockResolvedValue([])
 
-		await expect(service_accept(made.service)).resolves.toMatchObject({
-			appointment: { id: "appt-new" },
-		})
+		await expect(service_accept(made.service)).resolves.toMatchObject({ ok: true })
 
+		expect(
+			state.updates.find(u => u.table === appointments && u.values.status === "confirmed")?.values
+		).toMatchObject({ bookingPaymentMethod: "waived", quotePaymentChannel: "waived" })
+		expect(state.inserts.filter(i => i.table === appointments)).toHaveLength(0)
 		const approve = reviewUpdates().find(v => v.status === "approved")
 		expect(approve).toMatchObject({
-			approvedAppointmentId: "appt-new",
+			approvedAppointmentId: "appt-1",
 			hybridSetupLockedAt: expect.any(Date),
 		})
 		expect(made.hybridSignerSetup.provisionFromReview).toHaveBeenCalledWith({
 			reviewId: "rev-1",
-			appointmentId: "appt-new",
+			appointmentId: "appt-1",
 		})
 	})
 
@@ -949,7 +963,7 @@ describe("finalizeInPersonQuoteAfterOnlinePayment", () => {
 	function prepareIenFinalize() {
 		state.selectByTable.set(documentReviewRequests, [ienRow])
 		state.selectByTable.set(appointments, [confirmedApt])
-		const { service, internals } = makeService()
+		const { service, internals, events } = makeService()
 		internals.loadOrderedReviewFiles = jest.fn(async () => [
 			{ notarizationType: "acknowledgment", feePhp: 500 },
 		])
@@ -964,11 +978,12 @@ describe("finalizeInPersonQuoteAfterOnlinePayment", () => {
 		;(
 			service as unknown as { provisionWitnessInvitesFromSigningDetails: jest.Mock }
 		).provisionWitnessInvitesFromSigningDetails = provisionWitness
-		return { service, approveForQuicksign, provisionWitness, internals }
+		return { service, approveForQuicksign, provisionWitness, internals, events }
 	}
 
 	it("approves the IEN quote and bootstraps QuickSign after paid confirmation", async () => {
-		const { service, approveForQuicksign, provisionWitness, internals } = prepareIenFinalize()
+		const { service, approveForQuicksign, provisionWitness, internals, events } =
+			prepareIenFinalize()
 
 		await expect(service.finalizeInPersonQuoteAfterOnlinePayment("appt-1")).resolves.toBe(true)
 
@@ -986,6 +1001,10 @@ describe("finalizeInPersonQuoteAfterOnlinePayment", () => {
 			appointmentId: "appt-1",
 		})
 		expect(reviewUpdates().some(u => u.approvedAppointmentId === "appt-1")).toBe(true)
+		expect(events.emitToUser).toHaveBeenCalledWith("enp-1", "appointments:updated", {
+			appointmentId: "appt-1",
+			status: "confirmed",
+		})
 	})
 
 	it("returns false when there is no quote_sent in-person review for the appointment", async () => {

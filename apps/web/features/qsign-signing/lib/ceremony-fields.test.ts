@@ -4,6 +4,8 @@ import type { SigningField } from "@repo/contracts"
 
 import {
 	autoFillCount,
+	canRotateCeremonyField,
+	ceremonyRoleMayRotate,
 	fieldsForCeremony,
 	nextUnsignedFieldId,
 	toCeremonyField,
@@ -70,6 +72,21 @@ describe("ceremony field labels", () => {
 				"Jane Doe"
 			).label
 		).toBe("Jane Doe — Initials")
+	})
+
+	it("keeps Name and Text distinct when both persist as API text", () => {
+		const name = toCeremonyField(
+			field({ id: "n-1", role: "principal", type: "text", label: "Name 1" }),
+			"Jane Doe"
+		)
+		const text = toCeremonyField(
+			field({ id: "t-1", role: "principal", type: "text", label: "Text 1" }),
+			"Jane Doe"
+		)
+		expect(name.type).toBe("NAME")
+		expect(name.label).toBe("Jane Doe — Name")
+		expect(text.type).toBe("TEXT")
+		expect(text.label).toBe("Jane Doe — Text")
 	})
 
 	it("names the notary on the locked certificate slot", () => {
@@ -201,5 +218,20 @@ describe("nextUnsignedFieldId", () => {
 	it("is null once every field is signed", () => {
 		expect(nextUnsignedFieldId([mine({ id: "a", signed: true })], null)).toBeNull()
 		expect(nextUnsignedFieldId([], null)).toBeNull()
+	})
+})
+
+describe("ceremonyRoleMayRotate (BC-14)", () => {
+	it("gives only the ENP a rotate control; clients cannot alter a plotted signature", () => {
+		expect(ceremonyRoleMayRotate("enp")).toBe(true)
+		expect(ceremonyRoleMayRotate("principal")).toBe(false)
+		expect(ceremonyRoleMayRotate("witness")).toBe(false)
+	})
+
+	it("still never offers one on the notary certificate slot", () => {
+		expect(
+			canRotateCeremonyField({ type: "SIGNATURE", purpose: "notary_certificate_signature" })
+		).toBe(false)
+		expect(canRotateCeremonyField({ type: "SIGNATURE", purpose: undefined })).toBe(true)
 	})
 })

@@ -83,6 +83,20 @@ describe("FeeRemarksField", () => {
 			})
 		).toBe("with tax added")
 	})
+
+	it("locks cancelled-ENB renotarization remarks as uneditable", () => {
+		const onChange = vi.fn()
+		const locked = "Re-notarization for entry number 202-136-11-2026"
+		render(<FeeRemarksField id="enb-remarks" value={locked} onChange={onChange} />)
+
+		expect(screen.getByRole("combobox", { name: "Remarks" })).toBeDisabled()
+		const field = screen.getByLabelText("Required remarks")
+		expect(field).toBeDisabled()
+		expect(field).toHaveAttribute("readonly")
+		expect(field).toHaveValue(locked)
+		fireEvent.change(field, { target: { value: "changed" } })
+		expect(onChange).not.toHaveBeenCalled()
+	})
 })
 
 describe("send quote zero-fee controls", () => {

@@ -7,7 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { SignedDocument, UserProfile } from "@repo/contracts"
+import type { NotarialRecordRequestSummary, SignedDocument, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -27,6 +27,13 @@ import { DocumentReviewPagination } from "@/features/document-review/components/
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { RevisedBadge } from "@/features/notarized-revisions/components/revised-badge"
+import { useMyNotarialRecordRequestsQuery } from "@/features/notarial-record-requests/api/notarial-record-requests.hooks"
+import {
+	hasOpenNotarialRequest,
+	NotarialRequestStatusBadges,
+} from "@/features/notarial-record-requests/components/notarial-request-status-badges"
+import { RequestInspectionDialog } from "@/features/notarial-record-requests/components/request-inspection-dialog"
+import { RequestReproductionDialog } from "@/features/notarial-record-requests/components/request-reproduction-dialog"
 
 import {
 	useRequestVoidDocumentMutation,
@@ -138,6 +145,19 @@ export function SignedContent() {
 	const [page, setPage] = React.useState(1)
 	const [ctcTarget, setCtcTarget] = React.useState<SignedDocument | null>(null)
 	const [voidTarget, setVoidTarget] = React.useState<SignedDocument | null>(null)
+	// RON-144: Inspection / Reproduction requests by registry act, for status and gating.
+	const notarialQ = useMyNotarialRecordRequestsQuery(Boolean(isPrincipal && !profileQ.isPending))
+	const [inspectionTarget, setInspectionTarget] = React.useState<SignedDocument | null>(null)
+	const [reproductionTarget, setReproductionTarget] = React.useState<SignedDocument | null>(null)
+	const notarialByAct = React.useMemo(() => {
+		const map = new Map<string, NotarialRecordRequestSummary[]>()
+		for (const request of notarialQ.data ?? []) {
+			const list = map.get(request.registryActId) ?? []
+			list.push(request)
+			map.set(request.registryActId, list)
+		}
+		return map
+	}, [notarialQ.data])
 	const [voidAttachmentUploading, setVoidAttachmentUploading] = React.useState(false)
 
 	React.useEffect(() => {
@@ -355,6 +375,9 @@ export function SignedContent() {
 						highlight={highlight}
 						onRequestCtc={setCtcTarget}
 						onRequestVoid={setVoidTarget}
+						onRequestInspection={setInspectionTarget}
+						onRequestReproduction={setReproductionTarget}
+						notarialByAct={notarialByAct}
 					/>
 				))}
 			</div>
@@ -377,6 +400,9 @@ export function SignedContent() {
 								highlight={highlight}
 								onRequestCtc={setCtcTarget}
 								onRequestVoid={setVoidTarget}
+								onRequestInspection={setInspectionTarget}
+								onRequestReproduction={setReproductionTarget}
+								notarialByAct={notarialByAct}
 							/>
 						))}
 					</tbody>
@@ -398,6 +424,20 @@ export function SignedContent() {
 				kycVerified={kycVerified}
 			/>
 
+			<RequestInspectionDialog
+				document={inspectionTarget}
+				onOpenChange={open => !open && setInspectionTarget(null)}
+				kycVerified={kycVerified}
+				onRequestCertifiedTrueCopy={setCtcTarget}
+			/>
+
+			<RequestReproductionDialog
+				document={reproductionTarget}
+				onOpenChange={open => !open && setReproductionTarget(null)}
+				kycVerified={kycVerified}
+				onRequestCertifiedTrueCopy={setCtcTarget}
+			/>
+
 			<RequestVoidDialog
 				open={Boolean(voidTarget)}
 				onOpenChange={open => !open && setVoidTarget(null)}
@@ -416,12 +456,18 @@ function SignedSessionCard({
 	highlight,
 	onRequestCtc,
 	onRequestVoid,
+	onRequestInspection,
+	onRequestReproduction,
+	notarialByAct,
 }: {
 	group: GroupedSigned
 	initiallyOpen?: boolean
 	highlight: NotarizedHighlightTarget
 	onRequestCtc: (doc: SignedDocument) => void
 	onRequestVoid: (doc: SignedDocument) => void
+	onRequestInspection?: (doc: SignedDocument) => void
+	onRequestReproduction?: (doc: SignedDocument) => void
+	notarialByAct?: ReadonlyMap<string, NotarialRecordRequestSummary[]>
 }) {
 	const sessionHighlighted =
 		highlight.kind === "session" && highlight.appointmentId === group.appointmentId
@@ -513,7 +559,10 @@ function SignedSessionCard({
 												</div>
 											</div>
 											<div className="space-y-3 border-t pt-4">
-												{(doc.ctcRequest || doc.ctcReview || doc.voidRequest) && (
+												{(doc.ctcRequest ||
+													doc.ctcReview ||
+													doc.voidRequest ||
+													Boolean(doc.registryActId && notarialByAct?.get(doc.registryActId)?.length)) && (
 													<div className="flex flex-wrap gap-1.5">
 														{doc.ctcReview ? (
 															<CtcReviewStatusBadge review={doc.ctcReview} />
@@ -523,6 +572,11 @@ function SignedSessionCard({
 														{doc.voidRequest ? (
 															<VoidRequestStatusBadge voidRequest={doc.voidRequest} />
 														) : null}
+														<NotarialRequestStatusBadges
+															requests={
+																doc.registryActId ? notarialByAct?.get(doc.registryActId) : undefined
+															}
+														/>
 													</div>
 												)}
 
@@ -542,6 +596,26 @@ function SignedSessionCard({
 													}
 													onRequestCertifiedTrueCopy={() => onRequestCtc(doc)}
 													onRequestVoid={() => onRequestVoid(doc)}
+													canRequestInspection={
+														doc.viewerRelation === "owner" &&
+														Boolean(doc.registryActId) &&
+														Boolean(onRequestInspection) &&
+														!hasOpenNotarialRequest(
+															doc.registryActId ? notarialByAct?.get(doc.registryActId) : undefined,
+															"inspection"
+														)
+													}
+													onRequestInspection={() => onRequestInspection?.(doc)}
+													canRequestReproduction={
+														doc.viewerRelation === "owner" &&
+														Boolean(doc.registryActId) &&
+														Boolean(onRequestReproduction) &&
+														!hasOpenNotarialRequest(
+															doc.registryActId ? notarialByAct?.get(doc.registryActId) : undefined,
+															"reproduction"
+														)
+													}
+													onRequestReproduction={() => onRequestReproduction?.(doc)}
 												/>
 											</div>
 										</div>

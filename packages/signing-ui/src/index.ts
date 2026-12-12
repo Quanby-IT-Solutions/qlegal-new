@@ -33,7 +33,13 @@ export {
 	rotatedContentStyle,
 	type FieldRotation,
 } from "./field-rotation.js"
-export { computeFitScale, type FitMode, type Size } from "./fit-scale.js"
+export {
+	AUTO_FIT_MOBILE_BREAKPOINT,
+	computeFitScale,
+	defaultFitScale,
+	type FitMode,
+	type Size,
+} from "./fit-scale.js"
 export { Document, Page, DEFAULT_PDF_WORKER_SRC, type PdfDocumentProps } from "./pdf-document.js"
 export {
 	PdfViewerWithOverlay,
@@ -89,17 +95,22 @@ export {
 	createLocalFieldId,
 	FIELD_TYPE_VALUES,
 	fieldTypeLabel,
+	isPlaceableFieldType,
 	isPlaceholderEmail,
 	isServerOwnedField,
 	NOTARY_CERTIFICATE_FIELD_LABEL,
 	numberRepeatedLabels,
+	PLACEABLE_FIELD_TYPE_VALUES,
 	PLACEHOLDER_EMAIL_DOMAIN,
 	RECIPIENT_COLORS,
 	recipientColorAt,
 	signerFieldLabel,
+	UNSAVABLE_FIELD_TYPES_NOTICE,
+	unsavableLayoutSkipMessage,
 	type DocumentField,
 	type FieldPurpose,
 	type FieldType,
+	type PlaceableFieldType,
 	type Recipient,
 	type RecipientStatus,
 } from "./placement/field-model.js"

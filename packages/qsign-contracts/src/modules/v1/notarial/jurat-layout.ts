@@ -234,6 +234,93 @@ export function layoutNeedsParcelCount(layout: string | null | undefined): boole
 /** Largest parcel count the certificate prints. */
 export const MAX_PARCEL_COUNT = 999
 
+// ------------------------------------------------------------ instruments ----
+
+/**
+ * Instruments whose certificate is not their act's default one.
+ *
+ * QLegal host patch. A host that knows the instrument (not only the act)
+ * passes it with the render input, and the certificate takes the instrument's
+ * clause and template. The next contract type goes here: its act, its clause,
+ * the layout key it shares with {@link NOTARIAL_LAYOUTS}, and whether the
+ * ENP plots fields on its certificate page (which keeps a wide, empty left
+ * margin for rotated signatures).
+ */
+export const NOTARIAL_INSTRUMENTS = ["CONTRACT_AFFECTING_LAND"] as const
+
+export type NotarialInstrument = (typeof NOTARIAL_INSTRUMENTS)[number]
+
+export type NotarialInstrumentInfo = {
+	/** The document type's name, as the upload and quote pickers show it. */
+	label: string
+	/** The act the instrument is notarized with. Any other act keeps its own certificate. */
+	act: NotarialAct
+	clause: CertificateClauseKey
+	layout: NotarialLayoutKey
+	/**
+	 * The ENP plots fields (signatures, text and the rest) on the certificate
+	 * page itself, as on any document page. Nothing is pre-placed for the
+	 * parties: no slots, no captions.
+	 */
+	certificateFields: boolean
+	/**
+	 * The certificate body is drawn smaller to leave a wide left margin, empty
+	 * and unmarked, where the ENP plots the parties' rotated signatures.
+	 */
+	wideLeftMargin: boolean
+	/**
+	 * Text fields the ENP must plot on the certificate page and fill before the
+	 * act is sealed: one for each blank the clause leaves empty.
+	 */
+	certificateTextFields: number
+}
+
+export const NOTARIAL_INSTRUMENT_INFO = {
+	CONTRACT_AFFECTING_LAND: {
+		label: "Contract Affecting Land",
+		act: "ACKNOWLEDGMENT",
+		clause: "ACKNOWLEDGMENT_LAND",
+		layout: "LAND_CONTRACT_ACKNOWLEDGMENT",
+		certificateFields: true,
+		wideLeftMargin: true,
+		// Pages and parcels, each "______ (__)": the text on the line and the number inside the
+		// parentheses are separate fields, so four. The printed parentheses are kept; the ENP types
+		// "three" and "3", never "(3)".
+		certificateTextFields: 4,
+	},
+} as const satisfies Record<NotarialInstrument, NotarialInstrumentInfo>
+
+export function isNotarialInstrument(
+	value: string | null | undefined
+): value is NotarialInstrument {
+	return typeof value === "string" && (NOTARIAL_INSTRUMENTS as readonly string[]).includes(value)
+}
+
+/** The instrument whose clause this is, if any. */
+function instrumentForClause(clause: CertificateClauseKey | null | undefined) {
+	const key = NOTARIAL_INSTRUMENTS.find(item => NOTARIAL_INSTRUMENT_INFO[item].clause === clause)
+	return key ? NOTARIAL_INSTRUMENT_INFO[key] : null
+}
+
+/** Whether this clause's certificate page keeps the wide, empty left margin. */
+export function clauseHasWideLeftMargin(clause: CertificateClauseKey | null | undefined): boolean {
+	return instrumentForClause(clause)?.wideLeftMargin ?? false
+}
+
+/** Whether the ENP plots fields on this clause's certificate page. */
+export function clauseAcceptsCertificateFields(
+	clause: CertificateClauseKey | null | undefined
+): boolean {
+	return instrumentForClause(clause)?.certificateFields ?? false
+}
+
+/** Text fields the ENP must plot and fill on this clause's certificate page (0 for most). */
+export function certificateTextFieldsRequired(
+	clause: CertificateClauseKey | null | undefined
+): number {
+	return instrumentForClause(clause)?.certificateTextFields ?? 0
+}
+
 // ------------------------------------------------------------ jurat only ----
 
 /** Layout keys whose act is JURAT. `notarial-layouts.test.ts` checks the list. */
@@ -337,6 +424,15 @@ const blank = (text: string): ClauseSegment => ({ text, bold: true, underline: t
 
 const PAGE_NOUN = (n: number) => (n === 1 ? "page" : "pages")
 
+/**
+ * The land template's empty count blank, "______ (__)": a line for the text and two underscores
+ * inside the printed parentheses for the number (short enough that a single digit leaves little
+ * leftover line, wide enough that two- and three-digit counts still fit in the plotted field).
+ * Nothing is printed in either; the ENP plots a required text field over each, so a filled blank
+ * reads "three (3)" with the parentheses printed once (QLegal host patch).
+ */
+export const LAND_COUNT_BLANK = "______________ (__)"
+
 /** One person in the identity table: the clause speaks of "the person", not "the persons". */
 export function clauseIsSingular(facts: Pick<ClauseFacts, "signerCount">): boolean {
 	return facts.signerCount === 1
@@ -378,7 +474,6 @@ export function certificateClause(
 		case "ACKNOWLEDGMENT":
 		case "ACKNOWLEDGMENT_LAND": {
 			const land = key === "ACKNOWLEDGMENT_LAND"
-			const parcels = facts.parcels
 			return {
 				title: "ACKNOWLEDGMENT",
 				paragraphs: [
@@ -402,15 +497,16 @@ export function certificateClause(
 								? "The affiant is known to me to be the same person who executed the foregoing instrument and acknowledged that the same is their free act and voluntary deed. This instrument, consisting of "
 								: "They are known to me to be the same persons who executed the foregoing instrument and acknowledged that the same is their free act and voluntary deed. This instrument, consisting of "
 						),
-						blank(`${countWord(pages)} (${pages})`),
+						// The land template leaves its blanks empty (QLegal host patch).
+						land ? plain(LAND_COUNT_BLANK) : blank(`${countWord(pages)} (${pages})`),
 						plain(
-							` ${PAGE_NOUN(pages)}, including this page where the acknowledgment is written, has been signed by the parties and their instrumental witnesses${land ? ", and sealed with my notarial seal" : ""}.`
+							` ${land ? "pages" : PAGE_NOUN(pages)}, including this page where the acknowledgment is written, has been signed by the parties and their instrumental witnesses${land ? ", and sealed with my notarial seal" : ""}.`
 						),
 						...(land
 							? [
 									plain(" The instrument involves "),
-									blank(`${countWord(parcels)} (${parcels})`),
-									plain(` ${parcels === 1 ? "parcel" : "parcels"} of land.`),
+									plain(LAND_COUNT_BLANK),
+									plain(" parcel(s) of land."),
 								]
 							: []),
 					],

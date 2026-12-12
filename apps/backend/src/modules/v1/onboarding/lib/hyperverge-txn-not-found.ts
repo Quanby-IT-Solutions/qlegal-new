@@ -8,6 +8,7 @@ import {
 	parseHypervergeResultsSnapshot,
 	type HypervergeResultsSnapshot,
 } from "./hyperverge-results-snapshot"
+import { isAdminManualIdentityRaw } from "./manual-identity-txn"
 
 function asRawRecord(raw: unknown): Record<string, unknown> {
 	if (raw && typeof raw === "object" && !Array.isArray(raw)) {
@@ -16,13 +17,34 @@ function asRawRecord(raw: unknown): Record<string, unknown> {
 	return {}
 }
 
-/** True when reconcile/artifacts already decided HyperVerge has no record for this ID. */
-export function isHypervergeTxnPermanentlySkipped(raw: unknown): boolean {
+/** Stamp written when Logs / artifacts confirm HyperVerge has no record for this txn id. */
+export const HYPERVERGE_TXN_NOT_FOUND = "transaction_not_found" as const
+
+/**
+ * SQL: exclude rows stamped HyperVerge-missing (same keys as {@link hypervergeRecordMissing}).
+ * Use in admin dashboard pending counts so Overview matches Identity Audit.
+ */
+export const sqlHypervergeRecordNotMissing = sql`
+	coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') <> ${HYPERVERGE_TXN_NOT_FOUND}
+	AND coalesce(${hypervergeTransactions.rawResponseJson}->>'kycArtifactsUnavailable', '') <> ${HYPERVERGE_TXN_NOT_FOUND}
+`
+
+/** True when Logs already decided HyperVerge has no record for this transaction ID. */
+export function hypervergeRecordMissing(raw: unknown): boolean {
 	const record = asRawRecord(raw)
 	return (
-		record.lastReconcileSkip === "transaction_not_found" ||
-		record.kycArtifactsUnavailable === "transaction_not_found"
+		record.lastReconcileSkip === HYPERVERGE_TXN_NOT_FOUND ||
+		record.kycArtifactsUnavailable === HYPERVERGE_TXN_NOT_FOUND
 	)
+}
+
+/**
+ * True when reconcile/artifacts already decided HyperVerge has no record for this ID, or the row
+ * is an admin-recorded manual ID (never a HyperVerge transaction).
+ */
+export function isHypervergeTxnPermanentlySkipped(raw: unknown): boolean {
+	const record = asRawRecord(raw)
+	return isAdminManualIdentityRaw(record) || hypervergeRecordMissing(record)
 }
 
 export async function isHypervergeTxnPermanentlySkippedByHvId(
@@ -135,12 +157,53 @@ export async function markHypervergeTxnNotFound(hvTransactionId: string): Promis
 		.set({
 			rawResponseJson: {
 				...prior,
-				lastReconcileSkip: "transaction_not_found",
+				lastReconcileSkip: HYPERVERGE_TXN_NOT_FOUND,
 				lastReconcileSkipAt: now.toISOString(),
-				kycArtifactsUnavailable: "transaction_not_found",
+				kycArtifactsUnavailable: HYPERVERGE_TXN_NOT_FOUND,
 				kycArtifactsUnavailableAt: now.toISOString(),
 			},
 			updatedAt: now,
+		})
+		.where(eq(hypervergeTransactions.id, txn.id))
+
+	return true
+}
+
+/**
+ * Clear a stale `transaction_not_found` skip so admin Sync can re-read HyperVerge after a false miss.
+ */
+export async function clearHypervergeTxnNotFound(hvTransactionId: string): Promise<boolean> {
+	const [txn] = await db
+		.select({
+			id: hypervergeTransactions.id,
+			rawResponseJson: hypervergeTransactions.rawResponseJson,
+		})
+		.from(hypervergeTransactions)
+		.where(eq(hypervergeTransactions.hvTransactionId, hvTransactionId))
+		.limit(1)
+
+	if (!txn) return false
+
+	const prior = asRawRecord(txn.rawResponseJson)
+	const hadReconcileSkip = prior.lastReconcileSkip === HYPERVERGE_TXN_NOT_FOUND
+	const hadArtifactsSkip = prior.kycArtifactsUnavailable === HYPERVERGE_TXN_NOT_FOUND
+	if (!hadReconcileSkip && !hadArtifactsSkip) return false
+
+	const next = { ...prior }
+	if (hadReconcileSkip) {
+		delete next.lastReconcileSkip
+		delete next.lastReconcileSkipAt
+	}
+	if (hadArtifactsSkip) {
+		delete next.kycArtifactsUnavailable
+		delete next.kycArtifactsUnavailableAt
+	}
+
+	await db
+		.update(hypervergeTransactions)
+		.set({
+			rawResponseJson: next,
+			updatedAt: new Date(),
 		})
 		.where(eq(hypervergeTransactions.id, txn.id))
 

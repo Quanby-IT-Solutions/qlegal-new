@@ -15,6 +15,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { BookNotarizationContent } from "@/features/notary-directory/components/book-notarization-content"
 import { BookNotarizationSkeleton } from "@/features/notary-directory/components/book-notarization-skeleton"
@@ -25,6 +26,9 @@ const ENABLED_DESCRIPTION =
 
 const ENP_ENABLED_DESCRIPTION =
 	"View and manage your notarization and consultation transactions — the ones you notarize and the ones you booked with another notary. Filter by date, search by client or document, and see the status of each."
+
+/** Phones (< 768px): the same intro in one line, so the list starts on the first screen. */
+const ENP_MOBILE_DESCRIPTION = "Transactions you notarize and ones you booked."
 
 /**
  * The server bootstrap read is time-boxed and returns `null` when Nest is slow;
@@ -37,14 +41,23 @@ export function BookNotarizationGate({
 }) {
 	const bootstrapQuery = useSessionBootstrapQuery(initialBootstrap)
 	const bootstrap = bootstrapQuery.data
+	const isMobile = useIsMobile()
 
 	if (bootstrap?.notarizeModuleEnabled === true) {
 		const isEnp = bootstrap.role === "enp"
 		return (
 			<div className={isEnp ? "flex flex-col gap-4" : "space-y-6"}>
-				{isEnp ? <PageHeader title="Transactions" description={ENP_ENABLED_DESCRIPTION} /> : null}
 				<Suspense fallback={<BookNotarizationSkeleton />}>
-					<BookNotarizationContent />
+					<BookNotarizationContent
+						header={
+							isEnp
+								? {
+										title: "Transactions",
+										description: isMobile ? ENP_MOBILE_DESCRIPTION : ENP_ENABLED_DESCRIPTION,
+									}
+								: null
+						}
+					/>
 				</Suspense>
 			</div>
 		)

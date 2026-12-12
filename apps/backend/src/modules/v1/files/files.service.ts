@@ -4,6 +4,7 @@ import {
 	ForbiddenException,
 	Inject,
 	Injectable,
+	InternalServerErrorException,
 	Logger,
 	NotFoundException,
 	Optional,
@@ -19,6 +20,8 @@ import type { Express, Response } from "express"
 
 import {
 	canAccessRenSessionRecording,
+	MANUAL_ID_IMAGE_MAX_BYTES,
+	pdfIsEncrypted,
 	type AdminUploadEnpCommissionCertificateFields,
 	type AdminUploadEnpCommissionCertificateResult,
 } from "@repo/contracts"
@@ -39,6 +42,7 @@ import {
 	fileScanJobs,
 	notarizedDocumentRevisions,
 	paymentIntents,
+	presignedPdfEvidence,
 	qsignDocumentAccess,
 	quicksignProjects,
 	subOrgs,
@@ -61,6 +65,7 @@ import {
 import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { QuoteExternalPaymentService } from "@/modules/v1/quote-external-payment/quote-external-payment.service"
+import { isCtcSourceCopyLockedForViewer } from "@/modules/v1/document-review-requests/lib/ctc-download-gate"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -102,8 +107,20 @@ import {
 import { dmFileUrlSqlPattern } from "./lib/dm-file-url"
 import { downloadFileName, signedUrlResponseOverrides } from "./lib/file-response-headers"
 import { fileTenantScope } from "./lib/file-tenant-scope"
+import {
+	capturePresignedPdf,
+	isPresignedPdfPurpose,
+	presignedOriginalKey,
+	presignedSignatureRecords,
+	presignedUploadInfo,
+	sniffNotarizationUploadMime,
+	type PresignedPdfCapture,
+	type PresignedPdfUploadInfo,
+} from "./lib/presigned-pdf"
+import { sniffManualIdImageMime } from "./lib/sniff-manual-id-image"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 import {
+	readUploadHead,
 	withSniffedCommissionCertificateMime,
 	withSniffedDmAttachmentMime,
 } from "./sniff-upload-mime"
@@ -119,6 +136,12 @@ export type CombinedUploadResult = FileUploadResult & {
 export type FileUploadResult = {
 	fileObjectId: string
 	compression?: AiCompressionReport
+	/**
+	 * Present when the uploaded PDF already carried a digital signature (Dropbox Sign, DocuSign,
+	 * Adobe, …). The file was stored byte for byte and its original kept on record; the client
+	 * shows `notice` (non-blocking).
+	 */
+	priorSignatures?: PresignedPdfUploadInfo
 }
 
 function splitClientDisplayName(name: string): { firstName: string; lastName: string } {
@@ -264,6 +287,23 @@ export class FilesService {
 				throw error
 			}
 		}
+		// A document to notarize is typed by its bytes: `%PDF` is a PDF whatever its name or MIME
+		// (Dropbox / DocuSign downloads often have none), and a ZIP bundle gets a clear message.
+		if (isPresignedPdfPurpose(purpose)) {
+			try {
+				const head = await readUploadHead(args.file.path, 1024)
+				file = {
+					...file,
+					mimetype: sniffNotarizationUploadMime(head, {
+						mime: file.mimetype,
+						fileName: file.originalname,
+					}),
+				}
+			} catch (error) {
+				await unlink(args.file.path).catch(() => undefined)
+				throw error
+			}
+		}
 		assertMimeAllowedForBucket(bucket, file.mimetype)
 		assertMimeAllowedForPurpose(purpose, file.mimetype)
 		assertFileSizeForBucket(bucket, args.file.size)
@@ -276,7 +316,23 @@ export class FilesService {
 		let compressionReport: AiCompressionReport | undefined
 		let compressedTempPath: string | undefined
 
-		if (purpose === "qs_original" && args.file.mimetype === "application/pdf") {
+		// A PDF signed elsewhere: fingerprint the untouched bytes and read its signatures before
+		// anything else looks at the file. Nothing below rewrites a signed PDF (the sanitizer
+		// returns it as-is, the AI Compression Agent skips it), which is checked again at storage.
+		let presigned: PresignedPdfCapture | null = null
+		if (isPresignedPdfPurpose(purpose) && file.mimetype === "application/pdf") {
+			const bytes = new Uint8Array(await readFile(args.file.path))
+			// Every document to notarize, signed or not: an open- or owner-password (or signed, then
+			// encrypted) PDF is refused before anything is stored or recorded. Nothing downstream
+			// decrypts it, and its signatures are not evidence of a file we can seal.
+			if (pdfIsEncrypted(bytes)) {
+				await unlink(args.file.path).catch(() => undefined)
+				throw pdfSanitizeToHttp(new PdfSanitizeError("PDF_ENCRYPTED"))
+			}
+			presigned = capturePresignedPdf(bytes)
+		}
+
+		if (purpose === "qs_original" && file.mimetype === "application/pdf") {
 			// Repair or refuse before anything is stored, so the preview, the placement backdrop and
 			// Complete all read the same bytes. An encrypted or corrupt file is a 400, not a 500
 			// later at Complete. Local temp file only.
@@ -325,6 +381,12 @@ export class FilesService {
 		}
 
 		const sha256 = await sha256File(uploadPath)
+		if (presigned && (uploadPath !== args.file.path || sha256 !== presigned.sha256)) {
+			// Never expected: a signed PDF must reach storage byte for byte.
+			await unlink(args.file.path).catch(() => undefined)
+			await this.compressionAgent.cleanupOutput(compressedTempPath)
+			throw new InternalServerErrorException("The signed PDF changed before it was stored.")
+		}
 		const objectId = randomUUID()
 		const labels = args.neutralStorageKey
 			? STAFF_STORAGE_LABELS
@@ -342,7 +404,23 @@ export class FilesService {
 				: uploadOriginalName,
 		})
 
+		// Everything this upload has put in storage, removed again if the upload then fails (a
+		// failed evidence insert must not leave the object or its `.signed-original` behind).
+		const storedKeys: string[] = []
+		let committed = false
 		try {
+			if (presigned) {
+				// Evidence first: the untouched original, kept beside the upload. A failure here fails
+				// the upload, because the notice promises the original is on record.
+				await this.storage.putObjectFromFile({
+					bucket,
+					key: presignedOriginalKey(s3Key),
+					subOrgId: args.subOrgId,
+					filePath: args.file.path,
+					contentType: "application/pdf",
+				})
+				storedKeys.push(presignedOriginalKey(s3Key))
+			}
 			if (compression?.status === "applied") {
 				try {
 					await this.storage.putObjectFromFile({
@@ -352,6 +430,7 @@ export class FilesService {
 						filePath: args.file.path,
 						contentType: file.mimetype,
 					})
+					storedKeys.push(`${s3Key}.original`)
 				} catch (error) {
 					this.logger.warn(
 						`AI Compression Agent could not store original sidecar for ${objectId}: ${
@@ -368,6 +447,7 @@ export class FilesService {
 				filePath: uploadPath,
 				contentType: uploadMime,
 			})
+			storedKeys.push(s3Key)
 
 			const row = await db.transaction(async tx => {
 				const [created] = await tx
@@ -387,20 +467,70 @@ export class FilesService {
 					.returning({ id: fileObjects.id })
 
 				await tx.insert(fileScanJobs).values({ fileObjectId: created!.id })
+				if (presigned) {
+					await tx.insert(presignedPdfEvidence).values({
+						fileObjectId: created!.id,
+						subOrgId: args.subOrgId,
+						originalS3Key: presignedOriginalKey(s3Key),
+						originalSha256: presigned.sha256,
+						originalSizeBytes: presigned.sizeBytes,
+						signatureCount: presigned.summary.signatures.length,
+						certified: presigned.summary.certified,
+						docMdpPermission: presigned.summary.docMdpPermission,
+						provider: presigned.summary.provider,
+						signatures: presignedSignatureRecords(presigned.summary),
+						detectedAt: new Date(),
+					})
+				}
 				return created
 			})
+			committed = true
 
+			if (presigned) {
+				// Counts only: never signer names, document text or hashes in the log.
+				this.logger.log(
+					`Pre-signed PDF kept on record for ${row!.id}: ${presigned.summary.signatures.length} signature(s), certified=${presigned.summary.certified}`
+				)
+			}
 			return {
 				fileObjectId: row!.id,
 				...(compressionReport ? { compression: compressionReport } : {}),
+				...(presigned ? { priorSignatures: presignedUploadInfo(presigned) } : {}),
 			}
 		} finally {
+			if (!committed && storedKeys.length > 0) {
+				await this.removeStoredKeys(bucket, args.subOrgId, storedKeys)
+			}
 			try {
 				await unlink(args.file.path)
 			} catch {
 				// temp file may already be removed
 			}
 			await this.compressionAgent.cleanupOutput(compressedTempPath)
+		}
+	}
+
+	/**
+	 * Best-effort removal of objects an upload stored before it failed (no row points at them).
+	 * A failed delete is logged by key count only and never masks the upload's own error.
+	 */
+	private async removeStoredKeys(
+		bucket: QlegalFileBucket,
+		subOrgId: string,
+		keys: string[]
+	): Promise<void> {
+		let failed = 0
+		for (const key of keys) {
+			try {
+				await this.storage.deleteObject({ bucket, key, subOrgId })
+			} catch {
+				failed += 1
+			}
+		}
+		if (failed > 0) {
+			this.logger.warn(
+				`Could not remove ${failed} of ${keys.length} object(s) left by a failed upload`
+			)
 		}
 	}
 
@@ -531,9 +661,7 @@ export class FilesService {
 				args.activeContext
 			))
 		) {
-			throw new BadRequestException(
-				"You can only upload for a registered client account"
-			)
+			throw new BadRequestException("You can only upload for a registered client account")
 		}
 		return this.uploadAppointmentAttachmentForNotary({
 			notaryUserId: args.enpUserId,
@@ -852,6 +980,44 @@ export class FilesService {
 		}
 	}
 
+	/**
+	 * Super admin uploads one side of a government ID HyperVerge does not support, for the manual
+	 * ID record. Stored in `qlegal-kyc` as the target user's `kyc_id` file (like HyperVerge
+	 * artifacts). Images only (JPEG, PNG, WebP, by their bytes), at most 10 MB. Nothing about the
+	 * profile changes until the manual ID is saved.
+	 */
+	async adminUploadManualIdImage(args: {
+		targetUserId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		try {
+			if (args.file.size > MANUAL_ID_IMAGE_MAX_BYTES) {
+				throw new BadRequestException("The image is larger than 10 MB.")
+			}
+			const mime = sniffManualIdImageMime(await readUploadHead(args.file.path, 16))
+			if (!mime) {
+				throw new BadRequestException("Upload a JPEG, PNG or WebP image of the ID.")
+			}
+			const [target] = await db
+				.select({ id: users.id })
+				.from(users)
+				.where(and(eq(users.id, args.targetUserId), isNull(users.deletedAt)))
+				.limit(1)
+			if (!target) throw new NotFoundException("User not found.")
+			const subOrgId = await this.ensureKycOwnerSubOrgId(target.id)
+			const stored = await this.uploadMultipart({
+				subOrgId,
+				userId: target.id,
+				file: { ...args.file, mimetype: mime },
+				rawBucket: "qlegal-kyc",
+				rawPurpose: "kyc_id",
+			})
+			return { fileObjectId: stored.fileObjectId }
+		} finally {
+			await discardTempUpload(args.file)
+		}
+	}
+
 	private async storeAdminEnpCommissionCertificate(args: {
 		actorUserId: string
 		file: Express.Multer.File
@@ -913,8 +1079,8 @@ export class FilesService {
 
 	/**
 	 * Removes a just-stored upload that nothing will point at (T-007 review): its `file_objects`
-	 * row (scan jobs cascade) and the stored object, plus a compression `.original` sidecar if
-	 * one was written. Best effort: a failure is logged, never thrown over the caller's error.
+	 * row (scan jobs and pre-signed evidence cascade) and the stored object, plus a compression
+	 * `.original` or pre-signed `.signed-original` sidecar if one was written. Best effort: a failure is logged, never thrown over the caller's error.
 	 */
 	private async discardStoredUpload(fileObjectId: string): Promise<void> {
 		try {
@@ -928,6 +1094,7 @@ export class FilesService {
 			const { subOrgId } = row
 			await this.storage.deleteObject({ bucket, key: row.s3Key, subOrgId })
 			await this.storage.deleteObject({ bucket, key: `${row.s3Key}.original`, subOrgId })
+			await this.storage.deleteObject({ bucket, key: presignedOriginalKey(row.s3Key), subOrgId })
 		} catch (error) {
 			this.logger.warn(
 				`discard stored upload ${fileObjectId} failed: ${error instanceof Error ? error.name : "unknown"}`
@@ -1588,6 +1755,15 @@ export class FilesService {
 		if (!row) {
 			return null
 		}
+		// RON-201: the principal owns their CTC source copy, but may not read it (preview or
+		// download) until the originating ENP certifies and releases the copy.
+		if (
+			row.ownerUserId === ctx.userId &&
+			ctx.userId &&
+			(await isCtcSourceCopyLockedForViewer(fileId, ctx.userId))
+		) {
+			return null
+		}
 		if (fileTenantScope(ctx).includes(row.subOrgId)) {
 			return row
 		}
@@ -1728,6 +1904,8 @@ export class FilesService {
 
 		if (reviewLink) {
 			if (reviewLink.clientUserId === ctx.userId) {
+				// RON-201: same CTC source-copy lock for a copy the principal does not own.
+				if (await isCtcSourceCopyLockedForViewer(fileId, ctx.userId)) return null
 				return row
 			}
 			if (reviewLink.enpUserId === ctx.userId) {

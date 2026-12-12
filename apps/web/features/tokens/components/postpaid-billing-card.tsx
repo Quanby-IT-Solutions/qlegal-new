@@ -30,6 +30,7 @@ import {
 	useStartPostpaidBankTransferMutation,
 } from "../api/tokens.hooks"
 import {
+	formatDueDayOfMonth,
 	formatPhpAmount,
 	formatPostpaidDate,
 	postpaidLimitUsage,
@@ -190,11 +191,11 @@ export function PostpaidBillingCard({
 					</div>
 					<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
 						{isFirmBill && canPay
-							? "Firm ENP spends beyond balance are billed to you on the 1st of each month. Invoices are due "
+							? "Firm ENP spends beyond balance are billed to you on the 1st of each month. Invoices are due on the "
 							: isFirmBill
-								? "Your firm-workspace usage is billed to your firm admin on the 1st of each month. Invoices are due "
-								: "Spends beyond your balance are billed on the 1st of each month. Invoices are due "}
-						{summary.graceDays} days after they&apos;re sent.
+								? "Your firm-workspace usage is billed to your firm admin on the 1st of each month. Invoices are due on the "
+								: "Spends beyond your balance are billed on the 1st of each month. Invoices are due on the "}
+						{formatDueDayOfMonth(summary.dueDayOfMonth)} of each month.
 					</p>
 				</div>
 				<Link
@@ -378,6 +379,17 @@ function PostpaidStatementPayment({
 		statement.amountRemainingPhp > 0 ? statement.amountRemainingPhp : statement.amountPhp
 	const partialPaid = statement.amountPaidPhp > 0 && remainingPhp > 0
 
+	// When in-app payment is off, never show bank details or the proof panel —
+	// ENPs settle via the separately sent billing statement.
+	if (!statementPaymentsEnabled) {
+		return (
+			<p className="text-muted-foreground text-xs leading-relaxed">
+				Pay this statement using the billing statement sent separately. You can still view your
+				usage here.
+			</p>
+		)
+	}
+
 	const transfer = statementTransferStatus(statement)
 	if (transfer) {
 		return (
@@ -396,14 +408,6 @@ function PostpaidStatementPayment({
 					onDone={() => undefined}
 				/>
 			</div>
-		)
-	}
-
-	if (!statementPaymentsEnabled) {
-		return (
-			<p className="text-muted-foreground text-xs leading-relaxed">
-				Payment is not available yet. You can still view your usage.
-			</p>
 		)
 	}
 

@@ -91,6 +91,8 @@ const fileRow = {
 	edstPaidAt: new Date("2026-11-01T01:10:00.000Z"),
 	edstAmountCentavos: 3000,
 	edstAtcCode: "DST114",
+	// c2cab8486 selects the per-stamp list too; null keeps the legacy single-stamp mirror.
+	edstStamps: null,
 	edstEntryNumber: "15-003-11-2026",
 	notarizationType: "acknowledgment",
 	quicksignProjectId: "qs-1",
@@ -158,11 +160,11 @@ function resetFixtures() {
 	defaults.set("status", [{ status: "approved" }])
 	defaults.set("scheduledAt", [{ scheduledAt: new Date("2026-11-01T01:00:00.000Z") }])
 	defaults.set(
-		"displayName,documentType,edstAmountCentavos,edstAtcCode,edstCount,edstEntryNumber,edstPaidAt,edstTransactionNo,fileObjectId,notarizationType,quicksignProjectId",
+		"displayName,documentType,edstAmountCentavos,edstAtcCode,edstCount,edstEntryNumber,edstPaidAt,edstStamps,edstTransactionNo,fileObjectId,notarizationType,quicksignProjectId",
 		[fileRow]
 	)
 	defaults.set(
-		"displayName,documentType,edstAmountCentavos,edstAtcCode,edstCount,edstEntryNumber,edstPaidAt,edstTransactionNo,fileObjectId,notarizationType",
+		"displayName,documentType,edstAmountCentavos,edstAtcCode,edstCount,edstEntryNumber,edstPaidAt,edstStamps,edstTransactionNo,fileObjectId,notarizationType",
 		[fileRow]
 	)
 	defaults.set("enbSigningStatus,id,kind,sessionMode,status", [appointmentCompletion])

@@ -57,12 +57,19 @@ export function resolveIenDocumentSteps(args: {
 	linksSent: boolean
 	partiesDone: boolean
 	enpSigned: boolean
+	/**
+	 * RON-216: a Certified True Copy is certified by the ENP alone. Witnesses, plotting and party
+	 * signing do not apply; the system signs and seals the certificate page. `partiesDone` then
+	 * means the session is prepared and the ENP can seal.
+	 */
+	enpOnly?: boolean
 }): {
 	steps: IenDocumentStep[]
 	currentIndex: number
 	next: string
 	nextAction: "sign_enp" | null
 } {
+	if (args.enpOnly) return resolveEnpOnlyDocumentSteps(args)
 	const witnessesDone = args.signersReady || args.plotDone
 	const steps: IenDocumentStep[] = [
 		{
@@ -132,4 +139,59 @@ export function resolveIenDocumentSteps(args: {
 						? "Everyone is done. Sign and seal as notary (ENP)."
 						: "Notarized. The notarized copy is ready below."
 	return { steps, currentIndex, next, nextAction: current === "enp" ? "sign_enp" : null }
+}
+
+export const CTC_STEP_NOT_NEEDED_HINT = "Not needed for a certified copy"
+
+/** RON-216: Certified True Copy: straight to ENP seal; the other steps are not needed. */
+function resolveEnpOnlyDocumentSteps(args: {
+	partiesDone: boolean
+	enpSigned: boolean
+}): ReturnType<typeof resolveIenDocumentSteps> {
+	const skipped = (key: "witnesses" | "plot" | "parties", label: string): IenDocumentStep => ({
+		key,
+		label,
+		state: "done",
+		hint: CTC_STEP_NOT_NEEDED_HINT,
+	})
+	const ready = args.partiesDone
+	const steps: IenDocumentStep[] = [
+		skipped("witnesses", "Witnesses"),
+		skipped("plot", "Plot fields"),
+		skipped("parties", "Parties sign"),
+		{
+			key: "enp",
+			label: "ENP seal",
+			state: args.enpSigned ? "done" : "current",
+			hint: args.enpSigned ? "Sealed" : ready ? "Your turn" : "Preparing the session",
+		},
+	]
+	const currentIndex = args.enpSigned ? steps.length : steps.length - 1
+	const next = args.enpSigned
+		? "Certified. The certified copy is released to the principal."
+		: ready
+			? "Sign and seal the Certification of True Copy as notary (ENP). No fields to plot and no other signers."
+			: "Preparing the certification session…"
+	return {
+		steps,
+		currentIndex,
+		next,
+		nextAction: !args.enpSigned && ready ? "sign_enp" : null,
+	}
+}
+
+/**
+ * Once every pre-signed principal attested and every other party signed, the ENP goes
+ * straight to the seal. A step the ENP picked earlier (Parties sign after plotting, or a
+ * step reviewed by hand) is dropped so the stepper lands on ENP seal; a pick of ENP seal is
+ * kept. Returns the step to show, or null to follow the stepper's current step.
+ */
+export function ienStageAfterPartiesDone<Key extends string>(args: {
+	selectedStage: Key | null
+	enpReadyToSign: boolean
+	enpSigned: boolean
+}): Key | null {
+	if (!args.enpReadyToSign || args.enpSigned) return args.selectedStage
+	if (args.selectedStage === null || args.selectedStage === "enp") return args.selectedStage
+	return null
 }

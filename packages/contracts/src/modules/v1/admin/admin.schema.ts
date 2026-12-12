@@ -102,6 +102,8 @@ export const AdminUserSchema = z.object({
 	emailMfaEnabled: z.boolean().optional(),
 	/** Super-admin flag: eKYC and liveness are treated as passed (`users.kyc_bypass`). */
 	kycBypass: z.boolean().optional(),
+	/** The ID on the profile was recorded by a super admin (not HyperVerge). */
+	manualIdentity: z.boolean().optional(),
 	/** Admin label only. Does not control who can offer or take consultations. */
 	accountTier: AccountTierEnum,
 	identityStatus: IdentityStatusEnum,
@@ -242,6 +244,11 @@ export const AdminIdentityAuditSchema = z.object({
 	hvDecisionReady: z.boolean(),
 	/** Approved, but the ID images or OCR were never saved; a superadmin sync fetches them once. */
 	kycArtifactsMissing: z.boolean(),
+	/**
+	 * HyperVerge Results API has no record for this KYC ID (purged or never retained).
+	 * Sync cannot apply a decision; use Admin → Users → Upload manual ID (or ask the user to redo KYC).
+	 */
+	hvRecordMissing: z.boolean(),
 	/** Latest incomplete-KYC support outreach email for this transaction, if any. */
 	outreachEmailedAt: z.string().nullable(),
 	/** How many outreach emails admins have sent for this transaction. */
@@ -1202,6 +1209,7 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"ren_reschedule",
 	"enp_full_cancellation",
 	"enp_reschedule",
+	"notarial_request_processing",
 	"voucher_redeem",
 	"billeroo_sync",
 	"postpaid_settlement",
@@ -1231,6 +1239,7 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"ren_reschedule",
 	"enp_full_cancellation",
 	"enp_reschedule",
+	"notarial_request_processing",
 	"voucher_redeem",
 	"billeroo_sync",
 	"postpaid_settlement",
@@ -1837,4 +1846,105 @@ export type AdminListCtcReviewRequestsInput = z.infer<typeof AdminListCtcReviewR
 export type AdminCtcReviewRequest = z.infer<typeof AdminCtcReviewRequestSchema>
 export type AdminListCtcReviewRequestsResult = z.infer<
 	typeof AdminListCtcReviewRequestsResultSchema
+>
+
+/** Super-admin DocOnChain → local verify backfill readiness. */
+export const AdminNotarizedDocumentReadinessEnum = z.enum([
+	"ready",
+	"needs_code",
+	"needs_archive",
+	"needs_both",
+])
+
+export const AdminListNotarizedDocumentsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(100).default(25),
+	offset: z.coerce.number().int().min(0).default(0),
+	readiness: AdminNotarizedDocumentReadinessEnum.or(z.literal("all")).default("all"),
+	q: z.string().trim().max(200).optional(),
+})
+
+export const AdminNotarizedDocumentRowSchema = z.object({
+	quicksignProjectId: z.string(),
+	title: z.string(),
+	status: z.string(),
+	completedAt: z.string().nullable(),
+	enpUserId: z.string(),
+	enpName: z.string(),
+	enpEmail: z.string().nullable(),
+	doconchainProjectUuid: z.string(),
+	actId: z.string().nullable(),
+	actNumber: z.string().nullable(),
+	documentCode: z.string().nullable(),
+	notarizedFileObjectId: z.string().nullable(),
+	sha256: z.string().nullable(),
+	hasArchivedPdf: z.boolean(),
+	hasDocumentCode: z.boolean(),
+	readiness: AdminNotarizedDocumentReadinessEnum,
+})
+
+export const AdminListNotarizedDocumentsResultSchema = z.object({
+	items: z.array(AdminNotarizedDocumentRowSchema),
+	total: z.number().int().nonnegative(),
+	limit: z.number().int().min(1),
+	offset: z.number().int().min(0),
+	counts: z.object({
+		all: z.number().int().nonnegative(),
+		ready: z.number().int().nonnegative(),
+		needs_code: z.number().int().nonnegative(),
+		needs_archive: z.number().int().nonnegative(),
+		needs_both: z.number().int().nonnegative(),
+	}),
+})
+
+export const AdminBackfillNotarizedDocumentInputSchema = z.object({
+	quicksignProjectId: z.string().min(1),
+})
+
+export const AdminBackfillNotarizedDocumentResultSchema = z.object({
+	ok: z.literal(true),
+	row: AdminNotarizedDocumentRowSchema,
+	archived: z.boolean(),
+	codeFetched: z.boolean(),
+	message: z.string(),
+})
+
+export const AdminBackfillNotarizedDocumentsBatchInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(25).default(10),
+	readiness: z
+		.enum(["needs_code", "needs_archive", "needs_both", "incomplete"])
+		.default("incomplete"),
+})
+
+export const AdminBackfillNotarizedDocumentsBatchResultSchema = z.object({
+	ok: z.literal(true),
+	processed: z.number().int().nonnegative(),
+	succeeded: z.number().int().nonnegative(),
+	failed: z.number().int().nonnegative(),
+	results: z.array(
+		z.object({
+			quicksignProjectId: z.string(),
+			ok: z.boolean(),
+			message: z.string(),
+			readiness: AdminNotarizedDocumentReadinessEnum.nullable(),
+		})
+	),
+})
+
+export type AdminNotarizedDocumentReadiness = z.infer<typeof AdminNotarizedDocumentReadinessEnum>
+export type AdminListNotarizedDocumentsInput = z.infer<typeof AdminListNotarizedDocumentsInputSchema>
+export type AdminNotarizedDocumentRow = z.infer<typeof AdminNotarizedDocumentRowSchema>
+export type AdminListNotarizedDocumentsResult = z.infer<
+	typeof AdminListNotarizedDocumentsResultSchema
+>
+export type AdminBackfillNotarizedDocumentInput = z.infer<
+	typeof AdminBackfillNotarizedDocumentInputSchema
+>
+export type AdminBackfillNotarizedDocumentResult = z.infer<
+	typeof AdminBackfillNotarizedDocumentResultSchema
+>
+export type AdminBackfillNotarizedDocumentsBatchInput = z.infer<
+	typeof AdminBackfillNotarizedDocumentsBatchInputSchema
+>
+export type AdminBackfillNotarizedDocumentsBatchResult = z.infer<
+	typeof AdminBackfillNotarizedDocumentsBatchResultSchema
 >

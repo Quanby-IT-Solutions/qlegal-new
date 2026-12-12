@@ -3,6 +3,8 @@
 @source "../../../../packages/signing-ui/src";
 
 @custom-variant dark (&:is(.dark *));
+/* Short landscape phones (compact live session): 500px tall or less, under the compact max width. */
+@custom-variant short-landscape (@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px));
 
 @theme inline {
 	--color-background: var(--background);
@@ -265,6 +267,14 @@
 		transform 0.3s ease;
 }
 
+/* Compact live session (use-live-session-viewport-lock): one screen, no page scroll or bounce. */
+html[data-live-session-lock="true"],
+html[data-live-session-lock="true"] body {
+	overflow: hidden !important;
+	height: 100%;
+	overscroll-behavior: none;
+}
+
 /* Freeze page scroll while a guided tour is active (JS also blocks wheel/touch). */
 html[data-tour-scroll-lock="true"],
 html[data-tour-scroll-lock="true"] body {
@@ -435,5 +445,16 @@ button[data-guide-state="current"] {
 @media (prefers-reduced-motion: reduce) {
 	.profile-jump-highlight {
 		animation: none;
+	}
+}
+
+/*
+ * Mobile (<768px, same as useIsMobile: max-width 767px): no toasts at all.
+ * CSS-only so there is no flash on first render or hydration; desktop is unchanged.
+ * Targets every sonner toaster, including the extra one in QSign field placement.
+ */
+@media (max-width: 767px) {
+	[data-sonner-toaster] {
+		display: none;
 	}
 }

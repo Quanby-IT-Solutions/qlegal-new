@@ -5,6 +5,7 @@ import {
 	computeMeetingPaymentBreakdown,
 	computeTokensMeetingPaymentBreakdown,
 	estimateAppointmentQreditsConsumed,
+	estimateQuoteAppointmentQreditsConsumed,
 } from "./meeting-payment-breakdown"
 
 jest.mock("@/config/env.config", () => ({
@@ -70,6 +71,38 @@ describe("estimateAppointmentQreditsConsumed", () => {
 		expect(breakdown.qreditsFeePhp).toBe(150)
 		expect(breakdown.vatPhp).toBe(78)
 		expect(breakdown.totalPhp).toBe(728)
+	})
+})
+
+describe("estimateQuoteAppointmentQreditsConsumed (RON-190)", () => {
+	const ctcLike = {
+		expectedSessionSignerCount: 1,
+		sessionMode: "in_person" as const,
+		appointmentPurpose: "notarization" as const,
+	}
+
+	it("drops the session Qredit surcharge for CTC so the principal pays the quote exactly", () => {
+		expect(estimateQuoteAppointmentQreditsConsumed({ ...ctcLike, isCtc: true })).toBe(0)
+		const nonVat = computeMeetingPaymentBreakdown(200, {
+			qreditsConsumed: 0,
+			vatApplicable: false,
+			includeProcessingFee: false,
+		})
+		expect(nonVat.totalPhp).toBe(200)
+		const withVat = computeMeetingPaymentBreakdown(300, {
+			qreditsConsumed: 0,
+			vatApplicable: true,
+			includeProcessingFee: false,
+		})
+		expect(withVat.qreditsFeePhp).toBe(0)
+		expect(withVat.totalPhp).toBe(336)
+	})
+
+	it("keeps the normal signer-floor estimate for booking / session quotes", () => {
+		expect(estimateQuoteAppointmentQreditsConsumed({ ...ctcLike, isCtc: false })).toBe(
+			estimateAppointmentQreditsConsumed(ctcLike)
+		)
+		expect(estimateQuoteAppointmentQreditsConsumed(ctcLike)).toBeGreaterThanOrEqual(2)
 	})
 })
 

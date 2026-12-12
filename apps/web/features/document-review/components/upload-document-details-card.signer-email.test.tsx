@@ -50,7 +50,9 @@ function Harness({ entry }: { entry: "client" | "enp" }) {
 		mode: "in_person",
 	}))
 	const [info, setInfo] = React.useState(createInitialNotarizationDocumentDetails())
-	latestDraft = draft
+	React.useEffect(() => {
+		latestDraft = draft
+	}, [draft])
 	return (
 		<UploadDocumentDetailsCard
 			index={0}

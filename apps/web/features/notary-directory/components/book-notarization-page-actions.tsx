@@ -18,6 +18,9 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 
+/** Runs the same action as the page button, for a caller that shows its own trigger. */
+export type BookNotarizationPageActionsHandle = { activate: () => void }
+
 export function BookNotarizationPageActions({
 	purpose = "notarization",
 	label,
@@ -28,6 +31,7 @@ export function BookNotarizationPageActions({
 	block = false,
 	className,
 	showButton = true,
+	actionRef,
 }: {
 	/**
 	 * The service the tab is showing.
@@ -52,6 +56,8 @@ export function BookNotarizationPageActions({
 	className?: string
 	/** Keep the upload dialog mounted for a directory handoff without a second button. */
 	showButton?: boolean
+	/** Lets a caller with its own trigger (the ENP mobile upload sheet) run this action. */
+	actionRef?: React.Ref<BookNotarizationPageActionsHandle>
 }) {
 	const router = useRouter()
 	const pathname = usePathname()
@@ -166,6 +172,25 @@ export function BookNotarizationPageActions({
 	const durationParam = Number(searchParams.get("durationMinutes"))
 	const initialDurationMinutes = Number.isFinite(durationParam) ? durationParam : null
 
+	function activate() {
+		if (isConsultation) {
+			router.replace(bookAppointmentHref("find-lawyer"), { scroll: false })
+			return
+		}
+		// Plain Upload must not reuse a leftover invite/directory lock.
+		const hasUrlLock = Boolean(
+			searchParams.get("enpId")?.trim() && searchParams.get("enpName")?.trim()
+		)
+		if (!hasUrlLock) {
+			clearEnpClientInviteTarget()
+			setLockedEnp(null)
+		}
+		if (pathname === "/transactions") handleDialogOpened()
+		else setOpen(true)
+	}
+
+	React.useImperativeHandle(actionRef, () => ({ activate }))
+
 	return (
 		<span className={cn("inline-flex flex-wrap items-center gap-2", block && "w-full")}>
 			<span
@@ -173,16 +198,7 @@ export function BookNotarizationPageActions({
 				className={cn("inline-flex", block && "w-full")}
 			>
 				{showButton ? (
-					<Button
-						onClick={() =>
-							isConsultation
-								? router.replace(bookAppointmentHref("find-lawyer"), { scroll: false })
-								: pathname === "/transactions"
-									? handleDialogOpened()
-									: setOpen(true)
-						}
-						className={cn(block && "w-full", className)}
-					>
+					<Button onClick={activate} className={cn(block && "w-full", className)}>
 						<HugeiconsIcon
 							icon={icon ?? (isConsultation ? Message01FreeIcons : Upload04Icon)}
 							className="size-4"

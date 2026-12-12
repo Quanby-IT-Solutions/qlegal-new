@@ -4,8 +4,10 @@
  * Two layouts:
  * - `live` — REN/IEN live QuickSign and meeting sessions (Affidavit with Jurat certificate:
  *   `seal`, `electronic_notary`, `notary_info` with eDST, `signers`).
- * - `presigned` — pre-signed IEN flow (legacy compact footer; roll/IBP dates omitted).
+ * - `presigned` — pre-signed seal application using the live certificate detail fields.
  */
+
+import { EDST_COUNT_MAX } from "@repo/contracts"
 
 /** `live` = REN/IEN plotting/signing; `presigned` = pre-signed seal application. */
 export type DoconchainStampLayout = "live" | "presigned"
@@ -35,14 +37,29 @@ export type DoconchainElectronicNotaryFields = {
 	ipLocation?: string | null
 }
 
-/** BIR eDST stamp printed on the certificate when stamps are attached to the instrument. */
-export type DoconchainEdstStampFields = {
-	header: string
+/** One BIR eDST stamp's amount + ATC on the notarial certificate. */
+export type DoconchainEdstStampUnit = {
 	amountPhp: number
 	atcCode: string
+}
+
+/**
+ * BIR eDST block printed on the certificate when stamps are attached.
+ * Prefer `stamps` (one amount + ATC per paid stamp). The DocOnChain jurat template
+ * has one eDST block, so its amount is the sum of the valid stamp amounts (one shared
+ * BIR transaction per document), and distinct ATC codes are listed together.
+ * Legacy callers may pass a single `amountPhp` / `atcCode` pair.
+ */
+export type DoconchainEdstStampFields = {
+	header: string
 	documentType: string
 	transactionNo?: string | null
 	paidAt?: Date | null
+	/** Preferred: one entry per stamp in certificate order. */
+	stamps?: readonly DoconchainEdstStampUnit[]
+	/** Legacy single stamp when `stamps` is omitted. */
+	amountPhp?: number
+	atcCode?: string
 }
 
 const DEFAULT_PUBLIC_APP_URL = "https://quanbyit.com"
@@ -700,7 +717,36 @@ function buildLiveNotaryInfo(
 	}
 }
 
-/** Live jurat template expects every eDST key; blank values when no stamps are attached. */
+function formatDcEdstAmountPaid(amountPhp: number): string {
+	if (!(amountPhp > 0)) return ""
+	return `PHP ${amountPhp.toLocaleString("en-US", {
+		minimumFractionDigits: 2,
+		maximumFractionDigits: 2,
+	})}`
+}
+
+function resolveDoconchainEdstUnits(edst: DoconchainEdstStampFields): DoconchainEdstStampUnit[] {
+	const fromArray = (edst.stamps ?? [])
+		.filter(
+			stamp =>
+				typeof stamp.amountPhp === "number" &&
+				Number.isFinite(stamp.amountPhp) &&
+				stamp.amountPhp > 0 &&
+				Boolean(str(stamp.atcCode))
+		)
+		.slice(0, EDST_COUNT_MAX)
+		.map(stamp => ({
+			amountPhp: stamp.amountPhp,
+			atcCode: str(stamp.atcCode),
+		}))
+	if (fromArray.length > 0) return fromArray
+	const amountPhp = typeof edst.amountPhp === "number" ? edst.amountPhp : 0
+	const atcCode = str(edst.atcCode)
+	if (amountPhp > 0 && atcCode) return [{ amountPhp, atcCode }]
+	return []
+}
+
+/** The jurat template has one eDST block; keep its fields blank when no stamps exist. */
 const EMPTY_EDST_NOTARY_FIELDS = {
 	edst_header: "",
 	edst_amount_paid: "",
@@ -712,20 +758,20 @@ const EMPTY_EDST_NOTARY_FIELDS = {
 
 function buildEdstNotaryFields(edst: DoconchainEdstStampFields | null | undefined) {
 	if (!edst) return null
-	return {
-		edst_header: edst.header,
-		edst_amount_paid:
-			edst.amountPhp > 0
-				? `PHP ${edst.amountPhp.toLocaleString("en-US", {
-						minimumFractionDigits: 2,
-						maximumFractionDigits: 2,
-					})}`
-				: "",
-		edst_transaction_no: str(edst.transactionNo),
-		edst_payment_datetime: formatDcEdstPaidAt(edst.paidAt),
-		edst_atc_code: edst.atcCode,
-		edst_document_type: truncateSealField(str(edst.documentType), 48),
-	}
+	const units = resolveDoconchainEdstUnits(edst)
+	if (units.length === 0) return null
+
+	const fields: Record<string, string> = { ...EMPTY_EDST_NOTARY_FIELDS }
+	fields.edst_header = edst.header
+	fields.edst_transaction_no = str(edst.transactionNo)
+	fields.edst_payment_datetime = formatDcEdstPaidAt(edst.paidAt)
+	fields.edst_document_type = truncateSealField(str(edst.documentType), 48)
+	// Amount is the BIR total for the instrument (one shared transaction). Legacy rows that
+	// stored one amount per stamp still sum correctly.
+	const amountPaid = units.reduce((sum, unit) => sum + unit.amountPhp, 0)
+	fields.edst_amount_paid = formatDcEdstAmountPaid(amountPaid)
+	fields.edst_atc_code = [...new Set(units.map(unit => unit.atcCode))].join(", ")
+	return fields
 }
 
 function buildElectronicNotaryBlock(fields: DoconchainElectronicNotaryFields) {
@@ -736,12 +782,14 @@ function buildElectronicNotaryBlock(fields: DoconchainElectronicNotaryFields) {
 	}
 }
 
+const SIGNER_ID_NOT_AVAILABLE = "N/A"
+
 function buildSignerRows(signers: readonly DoconchainStampSigner[]) {
 	return signers.map(signer => ({
 		type: "signer",
 		signer_name: truncateSealField(str(signer.name), 56),
-		valid_id_type: truncateSealField(str(signer.validIdType), 40),
-		valid_id_number: truncateSealField(str(signer.validIdNumber), 32),
+		valid_id_type: truncateSealField(str(signer.validIdType), 40) || SIGNER_ID_NOT_AVAILABLE,
+		valid_id_number: truncateSealField(str(signer.validIdNumber), 32) || SIGNER_ID_NOT_AVAILABLE,
 		id_date_of_issuance: formatDcPtrOrMcleDate(signer.idDateOfIssuance),
 		id_place_of_issuance: truncateSealField(str(signer.idPlaceOfIssuance), 40),
 		email: truncateSealField(str(signer.email), 48),
@@ -764,44 +812,26 @@ function buildPresignedNotaryInfo(
 		edst?: DoconchainEdstStampFields | null
 	}
 ) {
+	// Same printed certificate lines as live; keep presigned-only aliases + ENB entry number.
+	const live = buildLiveNotaryInfo(enp, {
+		sealName: args.sealName,
+		roll: args.roll,
+		commission: args.commission,
+		mode: args.mode,
+		mcle: args.mcle,
+		email: args.email,
+		businessAddress: args.businessAddress,
+		notarialBook: args.notarialBook,
+		publicAppUrl: args.publicAppUrl,
+		edst: args.edst,
+	})
 	return {
-		type: "notary",
-		atty_name: args.sealName,
-		roll_no: args.roll,
-		roll_no_date: "",
-		commission_no: args.commission,
-		commission_no_valid_until: formatDcCommissionValidUntil(enp.commissionValidUntil),
-		PTR_no: str(enp.ptrNo),
-		PTR_no_location: truncateSealField(str(enp.ptrLocation), 24),
-		PTR_no_date: formatDcPtrOrMcleDate(enp.ptrDate),
-		IBP_no: str(enp.ibpNo),
-		IBP_no_date: "",
-		IBP_chapter: truncateSealField(str(enp.ibpChapter), 32),
-		email_address: args.email,
-		business_address: args.businessAddress,
+		...live,
 		email: args.email,
 		address: args.businessAddress,
-		MCLE_no_period: args.mcle.MCLE_no_period,
-		MCLE_no: args.mcle.MCLE_no,
 		MCLE_no_date: args.mcle.MCLE_no_date,
-		MCLE_no_date_valid: args.mcle.MCLE_no_date_valid,
-		MCLE_no_date_until: args.mcle.MCLE_no_date_until,
-		ULAS_compliance: truncateSealField(str(enp.ulasCompliance), 48) || "N/A",
-		mode_of_notarization: args.mode,
-		doc_no: str(args.notarialBook?.docNo),
-		page_no: str(args.notarialBook?.pageNo),
-		book_no: str(args.notarialBook?.bookNo),
-		series_of: str(args.notarialBook?.seriesOf),
 		entry_number: args.entryNumber,
 		notarial_entry_number: args.entryNumber,
-		quanby_url:
-			str(args.notarialBook?.quanbyUrl) ||
-			buildDoconchainCommissionStatusUrl({
-				publicAppUrl: args.publicAppUrl,
-				commissionNo: args.commission,
-				rollNo: args.roll,
-			}),
-		...(buildEdstNotaryFields(args.edst) ?? {}),
 	}
 }
 
@@ -841,7 +871,8 @@ export function buildDoconchainDocumentStampJson(
 	const enpRoleNumber = roll || commission
 	const mcle = resolveDoconchainMcleStampFields(enp)
 	const email = truncateSealField(str(enp.email), 48)
-	const businessAddress = truncateSealField(str(enp.notaryAddress), 56)
+	// Full address — do not ellipsize; DocOnChain wraps long business addresses on the cert.
+	const businessAddress = str(enp.notaryAddress)
 
 	const explicit = str(options?.modeOfNotarization)
 	const mode = explicit || resolveDoconchainModeOfNotarization(options?.sessionMode)

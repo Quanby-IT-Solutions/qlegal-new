@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { guestJoinFailureOutcome, isGuestJoinRejected } from "./guest-join-failure"
+import {
+	GUEST_JOIN_NETWORK_ERROR_MESSAGE,
+	guestJoinErrorMessage,
+	guestJoinFailureOutcome,
+	isGuestJoinNetworkError,
+	isGuestJoinRejected,
+} from "./guest-join-failure"
 
 const forbidden = Object.assign(
 	new Error(
@@ -31,7 +37,7 @@ async function runGuestJoinPage(join: () => Promise<unknown>, renders = 10) {
 			state.guard = outcome.keepAttemptGuard
 			state.geoOk = outcome.geoOk
 			state.prejoinReady = outcome.prejoinReady
-			state.error = (e as Error).message
+			state.error = guestJoinErrorMessage(e)
 		}
 	}
 	return state
@@ -49,8 +55,22 @@ describe("guest join failure", () => {
 		expect(state.geoOk).toBe(false)
 	})
 
-	it("sends the guest back through the checks after a transient failure", () => {
-		expect(guestJoinFailureOutcome(new Error("Failed to fetch"))).toEqual({
+	it("keeps geo and the attempt guard after a Sentry-enhanced network failure", async () => {
+		const join = vi
+			.fn()
+			.mockRejectedValue(new TypeError("Failed to fetch (stg-notario-qsign.quanbyit.com)"))
+
+		const state = await runGuestJoinPage(join)
+
+		expect(join).toHaveBeenCalledTimes(1)
+		expect(state.error).toBe(GUEST_JOIN_NETWORK_ERROR_MESSAGE)
+		expect(state.prejoinReady).toBe(true)
+		expect(state.geoOk).toBe(true)
+		expect(state.guard).toBe(true)
+	})
+
+	it("sends the guest back through the checks after a non-network transient failure", () => {
+		expect(guestJoinFailureOutcome(new Error("socket hang up"))).toEqual({
 			prejoinReady: false,
 			geoOk: false,
 			keepAttemptGuard: false,
@@ -62,5 +82,22 @@ describe("guest join failure", () => {
 		expect(isGuestJoinRejected({ data: { code: "FORBIDDEN" } })).toBe(true)
 		expect(isGuestJoinRejected({ code: "BAD_REQUEST" })).toBe(false)
 		expect(isGuestJoinRejected(null)).toBe(false)
+	})
+
+	it("detects browser and Sentry-enhanced network messages", () => {
+		expect(isGuestJoinNetworkError(new TypeError("Failed to fetch"))).toBe(true)
+		expect(
+			isGuestJoinNetworkError(new TypeError("Failed to fetch (stg-notario-qsign.quanbyit.com)"))
+		).toBe(true)
+		expect(isGuestJoinNetworkError(new TypeError("Load failed (notario.ph)"))).toBe(true)
+		expect(
+			isGuestJoinNetworkError(
+				new TypeError("NetworkError when attempting to fetch resource. (notario.ph)")
+			)
+		).toBe(true)
+		expect(isGuestJoinNetworkError(forbidden)).toBe(false)
+		expect(guestJoinErrorMessage(new TypeError("Failed to fetch"))).toBe(
+			GUEST_JOIN_NETWORK_ERROR_MESSAGE
+		)
 	})
 })

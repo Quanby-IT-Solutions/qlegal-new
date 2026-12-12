@@ -1,14 +1,25 @@
 import { BadGatewayException, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, asc, eq, isNull, sql } from "drizzle-orm"
 
 import type { MeetingClientKycId, MeetingClientKycImage } from "@repo/contracts"
-import { appointments, clientProfiles, fileObjects, hypervergeTransactions } from "@repo/db/schema"
+import { documentSigningInputFromUnknown } from "@repo/contracts"
+import {
+	appointments,
+	clientProfiles,
+	fileObjects,
+	hypervergeTransactions,
+	meetingSignatureRequests,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+
+import { resolveDocumentKycSubject } from "./resolve-document-kyc-subject"
 
 export type MeetingKycImageSide = "front" | "back"
 
@@ -26,7 +37,7 @@ async function assertEnpCanViewMeetingClientKyc(
 async function signClientKycIdImage(
 	files: FilesService,
 	fileId: string | null | undefined,
-	clientUserId: string,
+	ownerUserId: string,
 	expiresInSeconds: number
 ): Promise<MeetingClientKycImage | null> {
 	if (!fileId) return null
@@ -42,7 +53,7 @@ async function signClientKycIdImage(
 		.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
 		.limit(1)
 
-	if (!file || file.purpose !== "kyc_id" || file.ownerUserId !== clientUserId) {
+	if (!file || file.purpose !== "kyc_id" || file.ownerUserId !== ownerUserId) {
 		return null
 	}
 
@@ -56,41 +67,19 @@ async function signClientKycIdImage(
 	}
 }
 
-/**
- * Signed client KYC ID images for the ENP in-meeting document preview dialog.
- * Authorized for the appointment ENP (or their secretary) only.
- */
-export async function getMeetingClientKycIdForEnp(input: {
-	ctx: QlegalSessionContext
-	meetingId: string
+async function loadKycPayloadForUser(input: {
 	files: FilesService
-	clientDisplayName: string
+	userId: string
+	displayName: string
 }): Promise<MeetingClientKycId> {
-	const { ctx, meetingId, files, clientDisplayName } = input
-
-	const [apt] = await db
-		.select({
-			id: appointments.id,
-			enpUserId: appointments.enpUserId,
-			clientUserId: appointments.clientUserId,
-		})
-		.from(appointments)
-		.where(eq(appointments.id, meetingId))
-		.limit(1)
-
-	if (!apt) throw new ORPCError("NOT_FOUND", { message: `Meeting ${meetingId} not found` })
-
-	await assertEnpCanViewMeetingClientKyc(ctx, apt)
-
-	const clientUserId = apt.clientUserId
-	const clientName = clientDisplayName.trim() || "Client"
+	const clientName = input.displayName.trim() || "Client"
 	const [profile] = await db
 		.select({
 			governmentIdType: clientProfiles.governmentIdType,
 			latestHypervergeTxnId: clientProfiles.latestHypervergeTxnId,
 		})
 		.from(clientProfiles)
-		.where(eq(clientProfiles.userId, clientUserId))
+		.where(eq(clientProfiles.userId, input.userId))
 		.limit(1)
 
 	const governmentIdType = profile?.governmentIdType?.trim() || null
@@ -120,15 +109,131 @@ export async function getMeetingClientKycIdForEnp(input: {
 		)
 		.limit(1)
 
-	if (!txn || txn.userId !== clientUserId) return empty
+	if (!txn || txn.userId !== input.userId) return empty
 
 	const expiresInSeconds = 900
 	const [front, back] = await Promise.all([
-		signClientKycIdImage(files, txn.idImageFileId, clientUserId, expiresInSeconds),
-		signClientKycIdImage(files, txn.idImageBackFileId, clientUserId, expiresInSeconds),
+		signClientKycIdImage(input.files, txn.idImageFileId, input.userId, expiresInSeconds),
+		signClientKycIdImage(input.files, txn.idImageBackFileId, input.userId, expiresInSeconds),
 	])
 
 	return { clientName, governmentIdType, front, back }
+}
+
+async function resolveSubjectForMeetingDocument(input: {
+	meetingId: string
+	documentId: string
+	bookingClientUserId: string
+	bookingClientDisplayName: string
+}): Promise<{ userId: string | null; displayName: string }> {
+	const details = await reviewFileSigningDetailsForAppointmentFile(
+		input.meetingId,
+		input.documentId
+	)
+	const parsed = documentSigningInputFromUnknown(details)
+
+	const msrRows = await db
+		.select({
+			signerUserId: meetingSignatureRequests.signerUserId,
+			signingOrder: meetingSignatureRequests.signingOrder,
+		})
+		.from(meetingSignatureRequests)
+		.where(
+			and(
+				eq(meetingSignatureRequests.appointmentId, input.meetingId),
+				eq(meetingSignatureRequests.documentFileObjectId, input.documentId),
+				eq(meetingSignatureRequests.signerRole, "principal")
+			)
+		)
+		.orderBy(asc(meetingSignatureRequests.signingOrder))
+
+	let subject = resolveDocumentKycSubject({
+		bookingClientUserId: input.bookingClientUserId,
+		bookingClientDisplayName: input.bookingClientDisplayName,
+		parties: parsed?.parties ?? null,
+		msrPrincipals: msrRows,
+	})
+
+	if (subject.source === "party_principal" && !subject.userId && subject.partyEmail) {
+		const [matched] = await db
+			.select({ id: users.id, name: users.name })
+			.from(users)
+			.where(
+				and(sql`lower(${users.email}) = ${subject.partyEmail}`, isNull(users.deletedAt))
+			)
+			.limit(1)
+		if (matched) {
+			subject = {
+				...subject,
+				userId: matched.id,
+				displayName: matched.name?.trim() || subject.displayName,
+			}
+		}
+	}
+
+	if (subject.userId && subject.source === "msr_principal") {
+		const [u] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, subject.userId))
+			.limit(1)
+		const name = u?.name?.trim()
+		if (name) subject = { ...subject, displayName: name }
+	}
+
+	return { userId: subject.userId, displayName: subject.displayName }
+}
+
+/**
+ * Signed client KYC ID images for the ENP in-meeting document preview dialog.
+ * Authorized for the appointment ENP (or their secretary) only.
+ * When the opened document marks the uploader requester-only, returns the first
+ * principal signer's KYC instead of the booking client's.
+ */
+export async function getMeetingClientKycIdForEnp(input: {
+	ctx: QlegalSessionContext
+	meetingId: string
+	documentId: string
+	files: FilesService
+	clientDisplayName: string
+}): Promise<MeetingClientKycId> {
+	const { ctx, meetingId, documentId, files, clientDisplayName } = input
+
+	const [apt] = await db
+		.select({
+			id: appointments.id,
+			enpUserId: appointments.enpUserId,
+			clientUserId: appointments.clientUserId,
+		})
+		.from(appointments)
+		.where(eq(appointments.id, meetingId))
+		.limit(1)
+
+	if (!apt) throw new ORPCError("NOT_FOUND", { message: `Meeting ${meetingId} not found` })
+
+	await assertEnpCanViewMeetingClientKyc(ctx, apt)
+
+	const subject = await resolveSubjectForMeetingDocument({
+		meetingId,
+		documentId,
+		bookingClientUserId: apt.clientUserId,
+		bookingClientDisplayName: clientDisplayName,
+	})
+
+	if (!subject.userId) {
+		return {
+			clientName: subject.displayName,
+			governmentIdType: null,
+			front: null,
+			back: null,
+		}
+	}
+
+	return loadKycPayloadForUser({
+		files,
+		userId: subject.userId,
+		displayName: subject.displayName,
+	})
 }
 
 /**
@@ -139,12 +244,14 @@ export async function getMeetingClientKycIdForEnp(input: {
 export async function openMeetingClientKycImageForEnp(input: {
 	ctx: QlegalSessionContext
 	meetingId: string
+	documentId: string
 	files: FilesService
 	side: MeetingKycImageSide
 }) {
 	const kyc = await getMeetingClientKycIdForEnp({
 		ctx: input.ctx,
 		meetingId: input.meetingId,
+		documentId: input.documentId,
 		files: input.files,
 		clientDisplayName: "",
 	})

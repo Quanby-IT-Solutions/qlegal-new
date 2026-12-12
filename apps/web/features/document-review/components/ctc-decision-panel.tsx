@@ -30,15 +30,14 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
-import { env } from "@/env"
 import {
 	EnpExternalPaymentSetupFields,
 	useEnpExternalPaymentSetup,
 } from "@/features/appointments/components/enp-external-payment-setup"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { env } from "@/env"
 
 import {
-	openCtcLetterPdf,
 	openCtcRequestLetterPdf,
 	useApproveCtcReviewMutation,
 	useDenyCtcReviewMutation,
@@ -57,6 +56,7 @@ import {
 	type ApproveCtcFormState,
 	type DenyCtcFormState,
 } from "../lib/ctc-decision-form"
+import { CtcLetterButton as LetterDownloadButton } from "./ctc-letter-button"
 
 type CtcDecisionRequest = Pick<
 	DocumentReviewRequest,
@@ -126,30 +126,6 @@ function CtcSupportingFileLinks({ request }: { request: CtcDecisionRequest }) {
 				<span className="text-muted-foreground">(acting for another person or organization)</span>
 			) : null}
 		</div>
-	)
-}
-
-function LetterDownloadButton({ requestId, label }: { requestId: string; label: string }) {
-	const [busy, setBusy] = React.useState(false)
-	return (
-		<Button
-			type="button"
-			variant="outline"
-			size="sm"
-			disabled={busy}
-			onClick={async () => {
-				setBusy(true)
-				try {
-					await openCtcLetterPdf({ id: requestId })
-				} catch (e) {
-					toast.error(e instanceof Error ? e.message : "Could not open the letter")
-				} finally {
-					setBusy(false)
-				}
-			}}
-		>
-			{label}
-		</Button>
 	)
 }
 
@@ -280,6 +256,15 @@ function CtcPaymentStageNote({
 			</p>
 		)
 	}
+	if (stage === "cancelled") {
+		return (
+			<p className="text-muted-foreground text-sm" role="status">
+				{viewerIsAssignedEnp
+					? "This request was cancelled. No certification is needed."
+					: "This request was cancelled. You can submit a new Certified True Copy request from your Notarized documents."}
+			</p>
+		)
+	}
 	if (stage === "certified_released") {
 		return (
 			<p className="text-sm text-green-700 dark:text-green-400" role="status">
@@ -349,8 +334,8 @@ export function SendCtcQuoteDialog({
 					<DialogTitle>Send Certified True Copy fee quote</DialogTitle>
 					<DialogDescription>
 						You decide the fee. The principal chooses an available payment method after you send the
-						quote. Add direct-payment details below to offer GCash, Maya, or bank transfer; direct-payment
-						proof must be confirmed before certification.
+						quote. Add direct-payment details below to offer GCash, Maya, or bank transfer;
+						direct-payment proof must be confirmed before certification.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-1.5">

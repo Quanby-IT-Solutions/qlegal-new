@@ -1,4 +1,5 @@
 import { PDFDocument } from "pdf-lib"
+import { hex, pageContent, pageImageCount } from "./ctc-letterhead.test-utils"
 
 import {
 	ApproveCtcReviewSchema,
@@ -196,6 +197,14 @@ describe("RON-125 CTC letters", () => {
 			const bytes = await renderLetterPdf(ctcLetterDocument(letter))
 			expect(bytes.subarray(0, 5).toString()).toBe("%PDF-")
 			expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThanOrEqual(1)
+		}
+		// RON-140: branded letterhead on every page, real checkboxes (no [X] text).
+		for (const letter of [approvalLetter, denialLetter]) {
+			const pdf = await PDFDocument.load(await renderLetterPdf(ctcLetterDocument(letter)))
+			for (let i = 0; i < pdf.getPageCount(); i++) {
+				expect(pageImageCount(pdf, i)).toBeGreaterThanOrEqual(2)
+				expect(pageContent(pdf, i)).not.toContain(hex("[X]"))
+			}
 		}
 		expect(ctcLetterFilename(approvalLetter)).toBe("Notice-of-Approval-CTC-20261123-ABCDEF.pdf")
 		expect(ctcLetterFilename(denialLetter)).toBe(

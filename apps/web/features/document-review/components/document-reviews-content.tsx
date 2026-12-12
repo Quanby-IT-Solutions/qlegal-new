@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -102,6 +103,7 @@ import {
 	REVIEW_STATUS_TABS,
 	type ReviewStatusTab,
 } from "../lib/review-status-tabs"
+import { sendQuoteHref } from "../lib/send-quote-href"
 import { DocumentReviewCard } from "./document-review-card"
 import { DocumentReviewDateFilterMenu } from "./document-review-date-filter"
 import { DocumentReviewFilterTrigger } from "./document-review-filter-trigger"
@@ -111,6 +113,7 @@ import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { EnpUploadForClientDialog } from "./enp-upload-for-client-dialog"
 import { PublicPoolCancelDialog, type PublicPoolCancelAction } from "./public-pool-cancel-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
+import { appointmentPathAfterQuoteSent } from "../lib/appointment-path-after-quote-sent"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -520,13 +523,20 @@ export function DocumentReviewsContent({
 
 	const openSendQuote = React.useCallback(
 		(request: DocumentReviewRequest) => {
+			// RON-192: a CTC is quoted (fee only) once approved; never before, never as a booking.
+			if (request.ctc && request.ctc.stage !== "approved_awaiting_payment") return
 			if (needsNotarialCredentialsForQuote(profile, request.appointmentPurpose)) {
 				setCredentialsGateOpen(true)
 				return
 			}
-			setQuoteTarget(request)
+			// The CTC fee-only quote stays a dialog; bookings open the Send quote page.
+			if (request.ctc) {
+				setQuoteTarget(request)
+				return
+			}
+			router.push(sendQuoteHref(request.id) as Route)
 		},
-		[profile]
+		[profile, router]
 	)
 
 	// A new filter is a new list: start it from the top. A review deep link applies its
@@ -794,9 +804,12 @@ export function DocumentReviewsContent({
 							{showBookNotarizationActions && (!isEnp || bothSides) ? (
 								<BookNotarizationPageActions
 									purpose={purpose === "consultation" ? "consultation" : "notarization"}
+									label={isEnp ? "Upload for yourself" : undefined}
 								/>
 							) : null}
-							{!hostOwnsToolbar && isEnp && !consultationsOnly && !bothSides ? (
+							{isEnp &&
+							!consultationsOnly &&
+							(bothSides || !hostOwnsToolbar) ? (
 								<EnpUploadForClientDialog />
 							) : null}
 							{!hostOwnsToolbar ? (
@@ -882,6 +895,7 @@ export function DocumentReviewsContent({
 												onSendQuote={openSendQuote}
 												onReject={setRejectTarget}
 												onMessageClient={setMessageTarget}
+												viewerUserId={profile?.id ?? null}
 											/>
 										</div>
 									)
@@ -902,7 +916,12 @@ export function DocumentReviewsContent({
 				request={quoteTarget}
 				open={quoteTarget !== null}
 				onOpenChange={open => !open && setQuoteTarget(null)}
-				onSent={() => {
+				onSent={sent => {
+					const appointmentPath = appointmentPathAfterQuoteSent(sent.quoteAppointmentId)
+					if (appointmentPath) {
+						router.push(appointmentPath as Route)
+						return
+					}
 					setActiveTab("quote_sent")
 				}}
 			/>

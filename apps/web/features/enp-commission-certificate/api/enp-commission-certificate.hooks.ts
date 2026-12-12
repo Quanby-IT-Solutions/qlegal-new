@@ -53,6 +53,21 @@ export function useDismissEnpCommissionCertificateNoticeMutation() {
 	)
 }
 
+/** Withdraw a pending certificate submission so the applicant can upload again. */
+export function useCancelPendingEnpCommissionCertificateMutation() {
+	const queryClient = useQueryClient()
+	return useMutation(
+		api.authProfile.cancelPendingEnpCommissionCertificate.mutationOptions({
+			onSettled: () => {
+				void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
+				void queryClient.invalidateQueries({
+					queryKey: api.onboarding.progress.queryOptions().queryKey,
+				})
+			},
+		})
+	)
+}
+
 export function useAdminEnpCommissionCertificatesQuery(
 	input: Pick<AdminListEnpCommissionCertificatesInput, "status" | "search" | "page" | "pageSize">
 ) {

@@ -16,20 +16,25 @@ import {
 	readHypervergeTransactionDocumentType,
 } from "@/services/hyperverge/government-id-type-label"
 import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import { extractIdTypeFromLogs } from "@/services/hyperverge/hyperverge-kyc-ocr"
+import {
+	extractIdCountryFromLogs,
+	extractIdTypeFromLogs,
+} from "@/services/hyperverge/hyperverge-kyc-ocr"
 import {
 	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
+import { isAdminManualIdentityRaw } from "@/modules/v1/onboarding/lib/manual-identity-txn"
 
 import { readIdNumberFromOcrJson } from "./read-id-number-from-ocr-json"
 
 type KycTxnRow = {
 	id: string
 	userId: string
-	hvTransactionId: string
+	/** Null only for an admin-recorded manual ID (`raw_response_json.source = admin_manual`). */
+	hvTransactionId: string | null
 	rawResponseJson: unknown
 	ocrJson: unknown
 }
@@ -41,18 +46,31 @@ async function resolveIdTypeFromTxn(
 	kycLogs: HypervergeKycLogsService,
 	txn: Pick<KycTxnRow, "hvTransactionId" | "rawResponseJson">
 ): Promise<string | null> {
-	const fromRaw = formatGovernmentIdTypeLabel(
-		readHypervergeTransactionDocumentType(txn.rawResponseJson)
-	)
-	if (fromRaw) return fromRaw
-	if (isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)) return null
+	if (!txn.hvTransactionId || isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)) {
+		return formatGovernmentIdTypeLabel(
+			readHypervergeTransactionDocumentType(txn.rawResponseJson)
+		)
+	}
 
 	try {
 		const logs = await kycLogs.getKycLogs(txn.hvTransactionId)
-		return formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs))
+		const country = extractIdCountryFromLogs(logs)
+		const fromLogs = formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs), { country })
+		if (fromLogs) return fromLogs
+		return formatGovernmentIdTypeLabel(
+			readHypervergeTransactionDocumentType(txn.rawResponseJson),
+			{ country }
+		)
 	} catch {
-		return null
+		return formatGovernmentIdTypeLabel(
+			readHypervergeTransactionDocumentType(txn.rawResponseJson)
+		)
 	}
+}
+
+/** A HyperVerge transaction, or an admin-recorded manual ID (which has no HyperVerge ID). */
+function isEvidenceTxn(txn: KycTxnRow): boolean {
+	return Boolean(txn.hvTransactionId?.trim()) || isAdminManualIdentityRaw(txn.rawResponseJson)
 }
 
 /**
@@ -109,19 +127,12 @@ async function loadGovernmentIdEvidenceForUsers(
 	for (const txn of successTxns) {
 		if (onboardingTxnByUser.has(txn.userId)) continue
 		if (isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))) continue
-		if (!txn.hvTransactionId?.trim()) continue
-		onboardingTxnByUser.set(txn.userId, {
-			...txn,
-			hvTransactionId: txn.hvTransactionId,
-		})
+		if (!isEvidenceTxn(txn)) continue
+		onboardingTxnByUser.set(txn.userId, txn)
 	}
 
-	const txnById = new Map(
-		successTxns
-			.filter((txn): txn is typeof txn & { hvTransactionId: string } =>
-				Boolean(txn.hvTransactionId?.trim())
-			)
-			.map(txn => [txn.id, { ...txn, hvTransactionId: txn.hvTransactionId }])
+	const txnById = new Map<string, KycTxnRow>(
+		successTxns.filter(isEvidenceTxn).map(txn => [txn.id, txn])
 	)
 	const result = new Map<string, GovernmentIdEvidence>()
 

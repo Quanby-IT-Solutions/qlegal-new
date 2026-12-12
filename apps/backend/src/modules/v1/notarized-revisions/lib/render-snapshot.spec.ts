@@ -48,10 +48,14 @@ function sampleRenderInput(): NotarialRenderInput {
 		edst: {
 			status: "PAID",
 			reference: "BIR-REF-7781",
-			amount: "PHP 250.00",
+			amount: "PHP 75.00",
 			paidAt: new Date("2026-04-15T02:00:00Z"),
-			dsCode: "DS-HOST",
+			dsCode: "DS2114",
 			docType: "Special Power",
+			stamps: [
+				{ amount: "PHP 30.00", dsCode: "DS2114" },
+				{ amount: "PHP 45.00", dsCode: "DS0100" },
+			],
 		},
 		affiants: [
 			{
@@ -105,6 +109,10 @@ describe("T-015 render snapshot", () => {
 		const parsed = parseRenderInput(stored)
 		expect(parsed.notarizedAt.toISOString()).toBe(input.notarizedAt.toISOString())
 		expect(parsed.edst.paidAt?.toISOString()).toBe("2026-04-15T02:00:00.000Z")
+		expect(parsed.edst.stamps).toEqual([
+			{ amount: "PHP 30.00", dsCode: "DS2114" },
+			{ amount: "PHP 45.00", dsCode: "DS0100" },
+		])
 		expect(parsed.sealImage).toBe(SCHEMA_SEAL_PLACEHOLDER)
 		expect(affiantRows(parsed)).toEqual(affiantRows(input))
 		expect(parsed.enb).toEqual(input.enb)
@@ -242,5 +250,22 @@ describe("T-015 render snapshot", () => {
 			)
 		)
 		expect(revisionDiffHash(fixture.diff)).toBe(fixture.sha256)
+	})
+
+	it("T-015b: hashes a certificate diff like the web (shared fixture); old hashes unchanged", () => {
+		const fixture = JSON.parse(
+			readFileSync(
+				join(
+					__dirname,
+					"../../../../../../../packages/contracts/src/modules/v1/notarized-revisions/revision-diff-hash-certificate.fixture.json"
+				),
+				"utf8"
+			)
+		)
+		expect(revisionDiffHash(fixture.diff)).toBe(fixture.sha256)
+		const { certificate: _certificate, ...withoutCertificate } = fixture.diff
+		expect(revisionDiffHash({ ...withoutCertificate, certificate: undefined })).toBe(
+			revisionDiffHash(withoutCertificate)
+		)
 	})
 })

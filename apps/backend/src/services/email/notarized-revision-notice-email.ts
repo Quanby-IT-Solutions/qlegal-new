@@ -1,7 +1,8 @@
 /**
  * T-015: "A corrected copy of your notarized document was issued." Sent to the ENP, the
  * principals (with the verify-page password reminder) and witnesses (without it), with the
- * corrected PDF attached. The issuer is never named; the reason is shown (Q5).
+ * corrected PDF attached. The issuer is never named; the reason is shown (Q5). T-015b (D5): a
+ * certificate correction adds one line of changed field names, never values.
  */
 export function buildNotarizedRevisionNoticeEmail(args: {
 	documentTitle: string
@@ -15,6 +16,8 @@ export function buildNotarizedRevisionNoticeEmail(args: {
 	passwordRotated?: boolean
 	/** The ENP is the notary: never tell them to "ask your notary" for a rotated password. */
 	recipientIsEnp?: boolean
+	/** T-015b: "Certificate details corrected: Act type, ENP name." (names only). */
+	certificateLine?: string | null
 }): { subject: string; html: string; text: string; filename: string } {
 	const title = args.documentTitle.trim() || "Notarized document"
 	const safeTitle = title.replace(/[^\w\s.-]+/g, "").trim() || "notarized-document"
@@ -33,6 +36,7 @@ export function buildNotarizedRevisionNoticeEmail(args: {
 		"",
 		`A corrected copy of your notarized document "${title}" was issued.`,
 		"",
+		...(args.certificateLine ? [args.certificateLine] : []),
 		`Reason: ${args.reason}`,
 		`New verification code: ${args.newCode}`,
 		`Verify: ${args.verifyUrl}`,
@@ -58,6 +62,7 @@ export function buildNotarizedRevisionNoticeEmail(args: {
           <tr><td style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:20px;font-size:14px;line-height:1.5;">
             <p style="margin:0 0 12px;">Hello,</p>
             <p style="margin:0 0 12px;color:#8892a4;">A corrected copy of <strong style="color:#f1f5f9;">${escapeHtml(title)}</strong> was issued.</p>
+            ${args.certificateLine ? `<p style="margin:0 0 12px;color:#8892a4;">${escapeHtml(args.certificateLine)}</p>` : ""}
             <p style="margin:0 0 12px;color:#8892a4;"><strong style="color:#f1f5f9;">Reason:</strong> ${escapeHtml(args.reason)}</p>
             <p style="margin:0 0 12px;color:#8892a4;"><strong style="color:#f1f5f9;">New verification code:</strong> <span style="font-family:monospace;">${escapeHtml(args.newCode)}</span><br/>
               <a href="${escapeHtml(args.verifyUrl)}" style="color:#c4b5fd;">${escapeHtml(args.verifyUrl)}</a></p>

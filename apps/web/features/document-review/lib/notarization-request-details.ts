@@ -27,7 +27,7 @@ export interface NotarizationDocumentDetails {
 	documentTypeSelection: string
 	/** Free-text instrument name. Used only when Other is selected. */
 	customDocumentType: string
-	/** Notarial act or request the client selected for this file. */
+	/** Notarial act the client selected for this file. */
 	notarizationType: Appointment["notarizationType"]
 }
 
@@ -157,13 +157,28 @@ export type NotarizationDocumentDetailsFieldErrors = {
 	customDocumentType?: string
 }
 
+export interface NotarizationDocumentDetailsOptions {
+	/**
+	 * Client uploads leave the document type to the notary, who sets it on the quote.
+	 * Default true (ENP-on-behalf and older callers still pick it).
+	 */
+	requireDocumentType?: boolean
+	/**
+	 * Client uploads (the notary collects the details on the quote) leave the purpose
+	 * optional. Default true.
+	 */
+	requirePurpose?: boolean
+}
+
 export function notarizationDocumentDetailsFieldErrors(
-	value: NotarizationDocumentDetails
+	value: NotarizationDocumentDetails,
+	options: NotarizationDocumentDetailsOptions = {}
 ): NotarizationDocumentDetailsFieldErrors {
 	const errors: NotarizationDocumentDetailsFieldErrors = {}
-	if (!value.purposeOfNotarization.trim()) {
+	if (options.requirePurpose !== false && !value.purposeOfNotarization.trim()) {
 		errors.purposeOfNotarization = "This field is required."
 	}
+	if (options.requireDocumentType === false) return errors
 	const selection = value.documentTypeSelection.trim()
 	const isOther = selection === NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE
 	const known =
@@ -183,11 +198,14 @@ export function notarizationDocumentDetailsFieldErrors(
 	return errors
 }
 
-export function validateNotarizationDocumentDetails(value: NotarizationDocumentDetails): {
+export function validateNotarizationDocumentDetails(
+	value: NotarizationDocumentDetails,
+	options: NotarizationDocumentDetailsOptions = {}
+): {
 	valid: boolean
 	errors: string[]
 } {
-	const field = notarizationDocumentDetailsFieldErrors(value)
+	const field = notarizationDocumentDetailsFieldErrors(value, options)
 	const errors = [
 		field.documentTypeSelection,
 		field.customDocumentType,
@@ -238,7 +256,7 @@ export type NotarizationAutofillField = (typeof NOTARIZATION_AUTOFILL_FIELDS)[nu
 const AUTOFILL_FIELD_LABELS: Record<NotarizationAutofillField, string> = {
 	documentTypeSelection: "Document type",
 	customDocumentType: "Document type name",
-	notarizationType: "Notarial act / request",
+	notarizationType: "Notarial act",
 	purposeOfNotarization: "Purpose of notarization or notarial request",
 }
 

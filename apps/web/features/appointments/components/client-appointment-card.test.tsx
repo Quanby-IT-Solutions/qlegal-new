@@ -9,6 +9,14 @@ import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-sessi
 
 import { ClientAppointmentCard } from "./client-appointment-card"
 
+vi.mock("../lib/use-appointment-requester-only", () => ({
+	useAppointmentRequesterOnly: () => ({
+		scope: "none",
+		bookingClientRequesterOnly: false,
+		bookingClientMixedRequesterOnly: false,
+	}),
+}))
+
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: () => false,
 	useSessionStartBlockedByUnreviewedDetails: () => false,
@@ -107,6 +115,44 @@ describe("ClientAppointmentCard", () => {
 		expect(
 			screen.getByText(format(parseISO("2026-08-11T12:00:00.000Z"), "MMM d, yyyy · h:mm a"))
 		).toBeVisible()
+	})
+
+	it("gives a live in-person IEN booking a Join session link to the principal sign page", () => {
+		render(
+			<ClientAppointmentCard
+				appointment={appointment({
+					status: "in_session",
+					sessionMode: "in_person",
+					kind: "quicksign",
+					canRejoin: true,
+					canStart: false,
+				})}
+				kycVerified
+				layout="grid"
+			/>
+		)
+
+		expect(screen.getByRole("link", { name: "Join session" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/ien-sign?role=principal"
+		)
+	})
+
+	it("keeps Join session off a live in-person IEN booking until identity is verified", () => {
+		render(
+			<ClientAppointmentCard
+				appointment={appointment({
+					status: "in_session",
+					sessionMode: "in_person",
+					kind: "quicksign",
+					canRejoin: true,
+				})}
+				kycVerified={false}
+				layout="grid"
+			/>
+		)
+
+		expect(screen.queryByRole("link", { name: "Join session" })).not.toBeInTheDocument()
 	})
 
 	it("never disables Start REN for missing eDST details once the session window is open", () => {

@@ -23,6 +23,7 @@ import {
 } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import {
 	useAppointmentAttachmentsQuery,
 	useCreateMeetingDocumentProjectMutation,
@@ -35,9 +36,29 @@ import { isInitiatedQsignAttachment } from "@/features/appointments/lib/attachme
 import { meetingDocumentDisplayName } from "@/features/appointments/lib/export-session-charges"
 
 import { fieldPlacementStatusKey, useFieldPlacementStatusQuery } from "../api/field-placement.hooks"
-import { qsignPreSessionDocumentStage } from "../lib/field-placement-access"
+import {
+	qsignPreSessionDocumentStage,
+	type QsignPreSessionDocumentStage,
+} from "../lib/field-placement-access"
 import { subscribeQsignWorkDone } from "../lib/qsign-work-tab"
 import { isQsignSigningProvider } from "../lib/signing-ui-data-source"
+
+/** Page-level summary of the pre-session prep: every document ready, or something to set up. */
+export type QsignPreSessionReadiness = "ready" | "needs_setup"
+
+/** Stages that need nothing more from the ENP before the session. */
+const READY_STAGES: readonly QsignPreSessionDocumentStage[] = ["ready", "locked", "other_provider"]
+
+/**
+ * Rolls the per-document stages up for the page checklist. `null` while no document has
+ * reported a stage yet (still loading).
+ */
+export function qsignPreSessionReadiness(
+	stages: readonly QsignPreSessionDocumentStage[]
+): QsignPreSessionReadiness | null {
+	if (stages.length === 0) return null
+	return stages.every(stage => READY_STAGES.includes(stage)) ? "ready" : "needs_setup"
+}
 
 /**
  * ENP appointment details, before the session (pending or confirmed): set up each
@@ -49,10 +70,19 @@ export function QsignPreSessionFieldsCard({
 	appointment,
 	currentUserId,
 	currentUserEmail,
+	layout = "default",
+	id,
+	onReadinessChange,
 }: {
 	appointment: Appointment
 	currentUserId: string | undefined
 	currentUserEmail: string | undefined
+	/** `mobile`: the ENP phone layout (full-width setup button, amber "Needs setup" chip). */
+	layout?: "default" | "mobile"
+	/** Anchor id, so the page checklist can scroll to this card. */
+	id?: string
+	/** Reports the rolled-up readiness (see {@link qsignPreSessionReadiness}) as rows load. */
+	onReadinessChange?: (readiness: QsignPreSessionReadiness | null) => void
 }) {
 	const appointmentId = appointment.id
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
@@ -63,6 +93,31 @@ export function QsignPreSessionFieldsCard({
 	// marks; pre-signed needs Add Signers then ENP seal/notary field placement.
 	const prepDocs = attachments
 	const participants = (participantsQ.data as SignerParticipant[] | undefined) ?? []
+	const [stages, setStages] = React.useState<Record<string, QsignPreSessionDocumentStage>>({})
+	const handleStageChange = React.useCallback(
+		(documentId: string, stage: QsignPreSessionDocumentStage | null) => {
+			setStages(previous => {
+				if (stage === null) {
+					if (!(documentId in previous)) return previous
+					const next = { ...previous }
+					delete next[documentId]
+					return next
+				}
+				return previous[documentId] === stage ? previous : { ...previous, [documentId]: stage }
+			})
+		},
+		[]
+	)
+	const docIdsKey = prepDocs.map(doc => doc.fileObjectId).join("|")
+	const readiness = qsignPreSessionReadiness(
+		prepDocs.flatMap(doc => (stages[doc.fileObjectId] ? [stages[doc.fileObjectId]!] : []))
+	)
+	// Only report once every listed document has a stage, so "ready" never shows early.
+	const allReported = prepDocs.length > 0 && prepDocs.every(doc => stages[doc.fileObjectId])
+	const reported = allReported ? readiness : null
+	React.useEffect(() => {
+		onReadinessChange?.(reported)
+	}, [onReadinessChange, reported, docIdsKey])
 
 	async function handleCreateProject(fileObjectId: string) {
 		try {
@@ -79,7 +134,7 @@ export function QsignPreSessionFieldsCard({
 	if (prepDocs.length === 0) return null
 
 	return (
-		<Card className="min-w-0">
+		<Card id={id} className={cn("min-w-0", layout === "mobile" && "scroll-mt-4")}>
 			<CardHeader>
 				<CardTitle>Signers and signature fields</CardTitle>
 				<CardDescription>
@@ -103,6 +158,8 @@ export function QsignPreSessionFieldsCard({
 							createProject.isPending &&
 							createProject.variables?.fileObjectId === attachment.fileObjectId
 						}
+						layout={layout}
+						onStageChange={handleStageChange}
 					/>
 				))}
 			</CardContent>
@@ -120,6 +177,8 @@ function PreSessionDocumentRow({
 	currentUserEmail,
 	onCreateProject,
 	creatingProject,
+	layout,
+	onStageChange,
 }: {
 	appointment: Appointment
 	attachment: AppointmentAttachment
@@ -130,6 +189,8 @@ function PreSessionDocumentRow({
 	currentUserEmail: string | undefined
 	onCreateProject: (fileObjectId: string) => Promise<void>
 	creatingProject: boolean
+	layout: "default" | "mobile"
+	onStageChange: (documentId: string, stage: QsignPreSessionDocumentStage | null) => void
 }) {
 	const queryClient = useQueryClient()
 	const appointmentId = appointment.id
@@ -162,24 +223,42 @@ function PreSessionDocumentRow({
 		})
 	}, [appointmentId, documentId, queryClient, scope])
 
-	if (signersQ.isPending) {
+	const signerCount = signers?.signers.filter(row => row.role !== "notary").length ?? 0
+	const stage = signersQ.isPending
+		? null
+		: qsignPreSessionDocumentStage({
+				isQsign,
+				hasDoconchainProject: hasDcProject,
+				signerCount,
+				status,
+			})
+
+	React.useEffect(() => {
+		onStageChange(documentId, stage)
+	}, [documentId, onStageChange, stage])
+	React.useEffect(() => () => onStageChange(documentId, null), [documentId, onStageChange])
+
+	if (stage === null) {
 		return <Skeleton className="h-16 w-full rounded-lg" />
 	}
-
-	const signerCount = signers?.signers.filter(row => row.role !== "notary").length ?? 0
-	const stage = qsignPreSessionDocumentStage({
-		isQsign,
-		hasDoconchainProject: hasDcProject,
-		signerCount,
-		status,
-	})
+	const mobile = layout === "mobile"
 
 	return (
 		<div className="bg-muted/30 space-y-3 rounded-lg border p-3">
 			<div className="flex flex-wrap items-center gap-2">
-				<p className="min-w-0 truncate text-sm font-medium">{docName}</p>
+				{mobile ? (
+					<span
+						aria-hidden
+						className="bg-background text-primary flex size-8 shrink-0 items-center justify-center rounded-md border text-[0.625rem] font-bold"
+					>
+						PDF
+					</span>
+				) : null}
+				<p className={cn("min-w-0 truncate text-sm font-medium", mobile && "flex-1 font-semibold")}>
+					{docName}
+				</p>
 				{isPreSigned ? <Badge variant="outline">Pre-signed</Badge> : null}
-				<StageBadge stage={stage} fieldCount={status?.fieldCount ?? 0} />
+				<StageBadge stage={stage} fieldCount={status?.fieldCount ?? 0} mobile={mobile} />
 			</div>
 
 			{stage === "needs_setup" ? (
@@ -191,7 +270,12 @@ function PreSessionDocumentRow({
 					</p>
 					<Button
 						type="button"
-						size="sm"
+						size={mobile ? "default" : "sm"}
+						variant={mobile ? "outline" : "default"}
+						className={cn(
+							mobile &&
+								"border-primary/30 bg-primary/5 text-primary hover:bg-primary/10 h-11 w-full text-sm"
+						)}
 						disabled={creatingProject || !feeSet}
 						onClick={() => void onCreateProject(documentId)}
 					>
@@ -256,13 +340,25 @@ function PreSessionDocumentRow({
 function StageBadge({
 	stage,
 	fieldCount,
+	mobile = false,
 }: {
 	stage: ReturnType<typeof qsignPreSessionDocumentStage>
 	fieldCount: number
+	mobile?: boolean
 }) {
 	switch (stage) {
 		case "needs_setup":
-			return <Badge variant="outline">Needs setup</Badge>
+			return (
+				<Badge
+					variant="outline"
+					className={cn(
+						mobile &&
+							"border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+					)}
+				>
+					Needs setup
+				</Badge>
+			)
 		case "other_provider":
 			return <Badge variant="secondary">Blockchain signing</Badge>
 		case "needs_signers":

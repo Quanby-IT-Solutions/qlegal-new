@@ -12,14 +12,12 @@ describe("getEnpJumpSections", () => {
 		expect(getEnpJumpSections().map(section => section.hash)).toEqual([
 			"practice-readiness",
 			"your-details",
-			"client-feedback",
 			"consultation-booking",
 			"notarial-act",
 		])
 		expect(getEnpJumpSections({ includeSignature: true }).map(section => section.hash)).toEqual([
 			"practice-readiness",
 			"your-details",
-			"client-feedback",
 			"consultation-booking",
 			"notarial-act",
 			"signature",
@@ -32,6 +30,8 @@ describe("parseProfileHash", () => {
 		expect(parseProfileHash("#signature")).toBe("signature")
 		expect(parseProfileHash("consultation-booking")).toBe("consultation-booking")
 		expect(parseProfileHash("#enp-profile-signature")).toBe("signature")
+		expect(parseProfileHash("#client-feedback")).toBeNull()
+		expect(parseProfileHash("#enp-profile-feedback")).toBeNull()
 		expect(parseProfileHash("#not-a-section")).toBeNull()
 		expect(parseProfileHash("")).toBeNull()
 		expect(parseProfileHash(null)).toBeNull()

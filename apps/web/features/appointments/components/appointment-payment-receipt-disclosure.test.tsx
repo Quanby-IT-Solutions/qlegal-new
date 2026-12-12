@@ -156,3 +156,24 @@ describe("AppointmentPaymentReceiptDisclosure (external payment)", () => {
 		expect(screen.queryByRole("button", { name: "View proof of payment" })).not.toBeInTheDocument()
 	})
 })
+
+describe("AppointmentPaymentReceiptDisclosure row variant (IEN mobile)", () => {
+	it("is one flat row: Payment receipt, View breakdown, the total; tap opens the receipt", async () => {
+		paymentStatus = externalStatus(false)
+		render(
+			<AppointmentPaymentReceiptDisclosure
+				appointmentId="appt-1"
+				appointmentTitle="Deed of sale"
+				status="ended"
+				variant="row"
+			/>
+		)
+
+		const row = screen.getByTestId("payment-receipt-row")
+		expect(row).toHaveTextContent("Payment receipt")
+		expect(row).toHaveTextContent("View breakdown")
+		expect(row).toHaveTextContent("₱1,000")
+		await userEvent.click(screen.getByRole("button", { name: "Open payment receipt" }))
+		expect(await screen.findByText("REF-123")).toBeInTheDocument()
+	})
+})

@@ -24,6 +24,21 @@ function mapScSync(api: RegistryActApi): SCSyncStatus {
 	}
 }
 
+/** Backend sentinel so older clients do not disable SC Sync on incomplete rows with no PDF. */
+const INCOMPLETE_ENB_NO_PDF_SENTINEL = "incomplete-enb-no-notarized-pdf"
+
+function realDocumentUrl(api: RegistryActApi): string {
+	const raw = api.documentUrl?.trim() ?? ""
+	if (!raw || raw === INCOMPLETE_ENB_NO_PDF_SENTINEL) return ""
+	return raw
+}
+
+/** Incomplete acts never have a SoftCopy/notarized PDF — do not treat that as upload-pending. */
+function mapPdfUploadPending(api: RegistryActApi): boolean {
+	if ((api.completionStatus ?? "completed") === "incomplete") return false
+	return !realDocumentUrl(api)
+}
+
 function formatPartyAddress(address: RegistryActApi["parties"][number]["address"]): string | null {
 	if (!address) return null
 	const line = [address.homeStreet, address.barangay, address.cityProvince]
@@ -138,7 +153,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		witnesses,
 		location: formatLocation(api),
 		appointmentLocation: api.appointmentLocation?.trim() || null,
-		documentUrl: api.documentUrl ?? "",
+		documentUrl: realDocumentUrl(api),
 		documentFileObjectId: api.documentFileObjectId ?? null,
 		projectUuid: api.doconchainProjectUuid?.trim() || null,
 		documentCode: api.doconchainDocumentCode?.trim() || null,
@@ -150,7 +165,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 			scSync === "failed"
 				? (api.scSubmittedAt ?? api.scSyncedAt ?? timestampIso(api.updatedAt))
 				: null,
-		pdfUploadPending: !api.documentUrl?.trim(),
+		pdfUploadPending: mapPdfUploadPending(api),
 		commissionInactive: false,
 		enbAccessRequests: api.enbAccessRequests ?? [],
 		storageExpiresAt: api.storageExpiresAt ?? "",

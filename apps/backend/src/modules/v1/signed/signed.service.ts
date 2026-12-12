@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
+import { and, desc, eq, exists, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm"
 
 import type {
 	CtcPaymentStatus,
@@ -34,6 +34,7 @@ import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-p
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
+import { ctcDenialReasonSummary } from "@/modules/v1/document-review-requests/lib/ctc-decision"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
 import { findQsignDocumentAccessForDocuments } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
@@ -46,11 +47,14 @@ import {
 	applyCtcRecordPrefill,
 	buildCtcRecordPrefill,
 	CTC_OPEN_STAGES,
+	ctcOpenRequestConflictMessage,
 	ctcSupportingFileIds,
 	normalizeCtcSupportingFiles,
+	pickCtcReviewForRecord,
 	type CtcSourceRecord,
 	type CtcSupportingFilesStored,
 } from "./lib/ctc-request"
+import { CTC_INELIGIBLE_MESSAGES, ctcEligibilityOf } from "./lib/ctc-eligibility"
 import { shouldRevealSignedDocumentPassword } from "./lib/signed-document-access"
 
 function formatEnpName(row: {
@@ -357,7 +361,8 @@ export class SignedService {
 			}))
 		)
 
-		// RON-124: latest Certified True Copy request per ENB record for this principal.
+		// RON-124 / RON-237: the Certified True Copy request shown per ENB record for this principal
+		// (the open one if any, else the latest) and the latest released one.
 		const ctcReviewByAct = new Map<string, SignedDocumentCtcReview>()
 		const actIds = [
 			...new Set(
@@ -370,8 +375,12 @@ export class SignedService {
 					id: documentReviewRequests.id,
 					actId: documentReviewRequests.ctcRegistryActId,
 					stage: documentReviewRequests.ctcStage,
+					status: documentReviewRequests.status,
 					referenceNo: documentReviewRequests.ctcReferenceNo,
 					createdAt: documentReviewRequests.createdAt,
+					ctcDenialReasons: documentReviewRequests.ctcDenialReasons,
+					ctcDenialOtherReason: documentReviewRequests.ctcDenialOtherReason,
+					hasLetter: sql<boolean>`${documentReviewRequests.ctcLetter} is not null`,
 				})
 				.from(documentReviewRequests)
 				.where(
@@ -382,13 +391,28 @@ export class SignedService {
 					)
 				)
 				.orderBy(desc(documentReviewRequests.createdAt))
+			const rowsByAct = new Map<string, (typeof reviewRows)[number][]>()
 			for (const row of reviewRows) {
-				if (!row.actId || !row.stage || !row.referenceNo || ctcReviewByAct.has(row.actId)) continue
-				ctcReviewByAct.set(row.actId, {
-					reviewRequestId: row.id,
-					referenceNo: row.referenceNo,
-					stage: row.stage,
-					requestedAt: row.createdAt.toISOString(),
+				if (!row.actId) continue
+				const list = rowsByAct.get(row.actId) ?? []
+				list.push(row)
+				rowsByAct.set(row.actId, list)
+			}
+			for (const [actId, rows] of rowsByAct) {
+				const { shown, latestRelease } = pickCtcReviewForRecord(rows)
+				if (!shown) continue
+				ctcReviewByAct.set(actId, {
+					reviewRequestId: shown.id,
+					referenceNo: shown.referenceNo,
+					stage: shown.stage,
+					requestedAt: shown.createdAt.toISOString(),
+					...(shown.stage === "denied"
+						? {
+								denialReason: ctcDenialReasonSummary(shown),
+								denialLetterAvailable: Boolean(shown.hasLetter),
+							}
+						: {}),
+					latestRelease,
 				})
 			}
 		}
@@ -418,7 +442,17 @@ export class SignedService {
 			// like the ENB does for the ENP. The helper returns null when the key cannot
 			// open it. Witnesses are not listed here and never receive the password.
 			const viewerRelation = r.clientUserId === ctx.userId ? "owner" : "invited_signer"
-			const documentPassword = shouldRevealSignedDocumentPassword(viewerRelation)
+			const ctcReview = meta?.registryActId
+				? (ctcReviewByAct.get(meta.registryActId) ?? null)
+				: null
+			// RON-201: while the principal's CTC on this record is open, the original stays
+			// locked to them, so its PDF password is not revealed either.
+			const ctcLocksRecord =
+				viewerRelation === "owner" &&
+				ctcReview !== null &&
+				(CTC_OPEN_STAGES as readonly string[]).includes(ctcReview.stage)
+			const documentPassword =
+				!ctcLocksRecord && shouldRevealSignedDocumentPassword(viewerRelation)
 				? (qs?.documentPassword ??
 					(qsignAccess ? revealQsignDocumentPassword(qsignAccess.passwordCiphertext) : null))
 				: null
@@ -466,7 +500,7 @@ export class SignedService {
 							}
 						})()
 					: null,
-				ctcReview: meta?.registryActId ? (ctcReviewByAct.get(meta.registryActId) ?? null) : null,
+				ctcReview,
 				voidRequest: meta?.voidRequest ?? null,
 			})
 		}
@@ -483,7 +517,33 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		const source = await this.registry.resolveCtcSourceRecord(ctx.userId, input)
+		// RON-237: refuse while a request on this record is open, before the letter is filled in.
+		await this.assertNoOpenCtcRequest(ctx.userId, source.act.id)
+		// RON-152: refuse an uncopyable record now, before the letter, uploads and e-signature.
+		await this.loadCopyableCtcSourceBytes(source)
 		return this.buildCtcPrefill(ctx.userId, source)
+	}
+
+	/** RON-152: the sealed PDF bytes of a copyable record, or a clear BAD_REQUEST with the reason. */
+	private async loadCopyableCtcSourceBytes(source: CtcSourceRecord): Promise<Buffer> {
+		const bytes = source.quicksignProjectId
+			? await this.notarizedArchive.awaitResolvedNotarizedPdfBytes(source.quicksignProjectId, {
+					retryDelaysMs: [0],
+				})
+			: null
+		const eligibility = ctcEligibilityOf({
+			quicksignProjectId: source.quicksignProjectId,
+			bytes,
+			looksEncrypted: b => pdfBufferLooksEncrypted(Buffer.from(b)),
+		})
+		if (!eligibility.eligible || !bytes) {
+			const reason = eligibility.eligible ? "pdf_unavailable" : eligibility.reason
+			throw new ORPCError("BAD_REQUEST", {
+				message: CTC_INELIGIBLE_MESSAGES[reason],
+				data: { ctcEligibility: reason },
+			})
+		}
+		return Buffer.from(bytes)
 	}
 
 	/**
@@ -512,22 +572,7 @@ export class SignedService {
 		}
 
 		const source = await this.registry.resolveCtcSourceRecord(clientUserId, input)
-		const open = await db
-			.select({ id: documentReviewRequests.id })
-			.from(documentReviewRequests)
-			.where(
-				and(
-					eq(documentReviewRequests.clientUserId, clientUserId),
-					eq(documentReviewRequests.ctcRegistryActId, source.act.id),
-					inArray(documentReviewRequests.ctcStage, [...CTC_OPEN_STAGES])
-				)
-			)
-			.limit(1)
-		if (open.length > 0) {
-			throw new ORPCError("CONFLICT", {
-				message: "You already have an open Certified True Copy request for this document",
-			})
-		}
+		await this.assertNoOpenCtcRequest(clientUserId, source.act.id)
 
 		const supportingFiles = normalizeCtcSupportingFiles(input.supportingFiles)
 		await this.assertCtcSupportingFilesOwned(clientUserId, supportingFiles)
@@ -548,6 +593,32 @@ export class SignedService {
 			letter,
 			supportingFiles,
 		})
+	}
+
+	/**
+	 * RON-237: a principal may request a CTC of the same record any number of times, but only one
+	 * may be open at a time. Released, denied and cancelled requests never block a new one.
+	 */
+	private async assertNoOpenCtcRequest(clientUserId: string, registryActId: string): Promise<void> {
+		const [open] = await db
+			.select({ referenceNo: documentReviewRequests.ctcReferenceNo })
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.clientUserId, clientUserId),
+					eq(documentReviewRequests.ctcRegistryActId, registryActId),
+					inArray(documentReviewRequests.ctcStage, [...CTC_OPEN_STAGES]),
+					// RON-149: a closed review never blocks a new request, even before its stage is repaired.
+					notInArray(documentReviewRequests.status, ["cancelled", "declined", "rejected"])
+				)
+			)
+			.orderBy(desc(documentReviewRequests.createdAt))
+			.limit(1)
+		if (open) {
+			throw new ORPCError("CONFLICT", {
+				message: ctcOpenRequestConflictMessage(open.referenceNo),
+			})
+		}
 	}
 
 	private async buildCtcPrefill(
@@ -624,21 +695,10 @@ export class SignedService {
 		source: CtcSourceRecord
 	): Promise<{ fileObjectId: string }> {
 		const unavailable = new ORPCError("BAD_REQUEST", {
-			message:
-				"The notarized PDF of this record is not available yet. Try again later or contact your notary.",
+			message: CTC_INELIGIBLE_MESSAGES.pdf_unavailable,
+			data: { ctcEligibility: "pdf_unavailable" },
 		})
-		if (!source.quicksignProjectId) throw unavailable
-		const bytes = await this.notarizedArchive.awaitResolvedNotarizedPdfBytes(
-			source.quicksignProjectId,
-			{ retryDelaysMs: [0] }
-		)
-		if (!bytes?.length) throw unavailable
-		if (pdfBufferLooksEncrypted(bytes)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"This record's notarized PDF is password-protected and cannot be copied online. Contact your notary.",
-			})
-		}
+		const bytes = await this.loadCopyableCtcSourceBytes(source)
 		const [enp] = await db
 			.select({ subOrgId: enpProfiles.subOrgId })
 			.from(enpProfiles)

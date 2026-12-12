@@ -14,6 +14,7 @@ import {
 } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
+import { cn } from "@/core/lib/utils"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import {
 	useDocumentReviewTokenEstimateQuery,
@@ -52,7 +53,7 @@ export function consultationQreditCountLabel(
 			: null
 	const rate = `${perBlock} Qredit${perBlock === 1 ? "" : "s"} / 30 min`
 	const promo =
-		mult != null ? ` × ${Math.round(mult * 100)}% OFW promo` : ""
+		mult !== null && mult !== undefined ? ` × ${Math.round(mult * 100)}% OFW promo` : ""
 	const base = `Estimated from a ${mins} min session (${rate}${promo}).`
 	return isEstimate ? base : `${base} Locked when you sent the quote.`
 }
@@ -244,6 +245,7 @@ export function AppointmentQreditEstimate({
 	sessionMode,
 	appointmentPurpose = "notarization",
 	durationMinutes,
+	kvRows = false,
 }: {
 	appointmentId: string
 	expectedSessionSignerCount?: number
@@ -258,6 +260,11 @@ export function AppointmentQreditEstimate({
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
 	durationMinutes?: number | null
+	/**
+	 * Compact lobby: the breakdown reads as 24px key-value rows (13px, value in bold) on its
+	 * own card. Same lines, totals and notes.
+	 */
+	kvRows?: boolean
 }) {
 	const previewQ = useAppointmentQreditPreview(appointmentId, {
 		enabled,
@@ -303,7 +310,11 @@ export function AppointmentQreditEstimate({
 	return (
 		<>
 			<SessionQreditEstimateCard
-				className={className}
+				className={cn(
+					className,
+					kvRows &&
+						"[&_li]:min-h-6 [&_li]:items-center [&_li]:text-[13px] [&_li>span:last-child]:font-bold"
+				)}
 				preview={preview}
 				isLoading={previewQ.isLoading}
 				isError={previewQ.isError}

@@ -19,6 +19,15 @@ describe("resolveQuoteDurationMinutes wiring", () => {
 		)
 	})
 
+	it("keeps the client-chosen consultation length even when the quote sends another", () => {
+		const source = readFileSync(join(__dirname, "../document-review-requests.service.ts"), "utf8")
+		const fn = source.slice(source.indexOf("function resolveQuoteDurationMinutes("))
+		const consultationGuard = fn.indexOf("args.isConsultation &&")
+		const inputOverride = fn.indexOf("typeof args.inputDurationMinutes === \"number\"")
+		expect(consultationGuard).toBeGreaterThan(-1)
+		expect(consultationGuard).toBeLessThan(inputOverride)
+	})
+
 	it("Send Quote shows the client session duration for notarization", () => {
 		const dialog = readFileSync(
 			join(

@@ -235,6 +235,9 @@ export function clientStatusFromCtcStage(
 			return "ctc_paid_ready"
 		case "certified_released":
 			return "ctc_released"
+		// RON-149: a cancelled CTC reads as cancelled, never its old stage.
+		case "cancelled":
+			return "cancelled"
 	}
 }
 

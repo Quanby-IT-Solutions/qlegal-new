@@ -184,6 +184,7 @@ const editReady = {
 	allSignersDone: false,
 	showPlotFields: false,
 	canEditFields: true,
+	placedFieldCount: 2,
 }
 
 describe("shouldShowEditSignatureFields", () => {
@@ -193,6 +194,11 @@ describe("shouldShowEditSignatureFields", () => {
 
 	it("never shows Edit alongside Plot", () => {
 		expect(shouldShowEditSignatureFields({ ...editReady, showPlotFields: true })).toBe(false)
+	})
+
+	it("hides Edit before any fields are placed, even when Plot is also hidden", () => {
+		expect(shouldShowEditSignatureFields({ ...editReady, placedFieldCount: 0 })).toBe(false)
+		expect(shouldShowEditSignatureFields({ ...editReady, placedFieldCount: undefined })).toBe(false)
 	})
 
 	it("hides Edit when locked, plot-completed, declined, done or not qsign", () => {

@@ -16,6 +16,15 @@ export type SignerParticipant = {
 	signingStatus?: "pre_signed" | "to_sign"
 	signedAt?: string | null
 	signedLocation?: string | null
+	/** The uploader listed this person as a signer on this document. */
+	onUploadList?: boolean
+	/** Name and role as typed on the upload. */
+	uploadName?: string | null
+	uploadRole?: "principal" | "witness"
+	/** This document's upload is "Only me". */
+	documentOnlyMe?: boolean
+	/** Booking client only: they ticked "I'm not a signer" on this document. */
+	documentUploaderRequesterOnly?: boolean
 }
 
 export type SignerRole = "principal" | "witness"

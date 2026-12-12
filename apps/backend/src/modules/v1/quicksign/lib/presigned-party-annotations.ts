@@ -70,6 +70,16 @@ export function preSignedAssignmentAlreadySigned(args: {
 	isToSign: boolean
 	participationRole?: "signer" | "viewer" | null
 }): boolean {
+	// Explicit viewers (auto-enrolled invited pre_signed) are already signed on the upload.
+	if (
+		args.participationRole === "viewer" &&
+		args.isPreSigned &&
+		args.role !== "notary" &&
+		args.userId !== args.enpUserId &&
+		!args.isToSign
+	) {
+		return true
+	}
 	if (args.qsignPartyIds) {
 		return (
 			args.isPreSigned &&

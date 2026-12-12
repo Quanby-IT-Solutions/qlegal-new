@@ -11,7 +11,7 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
-import { buttonVariants } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
@@ -38,7 +38,6 @@ import { viewerIsIenGuestInvitee } from "../lib/meeting-access"
 import { GuestInviteAccountMismatch } from "./guest-invite-account-mismatch"
 import { IenGuestSessionStatusCard } from "./ien-guest-session-status-card"
 import { LobbyGuestKycCheck } from "./lobby-guest-kyc-check"
-import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
 interface GuestMeetingPrejoinChecksProps {
 	appointmentId: string
@@ -46,6 +45,10 @@ interface GuestMeetingPrejoinChecksProps {
 	guestInviteToken?: string | null
 	geoOk: boolean
 	errorMessage?: string | null
+	/** True while the lobby is minting a join token / navigating into the meeting. */
+	joining?: boolean
+	/** Manual re-attempt after a join-token failure; keeps passed media/location/ack state. */
+	onRetryJoin?: () => void
 	onGeoVerifiedChange: (verified: boolean) => void
 	onAllStepsReady: (ready: boolean) => void
 }
@@ -59,6 +62,8 @@ export function GuestMeetingPrejoinChecks({
 	guestInviteToken = null,
 	geoOk,
 	errorMessage,
+	joining = false,
+	onRetryJoin,
 	onGeoVerifiedChange,
 	onAllStepsReady,
 }: GuestMeetingPrejoinChecksProps) {
@@ -74,8 +79,6 @@ export function GuestMeetingPrejoinChecks({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const ok = lobbyOk(lobbyQ.data)
-	/** Only true after LobbyHypervergeLivenessCheck reports verified for this visit. */
-	const [livenessOk, setLivenessOk] = React.useState(false)
 	const [mediaOk, setMediaOk] = React.useState(false)
 	/**
 	 * Only true after this visit's LobbyLocationBlocker reports verified. The parent's `geoOk` can
@@ -102,8 +105,8 @@ export function GuestMeetingPrejoinChecks({
 	const attestationRole = intendedRole === "principal" ? "principal" : "witness"
 	const witnessInvite = intendedRole !== "principal"
 	/**
-	 * A cached profile flag or a finished selfie is not enough. Liveness, acknowledgment, and
-	 * location stay locked until this lobby check is ok and the server reports guestKycComplete.
+	 * A cached profile flag is not enough. Acknowledgment and location stay locked until this
+	 * lobby check is ok and the server reports guestKycComplete.
 	 */
 	const kycComplete = ok?.guestKycComplete === true
 
@@ -198,9 +201,13 @@ export function GuestMeetingPrejoinChecks({
 			onAllStepsReady(false)
 			return
 		}
+		// A join-token failure must not auto-ready again (checks still look passed from cache).
+		if (errorMessage) {
+			onAllStepsReady(false)
+			return
+		}
 		onAllStepsReady(
 			kycComplete &&
-				livenessOk &&
 				locationVerified &&
 				geoOk &&
 				attestationOk &&
@@ -212,13 +219,13 @@ export function GuestMeetingPrejoinChecks({
 	}, [
 		attestPersistErr,
 		attestationOk,
+		errorMessage,
 		geoOk,
 		attestationDocumentIds.length,
 		attestationNeeded,
 		attestPersisted,
-			attachmentsQ.isLoading,
+		attachmentsQ.isLoading,
 		kycComplete,
-		livenessOk,
 		locationVerified,
 		mediaOk,
 		onAllStepsReady,
@@ -319,12 +326,20 @@ export function GuestMeetingPrejoinChecks({
 		<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
 			<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
 			<p className="text-muted-foreground text-sm">
-				{witnessInvite
-					? "Allow your camera and microphone, then complete identity verification, acknowledgment, liveness, and location. You will enter the meeting automatically."
-					: "Allow your camera and microphone, then complete the checks below. You will enter the meeting automatically."}
+				{joining
+					? "Checks complete. Opening the encrypted meeting…"
+					: witnessInvite
+						? "Allow your camera and microphone, then complete identity verification, acknowledgment, and location. You will enter the meeting automatically."
+						: "Allow your camera and microphone, then complete the checks below. You will enter the meeting automatically."}
 			</p>
 
-			<LobbyMediaCheck onReadyChange={setMediaOk} />
+			{joining ? (
+				<p className="text-muted-foreground text-sm font-medium" aria-live="polite">
+					Joining meeting…
+				</p>
+			) : null}
+
+			<LobbyMediaCheck onReadyChange={setMediaOk} release={joining} />
 
 			{witnessInvite && !kycComplete ? (
 				<LobbyGuestKycCheck
@@ -334,20 +349,7 @@ export function GuestMeetingPrejoinChecks({
 				/>
 			) : null}
 
-			{/* Always show liveness after KYC — do not skip the card when a prior pass exists. */}
-			{kycComplete ? (
-				<LobbyHypervergeLivenessCheck
-					appointmentId={appointmentId}
-					guestInviteToken={trimmedGuestToken}
-					asGuestInvitee
-					onVerifiedChange={verified => {
-						setLivenessOk(verified)
-						if (verified) refreshLobby()
-					}}
-				/>
-			) : null}
-
-			{kycComplete && livenessOk && attestationNeeded && apt ? (
+			{kycComplete && attestationNeeded && apt ? (
 				<RenSessionAttestationPanel
 					appointmentId={appointmentId}
 					role={attestationRole}
@@ -366,19 +368,30 @@ export function GuestMeetingPrejoinChecks({
 					acknowledged={attestationAcknowledged}
 					onAcknowledgedChange={onAttestationChange}
 					compact
+					disabled={joining}
 				/>
 			) : null}
 
-			{kycComplete && livenessOk && attestationOk ? (
+			{kycComplete && attestationOk ? (
 				<LobbyLocationBlocker
 					appointmentId={appointmentId}
 					role="guest_signer"
 					livenessVerified
+					requiresPriorLiveness={false}
 					onVerifiedChange={onLocationVerifiedChange}
 				/>
 			) : null}
 
-			{errorMessage ? <p className="text-destructive text-sm">{errorMessage}</p> : null}
+			{errorMessage ? (
+				<div className="space-y-2">
+					<p className="text-destructive text-sm">{errorMessage}</p>
+					{onRetryJoin && !joining ? (
+						<Button type="button" variant="outline" size="sm" onClick={onRetryJoin}>
+							Retry
+						</Button>
+					) : null}
+				</div>
+			) : null}
 			{attestPersistErr ? <p className="text-destructive text-sm">{attestPersistErr}</p> : null}
 			{!errorMessage && lobbyQ.data?.kind === "identity_required" && !kycComplete ? (
 				<p className="text-muted-foreground text-sm">{lobbyErr}</p>

@@ -4,8 +4,10 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import {
+	certificateCorrectedLine,
 	REVISION_REASON_MAX,
 	REVISION_REASON_MIN,
+	type CertificateEditorState,
 	type PublishRevisionResult,
 	type RevisionDiff,
 } from "@repo/contracts"
@@ -24,6 +26,7 @@ import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 
 import { usePublishRevision } from "../api/notarized-revisions.hooks"
+import { actLabel } from "../lib/certificate"
 import { revisionDiffHash } from "../lib/diff-hash"
 import { isStaleRevisionError, revisionErrorMessage } from "../lib/revision-errors"
 import { RevisionDiffTable } from "./revision-diff"
@@ -41,6 +44,8 @@ export function PublishRevisionDialog({
 	scReuploadExpected,
 	onPublished,
 	onStale,
+	certificate,
+	revisionNumber,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
@@ -53,6 +58,9 @@ export function PublishRevisionDialog({
 	scReuploadExpected: boolean
 	onPublished: (result: PublishRevisionResult) => void
 	onStale: () => void
+	/** T-015b: certificate state, for the Records box (null on drafts without it). */
+	certificate?: CertificateEditorState | null
+	revisionNumber?: number
 }) {
 	const publish = usePublishRevision()
 	const [reason, setReason] = React.useState("")
@@ -74,6 +82,9 @@ export function PublishRevisionDialog({
 		}
 	}, [open, diff])
 
+	const certificateEntries = diff.certificate ?? []
+	const records = recordsThatWillDiffer(diff, certificate)
+	const partyLine = certificateCorrectedLine(certificateEntries.map(entry => entry.key))
 	const trimmed = reason.trim()
 	const reasonValid = trimmed.length >= REVISION_REASON_MIN && trimmed.length <= REVISION_REASON_MAX
 	const canSubmit = reasonValid && confirmed && !!diffHash && !publish.isPending
@@ -108,17 +119,43 @@ export function PublishRevisionDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={next => !publish.isPending && onOpenChange(next)}>
-			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+			<DialogContent className="bg-card max-h-[90vh] overflow-y-auto sm:max-w-2xl">
 				<form onSubmit={submit} className="space-y-4">
 					<DialogHeader>
 						<DialogTitle>Publish corrected copy</DialogTitle>
 						<DialogDescription>
-							Review the changes, give a reason, and confirm. {baseCode} will show as superseded.
-							All parties and the ENP will be notified. The original stays downloadable.
+							{revisionNumber
+								? `This creates a new QS code (revision ${revisionNumber}) and marks ${baseCode} as superseded. All parties will be notified. `
+								: `Review the changes, give a reason, and confirm. ${baseCode} will show as superseded. All parties and the ENP will be notified. `}
+							The original stays downloadable.
 						</DialogDescription>
 					</DialogHeader>
 
 					<RevisionDiffTable diff={diff} />
+
+					{records.length ? (
+						<div className="space-y-1.5 rounded-md bg-amber-500/12 p-3 text-sm">
+							<p className="text-foreground font-medium">Records that will now differ</p>
+							<ul className="text-muted-foreground list-disc space-y-1 pl-5">
+								{records.map(line => (
+									<li key={line}>{line}</li>
+								))}
+							</ul>
+							<p className="text-muted-foreground text-xs">
+								These records are not changed by publishing.
+							</p>
+						</div>
+					) : null}
+
+					{partyLine ? (
+						<div className="bg-muted/50 space-y-1 rounded-md p-3 text-sm">
+							<p className="font-medium">What parties will see</p>
+							<p className="text-muted-foreground">
+								From: Platform administrator. &ldquo;{partyLine}&rdquo; Plus the reason below. Field
+								values are never shown to parties.
+							</p>
+						</div>
+					) : null}
 
 					<div className="space-y-1.5">
 						<Label htmlFor="revision-reason">Reason for the correction</Label>
@@ -136,8 +173,9 @@ export function PublishRevisionDialog({
 							className="text-muted-foreground flex justify-between gap-2 text-xs"
 						>
 							<span>
-								This reason is sent to the parties and the ENP, and is stored in document History.
-								It is hidden on the public verify page.
+								Shown to parties and the ENP in the email and in document History (T-015 Q5). Hidden
+								on the public verify page. Super Admins also see values in the admin History and the
+								audit log.
 							</span>
 							<span className="tabular-nums">
 								{trimmed.length}/{REVISION_REASON_MAX}
@@ -172,7 +210,9 @@ export function PublishRevisionDialog({
 							onCheckedChange={value => setConfirmed(value === true)}
 						/>
 						<Label htmlFor="revision-confirm" className="leading-snug font-normal">
-							I understand {baseCode} will show as superseded and all parties will be notified.
+							{records.length
+								? `I understand ${baseCode} will show as superseded, the records above will differ from this copy, and all parties will be notified.`
+								: `I understand ${baseCode} will show as superseded and all parties will be notified.`}
 						</Label>
 					</div>
 
@@ -207,4 +247,44 @@ export function PublishRevisionDialog({
 			</DialogContent>
 		</Dialog>
 	)
+}
+
+/**
+ * T-015b design §7.3: which official records the corrected copy will no longer match. ENB
+ * numbers never appear (they can't change); the Supreme Court line is only for act type or
+ * wording on a synced act.
+ */
+export function recordsThatWillDiffer(
+	diff: RevisionDiff,
+	certificate: CertificateEditorState | null | undefined
+): string[] {
+	const entries = diff.certificate ?? []
+	if (!entries.length) return []
+	const lines: string[] = []
+	const act = entries.find(entry => entry.key === "actType")
+	const wording = entries.find(entry => entry.key === "clause.text" && entry.after !== "")
+	if (act)
+		lines.push(`Notarial Book: act type (${actLabel(certificate?.registryActType ?? act.before)}).`)
+	if ((act || wording) && certificate?.scSynced) {
+		const what = [act ? "act type" : null, wording ? "notarial wording" : null]
+			.filter(Boolean)
+			.join(", ")
+		lines.push(
+			`Supreme Court record: ${what}. The corrected PDF will still be re-uploaded automatically${
+				certificate.notarialRegistryId ? ` on NRN ${certificate.notarialRegistryId}` : ""
+			} (same NRN as the original). The Supreme Court's own record keeps the original act type and wording. After publish, the admin list and document page will show an SC record differs indicator.`
+		)
+	}
+	const recordNames = (record: string) =>
+		entries
+			.filter(entry => entry.records?.some(item => item.record === record))
+			.map(entry => entry.label)
+	const profile = recordNames("enp_profile")
+	if (profile.length)
+		lines.push(`ENP profile: ${profile.join(", ")}. The profile itself is not changed.`)
+	const session = [...new Set([...recordNames("session"), ...recordNames("session_audit")])]
+	if (session.length) lines.push(`Session record: ${session.join(", ")}.`)
+	const edst = recordNames("edst_receipt")
+	if (edst.length) lines.push(`BIR eDST receipt: ${edst.join(", ")}.`)
+	return lines
 }

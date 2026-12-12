@@ -1,11 +1,16 @@
 "use client"
 
 import * as React from "react"
-import { ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon } from "@hugeicons/core-free-icons"
+import {
+	ArrowLeft01Icon,
+	ArrowRight01Icon,
+	Copy01Icon,
+	SquareLock02Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { EDST_HEADER, type AppointmentEdstDocument } from "@repo/contracts"
+import { type AppointmentEdstDocument } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -15,20 +20,20 @@ import { Label } from "@/core/components/ui/label"
 import { isFutureManilaDateTime, manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 import {
-	amountDisplay,
 	atcDisplay,
 	documentCategory,
 	documentOrdinalLabel,
+	EDST_EMPTY_PLACEHOLDER,
 	edstStatusLabel,
 	edstTileStatus,
 	formatCertificatePaidAt,
-	formatPhp,
 	isDraftCompleteForSave,
 	quotedAmountPhp,
 	stampCountLabel,
 	type EdstReceiptDraft,
 } from "@/features/edst/lib/edst-receipt-draft"
 import { edstReceiptIsSaved } from "@/features/edst/lib/edst-session-start-gate"
+import { EdstGraphicStamp, EdstTextStamp } from "@/features/edst/components/edst-stamp"
 
 export function EdstReceiptEditor({
 	doc,
@@ -43,6 +48,7 @@ export function EdstReceiptEditor({
 	onPrev,
 	onNext,
 	showNavigation,
+	layout = "default",
 	className,
 }: {
 	doc: AppointmentEdstDocument
@@ -57,8 +63,79 @@ export function EdstReceiptEditor({
 	onPrev?: () => void
 	onNext?: () => void
 	showNavigation: boolean
+	/**
+	 * `compact`: the ENP phone card. The card header already names the document and its
+	 * status, so the intro and ordinal block are dropped; amount and ATC, and date and
+	 * time, sit side by side; the entry number folds into the locked note under the
+	 * transaction number; the save button spans the width.
+	 */
+	layout?: "default" | "compact"
 	className?: string
 }) {
+	if (layout === "compact") {
+		return (
+			<CompactEdstReceiptEditor
+				doc={doc}
+				label={label}
+				draft={draft}
+				editable={editable}
+				isPending={isPending}
+				onDraftChange={onDraftChange}
+				onSave={onSave}
+				className={className}
+			/>
+		)
+	}
+	return (
+		<DefaultEdstReceiptEditor
+			doc={doc}
+			index={index}
+			total={total}
+			label={label}
+			draft={draft}
+			editable={editable}
+			isPending={isPending}
+			onDraftChange={onDraftChange}
+			onSave={onSave}
+			onPrev={onPrev}
+			onNext={onNext}
+			showNavigation={showNavigation}
+			className={className}
+		/>
+	)
+}
+
+type EditorProps = {
+	doc: AppointmentEdstDocument
+	index: number
+	total: number
+	label: string
+	draft: EdstReceiptDraft
+	editable: boolean
+	isPending: boolean
+	onDraftChange: (draft: EdstReceiptDraft) => void
+	onSave: () => void
+	onPrev?: () => void
+	onNext?: () => void
+	showNavigation: boolean
+	className?: string
+}
+
+function DefaultEdstReceiptEditor({
+	doc,
+	index,
+	total,
+	label,
+	draft,
+	editable,
+	isPending,
+	onDraftChange,
+	onSave,
+	onPrev,
+	onNext,
+	showNavigation,
+	className,
+}: EditorProps) {
 	const amountPhp = quotedAmountPhp(doc)
 	const atcShown = atcDisplay(doc)
 	const savedStatus = edstTileStatus(doc, draft)
@@ -66,7 +143,6 @@ export function EdstReceiptEditor({
 	const paidAtInFuture = isFutureManilaDateTime(draft.paidAt.date, draft.paidAt.time)
 	const canSave = editable && isDraftCompleteForSave(doc, draft)
 	const idPrefix = `edst-${doc.fileObjectId}`
-	const multiStamp = doc.edstCount > 1
 	const category = documentCategory(doc)
 
 	async function copyEntryNumber() {
@@ -148,10 +224,10 @@ export function EdstReceiptEditor({
 				) : null}
 			</div>
 
-			{multiStamp ? (
+			{doc.edstCount > 1 ? (
 				<p className="text-muted-foreground text-xs">
-					{doc.edstCount} stamps on this document share one BIR receipt. Amount paid is the total
-					for all stamps — enter the receipt once, not per stamp.
+					{doc.edstCount} stamps on this document — amount, ATC, transaction number, and payment
+					time are one shared BIR transaction for the instrument.
 				</p>
 			) : null}
 
@@ -189,10 +265,11 @@ export function EdstReceiptEditor({
 
 				<div className="min-w-0 space-y-2">
 					<Label htmlFor={`${idPrefix}-amount`}>Amount paid (PHP)</Label>
-					<Input id={`${idPrefix}-amount`} readOnly value={amountDisplay(doc)} />
-					{multiStamp ? (
-						<p className="text-muted-foreground text-xs">Total for all {doc.edstCount} stamps.</p>
-					) : null}
+					<Input
+						id={`${idPrefix}-amount`}
+						readOnly
+						value={amountPhp !== null && amountPhp > 0 ? String(amountPhp) : EDST_EMPTY_PLACEHOLDER}
+					/>
 				</div>
 				<div className="min-w-0 space-y-2">
 					<Label htmlFor={`${idPrefix}-atc`}>ATC code</Label>
@@ -235,14 +312,7 @@ export function EdstReceiptEditor({
 				</div>
 			</div>
 
-			<div className="bg-muted/40 grid gap-1 rounded-md border border-dashed p-3 font-mono text-xs">
-				<p className="font-semibold tracking-wide">{EDST_HEADER}</p>
-				<p>{amountPhp !== null && amountPhp > 0 ? formatPhp(amountPhp) : "—"}</p>
-				<p>{draft.transactionNo.trim() || "—"}</p>
-				<p>{formatCertificatePaidAt(draft.paidAt.date, draft.paidAt.time)}</p>
-				<p>{atcShown}</p>
-				<p>{doc.documentType || label}</p>
-			</div>
+			<EdstCertificatePreview doc={doc} label={label} draft={draft} />
 
 			{editable ? (
 				<div className="flex justify-end">
@@ -254,6 +324,191 @@ export function EdstReceiptEditor({
 								: "Save eDST details"}
 					</Button>
 				</div>
+			) : null}
+		</section>
+	)
+}
+
+export function EdstCertificatePreview({
+	doc,
+	label,
+	draft,
+}: {
+	doc: AppointmentEdstDocument
+	label: string
+	draft: EdstReceiptDraft
+}) {
+	const amountPhp = quotedAmountPhp(doc)
+	const atcShown = atcDisplay(doc)
+	const paidAtLabel = formatCertificatePaidAt(draft.paidAt.date, draft.paidAt.time)
+	const txn = draft.transactionNo.trim() || null
+	const previewAmount = amountPhp !== null && amountPhp > 0 ? amountPhp : null
+	const previewAtc = atcShown === EDST_EMPTY_PLACEHOLDER ? null : atcShown
+	return (
+		<div className="bg-muted/40 space-y-3 rounded-md border border-dashed p-3">
+			<p className="text-muted-foreground text-xs font-medium">
+				Notarial certificate eDST preview
+			</p>
+			<div className="flex flex-wrap gap-2">
+				<EdstGraphicStamp
+					index={0}
+					amountPhp={previewAmount}
+					atcCode={previewAtc}
+					transactionNo={txn}
+					paidAt={paidAtLabel === "—" ? null : paidAtLabel}
+				/>
+			</div>
+			<div className="space-y-2">
+				<EdstTextStamp
+					documentType={doc.documentType || label}
+					amountPhp={previewAmount}
+					atcCode={previewAtc}
+					transactionNo={txn}
+					paidAt={paidAtLabel === "—" ? null : paidAtLabel}
+				/>
+			</div>
+		</div>
+	)
+}
+
+function CompactEdstReceiptEditor({
+	doc,
+	label,
+	draft,
+	editable,
+	isPending,
+	onDraftChange,
+	onSave,
+	className,
+}: Pick<
+	EditorProps,
+	"doc" | "label" | "draft" | "editable" | "isPending" | "onDraftChange" | "onSave" | "className"
+>) {
+	const amountPhp = quotedAmountPhp(doc)
+	const atcShown = atcDisplay(doc)
+	const entryNumber = doc.entryNumber?.trim() ?? ""
+	const paidAtInFuture = isFutureManilaDateTime(draft.paidAt.date, draft.paidAt.time)
+	const canSave = editable && isDraftCompleteForSave(doc, draft)
+	const idPrefix = `edst-${doc.fileObjectId}`
+	const entryNote = doc.entryNumberLocked
+		? editable
+			? "Locked for this document. Saving again keeps this entry number."
+			: "Locked for this document."
+		: editable
+			? "Next entry in your notarial book. Locks when you save eDST details."
+			: "Next entry in your notarial book."
+
+	async function copyEntryNumber() {
+		if (!entryNumber) return
+		try {
+			await navigator.clipboard.writeText(entryNumber)
+			toast.success("Entry no. copied.")
+		} catch {
+			toast.error("Could not copy the entry number.")
+		}
+	}
+
+	return (
+		<section
+			className={cn("min-w-0 space-y-4", className)}
+			aria-label="Individual eDST details"
+		>
+			{doc.edstCount > 1 ? (
+				<p className="text-muted-foreground text-xs">
+					{doc.edstCount} stamps on this document — amount, ATC, transaction number, and payment
+					time are one shared BIR transaction for the instrument.
+				</p>
+			) : null}
+			<div className="grid grid-cols-2 gap-3">
+				<div className="min-w-0 space-y-1.5">
+					<Label htmlFor={`${idPrefix}-amount`}>Amount paid (PHP)</Label>
+					<Input
+						id={`${idPrefix}-amount`}
+						readOnly
+						className="h-11"
+						value={amountPhp !== null && amountPhp > 0 ? String(amountPhp) : EDST_EMPTY_PLACEHOLDER}
+					/>
+				</div>
+				<div className="min-w-0 space-y-1.5">
+					<Label htmlFor={`${idPrefix}-atc`}>ATC code</Label>
+					<Input id={`${idPrefix}-atc`} readOnly className="h-11" value={atcShown} />
+				</div>
+			</div>
+			<div className="space-y-1.5">
+				<Label htmlFor={`${idPrefix}-txn`}>eDST transaction no.</Label>
+				<Input
+					id={`${idPrefix}-txn`}
+					placeholder="25-0000184-0000417"
+					className="h-11"
+					value={draft.transactionNo}
+					onChange={e => onDraftChange({ ...draft, transactionNo: e.target.value, saveError: null })}
+					maxLength={64}
+					disabled={!editable}
+				/>
+				<div className="text-muted-foreground flex items-start gap-1.5 text-xs">
+					<HugeiconsIcon
+						icon={SquareLock02Icon}
+						strokeWidth={1.8}
+						className="mt-0.5 size-3.5 shrink-0"
+						aria-hidden
+					/>
+					<p className="min-w-0 flex-1 leading-relaxed">
+						{entryNumber ? (
+							<span className="text-foreground font-medium">Entry no. {entryNumber}. </span>
+						) : null}
+						{entryNote}
+					</p>
+					{entryNumber ? (
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							className="-my-1 size-7 shrink-0"
+							aria-label="Copy entry number"
+							onClick={() => void copyEntryNumber()}
+						>
+							<HugeiconsIcon icon={Copy01Icon} className="size-3.5" />
+						</Button>
+					) : null}
+				</div>
+			</div>
+			<div>
+				<DateTimePicker
+					id={`${idPrefix}-paid-at`}
+					date={draft.paidAt.date}
+					time={draft.paidAt.time}
+					onChange={paidAt => onDraftChange({ ...draft, paidAt, saveError: null })}
+					maxDate={manilaTodayKey()}
+					dateLabel="BIR payment date"
+					timeLabel="Payment time (PHT)"
+					disabled={!editable}
+					className="grid-cols-2 gap-3 sm:grid-cols-2"
+				/>
+				{editable && paidAtInFuture ? (
+					<p className="text-destructive mt-1.5 text-sm" role="alert">
+						The payment date and time can&apos;t be in the future.
+					</p>
+				) : null}
+				{draft.saveError ? (
+					<p className="text-destructive mt-1.5 text-sm" role="alert">
+						{draft.saveError}
+					</p>
+				) : null}
+			</div>
+			<EdstCertificatePreview doc={doc} label={label} draft={draft} />
+			{editable ? (
+				<Button
+					type="button"
+					className="h-11 w-full text-sm"
+					onClick={onSave}
+					disabled={!canSave || isPending}
+				>
+					{isPending
+						? "Saving..."
+						: edstReceiptIsSaved(doc)
+							? "Update eDST details"
+							: "Save eDST details"}
+				</Button>
 			) : null}
 		</section>
 	)

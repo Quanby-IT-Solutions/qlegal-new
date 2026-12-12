@@ -90,7 +90,10 @@ export function TransactionsList({
 	viewerId,
 	viewControls,
 	renderCalendar,
+	renderDayStrip,
 	onViewDetails,
+	filterSlot,
+	extraActiveFilters = 0,
 }: {
 	appointments: Appointment[]
 	loading: boolean
@@ -99,8 +102,21 @@ export function TransactionsList({
 		matches: (appointment: Appointment) => boolean
 		day: Date | null
 	}) => React.ReactNode
+	/**
+	 * Mobile list view: a collapsed calendar (week strip) above the rows. Picking a day
+	 * narrows the rows to it, the same as the Date filter.
+	 */
+	renderDayStrip?: (args: {
+		matchesQuery: (appointment: Appointment) => boolean
+		day: Date | null
+		onSelectDay: (day: Date) => void
+	}) => React.ReactNode
 	viewControls?: React.ReactNode
 	onViewDetails: (appointment: Appointment) => void
+	/** Extra controls shown first in the Filters modal (e.g. the service tabs). */
+	filterSlot?: React.ReactNode
+	/** Counted into the Filters badge, for filters that live in `filterSlot`. */
+	extraActiveFilters?: number
 }) {
 	const [filtersOpen, setFiltersOpen] = React.useState(false)
 	const [search, setSearch] = React.useState("")
@@ -119,6 +135,10 @@ export function TransactionsList({
 			)
 		},
 		[day, deferredSearch]
+	)
+	const matchesQuery = React.useCallback(
+		(appointment: Appointment) => matchesSearch(appointment, deferredSearch),
+		[deferredSearch]
 	)
 
 	const transactions = React.useMemo(() => {
@@ -144,7 +164,7 @@ export function TransactionsList({
 
 	const currentPage = clampPage(page, transactions.length, PAGE_SIZE)
 	const pageRows = transactions.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
-	const activeFilters = Number(day !== null) + Number(sort !== "newest")
+	const activeFilters = Number(day !== null) + Number(sort !== "newest") + extraActiveFilters
 
 	return (
 		<div className="space-y-4">
@@ -232,6 +252,7 @@ export function TransactionsList({
 							Choose a date and sort order. Changes apply immediately.
 						</DialogDescription>
 					</DialogHeader>
+					{filterSlot}
 					<div className="lg:hidden" onClick={() => setFiltersOpen(false)}>
 						{viewControls}
 					</div>
@@ -319,6 +340,7 @@ export function TransactionsList({
 					</div>
 				</DialogContent>
 			</Dialog>
+			{renderDayStrip ? renderDayStrip({ matchesQuery, day, onSelectDay: setDay }) : null}
 			{renderCalendar ? (
 				renderCalendar({ matches, day })
 			) : loading ? (

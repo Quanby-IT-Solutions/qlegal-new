@@ -136,6 +136,10 @@ export async function assertNotarizationSlotsOpen(input: {
 	excludeReviewId?: string
 	excludeAppointmentId?: string
 }): Promise<void> {
+	// Notarization schedules may overlap any existing hold or consultation; no conflict is raised.
+	// Consultation slot blocking is handled separately and is unchanged.
+	void input
+	return
 	const starts = input.starts.filter(start => {
 		const ms = Date.parse(start)
 		return Number.isFinite(ms)

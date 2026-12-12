@@ -71,6 +71,7 @@ import {
 	guestInviteQchatDedupeKey,
 	normalizeInviteEmail,
 } from "./lib/guest-invite-qchat"
+import { qChatGreetingFor } from "./lib/qchat-greeting"
 import {
 	buildDmViewerProjection,
 	CLIENT_VIEW,
@@ -118,14 +119,6 @@ const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 const WELCOME_DEDUPE_KEY = "welcome"
 const QCHAT_GREETING_DEDUPE_KEY = "qchat-greeting"
 const QCHAT_GREETING_REPEAT_AFTER_MS = 30 * 60 * 1000
-
-const QCHAT_GREETING = [
-	"Hello, Attorney! Thank you for messaging. We have received your query and our team will assist you shortly.",
-	"",
-	"In the meantime, feel free to leave any details, document links, or specific questions here so we can assist you right away when we reply.",
-	"",
-	"Thank you for your patience!",
-].join("\n")
 
 const QCHAT_FAQ_ANSWERS: Record<string, string> = {
 	"What happens if an ENP's commission expires, is suspended, or revoked?":
@@ -525,6 +518,8 @@ export class MessagesService {
 		newCode: string
 		previousCode: string
 		verifyUrl: string
+		/** T-015b (D5): changed certificate field names only, never values. */
+		certificateLine?: string | null
 	}): Promise<boolean> {
 		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
 		const title = args.documentTitle.trim() || "Notarized document"
@@ -532,6 +527,7 @@ export class MessagesService {
 			"Corrected copy issued",
 			"",
 			`A corrected copy of "${title}" was issued.`,
+			...(args.certificateLine ? [args.certificateLine] : []),
 			`Reason: ${args.reason.trim()}`,
 			`New verification code: ${args.newCode}`,
 			args.verifyUrl,
@@ -1399,13 +1395,13 @@ export class MessagesService {
 				viewerUserId,
 				await getOrCreateQuanbyLegalSystemUserId()
 			)
+			const meta = await this.getUsersMeta([conv.lowUserId, conv.highUserId])
 			await this.postQuanbyLegalSystemDm({
 				systemUserId: QUANBY_LEGAL_SYSTEM_USER_ID,
 				recipientUserId: viewerUserId,
-				content: QCHAT_GREETING,
+				content: qChatGreetingFor(meta.kindsByUserId.get(viewerUserId)),
 				dedupeKey: QCHAT_GREETING_DEDUPE_KEY,
 			})
-			const meta = await this.getUsersMeta([conv.lowUserId, conv.highUserId])
 			return this.loadAndMapConversation(
 				conv,
 				viewerUserId,
@@ -1436,7 +1432,7 @@ export class MessagesService {
 				senderUserId: peer.id,
 				recipientUserId: viewerUserId,
 				senderName: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
-				content: QCHAT_GREETING,
+				content: qChatGreetingFor(kindsByUserId.get(viewerUserId)),
 				dedupeKey: this.qChatGreetingDedupeKey(conv.lastMessageAt),
 				type: "text",
 			})

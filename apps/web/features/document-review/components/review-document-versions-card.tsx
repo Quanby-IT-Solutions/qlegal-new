@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { Alert02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
@@ -18,18 +20,24 @@ import { cn } from "@/core/lib/utils"
 
 import { formatBytes } from "../lib/constants"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { MobileDocumentPreviewCard } from "./mobile/mobile-document-preview-card"
 import {
 	DOCUMENT_REVIEW_REPLACE_ADVISORY,
 	ReplaceReviewFileVersionButton,
 } from "./replace-review-file-version-button"
 import {
 	canUploadReviewFileVersion,
+	CTC_SOURCE_COPY_LOCKED_NOTE,
 	UploadReviewFileVersionButton,
 } from "./upload-review-file-version-button"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
+
+/** Shorter phone copy of {@link DOCUMENT_REVIEW_REPLACE_ADVISORY}. */
+export const MOBILE_REVIEW_REPLACE_ADVISORY =
+	"Review the uploaded document. If changes are needed, tap Replace to upload a new version."
 
 /**
  * Shared document list for the client and the assigned ENP. New versions stay open
@@ -39,14 +47,29 @@ export function ReviewDocumentVersionsCard({
 	request,
 	viewer,
 	uploadClosedReason,
+	layout = "default",
+	hideUploadButton = false,
+	hidePreviewCard = false,
 }: {
 	request: DocumentReviewRequest
 	viewer: "client" | "assigned-enp" | "other"
 	/** Set when the latest file can no longer be replaced. */
 	uploadClosedReason?: string | null
+	/**
+	 * `mobile`: the phone layout — Upload beside the title, a short review callout, larger
+	 * Replace / View buttons under the price, and a "Preview document" card after the list
+	 * that opens the latest version full screen.
+	 */
+	layout?: "default" | "mobile"
+	/** Hide the header Upload button (desktop ENP appointment page). Replace stays. */
+	hideUploadButton?: boolean
+	/** Hide the "Preview document" card (desktop ENP appointment page). View stays. */
+	hidePreviewCard?: boolean
 }) {
 	const [viewTarget, setViewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const canUploadVersions = canUploadReviewFileVersion(request, viewer)
+	const mobile = layout === "mobile"
+	const previewFile = mobile ? request.files.find(file => !file.removedReason?.trim()) : undefined
 
 	return (
 		<>
@@ -59,18 +82,25 @@ export function ReviewDocumentVersionsCard({
 				showClientKyc={false}
 			/>
 			<Card className="min-w-0">
-				<CardHeader className="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between">
+				<CardHeader
+					className={cn(
+						"flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between",
+						mobile && "flex-row items-start justify-between"
+					)}
+				>
 					<div className="min-w-0 space-y-1.5">
 						<CardTitle>Documents</CardTitle>
 						<CardDescription>
-							{viewer === "other"
+							{request.ctc
+								? CTC_SOURCE_COPY_LOCKED_NOTE
+								: viewer === "other"
 								? "Files attached to this upload."
 								: canUploadVersions
 									? "The ENP and the client can upload new versions. Only the highlighted latest version is signed."
 									: "The ENP and the client can upload new versions after the client has paid the quote."}
 						</CardDescription>
 					</div>
-					{viewer !== "other" ? (
+					{viewer !== "other" && !request.ctc && !hideUploadButton ? (
 						<UploadReviewFileVersionButton
 							request={request}
 							documents={request.files.map(file => ({
@@ -83,12 +113,25 @@ export function ReviewDocumentVersionsCard({
 									? (uploadClosedReason ?? undefined)
 									: "Available after the client has paid the quote"
 							}
-							className="shrink-0"
+							className={mobile ? "h-11 shrink-0 px-4 text-sm" : "shrink-0"}
 						/>
 					) : null}
 				</CardHeader>
 				<CardContent className="space-y-3">
-					{viewer !== "other" ? (
+					{viewer !== "other" && mobile ? (
+						<div
+							role="note"
+							className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-50 px-3 py-2.5 text-sm leading-relaxed text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"
+						>
+							<HugeiconsIcon
+								icon={Alert02Icon}
+								strokeWidth={1.8}
+								className="mt-0.5 size-4 shrink-0"
+								aria-hidden
+							/>
+							<p>{MOBILE_REVIEW_REPLACE_ADVISORY}</p>
+						</div>
+					) : viewer !== "other" ? (
 						<Alert>
 							<AlertDescription>{DOCUMENT_REVIEW_REPLACE_ADVISORY}</AlertDescription>
 						</Alert>
@@ -117,7 +160,8 @@ export function ReviewDocumentVersionsCard({
 										"flex min-w-0 flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:items-start",
 										row.latest
 											? "border-primary bg-primary/10 ring-primary/40 ring-1"
-											: "bg-muted/30 opacity-70"
+											: "bg-muted/30 opacity-70",
+										mobile && "flex-row flex-wrap items-start rounded-xl sm:flex-row"
 									)}
 								>
 									<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
@@ -140,17 +184,27 @@ export function ReviewDocumentVersionsCard({
 											</div>
 										) : null}
 									</div>
-									<div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:flex-col sm:items-end">
+									<div
+										className={cn(
+											"flex w-full shrink-0 flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:flex-col sm:items-end",
+											mobile && "justify-between gap-2 pl-12 sm:w-full sm:flex-row sm:items-center"
+										)}
+									>
 										{row.latest && typeof file.feePhp === "number" && file.feePhp > 0 ? (
-											<p className="font-semibold tabular-nums">{formatPhp(file.feePhp)}</p>
+											<p
+												className={cn("font-semibold tabular-nums", mobile && "text-lg")}
+											>
+												{formatPhp(file.feePhp)}
+											</p>
 										) : null}
-										<div className="flex items-center gap-1.5">
-											{row.latest && viewer !== "other" ? (
+										<div className={cn("flex items-center gap-1.5", mobile && "ml-auto gap-2")}>
+											{row.latest && viewer !== "other" && !request.ctc ? (
 												<ReplaceReviewFileVersionButton
 													request={request}
 													documentKey={documentKey}
 													displayName={row.displayName}
 													viewer={viewer}
+													className={mobile ? "h-11 px-4 text-sm" : undefined}
 													disabled={!canUploadVersions}
 													disabledReason={
 														canUploadVersions
@@ -163,7 +217,7 @@ export function ReviewDocumentVersionsCard({
 												type="button"
 												size="sm"
 												variant="outline"
-												className="h-7 px-2.5 text-xs"
+												className={mobile ? "h-11 px-4 text-sm" : "h-7 px-2.5 text-xs"}
 												onClick={() =>
 													setViewTarget({
 														fileObjectId: row.fileObjectId,
@@ -181,6 +235,13 @@ export function ReviewDocumentVersionsCard({
 					</ul>
 				</CardContent>
 			</Card>
+			{previewFile && !hidePreviewCard ? (
+				<MobileDocumentPreviewCard
+					key={previewFile.fileObjectId}
+					fileObjectId={previewFile.fileObjectId}
+					displayName={previewFile.displayName ?? "Document"}
+				/>
+			) : null}
 		</>
 	)
 }

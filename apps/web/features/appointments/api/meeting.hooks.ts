@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useRef } from "react"
+import {
+	createContext,
+	createElement,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useRef,
+	type ReactNode,
+} from "react"
 import {
 	useMutation,
 	useQueries,
@@ -224,6 +233,30 @@ export function useGrantEnpFaultMeetingExtensionMutation() {
 		mutationFn: async (input: { appointmentId: string; reason: string; idempotencyKey: string }) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.grantEnpFaultMeetingExtension({
+				appointmentId: input.appointmentId,
+				reason: input.reason,
+				idempotencyKey: input.idempotencyKey,
+			}) as Promise<{
+				replayed: boolean
+				charged: boolean
+				blocksChargedTotal: number
+				blocksJustCharged: number
+				tokensCharged: number
+				meetingEndsAt: string | null
+				nextBlockWillChargeTokens: number
+				message: string | null
+				availableTokens: number
+				tokenDebt: number
+				sessionRoomId: string | null
+			}>,
+	})
+}
+
+export function useSwitchPendingExtensionToEnpFaultMutation() {
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; reason: string; idempotencyKey: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.switchPendingExtensionToEnpFault({
 				appointmentId: input.appointmentId,
 				reason: input.reason,
 				idempotencyKey: input.idempotencyKey,
@@ -692,6 +725,68 @@ function listsSigner(data: unknown, userId: string): boolean {
 }
 
 /**
+ * One notary-presence poll per live session instead of one per document (PR #1296 Q1).
+ *
+ * `notaryPresent` is a meeting-level fact (is the ENP connected), returned inside each
+ * document's signers list. This polls the signers list of a single qsign document every
+ * NOTARY_PRESENCE_POLL_MS while the server says the ENP is absent, and exposes that one
+ * value to the session through SessionNotaryPresenceProvider. Nothing is copied into other
+ * documents' cached signer lists (PR #1296 m2), so a document cached later reads the same
+ * value, and a slow poll response cannot spread into sibling caches.
+ */
+export type SessionNotaryPresence = {
+	/** Shared poll is running for this viewer (non-ENP, video session, a qsign document exists). */
+	active: boolean
+	/** `undefined` until the polled signers list has loaded, or when the poll is inactive. */
+	notaryPresent: boolean | undefined
+}
+
+export function useSharedNotaryPresencePoll(args: {
+	meetingId: string | undefined
+	/** A qsign document of this meeting whose signers list carries `notaryPresent`. */
+	documentId: string | undefined
+	enabled: boolean
+}): SessionNotaryPresence {
+	const { meetingId, documentId } = args
+	const active = Boolean(args.enabled && meetingId && documentId)
+	const q = useListMeetingDocumentSignersQuery(
+		active ? meetingId : undefined,
+		active ? documentId : undefined,
+		{ pollNotaryPresence: active }
+	)
+	const notaryPresent = active
+		? (q.data as ListMeetingDocumentSignersResult | undefined)?.notaryPresent
+		: undefined
+	return useMemo(() => ({ active, notaryPresent }), [active, notaryPresent])
+}
+
+const SessionNotaryPresenceContext = createContext<SessionNotaryPresence | null>(null)
+
+/** Provides the session's shared notary-presence value to the document cards below. */
+export function SessionNotaryPresenceProvider({
+	value,
+	children,
+}: {
+	value: SessionNotaryPresence
+	children: ReactNode
+}) {
+	return createElement(SessionNotaryPresenceContext.Provider, { value }, children)
+}
+
+/**
+ * Notary presence for a document card. Inside a live session whose shared poll is active, this
+ * is the shared session-level value; otherwise (pages outside the session, ENP, in-person) it
+ * is the card's own signers list value.
+ */
+export function useSessionNotaryPresence(
+	ownNotaryPresent: boolean | undefined
+): boolean | undefined {
+	const shared = useContext(SessionNotaryPresenceContext)
+	if (shared?.active && shared.notaryPresent !== undefined) return shared.notaryPresent
+	return ownNotaryPresent
+}
+
+/**
  * Re-reads every signers list of a meeting (all documents). Used when LiveKit reports the
  * ENP joining or leaving, so the notary-presence gate updates without waiting for a poll.
  */
@@ -825,13 +920,17 @@ export function useMeetingEnpKycIdQuery(
 /** Client government ID images for ENP in-meeting document preview (ENP/secretary only). */
 export function useMeetingClientKycIdQuery(
 	meetingId: string | undefined,
+	documentId: string | undefined,
 	options?: { enabled?: boolean }
 ) {
 	return useQuery<MeetingClientKycId>({
 		...api.session.getMeetingClientKycId.queryOptions({
-			input: { meetingId: meetingId ?? "__skip__" },
+			input: {
+				meetingId: meetingId ?? "__skip__",
+				documentId: documentId ?? "__skip__",
+			},
 		}),
-		enabled: Boolean(meetingId) && (options?.enabled ?? true),
+		enabled: Boolean(meetingId) && Boolean(documentId) && (options?.enabled ?? true),
 		staleTime: 60_000,
 	})
 }

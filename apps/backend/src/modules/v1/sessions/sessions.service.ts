@@ -66,6 +66,11 @@ import {
 	isAppointmentNotarizationFrozen,
 	NOTARIZATION_UNAVAILABLE_MESSAGE,
 } from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
+import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
+import {
+	appointmentUploaderIsRequesterOnly,
+	replacePartyEmailInAppointmentReviewFiles,
+} from "@/modules/v1/quicksign/lib/review-file-signing-mode"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import {
 	bindGuestInviteOnJoin,
@@ -80,8 +85,8 @@ import {
 	type PerInviteTokenVerdict,
 } from "@/modules/v1/sessions/lib/guest-invite-binding"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
+import { resolveGuestInviteIntendedRoleForUser } from "@/modules/v1/sessions/lib/guest-invite-intended-role"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
-import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
@@ -625,7 +630,8 @@ export class SessionsService {
 				})
 				if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
 			}
-			if (isClient && !isEnp) {
+			// "I'm not a signer": the uploader may still observe, but no principal slot gates them.
+			if (isClient && !isEnp && !(await appointmentUploaderIsRequesterOnly(apt.id))) {
 				const slotGate = this.signerSlotNotOpen(
 					apt,
 					findSignerSlotScheduledAt({
@@ -730,19 +736,24 @@ export class SessionsService {
 			if (slotGate) return slotGate
 		}
 
-		const guestLiveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
-			mode: "appointment",
-		})
-		if (!guestLiveness.ok) {
-			return { kind: "identity_required", detail: guestLiveness.detail }
-		}
-
+		// Guest/witness session (appointment-scoped) HyperVerge liveness is no longer required
+		// for lobby join. KYC, location, media, and REN attestation remain gated elsewhere.
 		const displayName = await this.loadDisplayName(ctx.userId)
 		const perInviteRole =
 			perInvite?.intendedRole === "principal" || perInvite?.intendedRole === "witness"
 				? perInvite.intendedRole
 				: undefined
-		const guestIntendedRole = perInviteRole ?? sessionRoom.guestInviteIntendedRole ?? undefined
+		/**
+		 * Prefer this guest's invite row over the room-level default. Multi-party rooms
+		 * mix principals and witnesses; the room default alone would mis-label invitees
+		 * who open from Transactions without a per-invite token.
+		 */
+		const inviteRowRole =
+			perInviteRole ??
+			(await resolveGuestInviteIntendedRoleForUser(sessionRoom.id, ctx.userId, {
+				roomFallback: sessionRoom.guestInviteIntendedRole,
+			}))
+		const guestIntendedRole = inviteRowRole ?? sessionRoom.guestInviteIntendedRole ?? undefined
 
 		return {
 			kind: "ok",
@@ -1788,6 +1799,17 @@ export class SessionsService {
 			sendEmail: input.sendEmail ?? true,
 		})
 
+		// Keep the uploaded documents' signer emails in step. Best effort: never fails the fix.
+		try {
+			await replacePartyEmailInAppointmentReviewFiles(apt.id, currentEmail, newEmail)
+		} catch (error) {
+			this.log.warn(
+				`Signing details email update failed appointment=${apt.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+
 		return {
 			...delivered,
 			previousEmail: currentEmail,
@@ -2376,6 +2398,7 @@ export class SessionsService {
 			sessionStartedAt: roomMeta.startedAt ? roomMeta.startedAt.toISOString() : null,
 			clientNoShowGraceMinutes: env.CLIENT_NO_SHOW_GRACE_MINUTES,
 			enpNoShowGraceMinutes: env.ENP_NO_SHOW_GRACE_MINUTES,
+			uploaderRequesterOnly: await appointmentUploaderIsRequesterOnly(roomMeta.appointmentId),
 		}
 	}
 
@@ -2554,7 +2577,8 @@ export class SessionsService {
 			role === "principal" &&
 			apt.clientUserId &&
 			apt.clientUserId !== apt.enpUserId &&
-			(await bookingClientBelongsToMeeting(apt))
+			(await bookingClientBelongsToMeeting(apt)) &&
+			!(await appointmentUploaderIsRequesterOnly(apt.id))
 		) {
 			occurrenceIndex += 1
 		}
@@ -3385,6 +3409,46 @@ export class SessionsService {
 		input: { reason: string; idempotencyKey: string }
 	) {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const apt = await this.requireAssignedEnpForExtension(ctx, appointmentId)
+		const result = await this.tokens.grantEnpFaultMeetingExtension({
+			appointmentId,
+			actorUserId: ctx.userId,
+			reason: input.reason,
+			idempotencyKey: input.idempotencyKey,
+		})
+		await this.emitEnpFaultMeetingTimeBlock(apt, appointmentId, result)
+		return result
+	}
+
+	/**
+	 * Cancel an unpaid Client-pays wait and grant the block as ENP-covers
+	 * (₱0 client / 1 Qredit). Same announcement path as a direct ENP-fault grant.
+	 */
+	async switchPendingExtensionToEnpFault(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: { reason: string; idempotencyKey: string }
+	) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const apt = await this.requireAssignedEnpForExtension(ctx, appointmentId)
+		const result = await this.tokens.switchPendingExtensionToEnpFault({
+			appointmentId,
+			actorUserId: ctx.userId,
+			reason: input.reason,
+			idempotencyKey: input.idempotencyKey,
+		})
+		await this.emitEnpFaultMeetingTimeBlock(apt, appointmentId, result)
+		return result
+	}
+
+	private async requireAssignedEnpForExtension(
+		ctx: QlegalSessionContext,
+		appointmentId: string
+	): Promise<{
+		id: string
+		enpUserId: string
+		clientUserId: string
+	}> {
 		const [apt] = await db
 			.select({
 				id: appointments.id,
@@ -3407,44 +3471,53 @@ export class SessionsService {
 				message: "Only the assigned ENP can cover an extension",
 			})
 		}
-		const result = await this.tokens.grantEnpFaultMeetingExtension({
-			appointmentId,
-			actorUserId: ctx.userId,
-			reason: input.reason,
-			idempotencyKey: input.idempotencyKey,
-		})
-		if (!result.replayed && result.sessionRoomId && result.meetingEndsAt) {
-			const notice = confirmedExtensionAnnouncement({
-				blocksJustCharged: result.blocksJustCharged,
-				replayed: result.replayed,
-				payer: "enp",
-				addedMinutes: 30,
-				clientFeePhp: 0,
-			})
-			if (notice.emit) {
-				await emitSessionMeetingTimeBlock(this.events, {
-					sessionRoomId: result.sessionRoomId,
-					clientUserId: apt.clientUserId,
-					enpUserId: apt.enpUserId,
-					payload: {
-						sessionRoomId: result.sessionRoomId,
-						appointmentId,
-						meetingEndsAt: result.meetingEndsAt,
-						timeBlocksCharged: result.blocksChargedTotal,
-						blocksJustCharged: result.blocksJustCharged,
-						tokensCharged: result.tokensCharged,
-						nextBlockWillChargeTokens: result.nextBlockWillChargeTokens,
-						message: notice.message,
-						payer: notice.payer,
-						addedMinutes: notice.addedMinutes,
-						clientFeePhp: notice.clientFeePhp,
-						availableTokens: result.availableTokens,
-						tokenDebt: result.tokenDebt,
-					},
-				})
-			}
+		return apt
+	}
+
+	private async emitEnpFaultMeetingTimeBlock(
+		apt: { clientUserId: string; enpUserId: string },
+		appointmentId: string,
+		result: {
+			replayed: boolean
+			blocksJustCharged: number
+			blocksChargedTotal: number
+			tokensCharged: number
+			meetingEndsAt: string | null
+			nextBlockWillChargeTokens: number
+			availableTokens: number
+			tokenDebt: number
+			sessionRoomId: string | null
 		}
-		return result
+	): Promise<void> {
+		if (result.replayed || !result.sessionRoomId || !result.meetingEndsAt) return
+		const notice = confirmedExtensionAnnouncement({
+			blocksJustCharged: result.blocksJustCharged,
+			replayed: result.replayed,
+			payer: "enp",
+			addedMinutes: 30,
+			clientFeePhp: 0,
+		})
+		if (!notice.emit) return
+		await emitSessionMeetingTimeBlock(this.events, {
+			sessionRoomId: result.sessionRoomId,
+			clientUserId: apt.clientUserId,
+			enpUserId: apt.enpUserId,
+			payload: {
+				sessionRoomId: result.sessionRoomId,
+				appointmentId,
+				meetingEndsAt: result.meetingEndsAt,
+				timeBlocksCharged: result.blocksChargedTotal,
+				blocksJustCharged: result.blocksJustCharged,
+				tokensCharged: result.tokensCharged,
+				nextBlockWillChargeTokens: result.nextBlockWillChargeTokens,
+				message: notice.message,
+				payer: notice.payer,
+				addedMinutes: notice.addedMinutes,
+				clientFeePhp: notice.clientFeePhp,
+				availableTokens: result.availableTokens,
+				tokenDebt: result.tokenDebt,
+			},
+		})
 	}
 }
 

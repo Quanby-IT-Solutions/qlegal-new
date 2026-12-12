@@ -17,6 +17,8 @@ import { isNotarioPh, brand as siteBrand } from "@/core/brand/brand"
 import { brandAssets } from "@/core/brand/brand-assets"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { cn } from "@/core/lib/utils"
+import { AuthIntroProvider, authIntroDelay, useAuthIntro } from "@/features/auth/components/auth-intro"
+import "@/features/auth/styles/auth-intro.css"
 import { BrandWave } from "@/features/home/brand-wave"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { WarehouseThemeScope } from "@/features/warehouse-tokens/components/warehouse-theme-scope"
@@ -82,6 +84,8 @@ interface AuthBrandShellProps {
 	contentVariant?: "card" | "plain"
 	/** Defaults to the configured portal brand; warehouse sign-in uses the explicit `quanby` variant. */
 	brand?: AuthBrand
+	/** Original Notario login/register intro: card shine plus a simple entrance per element. */
+	introAnimation?: boolean
 }
 
 const fadeUp = {
@@ -196,6 +200,7 @@ function BrandPillars({
 	compact?: boolean
 	brand?: AuthBrand
 }) {
+	const intro = useAuthIntro()
 	const pillars = brand === "quanby" ? QUANBY_PILLARS : BRAND_PILLARS
 	const accent = brand === "notarioph" ? "bg-[#d71920]" : "bg-[#d7ad4b]"
 	return (
@@ -204,10 +209,14 @@ function BrandPillars({
 				compact ? "grid grid-cols-3 gap-2" : "flex flex-col gap-3 [@media(max-height:700px)]:gap-2"
 			)}
 		>
-			{pillars.map(pillar => (
+			{pillars.map((pillar, index) => (
 				<li
 					key={pillar.label}
-					className={cn(compact ? "px-2 py-2" : "px-0 py-1.5 [@media(max-height:700px)]:py-1")}
+					className={cn(
+						compact ? "px-2 py-2" : "px-0 py-1.5 [@media(max-height:700px)]:py-1",
+						intro && "auth-intro-item"
+					)}
+					style={intro ? authIntroDelay(`${0.56 + index * 0.12}s`) : undefined}
 				>
 					{compact ? (
 						<div className="flex flex-col items-start">
@@ -242,9 +251,11 @@ function BrandPillars({
 }
 
 function BrandAside({ reduceMotion, brand }: { reduceMotion: boolean | null; brand: AuthBrand }) {
-	const motionProps = reduceMotion
-		? { initial: false as const, animate: undefined }
-		: { initial: "hidden" as const, animate: "visible" as const }
+	const intro = useAuthIntro()
+	const motionProps =
+		reduceMotion || intro
+			? { initial: false as const, animate: undefined }
+			: { initial: "hidden" as const, animate: "visible" as const }
 	const quanby = brand === "quanby"
 
 	return (
@@ -254,18 +265,32 @@ function BrandAside({ reduceMotion, brand }: { reduceMotion: boolean | null; bra
 			{...motionProps}
 		>
 			<motion.div
-				variants={reduceMotion ? undefined : fadeRight}
+				variants={reduceMotion || intro ? undefined : fadeRight}
 				className="flex flex-col gap-2 [@media(max-height:700px)]:gap-2 [@media(min-height:740px)]:gap-3"
 			>
-				<PoweredByQuanby tone="onDark" />
+				<div className={intro ? "auth-intro-item" : undefined} style={intro ? authIntroDelay("0.18s") : undefined}>
+					<PoweredByQuanby tone="onDark" />
+				</div>
 
 				<div className="space-y-1.5 [@media(min-height:740px)]:space-y-2">
-					<h2 className="text-xl leading-tight font-bold tracking-tight text-white lg:text-3xl xl:text-4xl [@media(max-height:700px)]:text-lg">
+					<h2
+						className={cn(
+							"text-xl leading-tight font-bold tracking-tight text-white lg:text-3xl xl:text-4xl [@media(max-height:700px)]:text-lg",
+							intro && "auth-intro-item"
+						)}
+						style={intro ? authIntroDelay("0.3s") : undefined}
+					>
 						{quanby
 							? `${siteBrand.operator} token warehouse`
 							: "Electronic notarization for the Philippines"}
 					</h2>
-					<p className="text-sm leading-relaxed text-white/85 lg:text-base xl:text-lg [@media(max-height:700px)]:text-xs">
+					<p
+						className={cn(
+							"text-sm leading-relaxed text-white/85 lg:text-base xl:text-lg [@media(max-height:700px)]:text-xs",
+							intro && "auth-intro-item"
+						)}
+						style={intro ? authIntroDelay("0.42s") : undefined}
+					>
 						{quanby
 							? `Stock platform inventory and supply tokens to ${siteBrand.name}.`
 							: "Court-compliant workflows for attorneys, ENPs, and clients."}
@@ -274,7 +299,7 @@ function BrandAside({ reduceMotion, brand }: { reduceMotion: boolean | null; bra
 			</motion.div>
 
 			<motion.div
-				variants={reduceMotion ? undefined : fadeRight}
+				variants={reduceMotion || intro ? undefined : fadeRight}
 				className="mt-3 [@media(max-height:700px)]:mt-2 [@media(min-height:740px)]:mt-5"
 			>
 				<BrandPillars brand={brand} />
@@ -344,8 +369,21 @@ export function AuthBrandShell({
 	formWidth = "narrow",
 	contentVariant = "card",
 	brand = isNotarioPh ? "notarioph" : "qlegal",
+	introAnimation = false,
 }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
+	const intro = introAnimation && !shouldReduceMotion
+	const [introPlaying, setIntroPlaying] = React.useState(intro)
+
+	React.useEffect(() => {
+		if (!intro) {
+			setIntroPlaying(false)
+			return
+		}
+		setIntroPlaying(true)
+		const id = window.setTimeout(() => setIntroPlaying(false), 2800)
+		return () => window.clearTimeout(id)
+	}, [intro])
 	const motionProps = shouldReduceMotion
 		? { initial: false as const, animate: undefined }
 		: { initial: "hidden" as const, animate: "visible" as const }
@@ -360,7 +398,14 @@ export function AuthBrandShell({
 
 	const formBody = (
 		<>
-			{contentVariant === "card" ? <AuthBrandMark brand={brand} /> : null}
+			{contentVariant === "card" ? (
+				<div
+					className={intro ? "auth-intro-item" : undefined}
+					style={intro ? authIntroDelay("0.12s") : undefined}
+				>
+					<AuthBrandMark brand={brand} />
+				</div>
+			) : null}
 
 			{React.Children.map(children, (child, index) => (
 				<div key={index} className="w-full min-w-0">
@@ -373,12 +418,21 @@ export function AuthBrandShell({
 	)
 
 	const shell = (
-		<div className="fixed inset-0 z-0 flex w-full flex-col overflow-hidden">
+		<div
+			className={cn(
+				"fixed inset-0 z-0 flex w-full flex-col overflow-hidden",
+				introPlaying && "auth-intro-play"
+			)}
+		>
 			<BrandBackdrop brand={brand} />
 
 			<div className="absolute inset-x-2.5 top-2.5 z-30 flex items-center justify-between sm:inset-x-4 sm:top-4">
-				<BackToHomeLink brand={brand} />
-				<ThemeSwitcher className="border-white/15 bg-white/10 text-white shadow-lg backdrop-blur-md hover:bg-white/20 hover:text-white" />
+				<div className={intro ? "auth-intro-item" : undefined} style={intro ? authIntroDelay("0.04s") : undefined}>
+					<BackToHomeLink brand={brand} />
+				</div>
+				<div className={intro ? "auth-intro-item" : undefined} style={intro ? authIntroDelay("0.08s") : undefined}>
+					<ThemeSwitcher className="border-white/15 bg-white/10 text-white shadow-lg backdrop-blur-md hover:bg-white/20 hover:text-white" />
+				</div>
 			</div>
 
 			<div className="relative z-10 flex min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
@@ -416,7 +470,7 @@ export function AuthBrandShell({
 							</motion.div>
 						) : (
 							<motion.div
-								variants={shouldReduceMotion ? undefined : fadeUp}
+								variants={shouldReduceMotion || intro ? undefined : fadeUp}
 								className={cn(
 									"relative rounded-2xl border border-white/25 bg-white",
 									quanby || brand === "qlegal"
@@ -424,6 +478,7 @@ export function AuthBrandShell({
 										: "shadow-[0_24px_70px_-20px_rgba(2,26,74,0.55)] dark:border-white/10 dark:bg-[#0a1a3d]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
 								)}
 							>
+								{intro ? <span className="auth-card-shine" aria-hidden="true" /> : null}
 								<div className="flex flex-col gap-3 p-4 sm:gap-4 sm:p-5 [@media(max-height:700px)]:gap-2.5 [@media(max-height:700px)]:p-3.5 [@media(min-height:740px)]:sm:p-6">
 									{formBody}
 								</div>
@@ -443,9 +498,7 @@ export function AuthBrandShell({
 		</div>
 	)
 
-	if (quanby) {
-		return <WarehouseThemeScope>{shell}</WarehouseThemeScope>
-	}
+	const content = quanby ? <WarehouseThemeScope>{shell}</WarehouseThemeScope> : shell
 
-	return shell
+	return <AuthIntroProvider enabled={intro}>{content}</AuthIntroProvider>
 }

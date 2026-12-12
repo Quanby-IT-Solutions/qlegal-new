@@ -68,11 +68,53 @@ export function viewerIsHybridIenBookingClient(
 	)
 }
 
+/**
+ * Booking principal of a pure in-person (IEN) notarization. Like the hybrid in-person client,
+ * they sign on `/ien-sign` as the principal and never use a LiveKit lobby.
+ */
+export function viewerIsInPersonIenBookingClient(
+	apt: Pick<Appointment, "kind" | "sessionMode" | "appointmentPurpose" | "clientId">,
+	viewerUserId: string | null | undefined
+): boolean {
+	return (
+		isInPersonIenNotarizationAppointment(apt) &&
+		Boolean(viewerUserId) &&
+		viewerUserId === apt.clientId
+	)
+}
+
+/** Booking principal who signs on `/ien-sign`: hybrid in-person, or pure in-person (IEN). */
+export function viewerSignsOnIenAsBookingClient(
+	apt: Pick<
+		Appointment,
+		"kind" | "sessionMode" | "appointmentPurpose" | "clientAppearanceMode" | "clientId"
+	>,
+	viewerUserId: string | null | undefined
+): boolean {
+	return (
+		viewerIsHybridIenBookingClient(apt, viewerUserId) ||
+		viewerIsInPersonIenBookingClient(apt, viewerUserId)
+	)
+}
+
 /** In-person QuickSign (IEN) — signing uses `/ien-sign`, not a LiveKit lobby. */
 export function isInPersonQuicksignAppointment(
 	apt: Pick<Appointment, "kind" | "sessionMode">
 ): boolean {
 	return apt.kind === "quicksign" && apt.sessionMode === "in_person"
+}
+
+/**
+ * ENP "Open IEN session" target: live quicksign IEN, or the paid in-person quote shell.
+ * Quote payment keeps `kind: "standard"` until Open IEN upgrades the appointment to
+ * quicksign + in_session — without this, the detail page shows "Start session" with no CTA.
+ */
+export function isInPersonIenNotarizationAppointment(
+	apt: Pick<Appointment, "kind" | "sessionMode" | "appointmentPurpose">
+): boolean {
+	if (apt.sessionMode !== "in_person") return false
+	if ((apt.appointmentPurpose ?? "notarization") === "consultation") return false
+	return apt.kind === "quicksign" || apt.kind === "standard"
 }
 
 /**

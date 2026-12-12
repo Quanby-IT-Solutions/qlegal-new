@@ -33,6 +33,7 @@ import {
 	setSealCard,
 	upsertOverlay,
 } from "../lib/overrides"
+import { CertificateRegions, type CertificateRegionField } from "./certificate-regions"
 import { RevisionPdfDocument, RevisionPdfPage, type LoadedPdf } from "./revision-pdf"
 import { SealCardBox } from "./seal-card-box"
 import { TextOverlayBox } from "./text-overlay-box"
@@ -55,6 +56,11 @@ export function RevisionCanvas({
 	onRedo,
 	onPreview,
 	onCommit,
+	regions,
+	highlightKey,
+	regionFields,
+	regionHints,
+	onRegionClick,
 }: {
 	backdrop: LoadedPdf
 	pages: NotarizedRevisionPage[]
@@ -68,6 +74,16 @@ export function RevisionCanvas({
 	onPreview?: () => void
 	/** A finished change (one undo step, autosaved). */
 	onCommit: (next: RevisionOverrides) => void
+	/** T-015b: certificate field key -> printed region (top-left origin, PDF points). */
+	regions?: Record<string, { page: number; x: number; y: number; width: number; height: number }>
+	/** T-015b: the field row being hovered or focused. */
+	highlightKey?: string | null
+	/** T-015b: certificate rows (labels and tiers) for the region buttons' names. */
+	regionFields?: CertificateRegionField[]
+	/** T-015b: dashed outline on editable printed fields (Certificate details tab). */
+	regionHints?: boolean
+	/** T-015b: a printed region was clicked; focus its row. */
+	onRegionClick?: (key: string) => void
 }) {
 	const [pageNumber, setPageNumber] = React.useState(1)
 	const [zoom, setZoom] = React.useState(1)
@@ -77,6 +93,11 @@ export function RevisionCanvas({
 	// Live drag state, so a drag is one undo step.
 	const [live, setLive] = React.useState<RevisionOverrides | null>(null)
 	const shown = live ?? overrides
+	const highlighted = highlightKey ? regions?.[highlightKey] : undefined
+	// Show the page that holds the highlighted region (never moves keyboard focus).
+	React.useEffect(() => {
+		if (highlighted) setPageNumber(highlighted.page)
+	}, [highlighted])
 
 	const page = pages.find(item => item.page === pageNumber) ?? pages[0]
 	const stageRef = React.useRef<HTMLDivElement>(null)
@@ -240,7 +261,7 @@ export function RevisionCanvas({
 
 			<div
 				ref={stageRef}
-				className="bg-muted/40 relative min-h-[60vh] overflow-auto rounded-lg border p-4"
+				className="bg-muted/40 relative min-h-[60vh] overflow-auto rounded-lg border p-4 xl:min-h-0 xl:flex-1"
 			>
 				<p className="sr-only">DRAFT REVISION – NOT VALID</p>
 				{backdrop.status === "loading" ? (
@@ -289,6 +310,17 @@ export function RevisionCanvas({
 										</TooltipTrigger>
 										<TooltipContent>Signatures are locked</TooltipContent>
 									</Tooltip>
+									{page.isCertificate && regions && !adding ? (
+										<CertificateRegions
+											page={page.page}
+											scale={scale}
+											regions={regions}
+											fields={regionFields}
+											highlightKey={highlightKey}
+											hints={regionHints}
+											onRegionClick={onRegionClick}
+										/>
+									) : null}
 									{page.sealCardMovable && page.sealCardDefault && sealPosition ? (
 										<SealCardBox
 											position={sealPosition}

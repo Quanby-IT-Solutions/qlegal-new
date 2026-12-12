@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { ENTERPRISE_SECRETARY_HREFS } from "@/features/secretary/lib/secretary-kind-context"
 
 import {
+	clientNavItems,
 	enpNavHelpTextByHref,
 	enpNavItems,
 	enpNavSections,
@@ -84,6 +85,18 @@ describe("admin navigation", () => {
 		)
 	})
 
+	it("shows DocOnChain backfill only to super admins", () => {
+		expect(getNavItemsByRole("super_admin")).toContainEqual(
+			expect.objectContaining({
+				href: "/admin/notarized-document-backfill",
+				label: "DocOnChain Backfill",
+			})
+		)
+		expect(getNavItemsByRole("admin")).not.toContainEqual(
+			expect.objectContaining({ href: "/admin/notarized-document-backfill" })
+		)
+	})
+
 	it("shows Submit SCP Date only to super admins", () => {
 		expect(getNavItemsByRole("super_admin")).toContainEqual(
 			expect.objectContaining({ href: "/admin/submit-scp-date", label: "Submit SCP Date" })
@@ -142,6 +155,14 @@ describe("admin navigation", () => {
 	})
 })
 
+describe("client navigation", () => {
+	it("does not put Notarial Request in the client sidebar; it lives on Transactions", () => {
+		expect(clientNavItems.map(item => item.href)).not.toContain("/notarial-request")
+		expect(getNavItemsByRole("client").map(item => item.href)).not.toContain("/notarial-request")
+		expect(enpNavItems.map(item => item.href)).toContain("/notarial-request")
+	})
+})
+
 describe("ENP sidebar sections", () => {
 	const enpHrefs = new Set(enpNavItems.map(item => item.href as string))
 
@@ -174,6 +195,7 @@ describe("ENP sidebar sections", () => {
 			"Templates",
 			"QChat",
 			"Billing accounts",
+			"Notarial Request",
 		])
 	})
 

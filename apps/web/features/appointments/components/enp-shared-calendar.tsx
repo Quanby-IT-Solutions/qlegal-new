@@ -2,8 +2,10 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
+	ArrowDown01Icon,
 	ArrowLeft01Icon,
 	ArrowRight01Icon,
 	File01Icon,
@@ -19,35 +21,38 @@ import {
 	isSameMonth,
 	isToday,
 	startOfMonth,
+	startOfWeek,
 	subMonths,
 } from "date-fns"
 
 import type { Appointment, UserProfile } from "@repo/contracts"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { surfaceBar, surfaceMark, surfaceSolid } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { useAllAppointmentsQuery } from "@/features/appointments/api/appointments.hooks"
+import { appointmentCompletedDisplayLabel } from "@/features/appointments/lib/completed-status"
 import {
 	buildEnpCalendarEntries,
+	enpAppointmentsCalendarDetailsHref,
 	groupEnpCalendarByDay,
 	keepOnEnpAppointmentsCalendar,
 	type EnpCalendarEntry,
 	type EnpCalendarSource,
 } from "@/features/appointments/lib/enp-shared-calendar"
-import { STATUS_LABELS } from "@/features/appointments/lib/labels"
 import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	commissionBlocksSessionStart,
 	isEnpCommissionBlocked,
 } from "@/features/dashboard/lib/enp-commission-gate"
-import { TransactionDetailsSheet } from "@/features/notary-directory/components/transaction-details-sheet"
+import { useScopedDocumentReviewRequests } from "@/features/document-review/api/scoped-document-review-requests"
 import {
 	monthGridDays,
 	transactionCounterpart,
 	transactionDayKey,
+	uploadIdsByAppointment,
 } from "@/features/notary-directory/lib/transaction-calendar"
 import {
 	isConsultationOnlyAccount,
@@ -101,8 +106,14 @@ export function EnpSharedCalendar({
 	initialSelectedDate,
 	filterAppointment,
 	filterDate,
+	strip,
 }: {
-	/** When set, the parent opens the booking. Otherwise this calendar opens the details sheet. */
+	/**
+	 * Mobile Transactions list: render as a collapsed week strip (with the legend and Today)
+	 * that expands to the month grid. No day panel — the list below shows the day.
+	 */
+	strip?: { onSelectDay?: (day: Date) => void }
+	/** When set, the parent opens the booking. Otherwise this calendar opens the appointment or upload page. */
 	onViewDetails?: (appointment: Appointment) => void
 	filterAppointment?: (appointment: Appointment) => boolean
 	filterDate?: Date | null
@@ -125,6 +136,18 @@ export function EnpSharedCalendar({
 		asPrincipal: true,
 		includeDocumentReviewQuoteStaging: true,
 	})
+	const { requests: uploads } = useScopedDocumentReviewRequests({ bothSides: true })
+	const uploadIdByAppointment = React.useMemo(() => uploadIdsByAppointment(uploads), [uploads])
+	const notarizationCompleteByAppointment = React.useMemo(() => {
+		const map = new Map<string, boolean>()
+		for (const upload of uploads) {
+			const linkedId = upload.approvedAppointmentId?.trim()
+			if (linkedId && upload.notarizationComplete === true && !map.has(linkedId)) {
+				map.set(linkedId, true)
+			}
+		}
+		return map
+	}, [uploads])
 	const loading = profileQ.isLoading || scheduledQ.isLoadingAll || uploadedQ.isLoadingAll
 
 	const entries = React.useMemo(() => {
@@ -143,13 +166,19 @@ export function EnpSharedCalendar({
 	)
 	const [month, setMonth] = React.useState(() => startOfMonth(initialSelectedDate ?? new Date()))
 	const [selected, setSelected] = React.useState(() => initialSelectedDate ?? new Date())
-	const [detailsTarget, setDetailsTarget] = React.useState<Appointment | null>(null)
 
 	React.useEffect(() => {
 		if (filterDate) {
 			setSelected(filterDate)
 			setMonth(startOfMonth(filterDate))
 		}
+	}, [filterDate])
+
+	const [stripExpanded, setStripExpanded] = React.useState(false)
+	const [weekAnchor, setWeekAnchor] = React.useState(() => initialSelectedDate ?? new Date())
+	const stripGridId = React.useId()
+	React.useEffect(() => {
+		if (filterDate) setWeekAnchor(filterDate)
 	}, [filterDate])
 
 	const byDay = React.useMemo(() => groupEnpCalendarByDay(entries), [entries])
@@ -195,16 +224,188 @@ export function EnpSharedCalendar({
 		setMonth(startOfMonth(today))
 	}
 
-	function openDetails(appointment: Appointment) {
-		if (onViewDetails) {
-			onViewDetails(appointment)
-			return
-		}
-		setDetailsTarget(appointment)
-	}
-
 	function joinSession(appointmentId: string) {
 		router.push(`/appointments/${appointmentId}/lobby` as Route)
+	}
+
+	if (strip) {
+		const weekStart = startOfWeek(weekAnchor)
+		const stripDays = stripExpanded
+			? days
+			: Array.from({ length: 7 }, (_, offset) => addDays(weekStart, offset))
+		const heading = format(stripExpanded ? month : weekAnchor, "MMMM yyyy")
+
+		const pickDay = (day: Date) => {
+			setSelected(day)
+			setWeekAnchor(day)
+			if (!isSameMonth(day, month)) setMonth(startOfMonth(day))
+			strip.onSelectDay?.(day)
+		}
+		const step = (direction: 1 | -1) => {
+			if (stripExpanded) {
+				setMonth(current => addMonths(current, direction))
+				return
+			}
+			const next = addDays(weekAnchor, direction * 7)
+			setWeekAnchor(next)
+			setMonth(startOfMonth(next))
+		}
+		const toggleExpanded = () => {
+			if (stripExpanded) {
+				setWeekAnchor(isSameMonth(selected, month) ? selected : month)
+			} else {
+				setMonth(startOfMonth(weekAnchor))
+			}
+			setStripExpanded(current => !current)
+		}
+
+		return (
+			<section
+				aria-label="Transactions calendar"
+				className="border-border bg-card space-y-3 rounded-2xl border p-3"
+			>
+				<header className="flex items-center gap-1">
+					<h2 className="text-base font-semibold tracking-tight" aria-live="polite">
+						{heading}
+					</h2>
+					<div className="flex items-center">
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label={stripExpanded ? "Previous month" : "Previous week"}
+							onClick={() => step(-1)}
+						>
+							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label={stripExpanded ? "Next month" : "Next week"}
+							onClick={() => step(1)}
+						>
+							<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
+						</Button>
+					</div>
+					<Button
+						variant="ghost"
+						size="sm"
+						className="text-primary ml-auto gap-1 px-2 font-semibold"
+						aria-expanded={stripExpanded}
+						aria-controls={stripGridId}
+						onClick={toggleExpanded}
+					>
+						{stripExpanded ? "Collapse calendar" : "Expand calendar"}
+						<HugeiconsIcon
+							icon={ArrowDown01Icon}
+							className={cn("size-4 transition-transform", stripExpanded && "rotate-180")}
+							aria-hidden
+						/>
+					</Button>
+				</header>
+
+				<div className="flex items-center gap-2">
+					<div
+						role="group"
+						aria-label="Show on calendar"
+						className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+					>
+						{SOURCES.map(source => {
+							const on = visibleSources.has(source.key)
+							return (
+								<button
+									key={source.key}
+									type="button"
+									aria-pressed={on}
+									title={source.hint}
+									onClick={() => toggleSource(source.key)}
+									className={cn(
+										"focus-visible:ring-ring/50 inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px]",
+										on
+											? "border-border bg-background text-foreground"
+											: "text-muted-foreground border-dashed opacity-60 hover:opacity-100"
+									)}
+								>
+									<span
+										className={cn("size-2 rounded-full", SOURCE_STYLES[source.key].dot)}
+										aria-hidden
+									/>
+									{source.label}
+									<span className="text-muted-foreground tabular-nums">
+										{sourceCounts[source.key]}
+									</span>
+								</button>
+							)
+						})}
+					</div>
+					<Button
+						variant="outline"
+						size="sm"
+						className="shrink-0"
+						onClick={() => {
+							goToToday()
+							const today = new Date()
+							setWeekAnchor(today)
+							strip.onSelectDay?.(today)
+						}}
+					>
+						Today
+					</Button>
+				</div>
+
+				<div className="text-muted-foreground grid grid-cols-7 text-center text-xs font-medium">
+					{WEEKDAYS.map(day => (
+						<div key={day}>{day}</div>
+					))}
+				</div>
+				<div id={stripGridId} role="grid" aria-label={heading} className="grid grid-cols-7 gap-y-1">
+					{stripDays.map((day, index) => {
+						const key = transactionDayKey(day)
+						const list = visibleByDay.get(key) ?? []
+						const isSelected = isSameDay(day, selected)
+						const muted = stripExpanded && !isSameMonth(day, month)
+						return (
+							<button
+								key={`${key}-${index}`}
+								type="button"
+								role="gridcell"
+								aria-selected={isSelected}
+								aria-label={`${format(day, "EEEE, MMMM d")}${list.length ? `, ${plural(list.length, "booking")}` : ""}`}
+								onClick={() => pickDay(day)}
+								className={cn(
+									"focus-visible:ring-ring/50 flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl py-1 outline-none focus-visible:ring-[3px]",
+									isSelected ? "bg-primary/10" : "hover:bg-muted/60"
+								)}
+							>
+								<span
+									className={cn(
+										"flex size-8 items-center justify-center rounded-full text-sm tabular-nums",
+										isToday(day)
+											? "bg-primary text-primary-foreground font-semibold"
+											: isSelected
+												? "text-primary font-semibold"
+												: muted
+													? "text-muted-foreground/60"
+													: "text-foreground"
+									)}
+								>
+									{format(day, "d")}
+								</span>
+								<span className="flex h-1.5 gap-0.5" aria-hidden>
+									{loading
+										? null
+										: [...new Set(list.map(entry => entry.source))].map(source => (
+												<span
+													key={source}
+													className={cn("size-1.5 rounded-full", SOURCE_STYLES[source].dot)}
+												/>
+											))}
+								</span>
+							</button>
+						)
+					})}
+				</div>
+			</section>
+		)
 	}
 
 	return (
@@ -370,8 +571,10 @@ export function EnpSharedCalendar({
 					loading={loading}
 					viewerId={viewerId}
 					commissionBlocked={commissionBlocked}
+					uploadIdByAppointment={uploadIdByAppointment}
+					notarizationCompleteByAppointment={notarizationCompleteByAppointment}
 					onDayChange={selectDay}
-					onViewDetails={openDetails}
+					onViewDetails={onViewDetails}
 					onJoin={joinSession}
 				/>
 			</div>
@@ -389,15 +592,6 @@ export function EnpSharedCalendar({
 					</li>
 				))}
 			</ul>
-
-			{onViewDetails ? null : (
-				<TransactionDetailsSheet
-					appointment={detailsTarget}
-					onOpenChange={open => {
-						if (!open) setDetailsTarget(null)
-					}}
-				/>
-			)}
 		</div>
 	)
 }
@@ -408,6 +602,8 @@ function EnpCalendarDayPanel({
 	loading,
 	viewerId,
 	commissionBlocked,
+	uploadIdByAppointment,
+	notarizationCompleteByAppointment,
 	onDayChange,
 	onViewDetails,
 	onJoin,
@@ -417,8 +613,10 @@ function EnpCalendarDayPanel({
 	loading: boolean
 	viewerId: string | undefined
 	commissionBlocked: boolean
+	uploadIdByAppointment: ReadonlyMap<string, string>
+	notarizationCompleteByAppointment: ReadonlyMap<string, boolean>
 	onDayChange: (day: Date) => void
-	onViewDetails: (appointment: Appointment) => void
+	onViewDetails?: (appointment: Appointment) => void
 	onJoin: (appointmentId: string) => void
 }) {
 	return (
@@ -469,6 +667,8 @@ function EnpCalendarDayPanel({
 							entry={entry}
 							viewerId={viewerId}
 							commissionBlocked={commissionBlocked}
+							uploadIdByAppointment={uploadIdByAppointment}
+							notarizationCompleteByAppointment={notarizationCompleteByAppointment}
 							onViewDetails={onViewDetails}
 							onJoin={onJoin}
 						/>
@@ -483,13 +683,17 @@ function EnpCalendarDayCard({
 	entry,
 	viewerId,
 	commissionBlocked,
+	uploadIdByAppointment,
+	notarizationCompleteByAppointment,
 	onViewDetails,
 	onJoin,
 }: {
 	entry: EnpCalendarEntry
 	viewerId: string | undefined
 	commissionBlocked: boolean
-	onViewDetails: (appointment: Appointment) => void
+	uploadIdByAppointment: ReadonlyMap<string, string>
+	notarizationCompleteByAppointment: ReadonlyMap<string, boolean>
+	onViewDetails?: (appointment: Appointment) => void
 	onJoin: (appointmentId: string) => void
 }) {
 	const { appointment, source, start, end } = entry
@@ -497,6 +701,10 @@ function EnpCalendarDayCard({
 	const closed = isClosed(appointment.status)
 	const counterpart = transactionCounterpart(appointment, viewerId)
 	const sourceLabel = source === "scheduled" ? "Your appointment" : "Your upload"
+	const statusLabel = appointmentCompletedDisplayLabel(appointment, {
+		notarizationComplete: notarizationCompleteByAppointment.get(appointment.id) ?? null,
+	})
+	const detailsHref = enpAppointmentsCalendarDetailsHref(appointment, source, uploadIdByAppointment)
 	const canJoin =
 		source === "scheduled" &&
 		!commissionBlocksSessionStart(commissionBlocked, appointment.appointmentPurpose) &&
@@ -519,9 +727,7 @@ function EnpCalendarDayCard({
 					<span className={cn("size-1.5 rounded-full", style.dot)} aria-hidden />
 					{sourceLabel}
 				</span>
-				<span className="text-muted-foreground text-xs font-medium">
-					{STATUS_LABELS[appointment.status]}
-				</span>
+				<span className="text-muted-foreground text-xs font-medium">{statusLabel}</span>
 				<span className="text-muted-foreground tabular-nums">
 					{format(start, "h:mm a")} – {format(end, "h:mm a")}
 				</span>
@@ -548,15 +754,25 @@ function EnpCalendarDayCard({
 				</div>
 			</dl>
 			<div className="flex flex-col gap-2">
-				<Button
-					variant="outline"
-					size="sm"
-					className="w-full gap-2"
-					onClick={() => onViewDetails(appointment)}
-				>
-					<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
-					View details
-				</Button>
+				{onViewDetails ? (
+					<Button
+						variant="outline"
+						size="sm"
+						className="w-full gap-2"
+						onClick={() => onViewDetails(appointment)}
+					>
+						<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
+						View details
+					</Button>
+				) : (
+					<Link
+						href={detailsHref as Route}
+						className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full gap-2")}
+					>
+						<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
+						View details
+					</Link>
+				)}
 				{canJoin ? (
 					<Button size="sm" className="w-full" onClick={() => onJoin(appointment.id)}>
 						Open session

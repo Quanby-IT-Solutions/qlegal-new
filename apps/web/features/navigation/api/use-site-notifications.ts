@@ -23,10 +23,16 @@ import { isAdminRole } from "@/features/auth/lib/admin-role"
 import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { getPeerName, useConversationsQuery } from "@/features/messages/api/messages.hooks"
+import {
+	useEnpNotarialRequestsQuery,
+	useMyNotarialRequestsQuery,
+} from "@/features/notarial-requests/api/notarial-requests.hooks"
 
 import { buildGuestInviteNotifications } from "../lib/guest-invite-notifications"
+import { buildNotarialRequestNotifications } from "../lib/notarial-request-notifications"
 import { paymentNotificationText, recentPaymentAppointments } from "../lib/payment-notifications"
 import { buildQuoteNotifications } from "../lib/quote-notifications"
+import { isEnpPortalRole } from "../lib/site-role-from-profile"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -34,7 +40,7 @@ const api = orpc as any
 
 export type SiteNotificationUrgency = "critical" | "accent" | "info"
 
-export type SiteNotificationKind = "payment" | "upload" | "message" | "invite" | "quote"
+export type SiteNotificationKind = "payment" | "upload" | "message" | "invite" | "quote" | "request"
 
 export type SiteNotificationItem = {
 	id: string
@@ -191,13 +197,15 @@ export function useSiteNotifications() {
 	const queryClient = useQueryClient()
 	const profileQ = useSessionBootstrapQuery()
 	const profile = profileQ.data as SessionBootstrap | undefined
-	const isEnp = profile?.role === "enp"
+	const isEnp = isEnpPortalRole(profile?.role)
 	const messagesHref = isAdminRole(profile?.role) ? "/admin/messages" : "/qchat"
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
 
 	const reviewsQ = useDocumentReviewRequestsQuery()
 	const conversationsQ = useConversationsQuery()
+	const enpRequestsQ = useEnpNotarialRequestsQuery(Boolean(userId))
+	const myRequestsQ = useMyNotarialRequestsQuery(Boolean(userId))
 	// Shared with Sessions / Transactions so payment and guest-invite refreshes hit one cache.
 	// Guest-invite rows are included in list scope for both client and ENP roles.
 	const appointmentsQ = useAppointmentsQuery({
@@ -273,6 +281,18 @@ export function useSiteNotifications() {
 					messagesHref
 				)
 			: []
+		const notarialItems = userId
+			? [
+					...buildNotarialRequestNotifications(enpRequestsQ.data ?? [], "enp").map(item => ({
+						...item,
+						time: formatNotificationTime(new Date(item.sortAt)),
+					})),
+					...buildNotarialRequestNotifications(myRequestsQ.data ?? [], "client").map(item => ({
+						...item,
+						time: formatNotificationTime(new Date(item.sortAt)),
+					})),
+				]
+			: []
 
 		return [
 			...reviewItems,
@@ -281,6 +301,7 @@ export function useSiteNotifications() {
 			...quoteItems,
 			...inviteItems,
 			...messageItems,
+			...notarialItems,
 		].sort((a, b) => b.sortAt - a.sortAt)
 	}, [
 		reviewsQ.data,
@@ -288,6 +309,8 @@ export function useSiteNotifications() {
 		appointments,
 		inviteSigningStates,
 		conversationsQ.data,
+		enpRequestsQ.data,
+		myRequestsQ.data,
 		userId,
 		messagesHref,
 	])

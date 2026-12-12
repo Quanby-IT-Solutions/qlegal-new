@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	buildClientIenSignItems,
+	clientIenFooterSignState,
 	ClientIenSignActions,
 	resolveActiveIenSigningForLiveSign,
 	type ClientIenSignDocument,
@@ -155,5 +156,66 @@ describe("ClientIenSignActions", () => {
 		expect(link.getAttribute("href")).toBe(
 			"/appointments/apt-1/ien-sign?documentFileId=file-a&role=principal"
 		)
+	})
+})
+
+describe("clientIenFooterSignState", () => {
+	const active = { appointmentId: "apt-1", documentFileId: "file-a" }
+
+	it("stays disabled with the signing-link hint until the ENP sends the links", () => {
+		expect(
+			clientIenFooterSignState({
+				documents: [documents[0]!],
+				activeIenSigning: null,
+				currentIndex: 1,
+				actionDisabled: false,
+			})
+		).toEqual({
+			enabled: false,
+			reason: "waiting-link",
+			hint: "Available once your notary sends the signing link.",
+		})
+	})
+
+	it("enables with the existing sign link once the links are sent", () => {
+		expect(
+			clientIenFooterSignState({
+				documents: [documents[0]!],
+				activeIenSigning: active,
+				currentIndex: 1,
+				actionDisabled: false,
+			})
+		).toEqual({
+			enabled: true,
+			href: "/appointments/apt-1/ien-sign?documentFileId=file-a&role=principal",
+		})
+	})
+
+	it("keeps the notary-location disabled state with its own hint", () => {
+		expect(
+			clientIenFooterSignState({
+				documents: [documents[0]!],
+				activeIenSigning: active,
+				currentIndex: 1,
+				actionDisabled: true,
+			})
+		).toEqual({
+			enabled: false,
+			reason: "location",
+			hint: "Available after your notary verifies the signing location.",
+		})
+	})
+
+	it("enables only on the document whose turn it is", () => {
+		const state = clientIenFooterSignState({
+			documents,
+			activeIenSigning: { appointmentId: "apt-1", documentFileId: "file-b" },
+			currentIndex: 2,
+			actionDisabled: false,
+		})
+		expect(state).toEqual({
+			enabled: true,
+			href: "/appointments/apt-1/ien-sign?documentFileId=file-b&role=principal",
+		})
 	})
 })

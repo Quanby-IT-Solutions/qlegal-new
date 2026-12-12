@@ -43,6 +43,8 @@ export function ProfileDatePicker({
 	onChange,
 	placeholder = "Select date",
 	disabled,
+	min,
+	max,
 	"aria-invalid": ariaInvalid,
 	"aria-describedby": ariaDescribedBy,
 }: {
@@ -51,6 +53,10 @@ export function ProfileDatePicker({
 	"onChange": (value: string) => void
 	"placeholder"?: string
 	"disabled"?: boolean
+	/** Inclusive YYYY-MM-DD bound. Days before this are disabled. */
+	"min"?: string
+	/** Inclusive YYYY-MM-DD bound. Days after this are disabled. */
+	"max"?: string
 	"aria-invalid"?: boolean
 	"aria-describedby"?: string
 }) {
@@ -58,8 +64,8 @@ export function ProfileDatePicker({
 	const [open, setOpen] = React.useState(false)
 	const [month, setMonth] = React.useState(() => selected ?? new Date())
 	const [isYearView, setIsYearView] = React.useState(false)
-	const startDate = React.useMemo(() => new Date(1900, 0), [])
-	const endDate = React.useMemo(() => new Date(2040, 11), [])
+	const startDate = React.useMemo(() => parseProfileDate(min ?? "") ?? new Date(1900, 0), [min])
+	const endDate = React.useMemo(() => parseProfileDate(max ?? "") ?? new Date(2040, 11), [max])
 	const years = React.useMemo(
 		() =>
 			eachYearOfInterval({
@@ -113,6 +119,7 @@ export function ProfileDatePicker({
 					defaultMonth={selected ?? month}
 					startMonth={startDate}
 					endMonth={endDate}
+					disabled={[{ before: startDate }, { after: endDate }]}
 					className="overflow-hidden rounded-md border p-2"
 					classNames={{
 						month_caption: "ml-2.5 mr-20 justify-start",

@@ -18,6 +18,18 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("@/features/auth/lib/post-login-redirect", () => ({
 	consumePostLoginRedirect: vi.fn(),
+	savePostLoginRedirect: vi.fn(),
+}))
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({
+		data: {
+			role: "client",
+			termsAcceptedAt: "2026-01-01T00:00:00.000Z",
+			identityStatus: "verified",
+		},
+		isLoading: false,
+		isPending: false,
+	}),
 }))
 vi.mock("@/features/consultation/components/consultation-chat-dialog", () => ({
 	ConsultationChatDialog: ({

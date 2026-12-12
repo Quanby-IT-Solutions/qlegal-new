@@ -19,6 +19,7 @@ import {
 	QuotePaymentChannelEnum,
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
+import { QuoteSigningPartiesSchema } from "../shared/quote-signing-parties.js"
 import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -39,6 +40,7 @@ import {
 	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	EdstCountSchema,
+	EdstStampsSchema,
 	notarialActRequiresEdst,
 } from "./edst.schema.js"
 import { SignerAdmissionModeEnum } from "./signer-admission-mode.js"
@@ -1113,18 +1115,33 @@ const BookingQuoteLineItemBaseSchema = z.object({
 	partySigningStatuses: z
 		.array(
 			z.object({
-				signingStatus: z.enum(["pre_signed", "to_sign"]),
+				/**
+				 * Null is a length-aligned placeholder for a requester-only uploader
+				 * who does not sign (no Pre-signed / Unsigned invent).
+				 */
+				signingStatus: z.enum(["pre_signed", "to_sign"]).nullable(),
 				/** Kept when marking Pre-signed again after a To-sign flip in the same quote. */
 				signedAt: z.string().trim().nullable().optional(),
 				signedLocation: z.string().trim().nullable().optional(),
 			})
 		)
 		.optional(),
+	/**
+	 * Document review quotes: the signers the ENP confirmed for this document (names and
+	 * emails), replacing the client's list. Omitted keeps the client's signers unchanged.
+	 * Booking quotes ignore it.
+	 */
+	signingParties: QuoteSigningPartiesSchema.optional(),
 	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 	edstCount: EdstCountSchema.optional().default(0),
-	/** Whole pesos paid for the stamps. Required when at least one stamp is attached. */
+	/**
+	 * Preferred: shared BIR amount + ATC for the instrument (usually one row). Stamp quantity
+	 * stays in `edstCount`. When multiple rows are sent, amount = sum and ATC = first.
+	 */
+	edstStamps: EdstStampsSchema.optional(),
+	/** Whole pesos paid for the stamps (sum). Legacy single total when `edstStamps` is omitted. */
 	edstAmountPhp: z.number().int().positive().max(999_999_999).optional(),
-	/** BIR ATC code. Required when at least one stamp is attached. */
+	/** BIR ATC code. Legacy single code when `edstStamps` is omitted. */
 	edstAtcCode: z
 		.string()
 		.trim()
@@ -1140,7 +1157,13 @@ function refineBookingQuoteLineItem(
 	ctx: z.RefinementCtx,
 	requireEdst: boolean
 ) {
-	const edstCount = data.edstCount ?? 0
+	const stampList = data.edstStamps ?? []
+	const edstCount =
+		data.edstCount !== undefined && data.edstCount > 0
+			? data.edstCount
+			: stampList.length > 0
+				? stampList.length
+				: 0
 	if (requireEdst && notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
 		ctx.addIssue({
 			code: "custom",
@@ -1148,7 +1171,37 @@ function refineBookingQuoteLineItem(
 			path: ["edstCount"],
 		})
 	}
-	if (edstCount > 0) {
+	if (stampList.length > 0) {
+		// One shared amount/ATC covers any stamp quantity. Only enforce 1:1 when callers
+		// still send a distinct row per stamp.
+		if (
+			stampList.length > 1 &&
+			data.edstCount !== undefined &&
+			data.edstCount !== stampList.length
+		) {
+			ctx.addIssue({
+				code: "custom",
+				message: "eDST stamp count must match the number of stamp amount/ATC rows.",
+				path: ["edstCount"],
+			})
+		}
+		for (const [index, stamp] of stampList.entries()) {
+			if (!stamp.amountPhp || stamp.amountPhp <= 0) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Enter the eDST amount paid.",
+					path: ["edstStamps", index, "amountPhp"],
+				})
+			}
+			if (!stamp.atcCode) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Enter the eDST ATC code.",
+					path: ["edstStamps", index, "atcCode"],
+				})
+			}
+		}
+	} else if (edstCount > 0) {
 		if (data.edstAmountPhp === undefined) {
 			ctx.addIssue({
 				code: "custom",

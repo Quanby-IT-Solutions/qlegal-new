@@ -10,6 +10,7 @@ import {
 	canAccessMeetingLobby,
 	viewerIsHybridIenBookingClient,
 	viewerIsIenGuestInvitee,
+	viewerIsInPersonIenBookingClient,
 } from "./meeting-access"
 
 export type ViewerSessionEntry = {
@@ -31,6 +32,8 @@ export type ViewerSessionEntry = {
  *   yet (`viewerAwaitingAssignment`) goes to the appointment page: the server refuses their
  *   attestation until the notary assigns them.
  * - Hybrid booking client who chose in person: `/ien-sign` as principal.
+ * - Pure in-person (IEN) booking client: `/ien-sign` as principal while the session is live, or
+ *   once the confirmed booking's start window opens (`canStart`).
  * - Everyone else: the lobby, when `canAccessMeetingLobby` allows it.
  */
 export function viewerSessionEntry(
@@ -62,6 +65,17 @@ export function viewerSessionEntry(
 	if (viewerIsHybridIenBookingClient(appointment, viewer.userId)) {
 		if (viewer.viewerSigned) return null
 		if (appointment.status !== "confirmed" && appointment.status !== "in_session") return null
+		return {
+			href: buildIenSignHref({ appointmentId: appointment.id, role: "principal" }) as Route,
+			kind: "sign",
+		}
+	}
+	if (viewerIsInPersonIenBookingClient(appointment, viewer.userId)) {
+		if (viewer.viewerSigned) return null
+		const joinable =
+			appointment.status === "in_session" ||
+			(appointment.status === "confirmed" && appointment.canStart === true)
+		if (!joinable) return null
 		return {
 			href: buildIenSignHref({ appointmentId: appointment.id, role: "principal" }) as Route,
 			kind: "sign",

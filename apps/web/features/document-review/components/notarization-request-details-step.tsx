@@ -14,9 +14,9 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { manilaDateTimeLocalToIso, manilaNowDateTimeLocal } from "@/core/lib/manila-date-bounds"
+import { useIsMobile } from "@/core/hooks/use-mobile"
+import { manilaNowDateTimeLocal } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
-import { TakenSchedulesForDay } from "@/features/appointments/components/taken-schedules-for-day"
 
 import type { WizardNotarizationType } from "../lib/constants"
 import {
@@ -69,7 +69,16 @@ export function NotarizationDocumentInfoFields({
 	showErrors = false,
 	guideKey,
 	holdPurposeError = false,
+	mobileFlat = false,
+	hideNotarialDetails = false,
 }: {
+	/**
+	 * Client upload: the notary picks the notarial act and document type on the quote, so
+	 * only the purpose is asked here, and it is optional.
+	 */
+	hideNotarialDetails?: boolean
+	/** Create transaction page below md: drop the document type hint. */
+	mobileFlat?: boolean
 	/** Guided upload: anchor prefix (`d0`) for this document's fields. */
 	guideKey?: string
 	/** Guided upload: keep "This field is required." hidden until the client leaves or confirms the field. */
@@ -82,8 +91,14 @@ export function NotarizationDocumentInfoFields({
 	showErrors?: boolean
 	enpName?: string | null
 }) {
-	const fieldErrors = notarizationDocumentDetailsFieldErrors(value)
-	const mustBeUnsigned = notarialActRequiresUnsigned(value.notarizationType)
+	const isMobile = useIsMobile()
+	const fieldErrors = notarizationDocumentDetailsFieldErrors(value, {
+		requireDocumentType: !hideNotarialDetails,
+		requirePurpose: !hideNotarialDetails,
+	})
+	const mustBeUnsigned = hideNotarialDetails
+		? false
+		: notarialActRequiresUnsigned(value.notarizationType)
 	const started =
 		value.purposeOfNotarization.trim().length > 0 || value.documentTypeSelection.length > 0
 	const showFieldErrors = showErrors || started
@@ -91,48 +106,63 @@ export function NotarizationDocumentInfoFields({
 	const customDocumentTypeError = showFieldErrors ? fieldErrors.customDocumentType : undefined
 	const [purposeAttempted, setPurposeAttempted] = React.useState(false)
 	const purposeHeld = holdPurposeError && !showErrors && !purposeAttempted
+	// Guided upload: leaving Purpose shows its error even before anything else is filled
+	// (the client form now opens on Purpose, with no document type picked first).
 	const purposeError =
-		showFieldErrors && !purposeHeld ? fieldErrors.purposeOfNotarization : undefined
+		(showFieldErrors || (holdPurposeError && purposeAttempted)) && !purposeHeld
+			? fieldErrors.purposeOfNotarization
+			: undefined
 	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
 	return (
 		<div className="space-y-4">
-			<NotarialCategoryField
-				idPrefix={`${idPrefix}notarial`}
-				value={value.notarizationType}
-				onChange={nextType => onChange({ ...value, notarizationType: nextType })}
-				disabled={disabled}
-				guideAnchor={anchor("act")}
-			/>
-			<div className="space-y-1.5" data-guide-field={anchor("doc-type")}>
-				<Label htmlFor={`${idPrefix}document-type`}>Select Document Type</Label>
-				<p className="text-muted-foreground text-xs">
-					Select the document type that closely matches your document. If you cannot find a
-					suitable match, choose &ldquo;Other&rdquo; and enter the document name.
-				</p>
-				<DocumentInstrumentSelect
-					id={`${idPrefix}document-type`}
-					label=""
-					selected={value.documentTypeSelection}
-					customTitle={value.customDocumentType}
-					onSelectedChange={documentTypeSelection => onChange({ ...value, documentTypeSelection })}
-					onCustomTitleChange={customDocumentType => onChange({ ...value, customDocumentType })}
-					disabled={disabled}
-					options={notarizationDocumentTypeOptionsFor(value.documentTypeSelection)}
-					otherValue={NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE}
-					otherMaxLength={PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH}
-					placeholder={`Select document type${value.notarizationType === "jurat" || notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
-					otherDescription="The notary sees this name when reviewing your request."
-					error={documentTypeError}
-					customTitleError={customDocumentTypeError}
-				/>
-				{mustBeUnsigned ? (
-					<JuratUnsignedReminder title={CLIENT_JURAT_UNSIGNED_TITLE}>
-						{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
-					</JuratUnsignedReminder>
-				) : null}
-			</div>
+			{hideNotarialDetails ? null : (
+				<>
+					<NotarialCategoryField
+						idPrefix={`${idPrefix}notarial`}
+						value={value.notarizationType}
+						onChange={nextType => onChange({ ...value, notarizationType: nextType })}
+						disabled={disabled}
+						guideAnchor={anchor("act")}
+					/>
+					<div className="space-y-1.5" data-guide-field={anchor("doc-type")}>
+						<Label htmlFor={`${idPrefix}document-type`}>Select Document Type</Label>
+						<p className={cn("text-muted-foreground text-xs", mobileFlat && "max-md:hidden")}>
+							Select the document type that closely matches your document. If you cannot find a
+							suitable match, choose &ldquo;Other&rdquo; and enter the document name.
+						</p>
+						<DocumentInstrumentSelect
+							id={`${idPrefix}document-type`}
+							label=""
+							selected={value.documentTypeSelection}
+							customTitle={value.customDocumentType}
+							onSelectedChange={documentTypeSelection =>
+								onChange({ ...value, documentTypeSelection })
+							}
+							onCustomTitleChange={customDocumentType => onChange({ ...value, customDocumentType })}
+							disabled={disabled}
+							options={notarizationDocumentTypeOptionsFor(value.documentTypeSelection)}
+							otherValue={NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE}
+							otherMaxLength={PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH}
+							placeholder={`Select document type${value.notarizationType === "jurat" || notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
+							otherDescription="The notary sees this name when reviewing your request."
+							error={documentTypeError}
+							customTitleError={customDocumentTypeError}
+						/>
+						{mustBeUnsigned ? (
+							<JuratUnsignedReminder title={CLIENT_JURAT_UNSIGNED_TITLE}>
+								{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
+							</JuratUnsignedReminder>
+						) : null}
+					</div>
+				</>
+			)}
 			<div className="space-y-1.5" data-guide-field={anchor("purpose")}>
 				<Label htmlFor={`${idPrefix}purpose`}>Purpose of notarization or notarial request</Label>
+				{hideNotarialDetails ? (
+					<p id={`${idPrefix}purpose-helper`} className="text-muted-foreground text-xs">
+						Optional. Your notary can also ask you about it in the chat.
+					</p>
+				) : null}
 				<Input
 					id={`${idPrefix}purpose`}
 					value={value.purposeOfNotarization}
@@ -143,6 +173,8 @@ export function NotarizationDocumentInfoFields({
 					}}
 					disabled={disabled}
 					placeholder="Why do you need this document notarized or this notarial request?"
+					// iOS offers contact / address autofill on free text; it covers the form.
+					autoComplete={mobileFlat && isMobile ? "off" : undefined}
 					aria-invalid={purposeError ? true : undefined}
 					aria-describedby={
 						[`${idPrefix}purpose-helper`, purposeError ? `${idPrefix}purpose-error` : null]
@@ -150,7 +182,7 @@ export function NotarizationDocumentInfoFields({
 							.join(" ") || undefined
 					}
 				/>
-				
+
 				{purposeError ? (
 					<p
 						id={`${idPrefix}purpose-error`}
@@ -165,6 +197,28 @@ export function NotarizationDocumentInfoFields({
 	)
 }
 
+/** Mobile create transaction: fields sit on the page, not in a card. */
+export const MOBILE_FLAT_CARD =
+	"max-md:gap-2 max-md:overflow-visible max-md:rounded-none max-md:bg-transparent max-md:py-0 max-md:ring-0"
+
+/** Calendar with a clock, for the mobile appointment field. */
+function CalendarClockGlyph({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
+			<path d="M16 2v3M8 2v3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+			<path d="M3.5 9h17" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+			<rect x="3" y="4" width="18" height="17" rx="3" stroke="currentColor" strokeWidth="1.7" />
+			<path
+				d="M12 13v3l2 1"
+				stroke="currentColor"
+				strokeWidth="1.7"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	)
+}
+
 /** One appointment time for the whole request. */
 export function NotarizationAppointmentCard({
 	scheduledNotarizationAt,
@@ -172,24 +226,26 @@ export function NotarizationAppointmentCard({
 	disabled = false,
 	showErrors = false,
 	scheduleError = null,
-	enpId = null,
-	inviteToken = null,
-	sessionMode = null,
-	holdMinutes,
+	mobileFlat = false,
 }: {
+	/**
+	 * Create transaction page below md: no card, no description or field label, and a
+	 * "Select date and time" placeholder with a calendar icon on the field.
+	 */
+	mobileFlat?: boolean
 	scheduledNotarizationAt: string
 	onScheduleChange: (scheduledNotarizationAt: string) => void
 	disabled?: boolean
 	showErrors?: boolean
 	/** Server slot conflict (e.g. CONSULTATION_SLOT_TAKEN_MESSAGE) after submit. */
 	scheduleError?: string | null
-	/**
-	 * Locked ENP for Taken on this day. Invite token optional (QR); directory /
-	 * Book Notarization lock uses enpId alone.
-	 */
+	/** @deprecated Taken on this day is no longer shown for notarization; kept so callers compile. */
 	enpId?: string | null
+	/** @deprecated No longer used. */
 	inviteToken?: string | null
+	/** @deprecated No longer used. */
 	sessionMode?: "remote" | "in_person" | "hybrid" | null
+	/** @deprecated No longer used. */
 	holdMinutes?: number
 }) {
 	const appointmentValidation = validateNotarizationAppointment(scheduledNotarizationAt)
@@ -200,40 +256,66 @@ export function NotarizationAppointmentCard({
 			: undefined
 	const conflictError = scheduleError?.trim() || undefined
 	const appointmentError = conflictError ?? validationError
-	const scheduledAtIso = manilaDateTimeLocalToIso(scheduledNotarizationAt)
-	const showTakenSchedules = Boolean(enpId?.trim())
 	return (
-		<Card data-guide-field="appointment">
-			<CardHeader>
+		<Card data-guide-field="appointment" className={cn(mobileFlat && MOBILE_FLAT_CARD)}>
+			<CardHeader className={cn(mobileFlat && "max-md:px-0")}>
 				<CardTitle
-					className={cn(conflictError ? "text-destructive" : undefined)}
+					className={cn(
+						conflictError ? "text-destructive" : undefined,
+						mobileFlat && "max-md:text-[15px] max-md:font-semibold"
+					)}
 				>
 					Preferred notarization appointment
 				</CardTitle>
-				<CardDescription>One appointment time for every document in this request.</CardDescription>
+				<CardDescription className={cn(mobileFlat && "max-md:hidden")}>
+					One appointment time for every document in this request.
+				</CardDescription>
 			</CardHeader>
-			<CardContent className="space-y-1.5">
-				<Label htmlFor="upload-notarization-schedule">Appointment time (PHT)</Label>
-				<Input
-					id="upload-notarization-schedule"
-					type="datetime-local"
-					min={manilaNowDateTimeLocal()}
-					value={scheduledNotarizationAt}
-					onChange={event => onScheduleChange(event.target.value)}
-					disabled={disabled}
-					aria-invalid={appointmentError ? true : undefined}
-					aria-describedby={
-						[
-							"upload-notarization-schedule-helper",
-							appointmentError ? "upload-notarization-schedule-error" : null,
-						]
-							.filter(Boolean)
-							.join(" ") || undefined
-					}
-					className={cn(
-						conflictError && "border-destructive focus-visible:ring-destructive/30"
-					)}
-				/>
+			<CardContent className={cn("space-y-1.5", mobileFlat && "max-md:px-0")}>
+				<Label
+					htmlFor="upload-notarization-schedule"
+					className={cn(mobileFlat && "max-md:sr-only")}
+				>
+					Appointment time (PHT)
+				</Label>
+				<div className="relative">
+					<Input
+						id="upload-notarization-schedule"
+						type="datetime-local"
+						min={manilaNowDateTimeLocal()}
+						value={scheduledNotarizationAt}
+						onChange={event => onScheduleChange(event.target.value)}
+						disabled={disabled}
+						aria-invalid={appointmentError ? true : undefined}
+						aria-describedby={
+							[
+								"upload-notarization-schedule-helper",
+								appointmentError ? "upload-notarization-schedule-error" : null,
+							]
+								.filter(Boolean)
+								.join(" ") || undefined
+						}
+						className={cn(
+							conflictError && "border-destructive focus-visible:ring-destructive/30",
+							mobileFlat &&
+								"max-md:pr-10 max-md:text-left max-md:[&::-webkit-calendar-picker-indicator]:absolute max-md:[&::-webkit-calendar-picker-indicator]:inset-0 max-md:[&::-webkit-calendar-picker-indicator]:size-full max-md:[&::-webkit-calendar-picker-indicator]:opacity-0 max-md:[&::-webkit-date-and-time-value]:text-left",
+							mobileFlat && !scheduledNotarizationAt && "max-md:text-transparent"
+						)}
+					/>
+					{mobileFlat ? (
+						<>
+							{scheduledNotarizationAt ? null : (
+								<span
+									aria-hidden="true"
+									className="text-muted-foreground pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-base md:hidden"
+								>
+									Select date and time
+								</span>
+							)}
+							<CalendarClockGlyph className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-[18px] -translate-y-1/2 md:hidden" />
+						</>
+					) : null}
+				</div>
 				<p id="upload-notarization-schedule-helper" className="text-muted-foreground text-xs">
 					This is the appointment time, not the date the document was signed.
 				</p>
@@ -245,15 +327,6 @@ export function NotarizationAppointmentCard({
 					>
 						{appointmentError}
 					</p>
-				) : null}
-				{showTakenSchedules ? (
-					<TakenSchedulesForDay
-						scheduledAt={scheduledAtIso}
-						enpId={enpId}
-						inviteToken={inviteToken}
-						sessionMode={sessionMode}
-						holdMinutes={holdMinutes}
-					/>
 				) : null}
 			</CardContent>
 		</Card>

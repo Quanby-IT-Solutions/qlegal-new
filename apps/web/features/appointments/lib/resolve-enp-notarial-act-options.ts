@@ -7,12 +7,12 @@ const ALL_ACTS: NotarizationType[] = [
 	"jurat",
 	"oath_affirmation",
 	"signature_witnessing",
-	"copy_certification",
-	"inspection_request",
-	"reproduction_request",
 ]
 
 /**
+ * RON-143: only the four notarial acts are quoted for new work. Certified True Copy, inspection
+ * and reproduction start from Notarized (an existing record keeps its type).
+ *
  * Acts the ENP may quote — from `directorySpecializations`; empty profile list means all acts.
  * Signature witnessing is always included: Rules on eNotarization cover it alongside
  * acknowledgment, jurat, and oath/affirmation, even when older profiles omit it.

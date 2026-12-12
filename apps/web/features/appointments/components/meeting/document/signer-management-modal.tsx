@@ -6,6 +6,7 @@ import {
 	ArrowLeft01Icon,
 	ArrowRight01Icon,
 	ArrowUp01Icon,
+	Cancel01Icon,
 	Mail01Icon,
 	UserIcon,
 	UserMultiple02Icon,
@@ -39,6 +40,8 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { SheetContent } from "@/core/components/ui/sheet"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
@@ -55,7 +58,13 @@ import {
 	type SignerParticipant,
 	type SignerRole,
 } from "./meeting-signer-types"
-import { countsTowardDocumentSignerCap, formatPresignedPartyBadge } from "./presigned-party"
+import {
+	countsTowardDocumentSignerCap,
+	defaultLiveSignerUserIds,
+	filterLiveRosterSignerUserIds,
+	formatPresignedPartyBadge,
+	isPresignedMeetingParty,
+} from "./presigned-party"
 import {
 	buildSigningOrder,
 	moveSigningOrder,
@@ -64,6 +73,55 @@ import {
 } from "./signing-order"
 
 type WizardStep = "invite" | "select" | "roles" | "order"
+
+/**
+ * Mobile sheet header Back. Order goes to Select when Roles was skipped (ENP only: no live
+ * signer besides the notary), otherwise to Roles.
+ */
+export function signerWizardBackStep(
+	step: WizardStep,
+	args: { atSessionInviteCap: boolean; liveSignerCount: number }
+): WizardStep | null {
+	switch (step) {
+		case "invite":
+			return null
+		case "select":
+			return args.atSessionInviteCap ? null : "invite"
+		case "roles":
+			return "select"
+		case "order":
+			return args.liveSignerCount === 0 ? "select" : "roles"
+	}
+}
+
+const WIZARD_STEP_TITLE: Record<WizardStep, string> = {
+	invite: "Invite Witness or Principal",
+	select: "Select Signers",
+	roles: "Confirm Roles",
+	order: "Set Signing Order",
+}
+
+/** Stable default: a fresh `{}` per render re-ran the open effect (and its setState) forever. */
+const NO_SIGNER_APPEARANCES: Record<string, SignerAppearance> = {}
+
+const SHEET_FOOTER_BUTTON = "h-12 w-full rounded-xl text-base font-semibold"
+
+/** Desktop keeps the centered dialog; phones (< 768px) get a bottom sheet. */
+function SignerWizardContent({ mobile, children }: { mobile: boolean; children: React.ReactNode }) {
+	if (mobile) {
+		return (
+			<SheetContent
+				side="bottom"
+				showCloseButton={false}
+				data-testid="signer-management-sheet"
+				className="max-h-[92lvh] gap-4 overflow-y-auto overscroll-contain rounded-t-[20px] px-4 pt-0 pb-0"
+			>
+				{children}
+			</SheetContent>
+		)
+	}
+	return <DialogContent className="max-w-lg gap-5 p-6 sm:max-w-xl">{children}</DialogContent>
+}
 
 function lockedRoleFromUploadOrInvite(p: SignerParticipant | undefined): SignerRole | undefined {
 	if (p?.intendedSignerRole === "witness" || p?.intendedSignerRole === "principal") {
@@ -143,7 +201,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	participants,
 	signerUserIds,
 	signerRoles,
-	signerAppearances = {},
+	signerAppearances = NO_SIGNER_APPEARANCES,
 	sessionMode,
 	clientUserId,
 	clientAppearanceMode,
@@ -169,6 +227,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	const [correctInviteEmail, setCorrectInviteEmail] = React.useState<string | null>(null)
 	const queryClient = useQueryClient()
 	const wasOpenRef = React.useRef(false)
+	const isMobile = useIsMobile()
 
 	const enpUserId = React.useMemo(
 		() => participants.find(p => p.role === "enp")?.userId,
@@ -176,6 +235,12 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	)
 	const canInviteParticipants = Boolean(appointmentId)
 	const atSessionInviteCap = !canInviteParticipants || participants.length >= sessionSignerCap
+	// "I'm not a signer" on this document: the uploader is not a choice in Select Signers.
+	const selectableParticipants = React.useMemo(
+		() => participants.filter(p => !p.documentUploaderRequesterOnly),
+		[participants]
+	)
+	const requesterOnlyUploaderHidden = selectableParticipants.length < participants.length
 	const orderOptions = React.useMemo<SigningOrderOptions>(
 		() => ({ enpUserId, uploaderUserId: clientUserId, sessionMode }),
 		[enpUserId, clientUserId, sessionMode]
@@ -236,10 +301,13 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 		setStep(atSessionInviteCap ? "select" : "invite")
 		setInviteDialogOpen(false)
-		const initialSelected = [...signerUserIds]
-		if (enpUserId && !initialSelected.includes(enpUserId)) {
-			initialSelected.push(enpUserId)
-		}
+		// Live signers only — pre_signed parties are auto-included as viewers on save.
+		const initialSelected = defaultLiveSignerUserIds({
+			participants,
+			enpUserId,
+			existingUserIds: signerUserIds,
+			maxSignerCount,
+		})
 		setSelectedUserIds(initialSelected)
 		setRoles(seedRoles(signerRoles))
 		setAppearances(seedAppearances(signerAppearances))
@@ -255,11 +323,17 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		queryClient,
 		atSessionInviteCap,
 		appointmentId,
+		maxSignerCount,
 	])
 
 	const selectedNonEnp = React.useMemo(
-		() => selectedUserIds.filter(id => id !== enpUserId),
-		[selectedUserIds, enpUserId]
+		() =>
+			selectedUserIds.filter(id => {
+				if (id === enpUserId) return false
+				const party = participants.find(p => p.userId === id)
+				return !isPresignedMeetingParty(party)
+			}),
+		[selectedUserIds, enpUserId, participants]
 	)
 
 	const openInvite = React.useCallback((role: GuestInviteRole, lock: boolean) => {
@@ -272,14 +346,17 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		(userId: string, checked: boolean) => {
 			// ENP/notary is always included and cannot be removed from the signing list.
 			if (enpUserId && userId === enpUserId) return
-			if (participants.find(p => p.userId === userId)?.pendingJoin) return
+			const party = participants.find(p => p.userId === userId)
+			if (party?.pendingJoin) return
+			// Pre-signed parties are auto-viewers — Add Signers is only for in-session signers.
+			if (isPresignedMeetingParty(party)) return
 			setSelectedUserIds(prev => {
 				if (checked) {
 					if (prev.includes(userId)) return prev
 					const next = [...prev, userId]
 					const counted = next.filter(id => {
-						const party = participants.find(p => p.userId === id)
-						return countsTowardDocumentSignerCap(party ?? { userId: id }, enpUserId)
+						const row = participants.find(p => p.userId === id)
+						return countsTowardDocumentSignerCap(row ?? { userId: id }, enpUserId)
 					})
 					const total =
 						enpUserId && !counted.includes(enpUserId) ? counted.length + 1 : counted.length
@@ -298,10 +375,13 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	)
 
 	const goNextFromSelect = React.useCallback(() => {
-		const withEnp =
-			enpUserId && !selectedUserIds.includes(enpUserId)
-				? [...selectedUserIds, enpUserId]
-				: selectedUserIds
+		const liveOnly = selectedUserIds.filter(id => {
+			if (enpUserId && id === enpUserId) return true
+			const party = participants.find(p => p.userId === id)
+			if (party?.documentUploaderRequesterOnly) return false
+			return !isPresignedMeetingParty(party)
+		})
+		const withEnp = enpUserId && !liveOnly.includes(enpUserId) ? [...liveOnly, enpUserId] : liveOnly
 		const nonEnp = withEnp.filter(id => id !== enpUserId)
 		if (withEnp.length === 0) {
 			toast.error("Select at least one signer.")
@@ -342,9 +422,30 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	)
 
 	const handleSave = React.useCallback(async () => {
-		const ordered = queuedAdmission
+		const rawOrdered = queuedAdmission
 			? selectedUserIds
 			: buildSigningOrder(orderedUserIds, orderOptions)
+		const ordered = filterLiveRosterSignerUserIds({
+			userIds: rawOrdered,
+			participants,
+			enpUserId,
+		})
+		const dropped = rawOrdered.filter(userId => !ordered.includes(userId))
+		if (dropped.length > 0) {
+			const labels = dropped.map(userId => {
+				const p = participants.find(x => x.userId === userId)
+				if (p?.pendingJoin) return p.email || "an invited person who has not joined yet"
+				if (p && isPresignedMeetingParty(p)) {
+					return `${getFullName(p)} (pre-signed; included as a viewer automatically)`
+				}
+				return p ? `${getFullName(p)} (${p.email})` : "someone who is not in this meeting"
+			})
+			toast.message(
+				labels.length === 1
+					? `Skipped ${labels[0]} — only meeting participants can be live signers.`
+					: `Skipped people who are not live meeting participants: ${labels.join(", ")}.`
+			)
+		}
 		if (!ordered.length) {
 			toast.error("Signing order is empty.")
 			return
@@ -411,6 +512,19 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		[orderedUserIds, orderOptions]
 	)
 
+	const mobileBackStep = signerWizardBackStep(step, {
+		atSessionInviteCap,
+		liveSignerCount: selectedNonEnp.length,
+	})
+	const mobilePrimary =
+		step === "invite"
+			? { label: "Continue", onClick: () => setStep("select") }
+			: step === "select"
+				? { label: "Next", onClick: goNextFromSelect }
+				: step === "roles"
+					? { label: "Next", onClick: goNextFromRoles }
+					: { label: "Save", onClick: () => void handleSave() }
+
 	const stepTitle =
 		step === "invite"
 			? "Invite Witness or Principal"
@@ -427,8 +541,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				: "Invite anyone who must sign as Witness or Principal before you select them on this document."
 			: step === "select"
 				? allowEnpOnly
-					? `The principal already signed. Select any additional parties who still need to sign, or leave ENP only to seal this document (up to ${maxSignerCount} signers).`
-					: `Choose who must sign this instrument (up to ${maxSignerCount} signers including the notary).`
+					? `Select who still needs to sign in this session, or leave ENP only to seal (up to ${maxSignerCount} signers). Already-signed parties are included as viewers automatically.`
+					: `Choose who must sign this instrument in session (up to ${maxSignerCount} signers including the notary). Already-signed parties are included as viewers automatically.`
 				: step === "roles"
 					? isHybrid
 						? "Roles from document upload or invite stay locked. Assign each signer IEN (signing link) or REN (meeting link)."
@@ -449,14 +563,68 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				}}
 				disablePointerDismissal
 			>
-				<DialogContent className="max-w-lg gap-5 p-6 sm:max-w-xl">
-					<DialogHeader>
-						<DialogTitle className="flex items-center gap-2.5 text-base">
-							<HugeiconsIcon icon={UserMultiple02Icon} className="size-5" strokeWidth={2} />
-							{stepTitle}
-						</DialogTitle>
-						<DialogDescription className="text-sm">{stepDescription}</DialogDescription>
-					</DialogHeader>
+				<SignerWizardContent mobile={isMobile}>
+					{isMobile ? (
+						<>
+							<DialogHeader className="bg-popover sticky top-0 z-10 -mx-4 gap-0 border-b px-4 pb-2">
+								<div aria-hidden className="flex h-6 shrink-0 items-center justify-center pt-2">
+									<span className="bg-foreground/80 h-1.5 w-10 rounded-full" />
+								</div>
+								<div className="flex min-h-11 items-center gap-1">
+									{mobileBackStep ? (
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											className="-ml-2 size-10 shrink-0"
+											aria-label={`Back to ${WIZARD_STEP_TITLE[mobileBackStep]}`}
+											onClick={() => setStep(mobileBackStep)}
+										>
+											<HugeiconsIcon icon={ArrowLeft01Icon} className="size-5" strokeWidth={2} />
+										</Button>
+									) : null}
+									<DialogTitle className="flex min-w-0 flex-1 items-center gap-2.5 text-lg font-semibold tracking-tight">
+										{mobileBackStep ? null : (
+											<HugeiconsIcon
+												icon={UserMultiple02Icon}
+												className="size-5 shrink-0"
+												strokeWidth={2}
+											/>
+										)}
+										<span className="truncate">{stepTitle}</span>
+									</DialogTitle>
+									{step === "invite" || step === "select" ? (
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											className="-mr-2 size-10 shrink-0"
+											aria-label="Close"
+											onClick={() => {
+												setInviteDialogOpen(false)
+												onOpenChange(false)
+											}}
+										>
+											<HugeiconsIcon icon={Cancel01Icon} className="size-5" strokeWidth={2} />
+										</Button>
+									) : null}
+								</div>
+							</DialogHeader>
+							{step === "select" ? null : (
+								<DialogDescription className="text-sm leading-snug">
+									{stepDescription}
+								</DialogDescription>
+							)}
+						</>
+					) : (
+						<DialogHeader>
+							<DialogTitle className="flex items-center gap-2.5 text-base">
+								<HugeiconsIcon icon={UserMultiple02Icon} className="size-5" strokeWidth={2} />
+								{stepTitle}
+							</DialogTitle>
+							<DialogDescription className="text-sm">{stepDescription}</DialogDescription>
+						</DialogHeader>
+					)}
 
 					{step === "invite" && !atSessionInviteCap ? (
 						<div className="space-y-3">
@@ -511,18 +679,18 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 								<Alert className="border-border bg-muted/40">
 									<AlertTitle className="text-sm">Pre-signed document</AlertTitle>
 									<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
-										The principal has already signed this upload. The ENP can seal it alone, or you can
-										select any additional parties who still need to sign.
+										Check only parties who still need to sign in this session. Already-signed
+										parties are included as viewers automatically. The ENP can seal alone when
+										nobody else needs to sign.
 									</AlertDescription>
 								</Alert>
 							) : !canInviteParticipants ? (
 								<Alert className="border-border bg-muted/40">
 									<AlertTitle className="text-sm">Parties from this document</AlertTitle>
 									<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
-										People on the uploaded document are listed here. Check the parties to
-										include on the plot. Checked parties who still need to sign are Signers.
-										Checked presigned parties are added as Viewers. Unchecked parties are
-										not included. The notary always signs last.
+										Check only parties who still need to sign in this session — those are the
+										Signers on the plot. Already-signed parties are included as viewers
+										automatically and do not need to be checked. The notary always signs last.
 									</AlertDescription>
 								</Alert>
 							) : !atSessionInviteCap ? (
@@ -543,26 +711,43 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 									</AlertDescription>
 								</Alert>
 							)}
+							{requesterOnlyUploaderHidden ? (
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									The uploader ticked &quot;I&apos;m not a signer&quot; on this document, so they are
+									not listed as a signer here.
+								</p>
+							) : null}
 							<div className="border-border max-h-[28rem] space-y-1 overflow-y-auto rounded-lg border p-2">
-								{participants.map(p => {
+								{selectableParticipants.map(p => {
 									const isEnpParticipant = Boolean(enpUserId && p.userId === enpUserId)
 									const pending = Boolean(p.pendingJoin)
+									const isPresigned = isPresignedMeetingParty(p)
+									// Presigned viewers show checked (included) but stay locked — light blue
+									// vs the ENP's dark primary so they are not mistaken for live signers.
 									const checked =
-										!pending && (isEnpParticipant || selectedUserIds.includes(p.userId))
+										!pending &&
+										(isPresigned || isEnpParticipant || selectedUserIds.includes(p.userId))
 									const inviteRole = p.intendedSignerRole
+									const rowLocked = isEnpParticipant || pending || isPresigned
 									return (
 										<label
 											key={p.userId}
 											className={cn(
 												"hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-md px-3 py-3",
-												checked && "bg-muted/60",
-												(isEnpParticipant || pending) && "cursor-default",
+												checked && !isPresigned && "bg-muted/60",
+												isPresigned && "bg-sky-50 dark:bg-sky-950/30",
+												rowLocked && "cursor-default",
 												pending && "opacity-80"
 											)}
 										>
 											<Checkbox
 												checked={checked}
-												disabled={isEnpParticipant || pending}
+												disabled={rowLocked}
+												className={
+													isPresigned
+														? "disabled:opacity-100 data-checked:border-sky-400 data-checked:bg-sky-200 data-checked:text-sky-800 dark:data-checked:border-sky-500 dark:data-checked:bg-sky-800/60 dark:data-checked:text-sky-100"
+														: undefined
+												}
 												onCheckedChange={v => toggleUser(p.userId, v === true)}
 											/>
 											<HugeiconsIcon
@@ -573,8 +758,20 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											<div className="min-w-0 flex-1">
 												<p className="truncate text-sm font-medium">{getFullName(p)}</p>
 												<p className="text-muted-foreground truncate text-xs">{p.email}</p>
+												{p.onUploadList ? (
+													<p className="mt-1 flex flex-wrap items-center gap-1.5">
+														<span className="border-primary/30 bg-primary/10 text-primary rounded-full border px-2 py-0.5 text-[0.6875rem] leading-tight font-medium">
+															From upload
+														</span>
+														{pending ? (
+															<span className="text-muted-foreground text-[0.6875rem]">
+																Invited, waiting to join
+															</span>
+														) : null}
+													</p>
+												) : null}
 											</div>
-											{isHybrid && !isEnpParticipant ? (
+											{isHybrid && !isEnpParticipant && !isPresigned ? (
 												<span className="bg-muted text-foreground shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">
 													{
 														HYBRID_MODE_LABEL[
@@ -591,18 +788,25 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											{(() => {
 												const presigned = formatPresignedPartyBadge(p)
 												return presigned ? (
-													<span className="bg-muted text-foreground shrink-0 rounded-full border px-2 py-0.5 text-left text-[0.6875rem] leading-tight font-medium">
+													<span className="shrink-0 rounded-full border border-sky-200 bg-sky-100 px-2 py-0.5 text-left text-[0.6875rem] leading-tight font-medium text-sky-900 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-100">
 														<span className="block">{presigned.label}</span>
 														{presigned.detail ? (
-															<span className="text-muted-foreground block font-normal">
+															<span className="block font-normal opacity-80">
 																{presigned.detail}
 															</span>
 														) : null}
+														<span className="mt-0.5 block font-normal opacity-80">
+															Viewer (auto)
+														</span>
 													</span>
 												) : null
 											})()}
 											{isEnpParticipant ? (
 												<span className="text-muted-foreground text-xs">ENP · signs last</span>
+											) : isPresigned ? (
+												<span className="text-xs text-sky-700 dark:text-sky-300">
+													Already signed
+												</span>
 											) : pending || p.role === "guest_signer" ? (
 												<span className="flex shrink-0 flex-col items-end gap-1">
 													<span className="text-muted-foreground text-xs">
@@ -781,66 +985,107 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 						</div>
 					) : null}
 
-					<DialogFooter className="gap-3 sm:justify-between">
-						{step === "invite" ? (
-							<>
-								<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-									Cancel
-								</Button>
-								<Button type="button" onClick={() => setStep("select")}>
-									Continue to Select Signers
-									<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
-								</Button>
-							</>
-						) : null}
-						{step === "select" ? (
-							<>
-								{atSessionInviteCap ? (
+					{isMobile ? (
+						<div
+							data-testid="signer-management-sheet-footer"
+							className="bg-popover sticky bottom-0 z-10 -mx-4 mt-auto grid shrink-0 grid-cols-2 gap-2.5 border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+						>
+							<Button
+								type="button"
+								variant="outline"
+								className={SHEET_FOOTER_BUTTON}
+								onClick={() => onOpenChange(false)}
+							>
+								Cancel
+							</Button>
+							<Button
+								type="button"
+								className={SHEET_FOOTER_BUTTON}
+								disabled={step === "order" && saving}
+								onClick={mobilePrimary.onClick}
+							>
+								{mobilePrimary.label}
+								{step === "order" ? null : <span aria-hidden>›</span>}
+							</Button>
+						</div>
+					) : (
+						<DialogFooter className="gap-3 sm:justify-between">
+							{step === "invite" ? (
+								<>
 									<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 										Cancel
 									</Button>
-								) : (
-									<Button type="button" variant="outline" onClick={() => setStep("invite")}>
+									<Button type="button" onClick={() => setStep("select")}>
+										Continue to Select Signers
+										<HugeiconsIcon
+											icon={ArrowRight01Icon}
+											className="ml-1 size-4"
+											strokeWidth={2}
+										/>
+									</Button>
+								</>
+							) : null}
+							{step === "select" ? (
+								<>
+									{atSessionInviteCap ? (
+										<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+											Cancel
+										</Button>
+									) : (
+										<Button type="button" variant="outline" onClick={() => setStep("invite")}>
+											<HugeiconsIcon
+												icon={ArrowLeft01Icon}
+												className="mr-1 size-4"
+												strokeWidth={2}
+											/>
+											Back
+										</Button>
+									)}
+									<Button type="button" onClick={goNextFromSelect}>
+										Next
+										<HugeiconsIcon
+											icon={ArrowRight01Icon}
+											className="ml-1 size-4"
+											strokeWidth={2}
+										/>
+									</Button>
+								</>
+							) : null}
+							{step === "roles" ? (
+								<>
+									<Button type="button" variant="outline" onClick={() => setStep("select")}>
 										<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
 										Back
 									</Button>
-								)}
-								<Button type="button" onClick={goNextFromSelect}>
-									Next
-									<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
-								</Button>
-							</>
-						) : null}
-						{step === "roles" ? (
-							<>
-								<Button type="button" variant="outline" onClick={() => setStep("select")}>
-									<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
-									Back
-								</Button>
-								<Button type="button" onClick={goNextFromRoles}>
-									Next
-									<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
-								</Button>
-							</>
-						) : null}
-						{step === "order" ? (
-							<>
-								<Button type="button" variant="outline" onClick={() => setStep("roles")}>
-									<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
-									Back
-								</Button>
-								<div className="flex gap-2">
-									<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-										Cancel
+									<Button type="button" onClick={goNextFromRoles}>
+										Next
+										<HugeiconsIcon
+											icon={ArrowRight01Icon}
+											className="ml-1 size-4"
+											strokeWidth={2}
+										/>
 									</Button>
-									<Button type="button" disabled={saving} onClick={() => void handleSave()}>
-										Save
+								</>
+							) : null}
+							{step === "order" ? (
+								<>
+									<Button type="button" variant="outline" onClick={() => setStep("roles")}>
+										<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
+										Back
 									</Button>
-								</div>
-							</>
-						) : null}
-					</DialogFooter>
-				</DialogContent>
+									<div className="flex gap-2">
+										<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+											Cancel
+										</Button>
+										<Button type="button" disabled={saving} onClick={() => void handleSave()}>
+											Save
+										</Button>
+									</div>
+								</>
+							) : null}
+						</DialogFooter>
+					)}
+				</SignerWizardContent>
 			</Dialog>
 
 			{appointmentId ? (

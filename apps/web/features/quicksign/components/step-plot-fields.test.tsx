@@ -121,6 +121,8 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 					paidAt: "2026-11-04T03:45:00+08:00",
 					atcCode: "DS114",
 					edstCount: 1,
+					// d8ab28b2e: a receipt counts as saved only with the stamp amount too.
+					amountPhp: 30,
 				},
 			],
 		},

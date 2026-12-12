@@ -2,11 +2,13 @@
 
 import * as React from "react"
 import {
+	Cancel01Icon,
 	CheckmarkCircle02FreeIcons,
 	Clock01FreeIcons,
 	Loading01FreeIcons,
 	MapPinFreeIcons,
 	ShieldFreeIcons,
+	Tick02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -35,6 +37,7 @@ import {
 	useQuickVpnCheck,
 } from "@/features/sessions/api/location-verification.hooks"
 import { BrowserLocationEnable } from "@/features/sessions/components/browser-permission-controls"
+import { LobbyCheckRow } from "@/features/sessions/components/lobby-check-row"
 import { LocationErrorDialog } from "@/features/sessions/components/dialogs/location-error-dialog"
 import { VpnDetectedDialog } from "@/features/sessions/components/dialogs/vpn-detected-dialog"
 import {
@@ -101,6 +104,12 @@ interface LobbyLocationBlockerProps {
 	awaitingLivenessMessage?: string
 	permissionPromptMessage?: string
 	geolocationTimeoutMs?: number
+	/**
+	 * `steps`: a flat heading with Network check and GPS rows (IEN mobile gate). Same pipeline,
+	 * dialogs and recovery controls as the card.
+	 * `row`: one line of the compact lobby checks card. Same pipeline, copy, dialogs and controls.
+	 */
+	variant?: "card" | "steps" | "row"
 }
 
 interface VpnInfo {
@@ -166,6 +175,7 @@ export function LobbyLocationBlocker({
 	awaitingLivenessMessage = "Complete identity liveness above first. Location access will be requested after that step succeeds.",
 	permissionPromptMessage = "Your browser may show a permission prompt — please allow location access.",
 	geolocationTimeoutMs = 45_000,
+	variant = "card",
 }: LobbyLocationBlockerProps) {
 	const { verifyLocation } = useLocationVerification()
 	const {
@@ -665,8 +675,192 @@ export function LobbyLocationBlocker({
 			: locationStatus === "vpn_detected"
 				? "text-red-600"
 				: locationStatus === "verifying" || locationStatus === "checking_location"
-					? "text-muted-foreground animate-spin"
+					? "text-muted-foreground animate-spin motion-reduce:animate-none"
 					: "text-muted-foreground"
+
+	const dialogs = (
+		<>
+			<VpnDetectedDialog
+				open={showVpnDialog}
+				appointmentId={appointmentId}
+				verificationResult={verificationResult}
+				ipInfo={vpnInfo}
+				onRetry={() => void retryVpnCheck()}
+				isRetrying={isRetryingVpn || isVpnChecking}
+			/>
+			<LocationErrorDialog
+				open={showLocationErrorDialog}
+				errorReason={errorReason}
+				userRole={role}
+				details={errorDetails}
+				debugInfo={errorDebug}
+				onRetry={retryVerification}
+				isRetrying={isRetryingLocation}
+			/>
+		</>
+	)
+
+	if (variant === "steps") {
+		const active = livenessVerified && pipelineActive
+		const networkStep: LocationStepState = !active
+			? { state: "wait" }
+			: locationStatus === "checking_vpn"
+				? { state: "spin", status: "Checking…" }
+				: locationStatus === "vpn_detected"
+					? { state: "failed", status: "Blocked" }
+					: { state: "done", status: "Passed" }
+		const gpsStep: LocationStepState =
+			!active || locationStatus === "checking_vpn" || locationStatus === "vpn_detected"
+				? { state: "wait" }
+				: locationStatus === "verified"
+					? { state: "done", status: "Verified" }
+					: locationStatus === "checking_location" || locationStatus === "verifying"
+						? { state: "spin", status: "Verifying…" }
+						: locationStatus === "permission_denied"
+							? { state: "failed", status: "Location off" }
+							: locationStatus === "error" ||
+								  locationStatus === "unavailable" ||
+								  locationStatus === "timeout"
+								? { state: "failed", status: "Failed" }
+								: { state: "wait" }
+		const note = !active
+			? null
+			: locationStatus === "vpn_detected"
+				? verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_OUTSIDE_COUNTRY"
+					? "A device location outside the Philippines can't join this meeting."
+					: verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_GPS_UNAVAILABLE"
+						? "Allow location access and turn off any VPN or private relay, then try again."
+						: 'Turn off any VPN or private relay, then tap "Try again". If you aren\'t using one, use the report option.'
+				: vpnCheckResult?.decision === "warn" && locationStatus !== "verified"
+					? (vpnCheckResult.warning ?? GPS_FIRST_NETWORK_NOTICE)
+					: improvingAccuracyLabel
+		return (
+			<>
+				<section
+					aria-label={title}
+					data-testid="lobby-location-steps"
+					data-state={active ? locationStatus : "idle"}
+					className={cn("min-w-0", !active && "opacity-50", className)}
+				>
+					<h2 className="mb-2 text-[15px] leading-snug font-bold tracking-tight">{title}</h2>
+					<ul className="flex flex-col">
+						<LocationStepRow label="Network check" step={networkStep} />
+						<LocationStepRow label="GPS in the Philippines" step={gpsStep} />
+					</ul>
+					{active && locationStatus === "permission_denied" && !locationRecoveryFailed ? (
+						<div className="pt-3">
+							<BrowserLocationEnable
+								onPosition={acceptBrowserLocation}
+								onDenied={() => setLocationRecoveryFailed(true)}
+							/>
+						</div>
+					) : null}
+					{note ? (
+						<p className="text-muted-foreground pt-2 text-xs leading-snug" role="status">
+							{note}
+						</p>
+					) : null}
+				</section>
+				{dialogs}
+			</>
+		)
+	}
+
+	if (variant === "row") {
+		const active = livenessVerified && pipelineActive
+		const failed =
+			locationStatus === "vpn_detected" ||
+			locationStatus === "error" ||
+			locationStatus === "permission_denied" ||
+			locationStatus === "unavailable" ||
+			locationStatus === "timeout"
+		const rowState = !active
+			? "wait"
+			: locationStatus === "verified"
+				? "done"
+				: failed
+					? "failed"
+					: "spin"
+		const showPreciseLocation = locationStatus === "permission_denied" && !locationRecoveryFailed
+		// Same messages as the card. Only the pre-liveness hint moves behind the chevron.
+		const note = !livenessVerified
+			? null
+			: !pipelineActive
+				? "Check the acknowledgment to start the location check."
+				: locationStatus === "vpn_detected"
+					? verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_OUTSIDE_COUNTRY"
+						? "A device location outside the Philippines can't join this meeting."
+						: verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_GPS_UNAVAILABLE"
+							? "Allow location access and turn off any VPN or private relay, then try again."
+							: 'Turn off any VPN or private relay, then tap "Try again". If you aren\'t using one, use the report option.'
+					: vpnCheckResult?.decision === "warn" && locationStatus !== "verified"
+						? (vpnCheckResult.warning ?? GPS_FIRST_NETWORK_NOTICE)
+						: showPreciseLocation
+							? null
+							: locationStatus !== "verified"
+								? permissionPromptMessage
+								: null
+		return (
+			<>
+				<LobbyCheckRow
+					testId="lobby-location-row"
+					className={className}
+					state={rowState}
+					title={title}
+					status={
+						<span
+							className={cn(
+								rowState === "done" && "font-semibold text-emerald-700",
+								rowState === "failed" && "text-destructive font-semibold"
+							)}
+						>
+							{statusLabel}
+						</span>
+					}
+					autoExpand={active && failed}
+					details={
+						<div className="space-y-1.5">
+							<p className="text-muted-foreground text-xs leading-snug">
+								{description ??
+									(skipVpnCheck
+										? requiresPriorLiveness
+											? "After identity liveness is complete, we request GPS and verify you are in the Philippines."
+											: "We request GPS and verify you are in the Philippines."
+										: requiresPriorLiveness
+											? "After identity liveness is complete, we look at your network and then confirm your device is in the Philippines."
+											: "We look at your network and then confirm your device is in the Philippines.")}
+							</p>
+							{!livenessVerified ? (
+								<p className="text-muted-foreground text-xs leading-snug">
+									{awaitingLivenessMessage}
+								</p>
+							) : null}
+							{showPreciseLocation ? (
+								<div className="pt-1.5">
+									<BrowserLocationEnable
+										onPosition={acceptBrowserLocation}
+										onDenied={() => setLocationRecoveryFailed(true)}
+										touchSize
+										fallbackClassName="h-11 w-full rounded-xl px-4 text-[15px] font-semibold"
+									/>
+								</div>
+							) : null}
+						</div>
+					}
+				>
+					{note ? (
+						<p
+							className="text-muted-foreground mr-2 ml-[34px] pb-1 text-xs leading-snug"
+							role="status"
+						>
+							{note}
+						</p>
+					) : null}
+				</LobbyCheckRow>
+				{dialogs}
+			</>
+		)
+	}
 
 	return (
 		<>
@@ -741,23 +935,47 @@ export function LobbyLocationBlocker({
 				</Card>
 			</div>
 
-			<VpnDetectedDialog
-				open={showVpnDialog}
-				appointmentId={appointmentId}
-				verificationResult={verificationResult}
-				ipInfo={vpnInfo}
-				onRetry={() => void retryVpnCheck()}
-				isRetrying={isRetryingVpn || isVpnChecking}
-			/>
-			<LocationErrorDialog
-				open={showLocationErrorDialog}
-				errorReason={errorReason}
-				userRole={role}
-				details={errorDetails}
-				debugInfo={errorDebug}
-				onRetry={retryVerification}
-				isRetrying={isRetryingLocation}
-			/>
+			{dialogs}
 		</>
+	)
+}
+
+type LocationStepState = {
+	state: "wait" | "spin" | "done" | "failed"
+	status?: string
+}
+
+/** One flat row of the `steps` variant: status icon, label and a short state on the right. */
+function LocationStepRow({ label, step }: { label: string; step: LocationStepState }) {
+	return (
+		<li
+			data-testid="lobby-location-step"
+			data-state={step.state}
+			className="flex min-h-12 items-center gap-3 border-t text-[14.5px] font-semibold last:border-b"
+		>
+			<span
+				aria-hidden
+				className={cn(
+					"flex size-6 shrink-0 items-center justify-center rounded-full",
+					step.state === "done" && "bg-emerald-500 text-white",
+					step.state === "failed" && "bg-destructive text-white",
+					step.state === "spin" &&
+						"border-primary/20 border-t-primary animate-spin border-[2.5px] motion-reduce:animate-none",
+					step.state === "wait" && "border-foreground/20 border-2"
+				)}
+			>
+				{step.state === "done" ? (
+					<HugeiconsIcon icon={Tick02Icon} strokeWidth={2.6} className="size-3.5" />
+				) : step.state === "failed" ? (
+					<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2.6} className="size-3.5" />
+				) : null}
+			</span>
+			<span className="min-w-0 flex-1">{label}</span>
+			{step.status ? (
+				<span className="text-muted-foreground shrink-0 text-[12.5px] font-semibold">
+					{step.status}
+				</span>
+			) : null}
+		</li>
 	)
 }

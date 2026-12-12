@@ -67,9 +67,10 @@ async function fillSharedReceipt(user: ReturnType<typeof userEvent.setup>, trans
 		const raw = button.getAttribute("data-day")
 		if (!raw) return false
 		const parsed = new Date(raw)
-		return Number.isFinite(parsed.getTime()) && parsed.getDate() === 3
+		// Payment date is capped at today (Manila). Hardcoding day 3 fails on the 1st or 2nd.
+		return Number.isFinite(parsed.getTime())
 	})
-	if (!dayButton) throw new Error("Could not find a selectable calendar day 3")
+	if (!dayButton) throw new Error("Could not find a selectable calendar day")
 	await user.click(dayButton)
 	await waitFor(() => expect(dateButtons[0]).not.toHaveAttribute("data-empty", "true"))
 	const timeInputs = screen.getAllByLabelText("Payment time (PHT)")
@@ -120,7 +121,8 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByText("eDST PAID")).toBeVisible()
 		expect(screen.getAllByText("25-0000184-0000417").length).toBeGreaterThan(0)
 		expect(screen.getByText("PHP 30.00")).toBeVisible()
-		expect(screen.getByText("DST114")).toBeVisible()
+		// d8ab28b2e: the ATC now shows on each stamp and on the certificate preview too.
+		expect(screen.getAllByText("DST114")[0]).toBeVisible()
 		expect(screen.getByLabelText("eDST transaction no.")).toBeDisabled()
 		expect(screen.getByLabelText("Entry no.")).toHaveValue("15-003-11-2026")
 		expect(screen.getByText("Locked for this document.")).toBeVisible()
@@ -146,15 +148,21 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByRole("button", { name: "Collapse" })).toBeEnabled()
 	})
 
-	it("explains that multiple stamps on one document share a single BIR receipt", () => {
+	it("explains that multiple stamps share one BIR amount, ATC, and receipt", () => {
 		queryState.data = {
 			editable: true,
 			documents: [{ ...savedDocument, edstCount: 3, transactionNo: null, paidAt: null }],
 		}
 		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
 
-		expect(screen.getByText(/3 stamps on this document share one BIR receipt/i)).toBeVisible()
-		expect(screen.getByText(/Total for all 3 stamps/i)).toBeVisible()
+		expect(
+			screen.getByText(
+				/3 stamps on this document — amount, ATC, transaction number, and payment time are one shared BIR transaction/i
+			)
+		).toBeVisible()
+		expect(screen.queryByText(/Stamp 1 of 3/i)).not.toBeInTheDocument()
+		expect(screen.getByText(/Notarial certificate eDST preview/i)).toBeVisible()
+		expect(screen.queryByText(/preview — 3 stamps/i)).not.toBeInTheDocument()
 		expect(screen.getByText(/Please fill up the BIR eDST Receipt Details/i)).toBeVisible()
 		expect(screen.getByText(/enter the BIR eDST receipt payment details for each document type/i)).toBeVisible()
 	})
@@ -418,5 +426,51 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByRole("button", { name: "Save all (0)" })).toBeDisabled()
 		expect(screen.queryByText(/documents filled/)).not.toBeInTheDocument()
 		expect(sessionStartBlockedByIncompleteEdst(queryState.data!.documents)).toBe(false)
+	})
+
+	it("keeps the mobile card collapsed behind an accordion until it is opened", async () => {
+		const user = userEvent.setup()
+		queryState.data = { editable: true, documents: [unsaved()] }
+		render(<EdstDetailsCard source="appointment" id="apt-1" variant="mobile" />)
+
+		const trigger = screen.getByRole("button", { name: /BIR eDST receipt details/ })
+		expect(trigger).toHaveAttribute("aria-expanded", "false")
+		expect(trigger).toHaveTextContent("Needs details")
+		expect(screen.getByText("Required before signing")).toBeVisible()
+		expect(screen.getByText("Receipt details not saved yet")).toBeVisible()
+		expect(screen.getByTestId("edst-mobile-summary")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Save eDST details" })).not.toBeInTheDocument()
+		expect(
+			screen.queryByText(/enter the BIR eDST receipt payment details for each document type/)
+		).not.toBeInTheDocument()
+
+		await user.click(trigger)
+
+		expect(trigger).toHaveAttribute("aria-expanded", "true")
+		expect(screen.queryByTestId("edst-mobile-summary")).not.toBeInTheDocument()
+		expect(
+			screen.getByText(/enter the BIR eDST receipt payment details for each document type/)
+		).toBeVisible()
+		expect(screen.getByRole("button", { name: "Save eDST details" })).toBeVisible()
+	})
+
+	it("renders the mobile card always expanded with no accordion when alwaysExpanded is set", () => {
+		queryState.data = { editable: true, documents: [unsaved()] }
+		render(
+			<EdstDetailsCard source="appointment" id="apt-1" variant="mobile" alwaysExpanded />
+		)
+
+		expect(
+			screen.queryByRole("button", { name: /BIR eDST receipt details/ })
+		).not.toBeInTheDocument()
+		expect(screen.getByText("BIR eDST receipt details")).toBeVisible()
+		expect(screen.getByText("Required before signing")).toBeVisible()
+		expect(screen.getByText("Needs details")).toBeVisible()
+		expect(screen.getByText("Receipt details not saved yet")).toBeVisible()
+		expect(screen.getByTestId("edst-mobile-summary")).toBeVisible()
+		expect(
+			screen.getByText(/enter the BIR eDST receipt payment details for each document type/)
+		).toBeVisible()
+		expect(screen.getByRole("button", { name: "Save eDST details" })).toBeVisible()
 	})
 })

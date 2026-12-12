@@ -6,6 +6,7 @@ import {
 	buildIenReviewSignerParticipants,
 	formatIenReviewPartySummary,
 	ienReviewPartyUserId,
+	ienReviewSignerRosterRows,
 	savedIenReviewSignerCounts,
 	selectedIenReviewUserIdsFromSignatories,
 	signerRolesFromIenReviewParticipants,
@@ -120,10 +121,16 @@ describe("buildIenReviewSignerParticipants", () => {
 			],
 			additionalEnps: [],
 			witnesses: [],
-			presignedViewers: [],
+			presignedViewers: [
+				{
+					firstName: "zcxzcxzcx",
+					lastName: ".",
+					email: "clienttestaccount@yopmail.com",
+				},
+			],
 		})
 	})
-	it("document(245): checked presigned is a Viewer, unchecked parties are omitted", () => {
+	it("document(245): all pre_signed parties are auto Viewers even when unchecked", () => {
 		const parties = [
 			{
 				partyIndex: 0,
@@ -168,8 +175,9 @@ describe("buildIenReviewSignerParticipants", () => {
 		const lukeId = ienReviewPartyUserId("luketest01@yopmail.com")
 		const dasdzxcId = ienReviewPartyUserId("clienttestaccount@yopmail.com")
 		const chanoId = ienReviewPartyUserId("chanomontesor@gmail.com")
+		// Live selection only — pre_signed ids in selectedUserIds are ignored for Signers.
 		const payload = buildIenReviewSetQuoteSignersInput({
-			selectedUserIds: [enp.userId, lukeId, dasdzxcId],
+			selectedUserIds: [enp.userId, lukeId],
 			roles: signerRolesFromIenReviewParticipants(participants),
 			participants,
 			enpUserId: enp.userId,
@@ -177,18 +185,23 @@ describe("buildIenReviewSignerParticipants", () => {
 		expect(payload.additionalPrincipals.map(row => row.email)).toEqual(["luketest01@yopmail.com"])
 		expect(payload.presignedViewers.map(row => row.email)).toEqual([
 			"clienttestaccount@yopmail.com",
+			"chanomontesor@gmail.com",
 		])
 		expect(payload.witnesses).toEqual([])
-		expect(payload.additionalPrincipals.concat(payload.presignedViewers).map(row => row.email)).not.toContain(
-			"chanomontesor@gmail.com"
-		)
 		expect(
 			selectedIenReviewUserIdsFromSignatories({
 				participants,
 				enpUserId: enp.userId,
 				savedEmails: ["luketest01@yopmail.com", "clienttestaccount@yopmail.com"],
 			})
-		).toEqual(expect.arrayContaining([enp.userId, lukeId, dasdzxcId]))
+		).toEqual(expect.arrayContaining([enp.userId, lukeId]))
+		expect(
+			selectedIenReviewUserIdsFromSignatories({
+				participants,
+				enpUserId: enp.userId,
+				savedEmails: ["luketest01@yopmail.com", "clienttestaccount@yopmail.com"],
+			})
+		).not.toContain(dasdzxcId)
 		expect(
 			selectedIenReviewUserIdsFromSignatories({
 				participants,
@@ -216,5 +229,45 @@ describe("buildIenReviewSignerParticipants", () => {
 				])
 			)
 		).toMatch(/1 already signed \(Viewer\)/)
+	})
+})
+
+describe("ienReviewSignerRosterRows (mobile Witnesses card)", () => {
+	const participants = buildIenReviewSignerParticipants({
+		parties: mixedParties,
+		party0Email: "chanomontesor@gmail.com",
+		enp,
+	})
+
+	it("before signers are saved lists only the already-signed party as a Viewer", () => {
+		expect(
+			ienReviewSignerRosterRows({
+				participants,
+				enpUserId: enp.userId,
+				selectedUserIds: [enp.userId],
+				signersConfirmed: false,
+			})
+		).toEqual([
+			{
+				key: ienReviewPartyUserId("clienttestaccount@yopmail.com"),
+				name: "zcxzcxzcx .",
+				sub: "Uploaded party · already signed",
+				viewer: true,
+			},
+		])
+	})
+
+	it("after saving lists live signers, then the ENP (signs last), then Viewers", () => {
+		const rows = ienReviewSignerRosterRows({
+			participants,
+			enpUserId: enp.userId,
+			selectedUserIds: [ienReviewPartyUserId("luketest01@yopmail.com"), enp.userId],
+			signersConfirmed: true,
+		})
+		expect(rows.map(row => [row.name, row.sub, row.viewer])).toEqual([
+			["rfqwedasd ntjyukhjk", "Principal · signs in session", false],
+			["Christian ENP", "ENP · signs last", false],
+			["zcxzcxzcx .", "Uploaded party · already signed", true],
+		])
 	})
 })

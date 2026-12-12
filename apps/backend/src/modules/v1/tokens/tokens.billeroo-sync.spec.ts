@@ -4,7 +4,14 @@ import { splitBonusFirst } from "@/modules/v1/payments/lib/atomic-balance"
 
 import { SPEND_QREDIT_REDEEM_FAILED_MESSAGE, TokensService } from "./tokens.service"
 
-jest.mock("@/config/env.config", () => ({ env: {} }))
+const envState = { BILLEROO_WALLET_SYNC_ENABLED: "true" as "true" | "false" }
+jest.mock("@/config/env.config", () => ({
+	env: {
+		get BILLEROO_WALLET_SYNC_ENABLED() {
+			return envState.BILLEROO_WALLET_SYNC_ENABLED
+		},
+	},
+}))
 
 type Row = Record<string, unknown>
 const walletRows: Row[] = []
@@ -129,6 +136,7 @@ beforeEach(() => {
 	existingLedger.length = 0
 	updates.length = 0
 	inserts.length = 0
+	envState.BILLEROO_WALLET_SYNC_ENABLED = "true"
 	creditPending.mockReset()
 	applyPostpaidDebit.mockReset()
 	debitWallet.mockReset()
@@ -239,6 +247,25 @@ describe("TokensService.syncWalletWithBilleroo", () => {
 		off.internals.loadWalletBuckets.mockResolvedValue(WALLET)
 		await off.svc.syncWalletWithBilleroo("enp-1", "ws-1")
 		expect(off.internals.personalBillerooCompanyCode).not.toHaveBeenCalled()
+	})
+
+	it("skips DB mutations when BILLEROO_WALLET_SYNC_ENABLED is off", async () => {
+		envState.BILLEROO_WALLET_SYNC_ENABLED = "false"
+		const { svc, internals } = makeService()
+		internals.loadWalletBuckets.mockResolvedValue(WALLET)
+		internals.billerooVoucherCountCached.mockResolvedValue(100)
+		walletRows.push({ ...WALLET })
+
+		await expect(svc.syncWalletWithBilleroo("enp-1", "ws-1", { fresh: true })).resolves.toEqual({
+			availableTokens: 3,
+			tokenDebt: 0,
+			bonusTokens: 3,
+			pendingApprovalTokens: 110,
+			billerooAvailableVouchers: null,
+		})
+		expect(internals.billerooVoucherCountCached).not.toHaveBeenCalled()
+		expect(updates).toHaveLength(0)
+		expect(inserts).toHaveLength(0)
 	})
 })
 

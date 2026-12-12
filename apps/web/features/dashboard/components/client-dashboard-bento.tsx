@@ -10,6 +10,7 @@ import {
 	Award04FreeIcons,
 	Calendar03Icon,
 	Call02Icon,
+	Certificate01Icon,
 	CheckmarkCircle02Icon,
 	CreditCardIcon,
 	File01Icon,
@@ -20,6 +21,7 @@ import {
 	Shield01FreeIcons,
 	StampFreeIcons,
 	Upload04Icon,
+	UserMultiple02Icon,
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -35,7 +37,7 @@ import {
 } from "@repo/contracts"
 
 import { brand, isNotarioPh } from "@/core/brand/brand"
-import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
+import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
@@ -48,6 +50,7 @@ import {
 import { cn } from "@/core/lib/utils"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { useGuestInviteSigningStates } from "@/features/appointments/components/ien-guest-session-status-card"
+import { bookingClientIsRequesterOnly } from "@/features/appointments/lib/appointment-requester-only"
 import { viewerSessionEntry } from "@/features/appointments/lib/viewer-session-entry"
 import { firmDashboardWelcome } from "@/features/dashboard/lib/firm-dashboard-welcome"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
@@ -61,8 +64,8 @@ import { StatusPill } from "@/features/notary-directory/components/client-status
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import {
 	clientStatusFromAppointment,
-	isSyntheticClientTransactionTitle,
 	clientStatusFromCtcStage,
+	isSyntheticClientTransactionTitle,
 	type ClientTransactionStatus,
 } from "@/features/notary-directory/lib/client-transaction-rows"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
@@ -78,7 +81,6 @@ import {
 	FlatAccentStat,
 	type ClientStatTone,
 } from "./dashboard-flat-accent"
-import { SignerInviteBanner } from "./signer-invite-banner"
 
 const CLOSED_APPOINTMENT = new Set<Appointment["status"]>(["cancelled", "declined"])
 const CLOSED_REVIEW = new Set<DocumentReviewRequest["status"]>([
@@ -474,9 +476,7 @@ export function ClientActivityBento({
 			appointment =>
 				appointment.viewerIsGuestInvitee === true && signingStates.get(appointment.id) === "sign"
 		)
-		.map(appointment =>
-			viewerSessionEntry(appointment, { userId: profile.id, role: profile.role })
-		)
+		.map(appointment => viewerSessionEntry(appointment, { userId: profile.id, role: profile.role }))
 		.filter((entry): entry is NonNullable<typeof entry> => entry !== null)
 	const identityBlocked = isIdentityBlockedAsDuplicate(profile)
 	const identityNeedsAction = identityBlocked || profile.identityStatus !== "verified"
@@ -503,7 +503,7 @@ export function ClientActivityBento({
 	const uploadsHref = bookAppointmentHref("uploads") as Route
 	const signingHref = bookAppointmentHref("ien-signing") as Route
 	const findLawyerHref = bookAppointmentHref("find-lawyer") as Route
-	const bookNotarizationHref = bookAppointmentHref("find-notary") as Route
+	const bookNotarizationHref = "/transactions/create" as Route
 	const actionHref: Route = identityNeedsAction
 		? kycHref
 		: pendingInvites[0]
@@ -515,7 +515,7 @@ export function ClientActivityBento({
 
 	return (
 		<div className="space-y-4 sm:space-y-5">
-			<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+			<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
 				<div className="flex min-w-0 flex-1 items-center gap-4">
 					<Avatar className="size-12 shrink-0">
 						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
@@ -524,9 +524,7 @@ export function ClientActivityBento({
 						</AvatarFallback>
 					</Avatar>
 					<div className="min-w-0 flex-1">
-						<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>
-							{welcome}
-						</h1>
+						<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>{welcome}</h1>
 						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 							{welcomeDetail}
 						</p>
@@ -541,23 +539,36 @@ export function ClientActivityBento({
 						</div>
 					</div>
 				</div>
-				<div className="flex w-full min-w-0 shrink-0 items-center justify-end gap-2 sm:w-auto">
-					<PageNoticeButton />
+				<div className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 lg:w-auto lg:flex-nowrap">
+					<Link
+						href={findLawyerHref}
+						className={cn(
+							buttonVariants({ variant: "outline" }),
+							"min-h-11 min-w-0 flex-1 lg:flex-none"
+						)}
+					>
+						<HugeiconsIcon icon={UserMultiple02Icon} className="size-4" aria-hidden />
+						Book a Consultation
+					</Link>
+					<Link
+						href={"/notarial-request" as Route}
+						className={cn(
+							buttonVariants({ variant: "outline" }),
+							"min-h-11 min-w-0 flex-1 lg:flex-none"
+						)}
+					>
+						<HugeiconsIcon icon={Certificate01Icon} className="size-4" aria-hidden />
+						Notarial Request
+					</Link>
 					<Link
 						href={bookNotarizationHref}
-						className={cn(buttonVariants(), "min-h-11 min-w-0 flex-1 sm:flex-none")}
+						className={cn(buttonVariants(), "min-h-11 min-w-0 flex-1 lg:flex-none")}
 					>
 						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
-						Book a Notarization
+						Notarize a Document
 					</Link>
 				</div>
 			</div>
-
-			<SignerInviteBanner
-				appointments={appointments}
-				profile={profile}
-				signingStates={signingStates}
-			/>
 
 			<div id="client-overview-stats" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
 				<StatCard
@@ -654,6 +665,12 @@ export function ClientActivityBento({
 									viewerSigned: signingState === "signed" || signingState === "notarized",
 									viewerAwaitingAssignment: signingState === "waiting",
 								})
+								// A booking client who ticked "I'm not a signer" on every document has no session to join.
+								const requesterOnlyClient = bookingClientIsRequesterOnly(
+									reviews,
+									appointment,
+									profile.id
+								)
 								const place = sessionUsesVideoMeeting(appointment.sessionMode)
 									? appointment.sessionMode === "hybrid"
 										? "Hybrid"
@@ -699,7 +716,7 @@ export function ClientActivityBento({
 													{format(new Date(appointment.scheduledAt), "h:mm a")}
 												</p>
 											)}
-											{entry && entry.kind !== "waiting" ? (
+											{entry && entry.kind !== "waiting" && !requesterOnlyClient ? (
 												<Link
 													href={entry.href}
 													className={cn(
@@ -983,6 +1000,8 @@ export function ClientActivityBento({
 					}
 				/>
 			</div>
+
+			<EnotarizationPhNotice />
 
 			<GatedUploadDocumentDialog open={uploadOpen} onOpenChange={setUploadOpen} />
 		</div>

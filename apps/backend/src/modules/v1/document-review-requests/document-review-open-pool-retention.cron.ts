@@ -19,7 +19,7 @@ export class DocumentReviewOpenPoolRetentionCron {
 		private readonly locks: DistributedLockService
 	) {}
 
-	@Cron(CronExpression.EVERY_MINUTE)
+	@Cron(CronExpression.EVERY_MINUTE, { name: "document-review-open-pool-retention" })
 	async sweep(): Promise<void> {
 		await this.locks.withLock("cron:document-review-open-pool-retention", 55_000, async () => {
 			try {

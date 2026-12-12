@@ -146,10 +146,23 @@ describe("local disk signed URLs", () => {
 			const storage = join(root, "storage")
 			await mkdir(join(storage, "qlegal-documents"), { recursive: true })
 			await writeFile(outside, "secret")
-			await symlink(outside, join(storage, "qlegal-documents", "escape.pdf"))
-			await expect(
-				resolveLocalDiskObjectPath(storage, "qlegal-documents", "escape.pdf")
-			).rejects.toMatchObject({ reason: "invalid" })
+			let symlinkCreated = false
+			try {
+				await symlink(outside, join(storage, "qlegal-documents", "escape.pdf"))
+				symlinkCreated = true
+			} catch (error) {
+				const code = (error as NodeJS.ErrnoException).code
+				// Windows blocks symlink creation without Developer Mode / admin (EPERM).
+				// Skip only the escape assertion; keep the real-object stream half.
+				const windowsPrivilege =
+					process.platform === "win32" && (code === "EPERM" || code === "EACCES")
+				if (!windowsPrivilege) throw error
+			}
+			if (symlinkCreated) {
+				await expect(
+					resolveLocalDiskObjectPath(storage, "qlegal-documents", "escape.pdf")
+				).rejects.toMatchObject({ reason: "invalid" })
+			}
 
 			const bytes = Buffer.from("%PDF-1.4 local deed")
 			await writeFile(join(storage, "qlegal-documents", "deed.pdf"), bytes)

@@ -12,6 +12,8 @@ import {
 	type DocumentReviewRequest,
 } from "@repo/contracts"
 
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { orpc } from "@/services/orpc/client"
 import {
 	selectAppointmentList,
@@ -158,6 +160,8 @@ export function ClientPendingQuoteCountdown() {
 	})
 	const externalPaymentStatus = externalPaymentStatusQ.data as BookingQuotePaymentStatus | undefined
 	const externalPaymentProofStatus = externalPaymentStatus?.externalPayment?.proofStatus
+	// Toasts are hidden below md, so the ENP's rejection is shown in the card on phones.
+	const isMobile = useIsMobile()
 	const previousExternalPaymentStatusRef = React.useRef<string | undefined>(undefined)
 	React.useEffect(() => {
 		const appointmentId = appointment?.item.id
@@ -222,6 +226,17 @@ export function ClientPendingQuoteCountdown() {
 						Scheduled {formatSchedule(appointment.item.scheduledAt)}
 					</p>
 				</div>
+
+				{isMobile && externalPaymentProofStatus === "rejected" ? (
+					<Alert variant="destructive" className="mt-2">
+						<AlertTitle>The ENP rejected your payment</AlertTitle>
+						{externalPaymentStatus?.externalPayment?.rejectionReason?.trim() ? (
+							<AlertDescription>
+								{externalPaymentStatus.externalPayment.rejectionReason.trim()}
+							</AlertDescription>
+						) : null}
+					</Alert>
+				) : null}
 
 				{appointment.item.reviewRequest ? (
 					<button

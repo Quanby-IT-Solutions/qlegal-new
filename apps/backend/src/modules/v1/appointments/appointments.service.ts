@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
@@ -161,8 +161,10 @@ import {
 	VISA_CLICK_TO_PAY_LABEL,
 } from "@/services/visa-src/visa-click-to-pay-brand"
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
+import { assertNotarialActForNewWork } from "@/common/notarial/retired-notarial-requests"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { onQuicksignSealed } from "@/common/signing/quicksign-sealed-listeners"
 import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import type { V1Inputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
@@ -218,7 +220,10 @@ import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-mo
 import { cancelIenReviewRequestsForProjects } from "../quicksign/lib/cancel-ien-review-requests"
 import { cancelMeetingReviewRequestsForAppointment } from "../quicksign/lib/cancel-meeting-review-requests"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
-import { reviewFileSigningModeForAppointmentFile } from "../quicksign/lib/review-file-signing-mode"
+import {
+	appointmentUploaderIsRequesterOnly,
+	reviewFileSigningModeForAppointmentFile,
+} from "../quicksign/lib/review-file-signing-mode"
 import {
 	esnappedInvoiceSummary,
 	QuoteEinvoiceService,
@@ -277,6 +282,8 @@ import {
 	meetingStartRequiresOnlinePaymentCoverage,
 } from "./lib/booking-quote-payment"
 import { resolveClientSelectableQuoteChannels as listClientSelectableQuoteChannels } from "./lib/booking-quote-client-channels"
+import { findCtcReviewForQuoteAppointment } from "../document-review-requests/lib/ctc-quote-appointment"
+import { CTC_CASH_ACCEPT_BLOCKED_MESSAGE } from "../document-review-requests/lib/ctc-paid-ready-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import {
 	canEnpCancelAppointment,
@@ -330,7 +337,7 @@ import {
 	computeCashMeetingPaymentBreakdown,
 	computeMeetingPaymentBreakdown,
 	computeTokensMeetingPaymentBreakdown,
-	estimateAppointmentQreditsConsumed,
+	estimateQuoteAppointmentQreditsConsumed,
 } from "./lib/meeting-payment-breakdown"
 import {
 	intentPaidWithSavedPaymentCreditPhp,
@@ -398,6 +405,8 @@ import { resolveUploadLimitMbForAppointment } from "./lib/resolve-upload-limit-m
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
 import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
+	EDST_SESSION_START_BLOCKED_MESSAGE,
+	sessionStartBlockedByIncompleteEdst,
 	sessionStartBlockedByUnreviewedDetails,
 } from "./lib/session-details-review-gate"
 import {
@@ -503,8 +512,9 @@ function resolveMeetingNotarizationType(value: string | null | undefined): Meeti
 }
 
 @Injectable()
-export class AppointmentsService {
+export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 	private readonly log = new Logger(AppointmentsService.name)
+	private unsubscribeQuicksignSealed: (() => void) | null = null
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
@@ -540,6 +550,66 @@ export class AppointmentsService {
 		private readonly enpPresence: EnpPresenceService,
 		private readonly recordingAccessExtensions: RecordingAccessExtensionService
 	) {}
+
+	/**
+	 * After an IEN QSign seal commits, end the linked appointment when the book is ready.
+	 * Without this, the room stays `in_session`, Cancel stays visible, and clients cannot
+	 * treat the upload as finished even though the sealed PDF and ENB act already exist.
+	 */
+	onModuleInit(): void {
+		this.unsubscribeQuicksignSealed = onQuicksignSealed(projectIds =>
+			this.endIenAppointmentsAfterQuicksignSeal(projectIds)
+		)
+	}
+
+	onModuleDestroy(): void {
+		this.unsubscribeQuicksignSealed?.()
+		this.unsubscribeQuicksignSealed = null
+	}
+
+	private async endIenAppointmentsAfterQuicksignSeal(
+		projectIds: readonly string[]
+	): Promise<void> {
+		const ids = [...new Set(projectIds.filter(id => typeof id === "string" && id.length > 0))]
+		if (ids.length === 0) return
+
+		const rows = await db
+			.select({
+				id: quicksignProjects.id,
+				status: quicksignProjects.status,
+				appointmentId: quicksignProjects.appointmentId,
+				enpUserId: quicksignProjects.enpUserId,
+			})
+			.from(quicksignProjects)
+			.where(inArray(quicksignProjects.id, ids))
+
+		const seenAppointments = new Set<string>()
+		for (const row of rows) {
+			if (row.status !== "completed") continue
+			const appointmentId = row.appointmentId?.trim()
+			if (!appointmentId || seenAppointments.has(appointmentId)) continue
+			seenAppointments.add(appointmentId)
+			try {
+				const ended = await this.completeIenQuicksignAppointmentForNotarialBook(
+					appointmentId,
+					row.enpUserId
+				)
+				if (!ended) {
+					this.log.debug(
+						`IEN QuickSign seal for project ${row.id}: appointment ${appointmentId} not ended yet (readiness deferred)`
+					)
+				}
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`IEN QuickSign seal for project ${row.id}: could not publish appointment ${appointmentId}: ${msg}`.slice(
+						0,
+						400
+					)
+				)
+			}
+		}
+	}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
 		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId).catch(() => undefined)
@@ -853,11 +923,14 @@ export class AppointmentsService {
 						}
 					}
 
-					// Stuck live sessions only — do not re-finalize every ended IEN on each book load.
+					// Stuck live sessions: publish/end when the book is ready (seal + ENB).
+					// Missing acts alone still get a populate pass without forcing end.
 					if (row.status === "in_session") {
-						// Viewing the completed documents must not end the live room. The ENP
-						// explicitly publishes/ends it from the meeting controls.
-						if (missingActs) {
+						const ended = await this.completeIenQuicksignAppointmentForNotarialBook(
+							row.appointmentId,
+							enpUserId
+						)
+						if (!ended && missingActs) {
 							this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, now)
 						}
 					} else if (missingActs) {
@@ -4899,6 +4972,8 @@ export class AppointmentsService {
 
 	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		// RON-143: inspection and reproduction start from Notarized, never a new booking.
+		assertNotarialActForNewWork([input.notarizationType])
 		await assertNotarizeModuleEnabled()
 		let canBookAsClient = ctx.role === "client"
 
@@ -5146,7 +5221,9 @@ export class AppointmentsService {
 		const bookedTypeIds = new Set(bookedTypes.map(t => t.id))
 
 		const quotedTotalPhp = input.lineItems.reduce(
-			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
+			(sum, li) =>
+				sum +
+				resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp, li.edstStamps).feePhp,
 			0
 		)
 		/** ₱0 quotes never need a client payment step — lock as waived (except billing). */
@@ -5254,7 +5331,8 @@ export class AppointmentsService {
 			const { feePhp, edstCount, edstAmountPhp } = resolveQuotedFeeAndEdst(
 				item.feePhp,
 				item.edstCount,
-				item.edstAmountPhp
+				item.edstAmountPhp,
+				item.edstStamps
 			)
 			const quoteRemarksIssue = validateNotarialFeeRemarks({
 				feeRemarks: item.feeRemarks,
@@ -5272,6 +5350,7 @@ export class AppointmentsService {
 				edstCount,
 				edstAmountPhp,
 				edstAtcCode: item.edstAtcCode,
+				edstStamps: item.edstStamps,
 			})
 			await db
 				.update(appointmentDocuments)
@@ -5283,6 +5362,7 @@ export class AppointmentsService {
 					edstCount: edst.edstCount,
 					edstAmountCentavos: edst.edstAmountCentavos,
 					edstAtcCode: edst.edstAtcCode,
+					edstStamps: edst.edstStamps,
 				})
 				.where(
 					and(
@@ -5528,6 +5608,27 @@ export class AppointmentsService {
 		// T-007: the client accepting is checked against the assigned ENP, not the caller.
 		await assertAppointmentNotarizationNotFrozen(row)
 		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
+
+		// RON-188: CTC quote shells cannot be marked paid via cash / billed / waived accept.
+		const ctcReview = await findCtcReviewForQuoteAppointment(row.id)
+		if (ctcReview) {
+			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+			const externalConfirmed =
+				succeeded?.provider === "external" &&
+				Boolean(
+					succeeded.metadata &&
+						typeof succeeded.metadata === "object" &&
+						(succeeded.metadata as { confirmedByUserId?: string }).confirmedByUserId
+				)
+			const onlineSettled =
+				succeeded?.status === "succeeded" &&
+				succeeded.provider !== "cash" &&
+				succeeded.provider !== "external"
+			if (!externalConfirmed && !onlineSettled) {
+				throw new ORPCError("BAD_REQUEST", { message: CTC_CASH_ACCEPT_BLOCKED_MESSAGE })
+			}
+			return this.finalizeBookingQuoteAcceptance(row, "online")
+		}
 
 		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
 		if (row.quotePaymentChannel === "waived") {
@@ -7215,7 +7316,10 @@ export class AppointmentsService {
 			return { status: "skipped", reason: "Appointment is not in an active meeting." }
 		}
 		/** Hybrid: the client may appear in person, so a client no-show (and its fee) never applies. */
-		const hybridBlockedReason = clientNoShowCancelBlockedReason({ sessionMode: row.sessionMode })
+		const hybridBlockedReason = clientNoShowCancelBlockedReason({
+			sessionMode: row.sessionMode,
+			uploaderRequesterOnly: await appointmentUploaderIsRequesterOnly(appointmentId),
+		})
 		if (hybridBlockedReason) {
 			return { status: "skipped", reason: hybridBlockedReason }
 		}
@@ -7417,8 +7521,12 @@ export class AppointmentsService {
 		return resolveMeetingSessionFeeTotal(appointmentId)
 	}
 
+	/**
+	 * Qredits billed to the client as the Platform fee. RON-238: a Certified True Copy has none —
+	 * the principal pays only the ENP's fee, and the ENP's wallet is charged 1 Qredit instead.
+	 */
 	private async resolveMeetingQreditsConsumed(appointmentId: string): Promise<number> {
-		const [[row], uploadLimitMb] = await Promise.all([
+		const [[row], uploadLimitMb, ctc] = await Promise.all([
 			db
 				.select({
 					expectedSessionSignerCount: appointments.expectedSessionSignerCount,
@@ -7434,9 +7542,10 @@ export class AppointmentsService {
 				.where(eq(appointments.id, appointmentId))
 				.limit(1),
 			resolveUploadLimitMbForAppointment(appointmentId),
+			findCtcReviewForQuoteAppointment(appointmentId),
 		])
 		if (!row) return 0
-		return estimateAppointmentQreditsConsumed({
+		return estimateQuoteAppointmentQreditsConsumed({
 			expectedSessionSignerCount: row.expectedSessionSignerCount,
 			sessionSignerRoles: row.sessionSignerRoles,
 			sessionMode: row.sessionMode,
@@ -7446,6 +7555,7 @@ export class AppointmentsService {
 			enpRecordingRequested: row.enpRecordingRequested,
 			enpUserId: row.enpUserId,
 			uploadLimitMb,
+			isCtc: Boolean(ctc),
 		})
 	}
 
@@ -9220,9 +9330,21 @@ export class AppointmentsService {
 	): Promise<BookingQuotePaymentStatus> {
 		const row = await this.loadExternalQuoteAppointment(ctx, appointmentId, "enp")
 		await this.assertCtcPaymentDecider(ctx!.userId, row)
-		const intent = assertCanConfirmExternalPayment(
-			await this.quoteExternalPayment.latestOpenIntent(row.id)
-		)
+		const open = await this.quoteExternalPayment.latestOpenIntent(row.id)
+		// RON-187: repeat confirm after a succeeded external intent heals the CTC handoff
+		// instead of throwing the misleading "not set up for direct payment" toast.
+		if (!open) {
+			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
+			if (succeeded?.provider === "external") {
+				await this.healOnlineBookingPaymentSideEffects(
+					row.id,
+					row.clientUserId,
+					row.enpUserId
+				)
+				return this.quotePaymentStatusForRow(row.id)
+			}
+		}
+		const intent = assertCanConfirmExternalPayment(open)
 		const meta = externalIntentMetadata(intent)
 		const [stamped] = await db
 			.update(paymentIntents)
@@ -10648,6 +10770,35 @@ export class AppointmentsService {
 					})
 				}
 			}
+			if (
+				isAssignedEnp &&
+				row.sessionMode === "remote" &&
+				(row.appointmentPurpose ?? "notarization") !== "consultation"
+			) {
+				// Remote REN: incomplete eDST must not fail open via lobby deep-links.
+				const rootId = row.parentAppointmentId ?? row.id
+				const stamped = await db
+					.select({
+						edstTransactionNo: appointmentDocuments.edstTransactionNo,
+						edstPaidAt: appointmentDocuments.edstPaidAt,
+						edstAtcCode: appointmentDocuments.edstAtcCode,
+					})
+					.from(appointmentDocuments)
+					.where(
+						and(
+							eq(appointmentDocuments.appointmentId, rootId),
+							gt(appointmentDocuments.edstCount, 0)
+						)
+					)
+				if (sessionStartBlockedByIncompleteEdst(stamped)) {
+					this.log.warn(
+						`Blocked in_session start for remote appointment ${id}: eDST receipt incomplete (user ${ctx.userId})`
+					)
+					throw new ORPCError("UNPROCESSABLE_CONTENT", {
+						message: EDST_SESSION_START_BLOCKED_MESSAGE,
+					})
+				}
+			}
 			if (isLegacyCommissionHearingAppointment) {
 				if (!isAssignedClient) {
 					throw new ORPCError("FORBIDDEN", {
@@ -10719,7 +10870,9 @@ export class AppointmentsService {
 					})
 				) {
 					const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-					const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
+					// Sum all succeeded meeting_session intents — a later ₱50 extension
+					// top-up must not hide the earlier quote payment.
+					const paidOnline = await this.sumSucceededMeetingSessionPhp(id)
 					let coveredByCard = false
 					if (paidOnline > 0) {
 						// e-Snapped invoices and direct ENP payments are billed without MDR.

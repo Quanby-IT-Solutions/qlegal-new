@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import {
 	formatSigningPartyDate,
 	partySigningStatusLabel,
+	signingPartiesForDisplay,
+	signingPartyCountForDisplay,
 	signingPartyHasStatus,
 	signingPartyStatusLine,
 } from "./signing-party-status"
@@ -49,5 +51,16 @@ describe("signing party status", () => {
 	it("detects when any party has a status", () => {
 		expect(signingPartyHasStatus([{ name: "A" }])).toBe(false)
 		expect(signingPartyHasStatus([{ name: "A", signingStatus: "to_sign" }])).toBe(true)
+	})
+
+	it("excludes a requester-only uploader from the display signing list", () => {
+		const parties = [
+			{ name: "Uploader", requesterOnly: true },
+			{ name: "Sean Palacay", role: "client" },
+		]
+		expect(signingPartyCountForDisplay(parties)).toBe(1)
+		expect(signingPartiesForDisplay(parties)).toEqual([
+			{ party: parties[1], originalIndex: 1, displayIndex: 0 },
+		])
 	})
 })

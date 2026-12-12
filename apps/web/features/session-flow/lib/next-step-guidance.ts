@@ -33,6 +33,13 @@ export type EnpGuidanceGates = {
 	detailsReviewBlocked: boolean
 	/** Needed so ended/complete consultation copy does not talk about notarized documents. */
 	appointmentPurpose?: Appointment["appointmentPurpose"] | null
+	/**
+	 * Confirmed in-person IEN (quicksign) appointments open the IEN session, not
+	 * the meeting lobby. After eDST is saved the next step is "Open IEN session".
+	 */
+	ienInPersonQuicksign?: boolean
+	/** The linked upload finished notarization: the notarized document is published. */
+	notarizationComplete?: boolean
 }
 
 const CLOSED: EnpNextStep = {
@@ -44,10 +51,14 @@ const CLOSED: EnpNextStep = {
 /** ENP action on a paid Certified True Copy (RON-125); screens bind it to Approve / Deny. */
 export const CTC_DECISION_ACTION = "Approve or deny"
 
+/** RON-154: ENP action on a paid Certified True Copy; the ENP certifies alone (no signers). */
+export const CERTIFY_CTC_ACTION = "Certify the copy"
+
 type ReviewGuidanceInput = Pick<
 	DocumentReviewRequest,
 	"status" | "approvedPath" | "notarizationComplete" | "appointmentPurpose"
->
+> &
+	Partial<Pick<DocumentReviewRequest, "ctc">>
 
 const ENP_REVIEW_GUIDANCE: Record<
 	DocumentReviewRequest["status"],
@@ -94,6 +105,14 @@ const ENP_REVIEW_GUIDANCE: Record<
 					waitingOnOthers: false,
 				}
 			}
+			if (request.ctc) {
+				return {
+					action: CERTIFY_CTC_ACTION,
+					instruction:
+						"Payment is confirmed. Certify the fresh ENB copy yourself — no signers are needed. It is released to the principal once sealed.",
+					waitingOnOthers: false,
+				}
+			}
 			return {
 				action: "Open IEN session",
 				instruction: "Details are reviewed. Open the IEN session once the signers are with you.",
@@ -134,8 +153,23 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 		instruction: "Waiting for the client to review and pay your quote.",
 		waitingOnOthers: true,
 	}),
-	confirmed: gates =>
-		gates.detailsReviewBlocked
+	confirmed: gates => {
+		if (gates.ienInPersonQuicksign) {
+			if (gates.detailsReviewBlocked) {
+				return {
+					action: "Save eDST details",
+					instruction:
+						"Review and save the eDST details on this page — the IEN session unlocks after that.",
+					waitingOnOthers: false,
+				}
+			}
+			return {
+				action: "Open IEN session",
+				instruction: "Details are reviewed. Open the IEN session once the signers are with you.",
+				waitingOnOthers: false,
+			}
+		}
+		return gates.detailsReviewBlocked
 			? {
 					action: "Save eDST details",
 					instruction:
@@ -146,12 +180,20 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 					action: "Start session",
 					instruction: "Available once the scheduled window opens.",
 					waitingOnOthers: false,
+				}
+	},
+	in_session: gates =>
+		gates.ienInPersonQuicksign
+			? {
+					action: "Open IEN session",
+					instruction: "The IEN session is live. Open it to continue with the signers.",
+					waitingOnOthers: false,
+				}
+			: {
+					action: "Rejoin session",
+					instruction: "The session is live. Rejoin it if you stepped out.",
+					waitingOnOthers: false,
 				},
-	in_session: () => ({
-		action: "Rejoin session",
-		instruction: "The session is live. Rejoin it if you stepped out.",
-		waitingOnOthers: false,
-	}),
 	ended: gates =>
 		isConsultationOnlyPurpose(gates.appointmentPurpose)
 			? {
@@ -159,11 +201,18 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 					instruction: "This consultation is complete. No further action is needed.",
 					waitingOnOthers: false,
 				}
-			: {
-					action: null,
-					instruction: "The session has ended. The notarized document publishes shortly.",
-					waitingOnOthers: true,
-				},
+			: gates.notarizationComplete
+				? {
+						action: null,
+						instruction:
+							"This notarization is complete. The notarized document has been published.",
+						waitingOnOthers: false,
+					}
+				: {
+						action: null,
+						instruction: "The session has ended. The notarized document publishes shortly.",
+						waitingOnOthers: true,
+					},
 	declined: () => CLOSED,
 	cancelled: () => CLOSED,
 }
@@ -190,6 +239,25 @@ function closedWithReason(outcome: string, reason: string | null | undefined): N
 		instruction: trimmed ? `${outcome}. Reason: ${trimmed}` : `${outcome}.`,
 		waitingOnOthers: false,
 	}
+}
+
+/** RON-141: principal action on an approved Certified True Copy with a sent fee quote. */
+export const PAY_CTC_FEE_ACTION = "Pay fee quote"
+
+/** RON-141 / RON-189: CTC wording for the principal while the fee quote is open (no booking session). */
+export function ctcClientPaymentStep(proofSubmitted: boolean): NextStep {
+	return proofSubmitted
+		? {
+				action: null,
+				instruction: "Waiting for the ENP's confirmation of your payment",
+				waitingOnOthers: true,
+			}
+		: {
+				action: PAY_CTC_FEE_ACTION,
+				instruction:
+					"Your Certified True Copy fee quote is ready. Choose a payment method and pay it so your notary can certify the copy.",
+				waitingOnOthers: false,
+			}
 }
 
 /** SE-6: the action label screens bind to their QChat control. */

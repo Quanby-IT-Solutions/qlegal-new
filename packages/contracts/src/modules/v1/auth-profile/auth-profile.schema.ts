@@ -390,7 +390,7 @@ export const UpdateProfileSchema = z
 		commissionArea: z.string().max(500).optional(),
 		ulasCompliance: z.string().max(255).optional(),
 		ulasNote: z.string().max(500).optional(),
-		ulasDate: z.string().max(40).optional(),
+		ulasDate: z.union([CalendarYmdStringSchema, z.literal("")]).optional().nullable(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
 		servicesProvided: EnpServicesSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),
@@ -505,6 +505,12 @@ export const SessionBootstrapSchema = z.object({
 			})
 			.nullable(),
 	}),
+	/**
+	 * Partner front door the account registered through (`users.signup_channel`), or null.
+	 * The web sends a tagged user to that channel's sign-in page on logout. Optional so older
+	 * bootstrap payloads still parse.
+	 */
+	signupChannel: z.enum(["juannotaryo", "prc", "dfa"]).nullable().optional(),
 })
 
 export const SwitchWorkspaceSchema = z.object({

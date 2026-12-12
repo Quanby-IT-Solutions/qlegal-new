@@ -3,11 +3,20 @@ import type { AppointmentEdstDocument } from "@repo/contracts"
 export const EDST_SESSION_START_BLOCKED_TITLE =
 	"Save the eDST transaction number, payment date, and ATC code before starting this session."
 
-type EdstReceiptFields = Pick<AppointmentEdstDocument, "transactionNo" | "paidAt" | "atcCode">
+type EdstReceiptFields = Pick<
+	AppointmentEdstDocument,
+	"transactionNo" | "paidAt" | "atcCode" | "edstCount" | "stamps" | "amountPhp"
+>
 
-/** Matches the eDST card's Saved badge: transaction number, payment time, and ATC are stored. */
+/** Matches the eDST card's Saved badge: txn, paid time, and shared amount/ATC. */
 export function edstReceiptIsSaved(doc: EdstReceiptFields): boolean {
-	return Boolean(doc.transactionNo?.trim() && doc.paidAt && doc.atcCode?.trim())
+	if (!doc.transactionNo?.trim() || !doc.paidAt) return false
+	const stamps = doc.stamps ?? []
+	if (stamps.length > 0) {
+		const amountPhp = stamps.reduce((sum, stamp) => sum + (stamp.amountPhp || 0), 0)
+		return amountPhp > 0 && Boolean(stamps[0]?.atcCode?.trim())
+	}
+	return Boolean(doc.atcCode?.trim() && (doc.amountPhp ?? 0) > 0)
 }
 
 /**
@@ -19,6 +28,35 @@ export function sessionStartBlockedByIncompleteEdst(
 ): boolean {
 	if (!documents?.length) return false
 	return documents.some(doc => !edstReceiptIsSaved(doc))
+}
+
+/**
+ * Fail closed for Start REN / Enter REN while the eDST list is still loading or failed.
+ * Returning "not blocked" before data arrives let ENPs deep-link into the lobby and skip
+ * the appointment eDST card.
+ */
+export function sessionStartBlockedByEdstQueryState(args: {
+	enabled: boolean
+	documents: readonly EdstReceiptFields[] | undefined
+	hasData: boolean
+}): boolean {
+	if (!args.enabled) return false
+	if (!args.hasData) return true
+	return sessionStartBlockedByIncompleteEdst(args.documents)
+}
+
+/**
+ * Same fail-closed rule for SE-1 View Details / eDST review gates.
+ */
+export function sessionStartBlockedByUnreviewedDetailsQueryState(args: {
+	enabled: boolean
+	documents: readonly EdstReceiptFields[] | undefined
+	hasData: boolean
+	detailsReviewedAt: string | null | undefined
+}): boolean {
+	if (!args.enabled) return false
+	if (!args.hasData) return true
+	return sessionStartBlockedByUnreviewedDetails(args.documents, args.detailsReviewedAt)
 }
 
 /**

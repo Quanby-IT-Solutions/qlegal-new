@@ -105,7 +105,7 @@ The plotter uses pdf.js 5.4.296 from `@repo/signing-ui`, not the app's pdf.js 6.
 
 `pnpm --filter web dev` and `pnpm --filter web build` run that script from `predev` and `prebuild`. A checkout that starts `next dev` directly, or a `public/` directory that never ran the script, has no module for the browser to import, and the plot page stays on "Loading document…". The alias in `apps/web/next.config.ts` (`Pdfjs5296BrowserBuild`) is already on `notario-qsign` (commit `3dc28c1`, still present at `20aef89`). Run `pnpm --filter web sync:signing-pdf-worker` and restart the dev server. The script exits 1 if signing-ui's pdf.js is not exactly 5.4.296. Use the webpack dev script (`pnpm --filter web dev`), not `dev:turbopack`: the alias is a webpack plugin.
 
-`apps/web`'s `build` script runs `node --max-old-space-size=6144 ./node_modules/next/dist/bin/next build --webpack`. That flag is on the Next process itself, so it overrides `NODE_OPTIONS` for the build. Raising `NODE_OPTIONS` does not raise the web build heap. Leave the script at 6144.
+`apps/web`'s `build` script runs `node --max-old-space-size=8192 ./node_modules/next/dist/bin/next build --webpack`. That flag is on the Next process itself, so it overrides `NODE_OPTIONS` for the build. Raising `NODE_OPTIONS` does not raise the web build heap.
 
 `GET http://127.0.0.1:3080/api/v1/health/live` is the liveness route.
 

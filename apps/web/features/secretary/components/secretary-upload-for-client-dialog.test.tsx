@@ -148,7 +148,7 @@ describe("SecretaryUploadForClientDialog", () => {
 		expect(screen.getByRole("heading", { name: "Document details" })).toBeVisible()
 		expect(
 			screen.getByText(
-				/Fill in the same document type, notarial act or request, purpose, and signing parties/i
+				/Fill in the same document type, notarial act, purpose, and signing parties/i
 			)
 		).toBeVisible()
 		expect(screen.getByText("Document details form")).toBeVisible()

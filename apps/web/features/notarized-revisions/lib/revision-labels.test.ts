@@ -22,6 +22,17 @@ describe("SC upload labels", () => {
 		expect(scUploadPhrase("reupload_pending", null)).toBe("SC re-upload pending")
 	})
 
+	it("T-015b: SC failed > SC pending > SC record differs > Synced", () => {
+		expect(scUploadBadge("reupload_failed", "synced", true).label).toBe("SC failed")
+		expect(scUploadBadge("reupload_pending", "synced", true).label).toBe("SC pending")
+		expect(scUploadBadge("uploaded", "synced", true)).toMatchObject({
+			label: "SC record differs",
+			warning: true,
+			muted: false,
+		})
+		expect(scUploadBadge("uploaded", "synced", false).label).toBe("Synced")
+	})
+
 	it("keeps quiet statuses muted", () => {
 		expect(scUploadBadge("uploaded", null)).toMatchObject({ label: "Synced", muted: true })
 		expect(scUploadBadge(null, null)).toMatchObject({ label: "Not sent", muted: true })

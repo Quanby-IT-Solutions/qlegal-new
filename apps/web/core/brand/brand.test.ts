@@ -27,7 +27,14 @@ const SEARCHED = ["app", "core", "features", "services"]
  * The support desks are one set of people answering both front doors, so their contacts
  * keep the QLegal name everywhere — branding them per door would give one desk two names.
  */
-const EXEMPT_FILES = ["features/messages/lib/support-peer-display.ts"]
+/*
+ * The CTC letterhead (RON-140) is the fixed NotarioPH / Quanby Legal header every CTC PDF
+ * carries on both doors, so the screen preview must match it rather than follow the brand.
+ */
+const EXEMPT_FILES = [
+	"features/messages/lib/support-peer-display.ts",
+	"features/legal-templates/lib/ctc-letterhead.ts",
+]
 
 /** Internal names nobody reads: socket helpers, asset paths, CSS classes, this file. */
 const ALLOWED = [

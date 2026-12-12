@@ -158,28 +158,52 @@ function setPurpose(scope: ReturnType<typeof within>, value: string) {
 	fireEvent.change(purposeInput(scope), { target: { value } })
 }
 
+/** Client upload: "Number of signers" replaced the old "Who signs this document?" choice. */
+function setSignerCount(scope: ReturnType<typeof within>, target: number) {
+	const group = within(scope.getByRole("group", { name: "Number of signers" }))
+	for (let guard = 0; guard < 25; guard++) {
+		const shown = Number.parseInt(group.getByRole("status").textContent ?? "", 10)
+		const current = Number.isFinite(shown) ? shown : 0
+		if (current === target) return
+		fireEvent.click(
+			group.getByRole("button", { name: current < target ? "More signers" : "Fewer signers" })
+		)
+	}
+	throw new Error(`Could not set the number of signers to ${target}`)
+}
+
+function signerCount(scope: ReturnType<typeof within>) {
+	return within(scope.getByRole("group", { name: "Number of signers" })).getByRole("status")
+}
+
+/** Hidden documents stay in the DOM under aria-hidden, so look only at the one on screen. */
 function pick(scope: ReturnType<typeof within>, group: string, option: string) {
+	// Client upload: the slim signer rows have no role or "signing for" choice (they default
+	// to principal / individual), and "already signed?" is asked once for the document.
+	if (
+		group === "Who are you signing for?" ||
+		group === "Who is this person signing for?" ||
+		group === "What is this person's role?"
+	)
+		return
+	if (
+		group === "Have you already signed this document?" ||
+		group === "Has this person already signed the document?"
+	) {
+		fireEvent.click(
+			within(
+				screen.getByRole("radiogroup", { name: "Have you already signed this document?" })
+			).getByRole("radio", { name: option })
+		)
+		return
+	}
+	if (group === "Who signs this document?") {
+		setSignerCount(scope, option.startsWith("Only me") ? 1 : 2)
+		return
+	}
 	fireEvent.click(
 		within(scope.getByRole("radiogroup", { name: group })).getByRole("radio", { name: option })
 	)
-}
-
-async function chooseDocumentType(
-	user: ReturnType<typeof userEvent.setup>,
-	scope: ReturnType<typeof within>,
-	name: string
-) {
-	await user.click(scope.getByRole("combobox", { name: "Select Document Type" }))
-	await user.click(await screen.findByRole("option", { name }))
-}
-
-async function chooseNotarialAct(
-	user: ReturnType<typeof userEvent.setup>,
-	scope: ReturnType<typeof within>,
-	name: string
-) {
-	await user.click(scope.getByRole("combobox", { name: "Notarial act" }))
-	await user.click(await screen.findByRole("option", { name }))
 }
 
 function setAppointment() {
@@ -188,18 +212,10 @@ function setAppointment() {
 	})
 }
 
-function signAsUploader(scope: ReturnType<typeof within>, status: "pre_signed" | "to_sign") {
-	pick(scope, "Who signs this document?", "Only me (single party)")
+/** The client only sets how many sign and how they meet; the notary adds the signers. */
+function meetInPerson(scope: ReturnType<typeof within>, signers = 1) {
+	setSignerCount(scope, signers)
 	pick(scope, "How will you meet the notary?", "In person (IEN)")
-	const you = within(scope.getByRole("group", { name: "Your details" }))
-	pick(you, "Who are you signing for?", "Myself (individual)")
-	if (status === "pre_signed") {
-		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-		fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-		fireEvent.change(you.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
-		return
-	}
-	pick(you, "Have you already signed this document?", "No, not yet (for signature)")
 }
 
 async function uploadFiles(container: HTMLElement, names: string[]) {
@@ -261,7 +277,6 @@ describe("Principal upload autofill (QUA-380)", () => {
 		expect(screen.getByText("Document 1 of 2")).toBeInTheDocument()
 		await onDocument(user, "one.pdf", async one => {
 			setPurpose(one, "Bank requirement")
-			await chooseDocumentType(user, one, "Real Estate Deeds")
 		})
 
 		await user.click(autofillCheckbox())
@@ -269,9 +284,6 @@ describe("Principal upload autofill (QUA-380)", () => {
 		expect(autofillCheckbox()).toBeChecked()
 		await onDocument(user, "two.pdf", two => {
 			expect(purposeInput(two)).toHaveValue("Bank requirement")
-			expect(two.getByRole("combobox", { name: "Select Document Type" })).toHaveTextContent(
-				"Real Estate Deeds"
-			)
 			setPurpose(two, "Dest only")
 		})
 		await onDocument(user, "one.pdf", one => {
@@ -306,41 +318,28 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 		await onDocument(user, "one.pdf", async one => {
 			setPurpose(one, "Bank requirement")
-			await chooseDocumentType(user, one, "Real Estate Deeds")
-			signAsUploader(one, "pre_signed")
+			meetInPerson(one, 3)
 		})
 
 		await onDocument(user, "two.pdf", two => {
 			expect(purposeInput(two)).toHaveValue("Bank requirement")
-			expect(two.getByRole("combobox", { name: "Select Document Type" })).toHaveTextContent(
-				"Real Estate Deeds"
-			)
-			expect(
-				within(two.getByRole("radiogroup", { name: "Who signs this document?" })).getByRole(
-					"radio",
-					{ name: "Only me (single party)" }
-				)
-			).toBeChecked()
+			expect(signerCount(two)).toHaveTextContent("3")
 			expect(
 				within(two.getByRole("radiogroup", { name: "How will you meet the notary?" })).getByRole(
 					"radio",
 					{ name: "In person (IEN)" }
 				)
-			).toBeChecked()
-			const you = within(two.getByRole("group", { name: "Your details" }))
-			expect(you.getByRole("radio", { name: "Yes, already signed (pre-signed)" })).toBeChecked()
-			expect(you.getByLabelText("Place signed")).toHaveValue("Quezon City")
+			).toHaveAttribute("aria-checked", "true")
 		})
 	}, 60_000)
 
-	it("copies who signs, meeting mode, and signer answers when autofill is checked", async () => {
+	it("copies the number of signers and the meeting mode when autofill is checked", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		await onDocument(user, "one.pdf", async one => {
-			await chooseDocumentType(user, one, "Real Estate Deeds")
 			setPurpose(one, "Bank requirement")
-			signAsUploader(one, "pre_signed")
+			meetInPerson(one, 2)
 		})
 
 		await user.click(autofillCheckbox())
@@ -348,50 +347,38 @@ describe("Principal upload autofill (QUA-380)", () => {
 		expect(autofillCheckbox()).toBeChecked()
 
 		await onDocument(user, "two.pdf", two => {
-			expect(
-				within(two.getByRole("radiogroup", { name: "Who signs this document?" })).getByRole(
-					"radio",
-					{ name: "Only me (single party)" }
-				)
-			).toBeChecked()
+			expect(signerCount(two)).toHaveTextContent("2")
 			expect(
 				within(two.getByRole("radiogroup", { name: "How will you meet the notary?" })).getByRole(
 					"radio",
 					{ name: "In person (IEN)" }
 				)
-			).toBeChecked()
-			const you = within(two.getByRole("group", { name: "Your details" }))
-			expect(you.getByRole("radio", { name: "Yes, already signed (pre-signed)" })).toBeChecked()
-			expect(you.getByLabelText("Date signed")).toHaveValue("2026-10-30")
-			expect(you.getByLabelText("Place signed")).toHaveValue("Quezon City")
+			).toHaveAttribute("aria-checked", "true")
 		})
 	}, 60_000)
 
-	it("lists a differing acknowledgment and leaves every field unchanged on cancel and escape", async () => {
+	it("lists a differing purpose and leaves every field unchanged on cancel and escape", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		await onDocument(user, "two.pdf", two => {
 			setPurpose(two, "Keep me")
 		})
-		await onDocument(user, "one.pdf", async one => {
-			await chooseNotarialAct(user, one, "Jurat")
+		await onDocument(user, "one.pdf", one => {
 			setPurpose(one, "Court")
 		})
 
 		await user.click(autofillCheckbox())
 		const dialog = await screen.findByRole("alertdialog")
 		expect(dialog).toHaveTextContent("two.pdf")
-		expect(dialog).toHaveTextContent("Notarial act / request: Acknowledgment → Jurat")
+		// The notarial act is the notary's choice on the quote, so it is never compared here.
+		expect(dialog).not.toHaveTextContent("Notarial act")
 		expect(dialog).toHaveTextContent("Purpose of notarization or notarial request: Keep me → Court")
 		await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
 		expect(autofillCheckbox()).not.toBeChecked()
 		await onDocument(user, "two.pdf", two => {
 			expect(purposeInput(two)).toHaveValue("Keep me")
-			expect(two.getByRole("combobox", { name: "Notarial act" })).toHaveTextContent(
-				"Acknowledgment"
-			)
 		})
 
 		await user.click(autofillCheckbox())
@@ -401,9 +388,6 @@ describe("Principal upload autofill (QUA-380)", () => {
 		expect(autofillCheckbox()).not.toBeChecked()
 		await onDocument(user, "two.pdf", two => {
 			expect(purposeInput(two)).toHaveValue("Keep me")
-			expect(two.getByRole("combobox", { name: "Notarial act" })).toHaveTextContent(
-				"Acknowledgment"
-			)
 		})
 	}, 60_000)
 
@@ -510,89 +494,17 @@ describe("Principal upload autofill (QUA-380)", () => {
 		})
 	}, 60_000)
 
-	it("forces unsigned on a copied jurat type and leaves the signer's identity in place", async () => {
+	it("submits independent per-file details with each document's own signer count", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		await onDocument(user, "one.pdf", async one => {
-			signAsUploader(one, "to_sign")
-			await chooseDocumentType(user, one, "Affidavits")
-			setPurpose(one, "Court")
-		})
-		await onDocument(user, "two.pdf", async two => {
-			await chooseDocumentType(user, two, "Real Estate Deeds")
-			setPurpose(two, "Sale")
-			signAsUploader(two, "pre_signed")
-			expect(
-				within(two.getByRole("group", { name: "Your details" })).getByLabelText("Place signed")
-			).toHaveValue("Quezon City")
-		})
-
-		await user.click(autofillCheckbox())
-		await user.click(
-			within(await screen.findByRole("alertdialog")).getByRole("button", {
-				name: "Autofill and overwrite",
-			})
-		)
-		await showDocument(user, "two.pdf")
-		await waitFor(() =>
-			expect(
-				within(card("two.pdf").getByRole("group", { name: "Your details" })).queryByLabelText(
-					"Date signed"
-				)
-			).not.toBeInTheDocument()
-		)
-		expect(
-			within(card("two.pdf").getByRole("group", { name: "Your details" })).getByLabelText(
-				"First name"
-			)
-		).toHaveValue("Ana")
-		expect(
-			within(card("two.pdf").getByRole("group", { name: "Your details" })).getByLabelText(
-				"Last name"
-			)
-		).toHaveValue("Cruz")
-
-		setAppointment()
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
-		const documents = sentDocuments()
-		expect(documents.map(document => document.documentType)).toEqual(["Affidavits", "Affidavits"])
-		expect(documents.map(document => document.purposeOfNotarization)).toEqual(["Court", "Court"])
-		expect(documents[1]!.signingDetails.parties[0]).toMatchObject({
-			name: "Ana Cruz",
-			signingStatus: "to_sign",
-			signedAt: null,
-			signedLocation: null,
-		})
-		expect(documents[1]!.signingDetails.notarizationMode).toBe("in_person")
-	}, 60_000)
-
-	it("submits independent per-file details and keeps a pre-signed signer when the type is not unsigned", async () => {
-		const user = userEvent.setup()
-		const { container } = renderForm(<PrincipalUploadDocumentForm />)
-		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		await onDocument(user, "one.pdf", async one => {
-			await chooseDocumentType(user, one, "Real Estate Deeds")
 			setPurpose(one, "Bank requirement")
-			signAsUploader(one, "to_sign")
+			meetInPerson(one)
 		})
 		await onDocument(user, "two.pdf", async two => {
-			await chooseDocumentType(user, two, "Powers of Attorney (POAs)")
 			setPurpose(two, "Representation")
-			pick(two, "Who signs this document?", "Me and others (multiple parties)")
-			pick(two, "How will you meet the notary?", "In person (IEN)")
-			const you = within(two.getByRole("group", { name: "Your details" }))
-			pick(you, "Who are you signing for?", "Myself (individual)")
-			pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-			fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-			fireEvent.change(you.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
-			const signer = within(two.getByRole("group", { name: "Signer 2" }))
-			fireEvent.change(signer.getByLabelText("First name"), { target: { value: "Maria" } })
-			fireEvent.change(signer.getByLabelText("Last name"), { target: { value: "Clara" } })
-			fireEvent.change(signer.getByLabelText("Email"), { target: { value: "maria@example.com" } })
-			pick(signer, "What is this person's role?", "Witness")
-			pick(signer, "Has this person already signed the document?", "No, not yet (for signature)")
+			meetInPerson(two, 2)
 		})
 
 		await user.click(autofillCheckbox())
@@ -602,31 +514,10 @@ describe("Principal upload autofill (QUA-380)", () => {
 			})
 		)
 		await onDocument(user, "two.pdf", async two => {
-			expect(two.getByRole("combobox", { name: "Select Document Type" })).toHaveTextContent(
-				"Real Estate Deeds"
-			)
-			// Autofill copied document 1's single-party / for-signature answers.
-			expect(
-				within(two.getByRole("radiogroup", { name: "Who signs this document?" })).getByRole(
-					"radio",
-					{ name: "Only me (single party)" }
-				)
-			).toBeChecked()
-			await chooseDocumentType(user, two, "Powers of Attorney (POAs)")
+			// Autofill copied document 1's single signer.
+			expect(signerCount(two)).toHaveTextContent("1")
 			setPurpose(two, "Dest only")
-			pick(two, "Who signs this document?", "Me and others (multiple parties)")
-			pick(two, "How will you meet the notary?", "In person (IEN)")
-			const you = within(two.getByRole("group", { name: "Your details" }))
-			pick(you, "Who are you signing for?", "Myself (individual)")
-			pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-			fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-			fireEvent.change(you.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
-			const signer = within(two.getByRole("group", { name: "Signer 2" }))
-			fireEvent.change(signer.getByLabelText("First name"), { target: { value: "Maria" } })
-			fireEvent.change(signer.getByLabelText("Last name"), { target: { value: "Clara" } })
-			fireEvent.change(signer.getByLabelText("Email"), { target: { value: "maria@example.com" } })
-			pick(signer, "What is this person's role?", "Witness")
-			pick(signer, "Has this person already signed the document?", "No, not yet (for signature)")
+			meetInPerson(two, 2)
 		})
 		await onDocument(user, "one.pdf", one => {
 			setPurpose(one, "Source only")
@@ -636,69 +527,21 @@ describe("Principal upload autofill (QUA-380)", () => {
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
 		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
 		const documents = sentDocuments()
-		expect(documents[0]).toMatchObject({
-			documentType: "Real Estate Deeds",
-			phDocumentType: "deed",
-			purposeOfNotarization: "Source only",
-			notarizationType: "acknowledgment",
-		})
-		expect(documents[1]).toMatchObject({
-			documentType: "Powers of Attorney (POAs)",
-			phDocumentType: "power_of_attorney",
-			purposeOfNotarization: "Dest only",
-			notarizationType: "acknowledgment",
-		})
-		expect(documents[0]!.signingDetails.parties).toHaveLength(1)
-		expect(documents[0]!.signingDetails.parties[0]).toMatchObject({ signingStatus: "to_sign" })
-		expect(documents[1]!.signingDetails.parties).toHaveLength(2)
-		expect(documents[1]!.signingDetails.parties[0]).toMatchObject({
-			name: "Ana Cruz",
-			signingStatus: "pre_signed",
-			signedLocation: "Quezon City",
-		})
-		expect(documents[1]!.signingDetails.parties[1]).toMatchObject({
-			email: "maria@example.com",
-			role: "witness",
-			signingStatus: "to_sign",
-		})
-		expect(JSON.stringify(documents[0])).not.toContain("maria@example.com")
-	}, 60_000)
-
-	it("requires the Other name on each document after autofill", async () => {
-		const user = userEvent.setup()
-		const { container } = renderForm(<PrincipalUploadDocumentForm />)
-		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		await onDocument(user, "one.pdf", async one => {
-			setPurpose(one, "Bank requirement")
-			await chooseDocumentType(user, one, "Others")
-			fireEvent.change(one.getByLabelText("Document type name"), { target: { value: "MOA" } })
-			signAsUploader(one, "to_sign")
-		})
-		await onDocument(user, "two.pdf", async two => {
-			setPurpose(two, "Sale")
-			await chooseDocumentType(user, two, "Others")
-			fireEvent.change(two.getByLabelText("Document type name"), { target: { value: "SPA" } })
-			signAsUploader(two, "to_sign")
-		})
-
-		await user.click(autofillCheckbox())
-		await user.click(
-			within(await screen.findByRole("alertdialog")).getByRole("button", {
-				name: "Autofill and overwrite",
+		expect(documents[0]).toMatchObject({ purposeOfNotarization: "Source only" })
+		expect(documents[1]).toMatchObject({ purposeOfNotarization: "Dest only" })
+		// The notary sets the document type and notarial act on the quote.
+		for (const document of documents) {
+			expect(document.documentType).toBeUndefined()
+			expect(document.phDocumentType).toBeUndefined()
+			expect(document.notarizationType).toBeUndefined()
+			// Only the uploader is sent; the notary adds the other signers on the quote.
+			expect(document.signingDetails.parties).toHaveLength(1)
+			expect(document.signingDetails.parties[0]).toMatchObject({
+				name: "Ana Cruz",
+				signingStatus: "to_sign",
 			})
-		)
-		await onDocument(user, "two.pdf", two => {
-			expect(two.getByLabelText("Document type name")).toHaveValue("MOA")
-			fireEvent.change(two.getByLabelText("Document type name"), { target: { value: "" } })
-		})
-		setAppointment()
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		expect(
-			await screen.findByText("Document 2 (two.pdf): This field is required.")
-		).toBeInTheDocument()
-		expect(
-			screen.queryByText("Document 1 (one.pdf): This field is required.")
-		).not.toBeInTheDocument()
-		expect(createRequest).not.toHaveBeenCalled()
+		}
+		expect(documents[0]!.signingDetails).toMatchObject({ clientPartyCount: 1 })
+		expect(documents[1]!.signingDetails).toMatchObject({ clientPartyCount: 2 })
 	}, 60_000)
 })

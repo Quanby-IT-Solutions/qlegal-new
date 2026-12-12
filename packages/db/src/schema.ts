@@ -48,6 +48,17 @@ export const users = createTable("users", t => ({
 	 * a cron, a webhook, a queued email.
 	 */
 	signupBrand: t.text("signup_brand"),
+	/**
+	 * The partner front door an account was registered through, recorded server-side at sign-up
+	 * and never changed afterwards. `juannotaryo` = registered on the JuanNotario page (the
+	 * JuanPay QR); `prc` = registered on the PRC page (the PRC QR); `dfa` = registered on the DFA page (the DFA QR). Null = a normal
+	 * sign-up, or an account that predates the column. Plain text (no enum/check), so a new
+	 * channel needs no migration.
+	 *
+	 * Signing in through that page later does not set it: only the sign-up does. A tagged
+	 * client's completed notarized documents carry that channel's footer note.
+	 */
+	signupChannel: t.text("signup_channel").$type<"juannotaryo" | "prc" | "dfa">(),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
@@ -1597,6 +1608,68 @@ export const fileObjects = createTable(
 	]
 )
 
+/** One prior digital signature found in an uploaded PDF (see `presignedPdfEvidence`). */
+export type PresignedPdfSignatureRecord = {
+	type: "Sig" | "DocTimeStamp"
+	subFilter: string | null
+	signerName: string | null
+	issuer: string | null
+	issuerOrganization: string | null
+	/** ISO 8601 (UTC), from the CMS signingTime or the signature's `/M`. */
+	signingTime: string | null
+	reason: string | null
+	provider: string | null
+	certification: boolean
+	docMdpPermission: 1 | 2 | 3 | null
+	coversWholeFile: boolean
+}
+
+/**
+ * Evidence for a PDF that was already digitally signed elsewhere (Dropbox Sign, DocuSign, Adobe
+ * Acrobat Sign, …) when it was uploaded for notarization. The untouched original bytes are kept
+ * beside the upload (`original_s3_key`, same bucket) with their SHA-256, and the signatures the
+ * file carried are recorded as read from it (not validated). Certified (DocMDP) files are noted.
+ */
+export const presignedPdfEvidence = createTable(
+	"presigned_pdf_evidence",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		fileObjectId: t
+			.text("file_object_id")
+			.notNull()
+			.unique()
+			.references(() => fileObjects.id, { onDelete: "cascade" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "restrict" }),
+		originalS3Key: t.text("original_s3_key").notNull(),
+		originalSha256: t.text("original_sha256").notNull(),
+		originalSizeBytes: t.bigint("original_size_bytes", { mode: "number" }).notNull(),
+		signatureCount: t.integer("signature_count").notNull(),
+		certified: t.boolean("certified").notNull().default(false),
+		docMdpPermission: t.integer("docmdp_permission"),
+		provider: t.text("provider"),
+		signatures: t
+			.jsonb("signatures")
+			.$type<PresignedPdfSignatureRecord[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
+		/** Set by the application (JS Date) when the upload was inspected. */
+		detectedAt: t.timestamp("detected_at").notNull(),
+	}),
+	t => [
+		index("presigned_pdf_evidence_sub_org_id_idx").on(t.subOrgId),
+		check(
+			"presigned_pdf_evidence_docmdp_permission_chk",
+			sql`${t.docMdpPermission} IS NULL OR ${t.docMdpPermission} BETWEEN 1 AND 3`
+		),
+	]
+)
+
 /**
  * Durable, at-least-once queue for ClamAV scans.  Keeping this in Postgres means
  * uploads remain scan-able across worker deploys and Redis outages.
@@ -1773,6 +1846,21 @@ export const hypervergeTransactions = createTable(
 		/** Final HyperVerge Results payloads, keyed by lookup slot (`default`, `modules`). */
 		hvResultsJson: t.jsonb("hv_results_json"),
 		hvResultsFetchedAt: t.timestamp("hv_results_fetched_at"),
+		/**
+		 * `admin_manual`: a super admin recorded a government ID HyperVerge does not support. Such a
+		 * row has no `hv_transaction_id` and is never read from or synced with HyperVerge.
+		 */
+		source: t
+			.text("source")
+			.notNull()
+			.default("hyperverge")
+			.$type<"hyperverge" | "admin_manual">(),
+		/** Super admin who recorded a manual ID (`source = admin_manual`). */
+		verifiedByUserId: t
+			.text("verified_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		verifiedAt: t.timestamp("verified_at"),
+		adminNotes: t.text("admin_notes"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -3213,8 +3301,8 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	postpaidBillingEnabled: t.boolean("postpaid_billing_enabled").notNull().default(true),
 	/**
 	 * When true, ENPs may pay open monthly postpaid statements (bank transfer / Billeroo invoice).
-	 * When false they still see usage and statements but cannot start payment. Default off until
-	 * superadmin enables collection.
+	 * When false they still see usage and statements but cannot pay in-app (settle via separately
+	 * sent billing statements). Default off until superadmin enables collection.
 	 */
 	postpaidStatementPaymentEnabled: t
 		.boolean("postpaid_statement_payment_enabled")
@@ -3222,7 +3310,8 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 		.default(false),
 	/**
 	 * When true, verified ENP/client users must pass HyperVerge liveness once per Asia/Manila day.
-	 * When false (default), daily liveness is not required; signup KYC and guest session liveness stay on.
+	 * When false (default), daily liveness is not required; signup KYC stays on. Guest/witness
+	 * lobby join no longer requires appointment-scoped session liveness.
 	 */
 	dailyLivenessEnabled: t.boolean("daily_liveness_enabled").notNull().default(false),
 	/** Most postpaid Qredits an ENP may owe (unbilled plus unpaid statements) unless their wallet overrides it. */
@@ -3636,7 +3725,10 @@ export const clientCancellationFeeDebts = createTable(
 	]
 )
 
-/** Per-user-per-workspace token balance (client or ENP; ₱50 = 1 token). */
+/**
+ * Per-user-per-workspace Qredit balance (ENP / Lawyer portal; ₱50 = 1 token).
+ * Table name is historical — clients do not hold Qredits.
+ */
 export const clientTokenWallets = createTable(
 	"client_token_wallets",
 	t => ({
@@ -3706,6 +3798,8 @@ export type ClientTokenLedgerEntryType =
 	| "ren_reschedule"
 	| "enp_full_cancellation"
 	| "enp_reschedule"
+	/** RON-146: 1 Qredit when the originating ENP accepts a reproduction request. */
+	| "notarial_request_processing"
 	| "voucher_redeem"
 	| "billeroo_sync"
 	| "postpaid_settlement"
@@ -6119,6 +6213,249 @@ export const enbAccessRequests = createTable(
 	]
 )
 
+/** RON-144 / RON-145: the e-signed request letter, stored as the record of truth. */
+export type NotarialRecordRequestLetterStored = {
+	/** Template A (inspection) or Template B (reproduction) letter fields, as submitted. */
+	fields: Record<string, unknown>
+	signature: { imageDataUrl: string; signatureType: "drawn" | "typed" | "uploaded" }
+	signedAt: string
+}
+
+/** RON-144 / RON-145: supporting uploads (identity, authority and record lookup only). */
+export type NotarialRecordRequestSupportingFiles = {
+	validIdFileObjectId: string
+	actingOnBehalf: boolean
+	authorityFileObjectId: string | null
+	otherFileObjectIds: string[]
+}
+
+/**
+ * RON-142 — Inspection (Template A) and Reproduction (Template B) requests about an existing ENB
+ * entry. Started only by the record's principal from Notarized, routed only to the originating
+ * ENP (`registry_acts.enp_user_id`). Never offered to the ENP pool.
+ */
+export const notarialRecordRequests = createTable(
+	"notarial_record_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		kind: t.text("kind").notNull().$type<"inspection" | "reproduction">(),
+		status: t.text("status").notNull().default("received"),
+		referenceNo: t.text("reference_no").notNull(),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		registryActId: t
+			.text("registry_act_id")
+			.notNull()
+			.references(() => registryActs.id, { onDelete: "restrict" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		documentFileId: t.text("document_file_id").notNull(),
+		documentTitle: t.text("document_title").notNull(),
+		letter: t.jsonb("letter").notNull().$type<NotarialRecordRequestLetterStored>(),
+		supportingFiles: t
+			.jsonb("supporting_files")
+			.notNull()
+			.$type<NotarialRecordRequestSupportingFiles>(),
+		/** RON-146: the FOR QUANBY LEGAL / ENP USE ONLY block (printed on the ENP's copy). */
+		enpUseOnly: t.jsonb("enp_use_only").$type<Record<string, unknown>>(),
+		/** RON-146: issued notices keyed by document kind (the builder input, as issued). */
+		notices: t
+			.jsonb("notices")
+			.notNull()
+			.default(sql`'{}'::jsonb`)
+			.$type<Record<string, Record<string, unknown>>>(),
+		/** RON-146: what the ENP asked for (pending requirements / unable to verify). */
+		requirementsNote: t.text("requirements_note"),
+		/** RON-146: the principal's answers to a requirements request, newest last. */
+		principalResponses: t
+			.jsonb("principal_responses")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<Array<{ at: string; note: string; fileObjectIds: string[] }>>(),
+		/** RON-146: the 1 Qredit platform processing charge (reproduction, on Accept). */
+		qreditChargedAt: t.timestamp("qredit_charged_at"),
+		/** RON-146: optional ENP processing fee (reproduction). */
+		feePhp: t.integer("fee_php"),
+		feeNotes: t.text("fee_notes"),
+		feePaymentInstructions: t.text("fee_payment_instructions"),
+		feeQuotedAt: t.timestamp("fee_quoted_at"),
+		paymentReference: t.text("payment_reference"),
+		paymentProofFileObjectId: t.text("payment_proof_file_object_id"),
+		paymentSubmittedAt: t.timestamp("payment_submitted_at"),
+		paidAt: t.timestamp("paid_at"),
+		/** RON-147: inspection fulfilment and reproduction release. */
+		attendanceConfirmedAt: t.timestamp("attendance_confirmed_at"),
+		/** The separate, dated ENB access entry the requester e-signed for this inspection. */
+		inspectionEntryId: t
+			.text("inspection_entry_id")
+			.references((): AnyPgColumn => enbAccessRequests.id, { onDelete: "set null" }),
+		inspectionEntrySignedAt: t.timestamp("inspection_entry_signed_at"),
+		outcomeRecordedAt: t.timestamp("outcome_recorded_at"),
+		releaseInstructions: t.text("release_instructions"),
+		releasedAt: t.timestamp("released_at"),
+		/** Status changes, newest last: `{ at, status, byUserId, note? }`. */
+		history: t
+			.jsonb("history")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<
+				Array<{ at: string; status: string; byUserId: string | null; note?: string | null }>
+			>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("notarial_record_requests_reference_no_uidx").on(t.referenceNo),
+		index("notarial_record_requests_client_user_id_idx").on(t.clientUserId),
+		index("notarial_record_requests_enp_user_id_idx").on(t.enpUserId),
+		index("notarial_record_requests_registry_act_id_idx").on(t.registryActId),
+	]
+)
+
+/** Notarial Request (CTC): server-captured snapshot of the matched ENB entry. */
+export type NotarialRequestEnbSnapshot = {
+	registryActId: string
+	entryNumber: string
+	actNumber: string
+	bookNo: string | null
+	pageNo: string | null
+	actType: string
+	title: string
+	executedAt: string
+	dateOfNotarization: string
+	principals: string
+	parties: Array<{ name: string; role: string }>
+	completionStatus: string
+	enpName: string
+	commissionNo: string
+	enpAddress: string
+	enpEmail: string
+	appointmentId: string | null
+}
+
+/** Notarial Request (CTC): the client's uploads (identity, authority, optional own copy). */
+export type NotarialRequestFiles = {
+	validIdFileObjectId: string
+	actingOnBehalf: boolean
+	authorityFileObjectId: string | null
+	notarizedDocumentFileObjectId: string | null
+}
+
+/**
+ * Notarial Request (CTC first) — started from the Notarial Request page by a signed-in client,
+ * addressed to the ENP the client picks, matched to that ENP's ENB entry. The ENP agrees or
+ * disagrees, the client pays NotarioPH after an agreement, and the super admin decides last.
+ * Separate from `notarial_record_requests` (RON-142, started from Notarized).
+ */
+export const notarialRequests = createTable(
+	"notarial_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		type: t.text("type").notNull().default("ctc").$type<"ctc">(),
+		status: t.text("status").notNull().default("submitted"),
+		referenceNo: t.text("reference_no").notNull(),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		/** The ENB entry number exactly as the client typed it. */
+		enteredEntryNo: t.text("entered_entry_no").notNull(),
+		registryActId: t
+			.text("registry_act_id")
+			.notNull()
+			.references(() => registryActs.id, { onDelete: "restrict" }),
+		/** The request letter fields as e-signed (record lines as the client typed them). */
+		letter: t.jsonb("letter").notNull().$type<Record<string, string>>(),
+		signature: t
+			.jsonb("signature")
+			.notNull()
+			.$type<{ imageDataUrl: string; signatureType: "drawn" | "typed" | "uploaded" }>(),
+		signedAt: t.timestamp("signed_at").notNull(),
+		files: t.jsonb("files").notNull().$type<NotarialRequestFiles>(),
+		enbSnapshot: t.jsonb("enb_snapshot").notNull().$type<NotarialRequestEnbSnapshot>(),
+		enpDecision: t.text("enp_decision").$type<"agreed" | "disagreed">(),
+		enpNote: t.text("enp_note"),
+		enpVerification: t.jsonb("enp_verification").$type<Record<string, unknown>>(),
+		enpReasons: t
+			.jsonb("enp_reasons")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		enpReasonOther: t.text("enp_reason_other"),
+		enpDecidedAt: t.timestamp("enp_decided_at"),
+		/** The ENP's e-signature given at Agree; it signs the Notice of Approval. */
+		enpSignature: t
+			.jsonb("enp_signature")
+			.$type<{ imageDataUrl: string; signatureType: "drawn" | "typed" | "uploaded" }>(),
+		enpSignedByUserId: t
+			.text("enp_signed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		enpSignedAt: t.timestamp("enp_signed_at"),
+		feePhp: t.integer("fee_php").notNull().default(550),
+		feeQredits: t.integer("fee_qredits").notNull().default(1),
+		paymentReference: t.text("payment_reference"),
+		paymentProofFileObjectId: t.text("payment_proof_file_object_id"),
+		paymentSubmittedAt: t.timestamp("payment_submitted_at"),
+		paymentRejectedNote: t.text("payment_rejected_note"),
+		paidAt: t.timestamp("paid_at"),
+		paymentConfirmedByUserId: t
+			.text("payment_confirmed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		adminDecision: t.text("admin_decision").$type<"approved" | "declined">(),
+		adminNote: t.text("admin_note"),
+		adminDecidedByUserId: t
+			.text("admin_decided_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		adminDecidedAt: t.timestamp("admin_decided_at"),
+		release: t.jsonb("release").$type<{
+			modeOfRelease: string
+			dateOfRelease: string
+			items: string[]
+			other: string
+		}>(),
+		releasedAt: t.timestamp("released_at"),
+		/** Issued notices keyed by document kind (the builder input, as issued). */
+		notices: t
+			.jsonb("notices")
+			.notNull()
+			.default(sql`'{}'::jsonb`)
+			.$type<Record<string, Record<string, unknown>>>(),
+		history: t
+			.jsonb("history")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<
+				Array<{ at: string; status: string; byUserId: string | null; note?: string | null }>
+			>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("notarial_requests_reference_no_uidx").on(t.referenceNo),
+		index("notarial_requests_client_user_id_idx").on(t.clientUserId),
+		index("notarial_requests_enp_user_id_idx").on(t.enpUserId),
+		index("notarial_requests_status_idx").on(t.status),
+		index("notarial_requests_registry_act_id_idx").on(t.registryActId),
+	]
+)
+
 /** Rule 24-10-14-SC (e): full protest proceedings for drafts, bills, notes. */
 export const registryProtestProceedings = createTable("registry_protest_proceedings", t => ({
 	registryActId: t
@@ -6192,6 +6529,15 @@ export const appointmentDocuments = createTable(
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
 		/** BIR ATC code the ENP entered when attaching the stamps. */
 		edstAtcCode: t.text("edst_atc_code"),
+		/**
+		 * Per-stamp amount (centavos) + ATC. Empty for legacy rows that only have the scalar
+		 * amount/ATC columns. New quotes always write this array.
+		 */
+		edstStamps: t
+			.jsonb("edst_stamps")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ amountCentavos: number; atcCode: string }[]>(),
 		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
 		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote. */
@@ -6463,6 +6809,7 @@ export const documentReviewRequests = createTable(
 				| "denied"
 				| "paid_ready"
 				| "certified_released"
+				| "cancelled"
 			>(),
 		/** The ENB record the CTC is a copy of. The request is routed to that act's ENP only. */
 		ctcRegistryActId: t
@@ -6470,6 +6817,12 @@ export const documentReviewRequests = createTable(
 			.references(() => registryActs.id, { onDelete: "set null" }),
 		/** Request Reference No. printed on the letters and the certificate page. */
 		ctcReferenceNo: t.text("ctc_reference_no"),
+		/**
+		 * RON-150: the server-made ENB copy this CTC certifies, pinned at creation. The seal refuses a
+		 * CTC whose review file is not this file object with this sha256.
+		 */
+		ctcSourceFileObjectId: t.text("ctc_source_file_object_id"),
+		ctcSourceSha256: t.text("ctc_source_sha256"),
 		/** Required supporting uploads (identity and record lookup only; never certified). */
 		ctcSupportingFiles: t.jsonb("ctc_supporting_files").$type<{
 			validIdFileObjectId: string
@@ -7015,6 +7368,14 @@ export const documentReviewRequestFiles = createTable(
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
 		/** BIR ATC code the ENP entered when attaching the stamps. */
 		edstAtcCode: t.text("edst_atc_code"),
+		/**
+		 * Per-stamp amount (centavos) + ATC. Kept in sync with `appointment_documents` by file.
+		 */
+		edstStamps: t
+			.jsonb("edst_stamps")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ amountCentavos: number; atcCode: string }[]>(),
 		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
 		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
@@ -7049,11 +7410,18 @@ export const documentReviewRequestFiles = createTable(
 				signingStatus?: "pre_signed" | "to_sign" | null
 				/** Hybrid documents only: this signer's mode. */
 				appearanceMode?: "in_person" | "remote" | null
+				/** Party 0 only: the uploader is the requester and does not sign ("I'm not a signer"). */
+				requesterOnly?: boolean
 				signedAt: string | null
 				signedLocation: string | null
 			}[]
 			/** This document's own mode. Missing on older rows and single-document uploads. */
 			notarizationMode?: "in_person" | "remote" | "hybrid" | null
+			/**
+			 * Signers the client listed at upload, kept once the ENP changes the signers on the
+			 * quote. Missing until then. jsonb key only; no column change.
+			 */
+			clientPartyCount?: number
 		} | null>(),
 		documentTypeConfirmedAt: t.timestamp("document_type_confirmed_at"),
 		signingStatusConfirmedAt: t.timestamp("signing_status_confirmed_at"),

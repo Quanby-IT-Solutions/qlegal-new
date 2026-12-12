@@ -1,7 +1,9 @@
 import {
 	buildMeetingDocumentSignerEntries,
 	countsTowardDocumentSignerCap,
+	defaultLiveSignerUserIds,
 	effectiveAddSignerCap,
+	filterLiveRosterSignerUserIds,
 	formatPresignedPartyBadge,
 	participationRoleForMeetingParty,
 } from "./presigned-party"
@@ -14,6 +16,98 @@ const presigned = {
 }
 
 const unsigned = { userId: "prin-1", signingStatus: "to_sign" as const }
+
+describe("defaultLiveSignerUserIds", () => {
+	const participants = [
+		{ userId: "enp-1", role: "enp" as const, signingStatus: undefined },
+		{ userId: "prin-1", role: "client" as const, signingStatus: "to_sign" as const },
+		{ userId: "wit-1", role: "guest_signer" as const, signingStatus: "pre_signed" as const },
+	]
+
+	it("defaults to ENP and to_sign parties only when nothing is assigned yet", () => {
+		expect(defaultLiveSignerUserIds({ participants, enpUserId: "enp-1" })).toEqual([
+			"enp-1",
+			"prin-1",
+		])
+	})
+
+	it("keeps live documents at ENP-only when opening with an empty assignment", () => {
+		expect(
+			defaultLiveSignerUserIds({
+				participants: [
+					{ userId: "enp-1", role: "enp" },
+					{ userId: "client-1", role: "client" },
+					{ userId: "guest-1", role: "guest_signer" },
+				],
+				enpUserId: "enp-1",
+			})
+		).toEqual(["enp-1"])
+	})
+
+	it("strips pre_signed ids from an existing assignment when reopening", () => {
+		expect(
+			defaultLiveSignerUserIds({
+				participants,
+				enpUserId: "enp-1",
+				existingUserIds: ["wit-1", "prin-1", "enp-1"],
+			})
+		).toEqual(["prin-1", "enp-1"])
+	})
+
+	it("drops orphan assignment ids that are not on the meeting roster", () => {
+		expect(
+			defaultLiveSignerUserIds({
+				participants,
+				enpUserId: "enp-1",
+				existingUserIds: ["orphan-ricardo", "prin-1", "enp-1"],
+			})
+		).toEqual(["prin-1", "enp-1"])
+	})
+
+	it("drops pending-join invite placeholders from an existing assignment", () => {
+		expect(
+			defaultLiveSignerUserIds({
+				participants: [
+					...participants,
+					{
+						userId: "invite:pending-1",
+						role: "guest_signer",
+						signingStatus: "to_sign",
+						pendingJoin: true,
+					},
+				],
+				enpUserId: "enp-1",
+				existingUserIds: ["invite:pending-1", "prin-1", "enp-1"],
+			})
+		).toEqual(["prin-1", "enp-1"])
+	})
+
+	it("still retains the ENP when every existing assignment id is an orphan", () => {
+		expect(
+			defaultLiveSignerUserIds({
+				participants,
+				enpUserId: "enp-1",
+				existingUserIds: ["orphan-a", "orphan-b"],
+			})
+		).toEqual(["enp-1"])
+	})
+})
+
+describe("filterLiveRosterSignerUserIds", () => {
+	it("keeps ENP and rostered live parties only", () => {
+		expect(
+			filterLiveRosterSignerUserIds({
+				userIds: ["orphan-1", "wit-1", "prin-1", "enp-1"],
+				participants: [
+					{ userId: "enp-1", role: "enp" },
+					{ userId: "prin-1", role: "client", signingStatus: "to_sign" },
+					{ userId: "wit-1", role: "guest_signer", signingStatus: "pre_signed" },
+				],
+				enpUserId: "enp-1",
+			})
+		).toEqual(["prin-1", "enp-1"])
+	})
+})
 
 describe("participationRoleForMeetingParty", () => {
 	it("sends viewer for a pre-signed person and signer for an unsigned person", () => {

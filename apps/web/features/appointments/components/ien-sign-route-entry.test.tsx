@@ -26,6 +26,7 @@ vi.mock("@/services/orpc/client", () => ({ orpc: {}, orpcClient: {} }))
 let appointment: Record<string, unknown> | undefined
 let appointmentLoading = false
 const refetchAppointment = vi.fn()
+let pendingPrincipalItems: Record<string, unknown>[] | undefined
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAppointmentQuery: () => ({
 		data: appointmentLoading ? undefined : appointment,
@@ -34,7 +35,10 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		isError: false,
 		refetch: refetchAppointment,
 	}),
-	usePendingPrincipalIenQuicksignQuery: () => ({ data: undefined, isLoading: false }),
+	usePendingPrincipalIenQuicksignQuery: () => ({
+		data: pendingPrincipalItems ? { items: pendingPrincipalItems } : undefined,
+		isLoading: false,
+	}),
 }))
 
 const recordAttestation = vi.fn()
@@ -357,5 +361,39 @@ describe("IenSignRouteEntry: old ENP page for QSign documents", () => {
 				vi.useRealTimers()
 			}
 		})
+	})
+})
+
+describe("IenSignRouteEntry: in-person booking client opened from Join session", () => {
+	beforeEach(() => {
+		replace.mockClear()
+		sessionStorage.clear()
+		sessionUserId = "client-1"
+		search = new URLSearchParams({ role: "principal" })
+		appointment = inPersonAppointment({ status: "in_session" })
+		attestationResponse = { attestations: [], signingMode: "live" }
+		refetchAppointment.mockReset()
+		signers = { data: undefined, isPending: false }
+		pendingPrincipalItems = [
+			{ appointmentId: "apt-1", signerRole: "principal", documentFileId: "file-9" },
+		]
+	})
+
+	it("resolves the principal's assigned document and reopens the link with it", async () => {
+		render(<IenSignRouteEntry appointmentId="apt-1" />)
+
+		await waitFor(() =>
+			expect(replace).toHaveBeenCalledWith(
+				"/appointments/apt-1/ien-sign?documentFileId=file-9&role=principal"
+			)
+		)
+	})
+
+	it("does not guess a document when none is assigned to them", async () => {
+		pendingPrincipalItems = []
+		render(<IenSignRouteEntry appointmentId="apt-1" />)
+
+		await new Promise(resolve => setTimeout(resolve, 20))
+		expect(replace).not.toHaveBeenCalled()
 	})
 })

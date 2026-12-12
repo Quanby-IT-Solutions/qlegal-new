@@ -19,6 +19,7 @@ import {
 
 import { CompleteQsignSignatureRequestSchema, SigningFieldInputSchema } from "@repo/contracts"
 import { certificateNotaryPrefill, type RenderedNotaryProfile } from "@repo/notarial-pdf"
+import { measurePdfStyle } from "@repo/notarial-pdf/testing"
 
 import { db } from "@/common/database/database.client"
 import * as renderAdapter from "@/common/notarial/qlegal-notarial-render-adapter"
@@ -101,6 +102,7 @@ const state: {
 	locks: string[] | null
 	audits: Row[]
 	locationAudits: Row[]
+	reviewFiles: Row[]
 } = {
 	project: null,
 	signers: [],
@@ -115,6 +117,7 @@ const state: {
 	locks: null,
 	audits: [],
 	locationAudits: [],
+	reviewFiles: [],
 }
 
 function rowsFor(table: unknown): Row[] {
@@ -137,6 +140,8 @@ function rowsFor(table: unknown): Row[] {
 			return state.locationAudits
 		case "appointment_documents":
 			return state.appointmentDocument ? [state.appointmentDocument] : []
+		case "document_review_request_files":
+			return state.reviewFiles
 		default:
 			return []
 	}
@@ -1318,13 +1323,51 @@ describe("qsign signing placement", () => {
 		expect(state.inserts).toEqual([])
 	})
 
-	it("stores a signer's rotation on their own field, signed or not, without touching the ink", async () => {
+	// BC-14: a client cannot alter the orientation of a plotted signature.
+	it("refuses every client rotation, signed or not, and writes nothing", async () => {
 		ownerProject()
 		state.user = { email: "ada@example.com" }
-		state.fields = [signedField()]
-		const rotated = await service().rotateSigningField("principal-1", {
+		for (const fieldRow of [
+			signedField(),
+			signedField({
+				signedAt: new Date("2026-01-01T00:00:00.000Z"),
+				signatureValue: "Ada Lovelace",
+				signatureType: "typed",
+			}),
+		]) {
+			state.fields = [fieldRow]
+			await expect(
+				service().rotateSigningField("principal-1", {
+					scope: quicksignScope,
+					fieldId: "field-1",
+					rotation: 90,
+				})
+			).rejects.toMatchObject({
+				code: "FORBIDDEN",
+				message: "Only the notary can change the orientation of a plotted signature.",
+			})
+		}
+		expect(state.updates).toEqual([])
+		expect(state.inserts).toEqual([])
+	})
+
+	function notaryRotationSetup(fields: Row[]): void {
+		ownerProject()
+		// The notary row first: the fake ignores WHERE, and the completed check reads one row.
+		state.signers = [
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+		]
+		state.user = { email: "enp@example.com" }
+		state.fields = fields
+	}
+	const notaryOwned = { role: "notary", quicksignSignerId: "notary-1" }
+
+	it("ENP: stores the notary's rotation on their own field without touching the ink", async () => {
+		notaryRotationSetup([signedField({ id: "enp-sig", ...notaryOwned })])
+		const rotated = await service().rotateSigningField("enp-1", {
 			scope: quicksignScope,
-			fieldId: "field-1",
+			fieldId: "enp-sig",
 			rotation: 90,
 		})
 		expect(rotated.rotation).toBe(90)
@@ -1334,93 +1377,41 @@ describe("qsign signing placement", () => {
 				values: { rotation: 90, updatedAt: expect.any(Date) },
 			},
 		])
-
-		state.updates = []
-		state.fields = [
-			signedField({
-				rotation: 90,
-				signedAt: new Date("2026-01-01T00:00:00.000Z"),
-				signatureValue: "Ada Lovelace",
-				signatureType: "typed",
-			}),
-		]
-		const signed = await service().rotateSigningField("principal-1", {
-			scope: quicksignScope,
-			fieldId: "field-1",
-			rotation: 180,
-		})
-		expect(signed).toMatchObject({ rotation: 180, signed: true, signatureValue: "Ada Lovelace" })
-		expect(state.updates).toEqual([
-			{
-				table: "signing_document_fields",
-				values: { rotation: 180, updatedAt: expect.any(Date) },
-			},
-		])
 		expect(state.inserts).toEqual([])
 	})
 
-	it("writes nothing when the rotation is unchanged", async () => {
-		ownerProject()
-		state.user = { email: "ada@example.com" }
-		state.fields = [signedField({ rotation: 270 })]
-		const rotated = await service().rotateSigningField("principal-1", {
+	it("ENP: writes nothing when the rotation is unchanged", async () => {
+		notaryRotationSetup([signedField({ id: "enp-sig", rotation: 270, ...notaryOwned })])
+		const rotated = await service().rotateSigningField("enp-1", {
 			scope: quicksignScope,
-			fieldId: "field-1",
+			fieldId: "enp-sig",
 			rotation: 270,
 		})
 		expect(rotated.rotation).toBe(270)
 		expect(state.updates).toEqual([])
 	})
 
-	it("refuses to rotate someone else's field, the locked certificate slot, or after completing", async () => {
-		ownerProject()
-		state.user = { email: "ada@example.com" }
-		state.fields = [signedField({ id: "field-2", quicksignSignerId: "signer-2" })]
+	it("ENP: refuses the locked certificate slot", async () => {
+		notaryRotationSetup([
+			signedField({ id: "cert", purpose: "notary_certificate_signature", ...notaryOwned }),
+		])
 		await expect(
-			service().rotateSigningField("principal-1", {
+			service().rotateSigningField("enp-1", {
 				scope: quicksignScope,
-				fieldId: "field-2",
-				rotation: 90,
-			})
-		).rejects.toMatchObject({ code: "FORBIDDEN" })
-
-		state.fields = [signedField({ purpose: "notary_certificate_signature" })]
-		await expect(
-			service().rotateSigningField("principal-1", {
-				scope: quicksignScope,
-				fieldId: "field-1",
+				fieldId: "cert",
 				rotation: 90,
 			})
 		).rejects.toMatchObject({ code: "BAD_REQUEST" })
-
-		state.fields = [signedField()]
-		state.signers = [
-			{
-				id: "signer-1",
-				role: "principal",
-				email: "ada@example.com",
-				signedAt: new Date("2026-01-01T00:00:00.000Z"),
-			},
-		]
-		await expect(
-			service().rotateSigningField("principal-1", {
-				scope: quicksignScope,
-				fieldId: "field-1",
-				rotation: 90,
-			})
-		).rejects.toMatchObject({ code: "CONFLICT" })
 		expect(state.updates).toEqual([])
 	})
 
 	it("refuses to rotate on a cancelled QuickSign project", async () => {
-		ownerProject()
+		notaryRotationSetup([signedField({ id: "enp-sig", ...notaryOwned })])
 		state.project = { ...state.project, status: "cancelled", cancelReason: "Wrong terms" }
-		state.user = { email: "ada@example.com" }
-		state.fields = [signedField()]
 		await expect(
-			service().rotateSigningField("principal-1", {
+			service().rotateSigningField("enp-1", {
 				scope: quicksignScope,
-				fieldId: "field-1",
+				fieldId: "enp-sig",
 				rotation: 90,
 			})
 		).rejects.toMatchObject({ code: "CONFLICT", status: 409 })
@@ -2090,7 +2081,25 @@ describe("qsign signing placement", () => {
 			expect(state.updates).toEqual([])
 		})
 
-		it("sends only a complete client and ENP signature set", async () => {
+		it("sends a complete client signature set without requiring an ENP body field", async () => {
+			meeting("in_session")
+			state.user = { email: "enp@example.com" }
+			state.project = { id: "project-1", signingProvider: "qsign", status: "pending_signatures" }
+			state.requests.push({
+				id: "req-enp",
+				signerUserId: "enp-1",
+				signerRole: "notary",
+				signingProvider: "qsign",
+			})
+			state.fields = [signedField({ quicksignSignerId: null, signerUserId: "principal-1" })]
+			await service().completeFieldPlacement("enp-1", meetingScope)
+			expect(state.updates).toContainEqual({
+				table: "quicksign_projects",
+				values: { plotCompletedAt: expect.any(Date), updatedAt: expect.any(Date) },
+			})
+		})
+
+		it("also accepts a complete client and ENP signature set", async () => {
 			meeting("in_session")
 			state.user = { email: "enp@example.com" }
 			state.project = { id: "project-1", signingProvider: "qsign", status: "pending_signatures" }
@@ -2656,6 +2665,36 @@ describe("the placement backdrop and preview stamp the frame over any content, a
 		)
 	})
 
+	async function ctcStampRuns(backdrop: { pdfBase64: string; pageCount: number }) {
+		const bytes = Buffer.from(backdrop.pdfBase64, "base64")
+		const found: number[] = []
+		for (let index = 0; index < backdrop.pageCount; index += 1) {
+			const { runs } = await measurePdfStyle(bytes, index)
+			if (runs.some(run => run.text.includes("CERTIFIED TRUE COPY"))) found.push(index + 1)
+		}
+		return found
+	}
+
+	it("RON-236: a CTC backdrop stamps CERTIFIED TRUE COPY on the copied pages only", async () => {
+		state.reviewFiles = [{ notarizationType: "copy_certification" }]
+		try {
+			const backdrop = await backdropFor(() => undefined, "enp")
+			expect(backdrop.contentPageCount).toBe(1)
+			expect(backdrop.frameSkips).toEqual([])
+			expect(await ctcStampRuns(backdrop)).toEqual([1])
+			// The copied page is the sealed original: no second page label on it (RON-216).
+			const { runs } = await measurePdfStyle(Buffer.from(backdrop.pdfBase64, "base64"), 0)
+			expect(runs.some(run => /^Page \d+ of \d+$/.test(run.text.trim()))).toBe(false)
+		} finally {
+			state.reviewFiles = []
+		}
+	})
+
+	it("RON-236: a non-CTC backdrop has no CERTIFIED TRUE COPY stamp", async () => {
+		const backdrop = await backdropFor(() => undefined, "enp")
+		expect(await ctcStampRuns(backdrop)).toEqual([])
+	})
+
 	it("reports nothing for a clean-margin page (AC3)", async () => {
 		const backdrop = await backdropFor(() => undefined, "signer")
 		expect(backdrop.frameSkips).toEqual([])
@@ -2812,6 +2851,7 @@ describe("IEN attestation gate covers the QuickSign copy (pre-signed seal)", () 
 	type Gate = {
 		assertBeforeMeetingSign: jest.Mock
 		assertBeforeQuicksignSign: jest.Mock
+		ensureRecordedForMeetingSign?: jest.Mock
 	}
 	function withGate(gate: Gate) {
 		const signing = new QsignSigningService({} as never)
@@ -2840,15 +2880,21 @@ describe("IEN attestation gate covers the QuickSign copy (pre-signed seal)", () 
 		expect(gate.assertBeforeMeetingSign).not.toHaveBeenCalled()
 	})
 
-	it("keeps the meeting-scope gate", async () => {
+	it("persists a missing meeting attestation before the hard gate", async () => {
 		const gate = {
 			assertBeforeMeetingSign: jest.fn().mockResolvedValue(undefined),
 			assertBeforeQuicksignSign: jest.fn(),
+			ensureRecordedForMeetingSign: jest.fn().mockResolvedValue(undefined),
 		}
 		await withGate(gate).assertMeetingAttestation("enp-1", {
 			kind: "meeting",
 			appointmentId: "apt-1",
 			documentFileObjectId: "file-1",
+		})
+		expect(gate.ensureRecordedForMeetingSign).toHaveBeenCalledWith({
+			appointmentId: "apt-1",
+			documentFileObjectId: "file-1",
+			signerUserId: "enp-1",
 		})
 		expect(gate.assertBeforeMeetingSign).toHaveBeenCalledWith({
 			appointmentId: "apt-1",

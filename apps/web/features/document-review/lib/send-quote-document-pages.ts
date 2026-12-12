@@ -14,16 +14,20 @@ export const QUOTE_SIGNING_STATUS_CONFIRM_MESSAGE =
 	"Confirm the signing status before sending the quote."
 export const QUOTE_EDST_AMOUNT_REQUIRED_MESSAGE = "Enter the eDST amount paid."
 export const QUOTE_EDST_ATC_REQUIRED_MESSAGE = "Enter the eDST ATC code."
+export const QUOTE_FEE_REQUIRED_MESSAGE = "Enter the fee."
+export const QUOTE_FEE_INVALID_MESSAGE = "Enter the fee as a whole number of pesos."
 
 export type QuoteLineField =
 	| "documentType"
 	| "documentTypeConfirmed"
 	| "signingStatusConfirmed"
+	| "feePhp"
 	| "feeRemarks"
 	| "edstCount"
 	| "edstAmount"
 	| "edstAtc"
 	| "sessionSigners"
+	| "signingParties"
 
 export interface QuoteLineValidationInput {
 	fileObjectId: string
@@ -35,8 +39,7 @@ export interface QuoteLineValidationInput {
 	feeRemarks: string
 	notarizationType: string
 	edstCount: number
-	edstAmountPhp: string
-	edstAtcCode: string
+	edstStamps: { amountPhp: string; atcCode: string }[]
 }
 
 export interface QuoteLineFieldIssue {
@@ -128,11 +131,13 @@ const QUOTE_LINE_PATCH_KEYS: Record<QuoteLineField, readonly string[]> = {
 	documentType: ["documentType", "documentTypeSelection"],
 	documentTypeConfirmed: ["documentTypeConfirmed"],
 	signingStatusConfirmed: ["signingStatusConfirmed"],
+	feePhp: ["feePhp"],
 	feeRemarks: ["feeRemarks"],
 	edstCount: ["edstCount"],
-	edstAmount: ["edstAmountPhp"],
-	edstAtc: ["edstAtcCode"],
+	edstAmount: ["edstStamps"],
+	edstAtc: ["edstStamps"],
 	sessionSigners: ["sessionSignerSlots"],
+	signingParties: ["signers"],
 }
 
 /** An unrelated edit on the same document must not dismiss another field's inline error. */
@@ -151,10 +156,14 @@ export function quoteLineFieldFocusId(fileObjectId: string, field: QuoteLineFiel
 			return `rq-document-type-confirm-${fileObjectId}`
 		case "signingStatusConfirmed":
 			return `rq-signing-status-confirm-${fileObjectId}`
+		case "feePhp":
+			return `rq-fee-${fileObjectId}`
 		case "feeRemarks":
 			return `rq-fee-remarks-${fileObjectId}`
 		case "sessionSigners":
 			return `rq-signers-${fileObjectId}-count`
+		case "signingParties":
+			return `rq-quote-signers-${fileObjectId}`
 		default:
 			return null
 	}
@@ -166,6 +175,17 @@ function issue(
 	message: string
 ): QuoteLineFieldIssue {
 	return { fileObjectId: line.fileObjectId, label: line.label, field, message }
+}
+
+/**
+ * Send quote Fee (PHP) starts empty. Empty is missing (required); anything that is not a
+ * whole number of pesos is invalid. An explicit 0 is allowed (with its remarks).
+ */
+export function validateQuotedFeeInput(feePhp: string): string | null {
+	const text = feePhp.trim()
+	if (!text) return QUOTE_FEE_REQUIRED_MESSAGE
+	if (!/^\d+$/.test(text)) return QUOTE_FEE_INVALID_MESSAGE
+	return null
 }
 
 /**
@@ -191,6 +211,12 @@ export function findFirstInvalidQuoteLine(
 				return issue(line, "documentTypeConfirmed", QUOTE_DOCUMENT_TYPE_CONFIRM_MESSAGE)
 			}
 		}
+		for (const line of lines) {
+			const feeIssue = validateQuotedFeeInput(line.feePhp)
+			if (feeIssue) {
+				return issue(line, "feePhp", feeIssue)
+			}
+		}
 		return null
 	}
 
@@ -211,17 +237,29 @@ export function findFirstInvalidQuoteLine(
 	}
 
 	for (const line of lines) {
+		const feeIssue = validateQuotedFeeInput(line.feePhp)
+		if (feeIssue) {
+			return issue(line, "feePhp", feeIssue)
+		}
+	}
+
+	for (const line of lines) {
 		if (notarialActRequiresEdst(line.notarizationType) && line.edstCount < 1) {
 			return issue(line, "edstCount", EDST_REQUIRED_FOR_ACT_MESSAGE)
 		}
 	}
 
 	for (const line of lines) {
-		if (line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) <= 0) {
-			return issue(line, "edstAmount", QUOTE_EDST_AMOUNT_REQUIRED_MESSAGE)
-		}
-		if (line.edstCount > 0 && !normalizeEdstAtcCode(line.edstAtcCode)) {
-			return issue(line, "edstAtc", QUOTE_EDST_ATC_REQUIRED_MESSAGE)
+		if (line.edstCount > 0) {
+			// One shared amount/ATC covers the whole stamp quantity on the document.
+			const stamps = line.edstStamps ?? []
+			const shared = stamps[0]
+			if (!shared || parseEdstAmountPhp(shared.amountPhp) <= 0) {
+				return issue(line, "edstAmount", QUOTE_EDST_AMOUNT_REQUIRED_MESSAGE)
+			}
+			if (!normalizeEdstAtcCode(shared.atcCode)) {
+				return issue(line, "edstAtc", QUOTE_EDST_ATC_REQUIRED_MESSAGE)
+			}
 		}
 		const signerError = options.signerError?.(line)
 		if (signerError) return issue(line, "sessionSigners", signerError)

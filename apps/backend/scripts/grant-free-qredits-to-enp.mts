@@ -1,21 +1,24 @@
 /**
- * One-off / ops: grant free (bonus) Qredits to an ENP firm or personal wallet.
- * Mirrors AdminService.grantQreditsToEnp (wallet + ledger + audit).
+ * Ops: grant free (bonus) Qredits to an ENP's shared personal pool.
+ * Mirrors AdminService.grantQreditsToEnp — always credits enp_profiles.sub_org_id
+ * (same org loadSharedBonusTokens / spend reads). Never credits a secondary
+ * "documents" personal org or firm wallet.
  *
  * Usage (from apps/backend):
- *   export DATABASE_URL='…notario-legit…'
+ *   export DATABASE_URL='…qsign-prod…'
  *   DRY_RUN=1 node --import tsx scripts/grant-free-qredits-to-enp.mts
  *   node --import tsx scripts/grant-free-qredits-to-enp.mts
  *
  * Optional overrides:
- *   ENP_EMAIL=… TOKENS=1100 WORKSPACE=firm|personal
+ *   ENP_EMAIL=… TOKENS=1100
+ *   WORKSPACE=firm|personal   # metadata note only; credits always go to shared personal pool
  *   REASON='…' ACTOR_USER_ID=dev-user-super-admin
  */
 import { existsSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { config } from "dotenv"
-import { Pool, type PoolClient } from "pg"
+import { Pool } from "pg"
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url))
 config({ path: resolve(__dirname, "../.env") })
@@ -26,7 +29,8 @@ if (existsSync(dbEnvPath)) config({ path: dbEnvPath, override: false })
 const dryRun = process.env.DRY_RUN === "1" || process.env.DRY_RUN === "true"
 const enpEmail = (process.env.ENP_EMAIL ?? "jocelynmarquezlaranang@gmail.com").trim()
 const tokens = Math.floor(Number(process.env.TOKENS ?? "1100"))
-const workspace = (process.env.WORKSPACE ?? "firm").trim().toLowerCase()
+/** Metadata only — free Qredits always land on the shared personal pool. */
+const workspace = (process.env.WORKSPACE ?? "personal").trim().toLowerCase()
 const reason = (
 	process.env.REASON ?? "In-person ₱50,000 payment: 1000 pack + 100 free promo"
 ).trim()
@@ -41,6 +45,11 @@ async function main(): Promise<void> {
 	}
 	if (workspace !== "firm" && workspace !== "personal") {
 		throw new Error("WORKSPACE must be firm or personal")
+	}
+	if (process.env.WORKSPACE_SUB_ORG_ID?.trim()) {
+		throw new Error(
+			"WORKSPACE_SUB_ORG_ID is no longer supported — free Qredits always credit the ENP shared personal pool (enp_profiles.sub_org_id)"
+		)
 	}
 
 	const projectRef = databaseUrl.match(/postgres\.([^:]+)/)?.[1] ?? null
@@ -65,69 +74,49 @@ async function main(): Promise<void> {
 		)
 		if (!enps[0]) throw new Error(`User ${enpEmail} is not a registered ENP`)
 
-		let workspaceSubOrgId: string
-		let workspaceName: string | null = null
+		// Same rule as resolvePersonalWorkspaceSubOrgIdTx: enp_profiles.sub_org_id first.
+		const { rows: personalRows } = await pool.query<{
+			id: string
+			name: string | null
+			kind: string
+			deleted_at: Date | null
+		}>(
+			`SELECT so.id, so.name, so.kind, so.deleted_at
+			 FROM enp_profiles ep
+			 INNER JOIN sub_orgs so ON so.id = ep.sub_org_id
+			 WHERE ep.user_id = $1
+			 LIMIT 1`,
+			[user.id]
+		)
+		const enpOrg = personalRows[0]
+		if (!enpOrg || enpOrg.deleted_at || enpOrg.kind !== "personal") {
+			throw new Error(
+				`ENP ${enpEmail} has no personal shared pool (enp_profiles.sub_org_id must be an active personal sub_org)`
+			)
+		}
+		const workspaceSubOrgId = enpOrg.id
+		const workspaceName = enpOrg.name
+
 		if (workspace === "firm") {
-			const { rows: firmRows } = await pool.query<{
-				firm_sub_org_id: string | null
-				sub_org_id: string
-				sub_kind: string
-				sub_deleted_at: Date | null
-				firm_kind: string | null
-				firm_deleted_at: Date | null
-				firm_name: string | null
-				sub_name: string | null
-			}>(
-				`SELECT
-					ep.firm_sub_org_id,
-					ep.sub_org_id,
-					so.kind AS sub_kind,
-					so.deleted_at AS sub_deleted_at,
-					so.name AS sub_name,
-					firm.kind AS firm_kind,
-					firm.deleted_at AS firm_deleted_at,
-					firm.name AS firm_name
+			const { rows: firmCheck } = await pool.query<{ firm_sub_org_id: string | null }>(
+				`SELECT ep.firm_sub_org_id
 				 FROM enp_profiles ep
-				 INNER JOIN sub_orgs so ON so.id = ep.sub_org_id
 				 LEFT JOIN sub_orgs firm ON firm.id = ep.firm_sub_org_id
 				 WHERE ep.user_id = $1
+				   AND (
+				     (ep.firm_sub_org_id IS NOT NULL AND firm.kind = 'firm' AND firm.deleted_at IS NULL)
+				     OR EXISTS (
+				       SELECT 1 FROM sub_orgs so
+				       WHERE so.id = ep.sub_org_id AND so.kind = 'firm' AND so.deleted_at IS NULL
+				     )
+				   )
 				 LIMIT 1`,
 				[user.id]
 			)
-			const firm = firmRows[0]
-			if (!firm) throw new Error("ENP profile join failed")
-			if (firm.firm_sub_org_id && firm.firm_kind === "firm" && !firm.firm_deleted_at) {
-				workspaceSubOrgId = firm.firm_sub_org_id
-				workspaceName = firm.firm_name
-			} else if (firm.sub_kind === "firm" && !firm.sub_deleted_at) {
-				workspaceSubOrgId = firm.sub_org_id
-				workspaceName = firm.sub_name
-			} else {
-				throw new Error(`ENP ${enpEmail} has no firm workspace to receive free Qredits`)
-			}
-		} else {
-			const { rows: personal } = await pool.query<{ id: string; name: string }>(
-				`SELECT so.id, so.name
-				 FROM sub_orgs so
-				 INNER JOIN enp_profiles ep ON ep.sub_org_id = so.id
-				 WHERE ep.user_id = $1 AND so.kind = 'personal' AND so.deleted_at IS NULL
-				 LIMIT 1`,
-				[user.id]
-			)
-			if (!personal[0]) {
-				// Fallback: any personal sub-org owned by this user
-				const { rows: owned } = await pool.query<{ id: string; name: string }>(
-					`SELECT id, name FROM sub_orgs
-					 WHERE owner_user_id = $1 AND kind = 'personal' AND deleted_at IS NULL
-					 LIMIT 1`,
-					[user.id]
+			if (!firmCheck[0]) {
+				throw new Error(
+					`ENP ${enpEmail} has no firm workspace (workspace note only; credits still go to shared free pool)`
 				)
-				if (!owned[0]) throw new Error(`No personal workspace for ${enpEmail}`)
-				workspaceSubOrgId = owned[0].id
-				workspaceName = owned[0].name
-			} else {
-				workspaceSubOrgId = personal[0].id
-				workspaceName = personal[0].name
 			}
 		}
 
@@ -179,6 +168,7 @@ async function main(): Promise<void> {
 			workspace,
 			workspaceSubOrgId,
 			workspaceName,
+			sharedPool: true,
 			tokens,
 			reason,
 			actorUserId,
@@ -232,8 +222,9 @@ async function main(): Promise<void> {
 				available_tokens: number
 				token_debt: number
 				bonus_tokens: number
+				purchased_tokens: number
 			}>(
-				`SELECT available_tokens, token_debt, bonus_tokens
+				`SELECT available_tokens, token_debt, bonus_tokens, purchased_tokens
 				 FROM client_token_wallets
 				 WHERE user_id = $1 AND workspace_sub_org_id = $2
 				 FOR UPDATE`,
@@ -244,19 +235,28 @@ async function main(): Promise<void> {
 
 			const repay = Math.min(before.token_debt, tokens)
 			const toBalance = tokens - repay
-			const nextAvailable = before.available_tokens + toBalance
 			const nextDebt = before.token_debt - repay
 			const nextBonus = before.bonus_tokens + toBalance
 
+			// Keep bonus only on personal pool; recompute available = purchased + shared bonus
+			// across every wallet for this user (same as recomputeAvailableWithSharedBonus).
 			await client.query(
 				`UPDATE client_token_wallets
-				 SET available_tokens = $3,
-				     token_debt = $4,
-				     bonus_tokens = $5,
+				 SET token_debt = CASE
+				       WHEN workspace_sub_org_id = $2 THEN $3
+				       ELSE token_debt
+				     END,
+				     bonus_tokens = CASE
+				       WHEN workspace_sub_org_id = $2 THEN $4
+				       ELSE 0
+				     END,
+				     available_tokens = purchased_tokens + $4,
 				     updated_at = NOW()
-				 WHERE user_id = $1 AND workspace_sub_org_id = $2`,
-				[user.id, workspaceSubOrgId, nextAvailable, nextDebt, nextBonus]
+				 WHERE user_id = $1`,
+				[user.id, workspaceSubOrgId, nextDebt, nextBonus]
 			)
+
+			const nextAvailable = before.purchased_tokens + nextBonus
 
 			const { rows: ledgerRows } = await client.query<{ id: string }>(
 				`INSERT INTO client_token_ledger (
@@ -272,6 +272,7 @@ async function main(): Promise<void> {
 					JSON.stringify({
 						kind: GRANT_KIND,
 						workspace,
+						sharedPool: true,
 						adminActorId: actorUserId,
 						reason,
 						debtRepaid: repay,
@@ -295,6 +296,7 @@ async function main(): Promise<void> {
 						workspace,
 						workspaceSubOrgId,
 						kind: GRANT_KIND,
+						sharedPool: true,
 					}),
 				]
 			)

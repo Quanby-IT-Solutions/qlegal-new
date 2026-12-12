@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
 	PENDING_NOTARIAL_FEE_REMARKS_KEY,
+	PENDING_RENOTARIZATION_HANDOFF_KEY,
+	consumePendingRenotarizationHandoff,
 	formatRenotarizationFeeRemarks,
 } from "../lib/renotarization-handoff"
 import { displayEntryNumber, type RegistryAct } from "../lib/fixtures"
@@ -97,11 +99,13 @@ function cancelledAct(overrides: Partial<RegistryAct> = {}): RegistryAct {
 afterEach(() => {
 	cleanup()
 	sessionStorage.removeItem(PENDING_NOTARIAL_FEE_REMARKS_KEY)
+	sessionStorage.removeItem(PENDING_RENOTARIZATION_HANDOFF_KEY)
 	push.mockReset()
 })
 
 beforeEach(() => {
 	sessionStorage.removeItem(PENDING_NOTARIAL_FEE_REMARKS_KEY)
+	sessionStorage.removeItem(PENDING_RENOTARIZATION_HANDOFF_KEY)
 })
 
 describe("RegistryExpandPanel Renotarization", () => {
@@ -118,6 +122,67 @@ describe("RegistryExpandPanel Renotarization", () => {
 		)
 		expect(onClose).toHaveBeenCalledTimes(1)
 		expect(push).toHaveBeenCalledWith("/appointments/create")
+	})
+
+	it("stores all cancelled same-appointment siblings in the handoff", async () => {
+		const user = userEvent.setup()
+		const open = cancelledAct({
+			id: "a54",
+			registryNo: "ACT-2026-054",
+			pageNo: "154",
+			documentFileObjectId: "f54",
+			documentTitle: "Middle.pdf",
+			appointmentId: "apt_multi",
+		})
+		const acts = [
+			cancelledAct({
+				id: "a55",
+				registryNo: "ACT-2026-055",
+				pageNo: "155",
+				documentFileObjectId: "f55",
+				documentTitle: "Third.pdf",
+				appointmentId: "apt_multi",
+			}),
+			open,
+			cancelledAct({
+				id: "a53",
+				registryNo: "ACT-2026-053",
+				pageNo: "153",
+				documentFileObjectId: "f53",
+				documentTitle: "First.pdf",
+				appointmentId: "apt_multi",
+			}),
+			cancelledAct({
+				id: "other",
+				registryNo: "ACT-2026-099",
+				documentFileObjectId: "f99",
+				appointmentId: "apt_other",
+			}),
+		]
+
+		render(
+			<RegistryExpandPanel act={open} acts={acts} onClose={vi.fn()} variant="dialog" />
+		)
+
+		await user.click(screen.getByRole("button", { name: "Renotarization" }))
+
+		const handoff = consumePendingRenotarizationHandoff()
+		expect(handoff?.appointmentId).toBe("apt_multi")
+		expect(handoff?.sourceActId).toBe("a54")
+		expect(handoff?.siblings.map(sibling => sibling.actId)).toEqual(["a53", "a54", "a55"])
+		expect(handoff?.siblings.map(sibling => sibling.documentFileObjectId)).toEqual([
+			"f53",
+			"f54",
+			"f55",
+		])
+		expect(handoff?.siblings.map(sibling => sibling.entryNumber)).toEqual([
+			displayEntryNumber(acts[2]!),
+			displayEntryNumber(open),
+			displayEntryNumber(acts[0]!),
+		])
+		expect(sessionStorage.getItem(PENDING_NOTARIAL_FEE_REMARKS_KEY)).toBe(
+			formatRenotarizationFeeRemarks(displayEntryNumber(open))
+		)
 	})
 
 	it("does not show Renotarization on active acts", () => {

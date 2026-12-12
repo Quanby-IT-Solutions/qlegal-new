@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest"
 
+import { TLPE_UNPAID_LIST_POLL_MS } from "@/core/lib/tlpe-payment-poll"
+
 import {
 	APPOINTMENT_START_WINDOW_POLL_MS,
+	appointmentDetailRefetchInterval,
 	appointmentListNeedsStartWindowPoll,
+	appointmentNeedsPaymentPoll,
 	appointmentNeedsStartWindowPoll,
 	appointmentStartWindowRefetchInterval,
 } from "./appointment-start-window-poll"
@@ -46,6 +50,31 @@ describe("appointmentStartWindowRefetchInterval", () => {
 	it("falls back to polling when the socket is down", () => {
 		expect(appointmentStartWindowRefetchInterval(false, false)).toBe(
 			APPOINTMENT_START_WINDOW_POLL_MS
+		)
+	})
+})
+
+describe("appointmentNeedsPaymentPoll", () => {
+	it("polls only while the quote is waiting for payment", () => {
+		expect(appointmentNeedsPaymentPoll({ status: "quote_sent" })).toBe(true)
+		expect(appointmentNeedsPaymentPoll({ status: "confirmed" })).toBe(false)
+		expect(appointmentNeedsPaymentPoll(undefined)).toBe(false)
+	})
+})
+
+describe("appointmentDetailRefetchInterval", () => {
+	it("polls a quote_sent appointment even when the realtime socket is connected", () => {
+		expect(appointmentDetailRefetchInterval({ status: "quote_sent", canStart: false }, true)).toBe(
+			TLPE_UNPAID_LIST_POLL_MS
+		)
+	})
+
+	it("keeps the start-window poll after payment, and stops once startable on a live socket", () => {
+		expect(
+			appointmentDetailRefetchInterval({ status: "confirmed", canStart: false }, true)
+		).toBe(APPOINTMENT_START_WINDOW_POLL_MS)
+		expect(appointmentDetailRefetchInterval({ status: "confirmed", canStart: true }, true)).toBe(
+			false
 		)
 	})
 })

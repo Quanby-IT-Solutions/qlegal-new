@@ -137,11 +137,9 @@ function scrollTourTarget(tourId: string, stepIndex: number) {
 	// Next button) when the target sits near the left or right edge of the table.
 	const isRegisterCell =
 		tourId === NOTARIAL_BOOK_TOUR && element.closest('[data-slot="table"]') !== null
-	// Tall profile cards (schedule / reviews): pin the top into view so a
+	// Tall profile cards (schedule): pin the top into view so a
 	// side:"top" instruction stays on-screen while the whole card is spotlighted.
-	const isTallProfileSection =
-		element.id === tourAnchors.profileScheduleAvailability ||
-		element.id === tourAnchors.profileClientReviews
+	const isTallProfileSection = element.id === tourAnchors.profileScheduleAvailability
 	// Profile sections/fields are tall; centering keeps the card (which renders
 	// directly below the target) within the visible viewport.
 	const centerBlock =

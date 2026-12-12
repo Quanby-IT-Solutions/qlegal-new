@@ -2,12 +2,15 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { AlertCircleIcon, RefreshIcon, Tick02Icon, Upload04Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
 	bytesForUploadLimitMb,
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
+	PRESIGNED_PDF_NOTICE,
 	type DocumentUploadLimitMb,
 } from "@repo/contracts"
 
@@ -20,6 +23,7 @@ import {
 	MEETING_DOCUMENT_HINT_NO_TOTAL_LIMIT,
 	meetingDocumentHintForLimitMb,
 } from "@/features/appointments/lib/convert-file-to-pdf"
+import { pdfFileHasPriorSignature } from "@/features/appointments/lib/presigned-pdf"
 import {
 	uploadDocumentReviewFile,
 	uploadOpenDocumentFile,
@@ -76,10 +80,14 @@ interface DocumentsUploadStepProps {
 	/** Any document type and notarial act may be uploaded already signed. */
 	showJuratUploadNotice?: boolean
 	/**
+	 * Create transaction page: below `md` the file list lives in a bottom sheet, so hide the
+	 * inline file rows and the size hint, and show the upload limit as one compact row.
+	 */
+	mobileFileSheet?: boolean
+	/**
 	 * Notarial requests (Certified True Copy, inspection, reproduction): remind the client
 	 * to upload the already-notarized document before filling the request form.
 	 */
-	showNotarialRequestUploadNotice?: boolean
 }
 
 const NEAR_UPLOAD_LIMIT_RATIO = 0.85
@@ -202,10 +210,12 @@ export function DocumentsUploadStep({
 	onUploadLimitChange,
 	allowUploadLimitChoice = false,
 	showJuratUploadNotice = false,
-	showNotarialRequestUploadNotice = false,
+	mobileFileSheet = false,
 }: DocumentsUploadStepProps) {
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [dropActive, setDropActive] = React.useState(false)
+	/** Mobile only: the file that failed, so its row can offer Retry. */
+	const [failed, setFailed] = React.useState<{ file: File; message: string } | null>(null)
 	const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
 	const maxBytes = bytesForUploadLimitMb(uploadLimitMb)
@@ -250,8 +260,9 @@ export function DocumentsUploadStep({
 		onUploadLimitChange?.(next)
 	}
 
-	async function uploadFiles(fileList: FileList | null) {
+	async function uploadFiles(fileList: ArrayLike<File> | null) {
 		if (!fileList || fileList.length === 0) return
+		setFailed(null)
 
 		if (!skipTotalUploadLimit && uploadRoomBytes <= 0) {
 			promptLimitReached(`Total upload size cannot exceed ${formatBytes(maxBytes)}.`)
@@ -333,8 +344,10 @@ export function DocumentsUploadStep({
 							: `Added ${pdf.name}`
 					)
 				}
+				if (await pdfFileHasPriorSignature(pdf)) toast.info(PRESIGNED_PDF_NOTICE)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : "Upload failed"
+				if (!isUploadSizeLimitError(msg)) setFailed({ file, message: msg })
 				if (!skipTotalUploadLimit && isUploadSizeLimitError(msg) && canUpgrade) {
 					promptLimitReached(msg)
 				} else {
@@ -362,29 +375,19 @@ export function DocumentsUploadStep({
 					{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
 				</JuratUnsignedReminder>
 			) : null}
-			{showNotarialRequestUploadNotice && compact ? (
-				<p role="note" className="text-muted-foreground text-xs">
-					For Certified True Copy, inspection or reproduction, upload the notarized document.
-				</p>
-			) : showNotarialRequestUploadNotice ? (
-				<div
-					role="note"
-					className="border-border bg-muted/40 space-y-1 rounded-lg border px-4 py-3 text-sm"
-				>
-					<p className="font-medium">Notarial requests need the notarized document</p>
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						For Certified True Copy, inspection, or reproduction, upload the already notarized
-						document here first. On the next step, fill out the Copy Request form and any other
-						required details, then submit as usual.
-					</p>
-				</div>
-			) : null}
 			<section
 				data-guide-field="files"
 				className={cn(
 					"flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
+					"max-md:border-primary/40 max-md:bg-primary/5 max-md:rounded-2xl max-md:py-10",
 					dropActive ? "border-primary bg-primary/5" : "border-border hover:bg-muted/20"
 				)}
+				onClick={event => {
+					// Phones: the whole dashed area is the tap target, not just the small button.
+					if (window.innerWidth >= 768 || busy || atUploadLimit) return
+					if ((event.target as HTMLElement).closest("button, input")) return
+					fileInputRef.current?.click()
+				}}
 				onDragOver={e => {
 					e.preventDefault()
 					setDropActive(true)
@@ -400,7 +403,14 @@ export function DocumentsUploadStep({
 					void uploadFiles(e.dataTransfer.files)
 				}}
 			>
-				<p className="text-sm font-medium">
+				<span
+					className="bg-background text-primary border-primary/30 mb-3 hidden size-14 items-center justify-center rounded-full border max-md:flex"
+					aria-hidden
+				>
+					<HugeiconsIcon icon={Upload04Icon} className="size-6" />
+				</span>
+				<p className="text-base font-semibold md:hidden">Tap to choose a file</p>
+				<p className="text-sm font-medium max-md:hidden">
 					{dropActive
 						? "Drop files here"
 						: compact
@@ -437,7 +447,7 @@ export function DocumentsUploadStep({
 			</section>
 
 			{activeUploaded.length > 0 ? (
-				<div className="grid gap-2 sm:grid-cols-2">
+				<div className={cn("grid gap-2 sm:grid-cols-2", mobileFileSheet && "max-md:hidden")}>
 					{guestMode
 						? localUploaded.map(doc => (
 								<LocalFileChip
@@ -459,7 +469,11 @@ export function DocumentsUploadStep({
 			{showLimitChoice ? (
 				<div className="space-y-2" data-guide-field="limit">
 					<p className="text-xs font-medium">Upload limit for this request</p>
-					<div role="radiogroup" aria-label="Upload limit" className="grid gap-2 sm:grid-cols-2">
+					<div
+						role="radiogroup"
+						aria-label="Upload limit"
+						className={cn("grid gap-2 sm:grid-cols-2", mobileFileSheet && "grid-cols-2")}
+					>
 						{([DOCUMENT_UPLOAD_LIMIT_BASE_MB, DOCUMENT_UPLOAD_LIMIT_MAX_MB] as const).map(mb => {
 							const selected = uploadLimitMb === mb
 							return (
@@ -474,14 +488,41 @@ export function DocumentsUploadStep({
 										"rounded-lg border px-3 py-2.5 text-left transition-colors",
 										selected
 											? "border-primary bg-primary/5 ring-primary/30 ring-1"
-											: "border-border hover:bg-muted/30"
+											: "border-border hover:bg-muted/30",
+										mobileFileSheet && "max-md:flex max-md:items-center max-md:gap-2.5"
 									)}
 								>
-									<span className="block text-sm font-medium">{mb} MB</span>
-									<span className="text-muted-foreground block text-xs">
-										{mb === DOCUMENT_UPLOAD_LIMIT_MAX_MB
-											? "Upgrade to 50 MB to add more files."
-											: "Included"}
+									{mobileFileSheet ? (
+										<span
+											aria-hidden="true"
+											className={cn(
+												"text-primary-foreground flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] md:hidden",
+												selected ? "border-primary bg-primary" : "border-muted-foreground"
+											)}
+										>
+											{selected ? (
+												<HugeiconsIcon icon={Tick02Icon} strokeWidth={3} className="size-3" />
+											) : null}
+										</span>
+									) : null}
+									<span className="min-w-0">
+										<span className="block text-sm font-medium">{mb} MB</span>
+										<span className="text-muted-foreground block text-xs">
+											{mb === DOCUMENT_UPLOAD_LIMIT_MAX_MB ? (
+												mobileFileSheet ? (
+													<>
+														<span className="md:hidden">Adds 1 Qredit</span>
+														<span className="max-md:hidden">
+															Upgrade to 50 MB to add more files.
+														</span>
+													</>
+												) : (
+													"Upgrade to 50 MB to add more files."
+												)
+											) : (
+												"Included"
+											)}
+										</span>
 									</span>
 								</button>
 							)
@@ -550,7 +591,7 @@ export function DocumentsUploadStep({
 							) : null}
 						</p>
 					) : null}
-					<p className="text-muted-foreground text-xs">
+					<p className={cn("text-muted-foreground text-xs", mobileFileSheet && "max-md:hidden")}>
 						{compact
 							? `Up to ${uploadLimitMb} MB total. Word and images convert to PDF.`
 							: meetingDocumentHintForLimitMb(uploadLimitMb)}
@@ -562,15 +603,58 @@ export function DocumentsUploadStep({
 			)}
 
 			{busy ? (
-				<div className="bg-muted/30 space-y-2 rounded-lg border px-3 py-2.5">
+				<div className="bg-muted/30 max-md:bg-card space-y-2 rounded-lg border px-3 py-2.5 max-md:rounded-xl max-md:py-3">
 					<div className="flex items-center gap-2">
 						<PdfFileIcon className="text-muted-foreground size-4" />
 						<p className="min-w-0 flex-1 truncate text-xs font-medium">{busy.name}</p>
 						<span className="text-muted-foreground text-xs">
 							{busy.progress < 15 ? "Converting…" : "Uploading…"}
 						</span>
+						<span className="text-primary text-xs font-semibold tabular-nums md:hidden">
+							{Math.round(busy.progress)}%
+						</span>
 					</div>
 					<Progress value={busy.progress} />
+				</div>
+			) : null}
+
+			{failed && !busy ? (
+				<div
+					role="alert"
+					className="border-destructive/30 bg-destructive/5 flex items-center gap-3 rounded-xl border px-3 py-3 md:hidden"
+				>
+					<span
+						className="bg-destructive/10 text-destructive flex size-9 shrink-0 items-center justify-center rounded-lg"
+						aria-hidden
+					>
+						<HugeiconsIcon icon={AlertCircleIcon} className="size-5" />
+					</span>
+					<div className="min-w-0 flex-1">
+						<p className="truncate text-sm font-semibold" title={failed.file.name}>
+							{failed.file.name}
+						</p>
+						<p className="text-destructive text-xs font-medium">
+							Upload failed ·{" "}
+							<button
+								type="button"
+								className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"
+								onClick={() => void uploadFiles([failed.file])}
+							>
+								<HugeiconsIcon icon={RefreshIcon} className="size-3.5" aria-hidden />
+								Retry
+							</button>
+						</p>
+					</div>
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-sm"
+						className="text-muted-foreground shrink-0"
+						aria-label={`Dismiss failed upload of ${failed.file.name}`}
+						onClick={() => setFailed(null)}
+					>
+						<span aria-hidden>×</span>
+					</Button>
 				</div>
 			) : null}
 		</div>

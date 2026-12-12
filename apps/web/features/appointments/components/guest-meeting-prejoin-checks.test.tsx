@@ -57,20 +57,9 @@ vi.mock("@/features/appointments/components/ren-session-attestation-panel", () =
 	useRenLobbyAttestationState: () => ({ acknowledged: false, onAcknowledgedChange: vi.fn() }),
 }))
 
-/** KYC and liveness pass instantly from cached state, as they do for a returning guest. */
+/** KYC passes instantly from cached state, as it does for a returning guest. */
 vi.mock("./lobby-guest-kyc-check", () => ({
 	LobbyGuestKycCheck: ({ onVerifiedChange }: { onVerifiedChange: (v: boolean) => void }) => {
-		React.useEffect(() => onVerifiedChange(true), [onVerifiedChange])
-		return null
-	},
-}))
-
-vi.mock("./lobby-hyperverge-liveness-check", () => ({
-	LobbyHypervergeLivenessCheck: ({
-		onVerifiedChange,
-	}: {
-		onVerifiedChange: (v: boolean) => void
-	}) => {
 		React.useEffect(() => onVerifiedChange(true), [onVerifiedChange])
 		return null
 	},
@@ -149,5 +138,59 @@ describe("GuestMeetingPrejoinChecks", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Camera and microphone pass" }))
 
 		expect(onAllStepsReady).toHaveBeenLastCalledWith(true)
+	})
+
+	it("keeps the prejoin shell and shows joining copy while the meeting opens", () => {
+		mocks.lobby = {
+			kind: "ok",
+			detail: "Complete identity verification",
+			guestKycComplete: true,
+		}
+
+		render(
+			<GuestMeetingPrejoinChecks
+				appointmentId="apt-1"
+				guestInviteToken="token"
+				geoOk
+				joining
+				onGeoVerifiedChange={vi.fn()}
+				onAllStepsReady={vi.fn()}
+			/>
+		)
+
+		expect(screen.getByRole("heading", { name: "Join live session" })).toBeVisible()
+		expect(screen.getByText("Joining meeting…")).toBeVisible()
+		expect(
+			screen.getByText("Checks complete. Opening the encrypted meeting…")
+		).toBeVisible()
+	})
+
+	it("blocks auto-ready while a join error is showing and offers Retry", () => {
+		mocks.lobby = {
+			kind: "ok",
+			detail: "Complete identity verification",
+			guestKycComplete: true,
+		}
+		const onAllStepsReady = vi.fn()
+		const onRetryJoin = vi.fn()
+
+		render(
+			<GuestMeetingPrejoinChecks
+				appointmentId="apt-1"
+				guestInviteToken="token"
+				geoOk
+				errorMessage="Could not open the meeting — check your connection and tap Retry."
+				onRetryJoin={onRetryJoin}
+				onGeoVerifiedChange={vi.fn()}
+				onAllStepsReady={onAllStepsReady}
+			/>
+		)
+		fireEvent.click(screen.getByRole("button", { name: "Location passes" }))
+		fireEvent.click(screen.getByRole("button", { name: "Camera and microphone pass" }))
+
+		expect(onAllStepsReady).not.toHaveBeenCalledWith(true)
+		expect(onAllStepsReady).toHaveBeenCalledWith(false)
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+		expect(onRetryJoin).toHaveBeenCalledTimes(1)
 	})
 })

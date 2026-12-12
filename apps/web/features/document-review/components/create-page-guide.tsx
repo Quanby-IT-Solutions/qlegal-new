@@ -36,7 +36,7 @@ const steps = [
 ]
 function targetFor(index: number) {
 	const candidates = document.querySelectorAll<HTMLElement>(
-		'[data-create-guide="' + steps[index]!.target + '"]'
+		`[data-create-guide="${steps[index]!.target}"]`
 	)
 	return (
 		Array.from(candidates).find(element => element.getClientRects().length > 0) ??
@@ -45,7 +45,14 @@ function targetFor(index: number) {
 			: undefined)
 	)
 }
-export function CreatePageGuide({ kind }: { kind: Kind }) {
+export function CreatePageGuide({
+	kind,
+	placement = "actions",
+}: {
+	kind: Kind
+	/** Where the launcher sits, for the reopen hint in the prompt. */
+	placement?: "actions" | "header"
+}) {
 	const [prompt, setPrompt] = React.useState(false)
 	const [active, setActive] = React.useState(false)
 	const [step, setStep] = React.useState(0)
@@ -59,7 +66,7 @@ export function CreatePageGuide({ kind }: { kind: Kind }) {
 	} | null>(null)
 	const launcher = React.useRef<HTMLButtonElement>(null)
 	const card = React.useRef<HTMLDivElement>(null)
-	const key = "create-page-spotlight-v1:" + kind
+	const key = `create-page-spotlight-v1:${kind}`
 	const maskId = React.useId().replace(/:/g, "")
 	React.useEffect(() => {
 		try {
@@ -193,7 +200,8 @@ export function CreatePageGuide({ kind }: { kind: Kind }) {
 						<DialogTitle>Take a quick tour?</DialogTitle>
 						<DialogDescription>
 							We’ll highlight the forms and buttons so you know where to begin. You can reopen this
-							guide anytime using the guide button beside Cancel and Next.
+							guide anytime using the guide button{" "}
+							{placement === "header" ? "at the top of the page" : "beside Cancel and Next"}.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="flex justify-end gap-2">
@@ -228,7 +236,7 @@ export function CreatePageGuide({ kind }: { kind: Kind }) {
 								height="100%"
 								fill="black"
 								fillOpacity="0.65"
-								mask={"url(#" + maskId + ")"}
+								mask={`url(#${maskId})`}
 							/>
 							{geometry && (
 								<rect

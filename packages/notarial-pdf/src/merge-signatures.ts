@@ -46,6 +46,8 @@ export type SignatureToMerge = {
 	 * keep their exact single-line call.
 	 */
 	fitToBox?: boolean
+	/** Typed initials use Helvetica Bold so capitals read as a stamp, not a signature script. */
+	bold?: boolean
 }
 
 export type FieldRotation = 0 | 90 | 180 | 270
@@ -102,6 +104,34 @@ function toPage(
 		x: placement.x + local.x * cos - local.y * sin,
 		y: placement.y + local.x * sin + local.y * cos,
 	}
+}
+
+/**
+ * Largest rectangle with the image's aspect ratio that fits inside the box
+ * (`scale = min(w / iw, h / ih)`), centred in it. Offsets are in the box's own
+ * bottom-left frame, so a caller turns them with {@link rotatedPlacement}.
+ *
+ * An image whose aspect already matches the box (within 0.1%) returns the box
+ * itself, so a signature that fit before is drawn with exactly the same call,
+ * and unusable dimensions fall back to the box rather than throwing.
+ */
+export function containFit(
+	imageWidth: number,
+	imageHeight: number,
+	boxWidth: number,
+	boxHeight: number
+): { offsetX: number; offsetY: number; width: number; height: number } {
+	const whole = { offsetX: 0, offsetY: 0, width: boxWidth, height: boxHeight }
+	if (!(imageWidth > 0) || !(imageHeight > 0) || !(boxWidth > 0) || !(boxHeight > 0)) {
+		return whole
+	}
+	const imageAspect = imageWidth / imageHeight
+	const boxAspect = boxWidth / boxHeight
+	if (Math.abs(imageAspect / boxAspect - 1) < 1e-3) return whole
+	const scale = Math.min(boxWidth / imageWidth, boxHeight / imageHeight)
+	const width = imageWidth * scale
+	const height = imageHeight * scale
+	return { offsetX: (boxWidth - width) / 2, offsetY: (boxHeight - height) / 2, width, height }
 }
 
 /** Why one signature could not be drawn. The merge continues regardless. */
@@ -167,8 +197,6 @@ export async function mergeSignatures(
 		const rotation = signature.rotation ?? 0
 		// Top-left origin to bottom-left origin. See the module note.
 		const placement = rotatedPlacement(signature, pageHeight, rotation)
-		const x = placement.x
-		const y = placement.y
 
 		const problem = signatureValueProblem(signature.signatureType, signature.signatureValue)
 		if (problem) {
@@ -183,9 +211,12 @@ export async function mergeSignatures(
 			// For a rotated field both are measured across the content, and the
 			// baseline offset turns with it.
 			const fontSize = Math.min(placement.height * 0.7, 24)
+			const typedFont = signature.bold
+				? pdf.embedStandardFont(StandardFonts.HelveticaBold)
+				: null
 			if (signature.fitToBox) {
 				fitFont ??= pdf.embedStandardFont(StandardFonts.Helvetica)
-				const font = fitFont
+				const font = typedFont ?? fitFont
 				const layout = fitTextToBox(
 					signature.signatureValue,
 					(text, size) => font.widthOfTextAtSize(text, size),
@@ -214,6 +245,7 @@ export async function mergeSignatures(
 				x: baseline.x,
 				y: baseline.y,
 				size: fontSize,
+				...(typedFont ? { font: typedFont } : {}),
 				color: rgb(0, 0, 0),
 				...(rotation === 0 ? {} : { rotate: degrees(placement.rotateDegrees) }),
 			})
@@ -233,16 +265,24 @@ export async function mergeSignatures(
 
 		try {
 			const image = await embedImage(pdf, decoded.image)
-			// Upright fields keep the exact pre-AD4 call: same operators, same bytes.
+			// Contain-fit: the image keeps its aspect ratio and is centred in the field's
+			// content frame (already width/height-swapped for sideways fields), so the seal
+			// letterboxes exactly like the signing preview instead of stretching.
+			const fit = containFit(image.width, image.height, placement.width, placement.height)
+			// Where the fitted image's own bottom-left lands once the rotation is applied:
+			// the same local-to-page mapping the typed-text path uses.
+			const anchor = toPage(placement, { x: fit.offsetX, y: fit.offsetY })
+			// An upright field whose ink already matches the box keeps the exact pre-AD4 call
+			// (same operators, same bytes): containFit returns the box untouched in that case.
 			page.drawImage(
 				image,
 				rotation === 0
-					? { x, y, width: signature.width, height: signature.height }
+					? { x: anchor.x, y: anchor.y, width: fit.width, height: fit.height }
 					: {
-							x,
-							y,
-							width: placement.width,
-							height: placement.height,
+							x: anchor.x,
+							y: anchor.y,
+							width: fit.width,
+							height: fit.height,
 							rotate: degrees(placement.rotateDegrees),
 						}
 			)

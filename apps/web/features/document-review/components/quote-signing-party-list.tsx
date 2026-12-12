@@ -9,6 +9,7 @@ import {
 
 import {
 	formatQuoteSigningPartyDate,
+	signingPartyCountForDisplay,
 	type SigningPartyStatusInput,
 } from "../lib/signing-party-status"
 import { SigningPartyStatusList } from "./signing-party-status-list"
@@ -19,13 +20,14 @@ export { formatQuoteSigningPartyDate }
  * Live session seats include the ENP, so a matching quote has
  * expectedSessionSignerCount === parties.length + 1. Pre-signed quotes use
  * parties.length. The warning is informational and does not block send.
+ * Requester-only uploaders are excluded from the signing-party count.
  */
 export function quoteSigningPartyCountMismatch(
 	parties: readonly unknown[],
 	signingMode: SessionSigningMode,
 	expectedSessionSignerCount: number
 ): boolean {
-	if (parties.length === 0) return false
+	if (signingPartyCountForDisplay(parties) === 0) return false
 	const implied = expectedSessionSignerCountForDocumentSigning({ mode: signingMode, parties })
 	return implied !== expectedSessionSignerCount
 }
@@ -35,7 +37,7 @@ export function quoteSigningPartyCountWarning(
 	signingMode: SessionSigningMode,
 	expectedSessionSignerCount: number
 ): string {
-	const partyCount = parties.length
+	const partyCount = signingPartyCountForDisplay(parties)
 	const implied = expectedSessionSignerCountForDocumentSigning({ mode: signingMode, parties })
 	const partyLabel = partyCount === 1 ? "party" : "parties"
 	return `The client listed ${partyCount} signing ${partyLabel}, which calls for ${implied} session signers. This quote is set to ${expectedSessionSignerCount}.`
@@ -74,7 +76,7 @@ export function QuoteSigningPartyList({
 	disabled?: boolean
 	onPartySigningStatusChange?: (partyIndex: number, status: PartySigningStatus) => void
 }) {
-	if (parties.length === 0) return null
+	if (signingPartyCountForDisplay(parties) === 0) return null
 	const mismatch = quoteSigningPartyCountMismatch(parties, signingMode, expectedSessionSignerCount)
 	const canEdit =
 		editable && quotePartySigningStatusEditable(signingMode, parties, partyStructure)

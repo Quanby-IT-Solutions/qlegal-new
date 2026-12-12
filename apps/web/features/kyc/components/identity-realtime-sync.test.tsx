@@ -1,6 +1,8 @@
 import { render, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { dismissMobileBanner, getMobileBanners } from "@/core/lib/mobile-banner"
+
 import { IdentityRealtimeSync } from "./identity-realtime-sync"
 
 const ME_KEY = ["orpc", "authProfile", "me"]
@@ -49,6 +51,8 @@ function cacheProfile(profile: Record<string, unknown>) {
 
 describe("IdentityRealtimeSync", () => {
 	afterEach(() => {
+		window.innerWidth = 1024
+		dismissMobileBanner("identity-decision")
 		mocks.handlers.clear()
 		mocks.cache.clear()
 		vi.clearAllMocks()
@@ -96,5 +100,39 @@ describe("IdentityRealtimeSync", () => {
 		await waitFor(() => expect(mocks.fetchQuery).toHaveBeenCalled())
 		expect(mocks.toastSuccess).not.toHaveBeenCalled()
 		expect(mocks.toastError).not.toHaveBeenCalled()
+	})
+
+	describe("phone banner", () => {
+		async function decide(profile: Record<string, unknown>) {
+			cacheProfile({ identityStatus: "pending" })
+			mocks.fetchQuery.mockResolvedValue(profile)
+			render(<IdentityRealtimeSync />)
+			mocks.handlers.get("identity:updated")?.()
+			await waitFor(() => expect(mocks.toastError).toHaveBeenCalled())
+		}
+
+		it("shows a declined banner on phones", async () => {
+			window.innerWidth = 500
+			await decide({ identityStatus: "rejected", identityReviewReason: null })
+
+			expect(getMobileBanners()).toEqual([
+				{ id: "identity-decision", title: "Identity verification declined" },
+			])
+		})
+
+		it("shows the duplicate banner on phones", async () => {
+			window.innerWidth = 500
+			await decide({ identityStatus: "rejected", identityReviewReason: "dedupe_match" })
+
+			expect(getMobileBanners()).toEqual([
+				expect.objectContaining({ id: "identity-decision", title: "Identity already registered" }),
+			])
+		})
+
+		it("shows no banner on desktop, where the toast still appears", async () => {
+			await decide({ identityStatus: "rejected", identityReviewReason: null })
+
+			expect(getMobileBanners()).toEqual([])
+		})
 	})
 })

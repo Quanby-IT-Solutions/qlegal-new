@@ -77,8 +77,15 @@ export {
 	sanitizePdfForSigning,
 	type PdfLimits,
 	type PdfSanitizeCode,
+	type PriorSignatureHandling,
 	type SanitizedPdf,
+	type SanitizeOptions,
 } from "./pdf-sanitize.js"
+export {
+	danglingReferences,
+	flattenPriorSignatures,
+	type FlattenedPriorSignatures,
+} from "./prior-signatures.js"
 export {
 	signPdfPades,
 	type PadesSignatureOptions,

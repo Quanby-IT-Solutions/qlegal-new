@@ -6,7 +6,7 @@ import {
 	NotFoundException,
 } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
 import { claimPendingSubOrgAdminInvite } from "@repo/auth"
 import {
@@ -75,6 +75,7 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { identityStatusForProfile } from "@/modules/v1/auth-profile/lib/identity-status-for-profile"
 import { isDedupeEnrolled } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
 import { profileBrandingFirmId } from "@/modules/v1/auth-profile/lib/profile-branding-firm"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
@@ -395,6 +396,14 @@ export class AuthProfileService {
 			.where(and(eq(subOrgs.id, trimmed), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
 			.limit(1)
 		return row ?? null
+	}
+
+	/** Fire-and-forget auto-join must never reject unhandled: that would crash the process. */
+	private logAutoJoinFailure(userId: string, error: unknown): void {
+		const cause =
+			error instanceof Error && error.cause instanceof Error ? error.cause.message : null
+		const message = error instanceof Error ? error.message.split("\n")[0] : String(error)
+		this.log.warn(`DocOnChain auto-join failed for ${userId}: ${cause ?? message}`)
 	}
 
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
@@ -811,6 +820,9 @@ export class AuthProfileService {
 		const subOrgId = enp.subOrgId
 		const now = new Date()
 
+		/** Drop welcome Qredits before removing the ENP profile so clients do not keep a free balance. */
+		await this.tokens.forfeitSignupBonusOnLeaveEnpPortal(userId)
+
 		await db.transaction(async tx => {
 			await tx.delete(enpProfiles).where(eq(enpProfiles.userId, userId))
 			await tx
@@ -838,6 +850,76 @@ export class AuthProfileService {
 		)
 	}
 
+	/**
+	 * Applicant withdraws a certificate still waiting for Superadmin review. Clears the pending
+	 * file pointer; if a revocation is still active the status returns to `revoked`, otherwise
+	 * `none`, so they can upload again.
+	 */
+	async cancelPendingEnpCommissionCertificate(userId: string): Promise<UserProfileDto> {
+		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		const [enp] = await db
+			.select({
+				status: enpProfiles.commissionCertificateStatus,
+				revision: enpProfiles.commissionCertificateRevision,
+				revokedAt: enpProfiles.commissionCertificateRevokedAt,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		if (!enp) throw new NotFoundException("No ENP profile found")
+		if (enp.status !== "pending") {
+			throw new BadRequestException(
+				"Only a certificate pending review can be cancelled. Refresh the page and try again."
+			)
+		}
+
+		const now = new Date()
+		const nextStatus = enp.revokedAt ? ("revoked" as const) : ("none" as const)
+		const [updated] = await db
+			.update(enpProfiles)
+			.set({
+				commissionCertificateFileObjectId: null,
+				commissionCertificateStatus: nextStatus,
+				commissionCertificateSubmittedAt: null,
+				commissionCertificateReviewedAt: null,
+				commissionCertificateReviewedByUserId: null,
+				commissionCertificateRejectionReason: null,
+				commissionCertificateUploadedByUserId: null,
+				commissionCertificateRevision: sql`${enpProfiles.commissionCertificateRevision} + 1`,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(enpProfiles.userId, userId),
+					eq(enpProfiles.commissionCertificateStatus, "pending"),
+					eq(enpProfiles.commissionCertificateRevision, enp.revision ?? 0)
+				)
+			)
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) {
+			throw new BadRequestException(
+				"Your certificate status changed while cancelling. Refresh the page and try again."
+			)
+		}
+
+		const [clientRow] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		const [enpAfter] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		return this.getProfile(
+			userId,
+			qlegalRoleFromProfiles(userRow.platformRole, enpAfter, clientRow)
+		)
+	}
+
 	async getProfile(
 		userId: string,
 		_qlegalRole: QlegalRole,
@@ -849,7 +931,9 @@ export class AuthProfileService {
 		// Fire-and-forget: returning users (e.g. after staging→prelive) join the configured
 		// DocOnChain parent org on sign-in profile load. Membership is checked first; failures
 		// are logged only. Never await — keeps GET /me fast (see get-profile.spec).
-		void this.tryAutoJoinDoconchainOrganization(userRow)
+		void this.tryAutoJoinDoconchainOrganization(userRow).catch(error =>
+			this.logAutoJoinFailure(userRow.id, error)
+		)
 
 		// Google OAuth users should be treated as verified. Persist off the request path.
 		let emailVerified = Boolean(userRow.emailVerified)
@@ -885,7 +969,10 @@ export class AuthProfileService {
 		const accountName = accountNameFromRows(canonicalLoaded, userRow.name)
 		const accountDisplayName = composeCanonicalDisplayName(accountName)
 		const effectiveIdentity = resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow })
-		const identityStatus = mapIdentityFromEnp(effectiveIdentity.status)
+		const identityStatus = identityStatusForProfile(
+			userRow.kycBypass,
+			mapIdentityFromEnp(effectiveIdentity.status)
+		)
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
 		const [enpBlockedReference, clientBlockedReference] = await Promise.all([
@@ -1265,7 +1352,9 @@ export class AuthProfileService {
 				platformRole: users.platformRole,
 				complianceAuditAccess: users.complianceAuditAccess,
 				termsAcceptedAt: users.termsAcceptedAt,
+				kycBypass: users.kycBypass,
 				deletedAt: users.deletedAt,
+				signupChannel: users.signupChannel,
 			})
 			.from(users)
 			.where(eq(users.id, userId))
@@ -1300,6 +1389,7 @@ export class AuthProfileService {
 				firmBranding: null,
 				activeContext: "personal",
 				availableContexts: { personal: false, firm: null },
+				signupChannel: loadedUser.signupChannel ?? null,
 			}
 		}
 		let userRow = loadedUser
@@ -1322,7 +1412,7 @@ export class AuthProfileService {
 			id: userRow.id,
 			email: userRow.email,
 			name: userRow.name,
-		} as typeof users.$inferSelect)
+		} as typeof users.$inferSelect).catch(error => this.logAutoJoinFailure(userRow.id, error))
 
 		// Not awaited: the web layout time-boxes this endpoint, so a healed firm membership
 		// shows up on the next bootstrap instead of delaying (or timing out) this one.
@@ -1396,8 +1486,9 @@ export class AuthProfileService {
 			workspaceFirmSubOrgId: workspace.firmSubOrgId,
 		})
 		const firmBranding = brandingFirmId ? await loadFirmBranding(brandingFirmId) : null
-		const identityStatus = mapIdentityFromEnp(
-			resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status
+		const identityStatus = identityStatusForProfile(
+			userRow.kycBypass,
+			mapIdentityFromEnp(resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status)
 		)
 		const [dailyLiveness, secretaryKind] = await Promise.all([
 			resolveDailyLivenessProfileFields({
@@ -1434,6 +1525,7 @@ export class AuthProfileService {
 			firmBranding,
 			activeContext: workspace.activeContext,
 			availableContexts: workspace.availableContexts,
+			signupChannel: userRow.signupChannel ?? null,
 		}
 	}
 
@@ -1640,6 +1732,7 @@ export class AuthProfileService {
 				officeAddress: data.officeAddress,
 				commissionArea: data.commissionArea,
 				ulasCompliance: data.ulasCompliance,
+				ulasDate: data.ulasDate ?? undefined,
 			})
 
 			const nextRollYmd =
@@ -1728,7 +1821,7 @@ export class AuthProfileService {
 				enpPatch.ulasNote = data.ulasNote.trim() || null
 			}
 			if (data.ulasDate !== undefined) {
-				enpPatch.ulasDate = parseOptionalProfileDate(data.ulasDate, "ULAS date")
+				enpPatch.ulasDate = parseOptionalProfileDate(data.ulasDate ?? undefined, "ULAS date")
 			}
 			if (data.ulasCompliance !== undefined) {
 				enpPatch.ulasCompliance = data.ulasCompliance.trim() || null

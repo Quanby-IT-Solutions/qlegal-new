@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { NOTARIAL_INSTRUMENTS } from "./jurat-layout.js"
+
 /**
  * What a host hands `@repo/notarial-pdf` to render one notarial act.
  *
@@ -70,6 +72,22 @@ export const EnbBlockSchema = z.object({
 
 export type EnbBlock = z.infer<typeof EnbBlockSchema>
 
+/** One BIR eDST stamp's printed amount and ATC (dsCode). */
+export const EdstStampBlockSchema = z.object({
+	amount: z.string().nullable().optional(),
+	dsCode: z.string().nullable().optional(),
+})
+
+export type EdstStampBlock = z.infer<typeof EdstStampBlockSchema>
+
+/**
+ * BIR eDST block on the certificate.
+ *
+ * Prefer `stamps` when the instrument has more than one documentary stamp —
+ * each entry keeps its own amount and ATC. Scalar `amount` / `dsCode` remain
+ * for single-stamp and legacy hosts (first stamp / compat mirrors).
+ * `reference`, `paidAt`, and `docType` stay shared for the instrument.
+ */
 export const EdstBlockSchema = z.object({
 	status: NotarialRenderEdstStatusSchema,
 	reference: z.string().nullable().optional(),
@@ -77,6 +95,8 @@ export const EdstBlockSchema = z.object({
 	paidAt: z.date().nullable().optional(),
 	dsCode: z.string().nullable().optional(),
 	docType: z.string().nullable().optional(),
+	/** One amount + ATC per stamp, certificate order. Empty/omitted = use scalars. */
+	stamps: z.array(EdstStampBlockSchema).max(10).optional(),
 })
 
 export type EdstBlock = z.infer<typeof EdstBlockSchema>
@@ -134,6 +154,11 @@ export const NotarialRenderInputSchema = z.object({
 	ipLocation: z.string().nullable().optional(),
 	mode: NotarialRenderModeSchema,
 	parcelCount: z.number().int().positive().optional(),
+	/**
+	 * QLegal host patch: the instrument, when its certificate differs from the
+	 * act's (see `NOTARIAL_INSTRUMENTS`). Absent: the act's own certificate.
+	 */
+	instrument: z.enum(NOTARIAL_INSTRUMENTS).optional(),
 	/**
 	 * Live Notarial Registry ID (`NRID-…`) from the Supreme Court sync.
 	 * Absent until a real id exists. A stub id is not a value.

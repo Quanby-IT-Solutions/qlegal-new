@@ -44,9 +44,14 @@ import {
 	refinePhDocumentTypeSelection,
 } from "../shared/ph-notarial-document-type.js"
 import {
+	QUOTE_SIGNING_PARTIES_MAX,
+	type QuoteSigningPartyInput,
+} from "../shared/quote-signing-parties.js"
+import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
 	ExpectedSessionSignerCountSchema,
+	isRequesterOnlyParty,
 	quotedSessionSignerCountForDocumentSigning,
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
@@ -114,7 +119,8 @@ export {
 export type { DocumentUploadLimitMb } from "./document-upload-limit.js"
 
 /**
- * How long an assigned ENP has to send a quote after approving / being booked.
+ * How long an assigned ENP has to send a quote after approving from the open pool.
+ * Direct client→ENP bookings have no quote-send deadline.
  * Open-pool availability uses {@link DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS} instead.
  */
 export const DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS = 30 * 60 * 1000
@@ -152,6 +158,106 @@ export function isOpenPoolUploadWithinRetention(
 	const createdMs = createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt))
 	if (!Number.isFinite(createdMs)) return false
 	return createdMs + retentionMs > nowMs
+}
+
+/**
+ * After this many distinct ENP declines on one open-pool upload, stop recirculating
+ * it back to Available Documents — cancel and ask the client to rebook.
+ */
+export const DOCUMENT_REVIEW_OPEN_POOL_MAX_ENP_DECLINES = 5
+
+function parseOpenPoolScheduleInstant(value: unknown): number | null {
+	if (typeof value !== "string" && !(value instanceof Date)) return null
+	const ms = value instanceof Date ? value.getTime() : Date.parse(value)
+	return Number.isFinite(ms) ? ms : null
+}
+
+/**
+ * Collect client-proposed meeting times from `proposedSlots` and
+ * `sessionSignerSlots[].scheduledAt`. Empty means no schedule constraint.
+ */
+export function openPoolClientScheduleInstants(input: {
+	proposedSlots?: readonly unknown[] | null
+	sessionSignerSlots?: readonly unknown[] | null
+}): number[] {
+	const out: number[] = []
+	for (const slot of input.proposedSlots ?? []) {
+		const ms = parseOpenPoolScheduleInstant(slot)
+		if (ms !== null) out.push(ms)
+	}
+	for (const slot of input.sessionSignerSlots ?? []) {
+		if (!slot || typeof slot !== "object") continue
+		const scheduledAt = (slot as { scheduledAt?: unknown }).scheduledAt
+		const ms = parseOpenPoolScheduleInstant(scheduledAt)
+		if (ms !== null) out.push(ms)
+	}
+	return out
+}
+
+/**
+ * True when the upload listed at least one client schedule time and every such
+ * time is already in the past (grace of 0 ms — callers may pass a padded `nowMs`).
+ */
+export function isOpenPoolClientSchedulePast(
+	input: {
+		proposedSlots?: readonly unknown[] | null
+		sessionSignerSlots?: readonly unknown[] | null
+	},
+	nowMs: number
+): boolean {
+	const instants = openPoolClientScheduleInstants(input)
+	if (instants.length === 0) return false
+	return instants.every(ms => ms <= nowMs)
+}
+
+/**
+ * Reasons an open-pool upload should be cancelled instead of released / kept open.
+ * Used on ENP decline (stop recirculation) and on the retention cron.
+ */
+export type OpenPoolCancelInsteadOfReleaseReason =
+	| "retention_expired"
+	| "schedule_past"
+	| "too_many_declines"
+
+export function openPoolCancelInsteadOfReleaseReason(input: {
+	createdAt: string | Date | null | undefined
+	proposedSlots?: readonly unknown[] | null
+	sessionSignerSlots?: readonly unknown[] | null
+	/** Distinct ENP declines already recorded for this upload (including the current one). */
+	enpDeclineCount: number
+	nowMs: number
+}): OpenPoolCancelInsteadOfReleaseReason | null {
+	if (!isOpenPoolUploadWithinRetention(input.createdAt, input.nowMs)) {
+		return "retention_expired"
+	}
+	if (
+		isOpenPoolClientSchedulePast(
+			{
+				proposedSlots: input.proposedSlots,
+				sessionSignerSlots: input.sessionSignerSlots,
+			},
+			input.nowMs
+		)
+	) {
+		return "schedule_past"
+	}
+	if (input.enpDeclineCount >= DOCUMENT_REVIEW_OPEN_POOL_MAX_ENP_DECLINES) {
+		return "too_many_declines"
+	}
+	return null
+}
+
+export function openPoolCancelInsteadOfReleaseNotice(
+	reason: OpenPoolCancelInsteadOfReleaseReason
+): string {
+	switch (reason) {
+		case "retention_expired":
+			return "This upload was removed from Available Documents because it was not claimed within 24 hours. Please upload a new document."
+		case "schedule_past":
+			return "This upload was removed from Available Documents because the proposed meeting time has passed. Please upload a new document with a new time."
+		case "too_many_declines":
+			return "This upload was removed from Available Documents after several notaries declined it. Please upload a new document (check IEN vs REN and your meeting time)."
+	}
 }
 
 /** Max concurrent exclusive open-pool approvals an ENP may hold at once. */
@@ -229,6 +335,11 @@ export const DmsNotarizedResultSchema = z
 		completedAt: z.string().nullable(),
 		fileId: z.string().nullable(),
 		appointmentId: z.string().nullable(),
+		/**
+		 * QuickSign/appointment document file id used by `/sessions/meetings/.../notarized-pdf`.
+		 * Differs from the review upload file when IEN copied the PDF into the signing project.
+		 */
+		signingDocumentFileId: z.string().nullable().optional(),
 		checksumSha256: z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)
@@ -455,7 +566,17 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	 * older rows and on signers picked from a registered account.
 	 */
 	pendingInvite: z.boolean().optional(),
+	/**
+	 * Party 0 only: the uploader is the requester and is not a signer of this document.
+	 * They are not seated, invited or registered as a signer; at least one other party
+	 * must sign. Missing or false means the uploader signs as before.
+	 */
+	requesterOnly: z.boolean().optional(),
 })
+
+export const REQUESTER_ONLY_PARTY_ZERO_MESSAGE = "Only the uploader can be tagged as not a signer."
+export const REQUESTER_ONLY_NEEDS_SIGNER_MESSAGE =
+	"Add at least one other signer when you are not a signer of this document."
 
 const DocumentSigningDetailsObjectSchema = z.object({
 	mode: SigningModeEnum,
@@ -467,6 +588,20 @@ const DocumentSigningDetailsObjectSchema = z.object({
 	 * uploads, which follow the request's session mode.
 	 */
 	notarizationMode: DocumentNotarizationModeSchema.nullable().optional(),
+	/**
+	 * How many signers the client listed at upload, kept once the ENP changes the signers on
+	 * the quote so the client can see the difference. Missing until the ENP edits them.
+	 *
+	 * A client upload where the notary collects the signers saves only the uploader (party 0,
+	 * requester-only when they do not sign) and sets this to the number of signers the client
+	 * gave; the ENP adds each signer's name and email on the quote.
+	 */
+	clientPartyCount: z.number().int().min(0).optional(),
+	/**
+	 * Client upload where the notary collects the signers: set with `clientPartyCount` until
+	 * the ENP's quote names every signer (the quote's signer list drops it).
+	 */
+	signersPendingNotary: z.boolean().optional(),
 })
 
 type SigningDetailsDraft = z.infer<typeof DocumentSigningDetailsObjectSchema>
@@ -484,6 +619,26 @@ function refineDocumentSigningDetails(
 			code: "custom",
 			path: ["parties"],
 			message: "Individual signing requires one party",
+		})
+	}
+	value.parties.forEach((party, index) => {
+		if (index > 0 && party.requesterOnly) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties", index, "requesterOnly"],
+				message: REQUESTER_ONLY_PARTY_ZERO_MESSAGE,
+			})
+		}
+	})
+	if (
+		value.parties[0]?.requesterOnly &&
+		value.parties.length < 2 &&
+		!signingDetailsAwaitNotarySigners(value)
+	) {
+		ctx.addIssue({
+			code: "custom",
+			path: ["parties"],
+			message: REQUESTER_ONLY_NEEDS_SIGNER_MESSAGE,
 		})
 	}
 	const applies = partySigningStatusApplies(value)
@@ -504,6 +659,8 @@ function refineDocumentSigningDetails(
 				message: "Party name is required",
 			})
 		}
+		// A requester-only uploader does not sign, so no signing status or facts are needed.
+		if (index === 0 && party.requesterOnly) return
 		if (
 			options.requireSigningStatus &&
 			value.notarizationMode === "hybrid" &&
@@ -818,7 +975,11 @@ export function withPersistedPartySigningStatus(
 }
 
 export type QuotePartySigningStatusUpdate = {
-	signingStatus: PartySigningStatus
+	/**
+	 * Null keeps a length-aligned slot for a requester-only uploader without
+	 * inventing Pre-signed / Unsigned on that non-signer.
+	 */
+	signingStatus: PartySigningStatus | null
 	signedAt?: string | null
 	signedLocation?: string | null
 }
@@ -890,6 +1051,9 @@ export function applyQuotePartySigningStatuses(
 	const parties = details.parties.map((party, index) => {
 		const update = updates[index]
 		if (!update) return party
+		// Requester-only uploader does not sign; never invent or rewrite status.
+		if (party.requesterOnly) return party
+		if (update.signingStatus === null) return party
 		if (update.signingStatus === "to_sign") {
 			return {
 				...party,
@@ -908,6 +1072,194 @@ export function applyQuotePartySigningStatuses(
 		}
 	})
 	return withPersistedPartySigningStatus({ ...details, parties })
+}
+
+/**
+ * Client upload where the notary collects the signers: only the uploader is stored, with the
+ * number of signers the client gave. The ENP must add each signer's name and email on the
+ * quote before it can be sent.
+ */
+export function signingDetailsAwaitNotarySigners(
+	details:
+		| {
+				clientPartyCount?: number | null
+				signersPendingNotary?: boolean | null
+				parties?: ReadonlyArray<{ requesterOnly?: boolean | null }> | null
+		  }
+		| null
+		| undefined
+): boolean {
+	if (
+		details?.signersPendingNotary !== true ||
+		typeof details.clientPartyCount !== "number" ||
+		details.clientPartyCount < 1
+	) {
+		return false
+	}
+	// The uploader is already the only signer the client counted (or every counted signer is
+	// listed): there is nobody left for the notary to collect, so the quote can go out as is.
+	if (details.parties && signingPartyCount(details.parties) >= details.clientPartyCount) {
+		return false
+	}
+	return true
+}
+
+/** Signers on a document: every party except a requester-only uploader. */
+export function signingPartyCount(
+	parties: ReadonlyArray<{ requesterOnly?: boolean | null }> | null | undefined
+): number {
+	return (parties ?? []).filter((party, index) => !(index === 0 && party.requesterOnly)).length
+}
+
+/**
+ * The client's signer count against the quoted one, when the ENP changed the signers.
+ * Null when the ENP kept the client's list (or the count is the same).
+ */
+export function quoteSignerCountChange(
+	details:
+		| {
+				clientPartyCount?: number | null
+				signersPendingNotary?: boolean | null
+				parties?: ReadonlyArray<{ requesterOnly?: boolean | null }> | null
+		  }
+		| null
+		| undefined
+): { clientCount: number; quotedCount: number } | null {
+	if (!details || typeof details.clientPartyCount !== "number") return null
+	// The notary has not named the signers yet, so there is no quoted list to compare.
+	if (signingDetailsAwaitNotarySigners(details)) return null
+	const quotedCount = signingPartyCount(details.parties)
+	if (quotedCount === details.clientPartyCount) return null
+	return { clientCount: details.clientPartyCount, quotedCount }
+}
+
+export const QUOTE_SIGNING_PARTIES_HYBRID_MESSAGE =
+	"Signers on a hybrid document are set in the hybrid signing setup."
+export const QUOTE_SIGNING_PARTIES_UPLOADER_FIRST_MESSAGE =
+	"The uploader must stay the first party on the document."
+export const QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE =
+	"Add at least one signer for this document."
+
+function cleanQuotePartyName(value: string): string {
+	return value.trim().replace(/\s+/g, " ")
+}
+
+/**
+ * Send quote: replace a document's signers with the list the ENP confirmed.
+ *
+ * Party 0 is always the uploader. When the client listed signers, the first row must be
+ * that uploader (`sourcePartyIndex` 0); its name, email and the "I'm not a signer" choice
+ * stay as the client set them. Every other row keeps the stored details of the client
+ * party it came from (signing facts, capacity, name parts when the name is unchanged).
+ * Signers the ENP added sign during the session. The result is validated with the same
+ * rules as an upload (legal names, unique added-party emails, at least one signer).
+ */
+export function applyQuoteSigningParties(
+	existing: DocumentSigningDetails | null,
+	inputs: ReadonlyArray<QuoteSigningPartyInput>,
+	options: {
+		signingMode: "live" | "pre_signed"
+		/** Booking client's email; an added party may not reuse it. */
+		clientEmail?: string | null
+		/** Hybrid sessions keep their own signer setup. */
+		sessionMode?: string | null
+	}
+): { ok: true; details: DocumentSigningDetails } | { ok: false; message: string } {
+	if (inputs.length === 0) return { ok: false, message: QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE }
+	if (inputs.length > QUOTE_SIGNING_PARTIES_MAX) {
+		return { ok: false, message: `List at most ${QUOTE_SIGNING_PARTIES_MAX} signers.` }
+	}
+	if (options.sessionMode === "hybrid" || existing?.notarizationMode === "hybrid") {
+		return { ok: false, message: QUOTE_SIGNING_PARTIES_HYBRID_MESSAGE }
+	}
+	if (existing && inputs[0]?.sourcePartyIndex !== 0) {
+		return { ok: false, message: QUOTE_SIGNING_PARTIES_UPLOADER_FIRST_MESSAGE }
+	}
+	const usedSources = new Set<number>()
+	for (const [index, input] of inputs.entries()) {
+		const source = input.sourcePartyIndex
+		if (source === null || source === undefined) continue
+		if (!existing || source >= existing.parties.length) {
+			return { ok: false, message: `Signer ${index + 1}: unknown client party.` }
+		}
+		if ((source === 0) !== (index === 0) || usedSources.has(source)) {
+			return { ok: false, message: QUOTE_SIGNING_PARTIES_UPLOADER_FIRST_MESSAGE }
+		}
+		usedSources.add(source)
+	}
+
+	const parties: DocumentSigningPartyDetail[] = inputs.map((input, index) => {
+		const source =
+			input.sourcePartyIndex === null || input.sourcePartyIndex === undefined
+				? undefined
+				: existing?.parties[input.sourcePartyIndex]
+		if (index === 0 && source) {
+			// The uploader's name comes from their verified profile and "I'm not a signer" is
+			// theirs to choose; the ENP cannot change either.
+			return { ...source, partyIndex: 0 }
+		}
+		const name = cleanQuotePartyName(input.name)
+		const email = index === 0 ? null : input.email?.trim().toLowerCase() || null
+		const base: DocumentSigningPartyDetail = source ?? {
+			partyIndex: index,
+			name,
+			signedAt: null,
+			signedLocation: null,
+			signingStatus: "to_sign",
+		}
+		const { firstName, middleName, lastName, suffix, pendingInvite, ...rest } = base
+		const keepNameParts = Boolean(source) && signingPartyDisplayName(base) === name
+		const keepPendingInvite =
+			Boolean(pendingInvite) && (source?.email?.trim().toLowerCase() || null) === email
+		const party: DocumentSigningPartyDetail = {
+			...rest,
+			partyIndex: index,
+			name,
+			email,
+			...(keepNameParts ? { firstName, middleName, lastName, suffix } : {}),
+			...(keepPendingInvite ? { pendingInvite: true } : {}),
+		}
+		if (index > 0) {
+			party.role = input.role ?? storedSigningPartyRole(source?.role)
+			delete party.requesterOnly
+		} else {
+			delete party.role
+			delete party.requesterOnly
+		}
+		return party
+	})
+
+	const offset = parties[0]?.requesterOnly ? 1 : 0
+	const draft: DocumentSigningDetails = withPersistedPartySigningStatus({
+		mode: options.signingMode === "pre_signed" ? "pre_signed" : "live",
+		partyStructure: parties.length > 1 ? "multiple" : "individual",
+		principalCapacity: existing?.principalCapacity ?? "individual",
+		parties,
+		notarizationMode: existing?.notarizationMode ?? null,
+		...(existing
+			? { clientPartyCount: existing.clientPartyCount ?? signingPartyCount(existing.parties) }
+			: {}),
+	})
+
+	if (signingPartyCount(draft.parties) < 1) {
+		return { ok: false, message: QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE }
+	}
+	const parsed = DocumentSigningDetailsSchema.safeParse(draft)
+	if (!parsed.success) {
+		const issue = parsed.error.issues[0]
+		const partyIndex = issue?.path?.[0] === "parties" ? Number(issue.path[1]) : Number.NaN
+		const label = Number.isFinite(partyIndex) ? `Signer ${partyIndex + 1 - offset}: ` : ""
+		return { ok: false, message: `${label}${issue?.message ?? "Invalid signers."}`.trim() }
+	}
+	const emailError = witnessPartyEmailErrors(parsed.data, options.clientEmail)[0]
+	if (emailError) {
+		// A requester-only uploader is not a signer, so the first listed signer is Signer 1.
+		return {
+			ok: false,
+			message: emailError.replace(/^Party (\d+)/, (_, n: string) => `Signer ${Number(n) - offset}`),
+		}
+	}
+	return { ok: true, details: parsed.data }
 }
 
 /**
@@ -939,6 +1291,15 @@ export const REPLACEMENT_SIGNER_STATUS_REQUIRED =
 	"Confirm whether each signer has already signed the new document."
 
 /**
+ * Whether a stored party must be asked for a signing status on replace. False only for a
+ * requester-only party 0 ("I'm not a signer"): that staff member never signs, so they are
+ * neither listed in the dialog nor required in the confirmed statuses.
+ */
+export function replacementPartyNeedsStatus(party: unknown, index: number): boolean {
+	return !(index === 0 && isRequesterOnlyParty(party))
+}
+
+/**
  * QUA-266: the statuses confirmed for a replaced document. Nothing carries over from the old
  * version: every stored signer needs its own answer, and a pre-signed answer brings its own
  * date and place. Returns the new details (null when the document has no stored signers).
@@ -961,11 +1322,20 @@ export function applyReplacementSignerStatuses(
 		}
 		byIndex.set(status.partyIndex, status)
 	}
-	if (statuses.length !== parties.length || parties.some(p => !byIndex.has(p.partyIndex))) {
+	// A requester-only party 0 is not asked and keeps its entry unchanged.
+	const askedParties = parties.filter((party, index) => replacementPartyNeedsStatus(party, index))
+	if (
+		statuses.length !== askedParties.length ||
+		askedParties.some(p => !byIndex.has(p.partyIndex))
+	) {
 		return { ok: false, message: REPLACEMENT_SIGNER_STATUS_REQUIRED }
 	}
 	const nextParties = []
-	for (const party of parties) {
+	for (const [index, party] of parties.entries()) {
+		if (!replacementPartyNeedsStatus(party, index)) {
+			nextParties.push(party)
+			continue
+		}
 		const status = byIndex.get(party.partyIndex)!
 		if (status.signingStatus === "to_sign") {
 			nextParties.push({
@@ -999,7 +1369,12 @@ export function applyReplacementSignerStatuses(
 		}
 		nextParties.push({ ...party, signingStatus: "pre_signed" as const, signedAt, signedLocation })
 	}
-	const mode = nextParties.some(p => p.signingStatus === "pre_signed") ? "pre_signed" : "live"
+	// The mode follows the confirmed signers only; a requester-only party's own entry never sets it.
+	const mode = nextParties.some(
+		(p, index) => replacementPartyNeedsStatus(p, index) && p.signingStatus === "pre_signed"
+	)
+		? "pre_signed"
+		: "live"
 	return {
 		ok: true,
 		details: withPersistedPartySigningStatus({ ...details, mode, parties: nextParties }),
@@ -1041,6 +1416,20 @@ function withComposedAdditionalPartyNames(details: DocumentSigningDetails): Docu
  * only when no document carries its own details.
  * The request summary is pre-signed when any file is, and the signer count is the max.
  */
+/**
+ * The ENP's quote records the client's signer count. An upload keeps it only when the client
+ * gave the number of signers without their names (the notary adds them on the quote).
+ */
+function withoutClientPartyCount(details: DocumentSigningDetails): DocumentSigningDetails {
+	if (signingDetailsAwaitNotarySigners(details)) return details
+	if (details.clientPartyCount === undefined && details.signersPendingNotary === undefined)
+		return details
+	const { clientPartyCount: _ignored, signersPendingNotary: _pending, ...rest } = details
+	void _ignored
+	void _pending
+	return rest
+}
+
 export function resolveCreateFileSigning(input: {
 	signingMode?: "live" | "pre_signed"
 	documentSigningDetails?: DocumentSigningDetails
@@ -1054,7 +1443,7 @@ export function resolveCreateFileSigning(input: {
 	const fallbackDetails = input.documentSigningDetails
 		? withPersistedAppearanceModes(
 				withPersistedPartySigningStatus(
-					withComposedAdditionalPartyNames(input.documentSigningDetails)
+					withComposedAdditionalPartyNames(withoutClientPartyCount(input.documentSigningDetails))
 				)
 			)
 		: input.documentSigningDetails
@@ -1078,7 +1467,9 @@ export function resolveCreateFileSigning(input: {
 	}
 
 	const files: CreatedFileSigning[] = input.documents.map(doc => {
-		const rawDetails = doc.signingDetails ?? fallbackDetails
+		const rawDetails = doc.signingDetails
+			? withoutClientPartyCount(doc.signingDetails)
+			: fallbackDetails
 		const details = rawDetails
 			? withPersistedAppearanceModes(
 					withPersistedPartySigningStatus(withComposedAdditionalPartyNames(rawDetails))
@@ -1149,9 +1540,19 @@ export const DocumentReviewRequestFileSchema = z.object({
 	feeRemarks: z.string().nullable().optional().default(null),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.default(0),
-	/** Whole pesos the ENP entered for those stamps. Null until they type an amount. */
+	/** Per-stamp amounts and ATC codes. Empty for legacy rows. */
+	edstStamps: z
+		.array(
+			z.object({
+				amountPhp: z.number().int().positive(),
+				atcCode: z.string(),
+			})
+		)
+		.optional()
+		.default([]),
+	/** Sum of stamp amounts (whole pesos). Null until typed. */
 	edstAmountPhp: z.number().nonnegative().nullable().optional(),
-	/** BIR ATC code the ENP entered. Null until they type one. */
+	/** First stamp ATC (compat). Null until typed. */
 	edstAtcCode: z.string().nullable().optional(),
 	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
 	signingMode: SigningModeEnum.default("live"),
@@ -1522,10 +1923,9 @@ export const CreateDocumentReviewRequestSchema = z
 		/** Consultation only — fields of law the concern falls under; see `LEGAL_EXPERTISE_FIELDS`. */
 		legalSpecializations: LegalSpecializationsSchema.optional(),
 		/**
-		 * Consultation only — the client ticked the Online Consultation Disclaimer.
-		 *
-		 * Required, and recorded with the time the server accepted it. A screen that blocks
-		 * the button proves nothing six months later; a timestamp on the row does.
+		 * @deprecated The Book Consultation form no longer shows the Online Consultation
+		 * Disclaimer, so nothing is required or checked here. Older clients may still send it;
+		 * it is accepted and ignored.
 		 */
 		disclaimerAccepted: z.boolean().optional(),
 		/** New bookings are a shared room. Queued one-at-a-time is rejected. */
@@ -1560,13 +1960,6 @@ export const CreateDocumentReviewRequestSchema = z
 				code: z.ZodIssueCode.custom,
 				path: ["documents"],
 				message: "Attach at least one document for notarization.",
-			})
-		}
-		if (purpose === "consultation" && value.disclaimerAccepted !== true) {
-			ctx.addIssue({
-				code: z.ZodIssueCode.custom,
-				path: ["disclaimerAccepted"],
-				message: "Accept the Online Consultation Disclaimer to request a consultation.",
 			})
 		}
 		if (purpose === "consultation") {
@@ -1648,6 +2041,11 @@ export const CreateDocumentReviewRequestSchema = z
 
 export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
+})
+
+/** Client KYC for ENP in-app document review — scoped to the opened file. */
+export const DocumentReviewClientKycIdInputSchema = DocumentReviewRequestIdSchema.extend({
+	fileObjectId: z.string().min(1),
 })
 
 export const CancelDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
@@ -2002,7 +2400,9 @@ export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSche
 export type EnpClient = z.infer<typeof EnpClientSchema>
 export type ListEnpClientsInput = z.infer<typeof ListEnpClientsInputSchema>
 export type EnpFailedUploadAttempt = z.infer<typeof EnpFailedUploadAttemptSchema>
-export type ListEnpFailedUploadAttemptsInput = z.infer<typeof ListEnpFailedUploadAttemptsInputSchema>
+export type ListEnpFailedUploadAttemptsInput = z.infer<
+	typeof ListEnpFailedUploadAttemptsInputSchema
+>
 export type CreateEnpInitiatedDocumentReview = z.infer<
 	typeof CreateEnpInitiatedDocumentReviewSchema
 >

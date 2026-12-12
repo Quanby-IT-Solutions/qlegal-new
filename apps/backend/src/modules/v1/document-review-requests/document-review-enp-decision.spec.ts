@@ -26,6 +26,25 @@ describe("ENP approval is final", () => {
 		expect(create).toContain("enpProfiles.personalClientJoinToken")
 	})
 
+	it("skips the quote-send timer for direct client→ENP bookings", () => {
+		const create = section("async create(", "async createOnBehalfOfClient(")
+		expect(create).toContain("directEnpBooking")
+		expect(create).toContain("? null")
+		expect(create).toContain("documentReviewQuoteSendExpiresAt(now)")
+		expect(create).toContain("documentReviewOpenPoolExpiresAt(now)")
+		// Direct bookings must not get the 30-minute deadline used for open-pool claims.
+		expect(create).toMatch(
+			/offersOpenUntil:\s*!targetEnpId\s*\?\s*documentReviewOpenPoolExpiresAt\(now\)\s*:\s*directEnpBooking\s*\?\s*null\s*:\s*documentReviewQuoteSendExpiresAt\(now\)/
+		)
+		const claim = section("async claim(", "async acceptAssignedEnp(")
+		expect(claim).toContain("offersOpenUntil: documentReviewQuoteSendExpiresAt(now)")
+		const replaceFile = section("async replaceFile(", "async removeFile(")
+		expect(replaceFile).toContain("row.directEnpUserId")
+		expect(replaceFile).toMatch(
+			/row\.directEnpUserId\s*\?\s*null\s*:\s*documentReviewQuoteSendExpiresAt\(now\)/
+		)
+	})
+
 	it("does not gate a quote on the client accepting the notary", () => {
 		const sendQuote = section("async sendQuote(", "async acceptQuote(")
 		expect(sendQuote).toContain("Approve this upload first, then send a quote")
@@ -160,5 +179,42 @@ describe("ENP approval is final", () => {
 	it("clears the client's acceptance when the upload returns to the pool", () => {
 		const release = section("async releaseUploadToOpenPool(", "private notifySecretaryUsersForEnp(")
 		expect(release).toContain("clientAcceptedEnpAt: null")
+	})
+
+	it("stops open-pool recirculation after retention, past schedule, or too many declines", () => {
+		const release = section("async releaseUploadToOpenPool(", "private notifySecretaryUsersForEnp(")
+		expect(release).toContain("openPoolCancelInsteadOfReleaseReason")
+		expect(release).toContain("cancelOpenPoolUpload")
+		expect(release).toContain("countOpenPoolEnpDeclines")
+		const expire = section(
+			"async expireStaleOpenPoolUploads(",
+			"private async notifyClientOpenPoolCompletenessReminder("
+		)
+		expect(expire).toContain("openPoolCancelInsteadOfReleaseReason")
+		expect(expire).toContain("cancelOpenPoolUpload")
+		const claim = section("async claim(", "async acceptAssignedEnp(")
+		expect(claim).toContain("openPoolCancelInsteadOfReleaseReason")
+		expect(claim).toContain("proposed meeting time has passed")
+	})
+
+	it("notifies the client in-app and by email when decline cancels instead of re-pooling", () => {
+		const close = section(
+			"private async closeOrPoolUpload(",
+			"private async cancelDirectEnpBooking("
+		)
+		expect(close).toContain('kind: "cancelled_pool"')
+		expect(close).toContain('released.status === "cancelled"')
+
+		const rejectFn = section("async reject(", "async cancel(")
+		expect(rejectFn).toContain('closed.kind === "cancelled_pool"')
+		expect(rejectFn).toContain('status: "cancelled"')
+
+		const cancelHelper = section(
+			"private async cancelOpenPoolUpload(",
+			"private async releaseUploadToOpenPool("
+		)
+		expect(cancelHelper).toContain("notifyClientOpenPoolUploadExpired")
+		expect(cancelHelper).toContain("reuploadRequired: true")
+		expect(cancelHelper).toContain("clientNotice: reason")
 	})
 })

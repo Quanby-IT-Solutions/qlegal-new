@@ -35,9 +35,15 @@ import { orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import { QSIGN_ASSENT_VERSION_ID } from "../lib/assent"
+import {
+	readStoredQsignAssent,
+	signingScopeStorageKey,
+	writeStoredQsignAssent,
+} from "../lib/assent-session"
 import { rawPdfBlocked, type QsignBackdropFailure } from "../lib/backdrop-failure"
 import {
 	autoFillCount,
+	ceremonyRoleMayRotate,
 	fieldsForCeremony,
 	peerFieldsForCeremony,
 	toCeremonyFields,
@@ -45,6 +51,7 @@ import {
 } from "../lib/ceremony-fields"
 import { isQsignNotaryNotPresent, isQsignStepUp } from "../lib/is-step-up"
 import { ceremonyPlacementKey, placementFrozen } from "../lib/placement-sync"
+import { signedAppearanceOverlays } from "../lib/preview-overlays"
 import { describeSealFailure, sealFailureText, type QsignSealFailure } from "../lib/seal-failure"
 import {
 	isAccessWithdrawnError,
@@ -63,6 +70,7 @@ import {
 	QsignBackdropFailureNotice,
 	QsignDocumentUnavailable,
 } from "./qsign-backdrop-failure-notice"
+import { QsignDocumentPreviewDialog } from "./qsign-document-preview-dialog"
 import { QsignFrameSkipNotice } from "./qsign-frame-skip-notice"
 import { QsignSealFailureNotice } from "./qsign-seal-failure-notice"
 
@@ -624,7 +632,14 @@ export function QsignSignerCeremony({
 										assentVersionId: QSIGN_ASSENT_VERSION_ID,
 										clientTimezone: clientTimezone(),
 									})
+									writeStoredQsignAssent(
+										signingScopeStorageKey(scopeRef.current),
+										QSIGN_ASSENT_VERSION_ID
+									)
 								}}
+								initialAcceptedVersionId={readStoredQsignAssent(
+									signingScopeStorageKey(scope)
+								)}
 								signer={signer}
 								sealFailure={sealFailure}
 								documentUrl={documentUrl}
@@ -635,7 +650,9 @@ export function QsignSignerCeremony({
 								onCompleteFailed={setSealFailure}
 								beforeSign={readOnly ? undefined : beforeSign}
 								onClearField={readOnly ? undefined : clearField}
-								onRotateField={readOnly ? undefined : rotateField}
+								onRotateField={
+									readOnly || !ceremonyRoleMayRotate(signer.role) ? undefined : rotateField
+								}
 								waitingForText={waitingForText}
 								turnNotice={
 									notaryGate
@@ -794,6 +811,7 @@ function CeremonyBody({
 	waitingForText,
 	recordAssent,
 	beforeSign,
+	initialAcceptedVersionId,
 }: {
 	api: {
 		signField: (
@@ -830,6 +848,8 @@ function CeremonyBody({
 	waitingForText?: string | null
 	recordAssent: () => Promise<void>
 	beforeSign?: CeremonyBeforeSign
+	/** Restored from sessionStorage after refresh when assent was already accepted. */
+	initialAcceptedVersionId?: string | null
 }) {
 	const [activeFieldId, setActiveFieldId] = useState<string | null>(null)
 	// Set while the open dialog replaces the mark on one signed field (per-field redo).
@@ -837,6 +857,8 @@ function CeremonyBody({
 	const [signing, setSigning] = useState(false)
 	const [completing, setCompleting] = useState(false)
 	const [rotatingFieldId, setRotatingFieldId] = useState<string | null>(null)
+	// The optional read-only look at the signed document. Nothing waits on it.
+	const [previewOpen, setPreviewOpen] = useState(false)
 	// The field whose before-sign step (ENP notarial certification) is showing, pinned to it.
 	const [gate, setGate] = useState<{ fieldId: string; redo: boolean } | null>(null)
 	// Previous / Next / Next field move this cursor; the PDF scrolls to it and highlights it.
@@ -856,6 +878,19 @@ function CeremonyBody({
 	const gateNeeded = Boolean(
 		beforeSign && (beforeSign.required || (assentInGate && !assentAccepted))
 	)
+
+	// Refresh: restore local assent so Complete is not stuck, and re-hit accept so the
+	// server can persist a missing notarial attestation row (lobby/sessionStorage race).
+	const hydratedAssentRef = useRef(false)
+	useEffect(() => {
+		if (hydratedAssentRef.current) return
+		if (!initialAcceptedVersionId || initialAcceptedVersionId !== QSIGN_ASSENT_VERSION_ID) return
+		hydratedAssentRef.current = true
+		api.acceptAssent(QSIGN_ASSENT_VERSION_ID)
+		void recordAssent().catch(() => {
+			/* Keep local restore; the next Sign/Complete still enforces server gates. */
+		})
+	}, [api, initialAcceptedVersionId, recordAssent])
 
 	const activeField = api.fields.find(field => field.id === activeFieldId) ?? null
 	const waiting = api.waitingForSigners || Boolean(turnNotice)
@@ -940,6 +975,7 @@ function CeremonyBody({
 		waitingNotice:
 			!turnNotice && api.waitingForSigners && waitingForText ? waitingForText : undefined,
 		rotateField: onRotateField ? rotateField : undefined,
+		previewDocument: documentUrl ? () => setPreviewOpen(true) : undefined,
 		rotatingFieldId,
 		turnNotice,
 		redoField: onClearField ? redoField : undefined,
@@ -1035,9 +1071,22 @@ function CeremonyBody({
 				) : null}
 			</div>
 
+			<QsignDocumentPreviewDialog
+				open={previewOpen}
+				onOpenChange={setPreviewOpen}
+				title="Preview: signed document"
+				description={
+					signer.role === "enp"
+						? "How the document looks with the principals' completed signatures and your signatures applied so far. Nothing is sealed until you complete, and you can complete without opening this."
+						: "How the document looks with the signatures applied so far. Other parties' signatures appear once they finish. You can complete without opening this."
+				}
+				documentUrl={documentUrl}
+				fields={previewOpen ? signedAppearanceOverlays(api.fields, peerFields) : []}
+			/>
 			<CeremonySignatureDialog
 				open={Boolean(activeField)}
 				field={activeField}
+				signerName={signer.name}
 				redo={redoing}
 				autoFillCount={
 					activeField && !redoing ? autoFillCount(api.fields, activeField.id, signer.role) : 0

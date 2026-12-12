@@ -25,6 +25,7 @@ import {
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { showPopupBlockedBanner } from "@/core/lib/mobile-banner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
@@ -58,15 +59,17 @@ import {
 	useReorderMeetingDocumentSignersMutation,
 	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
+	useSessionNotaryPresence,
 } from "../../../api/meeting.hooks"
 import {
 	placedFieldsText,
 	shouldShowAddSigners,
-	shouldShowEditSignatureFields,
 	shouldShowChangeSigningOrder,
+	shouldShowEditSignatureFields,
 	shouldShowPlotSignatureFields,
 } from "./add-signers-visibility"
 import { AssignedSignerList } from "./assigned-signer-list"
+import { useRegisterDocumentSignTurn } from "./document-sign-turn"
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
 import { buildMeetingDocumentSignerEntries, effectiveAddSignerCap } from "./presigned-party"
 import { ReorderSigningOrderDialog } from "./reorder-signing-order-dialog"
@@ -135,6 +138,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	sessionSignerSlots,
 	documentName,
 	plotReturnTo = "meeting",
+	pollNotaryPresence,
 }: {
 	meetingId: string
 	documentId: string
@@ -181,6 +185,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 	documentName?: string
 	/** Where the qsign plot tab returns when it cannot close (the secretary page passes `secretary`). */
 	plotReturnTo?: QsignPlotReturnTo
+	/**
+	 * Non-notary signers re-read notary presence while the ENP is absent. Defaults to !isEnp.
+	 * The live session passes false: it runs one shared presence poll for all documents
+	 * (useSharedNotaryPresencePoll).
+	 */
+	pollNotaryPresence?: boolean
 }) {
 	const canManageSigning = canManageSigningProp ?? isEnp
 	// Appointment details / secretary prep keep Plot + Edit fields; Sign Document
@@ -264,6 +274,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 		const tab = openQsignWorkTab(href, `qsign-plot-${meetingId}-${documentId}`)
 		if (!tab) {
 			toast.error(QSIGN_WORK_POPUP_BLOCKED)
+			// Phones hide the toast: "Open" retries from a tap.
+			showPopupBlockedBanner(() => {
+				const retryTab = openQsignWorkTab(href, `qsign-plot-${meetingId}-${documentId}`)
+				if (!retryTab) return false
+				trackOpenedQsignWorkTab(retryTab, "plot")
+			})
 			return
 		}
 		trackOpenedQsignWorkTab(tab, "plot")
@@ -279,6 +295,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 			const tab = openQsignWorkTab(href, `qsign-sign-${meetingId}-${documentId}`)
 			if (!tab) {
 				toast.error(QSIGN_WORK_POPUP_BLOCKED)
+				showPopupBlockedBanner(() => {
+					const retryTab = openQsignWorkTab(href, `qsign-sign-${meetingId}-${documentId}`)
+					if (!retryTab) return false
+					trackOpenedQsignWorkTab(retryTab, "sign")
+				})
 				return
 			}
 			trackOpenedQsignWorkTab(tab, "sign")
@@ -291,14 +312,16 @@ export const DocumentActions = React.memo(function DocumentActions({
 		// Parent meeting document card already polls; avoid duplicate DocOnChain sync.
 		pollWhileSigning: false,
 		// Other signers re-read presence so signing unlocks when the ENP joins.
-		pollNotaryPresence: !isEnp,
+		pollNotaryPresence: pollNotaryPresence ?? !isEnp,
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
 	const reorderSigners = useReorderMeetingDocumentSignersMutation(meetingId, documentId)
 	const restartSigning = useRestartMeetingDocumentSigningMutation(meetingId, documentId)
+	// Per-document roster: pre-signed annotations, and the upload list that prefills Add Signers.
+	const loadDocumentRoster = presignedEnpDoconchain || sessionMode !== "hybrid"
 	const annotatedParticipantsQ = useMeetingSignerParticipantsQuery(
-		presignedEnpDoconchain ? meetingId : undefined,
-		presignedEnpDoconchain ? documentId : undefined
+		loadDocumentRoster ? meetingId : undefined,
+		loadDocumentRoster ? documentId : undefined
 	)
 	const participantsForAssignment = Array.isArray(annotatedParticipantsQ.data)
 		? annotatedParticipantsQ.data
@@ -417,7 +440,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	// Remote qsign meeting: signers other than the ENP wait until the ENP is connected.
 	// The server refuses the same actions, so this only explains the disabled button.
-	const waitingForNotary = isQsignPlacement && !isEnp && signersResult?.notaryPresent === false
+	// Live session: the shared session-level presence (one poll) instead of this document's own
+	// cached value; elsewhere the card's own signers list value.
+	const notaryPresent = useSessionNotaryPresence(signersResult?.notaryPresent)
+	const waitingForNotary = isQsignPlacement && !isEnp && notaryPresent === false
 
 	const isUsersTurnToSign =
 		isCurrentUserSigner &&
@@ -483,6 +509,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		allSignersDone,
 		showPlotFields,
 		canEditFields: canEditQsignFields(placementStatus),
+		placedFieldCount: isQsignPlacement ? placedFieldCount : 0,
 	})
 	const qsignFieldsPlaced = isQsignPlacement && placedFieldCount > 0
 	const showConfirmFields =
@@ -564,9 +591,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const pendingNonNotaryCount = React.useMemo(
 		() =>
-			rosterSigners.filter(
-				s => s.status !== "signed" && s.role !== "notary" && !s.isViewer
-			).length,
+			rosterSigners.filter(s => s.status !== "signed" && s.role !== "notary" && !s.isViewer).length,
 		[rosterSigners]
 	)
 
@@ -590,6 +615,46 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const signLoading = isSigningThisDocument
 	const plotLoading = isPlottingThisDocument
+
+	const signDocumentDisabled = isQsignPlacement
+		? signLoading || currentUserSigned || waitingForNotary
+		: !isUsersTurnToSign || signLoading
+
+	/** Sign Document: also run by the compact Sign tab / "Sign now" strip (see document-sign-turn). */
+	function startSigning() {
+		if (waitingForNotary) {
+			toast.message(NOTARY_NOT_PRESENT_MESSAGE)
+			return
+		}
+		const role: IenAttestationRole = isEnp
+			? "enp"
+			: currentUserId && signerRoles[currentUserId] === "witness"
+				? "witness"
+				: "principal"
+		const ownAppearance = currentUserId ? signerAppearances[currentUserId] : undefined
+		const useIenSign =
+			isInPersonQuickSign || (sessionMode === "hybrid" && ownAppearance === "in_person")
+		if (useIenSign) {
+			router.push(
+				`/appointments/${meetingId}/ien-sign?documentFileId=${encodeURIComponent(documentId)}&role=${role}` as Route
+			)
+			return
+		}
+		if (isQsignPlacement) {
+			openQsignSignTab(role === "enp" ? "enp" : role)
+			return
+		}
+		if (!currentUserEmail) return
+		onSignClick(currentUserEmail, documentId, role)
+	}
+
+	// The compact Sign tab follows this exact button: shown and enabled means "your turn".
+	useRegisterDocumentSignTurn(
+		showSignDocument && !signDocumentDisabled,
+		documentId,
+		documentName,
+		startSigning
+	)
 
 	const statusMessage = React.useMemo(() => {
 		if (declined) {
@@ -629,7 +694,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 				return "Add or confirm signers first, then plot signature fields."
 			}
 			if (mixedNeedsLiveSigners && pendingLiveSigners.length === 0) {
-				return "Add the Unsigned principals/witnesses as signers first (Pre-signed parties stay viewers)."
+				return "Add the Unsigned principals/witnesses as signers first (already-signed parties are viewers automatically)."
 			}
 			if (qsignFieldsPlaced) return placedFieldsText(placedFieldCount)
 			return mixedNeedsLiveSigners
@@ -768,11 +833,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 			) : null}
 
 			{fieldReviewMessage ? (
-				<p className="text-xs font-medium leading-relaxed text-amber-600 dark:text-amber-500">
+				<p className="text-xs leading-relaxed font-medium text-amber-600 dark:text-amber-500">
 					{fieldReviewMessage}
 				</p>
 			) : statusMessage ? (
-				<p className={cn("text-xs font-medium leading-relaxed", statusTone)}>{statusMessage}</p>
+				<p className={cn("text-xs leading-relaxed font-medium", statusTone)}>{statusMessage}</p>
 			) : null}
 
 			{showConfirmFields ? (
@@ -866,37 +931,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 					variant="default"
 					size="sm"
 					className="h-9 w-full text-xs"
-					disabled={
-						isQsignPlacement
-							? signLoading || currentUserSigned || waitingForNotary
-							: !isUsersTurnToSign || signLoading
-					}
-					onClick={() => {
-						if (waitingForNotary) {
-							toast.message(NOTARY_NOT_PRESENT_MESSAGE)
-							return
-						}
-						const role: IenAttestationRole = isEnp
-							? "enp"
-							: currentUserId && signerRoles[currentUserId] === "witness"
-								? "witness"
-								: "principal"
-						const ownAppearance = currentUserId ? signerAppearances[currentUserId] : undefined
-						const useIenSign =
-							isInPersonQuickSign || (sessionMode === "hybrid" && ownAppearance === "in_person")
-						if (useIenSign) {
-							router.push(
-								`/appointments/${meetingId}/ien-sign?documentFileId=${encodeURIComponent(documentId)}&role=${role}` as Route
-							)
-							return
-						}
-						if (isQsignPlacement) {
-							openQsignSignTab(role === "enp" ? "enp" : role)
-							return
-						}
-						if (!currentUserEmail) return
-						onSignClick(currentUserEmail, documentId, role)
-					}}
+					disabled={signDocumentDisabled}
+					onClick={startSigning}
 				>
 					{signLoading ? (
 						<HugeiconsIcon

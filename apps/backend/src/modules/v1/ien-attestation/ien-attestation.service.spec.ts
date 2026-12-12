@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { resolveGuestInviteIntendedRoleForAppointment } from "@/modules/v1/sessions/lib/guest-invite-intended-role"
 
 import { IenAttestationService } from "./ien-attestation.service"
 
@@ -17,6 +18,12 @@ jest.mock("@orpc/server", () => ({
 }))
 
 jest.mock("@repo/contracts", () => ({
+	documentSigningInputFromUnknown: (details: unknown) => {
+		const parties = (details as { parties?: unknown } | null)?.parties
+		return Array.isArray(parties) ? { mode: "pre_signed", parties } : null
+	},
+	isRequesterOnlyParty: (party: unknown) =>
+		Boolean(party && typeof party === "object" && (party as { requesterOnly?: unknown }).requesterOnly === true),
 	meetingAttestationRoleForUser: jest.fn(),
 	notarialActAttestationHeading: ({
 		notarizationType,
@@ -75,6 +82,14 @@ jest.mock("@/modules/v1/quicksign/lib/pre-signed-meeting-document", () => ({
 jest.mock("@/modules/v1/sessions/session-presence.service", () => ({
 	hasCapturedInPersonPresence: jest.fn(),
 	isPresenceGateOpenForUser: jest.fn(),
+}))
+
+jest.mock("@/modules/v1/sessions/lib/guest-invite-intended-role", () => ({
+	resolveGuestInviteIntendedRoleForAppointment: jest.fn().mockResolvedValue(null),
+}))
+
+jest.mock("@/modules/v1/quicksign/lib/review-file-signing-mode", () => ({
+	reviewFileSigningDetailsForAppointmentFile: jest.fn().mockResolvedValue(null),
 }))
 
 const mockDb = db as unknown as {
@@ -352,6 +367,66 @@ describe("IenAttestationService attestation templates", () => {
 		).resolves.toBe("principal")
 	})
 
+	it("allows a guest-invite principal to record attestation before MSR exists", async () => {
+		const service = createService() as unknown as {
+			resolveUserAttestationRole(
+				apt: {
+					id: string
+					enpUserId: string
+					clientUserId: string
+				},
+				documentFileId: string,
+				userId: string
+			): Promise<string | null>
+		}
+		;(resolveGuestInviteIntendedRoleForAppointment as jest.Mock).mockResolvedValueOnce(
+			"principal"
+		)
+		selectRows([])
+		selectRows([{ email: "invitee-principal@example.test" }])
+
+		await expect(
+			service.resolveUserAttestationRole(
+				{
+					id: "apt-1",
+					enpUserId: "enp-1",
+					clientUserId: "client-1",
+				},
+				"file-1",
+				"invited-principal-1"
+			)
+		).resolves.toBe("principal")
+	})
+
+	it("allows a guest-invite witness to record attestation before MSR exists", async () => {
+		const service = createService() as unknown as {
+			resolveUserAttestationRole(
+				apt: {
+					id: string
+					enpUserId: string
+					clientUserId: string
+				},
+				documentFileId: string,
+				userId: string
+			): Promise<string | null>
+		}
+		;(resolveGuestInviteIntendedRoleForAppointment as jest.Mock).mockResolvedValueOnce("witness")
+		selectRows([])
+		selectRows([{ email: "invitee-witness@example.test" }])
+
+		await expect(
+			service.resolveUserAttestationRole(
+				{
+					id: "apt-1",
+					enpUserId: "enp-1",
+					clientUserId: "client-1",
+				},
+				"file-1",
+				"invited-witness-1"
+			)
+		).resolves.toBe("witness")
+	})
+
 	it("allows a document-assigned principal to view appointment attestations", async () => {
 		const service = createService() as unknown as {
 			assertCanViewAppointmentAttestations(
@@ -386,5 +461,64 @@ describe("IenAttestationService attestation templates", () => {
 				"file-1"
 			)
 		).resolves.toBeUndefined()
+	})
+})
+
+describe("IenAttestationService pre-signed party attestations", () => {
+	const reviewDetails = jest.requireMock("@/modules/v1/quicksign/lib/review-file-signing-mode")
+		.reviewFileSigningDetailsForAppointmentFile as jest.Mock
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+	})
+
+	function setup(bookerParty: Record<string, unknown>) {
+		const service = createService() as unknown as {
+			listPreSignedPartyAttestations(
+				apt: Record<string, unknown>,
+				documentFileId: string,
+				rows: unknown[]
+			): Promise<{ userId: string; role: string; attested: boolean }[]>
+		}
+		const spied = service as unknown as Record<string, unknown>
+		spied.isCtcDocument = jest.fn().mockResolvedValue(false)
+		spied.resolveSignerDisplayName = jest.fn().mockResolvedValue("Name")
+		// Keep every candidate party so the test sees exactly who was put forward.
+		spied.filterPreSignedPartiesByRoleNeed = jest.fn(
+			async (_apt: unknown, _doc: unknown, parties: unknown[]) => parties
+		)
+		selectRows([
+			{ signerUserId: "principal-1", signerRole: "principal", status: "signed", signingOrder: 2 },
+		])
+		reviewDetails.mockResolvedValue({
+			parties: [
+				bookerParty,
+				{ partyIndex: 1, email: "principal@example.test", signingStatus: "pre_signed" },
+			],
+		})
+		return service
+	}
+
+	const apt = {
+		id: "apt-1",
+		enpUserId: "enp-1",
+		clientUserId: "booker-1",
+		notarizationType: "acknowledgment",
+	}
+
+	it("does not require a booker who ticked \"I'm not a signer\" to attest", async () => {
+		const service = setup({ partyIndex: 0, requesterOnly: true })
+
+		const parties = await service.listPreSignedPartyAttestations(apt, "file-1", [])
+
+		expect(parties.map(p => p.userId)).toEqual(["principal-1"])
+	})
+
+	it("still requires a booker who is a signer to attest", async () => {
+		const service = setup({ partyIndex: 0, signingStatus: "pre_signed" })
+
+		const parties = await service.listPreSignedPartyAttestations(apt, "file-1", [])
+
+		expect(parties.map(p => p.userId)).toEqual(["booker-1", "principal-1"])
 	})
 })

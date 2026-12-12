@@ -40,6 +40,28 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(listMethod).not.toMatch(/currentMeetingRosterTurnIds\([^)]*unlinked/)
 	})
 
+	it("does not let pending QSign pre_signed MSR rows block the ENP turn or waiting UI", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const listStart = source.indexOf("async listMeetingDocumentSigners(")
+		const listEnd = source.indexOf("private async syncMeetingSignaturesFromDoconchain(")
+		const listMethod = source.slice(listStart, listEnd)
+		expect(listMethod).toMatch(/markQsignPreSignedPartiesSigned/)
+		expect(listMethod).toMatch(/effectiveSigningTurnRows\(rows, treatAsSignedForTurn\)/)
+		expect(listMethod).toMatch(/currentMeetingRosterTurnIds\(turnRows\)/)
+		expect(listMethod).toMatch(/r\.status === "signed" \|\| isViewer/)
+
+		const assertStart = source.indexOf("private async assertMeetingSignerCanSignNow(")
+		const assertEnd = source.indexOf("private mintFreshMeetingSignLink(")
+		expect(assertStart).toBeGreaterThan(-1)
+		expect(assertEnd).toBeGreaterThan(assertStart)
+		const assertMethod = source.slice(assertStart, assertEnd)
+		expect(assertMethod).toMatch(/loadQsignPreSignedPartyUserIds/)
+		expect(assertMethod).toMatch(/markQsignPreSignedPartiesSigned/)
+		expect(assertMethod).toMatch(/effectiveSigningTurnRows\(rows, treatAsSigned\)/)
+		expect(assertMethod).toMatch(/isSignerTurn\(turnRows, args\.signerUserId\)/)
+		expect(assertMethod).toMatch(/turnRows\.some\(r => r\.signerRole !== "notary"/)
+	})
+
 	it("marks plotting complete when DocOnChain says the project was already sent", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("private async runGenerateMeetingDocumentPlotLink(")
@@ -95,6 +117,43 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 
 		expect(method).toMatch(/signerUsesVideoMeeting\(apt\.sessionMode/)
 		expect(method).toMatch(/needsLiveJoin && !participantIds\.has/)
+	})
+
+	it("defaults hybrid ENP appearance with isEnp so the notary is not forced remote for the join gate", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/defaultSignerAppearance\(\{/)
+		expect(method).toMatch(/isEnp:\s*s\.userId === apt\.enpUserId/)
+	})
+
+	it("skips the live-join gate for pre-signed parties and explicit viewers", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/loadQsignPreSignedPartyUserIds\(apt\.id, documentId\)/)
+		expect(method).toMatch(
+			/s\.participationRole === "viewer" \|\| preSignedPartyUserIds\.has\(s\.userId\)/
+		)
+		const skipIdx = method.indexOf('s.participationRole === "viewer"')
+		const gateIdx = method.indexOf("needsLiveJoin && !participantIds.has")
+		expect(skipIdx).toBeGreaterThan(-1)
+		expect(gateIdx).toBeGreaterThan(skipIdx)
+	})
+
+	it("names the missing live-join signers in the assign error", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/missingLiveJoinUserIds/)
+		expect(method).toMatch(/must join the meeting before they can be assigned as a signer/)
+		expect(method).not.toMatch(/message: "All signers must be meeting participants"/)
 	})
 
 	it("stores the assigned user on each quicksign signer row it rewrites, never from email (QUA-657)", () => {

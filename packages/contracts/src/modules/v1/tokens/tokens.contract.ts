@@ -71,7 +71,7 @@ export const tokensContract = {
 		.route({
 			method: "GET",
 			path: "/tokens",
-			summary: "Get token balance and recent ledger (client or ENP)",
+			summary: "Get token balance and recent ledger (ENP / Lawyer portal only)",
 			tags: ["Tokens"],
 		})
 		.output(TokenBalanceSchema),

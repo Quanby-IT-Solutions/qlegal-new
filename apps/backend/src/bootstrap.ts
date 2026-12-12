@@ -15,6 +15,7 @@ import { brandForUser } from "@/common/brand/brand-account"
 import { createBrandContextMiddleware } from "@/common/brand/brand.middleware"
 import { db } from "@/common/database/database.client"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
+import { applyCronGate } from "@/common/schedule/dev-cron-gate"
 import { RedisIoAdapter } from "@/common/websocket/redis-io.adapter"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"
 import { setupBetterAuth } from "@/config/auth.config"
@@ -429,6 +430,7 @@ async function startApplication(app: INestApplication, port: number): Promise<vo
 	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 		try {
 			await app.listen(port)
+			applyCronGate(app)
 			logger.log(`Application is running on: http://localhost:${port}`)
 			logger.log(`Environment: ${env.NODE_ENV}`)
 			return

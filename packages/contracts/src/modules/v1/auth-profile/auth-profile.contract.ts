@@ -83,6 +83,16 @@ export const authProfileContract = {
 		})
 		.output(UserProfileSchema),
 
+	cancelPendingEnpCommissionCertificate: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/cancel-pending-enp-commission-certificate",
+			summary:
+				"Withdraw a commission certificate that is still pending Notario.PH review so another file can be uploaded",
+			tags: ["Auth Profile"],
+		})
+		.output(UserProfileSchema),
+
 	identityHistory: oc
 		.route({
 			method: "GET",

@@ -470,6 +470,46 @@ export class FilesController {
 		})
 	}
 
+	/**
+	 * Super admin uploads one side of a government ID HyperVerge does not support, for the manual
+	 * ID dialog in admin Users. Multipart: `file` (JPEG, PNG or WebP, 10 MB), `userId` (the user
+	 * the ID belongs to). Returns the `qlegal-kyc` file id the manual ID save then references.
+	 */
+	@Post("admin/manual-id-image-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	@UseGuards(RoleGuard)
+	@Roles("super_admin")
+	async adminUploadManualIdImage(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Body() body: Record<string, unknown>,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Choose the ID image to upload.")
+		}
+		let targetUserId: string
+		try {
+			const q = req.qlegalSessionContext
+			if (!q?.userId) {
+				throw new BadRequestException("Missing session")
+			}
+			const rawUserId = typeof body?.userId === "string" ? body.userId.trim() : ""
+			if (!rawUserId) {
+				throw new BadRequestException("Missing userId")
+			}
+			await this.rateLimit.check(`file-upload:${q.userId}`, {
+				limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+				windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+				message: "File upload rate limit exceeded. Try again later.",
+			})
+			targetUserId = rawUserId
+		} catch (error) {
+			await discardTempUpload(file)
+			throw error
+		}
+		return this.filesService.adminUploadManualIdImage({ targetUserId, file })
+	}
+
 	@Post("lawyer-document-upload")
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	async uploadLawyerDocument(

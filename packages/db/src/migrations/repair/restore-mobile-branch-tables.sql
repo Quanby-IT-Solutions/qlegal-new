@@ -309,6 +309,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS "enterprise_enp_invites_active_sub_org_uidx" O
 -- Recording access extension override (null = linkedAt + 90 days).
 ALTER TABLE "appointment_documents" ADD COLUMN IF NOT EXISTS "access_until" timestamp;
 
+-- Per-stamp eDST amount/ATC arrays (legacy rows keep scalar edst_* columns).
+ALTER TABLE "appointment_documents" ADD COLUMN IF NOT EXISTS "edst_stamps" jsonb DEFAULT '[]'::jsonb NOT NULL;
+ALTER TABLE "document_review_request_files" ADD COLUMN IF NOT EXISTS "edst_stamps" jsonb DEFAULT '[]'::jsonb NOT NULL;
+
 -- QUA-386 extension requests. Insert-only history; names match drizzle-kit push.
 CREATE TABLE IF NOT EXISTS "meeting_extension_requests" (
 	"id" text PRIMARY KEY DEFAULT gen_random_uuid()::text NOT NULL,

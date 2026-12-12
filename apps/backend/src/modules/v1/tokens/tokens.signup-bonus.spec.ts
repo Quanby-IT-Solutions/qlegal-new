@@ -16,15 +16,36 @@ describe("TokensService Profile KYC / signup bonus invariants", () => {
 		const source = readFileSync(join(__dirname, "tokens.service.ts"), "utf8")
 		const method = source.slice(
 			source.indexOf("async ensurePersonalSignupBonus("),
-			source.indexOf("private async isPostpaidEnp(")
+			source.indexOf("private async isEnpPortalEligible(")
 		)
+		expect(method).toMatch(/if \(!\(await this\.isEnpPortalEligible\(userId\)\)\)/)
 		expect(method).toMatch(
 			/if \(await this\.isPostpaidEnp\(userId\)\) \{\s*return this\.forfeitSignupBonusForPostpaid\(/
 		)
+		expect(method.indexOf("isEnpPortalEligible")).toBeLessThan(method.indexOf("isPostpaidEnp"))
 		expect(method.indexOf("isPostpaidEnp")).toBeLessThan(
 			method.indexOf("atomicCreditTokenWalletAgainstDebt")
 		)
 		expect(source).toMatch(/entryType: "signup_bonus_forfeit"/)
+	})
+
+	it("getBalance skips wallet creation for non-ENP-portal users", () => {
+		const source = readFileSync(join(__dirname, "tokens.service.ts"), "utf8")
+		const method = source.slice(
+			source.indexOf("async getBalance("),
+			source.indexOf("async ensurePersonalSignupBonus(")
+		)
+		expect(method).toMatch(/isEnpPortalEligible/)
+		expect(method).toMatch(/emptyBalanceForNonEnp/)
+		expect(method.indexOf("isEnpPortalEligible")).toBeLessThan(method.indexOf("ensureWalletTx"))
+	})
+
+	it("createPurchase rejects non-ENP-portal users", () => {
+		const source = readFileSync(join(__dirname, "tokens.service.ts"), "utf8")
+		const start = source.indexOf("async createPurchase(")
+		const method = source.slice(start, start + 800)
+		expect(method).toMatch(/isEnpPortalEligible/)
+		expect(method).toMatch(/Only ENP and Lawyer portal accounts can purchase Qredits/)
 	})
 
 	it("signup bonus is 3 and credits repay debt before available balance", () => {

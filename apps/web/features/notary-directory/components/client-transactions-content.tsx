@@ -4,8 +4,11 @@ import * as React from "react"
 import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
+	ArrowDown01Icon,
+	ArrowLeft01Icon,
 	Calendar03Icon,
 	Cancel01Icon,
+	Certificate01Icon,
 	CreditCardIcon,
 	File01Icon,
 	InformationCircleIcon,
@@ -16,6 +19,7 @@ import {
 	PencilEdit02Icon,
 	Search01Icon,
 	StampFreeIcons,
+	Upload04Icon,
 	UserMultiple02Icon,
 	Video01Icon,
 	ViewIcon,
@@ -31,7 +35,6 @@ import {
 	type MeetingRecording,
 } from "@repo/contracts"
 
-import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import {
 	flatCardBodyClass,
 	flatCardButtonClass,
@@ -73,6 +76,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	surfaceMark,
@@ -88,6 +92,7 @@ import { PrincipalIenSigningContent } from "@/features/appointments/components/p
 import { canClientCancelAppointment } from "@/features/appointments/lib/can-client-cancel-appointment"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { viewerIsIenGuestInvitee } from "@/features/appointments/lib/meeting-access"
+import { useBookingClientSessionEntry } from "@/features/appointments/lib/use-booking-client-session-entry"
 import { useCancelDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
@@ -117,13 +122,35 @@ import {
 	type ClientTransactionTab,
 } from "../lib/client-transaction-rows"
 import { sessionRecordingAction } from "../lib/session-recording-action"
+import { notarizationCompleteByAppointment } from "../lib/transaction-calendar"
+import { ACTION_HINTS, ActionHint, ActionHintLabel } from "./action-hint"
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
-import { BookNotarizationPageActions } from "./book-notarization-page-actions"
+import {
+	BookNotarizationPageActions,
+	type BookNotarizationPageActionsHandle,
+} from "./book-notarization-page-actions"
 import { StatusPill } from "./client-status-pill"
 import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionsCalendar } from "./transactions-calendar"
+import { TransactionActionTile } from "./transactions-mobile"
 
 const PAGE_SIZE = 8
+
+const PAYMENT_POLICY_BODY = (
+	<>
+		Full payment is required before your notarization or consultation can be scheduled or confirmed.
+		For approved Send Bill or Enterprise Account transactions, confirm payment arrangements with
+		your ENP or company representative before the session.
+	</>
+)
+
+const CANCELLATION_POLICY_BODY = (
+	<>
+		Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You may
+		reschedule or apply your service payment to another booking with the same ENP. Review your
+		ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
+	</>
+)
 
 type TabOption = {
 	key: ClientTransactionTab
@@ -250,40 +277,10 @@ export function ClientTransactionsContent({
 	const [page, setPage] = React.useState(1)
 	const [notesRow, setNotesRow] = React.useState<ClientTransactionRow | null>(null)
 	const [policyOpen, setPolicyOpen] = React.useState(false)
-	const [policyCardsVisible, setPolicyCardsVisible] = React.useState(false)
-	React.useEffect(() => {
-		const sync = () => {
-			let hidden = document.cookie
-				.split(";")
-				.some(item => item.trim() === "qlegal_transaction_policies=hidden")
-			try {
-				const value = localStorage.getItem("qlegal_transaction_policies")
-				if (value) hidden = value === "hidden"
-			} catch {
-				/* Use cookie preference. */
-			}
-			setPolicyCardsVisible(!hidden)
-		}
-		sync()
-		window.addEventListener("storage", sync)
-		return () => window.removeEventListener("storage", sync)
-	}, [])
-	function togglePolicyCards() {
-		const next = !policyCardsVisible
-		setPolicyCardsVisible(next)
-		const value = next ? "shown" : "hidden"
-		document.cookie = `qlegal_transaction_policies=${
-			value
-		}; Path=/; Max-Age=31536000; SameSite=Lax${
-			window.location.protocol === "https:" ? "; Secure" : ""
-		}`
-		try {
-			localStorage.setItem("qlegal_transaction_policies", value)
-		} catch {
-			/* Cookie retains preference. */
-		}
-	}
 	const [filtersOpen, setFiltersOpen] = React.useState(false)
+	const uploadActionRef = React.useRef<BookNotarizationPageActionsHandle>(null)
+	/** Below 768px the policies fold into one row and the actions sit above the tabs. */
+	const isMobile = useIsMobile()
 
 	const rows = React.useMemo(
 		() => buildClientTransactionRows(appointments, uploads),
@@ -295,6 +292,8 @@ export function ClientTransactionsContent({
 	 * empty the Consultations list with no visible control to explain why.
 	 */
 	const modeFilterApplies = location.tab !== "consultation"
+	/** Book a Consultation is a focused directory view: no booking or upload actions on top. */
+	const hideHeaderActions = location.tab === "find-lawyer"
 	const appliedSessionMode: SessionModeTab = modeFilterApplies ? sessionMode : "all"
 	const filtered = React.useMemo(
 		() =>
@@ -337,6 +336,10 @@ export function ClientTransactionsContent({
 	const calendarAppointments = filtered
 		.map(row => row.appointment)
 		.filter((appointment): appointment is Appointment => appointment !== null)
+	const completeByAppointment = React.useMemo(
+		() => notarizationCompleteByAppointment(uploads),
+		[uploads]
+	)
 
 	const transactionPrimaryColors =
 		"bg-[#0047ff] text-white hover:bg-[#003bd6] hover:text-white dark:bg-[#2563eb] dark:hover:bg-[#1d4ed8]"
@@ -352,158 +355,171 @@ export function ClientTransactionsContent({
 			<LandingUploadResumeHandler />
 			<BookNotarizationBookingQuotes />
 
-			<div className="flex w-full items-start justify-between gap-3">
-				<div className="min-w-0 flex-1 space-y-1">
-					<h1 className="text-2xl font-semibold tracking-tight text-[var(--flat-title)]">
-						Transactions
-					</h1>
-					<p className="text-sm text-[var(--flat-muted)]">
-						View and manage your notarizations, consultations, and documents — all in one place.
-					</p>
+			<div className="flex w-full flex-col items-stretch gap-4 xl:flex-row xl:items-start xl:justify-between">
+				<div className="flex min-w-0 items-start justify-between gap-3">
+					<div className="min-w-0 flex-1 space-y-1">
+						<h1 className="text-2xl font-semibold tracking-tight text-[var(--flat-title)]">
+							Transactions
+						</h1>
+						<p className="text-sm text-[var(--flat-muted)]">
+							View and manage your notarizations, consultations, and documents — all in one place.
+						</p>
+					</div>
+					<div className="flex shrink-0 items-start gap-2">
+						<PrincipalBookNotarizationGuidesMenu />
+					</div>
 				</div>
-				<div className="flex shrink-0 items-start gap-2">
-					<PrincipalBookNotarizationGuidesMenu />
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon"
-						className="size-10 shrink-0"
-						aria-label={
-							policyCardsVisible
-								? "Hide payment and cancellation policies"
-								: "Show payment and cancellation policies"
-						}
-						title={
-							policyCardsVisible
-								? "Hide payment and cancellation policies"
-								: "Show payment and cancellation policies"
-						}
-						aria-expanded={policyCardsVisible}
-						aria-controls="transaction-policy-cards"
-						onClick={togglePolicyCards}
-					>
-						<HugeiconsIcon
-							icon={policyCardsVisible ? Cancel01Icon : CreditCardIcon}
-							className="size-5"
-							aria-hidden
+				{isMobile ? null : (
+					<div className="flex w-full min-w-0 flex-wrap justify-stretch gap-2 sm:justify-end xl:w-auto xl:max-w-full xl:shrink-0">
+						{DIRECTORY_ACTIONS.map(action => {
+							const open = location.tab === action.key
+							return (
+								<div
+									key={action.key}
+									className="min-w-0 flex-1 basis-[12rem] sm:flex-none sm:basis-auto"
+								>
+									<ActionHint
+										hint={
+											open
+												? "Leave the directory and return to all your transactions."
+												: action.key === "find-notary"
+													? ACTION_HINTS.bookNotarization
+													: ACTION_HINTS.bookConsultation
+										}
+									>
+										<Button
+											type="button"
+											variant="outline"
+											// A destination, not a panel: `aria-current`, never `aria-selected`.
+											aria-current={open ? "page" : undefined}
+											onClick={() =>
+												open
+													? router.push("/transactions" as Route)
+													: navigate({ tab: action.key })
+											}
+											// Brand ink and a tinted border, so an action does not read as a
+											// fourth grey tab: the split only helps if the eye can see it.
+											className={cn(
+												"h-11 w-full gap-2 whitespace-nowrap border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm sm:w-auto dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
+												open
+													? cn(
+															"border-transparent",
+															"bg-[var(--brand-navy,#0b2a68)] text-white hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_88%,black)] hover:text-white dark:bg-slate-200 dark:text-slate-900"
+														)
+													: "text-[#0047ff] dark:text-[#60a5fa]"
+											)}
+										>
+											<HugeiconsIcon
+												icon={open ? ArrowLeft01Icon : action.icon}
+												className="size-4 shrink-0"
+												aria-hidden
+											/>{" "}
+											{open ? "Back to transactions" : action.label}
+										</Button>
+									</ActionHint>
+								</div>
+							)
+						})}
+						{/*
+						 * No upload on the Consultations tab: a consultation is booked directly with a
+						 * lawyer through "Book a Consultation", never sent to the shared pool the way an
+						 * upload is. The component stays mounted either way — it owns the dialog the
+						 * lawyer directory hands off to (`upload=1` with a locked professional).
+						 */}
+						{/* Hidden trigger: the menu below runs this upload host (it also owns lawyer hand-offs). */}
+						<BookNotarizationPageActions
+							label="Upload a document"
+							showButton={false}
+							actionRef={uploadActionRef}
 						/>
-					</Button>
-					<PageNoticeButton />
-				</div>
+						{hideHeaderActions ? null : (
+							<DropdownMenu>
+								<div className="min-w-0 flex-1 basis-[12rem] sm:flex-none sm:basis-auto">
+									<ActionHint hint="Upload a document for notarization or request a certified true copy.">
+										<DropdownMenuTrigger
+											render={
+												<Button
+													type="button"
+													className={cn(
+														uploadButtonClass,
+														"h-11 w-full gap-2 whitespace-nowrap px-4 text-sm sm:w-auto"
+													)}
+												/>
+											}
+										>
+											<HugeiconsIcon icon={Upload04Icon} className="size-4 shrink-0" aria-hidden />
+											Upload &amp; requests
+											<HugeiconsIcon
+												icon={ArrowDown01Icon}
+												className="size-4 shrink-0"
+												aria-hidden
+											/>
+										</DropdownMenuTrigger>
+									</ActionHint>
+								</div>
+								<DropdownMenuContent align="end" className="w-80">
+									{location.tab !== "consultation" ? (
+										<DropdownMenuItem
+											className="items-start py-2"
+											onClick={() => uploadActionRef.current?.activate()}
+										>
+											<HugeiconsIcon icon={Upload04Icon} className="mt-0.5" aria-hidden />
+											<ActionHintLabel
+												title="Upload a document"
+												hint={ACTION_HINTS.uploadDocument}
+											/>
+										</DropdownMenuItem>
+									) : null}
+									<DropdownMenuItem
+										className="items-start py-2"
+										onClick={() => router.push("/notarial-request" as Route)}
+									>
+										<HugeiconsIcon icon={Certificate01Icon} className="mt-0.5" aria-hidden />
+										<ActionHintLabel title="Notarial Request" hint={ACTION_HINTS.notarialRequest} />
+									</DropdownMenuItem>
+								</DropdownMenuContent>
+							</DropdownMenu>
+						)}
+					</div>
+				)}
 			</div>
 
-			{policyCardsVisible && (
-				<div id="transaction-policy-cards" className="grid gap-4 lg:grid-cols-2">
-					<PolicyCard
-						icon={CreditCardIcon}
-						tone="navy"
-						title="Payment Policy"
-						body={
-							<>
-								Full payment is required before your notarization or consultation can be scheduled
-								or confirmed. For approved Send Bill or Enterprise Account transactions, confirm
-								payment arrangements with your ENP or company representative before the session.
-							</>
-						}
-					/>
-					<PolicyCard
-						icon={Calendar03Icon}
-						tone="crimson"
-						title="Cancellation Policy"
-						body={
-							<>
-								Paid platform fees, applicable eDST, and notarial service fees are non-refundable.
-								You may reschedule or apply your service payment to another booking with the same
-								ENP. Review your ENP's Payment Instructions &amp; Policy in Review Quote.
-							</>
-						}
-					/>
-				</div>
-			)}
-
-			<div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-				<div
-					role="tablist"
-					aria-label="Transactions"
-					className="grid w-full min-w-0 grid-cols-3 gap-1.5 xl:w-auto"
-				>
-					{RECORD_TABS.map(tab => {
-						const selected = location.tab === tab.key
-						return (
-							<button
-								key={tab.key}
-								type="button"
-								role="tab"
-								aria-selected={selected}
-								onClick={() => navigate({ tab: tab.key })}
-								className={cn(
-									"inline-flex h-11 min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 text-[10px] font-medium transition-colors sm:gap-1.5 sm:px-3 sm:text-xs",
-									selected
-										? cn(transactionPrimaryColors, "border border-transparent shadow-sm")
-										: cn(
-												"border-border bg-card text-foreground border",
-												"hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_6%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_12%,transparent)]"
-											)
-								)}
-							>
-								<HugeiconsIcon
-									icon={tab.icon}
-									className="size-3 shrink-0 sm:size-3.5"
-									aria-hidden
-								/>
-								{tab.label}
-							</button>
-						)
-					})}
-				</div>
-				<div
-					className={cn(
-						"grid w-full gap-2 sm:w-auto",
-						location.tab === "consultation" ? "sm:grid-cols-2" : "sm:grid-cols-3"
-					)}
-				>
-					{DIRECTORY_ACTIONS.map(action => {
-						const open = location.tab === action.key
-						return (
-							<Button
-								key={action.key}
-								type="button"
-								variant="outline"
-								// A destination, not a panel: `aria-current`, never `aria-selected`.
-								aria-current={open ? "page" : undefined}
-								onClick={() => navigate({ tab: action.key })}
-								// Brand ink and a tinted border, so an action does not read as a
-								// fourth grey tab: the split only helps if the eye can see it.
-								className={cn(
-									"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
-									"text-[#0047ff] dark:text-[#60a5fa]",
-									open && "bg-blue-50 dark:bg-blue-950"
-								)}
-							>
-								<HugeiconsIcon icon={action.icon} className="size-4" aria-hidden />
-								{action.label}
-							</Button>
-						)
-					})}
-					{/*
-					 * No upload on the Consultations tab: a consultation is booked directly with a
-					 * lawyer through "Book a Consultation", never sent to the shared pool the way an
-					 * upload is. The component stays mounted either way — it owns the dialog the
-					 * lawyer directory hands off to (`upload=1` with a locked professional).
-					 */}
+			{isMobile ? (
+				<div className="space-y-2.5">
+					{/* Same single upload host as desktop; only one of the two layouts mounts. */}
 					<BookNotarizationPageActions
 						label="Upload a document"
-						className={cn(uploadButtonClass, "h-11 w-full px-4 text-sm")}
+						className={cn(uploadButtonClass, "h-12 w-full px-4 text-base font-semibold")}
 						block
-						showButton={location.tab !== "consultation"}
+						showButton={location.tab !== "consultation" && !hideHeaderActions}
 					/>
+					{hideHeaderActions ? null : (
+						<div role="group" aria-label="Book or request" className="grid grid-cols-3 gap-2">
+							{DIRECTORY_ACTIONS.map(action => (
+								<TransactionActionTile
+									key={action.key}
+									icon={action.icon}
+									label={action.label}
+									current={location.tab === action.key}
+									onClick={() => navigate({ tab: action.key })}
+								/>
+							))}
+							<TransactionActionTile
+								icon={Certificate01Icon}
+								label="Notarial Request"
+								onClick={() => router.push("/notarial-request" as Route)}
+							/>
+						</div>
+					)}
 				</div>
-			</div>
+			) : null}
 
-			{location.tab === "find-lawyer" ? (
-				<FindLawyerDirectory />
-			) : location.tab === "find-notary" ? (
-				<FindNotaryDirectory />
+			{location.tab === "find-lawyer" || location.tab === "find-notary" ? (
+				<div className="space-y-4">
+					{/* The record tabs now live in the Filters modal, so the directories need a way back. */}
+
+					{location.tab === "find-lawyer" ? <FindLawyerDirectory /> : <FindNotaryDirectory />}
+				</div>
 			) : (
 				<>
 					{/*
@@ -558,6 +574,43 @@ export function ClientTransactionsContent({
 										Choose filters to narrow your transactions. Changes apply immediately.
 									</DialogDescription>
 								</DialogHeader>
+								<div className="space-y-2">
+									<p className="text-sm font-medium">Show</p>
+									<div
+										role="tablist"
+										aria-label="Transactions"
+										className="grid w-full min-w-0 grid-cols-1 gap-1.5 sm:grid-cols-3"
+									>
+										{RECORD_TABS.map(tab => {
+											const selected = location.tab === tab.key
+											return (
+												<button
+													key={tab.key}
+													type="button"
+													role="tab"
+													aria-selected={selected}
+													onClick={() => navigate({ tab: tab.key })}
+													className={cn(
+														"inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors sm:px-2 sm:text-xs",
+														selected
+															? cn(transactionPrimaryColors, "border border-transparent shadow-sm")
+															: cn(
+																	"border-border bg-card text-foreground border",
+																	"hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_6%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_12%,transparent)]"
+																)
+													)}
+												>
+													<HugeiconsIcon
+														icon={tab.icon}
+														className="size-4 shrink-0 sm:size-3.5"
+														aria-hidden
+													/>
+													{tab.label}
+												</button>
+											)
+										})}
+									</div>
+								</div>
 								<div className="space-y-2 lg:hidden">
 									<p className="text-sm font-medium">View</p>
 									<div
@@ -691,6 +744,7 @@ export function ClientTransactionsContent({
 							loading={loading}
 							viewerId={viewerId}
 							onViewDetails={onViewDetails}
+							notarizationCompleteByAppointment={completeByAppointment}
 						/>
 					) : (
 						<TransactionsTable
@@ -795,6 +849,21 @@ export function ClientTransactionsContent({
 				</section>
 			</div>
 
+			<div id="transaction-policy-cards" className="grid gap-4 lg:grid-cols-2">
+				<PolicyCard
+					icon={CreditCardIcon}
+					tone="navy"
+					title="Payment Policy"
+					body={PAYMENT_POLICY_BODY}
+				/>
+				<PolicyCard
+					icon={Calendar03Icon}
+					tone="crimson"
+					title="Cancellation Policy"
+					body={CANCELLATION_POLICY_BODY}
+				/>
+			</div>
+
 			<RenPrincipalSessionDemo />
 
 			<Dialog open={notesRow !== null} onOpenChange={open => !open && setNotesRow(null)}>
@@ -821,7 +890,7 @@ export function ClientTransactionsContent({
 						<p>
 							Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You
 							may reschedule or apply your service payment to another booking with the same ENP.
-							Review your ENP's Payment Instructions &amp; Policy in Review Quote.
+							Review your ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
 						</p>
 						<p>
 							If the ENP or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted
@@ -832,28 +901,6 @@ export function ClientTransactionsContent({
 				</DialogContent>
 			</Dialog>
 		</div>
-	)
-}
-
-function PolicyCard({
-	icon,
-	title,
-	body,
-	tone,
-}: {
-	icon: typeof CreditCardIcon
-	title: string
-	body: React.ReactNode
-	tone: SurfaceTone
-}) {
-	return (
-		<section className={cn(flatCardClass, "flex gap-3.5 p-4 sm:px-[22px] sm:py-5")}>
-			<FlatCardIcon icon={icon} tone={tone} />
-			<div className="min-w-0 space-y-1">
-				<p className={flatCardTitleClass}>{title}</p>
-				<p className={flatCardBodyClass}>{body}</p>
-			</div>
-		</section>
 	)
 }
 
@@ -1101,10 +1148,12 @@ function TransactionActions({
 	const inviteeHasNoIenSigningToOpen =
 		Boolean(row.appointment && viewerIsIenGuestInvitee(row.appointment)) &&
 		(signingState === "signed" || signingState === "notarized" || signingState === "waiting")
+	// The booking client's own Join (live session, or confirmed once the window opens).
+	const bookingEntry = useBookingClientSessionEntry(row.appointment, !invitee)
 	const joinHref =
 		invitee && row.appointment && !inviteeHasNoIenSigningToOpen
 			? guestInviteJoinHref(row.appointment)
-			: null
+			: (bookingEntry?.href ?? null)
 	const completed = row.status === "completed"
 	const sessionClosed = completed || row.status === "incomplete"
 	const canCancelAppointment =
@@ -1401,5 +1450,27 @@ function CancelUploadDialog({
 				</AlertDialogFooter>
 			</AlertDialogContent>
 		</AlertDialog>
+	)
+}
+
+function PolicyCard({
+	icon,
+	title,
+	body,
+	tone,
+}: {
+	icon: typeof CreditCardIcon
+	title: string
+	body: React.ReactNode
+	tone: SurfaceTone
+}) {
+	return (
+		<section className={cn(flatCardClass, "flex gap-3.5 p-4 sm:px-[22px] sm:py-5")}>
+			<FlatCardIcon icon={icon} tone={tone} />
+			<div className="min-w-0 space-y-1">
+				<p className={flatCardTitleClass}>{title}</p>
+				<p className={flatCardBodyClass}>{body}</p>
+			</div>
+		</section>
 	)
 }

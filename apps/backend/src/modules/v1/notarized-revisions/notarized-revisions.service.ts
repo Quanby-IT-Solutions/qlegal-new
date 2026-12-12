@@ -20,9 +20,20 @@ import {
 import type { Response } from "express"
 
 import {
+	ACT_SWITCH_MIN_LAYOUT_VERSION,
+	actSwitchRefusal,
 	canonicalRevisionDiffJson,
+	CERTIFICATE_ACT_LABELS,
+	CERTIFICATE_OVERRIDES_VERSION,
+	CLAUSE_MIN_PRINT_SIZE,
+	CLAUSE_TOKEN_DATE,
+	NOTARIZED_REVISION_ERROR_CODES,
 	NotarizedDocumentsListQuerySchema,
 	RevisionOverridesSchema,
+	SWITCHABLE_ACT_TYPES,
+	validateCertificateFields,
+	type CertificateActType,
+	type CertificateEditorState,
 	type DiscardRevisionDraftInput,
 	type NotarizedDocumentDetail,
 	type NotarizedDocumentRow,
@@ -36,6 +47,7 @@ import {
 	type RetryScReuploadResult,
 	type RevisionEditorState,
 	type RevisionOverrides,
+	type RevisionWarning,
 	type SaveRevisionDraftInput,
 	type SaveRevisionDraftResult,
 } from "@repo/contracts"
@@ -49,10 +61,13 @@ import {
 	users,
 } from "@repo/db/schema"
 import {
+	formatManilaSwornDate,
 	formatVerificationCode,
 	generateVerificationCode,
+	measureClauseFit,
 	normalizeVerificationCode,
 } from "@repo/notarial-pdf"
+import type { NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
 import type { CertificateSource } from "@repo/signing"
 
 import { db } from "@/common/database/database.client"
@@ -80,6 +95,24 @@ import {
 } from "@/modules/v1/qsign-signing/qsign-notarize-package"
 import { isScReuploadStatus, RegistryService } from "@/modules/v1/registry/registry.service"
 
+import {
+	certificateEditorFields,
+	CertificateEnbChangedError,
+	certificateFitFindings,
+	certificateLayoutForInput,
+	certificateRegions,
+	certificateValuesOf,
+	clauseTemplatePreviews,
+	clauseTextValue,
+	computeCertificateDiff,
+	differsFromRecord,
+	missingAcknowledgments,
+	recordMismatchWarnings,
+	registryActTypeToAct,
+	scMetadataMismatch,
+	scRecordDiffers,
+	type CertificateRecords,
+} from "./lib/certificate-overrides"
 import {
 	affiantRows,
 	computeRevisionDiff,
@@ -205,6 +238,7 @@ export class NotarizedRevisionsService {
 				revisedAt: quicksignProjects.revisedAt,
 				currentRevisionNumber: quicksignProjects.currentRevisionNumber,
 				code: qsignDocumentAccess.verificationCode,
+				accessId: qsignDocumentAccess.id,
 				rootAccessId: qsignDocumentAccess.rootAccessId,
 				accessDocumentFileObjectId: qsignDocumentAccess.documentFileObjectId,
 				prefix: enpProfiles.prefix,
@@ -263,6 +297,9 @@ export class NotarizedRevisionsService {
 					enbEntryNumber: act?.entryNumber?.trim() || null,
 					scStatus: act?.scStatus ?? null,
 					scUploadStatus: scUploadStatusOf(act?.scUploadStatus),
+					scRecordDiffers: Boolean(
+						row.currentRevisionNumber > 0 && (await this.scRecordDiffersFor(row.accessId, act))
+					),
 				}
 			})
 		)
@@ -358,6 +395,8 @@ export class NotarizedRevisionsService {
 			scStatus: act?.scStatus ?? null,
 			scUploadStatus: scUploadStatusOf(act?.scUploadStatus),
 			scUploadError: act?.scUploadError ?? null,
+			scRecordDiffers:
+				access.revisionNumber > 0 ? await this.scRecordDiffersFor(access.id, act) : null,
 			versions,
 			draft: draft
 				? {
@@ -415,8 +454,8 @@ export class NotarizedRevisionsService {
 			view: "editor",
 		})
 		const overrides = parseOverrides(ctx.revision.overrides)
-		const { pages } = await this.backdropFor(ctx, overrides)
-		const diff = this.diffFor(ctx, overrides)
+		const { pages, unrenderable } = await this.backdropFor(ctx, overrides)
+		const diff = this.diffFor(ctx, overrides, pages)
 		const warnings = [
 			...(await validateRevisionOverrides({
 				overrides,
@@ -425,6 +464,7 @@ export class NotarizedRevisionsService {
 				mode: "save",
 			}).catch(() => [])),
 			...this.nameWarnings(ctx, overrides),
+			...(await this.certificateWarnings(ctx, overrides, unrenderable).catch(() => [])),
 		]
 		const originalAccessId = ctx.base.access.rootAccessId ?? ctx.base.access.id
 		return {
@@ -437,6 +477,7 @@ export class NotarizedRevisionsService {
 			baseCode: formatVerificationCode(ctx.base.access.verificationCode),
 			notarizedAt: ctx.base.snapshot.input.notarizedAt.toISOString(),
 			affiants: affiantRows(ctx.base.snapshot.input),
+			originalAffiants: affiantRows(ctx.original),
 			enbPartyNames: ctx.enbPartyNames,
 			pages,
 			overrides,
@@ -450,6 +491,12 @@ export class NotarizedRevisionsService {
 			diff,
 			warnings,
 			originalVersionAccessId: originalAccessId,
+			certificate: await this.certificateState(ctx, overrides, pages).catch(error => {
+				this.log.warn(
+					`Certificate details unavailable for ${revisionId}: ${error instanceof Error ? error.message : String(error)}`
+				)
+				return null
+			}),
 		}
 	}
 
@@ -460,11 +507,13 @@ export class NotarizedRevisionsService {
 		const ctx = await this.draftContext(input.revisionId)
 		// Guard L3: everything that can reject user input runs before the backdrop is composed,
 		// so bad input answers 400 instead of failing inside the PDF composer (500).
-		const overrides = parseOverridesInput(input.overrides)
-		assertAffiantOverrides(overrides, ctx.base.snapshot.input.affiants.length)
+		const parsed = parseOverridesInput(input.overrides)
+		assertAffiantOverrides(parsed, ctx.base.snapshot.input.affiants.length)
+		// T-015b: locked keys, act rules, tokens and formats answer 400 with a code and field key.
+		const overrides = await this.normalizeCertificate(ctx, parsed, "save")
 		// Schema check of the corrected certificate input (e.g. an emptied name).
 		this.assertRenderable(ctx, overrides)
-		const { pages } = await this.backdropFor(ctx, overrides)
+		const { pages, unrenderable } = await this.backdropFor(ctx, overrides)
 		const warnings = [
 			...(await validateRevisionOverrides({
 				overrides,
@@ -473,6 +522,7 @@ export class NotarizedRevisionsService {
 				mode: "save",
 			})),
 			...this.nameWarnings(ctx, overrides),
+			...(await this.certificateWarnings(ctx, overrides, unrenderable)),
 		]
 		const updated = await db
 			.update(notarizedDocumentRevisions)
@@ -496,8 +546,15 @@ export class NotarizedRevisionsService {
 			revisionId: input.revisionId,
 			step: "save",
 			draftVersion: updated[0].draftVersion,
+			...(overrides.certificate
+				? { certificateFieldKeys: Object.keys(overrides.certificate.fields).sort() }
+				: {}),
 		})
-		return { draftVersion: updated[0].draftVersion, warnings, diff: this.diffFor(ctx, overrides) }
+		return {
+			draftVersion: updated[0].draftVersion,
+			warnings,
+			diff: this.diffFor(ctx, overrides, pages),
+		}
 	}
 
 	async discardDraft(input: DiscardRevisionDraftInput, actor: RevisionActor) {
@@ -555,15 +612,37 @@ export class NotarizedRevisionsService {
 		if (ctx.voided) {
 			conflict("This ENB entry was voided, so the document can't be corrected.", "ENTRY_VOIDED")
 		}
-		const overrides = parseOverrides(ctx.revision.overrides)
-		const { pages } = await this.backdropFor(ctx, overrides)
+		// T-015b: the stored draft is re-checked (FIELD_LOCKED etc.), then every changed record-backed
+		// detail must be confirmed, then nothing may overflow.
+		const overrides = await this.normalizeCertificate(ctx, parseOverrides(ctx.revision.overrides))
+		const missing = missingAcknowledgments(overrides.certificate, ctx.records)
+		if (missing.length > 0) {
+			throw new ORPCError("CONFLICT", {
+				message: `Confirm ${missing.length} detail${missing.length === 1 ? "" : "s"} in Certificate details.`,
+				data: { code: "ACK_REQUIRED", fieldKey: missing[0], fieldKeys: missing },
+			})
+		}
+		const { pages, unrenderable } = await this.backdropFor(ctx, overrides)
+		if (unrenderable) {
+			throw new ORPCError("UNPROCESSABLE_CONTENT", {
+				message: unrenderable.message,
+				data: { code: "CERTIFICATE_UNRENDERABLE", fieldKey: unrenderable.fieldKey },
+			})
+		}
 		await validateRevisionOverrides({
 			overrides,
 			pages,
 			affiantCount: ctx.base.snapshot.input.affiants.length,
 			mode: "publish",
 		})
-		const diff = this.diffFor(ctx, overrides)
+		const blocking = (await this.certificateFit(ctx, overrides)).find(finding => finding.blocking)
+		if (blocking) {
+			throw new ORPCError("UNPROCESSABLE_CONTENT", {
+				message: blocking.warning.message,
+				data: { code: blocking.warning.code, fieldKey: blocking.warning.fieldKey },
+			})
+		}
+		const diff = this.diffFor(ctx, overrides, pages)
 		if (revisionDiffHash(diff) !== input.confirmDiffHash) {
 			conflict("The changes differ from what you reviewed. Review them again.", "DIFF_CHANGED")
 		}
@@ -643,6 +722,9 @@ export class NotarizedRevisionsService {
 				platformSealed: sealed.platformSealed,
 				padesLevel: sealed.padesLevel,
 				...(sealed.pdfa ? { pdfa: sealed.pdfa } : {}),
+				...(overrides.certificate
+					? { certificateAudit: this.certificateAudit(ctx, overrides, diff, effectiveInput) }
+					: {}),
 				now,
 			})
 		} catch (error) {
@@ -661,6 +743,9 @@ export class NotarizedRevisionsService {
 			revisionId: ctx.revision.id,
 			projectIds: committed.projectIds,
 			fromAccessId: ctx.base.access.id,
+			...(diff.certificate?.length
+				? { certificateFieldKeys: diff.certificate.map(entry => entry.key) }
+				: {}),
 		}).catch(error => {
 			this.log.error(
 				`Corrected copy ${ctx.revision.id} published but the compliance log append failed: ${error instanceof Error ? error.message : String(error)}`
@@ -855,7 +940,7 @@ export class NotarizedRevisionsService {
 		const snapshot = await this.snapshotFor(access)
 		const base: RevisionBase = { project, access, snapshot }
 		const documentFileObjectId = access.documentFileObjectId ?? project.documentFileObjectId
-		const [sources, act, originalCode] = await Promise.all([
+		const [sources, act, originalCode, enpProfile, rootSnapshot] = await Promise.all([
 			loadRevisionSources(this.files, base),
 			this.enbAct(project.enpUserId, documentFileObjectId),
 			access.rootAccessId
@@ -866,7 +951,27 @@ export class NotarizedRevisionsService {
 						.limit(1)
 						.then(rows => rows[0]?.code ?? access.verificationCode)
 				: Promise.resolve(access.verificationCode),
+			this.enpProfileRecord(project.enpUserId),
+			access.rootAccessId
+				? findRenderSnapshot(access.rootAccessId)
+						.then(row => (row ? snapshotFromRow(row).input : null))
+						.catch(() => null)
+				: Promise.resolve(null),
 		])
+		const scSynced = Boolean(
+			act &&
+			(act.scStatus === "synced" ||
+				act.scStatus === "approved" ||
+				(act.scExternalRef && act.scEnvironment !== "stub"))
+		)
+		const original = rootSnapshot ?? snapshot.input
+		const records: CertificateRecords = {
+			registryActType: act?.actType ?? null,
+			registryTitle: act?.title ?? null,
+			scSynced,
+			enpProfile,
+			sealRecord: certificateValuesOf(original),
+		}
 		return {
 			revision,
 			base,
@@ -882,20 +987,291 @@ export class NotarizedRevisionsService {
 			),
 			enbPartyNames: publicPartiesFromAct(act?.parties).map(party => party.name),
 			liveNrid: sources.liveNotarialRegistryId,
+			original,
+			records,
 		}
 	}
 
 	private diffFor(
-		ctx: { base: RevisionBase; sources: RevisionSources },
-		overrides: RevisionOverrides
+		ctx: { base: RevisionBase; sources: RevisionSources; records: CertificateRecords },
+		overrides: RevisionOverrides,
+		pages: NotarizedRevisionPage[]
 	) {
 		const before = ctx.base.snapshot.input.notarialRegistryId ?? null
 		const after = ctx.sources.liveNotarialRegistryId ?? before
+		const certificate = computeCertificateDiff({
+			base: ctx.base.snapshot.input,
+			certificate: overrides.certificate,
+			records: ctx.records,
+			sealCardPages: sealCardPageCount(pages),
+		})
 		return computeRevisionDiff({
 			base: ctx.base.snapshot,
 			overrides,
-			system: before !== after ? [{ field: "notarialRegistryId", before, after }] : [],
+			system: [
+				...(before !== after ? [{ field: "notarialRegistryId", before, after }] : []),
+				...certificate.system,
+			],
+			certificate: certificate.certificate,
 		})
+	}
+
+	/**
+	 * T-015b: validate and normalise `overrides.certificate` against the base version (codes:
+	 * FIELD_LOCKED, ACT_TYPE_NOT_ALLOWED, CLAUSE_*, UNSUPPORTED_CHARACTERS, each with `fieldKey`),
+	 * then refuse a roll or commission number that belongs to another ENP (ENP_IDENTITY_CHANGE).
+	 */
+	private async normalizeCertificate(
+		ctx: { base: RevisionBase },
+		overrides: RevisionOverrides,
+		/** Save keeps wording written for another act as a warning; publish refuses it. */
+		mode: "save" | "publish" = "publish"
+	): Promise<RevisionOverrides> {
+		if (!overrides.certificate) return overrides
+		const input = ctx.base.snapshot.input
+		const { normalized, issues } = validateCertificateFields(overrides.certificate, {
+			baseActType: input.actType,
+			layoutVersion: ctx.base.snapshot.layoutVersion,
+			stampCount: input.edst.stamps?.length ?? 0,
+			notarizedAt: input.notarizedAt,
+			baseValues: certificateValuesOf(input),
+		})
+		const issue = issues.find(item => mode === "publish" || item.code !== "CLAUSE_ACT_MISMATCH")
+		if (issue) {
+			const listed = (NOTARIZED_REVISION_ERROR_CODES as readonly string[]).includes(issue.code)
+			throw new ORPCError("BAD_REQUEST", {
+				message: issue.message,
+				data: { ...(listed ? { code: issue.code } : {}), fieldKey: issue.fieldKey },
+			})
+		}
+		for (const [key, column] of [
+			["enp.rollNumber", enpProfiles.rollNo],
+			["enp.commissionNumber", enpProfiles.npnCommissionNo],
+		] as const) {
+			const value = normalized.fields[key]?.trim().toLowerCase()
+			if (!value) continue
+			const [other] = await db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(
+					and(
+						sql`${enpProfiles.userId} <> ${ctx.base.project.enpUserId}`,
+						sql`lower(trim(${column})) = ${value}`
+					)
+				)
+				.limit(1)
+			if (other) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"This number belongs to another ENP. A corrected copy can only fix a typo for the same ENP.",
+					data: { code: "ENP_IDENTITY_CHANGE", fieldKey: key },
+				})
+			}
+		}
+		return { ...overrides, certificate: normalized }
+	}
+
+	private effectiveOrNull(
+		ctx: { base: RevisionBase; sources: RevisionSources },
+		overrides: RevisionOverrides
+	): NotarialRenderInput | null {
+		try {
+			return effectiveRenderInput(ctx.base, ctx.sources, overrides)
+		} catch {
+			return null
+		}
+	}
+
+	private async certificateFit(
+		ctx: { base: RevisionBase; sources: RevisionSources },
+		overrides: RevisionOverrides
+	) {
+		const effective = this.effectiveOrNull(ctx, overrides)
+		if (!effective) return []
+		return certificateFitFindings({
+			effective,
+			certificate: overrides.certificate,
+			layoutVersion: ctx.base.snapshot.layoutVersion,
+		})
+	}
+
+	/** Record mismatches, fit findings and an unrenderable act switch, as save warnings. */
+	private async certificateWarnings(
+		ctx: { base: RevisionBase; sources: RevisionSources; records: CertificateRecords },
+		overrides: RevisionOverrides,
+		unrenderable: { message: string; fieldKey: string } | undefined
+	): Promise<RevisionWarning[]> {
+		if (!overrides.certificate) return []
+		const effective = this.effectiveOrNull(ctx, overrides)
+		const warnings: RevisionWarning[] = effective
+			? recordMismatchWarnings({
+					certificate: overrides.certificate,
+					effective,
+					records: ctx.records,
+				})
+			: []
+		const clause = overrides.certificate.fields["clause.text"]
+		const act = (overrides.certificate.fields.actType ??
+			ctx.base.snapshot.input.actType) as CertificateActType
+		if (clause && overrides.certificate.clauseForAct !== act) {
+			const was = overrides.certificate.clauseForAct
+			warnings.push({
+				code: "CLAUSE_ACT_MISMATCH",
+				fieldKey: "clause.text",
+				message: `This wording was written for ${
+					was ? `a ${CERTIFICATE_ACT_LABELS[was]}` : "another act"
+				}. Review it for a ${CERTIFICATE_ACT_LABELS[act]}.`,
+				blocking: true,
+			})
+		}
+		warnings.push(...(await this.certificateFit(ctx, overrides)).map(finding => finding.warning))
+		if (unrenderable) {
+			warnings.push({
+				code: "CERTIFICATE_UNRENDERABLE",
+				fieldKey: unrenderable.fieldKey,
+				message: unrenderable.message,
+				blocking: true,
+			})
+		}
+		return warnings
+	}
+
+	/** T-015b `revision_published` metadata (§3.7). Keys and values; parties never see these. */
+	private certificateAudit(
+		ctx: { records: CertificateRecords },
+		overrides: RevisionOverrides,
+		diff: ReturnType<NotarizedRevisionsService["diffFor"]>,
+		effective: NotarialRenderInput
+	): Record<string, unknown> {
+		const entries = diff.certificate ?? []
+		const act = entries.find(entry => entry.key === "actType")
+		return {
+			certificateOverridesVersion: overrides.certificate?.v ?? CERTIFICATE_OVERRIDES_VERSION,
+			certificateFieldsChanged: entries.map(entry => entry.key),
+			recordMismatches: entries
+				.filter(
+					entry => entry.tier === "record" && differsFromRecord(entry.key, entry.after, ctx.records)
+				)
+				.map(entry => ({ key: entry.key, record: entry.records?.[0]?.record ?? null })),
+			acknowledged: overrides.certificate?.acknowledged ?? [],
+			actTypeChange: act ? { from: act.before, to: act.after } : null,
+			clauseCustom: clauseTextValue(effective) !== "",
+			scMetadataMismatch: scMetadataMismatch(effective, ctx.records),
+		}
+	}
+
+	/** T-015b `getEditorState.certificate` (§3.5). */
+	private async certificateState(
+		ctx: {
+			base: RevisionBase
+			sources: RevisionSources
+			records: CertificateRecords
+			original: NotarialRenderInput
+			liveNrid: string | null
+		},
+		overrides: RevisionOverrides,
+		pages: NotarizedRevisionPage[]
+	): Promise<CertificateEditorState> {
+		const base = ctx.base.snapshot.input
+		const layoutVersion = ctx.base.snapshot.layoutVersion
+		const refusal = actSwitchRefusal(base.actType, layoutVersion)
+		const certificatePage = pages.find(page => page.isCertificate) ?? null
+		const effective = this.effectiveOrNull(ctx, overrides) ?? base
+		const custom = overrides.certificate?.fields["clause.text"] ?? clauseTextValue(base)
+		let clauseFit: CertificateEditorState["clauseFit"] = null
+		if (custom && layoutVersion >= ACT_SWITCH_MIN_LAYOUT_VERSION) {
+			try {
+				const fit = await measureClauseFit(
+					custom.split(CLAUSE_TOKEN_DATE).join(formatManilaSwornDate(base.notarizedAt)),
+					certificateLayoutForInput(effective, layoutVersion),
+					layoutVersion
+				)
+				clauseFit = fit
+					? { size: fit.size, fits: fit.fits && fit.size >= CLAUSE_MIN_PRINT_SIZE }
+					: null
+			} catch {
+				clauseFit = null
+			}
+		}
+		return {
+			v: CERTIFICATE_OVERRIDES_VERSION,
+			baseActType: base.actType,
+			originalActType: ctx.original.actType,
+			registryActType: registryActTypeToAct(ctx.records.registryActType),
+			layoutVersion,
+			stampCount: base.edst.stamps?.length ?? 0,
+			scSynced: ctx.records.scSynced,
+			notarialRegistryId: ctx.liveNrid ?? base.notarialRegistryId ?? null,
+			fields: certificateEditorFields({
+				base,
+				original: ctx.original,
+				records: ctx.records,
+				layoutVersion,
+				sealCardPages: sealCardPageCount(pages),
+				baseCode: formatVerificationCode(ctx.base.access.verificationCode),
+				notarialRegistryId: ctx.liveNrid ?? base.notarialRegistryId ?? null,
+			}),
+			actOptions: { allowed: refusal ? [] : [...SWITCHABLE_ACT_TYPES], disabledReason: refusal },
+			clauseTemplatePreview: clauseTemplatePreviews({ base, totalPages: pages.length }),
+			certificateRegions: certificateRegions({
+				base: effective,
+				layoutVersion,
+				certificatePage: certificatePage
+					? { page: certificatePage.page, visualHeight: certificatePage.visualHeight }
+					: null,
+			}),
+			clauseFit,
+		}
+	}
+
+	/** Derived SC record differs for the current copy of a synced act (no migration). */
+	private async scRecordDiffersFor(
+		accessId: string,
+		act: Awaited<ReturnType<NotarizedRevisionsService["enbAct"]>>
+	) {
+		if (!act) return null
+		const scSynced = Boolean(
+			act.scStatus === "synced" ||
+			act.scStatus === "approved" ||
+			(act.scExternalRef && act.scEnvironment !== "stub")
+		)
+		if (!scSynced) return null
+		const row = await findRenderSnapshot(accessId).catch(() => null)
+		let current: NotarialRenderInput | null = null
+		try {
+			current = row ? snapshotFromRow(row).input : null
+		} catch {
+			current = null
+		}
+		return scRecordDiffers({ current, registryActType: act.actType, scSynced })
+	}
+
+	private async enpProfileRecord(enpUserId: string): Promise<CertificateRecords["enpProfile"]> {
+		const [row] = await db
+			.select({
+				sealDisplayName: enpProfiles.sealDisplayName,
+				firstName: enpProfiles.firstName,
+				middleName: enpProfiles.middleName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				rollNo: enpProfiles.rollNo,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		if (!row) return null
+		const name =
+			row.sealDisplayName?.trim() ||
+			[row.firstName, row.middleName, row.lastName, row.suffix]
+				.map(part => part?.trim())
+				.filter(Boolean)
+				.join(" ")
+		return {
+			fullName: name,
+			rollNumber: row.rollNo?.trim() ?? "",
+			commissionNumber: row.npnCommissionNo?.trim() ?? "",
+		}
 	}
 
 	private nameWarnings(
@@ -920,6 +1296,7 @@ export class NotarizedRevisionsService {
 		try {
 			effectiveRenderInput(ctx.base, ctx.sources, overrides)
 		} catch (error) {
+			if (error instanceof CertificateEnbChangedError) throw error
 			if (error instanceof RangeError)
 				throw new ORPCError("BAD_REQUEST", { message: error.message })
 			throw new ORPCError("BAD_REQUEST", {
@@ -935,11 +1312,43 @@ export class NotarizedRevisionsService {
 	private async backdropFor(
 		ctx: { base: RevisionBase; sources: RevisionSources; revision: RevisionRow },
 		overrides: RevisionOverrides
+	): Promise<{
+		pages: NotarizedRevisionPage[]
+		backdrop: Uint8Array
+		/** T-015b: the certificate details can't be drawn; pages/backdrop are the base's. */
+		unrenderable?: { message: string; fieldKey: string }
+	}> {
+		try {
+			return await this.composeBackdrop(ctx, overrides)
+		} catch (error) {
+			const fields = overrides.certificate?.fields ?? {}
+			const code = error instanceof ORPCError ? (error.data as { code?: string })?.code : undefined
+			if (code !== "CERTIFICATE_UNRENDERABLE" || Object.keys(fields).length === 0) throw error
+			// Keep the last good preview (the base's certificate) and report why.
+			const fallback = await this.composeBackdrop(ctx, { ...overrides, certificate: undefined })
+			const reason = error instanceof Error ? error.message : String(error)
+			const act = fields.actType
+			return {
+				...fallback,
+				unrenderable: {
+					fieldKey: act ? "actType" : (Object.keys(fields)[0] ?? "actType"),
+					message: act
+						? `The ${act.charAt(0) + act.slice(1).toLowerCase().replace(/_/g, " ")} certificate doesn't fit with ${ctx.base.snapshot.input.affiants.length} signer rows. ${reason}`
+						: `The certificate can't be generated with these details. ${reason}`,
+				},
+			}
+		}
+	}
+
+	private async composeBackdrop(
+		ctx: { base: RevisionBase; sources: RevisionSources; revision: RevisionRow },
+		overrides: RevisionOverrides
 	) {
 		const key = backdropCacheKey(
 			ctx.base.access.id,
 			revisionPrintsTextFields(ctx.base, overrides),
-			overrides.affiants
+			overrides.affiants,
+			overrides.certificate?.fields
 		)
 		const cached = this.backdrops.get(key)
 		if (cached) return cached
@@ -976,6 +1385,7 @@ export class NotarizedRevisionsService {
 			.select({
 				id: registryActs.id,
 				actType: registryActs.actType,
+				title: registryActs.title,
 				entryNumber: registryActs.entryNumber,
 				parties: registryActs.parties,
 				completionStatus: registryActs.completionStatus,
@@ -1089,16 +1499,30 @@ function scUploadStatusOf(
 	}
 }
 
-/** T-015 L5: backdrop cache key, including the signer edits so certificate names refresh. */
+/**
+ * T-015 L5: backdrop cache key, including the signer edits so certificate names refresh, and
+ * (T-015b) the certificate details, so an act switch or a corrected value redraws the page.
+ */
 export function backdropCacheKey(
 	accessId: string,
 	printsTextFields: boolean,
-	affiants: RevisionOverrides["affiants"]
+	affiants: RevisionOverrides["affiants"],
+	certificateFields?: Record<string, string>
 ): string {
 	const edits = [...affiants]
 		.sort((a, b) => a.index - b.index)
 		.map(row => canonicalRevisionDiffJson(row))
 		.join(",")
+		.concat(
+			certificateFields && Object.keys(certificateFields).length > 0
+				? `|${canonicalRevisionDiffJson(certificateFields)}`
+				: ""
+		)
 	const digest = createHash("sha256").update(edits, "utf8").digest("hex").slice(0, 16)
 	return `${accessId}:${printsTextFields}:${digest}`
+}
+
+/** Content pages that carry a seal card (C1/C2 reprint there). */
+function sealCardPageCount(pages: NotarizedRevisionPage[]): number {
+	return pages.filter(page => !page.isCertificate && page.sealCardDefault).length
 }

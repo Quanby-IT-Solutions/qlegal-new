@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { toast } from "sonner"
 
 import type {
@@ -10,7 +11,8 @@ import type {
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import {
 	Card,
 	CardContent,
@@ -79,6 +81,8 @@ const QUEUE_STATUS_OPTIONS: Record<Exclude<QueueFilter, "all">, readonly StatusF
 }
 
 function inQueue(entry: AdminIdentityAudit, queue: QueueFilter): boolean {
+	// Orphan HV IDs are already dropped by the API; keep this guard for cached responses.
+	if (entry.hvRecordMissing) return false
 	if (queue === "waiting") return waitingOnKycReview(entry.status) || entry.hvDecisionReady
 	if (queue === "missing_images") return entry.kycArtifactsMissing
 	return true
@@ -107,6 +111,7 @@ function waitingOnKycReview(status: AdminIdentityAudit["status"]): boolean {
 }
 
 function canSyncFromHyperverge(entry: AdminIdentityAudit): boolean {
+	if (entry.hvRecordMissing) return false
 	const inProgressWithTransaction =
 		entry.status === "in_progress" && Boolean(entry.hvTransactionId?.trim())
 	return (
@@ -115,6 +120,10 @@ function canSyncFromHyperverge(entry: AdminIdentityAudit): boolean {
 		entry.hvDecisionReady ||
 		entry.kycArtifactsMissing
 	)
+}
+
+function manualIdHref(entry: AdminIdentityAudit): string {
+	return `/admin/users?search=${encodeURIComponent(entry.userEmail)}`
 }
 
 function announceSyncResult(entry: AdminIdentityAudit, outcome: AdminSyncIdentityAuditResult) {
@@ -129,7 +138,9 @@ function announceSyncResult(entry: AdminIdentityAudit, outcome: AdminSyncIdentit
 	} else if (outcome.result === "still_review") {
 		toast.info("Still under review in HyperVerge. Approve or decline it there, then sync again.")
 	} else {
-		toast.error("HyperVerge has no record of this KYC ID.")
+		toast.error(
+			"HyperVerge has no record of this KYC ID. Upload a manual ID for this user (or ask them to redo KYC)."
+		)
 	}
 }
 
@@ -335,6 +346,9 @@ export function AdminIdentityAuditContent() {
 															{entry.kycArtifactsMissing ? (
 																<Badge variant="outline">No ID images</Badge>
 															) : null}
+															{entry.hvRecordMissing ? (
+																<Badge variant="outline">HV record gone</Badge>
+															) : null}
 														</div>
 													</TableCell>
 													<TableCell className="text-muted-foreground text-sm">
@@ -380,7 +394,15 @@ export function AdminIdentityAuditContent() {
 													) : null}
 													{isSuperAdmin ? (
 														<TableCell className="text-right">
-															{canSyncFromHyperverge(entry) ? (
+															{entry.hvRecordMissing ? (
+																<Link
+																	href={manualIdHref(entry)}
+																	title={`Upload manual ID for ${entry.userEmail}`}
+																	className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
+																>
+																	Upload manual ID
+																</Link>
+															) : canSyncFromHyperverge(entry) ? (
 																<Button
 																	type="button"
 																	size="sm"

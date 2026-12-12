@@ -35,26 +35,33 @@ export function RecordIncompleteActDialog({ open, onOpenChange }: RecordIncomple
 	const mutation = useRecordIncompleteActMutation()
 	const [title, setTitle] = React.useState("")
 	const [actType, setActType] = React.useState<RegistryActType>("other")
+	const [principalName, setPrincipalName] = React.useState("")
 	const [incompleteReason, setIncompleteReason] = React.useState("")
 	const [incompleteCircumstances, setIncompleteCircumstances] = React.useState("")
 
 	function reset() {
 		setTitle("")
 		setActType("other")
+		setPrincipalName("")
 		setIncompleteReason("")
 		setIncompleteCircumstances("")
 	}
 
 	async function submit() {
-		if (!title.trim() || !incompleteReason.trim() || !incompleteCircumstances.trim()) {
-			toast.error("Title, reason, and circumstances are required")
+		if (
+			!title.trim() ||
+			!principalName.trim() ||
+			!incompleteReason.trim() ||
+			!incompleteCircumstances.trim()
+		) {
+			toast.error("Title, principal name, reason, and circumstances are required")
 			return
 		}
 		try {
 			await mutation.mutateAsync({
 				title: title.trim(),
 				actType,
-				parties: [],
+				parties: [{ name: principalName.trim(), role: "Principal" }],
 				incompleteReason: incompleteReason.trim(),
 				incompleteCircumstances: incompleteCircumstances.trim(),
 			})
@@ -100,6 +107,15 @@ export function RecordIncompleteActDialog({ open, onOpenChange }: RecordIncomple
 								))}
 							</SelectContent>
 						</Select>
+					</div>
+					<div className="space-y-2">
+						<Label htmlFor="incomplete-principal">Principal name</Label>
+						<Input
+							id="incomplete-principal"
+							value={principalName}
+							onChange={e => setPrincipalName(e.target.value)}
+							placeholder="e.g. Juan Dela Cruz"
+						/>
 					</div>
 					<div className="space-y-2">
 						<Label htmlFor="incomplete-reason">Reason not completed</Label>

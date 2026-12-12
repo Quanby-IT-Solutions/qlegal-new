@@ -270,10 +270,10 @@ describe("mixed five-party document scenario (backend)", () => {
 		expect(method).toContain('status: preSignedPartyAlreadySigned ? "signed" : "pending"')
 	})
 
-	it("syncs only ENP-selected guests: unsigned as Signers, pre-signed as Viewers; no auto-enroll on save", () => {
+	it("syncs live to_sign as Signers and auto-enrolls invited pre_signed as Viewers on save", () => {
 		const method = setMeetingDocumentSignersSource()
-		expect(method).not.toContain("ensurePresignedInvitedPartiesAsMeetingSigners")
-		expect(method).toContain("Only people the ENP selected on this document")
+		expect(method).toContain("resolvePresignedInvitedViewerSigners")
+		expect(method).toContain("autoPresignedViewers")
 		expect(method).toContain(
 			"const viewers = guestSigners.filter(s => !toSignUserIds.has(s.userId))"
 		)

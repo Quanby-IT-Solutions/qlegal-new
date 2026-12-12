@@ -52,7 +52,7 @@ export function WhatsNewMenu({ triggerClassName }: { triggerClassName?: string }
 				aria-label={hasUnseen ? "What’s new, unread updates" : "What’s new"}
 			>
 				<HugeiconsIcon icon={Megaphone01Icon} className="size-4 shrink-0" strokeWidth={2} />
-				<span className="hidden text-sm font-medium sm:inline">What’s new</span>
+				<span className="hidden text-sm font-medium lg:inline">What’s new</span>
 				{hasUnseen ? (
 					<span
 						className="bg-primary ring-background absolute right-1 top-1 size-2 rounded-full ring-2"

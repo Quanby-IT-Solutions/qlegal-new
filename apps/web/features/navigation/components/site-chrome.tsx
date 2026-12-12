@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation"
 
+import { RememberSignupChannel } from "@/features/auth/components/remember-signup-channel"
 import { EnpCommissionExpiryNotice } from "@/features/dashboard/components/enp-commission-expiry-notice"
 import { IdentityVerificationRenewalNotice } from "@/features/dashboard/components/identity-verification-renewal-notice"
 import { HeaderExpiryWarningsProvider } from "@/features/navigation/components/header-expiry-warnings"
@@ -22,6 +23,7 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
 
 	return (
 		<HeaderExpiryWarningsProvider>
+			<RememberSignupChannel />
 			{!hideNotices ? <EnpCommissionExpiryNotice hideInlineBanner /> : null}
 			{!hideNotices ? <IdentityVerificationRenewalNotice /> : null}
 			{children}

@@ -47,6 +47,7 @@ import type {
 	AdminListSalesLeadsResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
+	AdminManualIdentitySummary,
 	AdminPartnerOrder,
 	AdminRecordExternalQuotePaymentProofInput,
 	AdminRefundExecutionResult,
@@ -55,6 +56,7 @@ import type {
 	AdminRevealIntegrationApiKeyResult,
 	AdminRotateIntegrationWebhookSecretResult,
 	AdminSalesLead,
+	AdminSaveManualIdentityInput,
 	AdminScSyncStatus,
 	AdminSecretary,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
@@ -430,6 +432,39 @@ export function useSetUserKycBypassMutation() {
 			).admin.setUserKycBypass(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+/** Manual government ID on a user (super admin). Signed image links last 5 minutes. */
+export function useAdminUserManualIdentityQuery(userId: string, enabled: boolean) {
+	return useQuery<AdminManualIdentitySummary>({
+		...api.admin.getUserManualIdentity.queryOptions({ input: { userId } }),
+		enabled: enabled && Boolean(userId),
+		staleTime: 60_000,
+	})
+}
+
+export function useSaveUserManualIdentityMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminSaveManualIdentityInput) =>
+			(
+				orpcClient as {
+					admin: {
+						saveUserManualIdentity: (
+							input: AdminSaveManualIdentityInput
+						) => Promise<AdminManualIdentitySummary>
+					}
+				}
+			).admin.saveUserManualIdentity(input),
+		onSuccess: async (_data, input) => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.admin.getUserManualIdentity.key({ input: { userId: input.userId } }),
+				}),
+			])
 		},
 	})
 }

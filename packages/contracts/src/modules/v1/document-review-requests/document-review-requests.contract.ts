@@ -29,6 +29,7 @@ import {
 	CreateEnpInitiatedDocumentReviewSchema,
 	DeclineDocumentReviewQuoteSchema,
 	DenyAssignedEnpSchema,
+	DocumentReviewClientKycIdInputSchema,
 	DocumentReviewClientKycIdSchema,
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
@@ -315,6 +316,17 @@ export const documentReviewRequestsContract = {
 		.input(SendCtcReviewQuoteSchema)
 		.output(DocumentReviewRequestSchema),
 
+	startCtcCertification: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/ctc/start-certification",
+			summary:
+				"Originating ENP hands a paid Certified True Copy to QuickSign when the automatic handoff stalled; returns the reason when it cannot (RON-209)",
+			tags: ["Document Review Requests"],
+		})
+		.input(DocumentReviewRequestIdSchema)
+		.output(DocumentReviewRequestSchema),
+
 	getCtcLetterPdf: oc
 		.route({
 			method: "GET",
@@ -330,7 +342,8 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "POST",
 			path: "/document-review-requests/{id}/cancel",
-			summary: "Client cancels a review request or chooses whether a pool upload returns to the pool",
+			summary:
+				"Client cancels a review request or chooses whether a pool upload returns to the pool",
 			tags: ["Document Review Requests"],
 		})
 		.input(CancelDocumentReviewRequestSchema)
@@ -363,7 +376,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/files/{fileObjectId}/remove",
 			summary:
-				"Assigned ENP soft-removes one document from an open, pending, or quoted request. The stored file is kept.",
+				"Assigned ENP soft-removes one document from an open, pending, or quoted request; the client can do the same before a quote is sent. The stored file is kept.",
 			tags: ["Document Review Requests"],
 		})
 		.input(RemoveDocumentReviewFileSchema)
@@ -407,9 +420,9 @@ export const documentReviewRequestsContract = {
 			method: "GET",
 			path: "/document-review-requests/{id}/client-kyc-id",
 			summary:
-				"ENP (or secretary) loads the client's stored KYC ID image(s) for in-app document review",
+				"ENP (or secretary) loads government ID image(s) for in-app document review. Scoped to the opened file so requester-only uploads show the first principal.",
 			tags: ["Document Review Requests"],
 		})
-		.input(DocumentReviewRequestIdSchema)
+		.input(DocumentReviewClientKycIdInputSchema)
 		.output(DocumentReviewClientKycIdSchema),
 }

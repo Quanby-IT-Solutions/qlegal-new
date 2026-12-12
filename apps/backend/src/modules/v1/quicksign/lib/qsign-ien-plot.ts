@@ -21,9 +21,9 @@ type PlotField = {
 }
 
 /**
- * T-012 (Q3): a live QSign plot is complete only when every signer who still signs has a
- * signature field, the ENP included. Parties already signed are excluded; a project with no
- * stored notary row has no ENP field, so it is incomplete.
+ * T-012 (Q3): a live QSign plot is complete when every non-notary signer who still signs has a
+ * signature field. ENP body signature is optional (locked certificate slot covers notarization).
+ * Parties already signed are excluded.
  */
 export function qsignPlotFieldsComplete(
 	projectId: string,
@@ -35,9 +35,6 @@ export function qsignPlotFieldsComplete(
 		userId: signer.userId,
 		role: signer.role,
 	}))
-	if (!required.some(signer => signer.role === "notary")) {
-		required.push({ id: "missing-notary-signer", userId: null, role: "notary" })
-	}
 	const alreadySigned = new Set(signers.filter(signer => signer.signedAt).map(signer => signer.id))
 	return signatureFieldsComplete(required, fields, alreadySigned, {
 		kind: "quicksign",

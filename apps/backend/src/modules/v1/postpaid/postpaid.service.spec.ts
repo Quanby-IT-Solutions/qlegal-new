@@ -8,9 +8,10 @@ import { PostpaidService } from "./postpaid.service"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
-		POSTPAID_GRACE_DAYS: 15,
+		POSTPAID_DUE_DAY_OF_MONTH: 10,
 		POSTPAID_REMINDER_DAYS_BEFORE_DUE: 3,
 		POSTPAID_STATEMENT_EMAILS_ENABLED: "false",
+		POSTPAID_BILLING_EXEMPT_FIRM_SUB_ORG_IDS: "",
 	},
 	publicAppUrl: () => "https://app.test",
 }))
@@ -21,7 +22,7 @@ jest.mock("@/modules/v1/platform-modules/lib/postpaid-billing-module", () => ({
 	isPostpaidStatementPaymentEnabled: jest.fn(async () => true),
 	assertPostpaidStatementPaymentEnabled: jest.fn(async () => undefined),
 	POSTPAID_STATEMENT_PAYMENT_DISABLED_MESSAGE:
-		"Postpaid statement payment is not available yet. You can still view your usage.",
+		"Pay this statement using the billing statement sent separately. You can still view your usage.",
 	POSTPAID_DEFAULT_CREDIT_LIMIT_TOKENS: 1000,
 }))
 jest.mock("@/modules/v1/tokens/tokens.service", () => ({
@@ -139,7 +140,10 @@ function makeService() {
 beforeEach(() => {
 	results.length = 0
 	calls.length = 0
-	Object.assign(env, { POSTPAID_STATEMENT_EMAILS_ENABLED: "false" })
+	Object.assign(env, {
+		POSTPAID_STATEMENT_EMAILS_ENABLED: "false",
+		POSTPAID_BILLING_EXEMPT_FIRM_SUB_ORG_IDS: "",
+	})
 	jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockReset()
 	jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockResolvedValue(undefined)
 	jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockReset()
@@ -603,6 +607,60 @@ describe("PostpaidService monthly statements", () => {
 		)
 	})
 
+	it("forgives unbilled usage for billing-exempt firms without creating a statement", async () => {
+		Object.assign(env, { POSTPAID_BILLING_EXEMPT_FIRM_SUB_ORG_IDS: "firm-1" })
+		const { svc } = makeService()
+		results.push(
+			[
+				{ userId: "enp-a", workspaceSubOrgId: "firm-1" },
+				{ userId: "enp-b", workspaceSubOrgId: "firm-1" },
+			],
+			firmWorkspaceInfo(),
+			firmWorkspaceInfo(),
+			[
+				{ id: "led-a", userId: "enp-a", postpaidTokens: 3, metadata: { charge: "session" } },
+				{ id: "led-b", userId: "enp-b", postpaidTokens: 4, metadata: null },
+			],
+			[], // ledger a update
+			[], // ledger b update
+			[{ unbilled: 3 }], // wallet a lock
+			[], // wallet a update
+			[{ unbilled: 4 }], // wallet b lock
+			[], // wallet b update
+			[] // audit insert
+		)
+
+		await expect(svc.createStatementsForPeriod(NOW)).resolves.toBe(0)
+
+		expect(calls.filter(c => c.op === "insert").map(c => c.args[0])).toEqual([
+			expect.objectContaining({
+				eventType: "postpaid_billing_exempt_forgiven",
+				targetId: "firm-1",
+				payload: expect.objectContaining({
+					forgivenTokens: 7,
+					byEnp: expect.arrayContaining([
+						{ userId: "enp-a", usageTokens: 3 },
+						{ userId: "enp-b", usageTokens: 4 },
+					]),
+				}),
+			}),
+		])
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates).toContainEqual(
+			expect.objectContaining({
+				postpaidTokens: 0,
+				metadata: expect.objectContaining({
+					postpaidBillingExemptForgiven: true,
+					postpaidBillingExemptFirmSubOrgId: "firm-1",
+					postpaidBillingExemptForgivenTokens: 3,
+					charge: "session",
+				}),
+			})
+		)
+		expect(updates).toContainEqual(expect.objectContaining({ postpaidUnbilledTokens: 0 }))
+		expect(updates).toContainEqual(expect.objectContaining({ postpaidUnbilledTokens: 0 }))
+	})
+
 	it("does not touch an already-invoiced period on a rerun", async () => {
 		const { svc } = makeService()
 		results.push(
@@ -643,7 +701,7 @@ describe("PostpaidService monthly statements", () => {
 			subtotalPhp: 200,
 			vatPhp: 24,
 			amountPhp: 224,
-			dueAt: new Date("2026-10-16T00:05:00Z"),
+			dueAt: new Date("2026-10-09T16:00:00.000Z"),
 			metadata: { collection: "bank_transfer" },
 		})
 	})
@@ -1141,7 +1199,12 @@ describe("PostpaidService waive requests", () => {
 	it("creates a pending waive for an unbilled postpaid row", async () => {
 		const { svc } = makeService()
 		results.push(
-			[ledgerDebit()], // ledger lookup
+			[
+				{
+					ledger: ledgerDebit({ createdAt: new Date("2026-12-02T00:00:00Z") }),
+					appointmentScheduledAt: new Date("2026-12-02T08:00:00Z"),
+				},
+			], // ledger + appointment billableAt
 			[], // existing waives
 			[waiveRequest({ reason: "Voided act" })] // insert
 		)
@@ -1165,7 +1228,15 @@ describe("PostpaidService waive requests", () => {
 
 	it("refuses free-only rows", async () => {
 		const { svc } = makeService()
-		results.push([ledgerDebit({ postpaidTokens: 0 })], [])
+		results.push(
+			[
+				{
+					ledger: ledgerDebit({ postpaidTokens: 0, createdAt: new Date("2026-12-02T00:00:00Z") }),
+					appointmentScheduledAt: new Date("2026-12-02T08:00:00Z"),
+				},
+			],
+			[]
+		)
 
 		await expect(
 			svc.createWaiveRequest(ctx, { ledgerEntryId: "led-1", reason: "Please" })
@@ -1179,6 +1250,7 @@ describe("PostpaidService waive requests", () => {
 		results.push(
 			[waiveRequest()], // lock request
 			[ledgerDebit()], // lock ledger
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }], // appointment billableAt
 			[], // ledger postpaid -> 0
 			[{ unbilled: 5 }], // wallet lock
 			[], // wallet unbilled update
@@ -1228,6 +1300,7 @@ describe("PostpaidService waive requests", () => {
 			[waiveRequest()],
 			[ledgerDebit({ postpaidStatementId: "st-1" })],
 			[issued], // statement lock
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }], // appointment billableAt
 			[], // ledger zero
 			[], // statement amount update (clears paymentIntentId)
 			[], // cancel payment intent
@@ -1264,6 +1337,7 @@ describe("PostpaidService waive requests", () => {
 			[waiveRequest()],
 			[ledgerDebit({ postpaidStatementId: "st-1" })],
 			[issued],
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }], // appointment billableAt
 			[], // ledger zero
 			[], // void statement
 			[], // cancel payment intent
@@ -1625,7 +1699,8 @@ describe("PostpaidService admin decisions: CAS and audit (T-008 §3.3)", () => {
 		results.push(
 			[waiveRequest()],
 			[ledgerDebit()],
-			[],
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }], // appointment billableAt
+			[], // ledger postpaid -> 0
 			[{ unbilled: 5 }],
 			[],
 			[waiveRequest({ status: "approved", decidedByUserId: "ops-1" })],

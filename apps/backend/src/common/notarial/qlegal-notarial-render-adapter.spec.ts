@@ -7,6 +7,7 @@ import { PDFDocument } from "pdf-lib"
 import {
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	certificateLayout,
+	clauseKeyForRenderInput,
 	enpCommissionVerifyUrl,
 	loadNotarialAssets,
 	renderNotarialFrame,
@@ -21,15 +22,19 @@ import { db } from "@/common/database/database.client"
 import {
 	certificatePrefillForPlacement,
 	CTC_CERTIFICATE_CLAUSE_TEXT,
+	enbDisplayFromEntryNumber,
 	mapQlegalActType,
 	mapQlegalNotarizationMode,
+	mergeQuicksignEdstReceiptSources,
 	notarialRenderInputFor,
 	NOTARIO_COMPANY_NAME,
 	NOTARIO_PRODUCT_NAME,
+	pickRegistryActForDocument,
 	prepareQlegalNotarialCertificate,
 	qlegalRowsToNotarialRenderInput,
 	renderQlegalNotarialCertificate,
 	type QlegalNotarialRows,
+	type QuicksignEdstReceiptSource,
 } from "./qlegal-notarial-render-adapter"
 
 jest.mock("@/common/database/database.client", () => ({
@@ -69,6 +74,7 @@ function chain(rows: Row[]) {
 		limit: (count: number) => chain(rows.slice(0, count)),
 		orderBy: () => query,
 		innerJoin: () => query,
+		leftJoin: () => query,
 		where: () => query,
 	})
 	return query
@@ -133,6 +139,7 @@ function baseRows(overrides: Partial<QlegalNotarialRows> = {}): QlegalNotarialRo
 			amountCentavos: 25000,
 			atcCode: "DS010",
 			edstCount: 1,
+			edstStamps: [],
 			edstEntryNumber: ENTRY,
 			documentType: "Special Power of Attorney",
 			notarizationType: "acknowledgment",
@@ -313,6 +320,7 @@ function quicksignTables(sealName = SEAL_NAME, roll: string | null = ROLL): Reco
 				amountCentavos: 25000,
 				atcCode: "DS010",
 				edstCount: 1,
+				edstStamps: [],
 				edstEntryNumber: ENTRY,
 				documentType: "Special Power of Attorney",
 				notarizationType: "jurat",
@@ -456,8 +464,21 @@ describe("qlegal notarial render adapter", () => {
 			notarizationType: "copy_certification",
 		})
 		expect(input.actType).toBe("COPY_CERTIFICATION")
-		// The configured CTC wording (sample text until the official wording is supplied).
+		// The configured CTC wording (temporary until the official wording is supplied).
 		expect(input.clauseText?.copyCertification).toBe(CTC_CERTIFICATE_CLAUSE_TEXT)
+	})
+
+	it("uses temporary CTC wording that certifies a compared, complete copy under both rules (RON-129)", () => {
+		const clause = CTC_CERTIFICATE_CLAUSE_TEXT ?? ""
+		expect(clause.length).toBeGreaterThan(0)
+		expect(clause).toMatch(/^I, the undersigned Electronic Notary Public, HEREBY CERTIFY/)
+		expect(clause).toContain("Electronic Notarial Book")
+		expect(clause).toContain("compared the copy with that original")
+		expect(clause).toContain("true, accurate and complete copy")
+		expect(clause).toContain("A.M. No. 24-10-14-SC")
+		expect(clause).toContain("A.M. No. 02-8-13-SC")
+		// The record details are appended by buildCtcCertificateClause, never baked into the text.
+		expect(clause).not.toMatch(/ENB Entry No\.|Request Reference No\./)
 	})
 
 	it("prints the CTC record details on the certificate page (RON-129)", () => {
@@ -478,6 +499,83 @@ describe("qlegal notarial render adapter", () => {
 		expect(clause).toContain("Date of certification: November 25, 2026")
 		expect(clause).toContain("Request Reference No.: CTC-20261123-ABCDEF")
 		expect(clause.startsWith(CTC_CERTIFICATE_CLAUSE_TEXT ?? "")).toBe(true)
+	})
+
+	it("prints eDST EXEMPT for a CTC, even one carrying eDST quoted while RON-223 was live (RON-234)", () => {
+		const ctc = {
+			originalEntryNo: "62-23-11-2026",
+			originalNotarizedOn: "November 10, 2026",
+			certifiedOn: "November 25, 2026",
+			referenceNo: "CTC-20261123-ABCDEF",
+			requester: { userId: "client-1", name: "Juan Dela Cruz", email: "juan@example.com" },
+		}
+		const plain = baseRows()
+		const legacyQuotedWithEdst = qlegalRowsToNotarialRenderInput({
+			...plain,
+			notarizationType: "copy_certification",
+			ctc,
+			receipt: plain.receipt && {
+				...plain.receipt,
+				amountCentavos: 6000,
+				atcCode: "DS114",
+				edstCount: 2,
+				notarizationType: "copy_certification",
+			},
+		})
+		expect(legacyQuotedWithEdst.edst.status).toBe("EXEMPT")
+		expect(legacyQuotedWithEdst.edst.reference).toBeNull()
+		expect(legacyQuotedWithEdst.edst.amount).toBeNull()
+
+		const feeOnly = qlegalRowsToNotarialRenderInput({
+			...plain,
+			notarizationType: "copy_certification",
+			ctc,
+			receipt: plain.receipt && {
+				...plain.receipt,
+				transactionNo: null,
+				paidAt: null,
+				amountCentavos: null,
+				atcCode: null,
+				edstCount: 0,
+				notarizationType: "copy_certification",
+			},
+		})
+		expect(feeOnly.edst.status).toBe("EXEMPT")
+
+		// Non-CTC with the same receipt still prints eDST PAID.
+		const regular = qlegalRowsToNotarialRenderInput({
+			...plain,
+			receipt: plain.receipt && { ...plain.receipt, amountCentavos: 6000, edstCount: 2 },
+		})
+		expect(regular.edst.status).toBe("PAID")
+	})
+
+	it("selects the Contract Affecting Land certificate from the receipt's document type", async () => {
+		const plain = baseRows()
+		const land = (documentType: string, notarizationType = "acknowledgment") =>
+			baseRows({
+				notarizationType,
+				receipt: plain.receipt && { ...plain.receipt, documentType, notarizationType },
+			})
+		const input = qlegalRowsToNotarialRenderInput(land("Contract Affecting Land"))
+		expect(input.instrument).toBe("CONTRACT_AFFECTING_LAND")
+		expect(clauseKeyForRenderInput(input)).toBe("ACKNOWLEDGMENT_LAND")
+		const lines = await certificateLines(land("Contract Affecting Land"))
+		const text = lines
+			.map(line => line.text)
+			.join(" ")
+			.replace(/\s+/g, " ")
+			.replace(/\(\s+/g, "(")
+			.replace(/\s+\)/g, ")")
+		// The blanks print empty: the ENP plots and fills a text field on each.
+		expect(text).toContain("consisting of ______________ (__) pages")
+		expect(text).toContain("involves ______________ (__) parcel(s) of land")
+		// Every other type keeps its act's own certificate.
+		expect(qlegalRowsToNotarialRenderInput(plain).instrument).toBeUndefined()
+		expect(clauseKeyForRenderInput(qlegalRowsToNotarialRenderInput(plain))).toBe("ACKNOWLEDGMENT")
+		// The land certificate is an acknowledgment: a jurat keeps the jurat.
+		const jurat = qlegalRowsToNotarialRenderInput(land("Contract Affecting Land", "jurat"))
+		expect(clauseKeyForRenderInput(jurat)).toBe("JURAT")
 	})
 
 	it("builds NotarialRenderInput from an ENP profile, registry act, eDST receipt, and KYC", () => {
@@ -510,6 +608,8 @@ describe("qlegal notarial render adapter", () => {
 		expect(input.edst.paidAt).toBe(PAID_AT)
 		expect(input.edst.dsCode).toBe("DS010")
 		expect(input.edst.docType).toBe("Special Power of Attorney")
+		// Empty jsonb falls back to the scalar amount/ATC as one stamp.
+		expect(input.edst.stamps).toEqual([{ amount: "PHP 250.00", dsCode: "DS010" }])
 		expect(input.affiants[0]?.fullName).toBe("Ada Lovelace")
 		expect(input.actType).toBe("ACKNOWLEDGMENT")
 		expect(input.mode).toBe("IEN")
@@ -759,6 +859,55 @@ describe("qlegal notarial render adapter", () => {
 		}
 	}, 60_000)
 
+	it("merges a complete review-file eDST receipt over a quote-only appointment document row", () => {
+		const quoteOnly: QuicksignEdstReceiptSource = {
+			transactionNo: null,
+			paidAt: null,
+			amountCentavos: 3000,
+			atcCode: "DS114",
+			edstCount: 1,
+			edstStamps: [],
+			edstEntryNumber: null,
+			documentType: "ORUS-Guide",
+			notarizationType: "acknowledgment",
+		}
+		const savedReview: QuicksignEdstReceiptSource = {
+			transactionNo: "324-155-12-2026",
+			paidAt: PAID_AT,
+			amountCentavos: 4500,
+			atcCode: "DS114",
+			edstCount: 1,
+			edstStamps: [{ amountCentavos: 4500, atcCode: "DS114" }],
+			edstEntryNumber: "324-155-12-2026",
+			documentType: "ORUS-Guide",
+			notarizationType: "acknowledgment",
+		}
+		expect(mergeQuicksignEdstReceiptSources(quoteOnly, savedReview)).toMatchObject({
+			transactionNo: "324-155-12-2026",
+			paidAt: PAID_AT,
+			amountCentavos: 4500,
+			atcCode: "DS114",
+			edstEntryNumber: "324-155-12-2026",
+			documentType: "ORUS-Guide",
+		})
+		expect(mergeQuicksignEdstReceiptSources(null, savedReview)?.transactionNo).toBe(
+			"324-155-12-2026"
+		)
+		expect(mergeQuicksignEdstReceiptSources(quoteOnly, null)?.atcCode).toBe("DS114")
+		const appointmentReceipt = {
+			...quoteOnly,
+			transactionNo: "BIR-REF-7781",
+			paidAt: PAID_AT,
+			amountCentavos: 25000,
+			atcCode: "DS010",
+		}
+		expect(mergeQuicksignEdstReceiptSources(appointmentReceipt, savedReview)).toMatchObject({
+			transactionNo: "BIR-REF-7781",
+			amountCentavos: 25000,
+			atcCode: "DS010",
+		})
+	})
+
 	it("prefills placement from the appointment, the register, eDST and signer identity", async () => {
 		const tables = quicksignTables()
 		const document = tables.appointment_documents?.[0]
@@ -787,6 +936,109 @@ describe("qlegal notarial render adapter", () => {
 			issuance: "15 January 2020 | Cebu City",
 		})
 		expect(placement.prefill.notary?.name).toBe(SEAL_NAME)
+	})
+
+	it("prefills IEN QuickSign eDST from the review file when the appointment row is quote-only", async () => {
+		const tables = quicksignTables()
+		const document = tables.appointment_documents?.[0]
+		if (document) {
+			document.transactionNo = null
+			document.paidAt = null
+			document.edstEntryNumber = null
+			document.amountCentavos = 3000
+			document.atcCode = "DS114"
+			document.documentType = "ORUS-Guide"
+			document.notarizationType = "acknowledgment"
+		}
+		tables.document_review_request_files = [
+			{
+				reviewRequestId: "review-1",
+				transactionNo: "324-155-12-2026",
+				paidAt: PAID_AT,
+				amountCentavos: 4500,
+				atcCode: "DS114",
+				edstCount: 1,
+				edstStamps: [{ amountCentavos: 4500, atcCode: "DS114" }],
+				edstEntryNumber: "324-155-12-2026",
+				documentType: "ORUS-Guide",
+				notarizationType: "acknowledgment",
+				quicksignProjectId: "project-1",
+			},
+		]
+		tables.document_review_requests = [
+			{
+				id: "review-1",
+				sessionMode: "in_person",
+				notarizationType: "acknowledgment",
+			},
+		]
+		installDb(tables)
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		const details = placement.prefill.edstDetails.join(" ")
+		expect(placement.prefill.edstLabel).toBe("eDST PAID")
+		expect(details).toContain("PHP 45.00")
+		expect(details).toContain("324-155-12-2026")
+		expect(details).toContain("14.Oct.2026 09.30")
+		expect(details).toContain("DS114")
+		expect(details).toContain("ORUS-Guide")
+		expect(details).not.toContain("PHP 30.00")
+	})
+
+	it("maps multi-stamp eDST onto the certificate and joins amounts/ATCs on the five lines", async () => {
+		const rows = baseRows({
+			receipt: {
+				transactionNo: "BIR-REF-7781",
+				paidAt: PAID_AT,
+				amountCentavos: 7500,
+				atcCode: "DS2114",
+				edstCount: 2,
+				edstStamps: [
+					{ amountCentavos: 3000, atcCode: "DS2114" },
+					{ amountCentavos: 4500, atcCode: "DS0100" },
+				],
+				edstEntryNumber: ENTRY,
+				documentType: "Special Power of Attorney",
+				notarizationType: "acknowledgment",
+			},
+		})
+		const input = qlegalRowsToNotarialRenderInput(rows)
+		expect(input.edst.amount).toBe("PHP 75.00")
+		expect(input.edst.dsCode).toBe("DS2114")
+		expect(input.edst.stamps).toEqual([
+			{ amount: "PHP 30.00", dsCode: "DS2114" },
+			{ amount: "PHP 45.00", dsCode: "DS0100" },
+		])
+		const page = (await certificateLines(rows)).map(line => line.text).join(" ")
+		expect(page).toContain("PHP 30.00 / PHP 45.00")
+		expect(page).toContain("DS2114 / DS0100")
+		expect(page).toContain("BIR-REF-7781")
+	})
+
+	it("prefills placement with joined multi-stamp eDST lines", async () => {
+		const tables = quicksignTables()
+		const document = tables.appointment_documents?.[0]
+		if (document) {
+			document.notarizationType = "acknowledgment"
+			document.amountCentavos = 7500
+			document.atcCode = "DS2114"
+			document.edstCount = 2
+			document.edstStamps = [
+				{ amountCentavos: 3000, atcCode: "DS2114" },
+				{ amountCentavos: 4500, atcCode: "DS0100" },
+			]
+		}
+		installDb(tables)
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(placement.prefill.edstLabel).toBe("eDST PAID")
+		expect(placement.prefill.edstDetails[0]).toBe("PHP 30.00 / PHP 45.00")
+		expect(placement.prefill.edstDetails[3]).toBe("DS2114 / DS0100")
+		expect(placement.prefill.edstDetails[1]).toBe("BIR-REF-7781")
 	})
 
 	it("leaves ENB blank and does not throw when the register, receipt and OCR are missing", async () => {
@@ -864,6 +1116,248 @@ describe("qlegal notarial render adapter", () => {
 			issuedOn: "2021-05-02",
 			issuedPlace: "Manila",
 		})
+	})
+
+	it("prints a super admin's manual ID record without calling HyperVerge", async () => {
+		const tables = quicksignTables()
+		const txn = tables.hyperverge_transactions?.[0]
+		if (txn) {
+			txn.hvTransactionId = null
+			txn.source = "admin_manual"
+			txn.rawResponseJson = {
+				source: "admin_manual",
+				workflowKind: "onboarding",
+				documentType: "Philippine Postal ID",
+			}
+			txn.ocrJson = {
+				hvTransactionId: null,
+				source: "admin_manual",
+				modules: [],
+				mergedFields: {
+					documentType: "Philippine Postal ID",
+					idType: "Philippine Postal ID",
+					idNumber: "PRN-5521",
+					dateOfIssue: "2023-03-14",
+					placeOfIssue: "PHLPost Legazpi",
+					expiryDate: "2028-03-14",
+				},
+				userDetails: null,
+			}
+		}
+		const profile = tables.client_profiles?.[0]
+		if (profile) profile.governmentIdType = "Philippine Postal ID"
+		installDb(tables)
+		const kycLogs = { getKycLogs: jest.fn() }
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN, kycLogs: kycLogs as never }
+		)
+		expect(placement.prefill.signerDetails?.[0]).toEqual({
+			name: "Ada Lovelace",
+			identity: "Philippine Postal ID No. PRN-5521",
+			issuance: "14 March 2023 | PHLPost Legazpi",
+		})
+		const sealed = await notarialRenderInputFor(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN, kycLogs: kycLogs as never }
+		)
+		expect(sealed.affiants[0]?.competentEvidence).toMatchObject({
+			idType: "Philippine Postal ID",
+			idNumber: "PRN-5521",
+			issuedOn: "2023-03-14",
+			issuedPlace: "PHLPost Legazpi",
+		})
+		expect(kycLogs.getKycLogs).not.toHaveBeenCalled()
+	})
+
+	// BC-14: IEN reserves the entry on the review upload's file, a different file from the
+	// QuickSign document, so the appointment holds an orphan reservation and the real act.
+	function ienTwoActs(): Row[] {
+		return [
+			{
+				actNumber: "14",
+				actType: "jurat",
+				title: "Affidavit",
+				pageNo: "8",
+				bookNo: "10",
+				entryNumber: "14-008-10-2026",
+				executedAt: new Date("2026-10-15T02:00:00.000Z"),
+				appointmentId: "appt-1",
+				description: "qlegal-file:review-file",
+				completionStatus: "incomplete",
+			},
+			{
+				actNumber: "15",
+				actType: "jurat",
+				title: "Affidavit",
+				pageNo: "9",
+				bookNo: "10",
+				entryNumber: "15-009-10-2026",
+				executedAt: new Date("2026-10-15T02:00:00.000Z"),
+				appointmentId: "appt-1",
+				description: "qlegal-file:file-1",
+				completionStatus: "completed",
+			},
+		]
+	}
+
+	it("BC-14: meeting placement prints the act on the book for this document when the appointment has two", async () => {
+		const tables = meetingTables()
+		tables.registry_acts = ienTwoActs()
+		const document = tables.appointment_documents?.[0]
+		if (document) document.edstEntryNumber = null
+		installDb(tables)
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(placement.prefill.enbEntry).toBe("15 - 9 - 10 - 2026")
+	})
+
+	it("BC-14: quicksign placement prefers the document's act over the orphan on the receipt entry", async () => {
+		const tables = quicksignTables()
+		tables.registry_acts = ienTwoActs()
+		const document = tables.appointment_documents?.[0]
+		if (document) document.edstEntryNumber = "14-008-10-2026"
+		installDb(tables)
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(placement.prefill.enbEntry).toBe("15 - 9 - 10 - 2026")
+	})
+
+	it("BC-14: meeting placement shows the entry locked on the linked IEN review receipt before any act", async () => {
+		const tables = meetingTables()
+		delete tables.registry_acts
+		const document = tables.appointment_documents?.[0]
+		if (document) document.edstEntryNumber = null
+		tables.document_review_request_files = [
+			{
+				reviewRequestId: "review-1",
+				transactionNo: "BIR-REF-7781",
+				paidAt: PAID_AT,
+				amountCentavos: 25000,
+				atcCode: "DS010",
+				edstCount: 1,
+				edstStamps: [],
+				edstEntryNumber: "14-008-10-2026",
+				documentType: "Affidavit",
+				notarizationType: "jurat",
+			},
+		]
+		installDb(tables)
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(placement.prefill.enbEntry).toBe("14 - 8 - 10 - 2026")
+	})
+
+	it("BC-14: the sealed meeting certificate takes the document's act, not the orphan", async () => {
+		const tables = meetingTables()
+		tables.registry_acts = ienTwoActs()
+		const document = tables.appointment_documents?.[0]
+		if (document) document.edstEntryNumber = null
+		installDb(tables)
+		const sealed = await notarialRenderInputFor(
+			{ kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(sealed.enb.display).toBe("15 - 9 - 10 - 2026")
+	})
+
+	// RON-235: no principal signs a Certified True Copy, so its signer table is one N/A row.
+	function ctcQuicksignTables(appointmentId: string | null): Record<string, Row[]> {
+		const tables = quicksignTables()
+		return {
+			...tables,
+			quicksign_projects: [
+				{
+					id: "project-1",
+					enpUserId: "enp-1",
+					documentFileObjectId: "file-1",
+					appointmentId,
+					signingMode: "pre_signed",
+				},
+			],
+			// The ENP certifies alone: no principal on the QuickSign project.
+			quicksign_signers: [],
+			appointments: appointmentId ? (tables.appointments ?? []) : [],
+			appointment_documents: [],
+			document_review_request_files: [
+				{
+					reviewRequestId: "review-ctc",
+					transactionNo: null,
+					paidAt: null,
+					amountCentavos: null,
+					atcCode: null,
+					edstCount: 0,
+					edstStamps: [],
+					edstEntryNumber: ENTRY,
+					documentType: "Certified True Copy",
+					notarizationType: "copy_certification",
+				},
+			],
+			document_review_requests: [
+				{
+					sessionMode: "in_person",
+					notarizationType: "copy_certification",
+					ctcStage: "certifying",
+					referenceNo: "CTC-20261123-ABCDEF",
+					clientUserId: "user-ada",
+					clientName: "Ada Lovelace",
+					clientEmail: "ada@example.com",
+					originalEntryNo: "62-23-11-2026",
+					originalActNumber: "62",
+					originalExecutedAt: new Date("2026-11-10T02:00:00.000Z"),
+				},
+			],
+		}
+	}
+
+	const NOT_APPLICABLE_ROW = { name: "N/A", identity: "N/A", issuance: "N/A" }
+	const NOT_APPLICABLE_AFFIANT = {
+		fullName: "N/A",
+		competentEvidence: { idType: "N/A", idNumber: "", issuedOn: "", issuedPlace: "N/A" },
+	}
+
+	it.each([
+		["not linked to an appointment yet", null],
+		["linked to its appointment", "appt-1"],
+	])(
+		"RON-235: a CTC project %s prints one N/A signer row in the preview and on the seal",
+		async (_label, appointmentId) => {
+			installDb(ctcQuicksignTables(appointmentId))
+			const ref = { kind: "quicksign", projectId: "project-1" } as const
+			const options = { notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+
+			const placement = await certificatePrefillForPlacement(ref, options)
+			expect(placement.actType).toBe("COPY_CERTIFICATION")
+			expect(placement.signerCount).toBe(1)
+			expect(placement.prefill.signers).toEqual(["N/A"])
+			expect(placement.prefill.signerDetails).toEqual([NOT_APPLICABLE_ROW])
+
+			const sealed = await notarialRenderInputFor(ref, options)
+			expect(sealed.actType).toBe("COPY_CERTIFICATION")
+			expect(sealed.affiants).toEqual([NOT_APPLICABLE_AFFIANT])
+			// The CTC record details still print (found through the review file).
+			expect(sealed.clauseText?.copyCertification).toContain(
+				"Request Reference No.: CTC-20261123-ABCDEF"
+			)
+			// No requester line: the requesting client is not named as a signer.
+			expect(JSON.stringify(sealed)).not.toContain("Ada Lovelace")
+		}
+	)
+
+	it("RON-235: a non-CTC project still prints its real signer", async () => {
+		installDb(quicksignTables())
+		const ref = { kind: "quicksign", projectId: "project-1" } as const
+		const options = { notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		const placement = await certificatePrefillForPlacement(ref, options)
+		expect(placement.prefill.signers).toEqual(["Ada Lovelace"])
+		const sealed = await notarialRenderInputFor(ref, options)
+		expect(sealed.affiants.map(affiant => affiant.fullName)).toEqual(["Ada Lovelace"])
 	})
 
 	it("returns 404 when the QuickSign project does not exist", async () => {
@@ -964,5 +1458,105 @@ describe("qlegal notarial render adapter: pre-signed (attestation path) affiants
 		installDb(tables)
 		const error = await notarialRenderInputFor(ref, options).catch(caught => caught)
 		expect(String((error as Error).message)).toContain("At least one affiant is required")
+	})
+})
+
+describe("pickRegistryActForDocument (BC-14)", () => {
+	const at = new Date("2026-12-02T03:16:00.000Z")
+	const act = (overrides: Record<string, unknown>) => ({
+		actNumber: "1",
+		actType: "jurat",
+		title: "Affidavit",
+		pageNo: "1",
+		bookNo: "12",
+		entryNumber: "1-001-12-2026",
+		executedAt: at,
+		appointmentId: "appt-1",
+		description: null,
+		completionStatus: "completed",
+		...overrides,
+	})
+	const orphan = act({
+		actNumber: "14",
+		entryNumber: "14-008-12-2026",
+		description: "qlegal-file:review-file",
+		completionStatus: "incomplete",
+	})
+	const real = act({
+		actNumber: "15",
+		entryNumber: "15-009-12-2026",
+		description: "qlegal-file:qs-file|qlegal-mode:live",
+	})
+
+	it("prefers the act marked for the document over the receipt entry's orphan", () => {
+		expect(
+			pickRegistryActForDocument([orphan, real], {
+				entryNumber: "14-008-12-2026",
+				appointmentId: "appt-1",
+				documentFileObjectId: "qs-file",
+			})
+		).toBe(real)
+	})
+
+	it("finds the document's act with no entry on the receipt (the blank ENB box)", () => {
+		expect(
+			pickRegistryActForDocument([orphan, real], {
+				entryNumber: null,
+				appointmentId: "appt-1",
+				documentFileObjectId: "qs-file",
+			})
+		).toBe(real)
+	})
+
+	it("falls back to the receipt entry when no act is marked for the document yet", () => {
+		expect(
+			pickRegistryActForDocument([orphan], {
+				entryNumber: "14-008-12-2026",
+				appointmentId: "appt-1",
+				documentFileObjectId: "qs-file",
+			})
+		).toBe(orphan)
+	})
+
+	it("never takes another document's act as the only act on the appointment", () => {
+		expect(
+			pickRegistryActForDocument([real], {
+				entryNumber: null,
+				appointmentId: "appt-1",
+				documentFileObjectId: "other-file",
+			})
+		).toBeNull()
+		const unmarked = act({ description: null })
+		expect(
+			pickRegistryActForDocument([unmarked], {
+				entryNumber: null,
+				appointmentId: "appt-1",
+				documentFileObjectId: "other-file",
+			})
+		).toBe(unmarked)
+	})
+
+	it("skips a voided act marked for the document", () => {
+		const voided = act({ description: "qlegal-file:qs-file", completionStatus: "void" })
+		expect(
+			pickRegistryActForDocument([voided, real], {
+				entryNumber: null,
+				appointmentId: "appt-1",
+				documentFileObjectId: "qs-file",
+			})
+		).toBe(real)
+	})
+})
+
+describe("enbDisplayFromEntryNumber (BC-14)", () => {
+	it("shows a locked receipt entry the way the act prints it", () => {
+		expect(enbDisplayFromEntryNumber("14-008-12-2026")).toBe("14 - 8 - 12 - 2026")
+		expect(enbDisplayFromEntryNumber(" 327-001-01-2027 ")).toBe("327 - 1 - 1 - 2027")
+	})
+
+	it("is blank for no entry or a malformed one", () => {
+		expect(enbDisplayFromEntryNumber(null)).toBe("")
+		expect(enbDisplayFromEntryNumber("")).toBe("")
+		expect(enbDisplayFromEntryNumber("14-8-12-2026")).toBe("")
 	})
 })

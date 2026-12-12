@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { markQsignPreSignedPartiesSigned } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
+import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
 import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
 import { IenAttestationService } from "./ien-attestation.service"
@@ -19,6 +20,12 @@ jest.mock("@orpc/server", () => ({
 }))
 
 jest.mock("@repo/contracts", () => ({
+	documentSigningInputFromUnknown: (details: unknown) => {
+		const parties = (details as { parties?: unknown } | null)?.parties
+		return Array.isArray(parties) ? { mode: "live", parties } : null
+	},
+	isRequesterOnlyParty: (party: unknown) =>
+		Boolean(party && (party as { requesterOnly?: unknown }).requesterOnly === true),
 	meetingAttestationRoleForUser: jest.fn(),
 	normalizeNotarialAttestationText: (text: string) => text,
 	notarialActAttestationHeading: ({
@@ -73,6 +80,10 @@ jest.mock("@/config/env.config", () => ({
 
 jest.mock("@/modules/v1/quicksign/lib/pre-signed-meeting-document", () => ({
 	ensurePreSignedMeetingQuicksignRow: jest.fn(),
+}))
+
+jest.mock("@/modules/v1/quicksign/lib/review-file-signing-mode", () => ({
+	reviewFileSigningDetailsForAppointmentFile: jest.fn().mockResolvedValue(null),
 }))
 
 jest.mock("@/modules/v1/quicksign/lib/complete-pre-signed-document-signing", () => ({
@@ -579,6 +590,30 @@ describe("pre-signed QSign: hand-off to the ENP once every party attested", () =
 		})
 	})
 
+	it("refreshes the ENP's open page on the last attestation even when rows were already signed", async () => {
+		markParties.mockResolvedValue(0)
+		const service = serviceWithParties([{ attested: true }, { attested: true }])
+		await expect(
+			service.handOffPreSignedQsignDocumentToEnp(
+				apt as never,
+				"file-g",
+				{ ...projectG, enpSigningInviteSentAt: null } as never,
+				[]
+			)
+		).resolves.toBe(true)
+		expect(afterPreSignedPartiesAttested).toHaveBeenCalledWith(
+			expect.objectContaining({ signingUpdated: true })
+		)
+	})
+
+	it("waits while a presigned principal has not attested yet", async () => {
+		const service = serviceWithParties([{ attested: true }, { attested: false }])
+		await expect(
+			service.handOffPreSignedQsignDocumentToEnp(apt as never, "file-g", projectG as never, [])
+		).resolves.toBe(false)
+		expect(afterPreSignedPartiesAttested).not.toHaveBeenCalled()
+	})
+
 	it("hands a Certified True Copy (no parties) straight to the ENP (RON-129)", async () => {
 		markParties.mockResolvedValue(0)
 		const service = serviceWithParties([])
@@ -763,5 +798,111 @@ describe("{{PRINCIPAL_NAME}} in the ENP's certification", () => {
 		await expect(resolve({ role: "principal", signerCount: "multiple" })).resolves.toBe(
 			"personally appeared QA ClientOne, who"
 		)
+	})
+})
+
+describe("requester-only staff who booked a pre-signed document", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+	})
+
+	const staffApt = {
+		...apt,
+		clientUserId: "staff-1",
+	}
+	const requesterOnlyDetails = {
+		parties: [
+			{ partyIndex: 0, name: "Staff Member", requesterOnly: true },
+			{ partyIndex: 1, name: "Real Principal" },
+		],
+	}
+	const selfBookedDetails = {
+		parties: [{ partyIndex: 0, name: "Client One" }],
+	}
+
+	function mockAssignedRows(
+		rows: { signerUserId: string; status: string; signingOrder: number }[]
+	) {
+		const orderBy = jest
+			.fn()
+			.mockResolvedValue(rows.map(row => ({ ...row, signerRole: "principal" })))
+		mockDb.select.mockReturnValueOnce({
+			from: jest.fn().mockReturnValue({ where: jest.fn().mockReturnValue({ orderBy }) }),
+		})
+	}
+
+	function arrangeList(details: unknown) {
+		const service = createService()
+		const internals = service as unknown as Internals & {
+			isCtcDocument: jest.Mock
+			filterPreSignedPartiesByRoleNeed: jest.Mock
+		}
+		jest.spyOn(internals, "isCtcDocument" as never).mockResolvedValue(false as never)
+		const filter = jest
+			.spyOn(internals, "filterPreSignedPartiesByRoleNeed" as never)
+			.mockImplementation(
+				(async (_apt: unknown, _doc: string, parties: unknown[]) => parties) as never
+			)
+		jest
+			.spyOn(internals, "resolveSignerDisplayName" as never)
+			.mockImplementation((async (userId: string) => `name:${userId}`) as never)
+		;(reviewFileSigningDetailsForAppointmentFile as jest.Mock).mockResolvedValue(details)
+		return { service, filter }
+	}
+
+	it("skips the booking-client fallback when the booker is requester-only", async () => {
+		mockAssignedRows([{ signerUserId: "principal-1", status: "pending", signingOrder: 1 }])
+		const { service } = arrangeList(requesterOnlyDetails)
+		const result = await service.listPreSignedPartyAttestations(staffApt as never, "file-1", [])
+		expect(result.map(p => p.userId)).toEqual(["principal-1"])
+	})
+
+	it("drops an unsigned principal row seeded for the staff booker", async () => {
+		mockAssignedRows([
+			{ signerUserId: "staff-1", status: "pending", signingOrder: 1 },
+			{ signerUserId: "principal-1", status: "pending", signingOrder: 2 },
+		])
+		const { service } = arrangeList(requesterOnlyDetails)
+		const result = await service.listPreSignedPartyAttestations(staffApt as never, "file-1", [])
+		expect(result.map(p => p.userId)).toEqual(["principal-1"])
+	})
+
+	it("adds no extra party and waits on no one when the document has no other principal row", async () => {
+		mockAssignedRows([])
+		const { service } = arrangeList(requesterOnlyDetails)
+		await expect(
+			service.listPreSignedPartyAttestations(staffApt as never, "file-1", [])
+		).resolves.toEqual([])
+	})
+
+	it("keeps the booking client as a pending principal when they booked for themselves", async () => {
+		mockAssignedRows([])
+		const { service } = arrangeList(selfBookedDetails)
+		const result = await service.listPreSignedPartyAttestations(apt as never, "file-1", [])
+		expect(result).toEqual([
+			{ userId: "client-1", role: "principal", name: "name:client-1", attested: false },
+		])
+	})
+
+	it("names the document's real principal in {{PRINCIPAL_NAME}}, not the staff booker", async () => {
+		const service = createService()
+		const principalOf = (
+			service as unknown as {
+				attestationPrincipalUserId: (apt: unknown, documentFileId: string) => Promise<string>
+			}
+		).attestationPrincipalUserId.bind(service)
+		;(reviewFileSigningDetailsForAppointmentFile as jest.Mock).mockResolvedValue(
+			requesterOnlyDetails
+		)
+		const orderBy = jest
+			.fn()
+			.mockResolvedValue([{ signerUserId: "staff-1" }, { signerUserId: "principal-1" }])
+		mockDb.select.mockReturnValueOnce({
+			from: jest.fn().mockReturnValue({ where: jest.fn().mockReturnValue({ orderBy }) }),
+		})
+		await expect(principalOf(staffApt, "file-1")).resolves.toBe("principal-1")
+		;(reviewFileSigningDetailsForAppointmentFile as jest.Mock).mockResolvedValue(selfBookedDetails)
+		await expect(principalOf(apt, "file-1")).resolves.toBe("client-1")
 	})
 })

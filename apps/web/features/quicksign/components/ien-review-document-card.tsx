@@ -42,6 +42,8 @@ import {
 	CollapsibleTrigger,
 } from "@/core/components/ui/collapsible"
 import { Spinner } from "@/core/components/ui/spinner"
+import { useIsMobile } from "@/core/hooks/use-mobile"
+import { showPopupBlockedBanner } from "@/core/lib/mobile-banner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
@@ -109,7 +111,7 @@ import {
 } from "../lib/ien-document-party-signing-status"
 import { resolveIenDocumentPrincipal } from "../lib/ien-document-principal"
 import { isIenSinglePlotSession, resolveIenEnpCeremonyTarget } from "../lib/ien-enp-ceremony-target"
-import { resolveIenDocumentSteps } from "../lib/ien-enp-signing-steps"
+import { ienStageAfterPartiesDone, resolveIenDocumentSteps } from "../lib/ien-enp-signing-steps"
 import {
 	formatIenReviewPartySummary,
 	resolveIenReviewPartyEmail,
@@ -121,6 +123,10 @@ import {
 	isIenSessionDeepLinkTarget,
 	readIenSessionDeepLink,
 } from "../lib/ien-session-deep-link"
+import {
+	resolveIenMobileFooter,
+	type IenMobileFooterActionKey,
+} from "../lib/ien-session-mobile-footer"
 import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import { IenDocumentPreview } from "./ien-document-preview"
@@ -133,6 +139,25 @@ import {
 } from "./ien-quote-signer-fields"
 import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
 import { IenSessionStepper } from "./ien-session-stepper"
+import {
+	IenEnpSealRows,
+	IenNotarizedDocumentSheet,
+	IenSealDocumentChips,
+	IenSealDocumentsSheet,
+	useIenSessionChat,
+} from "./mobile/ien-enp-seal-mobile"
+import {
+	IenMobileDocumentsSheet,
+	IenMobileHowSigningWorks,
+	IenMobilePartyLinkRow,
+	type IenMobileSheetDocument,
+} from "./mobile/ien-parties-mobile"
+import { ienPeekSheetSpacerClass } from "./mobile/ien-peek-sheet"
+import {
+	ienMobileFooterSpacerClass,
+	IenSessionMobileFooter,
+	IenSessionMobileStepProgress,
+} from "./mobile/ien-session-mobile"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 import { normalizedWitnessPayloads } from "./quicksign-witness-editor"
 
@@ -331,6 +356,22 @@ interface IenReviewDocumentCardProps {
 		meta?: { appointmentId: string | null; documentFileId: string | null }
 	) => void
 	onSessionPhaseChange?: (projectId: string, phase: IenSessionHeadlinePhase) => void
+	/**
+	 * Mobile (< md) step footer: `fixed` to the viewport for a single document, `inline` at the
+	 * end of each card when the review has several documents.
+	 */
+	mobileFooterPlacement?: "fixed" | "inline"
+	/** Mobile Parties sign: every document of the review, for the Documents sheet switcher. */
+	mobileDocuments?: IenMobileSheetDocument[]
+	/** Mobile: the session-level Finish session footer owns the bottom of the screen. */
+	hideMobileFooter?: boolean
+	/**
+	 * Mobile: the session footer (Finish session) to dock inside this card's notarized
+	 * document sheet while `hideMobileFooter` is on (one document only).
+	 */
+	mobileSheetFooter?: React.ReactNode
+	/** Mobile: the notarial book is updated. Only the notarized document sheet remains. */
+	mobileCompleted?: boolean
 }
 
 export function IenReviewDocumentCard({
@@ -349,7 +390,13 @@ export function IenReviewDocumentCard({
 	onStatusChange,
 	onDocumentCompleteChange,
 	onSessionPhaseChange,
+	mobileFooterPlacement = "fixed",
+	mobileDocuments,
+	hideMobileFooter = false,
+	mobileSheetFooter,
+	mobileCompleted = false,
 }: IenReviewDocumentCardProps) {
+	const isMobile = useIsMobile()
 	const [finalizeResult, setFinalizeResult] = React.useState<FinalizeResult | null>(null)
 	const [additionalPrincipals, setAdditionalPrincipals] = React.useState<WitnessPayload[]>([])
 	const [additionalEnps, setAdditionalEnps] = React.useState<WitnessPayload[]>([])
@@ -367,6 +414,7 @@ export function IenReviewDocumentCard({
 	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
 	const [qsignPlacementActive, setQsignPlacementActive] = React.useState(false)
+	const [reviewSignersSheetOpen, setReviewSignersSheetOpen] = React.useState(false)
 	const [qsignSignTabOpen, setQsignSignTabOpen] = React.useState(false)
 	const [selectedStage, setSelectedStage] = React.useState<IenDocumentStage | null>(null)
 	const placementFlushRef = React.useRef<(() => Promise<void>) | null>(null)
@@ -394,6 +442,12 @@ export function IenReviewDocumentCard({
 		}
 	}, [profileQ.data])
 	const plotDone = Boolean(project?.plotCompletedAt)
+	/**
+	 * RON-216: a Certified True Copy is certified by the ENP alone. There is nothing to plot (the
+	 * system signs and seals the certificate page) and no party signs, so the card completes the
+	 * plot with no fields, prepares the session, and goes straight to ENP seal.
+	 */
+	const isCtcCopy = notarizationType === "copy_certification"
 	const isPreSigned = project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
 	const liveQsign = isQsignSigningProvider(project?.signingProvider) && !isPreSigned
 	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
@@ -457,6 +511,12 @@ export function IenReviewDocumentCard({
 
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
 	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
+	// Mobile ENP seal / notarized sheets: QChat with the session client rides on the sheet.
+	const sessionChat = useIenSessionChat({
+		userId: appointmentQ.data?.clientId,
+		name: appointmentQ.data?.clientName,
+		contextLabel: appointmentQ.data?.title ?? documentTitle,
+	})
 	// T-012 (IEN only): as on the server, the linked appointment's mode, else the review's.
 	const sessionMode = appointmentId ? appointmentQ.data?.sessionMode : reviewSessionMode
 	/** T-012 (IEN only): signers stay editable until Send; a change asks to re-plot. */
@@ -881,6 +941,17 @@ export function IenReviewDocumentCard({
 	const partyAttestations = partyAttestationsData?.partyAttestations ?? []
 	const partyAttestationsComplete = partyAttestationsData?.partyAttestationsComplete === true
 	const { refetch: refetchPartyAttestations } = partyAttestationsQ
+	// The server emits a signing update when the last pre-signed party attests: re-read the
+	// attestations at once instead of waiting for the 5 s poll below.
+	const refetchPartyAttestationsNow = React.useCallback(() => {
+		void refetchPartyAttestations()
+	}, [refetchPartyAttestations])
+	useMeetingSigningUpdatedSync(appointmentId ?? undefined, documentFileId ?? undefined, {
+		enabled: Boolean(
+			isPreSigned && effectiveLinksSent && !enpSigned && appointmentId && documentFileId
+		),
+		onUpdated: refetchPartyAttestationsNow,
+	})
 	React.useEffect(() => {
 		if (!isPreSigned || !effectiveLinksSent || enpSigned || partyAttestationsComplete) return
 		const timer = window.setInterval(() => void refetchPartyAttestations(), 5000)
@@ -931,6 +1002,7 @@ export function IenReviewDocumentCard({
 	const canAccessNotarized = isPreSigned ? enpSigned : signingComplete
 	const documentSigningComplete = signingComplete
 	const documentSteps = resolveIenDocumentSteps({
+		enpOnly: isCtcCopy,
 		isPreSigned: Boolean(isPreSigned),
 		signersReady: !quoteSignersDirty && !quoteSignersBlockPlot && !reviewSignersBlockPlot,
 		plotDone,
@@ -940,8 +1012,9 @@ export function IenReviewDocumentCard({
 			: partiesDocumentComplete,
 		enpSigned,
 	})
-	const activeStage =
-		selectedStage ?? documentSteps.steps[documentSteps.currentIndex]?.key ?? ("enp" as const)
+	const activeStage = isCtcCopy
+		? ("enp" as const)
+		: (selectedStage ?? documentSteps.steps[documentSteps.currentIndex]?.key ?? ("enp" as const))
 	const activeStepIndex = Math.max(
 		0,
 		documentSteps.steps.findIndex(step => step.key === activeStage)
@@ -955,7 +1028,9 @@ export function IenReviewDocumentCard({
 		parties: isPreSigned
 			? "Set the signing location so parties can verify presence and attest."
 			: "Choose the signing location, then share a link with each party.",
-		enp: "Review the document and sign it as the ENP.",
+		enp: isCtcCopy
+			? "Sign and seal as the ENP. Your signature and seal go on the Certification of True Copy page only; the copied pages stay unchanged."
+			: "Review the document and sign it as the ENP.",
 	}[activeStage]
 	const showEnpLocationAnchor =
 		Boolean(appointmentId && documentFileId && !enpSigned) &&
@@ -966,6 +1041,16 @@ export function IenReviewDocumentCard({
 		if (documentSteps.steps.find(step => step.key === selectedStage)?.state !== "locked") return
 		setSelectedStage(null)
 	}, [documentSteps.steps, selectedStage])
+	// The moment the last attestation (or live signature) lands, leave Parties sign for the seal.
+	const enpReadyToSignRef = React.useRef(enpReadyToSign)
+	React.useEffect(() => {
+		const becameReady = enpReadyToSign && !enpReadyToSignRef.current
+		enpReadyToSignRef.current = enpReadyToSign
+		if (!becameReady || isCtcCopy) return
+		setSelectedStage(current =>
+			ienStageAfterPartiesDone({ selectedStage: current, enpReadyToSign, enpSigned })
+		)
+	}, [enpReadyToSign, enpSigned, isCtcCopy])
 	const headlinePhase = resolveIenDocumentHeadlinePhase({
 		plotDone,
 		clientDone: isPreSigned
@@ -1478,9 +1563,23 @@ export function IenReviewDocumentCard({
 		onStatusChange?.()
 	}
 
+	// RON-216: complete the (empty) plot once for a Certified True Copy so the pre-signed auto
+	// session below prepares it; the ENP never plots a field on the copied pages.
+	const ctcAutoPlotRef = React.useRef(false)
+	React.useEffect(() => {
+		if (!isCtcCopy || !project || plotDone || enpSigned || ctcAutoPlotRef.current) return
+		ctcAutoPlotRef.current = true
+		void handleConfirmPlotDone().then(ok => {
+			if (!ok) ctcAutoPlotRef.current = false
+		})
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- run once per CTC project load
+	}, [isCtcCopy, project, plotDone, enpSigned])
+
 	const refetchProject = projectQ.refetch
 	const handleStageChange = React.useCallback(
 		(stage: IenDocumentStage) => {
+			// RON-216: a Certified True Copy has only the ENP seal step.
+			if (isCtcCopy && stage !== "enp") return
 			const finishNavigation = () => {
 				placementFlushRef.current = null
 				setQsignPlacementActive(false)
@@ -1499,7 +1598,7 @@ export function IenReviewDocumentCard({
 				.then(finishNavigation)
 				.catch(() => toast.error("Could not save the fields before changing steps."))
 		},
-		[onStatusChange, qsignPlacementActive, refetchProject]
+		[isCtcCopy, onStatusChange, qsignPlacementActive, refetchProject]
 	)
 
 	function openEnpLocationDialog(action: EnpLocationDialogAction = "setup") {
@@ -1586,6 +1685,15 @@ export function IenReviewDocumentCard({
 			)
 			if (!tab) {
 				toast.error(QSIGN_WORK_POPUP_BLOCKED)
+				// Phones hide the toast: "Open" retries from a tap.
+				showPopupBlockedBanner(() => {
+					const retryTab = openQsignWorkTab(
+						href,
+						`qsign-ien-sign-${qsignWorkSessionId}-${qsignSignDocumentId}`
+					)
+					if (!retryTab) return false
+					trackQsignSignTab(retryTab)
+				})
 				return
 			}
 			trackQsignSignTab(tab)
@@ -1657,6 +1765,135 @@ export function IenReviewDocumentCard({
 		handleStageChange("enp")
 	}, [deepLink?.action, deepLinkEnpSignReady, deepLinkTarget, enpSigned, handleStageChange])
 
+	const mobileFooter =
+		isMobile && !hideMobileFooter
+			? resolveIenMobileFooter({
+					stage: activeStage,
+					nextStepLocked: documentSteps.steps[activeStepIndex + 1]?.state === "locked",
+					isPreSigned: Boolean(isPreSigned),
+					needsSigners: useReviewAddSigners && !reviewSignersReadyForPlot,
+					addSignersDisabled: signersLocked || plotDone || setQuoteSignersMutation.isPending,
+					plotDone,
+					placementActive: qsignPlacementActive,
+					placeLabel: isQsignSigningProvider(project?.signingProvider)
+						? "Place signature field"
+						: "Plot signature fields",
+					placeDisabled:
+						!plotReady ||
+						plotting.isPlottingPending ||
+						sendLoading ||
+						quoteSignersDirty ||
+						quoteSignersBlockPlot ||
+						reviewSignersBlockPlot,
+					placeLoading: plotting.isPlottingPending,
+					linksSent: effectiveLinksSent,
+					locationRequired: Boolean(appointmentId) && !enpAnchorReady,
+					sendLabel: sendButtonLabel,
+					sendDisabled:
+						!plotDone ||
+						sendLoading ||
+						quoteSignersDirty ||
+						quoteSignersBlockPlot ||
+						reviewSignersBlockPlot ||
+						(Boolean(appointmentId) && !enpAnchorReady),
+					sendLoading,
+					partiesComplete: partiesDocumentComplete,
+					enpSigned,
+					enpReady: Boolean(
+						enpReadyToSign && (isQsignSigningProvider(project?.signingProvider) || enpSignUrl)
+					),
+					signLabel: qsignSignTabOpen ? "Continue signing" : "Sign document",
+					signDisabled: enpCeremonyLoading || enpCeremonyError,
+				})
+			: null
+	// Mobile Parties sign: the preview moves into the bottom Documents sheet (peek in the footer).
+	const mobilePreviewInSheet = isMobile && activeStage === "parties"
+	// Mobile ENP seal: flat rows on the page; the document (then the notarized copy) lives in a
+	// peeking sheet that carries the step's footer.
+	const mobileSealSheet = isMobile && activeStage === "enp"
+	// Mobile Witnesses: the document moves into a peeking Documents sheet that carries the footer.
+	const mobileWitnessesSheet = isMobile && activeStage === "witnesses"
+	// Mobile Witnesses (pre-signed review): a read-only roster; Add signers is the sticky footer.
+	const mobileReviewRoster = mobileWitnessesSheet && useReviewAddSigners
+	const witnessesSectionCollapsible = quoteSignersSectionCollapsible && !mobileReviewRoster
+	const mobileNotarizedSheet = Boolean(
+		mobileSealSheet && canAccessNotarized && appointmentId && documentFileId
+	)
+	const mobileSheetDocuments: IenMobileSheetDocument[] = (
+		mobileDocuments?.length
+			? mobileDocuments
+			: [{ key: projectId, title: documentTitle, documentFileId }]
+	).map(document =>
+		document.key === projectId
+			? { ...document, documentFileId: documentFileId ?? document.documentFileId }
+			: document
+	)
+	// Mobile: the footer owns each step's actions, so the step panel shows only what is left.
+	const mobileHidesStepPanel =
+		isMobile &&
+		(activeStage === "plot" ||
+			(activeStage === "parties" &&
+				!appointmentId &&
+				!showLiveSigningPanel &&
+				!(isPreSigned && effectiveLinksSent && !enpSigned && partyAttestations.length > 0)) ||
+			(activeStage === "enp" &&
+				!(enpReadyToSign && !enpSigned && enpCeremonyError) &&
+				!(isPreSigned && enbSigningActive && !enbSigningComplete)))
+
+	function handleMobileFooterAction(key: IenMobileFooterActionKey) {
+		switch (key) {
+			case "add-signers":
+				setReviewSignersSheetOpen(true)
+				return
+			case "continue-to-plot":
+				handleStageChange("plot")
+				return
+			case "place-field":
+				void handlePlotClick()
+				return
+			case "continue-to-parties":
+				handleStageChange("parties")
+				return
+			case "confirm-location":
+				openEnpLocationDialog("setup")
+				return
+			case "send-links":
+				void handleSendSignLink()
+				return
+			case "continue-to-enp":
+				if (showEnpLocationAnchor) openEnpLocationDialog("continue-to-enp")
+				else handleStageChange("enp")
+				return
+			case "sign-document":
+				openEnpSign()
+				return
+		}
+	}
+
+	// Mobile, notarial book updated: the page shows the session status; each document is just
+	// its notarized copy in a sheet (Download + View, password inside).
+	if (isMobile && mobileCompleted && appointmentId && documentFileId) {
+		return (
+			<div className="min-w-0" data-testid="ien-review-document-card-completed">
+				{mobileFooterPlacement === "fixed" ? (
+					<div aria-hidden className={ienPeekSheetSpacerClass(true)} />
+				) : null}
+				<IenNotarizedDocumentSheet
+					quicksignProjectId={projectId}
+					appointmentId={appointmentId}
+					documentFileId={documentFileId}
+					documentTitle={documentTitle}
+					principalLabel={principalLabel}
+					isPreSigned={isPreSigned && !presignedUsesEnpSeal}
+					documentPassword={project?.documentPassword ?? null}
+					placement={mobileFooterPlacement}
+					floatingAction={mobileFooterPlacement === "fixed" ? sessionChat.fab : undefined}
+				/>
+				{sessionChat.sheet}
+			</div>
+		)
+	}
+
 	return (
 		<div className="min-w-0">
 			{/* One always-mounted live region, so a branch that first renders while loading is announced. */}
@@ -1675,10 +1912,28 @@ export function IenReviewDocumentCard({
 					deepLinkTarget && !signingComplete && "ring-primary/60 ring-2"
 				)}
 			>
-				<div className="bg-background rounded-2xl border px-4 py-3">
-					<IenSessionStepper {...documentSteps} onSelectedStageChange={handleStageChange} />
-				</div>
-				<div className="bg-background flex min-w-0 items-center gap-3 rounded-2xl border px-4 py-3">
+				{isMobile ? (
+					<div className="space-y-3">
+						<IenSessionMobileStepProgress
+							steps={documentSteps.steps}
+							activeIndex={activeStepIndex}
+							onSelectStage={handleStageChange}
+						/>
+						{mobileSealSheet || mobileWitnessesSheet ? null : (
+							<p className="text-muted-foreground text-sm leading-snug">{activeStepDescription}</p>
+						)}
+					</div>
+				) : (
+					<div className="bg-background rounded-2xl border px-4 py-3">
+						<IenSessionStepper {...documentSteps} onSelectedStageChange={handleStageChange} />
+					</div>
+				)}
+				<div
+					className={cn(
+						"bg-background flex min-w-0 items-center gap-3 rounded-2xl border px-4 py-3",
+						(mobileSealSheet || mobileWitnessesSheet) && "hidden"
+					)}
+				>
 					<div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold">
 						{documentIndex}
 					</div>
@@ -1739,8 +1994,21 @@ export function IenReviewDocumentCard({
 						) : null}
 					</div>
 				</div>
+				{mobileSealSheet ? (
+					<IenEnpSealRows
+						principalLabel={principalLabel}
+						signUrl={!enpSigned && enpReadyToSign ? enpSignUrl : null}
+						copyDisabled={!enpAnchorReady}
+						edstReviewRequestId={documentIndex === 1 ? edstReviewRequestId : null}
+					/>
+				) : null}
 				<div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
-					<div className="min-w-0">
+					<div
+						className={cn(
+							"min-w-0",
+							(mobilePreviewInSheet || mobileSealSheet || mobileWitnessesSheet) && "hidden"
+						)}
+					>
 						{activeStage === "plot" &&
 						qsignPlacementActive &&
 						isQsignSigningProvider(project?.signingProvider) ? (
@@ -1752,6 +2020,7 @@ export function IenReviewDocumentCard({
 									fill
 									className="h-full"
 									doneLabel="Complete plotting"
+									requireSignaturesToComplete
 									onSaved={() => void projectQ.refetch()}
 									onRegisterFlush={flush => {
 										placementFlushRef.current = flush
@@ -1759,16 +2028,24 @@ export function IenReviewDocumentCard({
 									onDone={() => void handleInlinePlotDone()}
 								/>
 							</div>
-						) : (
+						) : mobilePreviewInSheet || mobileSealSheet || mobileWitnessesSheet ? null : (
 							<IenDocumentPreview
 								documentFileId={documentFileId ?? project?.documentFileId}
 								documentName={documentTitle}
+								mobile={isMobile}
 							/>
 						)}
 					</div>
-					<div className="min-w-0 space-y-4">
-						<section className="bg-background overflow-hidden rounded-2xl border">
-							<header className="border-border space-y-1 border-b px-4 py-3.5">
+					<div className={cn("min-w-0 space-y-4", isMobile && "order-first")}>
+						<section
+							className={cn(
+								"bg-background overflow-hidden rounded-2xl border",
+								mobileHidesStepPanel && "hidden"
+							)}
+						>
+							<header
+								className={cn("border-border space-y-1 border-b px-4 py-3.5", isMobile && "hidden")}
+							>
 								<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
 									Step {activeStepIndex + 1} of {documentSteps.steps.length}
 								</p>
@@ -1778,7 +2055,33 @@ export function IenReviewDocumentCard({
 								</p>
 							</header>
 							<div className="space-y-4 p-4">
-								{activeStage === "parties" && appointmentId ? (
+								{activeStage === "parties" && appointmentId && isMobile ? (
+									<div
+										data-testid="ien-mobile-location-row"
+										className="flex items-center gap-2 border-b pb-4"
+									>
+										<p className="min-w-0 flex-1 text-sm leading-snug font-medium">
+											Signing location and ENP attestation
+										</p>
+										<Badge
+											variant={enpAnchorReady ? "default" : "outline"}
+											className="shrink-0 text-[0.6875rem] font-medium"
+										>
+											{enpAnchorReady ? "Ready" : "Required"}
+										</Badge>
+										{enpAnchorReady ? (
+											<Button
+												type="button"
+												variant="link"
+												size="sm"
+												className="h-auto shrink-0 px-1"
+												onClick={() => openEnpLocationDialog("setup")}
+											>
+												Review
+											</Button>
+										) : null}
+									</div>
+								) : activeStage === "parties" && appointmentId ? (
 									<div className="space-y-2 border-b pb-4">
 										<div className="flex items-start justify-between gap-3">
 											<div className="space-y-1">
@@ -1800,7 +2103,7 @@ export function IenReviewDocumentCard({
 											type="button"
 											size="sm"
 											variant="outline"
-											className="w-full"
+											className={cn("w-full", isMobile && !enpAnchorReady && "hidden")}
 											onClick={() => openEnpLocationDialog("setup")}
 										>
 											{enpAnchorReady
@@ -1813,13 +2116,16 @@ export function IenReviewDocumentCard({
 								{activeStage === "witnesses" ? (
 									<Collapsible
 										id={tourAnchors.ienAddWitnesses}
-										open={quoteSignersSectionCollapsible ? quoteSignersExpanded : true}
+										open={witnessesSectionCollapsible ? quoteSignersExpanded : true}
 										onOpenChange={open => {
-											if (quoteSignersSectionCollapsible) setQuoteSignersExpanded(open)
+											if (witnessesSectionCollapsible) setQuoteSignersExpanded(open)
 										}}
-										className="space-y-3 border-b pb-4"
+										className={cn(
+											"space-y-3 border-b pb-4",
+											mobileReviewRoster && "border-b-0 pb-0"
+										)}
 									>
-										{quoteSignersSectionCollapsible ? (
+										{witnessesSectionCollapsible ? (
 											<CollapsibleTrigger className="group flex w-full items-start justify-between gap-2 text-left">
 												<div className="min-w-0 space-y-1">
 													<p className="text-xs font-medium">Signers for this document</p>
@@ -1848,7 +2154,14 @@ export function IenReviewDocumentCard({
 												/>
 											</CollapsibleTrigger>
 										) : (
-											<p className="text-xs font-medium">Signers for this document</p>
+											<p
+												className={cn(
+													"text-xs font-medium",
+													mobileReviewRoster && "text-base font-semibold tracking-tight"
+												)}
+											>
+												Signers for this document
+											</p>
 										)}
 										<CollapsibleContent className="space-y-2">
 											{!isPreSigned && ienSinglePlot && effectiveLinksSent ? (
@@ -1879,6 +2192,8 @@ export function IenReviewDocumentCard({
 													disabled={signersLocked || plotDone}
 													saving={setQuoteSignersMutation.isPending}
 													onSave={handleSaveReviewSigners}
+													open={reviewSignersSheetOpen}
+													onOpenChange={setReviewSignersSheetOpen}
 												/>
 											) : null}
 											{useReviewAddSigners ? null : (
@@ -1926,12 +2241,16 @@ export function IenReviewDocumentCard({
 												/>
 											)}
 											{!HIDE_SCHEDULE_TIMES && displaySignerSlots.length > 0 ? (
-												<div className="space-y-1.5">
+												<div className={cn("space-y-1.5", mobileReviewRoster && "pt-1")}>
 													<Button
 														type="button"
 														size="sm"
 														variant="outline"
-														className="w-full sm:w-auto"
+														className={cn(
+															"w-full sm:w-auto",
+															mobileWitnessesSheet &&
+																"h-11 rounded-xl text-sm font-semibold sm:w-full"
+														)}
 														disabled={
 															!schedulesEditable ||
 															!schedulesDirty ||
@@ -1943,7 +2262,7 @@ export function IenReviewDocumentCard({
 														{rescheduleSlotsMutation.isPending && <Spinner className="mr-2" />}
 														Update schedules
 													</Button>
-													{!appointmentId ? (
+													{mobileWitnessesSheet ? null : !appointmentId ? (
 														<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 															Schedules were set on Send Quote. Prepare the session to reschedule
 															signers.
@@ -1997,7 +2316,7 @@ export function IenReviewDocumentCard({
 									</Collapsible>
 								) : null}
 
-								{activeStage === "plot" ? (
+								{activeStage === "plot" && !isMobile ? (
 									<div className="space-y-3 border-b pb-4">
 										<div>
 											<p className="text-sm font-medium">Document fields</p>
@@ -2047,7 +2366,7 @@ export function IenReviewDocumentCard({
 									</div>
 								) : null}
 
-								{activeStage === "parties" && !effectiveLinksSent ? (
+								{activeStage === "parties" && !effectiveLinksSent && !isMobile ? (
 									<div className="space-y-3 border-b pb-4">
 										<Button
 											type="button"
@@ -2069,8 +2388,7 @@ export function IenReviewDocumentCard({
 										</Button>
 										{appointmentId && !enpAnchorReady ? (
 											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-												Confirm signing location and ENP attestation above before sending
-												links.
+												Confirm signing location and ENP attestation above before sending links.
 											</p>
 										) : null}
 									</div>
@@ -2079,13 +2397,15 @@ export function IenReviewDocumentCard({
 								{activeStage === "enp" ? (
 									<div className="space-y-3 border-b pb-4">
 										{enpSigned ? (
-											<p className="text-xs font-medium">
-												This document has been signed and sealed.
-											</p>
+											isMobile ? null : (
+												<p className="text-xs font-medium">
+													This document has been signed and sealed.
+												</p>
+											)
 										) : enpReadyToSign &&
 										  (isQsignSigningProvider(project?.signingProvider) || enpSignUrl) ? (
 											<>
-												<div className="space-y-1">
+												<div className={cn("space-y-1", isMobile && "hidden")}>
 													<p className="text-sm font-medium">Ready to sign document</p>
 													<p className="text-muted-foreground text-xs leading-relaxed">
 														Review the document and sign it as the ENP to complete the session.
@@ -2095,13 +2415,13 @@ export function IenReviewDocumentCard({
 													<Button
 														type="button"
 														size="sm"
-														className="aria-disabled:opacity-50"
+														className={cn("aria-disabled:opacity-50", isMobile && "hidden")}
 														disabled={enpCeremonyLoading || enpCeremonyError}
 														onClick={openEnpSign}
 													>
 														{qsignSignTabOpen ? "Continue signing" : "Sign document"}
 													</Button>
-													{enpSignUrl ? (
+													{enpSignUrl && !isMobile ? (
 														<Button
 															type="button"
 															size="sm"
@@ -2125,7 +2445,7 @@ export function IenReviewDocumentCard({
 													/>
 												) : null}
 											</>
-										) : (
+										) : isMobile ? null : (
 											<p className="text-muted-foreground text-xs">
 												Complete party signing before sealing this document.
 											</p>
@@ -2188,6 +2508,28 @@ export function IenReviewDocumentCard({
 													const waitingOnPrincipal = isWitness && !principalSigned && !signed
 													const showWitnessHandoff = isWitness && principalSigned && !signed
 
+													if (isMobile) {
+														if (
+															isWitness &&
+															!showWitnessHandoff &&
+															!signed &&
+															!waitingOnPrincipal
+														) {
+															return null
+														}
+														return (
+															<IenMobilePartyLinkRow
+																roleLabel={link.role === "principal" ? "Principal" : "Witness"}
+																name={link.name}
+																status={
+																	signed ? "signed" : waitingOnPrincipal ? "locked" : "waiting"
+																}
+																signUrl={link.signUrl}
+																qrLabel={`QR code for ${link.name} to sign the document`}
+															/>
+														)
+													}
+
 													if (signed) {
 														return (
 															<div className="border-border/60 flex items-center justify-between gap-2 border-b py-2.5 last:border-0">
@@ -2247,12 +2589,26 @@ export function IenReviewDocumentCard({
 											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 												Waiting for all assigned parties to finish signing this document.
 											</p>
-										) : effectiveLinksSent ? (
+										) : effectiveLinksSent && !isMobile ? (
 											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 												Party signing status updates here as each signer completes the document.
 											</p>
 										) : null}
-										{!signingComplete ? (
+										{!signingComplete && isMobile ? (
+											<IenMobileHowSigningWorks>
+												{effectiveLinksSent ? (
+													<p className="text-muted-foreground text-xs leading-snug">
+														Party signing status updates here as each signer completes the document.
+													</p>
+												) : null}
+												<p className="text-muted-foreground text-xs leading-snug">
+													Order: parties sign their assigned documents → you seal as ENP. Notarial
+													book (ENB) confirmations run separately (any order once a party finished
+													their documents). Witness document links unlock after the principal
+													finishes every document.
+												</p>
+											</IenMobileHowSigningWorks>
+										) : !signingComplete ? (
 											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 												Order: parties sign their assigned documents → you seal as ENP. Notarial
 												book (ENB) confirmations run separately (any order once a party finished
@@ -2263,7 +2619,11 @@ export function IenReviewDocumentCard({
 									</div>
 								) : null}
 
-								{activeStage === "enp" && isPreSigned && effectiveLinksSent && enpSigned ? (
+								{activeStage === "enp" &&
+								isPreSigned &&
+								effectiveLinksSent &&
+								enpSigned &&
+								!isMobile ? (
 									<div className="flex items-center justify-between gap-2 border-b pb-4">
 										<p className="text-xs font-medium">ENP (notary): You</p>
 										<Badge className="gap-1 text-[0.625rem] font-normal">
@@ -2300,7 +2660,11 @@ export function IenReviewDocumentCard({
 									</div>
 								) : null}
 
-								{activeStage === "enp" && canAccessNotarized && appointmentId && documentFileId ? (
+								{activeStage === "enp" &&
+								canAccessNotarized &&
+								appointmentId &&
+								documentFileId &&
+								!isMobile ? (
 									<div className="space-y-2">
 										<QuicksignNotarizedPdfActions
 											quicksignProjectId={projectId}
@@ -2315,7 +2679,7 @@ export function IenReviewDocumentCard({
 										/>
 									</div>
 								) : null}
-								{activeStage === "witnesses" ? (
+								{isMobile ? null : activeStage === "witnesses" ? (
 									<div className="space-y-2 pt-1">
 										<Button
 											type="button"
@@ -2374,19 +2738,19 @@ export function IenReviewDocumentCard({
 										</p>
 									</div>
 								) : null}
-								{activeStage === "enp" && !enpSigned && enpReadyToSign ? (
+								{activeStage === "enp" && !enpSigned && enpReadyToSign && !isMobile ? (
 									<p className="text-muted-foreground text-center text-[0.625rem]">
 										This action will be recorded in your session.
 									</p>
 								) : null}
-								{activeStage !== "enp" ? null : (
+								{activeStage !== "enp" || isMobile ? null : (
 									<p className="text-muted-foreground text-center text-[0.625rem]">
 										You can review previous steps at any time.
 									</p>
 								)}
 							</div>
 						</section>
-						{activeStage === "enp" && documentIndex === 1 && edstReviewRequestId ? (
+						{activeStage === "enp" && documentIndex === 1 && edstReviewRequestId && !isMobile ? (
 							<EdstDetailsCard
 								source="documentReviewRequest"
 								id={edstReviewRequestId}
@@ -2395,7 +2759,114 @@ export function IenReviewDocumentCard({
 						) : null}
 					</div>
 				</div>
+				{mobileNotarizedSheet && appointmentId && documentFileId ? (
+					<>
+						{mobileFooterPlacement === "fixed" ? (
+							<div aria-hidden className={ienPeekSheetSpacerClass(true)} />
+						) : null}
+						<IenNotarizedDocumentSheet
+							quicksignProjectId={projectId}
+							appointmentId={appointmentId}
+							documentFileId={documentFileId}
+							documentTitle={documentTitle}
+							principalLabel={principalLabel}
+							isPreSigned={isPreSigned && !presignedUsesEnpSeal}
+							documentPassword={project?.documentPassword ?? null}
+							placement={mobileFooterPlacement}
+							footer={hideMobileFooter ? (mobileSheetFooter ?? undefined) : undefined}
+							floatingAction={mobileFooterPlacement === "fixed" ? sessionChat.fab : undefined}
+						/>
+					</>
+				) : mobileSealSheet ? (
+					<>
+						{mobileFooterPlacement === "fixed" ? (
+							<div aria-hidden className={ienPeekSheetSpacerClass(Boolean(mobileFooter))} />
+						) : null}
+						<IenSealDocumentsSheet
+							documentTitle={documentTitle}
+							principalLabel={principalLabel}
+							documentFileId={documentFileId ?? project?.documentFileId ?? null}
+							placement={mobileFooterPlacement}
+							floatingAction={mobileFooterPlacement === "fixed" ? sessionChat.fab : undefined}
+							chips={
+								<IenSealDocumentChips
+									documentIndex={documentIndex}
+									plotted={plotDone && !signingComplete}
+									linksSent={effectiveLinksSent && !enpSigned}
+									linksLabel={isPreSigned ? "Session ready" : "Links sent"}
+								/>
+							}
+							footer={
+								mobileFooter ? (
+									<IenSessionMobileFooter
+										footer={mobileFooter}
+										placement="inline"
+										onAction={handleMobileFooterAction}
+									/>
+								) : undefined
+							}
+						/>
+					</>
+				) : mobileWitnessesSheet ? (
+					<>
+						{mobileFooterPlacement === "fixed" ? (
+							<div aria-hidden className={ienPeekSheetSpacerClass(Boolean(mobileFooter))} />
+						) : null}
+						<IenSealDocumentsSheet
+							documentTitle={documentTitle}
+							principalLabel={principalLabel}
+							documentFileId={documentFileId ?? project?.documentFileId ?? null}
+							placement={mobileFooterPlacement}
+							floatingAction={mobileFooterPlacement === "fixed" ? sessionChat.fab : undefined}
+							chips={
+								<IenSealDocumentChips
+									documentIndex={documentIndex}
+									plotted={plotDone && !signingComplete}
+									linksSent={effectiveLinksSent && !enpSigned}
+									linksLabel={isPreSigned ? "Session ready" : "Links sent"}
+								/>
+							}
+							footer={
+								mobileFooter ? (
+									<IenSessionMobileFooter
+										footer={mobileFooter}
+										placement="inline"
+										onAction={handleMobileFooterAction}
+									/>
+								) : undefined
+							}
+						/>
+					</>
+				) : hideMobileFooter && mobileSheetFooter && mobileFooterPlacement === "fixed" ? (
+					<>
+						<div aria-hidden className="h-[calc(7rem+max(1rem,env(safe-area-inset-bottom)))]" />
+						<div className="bg-background/95 supports-[backdrop-filter]:bg-background/80 fixed inset-x-0 bottom-0 z-40 border-t px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-md">
+							{mobileSheetFooter}
+						</div>
+					</>
+				) : mobileFooter ? (
+					<>
+						{mobileFooterPlacement === "fixed" ? (
+							<div
+								aria-hidden
+								className={ienMobileFooterSpacerClass(mobileFooter, mobilePreviewInSheet)}
+							/>
+						) : null}
+						<IenSessionMobileFooter
+							footer={mobileFooter}
+							placement={mobileFooterPlacement}
+							onAction={handleMobileFooterAction}
+							peek={
+								mobilePreviewInSheet ? (
+									<IenMobileDocumentsSheet documents={mobileSheetDocuments} activeKey={projectId} />
+								) : undefined
+							}
+						/>
+					</>
+				) : null}
 			</div>
+
+			{mobileSealSheet || mobileWitnessesSheet ? sessionChat.sheet : null}
 
 			{showEnpLocationAnchor && appointmentId ? (
 				<EnpLocationAnchorCard

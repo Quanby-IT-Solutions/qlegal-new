@@ -32,8 +32,10 @@ import {
 	withNotaryCertificateInk,
 	type UnsignedPackage,
 } from "@/modules/v1/qsign-signing/qsign-notarize-package"
+import { notarizedFooterNoteFor } from "@/modules/v1/qsign-signing/qsign-footer-note"
 import { loadSealInk } from "@/modules/v1/qsign-signing/qsign-seal-ink"
 
+import { applyCertificateOverrides } from "./certificate-overrides"
 import { applyAffiantOverrides } from "./render-snapshot"
 import type { LoadedSnapshot } from "./snapshot-backfill"
 
@@ -66,6 +68,8 @@ export type RevisionSources = {
 	inkWithText: SignatureToMerge[]
 	ceremonyNotaryInk: string | null
 	liveNotarialRegistryId: string | null
+	/** The partner footer note (JuanNotario, PRC) when the client is tagged; absent otherwise. */
+	footerNote?: readonly string[]
 }
 
 function unprocessable(message: string, code: string): never {
@@ -141,7 +145,7 @@ export async function loadRevisionSources(
 	const scope = revisionScope(base)
 	const documentFileObjectId = base.access.documentFileObjectId ?? base.project.documentFileObjectId
 	return db.transaction(async tx => {
-		const [ink, inkWithText, ceremonyNotaryInk, [act]] = await Promise.all([
+		const [ink, inkWithText, ceremonyNotaryInk, [act], footerNote] = await Promise.all([
 			loadSealInk(tx, scope, base.project, { includeTextFields: false }),
 			loadSealInk(tx, scope, base.project, { includeTextFields: true }),
 			loadNotaryCertificateSignatureInk(tx, scope),
@@ -159,6 +163,8 @@ export async function loadRevisionSources(
 				)
 				.orderBy(desc(registryActs.updatedAt))
 				.limit(1),
+			// A corrected copy keeps the partner footer note the sealed package printed.
+			notarizedFooterNoteFor(tx, base.project.appointmentId ?? base.access.appointmentId),
 		])
 		return {
 			originalPdf,
@@ -168,17 +174,22 @@ export async function loadRevisionSources(
 			liveNotarialRegistryId: act
 				? liveNotarialRegistryId(act.scExternalRef, act.scEnvironment)
 				: null,
+			...(footerNote ? { footerNote } : {}),
 		}
 	})
 }
 
-/** The effective certificate input for a draft: snapshot → affiant corrections → NRID → ink. */
+/**
+ * The effective certificate input for a draft: snapshot → affiant corrections → certificate
+ * details (T-015b; never the ENB entry) → NRID → ink.
+ */
 export function effectiveRenderInput(
 	base: RevisionBase,
 	sources: Pick<RevisionSources, "ceremonyNotaryInk" | "liveNotarialRegistryId">,
 	overrides: RevisionOverrides
 ): NotarialRenderInput {
 	let input = applyAffiantOverrides(base.snapshot.input, overrides.affiants)
+	input = applyCertificateOverrides(input, overrides.certificate)
 	if (sources.liveNotarialRegistryId) {
 		input = { ...input, notarialRegistryId: sources.liveNotarialRegistryId }
 	}
@@ -242,6 +253,7 @@ export async function composeRevision(input: {
 			signatures: revisionPrintsTextFields(base, overrides) ? sources.inkWithText : sources.ink,
 			renderInput,
 			layoutVersion: base.snapshot.layoutVersion,
+			...(sources.footerNote?.length ? { footerNote: sources.footerNote } : {}),
 			...(mode === "backdrop"
 				? { includeSealCards: false }
 				: {

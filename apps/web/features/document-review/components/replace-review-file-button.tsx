@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import {
 	bytesForUploadLimitMb,
+	PRESIGNED_PDF_NOTICE,
 	type DocumentReviewRequest,
 	type ReplacementSignerStatus,
 } from "@repo/contracts"
@@ -15,29 +16,32 @@ import {
 	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
 } from "@/features/appointments/lib/convert-file-to-pdf"
+import { pdfFileHasPriorSignature } from "@/features/appointments/lib/presigned-pdf"
 import {
 	uploadDocumentReviewFile,
 	uploadOpenDocumentFile,
 } from "@/features/appointments/lib/upload-appointment-file"
 
+import { useReplaceDocumentReviewFileMutation } from "../api/document-review.hooks"
 import {
+	dismissReplacementFailureBanner,
 	isReplacementChangesSessionSignersError,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID,
 	replacementChangesSessionSignersToastMessage,
+	showReplacementFailureBanner,
 } from "../lib/replacement-changes-session-signers"
-import { useReplaceDocumentReviewFileMutation } from "../api/document-review.hooks"
 import {
 	replacementRequiresUnsigned,
 	replacementSigners,
 	ReplaceSignerStatusDialog,
 } from "./replace-signer-status-dialog"
 
-/** Clients may swap files until the ENP sends a quote. */
+/** Clients may swap files until the ENP sends a quote. Never on a Certified True Copy (RON-150). */
 export function clientCanReplaceReviewFiles(
-	request: Pick<DocumentReviewRequest, "status">,
+	request: Pick<DocumentReviewRequest, "status"> & { ctc?: DocumentReviewRequest["ctc"] },
 	isEnp: boolean
 ): boolean {
-	return !isEnp && (request.status === "open" || request.status === "pending")
+	return !isEnp && !request.ctc && (request.status === "open" || request.status === "pending")
 }
 
 interface ReplaceReviewFileButtonProps {
@@ -47,6 +51,8 @@ interface ReplaceReviewFileButtonProps {
 	displayName: string | null
 	disabled?: boolean
 	className?: string
+	/** Shown before the label (the mobile documents sheet). */
+	icon?: React.ReactNode
 }
 
 export function ReplaceReviewFileButton({
@@ -55,6 +61,7 @@ export function ReplaceReviewFileButton({
 	displayName,
 	disabled,
 	className,
+	icon,
 }: ReplaceReviewFileButtonProps) {
 	const inputRef = React.useRef<HTMLInputElement>(null)
 	const [uploading, setUploading] = React.useState(false)
@@ -97,20 +104,19 @@ export function ReplaceReviewFileButton({
 				signerStatuses,
 			})
 			toast.success(`Replaced ${displayName ?? "document"} with ${pdf.name}`)
+			dismissReplacementFailureBanner(request.id)
+			if (await pdfFileHasPriorSignature(pdf)) toast.info(PRESIGNED_PDF_NOTICE)
 			setPendingFile(null)
 		} catch (e) {
 			toast.error(
-				replacementChangesSessionSignersToastMessage(
-					e,
-					"client",
-					"Could not replace document"
-				),
+				replacementChangesSessionSignersToastMessage(e, "client", "Could not replace document"),
 				{
 					id: isReplacementChangesSessionSignersError(e)
 						? REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID
 						: `replace-review-file:${request.id}`,
 				}
 			)
+			showReplacementFailureBanner(e, "client", "Could not replace document", request.id)
 		} finally {
 			inFlightRef.current = false
 			setUploading(false)
@@ -137,6 +143,7 @@ export function ReplaceReviewFileButton({
 				disabled={disabled || busy}
 				aria-label={`Replace ${displayName ?? "document"}`}
 			>
+				{icon}
 				{busy ? "Replacing…" : "Replace"}
 			</Button>
 			<ReplaceSignerStatusDialog

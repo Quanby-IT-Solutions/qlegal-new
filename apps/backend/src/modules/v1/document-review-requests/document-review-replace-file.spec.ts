@@ -10,6 +10,7 @@ type ReviewRow = {
 	id: string
 	clientUserId: string
 	enpUserId: string | null
+	directEnpUserId: string | null
 	status: string
 	appointmentPurpose: string | null
 	uploadLimitMb: number
@@ -128,6 +129,7 @@ function review(overrides: Partial<ReviewRow> = {}): ReviewRow {
 		id: "rev-1",
 		clientUserId: "client-1",
 		enpUserId: null,
+		directEnpUserId: null,
 		status: "open",
 		appointmentPurpose: "notarization",
 		uploadLimitMb: 20,
@@ -181,6 +183,21 @@ describe("DocumentReviewRequestsService.replaceFile", () => {
 			reviewRequestId: "rev-1",
 			status: "open",
 		})
+	})
+
+	it("does not restart the quote-send timer when replacing on a direct ENP booking", async () => {
+		state.review = review({
+			status: "pending",
+			enpUserId: "enp-1",
+			directEnpUserId: "enp-1",
+		})
+		state.withdrawnOffers = [{ enpUserId: "enp-1" }]
+		const { service } = makeService()
+
+		await service.replaceFile(clientCtx, input)
+
+		const reviewUpdate = state.updates.find(u => u.table === documentReviewRequests)
+		expect(reviewUpdate?.values.offersOpenUntil).toBeNull()
 	})
 
 	it("allows replacing after the ENP approves but before a quote, and notifies that ENP", async () => {

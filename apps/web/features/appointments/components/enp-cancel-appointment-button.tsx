@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type ComponentProps } from "react"
 import { toast } from "sonner"
 
 import type { Appointment } from "@repo/contracts"
@@ -10,6 +10,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import { useCancelAppointmentMutation } from "../api/appointments.hooks"
 import { enpCancelPaidBookingNotice } from "../lib/client-appointment-lifecycle-toast"
+import { notarizationCompleteBlocksCancel } from "../lib/meeting-client-no-show"
 import { canCancelRenInSessionAppointment } from "../lib/ren-in-session-cancel"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 
@@ -20,17 +21,39 @@ const ENP_CANCELLABLE_STATUSES: Appointment["status"][] = [
 	"in_session",
 ]
 
+/** Whether the assigned ENP can cancel this appointment (the button renders nothing otherwise). */
+export function enpCanCancelAppointment(
+	appointment: Pick<Appointment, "status" | "appointmentPurpose" | "enbSigningStatus">
+): boolean {
+	if (!ENP_CANCELLABLE_STATUSES.includes(appointment.status)) return false
+	// Sealed IEN / finished ENB must not stay cancellable — End/Done is the close path.
+	return !notarizationCompleteBlocksCancel({
+		appointmentPurpose: appointment.appointmentPurpose,
+		enbSigningStatus: appointment.enbSigningStatus,
+	})
+}
+
 export function EnpCancelAppointmentButton({
 	appointment,
 	onCancelled,
+	className,
+	label,
+	variant = "destructive",
+	size = "sm",
 }: {
 	appointment: Appointment
 	onCancelled?: () => void
+	/** Layout overrides, e.g. the full-width button in the mobile action bar. */
+	className?: string
+	/** Overrides the button text, e.g. "Cancel quote" on the mobile quote-sent page. */
+	label?: string
+	variant?: ComponentProps<typeof Button>["variant"]
+	size?: ComponentProps<typeof Button>["size"]
 }) {
 	const [open, setOpen] = useState(false)
 	const cancel = useCancelAppointmentMutation()
 
-	if (!ENP_CANCELLABLE_STATUSES.includes(appointment.status)) return null
+	if (!enpCanCancelAppointment(appointment)) return null
 
 	const inSessionRen = canCancelRenInSessionAppointment(appointment)
 	const paidPhp =
@@ -62,12 +85,13 @@ export function EnpCancelAppointmentButton({
 		<>
 			<Button
 				type="button"
-				size="sm"
-				variant="destructive"
+				size={size}
+				variant={variant}
+				className={className}
 				onClick={() => setOpen(true)}
 				disabled={cancel.isPending}
 			>
-				{inSessionRen ? "Cancel session" : "Cancel"}
+				{label ?? (inSessionRen ? "Cancel session" : "Cancel")}
 			</Button>
 			<CancelAppointmentDialog
 				open={open}

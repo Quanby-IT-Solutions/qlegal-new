@@ -4,6 +4,8 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
 import {
 	appointmentSupportsIenSigning,
+	documentSigningInputFromUnknown,
+	isRequesterOnlyParty,
 	meetingAttestationRoleForUser,
 	notarialActAttestationHeading,
 	notarialAttestationTextFor,
@@ -42,9 +44,11 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { attestationTemplateRolesFor } from "@/modules/v1/ien-attestation/attestation-template-roles"
 import { markQsignPreSignedPartiesSigned } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
+import { resolveGuestInviteIntendedRoleForAppointment } from "@/modules/v1/sessions/lib/guest-invite-intended-role"
 import {
 	findSignerSlotScheduledAt,
 	formatSignerScheduleNotOpenMessage,
@@ -482,7 +486,7 @@ export class IenAttestationService {
 			appointmentId: apt.id,
 			documentFileId,
 			signerUserId: ctx.userId,
-			principalUserId: apt.clientUserId,
+			principalUserId: await this.attestationPrincipalUserId(apt, documentFileId),
 			principalCapacity,
 			signerCount,
 		})
@@ -561,7 +565,7 @@ export class IenAttestationService {
 				appointmentId: apt.id,
 				documentFileId,
 				signerUserId: ctx.userId,
-				principalUserId: apt.clientUserId,
+				principalUserId: await this.attestationPrincipalUserId(apt, documentFileId),
 				principalCapacity,
 				signerCount,
 			}),
@@ -805,6 +809,28 @@ export class IenAttestationService {
 		}
 	}
 
+	/**
+	 * Persist the caller's meeting attestation when required and still missing.
+	 * Recovers from lobby/sessionStorage-only acks that never wrote `ien_notarial_attestations`
+	 * (empty document list on enter, direct `/qsign-sign` reopen, etc.).
+	 */
+	async ensureUserAttestationForMeetingSign(args: {
+		appointmentId: string
+		documentFileId: string
+		signerUserId: string
+	}): Promise<void> {
+		const apt = await this.loadAppointment(args.appointmentId)
+		if (!this.isAttestationRequired(apt)) return
+		const role = await this.resolveUserAttestationRole(apt, args.documentFileId, args.signerUserId)
+		if (!role) return
+		await this.recordAppointmentAttestationIfRequired(
+			{ userId: args.signerUserId } as QlegalSessionContext,
+			apt.id,
+			args.documentFileId,
+			role
+		)
+	}
+
 	async assertUserAttestationBeforeMeetingSign(args: {
 		apt: AppointmentRow
 		documentFileId: string
@@ -947,7 +973,9 @@ export class IenAttestationService {
 				appointmentId: apt.id,
 				documentFileObjectId: documentFileId,
 				quicksignProjectId: project.id,
-				signingUpdated: stamped > 0,
+				// Every party attested: tell the ENP's open session page now, even when the
+				// party rows were already marked signed, so it moves straight to the seal.
+				signingUpdated: true,
 			})
 			return true
 		} catch (error) {
@@ -1042,7 +1070,7 @@ export class IenAttestationService {
 				appointmentId: args.apt.id,
 				documentFileId: args.documentFileId,
 				signerUserId: args.enpUserId,
-				principalUserId: args.apt.clientUserId,
+				principalUserId: await this.attestationPrincipalUserId(args.apt, args.documentFileId),
 				// This document's own variant: one principal or several, whatever document A had.
 				signerCount: await this.resolveDocumentAttestationSignerCount(
 					args.apt.id,
@@ -1128,8 +1156,24 @@ export class IenAttestationService {
 			})
 		}
 		const clientUserId = apt.clientUserId?.trim()
+		// "I'm not a signer": a staff booker never attests. Skip the booking-client fallback and
+		// drop an unsigned principal row seeded for them; the document's real principals remain.
+		const requesterOnlyBooker = await this.isRequesterOnlyBookingClient(apt, documentFileId)
+		if (requesterOnlyBooker && clientUserId) {
+			for (let index = parties.length - 1; index >= 0; index--) {
+				const party = parties[index]!
+				if (
+					party.userId === clientUserId &&
+					party.role === "principal" &&
+					party.status !== "signed"
+				) {
+					parties.splice(index, 1)
+				}
+			}
+		}
 		if (
 			clientUserId &&
+			!requesterOnlyBooker &&
 			clientUserId !== apt.enpUserId &&
 			!parties.some(p => p.userId === clientUserId && p.role === "principal")
 		) {
@@ -1156,6 +1200,46 @@ export class IenAttestationService {
 				attested: rows.some(r => r.userId === party.userId && r.role === party.role),
 			}))
 		)
+	}
+
+	/**
+	 * "I'm not a signer": the booking client is the staff member who uploaded the document
+	 * (party 0 tagged `requesterOnly`), not a principal. Self-booked clients are unaffected.
+	 */
+	private async isRequesterOnlyBookingClient(
+		apt: AppointmentRow,
+		documentFileId: string
+	): Promise<boolean> {
+		if (!apt.clientUserId) return false
+		const details = await reviewFileSigningDetailsForAppointmentFile(apt.id, documentFileId)
+		return isRequesterOnlyParty(documentSigningInputFromUnknown(details)?.parties[0])
+	}
+
+	/**
+	 * Principal whose name fills {{PRINCIPAL_NAME}}. Normally the booking client; when the booker
+	 * is a requester-only staff member it is the document's first real principal signer.
+	 */
+	private async attestationPrincipalUserId(
+		apt: AppointmentRow,
+		documentFileId: string
+	): Promise<string> {
+		const clientUserId = apt.clientUserId
+		if (!(await this.isRequesterOnlyBookingClient(apt, documentFileId))) return clientUserId
+		const rows = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+		const real = rows
+			.map(row => row.signerUserId?.trim())
+			.find(id => id && id !== clientUserId && id !== apt.enpUserId)
+		return real || clientUserId
 	}
 
 	private async filterPreSignedPartiesThatMustLiveSign(
@@ -1746,7 +1830,8 @@ export class IenAttestationService {
 				roles.push("witness")
 			}
 
-			for (const role of roles) {
+			// RON-208: a Certified True Copy is certified by the ENP alone.
+			for (const role of attestationTemplateRolesFor(apt.notarizationType, roles)) {
 				const key = {
 					notarizationType: apt.notarizationType,
 					sessionMode: apt.sessionMode,
@@ -1790,6 +1875,18 @@ export class IenAttestationService {
 			.where(eq(users.id, userId))
 			.limit(1)
 		const userEmail = user?.email?.trim().toLowerCase()
+
+		/**
+		 * Lobby-time invitees often have no MSR / quicksign signer row yet (ENP assigns
+		 * document signers after join). Authorize from the guest invite intended role.
+		 */
+		const guestInviteRole = await resolveGuestInviteIntendedRoleForAppointment(
+			apt.id,
+			userId,
+			userEmail
+		)
+		if (guestInviteRole) return guestInviteRole
+
 		if (userEmail) {
 			const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
 			const signers = await db

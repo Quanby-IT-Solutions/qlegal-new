@@ -24,6 +24,16 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 	})
 
+	it("RON-208: requires only the ENP's attestation template for a Certified True Copy", () => {
+		const approveForQuicksign = source.slice(source.indexOf("private async approveForQuicksign"))
+		const gate = approveForQuicksign.slice(
+			0,
+			approveForQuicksign.indexOf("bootstrapQuicksignForReviewFile")
+		)
+		expect(gate).toContain("attestationTemplateRolesFor(")
+		expect(gate).toContain("row.ctcStage ? CTC_NOTARIZATION_TYPE : notarizationType")
+	})
+
 	it("repairs stale approved uploads to their accepted replacement appointment", () => {
 		expect(source).toContain("relinkAcceptedReassignment")
 		expect(source).toContain("appointmentReassignmentProposals.acceptedReplacementAppointmentId")
@@ -127,6 +137,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(rejectFn).not.toContain("deckOfferedEnpUserId")
 		expect(rejectFn).toContain("notifyClientUploadNotAccepted")
 		expect(rejectFn).toContain('status: "rejected"')
+		expect(rejectFn).toContain('closed.kind === "cancelled_pool"')
 		const helper = source.slice(
 			source.indexOf("private async closeOrPoolUpload("),
 			source.indexOf("private async cancelDirectEnpBooking(")
@@ -136,6 +147,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(helper).toContain("row.directEnpUserId")
 		expect(helper).toContain("status: opts.enpInitiated.status")
+		expect(helper).toContain('kind: "cancelled_pool"')
 	})
 
 	it("closes ENP-initiated uploads instead of releasing them to the open pool", () => {
@@ -307,6 +319,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(finalize).toContain('eq(documentReviewRequests.status, "quote_sent")')
 		expect(finalize).toContain("approveForQuicksign")
 		expect(finalize).toContain("approvedAppointmentId: appointmentId")
+		expect(finalize).toContain('this.events.emitToUser(enpUserId, "appointments:updated"')
 	})
 
 	it("copies BIR eDST receipt fields when promoting review files onto appointment documents", () => {
@@ -316,5 +329,17 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(source).toContain("edstTransactionNo: f.edstTransactionNo?.trim() || null")
 		expect(source).toContain("edstPaidAt: f.edstPaidAt ?? null")
 		expect(source).toContain("edstEntryNumber: f.edstEntryNumber?.trim() || null")
+	})
+
+	it("marks live IEN notarization complete only after linked appointments end", () => {
+		const resolve = source.slice(
+			source.indexOf("private async resolveNotarizationCompleteByReviewId("),
+			source.indexOf("private async shapeMany(")
+		)
+		expect(resolve).toContain("requiresEnbConfirm")
+		expect(resolve).toContain('return apt.status === "ended"')
+		// Live / CTC must not flip complete on seal alone (hides Open IEN before Done).
+		expect(resolve).not.toContain("do not wait on ENB")
+		expect(resolve).not.toMatch(/if\s*\(\s*!requiresEnb\s*\)\s*\{\s*result\.set\(row\.id,\s*true\)/)
 	})
 })

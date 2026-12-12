@@ -20,6 +20,7 @@ import {
 	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
 	sessionUsesVideoMeeting,
+	edstQuotedAmountPhp,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -76,7 +77,11 @@ import {
 	quoteDocumentPositionLabel,
 	shouldPaginateQuoteDocuments,
 } from "@/features/document-review/lib/send-quote-document-pages"
-import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
+import {
+	EdstQuoteAttach,
+	resizeEdstStampDrafts,
+	type EdstQuoteStampDraft,
+} from "@/features/edst/components/edst-quote-attach"
 import {
 	consultationQreditCountLabel,
 	useAppointmentQreditPreview,
@@ -111,8 +116,7 @@ interface QuoteLineDraft {
 	feeRemarks: string
 	enpDocumentTypeId: string
 	edstCount: number
-	edstAmountPhp: string
-	edstAtcCode: string
+	edstStamps: EdstQuoteStampDraft[]
 }
 
 interface SendBookingQuoteDialogProps {
@@ -202,11 +206,10 @@ export function SendBookingQuoteDialog({
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
 				feePhp: String(seedQuotedFeePhp(seedFeePhp, 0)),
-				feeRemarks: seedFeeRemarks(att.feeRemarks),
+				feeRemarks: seedFeeRemarks(att.feeRemarks, att.fileObjectId),
 				enpDocumentTypeId: defaultType?.id ?? "",
 				edstCount: seededEdstCount,
-				edstAmountPhp: "",
-				edstAtcCode: "",
+				edstStamps: resizeEdstStampDrafts([], seededEdstCount),
 			}))
 		)
 		setDocumentPageIndex(0)
@@ -243,7 +246,8 @@ export function SendBookingQuoteDialog({
 	function selectBookedType(fileObjectId: string, typeId: string) {
 		const match = bookedTypes?.find(t => t.id === typeId)
 		const line = lines.find(l => l.fileObjectId === fileObjectId)
-		const stampAmount = line && line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+		const stampAmount =
+			line && line.edstCount > 0 ? edstQuotedAmountPhp(line.edstStamps, line.edstCount) : 0
 		patchLine(fileObjectId, {
 			enpDocumentTypeId: typeId,
 			feePhp: match
@@ -304,22 +308,28 @@ export function SendBookingQuoteDialog({
 		}
 
 		for (const line of lines) {
-			const edstAmountPhp = line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
-			const edstAtcCode = line.edstCount > 0 ? normalizeEdstAtcCode(line.edstAtcCode) : null
-			if (line.edstCount > 0 && edstAmountPhp <= 0) {
+			const edstStamps =
+				line.edstCount > 0
+					? line.edstStamps
+							.map(stamp => ({
+								amountPhp: parseEdstAmountPhp(stamp.amountPhp),
+								atcCode: normalizeEdstAtcCode(stamp.atcCode),
+							}))
+							.filter(
+								(stamp): stamp is { amountPhp: number; atcCode: string } =>
+									stamp.amountPhp > 0 && Boolean(stamp.atcCode)
+							)
+					: []
+			if (line.edstCount > 0 && edstStamps.length === 0) {
 				showQuoteDocument(line.fileObjectId)
-				toast.error(`${line.label}: Enter the eDST amount paid.`)
+				toast.error(`${line.label}: Enter the eDST amount paid and ATC code.`)
 				return
 			}
-			if (line.edstCount > 0 && !edstAtcCode) {
-				showQuoteDocument(line.fileObjectId)
-				toast.error(`${line.label}: Enter the eDST ATC code.`)
-				return
-			}
-			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(
+			const { feePhp, edstCount, edstAmountPhp } = resolveQuotedFeeAndEdst(
 				parseQuotedFeePhp(line.feePhp),
 				line.edstCount,
-				edstAmountPhp
+				0,
+				edstStamps
 			)
 			const feeRemarks = quoteLineFeeRemarksForSubmit({
 				feePhp: line.feePhp,
@@ -332,7 +342,13 @@ export function SendBookingQuoteDialog({
 				feePhp,
 				...(feeRemarks ? { feeRemarks } : {}),
 				edstCount,
-				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
+				...(edstStamps.length > 0
+					? {
+							edstStamps,
+							edstAmountPhp,
+							edstAtcCode: edstStamps[0]!.atcCode,
+						}
+					: {}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}
@@ -498,9 +514,10 @@ export function SendBookingQuoteDialog({
 										line.feePhp,
 										isConsultationQuote
 									)
+									const lineStampAmount = edstQuotedAmountPhp(line.edstStamps, line.edstCount)
 									const dstNote =
-										line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
-											? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document.`
+										line.edstCount > 0 && lineStampAmount > 0
+											? `DST (${formatPhpLabel(lineStampAmount)}) stays on the document.`
 											: null
 									const feeHelper = isConsultationQuote
 										? ZERO_CONSULTATION_FEE_HELPER
@@ -578,10 +595,14 @@ export function SendBookingQuoteDialog({
 																line.edstCount,
 																minEdstCountForNotarialAct(act)
 															)
+															const nextStamps =
+																nextEdstCount !== line.edstCount
+																	? resizeEdstStampDrafts(line.edstStamps, nextEdstCount)
+																	: line.edstStamps
 															patchLine(line.fileObjectId, {
 																notarizationType: act,
 																...(nextEdstCount !== line.edstCount
-																	? { edstCount: nextEdstCount }
+																	? { edstCount: nextEdstCount, edstStamps: nextStamps }
 																	: {}),
 																...(rate !== null && !line.enpDocumentTypeId
 																	? {
@@ -589,7 +610,7 @@ export function SendBookingQuoteDialog({
 																				seedQuotedFeePhp(
 																					rate,
 																					nextEdstCount > 0
-																						? parseEdstAmountPhp(line.edstAmountPhp)
+																						? edstQuotedAmountPhp(nextStamps, nextEdstCount)
 																						: 0
 																				)
 																			),
@@ -669,19 +690,20 @@ export function SendBookingQuoteDialog({
 											<EdstQuoteAttach
 												editable
 												count={line.edstCount}
-												amountPhp={line.edstAmountPhp}
-												atcCode={line.edstAtcCode}
+												stamps={line.edstStamps}
 												feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
 												minCount={minEdstCountForNotarialAct(line.notarizationType)}
 												documentType={selectedBookedType?.name ?? line.label}
 												onCountChange={edstCount => {
-													const previousAmount =
-														line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
-													const nextAmount =
-														edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+													const previousAmount = edstQuotedAmountPhp(
+														line.edstStamps,
+														line.edstCount
+													)
+													const nextStamps = resizeEdstStampDrafts(line.edstStamps, edstCount)
+													const nextAmount = edstQuotedAmountPhp(nextStamps, edstCount)
 													patchLine(line.fileObjectId, {
 														edstCount,
-														...(edstCount === 0 ? { edstAmountPhp: "", edstAtcCode: "" } : {}),
+														edstStamps: nextStamps,
 														feePhp: String(
 															adjustQuotedFeePhpForEdstAmount(
 																parseQuotedFeePhp(line.feePhp),
@@ -691,23 +713,23 @@ export function SendBookingQuoteDialog({
 														),
 													})
 												}}
-												onAmountChange={edstAmountPhp => {
-													const previousAmount =
-														line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+												onStampsChange={edstStamps => {
+													const previousAmount = edstQuotedAmountPhp(
+														line.edstStamps,
+														line.edstCount
+													)
+													const nextAmount = edstQuotedAmountPhp(edstStamps, line.edstCount)
 													patchLine(line.fileObjectId, {
-														edstAmountPhp,
+														edstStamps,
 														feePhp: String(
 															adjustQuotedFeePhpForEdstAmount(
 																parseQuotedFeePhp(line.feePhp),
 																previousAmount,
-																parseEdstAmountPhp(edstAmountPhp)
+																nextAmount
 															)
 														),
 													})
 												}}
-												onAtcCodeChange={edstAtcCode =>
-													patchLine(line.fileObjectId, { edstAtcCode })
-												}
 											/>
 											{templateReadiness ? (
 												<AttestationTemplateReadinessStatus

@@ -31,6 +31,40 @@ export interface WhatsNewRelease {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
 	{
+		id: "2026-12-03-presigned-pdf-upload",
+		date: "2026-12-03",
+		title: "Upload a PDF that's already been signed",
+		body: "You can now upload a PDF already signed in Dropbox Sign, DocuSign, Adobe, or a similar tool and carry on to notarization. The notarized copy is a flattened copy that carries the notarial seal, and the original signed file is kept on record. Password-protected PDFs and ZIP files can't be uploaded — if a service gave you a ZIP, open it and upload only the signed PDF.",
+		href: "/upload-document",
+		linkLabel: "Upload a document",
+	},
+	{
+		id: "2026-12-03-contract-affecting-land",
+		date: "2026-12-03",
+		title: "A certificate for contracts affecting land",
+		body: "Notarizing a Contract Affecting Land document now uses a dedicated certificate. When you open the field editor, left-margin signature fields are placed only for principals and witnesses who still need to sign — parties who already signed are skipped — and the four certificate blanks are ready to fill. Placement runs once, so fields you remove are not put back. The seal requires all four blanks to be filled. You can still move, resize, or remove these fields.",
+	},
+	{
+		id: "2026-12-03-plotting-field-types",
+		date: "2026-12-03",
+		title: "Clearer choices when plotting signature fields",
+		body: "The signature-field picker now offers Signature, Initial, Name, Date, Text, and Email. Radio and checkbox have been removed because those types could not be saved. Any leftover radio or checkbox fields stay visible with a warning and are left out of the save.",
+	},
+	{
+		id: "2026-12-03-replace-upload-before-quote",
+		date: "2026-12-03",
+		title: "Replace a document before the quote",
+		body: "If you uploaded the wrong file, you can replace or remove it from your request on the Transactions page, or on the request page itself, until the notary sends a quote. The last remaining document can be replaced, but not removed. This isn't available for a Certified True Copy.",
+		href: "/transactions",
+		linkLabel: "See your transactions",
+	},
+	{
+		id: "2026-12-03-plotting-sample-signature",
+		date: "2026-12-03",
+		title: "A sample signature in the plotting preview",
+		body: "When you preview the fields you've placed, each signature and initials box now shows a sample mark so you can check position and whether the ink would overflow. The sample is only in the preview — it is not saved.",
+	},
+	{
 		id: "2026-11-04-signature-witnessing",
 		date: "2026-11-04",
 		title: "Signature witnessing, everywhere",

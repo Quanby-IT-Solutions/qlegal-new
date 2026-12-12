@@ -130,6 +130,8 @@ export function IenAttestationPrompt({
 	hideHeading = false,
 	unframed = false,
 	layout = "stack",
+	statementExpanded = false,
+	onStatementExpand,
 	className,
 }: {
 	role: IenAttestationRole
@@ -160,8 +162,15 @@ export function IenAttestationPrompt({
 	/**
 	 * `banner` — short horizontal tile for the signing gate (text + checkbox in one band).
 	 * `stack` — classic vertical prompt.
+	 * `flat` — no frames: heading, a plain scrolling statement and a bare checkbox row (IEN mobile).
+	 * `row` — compact session lobby: a 2-line statement preview that opens to the full scroll
+	 * box (`statementExpanded`), and a framed 52px checkbox row that always shows.
 	 */
-	layout?: "stack" | "banner"
+	layout?: "stack" | "banner" | "flat" | "row"
+	/** `row` only: show the full scrolling statement instead of the 2-line preview. */
+	statementExpanded?: boolean
+	/** `row` only: a tap on the 2-line preview asks the parent to open the full statement. */
+	onStatementExpand?: () => void
 	className?: string
 }) {
 	const roleLabel = IEN_ATTESTATION_ROLE_LABELS[role]
@@ -184,6 +193,10 @@ export function IenAttestationPrompt({
 
 	const bodyText = frozenText ?? liveText
 	const isBanner = layout === "banner"
+	const isRow = layout === "row"
+	const isFlat = layout === "flat" || isRow
+	const statementCollapsed = isRow && !statementExpanded
+	const [statementAtEnd, setStatementAtEnd] = React.useState(false)
 	const hint =
 		notarizationType === "jurat"
 			? "Before proceeding, read the statement below and confirm your jurat attestation."
@@ -194,6 +207,113 @@ export function IenAttestationPrompt({
 					: notarizationType === "copy_certification"
 						? "Before proceeding, read the statement below and confirm your copy-certification attestation."
 						: "Before proceeding, read the statement below and confirm your acknowledgment."
+
+	if (isFlat) {
+		return (
+			<div
+				className={cn("min-w-0", isRow ? "space-y-2" : "space-y-3", className)}
+				data-testid={isRow ? "ien-attestation-row" : "ien-attestation-flat"}
+			>
+				{!hideHeading ? (
+					<h2 className="text-[15px] leading-snug font-bold tracking-tight">{heading}</h2>
+				) : null}
+				<div
+					role="region"
+					aria-label={
+						statementCollapsed ? `${heading} statement, preview` : `${heading} statement, scrollable`
+					}
+					tabIndex={0}
+					data-at-end={statementAtEnd || undefined}
+					data-collapsed={statementCollapsed || undefined}
+					onScroll={event => {
+						const el = event.currentTarget
+						setStatementAtEnd(el.scrollTop + el.clientHeight >= el.scrollHeight - 4)
+					}}
+					onClick={statementCollapsed ? onStatementExpand : undefined}
+					className={cn(
+						isRow
+							? [
+									"focus-visible:ring-ring border-primary mt-1.5 border-l-[3px] px-2.5 py-2 text-sm leading-normal outline-none focus-visible:ring-2",
+									editable
+										? "bg-card border-muted-foreground/60 border-l-primary rounded-lg border-[1.5px] border-l-[3px]"
+										: "bg-muted/40 rounded-r-[10px]",
+									statementCollapsed
+										? "h-[58px] cursor-pointer overflow-hidden"
+										: "max-h-[236px] overflow-y-auto overscroll-contain",
+								]
+							: "border-primary/35 focus-visible:ring-ring max-h-[236px] overflow-y-auto overscroll-contain border-l-[3px] px-3.5 py-0.5 text-[14.5px] leading-[1.6] outline-none focus-visible:ring-2",
+						!statementAtEnd &&
+							!statementCollapsed &&
+							"[mask-image:linear-gradient(#000_82%,transparent)] [-webkit-mask-image:linear-gradient(#000_82%,transparent)]"
+					)}
+				>
+					{editable ? (
+						<EditableAttestationText
+							value={editableText ?? bodyText}
+							onChange={value => onEditableTextChange?.(value)}
+							disabled={disabled || acknowledged}
+						/>
+					) : (
+						<p
+							className={cn(
+								"text-foreground whitespace-pre-wrap",
+								statementCollapsed && "line-clamp-2"
+							)}
+						>
+							{bodyText}
+						</p>
+					)}
+				</div>
+				<div
+					role="checkbox"
+					aria-checked={acknowledged}
+					aria-disabled={disabled || undefined}
+					aria-labelledby={`${checkboxId}-label`}
+					tabIndex={disabled ? -1 : 0}
+					onClick={() => {
+						if (disabled) return
+						onAcknowledgedChange(!acknowledged)
+					}}
+					onKeyDown={event => {
+						if (disabled) return
+						if (event.key !== " " && event.key !== "Enter") return
+						event.preventDefault()
+						onAcknowledgedChange(!acknowledged)
+					}}
+					className={cn(
+						isRow
+							? [
+									"flex min-h-[52px] w-full touch-manipulation items-center gap-3 rounded-xl border-[1.5px] px-3 py-2 text-left",
+									acknowledged ? "border-primary bg-primary/5" : "border-muted-foreground/60",
+								]
+							: "flex min-h-12 w-full touch-manipulation items-start gap-3 py-1.5 text-left",
+						disabled ? "cursor-not-allowed opacity-70" : "cursor-pointer"
+					)}
+				>
+					<Checkbox
+						id={checkboxId}
+						checked={acknowledged}
+						disabled={disabled}
+						tabIndex={-1}
+						aria-hidden
+						className={cn(
+							"bg-card data-checked:border-primary data-checked:bg-primary pointer-events-none size-6 shrink-0 rounded-[7px] border-2 after:hidden",
+							isRow ? "border-foreground" : "border-foreground/45"
+						)}
+					/>
+					<span
+						id={`${checkboxId}-label`}
+						className={cn("leading-snug font-semibold", isRow ? "text-sm" : "text-[15px]")}
+					>
+						{IEN_ATTESTATION_CHECKBOX_LABEL}
+					</span>
+				</div>
+				<span className="sr-only">
+					Notarial attestation for {roleLabel}, act {notarizationType}
+				</span>
+			</div>
+		)
+	}
 
 	return (
 		<div

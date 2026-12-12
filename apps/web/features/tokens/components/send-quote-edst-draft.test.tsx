@@ -153,22 +153,22 @@ describe.each([
 ])("$name eDST draft", ({ open }) => {
 	it("shows the full service fee before an amount is typed", () => {
 		open()
-		expect(screen.getByLabelText("Amount paid (PHP)")).toHaveValue(null)
+		expect(screen.getByLabelText("Amount per stamp (PHP)")).toHaveValue(null)
 		expectUnsplitServiceFee()
 	})
 
 	it("keeps an explicit zero off the quotation", () => {
 		open()
-		fireEvent.change(screen.getByLabelText("Amount paid (PHP)"), { target: { value: "0" } })
-		expect(screen.getByLabelText("Amount paid (PHP)")).toHaveValue(0)
+		fireEvent.change(screen.getByLabelText("Amount per stamp (PHP)"), { target: { value: "0" } })
+		expect(screen.getByLabelText("Amount per stamp (PHP)")).toHaveValue(0)
 		expect(screen.getByPlaceholderText("e.g. 1500")).toHaveValue(500)
 		expectUnsplitServiceFee()
 	})
 
 	it("splits only the amount typed into the draft", () => {
 		open()
-		fireEvent.change(screen.getByLabelText("Amount paid (PHP)"), { target: { value: "45" } })
-		expect(screen.getByLabelText("Amount paid (PHP)")).toHaveValue(45)
+		fireEvent.change(screen.getByLabelText("Amount per stamp (PHP)"), { target: { value: "45" } })
+		expect(screen.getByLabelText("Amount per stamp (PHP)")).toHaveValue(45)
 		expect(screen.getByPlaceholderText("e.g. 1500")).toHaveValue(545)
 		expect(rowText("ENP notarial act fee")).toContain("₱500")
 		expect(rowText("Electronic Documentary Stamp Tax (eDST)")).toContain("₱45")

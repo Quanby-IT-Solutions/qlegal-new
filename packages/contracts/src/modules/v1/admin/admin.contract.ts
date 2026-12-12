@@ -35,6 +35,11 @@ import {
 	ProfessionalDossierSchema,
 } from "./admin-professionals.schema.js"
 import {
+	AdminManualIdentityInputSchema,
+	AdminManualIdentitySummarySchema,
+	AdminSaveManualIdentityInputSchema,
+} from "./admin-manual-identity.schema.js"
+import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
@@ -83,7 +88,13 @@ import {
 	AdminGrantExamRetakeSchema,
 	AdminGrantQreditsToEnpInputSchema,
 	AdminGrantQreditsToEnpResultSchema,
+	AdminBackfillNotarizedDocumentInputSchema,
+	AdminBackfillNotarizedDocumentResultSchema,
+	AdminBackfillNotarizedDocumentsBatchInputSchema,
+	AdminBackfillNotarizedDocumentsBatchResultSchema,
 	AdminIdentityAuditSchema,
+	AdminListNotarizedDocumentsInputSchema,
+	AdminListNotarizedDocumentsResultSchema,
 	AdminIntegrationApiKeySchema,
 	AdminListChatbotConversationsInputSchema,
 	AdminListChatbotConversationsResultSchema,
@@ -339,6 +350,28 @@ export const adminContract = {
 		})
 		.input(AdminSetUserEmailMfaSchema)
 		.output(AdminUserSchema),
+
+	getUserManualIdentity: oc
+		.route({
+			method: "GET",
+			path: "/admin/users/manual-identity",
+			summary:
+				"A user's manual government ID (if any) with short-lived signed image links, plus their latest HyperVerge attempt (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminManualIdentityInputSchema)
+		.output(AdminManualIdentitySummarySchema),
+
+	saveUserManualIdentity: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/manual-identity",
+			summary:
+				"Record or replace a manual government ID HyperVerge does not support and mark the user identity-verified (super_admin, audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminSaveManualIdentityInputSchema)
+		.output(AdminManualIdentitySummarySchema),
 
 	setUserAccountTier: oc
 		.route({
@@ -1195,4 +1228,36 @@ export const adminContract = {
 		})
 		.input(AdminGrantQreditsToEnpInputSchema)
 		.output(AdminGrantQreditsToEnpResultSchema),
+
+	listNotarizedDocumentBackfills: oc
+		.route({
+			method: "GET",
+			path: "/admin/notarized-document-backfill",
+			summary:
+				"List DocOnChain notarized projects and local verify backfill readiness (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListNotarizedDocumentsInputSchema)
+		.output(AdminListNotarizedDocumentsResultSchema),
+
+	backfillNotarizedDocument: oc
+		.route({
+			method: "POST",
+			path: "/admin/notarized-document-backfill/backfill",
+			summary:
+				"Archive sealed PDF and/or fetch DocOnChain vault document code for one project (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminBackfillNotarizedDocumentInputSchema)
+		.output(AdminBackfillNotarizedDocumentResultSchema),
+
+	backfillNotarizedDocumentsBatch: oc
+		.route({
+			method: "POST",
+			path: "/admin/notarized-document-backfill/backfill-batch",
+			summary: "Backfill the next incomplete notarized documents (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminBackfillNotarizedDocumentsBatchInputSchema)
+		.output(AdminBackfillNotarizedDocumentsBatchResultSchema),
 }

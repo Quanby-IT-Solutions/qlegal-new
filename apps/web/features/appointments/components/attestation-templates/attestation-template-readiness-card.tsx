@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { Alert02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import type {
 	AttestationPrincipalCapacity,
@@ -53,6 +55,7 @@ export function AttestationTemplateReadinessCard({
 	initialSigningMode,
 	initialSignerCount = "individual",
 	initialPrincipalCapacity = "individual",
+	layout = "card",
 	className,
 }: {
 	readiness: AttestationTemplateReadiness | undefined
@@ -63,12 +66,66 @@ export function AttestationTemplateReadinessCard({
 	initialSigningMode?: NotarialAttestationSigningMode
 	initialSignerCount?: AttestationSignerCount
 	initialPrincipalCapacity?: AttestationPrincipalCapacity
+	/** `inline`: one alert line on the compact lobby — same copy, same Set attestation template action. */
+	layout?: "card" | "inline"
 	className?: string
 }) {
 	const [editorOpen, setEditorOpen] = React.useState(false)
 	const missing = readiness?.missing ?? []
 	const firstMissing = missing[0]
 	const act = initialNotarizationType ?? firstMissing?.notarizationType ?? "acknowledgment"
+
+	const editorDialog = (
+		<AttestationTemplateEditorDialog
+			open={editorOpen}
+			onOpenChange={setEditorOpen}
+			initialNotarizationType={act}
+			initialRole={firstMissing?.role ?? initialRole}
+			initialSessionMode={firstMissing?.sessionMode ?? initialSessionMode}
+			initialSigningMode={firstMissing?.signingMode ?? initialSigningMode}
+			initialSignerCount={firstMissing?.signerCount ?? initialSignerCount}
+			initialPrincipalCapacity={firstMissing?.principalCapacity ?? initialPrincipalCapacity}
+		/>
+	)
+
+	if (layout === "inline") {
+		return (
+			<div
+				data-testid="lobby-template-alert"
+				className={cn(
+					"border-destructive/30 bg-destructive/5 text-destructive flex items-center gap-2.5 rounded-xl border px-3 py-2.5",
+					className
+				)}
+			>
+				<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-5 shrink-0" aria-hidden />
+				<div className="min-w-0 flex-1 text-[13px] leading-snug">
+					<p className="text-sm font-semibold">Missing attestation template</p>
+					{compact ? (
+						<p>Set the required checkbox statement before notarizing.</p>
+					) : missing.length > 0 ? (
+						missing.map(item => (
+							<p
+								key={`${item.notarizationType}-${item.role}-${item.sessionMode}-${item.signingMode}`}
+							>
+								{item.label ||
+									`${ATTESTATION_ACT_SETUP_LABELS[item.notarizationType]} (${item.role})`}
+							</p>
+						))
+					) : (
+						<p>Required attestation template has not been set for this act.</p>
+					)}
+				</div>
+				<Button
+					type="button"
+					className="h-11 max-w-[120px] shrink-0 rounded-xl px-3 text-center text-[13px] leading-tight font-semibold whitespace-normal"
+					onClick={() => setEditorOpen(true)}
+				>
+					Set attestation template
+				</Button>
+				{editorDialog}
+			</div>
+		)
+	}
 
 	return (
 		<div
@@ -101,16 +158,7 @@ export function AttestationTemplateReadinessCard({
 			<Button type="button" size="sm" onClick={() => setEditorOpen(true)}>
 				Set attestation template
 			</Button>
-			<AttestationTemplateEditorDialog
-				open={editorOpen}
-				onOpenChange={setEditorOpen}
-				initialNotarizationType={act}
-				initialRole={firstMissing?.role ?? initialRole}
-				initialSessionMode={firstMissing?.sessionMode ?? initialSessionMode}
-				initialSigningMode={firstMissing?.signingMode ?? initialSigningMode}
-				initialSignerCount={firstMissing?.signerCount ?? initialSignerCount}
-				initialPrincipalCapacity={firstMissing?.principalCapacity ?? initialPrincipalCapacity}
-			/>
+			{editorDialog}
 		</div>
 	)
 }

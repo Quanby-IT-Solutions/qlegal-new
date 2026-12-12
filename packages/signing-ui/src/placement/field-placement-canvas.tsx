@@ -4,10 +4,9 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import {
 	Calendar,
 	CheckIcon,
-	CheckSquare,
 	ChevronDown,
 	ChevronUp,
-	Circle,
+	Eye,
 	FileStack,
 	LayoutTemplate,
 	LetterTextIcon,
@@ -36,7 +35,7 @@ import { Document } from "@repo/signing-ui/pdf"
 
 import { clampDocumentZoom, DOCUMENT_ZOOM_MAX, DOCUMENT_ZOOM_MIN } from "../document-zoom.js"
 import { nextRotation, rotatedContentStyle } from "../field-rotation.js"
-import { computeFitScale } from "../fit-scale.js"
+import { AUTO_FIT_MOBILE_BREAKPOINT, computeFitScale, defaultFitScale } from "../fit-scale.js"
 import { PdfZoomPageLayers } from "../pdf-zoom-page-layers.js"
 import { useDocumentZoomGestures } from "../use-document-zoom-gestures.js"
 import { useIsMobile } from "../use-mobile.js"
@@ -51,10 +50,13 @@ import {
 } from "./cross-page-drag.js"
 import {
 	createLocalFieldId,
+	isPlaceableFieldType,
 	isPlaceholderEmail,
 	isServerOwnedField,
 	recipientColorAt,
 	signerFieldLabel,
+	UNSAVABLE_FIELD_TYPES_NOTICE,
+	unsavableLayoutSkipMessage,
 	type DocumentField,
 	type FieldType,
 	type Recipient,
@@ -226,6 +228,12 @@ interface FieldPlacementCanvasProps {
 	/** Host validation for the completion action. */
 	doneDisabled?: boolean
 	doneDisabledReason?: string
+	/**
+	 * Opens the host's read-only preview of the placed fields. When set, a Preview
+	 * button sits beside the completion action. It is optional and never gates
+	 * `onDone`.
+	 */
+	onPreview?: () => void
 	/** Null starts with no field tool selected. */
 	initialFieldType?: FieldType | null
 	isSaving?: boolean
@@ -320,18 +328,6 @@ const FIELD_TYPES = [
 		label: "Email",
 		icon: Mail,
 		defaultSize: { width: 200, height: 40 },
-	},
-	{
-		value: "CHECKBOX",
-		label: "Checkbox",
-		icon: CheckSquare,
-		defaultSize: { width: 20, height: 20 },
-	},
-	{
-		value: "RADIO",
-		label: "Radio",
-		icon: Circle,
-		defaultSize: { width: 20, height: 20 },
 	},
 ] as const
 
@@ -432,6 +428,7 @@ export function FieldPlacementCanvas({
 	doneLabel = "Done",
 	doneDisabled = false,
 	doneDisabledReason,
+	onPreview,
 	initialFieldType = "SIGNATURE",
 	isSaving: isSavingProp = false,
 }: FieldPlacementCanvasProps) {
@@ -467,7 +464,7 @@ export function FieldPlacementCanvas({
 	 * that scrolled out of reach — neither the phone layout nor the desktop
 	 * one. The full-screen shell is the right answer for that whole range.
 	 */
-	const isMobile = useIsMobile(1280)
+	const isMobile = useIsMobile(AUTO_FIT_MOBILE_BREAKPOINT)
 	const {
 		visualScale: pageScale,
 		liveRatio,
@@ -507,7 +504,9 @@ export function FieldPlacementCanvas({
 	const pendingSaveFieldsRef = useRef<DocumentField[] | null>(null)
 	/** Shared in-flight save promise so callers coalesce instead of stacking PUTs. */
 	const saveInFlightRef = useRef<Promise<void> | null>(null)
-	const [selectedFieldType, setSelectedFieldType] = useState<string>(initialFieldType ?? "")
+	const [selectedFieldType, setSelectedFieldType] = useState<string>(
+		initialFieldType && isPlaceableFieldType(initialFieldType) ? initialFieldType : ""
+	)
 	/**
 	 * The first recipient a field can actually be placed for.
 	 *
@@ -671,7 +670,7 @@ export function FieldPlacementCanvas({
 
 		// Mobile always fills width. Desktop fills width too, but never above
 		// 100% — large monitors keep the default, smaller panes scale down.
-		const next = isMobile ? fitScale : Math.min(1, fitScale)
+		const next = defaultFitScale(fitScale, isMobile)
 		commitFit(next)
 	}, [isMobile, pageSize, commitFit])
 
@@ -739,11 +738,11 @@ export function FieldPlacementCanvas({
 	 * Whether a field may be plotted for this recipient id.
 	 *
 	 * Any recipient on the document, the notary included: on a real affidavit
-	 * the notary also signs the jurat block on the source page, so the
+	 * the notary may also sign the jurat block on the source page, so the
 	 * initiator may place fields for them. What stays off limits is the locked
 	 * certificate slot (server-owned) and layout-template ROLES, which keep
-	 * excluding the notary — see `plottableRecipients`. A notarized document
-	 * also NEEDS one notary signature in its body before release.
+	 * excluding the notary — see `plottableRecipients`. ENP body signature is
+	 * optional — the locked certificate slot covers notarization.
 	 */
 	const isPlottableRecipient = useCallback(
 		(recipientId: string) => recipientsWithColors.some(recipient => recipient.id === recipientId),
@@ -793,7 +792,14 @@ export function FieldPlacementCanvas({
 								// redundant: the input schema has no `purpose`, so the row
 								// would come back as a second, unlocked, hand-placed copy of
 								// the notary's signature box.
-								const savable = next.filter(field => !isServerOwnedField(field))
+								// Radio and Checkbox are dropped the same way: the API
+								// rejects them, and silently removing them from the working
+								// copy would hide leftover layout data. They stay visible
+								// until the user deletes them; only the save payload omits
+								// them, so the rest of the set can still be persisted.
+								const savable = next.filter(
+									field => !isServerOwnedField(field) && isPlaceableFieldType(field.type)
+								)
 								const measured = pageSizeRef.current
 								await onSaveFields(
 									measured
@@ -1005,10 +1011,14 @@ export function FieldPlacementCanvas({
 			return
 		}
 
+		const fieldType = FIELD_TYPES.find(ft => ft.value === fieldTypeValue)
+		if (!fieldType) {
+			return
+		}
+
 		setSelectedFieldType(fieldTypeValue)
 		setIsPlacingField(true)
-		const fieldType = FIELD_TYPES.find(ft => ft.value === fieldTypeValue)
-		toast.info(`Click on the document to place a ${fieldType?.label.toLowerCase()} field`)
+		toast.info(`Click on the document to place a ${fieldType.label.toLowerCase()} field`)
 	}
 
 	/**
@@ -1598,12 +1608,17 @@ export function FieldPlacementCanvas({
 				pageCount: Math.min(numPages || 1, fieldablePageCount ?? Number.POSITIVE_INFINITY),
 			})
 
-			if (result.fields.length === 0) {
+			const unsavable = result.fields.filter(field => !isPlaceableFieldType(field.type))
+			const placeable = result.fields.filter(field => isPlaceableFieldType(field.type))
+
+			if (placeable.length === 0) {
 				toast.error("Nothing could be placed from that layout", {
 					description:
-						result.unfilledRoles.length > 0
-							? `No recipient for: ${result.unfilledRoles.join(", ")}`
-							: undefined,
+						unsavable.length > 0
+							? unsavableLayoutSkipMessage(unsavable.length)
+							: result.unfilledRoles.length > 0
+								? `No recipient for: ${result.unfilledRoles.join(", ")}`
+								: undefined,
 				})
 				return
 			}
@@ -1614,19 +1629,21 @@ export function FieldPlacementCanvas({
 			// dropping the notary's locked slot from the working copy would make
 			// it vanish from the canvas until the next refetch even though the
 			// server never lost it.
-			commitFields([...fields.filter(isServerOwnedField), ...(result.fields as DocumentField[])])
+			// Radio/Checkbox entries are skipped rather than placed, so auto-save
+			// of the rest is not blocked. The stored layout itself is not changed.
+			commitFields([...fields.filter(isServerOwnedField), ...(placeable as DocumentField[])])
 			setIsApplyLayoutOpen(false)
 
 			const pageMissing = result.skipped.find(entry => entry.reason === "PAGE_MISSING")?.count ?? 0
-			toast.success(
-				`Placed ${result.fields.length} ${result.fields.length === 1 ? "field" : "fields"}`,
-				{
-					description:
-						pageMissing > 0
-							? `${pageMissing} skipped — this document has fewer pages than the layout.`
-							: "Press Ctrl+Z to undo.",
-				}
-			)
+			const details = [
+				pageMissing > 0
+					? `${pageMissing} skipped — this document has fewer pages than the layout.`
+					: null,
+				unsavable.length > 0 ? unsavableLayoutSkipMessage(unsavable.length) : null,
+			].filter((part): part is string => part !== null)
+			toast.success(`Placed ${placeable.length} ${placeable.length === 1 ? "field" : "fields"}`, {
+				description: details.length > 0 ? details.join(" ") : "Press Ctrl+Z to undo.",
+			})
 		} catch (error) {
 			toast.error(saveFailureMessage(error, "Could not apply the layout"))
 		} finally {
@@ -1879,10 +1896,21 @@ export function FieldPlacementCanvas({
 	 * `rail` = compact desktop column. `sheet` = mobile bottom sheet ordered
 	 * Who → What → Layouts → List.
 	 */
+	const unsavablePlottedFields = plottedFields.filter(field => !isPlaceableFieldType(field.type))
+
 	const renderTools = (mode: "rail" | "sheet") => {
 		const isRail = mode === "rail"
 		return (
 			<div className={isRail ? "flex h-full min-h-0 flex-col gap-3" : "space-y-5"}>
+				{unsavablePlottedFields.length > 0 ? (
+					<p
+						role="status"
+						data-testid="unsavable-fields-notice"
+						className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+					>
+						{UNSAVABLE_FIELD_TYPES_NOTICE}
+					</p>
+				) : null}
 				<section className="space-y-2">
 					<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wide">
 						Who
@@ -2800,6 +2828,15 @@ export function FieldPlacementCanvas({
 							{placementHint}
 						</div>
 					) : null}
+					{unsavablePlottedFields.length > 0 && !toolsExpanded ? (
+						<p
+							role="status"
+							data-testid="unsavable-fields-notice"
+							className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-[11px] text-amber-950"
+						>
+							{UNSAVABLE_FIELD_TYPES_NOTICE}
+						</p>
+					) : null}
 				</header>
 
 				<div
@@ -2983,6 +3020,19 @@ export function FieldPlacementCanvas({
 									</span>
 									<ChevronUp className="size-3.5 shrink-0 opacity-70" aria-hidden />
 								</Button>
+								{onPreview ? (
+									<Button
+										type="button"
+										variant="outline"
+										size="icon"
+										className="size-11 shrink-0 rounded-full"
+										onClick={onPreview}
+										aria-label="Preview"
+										title="Preview where the fields sit on the document"
+									>
+										<Eye className="size-4" />
+									</Button>
+								) : null}
 								{onDone && (
 									<CompletionTooltip
 										reason={doneDisabled ? doneDisabledReason : undefined}
@@ -3116,6 +3166,18 @@ export function FieldPlacementCanvas({
 							>
 								{placementHint}
 							</p>
+						) : null}
+						{onPreview ? (
+							<Button
+								type="button"
+								variant="outline"
+								className="h-9 w-full gap-1.5 rounded-full px-4 sm:w-auto sm:shrink-0"
+								onClick={onPreview}
+								title="Preview where the fields sit on the document"
+							>
+								<Eye className="size-4 shrink-0" />
+								<span className="truncate">Preview</span>
+							</Button>
 						) : null}
 						{onDone ? (
 							<CompletionTooltip

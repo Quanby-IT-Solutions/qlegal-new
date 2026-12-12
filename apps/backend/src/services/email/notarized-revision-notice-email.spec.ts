@@ -58,4 +58,21 @@ describe("T-015 corrected copy notice email", () => {
 		})
 		expect(principal.text).toContain("Ask your notary for it.")
 	})
+
+	it("T-015b: a certificate correction adds the field-names line, never values", () => {
+		const line = "Certificate details corrected: Act type, ENP name."
+		const mail = buildNotarizedRevisionNoticeEmail({
+			...ARGS,
+			includePasswordNote: false,
+			certificateLine: line,
+		})
+		for (const body of [mail.text, mail.html]) {
+			expect(body).toContain(line)
+			expect(body).not.toMatch(/maxwell|Operations Admin/i)
+		}
+		expect(mail.text.indexOf(line)).toBeLessThan(mail.text.indexOf("Reason:"))
+		expect(
+			buildNotarizedRevisionNoticeEmail({ ...ARGS, includePasswordNote: false }).text
+		).not.toContain("Certificate details corrected")
+	})
 })

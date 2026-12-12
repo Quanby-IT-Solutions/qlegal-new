@@ -301,7 +301,7 @@ export function buildConsultationTimeBlockBreakdown(
 		Number.isFinite(multRaw) && multRaw > 0 && multRaw !== 1 ? multRaw : null
 	const rateLabel = `${baseBlocks} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × ${perBlock} Qredit${perBlock === 1 ? "" : "s"}`
 	const label =
-		resolved != null ? `${rateLabel} × ${Math.round(resolved * 100)}%` : rateLabel
+		resolved !== null && resolved !== undefined ? `${rateLabel} × ${Math.round(resolved * 100)}%` : rateLabel
 	return [{ label, tokens }]
 }
 
@@ -527,6 +527,35 @@ export function estimateSessionTokenCharge(
 		kycTokens: 0,
 		totalTokens,
 		breakdown: [...buildSignerQreditBreakdown(roles), ...recordingBreakdown, ...uploadBreakdown],
+		meetingTimeNote: null,
+	}
+}
+
+/**
+ * RON-238: a Certified True Copy costs exactly 1 Qredit per request, charged to the ENP's
+ * wallet (no signer floor, no add-ons). The principal pays no platform fee for it.
+ */
+export const CTC_REQUEST_QREDITS = 1 as const
+
+/** RON-238: the ENP's single Qredit debit for one Certified True Copy request. */
+export function buildCtcRequestTokenDebits(enpUserId: string): SessionTokenDebit[] {
+	const enpId = enpUserId.trim()
+	if (!enpId) return []
+	return [{ userId: enpId, entryType: "session_fee", amountTokens: CTC_REQUEST_QREDITS }]
+}
+
+/** RON-238: Qredit estimate for one Certified True Copy request (always 1, ENP only). */
+export function ctcRequestTokenChargeEstimate(documentCount = 1): SessionTokenChargeEstimate {
+	return {
+		expectedSessionSignerCount: 1,
+		participantCount: 1,
+		documentCount: Math.max(0, Math.floor(documentCount)),
+		livenessTokens: 0,
+		documentTokens: 0,
+		livekitTokens: 0,
+		kycTokens: 0,
+		totalTokens: CTC_REQUEST_QREDITS,
+		breakdown: [{ label: "Certified True Copy request × 1 Qredit", tokens: CTC_REQUEST_QREDITS }],
 		meetingTimeNote: null,
 	}
 }

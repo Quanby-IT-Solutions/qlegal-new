@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import {
 	bytesForUploadLimitMb,
+	PRESIGNED_PDF_NOTICE,
 	type DocumentReviewRequest,
 	type ReplacementSignerStatus,
 } from "@repo/contracts"
@@ -22,30 +23,40 @@ import {
 	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
 } from "@/features/appointments/lib/convert-file-to-pdf"
+import { pdfFileHasPriorSignature } from "@/features/appointments/lib/presigned-pdf"
 import {
 	uploadDocumentReviewFile,
 	uploadDocumentReviewFileForClient,
 	uploadOpenDocumentFile,
 } from "@/features/appointments/lib/upload-appointment-file"
 
+import { useUploadDocumentReviewFileVersionMutation } from "../api/document-review.hooks"
 import {
+	dismissReplacementFailureBanner,
 	isReplacementChangesSessionSignersError,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID,
 	replacementChangesSessionSignersToastMessage,
+	showReplacementFailureBanner,
 } from "../lib/replacement-changes-session-signers"
-import { useUploadDocumentReviewFileVersionMutation } from "../api/document-review.hooks"
 import {
 	replacementRequiresUnsigned,
 	replacementSigners,
 	ReplaceSignerStatusDialog,
 } from "./replace-signer-status-dialog"
 
-/** Client or assigned ENP may add versions once the quote is paid (the server enforces it). */
+/** RON-150: shown instead of file controls on a Certified True Copy. */
+export const CTC_SOURCE_COPY_LOCKED_NOTE =
+	"This copy is taken from the ENB record and can't be changed."
+
+/**
+ * Client or assigned ENP may add versions once the quote is paid (the server enforces it).
+ * Never on a Certified True Copy (RON-150).
+ */
 export function canUploadReviewFileVersion(
-	request: Pick<DocumentReviewRequest, "status">,
+	request: Pick<DocumentReviewRequest, "status"> & { ctc?: DocumentReviewRequest["ctc"] },
 	viewer: "client" | "assigned-enp" | "other"
 ): boolean {
-	return viewer !== "other" && request.status === "approved"
+	return viewer !== "other" && !request.ctc && request.status === "approved"
 }
 
 interface UploadReviewFileVersionButtonProps {
@@ -126,20 +137,19 @@ export function UploadReviewFileVersionButton({
 			toast.success(
 				`Uploaded a new version of ${target.displayName ?? "the document"}. Please review it before proceeding.`
 			)
+			dismissReplacementFailureBanner(request.id)
+			if (await pdfFileHasPriorSignature(pdf)) toast.info(PRESIGNED_PDF_NOTICE)
 			setPending(null)
 		} catch (e) {
 			toast.error(
-				replacementChangesSessionSignersToastMessage(
-					e,
-					viewer,
-					"Could not upload the new version"
-				),
+				replacementChangesSessionSignersToastMessage(e, viewer, "Could not upload the new version"),
 				{
 					id: isReplacementChangesSessionSignersError(e)
 						? REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID
 						: `replace-review-file:${request.id}`,
 				}
 			)
+			showReplacementFailureBanner(e, viewer, "Could not upload the new version", request.id)
 		} finally {
 			inFlightRef.current = false
 			setUploading(false)

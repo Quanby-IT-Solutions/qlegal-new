@@ -26,7 +26,7 @@ export function SessionChargesExportButtons({
 }: {
 	exportInput: SessionChargesExportInput
 	paymentStatus?: MeetingPaymentStatus | null
-	size?: "sm" | "xs"
+	size?: "sm" | "xs" | "lg"
 	className?: string
 	/** Stop collapsible trigger from toggling when clicking export. */
 	onPointerDown?: (e: React.PointerEvent) => void

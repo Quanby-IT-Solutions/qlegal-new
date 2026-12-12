@@ -1,4 +1,9 @@
-import { legacyEdstFeePhp, parseEdstAmountPhp, parseQuotedFeePhp } from "@repo/contracts"
+import {
+	edstQuotedAmountPhp,
+	legacyEdstFeePhp,
+	parseEdstAmountPhp,
+	parseQuotedFeePhp,
+} from "@repo/contracts"
 
 export type QuotationEdstLine = {
 	/** Inclusive notarial fee for this document, when the caller is splitting a quote. */
@@ -9,6 +14,11 @@ export type QuotationEdstLine = {
 	 * null or omitted means an older stored row that never saved an amount.
 	 */
 	edstAmountPhp?: number | string | null
+	/**
+	 * Per-stamp amounts (e03f4c997). Quote drafts carry only these now, so they win over the
+	 * legacy single amount; a blank draft amount counts as ₱0, never the legacy ₱30 fallback.
+	 */
+	edstStamps?: ReadonlyArray<{ amountPhp?: number | string | null } | null | undefined> | null
 }
 
 /**
@@ -18,12 +28,17 @@ export type QuotationEdstLine = {
  * as whole pesos — the same granularity the amount field stores.
  */
 export function resolveQuotationEdstPhp(line: QuotationEdstLine): number {
+	// Persisted document total wins when present (already amount × quantity).
+	if (typeof line.edstAmountPhp === "number" && Number.isFinite(line.edstAmountPhp)) {
+		return parseEdstAmountPhp(line.edstAmountPhp)
+	}
+	// Draft stamps: one shared row is per-stamp × quantity.
+	if (line.edstStamps && line.edstStamps.length > 0) {
+		return edstQuotedAmountPhp(line.edstStamps, line.edstCount)
+	}
 	const raw = line.edstAmountPhp
 	if (typeof raw === "string") {
 		if (raw.trim() === "") return 0
-		return parseEdstAmountPhp(raw)
-	}
-	if (typeof raw === "number" && Number.isFinite(raw)) {
 		return parseEdstAmountPhp(raw)
 	}
 	return legacyEdstFeePhp(line.edstCount ?? 0)

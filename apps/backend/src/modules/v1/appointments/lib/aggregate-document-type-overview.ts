@@ -4,6 +4,7 @@ import {
 	isNotarizationActInstrumentLabel,
 	isRecognizedInstrumentTitle,
 } from "./known-document-instruments"
+import { isSessionRecordingDocumentType } from "./resolve-instrument-document-type"
 
 export interface DocumentTypeOverviewRow {
 	appointmentId: string
@@ -21,7 +22,7 @@ function normalizeInstrumentLabel(value: string | null | undefined): string | nu
 	const trimmed = value?.trim()
 	if (
 		!trimmed ||
-		trimmed === "SESSION_RECORDING" ||
+		isSessionRecordingDocumentType(trimmed) ||
 		looksLikeUploadedFilename(trimmed) ||
 		isNotarizationActInstrumentLabel(trimmed)
 	) {

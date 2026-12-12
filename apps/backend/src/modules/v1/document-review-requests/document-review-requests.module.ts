@@ -1,6 +1,7 @@
 import { forwardRef, Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
+import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
 
 import { ClientBillingModule } from "../client-billing/client-billing.module"
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
@@ -34,6 +35,7 @@ import { SignerAccountSearchService } from "./signer-account-search.service"
 		FilesModule,
 		forwardRef(() => IenAttestationModule),
 		MessagesModule,
+		NotarizedPdfArchiveModule,
 		QuicksignModule,
 		QuoteEinvoiceModule,
 		QuoteExternalPaymentModule,

@@ -17,6 +17,7 @@ import {
 	resolveQsignBackdropTimeoutMs,
 	type QsignBackdropFailure,
 } from "./backdrop-failure"
+import { signingUiTypeFromApiField } from "./signing-field-ui-type"
 
 /** Shown when replaceSigningFields returns 409 after the first signature. */
 export const PLACEMENT_FROZEN_MESSAGE = "Fields can't be changed after the first signature."
@@ -63,13 +64,6 @@ const UI_FIELD_TYPES = {
 	TEXT: "text",
 	NAME: "text",
 	EMAIL: "text",
-} as const
-
-const API_FIELD_TYPES = {
-	signature: "SIGNATURE",
-	initials: "INITIAL",
-	date: "DATE",
-	text: "TEXT",
 } as const
 
 export function isQsignSigningProvider(value: string | null | undefined): boolean {
@@ -191,6 +185,12 @@ export type QsignNotarialBackdrop = {
 	url: string
 	/** Only pages up to here may carry fields; the rest is the certificate. */
 	contentPageCount: number
+	/** Contract Affecting Land: the certificate pages take fields too. */
+	certificateFieldable?: boolean
+	/** Text fields the ENP must plot for themselves on the certificate (land blanks). */
+	certificateTextFieldsRequired?: number
+	/** Contract Affecting Land: this open placed certificate fields; re-read the field list. */
+	certificateFieldsPlaced?: boolean
 	/** Frame parts (header, seal card, page label) this preview leaves off a page, and why. */
 	frameSkips: FrameSkip[]
 	release: () => void
@@ -247,6 +247,11 @@ export async function loadQsignNotarialBackdropOutcome(
 			backdrop: {
 				url,
 				contentPageCount: backdrop.contentPageCount,
+				...(backdrop.certificateFieldable ? { certificateFieldable: true } : {}),
+				...(backdrop.certificateTextFieldsRequired
+					? { certificateTextFieldsRequired: backdrop.certificateTextFieldsRequired }
+					: {}),
+				...(backdrop.certificateFieldsPlaced ? { certificateFieldsPlaced: true } : {}),
 				frameSkips: backdrop.frameSkips ?? [],
 				release: () => URL.revokeObjectURL(url),
 			},
@@ -280,7 +285,7 @@ function toSigningUiField(
 ): SigningUiField {
 	return {
 		id: field.id,
-		type: API_FIELD_TYPES[field.type],
+		type: signingUiTypeFromApiField(field),
 		label: field.label ?? "",
 		pageNumber: field.page,
 		x: field.x,

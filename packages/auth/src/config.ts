@@ -1,7 +1,7 @@
 import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
-import { APIError, createAuthMiddleware } from "better-auth/api"
+import { APIError, createAuthMiddleware, getOAuthState } from "better-auth/api"
 import { emailOTP, openAPI } from "better-auth/plugins"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
@@ -28,6 +28,7 @@ import {
 	PASSWORD_MAX_LENGTH,
 	PASSWORD_MIN_LENGTH,
 } from "./password-policy.js"
+import { signupChannelFromOAuthState, signupChannelFromRequest } from "./signup-channel.js"
 
 /**
  * Type-safe environment variable validation for Auth package
@@ -102,6 +103,18 @@ function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: stri
 	if (!clientId.endsWith(".apps.googleusercontent.com")) return null
 
 	return { clientId, clientSecret }
+}
+
+/**
+ * Better Auth's OAuth state for the current request (set when the provider callback parses
+ * `state`), or null outside a request or when there is none. Never throws into account creation.
+ */
+async function readOAuthState(): Promise<unknown> {
+	try {
+		return await getOAuthState()
+	} catch {
+		return null
+	}
 }
 
 export type AuthUserCreatedPayload = {
@@ -817,13 +830,19 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 							emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 						},
 					}),
-					after: async user => {
+					after: async (user, context) => {
+						// Partner page sign-ups (JuanNotario, PRC): recorded here, from the creating request only, so
+						// the tag cannot be added by anything the user sends later.
+						const signupChannel =
+							signupChannelFromRequest(context) ??
+							signupChannelFromOAuthState(context, await readOAuthState())
 						// Re-apply the default in case a database's column default disagrees with the flag.
 						await db
 							.update(users)
 							.set({
 								emailVerified: true,
 								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
+								...(signupChannel ? { signupChannel } : {}),
 								updatedAt: new Date(),
 							})
 							.where(eq(users.id, user.id))

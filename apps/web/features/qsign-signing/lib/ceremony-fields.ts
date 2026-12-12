@@ -1,12 +1,7 @@
 import type { SigningField } from "@repo/contracts"
 import { numberRepeatedLabels, signerFieldLabel, type SigningUiField } from "@repo/signing-ui"
 
-const API_FIELD_TYPES = {
-	signature: "SIGNATURE",
-	initials: "INITIAL",
-	date: "DATE",
-	text: "TEXT",
-} as const
+import { signingUiTypeFromApiField } from "./signing-field-ui-type"
 
 export type CeremonyRole = "principal" | "witness" | "enp"
 
@@ -71,6 +66,18 @@ export function canRotateCeremonyField(field: Pick<SigningUiField, "type" | "pur
 }
 
 /**
+ * Whether this ceremony role gets a rotate control at all (BC-14).
+ *
+ * Only the ENP. A client's plotted signature keeps the orientation the ENP
+ * placed it with: no rotate control on the overlay or in the field list, and
+ * the server refuses the call for anyone but the notary. Turning the phone
+ * only re-lays the page out; it never changes a field's stored rotation.
+ */
+export function ceremonyRoleMayRotate(role: CeremonyRole): boolean {
+	return role === "enp"
+}
+
+/**
  * One API row as the ceremony draws it.
  *
  * `signerName` is whose field it is. With it the label reads
@@ -78,7 +85,7 @@ export function canRotateCeremonyField(field: Pick<SigningUiField, "type" | "pur
  * certificate slot); without it the stored label is kept.
  */
 export function toCeremonyField(field: SigningField, signerName?: string | null): SigningUiField {
-	const type = API_FIELD_TYPES[field.type]
+	const type = signingUiTypeFromApiField(field)
 	return {
 		id: field.id,
 		type,

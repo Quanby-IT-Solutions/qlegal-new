@@ -80,6 +80,10 @@ type DocumentPreviewSourceProps = {
 	sidePanelExtra?: React.ReactNode
 	/** Called after the uploaded PDF's page dimensions are inspected. */
 	onPageSizeChange?: (summary: PdfPageSizeSummary | null) => void
+	/** Called with the page in view (1-based) and the page count as the reader scrolls. */
+	onVisiblePageChange?: (page: number, pageCount: number) => void
+	/** Hide the built-in "Download PDF" footer (a caller that shows its own download control). */
+	hideDownloadFooter?: boolean
 }
 
 export type DocumentPreviewWithKycPanelProps = DocumentPreviewSourceProps & {
@@ -104,11 +108,17 @@ export function meetingKycImageContentUrl(
 	apiBase: string,
 	meetingId: string,
 	subject: "client" | "enp",
-	side: "front" | "back"
+	side: "front" | "back",
+	/** Required for client KYC so requester-only docs resolve the first principal. */
+	documentId?: string | null
 ): string {
 	const base = apiBase.replace(/\/$/, "")
 	const segment = subject === "client" ? "client-kyc-id" : "enp-kyc-id"
-	return `${base}/v1/sessions/meetings/${encodeURIComponent(meetingId)}/${segment}/content?side=${side}`
+	const params = new URLSearchParams({ side })
+	if (subject === "client" && documentId?.trim()) {
+		params.set("documentId", documentId.trim())
+	}
+	return `${base}/v1/sessions/meetings/${encodeURIComponent(meetingId)}/${segment}/content?${params.toString()}`
 }
 
 function isMeetingKycContentUrl(url: string): boolean {
@@ -120,7 +130,7 @@ function isMeetingKycContentUrl(url: string): boolean {
 	}
 }
 
-async function fetchFileBlob(fileObjectId: string): Promise<Blob> {
+export async function fetchFileBlob(fileObjectId: string): Promise<Blob> {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const res = await fetch(`${apiBase}/v1/files/${encodeURIComponent(fileObjectId)}`, {
 		credentials: "include",
@@ -204,7 +214,7 @@ function KycIdFigure({ url, alt, caption }: { url: string; alt: string; caption:
 	)
 }
 
-async function downloadFile(fileObjectId: string, filename: string): Promise<void> {
+export async function downloadFile(fileObjectId: string, filename: string): Promise<void> {
 	const blob = await fetchFileBlob(fileObjectId)
 	const url = URL.createObjectURL(blob)
 	const trimmed = filename.trim() || "document"
@@ -293,6 +303,8 @@ export function DocumentPreviewWithKycPanel({
 	kyc = null,
 	sidePanelExtra = null,
 	onPageSizeChange,
+	onVisiblePageChange,
+	hideDownloadFooter = false,
 	active = true,
 	className,
 }: DocumentPreviewWithKycPanelProps) {
@@ -497,10 +509,11 @@ export function DocumentPreviewWithKycPanel({
 							title={`Document preview: ${title}`}
 							src={pdfUrl}
 							className="size-full min-h-[50vh] border-0"
+							onVisiblePageChange={onVisiblePageChange}
 						/>
 					) : null}
 				</div>
-				{!showKyc && canDownload ? (
+				{!showKyc && canDownload && !hideDownloadFooter ? (
 					<div className="border-border bg-background flex shrink-0 justify-end border-t px-4 py-3">
 						<Button
 							type="button"

@@ -29,10 +29,16 @@ describe("PostpaidUsageBreakdown admin mode", () => {
 		expect(source).not.toContain("Load more")
 		expect(source).not.toContain("flatMap(page => page.items)")
 		expect(source).toContain("usePostpaidUsageQuery({ statementId, periodKey }, 10, !isAdmin)")
-		expect(source).toContain(
-			"useAdminEnpPostpaidUsageQuery(adminUserId, { statementId, periodKey }, 10)"
-		)
+		expect(source).toContain("billingScope")
+		expect(source).toContain("periodOptionLabel")
+		expect(source).toContain("Firm bill")
 		expect(source).toContain("setPageIndex(0)")
+	})
+
+	it("labels firm periods in the admin period dropdown", () => {
+		expect(source).toContain('firmTag = period.billingScope === "firm" ? " · firm" : ""')
+		expect(source).toContain("usage:firm:")
+		expect(source).toContain("periodOptionValue")
 	})
 
 	it("opens monthly usage from Accounting Per ENP totals in a centered dialog", () => {

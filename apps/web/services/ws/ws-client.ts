@@ -141,6 +141,10 @@ export type QlegalServerToClientEvents = {
 		enpApprovalFinal?: boolean
 		/** A competing ENP claimed this open marketplace upload. */
 		approvedByOtherEnp?: boolean
+		/** Open-pool cancel: reason shown to the client (re-upload required). */
+		clientNotice?: string
+		/** Open-pool cancel: client must submit a new upload. */
+		reuploadRequired?: boolean
 		/** SE-5: unique per emit; dedupe key for at-most-once application. */
 		eventId?: string
 		/** SE-5: per-resource version; older values are stale. */

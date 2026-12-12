@@ -67,7 +67,7 @@ export function EnpSessionPolicyNotice({
 			<p>
 				Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You may
 				reschedule or apply your service payment to another booking with the same ENP. Review your
-				ENP's Payment Instructions &amp; Policy in Review Quote.
+				ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
 			</p>
 			<div
 				className={cn(

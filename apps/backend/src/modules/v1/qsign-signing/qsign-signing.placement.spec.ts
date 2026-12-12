@@ -124,18 +124,39 @@ describe("signature plotting coverage", () => {
 		role: "principal",
 	}
 	const enp = { type: "signature", signerUserId: "e", quicksignSignerId: null, role: "notary" }
-	it.each([[], [client], [enp], [{ ...client, type: "text" }, enp]])(
-		"rejects missing signatures: %j",
-		(...fields) => {
-			expect(signatureFieldsComplete(parties, fields as (typeof client)[], new Set(), scope)).toBe(
-				false
-			)
-		}
-	)
+	const enpCertificate = {
+		...enp,
+		purpose: "notary_certificate_signature" as const,
+	}
+	it.each([
+		[],
+		[enp],
+		[{ ...client, type: "text" }, enp],
+		[enpCertificate],
+	])("rejects missing client signatures: %j", (...fields) => {
+		expect(signatureFieldsComplete(parties, fields as (typeof client)[], new Set(), scope)).toBe(
+			false
+		)
+	})
+	it("accepts a client signature without an ENP body field", () => {
+		expect(signatureFieldsComplete(parties, [client], new Set(), scope)).toBe(true)
+	})
 	it("accepts signatures for both client and ENP", () => {
 		expect(signatureFieldsComplete(parties, [client, enp], new Set(), scope)).toBe(true)
 	})
+	it("treats ENP body signature as optional beside the locked certificate slot", () => {
+		expect(
+			signatureFieldsComplete(parties, [client, enpCertificate], new Set(), scope)
+		).toBe(true)
+		expect(
+			signatureFieldsComplete(parties, [client, enp, enpCertificate], new Set(), scope)
+		).toBe(true)
+	})
 	it("exempts parties already signed on upload", () => {
 		expect(signatureFieldsComplete(parties, [enp], new Set(["client"]), scope)).toBe(true)
+		expect(signatureFieldsComplete(parties, [], new Set(["client"]), scope)).toBe(true)
+	})
+	it("rejects an empty signer list", () => {
+		expect(signatureFieldsComplete([], [client], new Set(), scope)).toBe(false)
 	})
 })

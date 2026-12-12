@@ -151,7 +151,7 @@ const config: NextConfig = {
 		 */
 		turbopackFileSystemCacheForDev: false,
 		/**
-		 * Low-memory production build (the 16 GB staging host has no swap; `next build --webpack`
+		 * Low-memory production build (the 16 GB staging host has 8 GB swap; `next build --webpack`
 		 * was OOM-killed at ~12.8 GB RSS). `webpackMemoryOptimizations` trades slightly slower
 		 * compiles for a smaller webpack heap/cache. `cpus: 1` stops Next from spawning one
 		 * static-generation/compile worker per core, each with its own copy of the module graph.

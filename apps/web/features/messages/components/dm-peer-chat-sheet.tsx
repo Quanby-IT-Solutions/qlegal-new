@@ -36,7 +36,8 @@ import {
 	SheetTitle,
 } from "@/core/components/ui/sheet"
 import { Spinner } from "@/core/components/ui/spinner"
-import { getInitials } from "@/core/lib/utils"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn, getInitials } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
 import {
@@ -161,9 +162,10 @@ interface DmPeerChatSheetProps {
 	/**
 	 * `sheet` docks the chat to the right edge (document review). `modal` centres
 	 * it over the page, which is what the consultation directory wants: the chat
-	 * belongs to the card you clicked, not to a side rail.
+	 * belongs to the card you clicked, not to a side rail. `inline` renders the chat
+	 * as a plain panel inside the page (Send quote page); `open` controls whether it loads.
 	 */
-	presentation?: "sheet" | "modal"
+	presentation?: "sheet" | "modal" | "inline"
 }
 
 export function DmPeerChatSheet({
@@ -179,9 +181,14 @@ export function DmPeerChatSheet({
 	presentation = "sheet",
 }: DmPeerChatSheetProps) {
 	const isModal = presentation === "modal"
-	const HeaderWrapper = isModal ? DialogHeader : SheetHeader
-	const HeaderTitle = isModal ? DialogTitle : SheetTitle
-	const HeaderDescription = isModal ? DialogDescription : SheetDescription
+	const isInline = presentation === "inline"
+	const HeaderWrapper = isInline ? InlineChatHeader : isModal ? DialogHeader : SheetHeader
+	const HeaderTitle = isInline ? InlineChatTitle : isModal ? DialogTitle : SheetTitle
+	const HeaderDescription = isInline
+		? InlineChatDescription
+		: isModal
+			? DialogDescription
+			: SheetDescription
 	const queryClient = useQueryClient()
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
@@ -506,9 +513,7 @@ export function DmPeerChatSheet({
 				onSent?.(id)
 			} catch (error) {
 				if (file) setPendingFileFailed(true)
-				toast.error(
-					error instanceof Error && error.message.trim() ? error.message : "Could not send message."
-				)
+				toast.error(getOrpcMutationErrorMessage(error, "Could not send message."))
 			} finally {
 				setUploading(false)
 				setOpening(false)
@@ -519,7 +524,7 @@ export function DmPeerChatSheet({
 	}
 
 	const header = (
-		<HeaderWrapper className="shrink-0 border-b px-4 py-3 pr-12">
+		<HeaderWrapper className={cn("shrink-0 border-b px-4 py-3", isInline ? "pr-4" : "pr-12")}>
 			<div className="flex items-center gap-3">
 				<Avatar size="sm">
 					<AvatarImage src={peerImage ?? undefined} />
@@ -706,6 +711,18 @@ export function DmPeerChatSheet({
 		</div>
 	)
 
+	if (isInline) {
+		return (
+			<div
+				data-testid="dm-peer-chat-inline"
+				className="bg-background flex h-full min-h-0 w-full flex-col overflow-hidden"
+			>
+				{header}
+				{body}
+			</div>
+		)
+	}
+
 	if (isModal) {
 		return (
 			<Dialog open={open} onOpenChange={onOpenChange}>
@@ -868,4 +885,17 @@ function DmMessageBubble({
 			</Chat.Bubble>
 		</div>
 	)
+}
+
+/** Header shims for the inline panel: dialog/sheet titles need their dialog context. */
+function InlineChatHeader({ className, ...props }: React.ComponentProps<"div">) {
+	return <div className={cn("flex flex-col gap-1.5", className)} {...props} />
+}
+
+function InlineChatTitle({ className, ...props }: React.ComponentProps<"h2">) {
+	return <h2 className={cn("text-foreground font-medium", className)} {...props} />
+}
+
+function InlineChatDescription({ className, ...props }: React.ComponentProps<"p">) {
+	return <p className={cn("text-muted-foreground text-sm", className)} {...props} />
 }

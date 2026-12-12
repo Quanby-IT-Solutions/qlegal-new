@@ -11,7 +11,7 @@ type SignerRef = {
 const PAGE_EDGE_EPSILON = 0.01
 
 export const PLOTTING_INCOMPLETE_MESSAGE =
-	"Finish plotting signature fields for the ENP and every client who still needs to sign."
+	"Finish plotting signature fields for every client who still needs to sign."
 export const PLOTTING_SENT_MESSAGE =
 	"Signature fields have been sent for signing and can no longer be edited."
 
@@ -22,22 +22,27 @@ export function signatureFieldsComplete(
 		signerUserId: string | null
 		quicksignSignerId: string | null
 		role: string
+		/** Locked notary certificate slot — never counts as a hand-placed signature. */
+		purpose?: string | null
 	}[],
 	preSignedSignerIds: ReadonlySet<string>,
 	scope: SigningScope
 ): boolean {
-	const required = signers.filter(signer => !preSignedSignerIds.has(signer.id))
-	return (
-		required.length > 0 &&
-		required.every(signer =>
-			fields.some(
-				field =>
-					field.type === "signature" &&
-					field.role === signer.role &&
-					(scope.kind === "meeting"
-						? field.signerUserId === signer.userId
-						: field.quicksignSignerId === signer.id)
-			)
+	if (signers.length === 0) return false
+	// ENP body signature is optional — the locked certificate slot covers notarization.
+	// Non-notary parties who still sign each need a hand-placed signature.
+	const required = signers.filter(
+		signer => !preSignedSignerIds.has(signer.id) && signer.role !== "notary"
+	)
+	const handPlaced = fields.filter(field => !field.purpose)
+	return required.every(signer =>
+		handPlaced.some(
+			field =>
+				field.type === "signature" &&
+				field.role === signer.role &&
+				(scope.kind === "meeting"
+					? field.signerUserId === signer.userId
+					: field.quicksignSignerId === signer.id)
 		)
 	)
 }

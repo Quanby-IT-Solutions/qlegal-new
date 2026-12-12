@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
@@ -11,8 +11,10 @@ vi.mock("../lib/review-file-actions", () => ({
 	downloadReviewFile: vi.fn(() => Promise.resolve()),
 }))
 
+const routerPush = vi.hoisted(() => vi.fn())
+
 vi.mock("next/navigation", () => ({
-	useRouter: () => ({ push: vi.fn() }),
+	useRouter: () => ({ push: routerPush }),
 }))
 
 // Unmocked, these hooks need a QueryClientProvider. No test here drives payment proof or EDST state.
@@ -21,13 +23,27 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByUnreviewedDetails: () => false,
 }))
 
+const paymentStatusMock = vi.hoisted(() => ({
+	data: undefined as
+		| {
+				paid?: boolean
+				externalPayment?: { proofStatus: "awaiting_proof" | "submitted" | "rejected" }
+		  }
+		| undefined,
+}))
+
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
-	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
+	useBookingQuotePaymentStatusQuery: () => ({ data: paymentStatusMock.data }),
 	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 vi.mock("@/features/appointments/components/external-payment-review-card", () => ({
-	ExternalPaymentReviewCard: () => null,
+	ExternalPaymentReviewCard: (props: { variant?: string }) =>
+		props.variant === "confirmed-readonly" ? (
+			<div>Payment confirmed</div>
+		) : (
+			<div>Direct payment review</div>
+		),
 }))
 
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
@@ -41,6 +57,12 @@ vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
 vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
 	DmPeerUnreadBadge: ({ peerUserId }: { peerUserId: string | null }) => (
 		<span data-testid="dm-peer-unread-badge" data-peer={peerUserId ?? ""} />
+	),
+}))
+
+vi.mock("./ctc-decision-panel", () => ({
+	CtcDecisionPanel: (props: { viewerIsAssignedEnp: boolean }) => (
+		<div data-testid="ctc-decision-panel" data-assigned={String(props.viewerIsAssignedEnp)} />
 	),
 }))
 
@@ -112,6 +134,10 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 }
 
 describe("DocumentReviewCard", () => {
+	beforeEach(() => {
+		paymentStatusMock.data = undefined
+	})
+
 	it("opens the send quote dialog for ENPs instead of routing to the upload page", () => {
 		const onSendQuote = vi.fn()
 		const r = request({ clientAcceptedEnpAt: "2026-09-04T00:30:00.000Z" })
@@ -193,6 +219,69 @@ describe("DocumentReviewCard", () => {
 
 		expect(screen.getByText("Awaiting client acceptance")).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Send payment notice" })).not.toBeInTheDocument()
+	})
+
+	const ctcFixture = (stage: "paid_ready" | "approved_awaiting_payment") =>
+		({
+			stage,
+			referenceNo: "CTC-20261203-TEST",
+			registryActId: "act-1",
+			supportingFiles: {
+				validIdFileObjectId: "id-1",
+				actingOnBehalf: false,
+				authorityFileObjectId: null,
+				principalCopyFileObjectId: null,
+			},
+		}) satisfies NonNullable<DocumentReviewRequest["ctc"]>
+
+	it("RON-187: on CTC paid_ready removes Send payment notice, waiting banner, and proof review card", () => {
+		paymentStatusMock.data = {
+			paid: true,
+			externalPayment: { proofStatus: "submitted" },
+		}
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					quoteAppointmentId: "apt_1",
+					quotePaymentChannel: "external",
+					quoteTotalPhp: 200,
+					ctc: ctcFixture("paid_ready"),
+				})}
+				isEnp
+				viewerUserId="enp_123"
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
+		expect(screen.queryByText("Awaiting client payment")).toBeNull()
+		expect(screen.queryByText("Direct payment review")).toBeNull()
+		// RON-200: the read-only Direct payment card is gone too.
+		expect(screen.queryByText("Payment confirmed")).toBeNull()
+	})
+
+	it("RON-187: while CTC proof is submitted, keeps Confirm card and removes Send payment notice", () => {
+		paymentStatusMock.data = {
+			paid: false,
+			externalPayment: { proofStatus: "submitted" },
+		}
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					quoteAppointmentId: "apt_1",
+					quotePaymentChannel: "external",
+					quoteTotalPhp: 200,
+					ctc: ctcFixture("approved_awaiting_payment"),
+				})}
+				isEnp
+				viewerUserId="enp_123"
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: "Send payment notice" })).toBeNull()
+		expect(screen.queryByText("Awaiting client payment")).toBeNull()
+		expect(screen.getByText("Direct payment review")).toBeVisible()
 	})
 
 	it("does not offer Approve for open-pool uploads", () => {
@@ -441,6 +530,27 @@ describe("DocumentReviewCard", () => {
 
 		expect(screen.getByText("Returned to the notary pool")).toBeInTheDocument()
 		expect(screen.getByText("Please re-upload page 2 — it is unreadable.")).toBeInTheDocument()
+	})
+
+	it("tells the client to re-upload when an open-pool upload is cancelled", async () => {
+		const user = userEvent.setup()
+		routerPush.mockClear()
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "cancelled",
+					rejectionReason:
+						"This upload was removed from Available Documents after several notaries declined it. Please upload a new document (check IEN vs REN and your meeting time).",
+				})}
+			/>
+		)
+
+		expect(screen.getByText("Please upload again")).toBeInTheDocument()
+		expect(screen.getByText(/several notaries declined/i)).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: "Reupload" }))
+		expect(routerPush).toHaveBeenCalledWith(
+			"/transactions/create?fromCancelled=review_123"
+		)
 	})
 
 	it("reads the reason off either field for declined terminal statuses", () => {
@@ -1017,5 +1127,44 @@ describe("review file signer summary on the appointment card", () => {
 
 		await user.click(screen.getByRole("button", { name: "Review spa.pdf" }))
 		expect(screen.getByRole("dialog")).toHaveTextContent("spa.pdf")
+	})
+})
+
+describe("DocumentReviewCard — Certified True Copy (RON-154)", () => {
+	const ctc = {
+		stage: "under_review",
+		referenceNo: "CTC-20261129-ABCDEF",
+		registryActId: "act-1",
+		supportingFiles: {
+			validIdFileObjectId: "id-1",
+			actingOnBehalf: false,
+			authorityFileObjectId: null,
+			principalCopyFileObjectId: null,
+		},
+	} as unknown as DocumentReviewRequest["ctc"]
+
+	it("never offers the booking Send quote on a CTC", () => {
+		for (const status of ["pending", "quote_sent"] as const) {
+			const { unmount } = render(
+				<DocumentReviewCard
+					request={request({ status, ctc })}
+					isEnp
+					viewerUserId="enp_123"
+					onSendQuote={vi.fn()}
+				/>
+			)
+			expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+			unmount()
+		}
+	})
+
+	it("lets only the originating ENP decide; a secretary or other ENP-role viewer sees status only", () => {
+		const { unmount } = render(
+			<DocumentReviewCard request={request({ ctc })} isEnp viewerUserId="enp_123" />
+		)
+		expect(screen.getByTestId("ctc-decision-panel")).toHaveAttribute("data-assigned", "true")
+		unmount()
+		render(<DocumentReviewCard request={request({ ctc })} isEnp viewerUserId="secretary_9" />)
+		expect(screen.getByTestId("ctc-decision-panel")).toHaveAttribute("data-assigned", "false")
 	})
 })

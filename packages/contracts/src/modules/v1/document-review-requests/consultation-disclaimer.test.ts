@@ -13,33 +13,34 @@ const consultation = {
 }
 
 /**
- * The disclaimer is a condition of the request, not a screen in front of it.
- *
- * A client is told the platform is not their lawyer before they book. If that only holds in
- * the browser, it holds for as long as someone does not call the API directly — and for no
- * longer than the next time the form is refactored.
+ * The Book Consultation form no longer shows the Online Consultation Disclaimer, so the API
+ * must not demand it. Older clients may still send `disclaimerAccepted`; it is ignored.
  */
-describe("accepting the Online Consultation Disclaimer", () => {
-	it("is required to request a consultation", () => {
-		const refused = CreateDocumentReviewRequestSchema.safeParse(consultation)
+describe("the retired Online Consultation Disclaimer", () => {
+	it("is not required to request a consultation", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse(consultation)
 
-		expect(refused.success).toBe(false)
-		expect(JSON.stringify(refused.error?.issues)).toContain("disclaimerAccepted")
-
-		const unticked = CreateDocumentReviewRequestSchema.safeParse({
-			...consultation,
-			disclaimerAccepted: false,
-		})
-		expect(unticked.success).toBe(false)
+		expect(result.success).toBe(true)
 	})
 
-	it("lets a consultation through once accepted", () => {
-		const accepted = CreateDocumentReviewRequestSchema.safeParse({
+	it("is ignored when an older client sends it, ticked or not", () => {
+		for (const disclaimerAccepted of [true, false]) {
+			const result = CreateDocumentReviewRequestSchema.safeParse({
+				...consultation,
+				disclaimerAccepted,
+			})
+			expect(result.success).toBe(true)
+		}
+	})
+
+	it("still needs the requested time chosen in Find a Lawyer", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
 			...consultation,
-			disclaimerAccepted: true,
+			proposedSlots: [],
 		})
 
-		expect(accepted.success).toBe(true)
+		expect(result.success).toBe(false)
+		expect(JSON.stringify(result.error?.issues)).toContain("proposedSlots")
 	})
 
 	it("asks nothing of a notarization, which has no such disclaimer", () => {

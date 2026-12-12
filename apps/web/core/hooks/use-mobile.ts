@@ -17,6 +17,11 @@ function getIsMobileSnapshot(): boolean {
 	return window.innerWidth < MOBILE_BREAKPOINT
 }
 
+/** Non-hook read of the same breakpoint, for code that runs outside React (event handlers). */
+export function isMobileViewport(): boolean {
+	return typeof window !== "undefined" && getIsMobileSnapshot()
+}
+
 export function useIsMobile(): boolean {
 	return useSyncExternalStore(subscribeToViewport, getIsMobileSnapshot, () => false)
 }
