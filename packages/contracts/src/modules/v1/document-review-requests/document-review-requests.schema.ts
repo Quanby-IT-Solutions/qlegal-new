@@ -1084,15 +1084,24 @@ export function signingDetailsAwaitNotarySigners(
 		| {
 				clientPartyCount?: number | null
 				signersPendingNotary?: boolean | null
+				parties?: ReadonlyArray<{ requesterOnly?: boolean | null }> | null
 		  }
 		| null
 		| undefined
 ): boolean {
-	return (
-		details?.signersPendingNotary === true &&
-		typeof details.clientPartyCount === "number" &&
-		details.clientPartyCount >= 1
-	)
+	if (
+		details?.signersPendingNotary !== true ||
+		typeof details.clientPartyCount !== "number" ||
+		details.clientPartyCount < 1
+	) {
+		return false
+	}
+	// The uploader is already the only signer the client counted (or every counted signer is
+	// listed): there is nobody left for the notary to collect, so the quote can go out as is.
+	if (details.parties && signingPartyCount(details.parties) >= details.clientPartyCount) {
+		return false
+	}
+	return true
 }
 
 /** Signers on a document: every party except a requester-only uploader. */
@@ -1111,7 +1120,7 @@ export function quoteSignerCountChange(
 		| {
 				clientPartyCount?: number | null
 				signersPendingNotary?: boolean | null
-				parties: ReadonlyArray<unknown>
+				parties?: ReadonlyArray<{ requesterOnly?: boolean | null }> | null
 		  }
 		| null
 		| undefined
@@ -1119,9 +1128,7 @@ export function quoteSignerCountChange(
 	if (!details || typeof details.clientPartyCount !== "number") return null
 	// The notary has not named the signers yet, so there is no quoted list to compare.
 	if (signingDetailsAwaitNotarySigners(details)) return null
-	const quotedCount = signingPartyCount(
-		details.parties as ReadonlyArray<{ requesterOnly?: boolean | null }>
-	)
+	const quotedCount = signingPartyCount(details.parties)
 	if (quotedCount === details.clientPartyCount) return null
 	return { clientCount: details.clientPartyCount, quotedCount }
 }
@@ -1222,6 +1229,7 @@ export function applyQuoteSigningParties(
 		return party
 	})
 
+	const offset = parties[0]?.requesterOnly ? 1 : 0
 	const draft: DocumentSigningDetails = withPersistedPartySigningStatus({
 		mode: options.signingMode === "pre_signed" ? "pre_signed" : "live",
 		partyStructure: parties.length > 1 ? "multiple" : "individual",
@@ -1240,11 +1248,17 @@ export function applyQuoteSigningParties(
 	if (!parsed.success) {
 		const issue = parsed.error.issues[0]
 		const partyIndex = issue?.path?.[0] === "parties" ? Number(issue.path[1]) : Number.NaN
-		const label = Number.isFinite(partyIndex) ? `Signer ${partyIndex + 1}: ` : ""
+		const label = Number.isFinite(partyIndex) ? `Signer ${partyIndex + 1 - offset}: ` : ""
 		return { ok: false, message: `${label}${issue?.message ?? "Invalid signers."}`.trim() }
 	}
 	const emailError = witnessPartyEmailErrors(parsed.data, options.clientEmail)[0]
-	if (emailError) return { ok: false, message: emailError.replace(/^Party /, "Signer ") }
+	if (emailError) {
+		// A requester-only uploader is not a signer, so the first listed signer is Signer 1.
+		return {
+			ok: false,
+			message: emailError.replace(/^Party (\d+)/, (_, n: string) => `Signer ${Number(n) - offset}`),
+		}
+	}
 	return { ok: true, details: parsed.data }
 }
 

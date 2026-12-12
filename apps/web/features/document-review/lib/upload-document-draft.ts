@@ -914,7 +914,8 @@ function clientCountOnlySigningDetails(
 		parties: [party],
 		...(draft.mode ? { notarizationMode: draft.mode } : {}),
 		clientPartyCount: count,
-		signersPendingNotary: true,
+		// The uploader alone is the only signer: nobody is left for the notary to collect.
+		...(notSigner || count > 1 ? { signersPendingNotary: true } : {}),
 	})
 }
 

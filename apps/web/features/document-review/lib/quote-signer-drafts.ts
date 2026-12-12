@@ -147,9 +147,11 @@ export function quoteSignerDisplayNumber(
 /** The signer list goes out with the quote when the ENP changed it or still has to fill it in. */
 export function quoteSignersMustBeSent(
 	signers: readonly QuoteSignerDraft[],
-	seeded: readonly QuoteSignerDraft[]
+	seeded: readonly QuoteSignerDraft[],
+	/** The stored details still carry `signersPendingNotary`: the ENP's list must confirm it. */
+	pendingNotary = false
 ): boolean {
-	return quoteSignersAwaitNotary(seeded) || quoteSignersChanged(signers, seeded)
+	return pendingNotary || quoteSignersAwaitNotary(seeded) || quoteSignersChanged(signers, seeded)
 }
 
 /** Same shape as stored parties, for the existing party list, seat and status helpers. */

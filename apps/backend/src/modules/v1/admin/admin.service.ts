@@ -193,10 +193,7 @@ import {
 	hvManualDecisionReady,
 	kycArtifactsMissing,
 } from "../onboarding/hyperverge-manual-review-sync.service"
-import {
-	hypervergeRecordMissing,
-	sqlHypervergeRecordNotMissing,
-} from "../onboarding/lib/hyperverge-txn-not-found"
+import { hypervergeRecordMissing } from "../onboarding/lib/hyperverge-txn-not-found"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import {
 	atomicCreditTokenWalletAgainstDebt,
@@ -214,6 +211,7 @@ import {
 } from "../sub-org-admin-invite/lib/invite-token"
 import { WalletService } from "../wallet/wallet.service"
 import {
+	countsAsPendingVerification,
 	resolveAdminIdentityStatus,
 	latestRejectionAtByUser,
 	shouldIncludeIdentityAuditTxn,
@@ -1261,6 +1259,80 @@ export class AdminService {
 		})
 	}
 
+	/**
+	 * Same cases as /admin/identity-audit "waiting" — excludes orphaned HyperVerge IDs
+	 * (`transaction_not_found`) and other rows already hidden from that queue.
+	 */
+	private async countPendingVerifications(userIds?: string[]): Promise<number> {
+		if (userIds && userIds.length === 0) return 0
+
+		const txnWhere = userIds
+			? and(isNull(hypervergeTransactions.deletedAt), inArray(hypervergeTransactions.userId, userIds))
+			: isNull(hypervergeTransactions.deletedAt)
+
+		const rows = await db
+			.select({
+				userId: hypervergeTransactions.userId,
+				status: hypervergeTransactions.status,
+				rawResponseJson: hypervergeTransactions.rawResponseJson,
+				createdAt: hypervergeTransactions.createdAt,
+				updatedAt: hypervergeTransactions.updatedAt,
+			})
+			.from(hypervergeTransactions)
+			.where(txnWhere)
+
+		if (rows.length === 0) return 0
+
+		const scopedUserIds = [...new Set(rows.map(t => t.userId))]
+		const [enpRows, clientRows] = await Promise.all([
+			db
+				.select({
+					userId: enpProfiles.userId,
+					identityStatus: enpProfiles.identityStatus,
+				})
+				.from(enpProfiles)
+				.where(inArray(enpProfiles.userId, scopedUserIds)),
+			db
+				.select({
+					userId: clientProfiles.userId,
+					identityStatus: clientProfiles.identityStatus,
+				})
+				.from(clientProfiles)
+				.where(inArray(clientProfiles.userId, scopedUserIds)),
+		])
+		const enpByUserId = new Map(enpRows.map(row => [row.userId, row]))
+		const clientByUserId = new Map(clientRows.map(row => [row.userId, row]))
+		const latestRejectionByUserId = latestRejectionAtByUser(
+			rows.map(t => ({
+				userId: t.userId,
+				workflowRaw: t.rawResponseJson,
+				adminStatus: mapHypervergeTxnToAdminStatus(t.status, t.rawResponseJson),
+				decidedAt: t.updatedAt,
+			}))
+		)
+
+		let pending = 0
+		for (const t of rows) {
+			const adminStatus = mapHypervergeTxnToAdminStatus(t.status, t.rawResponseJson)
+			if (
+				countsAsPendingVerification({
+					workflowRaw: t.rawResponseJson,
+					adminStatus,
+					userVerified: userHasVerifiedIdentity(
+						enpByUserId.get(t.userId),
+						clientByUserId.get(t.userId)
+					),
+					createdAt: t.createdAt,
+					latestRejectionAt: latestRejectionByUserId.get(t.userId) ?? null,
+					hvDecisionReady: hvManualDecisionReady(t.rawResponseJson),
+				})
+			) {
+				pending += 1
+			}
+		}
+		return pending
+	}
+
 	async getDashboardStats(ctx?: QlegalSessionContext | null) {
 		const now = new Date()
 		const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
@@ -1274,17 +1346,7 @@ export class AdminService {
 		const [userActive] = await db.select({ n: count() }).from(users).where(isNull(users.deletedAt))
 		const [enpTotal] = await db.select({ n: count() }).from(enpProfiles)
 		const [clientTotal] = await db.select({ n: count() }).from(clientProfiles)
-		const [hvPending] = await db
-			.select({ n: count() })
-			.from(hypervergeTransactions)
-			.where(
-				and(
-					isNull(hypervergeTransactions.deletedAt),
-					eq(hypervergeTransactions.status, "needs_review"),
-					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') <> 'liveness'`,
-					sqlHypervergeRecordNotMissing
-				)
-			)
+		const pendingVerifications = await this.countPendingVerifications()
 		const [orgActive] = await db
 			.select({ n: count() })
 			.from(subOrgs)
@@ -1325,7 +1387,7 @@ export class AdminService {
 			activeUsers: Number(userActive?.n ?? 0),
 			totalEnps: Number(enpTotal?.n ?? 0),
 			totalClients: Number(clientTotal?.n ?? 0),
-			pendingVerifications: Number(hvPending?.n ?? 0),
+			pendingVerifications,
 			activeSubOrgs: Number(orgActive?.n ?? 0),
 			totalPayments: Number(payTotal?.n ?? 0),
 			revenueThisMonth,
@@ -1372,21 +1434,7 @@ export class AdminService {
 			.select({ n: count() })
 			.from(clientProfiles)
 			.where(inArray(clientProfiles.firmSubOrgId, subOrgIds))
-		const [hvPending] =
-			tenantUserIds.length === 0
-				? [{ n: 0 }]
-				: await db
-						.select({ n: count() })
-						.from(hypervergeTransactions)
-						.where(
-							and(
-								inArray(hypervergeTransactions.userId, tenantUserIds),
-								isNull(hypervergeTransactions.deletedAt),
-								eq(hypervergeTransactions.status, "needs_review"),
-								sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') <> 'liveness'`,
-								sqlHypervergeRecordNotMissing
-							)
-						)
+		const pendingVerifications = await this.countPendingVerifications(tenantUserIds)
 		const [orgActive] = await db
 			.select({ n: count() })
 			.from(subOrgs)
@@ -1422,7 +1470,7 @@ export class AdminService {
 			activeUsers: Number(userActive?.n ?? 0),
 			totalEnps: Number(enpTotal?.n ?? 0),
 			totalClients: Number(clientTotal?.n ?? 0),
-			pendingVerifications: Number(hvPending?.n ?? 0),
+			pendingVerifications,
 			activeSubOrgs: Number(orgActive?.n ?? 0),
 			totalPayments: paymentRows.length,
 			revenueThisMonth,

@@ -103,3 +103,25 @@ export function shouldIncludeIdentityAuditTxn(input: {
 	}
 	return true
 }
+
+/** Matches the identity-audit "waiting" tab status check (needs KYC review). */
+export function isWaitingIdentityAuditStatus(status: HypervergeAdminStatus): boolean {
+	return status === "needs_review" || status === "pending" || status === "in_progress"
+}
+
+/**
+ * Dashboard "Pending Verifications" — same cases as identity-audit waiting queue:
+ * included by {@link shouldIncludeIdentityAuditTxn}, and either waiting status or a
+ * HyperVerge manual decision ready to sync.
+ */
+export function countsAsPendingVerification(input: {
+	workflowRaw: unknown
+	adminStatus: HypervergeAdminStatus
+	userVerified: boolean
+	createdAt?: Date
+	latestRejectionAt?: Date | null
+	hvDecisionReady: boolean
+}): boolean {
+	if (!shouldIncludeIdentityAuditTxn(input)) return false
+	return isWaitingIdentityAuditStatus(input.adminStatus) || input.hvDecisionReady
+}
