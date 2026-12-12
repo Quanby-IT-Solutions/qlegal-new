@@ -12,4 +12,8 @@ describe("AuthProfileService platform admin phone wiring", () => {
 	it("returns users.phoneE164 for platform-role profile fallback", () => {
 		expect(source).toContain("phone: userRow.phoneE164 ?? null")
 	})
+
+	it("copies users.phone_e164 onto a new client profile at sign-up", () => {
+		expect(source).toMatch(/insert\(clientProfiles\)[\s\S]*?phoneE164:\s*userRow\.phoneE164/)
+	})
 })

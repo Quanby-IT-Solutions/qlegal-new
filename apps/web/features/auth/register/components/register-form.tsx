@@ -18,6 +18,7 @@ import {
 	FieldSeparator,
 } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
+import { sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { PasswordRequirements } from "@/features/auth/components/password-requirements"
@@ -25,6 +26,7 @@ import { SignupLegalConsent } from "@/features/auth/components/signup-legal-cons
 import { SocialLoginButtons } from "@/features/auth/components/social-login-buttons"
 import { readPostLoginRedirectFromQuery } from "@/features/auth/lib/post-login-redirect"
 
+import { RegisterMobileSchema } from "../api/register-mobile"
 import { useRegisterMutation } from "../api/register.hooks"
 import { RegisterSchema } from "../api/register.schema"
 
@@ -49,6 +51,7 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 			lastName: "",
 			suffix: "",
 			email: "",
+			mobileNumber: "",
 			password: "",
 		},
 		validators: {
@@ -208,6 +211,38 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 												aria-invalid={isInvalid}
 												placeholder="m@example.com"
 												autoComplete="email"
+												required
+												disabled={isPending}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+
+							<form.Field
+								name="mobileNumber"
+								validators={{
+									onBlur: RegisterMobileSchema,
+									onSubmit: RegisterMobileSchema,
+								}}
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor={field.name}>Mobile number</FieldLabel>
+											<Input
+												id={field.name}
+												name={field.name}
+												type="tel"
+												inputMode="tel"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(sanitizePhoneInput(e.target.value))}
+												aria-invalid={isInvalid}
+												placeholder="09XXXXXXXXX or +639XXXXXXXXX"
+												autoComplete="tel"
+												maxLength={32}
 												required
 												disabled={isPending}
 											/>

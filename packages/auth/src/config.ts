@@ -13,6 +13,12 @@ import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.j
 import { claimPendingSecretaryInvite } from "./claim-pending-secretary-invite.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
 import {
+	emailSignUpPhoneForInsert,
+	isEmailSignUpPath,
+	normalizeEmailSignUpMobile,
+	requireEmailSignUpMobile,
+} from "./email-signup-mobile.js"
+import {
 	GoogleSignUpTracker,
 	isGoogleSignUpRequest,
 	type AuthGoogleSignUpPayload,
@@ -699,6 +705,25 @@ function passwordPolicyPlugin() {
 	}
 }
 
+function emailSignUpMobilePlugin() {
+	return {
+		id: "email-sign-up-mobile",
+		hooks: {
+			before: [
+				{
+					matcher(context: { path?: string }) {
+						return isEmailSignUpPath(context.path)
+					},
+					handler: createAuthMiddleware(async ctx => {
+						if (!isEmailSignUpPath(ctx.path)) return
+						requireEmailSignUpMobile(ctx.body)
+					}),
+				},
+			],
+		},
+	}
+}
+
 function passwordChangedAuditPlugin() {
 	return {
 		id: "password-changed-audit",
@@ -821,20 +846,29 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		databaseHooks: {
 			user: {
 				create: {
-					before: async user => ({
-						data: {
-							...user,
-							emailVerified: true,
-							// Super-admin controlled default; users can still change it in Settings → Security.
-							emailMfaEnabled: await getEmailMfaDefaultEnabled(),
-						},
-					}),
+					before: async (user, context) => {
+						// Email sign-up only. Google (and every other create) leaves phone unset.
+						const phoneE164 = emailSignUpPhoneForInsert(context)
+						return {
+							data: {
+								...user,
+								emailVerified: true,
+								// Super-admin controlled default; users can still change it in Settings → Security.
+								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
+								...(phoneE164 ? { phoneE164 } : {}),
+							},
+						}
+					},
 					after: async (user, context) => {
 						// Partner page sign-ups (JuanNotario, PRC): recorded here, from the creating request only, so
 						// the tag cannot be added by anything the user sends later.
 						const signupChannel =
 							signupChannelFromRequest(context) ??
 							signupChannelFromOAuthState(context, await readOAuthState())
+						// Email sign-up only. A Google create has no mobile field and must not clear a phone.
+						const phoneE164 = isEmailSignUpPath(context?.path)
+							? normalizeEmailSignUpMobile(context?.body)
+							: null
 						// Re-apply the default in case a database's column default disagrees with the flag.
 						await db
 							.update(users)
@@ -842,6 +876,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								emailVerified: true,
 								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 								...(signupChannel ? { signupChannel } : {}),
+								...(phoneE164 ? { phoneE164 } : {}),
 								updatedAt: new Date(),
 							})
 							.where(eq(users.id, user.id))
@@ -1026,6 +1061,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		plugins: [
 			authCookieCleanupPlugin(),
 			passwordPolicyPlugin(),
+			emailSignUpMobilePlugin(),
 			passwordChangedAuditPlugin(),
 			emailSignUpHandoffPlugin(),
 			{

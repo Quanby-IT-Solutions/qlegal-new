@@ -75,6 +75,39 @@ describe("useRegisterMutation", () => {
 		mocks.signUpEmail.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null })
 	})
 
+	it("rejects a missing mobile number before email sign-up", async () => {
+		const { result } = renderHook(() => useRegisterMutation(), { wrapper })
+		await expect(
+			result.current.mutateAsync({
+				email: "user@example.com",
+				firstName: "User",
+				middleName: "",
+				lastName: "One",
+				suffix: "",
+				mobileNumber: "",
+				password: "password123",
+			})
+		).rejects.toThrow(/contact number is required/i)
+		expect(mocks.signUpEmail).not.toHaveBeenCalled()
+	})
+
+	it("rejects an invalid mobile number before email sign-up", async () => {
+		const { result } = renderHook(() => useRegisterMutation(), { wrapper })
+		await expect(
+			result.current.mutateAsync({
+				email: "user@example.com",
+				firstName: "User",
+				middleName: "",
+				lastName: "One",
+				suffix: "",
+				mobileNumber: "+14155552671",
+				password: "password123",
+			})
+		).rejects.toThrow(/valid philippine mobile number/i)
+		expect(mocks.signUpEmail).not.toHaveBeenCalled()
+		expect(mocks.authProfileUpdate).not.toHaveBeenCalled()
+	})
+
 	it("uses a document reload after successful email sign-up", async () => {
 		const { result } = renderHook(() => useRegisterMutation(), { wrapper })
 
@@ -84,6 +117,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "One",
 			suffix: "",
+			mobileNumber: "09171234567",
 			password: "password123",
 		})
 
@@ -91,12 +125,14 @@ describe("useRegisterMutation", () => {
 			email: "user@example.com",
 			name: "User One",
 			password: "password123",
+			mobileNumber: "09171234567",
 		})
 		expect(mocks.authProfileEnsureClientProfile).toHaveBeenCalled()
 		expect(mocks.authProfileUpdate).toHaveBeenCalledWith({
 			firstName: "User",
 			middleName: "",
 			lastName: "One",
+			phone: "+639171234567",
 		})
 
 		await waitFor(() => {
@@ -117,6 +153,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "Client",
 			suffix: "",
+			mobileNumber: "09171234567",
 			password: "password123",
 		})
 		await waitFor(() =>
@@ -135,6 +172,7 @@ describe("useRegisterMutation", () => {
 			middleName: "Santos",
 			lastName: "Dela Cruz",
 			suffix: "Jr.",
+			mobileNumber: "+63 917 123 4567",
 			password: "password123",
 		})
 
@@ -142,11 +180,13 @@ describe("useRegisterMutation", () => {
 			email: "user@example.com",
 			name: "Juan Santos Dela Cruz Jr.",
 			password: "password123",
+			mobileNumber: "+63 917 123 4567",
 		})
 		expect(mocks.authProfileUpdate).toHaveBeenCalledWith({
 			firstName: "Juan",
 			middleName: "Santos",
 			lastName: "Dela Cruz Jr.",
+			phone: "+639171234567",
 		})
 	})
 
@@ -165,6 +205,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "Santos",
 			suffix: "",
+			mobileNumber: "09171234567",
 			password: "password123",
 		})
 
@@ -194,6 +235,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "Dela Cruz",
 			suffix: "",
+			mobileNumber: "09171234567",
 			password: "password123",
 		})
 
@@ -201,6 +243,7 @@ describe("useRegisterMutation", () => {
 			email: "juan@example.com",
 			name: "Juan Dela Cruz",
 			password: "password123",
+			mobileNumber: "09171234567",
 			fetchOptions: { headers: { "x-qlegal-signup-channel": "juannotaryo" } },
 		})
 		await waitFor(() => {
@@ -219,6 +262,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "Reyes",
 			suffix: "",
+			mobileNumber: "09171234567",
 			password: "password123",
 		})
 
@@ -226,6 +270,7 @@ describe("useRegisterMutation", () => {
 			email: "pro@example.com",
 			name: "Ana Reyes",
 			password: "password123",
+			mobileNumber: "09171234567",
 			fetchOptions: { headers: { "x-qlegal-signup-channel": "prc" } },
 		})
 	})
@@ -238,6 +283,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "Cruz",
 			suffix: "",
+			mobileNumber: "09171234567",
 			password: "password123",
 		})
 
@@ -245,6 +291,7 @@ describe("useRegisterMutation", () => {
 			email: "ofw@example.com",
 			name: "Ben Cruz",
 			password: "password123",
+			mobileNumber: "09171234567",
 			fetchOptions: { headers: { "x-qlegal-signup-channel": "dfa" } },
 		})
 	})

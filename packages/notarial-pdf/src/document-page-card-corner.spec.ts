@@ -231,8 +231,8 @@ describe("seal card is 6pt in from the visible bottom-right corner (QUA-567)", (
 				piece.x + piece.width <= card.x + card.width + 0.01 &&
 				piece.y + piece.height <= card.y + card.height + 0.01
 		)
-		// Border, seal, QR modules and name/lines are all inside.
-		expect(inside.length).toBeGreaterThan(50)
+		// Border, seal, QR image, and name lines. The QR is one image, not a module per cell.
+		expect(inside.length).toBeGreaterThan(5)
 		for (const piece of contentPieces(page)) {
 			expect(piece.x + piece.width).toBeLessThanOrEqual(595 + 0.01)
 			expect(piece.y).toBeGreaterThanOrEqual(-0.01)
