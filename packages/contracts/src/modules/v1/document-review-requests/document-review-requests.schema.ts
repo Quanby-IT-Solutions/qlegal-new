@@ -1120,7 +1120,7 @@ export function quoteSignerCountChange(
 		| {
 				clientPartyCount?: number | null
 				signersPendingNotary?: boolean | null
-				parties: ReadonlyArray<unknown>
+				parties?: ReadonlyArray<{ requesterOnly?: boolean | null }> | null
 		  }
 		| null
 		| undefined
@@ -1128,9 +1128,7 @@ export function quoteSignerCountChange(
 	if (!details || typeof details.clientPartyCount !== "number") return null
 	// The notary has not named the signers yet, so there is no quoted list to compare.
 	if (signingDetailsAwaitNotarySigners(details)) return null
-	const quotedCount = signingPartyCount(
-		details.parties as ReadonlyArray<{ requesterOnly?: boolean | null }>
-	)
+	const quotedCount = signingPartyCount(details.parties)
 	if (quotedCount === details.clientPartyCount) return null
 	return { clientCount: details.clientPartyCount, quotedCount }
 }
