@@ -11,6 +11,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
 import { loadPostpaidDefaultCreditLimitTokens } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 import { enpInFirm } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
@@ -55,6 +56,25 @@ export async function loadWorkspaceBillingInfo(
 
 export function billingScopeForWorkspace(kind: "firm" | "personal"): PostpaidBillingScope {
 	return kind === "firm" ? "firm" : "personal"
+}
+
+/** Parse comma-separated firm sub_org IDs that are never billed for monthly firm Qredits. */
+export function parsePostpaidBillingExemptFirmIds(
+	raw: string | undefined | null = env.POSTPAID_BILLING_EXEMPT_FIRM_SUB_ORG_IDS
+): Set<string> {
+	const ids = new Set<string>()
+	for (const part of (raw ?? "").split(",")) {
+		const id = part.trim()
+		if (id) ids.add(id)
+	}
+	return ids
+}
+
+/** True when this firm workspace should never receive a monthly firm postpaid statement. */
+export function isPostpaidBillingExemptFirm(firmSubOrgId: string): boolean {
+	const id = firmSubOrgId.trim()
+	if (!id) return false
+	return parsePostpaidBillingExemptFirmIds().has(id)
 }
 
 /** Member ENP user ids for a firm (current firmSubOrgId or legacy subOrgId). */

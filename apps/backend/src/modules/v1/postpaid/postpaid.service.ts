@@ -460,9 +460,19 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			}
 		}
 
+		const { isPostpaidBillingExemptFirm } = await import("./lib/firm-postpaid")
 		let created = 0
 		for (const firmSubOrgId of firmIds) {
 			try {
+				if (isPostpaidBillingExemptFirm(firmSubOrgId)) {
+					await this.forgiveExemptFirmUnbilledForPeriod({
+						firmSubOrgId,
+						periodStart,
+						periodEnd,
+						now,
+					})
+					continue
+				}
 				const made = await this.createFirmStatementForPeriod({
 					firmSubOrgId,
 					periodStart,
@@ -493,6 +503,117 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			}
 		}
 		return created
+	}
+
+	/**
+	 * Internal / company firms on POSTPAID_BILLING_EXEMPT_FIRM_SUB_ORG_IDS: clear unbilled
+	 * firm-workspace postpaid usage for the period without issuing a statement.
+	 */
+	private async forgiveExemptFirmUnbilledForPeriod(input: {
+		firmSubOrgId: string
+		periodStart: Date
+		periodEnd: Date
+		now: Date
+	}): Promise<number> {
+		const { firmSubOrgId, periodStart, periodEnd, now } = input
+		return db.transaction(async tx => {
+			const rows = await tx
+				.select({
+					id: clientTokenLedger.id,
+					userId: clientTokenLedger.userId,
+					postpaidTokens: clientTokenLedger.postpaidTokens,
+					metadata: clientTokenLedger.metadata,
+				})
+				.from(clientTokenLedger)
+				.where(
+					and(
+						eq(clientTokenLedger.workspaceSubOrgId, firmSubOrgId),
+						gt(clientTokenLedger.postpaidTokens, 0),
+						isNull(clientTokenLedger.postpaidStatementId),
+						lt(qreditUsageBillableAtCorrelated, periodEnd),
+						qreditUsageEndedSessionFilterCorrelated()
+					)
+				)
+
+			if (rows.length === 0) return 0
+
+			const byUser = new Map<string, number>()
+			let forgivenTokens = 0
+			for (const row of rows) {
+				const tokens = Math.max(0, Number(row.postpaidTokens) || 0)
+				if (tokens <= 0) continue
+				forgivenTokens += tokens
+				byUser.set(row.userId, (byUser.get(row.userId) ?? 0) + tokens)
+				const prior =
+					row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+						? (row.metadata as Record<string, unknown>)
+						: {}
+				await tx
+					.update(clientTokenLedger)
+					.set({
+						postpaidTokens: 0,
+						metadata: {
+							...prior,
+							postpaidBillingExemptForgiven: true,
+							postpaidBillingExemptFirmSubOrgId: firmSubOrgId,
+							postpaidBillingExemptForgivenAt: now.toISOString(),
+							postpaidBillingExemptForgivenTokens: tokens,
+						},
+					})
+					.where(eq(clientTokenLedger.id, row.id))
+			}
+
+			for (const [userId, userTokens] of byUser) {
+				const [wallet] = await tx
+					.select({ unbilled: clientTokenWallets.postpaidUnbilledTokens })
+					.from(clientTokenWallets)
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, firmSubOrgId)
+						)
+					)
+					.limit(1)
+					.for("update")
+				if (!wallet) continue
+				await tx
+					.update(clientTokenWallets)
+					.set({
+						postpaidUnbilledTokens: Math.max(0, (Number(wallet.unbilled) || 0) - userTokens),
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, firmSubOrgId)
+						)
+					)
+			}
+
+			await tx.insert(auditEvents).values({
+				actorUserId: null,
+				subOrgId: firmSubOrgId,
+				eventType: "postpaid_billing_exempt_forgiven",
+				targetTable: "sub_orgs",
+				targetId: firmSubOrgId,
+				payload: {
+					firmSubOrgId,
+					periodStart: periodStart.toISOString(),
+					periodEnd: periodEnd.toISOString(),
+					forgivenTokens,
+					byEnp: [...byUser.entries()].map(([userId, usageTokens]) => ({
+						userId,
+						usageTokens,
+					})),
+				},
+				occurredAt: now,
+			})
+
+			this.log.log(
+				`postpaid billing-exempt firm forgiven firm=${firmSubOrgId} tokens=${forgivenTokens}`
+			)
+			return forgivenTokens
+		})
 	}
 
 	/** One firm bill for all unattached firm-workspace ENP ledger rows in the period. */

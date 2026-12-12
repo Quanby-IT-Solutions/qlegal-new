@@ -17,12 +17,24 @@ function asRawRecord(raw: unknown): Record<string, unknown> {
 	return {}
 }
 
+/** Stamp written when Logs / artifacts confirm HyperVerge has no record for this txn id. */
+export const HYPERVERGE_TXN_NOT_FOUND = "transaction_not_found" as const
+
+/**
+ * SQL: exclude rows stamped HyperVerge-missing (same keys as {@link hypervergeRecordMissing}).
+ * Use in admin dashboard pending counts so Overview matches Identity Audit.
+ */
+export const sqlHypervergeRecordNotMissing = sql`
+	coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') <> ${HYPERVERGE_TXN_NOT_FOUND}
+	AND coalesce(${hypervergeTransactions.rawResponseJson}->>'kycArtifactsUnavailable', '') <> ${HYPERVERGE_TXN_NOT_FOUND}
+`
+
 /** True when Logs already decided HyperVerge has no record for this transaction ID. */
 export function hypervergeRecordMissing(raw: unknown): boolean {
 	const record = asRawRecord(raw)
 	return (
-		record.lastReconcileSkip === "transaction_not_found" ||
-		record.kycArtifactsUnavailable === "transaction_not_found"
+		record.lastReconcileSkip === HYPERVERGE_TXN_NOT_FOUND ||
+		record.kycArtifactsUnavailable === HYPERVERGE_TXN_NOT_FOUND
 	)
 }
 
@@ -145,9 +157,9 @@ export async function markHypervergeTxnNotFound(hvTransactionId: string): Promis
 		.set({
 			rawResponseJson: {
 				...prior,
-				lastReconcileSkip: "transaction_not_found",
+				lastReconcileSkip: HYPERVERGE_TXN_NOT_FOUND,
 				lastReconcileSkipAt: now.toISOString(),
-				kycArtifactsUnavailable: "transaction_not_found",
+				kycArtifactsUnavailable: HYPERVERGE_TXN_NOT_FOUND,
 				kycArtifactsUnavailableAt: now.toISOString(),
 			},
 			updatedAt: now,
@@ -173,8 +185,8 @@ export async function clearHypervergeTxnNotFound(hvTransactionId: string): Promi
 	if (!txn) return false
 
 	const prior = asRawRecord(txn.rawResponseJson)
-	const hadReconcileSkip = prior.lastReconcileSkip === "transaction_not_found"
-	const hadArtifactsSkip = prior.kycArtifactsUnavailable === "transaction_not_found"
+	const hadReconcileSkip = prior.lastReconcileSkip === HYPERVERGE_TXN_NOT_FOUND
+	const hadArtifactsSkip = prior.kycArtifactsUnavailable === HYPERVERGE_TXN_NOT_FOUND
 	if (!hadReconcileSkip && !hadArtifactsSkip) return false
 
 	const next = { ...prior }
