@@ -41,7 +41,7 @@ import {
 	type QlegalSessionContext,
 } from "@/common/session/qlegal-session.types"
 import {
-	buildDocumentPasswordDmBody,
+	buildDocumentReadyDmBody,
 	QUANBY_LEGAL_SYSTEM_SENDER,
 	type NotarizationModeLabel,
 } from "@/utils/quanby-legal-document-password-message"
@@ -469,24 +469,29 @@ export class MessagesService {
 		await this.assertDirectPeerAllowed(viewerUserId, peerUserId)
 	}
 
-	async postDocumentPasswordSystemMessage(args: {
+	/**
+	 * Notify ENP + principal that a notarized document is ready in Signed.
+	 * No open-password is included — sealed PDFs are not password-protected in-app.
+	 */
+	async postDocumentReadySystemMessage(args: {
 		enpUserId: string
 		principalUserId: string | null
 		documentTitle: string
-		documentPassword: string
 		notarizationMode?: NotarizationModeLabel | null
 		isPreSigned?: boolean | null
+		/** When set, dedupes per project so body copy changes do not re-post. */
+		projectId?: string | null
 	}): Promise<boolean> {
 		const enpUserId = args.enpUserId.trim()
 		const principalUserId = args.principalUserId?.trim() || ""
-		const documentPassword = args.documentPassword.trim()
-		if (!documentPassword) return false
+		const projectId = args.projectId?.trim() || ""
 
 		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
-		const content = buildDocumentPasswordDmBody(args.documentTitle, documentPassword, {
+		const content = buildDocumentReadyDmBody(args.documentTitle, {
 			notarizationMode: args.notarizationMode,
 			isPreSigned: args.isPreSigned,
 		})
+		const dedupeKey = projectId ? `notarized-document-ready:${projectId}` : undefined
 
 		const recipients = new Set<string>()
 		if (enpUserId) recipients.add(enpUserId)
@@ -499,11 +504,25 @@ export class MessagesService {
 				systemUserId,
 				recipientUserId,
 				content,
+				dedupeKey,
 			})
 			posted = posted || delivered
 		}
 
 		return posted
+	}
+
+	/** @deprecated Use {@link postDocumentReadySystemMessage}. */
+	async postDocumentPasswordSystemMessage(args: {
+		enpUserId: string
+		principalUserId: string | null
+		documentTitle: string
+		documentPassword?: string
+		notarizationMode?: NotarizationModeLabel | null
+		isPreSigned?: boolean | null
+		projectId?: string | null
+	}): Promise<boolean> {
+		return this.postDocumentReadySystemMessage(args)
 	}
 
 	/**
