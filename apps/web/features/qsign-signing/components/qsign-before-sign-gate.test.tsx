@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { orpcClient } from "@/services/orpc/client"
 
-import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
+import { QSIGN_ASSENT_VERSION_ID } from "../lib/assent"
 import {
 	QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS,
 	QSIGN_BACKDROP_TIMEOUT_MS,
@@ -165,24 +165,12 @@ function renderEnp(beforeSign?: CeremonyBeforeSign) {
 	)
 }
 
-const ACCEPTED_TEXT = `Signing terms accepted (version ${QSIGN_ASSENT_VERSION_ID})`
-
-/** Rail checkbox (non-IEN-gate signers); once recorded it gives way to a confirmation line. */
-async function acceptConsent(user: ReturnType<typeof userEvent.setup>) {
-	if (screen.queryAllByText(ACCEPTED_TEXT).length > 0) return
-	const boxes = await screen.findAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING })
-	await user.click(boxes[0]!)
-	await waitFor(() => expect(acceptSigningAssent).toHaveBeenCalled())
-	await waitFor(() => expect(screen.queryAllByText(ACCEPTED_TEXT).length).toBeGreaterThan(0))
-}
-
 /** The collapsed phone dock (desktop rail and phone dock both mount in jsdom). */
 function mobileDock() {
 	return screen.getByRole("dialog", { name: "Signing dock" })
 }
 
-async function waitForSignNextEnabled(user: ReturnType<typeof userEvent.setup>) {
-	await acceptConsent(user)
+async function waitForSignNextEnabled() {
 	await waitFor(() => {
 		expect(within(mobileDock()).getByRole("button", { name: "Next field" })).toBeEnabled()
 	})
@@ -194,27 +182,21 @@ async function signNextField(user: ReturnType<typeof userEvent.setup>) {
 	await user.click(await within(mobileDock()).findByRole("button", { name: "Sign this field" }))
 }
 
-/** Stand-in for the IEN ENP certification card: records, then lets the field open. */
-function gate(
-	required: boolean,
-	record: () => Promise<void>,
-	includeAssent = false
-): CeremonyBeforeSign {
+/** Stand-in for a pinned before-sign card: records, then lets the field open. */
+function gate(required: boolean, record: () => Promise<void>): CeremonyBeforeSign {
 	return {
 		required,
-		includeAssent,
 		title: "Notarial certification",
-		render: ({ fieldLabel, needsAssent, acceptAssent, onConfirmed, onCancel }) => (
+		render: ({ fieldLabel, onConfirmed, onCancel }) => (
 			<div>
 				<p>Certify before {fieldLabel}</p>
-				{needsAssent ? <p>Terms owed</p> : null}
 				<button type="button" onClick={onCancel}>
 					Cancel certification
 				</button>
 				<button
 					type="button"
 					onClick={() => {
-						void (needsAssent ? acceptAssent() : Promise.resolve()).then(record).then(onConfirmed)
+						void record().then(onConfirmed)
 					}}
 				>
 					Confirm certification
@@ -251,7 +233,7 @@ describe("QsignSignerCeremony before-sign step (IEN ENP certification)", () => {
 		const user = userEvent.setup()
 		const record = vi.fn(async () => {})
 		renderEnp(gate(true, record))
-		await waitForSignNextEnabled(user)
+		await waitForSignNextEnabled()
 
 		await signNextField(user)
 		const card = await screen.findByTestId("anchored-field-card")
@@ -275,7 +257,7 @@ describe("QsignSignerCeremony before-sign step (IEN ENP certification)", () => {
 				vi.fn(async () => {})
 			)
 		)
-		await waitForSignNextEnabled(user)
+		await waitForSignNextEnabled()
 		await signNextField(user)
 		const card = await screen.findByTestId("anchored-field-card")
 		await user.click(within(card).getByRole("button", { name: "Cancel certification" }))
@@ -291,13 +273,13 @@ describe("QsignSignerCeremony before-sign step (IEN ENP certification)", () => {
 				vi.fn(async () => {})
 			)
 		)
-		await waitForSignNextEnabled(user)
+		await waitForSignNextEnabled()
 		await signNextField(user)
 		expect(await screen.findByRole("button", { name: "Provide signature" })).toBeInTheDocument()
 		expect(screen.queryByTestId("anchored-field-card")).toBeNull()
 	})
 
-	it("the desktop rail's Sign next field also goes through the certification", async () => {
+	it("Sign this field from the dock also goes through the certification", async () => {
 		const user = userEvent.setup()
 		renderEnp(
 			gate(
@@ -305,32 +287,11 @@ describe("QsignSignerCeremony before-sign step (IEN ENP certification)", () => {
 				vi.fn(async () => {})
 			)
 		)
-		await waitForSignNextEnabled(user)
-		expect(screen.getByText("0 of 1 field signed")).toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: "Sign next field" }))
+		await waitForSignNextEnabled()
+		await signNextField(user)
 		expect(await screen.findByTestId("anchored-field-card")).toBeInTheDocument()
 	})
 
-	it("ENP mode: fields open before the rail terms; the card records the terms, then the field opens", async () => {
-		const user = userEvent.setup()
-		const record = vi.fn(async () => {})
-		renderEnp(gate(true, record, true))
-		// No terms checkbox in the rail: the terms are asked in the field card.
-		await waitFor(() =>
-			expect(within(mobileDock()).getByRole("button", { name: "Next field" })).toBeEnabled()
-		)
-		expect(screen.queryByRole("checkbox", { name: QSIGN_ASSENT_WORDING })).toBeNull()
-
-		await signNextField(user)
-		const card = await screen.findByTestId("anchored-field-card")
-		expect(within(card).getByText("Terms owed")).toBeInTheDocument()
-		expect(acceptSigningAssent).not.toHaveBeenCalled()
-
-		await user.click(within(card).getByRole("button", { name: "Confirm certification" }))
-		await waitFor(() => expect(acceptSigningAssent).toHaveBeenCalledTimes(1))
-		await waitFor(() => expect(record).toHaveBeenCalledTimes(1))
-		expect(await screen.findByRole("button", { name: "Provide signature" })).toBeInTheDocument()
-	})
 
 	it("Previous / Next move between fields in the rail", async () => {
 		const user = userEvent.setup()
@@ -340,7 +301,7 @@ describe("QsignSignerCeremony before-sign step (IEN ENP certification)", () => {
 				vi.fn(async () => {})
 			)
 		)
-		await waitForSignNextEnabled(user)
+		await waitForSignNextEnabled()
 		// One own field in this fixture: the cursor control only appears with two or more.
 		expect(screen.queryByRole("button", { name: "Previous field" })).toBeNull()
 	})

@@ -143,6 +143,7 @@ export function CeremonySignatureDialog({
 	const savedKind = savedSignatureKindForField(field)
 	const savedQuery = useSavedSignaturesQuery({ enabled: open && savedKind !== null })
 	const saved = savedKind ? (savedQuery.data?.[savedKind] ?? null) : null
+	const hasSavedMark = Boolean(saved)
 	const savedImage = savedPadImage(saved)
 	const savedTyped = savedTypedText(saved)
 	const saveSaved = useSaveSavedSignatureMutation()
@@ -156,7 +157,8 @@ export function CeremonySignatureDialog({
 		setLastResetKey(resetKey)
 		if (resetKey !== null) {
 			setReady(false)
-			setSaveForNext(false)
+			// Already opted in: keep the checkbox on when a profile mark exists.
+			setSaveForNext(hasSavedMark)
 			setPadKey(current => current + 1)
 			const nextText = isName ? defaultCeremonyNameValue(signerName) : ""
 			setTextValue(nextText)
@@ -176,6 +178,12 @@ export function CeremonySignatureDialog({
 		setInitialsValue(current => (current.trim() ? current : typed))
 		setReady(current => current || typed.length > 0)
 	}, [open, isInitials, savedTyped])
+
+	// Profile already has this mark (or it arrived after open): leave the save checkbox on.
+	useEffect(() => {
+		if (!open || savedKind === null || !hasSavedMark) return
+		setSaveForNext(true)
+	}, [open, resetKey, savedKind, hasSavedMark])
 
 	// Runs after the mark is applied, so a failed save never blocks signing.
 	async function rememberMark(payload: CeremonySignaturePayload) {

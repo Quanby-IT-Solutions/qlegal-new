@@ -568,7 +568,7 @@ describe("IenReviewDocumentCard mobile notarized", () => {
 		})),
 	}
 
-	it("puts the notarized document in a sheet with the password row and Download + View", async () => {
+	it("puts the notarized document in a sheet with Download + View", async () => {
 		env.mobile = true
 		env.project = makeProject(SEALED)
 		const user = userEvent.setup()
@@ -579,7 +579,7 @@ describe("IenReviewDocumentCard mobile notarized", () => {
 		expect(within(footer).getByRole("button", { name: "Download" })).toBeInTheDocument()
 		expect(within(footer).getByRole("button", { name: "View" })).toBeInTheDocument()
 		await user.click(within(sheet).getByTestId("ien-peek-sheet-header"))
-		expect(within(sheet).getByTestId("document-password-row")).toHaveTextContent("QX7-4492")
+		expect(within(sheet).queryByTestId("document-password-row")).not.toBeInTheDocument()
 		expect(within(sheet).getByText("Notarized")).toBeInTheDocument()
 	})
 

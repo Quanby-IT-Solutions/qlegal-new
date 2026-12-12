@@ -15,13 +15,11 @@ import { isDoconchainProjectCompleted } from "@/services/doconchain/doconchain-p
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
-import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
 import {
 	findQsignDocumentAccessForProject,
 	qsignDocumentVerifyUrl,
 } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 
-import { buildDocumentPasswordNoticeEmail } from "./document-password-notice-email"
 import { EMAIL_ADAPTER, type EmailAdapter } from "./email-adapter"
 import { buildNotarizedPdfDeliveryEmail } from "./notarized-pdf-delivery-email"
 import {
@@ -133,7 +131,6 @@ export class NotarizedPdfDeliveryService {
 				signingProvider: quicksignProjects.signingProvider,
 				appointmentId: quicksignProjects.appointmentId,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
-				documentPassword: quicksignProjects.documentPassword,
 				notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
 			})
 			.from(quicksignProjects)
@@ -143,14 +140,11 @@ export class NotarizedPdfDeliveryService {
 		if (!row) return "abort"
 		const qsign = row.signingProvider === "qsign"
 		if (!qsign && !row.doconchainProjectUuid?.trim()) return "abort"
-		// DocOnChain keeps its stored plaintext unchanged. A qsign seal stores only a hash and
-		// an encrypted copy of its verification-page password, decrypted here to send it.
-		const qsignAccess = qsign ? await this.qsignDeliveryAccess(projectId) : null
-		const passwordRow = qsignAccess ? { ...row, documentPassword: qsignAccess.password } : row
+		const verifyUrl = qsign ? await this.qsignVerifyUrl(projectId) : null
 		if (row.notarizedPdfEmailedAt) {
 			// PDF emails already sent (possibly before the Quanby Legal DM feature existed, or in a
-			// prior run). Ensure the password DM is posted idempotently so REN/IEN threads aren't missed.
-			await this.postDocumentPasswordDm(passwordRow)
+			// prior run). Ensure the document-ready DM is posted idempotently so REN/IEN threads aren't missed.
+			await this.postDocumentReadyDm(row)
 			return "done"
 		}
 
@@ -166,29 +160,21 @@ export class NotarizedPdfDeliveryService {
 		)
 		if (!signingComplete) return "retry"
 
-		// Post the Quanby Legal password DM as soon as signing is complete — independent of the
-		// sealed-PDF fetch below (which can lag for REN live meetings). Idempotent via content dedupe.
-		await this.postDocumentPasswordDm(passwordRow)
+		// Post the Quanby Legal document-ready DM as soon as signing is complete — independent of the
+		// sealed-PDF fetch below (which can lag for REN live meetings). Idempotent via project dedupe.
+		await this.postDocumentReadyDm(row)
 
 		const recipients = await this.resolveDeliveryRecipients(row, enp.email)
-		const passwordRecipients = uniqueRecipientEmails([enp.email, ...recipients.principals])
+		const pdfRecipients = uniqueRecipientEmails([enp.email, ...recipients.principals])
 		const witnessOnlyRecipients = recipients.witnesses.filter(
-			w => !passwordRecipients.some(p => p.toLowerCase() === w.toLowerCase())
+			w => !pdfRecipients.some(p => p.toLowerCase() === w.toLowerCase())
 		)
 
-		if (passwordRecipients.length === 0 && witnessOnlyRecipients.length === 0) {
+		if (pdfRecipients.length === 0 && witnessOnlyRecipients.length === 0) {
 			this.log.warn(
 				`Notarized PDF delivery: no ENP/principal/witness recipients for project ${projectId}`
 			)
 			return "abort"
-		}
-
-		const documentPassword = passwordRow.documentPassword?.trim() || undefined
-		const verifyUrl = qsignAccess?.verifyUrl
-		if (!documentPassword) {
-			this.log.warn(
-				`Notarized PDF delivery: missing document_password for project ${projectId} — password emails skipped`
-			)
 		}
 
 		const pdfBytes = await this.notarizedArchive.readStoredNotarizedPdf(projectId)
@@ -196,35 +182,13 @@ export class NotarizedPdfDeliveryService {
 
 		const enpName = formatEnpName(enp)
 
-		let passwordSent = 0
 		let pdfSent = 0
-		const passwordExpected = documentPassword ? passwordRecipients.length : 0
-		const pdfExpected = passwordRecipients.length + witnessOnlyRecipients.length
+		const pdfExpected = pdfRecipients.length + witnessOnlyRecipients.length
 
-		if (documentPassword) {
-			const passwordMail = buildDocumentPasswordNoticeEmail({
-				documentTitle: row.title,
-				enpName,
-				documentPassword,
-				...(verifyUrl ? { verifyUrl } : {}),
-			})
-			for (const to of passwordRecipients) {
-				try {
-					await this.email.sendDocumentPasswordNotice(to, passwordMail)
-					passwordSent += 1
-					this.log.log(`Document password emailed to ${to} (project ${projectId})`)
-				} catch (e) {
-					const msg = e instanceof Error ? e.message : String(e)
-					this.log.warn(`Document password email failed for ${to}: ${msg.slice(0, 200)}`)
-				}
-			}
-		}
-
-		for (const to of passwordRecipients) {
+		for (const to of pdfRecipients) {
 			const mail = buildNotarizedPdfDeliveryEmail({
 				documentTitle: row.title,
 				enpName,
-				documentPassword,
 				...(verifyUrl ? { verifyUrl } : {}),
 			})
 			try {
@@ -258,7 +222,7 @@ export class NotarizedPdfDeliveryService {
 			}
 		}
 
-		if (passwordSent === passwordExpected && pdfSent === pdfExpected) {
+		if (pdfSent === pdfExpected) {
 			await db
 				.update(quicksignProjects)
 				.set({ notarizedPdfEmailedAt: new Date(), updatedAt: new Date() })
@@ -336,58 +300,42 @@ export class NotarizedPdfDeliveryService {
 		return resolveDeliveryRecipients(row, enpEmail)
 	}
 
-	/**
-	 * The qsign verification-page password (decrypted server-side) and its link, or null when
-	 * the project has no access row yet or the stored copy cannot be opened.
-	 */
-	private async qsignDeliveryAccess(
-		projectId: string
-	): Promise<{ password: string; verifyUrl: string } | null> {
+	/** Public verify URL for a qsign-sealed project, when an access row exists. */
+	private async qsignVerifyUrl(projectId: string): Promise<string | null> {
 		const access = await findQsignDocumentAccessForProject(projectId)
 		if (!access) return null
-		const password = revealQsignDocumentPassword(access.passwordCiphertext)
-		if (!password) {
-			this.log.warn(
-				`Notarized PDF delivery: qsign access password unavailable for project ${projectId} (no DATA_ENCRYPTION_KEY copy)`
-			)
-			return null
-		}
-		return { password, verifyUrl: qsignDocumentVerifyUrl(access.verificationCode) }
+		return qsignDocumentVerifyUrl(access.verificationCode)
 	}
 
-	/** Idempotently post the Quanby Legal password DM (ENP + principal threads) for a project. */
-	private async postDocumentPasswordDm(row: {
+	/** Idempotently post the Quanby Legal document-ready DM (ENP + principal threads). */
+	private async postDocumentReadyDm(row: {
 		id: string
 		enpUserId: string
 		title: string
 		signingMode: string
 		appointmentId: string | null
 		documentFileObjectId: string
-		documentPassword: string | null
 	}): Promise<void> {
-		const documentPassword = row.documentPassword?.trim()
-		if (!documentPassword) return
-
 		try {
 			const principalUserId = await this.resolvePrincipalUserId(row)
 			const notarizationMode = await this.resolveNotarizationMode(row)
-			const posted = await this.messages.postDocumentPasswordSystemMessage({
+			const posted = await this.messages.postDocumentReadySystemMessage({
 				enpUserId: row.enpUserId,
 				principalUserId,
 				documentTitle: row.title,
-				documentPassword,
 				notarizationMode,
 				isPreSigned: row.signingMode === "pre_signed",
+				projectId: row.id,
 			})
 			if (posted) {
 				this.log.log(
-					`Document password posted to Messages for project ${row.id} (ENP + principal, ${notarizationMode ?? "IEN"})`
+					`Document-ready notice posted to Messages for project ${row.id} (ENP + principal, ${notarizationMode ?? "IEN"})`
 				)
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(
-				`Document password Messages post failed for project ${row.id}: ${msg.slice(0, 200)}`
+				`Document-ready Messages post failed for project ${row.id}: ${msg.slice(0, 200)}`
 			)
 		}
 	}

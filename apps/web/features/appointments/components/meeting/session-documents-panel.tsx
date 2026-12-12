@@ -73,7 +73,6 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
-import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { FeeRemarksField } from "@/features/appointments/components/external-paid-quote-statement"
 import {
 	attachmentNeedsSigningProjectInitiation,
@@ -717,8 +716,6 @@ function DocumentInstrumentCard({
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 	const typeLabel = formatMeetingDocumentType(attachment.documentType)
 	const sizeText = formatBytes(attachment.sizeBytes)
-	const showNotarizedPassword = signingComplete && !notarizedPdfLocked && Boolean(documentPassword)
-
 	React.useEffect(() => {
 		if (signingComplete && (!isPreSigned || hasDoconchainProject || isQsignDocument)) {
 			invalidateNotarizedPdfClientCache(notarizedPdfBase)
@@ -1142,7 +1139,6 @@ function DocumentInstrumentCard({
 
 	const statusActionsBlock = !isConsultationViewOnly ? (
 		<div className="space-y-2">
-			{showNotarizedPassword ? <DocumentPasswordCopy password={documentPassword} /> : null}
 			{notarizedPdfPrefetchError ? (
 				<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
 			) : null}

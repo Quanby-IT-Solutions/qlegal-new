@@ -1,46 +1,58 @@
 import {
 	buildDocumentPasswordDmBody,
+	buildDocumentReadyDmBody,
 	isQuanbyLegalSystemMessageBody,
 } from "./quanby-legal-document-password-message"
 
 describe("quanby-legal-document-password-message", () => {
-	it("formats the document password DM body", () => {
-		expect(buildDocumentPasswordDmBody("Affidavit of Loss", "abc123XYZ789")).toBe(
-			"Affidavit of Loss\nDocument password: abc123XYZ789"
+	it("formats the document-ready DM body without a password", () => {
+		expect(buildDocumentReadyDmBody("Affidavit of Loss")).toBe(
+			"Notarized document ready\n" +
+				"Affidavit of Loss\n" +
+				"Sign in to Quanby Legal and open Signed to view or download it."
 		)
 	})
 
 	it("includes REN notarization mode and pre-signed status", () => {
 		expect(
-			buildDocumentPasswordDmBody("Affidavit of Loss", "abc123XYZ789", {
+			buildDocumentReadyDmBody("Affidavit of Loss", {
 				notarizationMode: "REN",
 				isPreSigned: true,
 			})
 		).toBe(
-			"Affidavit of Loss\n" +
-				"Document password: abc123XYZ789\n" +
+			"Notarized document ready\n" +
+				"Affidavit of Loss\n" +
 				"Notarization mode: REN (Remote Electronic Notarization)\n" +
-				"Signing: Pre-signed document"
+				"Signing: Pre-signed document\n" +
+				"Sign in to Quanby Legal and open Signed to view or download it."
 		)
 	})
 
 	it("includes IEN notarization mode and live signing status", () => {
 		expect(
-			buildDocumentPasswordDmBody("Affidavit of Loss", "abc123XYZ789", {
+			buildDocumentReadyDmBody("Affidavit of Loss", {
 				notarizationMode: "IEN",
 				isPreSigned: false,
 			})
 		).toBe(
-			"Affidavit of Loss\n" +
-				"Document password: abc123XYZ789\n" +
+			"Notarized document ready\n" +
+				"Affidavit of Loss\n" +
 				"Notarization mode: IEN (In-Person Electronic Notarization)\n" +
-				"Signing: Live signing"
+				"Signing: Live signing\n" +
+				"Sign in to Quanby Legal and open Signed to view or download it."
 		)
 	})
 
-	it("detects document password messages", () => {
-		const body = buildDocumentPasswordDmBody("Affidavit of Loss", "pass")
+	it("deprecated password builder omits the password", () => {
+		expect(buildDocumentPasswordDmBody("Affidavit of Loss", "abc123XYZ789")).toBe(
+			buildDocumentReadyDmBody("Affidavit of Loss")
+		)
+	})
+
+	it("detects document-ready and legacy password messages", () => {
+		const body = buildDocumentReadyDmBody("Affidavit of Loss")
 		expect(isQuanbyLegalSystemMessageBody(body)).toBe(true)
+		expect(isQuanbyLegalSystemMessageBody("Affidavit\nDocument password: secret")).toBe(true)
 		expect(isQuanbyLegalSystemMessageBody("hello")).toBe(false)
 	})
 })

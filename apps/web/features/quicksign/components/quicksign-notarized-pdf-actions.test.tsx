@@ -145,7 +145,7 @@ describe("QuicksignNotarizedPdfActions", () => {
 		expect(last.description).toMatch(/client’s government ID/)
 		expect(last.kyc?.name).toBe("Jane Client")
 		expect(last.kyc?.front?.url).toBe("https://api.test/kyc/apt-1/client/front")
-		expect(clientKycQuery).toHaveBeenCalledWith("apt-1", { enabled: true })
+		expect(clientKycQuery).toHaveBeenCalledWith("apt-1", "file-1", { enabled: true })
 		expect(enpKycQuery).toHaveBeenCalledWith("apt-1", { enabled: false })
 	})
 
@@ -167,7 +167,7 @@ describe("QuicksignNotarizedPdfActions", () => {
 		expect(last.kyc?.name).toBe("Atty. Reyes")
 		expect(last.kyc?.front?.url).toBe("https://api.test/kyc/apt-1/enp/front")
 		expect(enpKycQuery).toHaveBeenCalledWith("apt-1", { enabled: true })
-		expect(clientKycQuery).toHaveBeenCalledWith("apt-1", { enabled: false })
+		expect(clientKycQuery).toHaveBeenCalledWith("apt-1", "file-1", { enabled: false })
 	})
 
 	it("does not guess a KYC panel before the viewer role is known", async () => {
@@ -183,6 +183,6 @@ describe("QuicksignNotarizedPdfActions", () => {
 		const last = previewProps.mock.calls.at(-1)?.[0] as { kyc: unknown }
 		expect(last.kyc).toBeNull()
 		expect(enpKycQuery).toHaveBeenCalledWith("apt-1", { enabled: false })
-		expect(clientKycQuery).toHaveBeenCalledWith("apt-1", { enabled: false })
+		expect(clientKycQuery).toHaveBeenCalledWith("apt-1", "file-1", { enabled: false })
 	})
 })

@@ -116,26 +116,16 @@ export type QsignCeremonySigner = {
 
 /**
  * A step that has to pass before the signature dialog opens for a field, shown as a card
- * pinned to that field on the PDF. IEN uses it for the ENP's notarial certification: the
- * server refuses ENP ink on a meeting document until that attestation is recorded.
+ * pinned to that field on the PDF.
  */
 export type CeremonyBeforeSign = {
 	/** True while the step is still owed. False lets taps go straight to the signature dialog. */
 	required: boolean
-	/**
-	 * The signing terms (assent) are asked in the same card instead of the rail checkbox
-	 * (IEN ENP). Field taps work before assent; the card records it first.
-	 */
-	includeAssent?: boolean
 	/** Accessible name of the pinned card. */
 	title: string
 	render: (args: {
 		/** The field that was tapped, e.g. "Notary — Signature". */
 		fieldLabel: string
-		/** The signing terms still need accepting in this card. */
-		needsAssent: boolean
-		/** Records the signing terms (audit row first), then marks them accepted on screen. */
-		acceptAssent: () => Promise<void>
 		/** Call once the step is recorded: the signature dialog then opens for that field. */
 		onConfirmed: () => void
 		onCancel: () => void
@@ -768,7 +758,7 @@ export function QsignCeremonyDialog({
 					<DialogTitle>{title ?? ceremonyDialogTitle(rest.signer.role)}</DialogTitle>
 					<DialogDescription>
 						{description ??
-							"Review the document, accept the terms, apply your signature, then complete."}
+							"Review the document, apply your signature, then complete."}
 					</DialogDescription>
 					{headerExtra}
 				</DialogHeader>
@@ -873,22 +863,17 @@ function CeremonyBody({
 		})
 	}, [])
 	const layoutRef = useRef<HTMLDivElement>(null)
-	const assentInGate = Boolean(beforeSign?.includeAssent)
-	const assentAccepted = api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID
-	const gateNeeded = Boolean(
-		beforeSign && (beforeSign.required || (assentInGate && !assentAccepted))
-	)
+	const gateNeeded = Boolean(beforeSign?.required)
 
-	// Refresh: restore local assent so Complete is not stuck, and re-hit accept so the
-	// server can persist a missing notarial attestation row (lobby/sessionStorage race).
+	// Auto-record signing assent once (no checkbox UI). Restore from sessionStorage when
+	// present, then ensure the server audit row exists for Sign/Complete.
 	const hydratedAssentRef = useRef(false)
 	useEffect(() => {
 		if (hydratedAssentRef.current) return
-		if (!initialAcceptedVersionId || initialAcceptedVersionId !== QSIGN_ASSENT_VERSION_ID) return
 		hydratedAssentRef.current = true
 		api.acceptAssent(QSIGN_ASSENT_VERSION_ID)
 		void recordAssent().catch(() => {
-			/* Keep local restore; the next Sign/Complete still enforces server gates. */
+			/* Local accept stays; the next Sign/Complete still enforces server gates. */
 		})
 	}, [api, initialAcceptedVersionId, recordAssent])
 
@@ -943,7 +928,7 @@ function CeremonyBody({
 
 	function openField(fieldId: string) {
 		const target = api.fields.find(field => field.id === fieldId)
-		if (!target || target.signed || waiting || (!assentAccepted && !assentInGate)) return
+		if (!target || target.signed || waiting) return
 		setFocusedFieldId(fieldId)
 		if (gateNeeded) {
 			setGate({ fieldId, redo: false })
@@ -979,7 +964,6 @@ function CeremonyBody({
 		rotatingFieldId,
 		turnNotice,
 		redoField: onClearField ? redoField : undefined,
-		assentInGate,
 		focusedFieldId,
 		focusField,
 	}
@@ -1023,7 +1007,6 @@ function CeremonyBody({
 					closeLabel={closeLabel}
 					onSignField={openField}
 					onComplete={runComplete}
-					onRecordAssent={recordAssent}
 					highlightFieldId={gate?.fieldId ?? activeFieldId ?? focusedFieldId ?? undefined}
 				/>
 				<CeremonyMobileShell
@@ -1038,7 +1021,6 @@ function CeremonyBody({
 					closeLabel={closeLabel}
 					onSignField={openField}
 					onComplete={runComplete}
-					onRecordAssent={recordAssent}
 					highlightFieldId={gate?.fieldId ?? activeFieldId ?? focusedFieldId ?? undefined}
 				/>
 				{gate && gateField && beforeSign ? (
@@ -1054,11 +1036,6 @@ function CeremonyBody({
 						</p>
 						{beforeSign.render({
 							fieldLabel: gateField.label,
-							needsAssent: assentInGate && !assentAccepted,
-							acceptAssent: async () => {
-								await recordAssent()
-								api.acceptAssent(QSIGN_ASSENT_VERSION_ID)
-							},
 							onCancel: () => setGate(null),
 							onConfirmed: () => {
 								const next = gate

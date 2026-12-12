@@ -124,7 +124,7 @@ export function PasswordUnlockedPdfPreview({
 				const message = e instanceof Error ? e.message : "Could not open the sealed PDF preview."
 				setError(
 					/password|encrypted/i.test(message)
-						? "Could not unlock this sealed PDF for preview. Use Download PDF and open it with the document password."
+						? "Could not unlock this sealed PDF for preview. Try Download PDF instead."
 						: message
 				)
 				setLoading(false)
