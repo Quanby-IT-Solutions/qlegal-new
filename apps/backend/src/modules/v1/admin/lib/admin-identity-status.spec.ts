@@ -1,4 +1,6 @@
 import {
+	countsAsPendingVerification,
+	isWaitingIdentityAuditStatus,
 	latestRejectionAtByUser,
 	resolveAdminIdentityStatus,
 	shouldIncludeIdentityAuditTxn,
@@ -100,6 +102,64 @@ describe("userHasVerifiedIdentity", () => {
 		expect(userHasVerifiedIdentity(null, { identityStatus: "verified" })).toBe(true)
 		expect(userHasVerifiedIdentity({ identityStatus: "verified" }, null)).toBe(true)
 		expect(userHasVerifiedIdentity({ identityStatus: "pending" }, null)).toBe(false)
+	})
+})
+
+describe("isWaitingIdentityAuditStatus", () => {
+	it("matches the identity-audit waiting tab", () => {
+		expect(isWaitingIdentityAuditStatus("needs_review")).toBe(true)
+		expect(isWaitingIdentityAuditStatus("pending")).toBe(true)
+		expect(isWaitingIdentityAuditStatus("in_progress")).toBe(true)
+		expect(isWaitingIdentityAuditStatus("approved")).toBe(false)
+		expect(isWaitingIdentityAuditStatus("rejected")).toBe(false)
+	})
+})
+
+describe("countsAsPendingVerification", () => {
+	const onboarding = { workflowKind: "onboarding" }
+
+	it("counts real needs_review rows", () => {
+		expect(
+			countsAsPendingVerification({
+				workflowRaw: onboarding,
+				adminStatus: "needs_review",
+				userVerified: false,
+				hvDecisionReady: false,
+			})
+		).toBe(true)
+	})
+
+	it("excludes orphaned HyperVerge IDs that identity-audit already hides", () => {
+		expect(
+			countsAsPendingVerification({
+				workflowRaw: {
+					workflowKind: "onboarding",
+					lastReconcileSkip: "transaction_not_found",
+				},
+				adminStatus: "needs_review",
+				userVerified: false,
+				hvDecisionReady: false,
+			})
+		).toBe(false)
+	})
+
+	it("counts in_progress retries and hvDecisionReady rows", () => {
+		expect(
+			countsAsPendingVerification({
+				workflowRaw: onboarding,
+				adminStatus: "in_progress",
+				userVerified: false,
+				hvDecisionReady: false,
+			})
+		).toBe(true)
+		expect(
+			countsAsPendingVerification({
+				workflowRaw: onboarding,
+				adminStatus: "approved",
+				userVerified: true,
+				hvDecisionReady: true,
+			})
+		).toBe(true)
 	})
 })
 
