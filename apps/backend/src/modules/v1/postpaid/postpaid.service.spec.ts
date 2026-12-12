@@ -11,6 +11,7 @@ jest.mock("@/config/env.config", () => ({
 		POSTPAID_DUE_DAY_OF_MONTH: 10,
 		POSTPAID_REMINDER_DAYS_BEFORE_DUE: 3,
 		POSTPAID_STATEMENT_EMAILS_ENABLED: "false",
+		POSTPAID_BILLING_EXEMPT_FIRM_SUB_ORG_IDS: "",
 	},
 	publicAppUrl: () => "https://app.test",
 }))
@@ -139,7 +140,10 @@ function makeService() {
 beforeEach(() => {
 	results.length = 0
 	calls.length = 0
-	Object.assign(env, { POSTPAID_STATEMENT_EMAILS_ENABLED: "false" })
+	Object.assign(env, {
+		POSTPAID_STATEMENT_EMAILS_ENABLED: "false",
+		POSTPAID_BILLING_EXEMPT_FIRM_SUB_ORG_IDS: "",
+	})
 	jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockReset()
 	jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockResolvedValue(undefined)
 	jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockReset()
@@ -601,6 +605,60 @@ describe("PostpaidService monthly statements", () => {
 				}),
 			})
 		)
+	})
+
+	it("forgives unbilled usage for billing-exempt firms without creating a statement", async () => {
+		Object.assign(env, { POSTPAID_BILLING_EXEMPT_FIRM_SUB_ORG_IDS: "firm-1" })
+		const { svc } = makeService()
+		results.push(
+			[
+				{ userId: "enp-a", workspaceSubOrgId: "firm-1" },
+				{ userId: "enp-b", workspaceSubOrgId: "firm-1" },
+			],
+			firmWorkspaceInfo(),
+			firmWorkspaceInfo(),
+			[
+				{ id: "led-a", userId: "enp-a", postpaidTokens: 3, metadata: { charge: "session" } },
+				{ id: "led-b", userId: "enp-b", postpaidTokens: 4, metadata: null },
+			],
+			[], // ledger a update
+			[], // ledger b update
+			[{ unbilled: 3 }], // wallet a lock
+			[], // wallet a update
+			[{ unbilled: 4 }], // wallet b lock
+			[], // wallet b update
+			[] // audit insert
+		)
+
+		await expect(svc.createStatementsForPeriod(NOW)).resolves.toBe(0)
+
+		expect(calls.filter(c => c.op === "insert").map(c => c.args[0])).toEqual([
+			expect.objectContaining({
+				eventType: "postpaid_billing_exempt_forgiven",
+				targetId: "firm-1",
+				payload: expect.objectContaining({
+					forgivenTokens: 7,
+					byEnp: expect.arrayContaining([
+						{ userId: "enp-a", usageTokens: 3 },
+						{ userId: "enp-b", usageTokens: 4 },
+					]),
+				}),
+			}),
+		])
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates).toContainEqual(
+			expect.objectContaining({
+				postpaidTokens: 0,
+				metadata: expect.objectContaining({
+					postpaidBillingExemptForgiven: true,
+					postpaidBillingExemptFirmSubOrgId: "firm-1",
+					postpaidBillingExemptForgivenTokens: 3,
+					charge: "session",
+				}),
+			})
+		)
+		expect(updates).toContainEqual(expect.objectContaining({ postpaidUnbilledTokens: 0 }))
+		expect(updates).toContainEqual(expect.objectContaining({ postpaidUnbilledTokens: 0 }))
 	})
 
 	it("does not touch an already-invoiced period on a rerun", async () => {
