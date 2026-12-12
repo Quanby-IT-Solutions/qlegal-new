@@ -193,7 +193,10 @@ import {
 	hvManualDecisionReady,
 	kycArtifactsMissing,
 } from "../onboarding/hyperverge-manual-review-sync.service"
-import { hypervergeRecordMissing } from "../onboarding/lib/hyperverge-txn-not-found"
+import {
+	hypervergeRecordMissing,
+	sqlHypervergeRecordNotMissing,
+} from "../onboarding/lib/hyperverge-txn-not-found"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import {
 	atomicCreditTokenWalletAgainstDebt,
@@ -1278,7 +1281,8 @@ export class AdminService {
 				and(
 					isNull(hypervergeTransactions.deletedAt),
 					eq(hypervergeTransactions.status, "needs_review"),
-					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') <> 'liveness'`
+					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') <> 'liveness'`,
+					sqlHypervergeRecordNotMissing
 				)
 			)
 		const [orgActive] = await db
@@ -1379,7 +1383,8 @@ export class AdminService {
 								inArray(hypervergeTransactions.userId, tenantUserIds),
 								isNull(hypervergeTransactions.deletedAt),
 								eq(hypervergeTransactions.status, "needs_review"),
-								sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') <> 'liveness'`
+								sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') <> 'liveness'`,
+								sqlHypervergeRecordNotMissing
 							)
 						)
 		const [orgActive] = await db
