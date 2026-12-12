@@ -334,15 +334,50 @@ export function AvailableDocumentsContent() {
 	}, [page, safePage])
 
 	const highlightAppliedRef = React.useRef<string | null>(null)
+	const highlightRefetchAttemptedRef = React.useRef<string | null>(null)
+	const documentsLoading = documentsQ.isLoading || documentsQ.isFetching
+	const refetchDocuments = documentsQ.refetch
 	React.useEffect(() => {
 		if (!highlightedReviewId) return
 		if (highlightAppliedRef.current === highlightedReviewId) return
+		if (documentsLoading) return
+
 		const index = visibleRows.findIndex(row => row.reviewRequestId === highlightedReviewId)
-		if (index < 0) return
-		highlightAppliedRef.current = highlightedReviewId
-		const target = Math.floor(index / pageSize) + 1
-		if (target !== page) setPage(target)
-	}, [highlightedReviewId, page, pageSize, visibleRows])
+		if (index >= 0) {
+			highlightAppliedRef.current = highlightedReviewId
+			const target = Math.floor(index / pageSize) + 1
+			if (target !== page) setPage(target)
+			return
+		}
+
+		// Toast / desktop-notification Open keeps local filters; clear them so the row can show.
+		const inSource = sourceRows.some(row => row.reviewRequestId === highlightedReviewId)
+		const inOpen = openRows.some(row => row.reviewRequestId === highlightedReviewId)
+		if (inOpen && (filter !== "all" || date !== "all" || search.trim() !== "")) {
+			if (filter !== "all") setFilter("all")
+			if (date !== "all") setDate("all")
+			if (search.trim() !== "") setSearch("")
+			return
+		}
+
+		// Background-tab uploads often land before this page's cache refreshes.
+		if (!inSource && highlightRefetchAttemptedRef.current !== highlightedReviewId) {
+			highlightRefetchAttemptedRef.current = highlightedReviewId
+			void refetchDocuments()
+		}
+	}, [
+		date,
+		documentsLoading,
+		filter,
+		highlightedReviewId,
+		openRows,
+		page,
+		pageSize,
+		refetchDocuments,
+		search,
+		sourceRows,
+		visibleRows,
+	])
 
 	const scrolledHighlightRef = React.useRef<string | null>(null)
 	React.useEffect(() => {

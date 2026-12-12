@@ -89,7 +89,9 @@ export function EnpDocumentUploadNotifier() {
 			if (!prefs.documentUpdates) return
 			if (!markAlerted(reviewRequestId)) return
 
-			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+			// Keep Reviews and Available Documents in sync — Open deep-links to the latter for
+			// shared-pool uploads, and that list uses a separate query key from `list`.
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 
 			if (prefs.documentUploadAlert === "sound") {
 				playDocumentUploadNotificationSound()
