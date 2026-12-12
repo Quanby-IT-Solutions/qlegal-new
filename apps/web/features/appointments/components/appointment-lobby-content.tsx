@@ -13,6 +13,7 @@ import {
 	type Appointment,
 	type IenAttestationRole,
 	type JoinTokenPayload,
+	type ListMeetingDocumentSignersResult,
 	type LobbyCheckResult,
 	type UserProfile,
 } from "@repo/contracts"
@@ -511,8 +512,11 @@ export function AppointmentLobbyContent({
 		ienLobbyDocumentFileId || undefined,
 		{ pollWhileSigning: false }
 	)
+	const lobbyMeetingSigners = lobbyMeetingSignersQ.data as
+		| ListMeetingDocumentSignersResult
+		| undefined
 	const lobbyAttestationSignerCount = attestationSignerCountFromSigners(
-		lobbyMeetingSignersQ.data?.signers
+		lobbyMeetingSigners?.signers
 	)
 	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
 		useRenLobbyAttestationState(appointmentId, lobbyAttestationRole, lobbyAttestationNeeded)
