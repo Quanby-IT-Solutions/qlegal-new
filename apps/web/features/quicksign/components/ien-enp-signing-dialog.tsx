@@ -96,6 +96,7 @@ export function IenEnpSigningDialog({
 		) : appointmentId ? (
 			<IenPresenceGate
 				appointmentId={appointmentId}
+				role="enp"
 				returnPath="/ien-session"
 				onGateOpen={() => {
 					setPresencePassed(true)
