@@ -208,6 +208,12 @@ export function EnbSigningModal({
 		prefilledForOpenRef.current = active.id
 	}, [open, active, preSignedForSigner, savedQuery.isLoading, hasSaved])
 
+	// Already saved to profile: keep "Save this signature to my profile" checked.
+	React.useEffect(() => {
+		if (!open || !preSignedForSigner || !hasSaved) return
+		setSaveToProfile(true)
+	}, [open, active?.id, preSignedForSigner, hasSaved])
+
 	React.useEffect(() => {
 		if (
 			!open ||

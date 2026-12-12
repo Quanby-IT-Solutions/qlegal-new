@@ -42,7 +42,6 @@ import {
 type CeremonySource = "meeting" | "quicksign"
 const IEN_ENP_SIGNING_STEPS = [
 	"Confirm your presence",
-	"Accept signing terms in the sidebar",
 	"Sign your field (one signature fills your other fields)",
 	"Complete signature to seal",
 ] as const

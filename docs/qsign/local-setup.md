@@ -285,7 +285,7 @@ The dev server listens on port 3001 and proxies `/api` to `BACKEND_PROXY_ORIGIN`
 
 1. Sign in as `lawyer@qlegal.local` or `principal1@qlegal.local`. Read the password from `packages/db/src/seed.ts`. Read the login code from the Nest `[dev-otp]` line.
 2. Open `/ien-session` for project `local-qsign-project`, or the meeting for `a2222222-2222-4222-8222-222222222222`.
-3. The ceremony shows **I accept the terms of use of Notario.PH by Qlegal, operated by Quanby Solutions, Inc.** and assent version `notario-ph-by-qlegal-assent-v1`.
+3. The ceremony auto-records assent version `notario-ph-by-qlegal-assent-v1` (no terms checkbox).
 4. While another signer is still pending, the ENP sees **Waiting for signers** and cannot sign their fields.
 5. **Plot signature** opens for a qsign project with no DocOnChain project id. Place a field with the plotter's own controls, then **Done**.
 6. Local only. Login MFA sets `sessions.mfa_verified_at`, which skips the ceremony step-up. Clear it for the ENP after you are signed in, then continue in the same browser:
