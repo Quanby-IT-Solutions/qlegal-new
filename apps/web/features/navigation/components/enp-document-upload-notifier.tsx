@@ -109,7 +109,13 @@ export function EnpDocumentUploadNotifier() {
 				kind === "open"
 					? availableDocumentsHref(reviewRequestId)
 					: appointmentReviewHref(reviewRequestId)
+			const absoluteDestination =
+				typeof window !== "undefined"
+					? new URL(destination, window.location.origin).href
+					: destination
 			const openDestination = () => {
+				// Refresh before navigate so a background tab does not open a stale empty list.
+				void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 				router.push(destination as Route)
 			}
 
@@ -126,7 +132,7 @@ export function EnpDocumentUploadNotifier() {
 			void showDocumentUploadDesktopNotification({
 				body: description,
 				tag: toastId,
-				href: destination,
+				href: absoluteDestination,
 				onClickNavigate: openDestination,
 			})
 
@@ -150,7 +156,7 @@ export function EnpDocumentUploadNotifier() {
 				void showDocumentUploadDesktopNotification({
 					body: titledDescription,
 					tag: toastId,
-					href: destination,
+					href: absoluteDestination,
 					onClickNavigate: openDestination,
 				})
 			})
