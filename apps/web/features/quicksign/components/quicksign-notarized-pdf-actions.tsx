@@ -14,7 +14,6 @@ import {
 	useMeetingEnpKycIdQuery,
 	useMeetingSigningUpdatedSync,
 } from "@/features/appointments/api/meeting.hooks"
-import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	DocumentPreviewWithKycDialog,
 	meetingKycImageContentUrl,
@@ -317,7 +316,6 @@ export function QuicksignNotarizedPdfActions({
 
 			{canAccessNotarized ? (
 				<>
-					<DocumentPasswordCopy password={documentPassword} />
 					{!servesOriginalUpload && !sealedPdfStored ? (
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							You can also try View again shortly while it finishes processing.

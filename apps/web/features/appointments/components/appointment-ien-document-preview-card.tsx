@@ -27,7 +27,6 @@ import {
 	useMeetingPaymentStatusQuery,
 	useMeetingSigningUpdatedSync,
 } from "@/features/appointments/api/meeting.hooks"
-import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { DocumentPreviewWithKycDialog } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import { isInitiatedQsignAttachment } from "@/features/appointments/lib/attachment-signing-project-gate"
 import { meetingDocumentDisplayName } from "@/features/appointments/lib/export-session-charges"
@@ -61,7 +60,7 @@ type AppointmentIenDocumentStateArgs = {
 
 /**
  * One IEN session document as the client sees it: the original until signing completes,
- * then the password-protected notarized copy once payment allows and the PDF is ready.
+ * then the notarized copy once payment allows and the PDF is ready.
  * Shared by the desktop card and the mobile documents sheet.
  */
 export function useAppointmentIenDocumentState({
@@ -192,9 +191,6 @@ function AppointmentIenDocumentPreviewItem({
 						) : (
 							<Badge variant="outline">Session document</Badge>
 						)}
-						{showNotarizedDocument && password ? (
-							<DocumentPasswordCopy password={password} />
-						) : null}
 					</div>
 					{signingComplete && paymentStatusError ? (
 						<p className="text-destructive text-xs">
@@ -240,7 +236,7 @@ function AppointmentIenDocumentPreviewItem({
 				displayName={previewNotarized ? notarizedPdfName : documentName}
 				description={
 					previewNotarized
-						? "Review the password-protected notarized document."
+						? "Review the notarized document."
 						: "Review the document attached to this IEN session."
 				}
 				documentPassword={previewNotarized ? password : null}

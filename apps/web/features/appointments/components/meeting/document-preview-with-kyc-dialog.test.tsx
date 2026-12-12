@@ -140,7 +140,11 @@ describe("DocumentPreviewWithKycDialog", () => {
 		expect(screen.getByRole("button", { name: "Download PDF" })).toBeInTheDocument()
 	})
 
-	it("loads sealed notarized PDF via pdfSourceUrl with a password gate and ENP KYC (no window.open)", async () => {
+	it("loads sealed notarized PDF via pdfSourceUrl with auto-unlock and ENP KYC (no window.open)", async () => {
+		fetchNotarizedPdfBlob.mockResolvedValue(
+			new Blob(["%PDF-1.7\n/Encrypt 9 0 R\n"], { type: "application/pdf" })
+		)
+
 		render(
 			<DocumentPreviewWithKycDialog
 				open
@@ -166,10 +170,10 @@ describe("DocumentPreviewWithKycDialog", () => {
 				"https://api.test/v1/sessions/meetings/m1/documents/f1/notarized-pdf",
 				{ bypassCache: true, maxAttempts: 1, timeoutMs: 45_000 }
 			)
-			expect(screen.getByText("Password required")).toBeVisible()
+			expect(screen.getByTestId("unlocked-pdf-preview")).toHaveTextContent("Affidavit.pdf")
 		})
-		expect(screen.getByLabelText("Document password")).toBeVisible()
-		expect(screen.queryByTitle("Document preview: Affidavit.pdf")).not.toBeInTheDocument()
+		expect(screen.queryByText("Password required")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Document password")).not.toBeInTheDocument()
 		expect(screen.getByText("Atty. Reyes")).toBeVisible()
 	})
 
@@ -233,8 +237,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		).not.toBeInTheDocument()
 	})
 
-	it("shows a password gate for sealed notarized PDFs instead of auto-unlocking", async () => {
-		const user = userEvent.setup()
+	it("shows the encrypted-preview message for sealed PDFs with no known password", async () => {
 		getNotarizedPdfDocumentPassword.mockReturnValue(null)
 		fetchNotarizedPdfBlob.mockResolvedValue(
 			new Blob(["%PDF-1.7\n/Encrypt 9 0 R\n"], { type: "application/pdf" })
@@ -252,19 +255,14 @@ describe("DocumentPreviewWithKycDialog", () => {
 		)
 
 		await waitFor(() => {
-			expect(screen.getByText("Password required")).toBeVisible()
+			expect(screen.getByText(/password-protected or encrypted/i)).toBeVisible()
 		})
-		expect(screen.getByLabelText("Document password")).toBeVisible()
-		expect(screen.queryByText(/re-upload an unlocked PDF/i)).not.toBeInTheDocument()
-		expect(screen.queryByTestId("unlocked-pdf-preview")).not.toBeInTheDocument()
-
-		await user.click(screen.getByRole("button", { name: "Unlock preview" }))
-		expect(screen.getByRole("alert")).toHaveTextContent(/Enter the document password/i)
+		expect(screen.queryByText("Password required")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Document password")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("unlocked-pdf-preview")).not.toBeInTheDocument()
 	})
 
-	it("unlocks sealed notarized PDFs in the modal after the password is entered", async () => {
-		const user = userEvent.setup()
+	it("auto-unlocks legacy sealed PDFs when the password is already known", async () => {
 		getNotarizedPdfDocumentPassword.mockReturnValue("seal-secret")
 		fetchNotarizedPdfBlob.mockResolvedValue(
 			new Blob(["%PDF-1.7\n/Encrypt 9 0 R\n"], { type: "application/pdf" })
@@ -282,22 +280,12 @@ describe("DocumentPreviewWithKycDialog", () => {
 		)
 
 		await waitFor(() => {
-			expect(screen.getByText("Password required")).toBeVisible()
-		})
-		expect(
-			screen.getByText(/document password is also shown next to View \/ Download/i)
-		).toBeVisible()
-
-		await user.type(screen.getByLabelText("Document password"), "seal-secret")
-		await user.click(screen.getByRole("button", { name: "Unlock preview" }))
-
-		await waitFor(() => {
 			expect(screen.getByTestId("unlocked-pdf-preview")).toHaveTextContent("Affidavit.pdf")
 		})
+		expect(screen.queryByText("Password required")).not.toBeInTheDocument()
 	})
 
-	it("unlocks sealed notarized PDFs using the documentPassword prop after manual entry", async () => {
-		const user = userEvent.setup()
+	it("auto-unlocks using the documentPassword prop without a prompt", async () => {
 		getNotarizedPdfDocumentPassword.mockReturnValue(null)
 		fetchNotarizedPdfBlob.mockResolvedValue(
 			new Blob(["%PDF-1.7\n/Encrypt 9 0 R\n"], { type: "application/pdf" })
@@ -316,45 +304,12 @@ describe("DocumentPreviewWithKycDialog", () => {
 		)
 
 		await waitFor(() => {
-			expect(screen.getByText("Password required")).toBeVisible()
-		})
-
-		await user.type(screen.getByLabelText("Document password"), "from-signers-api")
-		await user.click(screen.getByRole("button", { name: "Unlock preview" }))
-
-		await waitFor(() => {
 			expect(screen.getByTestId("unlocked-pdf-preview")).toHaveTextContent("Affidavit.pdf")
 		})
+		expect(screen.queryByText("Password required")).not.toBeInTheDocument()
 	})
 
-	it("still shows the password gate for sealed View when a document password is known but /Encrypt is missing", async () => {
-		getNotarizedPdfDocumentPassword.mockReturnValue(null)
-		fetchNotarizedPdfBlob.mockResolvedValue(
-			new Blob(["%PDF-1.7\nplain sealed bytes"], { type: "application/pdf" })
-		)
-
-		render(
-			<DocumentPreviewWithKycDialog
-				open
-				onOpenChange={vi.fn()}
-				pdfSourceUrl="https://api.test/v1/sessions/meetings/m1/documents/f1/notarized-pdf"
-				documentPassword="from-signers-api"
-				displayName="Affidavit.pdf"
-				description="Review the notarized document."
-				kyc={null}
-			/>
-		)
-
-		await waitFor(() => {
-			expect(screen.getByText("Password required")).toBeVisible()
-		})
-		expect(screen.getByLabelText("Document password")).toBeVisible()
-		expect(screen.queryByTestId("unlocked-pdf-preview")).not.toBeInTheDocument()
-		expect(screen.queryByTitle("Document preview: Affidavit.pdf")).not.toBeInTheDocument()
-	})
-
-	it("fetches the sealed PDF first and still displays it after the password gate when /Encrypt is missing", async () => {
-		const user = userEvent.setup()
+	it("opens unencrypted sealed PDFs directly even when a legacy password prop is present", async () => {
 		getNotarizedPdfDocumentPassword.mockReturnValue(null)
 		fetchNotarizedPdfBlob.mockResolvedValue(
 			new Blob(["%PDF-1.7\nplain sealed bytes"], { type: "application/pdf" })
@@ -377,13 +332,6 @@ describe("DocumentPreviewWithKycDialog", () => {
 				"https://api.test/v1/sessions/meetings/m1/documents/f1/notarized-pdf",
 				{ bypassCache: true, maxAttempts: 1, timeoutMs: 45_000 }
 			)
-			expect(screen.getByText("Password required")).toBeVisible()
-		})
-
-		await user.type(screen.getByLabelText("Document password"), "from-signers-api")
-		await user.click(screen.getByRole("button", { name: "Unlock preview" }))
-
-		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
 				"data-pdf-src",
 				"blob:mock-pdf"
