@@ -5,15 +5,19 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useForm } from "@tanstack/react-form"
 
+import { PhilippinePhoneSchema, normalizePhilippineMobile } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
+import { sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { authIntroDelay, useAuthIntro } from "@/features/auth/components/auth-intro"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
+import { saveOAuthSignupPhone } from "@/features/auth/lib/oauth-signup-phone"
 import { useLoginMutation } from "@/features/auth/login/api/login.hooks"
 import { LoginSchema } from "@/features/auth/login/api/login.schema"
 import { useRegisterMutation } from "@/features/auth/register/api/register.hooks"
@@ -63,6 +67,7 @@ export function AuthEmailCredentialsForm({
 	const isError = isRegister ? registerMutation.isError : loginMutation.isError
 	const error = isRegister ? registerMutation.error : loginMutation.error
 	const [hasConsented, setHasConsented] = React.useState(false)
+	const [googlePhoneError, setGooglePhoneError] = React.useState<string | null>(null)
 	const busy = isPending || googlePending
 
 	const form = useForm({
@@ -71,6 +76,7 @@ export function AuthEmailCredentialsForm({
 			middleName: "",
 			lastName: "",
 			suffix: "",
+			phone: "",
 			email: initialEmail?.trim() || "",
 			password: "",
 		},
@@ -90,6 +96,7 @@ export function AuthEmailCredentialsForm({
 						middleName: value.middleName,
 						lastName: value.lastName,
 						suffix: value.suffix,
+						phone: value.phone,
 						email: value.email,
 						password: value.password,
 					})
@@ -101,6 +108,24 @@ export function AuthEmailCredentialsForm({
 			}
 		},
 	})
+
+	const handleGoogleClick = () => {
+		if (!onGoogleSignIn) return
+		const phone = form.getFieldValue("phone")
+		const parsed = PhilippinePhoneSchema.safeParse(phone)
+		if (!parsed.success) {
+			setGooglePhoneError(parsed.error.issues[0]?.message ?? "Contact number is required")
+			return
+		}
+		const normalized = normalizePhilippineMobile(parsed.data)
+		if (!normalized) {
+			setGooglePhoneError("Contact number is required")
+			return
+		}
+		setGooglePhoneError(null)
+		saveOAuthSignupPhone(normalized)
+		onGoogleSignIn()
+	}
 
 	return (
 		<form
@@ -128,6 +153,48 @@ export function AuthEmailCredentialsForm({
 							variant="inline"
 						/>
 						</div>
+						<form.Field
+							name="phone"
+							children={field => {
+								const isInvalid =
+									(field.state.meta.isTouched && !field.state.meta.isValid) || Boolean(googlePhoneError)
+								return (
+									<Field
+										data-invalid={isInvalid}
+										className={intro ? "auth-intro-item" : undefined}
+										style={intro ? authIntroDelay("0.52s") : undefined}
+									>
+										<FieldLabel htmlFor="auth-phone" className={labelClassName}>
+											Mobile number
+										</FieldLabel>
+										<Input
+											id="auth-phone"
+											name={field.name}
+											type="tel"
+											inputMode="tel"
+											value={field.state.value}
+											onBlur={field.handleBlur}
+											onChange={e => {
+												setGooglePhoneError(null)
+												field.handleChange(sanitizePhoneInput(e.target.value))
+											}}
+											aria-invalid={isInvalid}
+											autoComplete="tel"
+											placeholder="09XXXXXXXXX or +639XXXXXXXXX"
+											maxLength={32}
+											required
+											disabled={busy}
+											className={inputClassName}
+										/>
+										{googlePhoneError ? (
+											<FieldError>{googlePhoneError}</FieldError>
+										) : (
+											isInvalid && <FieldError errors={field.state.meta.errors} />
+										)}
+									</Field>
+								)
+							}}
+						/>
 						{onGoogleSignIn ? (
 							<div
 								className={intro ? "auth-intro-item" : undefined}
@@ -139,7 +206,7 @@ export function AuthEmailCredentialsForm({
 								data-testid="continue-with-google"
 								className="border-border/80 bg-background hover:bg-muted/60 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#0a1a3d] dark:text-white dark:hover:bg-[#12244f]"
 								disabled={busy}
-								onClick={onGoogleSignIn}
+								onClick={handleGoogleClick}
 							>
 								<span className="size-4.5 shrink-0">
 									<GoogleIcon />

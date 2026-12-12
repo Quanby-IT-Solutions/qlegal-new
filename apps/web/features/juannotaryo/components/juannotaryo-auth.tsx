@@ -4,11 +4,15 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 
+import { PhilippinePhoneSchema, normalizePhilippineMobile } from "@repo/contracts"
+
 import { authClient } from "@/services/better-auth/auth-client"
+import { sanitizePhoneInput } from "@/core/lib/phone-input"
 import { useLoginMutation } from "@/features/auth/login/api/login.hooks"
 import { LoginSchema } from "@/features/auth/login/api/login.schema"
 import { useRegisterMutation } from "@/features/auth/register/api/register.hooks"
 import { RegisterSchema } from "@/features/auth/register/api/register.schema"
+import { saveOAuthSignupPhone } from "@/features/auth/lib/oauth-signup-phone"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
@@ -23,14 +27,21 @@ import {
 	EyeOffIcon,
 	LockIcon,
 	MailIcon,
+	PhoneIcon,
 	ShieldIcon,
 	UserIcon,
 } from "./juannotaryo-icons"
 import type { PendingBooking } from "./juannotaryo-nav"
 
-type Fields = { firstName: string; lastName: string; email: string; password: string }
+type Fields = {
+	firstName: string
+	lastName: string
+	phone: string
+	email: string
+	password: string
+}
 
-const EMPTY: Fields = { firstName: "", lastName: "", email: "", password: "" }
+const EMPTY: Fields = { firstName: "", lastName: "", phone: "", email: "", password: "" }
 
 function firstIssue(error: { issues: { message: string }[] } | undefined): string | null {
 	return error?.issues[0]?.message ?? null
@@ -179,8 +190,21 @@ export function JuanNotaryoAuth({
 	// is saved the way the email flow saves it, so the user lands on it after /mfa.
 	const continueWithGoogle = async () => {
 		if (googlePending || pendingAuth) return
-		setGooglePending(true)
 		setFormError(null)
+		if (signUp) {
+			const parsedPhone = PhilippinePhoneSchema.safeParse(fields.phone)
+			if (!parsedPhone.success) {
+				setFormError(firstIssue(parsedPhone.error) ?? "Contact number is required")
+				return
+			}
+			const normalized = normalizePhilippineMobile(parsedPhone.data)
+			if (!normalized) {
+				setFormError("Contact number is required")
+				return
+			}
+			saveOAuthSignupPhone(normalized)
+		}
+		setGooglePending(true)
 		try {
 			await prepareFreshOAuthSignIn()
 			if (redirect) savePostLoginRedirect(redirect)
@@ -211,8 +235,10 @@ export function JuanNotaryoAuth({
 		setFormError(null)
 	}, [signUp])
 
-	const set = (key: keyof Fields) => (event: React.ChangeEvent<HTMLInputElement>) =>
-		setFields(current => ({ ...current, [key]: event.target.value }))
+	const set = (key: keyof Fields) => (event: React.ChangeEvent<HTMLInputElement>) => {
+		const value = key === "phone" ? sanitizePhoneInput(event.target.value) : event.target.value
+		setFields(current => ({ ...current, [key]: value }))
+	}
 
 	const submit = (event: React.FormEvent<HTMLFormElement>) => {
 		event.preventDefault()
@@ -331,6 +357,24 @@ export function JuanNotaryoAuth({
 											disabled={!signUp || pendingAuth}
 										/>
 									</div>
+								</div>
+							</div>
+							<div className="field">
+								<label htmlFor="jn-phone">Mobile number</label>
+								<div className="input">
+									<PhoneIcon />
+									<input
+										id="jn-phone"
+										type="tel"
+										inputMode="tel"
+										placeholder="09XXXXXXXXX or +639XXXXXXXXX"
+										autoComplete="tel"
+										maxLength={32}
+										value={fields.phone}
+										onChange={set("phone")}
+										disabled={!signUp || pendingAuth}
+										required={signUp}
+									/>
 								</div>
 							</div>
 						</div>
