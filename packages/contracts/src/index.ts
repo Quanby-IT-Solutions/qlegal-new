@@ -977,6 +977,7 @@ export type {
 	AdminCreateSecretaryInput,
 	AdminCreateSecretaryResult,
 	AdminDashboardStats,
+	AdminKycStats,
 	AdminDoconchainParentOrg,
 	AdminDoconchainParentOrgSyncItem,
 	AdminDoconchainParentOrgSyncResult,

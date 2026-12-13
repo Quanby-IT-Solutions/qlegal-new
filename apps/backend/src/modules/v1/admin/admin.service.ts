@@ -218,6 +218,10 @@ import {
 	revokeEnpCommissionCertificate,
 } from "./lib/enp-commission-certificates"
 import {
+	countIdentityAuditKycStats,
+	emptyIdentityAuditKycStats,
+} from "./lib/identity-audit-kyc-stats"
+import {
 	approveLawyerVerification,
 	listLawyerVerifications,
 	rejectLawyerVerification,
@@ -1259,32 +1263,41 @@ export class AdminService {
 		const scope = tenantSubOrgIds(ctx)
 
 		if (scope) {
-			return this.getDashboardStatsForTenant(scope, monthStart)
+			const stats = await this.getDashboardStatsForTenant(scope, monthStart)
+			// Identity audits are platform-admin only. Firm admins get zeros and the card stays hidden.
+			return { ...stats, kyc: emptyIdentityAuditKycStats() }
 		}
 
-		const [userAll] = await db.select({ n: count() }).from(users)
-		const [userActive] = await db.select({ n: count() }).from(users).where(isNull(users.deletedAt))
-		const [enpTotal] = await db.select({ n: count() }).from(enpProfiles)
-		const [clientTotal] = await db.select({ n: count() }).from(clientProfiles)
-		const [hvPending] = await db
-			.select({ n: count() })
-			.from(hypervergeTransactions)
-			.where(
-				and(
-					isNull(hypervergeTransactions.deletedAt),
-					eq(hypervergeTransactions.status, "needs_review"),
-					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') <> 'liveness'`
-				)
-			)
-		const [orgActive] = await db
-			.select({ n: count() })
-			.from(subOrgs)
-			.where(isNull(subOrgs.deletedAt))
-		const [payTotal] = await db.select({ n: count() }).from(paymentIntents)
-		const [failedSyncRow] = await db
-			.select({ n: count() })
-			.from(registryActs)
-			.where(eq(registryActs.scStatus, "sync_failed"))
+		const [
+			[userAll],
+			[userActive],
+			[enpTotal],
+			[clientTotal],
+			[hvPending],
+			[orgActive],
+			[payTotal],
+			[failedSyncRow],
+			kyc,
+		] = await Promise.all([
+			db.select({ n: count() }).from(users),
+			db.select({ n: count() }).from(users).where(isNull(users.deletedAt)),
+			db.select({ n: count() }).from(enpProfiles),
+			db.select({ n: count() }).from(clientProfiles),
+			db
+				.select({ n: count() })
+				.from(hypervergeTransactions)
+				.where(
+					and(
+						isNull(hypervergeTransactions.deletedAt),
+						eq(hypervergeTransactions.status, "needs_review"),
+						sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') <> 'liveness'`
+					)
+				),
+			db.select({ n: count() }).from(subOrgs).where(isNull(subOrgs.deletedAt)),
+			db.select({ n: count() }).from(paymentIntents),
+			db.select({ n: count() }).from(registryActs).where(eq(registryActs.scStatus, "sync_failed")),
+			this.loadIdentityAuditKycStats(now),
+		])
 
 		const succeededPayments = await db
 			.select({
@@ -1323,7 +1336,63 @@ export class AdminService {
 			revenuePaid,
 			revenuePending,
 			failedSyncs: Number(failedSyncRow?.n ?? 0),
+			kyc,
 		}
+	}
+
+	/**
+	 * Read-only KYC totals for the admin overview. Same inclusion rules as `listIdentityAudits`.
+	 */
+	private async loadIdentityAuditKycStats(now: Date) {
+		const rows = await db
+			.select({
+				userId: hypervergeTransactions.userId,
+				status: hypervergeTransactions.status,
+				rawResponseJson: hypervergeTransactions.rawResponseJson,
+				createdAt: hypervergeTransactions.createdAt,
+			})
+			.from(hypervergeTransactions)
+			.where(
+				and(
+					isNull(hypervergeTransactions.deletedAt),
+					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') not in ('liveness', 'faceauth')`
+				)
+			)
+
+		if (rows.length === 0) return emptyIdentityAuditKycStats()
+
+		const userIds = [...new Set(rows.map(row => row.userId))]
+		const [enpRows, clientRows] = await Promise.all([
+			db
+				.select({
+					userId: enpProfiles.userId,
+					identityStatus: enpProfiles.identityStatus,
+				})
+				.from(enpProfiles)
+				.where(inArray(enpProfiles.userId, userIds)),
+			db
+				.select({
+					userId: clientProfiles.userId,
+					identityStatus: clientProfiles.identityStatus,
+				})
+				.from(clientProfiles)
+				.where(inArray(clientProfiles.userId, userIds)),
+		])
+		const enpByUserId = new Map(enpRows.map(row => [row.userId, row]))
+		const clientByUserId = new Map(clientRows.map(row => [row.userId, row]))
+
+		return countIdentityAuditKycStats(
+			rows.map(row => ({
+				dbStatus: row.status,
+				rawResponseJson: row.rawResponseJson,
+				createdAt: row.createdAt,
+				userVerified: userHasVerifiedIdentity(
+					enpByUserId.get(row.userId),
+					clientByUserId.get(row.userId)
+				),
+			})),
+			now
+		)
 	}
 
 	private async getDashboardStatsForTenant(subOrgIds: string[], monthStart: Date) {
@@ -3529,10 +3598,7 @@ export class AdminService {
 		return status
 	}
 
-	async listRefundRequests(
-		status?: "pending_approval" | "all",
-		ctx?: QlegalSessionContext | null
-	) {
+	async listRefundRequests(status?: "pending_approval" | "all", ctx?: QlegalSessionContext | null) {
 		return this.paymentRefunds.listRefundRequests({ status, subOrgIds: tenantSubOrgIds(ctx) })
 	}
 

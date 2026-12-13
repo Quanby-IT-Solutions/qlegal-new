@@ -209,6 +209,25 @@ export const AdminSetEnpScCommissionStatusSchema = z.object({
 	status: ScCommissionStatusEnum,
 })
 
+/**
+ * KYC totals for the admin overview.
+ * `inProgress` is people who started KYC and never finished — HyperVerge has no decision.
+ * It is not a review backlog.
+ */
+export const AdminKycStatsSchema = z.object({
+	/** Unfinished onboarding starts. Excludes liveness and stale starts after the user verified. */
+	inProgress: z.number().int().nonnegative(),
+	/** Subset of `inProgress` submitted in the last 7 Asia/Manila calendar days, including today. */
+	startedLast7Days: z.number().int().nonnegative(),
+	/** Subset of `inProgress` submitted before that 7-day window. */
+	startedOlder: z.number().int().nonnegative(),
+	approved: z.number().int().nonnegative(),
+	/** HyperVerge auto-declined (`rejected`). */
+	autoDeclined: z.number().int().nonnegative(),
+	manuallyApproved: z.number().int().nonnegative(),
+	manuallyDeclined: z.number().int().nonnegative(),
+})
+
 export const AdminDashboardStatsSchema = z.object({
 	totalUsers: z.number(),
 	/** Non-deleted accounts. */
@@ -225,6 +244,7 @@ export const AdminDashboardStatsSchema = z.object({
 	revenuePending: z.number(),
 	/** Registry acts with `scStatus === sync_failed`. */
 	failedSyncs: z.number(),
+	kyc: AdminKycStatsSchema,
 })
 
 export const AdminIdentityAuditSchema = z.object({
@@ -1293,6 +1313,7 @@ export type SecretaryKind = z.infer<typeof SecretaryKindEnum>
 export type AdminSecretary = z.infer<typeof AdminSecretarySchema>
 export type AdminCreateSecretaryInput = z.input<typeof AdminCreateSecretaryInputSchema>
 export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
+export type AdminKycStats = z.infer<typeof AdminKycStatsSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminSyncIdentityAuditResult = z.infer<typeof AdminSyncIdentityAuditResultSchema>
@@ -1924,7 +1945,9 @@ export const AdminBackfillNotarizedDocumentsBatchResultSchema = z.object({
 })
 
 export type AdminNotarizedDocumentReadiness = z.infer<typeof AdminNotarizedDocumentReadinessEnum>
-export type AdminListNotarizedDocumentsInput = z.infer<typeof AdminListNotarizedDocumentsInputSchema>
+export type AdminListNotarizedDocumentsInput = z.infer<
+	typeof AdminListNotarizedDocumentsInputSchema
+>
 export type AdminNotarizedDocumentRow = z.infer<typeof AdminNotarizedDocumentRowSchema>
 export type AdminListNotarizedDocumentsResult = z.infer<
 	typeof AdminListNotarizedDocumentsResultSchema
