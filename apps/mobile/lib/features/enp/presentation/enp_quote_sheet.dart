@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'enp_quote_document_type.dart';
 import 'enp_quote_fee_remarks.dart';
 import 'enp_quote_payment_channel.dart';
+import 'enp_quote_signers.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:intl/intl.dart';
@@ -18,7 +20,6 @@ const notarialActKeys = <String>[
   'acknowledgment',
   'jurat',
   'oath_affirmation',
-  'copy_certification',
   'signature_witnessing',
 ];
 
@@ -47,6 +48,7 @@ class EnpQuoteSheet extends StatelessWidget {
     this.bookingQuote = false,
     this.loadDocumentTypes,
     this.loadSavedExternalPayment,
+    this.loadBillingCompanies,
   });
   final EnpRecord record;
   final Future<void> Function(Map<String, dynamic>) onSend;
@@ -57,6 +59,9 @@ class EnpQuoteSheet extends StatelessWidget {
   /// `externalPaymentDetails`), or null when none are saved. Seeds the payment fields and
   /// selects External, as the web does.
   final Future<Map<String, dynamic>?> Function()? loadSavedExternalPayment;
+
+  /// The retainer companies a billing-arrangement quote can name. Null hides the option.
+  final Future<List<Map<String, dynamic>>> Function()? loadBillingCompanies;
   @override
   Widget build(BuildContext context) {
     final theme = EnpTheme.from(Theme.of(context));
@@ -91,6 +96,7 @@ class EnpQuoteSheet extends StatelessWidget {
         bookingQuote: bookingQuote,
         loadDocumentTypes: loadDocumentTypes,
         loadSavedExternalPayment: loadSavedExternalPayment,
+        loadBillingCompanies: loadBillingCompanies,
       ),
     );
   }
@@ -103,9 +109,11 @@ class _QuoteForm extends StatefulWidget {
     this.bookingQuote = false,
     this.loadDocumentTypes,
     this.loadSavedExternalPayment,
+    this.loadBillingCompanies,
   });
   final EnpRecord record;
   final bool bookingQuote;
+  final Future<List<Map<String, dynamic>>> Function()? loadBillingCompanies;
   final Future<List<Map<String, dynamic>>> Function()? loadDocumentTypes;
   final Future<Map<String, dynamic>?> Function()? loadSavedExternalPayment;
   final Future<void> Function(Map<String, dynamic>) onSend;
@@ -116,7 +124,9 @@ class _QuoteForm extends StatefulWidget {
 class _QuoteLine {
   _QuoteLine(this.file)
     : fee = TextEditingController(text: '${file['feePhp'] ?? 0}'),
-      remarks = TextEditingController(),
+      remarks = TextEditingController(
+        text: (file['feeRemarks'] as String?) ?? '',
+      ),
       instrument = TextEditingController(text: '${file['documentType'] ?? ''}'),
       stamps = TextEditingController(text: '${_seedStamps(file)}'),
       edstAmount = TextEditingController(
@@ -153,9 +163,11 @@ class _QuoteLine {
   /// The DST already counted in [fee], so a change moves the fee by the difference.
   int edstApplied = 0;
 
-  /// Why this document's fee is ₱0, for the notarial book (SHIP-16). Read only while the
-  /// fee is ₱0.
+  /// The rate or reason for this document's fee, for the notarial book (SHIP-16).
   final TextEditingController remarks;
+
+  /// The editable signer list, or null where the web does not offer one.
+  QuoteSigners? signers;
   String act, signing;
   String? selectedType;
   String? catalogId;
@@ -171,6 +183,7 @@ class _QuoteLine {
     edstAtc.dispose();
     fee.dispose();
     remarks.dispose();
+    signers?.dispose();
     instrument.dispose();
     stamps.dispose();
   }
@@ -198,7 +211,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   List<Map<String, dynamic>> _catalog = [];
   bool _loadingTypes = false;
   String? _typesError;
-  String _admissionMode = 'shared_room';
+  List<Map<String, dynamic>>? _companies;
+  bool _companiesFailed = false;
   bool _recording = false, _sending = false;
 
   /// The lawyer's Professional Acknowledgment for this quote (Sean, 10/13). Asked per
@@ -279,15 +293,11 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   bool get _consultationFeeIsZero =>
       widget.record.isConsultation && int.tryParse(_fee.text.trim()) == 0;
 
-  /// Whether [line] owes remarks of the lawyer's own: a notarisation line whose fee is
-  /// ₱0. A consultation's lines are handled by [_lineRemarks].
-  bool _lineOwesRemarks(_QuoteLine line) =>
-      !widget.record.isConsultation && _lineFee(line) == 0;
+  /// Whether [line] owes a rate or reason of the lawyer's own: every notarisation line,
+  /// charged or ₱0. A consultation's lines are handled by [_lineRemarks].
+  bool _lineOwesRemarks(_QuoteLine line) => !widget.record.isConsultation;
 
   /// The remarks to send for [line], or null when none is owed (SHIP-16).
-  ///
-  /// The server resolves the fee the way `_lineFee` does (a ₱0 entry stays ₱0 whatever the
-  /// stamps, `quotedFeePhpWithEdstFloor`) and asks for remarks on every ₱0 line.
   String? _lineRemarks(_QuoteLine line) {
     if (widget.record.isConsultation) {
       if (_consultationFeeIsZero) return _consultationRemarks.text.trim();
@@ -298,9 +308,77 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
 
   bool get _remarksReady => widget.record.isConsultation
       ? !_consultationFeeIsZero || _consultationRemarks.text.trim().isNotEmpty
-      : _lines.every(
-          (l) => !_lineOwesRemarks(l) || l.remarks.text.trim().isNotEmpty,
-        );
+      : _lines.every((l) => isFeeRemarkComplete(l.remarks.text));
+
+  bool get _actsReady =>
+      widget.record.isConsultation ||
+      _lines.every((l) => notarialActKeys.contains(l.act));
+
+  String get _clientEmail => widget.record.text('clientEmail');
+
+  String? get _signerError {
+    for (final line in _lines) {
+      final error = line.signers?.error(
+        context.l10n,
+        clientEmail: _clientEmail,
+      );
+      if (error != null) return error;
+    }
+    return null;
+  }
+
+  bool get _allowsCash =>
+      !widget.record.isConsultation &&
+      const ['remote', 'in_person'].contains(widget.record.text('sessionMode'));
+
+  bool get _allowsBilling =>
+      !widget.record.isConsultation && widget.loadBillingCompanies != null;
+
+  /// Why a billing-arrangement quote cannot go yet, or null.
+  String? get _billingBlocker {
+    if (!_offersPaymentChannel || _payment.channel != 'billing_arrangement') {
+      return null;
+    }
+    final company = _companies
+        ?.where((c) => '${c['id']}' == _payment.billingCompanyId)
+        .firstOrNull;
+    if (company == null) return context.l10n.enpQuoteBillingNone;
+    return _total > retainerRemaining(company)
+        ? context.l10n.enpQuoteBillingExceeds
+        : null;
+  }
+
+  Future<void> _loadCompanies() async {
+    try {
+      final companies = await widget.loadBillingCompanies!();
+      if (!mounted) return;
+      setState(() {
+        _companies = companies;
+        if (companies.isNotEmpty) {
+          _payment.billingCompanyId ??= '${companies.first['id']}';
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _companiesFailed = true);
+    }
+  }
+
+  /// Signers are edited on a notarisation review quote only; a hybrid session's come
+  /// from its own signing setup (web's `quoteSignersEditableFor`).
+  bool get _offersSigners =>
+      !widget.bookingQuote &&
+      !widget.record.isConsultation &&
+      widget.record.text('sessionMode') != 'hybrid';
+
+  /// Re-derives a document's session seats after its signers changed.
+  void _reseat(_QuoteLine line) {
+    final roles = line.signers!.sessionRoles(line.signing);
+    final at = line.schedules.first;
+    line.roles = roles;
+    line.schedules
+      ..clear()
+      ..addAll(List.filled(roles.length, at));
+  }
 
   /// The fewest signers a hybrid notarisation quote may seat (SHIP-17, PAL-171):
   /// `HYBRID_MIN_SESSION_SIGNERS` in the contracts, enforced by `hybridQuoteSignerError`
@@ -335,7 +413,12 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       return context.l10n.enpQuoteConfirmSigningFirst;
     }
     if (!_meetingAddressReady) return context.l10n.enpQuoteMeetingAddressShort;
+    if (!_actsReady) return context.l10n.enpQuoteActRequired;
     if (!_remarksReady) return context.l10n.enpQuoteFeeRemarksRequired;
+    final signerError = _signerError;
+    if (signerError != null) return signerError;
+    final billing = _billingBlocker;
+    if (billing != null) return billing;
     if (!_hybridSeatsReady) return context.l10n.enpQuoteHybridNeedsThree;
     return null;
   }
@@ -365,12 +448,13 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   bool _errorIsEsnapped = false;
 
   void _onPaymentChanged() {
-    if (_errorIsEsnapped && _payment.external) {
-      setState(() {
+    // The billing blocker reads the draft, so the Send button follows it.
+    setState(() {
+      if (_errorIsEsnapped && _payment.channel != 'altpaynet') {
         _error = null;
         _errorIsEsnapped = false;
-      });
-    }
+      }
+    });
   }
 
   @override
@@ -418,7 +502,19 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     _duration = widget.record.number('quoteDurationMinutes', 30);
     if (![30, 60, 90, 120, 150, 180].contains(_duration)) _duration = 30;
     _recording = widget.record.flag('enpRecordingRequested');
-    _admissionMode = widget.record.text('signerAdmissionMode', 'shared_room');
+    if (_offersSigners) {
+      for (final line in _lines) {
+        final details = line.file['clientSigningDetails'];
+        final map = details is Map ? Map<String, dynamic>.from(details) : null;
+        if (map?['notarizationMode'] == 'hybrid') continue;
+        line.signers = QuoteSigners.seed(
+          map,
+          clientName: widget.record.clientName,
+          clientEmail: _clientEmail,
+        );
+      }
+    }
+    if (_allowsBilling) _loadCompanies();
     if (widget.loadDocumentTypes != null && _lines.isNotEmpty) _loadTypes();
     if (widget.loadSavedExternalPayment != null) _loadSavedPayment();
   }
@@ -616,11 +712,11 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     }
     // Resolved before the form's own check, so a quote with both kinds of mistake shows
     // them all at once.
-    final externalPayment = _offersPaymentChannel && _payment.external
-        ? _payment.resolve(context.l10n)
-        : null;
-    final paymentInvalid =
-        _offersPaymentChannel && _payment.external && externalPayment == null;
+    final asksDetails =
+        _offersPaymentChannel &&
+        (_payment.external || (_payment.asksDetails && !_payment.detailsBlank));
+    final externalPayment = asksDetails ? _payment.resolve(context.l10n) : null;
+    final paymentInvalid = asksDetails && externalPayment == null;
     final invalid = _form.currentState!.validateGranularly();
     if (invalid.isNotEmpty) {
       setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
@@ -694,6 +790,12 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
               'expectedSessionSignerCount': l.roles.length,
               'sessionSignerRoles': l.roles,
               'sessionSignerSlots': _signerSlots(l),
+              if (l.signers case final QuoteSigners signers) ...{
+                if (signers.mustSend)
+                  'signingParties': signers.partiesPayload(),
+                if (signers.statusesApply(l.signing))
+                  'partySigningStatuses': signers.statusPayload(),
+              },
             },
           },
         )
@@ -736,16 +838,20 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         // Always sent, on both quote kinds: AltPayNet is the server's default, but saying
         // so keeps a ₱0 or cash quote from inheriting anything. The details ride along
         // only for External, and the server saves them for the next quote.
-        'paymentChannel': externalPayment == null ? 'altpaynet' : 'external',
+        // A ₱0 notarisation is waived; a client-chooses quote omits the channel.
+        if (_total == 0 && !widget.record.isConsultation)
+          'paymentChannel': 'waived'
+        else if (!_offersPaymentChannel)
+          'paymentChannel': 'altpaynet'
+        else if (_payment.channel != QuotePaymentDraft.clientChooses)
+          'paymentChannel': _payment.channel,
+        if (_offersPaymentChannel && _payment.channel == 'billing_arrangement')
+          'billingCompanyId': _payment.billingCompanyId,
         'externalPayment': ?externalPayment,
-        // Not on a consultation (PAL-80): one client and one lawyer, so the REN admission
-        // choice does not apply. Omitted keeps the review's existing mode
-        // (`SendDocumentReviewQuoteSchema`), as it already is for a booking quote.
+        // Not on a consultation (PAL-80): one client and one lawyer. One-at-a-time
+        // admission is not offered until the phone has the queue screens, as on the web.
         if (!widget.bookingQuote && !widget.record.isConsultation)
-          'signerAdmissionMode':
-              widget.record.text('sessionMode') == 'in_person'
-              ? 'shared_room'
-              : _admissionMode,
+          'signerAdmissionMode': 'shared_room',
         if (widget.record.isConsultation && !widget.bookingQuote) ...{
           'durationMinutes': _duration,
           'consultationFeePhp': _consultationFee,
@@ -781,7 +887,11 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   void _setSigning(_QuoteLine l, String mode) {
     l.signing = mode;
     l.signingConfirmed = false;
-    l.roles = mode == 'pre_signed' ? ['enp'] : ['enp', 'principal'];
+    l.roles = l.signers != null && l.signers!.mustSend
+        ? l.signers!.sessionRoles(mode)
+        : mode == 'pre_signed'
+        ? ['enp']
+        : ['enp', 'principal'];
     final at = l.schedules.first;
     l.schedules
       ..clear()
@@ -993,11 +1103,35 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     );
   }
 
+  /// One white section card on the muted page, as web's quote page lays them out.
+  ///
+  /// At large text the card's inset cuts field labels short, so the section drops the
+  /// card and keeps only the gap (SF-03, reflow).
+  Widget _section(List<Widget> children) {
+    final Widget column = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    const EdgeInsets gap = EdgeInsets.only(bottom: AppSpacing.md);
+    if (_largeText) return Padding(padding: gap, child: column);
+    return Card(
+      margin: gap,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: column,
+      ),
+    );
+  }
+
+  bool get _largeText => MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_sending,
     child: Scaffold(
+      backgroundColor: AppPalette.warmGray,
       appBar: AppBar(
+        backgroundColor: AppPalette.white,
         title: Text(context.l10n.enpQuoteTitle),
         automaticallyImplyLeading: !_sending,
       ),
@@ -1015,19 +1149,20 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Word-safe: at the largest text a long word in the client's title
-                    // split mid-word ("cons / ultation"); it now shrinks to fit instead.
-                    QWordSafeText(
-                      widget.record.title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    Text(
-                      context.l10n.enpQuoteForClient(
-                        widget.record.clientName,
-                        widget.record.modeLabel,
+                    _section([
+                      // Word-safe: at the largest text a long word in the client's title
+                      // split mid-word ("cons / ultation"); it now shrinks to fit instead.
+                      QWordSafeText(
+                        widget.record.title,
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
+                      Text(
+                        context.l10n.enpQuoteForClient(
+                          widget.record.clientName,
+                          widget.record.modeLabel,
+                        ),
+                      ),
+                    ]),
                     if (widget.record.isConsultation) ...[
                       _capped(
                         DropdownButtonFormField<int>(
@@ -1193,9 +1328,15 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                 ),
                               if (!widget.record.isConsultation)
                                 DropdownButtonFormField<String>(
+                                  // A certified true copy is not quoted here, so the
+                                  // notary chooses rather than the phone guessing.
                                   initialValue: notarialActKeys.contains(l.act)
                                       ? l.act
-                                      : 'acknowledgment',
+                                      : null,
+                                  validator: (_) =>
+                                      notarialActKeys.contains(l.act)
+                                      ? null
+                                      : context.l10n.enpQuoteActRequired,
                                   isExpanded: true,
                                   isDense: false,
                                   itemHeight: null,
@@ -1334,6 +1475,19 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                   onChanged: (v) =>
                                       setState(() => l.signingConfirmed = v),
                                 ),
+                                if (l.signers case final QuoteSigners signers)
+                                  EnpQuoteSignersEditor(
+                                    idPrefix:
+                                        'enp-quote-${l.file['fileObjectId']}',
+                                    signers: signers,
+                                    signingMode: l.signing,
+                                    enabled: !_sending,
+                                    onChanged: ({bool seatsChanged = false}) =>
+                                        setState(() {
+                                          if (seatsChanged) _reseat(l);
+                                          l.signingConfirmed = false;
+                                        }),
+                                  ),
                                 _signers(l),
                               ],
                               if (!widget.record.isConsultation)
@@ -1367,98 +1521,83 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
-                    if (!widget.bookingQuote &&
-                        !widget.record.isConsultation &&
-                        widget.record.text('sessionMode') != 'in_person') ...[
-                      DropdownButtonFormField<String>(
-                        initialValue: _admissionMode,
-                        isExpanded: true,
-                        isDense: false,
-                        itemHeight: null,
-                        decoration: InputDecoration(
-                          labelText: context.l10n.enpQuoteAdmissionLabel,
+                    _section([
+                      if (_offersRecording)
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(context.l10n.enpQuoteRecordTitle),
+                          subtitle: Text(context.l10n.enpQuoteRecordSubtitle),
+                          value: _recording,
+                          onChanged: _sending
+                              ? null
+                              : (v) => setState(() => _recording = v),
                         ),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'shared_room',
-                            child: Text(context.l10n.enpQuoteAdmissionShared),
-                          ),
-                          DropdownMenuItem(
-                            value: 'queued_1to1',
-                            child: Text(context.l10n.enpQuoteAdmissionQueued),
-                          ),
-                        ],
-                        onChanged: _sending
-                            ? null
-                            : (v) => setState(() => _admissionMode = v!),
-                      ),
                       const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (_offersRecording)
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(context.l10n.enpQuoteRecordTitle),
-                        subtitle: Text(context.l10n.enpQuoteRecordSubtitle),
-                        value: _recording,
-                        onChanged: _sending
-                            ? null
-                            : (v) => setState(() => _recording = v),
-                      ),
-                    const SizedBox(height: AppSpacing.md),
-                    _capped(
-                      TextFormField(
-                        controller: _notes,
-                        enabled: !_sending,
-                        maxLength: 2000,
-                        maxLines: 3,
-                        decoration: InputDecoration(
-                          labelText: context.l10n.enpQuoteNotesLabel,
-                        ),
-                      ),
-                    ),
-                    // FLOW-6: shown to the client as who to contact after paying.
-                    if (_total > 0) ...[
                       _capped(
                         TextFormField(
-                          key: const Key('enp-quote-secretary-name'),
-                          controller: _secretaryName,
+                          controller: _notes,
                           enabled: !_sending,
-                          maxLength: 120,
-                          textCapitalization: TextCapitalization.words,
+                          maxLength: 2000,
+                          maxLines: 3,
                           decoration: InputDecoration(
-                            labelText: context.l10n.enpQuoteSecretaryName,
+                            labelText: context.l10n.enpQuoteNotesLabel,
                           ),
                         ),
                       ),
-                      _capped(
-                        TextFormField(
-                          key: const Key('enp-quote-secretary-phone'),
-                          controller: _secretaryPhone,
-                          enabled: !_sending,
-                          maxLength: 40,
-                          keyboardType: TextInputType.phone,
-                          decoration: InputDecoration(
-                            labelText: context.l10n.enpQuoteSecretaryPhone,
+                      // FLOW-6: shown to the client as who to contact after paying.
+                      if (_total > 0) ...[
+                        _capped(
+                          TextFormField(
+                            key: const Key('enp-quote-secretary-name'),
+                            controller: _secretaryName,
+                            enabled: !_sending,
+                            maxLength: 120,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: InputDecoration(
+                              labelText: context.l10n.enpQuoteSecretaryName,
+                            ),
                           ),
                         ),
+                        _capped(
+                          TextFormField(
+                            key: const Key('enp-quote-secretary-phone'),
+                            controller: _secretaryPhone,
+                            enabled: !_sending,
+                            maxLength: 40,
+                            keyboardType: TextInputType.phone,
+                            decoration: InputDecoration(
+                              labelText: context.l10n.enpQuoteSecretaryPhone,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ]),
+                    _section([
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.md,
+                        ),
+                        child: Text(
+                          context.l10n.enpQuoteTotal(_total),
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                       ),
-                    ],
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.md,
-                      ),
-                      child: Text(
-                        context.l10n.enpQuoteTotal(_total),
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    if (_offersPaymentChannel) ...[
-                      EnpQuotePaymentChannel(
-                        draft: _payment,
-                        enabled: !_sending,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
+                      if (_offersPaymentChannel) ...[
+                        EnpQuotePaymentChannel(
+                          draft: _payment,
+                          enabled: !_sending,
+                          allowCash: _allowsCash,
+                          allowBilling: _allowsBilling,
+                          companies: _companies,
+                          companiesFailed: _companiesFailed,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      if (_total == 0 &&
+                          !widget.record.isConsultation &&
+                          _lines.isNotEmpty)
+                        Text(context.l10n.enpQuoteWaivedNote),
+                    ]),
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(
@@ -1501,21 +1640,49 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
-                    FilledButton(
-                      key: const Key('enp-quote-send'),
-                      onPressed:
-                          _sending ||
-                              _loadingTypes ||
-                              _typesError != null ||
-                              _sendBlocker != null ||
-                              (_needsAcknowledgment && !_acknowledged)
-                          ? null
-                          : _send,
-                      child: Text(
-                        _sending
-                            ? context.l10n.enpQuoteSending
-                            : context.l10n.enpQuoteSendQuoteToClient,
-                      ),
+                    Flex(
+                      direction: _largeText ? Axis.vertical : Axis.horizontal,
+                      verticalDirection: _largeText
+                          ? VerticalDirection.up
+                          : VerticalDirection.down,
+                      crossAxisAlignment: _largeText
+                          ? CrossAxisAlignment.stretch
+                          : CrossAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          flex: _largeText ? 0 : 1,
+                          fit: _largeText ? FlexFit.loose : FlexFit.tight,
+                          child: OutlinedButton(
+                            key: const Key('enp-quote-cancel'),
+                            onPressed: _sending
+                                ? null
+                                : () => Navigator.of(context).maybePop(),
+                            child: Text(context.l10n.commonCancel),
+                          ),
+                        ),
+                        const SizedBox.square(dimension: AppSpacing.sm),
+                        Flexible(
+                          flex: _largeText ? 0 : 2,
+                          fit: _largeText ? FlexFit.loose : FlexFit.tight,
+                          child: FilledButton(
+                            key: const Key('enp-quote-send'),
+                            onPressed:
+                                _sending ||
+                                    _loadingTypes ||
+                                    _typesError != null ||
+                                    _sendBlocker != null ||
+                                    (_needsAcknowledgment && !_acknowledged)
+                                ? null
+                                : _send,
+                            child: Text(
+                              _sending
+                                  ? context.l10n.enpQuoteSending
+                                  : context.l10n.enpQuoteSendQuoteToClient,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.xl),
                   ],

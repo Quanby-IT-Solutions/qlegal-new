@@ -15,8 +15,30 @@ const externalPaymentMethods = <String>['gcash', 'maya', 'bank_transfer'];
 class QuotePaymentDraft extends ChangeNotifier {
   QuotePaymentDraft();
 
-  /// Whether the client pays the lawyer directly. False is AltPayNet, the default.
-  bool external = false;
+  /// A `QuotePaymentChannelEnum` value, or [clientChooses] to leave it unsent. AltPayNet
+  /// is the phone's default.
+  String channel = 'altpaynet';
+
+  /// Not a wire value: the channel is omitted and the client picks.
+  static const clientChooses = 'client_chooses';
+
+  /// Whether the client pays the lawyer directly.
+  bool get external => channel == 'external';
+
+  /// The retainer company a `billing_arrangement` quote draws on.
+  String? billingCompanyId;
+
+  /// Whether the direct-payment fields are shown: External, or a client-chooses quote
+  /// that may also offer it.
+  bool get asksDetails => external || channel == clientChooses;
+
+  /// No field typed at all: a client-chooses quote sends no `externalPayment` then.
+  bool get detailsBlank => [
+    accountName,
+    accountNumber,
+    bankName,
+    instructions,
+  ].every((c) => c.text.trim().isEmpty);
   String method = 'gcash';
   final TextEditingController accountName = TextEditingController();
   final TextEditingController accountNumber = TextEditingController();
@@ -42,13 +64,20 @@ class QuotePaymentDraft extends ChangeNotifier {
     accountNumber.text = '${saved['accountNumber'] ?? ''}';
     bankName.text = '${saved['bankName'] ?? ''}';
     instructions.text = '${saved['instructions'] ?? ''}';
-    external = true;
+    channel = 'external';
     notifyListeners();
   }
 
-  void setExternal(bool value) {
+  void setExternal(bool value) => setChannel(value ? 'external' : 'altpaynet');
+
+  void setChannel(String value) {
     touched = true;
-    external = value;
+    channel = value;
+    notifyListeners();
+  }
+
+  void setBillingCompany(String id) {
+    billingCompanyId = id;
     notifyListeners();
   }
 
@@ -127,15 +156,30 @@ class QuotePaymentDraft extends ChangeNotifier {
   }
 }
 
+/// What is left on a billing company's retainer this month.
+int retainerRemaining(Map<String, dynamic> company) =>
+    company['activeRetainer'] is Map
+    ? ((company['activeRetainer'] as Map)['remainingPhp'] as num?)?.toInt() ?? 0
+    : 0;
+
 /// "How will the client pay?" on the lawyer's quote sheet, with the External fields.
 class EnpQuotePaymentChannel extends StatelessWidget {
   const EnpQuotePaymentChannel({
     super.key,
     required this.draft,
     required this.enabled,
+    this.allowCash = false,
+    this.allowBilling = false,
+    this.companies,
+    this.companiesFailed = false,
   });
   final QuotePaymentDraft draft;
   final bool enabled;
+  final bool allowCash, allowBilling;
+
+  /// Retainer companies (`GET /client-billing/available-companies`), null while loading.
+  final List<Map<String, dynamic>>? companies;
+  final bool companiesFailed;
 
   /// A floating label sits in a gap in the field's border and cannot wrap, so fields are
   /// drawn at no more than the fixed-text ceiling, as the quote sheet's other fields are.
@@ -143,6 +187,41 @@ class EnpQuotePaymentChannel extends StatelessWidget {
     maxScaleFactor: AppSizing.maxFixedTextScale,
     child: field,
   );
+
+  List<Widget> _billing(BuildContext context) {
+    final l10n = context.l10n;
+    final list = companies;
+    if (companiesFailed) return [Text(l10n.enpQuoteBillingLoadFailed)];
+    if (list == null) return const [LinearProgressIndicator()];
+    if (list.isEmpty) return [Text(l10n.enpQuoteBillingNone)];
+    return [
+      _capped(
+        DropdownButtonFormField<String>(
+          key: const Key('enp-quote-billing-company'),
+          initialValue: draft.billingCompanyId,
+          isExpanded: true,
+          isDense: false,
+          itemHeight: null,
+          decoration: InputDecoration(
+            labelText: l10n.enpQuoteBillingCompanyLabel,
+          ),
+          items: [
+            for (final company in list)
+              DropdownMenuItem(
+                value: '${company['id']}',
+                child: Text(
+                  l10n.enpQuoteBillingCompanyOption(
+                    '${company['companyName']}',
+                    retainerRemaining(company),
+                  ),
+                ),
+              ),
+          ],
+          onChanged: enabled ? (v) => draft.setBillingCompany(v!) : null,
+        ),
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -170,34 +249,69 @@ class EnpQuotePaymentChannel extends StatelessWidget {
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
-            RadioGroup<bool>(
-              groupValue: draft.external,
+            RadioGroup<String>(
+              groupValue: draft.channel,
               onChanged: (v) {
-                if (enabled && v != null) draft.setExternal(v);
+                if (enabled && v != null) draft.setChannel(v);
               },
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  RadioListTile<bool>(
+                  RadioListTile<String>(
                     key: const Key('enp-quote-channel-altpaynet'),
                     contentPadding: EdgeInsets.zero,
-                    value: false,
+                    value: 'altpaynet',
                     enabled: enabled,
                     title: QWordSafeText(l10n.enpExtPayAltPayNetTitle),
                     subtitle: QWordSafeText(l10n.enpExtPayAltPayNetBody),
                   ),
-                  RadioListTile<bool>(
+                  RadioListTile<String>(
+                    key: const Key('enp-quote-channel-paymongo'),
+                    contentPadding: EdgeInsets.zero,
+                    value: 'paymongo',
+                    enabled: enabled,
+                    title: QWordSafeText(l10n.enpQuoteChannelPaymongoTitle),
+                    subtitle: QWordSafeText(l10n.enpQuoteChannelPaymongoBody),
+                  ),
+                  RadioListTile<String>(
+                    key: const Key('enp-quote-channel-client'),
+                    contentPadding: EdgeInsets.zero,
+                    value: 'client_chooses',
+                    enabled: enabled,
+                    title: QWordSafeText(l10n.enpQuoteChannelClientTitle),
+                    subtitle: QWordSafeText(l10n.enpQuoteChannelClientBody),
+                  ),
+                  RadioListTile<String>(
                     key: const Key('enp-quote-channel-external'),
                     contentPadding: EdgeInsets.zero,
-                    value: true,
+                    value: 'external',
                     enabled: enabled,
                     title: QWordSafeText(l10n.enpExtPayExternalTitle),
                     subtitle: QWordSafeText(l10n.enpExtPayExternalBody),
                   ),
+                  if (allowCash)
+                    RadioListTile<String>(
+                      key: const Key('enp-quote-channel-cash'),
+                      contentPadding: EdgeInsets.zero,
+                      value: 'cash',
+                      enabled: enabled,
+                      title: QWordSafeText(l10n.enpQuoteChannelCashTitle),
+                      subtitle: QWordSafeText(l10n.enpQuoteChannelCashBody),
+                    ),
+                  if (allowBilling)
+                    RadioListTile<String>(
+                      key: const Key('enp-quote-channel-billing'),
+                      contentPadding: EdgeInsets.zero,
+                      value: 'billing_arrangement',
+                      enabled: enabled,
+                      title: QWordSafeText(l10n.enpQuoteChannelBillingTitle),
+                      subtitle: QWordSafeText(l10n.enpQuoteChannelBillingBody),
+                    ),
                 ],
               ),
             ),
-            if (draft.external) ...[
+            if (draft.channel == 'billing_arrangement') ..._billing(context),
+            if (draft.asksDetails) ...[
               _capped(
                 DropdownButtonFormField<String>(
                   key: ValueKey('enp-quote-pay-method-${draft.method}'),

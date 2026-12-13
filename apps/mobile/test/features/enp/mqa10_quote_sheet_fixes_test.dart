@@ -92,7 +92,7 @@ void main() {
     }
   });
 
-  testWidgets('F3: a long ₱0 reason wraps instead of being cut off', (
+  testWidgets('F3: a long fee reason wraps instead of being cut off', (
     WidgetTester tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(375, 667));
@@ -116,7 +116,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final AppL10n l10n = tester.element(find.byType(EnpQuoteFeeRemarks)).l10n;
     RenderParagraph label(String text) => tester.renderObject<RenderParagraph>(
       find.descendant(
         of: find.widgetWithText(ActionChip, text),
@@ -125,13 +124,10 @@ void main() {
     );
     // The chip's own text style holds a label to one line and fades the rest; the
     // reason must escape that and fit whole.
-    final RenderParagraph retainer = label(l10n.enpQuoteFeeReasonRetainer);
-    expect(retainer.maxLines, isNot(1));
-    expect(retainer.didExceedMaxLines, isFalse);
-    expect(
-      retainer.size.height,
-      greaterThan(label(l10n.enpQuoteFeeReasonCourtesy).size.height),
-    );
+    for (final (_, String text) in notarialFeeReasonOptions) {
+      expect(label(text).maxLines, isNot(1));
+      expect(label(text).didExceedMaxLines, isFalse);
+    }
     expect(tester.takeException(), isNull);
   });
 

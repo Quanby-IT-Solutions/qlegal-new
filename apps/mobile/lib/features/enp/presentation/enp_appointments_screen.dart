@@ -266,6 +266,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           record: row,
           loadDocumentTypes: () => _api.quoteDocumentTypes(row),
           loadSavedExternalPayment: _api.savedExternalPayment,
+          loadBillingCompanies: _api.billingCompanies,
           onSend: (body) async {
             await _api.reviewAction(row.id, 'send-quote', body);
           },
@@ -458,6 +459,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           loadDocumentTypes: () =>
               _api.quoteDocumentTypes(row, bookingQuote: true),
           loadSavedExternalPayment: _api.savedExternalPayment,
+          loadBillingCompanies: _api.billingCompanies,
           onSend: (body) => _api.quoteSession(row.id, body),
         ),
       ),
@@ -724,27 +726,49 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
 
   String _date(DateTime? d) =>
       d == null ? '—' : DateFormat('MMM d, yyyy · h:mm a').format(d);
-  Widget _badge(String label, {bool outlined = false}) => Container(
-    padding: const EdgeInsets.symmetric(
-      horizontal: AppSpacing.xs,
-      vertical: AppSpacing.xxs,
-    ),
-    decoration: BoxDecoration(
-      color: outlined ? AppPalette.white : EnpTheme.accent,
-      border: outlined ? Border.all(color: EnpTheme.border) : null,
-      borderRadius: BorderRadius.circular(AppRadius.dialog),
-    ),
-    child: Text(
-      label,
-      style: TextStyle(
-        fontSize: AppTypeScale.sizeMicro,
-        fontWeight: FontWeight.w500,
-        color: outlined
-            ? Theme.of(context).colorScheme.onSurface
-            : AppPalette.white,
+
+  /// Web's status pills: waiting is a blue wash, review is amber, approved green,
+  /// confirmed blue, a sent quote grey, and a closed request only outlined.
+  Widget _badge(String label, {bool outlined = false, String? status}) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final (Color fill, Color ink) = switch (status) {
+      'open' => (AppPalette.lightBlue, scheme.primary),
+      'pending' => (AppSemanticColors.warning, AppPalette.white),
+      'quote_sent' => (AppPalette.warmGray, AppPalette.navy),
+      'approved' ||
+      'in_session' => (AppSemanticColors.success, AppPalette.white),
+      'completed' || 'ended' => (
+        AppSemanticColors.successContainer,
+        AppSemanticColors.success,
       ),
-    ),
-  );
+      'rejected' ||
+      'declined' ||
+      'cancelled' => (AppPalette.white, scheme.onSurface),
+      _ when outlined => (AppPalette.white, scheme.onSurface),
+      _ => (scheme.primary, scheme.onPrimary),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: fill,
+        border: fill == AppPalette.white
+            ? Border.all(color: EnpTheme.border)
+            : null,
+        borderRadius: AppRadius.pillAll,
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: AppTypeScale.sizeMicro,
+          fontWeight: FontWeight.w500,
+          color: ink,
+        ),
+      ),
+    );
+  }
 
   /// The "Proof submitted" badge for a quoted request, or null when nothing can be
   /// waiting. Same id rule as the detail screen: a review's payment lives on its
@@ -909,10 +933,10 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       child: TextButton(
         style: TextButton.styleFrom(
           foregroundColor: _tab == key
-              ? Theme.of(context).colorScheme.onSurface
+              ? Theme.of(context).colorScheme.onPrimary
               : EnpTheme.muted,
           backgroundColor: _tab == key
-              ? EnpTheme.background
+              ? Theme.of(context).colorScheme.primary
               : Colors.transparent,
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.xs,
@@ -930,8 +954,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.xxs),
         decoration: BoxDecoration(
-          color: EnpTheme.soft,
-          borderRadius: BorderRadius.circular(AppRadius.control),
+          color: AppPalette.warmGray,
+          borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: stacked
             ? Column(
@@ -977,7 +1001,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             child: TextButton(
               style: TextButton.styleFrom(
                 backgroundColor: _period == entry.key
-                    ? EnpTheme.accent
+                    ? EnpTheme.primary
                     : Colors.transparent,
                 foregroundColor: _period == entry.key
                     ? AppPalette.white
@@ -1026,9 +1050,28 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          f['displayName'] as String? ?? context.l10n.enpApptsDocument,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.xs),
+              decoration: const BoxDecoration(
+                color: AppSemanticColors.errorContainer,
+                borderRadius: AppRadius.controlAll,
+              ),
+              child: const Icon(
+                Icons.picture_as_pdf_outlined,
+                size: AppSizing.iconSm,
+                color: AppSemanticColors.error,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: Text(
+                f['displayName'] as String? ?? context.l10n.enpApptsDocument,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
         ),
         // FLOW-5: the client's purpose, as the quote sheet and web's card show it. It is
         // what the notarial register records, so the notary reads it before quoting.
@@ -1044,14 +1087,16 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           ),
           style: Theme.of(context).textTheme.bodySmall,
         ),
+        const SizedBox(height: AppSpacing.xs),
         Row(
-          mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            TextButton(
-              onPressed: _busy.contains('file:${f['fileObjectId']}')
-                  ? null
-                  : () => _file(f),
-              child: Text(context.l10n.enpApptsReview),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _busy.contains('file:${f['fileObjectId']}')
+                    ? null
+                    : () => _file(f),
+                child: Text(context.l10n.enpApptsReview),
+              ),
             ),
             IconButton(
               tooltip: context.l10n.enpApptsDownloadShare,
@@ -1202,6 +1247,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 row.reviewCompleted
                     ? context.l10n.enpDetailCompleted
                     : row.statusLabel,
+                status: row.reviewCompleted ? 'completed' : row.status,
               ),
               if (row.deckTurnActive())
                 _badge(context.l10n.enpApptsYourTurn, outlined: true),
@@ -1365,11 +1411,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
 
   Widget _card(Widget child) => Container(
     margin: const EdgeInsets.only(bottom: AppSpacing.md),
-    padding: const EdgeInsets.all(AppSpacing.sm),
+    padding: const EdgeInsets.all(AppSpacing.md),
     decoration: BoxDecoration(
       color: AppPalette.white,
       border: Border.all(color: EnpTheme.border),
       borderRadius: BorderRadius.circular(AppRadius.card),
+      boxShadow: AppShadow.card(Theme.of(context).colorScheme.shadow),
     ),
     child: child,
   );
@@ -1386,7 +1433,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           spacing: 6,
           runSpacing: 4,
           children: [
-            _badge(row.statusLabel),
+            _badge(row.statusLabel, status: row.status),
             if (_proofBadge(row, review: false) case final Widget w) w,
           ],
         ),
@@ -1554,7 +1601,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     QWordSafeText(
                       context.l10n.enpApptsTitle,
                       style: theme.textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontSize: AppTypeScale.headingLarge.fontSize,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),

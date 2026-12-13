@@ -50,6 +50,7 @@ void main() {
                   : [
                       {
                         'fileObjectId': 'file-1',
+                        'feeRemarks': 'Standard Rate',
                         'displayName':
                             'Affidavit-of-loss-document-with-a-long-filename.pdf',
                         'documentType': 'Affidavit',
@@ -164,7 +165,9 @@ void main() {
       expect(tester.getBottomRight(act).dx, lessThanOrEqualTo(size.width - 16));
       await tester.tap(act);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Copy Certification').last);
+      // RON-127: a certified true copy is not quoted from a review.
+      expect(find.text('Copy Certification'), findsNothing);
+      await tester.tap(find.text('Signature Witnessing').last);
       await tester.pumpAndSettle();
       final send = find.widgetWithText(FilledButton, 'Send quote to client');
       await tester.scrollUntilVisible(

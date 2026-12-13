@@ -12,8 +12,13 @@ import 'package:mobile/features/enp/presentation/enp_quote_fee_remarks.dart';
 /// per ticket (SHIP-14 to SHIP-17): each is a sentence the server would otherwise answer
 /// with after the lawyer had filled the whole form in.
 void main() {
-  Map<String, dynamic> file(String id, {int fee = 500}) => <String, dynamic>{
+  Map<String, dynamic> file(
+    String id, {
+    int fee = 500,
+    String remark = 'Standard Rate',
+  }) => <String, dynamic>{
     'fileObjectId': id,
+    'feeRemarks': remark,
     'displayName': '$id.pdf',
     'documentType': 'Affidavit of Loss',
     'feePhp': fee,
@@ -323,56 +328,47 @@ void main() {
   group('SHIP-16: remarks on a ₱0 fee', () {
     Finder remarks() => find.byType(EnpQuoteFeeRemarks);
 
-    Future<void> setFee(WidgetTester tester, Finder field, String v) async {
-      await tester.ensureVisible(field);
-      await tester.pumpAndSettle();
-      await tester.enterText(field, v);
-      await tester.pumpAndSettle();
-    }
-
     testWidgets('a line at 0 shows the field, holds Send, and sends the text', (
       WidgetTester tester,
     ) async {
       final sent = await mount(
         tester,
-        files: <Map<String, dynamic>>[file('file-1', fee: 0)],
+        files: <Map<String, dynamic>>[file('file-1', fee: 0, remark: '')],
       );
       await tickQuoteConfirmations(tester);
       expect(remarks(), findsOneWidget);
       expect(canSend(tester), isFalse);
-      expect(find.text('Enter remarks when the fee is ₱0.'), findsWidgets);
+      expect(find.text('Choose a rate or reason.'), findsWidgets);
       await fillQuoteFeeRemarks(tester);
       expect(canSend(tester), isTrue);
       await send(tester);
       final line = (sent.single['lineItems'] as List).single as Map;
-      expect(line['feeRemarks'], 'Pro bono or legal aid');
+      expect(line['feeRemarks'], 'Standard Rate');
+      expect(sent.single['paymentChannel'], 'waived');
     });
 
-    testWidgets('a priced line shows no field and sends no remarks', (
-      WidgetTester tester,
-    ) async {
-      final sent = await mount(tester);
+    testWidgets('a priced line asks for a reason too, and a bare Other is '
+        'refused', (WidgetTester tester) async {
+      final sent = await mount(
+        tester,
+        files: <Map<String, dynamic>>[file('file-1', remark: '')],
+      );
       await tickQuoteConfirmations(tester);
-      expect(remarks(), findsNothing);
+      expect(remarks(), findsOneWidget);
+      expect(canSend(tester), isFalse);
+      final field = find.descendant(
+        of: remarks(),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(field);
+      await tester.enterText(field, 'Other');
+      await tester.pumpAndSettle();
+      expect(canSend(tester), isFalse);
+      await tester.enterText(field, 'Agreed package price');
+      await tester.pumpAndSettle();
       await send(tester);
       final line = (sent.single['lineItems'] as List).single as Map;
-      expect(line.containsKey('feeRemarks'), isFalse);
-    });
-
-    testWidgets('typing a fee hides the field again', (
-      WidgetTester tester,
-    ) async {
-      await mount(
-        tester,
-        files: <Map<String, dynamic>>[file('file-1', fee: 0)],
-      );
-      expect(remarks(), findsOneWidget);
-      await setFee(
-        tester,
-        find.widgetWithText(TextFormField, 'Document fee (PHP)'),
-        '300',
-      );
-      expect(remarks(), findsNothing);
+      expect(line['feeRemarks'], 'Agreed package price');
     });
 
     testWidgets('a ₱0 consultation needs remarks and sends quoteFeeRemarks', (
@@ -391,7 +387,7 @@ void main() {
       await fillQuoteFeeRemarks(tester);
       await send(tester);
       expect(sent.single['consultationFeePhp'], 0);
-      expect(sent.single['quoteFeeRemarks'], 'Pro bono or legal aid');
+      expect(sent.single['quoteFeeRemarks'], 'Standard Rate');
     });
 
     testWidgets(
@@ -421,7 +417,7 @@ void main() {
     ) async {
       await mount(
         tester,
-        files: <Map<String, dynamic>>[file('file-1', fee: 0)],
+        files: <Map<String, dynamic>>[file('file-1', fee: 0, remark: '')],
       );
       final field = find.descendant(
         of: remarks(),
@@ -442,7 +438,7 @@ void main() {
       await mount(
         tester,
         textScale: 2,
-        files: <Map<String, dynamic>>[file('file-1', fee: 0)],
+        files: <Map<String, dynamic>>[file('file-1', fee: 0, remark: '')],
       );
       await tickQuoteConfirmations(tester);
       await fillQuoteFeeRemarks(tester);

@@ -112,10 +112,11 @@ void main() {
   });
 
   testWidgets(
-    'PAL80-T03: a remote notarisation still offers signer admission',
+    'PAL80-T03: a remote notarisation offers no one-at-a-time admission',
     (WidgetTester tester) async {
       await pumpSheet(tester, record(purpose: 'notarization'));
-      expect(find.text('Signer admission (REN)'), findsOneWidget);
+      expect(find.text('Signer admission (REN)'), findsNothing);
+      expect(find.textContaining('one-at-a-time'), findsNothing);
     },
   );
 }

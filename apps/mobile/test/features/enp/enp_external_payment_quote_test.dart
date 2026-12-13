@@ -51,6 +51,7 @@ void main() {
               'files': [
                 {
                   'fileObjectId': 'file-1',
+                  'feeRemarks': 'Standard Rate',
                   'displayName': 'Affidavit.pdf',
                   'documentType': 'Affidavit of Loss',
                   'feePhp': fee,
@@ -172,14 +173,14 @@ void main() {
   });
 
   group('the channel choice', () {
-    testWidgets('is hidden at a total of 0 and the quote says altpaynet', (
+    testWidgets('is hidden at a total of 0 and the quote says waived', (
       tester,
     ) async {
       final sent = <Map<String, dynamic>>[];
       await mount(tester, fee: 0, sink: sent);
       expect(find.text('How will the client pay?'), findsNothing);
       await send(tester);
-      expect(sent.single['paymentChannel'], 'altpaynet');
+      expect(sent.single['paymentChannel'], 'waived');
       expect(sent.single.containsKey('externalPayment'), isFalse);
     });
 
@@ -377,12 +378,10 @@ void main() {
       await mount(tester, savedDetails: saved, sink: sent);
       expect(
         tester
-            .widget<RadioListTile<bool>>(key('enp-quote-channel-external'))
-            .value,
-        isTrue,
+            .widget<RadioGroup<String>>(find.byType(RadioGroup<String>))
+            .groupValue,
+        'external',
       );
-      final external = find.byType(RadioGroup<bool>);
-      expect(tester.widget<RadioGroup<bool>>(external).groupValue, isTrue);
       expect(find.text('Juan Dela Cruz'), findsOneWidget);
       expect(find.text('0012-3456-7890'), findsOneWidget);
       expect(find.text('BDO'), findsOneWidget);
@@ -395,9 +394,9 @@ void main() {
       await mount(tester);
       expect(
         tester
-            .widget<RadioGroup<bool>>(find.byType(RadioGroup<bool>))
+            .widget<RadioGroup<String>>(find.byType(RadioGroup<String>))
             .groupValue,
-        isFalse,
+        'altpaynet',
       );
     });
 

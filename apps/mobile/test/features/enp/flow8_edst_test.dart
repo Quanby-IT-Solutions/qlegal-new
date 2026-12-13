@@ -37,6 +37,7 @@ void main() {
             'files': <Map<String, dynamic>>[
               <String, dynamic>{
                 'fileObjectId': 'f1',
+                'feeRemarks': 'Standard Rate',
                 'displayName': 'f1.pdf',
                 'documentType': 'Deed of Sale',
                 'feePhp': fee,

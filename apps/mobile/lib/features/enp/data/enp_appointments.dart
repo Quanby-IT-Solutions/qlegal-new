@@ -400,6 +400,14 @@ class EnpAppointmentsClient {
     ];
   }
 
+  /// Companies with a monthly retainer, for a billing-arrangement quote.
+  Future<List<Map<String, dynamic>>> billingCompanies() async {
+    final data = (await dio.get<Object?>(
+      '$base/client-billing/available-companies',
+    )).data;
+    return mapList(data is Map ? data['items'] : data);
+  }
+
   Future<void> quoteSession(String id, Map<String, dynamic> body) async {
     await dio.post<Object?>(
       '$base/appointments/${Uri.encodeComponent(id)}/booking-quote',

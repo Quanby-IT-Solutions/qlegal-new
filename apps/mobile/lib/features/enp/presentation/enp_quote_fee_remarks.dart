@@ -16,14 +16,28 @@ const feeRemarksMaxLength = 500;
 // l10n-exempt-start: stored data the web shows on the notarial book row, in English like
 // the web's own presets; translating it would store one reason in several languages.
 const consultationIncludedRemark = 'Included in the consultation fee.';
+
+/// `NOTARIAL_FEE_REASON_OPTIONS` in the contracts: the stored value and its label. The
+/// free text field is the web's "Other"; the bare word is refused.
+const notarialFeeReasonOptions = <(String value, String label)>[
+  ('Standard Rate', 'Standard Rate'),
+  ('Discounted Rate', 'Discounted Rate'),
+  ('Pro bono or legal aid', 'Pro bono or legal aid'),
+  ('Professional or family courtesy', 'Professional or family courtesy'),
+  ('Re-notarization after the notary’s own error', 'Re-notarization'),
+];
+const _bareOther = 'Other';
 // l10n-exempt-end
 
-/// The remarks a ₱0 fee owes the notarial book (SHIP-16, PAL-170).
-///
-/// Shown only while the fee it belongs to is ₱0: the server refuses a ₱0 line without
-/// remarks ("Enter remarks when the fee is ₱0.") and a consultation-only quote at ₱0
-/// without `quoteFeeRemarks`. The web offers four preset reasons; the same four are chips
-/// here that fill the field, and the field stays free text up to the server's 500.
+/// Whether [value] satisfies `validateNotarialFeeRemarks`: not blank, not a bare "Other".
+bool isFeeRemarkComplete(String value) {
+  final trimmed = value.trim();
+  return trimmed.isNotEmpty && trimmed != _bareOther;
+}
+
+/// The rate or reason a fee owes the notarial book. Every notarization line asks for one,
+/// charged or ₱0 (`assertQuoteFeeRemarks`); the chips fill the field, and the field stays
+/// free text up to the server's 500.
 class EnpQuoteFeeRemarks extends StatelessWidget {
   const EnpQuoteFeeRemarks({
     super.key,
@@ -42,12 +56,6 @@ class EnpQuoteFeeRemarks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final reasons = <String>[
-      l10n.enpQuoteFeeReasonProBono,
-      l10n.enpQuoteFeeReasonRetainer,
-      l10n.enpQuoteFeeReasonCourtesy,
-      l10n.enpQuoteFeeReasonRenotarization,
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.sm,
@@ -68,32 +76,37 @@ class EnpQuoteFeeRemarks extends StatelessWidget {
             decoration: InputDecoration(
               labelText: l10n.enpQuoteFeeRemarksLabel,
             ),
-            validator: (v) => (v?.trim().isEmpty ?? true)
-                ? l10n.enpQuoteFeeRemarksRequired
-                : null,
+            validator: (v) {
+              if (v?.trim().isEmpty ?? true) {
+                return l10n.enpQuoteFeeRemarksRequired;
+              }
+              return isFeeRemarkComplete(v!)
+                  ? null
+                  : l10n.enpQuoteFeeRemarksOther;
+            },
           ),
         ),
         // A chip gives its label all the width it asks for and fades what does not
-        // fit, which cut the retainer reason mid-word (MQA-10 F3). Capping the label at
+        // fit, which cut a long reason mid-word (MQA-10 F3). Capping the label at
         // the row's width, less the chip's own padding, makes a long reason wrap.
         LayoutBuilder(
           builder: (context, constraints) => Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.xs,
             children: [
-              for (final reason in reasons)
+              for (final (value, label) in notarialFeeReasonOptions)
                 ActionChip(
                   label: ConstrainedBox(
                     constraints: BoxConstraints(
                       maxWidth: constraints.maxWidth - _chipChrome,
                     ),
-                    // The chip's text style says one line; the longest reason takes two at
+                    // The chip's text style says one line; a long reason takes two at
                     // normal size and three at 200% text.
-                    child: Text(reason, maxLines: 4, softWrap: true),
+                    child: Text(label, maxLines: 4, softWrap: true),
                   ),
                   onPressed: enabled
                       ? () {
-                          controller.text = reason;
+                          controller.text = value;
                           onChanged();
                         }
                       : null,
