@@ -4074,6 +4074,8 @@ export const postpaidWaiveRequests = createTable(
 			.text("decided_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		decidedAt: t.timestamp("decided_at"),
+		/** Admin remarks recorded when approving (shown to the ENP). */
+		approvedReason: t.text("approved_reason"),
 		rejectedReason: t.text("rejected_reason"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),

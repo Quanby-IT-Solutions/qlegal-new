@@ -351,6 +351,7 @@ export type PostpaidWaiveRequestView = {
 	enpRefundedClient: boolean
 	refundProofFileObjectId: string | null
 	decidedAt: string | null
+	approvedReason: string | null
 	rejectedReason: string | null
 	createdAt: string
 }
@@ -367,6 +368,7 @@ function toWaiveRequestView(row: WaiveRequestRow): PostpaidWaiveRequestView {
 		enpRefundedClient: row.enpRefundedClient,
 		refundProofFileObjectId: row.refundProofFileObjectId,
 		decidedAt: iso(row.decidedAt),
+		approvedReason: row.approvedReason,
 		rejectedReason: row.rejectedReason,
 		createdAt: row.createdAt.toISOString(),
 	}
@@ -3635,11 +3637,16 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 	async adminApproveWaiveRequest(input: {
 		requestId: string
+		reason: string
 		actorUserId: string
 		actorRole?: string | null
 		/** CAS (T-008 §3.3); a non-pending request is `CONFLICT { currentStatus }`. */
 		expectedStatus?: "pending"
 	}): Promise<PostpaidWaiveRequestView> {
+		const reason = input.reason.trim()
+		if (!reason) {
+			throw new ORPCError("BAD_REQUEST", { message: "Remarks are required to approve this request." })
+		}
 		const approved = await db.transaction(async tx => {
 			const [request] = await tx
 				.select()
@@ -3805,6 +3812,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.set({
 					status: "approved",
 					requestedTokens: waiveTokens,
+					approvedReason: reason,
 					decidedByUserId: input.actorUserId,
 					decidedAt: now,
 					updatedAt: now,
@@ -3826,6 +3834,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					after: { status: row.status, requestedTokens: row.requestedTokens },
 					ledgerEntryId: request.ledgerEntryId,
 					statementId: ledger.postpaidStatementId ?? null,
+					reason,
 				},
 			})
 			return { row, userId: request.userId, workspaceSubOrgId: request.workspaceSubOrgId }
@@ -3924,7 +3933,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				name: user.name,
 				approved: String(approved),
 				tokens: String(row.requestedTokens),
-				reason: row.rejectedReason ?? row.reason ?? "",
+				reason: approved
+					? (row.approvedReason ?? row.reason ?? "")
+					: (row.rejectedReason ?? row.reason ?? ""),
 				usageUrl: `${publicAppUrl()}/tokens/usage`,
 			})
 		} catch (e) {
