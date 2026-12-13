@@ -2861,7 +2861,7 @@ class AppL10nEn extends AppL10n {
       'Try a different way of meeting, and we\'ll look again.';
 
   @override
-  String get reqSignersTitle => 'Does anyone else need to sign?';
+  String get reqSignersTitle => 'Who is signing?';
 
   @override
   String get reqSignersIntro =>
@@ -3099,7 +3099,7 @@ class AppL10nEn extends AppL10n {
       'You had already sent this one, so we did not send it twice.';
 
   @override
-  String get reqQuoteTitle => 'Review your quote';
+  String get reqQuoteTitle => 'Review notary quote';
 
   @override
   String get reqQuoteTitleAccepted => 'Quote accepted';
@@ -7555,16 +7555,6 @@ class AppL10nEn extends AppL10n {
   String get enpQuoteModePreSigned => 'Pre-signed';
 
   @override
-  String get enpQuoteAdmissionLabel => 'Signer admission (REN)';
-
-  @override
-  String get enpQuoteAdmissionShared => 'Shared room (all signers together)';
-
-  @override
-  String get enpQuoteAdmissionQueued =>
-      'Queued one-at-a-time (one ENP, many signers)';
-
-  @override
   String get enpQuoteRecordTitle => 'Record session';
 
   @override
@@ -7606,28 +7596,14 @@ class AppL10nEn extends AppL10n {
   String get enpQuoteMeetingAddressShort => 'Enter the full meeting address';
 
   @override
-  String get enpQuoteFeeRemarksLabel => 'Remarks';
+  String get enpQuoteFeeRemarksLabel => 'Rate or reason';
 
   @override
   String get enpQuoteFeeRemarksHelp =>
-      'A ₱0 fee is not charged. Remarks are required for the notarial book.';
+      'The notarial book records a rate or reason for every notarization fee. Choose one, or type your own.';
 
   @override
-  String get enpQuoteFeeRemarksRequired => 'Enter remarks when the fee is ₱0.';
-
-  @override
-  String get enpQuoteFeeReasonProBono => 'Pro bono or legal aid';
-
-  @override
-  String get enpQuoteFeeReasonRetainer =>
-      'Included in a retainer with no separate notarial charge';
-
-  @override
-  String get enpQuoteFeeReasonCourtesy => 'Professional or family courtesy';
-
-  @override
-  String get enpQuoteFeeReasonRenotarization =>
-      'Re-notarization after the notary’s own error';
+  String get enpQuoteFeeRemarksRequired => 'Choose a rate or reason.';
 
   @override
   String get enpQuoteHybridNeedsThree =>
@@ -10153,6 +10129,218 @@ class AppL10nEn extends AppL10n {
   @override
   String get shellErrorIdentityBody =>
       'This needs your identity to be verified. Complete the identity check, then try again.';
+
+  @override
+  String get enpQuoteFeeRemarksOther =>
+      'Enter the reason. “Other” alone is not enough.';
+
+  @override
+  String get enpQuoteActRequired => 'Choose a notarial act.';
+
+  @override
+  String get enpQuoteChannelPaymongoTitle => 'Card or QR Ph (PayMongo)';
+
+  @override
+  String get enpQuoteChannelPaymongoBody =>
+      'Client pays by card or QR Ph on PayMongo Hosted Checkout.';
+
+  @override
+  String get enpQuoteChannelClientTitle => 'Client chooses';
+
+  @override
+  String get enpQuoteChannelClientBody =>
+      'The client picks how to pay. Add your GCash, Maya or bank details below if you also take direct payment.';
+
+  @override
+  String get enpQuoteChannelCashTitle => 'Cash';
+
+  @override
+  String get enpQuoteChannelCashBody =>
+      'The client pays you in cash. No e-invoice and no proof upload.';
+
+  @override
+  String get enpQuoteChannelBillingTitle =>
+      'Billing arrangement (paid outside NotarioPH)';
+
+  @override
+  String get enpQuoteChannelBillingBody =>
+      'A company’s monthly retainer covers this quote.';
+
+  @override
+  String get enpQuoteBillingCompanyLabel => 'Billing company';
+
+  @override
+  String enpQuoteBillingCompanyOption(String company, int remaining) {
+    return '$company · ₱$remaining left';
+  }
+
+  @override
+  String get enpQuoteBillingNone =>
+      'No company with a monthly retainer yet. Set one up on the web, then send the quote.';
+
+  @override
+  String get enpQuoteBillingLoadFailed =>
+      'Billing companies could not be loaded.';
+
+  @override
+  String get enpQuoteBillingExceeds =>
+      'Document fees exceed the retainer remaining this month.';
+
+  @override
+  String get enpQuoteWaivedNote =>
+      '₱0 quote: the notarial fee is waived and nothing is collected.';
+
+  @override
+  String enpQuoteSignersTitle(int count) {
+    return 'Signers ($count)';
+  }
+
+  @override
+  String get enpQuoteSignersHelp =>
+      'From the client’s upload. Check each name and email; add or remove signers if needed. Invitations go out only after the client accepts and pays this quote.';
+
+  @override
+  String get enpQuoteSignersAwaiting =>
+      'The client gave only the number of signers. Ask the client in the chat for each signer’s full legal name and email, then fill them in here.';
+
+  @override
+  String get enpQuoteSignerUploader => 'Uploader';
+
+  @override
+  String get enpQuoteSignerUploaderNotSigning => 'Uploader · not signing';
+
+  @override
+  String get enpQuoteSignerNameLabel => 'Full legal name';
+
+  @override
+  String get enpQuoteSignerEmailLabel => 'Email';
+
+  @override
+  String get enpQuoteSignerRoleLabel => 'Role';
+
+  @override
+  String get enpQuoteSignerRoleClient => 'Client';
+
+  @override
+  String get enpQuoteSignerRoleWitness => 'Witness';
+
+  @override
+  String get enpQuoteSignerStatusLabel => 'Signing status';
+
+  @override
+  String get enpQuoteSignerStatusSigned => 'Pre-signed';
+
+  @override
+  String get enpQuoteSignerStatusToSign => 'Unsigned';
+
+  @override
+  String get enpQuoteAddSigner => 'Add signer';
+
+  @override
+  String get enpQuoteRemoveSigner => 'Remove signer';
+
+  @override
+  String get enpQuoteSignerErrorNone =>
+      'Add at least one signer for this document.';
+
+  @override
+  String enpQuoteSignerErrorName(int number) {
+    return 'Signer $number: enter the full name.';
+  }
+
+  @override
+  String enpQuoteSignerErrorEmail(int number) {
+    return 'Signer $number: enter a valid email address.';
+  }
+
+  @override
+  String enpQuoteSignerErrorOwnEmail(int number) {
+    return 'Signer $number: use the signer’s own email, not the client’s.';
+  }
+
+  @override
+  String enpQuoteSignerErrorDuplicate(int number) {
+    return 'Signer $number: that email is already used for another signer.';
+  }
+
+  @override
+  String get reqSignersHelp =>
+      'Count everyone who signs. Your notary adds their names on the quote.';
+
+  @override
+  String reqSignersCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count signers',
+      one: '$count signer',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get reqSignersFewer => 'One signer fewer';
+
+  @override
+  String get reqSignersMore => 'One signer more';
+
+  @override
+  String get reqSignersNotMe => 'I am not a signer';
+
+  @override
+  String get reqSessionLengthTitle => 'Session length';
+
+  @override
+  String reqSessionLengthOption(int minutes) {
+    return '$minutes minutes';
+  }
+
+  @override
+  String get docPriorSignaturesNotice =>
+      'This PDF already has digital signatures. They were kept as they are.';
+
+  @override
+  String get docRejectEncryptedPdf =>
+      'This PDF is password-protected. Remove the password, then upload it again.';
+
+  @override
+  String get navDrawerOpen => 'Open menu';
+
+  @override
+  String get navDrawerClientPortal => 'Client Portal';
+
+  @override
+  String get navDrawerEnpPortal => 'ENP Portal';
+
+  @override
+  String get navDrawerOverview => 'Overview';
+
+  @override
+  String get navDrawerNotarization => 'Notarization';
+
+  @override
+  String get navDrawerNotaryWork => 'Notary work';
+
+  @override
+  String get navDrawerMyDocuments => 'My documents';
+
+  @override
+  String get navDrawerTools => 'Account and tools';
+
+  @override
+  String get navDrawerMessages => 'QChat';
+
+  @override
+  String get navDrawerSettings => 'Settings';
+
+  @override
+  String get docAttachTitle => 'Attach documents';
+
+  @override
+  String get docAttachHelp => 'PDF, Word or images';
+
+  @override
+  String get docListUploadAction => 'Upload a document';
 }
 
 /// The translations for English (`en_XA`).
@@ -13109,8 +13297,7 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţřÿ á ðîfféřéñţ ŵáÿ ôf mééţîñğ, áñð ŵé\'ļļ ļôôķ áğáîñ. ng ang mga sa ay at ito»';
 
   @override
-  String get reqSignersTitle =>
-      '«Ðôéš áñÿôñé éļšé ñééð ţô šîğñ? ng ang mga sa»';
+  String get reqSignersTitle => '«Ŵĥô îš šîğñîñğ? ng ang»';
 
   @override
   String get reqSignersIntro =>
@@ -13351,7 +13538,7 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôû ĥáð áļřéáðÿ šéñţ ţĥîš ôñé, šô ŵé ðîð ñôţ šéñð îţ ţŵîçé. ng ang mga sa ay at ito»';
 
   @override
-  String get reqQuoteTitle => '«Řévîéŵ ÿôûř qûôţé ng ang»';
+  String get reqQuoteTitle => '«Řévîéŵ ñôţářÿ qûôţé ng ang mga»';
 
   @override
   String get reqQuoteTitleAccepted => '«Qûôţé áççépţéð ng ang»';
@@ -17941,17 +18128,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get enpQuoteModePreSigned => '«Přé-šîğñéð ng ang»';
 
   @override
-  String get enpQuoteAdmissionLabel => '«Šîğñéř áðmîššîôñ (ŘÉÑ) ng ang mga»';
-
-  @override
-  String get enpQuoteAdmissionShared =>
-      '«Šĥářéð řôôm (áļļ šîğñéřš ţôğéţĥéř) ng ang mga sa»';
-
-  @override
-  String get enpQuoteAdmissionQueued =>
-      '«Qûéûéð ôñé-áţ-á-ţîmé (ôñé ÉÑP, máñÿ šîğñéřš) ng ang mga sa ay at»';
-
-  @override
   String get enpQuoteRecordTitle => '«Řéçôřð šéššîôñ ng ang»';
 
   @override
@@ -17994,30 +18170,15 @@ class AppL10nEnXa extends AppL10nEn {
       '«Éñţéř ţĥé fûļļ mééţîñğ áððřéšš ng ang mga sa»';
 
   @override
-  String get enpQuoteFeeRemarksLabel => '«Řémářķš ng»';
+  String get enpQuoteFeeRemarksLabel => '«Řáţé ôř řéášôñ ng ang»';
 
   @override
   String get enpQuoteFeeRemarksHelp =>
-      '«Á ₱0 féé îš ñôţ çĥářğéð. Řémářķš ářé řéqûîřéð fôř ţĥé ñôţářîáļ bôôķ. ng ang mga sa ay at ito para»';
+      '«Ţĥé ñôţářîáļ bôôķ řéçôřðš á řáţé ôř řéášôñ fôř évéřÿ ñôţářîžáţîôñ féé. Çĥôôšé ôñé, ôř ţÿpé ÿôûř ôŵñ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get enpQuoteFeeRemarksRequired =>
-      '«Éñţéř řémářķš ŵĥéñ ţĥé féé îš ₱0. ng ang mga sa»';
-
-  @override
-  String get enpQuoteFeeReasonProBono => '«Přô bôñô ôř ļéğáļ áîð ng ang mga»';
-
-  @override
-  String get enpQuoteFeeReasonRetainer =>
-      '«Îñçļûðéð îñ á řéţáîñéř ŵîţĥ ñô šépářáţé ñôţářîáļ çĥářğé ng ang mga sa ay at ito»';
-
-  @override
-  String get enpQuoteFeeReasonCourtesy =>
-      '«Přôféššîôñáļ ôř fámîļÿ çôûřţéšÿ ng ang mga sa»';
-
-  @override
-  String get enpQuoteFeeReasonRenotarization =>
-      '«Řé-ñôţářîžáţîôñ áfţéř ţĥé ñôţářÿ’š ôŵñ éřřôř ng ang mga sa ay at»';
+      '«Çĥôôšé á řáţé ôř řéášôñ. ng ang mga»';
 
   @override
   String get enpQuoteHybridNeedsThree =>
@@ -20650,4 +20811,218 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get shellErrorIdentityBody =>
       '«Ţĥîš ñééðš ÿôûř îðéñţîţÿ ţô bé véřîfîéð. Çômpļéţé ţĥé îðéñţîţÿ çĥéçķ, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpQuoteFeeRemarksOther =>
+      '«Éñţéř ţĥé řéášôñ. “Ôţĥéř” áļôñé îš ñôţ éñôûğĥ. ng ang mga sa ay at»';
+
+  @override
+  String get enpQuoteActRequired => '«Çĥôôšé á ñôţářîáļ áçţ. ng ang mga»';
+
+  @override
+  String get enpQuoteChannelPaymongoTitle =>
+      '«Çářð ôř QŘ Pĥ (PáÿMôñğô) ng ang mga»';
+
+  @override
+  String get enpQuoteChannelPaymongoBody =>
+      '«Çļîéñţ páÿš bÿ çářð ôř QŘ Pĥ ôñ PáÿMôñğô Ĥôšţéð Çĥéçķôûţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpQuoteChannelClientTitle => '«Çļîéñţ çĥôôšéš ng ang»';
+
+  @override
+  String get enpQuoteChannelClientBody =>
+      '«Ţĥé çļîéñţ pîçķš ĥôŵ ţô páÿ. Áðð ÿôûř ĞÇášĥ, Máÿá ôř báñķ ðéţáîļš béļôŵ îf ÿôû áļšô ţáķé ðîřéçţ páÿméñţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpQuoteChannelCashTitle => '«Çášĥ ng»';
+
+  @override
+  String get enpQuoteChannelCashBody =>
+      '«Ţĥé çļîéñţ páÿš ÿôû îñ çášĥ. Ñô é-îñvôîçé áñð ñô přôôf ûpļôáð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpQuoteChannelBillingTitle =>
+      '«Bîļļîñğ ářřáñğéméñţ (páîð ôûţšîðé ÑôţářîôPĤ) ng ang mga sa ay at»';
+
+  @override
+  String get enpQuoteChannelBillingBody =>
+      '«Á çômpáñÿ’š môñţĥļÿ řéţáîñéř çôvéřš ţĥîš qûôţé. ng ang mga sa ay at»';
+
+  @override
+  String get enpQuoteBillingCompanyLabel => '«Bîļļîñğ çômpáñÿ ng ang»';
+
+  @override
+  String enpQuoteBillingCompanyOption(String company, int remaining) {
+    return '«$company · ₱$remaining ļéfţ ng ang»';
+  }
+
+  @override
+  String get enpQuoteBillingNone =>
+      '«Ñô çômpáñÿ ŵîţĥ á môñţĥļÿ řéţáîñéř ÿéţ. Šéţ ôñé ûp ôñ ţĥé ŵéb, ţĥéñ šéñð ţĥé qûôţé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpQuoteBillingLoadFailed =>
+      '«Bîļļîñğ çômpáñîéš çôûļð ñôţ bé ļôáðéð. ng ang mga sa ay»';
+
+  @override
+  String get enpQuoteBillingExceeds =>
+      '«Ðôçûméñţ fééš éxçééð ţĥé řéţáîñéř řémáîñîñğ ţĥîš môñţĥ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpQuoteWaivedNote =>
+      '«₱0 qûôţé: ţĥé ñôţářîáļ féé îš ŵáîvéð áñð ñôţĥîñğ îš çôļļéçţéð. ng ang mga sa ay at ito para»';
+
+  @override
+  String enpQuoteSignersTitle(int count) {
+    return '«Šîğñéřš ($count) ng ang»';
+  }
+
+  @override
+  String get enpQuoteSignersHelp =>
+      '«Fřôm ţĥé çļîéñţ’š ûpļôáð. Çĥéçķ éáçĥ ñámé áñð émáîļ; áðð ôř řémôvé šîğñéřš îf ñééðéð. Îñvîţáţîôñš ğô ôûţ ôñļÿ áfţéř ţĥé çļîéñţ áççépţš áñð páÿš ţĥîš qûôţé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpQuoteSignersAwaiting =>
+      '«Ţĥé çļîéñţ ğávé ôñļÿ ţĥé ñûmbéř ôf šîğñéřš. Ášķ ţĥé çļîéñţ îñ ţĥé çĥáţ fôř éáçĥ šîğñéř’š fûļļ ļéğáļ ñámé áñð émáîļ, ţĥéñ fîļļ ţĥém îñ ĥéřé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpQuoteSignerUploader => '«Ûpļôáðéř ng ang»';
+
+  @override
+  String get enpQuoteSignerUploaderNotSigning =>
+      '«Ûpļôáðéř · ñôţ šîğñîñğ ng ang mga»';
+
+  @override
+  String get enpQuoteSignerNameLabel => '«Fûļļ ļéğáļ ñámé ng ang»';
+
+  @override
+  String get enpQuoteSignerEmailLabel => '«Émáîļ ng»';
+
+  @override
+  String get enpQuoteSignerRoleLabel => '«Řôļé ng»';
+
+  @override
+  String get enpQuoteSignerRoleClient => '«Çļîéñţ ng»';
+
+  @override
+  String get enpQuoteSignerRoleWitness => '«Ŵîţñéšš ng»';
+
+  @override
+  String get enpQuoteSignerStatusLabel => '«Šîğñîñğ šţáţûš ng ang»';
+
+  @override
+  String get enpQuoteSignerStatusSigned => '«Přé-šîğñéð ng ang»';
+
+  @override
+  String get enpQuoteSignerStatusToSign => '«Ûñšîğñéð ng ang»';
+
+  @override
+  String get enpQuoteAddSigner => '«Áðð šîğñéř ng ang»';
+
+  @override
+  String get enpQuoteRemoveSigner => '«Řémôvé šîğñéř ng ang»';
+
+  @override
+  String get enpQuoteSignerErrorNone =>
+      '«Áðð áţ ļéášţ ôñé šîğñéř fôř ţĥîš ðôçûméñţ. ng ang mga sa ay»';
+
+  @override
+  String enpQuoteSignerErrorName(int number) {
+    return '«Šîğñéř $number: éñţéř ţĥé fûļļ ñámé. ng ang mga sa»';
+  }
+
+  @override
+  String enpQuoteSignerErrorEmail(int number) {
+    return '«Šîğñéř $number: éñţéř á váļîð émáîļ áððřéšš. ng ang mga sa ay»';
+  }
+
+  @override
+  String enpQuoteSignerErrorOwnEmail(int number) {
+    return '«Šîğñéř $number: ûšé ţĥé šîğñéř’š ôŵñ émáîļ, ñôţ ţĥé çļîéñţ’š. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String enpQuoteSignerErrorDuplicate(int number) {
+    return '«Šîğñéř $number: ţĥáţ émáîļ îš áļřéáðÿ ûšéð fôř áñôţĥéř šîğñéř. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get reqSignersHelp =>
+      '«Çôûñţ évéřÿôñé ŵĥô šîğñš. Ÿôûř ñôţářÿ áððš ţĥéîř ñáméš ôñ ţĥé qûôţé. ng ang mga sa ay at ito para»';
+
+  @override
+  String reqSignersCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count šîğñéřš',
+      one: '$count šîğñéř',
+    );
+    return '«$_temp0 ng ang mga»';
+  }
+
+  @override
+  String get reqSignersFewer => '«Ôñé šîğñéř féŵéř ng ang»';
+
+  @override
+  String get reqSignersMore => '«Ôñé šîğñéř môřé ng ang»';
+
+  @override
+  String get reqSignersNotMe => '«Î ám ñôţ á šîğñéř ng ang»';
+
+  @override
+  String get reqSessionLengthTitle => '«Šéššîôñ ļéñğţĥ ng ang»';
+
+  @override
+  String reqSessionLengthOption(int minutes) {
+    return '«$minutes mîñûţéš ng ang»';
+  }
+
+  @override
+  String get docPriorSignaturesNotice =>
+      '«Ţĥîš PÐF áļřéáðÿ ĥáš ðîğîţáļ šîğñáţûřéš. Ţĥéÿ ŵéřé ķépţ áš ţĥéÿ ářé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get docRejectEncryptedPdf =>
+      '«Ţĥîš PÐF îš páššŵôřð-přôţéçţéð. Řémôvé ţĥé páššŵôřð, ţĥéñ ûpļôáð îţ áğáîñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get navDrawerOpen => '«Ôpéñ méñû ng ang»';
+
+  @override
+  String get navDrawerClientPortal => '«Çļîéñţ Pôřţáļ ng ang»';
+
+  @override
+  String get navDrawerEnpPortal => '«ÉÑP Pôřţáļ ng ang»';
+
+  @override
+  String get navDrawerOverview => '«Ôvéřvîéŵ ng ang»';
+
+  @override
+  String get navDrawerNotarization => '«Ñôţářîžáţîôñ ng ang»';
+
+  @override
+  String get navDrawerNotaryWork => '«Ñôţářÿ ŵôřķ ng ang»';
+
+  @override
+  String get navDrawerMyDocuments => '«Mÿ ðôçûméñţš ng ang»';
+
+  @override
+  String get navDrawerTools => '«Áççôûñţ áñð ţôôļš ng ang»';
+
+  @override
+  String get navDrawerMessages => '«QÇĥáţ ng»';
+
+  @override
+  String get navDrawerSettings => '«Šéţţîñğš ng ang»';
+
+  @override
+  String get docAttachTitle => '«Áţţáçĥ ðôçûméñţš ng ang»';
+
+  @override
+  String get docAttachHelp => '«PÐF, Ŵôřð ôř îmáğéš ng ang mga»';
+
+  @override
+  String get docListUploadAction => '«Ûpļôáð á ðôçûméñţ ng ang»';
 }

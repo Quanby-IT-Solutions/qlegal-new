@@ -3652,9 +3652,9 @@
   "@reqNotaryNoneBody": {
     "description": "REQ-1 / SF-26 — a forward path rather than a dead end."
   },
-  "reqSignersTitle": "Does anyone else need to sign?",
+  "reqSignersTitle": "Who is signing?",
   "@reqSignersTitle": {
-    "description": "REQ-1 / FR-REQ-03 — the additional-signers step."
+    "description": "Request wizard — heading of the signer count card."
   },
   "reqSignersIntro": "Add them one at a time. We'll email each person an invitation.",
   "@reqSignersIntro": {
@@ -3963,7 +3963,7 @@
   "@reqSentAlready": {
     "description": "WIR-14 — shown when a retried submission matched an existing appointment."
   },
-  "reqQuoteTitle": "Review your quote",
+  "reqQuoteTitle": "Review notary quote",
   "@reqQuoteTitle": {
     "description": "WIR-14 / FR-REQ-06 — the quote screen, verbatim from the approved reference."
   },
@@ -9765,18 +9765,6 @@
   "@enpQuoteModePreSigned": {
     "description": "Send quote form — signing mode option where the document is signed ahead of the session."
   },
-  "enpQuoteAdmissionLabel": "Signer admission (REN)",
-  "@enpQuoteAdmissionLabel": {
-    "description": "Send quote form — label of the dropdown that chooses how signers are admitted to the remote session (REN is remote electronic notarization)."
-  },
-  "enpQuoteAdmissionShared": "Shared room (all signers together)",
-  "@enpQuoteAdmissionShared": {
-    "description": "Send quote form — admission option where all signers join one room together."
-  },
-  "enpQuoteAdmissionQueued": "Queued one-at-a-time (one ENP, many signers)",
-  "@enpQuoteAdmissionQueued": {
-    "description": "Send quote form — admission option where signers are admitted one at a time."
-  },
   "enpQuoteRecordTitle": "Record session",
   "@enpQuoteRecordTitle": {
     "description": "Send quote form — title of the switch that turns session recording on."
@@ -9827,33 +9815,17 @@
   "@enpQuoteMeetingAddressShort": {
     "description": "Send quote form — error and send-blocker while the meeting address is under 5 characters. The contracts' own message (MeetingAddressSchema)."
   },
-  "enpQuoteFeeRemarksLabel": "Remarks",
+  "enpQuoteFeeRemarksLabel": "Rate or reason",
   "@enpQuoteFeeRemarksLabel": {
-    "description": "Send quote form — label of the remarks field shown when a fee is PHP 0 (SHIP-16). Same word as the web."
+    "description": "Send quote form — label of the rate-or-reason field on each notarization fee. Same words as the web."
   },
-  "enpQuoteFeeRemarksHelp": "A ₱0 fee is not charged. Remarks are required for the notarial book.",
+  "enpQuoteFeeRemarksHelp": "The notarial book records a rate or reason for every notarization fee. Choose one, or type your own.",
   "@enpQuoteFeeRemarksHelp": {
-    "description": "Send quote form — helper above the remarks field shown when a fee is PHP 0 (SHIP-16). The web's helper without its waive and billing-arrangement advice, which the phone does not offer."
+    "description": "Send quote form — helper above the rate-or-reason field."
   },
-  "enpQuoteFeeRemarksRequired": "Enter remarks when the fee is ₱0.",
+  "enpQuoteFeeRemarksRequired": "Choose a rate or reason.",
   "@enpQuoteFeeRemarksRequired": {
-    "description": "Send quote form — error and send-blocker while a PHP 0 fee has no remarks. The server's own sentence (FEE_REMARKS_REQUIRED_MESSAGE)."
-  },
-  "enpQuoteFeeReasonProBono": "Pro bono or legal aid",
-  "@enpQuoteFeeReasonProBono": {
-    "description": "Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web). Tapping it fills the remarks field."
-  },
-  "enpQuoteFeeReasonRetainer": "Included in a retainer with no separate notarial charge",
-  "@enpQuoteFeeReasonRetainer": {
-    "description": "Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web)."
-  },
-  "enpQuoteFeeReasonCourtesy": "Professional or family courtesy",
-  "@enpQuoteFeeReasonCourtesy": {
-    "description": "Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web)."
-  },
-  "enpQuoteFeeReasonRenotarization": "Re-notarization after the notary’s own error",
-  "@enpQuoteFeeReasonRenotarization": {
-    "description": "Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web)."
+    "description": "Send quote form — error and send-blocker while a notarization line has no rate or reason. The server's own sentence."
   },
   "enpQuoteHybridNeedsThree": "Hybrid sessions need at least 3 signers (the notary, the client, and at least one more). Add a witness or another principal, or use a remote or in-person session.",
   "@enpQuoteHybridNeedsThree": {
@@ -13048,5 +13020,289 @@
   "shellErrorIdentityBody": "This needs your identity to be verified. Complete the identity check, then try again.",
   "@shellErrorIdentityBody": {
     "description": "SHIP-13 — body of the identity-not-verified failure."
+  },
+  "enpQuoteFeeRemarksOther": "Enter the reason. “Other” alone is not enough.",
+  "@enpQuoteFeeRemarksOther": {
+    "description": "Send quote form — error when the rate-or-reason field holds only the word Other."
+  },
+  "enpQuoteActRequired": "Choose a notarial act.",
+  "@enpQuoteActRequired": {
+    "description": "Send quote form — error when a document arrives with an act this form cannot quote, such as a certified true copy."
+  },
+  "enpQuoteChannelPaymongoTitle": "Card or QR Ph (PayMongo)",
+  "@enpQuoteChannelPaymongoTitle": {
+    "description": "Send quote form — payment channel: PayMongo hosted checkout."
+  },
+  "enpQuoteChannelPaymongoBody": "Client pays by card or QR Ph on PayMongo Hosted Checkout.",
+  "@enpQuoteChannelPaymongoBody": {
+    "description": "Send quote form — hint under the PayMongo channel."
+  },
+  "enpQuoteChannelClientTitle": "Client chooses",
+  "@enpQuoteChannelClientTitle": {
+    "description": "Send quote form — payment channel: the client picks among the notary's methods."
+  },
+  "enpQuoteChannelClientBody": "The client picks how to pay. Add your GCash, Maya or bank details below if you also take direct payment.",
+  "@enpQuoteChannelClientBody": {
+    "description": "Send quote form — hint under the client-chooses channel."
+  },
+  "enpQuoteChannelCashTitle": "Cash",
+  "@enpQuoteChannelCashTitle": {
+    "description": "Send quote form — payment channel: cash."
+  },
+  "enpQuoteChannelCashBody": "The client pays you in cash. No e-invoice and no proof upload.",
+  "@enpQuoteChannelCashBody": {
+    "description": "Send quote form — hint under the cash channel."
+  },
+  "enpQuoteChannelBillingTitle": "Billing arrangement (paid outside NotarioPH)",
+  "@enpQuoteChannelBillingTitle": {
+    "description": "Send quote form — payment channel: company retainer billing."
+  },
+  "enpQuoteChannelBillingBody": "A company’s monthly retainer covers this quote.",
+  "@enpQuoteChannelBillingBody": {
+    "description": "Send quote form — hint under the billing channel."
+  },
+  "enpQuoteBillingCompanyLabel": "Billing company",
+  "@enpQuoteBillingCompanyLabel": {
+    "description": "Send quote form — label of the retainer company picker."
+  },
+  "enpQuoteBillingCompanyOption": "{company} · ₱{remaining} left",
+  "@enpQuoteBillingCompanyOption": {
+    "description": "Send quote form — retainer company option with what is left this month.",
+    "placeholders": {
+      "company": {
+        "type": "String",
+        "example": "Acme"
+      },
+      "remaining": {
+        "type": "int",
+        "example": "5000"
+      }
+    }
+  },
+  "enpQuoteBillingNone": "No company with a monthly retainer yet. Set one up on the web, then send the quote.",
+  "@enpQuoteBillingNone": {
+    "description": "Send quote form — shown when billing is chosen but no retainer exists."
+  },
+  "enpQuoteBillingLoadFailed": "Billing companies could not be loaded.",
+  "@enpQuoteBillingLoadFailed": {
+    "description": "Send quote form — load failure for retainer companies."
+  },
+  "enpQuoteBillingExceeds": "Document fees exceed the retainer remaining this month.",
+  "@enpQuoteBillingExceeds": {
+    "description": "Send quote form — send-blocker when the quote is above what is left on the retainer."
+  },
+  "enpQuoteWaivedNote": "₱0 quote: the notarial fee is waived and nothing is collected.",
+  "@enpQuoteWaivedNote": {
+    "description": "Send quote form — shown instead of payment channels on a ₱0 notarization quote."
+  },
+  "enpQuoteSignersTitle": "Signers ({count})",
+  "@enpQuoteSignersTitle": {
+    "description": "Send quote form — heading of the signer editor.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "enpQuoteSignersHelp": "From the client’s upload. Check each name and email; add or remove signers if needed. Invitations go out only after the client accepts and pays this quote.",
+  "@enpQuoteSignersHelp": {
+    "description": "Send quote form — helper of the signer editor."
+  },
+  "enpQuoteSignersAwaiting": "The client gave only the number of signers. Ask the client in the chat for each signer’s full legal name and email, then fill them in here.",
+  "@enpQuoteSignersAwaiting": {
+    "description": "Send quote form — helper when the notary must fill in the signers."
+  },
+  "enpQuoteSignerUploader": "Uploader",
+  "@enpQuoteSignerUploader": {
+    "description": "Send quote form — badge on the client's own signer row."
+  },
+  "enpQuoteSignerUploaderNotSigning": "Uploader · not signing",
+  "@enpQuoteSignerUploaderNotSigning": {
+    "description": "Send quote form — badge on a client who is not a signer."
+  },
+  "enpQuoteSignerNameLabel": "Full legal name",
+  "@enpQuoteSignerNameLabel": {
+    "description": "Send quote form — signer name field."
+  },
+  "enpQuoteSignerEmailLabel": "Email",
+  "@enpQuoteSignerEmailLabel": {
+    "description": "Send quote form — signer email field."
+  },
+  "enpQuoteSignerRoleLabel": "Role",
+  "@enpQuoteSignerRoleLabel": {
+    "description": "Send quote form — signer role dropdown."
+  },
+  "enpQuoteSignerRoleClient": "Client",
+  "@enpQuoteSignerRoleClient": {
+    "description": "Send quote form — signer role: client."
+  },
+  "enpQuoteSignerRoleWitness": "Witness",
+  "@enpQuoteSignerRoleWitness": {
+    "description": "Send quote form — signer role: witness."
+  },
+  "enpQuoteSignerStatusLabel": "Signing status",
+  "@enpQuoteSignerStatusLabel": {
+    "description": "Send quote form — per-signer status on a pre-signed document."
+  },
+  "enpQuoteSignerStatusSigned": "Pre-signed",
+  "@enpQuoteSignerStatusSigned": {
+    "description": "Send quote form — signer already signed."
+  },
+  "enpQuoteSignerStatusToSign": "Unsigned",
+  "@enpQuoteSignerStatusToSign": {
+    "description": "Send quote form — signer signs during the session."
+  },
+  "enpQuoteAddSigner": "Add signer",
+  "@enpQuoteAddSigner": {
+    "description": "Send quote form — adds a signer row."
+  },
+  "enpQuoteRemoveSigner": "Remove signer",
+  "@enpQuoteRemoveSigner": {
+    "description": "Send quote form — removes a signer row."
+  },
+  "enpQuoteSignerErrorNone": "Add at least one signer for this document.",
+  "@enpQuoteSignerErrorNone": {
+    "description": "Send quote form — signer list error."
+  },
+  "enpQuoteSignerErrorName": "Signer {number}: enter the full name.",
+  "@enpQuoteSignerErrorName": {
+    "description": "Send quote form — signer list error.",
+    "placeholders": {
+      "number": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "enpQuoteSignerErrorEmail": "Signer {number}: enter a valid email address.",
+  "@enpQuoteSignerErrorEmail": {
+    "description": "Send quote form — signer list error.",
+    "placeholders": {
+      "number": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "enpQuoteSignerErrorOwnEmail": "Signer {number}: use the signer’s own email, not the client’s.",
+  "@enpQuoteSignerErrorOwnEmail": {
+    "description": "Send quote form — signer list error.",
+    "placeholders": {
+      "number": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "enpQuoteSignerErrorDuplicate": "Signer {number}: that email is already used for another signer.",
+  "@enpQuoteSignerErrorDuplicate": {
+    "description": "Send quote form — signer list error.",
+    "placeholders": {
+      "number": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "reqSignersHelp": "Count everyone who signs. Your notary adds their names on the quote.",
+  "@reqSignersHelp": {
+    "description": "Request wizard — helper under the signer count heading."
+  },
+  "reqSignersCount": "{count, plural, one{{count} signer} other{{count} signers}}",
+  "@reqSignersCount": {
+    "description": "Request wizard — the chosen signer count.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "reqSignersFewer": "One signer fewer",
+  "@reqSignersFewer": {
+    "description": "Request wizard — tooltip of the minus button."
+  },
+  "reqSignersMore": "One signer more",
+  "@reqSignersMore": {
+    "description": "Request wizard — tooltip of the plus button."
+  },
+  "reqSignersNotMe": "I am not a signer",
+  "@reqSignersNotMe": {
+    "description": "Request wizard — the client only requests the notarization."
+  },
+  "reqSessionLengthTitle": "Session length",
+  "@reqSessionLengthTitle": {
+    "description": "Request wizard — heading of the video session length choice."
+  },
+  "reqSessionLengthOption": "{minutes} minutes",
+  "@reqSessionLengthOption": {
+    "description": "Request wizard — a session length choice.",
+    "placeholders": {
+      "minutes": {
+        "type": "int",
+        "example": "30"
+      }
+    }
+  },
+  "docPriorSignaturesNotice": "This PDF already has digital signatures. They were kept as they are.",
+  "@docPriorSignaturesNotice": {
+    "description": "Upload — notice after a signed PDF is stored."
+  },
+  "docRejectEncryptedPdf": "This PDF is password-protected. Remove the password, then upload it again.",
+  "@docRejectEncryptedPdf": {
+    "description": "Upload — the server refused an encrypted PDF."
+  },
+  "navDrawerOpen": "Open menu",
+  "@navDrawerOpen": {
+    "description": "App header — tooltip of the menu button that opens the drawer."
+  },
+  "navDrawerClientPortal": "Client Portal",
+  "@navDrawerClientPortal": {
+    "description": "Menu drawer — label under the logo for a client."
+  },
+  "navDrawerEnpPortal": "ENP Portal",
+  "@navDrawerEnpPortal": {
+    "description": "Menu drawer — label under the logo for a notary."
+  },
+  "navDrawerOverview": "Overview",
+  "@navDrawerOverview": {
+    "description": "Menu drawer — section heading."
+  },
+  "navDrawerNotarization": "Notarization",
+  "@navDrawerNotarization": {
+    "description": "Menu drawer — section heading for a client."
+  },
+  "navDrawerNotaryWork": "Notary work",
+  "@navDrawerNotaryWork": {
+    "description": "Menu drawer — section heading for a notary."
+  },
+  "navDrawerMyDocuments": "My documents",
+  "@navDrawerMyDocuments": {
+    "description": "Menu drawer — section heading for a notary's own documents."
+  },
+  "navDrawerTools": "Account and tools",
+  "@navDrawerTools": {
+    "description": "Menu drawer — section heading."
+  },
+  "navDrawerMessages": "QChat",
+  "@navDrawerMessages": {
+    "description": "Menu drawer — the messages destination."
+  },
+  "navDrawerSettings": "Settings",
+  "@navDrawerSettings": {
+    "description": "Menu drawer — the settings destination."
+  },
+  "docAttachTitle": "Attach documents",
+  "@docAttachTitle": {
+    "description": "Add document screen — heading of the dashed upload area."
+  },
+  "docAttachHelp": "PDF, Word or images",
+  "@docAttachHelp": {
+    "description": "Add document screen — accepted file types under the upload heading."
+  },
+  "docListUploadAction": "Upload a document",
+  "@docListUploadAction": {
+    "description": "Client requests list: the button that starts a new request by adding a document, as on web."
   }
 }

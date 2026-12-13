@@ -4824,10 +4824,10 @@ abstract class AppL10n {
   /// **'Try a different way of meeting, and we\'ll look again.'**
   String get reqNotaryNoneBody;
 
-  /// REQ-1 / FR-REQ-03 — the additional-signers step.
+  /// Request wizard — heading of the signer count card.
   ///
   /// In en, this message translates to:
-  /// **'Does anyone else need to sign?'**
+  /// **'Who is signing?'**
   String get reqSignersTitle;
 
   /// REQ-1 / FR-REQ-03 — 'one at a time' is the criterion; the second sentence is what each will receive.
@@ -5235,7 +5235,7 @@ abstract class AppL10n {
   /// WIR-14 / FR-REQ-06 — the quote screen, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'Review your quote'**
+  /// **'Review notary quote'**
   String get reqQuoteTitle;
 
   /// MQA-4 (PAL-179) — the quote screen's heading once the client has accepted. "Review your quote" read as still waiting on the client; the accepted card below carries the next step, so the intro line is hidden in this state.
@@ -12666,24 +12666,6 @@ abstract class AppL10n {
   /// **'Pre-signed'**
   String get enpQuoteModePreSigned;
 
-  /// Send quote form — label of the dropdown that chooses how signers are admitted to the remote session (REN is remote electronic notarization).
-  ///
-  /// In en, this message translates to:
-  /// **'Signer admission (REN)'**
-  String get enpQuoteAdmissionLabel;
-
-  /// Send quote form — admission option where all signers join one room together.
-  ///
-  /// In en, this message translates to:
-  /// **'Shared room (all signers together)'**
-  String get enpQuoteAdmissionShared;
-
-  /// Send quote form — admission option where signers are admitted one at a time.
-  ///
-  /// In en, this message translates to:
-  /// **'Queued one-at-a-time (one ENP, many signers)'**
-  String get enpQuoteAdmissionQueued;
-
   /// Send quote form — title of the switch that turns session recording on.
   ///
   /// In en, this message translates to:
@@ -12750,47 +12732,23 @@ abstract class AppL10n {
   /// **'Enter the full meeting address'**
   String get enpQuoteMeetingAddressShort;
 
-  /// Send quote form — label of the remarks field shown when a fee is PHP 0 (SHIP-16). Same word as the web.
+  /// Send quote form — label of the rate-or-reason field on each notarization fee. Same words as the web.
   ///
   /// In en, this message translates to:
-  /// **'Remarks'**
+  /// **'Rate or reason'**
   String get enpQuoteFeeRemarksLabel;
 
-  /// Send quote form — helper above the remarks field shown when a fee is PHP 0 (SHIP-16). The web's helper without its waive and billing-arrangement advice, which the phone does not offer.
+  /// Send quote form — helper above the rate-or-reason field.
   ///
   /// In en, this message translates to:
-  /// **'A ₱0 fee is not charged. Remarks are required for the notarial book.'**
+  /// **'The notarial book records a rate or reason for every notarization fee. Choose one, or type your own.'**
   String get enpQuoteFeeRemarksHelp;
 
-  /// Send quote form — error and send-blocker while a PHP 0 fee has no remarks. The server's own sentence (FEE_REMARKS_REQUIRED_MESSAGE).
+  /// Send quote form — error and send-blocker while a notarization line has no rate or reason. The server's own sentence.
   ///
   /// In en, this message translates to:
-  /// **'Enter remarks when the fee is ₱0.'**
+  /// **'Choose a rate or reason.'**
   String get enpQuoteFeeRemarksRequired;
-
-  /// Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web). Tapping it fills the remarks field.
-  ///
-  /// In en, this message translates to:
-  /// **'Pro bono or legal aid'**
-  String get enpQuoteFeeReasonProBono;
-
-  /// Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web).
-  ///
-  /// In en, this message translates to:
-  /// **'Included in a retainer with no separate notarial charge'**
-  String get enpQuoteFeeReasonRetainer;
-
-  /// Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web).
-  ///
-  /// In en, this message translates to:
-  /// **'Professional or family courtesy'**
-  String get enpQuoteFeeReasonCourtesy;
-
-  /// Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web).
-  ///
-  /// In en, this message translates to:
-  /// **'Re-notarization after the notary’s own error'**
-  String get enpQuoteFeeReasonRenotarization;
 
   /// Send quote form — send-blocker on a hybrid session quoted with fewer than 3 signers (SHIP-17). The server's own sentence (hybridQuoteSignerError).
   ///
@@ -17213,6 +17171,354 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'This needs your identity to be verified. Complete the identity check, then try again.'**
   String get shellErrorIdentityBody;
+
+  /// Send quote form — error when the rate-or-reason field holds only the word Other.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the reason. “Other” alone is not enough.'**
+  String get enpQuoteFeeRemarksOther;
+
+  /// Send quote form — error when a document arrives with an act this form cannot quote, such as a certified true copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a notarial act.'**
+  String get enpQuoteActRequired;
+
+  /// Send quote form — payment channel: PayMongo hosted checkout.
+  ///
+  /// In en, this message translates to:
+  /// **'Card or QR Ph (PayMongo)'**
+  String get enpQuoteChannelPaymongoTitle;
+
+  /// Send quote form — hint under the PayMongo channel.
+  ///
+  /// In en, this message translates to:
+  /// **'Client pays by card or QR Ph on PayMongo Hosted Checkout.'**
+  String get enpQuoteChannelPaymongoBody;
+
+  /// Send quote form — payment channel: the client picks among the notary's methods.
+  ///
+  /// In en, this message translates to:
+  /// **'Client chooses'**
+  String get enpQuoteChannelClientTitle;
+
+  /// Send quote form — hint under the client-chooses channel.
+  ///
+  /// In en, this message translates to:
+  /// **'The client picks how to pay. Add your GCash, Maya or bank details below if you also take direct payment.'**
+  String get enpQuoteChannelClientBody;
+
+  /// Send quote form — payment channel: cash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
+  String get enpQuoteChannelCashTitle;
+
+  /// Send quote form — hint under the cash channel.
+  ///
+  /// In en, this message translates to:
+  /// **'The client pays you in cash. No e-invoice and no proof upload.'**
+  String get enpQuoteChannelCashBody;
+
+  /// Send quote form — payment channel: company retainer billing.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing arrangement (paid outside NotarioPH)'**
+  String get enpQuoteChannelBillingTitle;
+
+  /// Send quote form — hint under the billing channel.
+  ///
+  /// In en, this message translates to:
+  /// **'A company’s monthly retainer covers this quote.'**
+  String get enpQuoteChannelBillingBody;
+
+  /// Send quote form — label of the retainer company picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing company'**
+  String get enpQuoteBillingCompanyLabel;
+
+  /// Send quote form — retainer company option with what is left this month.
+  ///
+  /// In en, this message translates to:
+  /// **'{company} · ₱{remaining} left'**
+  String enpQuoteBillingCompanyOption(String company, int remaining);
+
+  /// Send quote form — shown when billing is chosen but no retainer exists.
+  ///
+  /// In en, this message translates to:
+  /// **'No company with a monthly retainer yet. Set one up on the web, then send the quote.'**
+  String get enpQuoteBillingNone;
+
+  /// Send quote form — load failure for retainer companies.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing companies could not be loaded.'**
+  String get enpQuoteBillingLoadFailed;
+
+  /// Send quote form — send-blocker when the quote is above what is left on the retainer.
+  ///
+  /// In en, this message translates to:
+  /// **'Document fees exceed the retainer remaining this month.'**
+  String get enpQuoteBillingExceeds;
+
+  /// Send quote form — shown instead of payment channels on a ₱0 notarization quote.
+  ///
+  /// In en, this message translates to:
+  /// **'₱0 quote: the notarial fee is waived and nothing is collected.'**
+  String get enpQuoteWaivedNote;
+
+  /// Send quote form — heading of the signer editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Signers ({count})'**
+  String enpQuoteSignersTitle(int count);
+
+  /// Send quote form — helper of the signer editor.
+  ///
+  /// In en, this message translates to:
+  /// **'From the client’s upload. Check each name and email; add or remove signers if needed. Invitations go out only after the client accepts and pays this quote.'**
+  String get enpQuoteSignersHelp;
+
+  /// Send quote form — helper when the notary must fill in the signers.
+  ///
+  /// In en, this message translates to:
+  /// **'The client gave only the number of signers. Ask the client in the chat for each signer’s full legal name and email, then fill them in here.'**
+  String get enpQuoteSignersAwaiting;
+
+  /// Send quote form — badge on the client's own signer row.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploader'**
+  String get enpQuoteSignerUploader;
+
+  /// Send quote form — badge on a client who is not a signer.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploader · not signing'**
+  String get enpQuoteSignerUploaderNotSigning;
+
+  /// Send quote form — signer name field.
+  ///
+  /// In en, this message translates to:
+  /// **'Full legal name'**
+  String get enpQuoteSignerNameLabel;
+
+  /// Send quote form — signer email field.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get enpQuoteSignerEmailLabel;
+
+  /// Send quote form — signer role dropdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Role'**
+  String get enpQuoteSignerRoleLabel;
+
+  /// Send quote form — signer role: client.
+  ///
+  /// In en, this message translates to:
+  /// **'Client'**
+  String get enpQuoteSignerRoleClient;
+
+  /// Send quote form — signer role: witness.
+  ///
+  /// In en, this message translates to:
+  /// **'Witness'**
+  String get enpQuoteSignerRoleWitness;
+
+  /// Send quote form — per-signer status on a pre-signed document.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing status'**
+  String get enpQuoteSignerStatusLabel;
+
+  /// Send quote form — signer already signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Pre-signed'**
+  String get enpQuoteSignerStatusSigned;
+
+  /// Send quote form — signer signs during the session.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsigned'**
+  String get enpQuoteSignerStatusToSign;
+
+  /// Send quote form — adds a signer row.
+  ///
+  /// In en, this message translates to:
+  /// **'Add signer'**
+  String get enpQuoteAddSigner;
+
+  /// Send quote form — removes a signer row.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove signer'**
+  String get enpQuoteRemoveSigner;
+
+  /// Send quote form — signer list error.
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one signer for this document.'**
+  String get enpQuoteSignerErrorNone;
+
+  /// Send quote form — signer list error.
+  ///
+  /// In en, this message translates to:
+  /// **'Signer {number}: enter the full name.'**
+  String enpQuoteSignerErrorName(int number);
+
+  /// Send quote form — signer list error.
+  ///
+  /// In en, this message translates to:
+  /// **'Signer {number}: enter a valid email address.'**
+  String enpQuoteSignerErrorEmail(int number);
+
+  /// Send quote form — signer list error.
+  ///
+  /// In en, this message translates to:
+  /// **'Signer {number}: use the signer’s own email, not the client’s.'**
+  String enpQuoteSignerErrorOwnEmail(int number);
+
+  /// Send quote form — signer list error.
+  ///
+  /// In en, this message translates to:
+  /// **'Signer {number}: that email is already used for another signer.'**
+  String enpQuoteSignerErrorDuplicate(int number);
+
+  /// Request wizard — helper under the signer count heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Count everyone who signs. Your notary adds their names on the quote.'**
+  String get reqSignersHelp;
+
+  /// Request wizard — the chosen signer count.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} signer} other{{count} signers}}'**
+  String reqSignersCount(int count);
+
+  /// Request wizard — tooltip of the minus button.
+  ///
+  /// In en, this message translates to:
+  /// **'One signer fewer'**
+  String get reqSignersFewer;
+
+  /// Request wizard — tooltip of the plus button.
+  ///
+  /// In en, this message translates to:
+  /// **'One signer more'**
+  String get reqSignersMore;
+
+  /// Request wizard — the client only requests the notarization.
+  ///
+  /// In en, this message translates to:
+  /// **'I am not a signer'**
+  String get reqSignersNotMe;
+
+  /// Request wizard — heading of the video session length choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Session length'**
+  String get reqSessionLengthTitle;
+
+  /// Request wizard — a session length choice.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} minutes'**
+  String reqSessionLengthOption(int minutes);
+
+  /// Upload — notice after a signed PDF is stored.
+  ///
+  /// In en, this message translates to:
+  /// **'This PDF already has digital signatures. They were kept as they are.'**
+  String get docPriorSignaturesNotice;
+
+  /// Upload — the server refused an encrypted PDF.
+  ///
+  /// In en, this message translates to:
+  /// **'This PDF is password-protected. Remove the password, then upload it again.'**
+  String get docRejectEncryptedPdf;
+
+  /// App header — tooltip of the menu button that opens the drawer.
+  ///
+  /// In en, this message translates to:
+  /// **'Open menu'**
+  String get navDrawerOpen;
+
+  /// Menu drawer — label under the logo for a client.
+  ///
+  /// In en, this message translates to:
+  /// **'Client Portal'**
+  String get navDrawerClientPortal;
+
+  /// Menu drawer — label under the logo for a notary.
+  ///
+  /// In en, this message translates to:
+  /// **'ENP Portal'**
+  String get navDrawerEnpPortal;
+
+  /// Menu drawer — section heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get navDrawerOverview;
+
+  /// Menu drawer — section heading for a client.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarization'**
+  String get navDrawerNotarization;
+
+  /// Menu drawer — section heading for a notary.
+  ///
+  /// In en, this message translates to:
+  /// **'Notary work'**
+  String get navDrawerNotaryWork;
+
+  /// Menu drawer — section heading for a notary's own documents.
+  ///
+  /// In en, this message translates to:
+  /// **'My documents'**
+  String get navDrawerMyDocuments;
+
+  /// Menu drawer — section heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Account and tools'**
+  String get navDrawerTools;
+
+  /// Menu drawer — the messages destination.
+  ///
+  /// In en, this message translates to:
+  /// **'QChat'**
+  String get navDrawerMessages;
+
+  /// Menu drawer — the settings destination.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get navDrawerSettings;
+
+  /// Add document screen — heading of the dashed upload area.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach documents'**
+  String get docAttachTitle;
+
+  /// Add document screen — accepted file types under the upload heading.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF, Word or images'**
+  String get docAttachHelp;
+
+  /// Client requests list: the button that starts a new request by adding a document, as on web.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload a document'**
+  String get docListUploadAction;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
