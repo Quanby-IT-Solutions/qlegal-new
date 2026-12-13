@@ -29,6 +29,7 @@ import {
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
+	clientTokenLedger,
 	commissionHearingRooms,
 	dmConversations,
 	dmMessages,
@@ -1175,6 +1176,41 @@ export class FilesService {
 		return { fileObjectId }
 	}
 
+	/**
+	 * ENP proof that they already refunded the client (attached when creating a postpaid waive).
+	 * Bound to a usage ledger row the ENP owns; linked to the waive on create.
+	 */
+	async uploadPostpaidWaiveRefundProof(args: {
+		userId: string
+		ledgerEntryId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [ledger] = await db
+			.select({
+				id: clientTokenLedger.id,
+				userId: clientTokenLedger.userId,
+				postpaidTokens: clientTokenLedger.postpaidTokens,
+			})
+			.from(clientTokenLedger)
+			.where(eq(clientTokenLedger.id, args.ledgerEntryId))
+			.limit(1)
+		if (!ledger || ledger.userId !== args.userId) {
+			throw new BadRequestException("Usage row not found")
+		}
+		if (ledger.postpaidTokens <= 0) {
+			throw new BadRequestException("This charge does not accept a refund proof")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: await this.resolveUploaderSubOrgId(args.userId),
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "postpaid_waive_refund_proof",
+		})
+		return { fileObjectId }
+	}
+
 	/** Proof of a bank transfer to Quanby to extend recording access. */
 	async uploadRecordingExtensionProof(args: {
 		userId: string
@@ -1669,6 +1705,17 @@ export class FilesService {
 			ctx.role === "secretary" &&
 			row.ownerUserId &&
 			(await secretaryCanActForEnp(ctx.userId, row.ownerUserId))
+		) {
+			return row
+		}
+
+		// Accounting / ops review ENP-uploaded proof that a client was refunded out-of-band.
+		if (
+			row.purpose === "postpaid_waive_refund_proof" &&
+			(ctx.role === "admin" ||
+				ctx.role === "super_admin" ||
+				ctx.role === "maxwell" ||
+				ctx.role === "accounting")
 		) {
 			return row
 		}

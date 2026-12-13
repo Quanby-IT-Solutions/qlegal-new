@@ -6,11 +6,12 @@ import {
 	NotFoundException,
 } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
+import { Readable } from "node:stream"
 import { ORPCError } from "@orpc/server"
-import { eq } from "drizzle-orm"
+import { and, eq, isNull } from "drizzle-orm"
 import type { Response } from "express"
 
-import { enpProfiles, users } from "@repo/db/schema"
+import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { buildLmsUpsertInput } from "@/services/lms/build-lms-upsert-input"
 import {
@@ -26,6 +27,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { createFileStorageAdapter } from "@/modules/v1/files/file-storage.adapter"
 
 type StartTrainingDto = V1Outputs["integration"]["startTraining"]
 type SyncAccountDto = V1Outputs["integration"]["syncAccount"]
@@ -491,6 +493,55 @@ export class IntegrationService {
 		return this.toCertificateDto(cert)
 	}
 
+	/**
+	 * Ops / legacy path: stream `enp_profiles.certificate_file_object_id` when QLearn has no PDF.
+	 */
+	private async streamStoredCertificateFile(
+		userId: string
+	): Promise<{ buffer: Buffer; contentType: string; filename: string } | null> {
+		const [enp] = await db
+			.select({
+				certificateFileObjectId: enpProfiles.certificateFileObjectId,
+				certificateId: enpProfiles.certificateId,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		const fileId = enp?.certificateFileObjectId?.trim()
+		if (!fileId) return null
+
+		const [row] = await db
+			.select({
+				bucket: fileObjects.bucket,
+				s3Key: fileObjects.s3Key,
+				mime: fileObjects.mime,
+			})
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+		if (!row) {
+			this.log.warn(
+				`streamCertificateDownload stored file missing user=${userId} fileId=${fileId}`
+			)
+			return null
+		}
+
+		const storage = createFileStorageAdapter(env)
+		const opened = await storage.openReadStream(row.bucket, row.s3Key)
+		const chunks: Buffer[] = []
+		for await (const chunk of opened.stream as Readable) {
+			chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+		}
+		const buffer = Buffer.concat(chunks)
+		assertPdfBuffer(buffer)
+		const idTail = (enp?.certificateId?.trim() || userId).replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 48)
+		return {
+			buffer,
+			contentType: opened.contentType || row.mime || "application/pdf",
+			filename: `qlegal-certificate-${idTail}.pdf`,
+		}
+	}
+
 	/** Stream QLearn certificate PDF through qLegal (session auth → integration API key). */
 	async streamCertificateDownload(
 		userId: string,
@@ -498,12 +549,35 @@ export class IntegrationService {
 		opts?: { download?: boolean }
 	): Promise<void> {
 		const classCode = env.LMS_INTEGRATION_DEFAULT_CLASS_CODE?.trim()
+		const sendPdf = (file: { buffer: Buffer; contentType: string }, filename: string) => {
+			res.setHeader("Content-Type", file.contentType || "application/pdf")
+			res.setHeader(
+				"Content-Disposition",
+				opts?.download ? `attachment; filename="${filename}"` : `inline; filename="${filename}"`
+			)
+			res.setHeader("Cache-Control", "private, max-age=300")
+			res.status(200).send(file.buffer)
+		}
+
 		if (!classCode) {
+			const stored = await this.streamStoredCertificateFile(userId)
+			if (stored) {
+				sendPdf(stored, stored.filename)
+				return
+			}
 			throw new BadRequestException("LMS integration class code is not configured.")
 		}
 
 		const cert = await this.resolveLmsCertificateForUser(userId, classCode)
 		if (!cert.issued || !cert.certificateNumber) {
+			const stored = await this.streamStoredCertificateFile(userId)
+			if (stored) {
+				this.log.log(
+					`streamCertificateDownload serving stored certificate file user=${userId} (QLearn not issued)`
+				)
+				sendPdf(stored, stored.filename)
+				return
+			}
 			throw new NotFoundException("QLearn certificate is not issued yet.")
 		}
 
@@ -536,6 +610,14 @@ export class IntegrationService {
 				this.log.warn(
 					`streamCertificateDownload integration download failed user=${userId} cert=${cert.certificateNumber}: ${msg}`
 				)
+				const stored = await this.streamStoredCertificateFile(userId)
+				if (stored) {
+					this.log.log(
+						`streamCertificateDownload serving stored certificate file user=${userId} (QLearn download failed)`
+					)
+					sendPdf(stored, stored.filename)
+					return
+				}
 				throw new BadGatewayException(
 					`Could not download QLearn certificate PDF. ${formatLmsCertificateDownloadError(msg)}`
 				)
@@ -545,13 +627,7 @@ export class IntegrationService {
 		assertPdfBuffer(file.buffer)
 
 		const filename = `qlearn-certificate-${cert.certificateNumber}.pdf`
-		res.setHeader("Content-Type", file.contentType || "application/pdf")
-		res.setHeader(
-			"Content-Disposition",
-			opts?.download ? `attachment; filename="${filename}"` : `inline; filename="${filename}"`
-		)
-		res.setHeader("Cache-Control", "private, max-age=300")
-		res.status(200).send(file.buffer)
+		sendPdf(file, filename)
 	}
 
 	async simulateCompletion(userId: string): Promise<SimulateDto> {

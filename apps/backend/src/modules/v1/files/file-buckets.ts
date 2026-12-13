@@ -30,6 +30,7 @@ export type QlegalFilePurpose =
 	| "quote_payment_proof"
 	| "qredit_purchase_proof"
 	| "recording_extension_proof"
+	| "postpaid_waive_refund_proof"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
 	"qlegal-kyc": ["kyc_id", "kyc_liveness", "kyc_national_id"],
@@ -55,6 +56,7 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 		"quote_payment_proof",
 		"qredit_purchase_proof",
 		"recording_extension_proof",
+		"postpaid_waive_refund_proof",
 	],
 	"qlegal-sessions": ["session_recording"],
 }
@@ -236,7 +238,8 @@ export function assertMimeAllowedForPurpose(purpose: QlegalFilePurpose, mime: st
 	if (
 		purpose === "quote_payment_proof" ||
 		purpose === "qredit_purchase_proof" ||
-		purpose === "recording_extension_proof"
+		purpose === "recording_extension_proof" ||
+		purpose === "postpaid_waive_refund_proof"
 	) {
 		if (m === "application/pdf" || m === "image/png" || m === "image/jpeg" || m === "image/webp") {
 			return
@@ -281,7 +284,8 @@ export function assertFileSizeForPurpose(purpose: QlegalFilePurpose, sizeBytes: 
 	if (
 		(purpose === "quote_payment_proof" ||
 			purpose === "qredit_purchase_proof" ||
-			purpose === "recording_extension_proof") &&
+			purpose === "recording_extension_proof" ||
+			purpose === "postpaid_waive_refund_proof") &&
 		sizeBytes > QUOTE_PAYMENT_PROOF_MAX_BYTES
 	) {
 		throw new PayloadTooLargeException("Proof of payment exceeds the 10MB limit")

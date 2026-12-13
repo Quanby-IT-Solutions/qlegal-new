@@ -1004,6 +1004,8 @@ function waiveRequest(overrides: Row = {}) {
 		requestedTokens: 2,
 		status: "pending",
 		reason: "Notarization was voided",
+		enpRefundedClient: false,
+		refundProofFileObjectId: null,
 		decidedByUserId: null,
 		decidedAt: null,
 		rejectedReason: null,
@@ -1216,6 +1218,8 @@ describe("PostpaidService waive requests", () => {
 			status: "pending",
 			requestedTokens: 2,
 			reason: "Voided act",
+			enpRefundedClient: false,
+			refundProofFileObjectId: null,
 		})
 		expect(calls.find(c => c.op === "insert")?.args[0]).toMatchObject({
 			userId: "enp-1",
@@ -1223,6 +1227,64 @@ describe("PostpaidService waive requests", () => {
 			ledgerEntryId: "led-1",
 			requestedTokens: 2,
 			reason: "Voided act",
+			enpRefundedClient: false,
+			refundProofFileObjectId: null,
+		})
+	})
+
+	it("requires refund proof when ENP marked the client as refunded", async () => {
+		const { svc } = makeService()
+		await expect(
+			svc.createWaiveRequest(ctx, {
+				ledgerEntryId: "led-1",
+				reason: "Client refunded",
+				enpRefundedClient: true,
+			})
+		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+		expect(calls.some(c => c.op === "insert")).toBe(false)
+	})
+
+	it("creates a waive with ENP refund proof when the file is valid", async () => {
+		const { svc } = makeService()
+		results.push(
+			[
+				{
+					ledger: ledgerDebit({ createdAt: new Date("2026-12-02T00:00:00Z") }),
+					appointmentScheduledAt: new Date("2026-12-02T08:00:00Z"),
+				},
+			],
+			[], // existing waives
+			[
+				{
+					id: "file-proof-1",
+					purpose: "postpaid_waive_refund_proof",
+					ownerUserId: "enp-1",
+					deletedAt: null,
+				},
+			], // proof file lookup
+			[
+				waiveRequest({
+					reason: "Client refunded",
+					enpRefundedClient: true,
+					refundProofFileObjectId: "file-proof-1",
+				}),
+			] // insert
+		)
+
+		await expect(
+			svc.createWaiveRequest(ctx, {
+				ledgerEntryId: "led-1",
+				reason: "Client refunded",
+				enpRefundedClient: true,
+				refundProofFileObjectId: "file-proof-1",
+			})
+		).resolves.toMatchObject({
+			enpRefundedClient: true,
+			refundProofFileObjectId: "file-proof-1",
+		})
+		expect(calls.find(c => c.op === "insert")?.args[0]).toMatchObject({
+			enpRefundedClient: true,
+			refundProofFileObjectId: "file-proof-1",
 		})
 	})
 

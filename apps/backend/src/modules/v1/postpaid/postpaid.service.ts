@@ -25,6 +25,7 @@ import {
 	auditEvents,
 	clientTokenLedger,
 	clientTokenWallets,
+	fileObjects,
 	livekitParticipantSessions,
 	paymentIntents,
 	platformModuleFlags,
@@ -347,6 +348,8 @@ export type PostpaidWaiveRequestView = {
 	requestedTokens: number
 	status: PostpaidWaiveRequestStatus
 	reason: string
+	enpRefundedClient: boolean
+	refundProofFileObjectId: string | null
 	decidedAt: string | null
 	rejectedReason: string | null
 	createdAt: string
@@ -361,6 +364,8 @@ function toWaiveRequestView(row: WaiveRequestRow): PostpaidWaiveRequestView {
 		requestedTokens: row.requestedTokens,
 		status: row.status,
 		reason: row.reason,
+		enpRefundedClient: row.enpRefundedClient,
+		refundProofFileObjectId: row.refundProofFileObjectId,
 		decidedAt: iso(row.decidedAt),
 		rejectedReason: row.rejectedReason,
 		createdAt: row.createdAt.toISOString(),
@@ -3217,12 +3222,29 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 	async createWaiveRequest(
 		ctx: QlegalSessionContext,
-		input: { ledgerEntryId: string; reason: string }
+		input: {
+			ledgerEntryId: string
+			reason: string
+			enpRefundedClient?: boolean
+			refundProofFileObjectId?: string
+		}
 	): Promise<PostpaidWaiveRequestView> {
 		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
 		const reason = input.reason.trim()
 		if (!reason) {
 			throw new ORPCError("BAD_REQUEST", { message: "A reason is required." })
+		}
+		const enpRefundedClient = Boolean(input.enpRefundedClient)
+		const refundProofFileObjectId = input.refundProofFileObjectId?.trim() || null
+		if (enpRefundedClient && !refundProofFileObjectId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Proof of refund payment is required when the ENP has refunded the client.",
+			})
+		}
+		if (!enpRefundedClient && refundProofFileObjectId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Refund proof is only accepted when the ENP has refunded the client.",
+			})
 		}
 		const [ledgerRow] = await db
 			.select({
@@ -3260,6 +3282,28 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				message: eligibility.blockReason ?? "This charge cannot be waived.",
 			})
 		}
+		if (refundProofFileObjectId) {
+			const [proof] = await db
+				.select({
+					id: fileObjects.id,
+					purpose: fileObjects.purpose,
+					ownerUserId: fileObjects.ownerUserId,
+					deletedAt: fileObjects.deletedAt,
+				})
+				.from(fileObjects)
+				.where(eq(fileObjects.id, refundProofFileObjectId))
+				.limit(1)
+			if (
+				!proof ||
+				proof.deletedAt ||
+				proof.purpose !== "postpaid_waive_refund_proof" ||
+				proof.ownerUserId !== ctx.userId
+			) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Refund proof file is invalid or missing.",
+				})
+			}
+		}
 		try {
 			const [row] = await db
 				.insert(postpaidWaiveRequests)
@@ -3269,13 +3313,15 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					ledgerEntryId: ledger.id,
 					requestedTokens: ledger.postpaidTokens,
 					reason,
+					enpRefundedClient,
+					refundProofFileObjectId: enpRefundedClient ? refundProofFileObjectId : null,
 				})
 				.returning()
 			if (!row) {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create request." })
 			}
 			this.log.log(
-				`Postpaid waive requested user=${ctx.userId} ledger=${ledger.id} tokens=${ledger.postpaidTokens}`
+				`Postpaid waive requested user=${ctx.userId} ledger=${ledger.id} tokens=${ledger.postpaidTokens} enpRefundedClient=${enpRefundedClient}`
 			)
 			return toWaiveRequestView(row)
 		} catch (e) {
