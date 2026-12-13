@@ -32,9 +32,11 @@ vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 	}),
 }))
 
+const profileState = vi.hoisted(() => ({ paymentsModuleEnabled: true }))
+
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => ({
-		data: { id: "client_1", paymentsModuleEnabled: true },
+		data: { id: "client_1", paymentsModuleEnabled: profileState.paymentsModuleEnabled },
 	}),
 }))
 
@@ -50,6 +52,7 @@ vi.mock("./booking-quote-payment-content", () => ({
 describe("BookingQuoteReviewDialog", () => {
 	beforeEach(() => {
 		attachmentState.rows = [billingAttachment]
+		profileState.paymentsModuleEnabled = true
 	})
 
 	it("keeps several waived documents free while the stamps stay attached", () => {
@@ -148,6 +151,38 @@ describe("BookingQuoteReviewDialog", () => {
 			"eDST ×1",
 		])
 	})
+
+	it.each([["paymongo", true], ["altpaynet", false]] as const)(
+		"with AltPayNet payments off, a %s consultation quote shows payment: %s",
+		(quotePaymentChannel, showsPayment) => {
+			profileState.paymentsModuleEnabled = false
+			render(
+				<BookingQuoteReviewDialog
+					open
+					onOpenChange={vi.fn()}
+					appointment={
+						{
+							id: "apt_1",
+							clientId: "client_1",
+							status: "quote_sent",
+							quotePaymentChannel,
+							quoteTotalPhp: 1800,
+							sessionMode: "remote",
+							appointmentPurpose: "consultation",
+						} as unknown as Appointment
+					}
+				/>
+			)
+
+			if (showsPayment) {
+				expect(screen.getByTestId("inline-payment")).toBeVisible()
+				expect(screen.queryByText(/Online payment is coming soon/)).not.toBeInTheDocument()
+			} else {
+				expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
+				expect(screen.getByText(/Online payment is coming soon/)).toBeVisible()
+			}
+		}
+	)
 
 	it("hides peso figures for a billing arrangement and shows the internal-billing notice", () => {
 		render(

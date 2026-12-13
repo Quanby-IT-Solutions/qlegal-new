@@ -349,6 +349,7 @@ export function BookingQuoteReviewDialog({
 					paymentAppointment &&
 					(!paymentsDisabled ||
 						paymentAppointment.quotePaymentChannel === "cash" ||
+						paymentAppointment.quotePaymentChannel === "paymongo" ||
 						!paymentAppointment.quotePaymentChannel) ? (
 						<BookingQuotePaymentContent
 							appointment={paymentAppointment}
@@ -364,7 +365,8 @@ export function BookingQuoteReviewDialog({
 					feeRequired &&
 					paymentsDisabled &&
 					paymentAppointment?.quotePaymentChannel &&
-					paymentAppointment.quotePaymentChannel !== "cash" ? (
+					paymentAppointment.quotePaymentChannel !== "cash" &&
+					paymentAppointment.quotePaymentChannel !== "paymongo" ? (
 						<p className="text-muted-foreground text-sm">
 							Online payment is coming soon. Total due:{" "}
 							{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}.

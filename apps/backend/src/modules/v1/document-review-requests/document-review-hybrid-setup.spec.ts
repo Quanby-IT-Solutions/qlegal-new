@@ -199,6 +199,7 @@ function makeService() {
 		quoteEinvoice,
 		quoteExternalPayment,
 		quicksign,
+		quotePaymongo,
 		hybridSignerSetup,
 	}
 }
@@ -769,6 +770,30 @@ describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 		)
 
 		expect(quoteEinvoice.issueForAppointment).toHaveBeenCalledWith("appt-1")
+	})
+
+	it("issues the PayMongo checkout without the AltPayNet payments-module flag", async () => {
+		const { assertPaymentsModuleEnabled } = jest.requireMock(
+			"../platform-modules/lib/payments-module"
+		) as { assertPaymentsModuleEnabled: jest.Mock }
+		assertPaymentsModuleEnabled.mockClear()
+		assertPaymentsModuleEnabled.mockRejectedValueOnce(new Error("AltPayNet checkout is turned off"))
+		const { service, quoteEinvoice, quoteExternalPayment, quotePaymongo } = makeService()
+		quotePaymongo.isEnabled.mockReturnValue(true)
+
+		await prepare(service)(
+			{ ...hybridRow, sessionMode: "remote", quotePaymentChannel: "paymongo" },
+			false
+		)
+
+		expect(assertPaymentsModuleEnabled).not.toHaveBeenCalled()
+		expect(quoteExternalPayment.supersedeOpen).toHaveBeenCalledWith("appt-1", "Switched to PayMongo")
+		expect(quoteEinvoice.supersedeOpen).toHaveBeenCalledWith(
+			{ appointmentId: "appt-1" },
+			"Switched to PayMongo payment link"
+		)
+		expect(quotePaymongo.issueForAppointment).toHaveBeenCalledWith("appt-1")
+		expect(quoteEinvoice.issueForAppointment).not.toHaveBeenCalled()
 	})
 
 	it("does not require AltPayNet for a one-transaction billing arrangement with document fees", async () => {
