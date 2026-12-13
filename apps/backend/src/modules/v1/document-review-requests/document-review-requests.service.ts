@@ -4510,7 +4510,7 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			return
 		}
 		if (resolvedChannel === "paymongo") {
-			await assertPaymentsModuleEnabled()
+			// PayMongo is its own platform checkout: it must not depend on the AltPayNet payments-module flag.
 			await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to PayMongo")
 			await this.quoteEinvoice.supersedeOpen({ appointmentId }, "Switched to PayMongo payment link")
 			await this.issueQuotePaymongoSafe(appointmentId)
