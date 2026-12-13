@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -59,6 +61,7 @@ import {
 } from "@/features/admin/components/admin-postpaid-list-parts"
 import { AdminPostpaidWaiveDetailsDialog } from "@/features/admin/components/admin-postpaid-waive-details-dialog"
 import { POSTPAID_ADMIN_PAGE_SIZE } from "@/features/admin/lib/postpaid-admin-tabs"
+import { waiveHistoryHref } from "@/features/admin/lib/waive-history-href"
 import { env } from "@/env"
 import { formatPhpAmount, formatPostpaidDate } from "@/features/tokens/lib/postpaid-display"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
@@ -111,11 +114,17 @@ function monthLabel(monthKey: string): string {
 }
 
 /** ENP postpaid waive requests — shared by Superadmin and Accounting. */
-export function AdminPostpaidWaiveRequestsPanel() {
+export function AdminPostpaidWaiveRequestsPanel({
+	lockedUserId,
+}: {
+	/** When set, scopes the list to one ENP (per-ENP waive history page). */
+	lockedUserId?: string
+} = {}) {
+	const pathname = usePathname()
 	const queryClient = useQueryClient()
 	const [decision, setDecision] = React.useState<PendingDecision | null>(null)
 	const [detailId, setDetailId] = React.useState<string | null>(null)
-	const [status, setStatus] = React.useState<StatusFilter>("pending")
+	const [status, setStatus] = React.useState<StatusFilter>(lockedUserId ? "all" : "pending")
 	const [monthKey, setMonthKey] = React.useState("all")
 	const [searchInput, setSearchInput] = React.useState("")
 	const [search, setSearch] = React.useState("")
@@ -134,12 +143,21 @@ export function AdminPostpaidWaiveRequestsPanel() {
 
 	const offset = page * POSTPAID_ADMIN_PAGE_SIZE
 	const listQ = useQuery({
-		queryKey: [...WAIVE_REQUESTS_QUERY_KEY, "list", status, monthKey, search, offset],
+		queryKey: [
+			...WAIVE_REQUESTS_QUERY_KEY,
+			"list",
+			lockedUserId ?? "all-enps",
+			status,
+			monthKey,
+			search,
+			offset,
+		],
 		staleTime: 15_000,
 		placeholderData: keepPreviousData,
 		queryFn: () =>
 			client.tokens.adminListPostpaidWaiveRequests({
 				...(status === "all" ? {} : { status }),
+				...(lockedUserId ? { userId: lockedUserId } : {}),
 				monthKey,
 				...(search ? { search } : {}),
 				limit: POSTPAID_ADMIN_PAGE_SIZE,
@@ -155,6 +173,7 @@ export function AdminPostpaidWaiveRequestsPanel() {
 
 	const items = listQ.data?.items ?? []
 	const total = listQ.data?.total ?? 0
+	const enp = listQ.data?.enp ?? null
 	const monthOptions = React.useMemo(() => {
 		// Always list every calendar month through the current one, even months with no requests.
 		return ["all", ...buildCalendarMonthKeys(listQ.data?.months ?? [])]
@@ -166,9 +185,17 @@ export function AdminPostpaidWaiveRequestsPanel() {
 			? "No pending waive requests."
 			: "No waive requests match these filters."
 
+	const scoped = Boolean(lockedUserId)
+
 	return (
 		<Card>
 			<CardContent className="space-y-4">
+				{scoped && enp ? (
+					<div className="border-b pb-3">
+						<p className="font-medium">{enp.name}</p>
+						<p className="text-muted-foreground text-sm">{enp.email}</p>
+					</div>
+				) : null}
 				<div className="flex flex-wrap items-end gap-3">
 					<div className="min-w-56 flex-1 space-y-1.5">
 						<Label htmlFor="waive-search" className="sr-only">
@@ -179,7 +206,11 @@ export function AdminPostpaidWaiveRequestsPanel() {
 							type="search"
 							value={searchInput}
 							onChange={e => setSearchInput(e.target.value)}
-							placeholder="Search ENP, client, email, or appointment"
+							placeholder={
+								scoped
+									? "Search client, email, or appointment"
+									: "Search ENP, client, email, or appointment"
+							}
 						/>
 					</div>
 					<div className="w-full space-y-1.5 sm:w-44">
@@ -187,7 +218,7 @@ export function AdminPostpaidWaiveRequestsPanel() {
 						<Select
 							value={status}
 							onValueChange={value => {
-								setStatus((value as StatusFilter) || "pending")
+								setStatus((value as StatusFilter) || (scoped ? "all" : "pending"))
 								setPage(0)
 							}}
 						>
@@ -244,7 +275,7 @@ export function AdminPostpaidWaiveRequestsPanel() {
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead>ENP</TableHead>
+								{scoped ? null : <TableHead>ENP</TableHead>}
 								<TableHead>Charge</TableHead>
 								<TableHead className="text-right">Qredits</TableHead>
 								<TableHead>Reason</TableHead>
@@ -257,12 +288,20 @@ export function AdminPostpaidWaiveRequestsPanel() {
 						<TableBody>
 							{items.map(request => {
 								const badge = waiveStatusBadge(request.status)
+								const historyHref = waiveHistoryHref(request.userId, pathname)
 								return (
 									<TableRow key={request.id}>
-										<TableCell>
-											<p className="font-medium">{request.enpName}</p>
-											<p className="text-muted-foreground text-xs">{request.enpEmail}</p>
-										</TableCell>
+										{scoped ? null : (
+											<TableCell>
+												<Link
+													href={historyHref}
+													className="hover:text-primary font-medium underline-offset-2 hover:underline"
+												>
+													{request.enpName}
+												</Link>
+												<p className="text-muted-foreground text-xs">{request.enpEmail}</p>
+											</TableCell>
+										)}
 										<TableCell className="max-w-48">
 											<p className="font-medium">{request.chargeLabel}</p>
 											{request.appointmentTitle ? (
@@ -350,7 +389,9 @@ export function AdminPostpaidWaiveRequestsPanel() {
 }
 
 /** Accounting page still imports the card name. */
-export const AdminPostpaidWaiveRequestsCard = AdminPostpaidWaiveRequestsPanel
+export function AdminPostpaidWaiveRequestsCard(props: { lockedUserId?: string } = {}) {
+	return <AdminPostpaidWaiveRequestsPanel {...props} />
+}
 
 function waiveStatusLabel(status: string): string {
 	return (STATUS_LABELS as Record<string, string>)[status] ?? status

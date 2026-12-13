@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { Csv01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -42,6 +44,7 @@ import {
 } from "@/core/components/ui/table"
 import { useAdminQreditUsageSummaryQuery } from "@/features/admin/api/admin-qredit-usage.hooks"
 import { downloadAdminQreditUsageSummaryCsv } from "@/features/admin/lib/export-admin-qredit-usage"
+import { waiveHistoryHref } from "@/features/admin/lib/waive-history-href"
 import { PostpaidUsageBreakdown } from "@/features/tokens/components/postpaid-usage-breakdown"
 
 const ENP_PAGE_SIZE = 10
@@ -118,6 +121,7 @@ function SummaryCard({
 }
 
 export function AdminQreditUsageContent() {
+	const pathname = usePathname()
 	const [period, setPeriod] = React.useState<AdminQreditUsagePeriodPreset>("month")
 	const [customFrom, setCustomFrom] = React.useState("")
 	const [customTo, setCustomTo] = React.useState("")
@@ -480,6 +484,11 @@ export function AdminQreditUsageContent() {
 																}
 															>
 																Monthly usage
+															</Button>
+															<Button asChild variant="ghost" size="sm">
+																<Link href={waiveHistoryHref(item.enp.id, pathname)}>
+																	Waive history
+																</Link>
 															</Button>
 															<Button
 																type="button"
