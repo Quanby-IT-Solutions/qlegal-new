@@ -13,6 +13,7 @@ import type { PostpaidPeriodOption, PostpaidUsageItem } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
 	DialogContent,
@@ -21,6 +22,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -59,6 +61,8 @@ import {
 	downloadPostpaidInvoiceCsvFile,
 	type PostpaidInvoicePreview,
 } from "../lib/export-postpaid-invoice"
+import { QUOTE_PAYMENT_PROOF_ACCEPT } from "@/features/appointments/lib/upload-quote-payment-proof"
+
 import {
 	formatPhpAmount,
 	formatPostpaidDate,
@@ -66,6 +70,7 @@ import {
 	postpaidUsageHref,
 } from "../lib/postpaid-display"
 import { formatQreditsLabel } from "../lib/token-display"
+import { uploadPostpaidWaiveRefundProof } from "../lib/upload-postpaid-waive-refund-proof"
 import { PostpaidInvoicePreviewDialog } from "./postpaid-invoice-preview-dialog"
 
 const CURRENT_PERIOD = "current"
@@ -705,19 +710,28 @@ function PostpaidWaiveRequestDialog({
 	onClose: () => void
 }) {
 	const [reason, setReason] = React.useState("")
+	const [enpRefundedClient, setEnpRefundedClient] = React.useState(false)
+	const [proofFile, setProofFile] = React.useState<File | null>(null)
+	const [submitting, setSubmitting] = React.useState(false)
 	const createM = useCreatePostpaidWaiveRequestMutation()
 
 	React.useEffect(() => {
-		if (item) setReason("")
+		if (item) {
+			setReason("")
+			setEnpRefundedClient(false)
+			setProofFile(null)
+			setSubmitting(false)
+		}
 	}, [item])
 
-	const valid = reason.trim().length > 0
+	const valid = reason.trim().length > 0 && (!enpRefundedClient || proofFile !== null)
+	const busy = submitting || createM.isPending
 
 	return (
 		<Dialog
 			open={item !== null}
 			onOpenChange={open => {
-				if (!open) onClose()
+				if (!open && !busy) onClose()
 			}}
 		>
 			<DialogContent className="sm:max-w-md">
@@ -726,19 +740,32 @@ function PostpaidWaiveRequestDialog({
 						className="space-y-4"
 						onSubmit={e => {
 							e.preventDefault()
-							if (!valid) return
-							createM.mutate(
-								{ ledgerEntryId: item.id, reason: reason.trim() },
-								{
-									onSuccess: () => {
-										toast.success("Waive requested", {
-											description: "Quanby will review this charge.",
-										})
-										onClose()
-									},
-									onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+							if (!valid || busy) return
+							void (async () => {
+								setSubmitting(true)
+								try {
+									let refundProofFileObjectId: string | undefined
+									if (enpRefundedClient) {
+										if (!proofFile) return
+										const uploaded = await uploadPostpaidWaiveRefundProof(item.id, proofFile)
+										refundProofFileObjectId = uploaded.fileObjectId
+									}
+									await createM.mutateAsync({
+										ledgerEntryId: item.id,
+										reason: reason.trim(),
+										enpRefundedClient,
+										refundProofFileObjectId,
+									})
+									toast.success("Waive requested", {
+										description: "Quanby will review this charge.",
+									})
+									onClose()
+								} catch (err) {
+									toast.error(getOrpcMutationErrorMessage(err))
+								} finally {
+									setSubmitting(false)
 								}
-							)
+							})()
 						}}
 					>
 						<DialogHeader>
@@ -761,12 +788,48 @@ function PostpaidWaiveRequestDialog({
 								onChange={e => setReason(e.target.value)}
 							/>
 						</div>
+						<div className="space-y-3">
+							<div className="flex items-start gap-2.5">
+								<Checkbox
+									id="postpaid-waive-enp-refunded"
+									checked={enpRefundedClient}
+									disabled={busy}
+									onCheckedChange={value => {
+										const checked = value === true
+										setEnpRefundedClient(checked)
+										if (!checked) setProofFile(null)
+									}}
+									className="mt-0.5"
+								/>
+								<Label
+									htmlFor="postpaid-waive-enp-refunded"
+									className="text-sm leading-snug font-normal"
+								>
+									I have already refunded the client
+								</Label>
+							</div>
+							{enpRefundedClient ? (
+								<div className="space-y-1.5 pl-7">
+									<Label htmlFor="postpaid-waive-refund-proof">Proof of refund payment</Label>
+									<Input
+										id="postpaid-waive-refund-proof"
+										type="file"
+										accept={QUOTE_PAYMENT_PROOF_ACCEPT}
+										disabled={busy}
+										onChange={e => setProofFile(e.target.files?.[0] ?? null)}
+									/>
+									<p className="text-muted-foreground text-xs">
+										Upload a PDF, PNG, JPG, or WEBP (max 10MB).
+									</p>
+								</div>
+							) : null}
+						</div>
 						<DialogFooter className="gap-2">
-							<Button type="button" variant="outline" disabled={createM.isPending} onClick={onClose}>
+							<Button type="button" variant="outline" disabled={busy} onClick={onClose}>
 								Cancel
 							</Button>
-							<Button type="submit" disabled={!valid || createM.isPending}>
-								{createM.isPending ? "Submitting…" : "Submit request"}
+							<Button type="submit" disabled={!valid || busy}>
+								{busy ? "Submitting…" : "Submit request"}
 							</Button>
 						</DialogFooter>
 					</form>

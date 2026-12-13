@@ -607,8 +607,12 @@ export function useCancelPostpaidReloadRequestMutation() {
 export function useCreatePostpaidWaiveRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { ledgerEntryId: string; reason: string }) =>
-			tokensApi().createPostpaidWaiveRequest(input) as Promise<PostpaidWaiveRequest>,
+		mutationFn: async (input: {
+			ledgerEntryId: string
+			reason: string
+			enpRefundedClient?: boolean
+			refundProofFileObjectId?: string
+		}) => tokensApi().createPostpaidWaiveRequest(input) as Promise<PostpaidWaiveRequest>,
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
 	})
 }

@@ -1590,6 +1590,7 @@ export const fileObjects = createTable(
 				| "quote_payment_proof"
 				| "qredit_purchase_proof"
 				| "recording_extension_proof"
+				| "postpaid_waive_refund_proof"
 				| "lawyer_ibp_card"
 				| "lawyer_mcle_certificate"
 				| "lawyer_ptr_receipt"
@@ -4063,6 +4064,12 @@ export const postpaidWaiveRequests = createTable(
 		requestedTokens: t.integer("requested_tokens").notNull(),
 		status: t.text("status").notNull().default("pending").$type<PostpaidWaiveRequestStatus>(),
 		reason: t.text("reason").notNull(),
+		/** ENP asserts they already refunded the client out-of-band. */
+		enpRefundedClient: t.boolean("enp_refunded_client").notNull().default(false),
+		/** Proof of that client refund (required when `enpRefundedClient` is true). */
+		refundProofFileObjectId: t
+			.text("refund_proof_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
 		decidedByUserId: t
 			.text("decided_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),

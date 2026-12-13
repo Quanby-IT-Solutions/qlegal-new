@@ -25,6 +25,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { cn } from "@/core/lib/utils"
+import { env } from "@/env"
 import { orpcClient } from "@/services/orpc/client"
 import {
 	PostpaidListError,
@@ -32,6 +33,8 @@ import {
 } from "@/features/admin/components/admin-postpaid-list-parts"
 import { formatPhpAmount, formatPostpaidDate } from "@/features/tokens/lib/postpaid-display"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
+
+const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
 type WaiveDetailClient = {
 	tokens: {
@@ -118,6 +121,25 @@ function DetailBody({ detail }: { detail: AdminPostpaidWaiveRequestDetail }) {
 					<Field label="Charge">{request.chargeLabel}</Field>
 					<Field label="ENP reason">
 						<span className="whitespace-pre-wrap">{request.reason}</span>
+					</Field>
+					<Field label="Client refund">
+						{request.enpRefundedClient ? (
+							<span className="flex flex-wrap items-center gap-2">
+								Yes — ENP refunded the client
+								{request.refundProofFileObjectId ? (
+									<a
+										href={`${apiBase}/v1/files/${encodeURIComponent(request.refundProofFileObjectId)}`}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="text-primary text-xs font-medium underline underline-offset-2"
+									>
+										View proof
+									</a>
+								) : null}
+							</span>
+						) : (
+							"No"
+						)}
 					</Field>
 					<Field label="ENP">
 						{request.enpName}

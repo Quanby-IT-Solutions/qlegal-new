@@ -412,15 +412,26 @@ export const PostpaidWaiveRequestSchema = z.object({
 	requestedTokens: z.number().positive(),
 	status: PostpaidWaiveRequestStatusEnum,
 	reason: z.string(),
+	/** ENP asserts they already refunded the client out-of-band. */
+	enpRefundedClient: z.boolean(),
+	/** Proof file when `enpRefundedClient` is true. */
+	refundProofFileObjectId: z.string().nullable(),
 	decidedAt: z.string().nullable(),
 	rejectedReason: z.string().nullable(),
 	createdAt: z.string(),
 })
 
-export const CreatePostpaidWaiveRequestInputSchema = z.object({
-	ledgerEntryId: z.string().min(1),
-	reason: z.string().trim().min(1).max(500),
-})
+export const CreatePostpaidWaiveRequestInputSchema = z
+	.object({
+		ledgerEntryId: z.string().min(1),
+		reason: z.string().trim().min(1).max(500),
+		enpRefundedClient: z.boolean().default(false),
+		refundProofFileObjectId: z.string().min(1).optional(),
+	})
+	.refine(v => !v.enpRefundedClient || Boolean(v.refundProofFileObjectId), {
+		message: "Proof of refund payment is required when the ENP has refunded the client.",
+		path: ["refundProofFileObjectId"],
+	})
 
 export const PostpaidWaiveRequestIdInputSchema = z.object({
 	requestId: z.string().min(1),
