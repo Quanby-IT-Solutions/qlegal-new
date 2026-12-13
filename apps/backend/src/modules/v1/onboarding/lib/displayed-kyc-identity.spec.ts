@@ -4,6 +4,7 @@ import {
 	healDisplayedIdentityFromSiblingReview,
 	isKycAwaitingHypervergeDecision,
 	KYC_AWAITING_REVIEW_MESSAGE,
+	persistDisplayedKycIdentity,
 	selectDisplayedKycIdentity,
 } from "./displayed-kyc-identity"
 
@@ -168,6 +169,95 @@ describe("healDisplayedIdentityFromSiblingReview", () => {
 
 		expect(healed.client?.identityStatus).toBe("unverified")
 		expect(mockDb.update).not.toHaveBeenCalled()
+	})
+})
+
+describe("persistDisplayedKycIdentity", () => {
+	const mockDb = require("@/common/database/database.client").db as {
+		select: jest.Mock
+		update: jest.Mock
+	}
+	const updates: Array<{ patch: Record<string, unknown> }> = []
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		updates.length = 0
+		mockDb.update.mockImplementation(() => ({
+			set: (patch: Record<string, unknown>) => ({
+				where: async () => {
+					updates.push({ patch })
+				},
+			}),
+		}))
+	})
+
+	it("mirrors ENP verified onto an unverified client even when txn ids differ", async () => {
+		const now = new Date("2026-12-13T10:00:00.000Z")
+		await persistDisplayedKycIdentity(
+			{ kind: "enp", row: enp({ latestHypervergeTxnId: "txn-new" }) },
+			"u1",
+			"txn-new",
+			{
+				identityStatus: "verified",
+				identityVerifiedAt: now,
+				latestHypervergeTxnId: "txn-new",
+				governmentIdType: "phl_dl",
+				updatedAt: now,
+			},
+			client({ identityStatus: "unverified", latestHypervergeTxnId: null }),
+			mockDb
+		)
+
+		expect(updates).toHaveLength(2)
+		expect(updates[0]?.patch).toMatchObject({ identityStatus: "verified", latestHypervergeTxnId: "txn-new" })
+		expect(updates[1]?.patch).toMatchObject({
+			identityStatus: "verified",
+			latestHypervergeTxnId: "txn-new",
+			governmentIdType: "phl_dl",
+		})
+		expect(updates[1]?.patch).not.toHaveProperty("retakeCount")
+	})
+
+	it("does not mirror ENP verified onto an already-verified client when txn differs", async () => {
+		const now = new Date("2026-12-13T10:00:00.000Z")
+		await persistDisplayedKycIdentity(
+			{ kind: "enp", row: enp({ latestHypervergeTxnId: "txn-new" }) },
+			"u1",
+			"txn-new",
+			{
+				identityStatus: "verified",
+				identityVerifiedAt: now,
+				latestHypervergeTxnId: "txn-new",
+				updatedAt: now,
+			},
+			client({ identityStatus: "verified", latestHypervergeTxnId: "txn-old" }),
+			mockDb
+		)
+
+		expect(updates).toHaveLength(1)
+		expect(updates[0]?.patch).toMatchObject({ identityStatus: "verified" })
+	})
+
+	it("still mirrors when the sibling already points at the same txn", async () => {
+		const now = new Date("2026-12-13T10:00:00.000Z")
+		await persistDisplayedKycIdentity(
+			{ kind: "enp", row: enp({ latestHypervergeTxnId: "txn-1" }) },
+			"u1",
+			"txn-1",
+			{
+				identityStatus: "failed",
+				identityVerifiedAt: null,
+				latestHypervergeTxnId: "txn-1",
+				updatedAt: now,
+				retakeCount: 2,
+			},
+			client({ identityStatus: "pending", latestHypervergeTxnId: "txn-1" }),
+			mockDb
+		)
+
+		expect(updates).toHaveLength(2)
+		expect(updates[1]?.patch).toMatchObject({ identityStatus: "failed" })
+		expect(updates[1]?.patch).not.toHaveProperty("retakeCount")
 	})
 })
 

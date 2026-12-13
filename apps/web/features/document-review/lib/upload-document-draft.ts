@@ -1,5 +1,7 @@
 import {
 	normalizeWitnessEmail,
+	sanitizeSigningDisplayName,
+	sanitizeSigningNamePart,
 	signingDetailsAwaitNotarySigners,
 	signingPartyDisplayName,
 	signingPartyLegalNameError,
@@ -166,9 +168,10 @@ function nextSignerKey(): string {
 /**
  * Upload-for-client only has a display `name` on EnpClient. Split it so the
  * principal row has first/last for validation (read-only UI still shows the full name).
+ * Scrubs OCR junk (e.g. leading `.` on a surname) so a locked principal can still validate.
  */
 export function splitUploaderDisplayName(name: string): { firstName: string; lastName: string } {
-	const parts = name.trim().split(/\s+/).filter(Boolean)
+	const parts = sanitizeSigningDisplayName(name).split(" ").filter(Boolean)
 	if (parts.length === 0) return { firstName: "", lastName: "" }
 	if (parts.length === 1) return { firstName: parts[0]!, lastName: "" }
 	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
@@ -275,18 +278,18 @@ export type UploaderLegalNameParts = {
 }
 
 export function legalNamePartsFromIdentity(uploader: UploaderIdentity): UploaderLegalNameParts {
-	const firstName = clean(uploader.firstName ?? "")
-	const middleName = clean(uploader.middleName ?? "")
-	const lastName = clean(uploader.lastName ?? "")
+	const firstName = sanitizeSigningNamePart(uploader.firstName ?? "")
+	const middleName = sanitizeSigningNamePart(uploader.middleName ?? "")
+	const lastName = sanitizeSigningNamePart(uploader.lastName ?? "")
 	const suffix = clean(uploader.suffix ?? "")
 	if (firstName || lastName) {
 		return { firstName, middleName, lastName, suffix }
 	}
 	const split = splitUploaderDisplayName(uploader.name ?? "")
 	return {
-		firstName: clean(split.firstName),
+		firstName: sanitizeSigningNamePart(split.firstName),
 		middleName: "",
-		lastName: clean(split.lastName),
+		lastName: sanitizeSigningNamePart(split.lastName),
 		suffix: "",
 	}
 }

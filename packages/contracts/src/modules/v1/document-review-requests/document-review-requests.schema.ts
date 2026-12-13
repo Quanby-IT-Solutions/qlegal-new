@@ -403,6 +403,26 @@ function cleanSigningNamePart(value: string | null | undefined): string {
 	return value?.trim().replace(/\s+/g, " ") ?? ""
 }
 
+/**
+ * Strip leading/trailing non-letter junk KYC/OCR sometimes leaves on a name part
+ * (e.g. `.Quitalig`). Keeps apostrophes and hyphens inside the remaining text.
+ */
+export function sanitizeSigningNamePart(value: string | null | undefined): string {
+	return cleanSigningNamePart(value)
+		.replace(/^[^A-Za-zÑñ]+/, "")
+		.replace(/[^A-Za-zÑñ]+$/, "")
+}
+
+/** Scrub every whitespace-separated token in a display name. */
+export function sanitizeSigningDisplayName(value: string | null | undefined): string {
+	return cleanSigningNamePart(value)
+		.split(" ")
+		.filter(Boolean)
+		.map(token => sanitizeSigningNamePart(token))
+		.filter(Boolean)
+		.join(" ")
+}
+
 type SigningPartyNameParts = {
 	name?: string | null
 	firstName?: string | null
@@ -445,6 +465,27 @@ export function signingPartyFullNameError(name: string | null | undefined): stri
 		return SIGNING_PARTY_LEGAL_NAME_MESSAGE
 	}
 	return null
+}
+
+/**
+ * Locked principal label for ENP upload-for-client.
+ * Prefer scrubbed client_profiles first+last when they form a valid legal name;
+ * otherwise fall back to the account display name so a stale `.Lastname` cannot
+ * block a read-only principal row.
+ */
+export function resolveEnpClientDisplayName(input: {
+	accountName?: string | null
+	firstName?: string | null
+	lastName?: string | null
+	email: string
+}): string {
+	const first = sanitizeSigningNamePart(input.firstName)
+	const last = sanitizeSigningNamePart(input.lastName)
+	const profileName = [first, last].filter(Boolean).join(" ").trim()
+	const accountName = sanitizeSigningDisplayName(input.accountName)
+	if (profileName && !signingPartyFullNameError(profileName)) return profileName
+	if (accountName && !signingPartyFullNameError(accountName)) return accountName
+	return profileName || accountName || input.email
 }
 
 /**

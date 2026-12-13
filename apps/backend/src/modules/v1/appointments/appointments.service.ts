@@ -5013,9 +5013,13 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 			throw new ORPCError("FORBIDDEN", { message: "Only clients can request appointments" })
 		}
 
-		const clientKyc = await assertProfileKycVerified(ctx.userId, "client", "booking")
-		if (!clientKyc.ok) {
-			throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
+		// ENPs booking as a principal verified identity on their ENP profile, not the client one.
+		const bookerKyc =
+			ctx.role === "enp"
+				? await assertProfileKycVerified(ctx.userId, "enp", "booking")
+				: await assertProfileKycVerified(ctx.userId, "client", "booking")
+		if (!bookerKyc.ok) {
+			throw new ORPCError("FORBIDDEN", { message: bookerKyc.detail })
 		}
 		const clientGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 		if (!clientGovId.ok) {
