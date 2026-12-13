@@ -3,7 +3,8 @@ import type { Route } from "next"
 import Link from "next/link"
 
 import { PageHeader } from "@/core/components/page-header"
-import { Button } from "@/core/components/ui/button"
+import { buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { AdminPostpaidWaiveRequestsCard } from "@/features/admin/components/admin-postpaid-waive-requests-card"
 
 export const metadata: Metadata = {
@@ -21,9 +22,12 @@ export default async function AccountingEnpWaiveHistoryPage({ params }: Props) {
 	return (
 		<div className="space-y-6">
 			<div className="space-y-2">
-				<Button asChild variant="ghost" size="sm" className="-ml-2 w-fit">
-					<Link href={"/accounting/waive-requests" as Route}>Back to waive requests</Link>
-				</Button>
+				<Link
+					href={"/accounting/waive-requests" as Route}
+					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2 w-fit")}
+				>
+					Back to waive requests
+				</Link>
 				<PageHeader
 					title="ENP waive history"
 					description="Monitor this attorney’s waive requests by status and the month they were approved or rejected."
