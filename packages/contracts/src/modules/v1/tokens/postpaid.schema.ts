@@ -417,6 +417,8 @@ export const PostpaidWaiveRequestSchema = z.object({
 	/** Proof file when `enpRefundedClient` is true. */
 	refundProofFileObjectId: z.string().nullable(),
 	decidedAt: z.string().nullable(),
+	/** Admin remarks when approved (shown to the ENP). */
+	approvedReason: z.string().nullable(),
 	rejectedReason: z.string().nullable(),
 	createdAt: z.string(),
 })
@@ -538,6 +540,8 @@ export const AdminPostpaidWaiveRequestDetailSchema = z.object({
 
 export const AdminApprovePostpaidWaiveRequestInputSchema = z.object({
 	requestId: z.string().min(1),
+	/** Admin remarks shown to the ENP. */
+	reason: z.string().trim().min(1).max(500),
 	/** CAS (T-008 §3.3): the request must still be pending. */
 	expectedStatus: z.literal("pending"),
 })

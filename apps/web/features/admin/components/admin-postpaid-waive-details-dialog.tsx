@@ -149,8 +149,15 @@ function DetailBody({ detail }: { detail: AdminPostpaidWaiveRequestDetail }) {
 					<Field label="Statement status">{humanize(request.statementStatus)}</Field>
 					<Field label="Requested on">{formatDateTime(request.createdAt)}</Field>
 					<Field label="Decided on">{formatDateTime(request.decidedAt)}</Field>
+					{request.approvedReason ? (
+						<Field label="Approval remarks">
+							<span className="whitespace-pre-wrap">{request.approvedReason}</span>
+						</Field>
+					) : null}
 					{request.rejectedReason ? (
-						<Field label="Rejected reason">{request.rejectedReason}</Field>
+						<Field label="Rejected reason">
+							<span className="whitespace-pre-wrap">{request.rejectedReason}</span>
+						</Field>
 					) : null}
 				</dl>
 			</Section>

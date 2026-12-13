@@ -73,6 +73,7 @@ type WaiveAdminClient = {
 		/** CAS (T-008 §3.3): only a pending request can be decided. */
 		adminApprovePostpaidWaiveRequest: (input: {
 			requestId: string
+			reason: string
 			expectedStatus: "pending"
 		}) => Promise<PostpaidWaiveRequest>
 		adminRejectPostpaidWaiveRequest: (input: {
@@ -381,6 +382,7 @@ function WaiveDecisionDialog({
 			input.kind === "approve"
 				? client.tokens.adminApprovePostpaidWaiveRequest({
 						requestId: input.request.id,
+						reason: input.reason.trim(),
 						expectedStatus: "pending",
 					})
 				: client.tokens.adminRejectPostpaidWaiveRequest({
@@ -391,7 +393,7 @@ function WaiveDecisionDialog({
 		onSuccess: async result => {
 			if (result.status === "approved") {
 				toast.success("Waive request approved", {
-					description: `Waived ${formatQreditsLabel(result.requestedTokens)}. Recorded in the audit log.`,
+					description: `Waived ${formatQreditsLabel(result.requestedTokens)}. The ENP was emailed your remarks.`,
 				})
 			} else {
 				toast.success("Waive request rejected", { description: "The ENP was emailed your reason." })
@@ -411,7 +413,7 @@ function WaiveDecisionDialog({
 		},
 	})
 
-	const valid = decision?.kind === "approve" ? true : reason.trim().length > 0
+	const valid = reason.trim().length > 0
 
 	return (
 		<Dialog
@@ -443,7 +445,7 @@ function WaiveDecisionDialog({
 							</DialogTitle>
 							<DialogDescription>
 								{decision.kind === "approve"
-									? "The ENP no longer owes the waived charge on this statement."
+									? "The ENP no longer owes the waived charge on this statement. They are emailed your remarks."
 									: "The ENP is emailed your reason."}
 							</DialogDescription>
 						</DialogHeader>
@@ -487,30 +489,35 @@ function WaiveDecisionDialog({
 									: []),
 							]}
 						/>
-						{decision.kind === "reject" ? (
-							<div className="space-y-1.5">
-								<Label htmlFor="postpaid-waive-reject-reason">Reason (the ENP will see this)</Label>
-								<Textarea
-									id="postpaid-waive-reject-reason"
-									value={reason}
-									maxLength={500}
-									aria-invalid={showReasonError && !valid ? true : undefined}
-									aria-describedby={
-										showReasonError && !valid ? "postpaid-waive-reject-reason-error" : undefined
-									}
-									onChange={e => setReason(e.target.value)}
-								/>
-								{showReasonError && !valid ? (
-									<p id="postpaid-waive-reject-reason-error" className="text-destructive text-xs">
-										Enter a reason to reject this request.
-									</p>
-								) : null}
-							</div>
-						) : (
+						{decision.kind === "approve" ? (
 							<blockquote className="bg-muted/40 rounded-lg border-l-2 p-3 text-sm whitespace-pre-wrap">
 								{decision.request.reason}
 							</blockquote>
-						)}
+						) : null}
+						<div className="space-y-1.5">
+							<Label htmlFor="postpaid-waive-decision-reason">
+								{decision.kind === "approve"
+									? "Remarks (the ENP will see this)"
+									: "Reason (the ENP will see this)"}
+							</Label>
+							<Textarea
+								id="postpaid-waive-decision-reason"
+								value={reason}
+								maxLength={500}
+								aria-invalid={showReasonError && !valid ? true : undefined}
+								aria-describedby={
+									showReasonError && !valid ? "postpaid-waive-decision-reason-error" : undefined
+								}
+								onChange={e => setReason(e.target.value)}
+							/>
+							{showReasonError && !valid ? (
+								<p id="postpaid-waive-decision-reason-error" className="text-destructive text-xs">
+									{decision.kind === "approve"
+										? "Enter remarks to approve this request."
+										: "Enter a reason to reject this request."}
+								</p>
+							) : null}
+						</div>
 						{conflictStatus ? (
 							<PostpaidConflictBox
 								detail={`This request was already ${
