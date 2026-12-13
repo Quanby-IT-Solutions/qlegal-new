@@ -11,8 +11,7 @@ export default function AdminEnpPerformancePage() {
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="ENP Performance"
-				description="Top 10 electronic notaries by completed notarizations — daily, weekly, monthly, or yearly (Asia/Manila)."
+				title="ENP Performance"	
 			/>
 			<AdminEnpPerformanceContent />
 		</div>
