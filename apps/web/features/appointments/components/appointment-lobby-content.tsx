@@ -13,6 +13,7 @@ import {
 	type Appointment,
 	type IenAttestationRole,
 	type JoinTokenPayload,
+	type ListMeetingDocumentSignersResult,
 	type LobbyCheckResult,
 	type UserProfile,
 } from "@repo/contracts"
@@ -52,13 +53,17 @@ import {
 	usePreviewAppointmentIenAttestationQuery,
 	useRecordAppointmentIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
-import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
+import {
+	useAppointmentAttachmentsQuery,
+	useListMeetingDocumentSignersQuery,
+} from "@/features/appointments/api/meeting.hooks"
 import {
 	useHybridSignerSetupQuery,
 	useIssueGuestJoinTokenMutation,
 } from "@/features/appointments/api/session-guest.hooks"
 import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
 import { useMeetingCompactLayout } from "@/features/appointments/components/meeting/use-meeting-compact-layout"
+import { attestationSignerCountFromSigners } from "@/features/appointments/lib/attestation-signer-count"
 import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
 import { useAppointmentRequesterOnly } from "@/features/appointments/lib/use-appointment-requester-only"
 import { REQUESTER_ONLY_CLIENT_INSTRUCTION } from "@/features/document-review/lib/uploader-requester-only"
@@ -502,13 +507,28 @@ export function AppointmentLobbyContent({
 		if (rows.some(r => r.signingMode === "pre_signed")) return "pre_signed" as const
 		return "live" as const
 	}, [attachmentsQ.data])
+	const lobbyMeetingSignersQ = useListMeetingDocumentSignersQuery(
+		appointmentId,
+		ienLobbyDocumentFileId || undefined,
+		{ pollWhileSigning: false }
+	)
+	const lobbyMeetingSigners = lobbyMeetingSignersQ.data as
+		| ListMeetingDocumentSignersResult
+		| undefined
+	const lobbyAttestationSignerCount = attestationSignerCountFromSigners(
+		lobbyMeetingSigners?.signers
+	)
 	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
 		useRenLobbyAttestationState(appointmentId, lobbyAttestationRole, lobbyAttestationNeeded)
 	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
 		appointmentId,
 		ienLobbyDocumentFileId,
 		lobbyAttestationRole,
-		{ enabled: lobbyAttestationNeeded, signingMode: documentSigningMode }
+		{
+			enabled: lobbyAttestationNeeded && !lobbyMeetingSignersQ.isPending,
+			signingMode: documentSigningMode,
+			signerCount: lobbyAttestationSignerCount,
+		}
 	)
 	const attestationPreviewText = (attestationPreviewQ.data as { content?: string } | undefined)
 		?.content
@@ -529,10 +549,10 @@ export function AppointmentLobbyContent({
 			sessionMode: aptHint.sessionMode,
 			signingMode: documentSigningMode,
 			role,
-			signerCount: "individual" as const,
+			signerCount: lobbyAttestationSignerCount,
 			principalCapacity: "individual" as const,
 		}))
-	}, [aptHint, documentSigningMode])
+	}, [aptHint, documentSigningMode, lobbyAttestationSignerCount])
 	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
 		{
 			selected: lobbyTemplateKeys,
@@ -549,11 +569,17 @@ export function AppointmentLobbyContent({
 			role: lobbyAttestationRole,
 			sessionMode: aptHint.sessionMode,
 			signingMode: documentSigningMode,
-			signerCount: "individual",
+			signerCount: lobbyAttestationSignerCount,
 			principalCapacity: "individual",
 		})
 		return match?.content.trim() || undefined
-	}, [aptHint, documentSigningMode, lobbyAttestationRole, templates])
+	}, [
+		aptHint,
+		documentSigningMode,
+		lobbyAttestationRole,
+		lobbyAttestationSignerCount,
+		templates,
+	])
 
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
@@ -1058,6 +1084,9 @@ export function AppointmentLobbyContent({
 					acknowledged: true,
 					acknowledgmentText:
 						lobbyAttestationRole === "enp" ? attestationDraft.trim() || undefined : undefined,
+					// Backend re-resolves ENP signerCount from the document; pass the lobby
+					// count so principal/witness templates stay aligned with the preview.
+					signerCount: lobbyAttestationSignerCount,
 				})
 			}
 			writeRenLobbyAttestationAck(

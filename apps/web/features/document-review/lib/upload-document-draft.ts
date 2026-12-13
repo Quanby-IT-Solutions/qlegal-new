@@ -1,5 +1,6 @@
 import {
 	normalizeWitnessEmail,
+	signingDetailsAwaitNotarySigners,
 	signingPartyDisplayName,
 	signingPartyLegalNameError,
 	type AttestationPrincipalCapacity,
@@ -471,16 +472,64 @@ function signingStatusFrom(draft: UploadDocumentDraft): DocumentSigningStatusPat
 /**
  * Client upload: tick or untick "I am not a signer". Unticked (default) the uploader is
  * Signer 1. Ticked, the uploader is only the requester and is left out of the session.
- * The document's "already signed?" answer carries over to whoever is listed after.
+ * The number of signers the client set stays the same (at least 1) either way.
  */
 export function setUploaderNotSignerForClient(
 	draft: UploadDocumentDraft,
 	notSigner: boolean
 ): UploadDocumentDraft {
+	const count = Math.max(1, uploadSignerCount(draft))
 	const status = signingStatusFrom(draft)
-	const next = setUploaderNotSigner(draft, notSigner)
-	const base = next.partyType ? next : setUploadSignerCount(next, 1)
-	return withClientSignerDefaults(base, status)
+	const next = setUploadSignerCount(setUploaderNotSigner(draft, notSigner), count)
+	return withClientSignerDefaults(next, status)
+}
+
+/** Client upload: how the client meets the notary when they have not picked yet. */
+export const CLIENT_UPLOAD_DEFAULT_MODE: DocumentNotarizationMode = "remote"
+
+const CLIENT_UPLOAD_SIGNING_STATUS: DocumentSigningStatusPatch = {
+	signingType: "to_sign",
+	signedAt: "",
+	signedLocation: "",
+}
+
+/**
+ * Client upload (notary collects the signers): the client only says whether they sign,
+ * how many people sign and how they meet the notary. The draft always has at least one
+ * signer (the uploader when they sign), an Online (REN) or In person (IEN) mode (Hybrid
+ * needs per-signer choices, which the notary handles), and every signer signs during the
+ * session; the notary sets Pre-signed or For signature on the quote.
+ * Returns the same draft when nothing needs filling in.
+ */
+export function withClientUploadDefaults(
+	draft: UploadDocumentDraft,
+	lockedMode?: DocumentNotarizationMode | null
+): UploadDocumentDraft {
+	const mode =
+		lockedMode ?? (draft.mode && draft.mode !== "hybrid" ? draft.mode : CLIENT_UPLOAD_DEFAULT_MODE)
+	const settled =
+		Boolean(draft.partyType) &&
+		draft.mode === mode &&
+		draft.signers.every(
+			signer =>
+				isHiddenUploaderRow(draft, signer) ||
+				(signer.signingType === "to_sign" &&
+					signer.signedAt === "" &&
+					signer.signedLocation === "" &&
+					signer.role !== null &&
+					signer.capacity !== null &&
+					signer.method === null)
+		)
+	if (settled) return draft
+	const counted = draft.partyType ? draft : setUploadSignerCount(draft, 1)
+	return withClientSignerDefaults(
+		{
+			...counted,
+			mode,
+			signers: counted.signers.map(signer => (signer.method ? { ...signer, method: null } : signer)),
+		},
+		CLIENT_UPLOAD_SIGNING_STATUS
+	)
 }
 
 /**
@@ -557,9 +606,24 @@ export function validateUploadDocumentDraft(
 		requireUnsigned?: boolean
 		/** Client upload asks for the number of signers instead of "who signs". */
 		signerCountWording?: boolean
+		/**
+		 * Client upload: the notary adds each signer's name and email on the quote, so only
+		 * the number of signers and the meeting mode are checked here.
+		 */
+		signersByNotary?: boolean
 	} = {}
 ): UploadDocumentDraftErrors {
 	const errors: UploadDocumentDraftErrors = {}
+	if (options.signersByNotary) {
+		if (!draft.partyType || uploadSignerCount(draft) < 1)
+			errors.partyType = "Set the number of signers for this document."
+		if (!draft.mode) {
+			errors.mode = "Choose how you'll meet the notary: online (REN) or in person (IEN)."
+		} else if (draft.mode === "hybrid") {
+			errors.mode = "Choose online (REN) or in person (IEN)."
+		}
+		return errors
+	}
 	if (!draft.partyType)
 		errors.partyType = options.signerCountWording
 			? "Set the number of signers for this document."
@@ -748,8 +812,15 @@ export function uploadDraftToSigningDetails(
 		 * the document's "already signed?" answer.
 		 */
 		clientMinimal?: boolean
+		/**
+		 * Client upload where the notary collects the signers: only the uploader is saved
+		 * (as requester-only when they do not sign), with the number of signers in
+		 * `clientPartyCount`. The notary adds every other signer on the quote.
+		 */
+		signersByNotary?: boolean
 	} = {}
 ): DocumentSigningDetails {
+	if (options.signersByNotary) return clientCountOnlySigningDetails(sourceDraft, uploader)
 	const draft = options.clientMinimal ? withClientSignerDefaults(sourceDraft) : sourceDraft
 	const partyStructure = draft.partyType ?? "individual"
 	const signers = partyStructure === "individual" ? draft.signers.slice(0, 1) : draft.signers
@@ -804,6 +875,50 @@ export function uploadDraftToSigningDetails(
 	})
 }
 
+function clientCountOnlySigningDetails(
+	sourceDraft: UploadDocumentDraft,
+	uploader: UploaderIdentity
+): DocumentSigningDetails {
+	const draft = withClientUploadDefaults(sourceDraft)
+	const count = Math.max(1, uploadSignerCount(draft))
+	const notSigner = Boolean(draft.uploaderNotSigner)
+	const signer = draft.signers[0]!
+	const firstName = clean(signer.firstName)
+	const middleName = clean(signer.middleName)
+	const lastName = clean(signer.lastName)
+	const suffix = clean(signer.suffix)
+	const party: DocumentSigningPartyDetail = {
+		partyIndex: 0,
+		name: signingPartyDisplayName({
+			firstName,
+			middleName,
+			lastName,
+			suffix,
+			name: uploaderDisplayName(uploader),
+		}),
+		...(notSigner ? { requesterOnly: true } : {}),
+		...(firstName && lastName
+			? { firstName, middleName: middleName || null, lastName, suffix: suffix || null }
+			: {}),
+		email: null,
+		signingStatus: notSigner ? null : "to_sign",
+		appearanceMode: null,
+		principalCapacity: notSigner ? null : "individual",
+		signedAt: null,
+		signedLocation: null,
+	}
+	return normalizeSigningDetails({
+		mode: "live",
+		partyStructure: count + (notSigner ? 1 : 0) > 1 ? "multiple" : "individual",
+		principalCapacity: "individual",
+		parties: [party],
+		...(draft.mode ? { notarizationMode: draft.mode } : {}),
+		clientPartyCount: count,
+		// The uploader alone is the only signer: nobody is left for the notary to collect.
+		...(notSigner || count > 1 ? { signersPendingNotary: true } : {}),
+	})
+}
+
 /**
  * Restore Step 2 draft state from a cancelled review's stored `clientSigningDetails`.
  * Used when re-uploading so the client does not re-enter the long form.
@@ -853,12 +968,29 @@ export function uploadDraftFromSigningDetails(
 		}
 	})
 	if (signers.length === 0) return createUploadDocumentDraft(uploader, mode)
-	return {
+	const restored: UploadDocumentDraft = {
 		partyType,
 		mode,
 		signers,
 		...(parties[0]?.requesterOnly ? { uploaderNotSigner: true } : {}),
 	}
+	// Client upload where the notary collects the signers: only the number was saved.
+	const listed = uploadSignerCount(restored)
+	if (
+		signingDetailsAwaitNotarySigners(details) &&
+		typeof details.clientPartyCount === "number" &&
+		details.clientPartyCount > listed
+	) {
+		return {
+			...restored,
+			partyType: "multiple",
+			signers: [
+				...restored.signers,
+				...Array.from({ length: details.clientPartyCount - listed }, () => createEmptySigner()),
+			],
+		}
+	}
+	return restored
 }
 
 /**

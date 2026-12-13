@@ -41,6 +41,7 @@ import {
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
+import { env } from "@/config/env.config"
 import { intentUsesBillerooGenerateCredit } from "@/services/billeroo/billeroo-mapping"
 import {
 	BILLEROO_REDEEM_OK_STATUS,
@@ -1618,6 +1619,8 @@ export class TokensService {
 			billerooAvailableVouchers: null,
 		}
 		if (!this.billeroo.isConfigured()) return storedResult
+		// Legacy Billeroo inventory sync — off by default so free/bonus Qredits are not rewritten.
+		if (env.BILLEROO_WALLET_SYNC_ENABLED !== "true") return storedResult
 
 		try {
 			const companyCode = await this.personalBillerooCompanyCode(userId, workspaceSubOrgId)

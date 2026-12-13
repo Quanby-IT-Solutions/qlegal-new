@@ -84,6 +84,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "One",
 			suffix: "",
+			phone: "09171234567",
 			password: "password123",
 		})
 
@@ -97,6 +98,7 @@ describe("useRegisterMutation", () => {
 			firstName: "User",
 			middleName: "",
 			lastName: "One",
+			phone: "+639171234567",
 		})
 
 		await waitFor(() => {
@@ -117,6 +119,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "Client",
 			suffix: "",
+			phone: "09171234567",
 			password: "password123",
 		})
 		await waitFor(() =>
@@ -135,6 +138,7 @@ describe("useRegisterMutation", () => {
 			middleName: "Santos",
 			lastName: "Dela Cruz",
 			suffix: "Jr.",
+			phone: "+63 917 123 4567",
 			password: "password123",
 		})
 
@@ -147,6 +151,7 @@ describe("useRegisterMutation", () => {
 			firstName: "Juan",
 			middleName: "Santos",
 			lastName: "Dela Cruz Jr.",
+			phone: "+639171234567",
 		})
 	})
 
@@ -165,6 +170,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "Santos",
 			suffix: "",
+			phone: "09171234567",
 			password: "password123",
 		})
 
@@ -194,6 +200,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "Dela Cruz",
 			suffix: "",
+			phone: "09171234567",
 			password: "password123",
 		})
 
@@ -219,6 +226,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "Reyes",
 			suffix: "",
+			phone: "09171234567",
 			password: "password123",
 		})
 
@@ -238,6 +246,7 @@ describe("useRegisterMutation", () => {
 			middleName: "",
 			lastName: "Cruz",
 			suffix: "",
+			phone: "09171234567",
 			password: "password123",
 		})
 

@@ -189,11 +189,15 @@ export function toAvailableDocumentRows(
 		if (request.clientId === viewerUserId) continue
 		if (!isUnclaimedOpenPoolRequest(request)) continue
 		if (!isOpenPoolUploadWithinRetention(request.createdAt, nowMs)) continue
+		// Only client `proposedSlots` count. Shaped review payloads fill empty
+		// `sessionSignerSlots` with createdAt fallbacks for quote UX; treating those as
+		// meeting times would hide every fresh open-pool upload from Available Documents
+		// while the row is still open in the pool.
 		if (
 			isOpenPoolClientSchedulePast(
 				{
 					proposedSlots: request.proposedSlots,
-					sessionSignerSlots: request.sessionSignerSlots,
+					sessionSignerSlots: null,
 				},
 				nowMs
 			)

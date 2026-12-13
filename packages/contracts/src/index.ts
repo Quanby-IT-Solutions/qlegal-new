@@ -1592,6 +1592,7 @@ export {
 	applyQuotePartySigningStatuses,
 	applyQuoteSigningParties,
 	quoteSignerCountChange,
+	signingDetailsAwaitNotarySigners,
 	signingPartyCount,
 	QUOTE_SIGNING_PARTIES_HYBRID_MESSAGE,
 	QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE,

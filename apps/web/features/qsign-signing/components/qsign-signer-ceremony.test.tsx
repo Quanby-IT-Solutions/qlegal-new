@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { orpcClient } from "@/services/orpc/client"
 
-import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
+import { QSIGN_ASSENT_VERSION_ID } from "../lib/assent"
 import {
 	QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS,
 	QSIGN_BACKDROP_TIMEOUT_MS,
@@ -169,29 +169,12 @@ function renderEnp(otherSignersPending: boolean, onClose?: () => void) {
 	)
 }
 
-const ACCEPTED_TEXT = `Signing terms accepted (version ${QSIGN_ASSENT_VERSION_ID})`
-
-/** Consent was recorded earlier by the Review and accept step; the sheet only shows it. */
-function ensureConsent(root: HTMLElement) {
-	expect(within(root).getByText(ACCEPTED_TEXT)).toBeInTheDocument()
-}
-
-/** QUA-666 consent: the rail checkbox, replaced by a confirmation line once recorded. */
-async function acceptConsent(user: ReturnType<typeof userEvent.setup>) {
-	const accepted = `Signing terms accepted (version ${QSIGN_ASSENT_VERSION_ID})`
-	if (screen.queryAllByText(accepted).length > 0) return
-	const boxes = await screen.findAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING })
-	await user.click(boxes[0]!)
-	await waitFor(() => expect(screen.queryAllByText(accepted).length).toBeGreaterThan(0))
-}
-
 /** The collapsed phone dock (desktop rail and phone dock both mount in jsdom). */
 function mobileDock() {
 	return screen.getByRole("dialog", { name: "Signing dock" })
 }
 
-async function waitForSignNextEnabled(user: ReturnType<typeof userEvent.setup>) {
-	await acceptConsent(user)
+async function waitForSignNextEnabled() {
 	await waitFor(() => {
 		expect(within(mobileDock()).getByRole("button", { name: "Next field" })).toBeEnabled()
 	})
@@ -209,7 +192,7 @@ async function openFieldsSheet(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function applyTypedSignature(user: ReturnType<typeof userEvent.setup>, name = "Elena Reyes") {
-	await waitForSignNextEnabled(user)
+	await waitForSignNextEnabled()
 	await signNextField(user)
 	expect(await screen.findByRole("button", { name: "Provide signature" })).toBeDisabled()
 	await user.click(screen.getByRole("tab", { name: "Type" }))
@@ -272,7 +255,7 @@ describe("QsignSignerCeremony", () => {
 		const user = userEvent.setup()
 		const onClose = vi.fn()
 		renderEnp(false, onClose)
-		await waitForSignNextEnabled(user)
+		await waitForSignNextEnabled()
 		expect(screen.getByRole("button", { name: "Open fields and options" })).toBeInTheDocument()
 		// Desktop rail + mobile dock both mount (CSS media hides one in browsers; jsdom keeps both).
 		expect(screen.getAllByRole("button", { name: "Return to session" }).length).toBeGreaterThan(0)
@@ -288,19 +271,8 @@ describe("QsignSignerCeremony", () => {
 		const user = userEvent.setup()
 		renderEnp(false)
 
-		// The rail asks for the terms with the same wording and version.
-		const box = (await screen.findAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))[0]!
-		expect(box).toBeInTheDocument()
-		expect(screen.getAllByText(`Assent version ${QSIGN_ASSENT_VERSION_ID}`).length).toBeGreaterThan(
-			0
-		)
-		expect(screen.getAllByText("Notario.PH by Qlegal", { exact: false }).length).toBeGreaterThan(0)
-		expect(screen.getAllByText("Quanby Solutions, Inc.", { exact: false }).length).toBeGreaterThan(
-			0
-		)
-
 		await applyTypedSignature(user)
-		// Consent is recorded through the same endpoint and payload as before.
+		// Assent is recorded automatically when the ceremony opens (no checkbox).
 		expect(acceptSigningAssent).toHaveBeenCalledWith(
 			expect.objectContaining({ scope, assentVersionId: QSIGN_ASSENT_VERSION_ID })
 		)
@@ -308,7 +280,6 @@ describe("QsignSignerCeremony", () => {
 
 		await user.click(screen.getByRole("button", { name: "Review & complete" }))
 		const tools = screen.getByRole("dialog", { name: "Signing tools" })
-		ensureConsent(tools)
 		await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 		await waitFor(() => expect(completeSigning).toHaveBeenCalled())
 		const body = completeSigning.mock.calls[0]?.[0] as Record<string, unknown>
@@ -357,9 +328,8 @@ describe("QsignSignerCeremony", () => {
 				signatureValue: "data:image/png;base64,QQ==",
 			},
 		])
-		const user = userEvent.setup()
 		renderEnp(false)
-		await acceptConsent(user)
+		await waitForSignNextEnabled()
 
 		await waitFor(() => {
 			const viewers = screen.getAllByTestId("qsign-pdf-viewer")
@@ -379,7 +349,7 @@ describe("QsignSignerCeremony", () => {
 			await within(mobileDock()).findByRole("button", { name: "Next field" })
 		).toBeInTheDocument()
 		expect(within(mobileDock()).queryByRole("button", { name: "Sign this field" })).toBeNull()
-		expect(acceptSigningAssent).not.toHaveBeenCalled()
+		await waitFor(() => expect(acceptSigningAssent).toHaveBeenCalled())
 
 		const sheet = await openFieldsSheet(user)
 		expect(within(sheet).getByRole("status")).toHaveTextContent("Waiting for signers")
@@ -399,30 +369,19 @@ describe("QsignSignerCeremony", () => {
 		await waitFor(() => {
 			expect(screen.queryByRole("status")).toBeNull()
 		})
-		// Signing opened: accept the terms, then the field can be signed.
-		await acceptConsent(user)
 		expect(
 			within(sheet).getByRole("button", { name: "Sign Atty. Elena Reyes — Signature" })
 		).toBeEnabled()
 	})
 
-	it("before the terms are accepted, the dock offers Accept terms and the sheet's Sign stays off", async () => {
+	it("opens Sign this field without a terms checkbox", async () => {
 		const user = userEvent.setup()
 		renderEnp(false)
 
-		const accept = await within(mobileDock()).findByRole("button", { name: "Accept terms" })
-		expect(within(mobileDock()).queryByRole("button", { name: "Sign this field" })).toBeNull()
-		await user.click(accept)
-		const sheet = screen.getByRole("dialog", { name: "Signing tools" })
-		const sign = within(sheet).getByRole("button", { name: "Sign Atty. Elena Reyes — Signature" })
-		expect(sign).toBeDisabled()
-		expect(acceptSigningAssent).not.toHaveBeenCalled()
-		expect(autoFillSigningFields).not.toHaveBeenCalled()
-
-		await user.click(within(sheet).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		await waitForSignNextEnabled()
+		expect(screen.queryByText(/I accept the terms of use/i)).toBeNull()
 		await waitFor(() => expect(acceptSigningAssent).toHaveBeenCalled())
-		await waitFor(() => expect(sign).toBeEnabled())
-		await user.click(sign)
+		await signNextField(user)
 		expect(await screen.findByRole("button", { name: "Provide signature" })).toBeInTheDocument()
 	})
 
@@ -440,10 +399,23 @@ describe("QsignSignerCeremony", () => {
 		await applyTypedSignature(user)
 		expect(screen.queryByLabelText("Certificate file (.p12)")).toBeNull()
 		expect(screen.queryByLabelText("Certificate passphrase")).toBeNull()
+		// Ceremony auto-records assent into sessionStorage; step-up must not store a .p12.
+		expect(storage).toHaveBeenCalledWith(
+			expect.stringContaining("qsign-assent"),
+			QSIGN_ASSENT_VERSION_ID
+		)
+		expect(
+			storage.mock.calls.some(
+				([key, value]) =>
+					typeof key === "string" &&
+					!key.includes("qsign-assent") &&
+					typeof value === "string" &&
+					value.length > 100
+			)
+		).toBe(false)
 
 		await user.click(screen.getByRole("button", { name: "Review & complete" }))
 		const tools = screen.getByRole("dialog", { name: "Signing tools" })
-		ensureConsent(tools)
 		await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 
 		expect(await screen.findByRole("dialog", { name: "Email code" })).toBeInTheDocument()
@@ -464,7 +436,6 @@ describe("QsignSignerCeremony", () => {
 		expect(second).not.toHaveProperty("passphrase")
 		expect(first).not.toHaveProperty("assentPresentationId")
 		expect(second).not.toHaveProperty("assentPresentationId")
-		expect(storage).not.toHaveBeenCalled()
 		storage.mockRestore()
 	})
 
@@ -502,7 +473,7 @@ describe("QsignSignerCeremony", () => {
 		it("AC1: a clean preview shows no notice", async () => {
 			backdropWith([])
 			renderEnp(false)
-			await waitForSignNextEnabled(userEvent.setup())
+			await waitForSignNextEnabled()
 			expect(screen.queryByTestId("qsign-frame-skip-notice")).toBeNull()
 		})
 
@@ -533,8 +504,7 @@ describe("QsignSignerCeremony", () => {
 			await applyTypedSignature(user)
 			await user.click(screen.getByRole("button", { name: "Review & complete" }))
 			const tools = screen.getByRole("dialog", { name: "Signing tools" })
-			ensureConsent(tools)
-			await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
+				await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 
 			await waitFor(() =>
 				expect(toastWarning).toHaveBeenCalledWith(
@@ -556,8 +526,7 @@ describe("QsignSignerCeremony", () => {
 			await applyTypedSignature(user)
 			await user.click(screen.getByRole("button", { name: "Review & complete" }))
 			const tools = screen.getByRole("dialog", { name: "Signing tools" })
-			ensureConsent(tools)
-			await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
+				await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 			await waitFor(() => expect(completeSigning).toHaveBeenCalled())
 			expect(toastWarning).not.toHaveBeenCalled()
 		})
@@ -579,7 +548,6 @@ describe("QsignSignerCeremony", () => {
 		await applyTypedSignature(user)
 		await user.click(screen.getByRole("button", { name: "Review & complete" }))
 		const tools = screen.getByRole("dialog", { name: "Signing tools" })
-		ensureConsent(tools)
 		await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 
 		await waitFor(() => expect(toastError).toHaveBeenCalledWith(friendly))
@@ -592,8 +560,7 @@ describe("QsignSignerCeremony", () => {
 			await applyTypedSignature(user)
 			await user.click(screen.getByRole("button", { name: "Review & complete" }))
 			const tools = screen.getByRole("dialog", { name: "Signing tools" })
-			ensureConsent(tools)
-			await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
+				await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 		}
 		const refusal = () =>
 			Object.assign(
@@ -780,7 +747,7 @@ describe("QsignSignerCeremony", () => {
 			const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
 			expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
 			expect(notice).toHaveTextContent("Preview took too long")
-			await waitForSignNextEnabled(userEvent.setup())
+			await waitForSignNextEnabled()
 			warn.mockRestore()
 		})
 
@@ -791,7 +758,7 @@ describe("QsignSignerCeremony", () => {
 
 			const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
 			expect(notice).toHaveAttribute("data-code", "BACKDROP_UNAVAILABLE")
-			await waitForSignNextEnabled(userEvent.setup())
+			await waitForSignNextEnabled()
 			warn.mockRestore()
 		})
 
@@ -974,7 +941,6 @@ describe("QsignSignerCeremony", () => {
 		it("offers no preview until a field is signed", async () => {
 			const user = userEvent.setup()
 			renderEnp(false)
-			await acceptConsent(user)
 
 			expect(screen.queryByRole("button", { name: PREVIEW_BUTTON })).toBeNull()
 			expect(screen.queryByTestId("qsign-document-preview")).toBeNull()

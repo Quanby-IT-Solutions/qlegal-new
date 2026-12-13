@@ -7,7 +7,6 @@ import {
 	type NotarizationDocumentDetails,
 } from "./notarization-request-details"
 import {
-	firstVisibleSignerIndex,
 	signerDisplayNumber,
 	signerUsesRen,
 	validateUploadDocumentDraft,
@@ -103,11 +102,13 @@ function docSteps(
 	const mustBeUnsigned = clientMinimal ? false : notarialActRequiresUnsigned(info.notarizationType)
 	const infoErr = notarizationDocumentDetailsFieldErrors(info, {
 		requireDocumentType: !clientMinimal,
+		requirePurpose: !clientMinimal,
 	})
 	const draftErr = validateUploadDocumentDraft(draft, {
 		uploaderEmail,
 		requireUnsigned: mustBeUnsigned,
 		signerCountWording: clientMinimal,
+		signersByNotary: clientMinimal,
 	})
 	const key = `d${index}`
 	const add = (
@@ -142,8 +143,12 @@ function docSteps(
 	}
 	add({
 		id: `${f}:purpose`,
-		label: `${prefix}Purpose of notarization`,
-		hint: "Type it, then press Enter or Continue",
+		label: clientMinimal
+			? `${prefix}Purpose of notarization (optional)`
+			: `${prefix}Purpose of notarization`,
+		hint: clientMinimal
+			? "Type it, or press Continue to skip"
+			: "Type it, then press Enter or Continue",
 		kind: "text",
 		valid: !infoErr.purposeOfNotarization,
 		canContinue: true,
@@ -152,10 +157,14 @@ function docSteps(
 	add({
 		id: `${f}:party`,
 		label: clientMinimal ? `${prefix}Number of signers` : `${prefix}Who signs this document?`,
-		hint: clientMinimal ? "Set how many people sign this document" : FIELD_HINT_PICK,
-		kind: "choice",
+		hint: clientMinimal
+			? "Starts at 1. Use + to add more signers, then press Continue"
+			: FIELD_HINT_PICK,
+		// Client upload starts at 1 signer: the client confirms it (or adds more first).
+		kind: clientMinimal ? "confirm" : "choice",
 		valid: !draftErr.partyType,
-		canContinue: false,
+		canContinue: clientMinimal,
+		prefilled: clientMinimal,
 		anchor: `${key}-party`,
 		autoKey: draft.partyType ?? undefined,
 	})
@@ -164,43 +173,20 @@ function docSteps(
 		add({
 			id: `${f}:mode`,
 			label: `${prefix}How will you meet the notary?`,
-			hint: FIELD_HINT_PICK,
-			kind: "choice",
+			hint: clientMinimal ? "Preselected: confirm or change it" : FIELD_HINT_PICK,
+			kind: clientMinimal ? "confirm" : "choice",
 			valid: !draftErr.mode,
-			canContinue: false,
+			canContinue: clientMinimal,
+			prefilled: clientMinimal,
 			anchor: `${key}-mode`,
 			autoKey: draft.mode ?? undefined,
 		})
 	}
+	// Client upload: the notary adds each signer and sets Pre-signed or For signature on
+	// the quote, so the client has no signer steps.
+	if (clientMinimal) return steps
 	const multiple = draft.partyType === "multiple"
 	const signers = multiple ? draft.signers : draft.signers.slice(0, 1)
-	if (clientMinimal && !mustBeUnsigned) {
-		// Client upload asks "already signed?" once for the document, before the signer rows.
-		const first = signers[Math.max(0, firstVisibleSignerIndex(draft))]
-		const signingAt = (field: string) =>
-			draftErr[`signers.${Math.max(0, firstVisibleSignerIndex(draft))}.${field}`]
-		add({
-			id: `${f}:signed`,
-			label: `${prefix}Already signed?`,
-			hint: FIELD_HINT_PICK,
-			kind: "choice",
-			valid: !signingAt("signingType"),
-			canContinue: false,
-			anchor: `${key}-signed`,
-			autoKey: first?.signingType ?? undefined,
-		})
-		if (first?.signingType === "pre_signed") {
-			add({
-				id: `${f}:signed-details`,
-				label: `${prefix}Date and place signed`,
-				hint: "Fill both, then press Enter or Continue",
-				kind: "text",
-				valid: !signingAt("signedAt") && !signingAt("signedLocation"),
-				canContinue: true,
-				anchor: `${key}-signed-details`,
-			})
-		}
-	}
 	signers.forEach((signer, i) => {
 		// "I am not a signer": the uploader has no signer steps.
 		if (signer.isUploader && draft.uploaderNotSigner) return

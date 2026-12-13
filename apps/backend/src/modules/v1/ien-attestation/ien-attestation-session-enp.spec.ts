@@ -719,6 +719,55 @@ describe("pre-signed QSign: hand-off to the ENP once every party attested", () =
 	})
 })
 
+describe("ENP resolveAttestationText ignores a wrong individual signerCount", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+	})
+
+	it("loads the multiple template and names every principal when the document has several", async () => {
+		const service = createService()
+		const internals = service as unknown as Internals & {
+			resolveAttestationText: (args: unknown) => Promise<string>
+			systemDefaultText: jest.Mock
+		}
+		jest
+			.spyOn(internals, "resolveDocumentAttestationSignerCount" as never)
+			.mockResolvedValue("multiple" as never)
+		jest
+			.spyOn(internals, "resolveAttestationTextPlaceholders" as never)
+			.mockImplementation((async (content: string) => content) as never)
+		const systemDefault = jest
+			.spyOn(internals, "systemDefaultText" as never)
+			.mockReturnValue("personally appeared {{PRINCIPAL_NAME}}, who" as never)
+
+		// Custom template lookup returns nothing so the system default is used.
+		const limit = jest.fn().mockResolvedValue([])
+		mockDb.select.mockReturnValueOnce({
+			from: jest.fn().mockReturnValue({ where: jest.fn().mockReturnValue({ limit }) }),
+		})
+
+		await expect(
+			internals.resolveAttestationText({
+				enpUserId: "enp-1",
+				notarizationType: "acknowledgment",
+				sessionMode: "remote",
+				role: "enp",
+				signingMode: "pre_signed",
+				appointmentId: "apt-1",
+				documentFileId: "file-1",
+				signerUserId: "enp-1",
+				// Lobby / client still sends the old default.
+				signerCount: "individual",
+			})
+		).resolves.toBe("personally appeared {{PRINCIPAL_NAME}}, who")
+
+		expect(systemDefault).toHaveBeenCalledWith(
+			expect.objectContaining({ role: "enp", signerCount: "multiple" })
+		)
+	})
+})
+
 describe("{{PRINCIPAL_NAME}} in the ENP's certification", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()

@@ -355,7 +355,7 @@ export function ClientTransactionsContent({
 			<LandingUploadResumeHandler />
 			<BookNotarizationBookingQuotes />
 
-			<div className="grid w-full items-start gap-4 lg:grid-cols-2">
+			<div className="flex w-full flex-col items-stretch gap-4 xl:flex-row xl:items-start xl:justify-between">
 				<div className="flex min-w-0 items-start justify-between gap-3">
 					<div className="min-w-0 flex-1 space-y-1">
 						<h1 className="text-2xl font-semibold tracking-tight text-[var(--flat-title)]">
@@ -370,48 +370,54 @@ export function ClientTransactionsContent({
 					</div>
 				</div>
 				{isMobile ? null : (
-					<div className="grid w-full min-w-0 grid-cols-3 gap-2">
+					<div className="flex w-full min-w-0 flex-wrap justify-stretch gap-2 sm:justify-end xl:w-auto xl:max-w-full xl:shrink-0">
 						{DIRECTORY_ACTIONS.map(action => {
 							const open = location.tab === action.key
 							return (
-								<ActionHint
+								<div
 									key={action.key}
-									hint={
-										open
-											? "Leave the directory and return to all your transactions."
-											: action.key === "find-notary"
-												? ACTION_HINTS.bookNotarization
-												: ACTION_HINTS.bookConsultation
-									}
+									className="min-w-0 flex-1 basis-[12rem] sm:flex-none sm:basis-auto"
 								>
-									<Button
-										type="button"
-										variant="outline"
-										// A destination, not a panel: `aria-current`, never `aria-selected`.
-										aria-current={open ? "page" : undefined}
-										onClick={() =>
-											open ? router.push("/transactions" as Route) : navigate({ tab: action.key })
-										}
-										// Brand ink and a tinted border, so an action does not read as a
-										// fourth grey tab: the split only helps if the eye can see it.
-										className={cn(
-											"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
+									<ActionHint
+										hint={
 											open
-												? cn(
-														"border-transparent",
-														"bg-[var(--brand-navy,#0b2a68)] text-white hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_88%,black)] hover:text-white dark:bg-slate-200 dark:text-slate-900"
-													)
-												: "text-[#0047ff] dark:text-[#60a5fa]"
-										)}
+												? "Leave the directory and return to all your transactions."
+												: action.key === "find-notary"
+													? ACTION_HINTS.bookNotarization
+													: ACTION_HINTS.bookConsultation
+										}
 									>
-										<HugeiconsIcon
-											icon={open ? ArrowLeft01Icon : action.icon}
-											className="size-4"
-											aria-hidden
-										/>{" "}
-										{open ? "Back to transactions" : action.label}
-									</Button>
-								</ActionHint>
+										<Button
+											type="button"
+											variant="outline"
+											// A destination, not a panel: `aria-current`, never `aria-selected`.
+											aria-current={open ? "page" : undefined}
+											onClick={() =>
+												open
+													? router.push("/transactions" as Route)
+													: navigate({ tab: action.key })
+											}
+											// Brand ink and a tinted border, so an action does not read as a
+											// fourth grey tab: the split only helps if the eye can see it.
+											className={cn(
+												"h-11 w-full gap-2 whitespace-nowrap border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm sm:w-auto dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
+												open
+													? cn(
+															"border-transparent",
+															"bg-[var(--brand-navy,#0b2a68)] text-white hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_88%,black)] hover:text-white dark:bg-slate-200 dark:text-slate-900"
+														)
+													: "text-[#0047ff] dark:text-[#60a5fa]"
+											)}
+										>
+											<HugeiconsIcon
+												icon={open ? ArrowLeft01Icon : action.icon}
+												className="size-4 shrink-0"
+												aria-hidden
+											/>{" "}
+											{open ? "Back to transactions" : action.label}
+										</Button>
+									</ActionHint>
+								</div>
 							)
 						})}
 						{/*
@@ -428,20 +434,29 @@ export function ClientTransactionsContent({
 						/>
 						{hideHeaderActions ? null : (
 							<DropdownMenu>
-								<ActionHint hint="Upload a document for notarization or request a certified true copy.">
-									<DropdownMenuTrigger
-										render={
-											<Button
-												type="button"
-												className={cn(uploadButtonClass, "h-11 w-full gap-2 px-4 text-sm")}
+								<div className="min-w-0 flex-1 basis-[12rem] sm:flex-none sm:basis-auto">
+									<ActionHint hint="Upload a document for notarization or request a certified true copy.">
+										<DropdownMenuTrigger
+											render={
+												<Button
+													type="button"
+													className={cn(
+														uploadButtonClass,
+														"h-11 w-full gap-2 whitespace-nowrap px-4 text-sm sm:w-auto"
+													)}
+												/>
+											}
+										>
+											<HugeiconsIcon icon={Upload04Icon} className="size-4 shrink-0" aria-hidden />
+											Upload &amp; requests
+											<HugeiconsIcon
+												icon={ArrowDown01Icon}
+												className="size-4 shrink-0"
+												aria-hidden
 											/>
-										}
-									>
-										<HugeiconsIcon icon={Upload04Icon} className="size-4" aria-hidden />
-										Upload &amp; requests
-										<HugeiconsIcon icon={ArrowDown01Icon} className="ml-auto size-4" aria-hidden />
-									</DropdownMenuTrigger>
-								</ActionHint>
+										</DropdownMenuTrigger>
+									</ActionHint>
+								</div>
 								<DropdownMenuContent align="end" className="w-80">
 									{location.tab !== "consultation" ? (
 										<DropdownMenuItem

@@ -110,6 +110,23 @@ describe("ceremony automatic saved signature selection", () => {
 			expect(screen.getByRole("button", { name: "Apply signature" })).toBeEnabled()
 		)
 	})
+
+	it("keeps Save to profile checked when a signature is already on the profile", async () => {
+		query.data = { signature: { signatureType: "drawn", value: savedImage } }
+		render(
+			<CeremonySignatureDialog open field={field} onOpenChange={vi.fn()} onApply={vi.fn(async () => {})} />
+		)
+		const box = await screen.findByLabelText(/save this signature to my profile/i)
+		await waitFor(() => expect(box).toBeChecked())
+	})
+
+	it("leaves Save to profile unchecked when the profile has no saved mark", async () => {
+		query.data = {}
+		render(
+			<CeremonySignatureDialog open field={field} onOpenChange={vi.fn()} onApply={vi.fn(async () => {})} />
+		)
+		expect(await screen.findByLabelText(/save this signature to my profile/i)).not.toBeChecked()
+	})
 })
 
 describe("ceremony text, initials, and date fields", () => {

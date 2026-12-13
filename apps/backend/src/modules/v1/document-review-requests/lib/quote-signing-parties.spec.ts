@@ -2,7 +2,11 @@ import { ORPCError } from "@orpc/server"
 
 import type { DocumentSigningDetails } from "@repo/contracts"
 
-import { assertQuoteLineHasSigner, resolveQuoteLineSigningParties } from "./quote-signing-parties"
+import {
+	assertQuoteLineHasSigner,
+	QUOTE_SIGNING_PARTIES_AWAIT_NOTARY_MESSAGE,
+	resolveQuoteLineSigningParties,
+} from "./quote-signing-parties"
 
 const stored: DocumentSigningDetails = {
 	mode: "live",
@@ -101,7 +105,77 @@ describe("resolveQuoteLineSigningParties", () => {
 					],
 				})
 			)
-		).toBe("Signer 2: use an email that is not yours.")
+		)// The requester-only uploader is not numbered, so the first signer is Signer 1.
+		.toBe("Signer 1: use an email that is not yours.")
+	})
+})
+
+describe("resolveQuoteLineSigningParties: client gave only the number of signers", () => {
+	const countOnly: DocumentSigningDetails = {
+		...stored,
+		parties: [stored.parties[0]!],
+		clientPartyCount: 2,
+		signersPendingNotary: true,
+	}
+
+	it("refuses to send the quote until the ENP names the signers", () => {
+		expect(
+			badRequest(() =>
+				resolveQuoteLineSigningParties({ ...base, stored: countOnly, signingParties: undefined })
+			)
+		).toBe(QUOTE_SIGNING_PARTIES_AWAIT_NOTARY_MESSAGE)
+		expect(
+			badRequest(() =>
+				resolveQuoteLineSigningParties({ ...base, stored: countOnly, signingParties: [] })
+			)
+		).toBe(QUOTE_SIGNING_PARTIES_AWAIT_NOTARY_MESSAGE)
+	})
+
+	it("still ignores signers on a consultation", () => {
+		expect(
+			resolveQuoteLineSigningParties({
+				...base,
+				stored: countOnly,
+				isConsultation: true,
+				signingParties: undefined,
+			})
+		).toBe(countOnly)
+	})
+
+	it("stores the ENP's signers, keeps the client's count and clears the pending marker", () => {
+		const next = resolveQuoteLineSigningParties({
+			...base,
+			stored: countOnly,
+			signingParties: [
+				{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+				{ name: "Maria Santos", email: "maria@example.com", role: "client" },
+				{ name: "Pedro Reyes", email: "pedro@example.com", role: "client" },
+			],
+		})
+		expect(next?.parties.map(party => party.name)).toEqual([
+			"Juan Dela Cruz",
+			"Maria Santos",
+			"Pedro Reyes",
+		])
+		expect(next?.parties[0]?.requesterOnly).toBe(true)
+		expect(next?.clientPartyCount).toBe(2)
+		expect(next?.signersPendingNotary).toBeUndefined()
+		expect(() => assertQuoteLineHasSigner(next ?? null, "live")).not.toThrow()
+	})
+
+	it("rejects a signer without a real name or email", () => {
+		expect(
+			badRequest(() =>
+				resolveQuoteLineSigningParties({
+					...base,
+					stored: countOnly,
+					signingParties: [
+						{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+						{ name: "Maria Santos", email: null, role: "client" },
+					],
+				})
+			)
+		).toMatch(/^Signer 1: /)
 	})
 })
 
@@ -120,5 +194,118 @@ describe("assertQuoteLineHasSigner", () => {
 			)
 		).toBe("Add at least one signer for this document.")
 		expect(() => assertQuoteLineHasSigner(stored, "live")).not.toThrow()
+	})
+})
+
+
+describe("resolveQuoteLineSigningParties: the three client signer cases", () => {
+	const uploaderSigns = stored.parties[0]!
+	const soleSigner = (): DocumentSigningDetails => ({
+		mode: "live",
+		partyStructure: "individual",
+		principalCapacity: "individual",
+		parties: [{ ...uploaderSigns, requesterOnly: undefined, signingStatus: "to_sign" }],
+		notarizationMode: "remote",
+		clientPartyCount: 1,
+		// A request saved before the marker was limited to counts above the uploader.
+		signersPendingNotary: true,
+	})
+
+	it("Case 1: the uploader is the only signer, so the quote sends without touching signers", () => {
+		const details = soleSigner()
+		const resolved = resolveQuoteLineSigningParties({
+			...base,
+			stored: details,
+			signingParties: undefined,
+		})
+		expect(resolved).toBe(details)
+		expect(() => assertQuoteLineHasSigner(resolved, "live")).not.toThrow()
+	})
+
+	it("Case 1: confirming just the uploader also succeeds and clears the marker", () => {
+		const resolved = resolveQuoteLineSigningParties({
+			...base,
+			stored: soleSigner(),
+			signingParties: [{ sourcePartyIndex: 0, name: "Juan Dela Cruz" }],
+		})
+		expect(resolved?.parties).toHaveLength(1)
+		expect(resolved?.signersPendingNotary).toBeUndefined()
+		expect(() => assertQuoteLineHasSigner(resolved, "live")).not.toThrow()
+	})
+
+	it("Case 2: the uploader signs and 1 more signer is counted; the ENP must name them", () => {
+		const details: DocumentSigningDetails = { ...soleSigner(), clientPartyCount: 2 }
+		expect(
+			badRequest(() =>
+				resolveQuoteLineSigningParties({ ...base, stored: details, signingParties: undefined })
+			)
+		).toBe(QUOTE_SIGNING_PARTIES_AWAIT_NOTARY_MESSAGE)
+		const resolved = resolveQuoteLineSigningParties({
+			...base,
+			stored: details,
+			signingParties: [
+				{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+				{ name: "Maria Santos", email: "maria@example.com", role: "client" },
+			],
+		})
+		expect(resolved?.parties.map(party => party.name)).toEqual(["Juan Dela Cruz", "Maria Santos"])
+		expect(resolved?.signersPendingNotary).toBeUndefined()
+		// The ENP may also drop the extra signer and quote the uploader alone.
+		const trimmed = resolveQuoteLineSigningParties({
+			...base,
+			stored: details,
+			signingParties: [{ sourcePartyIndex: 0, name: "Juan Dela Cruz" }],
+		})
+		expect(trimmed?.parties).toHaveLength(1)
+		expect(() => assertQuoteLineHasSigner(trimmed, "live")).not.toThrow()
+	})
+
+	it("Case 3: the uploader is not a signer; one requester-only party plus the ENP's signers", () => {
+		const details: DocumentSigningDetails = {
+			...soleSigner(),
+			partyStructure: "multiple",
+			parties: [{ ...uploaderSigns, requesterOnly: true, signingStatus: null }],
+			clientPartyCount: 1,
+		}
+		expect(
+			badRequest(() =>
+				resolveQuoteLineSigningParties({ ...base, stored: details, signingParties: undefined })
+			)
+		).toBe(QUOTE_SIGNING_PARTIES_AWAIT_NOTARY_MESSAGE)
+		// Blank signer: the first real signer is Signer 1, not Signer 2.
+		expect(
+			badRequest(() =>
+				resolveQuoteLineSigningParties({
+					...base,
+					stored: details,
+					signingParties: [
+						{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+						{ name: "Maria Santos", email: null, role: "client" },
+					],
+				})
+			)
+		).toMatch(/^Signer 1: /)
+		const resolved = resolveQuoteLineSigningParties({
+			...base,
+			stored: details,
+			signingParties: [
+				{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+				{ name: "Maria Santos", email: "maria@example.com", role: "client" },
+				{ name: "Pedro Reyes", email: "pedro@example.com", role: "client" },
+			],
+		})
+		expect(resolved?.parties[0]?.requesterOnly).toBe(true)
+		expect(resolved?.parties).toHaveLength(3)
+		expect(() => assertQuoteLineHasSigner(resolved, "live")).not.toThrow()
+		// Listing only the requester leaves nobody to sign.
+		expect(
+			badRequest(() =>
+				resolveQuoteLineSigningParties({
+					...base,
+					stored: details,
+					signingParties: [{ sourcePartyIndex: 0, name: "Juan Dela Cruz" }],
+				})
+			)
+		).toBe("Add at least one signer for this document.")
 	})
 })

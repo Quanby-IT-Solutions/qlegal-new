@@ -1,17 +1,21 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const { signInSocial, prepareFreshOAuthSignIn, savePostLoginRedirect } = vi.hoisted(() => ({
-	signInSocial: vi.fn(),
-	prepareFreshOAuthSignIn: vi.fn(),
-	savePostLoginRedirect: vi.fn(),
-}))
+const { signInSocial, prepareFreshOAuthSignIn, savePostLoginRedirect, saveOAuthSignupPhone } =
+	vi.hoisted(() => ({
+		signInSocial: vi.fn(),
+		prepareFreshOAuthSignIn: vi.fn(),
+		savePostLoginRedirect: vi.fn(),
+		saveOAuthSignupPhone: vi.fn(),
+	}))
 
 vi.mock("@/services/better-auth/auth-client", () => ({
 	authClient: { signIn: { social: signInSocial } },
 }))
 vi.mock("@/features/auth/lib/prepare-fresh-oauth-sign-in", () => ({ prepareFreshOAuthSignIn }))
 vi.mock("@/features/auth/lib/post-login-redirect", () => ({ savePostLoginRedirect }))
+vi.mock("@/features/auth/lib/oauth-signup-phone", () => ({ saveOAuthSignupPhone }))
 vi.mock("@/features/auth/lib/oauth-urls", () => ({
 	getOAuthCallbackUrl: () => "http://localhost:3001/oauth/callback",
 	getOAuthErrorUrl: () => "http://localhost:3001/oauth/error",
@@ -51,6 +55,7 @@ describe("channel auth Continue with Google", () => {
 		signInSocial.mockReset().mockResolvedValue({ data: { url: "https://accounts.google.com" } })
 		prepareFreshOAuthSignIn.mockReset().mockResolvedValue(undefined)
 		savePostLoginRedirect.mockReset()
+		saveOAuthSignupPhone.mockReset()
 		sessionStorage.clear()
 	})
 
@@ -58,10 +63,14 @@ describe("channel auth Continue with Google", () => {
 		["DFA", () => DFA_BRAND, "dfa"],
 		["PRC", () => PRC_BRAND, "prc"],
 	])("shows the button on the %s sign-in and sign-up tabs", async (_name, brand, channel) => {
+		const user = userEvent.setup()
 		for (const signUp of [false, true]) {
 			const { unmount } = renderAuth(brand(), signUp)
 			const button = screen.getByTestId("channel-continue-with-google")
 			expect(button).toHaveTextContent("Continue with Google")
+			if (signUp) {
+				await user.type(screen.getByLabelText("Mobile number"), "09171234567")
+			}
 			fireEvent.click(button)
 			await waitFor(() => expect(signInSocial).toHaveBeenCalledTimes(1))
 			expect(signInSocial).toHaveBeenCalledWith({
@@ -72,11 +81,25 @@ describe("channel auth Continue with Google", () => {
 			})
 			expect(prepareFreshOAuthSignIn).toHaveBeenCalledTimes(1)
 			expect(sessionStorage.getItem("ql-terms-consented")).toBe(signUp ? "1" : null)
+			if (signUp) {
+				expect(saveOAuthSignupPhone).toHaveBeenCalledWith("+639171234567")
+			} else {
+				expect(saveOAuthSignupPhone).not.toHaveBeenCalled()
+			}
 			unmount()
 			signInSocial.mockClear()
 			prepareFreshOAuthSignIn.mockClear()
+			saveOAuthSignupPhone.mockClear()
 			sessionStorage.clear()
 		}
+	})
+
+	it("requires a mobile number before Google sign-up", async () => {
+		renderAuth(DFA_BRAND, true)
+		fireEvent.click(screen.getByTestId("channel-continue-with-google"))
+		expect(await screen.findByRole("alert")).toHaveTextContent(/contact number is required/i)
+		expect(signInSocial).not.toHaveBeenCalled()
+		expect(saveOAuthSignupPhone).not.toHaveBeenCalled()
 	})
 
 	it("keeps a pending booking as the post-login redirect, after clearing stale auth state", async () => {

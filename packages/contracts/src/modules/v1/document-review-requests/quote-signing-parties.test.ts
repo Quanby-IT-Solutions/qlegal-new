@@ -7,7 +7,9 @@ import {
 	QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE,
 	QUOTE_SIGNING_PARTIES_UPLOADER_FIRST_MESSAGE,
 	quoteSignerCountChange,
+	DocumentSigningDetailsSchema,
 	resolveCreateFileSigning,
+	signingDetailsAwaitNotarySigners,
 	signingPartyCount,
 	type DocumentSigningDetails,
 } from "./document-review-requests.schema.js"
@@ -223,5 +225,179 @@ describe("resolveCreateFileSigning", () => {
 			documents: [{ signingDetails: { ...clientDetails(), clientPartyCount: 9 } }],
 		})
 		expect(resolved.files[0]?.clientSigningDetails?.clientPartyCount).toBeUndefined()
+	})
+
+	it("drops a stray signersPendingNotary marker without a count", () => {
+		const resolved = resolveCreateFileSigning({
+			documents: [{ signingDetails: { ...clientDetails(), signersPendingNotary: true } }],
+		})
+		expect(resolved.files[0]?.clientSigningDetails?.signersPendingNotary).toBeUndefined()
+	})
+
+	it("keeps the client's number of signers when the notary collects the signers", () => {
+		const resolved = resolveCreateFileSigning({
+			documents: [{ signingDetails: countOnlyDetails(true, 2) }],
+		})
+		const details = resolved.files[0]?.clientSigningDetails
+		expect(details?.parties).toHaveLength(1)
+		expect(details?.clientPartyCount).toBe(2)
+		expect(details?.signersPendingNotary).toBe(true)
+		expect(signingDetailsAwaitNotarySigners(details)).toBe(true)
+	})
+})
+
+function countOnlyDetails(requesterOnly: boolean, clientPartyCount: number): DocumentSigningDetails {
+	return {
+		mode: "live",
+		partyStructure: clientPartyCount + (requesterOnly ? 1 : 0) > 1 ? "multiple" : "individual",
+		principalCapacity: "individual",
+		parties: [
+			{
+				...uploader,
+				...(requesterOnly ? { requesterOnly: true, signingStatus: null } : {}),
+			},
+		],
+		notarizationMode: "remote",
+		clientPartyCount,
+		signersPendingNotary: true,
+	}
+}
+
+describe("client upload where the notary collects the signers", () => {
+	it("accepts a requester-only uploader with no other party only with the marker", () => {
+		expect(DocumentSigningDetailsSchema.safeParse(countOnlyDetails(true, 1)).success).toBe(true)
+		const { signersPendingNotary: _pending, ...withoutMarker } = countOnlyDetails(true, 1)
+		void _pending
+		expect(DocumentSigningDetailsSchema.safeParse(withoutMarker).success).toBe(false)
+	})
+
+	it("hides the signer-count note until the ENP names the signers", () => {
+		expect(quoteSignerCountChange(countOnlyDetails(false, 3))).toBeNull()
+	})
+
+	it("replaces the uploader-only list with the ENP's signers and drops the marker", () => {
+		const result = applyQuoteSigningParties(
+			countOnlyDetails(true, 2),
+			[
+				{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+				{ sourcePartyIndex: null, name: "Maria Santos", email: "maria@example.com", role: "client" },
+				{ sourcePartyIndex: null, name: "Pedro Reyes", email: "pedro@example.com", role: "client" },
+			],
+			{ signingMode: "live", clientEmail: "juan@example.com" }
+		)
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
+		expect(result.details.parties).toHaveLength(3)
+		expect(result.details.parties[0]).toMatchObject({ requesterOnly: true })
+		expect(result.details.clientPartyCount).toBe(2)
+		expect(result.details.signersPendingNotary).toBeUndefined()
+		expect(signingDetailsAwaitNotarySigners(result.details)).toBe(false)
+		expect(quoteSignerCountChange(result.details)).toBeNull()
+	})
+
+	it("still needs at least one real signer from the ENP", () => {
+		const result = applyQuoteSigningParties(
+			countOnlyDetails(true, 1),
+			[{ sourcePartyIndex: 0, name: "Juan Dela Cruz" }],
+			{ signingMode: "live" }
+		)
+		expect(result).toEqual({ ok: false, message: QUOTE_SIGNING_PARTIES_NEED_SIGNER_MESSAGE })
+	})
+})
+
+
+describe("when the notary has nobody left to collect", () => {
+	it("is false when the uploader alone is the only signer the client counted", () => {
+		// Case 1: 1 signer, the uploader signs. A stale marker must not block the quote.
+		expect(signingDetailsAwaitNotarySigners(countOnlyDetails(false, 1))).toBe(false)
+	})
+
+	it("is true when the uploader signs and the client counted more signers (Case 2)", () => {
+		expect(signingDetailsAwaitNotarySigners(countOnlyDetails(false, 2))).toBe(true)
+	})
+
+	it("is true when the uploader is only the requester, even for one signer (Case 3)", () => {
+		expect(signingDetailsAwaitNotarySigners(countOnlyDetails(true, 1))).toBe(true)
+		expect(signingDetailsAwaitNotarySigners(countOnlyDetails(true, 3))).toBe(true)
+	})
+
+	it("is false once the listed signers reach the client's count", () => {
+		const listed = countOnlyDetails(true, 1)
+		const withSigner: DocumentSigningDetails = {
+			...listed,
+			parties: [
+				...listed.parties,
+				{ ...uploader, partyIndex: 1, name: "Maria Santos", email: "maria@example.com" },
+			],
+		}
+		expect(signingDetailsAwaitNotarySigners(withSigner)).toBe(false)
+	})
+
+	it("still accepts the sole-signer details with or without the marker", () => {
+		expect(DocumentSigningDetailsSchema.safeParse(countOnlyDetails(false, 1)).success).toBe(true)
+		const { signersPendingNotary: _pending, ...withoutMarker } = countOnlyDetails(false, 1)
+		void _pending
+		expect(DocumentSigningDetailsSchema.safeParse(withoutMarker).success).toBe(true)
+	})
+})
+
+describe("applyQuoteSigningParties: signer numbers when the uploader is only the requester", () => {
+	it("calls the first listed signer Signer 1, not Signer 2", () => {
+		const result = applyQuoteSigningParties(
+			countOnlyDetails(true, 1),
+			[
+				{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+				{ sourcePartyIndex: null, name: "Maria Santos", email: null, role: "client" },
+			],
+			{ signingMode: "live", clientEmail: "juan@example.com" }
+		)
+		expect(result.ok).toBe(false)
+		if (result.ok) return
+		expect(result.message).toMatch(/^Signer 1: /)
+	})
+
+	it("numbers an email problem the same way", () => {
+		const result = applyQuoteSigningParties(
+			countOnlyDetails(true, 1),
+			[
+				{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+				{
+					sourcePartyIndex: null,
+					name: "Maria Santos",
+					email: "juan@example.com",
+					role: "client",
+				},
+			],
+			{ signingMode: "live", clientEmail: "juan@example.com" }
+		)
+		expect(result).toEqual({ ok: false, message: "Signer 1: use an email that is not yours." })
+	})
+
+	it("keeps Signer 2 for the second signer when the uploader signs too", () => {
+		const result = applyQuoteSigningParties(
+			countOnlyDetails(false, 2),
+			[
+				{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+				{ sourcePartyIndex: null, name: "Maria Santos", email: null, role: "client" },
+			],
+			{ signingMode: "live", clientEmail: "juan@example.com" }
+		)
+		expect(result.ok).toBe(false)
+		if (result.ok) return
+		expect(result.message).toMatch(/^Signer 2: /)
+	})
+
+	it("Case 1/2: confirming just the uploader clears the marker and keeps the count", () => {
+		const result = applyQuoteSigningParties(
+			countOnlyDetails(false, 2),
+			[{ sourcePartyIndex: 0, name: "Juan Dela Cruz" }],
+			{ signingMode: "live", clientEmail: "juan@example.com" }
+		)
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
+		expect(result.details.parties).toHaveLength(1)
+		expect(result.details.signersPendingNotary).toBeUndefined()
+		expect(result.details.clientPartyCount).toBe(2)
+		expect(quoteSignerCountChange(result.details)).toEqual({ clientCount: 2, quotedCount: 1 })
 	})
 })

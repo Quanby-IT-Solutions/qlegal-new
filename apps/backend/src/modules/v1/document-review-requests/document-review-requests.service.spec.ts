@@ -74,6 +74,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(fn).toContain('throw new ORPCError("FORBIDDEN"')
 		expect(fn).toContain("await this.list(ctx)")
 		expect(fn).toContain("toAvailableDocumentRows")
+		expect(fn).toContain("synthesizes sessionSignerSlots from createdAt")
 		expect(fn).not.toContain("fileObjectId")
 	})
 

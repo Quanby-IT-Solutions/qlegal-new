@@ -1,11 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { useQuery } from "@tanstack/react-query"
 
 import { Button } from "@/core/components/ui/button"
 import { env } from "@/env"
-import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notifyNotarizedPdfOpenFailure,
@@ -38,17 +36,6 @@ export function ctcCertifiedPdfUrl(reviewRequestId: string, opts?: { download?: 
 	return opts?.download ? `${base}?download=1` : base
 }
 
-/** RON-151: the password that opens the sealed certified copy, or null when it has none. */
-export async function fetchCtcCertifiedCopyPassword(reviewRequestId: string): Promise<string | null> {
-	const res = await fetch(`${ctcCertifiedPdfUrl(reviewRequestId)}/password`, {
-		credentials: "include",
-		cache: "no-store",
-	})
-	if (!res.ok) return null
-	const body = (await res.json()) as { password?: string | null }
-	return body.password?.trim() || null
-}
-
 export function ctcCertifiedCopyFilename(referenceNo: string | null | undefined): string {
 	const ref = (referenceNo ?? "").trim().replace(/[^A-Za-z0-9._-]+/g, "-")
 	return ref ? `certified-true-copy-${ref}.pdf` : "certified-true-copy.pdf"
@@ -65,11 +52,6 @@ export function CtcCertifiedCopyButton({
 	size?: "sm" | "default"
 }) {
 	const [busy, setBusy] = React.useState(false)
-	const passwordQ = useQuery({
-		queryKey: ["ctc-certified-copy-password", reviewRequestId],
-		queryFn: () => fetchCtcCertifiedCopyPassword(reviewRequestId),
-		staleTime: Infinity,
-	})
 	const onClick = React.useCallback(async () => {
 		setBusy(true)
 		try {
@@ -84,12 +66,8 @@ export function CtcCertifiedCopyButton({
 		}
 	}, [referenceNo, reviewRequestId])
 	return (
-		<div className="flex flex-wrap items-center gap-2">
-			<Button type="button" size={size} disabled={busy} onClick={() => void onClick()}>
-				{busy ? "Downloading…" : CTC_CERTIFIED_COPY_LABEL}
-			</Button>
-			{/* RON-151: the sealed PDF may be password-protected; show it beside the download. */}
-			<DocumentPasswordCopy password={passwordQ.data ?? null} />
-		</div>
+		<Button type="button" size={size} disabled={busy} onClick={() => void onClick()}>
+			{busy ? "Downloading…" : CTC_CERTIFIED_COPY_LABEL}
+		</Button>
 	)
 }

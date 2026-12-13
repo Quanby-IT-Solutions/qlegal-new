@@ -18,6 +18,7 @@ import {
 	FieldSeparator,
 } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
+import { sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { PasswordRequirements } from "@/features/auth/components/password-requirements"
@@ -48,6 +49,7 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 			middleName: "",
 			lastName: "",
 			suffix: "",
+			phone: "",
 			email: "",
 			password: "",
 		},
@@ -190,6 +192,34 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 									}}
 								/>
 							</div>
+
+							<form.Field
+								name="phone"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor={field.name}>Mobile number</FieldLabel>
+											<Input
+												id={field.name}
+												name={field.name}
+												type="tel"
+												inputMode="tel"
+												value={field.state.value || ""}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(sanitizePhoneInput(e.target.value))}
+												aria-invalid={isInvalid}
+												placeholder="09XXXXXXXXX or +639XXXXXXXXX"
+												autoComplete="tel"
+												maxLength={32}
+												required
+												disabled={isPending}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
 
 							<form.Field
 								name="email"

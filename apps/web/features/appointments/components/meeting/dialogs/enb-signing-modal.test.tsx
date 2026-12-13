@@ -325,7 +325,8 @@ describe("EnbSigningModal saved signature prefill", () => {
 		const { onSign } = renderModal({ pending: [request({ preSignedForSigner: true })] })
 		await userEvent.click(screen.getByRole("radio", { name: "Type signature" }))
 		await userEvent.type(screen.getByLabelText("Typed signature name"), "New Name")
-		await userEvent.click(screen.getByLabelText("Save this signature to my profile"))
+		// Profile already has a mark, so the save checkbox stays checked.
+		expect(screen.getByLabelText("Save this signature to my profile")).toBeChecked()
 		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
 		expect(onSign).toHaveBeenCalledWith("req-1", expect.stringContaining("I acknowledge"), typedImage)
 		expect(saveMutate).toHaveBeenCalledWith({
@@ -333,5 +334,20 @@ describe("EnbSigningModal saved signature prefill", () => {
 			signatureType: "typed",
 			value: "New Name",
 		})
+	})
+
+	it("pre-checks Save to profile when a signature is already saved", async () => {
+		savedState.data = {
+			signature: {
+				kind: "signature",
+				signatureType: "uploaded",
+				value: SAVED,
+				updatedAt: "2026-11-20T00:00:00.000Z",
+			},
+			initials: null,
+		}
+		renderModal({ pending: [request({ preSignedForSigner: true })] })
+		await userEvent.click(screen.getByRole("radio", { name: "Draw signature" }))
+		expect(screen.getByLabelText("Save this signature to my profile")).toBeChecked()
 	})
 })

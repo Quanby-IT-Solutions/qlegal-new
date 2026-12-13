@@ -86,6 +86,14 @@ export function MailIcon() {
 	)
 }
 
+export function PhoneIcon() {
+	return (
+		<Svg className="ic">
+			<path d="M7 3h4l1.5 4.5-2.2 1.3a12 12 0 0 0 5.4 5.4l1.3-2.2L21 13v4a2 2 0 0 1-2 2A14 14 0 0 1 5 5a2 2 0 0 1 2-2z" />
+		</Svg>
+	)
+}
+
 export function LockIcon() {
 	return (
 		<Svg className="ic">

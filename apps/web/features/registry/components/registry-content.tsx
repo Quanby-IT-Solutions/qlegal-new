@@ -446,7 +446,6 @@ function RegistryContentSkeleton() {
 		"SC Sync",
 		"NRID",
 		"Project UUID",
-		"Password",
 		"Notarized PDF",
 		"Sync",
 	]

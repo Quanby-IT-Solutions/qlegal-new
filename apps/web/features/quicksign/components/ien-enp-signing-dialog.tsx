@@ -14,17 +14,13 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/core/components/ui/alert-dialog"
-import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import {
 	QsignCeremonyDialog,
-	type CeremonyBeforeSign,
 	type QsignCeremonySigner,
 } from "@/features/qsign-signing/components/qsign-signer-ceremony"
-import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "@/features/qsign-signing/lib/assent"
 
 import { enpPresenceSatisfied } from "../lib/ien-enp-signing-steps"
 
@@ -32,7 +28,6 @@ import { enpPresenceSatisfied } from "../lib/ien-enp-signing-steps"
 export function ienEnpSigningSteps(): string[] {
 	return [
 		"Confirm your presence",
-		"Tap your field: accept the signing terms",
 		"Sign your field (one signature fills your other fields)",
 		"Complete signature to seal",
 	]
@@ -41,9 +36,8 @@ export function ienEnpSigningSteps(): string[] {
 /**
  * IEN: the ENP's sign & seal ceremony in a full-size modal (the same ceremony the parties use).
  *
- * 1. Presence: today's liveness + location (the parties' IenPresenceGate) before anything else.
- * 2. The first field the ENP taps pins a signing-terms card to that field (a bottom sheet on
- *    phones). The certification was recorded in location verification before this ceremony opened.
+ * Presence (today's liveness + location) runs before the ceremony. Certification was recorded
+ * in location verification before this dialog opened.
  */
 export function IenEnpSigningDialog({
 	open,
@@ -51,9 +45,8 @@ export function IenEnpSigningDialog({
 	scope,
 	signer,
 	fieldOwnerId,
-	otherSignersPending,
 	documentTitle,
-	onPoll,
+	otherSignersPending = false,
 	onCompleted,
 }: {
 	open: boolean
@@ -61,69 +54,58 @@ export function IenEnpSigningDialog({
 	scope: SigningScope
 	signer: QsignCeremonySigner
 	fieldOwnerId: string
-	otherSignersPending: boolean
-	documentTitle: string
-	onPoll?: () => void
+	documentTitle?: string | null
+	otherSignersPending?: boolean
 	onCompleted?: () => void
 }) {
-	const meeting = scope.kind === "meeting" ? scope : null
-	const presenceQ = usePresenceStatusQuery(meeting?.appointmentId, {
-		enabled: open && Boolean(meeting),
-	})
-	const [presencePassed, setPresencePassed] = React.useState(false)
 	const [confirmExit, setConfirmExit] = React.useState(false)
+	const [presencePassed, setPresencePassed] = React.useState(false)
 	const completedRef = React.useRef(false)
 
+	const appointmentId = scope.kind === "meeting" ? scope.appointmentId : null
+	const {
+		data: presence,
+		isPending: presencePending,
+		isError: presenceError,
+		refetch: refetchPresence,
+	} = usePresenceStatusQuery(appointmentId ?? undefined, {
+		enabled: open && Boolean(appointmentId),
+	})
+
 	React.useEffect(() => {
-		if (open) completedRef.current = false
+		if (!open) {
+			setConfirmExit(false)
+			setPresencePassed(false)
+			completedRef.current = false
+		}
 	}, [open])
 
-	const presence = presenceQ.data as PresenceStatusResult | undefined
-	const presenceOk = !meeting || presencePassed || enpPresenceSatisfied(presence)
-	// Poll while the gate is up so a capture finished on the gate flips it.
-	const { refetch: refetchPresence } = presenceQ
-	React.useEffect(() => {
-		if (!open || presenceOk || !meeting) return
-		const timer = window.setInterval(() => void refetchPresence(), 4000)
-		return () => window.clearInterval(timer)
-	}, [meeting, open, presenceOk, refetchPresence])
+	const presenceOk =
+		presencePassed || (presence ? enpPresenceSatisfied(presence as PresenceStatusResult) : false)
 
-	const presenceBody = !meeting ? null : presenceQ.isPending ? (
-		<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
-			<Spinner />
-			Checking your presence…
-		</div>
-	) : !presenceOk ? (
-		<IenPresenceGate
-			appointmentId={meeting.appointmentId}
-			role="enp"
-			returnPath="/ien-session"
-			onGateOpen={() => {
-				setPresencePassed(true)
-				void refetchPresence()
-			}}
-			onBack={() => onOpenChange(false)}
-		/>
-	) : null
-
-	const beforeSign: CeremonyBeforeSign = {
-		required: true,
-		includeAssent: true,
-		title: "Signing terms",
-		render: ({ fieldLabel, needsAssent, acceptAssent, onConfirmed, onCancel }) => (
-			<EnpSigningTermsCard
-				key={fieldLabel}
-				fieldLabel={fieldLabel}
-				needsAssent={needsAssent}
-				pending={false}
-				onCancel={onCancel}
-				onConfirm={async () => {
-					if (needsAssent) await acceptAssent()
-					onConfirmed()
+	const presenceBody = !presenceOk ? (
+		presencePending && !presence ? (
+			<div className="flex min-h-[12rem] items-center justify-center gap-2 py-10">
+				<Spinner className="size-5" />
+				<span className="text-muted-foreground text-sm">Checking presence…</span>
+			</div>
+		) : presenceError ? (
+			<div className="text-destructive px-1 py-6 text-sm">
+				Could not load presence status. Close and try again.
+			</div>
+		) : appointmentId ? (
+			<IenPresenceGate
+				appointmentId={appointmentId}
+				role="enp"
+				returnPath="/ien-session"
+				onGateOpen={() => {
+					setPresencePassed(true)
+					void refetchPresence()
 				}}
+				onBack={() => onOpenChange(false)}
 			/>
-		),
-	}
+		) : null
+	) : null
 
 	return (
 		<>
@@ -145,12 +127,10 @@ export function IenEnpSigningDialog({
 				signer={signer}
 				fieldOwnerId={fieldOwnerId}
 				otherSignersPending={otherSignersPending}
-				onPoll={onPoll}
 				onCompleted={() => {
 					completedRef.current = true
 					onCompleted?.()
 				}}
-				beforeSign={beforeSign}
 			/>
 			<AlertDialog open={confirmExit} onOpenChange={setConfirmExit}>
 				<AlertDialogContent>
@@ -197,93 +177,5 @@ function EnpSigningStepGuide({ presenceDone }: { presenceDone: boolean }) {
 				</li>
 			))}
 		</ol>
-	)
-}
-
-/**
- * One card at the tapped field: the signing terms, then Confirm & sign. The location card
- * separately records the notarial certification once per IEN session.
- */
-export function EnpSigningTermsCard({
-	fieldLabel,
-	needsAssent = false,
-	pending,
-	onCancel,
-	onConfirm,
-}: {
-	fieldLabel: string
-	needsAssent?: boolean
-	pending: boolean
-	onCancel: () => void
-	onConfirm: () => Promise<void>
-}) {
-	const [assented, setAssented] = React.useState(false)
-	const [error, setError] = React.useState<string | null>(null)
-	const [submitting, setSubmitting] = React.useState(false)
-
-	const busy = pending || submitting
-	const ready = (!needsAssent || assented) && !busy
-
-	return (
-		<div className="space-y-2.5">
-			<div className="space-y-0.5">
-				<p className="text-sm font-semibold">Accept the signing terms</p>
-				<p className="text-muted-foreground text-xs">
-					Field: <span className="text-foreground font-medium">{fieldLabel}</span>
-				</p>
-			</div>
-			{needsAssent ? (
-				<label className="flex items-start gap-2 rounded-lg border p-2.5 text-xs leading-snug">
-					<input
-						type="checkbox"
-						className="mt-0.5 size-4 shrink-0"
-						checked={assented}
-						disabled={busy}
-						onChange={event => setAssented(event.target.checked)}
-					/>
-					<span>
-						{QSIGN_ASSENT_WORDING}
-						<span className="text-muted-foreground block pt-0.5">
-							Assent version {QSIGN_ASSENT_VERSION_ID}
-						</span>
-					</span>
-				</label>
-			) : null}
-			{error ? (
-				<p className="text-destructive text-xs" role="alert">
-					{error}
-				</p>
-			) : null}
-			<div className="flex gap-2">
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					className="flex-1"
-					disabled={busy}
-					onClick={onCancel}
-				>
-					Cancel
-				</Button>
-				<Button
-					type="button"
-					size="sm"
-					className="flex-[1.6]"
-					disabled={!ready}
-					onClick={() => {
-						setError(null)
-						setSubmitting(true)
-						void onConfirm()
-							.catch(e => {
-								setError(getOrpcMutationErrorMessage(e, "Could not record your confirmation."))
-							})
-							.finally(() => setSubmitting(false))
-					}}
-				>
-					{busy ? <Spinner className="mr-2" /> : null}
-					Confirm &amp; sign
-				</Button>
-			</div>
-		</div>
 	)
 }

@@ -312,6 +312,12 @@ export const env = createEnv({
 		 * When set, requests must send matching `Authorization` header.
 		 */
 		BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION: z.string().optional(),
+		/**
+		 * When true, syncWalletWithBilleroo may rewrite purchased/available balances from
+		 * Billeroo voucher counts. Default false — platform no longer uses Billeroo for
+		 * Qredit inventory; leaving sync on wiped local free (bonus) Qredits.
+		 */
+		BILLEROO_WALLET_SYNC_ENABLED: z.enum(["true", "false"]).default("false"),
 		/** Manila calendar day of the month a postpaid statement is due (issue month; late issues roll forward). */
 		POSTPAID_DUE_DAY_OF_MONTH: z.coerce.number().int().min(1).max(28).default(10),
 		/** Days before `dueAt` the "statement due soon" reminder is sent. */
@@ -321,6 +327,12 @@ export const env = createEnv({
 		 * Default false — billing still runs; only the transactional emails are skipped.
 		 */
 		POSTPAID_STATEMENT_EMAILS_ENABLED: z.enum(["true", "false"]).default("false"),
+		/**
+		 * Comma-separated firm `sub_org` UUIDs that never get monthly firm postpaid statements.
+		 * Unbilled firm-workspace usage for these firms is forgiven on the statement cron instead.
+		 * Example (Quanby Solutions Inc. on qsign-prod): `2d68cafe-a898-4ed3-bd1b-bdeff42320b4`
+		 */
+		POSTPAID_BILLING_EXEMPT_FIRM_SUB_ORG_IDS: z.string().optional().default(""),
 		/**
 		 * e-Snapped Public Integration API (test: https://test-api.e-snapped.com).
 		 * Quanby is the single integrator merchant. When ESNAPPED_ENABLED=true and credentials

@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest"
 import {
 	createQuoteSignerDraft,
 	quoteSignerCount,
+	quoteSignerDisplayNumber,
 	quoteSignersAsParties,
+	quoteSignersAwaitNotary,
 	quoteSignersChanged,
 	quoteSignersError,
+	quoteSignersMustBeSent,
 	quoteSigningPartiesPayload,
 	realignQuotePartySigningStatuses,
 	seedQuoteSignerDrafts,
@@ -124,5 +127,138 @@ describe("quote signer edits", () => {
 			signedAt: null,
 			signedLocation: null,
 		})
+	})
+})
+
+describe("seedQuoteSignerDrafts: client gave only the number of signers", () => {
+	function countOnly(requesterOnly: boolean, clientPartyCount: number) {
+		return {
+			clientPartyCount,
+			signersPendingNotary: true,
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Juan Dela Cruz",
+					...(requesterOnly ? { requesterOnly: true } : {}),
+					signingStatus: requesterOnly ? null : ("to_sign" as const),
+					signedAt: null,
+					signedLocation: null,
+				},
+			],
+		}
+	}
+
+	it("puts the uploader first and adds a blank row for every other signer", () => {
+		const rows = seedQuoteSignerDrafts(countOnly(false, 3), client)
+		expect(rows.map(row => [row.isUploader, row.name, row.email, row.fromClientCount ?? false])).toEqual([
+			[true, "Juan Dela Cruz", "juan@example.com", false],
+			[false, "", "", true],
+			[false, "", "", true],
+		])
+		expect(quoteSignerCount(rows)).toBe(3)
+		expect(rows.map((_, i) => quoteSignerDisplayNumber(rows, i))).toEqual([1, 2, 3])
+		expect(quoteSignersAwaitNotary(rows)).toBe(true)
+		// The list must go out with the quote even before the ENP edits a row.
+		expect(quoteSignersChanged(rows, rows)).toBe(false)
+		expect(quoteSignersMustBeSent(rows, rows)).toBe(true)
+		expect(quoteSignersError(rows)).toMatch(/^Signer 2: /)
+	})
+
+	it("leaves a requester-only uploader out and seeds one blank row per signer", () => {
+		const rows = seedQuoteSignerDrafts(countOnly(true, 2), client)
+		expect(rows).toHaveLength(3)
+		expect(rows[0]).toMatchObject({ isUploader: true, requesterOnly: true })
+		expect(quoteSignerCount(rows)).toBe(2)
+		// The uploader is not numbered, so the first blank row is Signer 1.
+		expect(rows.map((_, i) => quoteSignerDisplayNumber(rows, i))).toEqual([null, 1, 2])
+		expect(quoteSignersError(rows)).toMatch(/^Signer 1: /)
+	})
+
+	it("is valid once the ENP fills in each name and email", () => {
+		const rows = seedQuoteSignerDrafts(countOnly(true, 1), client)
+		const filled = rows.map(row =>
+			row.isUploader ? row : { ...row, name: "Maria Santos", email: "maria@example.com" }
+		)
+		expect(quoteSignersError(filled, { clientEmail: client.email })).toBeNull()
+		expect(quoteSigningPartiesPayload(filled)).toEqual([
+			{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+			{ sourcePartyIndex: null, name: "Maria Santos", email: "maria@example.com", role: "client" },
+		])
+	})
+
+	it("does not pad once the quote named the signers (no pending marker)", () => {
+		const { signersPendingNotary: _pending, ...quoted } = countOnly(false, 3)
+		void _pending
+		expect(seedQuoteSignerDrafts(quoted, client)).toHaveLength(1)
+	})
+})
+
+
+describe("quote signers: the three client signer cases", () => {
+	function stored(requesterOnly: boolean, clientPartyCount: number, pending: boolean) {
+		return {
+			clientPartyCount,
+			...(pending ? { signersPendingNotary: true } : {}),
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Juan Dela Cruz",
+					...(requesterOnly ? { requesterOnly: true } : {}),
+					signingStatus: requesterOnly ? null : ("to_sign" as const),
+					signedAt: null,
+					signedLocation: null,
+				},
+			],
+		}
+	}
+
+	it("Case 1: the uploader is the only signer; nothing blank, valid, no marker to send", () => {
+		// Even a stored marker (older request) adds no blank row.
+		const rows = seedQuoteSignerDrafts(stored(false, 1, true), client)
+		expect(rows).toHaveLength(1)
+		expect(quoteSignersAwaitNotary(rows)).toBe(false)
+		expect(quoteSignersError(rows, { clientEmail: client.email })).toBeNull()
+		expect(quoteSignersMustBeSent(rows, rows)).toBe(false)
+		// With the marker still stored, the dialog sends the confirmed list so it is cleared.
+		expect(quoteSignersMustBeSent(rows, rows, true)).toBe(true)
+		expect(quoteSigningPartiesPayload(rows)).toEqual([{ sourcePartyIndex: 0, name: "Juan Dela Cruz" }])
+	})
+
+	it("Case 2: the uploader signs plus extras; blank rows, then trimmed to just the uploader", () => {
+		const rows = seedQuoteSignerDrafts(stored(false, 3, true), client)
+		expect(rows.map(row => row.isUploader)).toEqual([true, false, false])
+		expect(quoteSignersError(rows)).toMatch(/^Signer 2: /)
+		const trimmed = rows.slice(0, 1)
+		expect(quoteSignersError(trimmed, { clientEmail: client.email })).toBeNull()
+		expect(quoteSignersMustBeSent(trimmed, rows)).toBe(true)
+	})
+
+	it("Case 3: the uploader is shown as Requester and the blank signers are Signer 1..N", () => {
+		const rows = seedQuoteSignerDrafts(stored(true, 2, true), client)
+		expect(rows.map((_, i) => quoteSignerDisplayNumber(rows, i))).toEqual([null, 1, 2])
+		expect(quoteSignerCount(rows)).toBe(2)
+		expect(quoteSignersError(rows)).toMatch(/^Signer 1: Enter the full legal name/)
+		const first = rows.map((row, i) =>
+			i === 1 ? { ...row, name: "Maria Santos", email: "maria@example.com" } : row
+		)
+		expect(quoteSignersError(first)).toMatch(/^Signer 2: /)
+		const filled = first.map((row, i) =>
+			i === 2 ? { ...row, name: "Pedro Reyes", email: "pedro@example.com" } : row
+		)
+		expect(quoteSignersError(filled, { clientEmail: client.email })).toBeNull()
+		expect(quoteSigningPartiesPayload(filled)).toEqual([
+			{ sourcePartyIndex: 0, name: "Juan Dela Cruz" },
+			{ sourcePartyIndex: null, name: "Maria Santos", email: "maria@example.com", role: "client" },
+			{ sourcePartyIndex: null, name: "Pedro Reyes", email: "pedro@example.com", role: "client" },
+		])
+		expect(quoteSignersAsParties(filled)[0]).toMatchObject({ requesterOnly: true })
+		// Removing every signer leaves only the requester.
+		expect(quoteSignersError(filled.slice(0, 1))).toBe("Add at least one signer for this document.")
+	})
+
+	it("Case 3 with a blank signer row after the ENP removes one: still numbered from 1", () => {
+		const rows = seedQuoteSignerDrafts(stored(true, 2, true), client)
+		const one = rows.slice(0, 2)
+		expect(quoteSignersError(one)).toMatch(/^Signer 1: Enter the full legal name/)
 	})
 })

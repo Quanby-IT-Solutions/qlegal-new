@@ -2,16 +2,15 @@
  * Cover an issued/overdue postpaid statement by debiting free (bonus) Qredits,
  * then marking the statement paid via PostpaidService.adminMarkStatementPaid.
  *
- * Default target: atty.tris_ramos October 2026 statement on notario-legit.
+ * Default target: atty.tris_ramos November 2026 statement on qsign-prod.
  *
  * Usage (from apps/backend):
- *   export DATABASE_URL='…notario-legit…'   # must override apps/backend/.env if needed
- *   DRY_RUN=1 node --import tsx scripts/cover-postpaid-with-free-qredits.mts
+ *   DATABASE_URL='…qsign-prod…' DRY_RUN=1 node --import tsx scripts/cover-postpaid-with-free-qredits.mts
  *   pnpm exec nest build
- *   node --import tsx scripts/cover-postpaid-with-free-qredits.mts
+ *   DATABASE_URL='…qsign-prod…' node --import tsx scripts/cover-postpaid-with-free-qredits.mts
  *
  * Optional overrides:
- *   ENP_EMAIL=… STATEMENT_ID=… COVER_TOKENS=11 ACTOR_USER_ID=dev-user-super-admin
+ *   ENP_EMAIL=… STATEMENT_ID=… COVER_TOKENS=7 PERIOD=2026-11 ACTOR_USER_ID=dev-user-super-admin
  */
 import "reflect-metadata"
 
@@ -27,8 +26,9 @@ config({ path: resolve(__dirname, "../.env") })
 const dryRun = process.env.DRY_RUN === "1" || process.env.DRY_RUN === "true"
 const enpEmail = (process.env.ENP_EMAIL ?? "atty.tris_ramos@jtramoslegal.com").trim()
 const statementId =
-	(process.env.STATEMENT_ID ?? "979080cf-3578-46b1-aad9-5f3592864193").trim()
-const coverTokens = Math.floor(Number(process.env.COVER_TOKENS ?? "11"))
+	(process.env.STATEMENT_ID ?? "ca88016e-5709-4882-88da-a041bb8ba544").trim()
+const coverTokens = Math.floor(Number(process.env.COVER_TOKENS ?? "7"))
+const periodLabel = (process.env.PERIOD ?? "2026-11").trim()
 const actorUserId = (process.env.ACTOR_USER_ID ?? "dev-user-super-admin").trim()
 const COVER_KIND = "free_qredits_statement_cover"
 
@@ -179,6 +179,7 @@ async function main(): Promise<void> {
 				balanceAfter: availableAfter,
 				statementId: statement.id,
 				actorUserId,
+				period: periodLabel,
 			})
 			await client.query("COMMIT")
 		} catch (error) {
@@ -294,6 +295,7 @@ async function insertCoverLedger(
 		balanceAfter: number
 		statementId: string
 		actorUserId: string
+		period: string
 	}
 ): Promise<string> {
 	const { rows } = await client.query<{ id: string }>(
@@ -311,8 +313,8 @@ async function insertCoverLedger(
 			JSON.stringify({
 				kind: COVER_KIND,
 				statementId: args.statementId,
-				period: "2026-10",
-				reason: "Late free Qredit grant applied to October postpaid usage",
+				period: args.period,
+				reason: `Free Qredit balance applied to ${args.period} postpaid usage`,
 				adminActorId: args.actorUserId,
 				tokens: args.tokens,
 			}),

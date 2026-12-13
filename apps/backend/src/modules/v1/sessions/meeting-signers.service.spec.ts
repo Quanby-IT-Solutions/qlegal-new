@@ -40,6 +40,28 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(listMethod).not.toMatch(/currentMeetingRosterTurnIds\([^)]*unlinked/)
 	})
 
+	it("does not let pending QSign pre_signed MSR rows block the ENP turn or waiting UI", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const listStart = source.indexOf("async listMeetingDocumentSigners(")
+		const listEnd = source.indexOf("private async syncMeetingSignaturesFromDoconchain(")
+		const listMethod = source.slice(listStart, listEnd)
+		expect(listMethod).toMatch(/markQsignPreSignedPartiesSigned/)
+		expect(listMethod).toMatch(/effectiveSigningTurnRows\(rows, treatAsSignedForTurn\)/)
+		expect(listMethod).toMatch(/currentMeetingRosterTurnIds\(turnRows\)/)
+		expect(listMethod).toMatch(/r\.status === "signed" \|\| isViewer/)
+
+		const assertStart = source.indexOf("private async assertMeetingSignerCanSignNow(")
+		const assertEnd = source.indexOf("private mintFreshMeetingSignLink(")
+		expect(assertStart).toBeGreaterThan(-1)
+		expect(assertEnd).toBeGreaterThan(assertStart)
+		const assertMethod = source.slice(assertStart, assertEnd)
+		expect(assertMethod).toMatch(/loadQsignPreSignedPartyUserIds/)
+		expect(assertMethod).toMatch(/markQsignPreSignedPartiesSigned/)
+		expect(assertMethod).toMatch(/effectiveSigningTurnRows\(rows, treatAsSigned\)/)
+		expect(assertMethod).toMatch(/isSignerTurn\(turnRows, args\.signerUserId\)/)
+		expect(assertMethod).toMatch(/turnRows\.some\(r => r\.signerRole !== "notary"/)
+	})
+
 	it("marks plotting complete when DocOnChain says the project was already sent", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("private async runGenerateMeetingDocumentPlotLink(")

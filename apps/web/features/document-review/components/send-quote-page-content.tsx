@@ -25,9 +25,10 @@ import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 
 /**
- * Full-page Send quote (ENP). Document preview and QChat with the client on the left,
- * the quote form (document type, notarial act, signers, fees, schedule) on the right.
- * Below `lg` everything stacks; preview and chat collapse behind toggles.
+ * Full-page Send quote (ENP). Document preview on the left, the quote form (document type,
+ * notarial act, signers, fees, schedule) on the right. Below `lg` everything stacks and the
+ * preview collapses behind a toggle. QChat with the client opens in the same side sheet as
+ * the transactions page, from the QChat button in the top bar.
  */
 export function SendQuotePageContent({ reviewRequestId }: { reviewRequestId: string }) {
 	const router = useRouter()
@@ -140,15 +141,29 @@ export function SendQuotePageContent({ reviewRequestId }: { reviewRequestId: str
 
 	return (
 		<div className="pb-[env(safe-area-inset-bottom)]">
-			{/* Below md the quote form shows its own back button in the header card. */}
-			<div className="mx-auto hidden w-full max-w-7xl px-4 pt-4 md:block">
+			<div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 pt-4">
+				{/* Below md the quote form shows its own back button in the header card. */}
 				<Link
 					href={detailHref}
-					className="text-primary inline-flex items-center gap-1.5 text-sm font-semibold dark:text-blue-300"
+					className="text-primary hidden items-center gap-1.5 text-sm font-semibold md:inline-flex dark:text-blue-300"
 				>
 					<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" aria-hidden />
 					Back to request
 				</Link>
+				{chatPeerId ? (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="ml-auto h-10 shrink-0"
+						aria-haspopup="dialog"
+						aria-expanded={chatOpen}
+						onClick={() => setChatOpen(true)}
+					>
+						<HugeiconsIcon icon={BubbleChatIcon} className="size-4" aria-hidden />
+						<span className="ml-1.5">QChat with client</span>
+					</Button>
+				) : null}
 			</div>
 			<SendReviewQuoteDialog
 				request={request}
@@ -200,43 +215,18 @@ export function SendQuotePageContent({ reviewRequestId }: { reviewRequestId: str
 								) : null}
 							</div>
 						</section>
-						{chatPeerId ? (
-							<section
-								aria-label="QChat with the client"
-								className="bg-card overflow-hidden rounded-2xl border"
-							>
-								<div className="flex items-center justify-between gap-2 border-b px-4 py-3">
-									<h2 className="text-sm font-semibold">QChat with {request.clientName}</h2>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										className="shrink-0"
-										aria-expanded={chatOpen}
-										aria-controls="send-quote-chat-body"
-										onClick={() => setChatOpen(value => !value)}
-									>
-										<HugeiconsIcon icon={BubbleChatIcon} className="size-3.5" aria-hidden />
-										<span className="ml-1.5">{chatOpen ? "Hide" : "Open chat"}</span>
-									</Button>
-								</div>
-								{chatOpen ? (
-									<div id="send-quote-chat-body" className="h-[28rem]">
-										<DmPeerChatSheet
-											presentation="inline"
-											open={chatOpen}
-											onOpenChange={setChatOpen}
-											peerUserId={chatPeerId}
-											peerName={request.clientName}
-											contextLabel={request.title}
-										/>
-									</div>
-								) : null}
-							</section>
-						) : null}
 					</>
 				)}
 			/>
+			{chatPeerId ? (
+				<DmPeerChatSheet
+					open={chatOpen}
+					onOpenChange={setChatOpen}
+					peerUserId={chatPeerId}
+					peerName={request.clientName}
+					contextLabel={request.title}
+				/>
+			) : null}
 		</div>
 	)
 }
