@@ -354,7 +354,9 @@ export class AdminController {
 		return implement(v1.admin.syncIdentityAudit).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.hypervergeReviewSync.syncFromHyperverge(input.id, actorId)
+			return this.hypervergeReviewSync.syncFromHyperverge(input.id, actorId, {
+				manualDeclineReason: input.manualDeclineReason,
+			})
 		})
 	}
 

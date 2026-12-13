@@ -1001,6 +1001,7 @@ export type {
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
+	AdminManualDeclineReason,
 	AdminNotifyIdentityAuditResult,
 	AdminSyncIdentityAuditResult,
 	AdminResendSubOrgAdminInviteResult,
