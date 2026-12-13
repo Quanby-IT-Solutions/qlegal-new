@@ -3357,12 +3357,17 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 	async adminListWaiveRequests(input: {
 		status?: PostpaidWaiveRequestStatus
+		userId?: string
 		monthKey?: string
 		search?: string
 		limit: number
 		offset: number
 	}) {
 		const conditions = []
+		const scopedUserId = input.userId?.trim() || null
+		if (scopedUserId) {
+			conditions.push(eq(postpaidWaiveRequests.userId, scopedUserId))
+		}
 		if (input.status) {
 			conditions.push(eq(postpaidWaiveRequests.status, input.status))
 		}
@@ -3392,7 +3397,10 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			)
 		}
 		const where = conditions.length ? and(...conditions) : undefined
-		const [rows, [totalRow], monthRows] = await Promise.all([
+		const monthWhere = scopedUserId
+			? and(isNotNull(postpaidWaiveRequests.decidedAt), eq(postpaidWaiveRequests.userId, scopedUserId))
+			: isNotNull(postpaidWaiveRequests.decidedAt)
+		const [rows, [totalRow], monthRows, enpRow] = await Promise.all([
 			db
 				.select({
 					request: postpaidWaiveRequests,
@@ -3426,7 +3434,15 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					decidedAt: postpaidWaiveRequests.decidedAt,
 				})
 				.from(postpaidWaiveRequests)
-				.where(isNotNull(postpaidWaiveRequests.decidedAt)),
+				.where(monthWhere),
+			scopedUserId
+				? db
+						.select({ id: users.id, name: users.name, email: users.email })
+						.from(users)
+						.where(eq(users.id, scopedUserId))
+						.limit(1)
+						.then(r => r[0] ?? null)
+				: Promise.resolve(null),
 		])
 		const months = [
 			...new Set(
@@ -3450,6 +3466,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			})),
 			total: totalRow?.n ?? 0,
 			months,
+			enp: enpRow ? { id: enpRow.id, name: enpRow.name, email: enpRow.email } : null,
 		}
 	}
 

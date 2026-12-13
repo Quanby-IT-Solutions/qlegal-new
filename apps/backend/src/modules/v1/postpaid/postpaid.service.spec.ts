@@ -1513,6 +1513,7 @@ describe("PostpaidService waive requests", () => {
 		).resolves.toMatchObject({
 			total: 1,
 			months: ["2026-11", "2026-10"],
+			enp: null,
 			items: [
 				expect.objectContaining({
 					id: "wr-1",
