@@ -20,7 +20,11 @@ import {
 	replacementPartyNeedsStatus,
 	resolveCreateFileSigning,
 	SendDocumentReviewQuoteSchema,
+	resolveEnpClientDisplayName,
+	sanitizeSigningDisplayName,
+	sanitizeSigningNamePart,
 	signingPartyEmailLabel,
+	signingPartyLegalNameError,
 	signingPartyRoleLabel,
 	storedSigningPartyRole,
 	UploadDocumentReviewFileVersionSchema,
@@ -436,6 +440,28 @@ describe("DocumentSigningDetailsSchema", () => {
 				)
 			}
 		}
+	})
+
+	it("scrubs OCR junk from signing name parts and ENP client display names", () => {
+		expect(sanitizeSigningNamePart(".Quitalig")).toBe("Quitalig")
+		expect(sanitizeSigningDisplayName("Analyn .Quitalig")).toBe("Analyn Quitalig")
+		expect(
+			resolveEnpClientDisplayName({
+				accountName: "Analyn Colibao Quitalig",
+				firstName: "Analyn",
+				lastName: ".Quitalig",
+				email: "analyn@example.com",
+			})
+		).toBe("Analyn Quitalig")
+		expect(
+			resolveEnpClientDisplayName({
+				accountName: "Analyn Colibao Quitalig",
+				firstName: "X",
+				lastName: ".",
+				email: "analyn@example.com",
+			})
+		).toBe("Analyn Colibao Quitalig")
+		expect(signingPartyLegalNameError({ firstName: "Analyn", lastName: "Quitalig" })).toBeNull()
 	})
 
 	it("rejects a single-letter first or last name", () => {

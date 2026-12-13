@@ -83,6 +83,42 @@ describe("upload document draft", () => {
 		).toEqual({})
 	})
 
+	it("scrubs a leading-period surname so a locked ENP-for-client principal still validates", () => {
+		expect(splitUploaderDisplayName("Analyn .Quitalig")).toEqual({
+			firstName: "Analyn",
+			lastName: "Quitalig",
+		})
+		expect(
+			legalNamePartsFromIdentity({
+				name: "Analyn .Quitalig",
+				email: "analyn@example.com",
+				firstName: "Analyn",
+				lastName: ".Quitalig",
+			})
+		).toEqual({
+			firstName: "Analyn",
+			middleName: "",
+			lastName: "Quitalig",
+			suffix: "",
+		})
+		const draft = createUploadDocumentDraft(
+			{
+				name: "Analyn .Quitalig",
+				email: "analyn@example.com",
+				firstName: "Analyn",
+				lastName: ".Quitalig",
+			},
+			"live"
+		)
+		expect(
+			validateUploadDocumentDraft({
+				...draft,
+				partyType: "individual",
+				signers: [{ ...draft.signers[0]!, capacity: "individual", signingType: "to_sign" }],
+			})
+		).toEqual({})
+	})
+
 	it("drops hybrid when switching back to a single party", () => {
 		const draft = {
 			...changePartyType(createUploadDocumentDraft(uploader, null), "multiple"),

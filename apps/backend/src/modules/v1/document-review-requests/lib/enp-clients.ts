@@ -1,6 +1,6 @@
 import { and, eq, ilike, isNull, ne, or, sql, type SQL } from "drizzle-orm"
 
-import type { EnpClient } from "@repo/contracts"
+import { resolveEnpClientDisplayName, type EnpClient } from "@repo/contracts"
 import { clientProfiles, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -50,14 +50,16 @@ export async function listEnpClients(
 		.orderBy(users.name)
 		.limit(input.limit)
 
-	return rows.map(row => {
-		const profileName = [row.firstName, row.lastName].filter(Boolean).join(" ").trim()
-		return {
-			id: row.id,
-			name: profileName || row.name || row.email,
+	return rows.map(row => ({
+		id: row.id,
+		name: resolveEnpClientDisplayName({
+			accountName: row.name,
+			firstName: row.firstName,
+			lastName: row.lastName,
 			email: row.email,
-		}
-	})
+		}),
+		email: row.email,
+	}))
 }
 
 export async function enpCanUploadForClient(
