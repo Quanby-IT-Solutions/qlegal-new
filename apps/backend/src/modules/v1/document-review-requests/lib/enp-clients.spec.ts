@@ -123,6 +123,50 @@ describe("enp clients (open name/email search)", () => {
 		).toBe(false)
 	})
 
+	it("scrubs a leading-period surname from client_profiles so upload-for-client can proceed", async () => {
+		mockListQuery([
+			{
+				id: "analyn",
+				name: "Analyn Colibao Quitalig",
+				email: "analyn0929@gmail.com",
+				firstName: "Analyn",
+				lastName: ".Quitalig",
+			},
+		])
+
+		const clients = await listEnpClients("enp-1", { q: "Analyn", limit: 20 }, "personal")
+
+		expect(clients).toEqual([
+			{
+				id: "analyn",
+				name: "Analyn Quitalig",
+				email: "analyn0929@gmail.com",
+			},
+		])
+	})
+
+	it("falls back to users.name when scrubbed profile parts are still not a legal name", async () => {
+		mockListQuery([
+			{
+				id: "client-2",
+				name: "Maria Santos Cruz",
+				email: "maria@example.com",
+				firstName: "M",
+				lastName: ".",
+			},
+		])
+
+		const clients = await listEnpClients("enp-1", { q: "Maria", limit: 20 }, "personal")
+
+		expect(clients).toEqual([
+			{
+				id: "client-2",
+				name: "Maria Santos Cruz",
+				email: "maria@example.com",
+			},
+		])
+	})
+
 	it("does not require firm membership in firm workspace", async () => {
 		const { where } = mockListQuery([
 			{
