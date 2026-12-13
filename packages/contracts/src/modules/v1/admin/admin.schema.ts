@@ -952,6 +952,33 @@ export const AdminDailyDocumentAppointmentAnalyticsSchema = z.object({
 	trend: z.array(AdminDailyDocumentAppointmentTrendPointSchema),
 })
 
+/** Superadmin Top 10 ENPs by completed notarizations (registry acts). */
+export const AdminEnpPerformancePeriodEnum = z.enum(["daily", "weekly", "yearly"])
+
+export const AdminTopEnpsByNotarizationsInputSchema = z.object({
+	period: AdminEnpPerformancePeriodEnum.default("daily"),
+})
+
+export const AdminTopEnpByNotarizationsItemSchema = z.object({
+	rank: z.number().int().positive(),
+	userId: z.string(),
+	name: z.string(),
+	email: z.string().nullable(),
+	completed: z.number().int().nonnegative(),
+	priorCompleted: z.number().int().nonnegative(),
+	/** Percent change vs prior period; null when prior is 0 and current > 0. */
+	changePct: z.number().nullable(),
+})
+
+export const AdminTopEnpsByNotarizationsResultSchema = z.object({
+	period: AdminEnpPerformancePeriodEnum,
+	from: z.string(),
+	to: z.string(),
+	priorFrom: z.string(),
+	priorTo: z.string(),
+	items: z.array(AdminTopEnpByNotarizationsItemSchema),
+})
+
 export type ChatbotKnowledgeItem = z.infer<typeof ChatbotKnowledgeItemSchema>
 export type AdminListChatbotKnowledgeInput = z.infer<typeof AdminListChatbotKnowledgeInputSchema>
 export type AdminListChatbotKnowledgeResult = z.infer<typeof AdminListChatbotKnowledgeResultSchema>
@@ -987,6 +1014,12 @@ export type AdminDailyDocumentAppointmentAnalytics = z.infer<
 >
 export type AdminDailyDocumentAppointmentTrendPoint = z.infer<
 	typeof AdminDailyDocumentAppointmentTrendPointSchema
+>
+export type AdminEnpPerformancePeriod = z.infer<typeof AdminEnpPerformancePeriodEnum>
+export type AdminTopEnpsByNotarizationsInput = z.infer<typeof AdminTopEnpsByNotarizationsInputSchema>
+export type AdminTopEnpByNotarizationsItem = z.infer<typeof AdminTopEnpByNotarizationsItemSchema>
+export type AdminTopEnpsByNotarizationsResult = z.infer<
+	typeof AdminTopEnpsByNotarizationsResultSchema
 >
 export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
 
