@@ -38,7 +38,6 @@ class IenSignScreen extends StatelessWidget {
     required this.onBookSheetOpen,
     required this.onBookSheetClose,
     required this.onOpenSealed,
-    required this.onCopyPassword,
   });
 
   final IenSignState state;
@@ -64,7 +63,6 @@ class IenSignScreen extends StatelessWidget {
   final VoidCallback onBookSheetOpen;
   final VoidCallback onBookSheetClose;
   final VoidCallback onOpenSealed;
-  final Future<void> Function() onCopyPassword;
 
   @override
   Widget build(BuildContext context) {
@@ -199,7 +197,6 @@ class IenSignScreen extends StatelessWidget {
     onRetry: onBookRetry,
     onOpenSheet: onBookSheetOpen,
     onOpenSealed: onOpenSealed,
-    onCopyPassword: onCopyPassword,
   );
 
   /// Pre-signed: the statement is recorded, then the book follows (IEN-4).

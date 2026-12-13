@@ -87,7 +87,6 @@ void main() {
         onBookSheetOpen: () {},
         onBookSheetClose: () {},
         onOpenSealed: () {},
-        onCopyPassword: () async {},
       ),
     );
   }

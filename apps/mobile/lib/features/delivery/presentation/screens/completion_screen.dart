@@ -19,9 +19,6 @@ class CompletionScreen extends StatelessWidget {
     this.isShareAvailable = true,
     this.unavailableReason,
     this.onRetry,
-    this.documentPassword,
-    this.documentPasswordCopied = false,
-    this.onCopyDocumentPassword,
     this.forNotary = false,
   });
 
@@ -73,18 +70,6 @@ class CompletionScreen extends StatelessWidget {
 
   final bool isDownloadAvailable;
   final bool isShareAvailable;
-
-  /// The sealed PDF's password, where the session's roster carries one.
-  ///
-  /// **The screen the act finishes on had none of this** (`WN-251`). A signer whose
-  /// session had just ended was handed a locked file and no key; the same panel has been
-  /// on the live session screen and the documents list all along. Null for an unprotected
-  /// document — the panel is then not drawn rather than drawn empty.
-  final String? documentPassword;
-
-  final bool documentPasswordCopied;
-  final Future<void> Function(String password)? onCopyDocumentPassword;
-
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -189,20 +174,6 @@ class CompletionScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    // The key to the file, beside the file — the same panel, in the same
-                    // place relative to the controls, as the documents list and the live
-                    // session both draw it.
-                    if (documentPassword
-                        case final String password?) ...<Widget>[
-                      const SizedBox(height: AppSpacing.sm),
-                      QDocumentPasswordPanel(
-                        key: const Key('completion-password'),
-                        password: password,
-                        copied: documentPasswordCopied,
-                        onCopy: () async =>
-                            onCopyDocumentPassword?.call(password),
-                      ),
-                    ],
                     const SizedBox(height: AppSpacing.md),
                     // **A retry is a fourth action, not a fifth** (`PAL-20`). Drawn only
                     // when the caller says asking again could help — a named refusal like

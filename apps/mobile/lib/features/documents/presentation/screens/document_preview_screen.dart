@@ -37,10 +37,8 @@ class DocumentPreviewScreen extends StatefulWidget {
     this.onView,
     this.onDownload,
     this.isDownloaded,
-    this.onCopyPassword,
     this.lifecycle,
     this.fileLockedReason,
-    this.documentPassword,
   });
 
   final PreviewDocument document;
@@ -88,10 +86,6 @@ class DocumentPreviewScreen extends StatefulWidget {
   /// so leaving and coming back offered Download again for a file already there.
   final Future<bool> Function()? isDownloaded;
 
-  /// Puts the password back on the clipboard. A seam for the same reason
-  /// [ClipboardWriter] is one: a copy should be assertable without a platform channel.
-  final Future<void> Function(String password)? onCopyPassword;
-
   /// What a *notarized* document can have done to it, beneath the document itself
   /// (`WN-246`).
   ///
@@ -109,13 +103,6 @@ class DocumentPreviewScreen extends StatefulWidget {
   /// pending, as a broken app rather than a step they have not finished. When this is set
   /// the controls are not drawn and this sentence stands in their place.
   final String? fileLockedReason;
-
-  /// The sealed PDF's password, where the caller already knows one (`WN-251`).
-  ///
-  /// Shown on arrival rather than as a reward for pressing Open, so a client looking at a
-  /// granted document is not handed a file and then a prompt they have nothing to type
-  /// into.
-  final String? documentPassword;
 
   @override
   State<DocumentPreviewScreen> createState() => _DocumentPreviewScreenState();
@@ -144,13 +131,6 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   }
 
   String? _openFailure;
-
-  /// The password this screen has learnt, if Read or Download answered with one.
-  ///
-  /// Held separately from [DocumentPreviewScreen.documentPassword] so a caller that
-  /// already knew it and a fetch that revealed it can both feed the same panel.
-  String? _password;
-  bool _passwordCopied = false;
 
   bool get _hasUsablePreview =>
       widget.document.pagePaths.length >= widget.document.pageCount &&
@@ -482,20 +462,6 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
             ],
-            // The password the sealed PDF will ask for, shown as soon as it is known
-            // rather than only after Open has run (`WN-251`).
-            if (_password ?? widget.documentPassword
-                case final String password?) ...<Widget>[
-              QDocumentPasswordPanel(
-                password: password,
-                copied: _passwordCopied,
-                onCopy: () async {
-                  await widget.onCopyPassword?.call(password);
-                  if (mounted) setState(() => _passwordCopied = true);
-                },
-              ),
-              const SizedBox(height: AppSpacing.sm),
-            ],
           ],
         ),
       ),
@@ -512,10 +478,7 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
       _openFailure = null;
     });
     try {
-      final String? password = await view();
-      // Learnt, not copied: the in-app viewer never asks for it (MQA-13, 11/9). The
-      // panel offers Copy password for a saved copy opened elsewhere.
-      if (mounted && password != null) setState(() => _password = password);
+      await view();
     } on Object catch (error) {
       if (!mounted) return;
       setState(
@@ -538,15 +501,9 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
       _openFailure = null;
     });
     try {
-      final String? password = await download();
+      await download();
       if (!mounted) return;
-      setState(() {
-        _downloaded = true;
-        if (password != null) {
-          _password = password;
-          _passwordCopied = true;
-        }
-      });
+      setState(() => _downloaded = true);
     } on Object catch (error) {
       if (!mounted) return;
       setState(

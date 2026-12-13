@@ -274,8 +274,8 @@ void main() {
     });
   });
 
-  group('IEN4-T03 — ended: notarised, the sealed PDF and its password', () {
-    pageTest('shows Notarised, the open action and the password', (
+  group('IEN4-T03 — ended: notarised, the sealed PDF', () {
+    pageTest('shows Notarised and the open action, no password', (
       WidgetTester tester,
     ) async {
       server.enbStatus = 'completed';
@@ -286,8 +286,8 @@ void main() {
       expect(find.byKey(const Key('ien-book-notarised')), findsOneWidget);
       expect(find.text('Notarised'), findsOneWidget);
       expect(find.byKey(const Key('ien-book-open-pdf')), findsOneWidget);
-      expect(find.byKey(const Key('ien-book-password')), findsOneWidget);
-      expect(find.text('Xk3p-91fa'), findsOneWidget);
+      expect(find.byKey(const Key('ien-book-password')), findsNothing);
+      expect(find.text('Xk3p-91fa'), findsNothing);
     });
 
     pageTest('ended before the seal exists says it is being prepared', (

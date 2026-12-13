@@ -133,7 +133,6 @@ class _IenSignViewState extends ConsumerState<_IenSignView>
       onBookSheetOpen: controller.openBookSheet,
       onBookSheetClose: controller.closeBookSheet,
       onOpenSealed: () => _openSealed(controller),
-      onCopyPassword: controller.copyPassword,
     );
   }
 }

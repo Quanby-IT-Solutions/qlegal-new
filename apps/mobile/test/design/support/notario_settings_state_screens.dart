@@ -349,7 +349,6 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       onBookSheetOpen: _noop,
       onBookSheetClose: _noop,
       onOpenSealed: _noop,
-      onCopyPassword: _ignoreAsync,
     ),
   ),
   // IEN-4: the page opened at the notarial book link, once the appointment has ended and
@@ -388,7 +387,6 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       onBookSheetOpen: _noop,
       onBookSheetClose: _noop,
       onOpenSealed: _noop,
-      onCopyPassword: _ignoreAsync,
     ),
   ),
   // SHIP-13: the step that asks a signed-in account to accept the Terms of Use and the

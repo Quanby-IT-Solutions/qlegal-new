@@ -20,7 +20,6 @@ class IenBookSection extends StatelessWidget {
     required this.onRetry,
     required this.onOpenSheet,
     required this.onOpenSealed,
-    required this.onCopyPassword,
   });
 
   final IenSignState state;
@@ -28,7 +27,6 @@ class IenBookSection extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onOpenSheet;
   final VoidCallback onOpenSealed;
-  final Future<void> Function() onCopyPassword;
 
   /// Inside the column cap on its own account, so the section stays readable on a tablet
   /// wherever a page places it.
@@ -168,7 +166,6 @@ class IenBookSection extends StatelessWidget {
 
   Widget _notarised(BuildContext context, AppL10n l10n) {
     final ThemeData theme = Theme.of(context);
-    final String? password = state.sealedPassword;
     final Object? failure = state.sealedFailure;
     return Column(
       key: const Key('ien-book-notarised'),
@@ -209,15 +206,6 @@ class IenBookSection extends StatelessWidget {
             label: FailureCopy.of(l10n, FailureMapper.map(failure)).body,
             tone: QStatusTone.error,
             wordSafe: true,
-          ),
-        ],
-        if (password != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.md),
-          QDocumentPasswordPanel(
-            key: const Key('ien-book-password'),
-            password: password,
-            copied: state.passwordCopied,
-            onCopy: onCopyPassword,
           ),
         ],
       ],
