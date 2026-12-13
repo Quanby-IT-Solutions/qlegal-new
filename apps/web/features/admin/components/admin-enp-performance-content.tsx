@@ -20,12 +20,16 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { useAdminTopEnpsByNotarizationsQuery } from "@/features/admin/api/admin-enp-performance.hooks"
+import { enpPerformanceLogsHref } from "@/features/admin/lib/enp-performance-logs-href"
 import {
 	ENP_PERFORMANCE_PERIODS,
 	formatRangeLabel,
 	previewEnpPerformanceRange,
 	type EnpPerformancePeriod,
 } from "@/features/admin/lib/enp-performance-range"
+
+const logsLinkClassName =
+	"text-primary rounded-sm font-medium underline underline-offset-2 hover:text-primary/90 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
 
 function formatChangePct(changePct: number | null): string {
 	if (changePct === null) return "New"
@@ -58,8 +62,7 @@ export function AdminEnpPerformanceContent() {
 					<div className="space-y-1">
 						<CardTitle>Top 10 ENPs</CardTitle>
 						<CardDescription>
-							Ranked by completed notarizations (registry acts) in Asia/Manila. Prior
-							period is shown for performance tracking.
+							Ranked by completed notarizations.
 						</CardDescription>
 					</div>
 					<div role="group" aria-label="Period" className="flex flex-wrap gap-2">
@@ -124,14 +127,30 @@ export function AdminEnpPerformanceContent() {
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{data.items.map(item => (
+									{data.items.map(item => {
+										const logsHref = enpPerformanceLogsHref({
+											enpUserId: item.userId,
+											from: data.from,
+											to: data.to,
+											enpName: item.name,
+										})
+										const completedAria = `Completed notarizations for ${item.name}`
+										return (
 										<TableRow key={item.userId}>
 											<TableCell className="tabular-nums font-medium">
 												{item.rank}
 											</TableCell>
 											<TableCell>
 												<div className="min-w-0">
-													<p className="font-medium">{item.name}</p>
+													<p className="font-medium">
+														<Link
+															href={logsHref}
+															className={logsLinkClassName}
+															aria-label={completedAria}
+														>
+															{item.name}
+														</Link>
+													</p>
 													{item.email ? (
 														<p className="text-muted-foreground truncate text-xs">
 															{item.email}
@@ -140,7 +159,13 @@ export function AdminEnpPerformanceContent() {
 												</div>
 											</TableCell>
 											<TableCell className="text-right tabular-nums">
-												{item.completed.toLocaleString("en-PH")}
+												<Link
+													href={logsHref}
+													className={logsLinkClassName}
+													aria-label={completedAria}
+												>
+													{item.completed.toLocaleString("en-PH")}
+												</Link>
 											</TableCell>
 											<TableCell className="text-muted-foreground text-right tabular-nums">
 												{item.priorCompleted.toLocaleString("en-PH")}
@@ -151,7 +176,8 @@ export function AdminEnpPerformanceContent() {
 												{formatChangePct(item.changePct)}
 											</TableCell>
 										</TableRow>
-									))}
+										)
+									})}
 								</TableBody>
 							</Table>
 						</div>

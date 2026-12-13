@@ -1,10 +1,11 @@
 import { addIsoDays, formatRangeLabel, manilaToday } from "@/features/admin/lib/notarization-log-range"
 
-export type EnpPerformancePeriod = "daily" | "weekly" | "yearly"
+export type EnpPerformancePeriod = "daily" | "weekly" | "monthly" | "yearly"
 
 export const ENP_PERFORMANCE_PERIODS: { value: EnpPerformancePeriod; label: string }[] = [
 	{ value: "daily", label: "Daily" },
 	{ value: "weekly", label: "Weekly" },
+	{ value: "monthly", label: "Monthly" },
 	{ value: "yearly", label: "Yearly" },
 ]
 
@@ -47,6 +48,10 @@ export function previewEnpPerformanceRange(
 	if (period === "weekly") {
 		const { from, to } = manilaWeekContaining(today)
 		return { from, to, label: formatRangeLabel(from, to) }
+	}
+	if (period === "monthly") {
+		const from = `${today.slice(0, 7)}-01`
+		return { from, to: today, label: formatRangeLabel(from, today) }
 	}
 	const from = `${today.slice(0, 4)}-01-01`
 	return { from, to: today, label: formatRangeLabel(from, today) }

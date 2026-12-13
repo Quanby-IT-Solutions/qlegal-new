@@ -953,7 +953,7 @@ export const AdminDailyDocumentAppointmentAnalyticsSchema = z.object({
 })
 
 /** Superadmin Top 10 ENPs by completed notarizations (registry acts). */
-export const AdminEnpPerformancePeriodEnum = z.enum(["daily", "weekly", "yearly"])
+export const AdminEnpPerformancePeriodEnum = z.enum(["daily", "weekly", "monthly", "yearly"])
 
 export const AdminTopEnpsByNotarizationsInputSchema = z.object({
 	period: AdminEnpPerformancePeriodEnum.default("daily"),

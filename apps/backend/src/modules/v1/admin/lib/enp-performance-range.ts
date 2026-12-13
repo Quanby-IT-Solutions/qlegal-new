@@ -1,6 +1,6 @@
 import { addIsoDays, manilaToday } from "@/modules/v1/notarization-logs/notarization-log-range"
 
-export type EnpPerformancePeriod = "daily" | "weekly" | "yearly"
+export type EnpPerformancePeriod = "daily" | "weekly" | "monthly" | "yearly"
 
 export type EnpPerformanceRange = {
 	period: EnpPerformancePeriod
@@ -22,6 +22,25 @@ export function manilaWeekContaining(day: string): { from: string; to: string } 
 	const mondayOffset = dow === 0 ? -6 : 1 - dow
 	const from = addIsoDays(day, mondayOffset)
 	return { from, to: addIsoDays(from, 6) }
+}
+
+/** 1st of the Manila month through `today`. */
+export function manilaMonthToDate(today: string): { from: string; to: string } {
+	return { from: `${today.slice(0, 7)}-01`, to: today }
+}
+
+/** Same day last month, capped to that month's last day (e.g. Mar 31 → Feb 28). */
+export function priorMonthSameDay(today: string): string {
+	const [year, month, day] = today.split("-").map(Number)
+	let priorYear = year!
+	let priorMonth = month! - 1
+	if (priorMonth === 0) {
+		priorMonth = 12
+		priorYear -= 1
+	}
+	const lastDay = new Date(Date.UTC(priorYear, priorMonth, 0)).getUTCDate()
+	const cappedDay = Math.min(day!, lastDay)
+	return `${priorYear}-${String(priorMonth).padStart(2, "0")}-${String(cappedDay).padStart(2, "0")}`
 }
 
 /** Cap prior-year end to Dec 31 when current day is after that year ends (e.g. leap day). */
@@ -59,6 +78,18 @@ export function rangeForEnpPerformancePeriod(
 			to,
 			priorFrom: addIsoDays(from, -7),
 			priorTo: addIsoDays(to, -7),
+		}
+	}
+
+	if (period === "monthly") {
+		const { from, to } = manilaMonthToDate(today)
+		const priorTo = priorMonthSameDay(today)
+		return {
+			period,
+			from,
+			to,
+			priorFrom: `${priorTo.slice(0, 7)}-01`,
+			priorTo,
 		}
 	}
 
