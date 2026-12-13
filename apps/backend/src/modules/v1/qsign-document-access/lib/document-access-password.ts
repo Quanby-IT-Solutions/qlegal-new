@@ -10,16 +10,14 @@ import { env } from "@/config/env.config"
 import { generateDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
 /**
- * The per-document password for a qsign-sealed package.
+ * The optional per-document verification-page password for a qsign-sealed package.
  *
- * Same 12-character URL-safe style as the DocOnChain `document_password`, so a holder
- * sees one kind of password whichever provider sealed the document. It gates our own
- * verification page (`/verify/document/{code}`).
- *
- * It is NOT a PDF open password: new notarized PDFs are sealed without one (PDF/A-2b with
- * QSIGN_PDFA_ENABLED). Packages sealed earlier with the retired QSIGN_ENCRYPT_NOTARIZED_PDF
- * used this value as their PDF open password too; they are never rewritten (that would break
- * their signatures) and still open with it.
+ * Same 12-character URL-safe style as the DocOnChain `document_password`. New seals are
+ * passwordless (no hash stored): parties/ENP use signed-in session; others use Tier 2
+ * email OTP. This helper remains for tests and for corrections that reuse a legacy
+ * password. It is NOT a PDF open password: new notarized PDFs are sealed without one.
+ * Packages sealed earlier with the retired QSIGN_ENCRYPT_NOTARIZED_PDF used this value as
+ * their PDF open password too; they are never rewritten and still open with it.
  */
 export function generateQsignDocumentPassword(): string {
 	return generateDoconchainDocumentPassword()
@@ -50,15 +48,16 @@ export async function protectQsignDocumentPassword(
 	return { passwordHash, passwordCiphertext }
 }
 
-/** Constant-time scrypt comparison; a malformed stored hash reads as a mismatch. */
+/** Constant-time scrypt comparison; null/empty hash or candidate is a mismatch. */
 export async function qsignDocumentPasswordMatches(
-	passwordHash: string,
+	passwordHash: string | null | undefined,
 	candidate: string
 ): Promise<boolean> {
 	const password = candidate.trim()
-	if (!password || !passwordHash) return false
+	const hash = passwordHash?.trim()
+	if (!password || !hash) return false
 	try {
-		return await verifyPassword({ hash: passwordHash, password })
+		return await verifyPassword({ hash, password })
 	} catch {
 		return false
 	}

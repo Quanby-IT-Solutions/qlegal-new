@@ -23,7 +23,7 @@ import { documentFileStem } from "../lib/format"
 
 interface QsignDocumentTabProps {
 	code: string
-	token: string
+	token: string | null
 	/** The password typed at the gate, if this page load went through it (memory only). */
 	password?: string
 	channel: DocumentAccessChannel

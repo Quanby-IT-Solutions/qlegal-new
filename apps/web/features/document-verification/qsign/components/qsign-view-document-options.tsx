@@ -16,6 +16,8 @@ export type ViewDocumentOption = "code" | "password"
 
 interface QsignViewDocumentOptionsProps {
 	view: DocumentVerificationVerified["fullDocumentView"]
+	/** Legacy packages only: show the document-password option. */
+	hasDocumentPassword: boolean
 	/** Start the Tier 2 email one-time code. */
 	onRequestCode: () => void
 	/** Open the document password card. */
@@ -73,12 +75,12 @@ function OptionCard({
 }
 
 /**
- * "View document" under the public record, as two choices that say who each is for and
- * what it opens: a verifier's email one-time code (while the principal's view setting
- * allows it, with the window and time left) and the parties' document password (always).
+ * "View document" under the public record: a verifier's email one-time code (while the
+ * principal's view setting allows it) and, for legacy packages only, the document password.
  */
 export function QsignViewDocumentOptions({
 	view,
+	hasDocumentPassword,
 	onRequestCode,
 	onUsePassword,
 	returnFocusTo = null,
@@ -91,7 +93,14 @@ export function QsignViewDocumentOptions({
 
 	React.useEffect(() => {
 		if (!returnFocusTo) return
-		const target = returnFocusTo === "code" && view.allowed ? "code" : "password"
+		const target =
+			returnFocusTo === "password" && hasDocumentPassword
+				? "password"
+				: returnFocusTo === "code" && view.allowed
+					? "code"
+					: hasDocumentPassword
+						? "password"
+						: "code"
 		sectionRef.current?.querySelector<HTMLButtonElement>(`[data-view-option="${target}"]`)?.focus()
 		// Mount only: focus returns once, when a panel closes.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -113,7 +122,12 @@ export function QsignViewDocumentOptions({
 					Choose the option that fits you. The verified record above does not depend on it.
 				</p>
 			</div>
-			<ul className="grid gap-3 sm:grid-cols-2">
+			<ul
+				className={cn(
+					"grid gap-3",
+					hasDocumentPassword ? "sm:grid-cols-2" : "sm:grid-cols-1 sm:max-w-xl"
+				)}
+			>
 				<OptionCard
 					icon={Mail01Icon}
 					title="I'm verifying this document"
@@ -157,36 +171,38 @@ export function QsignViewDocumentOptions({
 						</p>
 					)}
 				</OptionCard>
-				<OptionCard
-					icon={LockIcon}
-					title="I'm a party / have the document password"
-					titleId={passwordTitleId}
-					action={
-						<Button
-							data-view-option="password"
-							type="button"
-							variant={view.allowed ? "outline" : "default"}
-							className="w-full sm:w-auto"
-							onClick={onUsePassword}
-						>
-							Use document password
-						</Button>
-					}
-				>
-					<p>
-						Enter the 12-character password sent with the notarized copy. It works whatever the
-						viewing setting.
-					</p>
-					<p>
-						<span className="text-foreground font-medium">Opens:</span> the sealed document, its
-						signing history, signers and certificate of completion.
-					</p>
-					{view.viewerIsParty && !view.allowed ? (
-						<p className="text-foreground">
-							As a party to this document, you can still open it here.
+				{hasDocumentPassword ? (
+					<OptionCard
+						icon={LockIcon}
+						title="I'm a party / have the document password"
+						titleId={passwordTitleId}
+						action={
+							<Button
+								data-view-option="password"
+								type="button"
+								variant={view.allowed ? "outline" : "default"}
+								className="w-full sm:w-auto"
+								onClick={onUsePassword}
+							>
+								Use document password
+							</Button>
+						}
+					>
+						<p>
+							Enter the 12-character password sent with the notarized copy. It works whatever the
+							viewing setting.
 						</p>
-					) : null}
-				</OptionCard>
+						<p>
+							<span className="text-foreground font-medium">Opens:</span> the sealed document, its
+							signing history, signers and certificate of completion.
+						</p>
+						{view.viewerIsParty && !view.allowed ? (
+							<p className="text-foreground">
+								As a party to this document, you can still open it here.
+							</p>
+						) : null}
+					</OptionCard>
+				) : null}
 			</ul>
 		</section>
 	)

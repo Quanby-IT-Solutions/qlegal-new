@@ -15,7 +15,8 @@ import {
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
@@ -485,11 +486,12 @@ export function AdminQreditUsageContent() {
 															>
 																Monthly usage
 															</Button>
-															<Button asChild variant="ghost" size="sm">
-																<Link href={waiveHistoryHref(item.enp.id, pathname)}>
-																	Waive history
-																</Link>
-															</Button>
+															<Link
+																href={waiveHistoryHref(item.enp.id, pathname)}
+																className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+															>
+																Waive history
+															</Link>
 															<Button
 																type="button"
 																variant="ghost"

@@ -13,6 +13,7 @@ import {
 	DROP_QSIGN_DOCUMENT_ACCESS_SQL,
 	migrationSql,
 	QSIGN_DOCUMENT_ACCESS_MIGRATION,
+	QSIGN_DOCUMENT_ACCESS_PASSWORD_NULLABLE_MIGRATION,
 	QSIGN_DOCUMENT_ACCESS_VIEW_MIGRATION,
 	QSIGN_NOTARIZED_REVISIONS_MIGRATION,
 	QSIGN_SIGNER_EMAIL_REASSIGN_MIGRATION,
@@ -104,7 +105,7 @@ const ACCESS_REQUIRED = [
 	["documentFileObjectId", false],
 	["enpUserId", true],
 	["sha256", true],
-	["passwordHash", true],
+	["passwordHash", false],
 	["passwordCiphertext", false],
 	["sealedAt", true],
 	["createdAt", true],
@@ -201,13 +202,20 @@ describe("qsign Postgres fixture schema drift", () => {
 		expect(accessDdl).toContain("\"verifier_view_mode\" text DEFAULT 'always' NOT NULL")
 		const viewMigration = migrationSql(QSIGN_DOCUMENT_ACCESS_VIEW_MIGRATION)
 		const revisionsMigration = migrationSql(QSIGN_NOTARIZED_REVISIONS_MIGRATION)
+		const passwordNullableMigration = migrationSql(
+			QSIGN_DOCUMENT_ACCESS_PASSWORD_NULLABLE_MIGRATION
+		)
 		for (const statement of accessDdl.split("\n\n")) {
 			const inBase = accessMigration.includes(statement)
 			const inView = viewMigration.includes(statement)
 			// T-015: the supersede-chain columns and indexes.
 			const inRevisions = revisionsMigration.includes(statement)
-			expect(inBase || inView || inRevisions).toBe(true)
+			const inPasswordNullable = passwordNullableMigration.includes(statement)
+			expect(inBase || inView || inRevisions || inPasswordNullable).toBe(true)
 		}
+		expect(accessDdl).toContain(
+			'ALTER TABLE "qsign_document_access" ALTER COLUMN "password_hash" DROP NOT NULL'
+		)
 		expect(property(access, "verifierViewMode")).toContain(".notNull()")
 		expect(property(access, "verifierViewMode")).toContain('.default("always")')
 

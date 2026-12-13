@@ -313,6 +313,7 @@ export class QsignDocumentVerificationService {
 				...effectiveVerifierView(access, checkedAt),
 				viewerIsParty: viewerRole !== null,
 			},
+			hasDocumentPassword: Boolean(access.passwordHash?.trim()),
 			// T-015: corrected-copy chain (codes and dates only; never the reason or the actor).
 			...(revision ? { revision } : {}),
 		}
