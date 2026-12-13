@@ -72,8 +72,8 @@ interface QsignVerifierCodeFlowProps {
 	channel: VerificationScanChannel
 	onVerified: (result: VerifierCodeVerifyResult) => void
 	onCancel: () => void
-	/** Switch to the parties' document password instead. */
-	onUsePassword: () => void
+	/** Switch to the parties' document password instead (legacy packages only). */
+	onUsePassword?: () => void
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -218,13 +218,15 @@ export function QsignVerifierCodeFlow({
 								Cancel
 							</Button>
 						</div>
-						<button
-							type="button"
-							className="text-muted-foreground self-start text-xs underline underline-offset-2"
-							onClick={onUsePassword}
-						>
-							Have the document password? Open with password instead
-						</button>
+						{onUsePassword ? (
+							<button
+								type="button"
+								className="text-muted-foreground self-start text-xs underline underline-offset-2"
+								onClick={onUsePassword}
+							>
+								Have the document password? Open with password instead
+							</button>
+						) : null}
 					</form>
 				) : (
 					<form className="flex flex-col gap-4" onSubmit={event => void handleVerify(event)}>

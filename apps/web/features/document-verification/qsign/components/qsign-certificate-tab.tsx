@@ -19,7 +19,7 @@ import { documentFileStem, formatManilaDateTime } from "../lib/format"
 
 interface QsignCertificateTabProps {
 	code: string
-	token: string
+	token: string | null
 	channel: DocumentAccessChannel
 	summary: DocumentAccessSummary
 	onAccessError: (error: unknown) => string

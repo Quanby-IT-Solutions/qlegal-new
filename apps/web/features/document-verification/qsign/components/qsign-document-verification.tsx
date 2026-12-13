@@ -51,11 +51,12 @@ type VerifyTab = "document" | "history" | "users" | "certificate"
 
 interface QsignDocumentVerificationProps {
 	code: string
-	token: string
+	/** Unlock token, or null when a signed-in party/ENP opens via session cookie. */
+	token: string | null
 	/** The password typed at the gate (memory only); opens a password-protected PDF. */
 	password?: string
 	channel: DocumentAccessChannel
-	/** The token was rejected (expired or revoked): go back to the password screen. */
+	/** The token was rejected (expired or revoked): go back to options / password. */
 	onLocked: () => void
 }
 
