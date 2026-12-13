@@ -27,7 +27,6 @@ import {
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
 import { Spinner } from "@/core/components/ui/spinner"
-import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notifyNotarizedPdfOpenFailure,
@@ -50,7 +49,6 @@ interface SignedDocumentActionsProps {
 	appointmentId: string
 	documentFileId: string
 	documentTitle: string
-	documentPassword: string | null
 	/** Booking clients may request CTC/void and change "Who can view". Invited signers cannot. */
 	viewerRelation?: "owner" | "invited_signer"
 	/** `QS-XXXXX-XXXXX` when sealed on our own verify page; enables "Who can view". */
@@ -220,7 +218,6 @@ export function SignedDocumentActions({
 	appointmentId,
 	documentFileId,
 	documentTitle,
-	documentPassword,
 	viewerRelation = "owner",
 	qsignVerificationCode = null,
 	ctcRequest,
@@ -351,9 +348,6 @@ export function SignedDocumentActions({
 
 	return (
 		<div className="flex w-full flex-col gap-2.5">
-			{ctcLocksRecord ? null : (
-				<DocumentPasswordCopy password={documentPassword} className="w-full max-w-sm lg:max-w-xs" />
-			)}
 			<div className="absolute top-4 right-4">
 				<DropdownMenu>
 					<DropdownMenuTrigger

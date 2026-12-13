@@ -181,7 +181,7 @@ describe("IenEnpSigningDialog on a phone", () => {
 		vi.unstubAllGlobals()
 	})
 
-	it("tapping the ENP field opens the signing terms as a bottom sheet above the phone shell, without a render loop", async () => {
+	it("tapping the ENP field opens the signature dialog directly, without a terms checkbox or render loop", async () => {
 		const user = userEvent.setup()
 		const consoleError = vi.spyOn(console, "error")
 		let commits = 0
@@ -193,30 +193,20 @@ describe("IenEnpSigningDialog on a phone", () => {
 		await waitFor(() => expect(fields.at(-1)).toBeEnabled())
 		await user.click(fields.at(-1)!)
 
-		const sheet = await screen.findByTestId("anchored-field-card")
-		await waitFor(() => expect(sheet).toHaveAttribute("data-side", "sheet"))
-		// Painted above the phone shell (fixed z-100) and its dock (z-110), on the viewport layer.
-		expect(sheet.className).toMatch(/\bz-\[120\]/)
-		expect(sheet.className).toMatch(/\bfixed\b/)
-		expect(sheet.className).not.toMatch(/\binvisible\b/)
-		expect(within(sheet).getByText("Accept the signing terms")).toBeInTheDocument()
-		expect(within(sheet).getAllByRole("checkbox")).toHaveLength(1)
-		expect(within(sheet).getByRole("button", { name: "Confirm & sign" })).toBeDisabled()
+		expect(await screen.findByRole("button", { name: "Provide signature" })).toBeInTheDocument()
+		expect(screen.queryByText(/accept the signing terms/i)).toBeNull()
+		expect(screen.queryByText(/I accept the terms of use/i)).toBeNull()
+		expect(screen.queryByTestId("anchored-field-card")).toBeNull()
 
-		// Settled: several animation frames later nothing keeps re-rendering.
 		const settled = commits
 		await new Promise(resolve => setTimeout(resolve, 250))
 		expect(commits - settled).toBeLessThanOrEqual(1)
 		expect(
 			consoleError.mock.calls.some(call => String(call[0]).includes("Maximum update depth"))
 		).toBe(false)
-
-		// The sheet answers: accepting the signing terms enables Confirm & sign.
-		for (const box of within(sheet).getAllByRole("checkbox")) await user.click(box)
-		expect(within(sheet).getByRole("button", { name: "Confirm & sign" })).toBeEnabled()
 	})
 
-	it("pre-signed QuickSign copy keeps certification out of the mobile seal sheet", async () => {
+	it("pre-signed QuickSign copy opens signing without a certification sheet", async () => {
 		attestationHooks.preview.mockClear()
 		attestationHooks.record.mockClear()
 		const user = userEvent.setup()
@@ -234,17 +224,13 @@ describe("IenEnpSigningDialog on a phone", () => {
 		const fields = await screen.findAllByTestId("signing-field-content-field-enp")
 		await waitFor(() => expect(fields.at(-1)).toBeEnabled())
 		await user.click(fields.at(-1)!)
-		const sheet = await screen.findByTestId("anchored-field-card")
-		expect(within(sheet).getByText("Accept the signing terms")).toBeInTheDocument()
-		expect(within(sheet).getAllByRole("checkbox")).toHaveLength(1)
-		for (const box of within(sheet).getAllByRole("checkbox")) await user.click(box)
-		await user.click(within(sheet).getByRole("button", { name: "Confirm & sign" }))
+		expect(await screen.findByRole("button", { name: "Provide signature" })).toBeInTheDocument()
 		expect(attestationHooks.preview).not.toHaveBeenCalled()
 		expect(attestationHooks.record).not.toHaveBeenCalled()
 	})
 
-	it.each(["Cancel", "Escape", "Escape outside the sheet", "the dialog close button"])(
-		"%s on the sheet closes only the sheet: no leave prompt, the dialog stays open",
+	it.each(["Cancel", "Escape", "the dialog close button"])(
+		"%s on the signature dialog closes only that dialog: no leave prompt, the ceremony stays open",
 		async how => {
 			const user = userEvent.setup()
 			const onOpenChange = vi.fn()
@@ -262,19 +248,17 @@ describe("IenEnpSigningDialog on a phone", () => {
 			const fields = await screen.findAllByTestId("signing-field-content-field-enp")
 			await waitFor(() => expect(fields.at(-1)).toBeEnabled())
 			await user.click(fields.at(-1)!)
-			const sheet = await screen.findByTestId("anchored-field-card")
+			expect(await screen.findByRole("button", { name: "Provide signature" })).toBeInTheDocument()
 			if (how === "Cancel") {
-				await user.click(within(sheet).getByRole("button", { name: "Cancel" }))
+				await user.click(screen.getByRole("button", { name: "Cancel" }))
 			} else if (how === "Escape") {
-				await user.keyboard("{Escape}")
-			} else if (how === "Escape outside the sheet") {
-				// Focus left the sheet (e.g. a tap on the PDF): the dialog's document-level Escape.
-				fields.at(-1)!.focus()
 				await user.keyboard("{Escape}")
 			} else {
 				await user.click(screen.getByRole("button", { name: "Close" }))
 			}
-			await waitFor(() => expect(screen.queryByTestId("anchored-field-card")).toBeNull())
+			await waitFor(() =>
+				expect(screen.queryByRole("button", { name: "Provide signature" })).toBeNull()
+			)
 			expect(screen.queryByText("Leave notary signing?")).toBeNull()
 			expect(onOpenChange).not.toHaveBeenCalled()
 			expect(

@@ -185,13 +185,31 @@ describe("toAvailableDocumentRows", () => {
 					request({
 						createdAt: "2026-10-31T06:00:00.000Z",
 						proposedSlots: ["2026-10-31T07:00:00.000Z"],
-						sessionSignerSlots: [{ role: "enp", scheduledAt: "2026-10-31T07:30:00.000Z" }],
 					}),
 				],
 				"enp-1",
 				NOW
 			)
 		).toEqual([])
+	})
+
+	it("does not treat shaped sessionSignerSlots fallbacks (createdAt) as a past schedule", () => {
+		expect(
+			toAvailableDocumentRows(
+				[
+					request({
+						createdAt: "2026-10-31T07:00:00.000Z",
+						proposedSlots: [],
+						sessionSignerSlots: [
+							{ role: "enp", scheduledAt: "2026-10-31T07:00:00.000Z" },
+							{ role: "principal", scheduledAt: "2026-10-31T07:00:00.000Z" },
+						],
+					}),
+				],
+				"enp-1",
+				NOW
+			)
+		).toHaveLength(1)
 	})
 
 	it("hides the viewer's own uploads and does not copy storage ids", () => {

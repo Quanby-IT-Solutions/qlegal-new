@@ -42,7 +42,6 @@ function renderActions(opts: {
 				appointmentId="apt-1"
 				documentFileId="file-1"
 				documentTitle="Affidavit of Loss"
-				documentPassword="pdf-secret"
 				viewerRelation={opts.viewerRelation ?? "owner"}
 				ctcRequest={opts.ctcRequest ?? null}
 				ctcReview={opts.ctcReview ?? null}
@@ -64,14 +63,13 @@ async function openMenu() {
 
 describe("RON-201: Notarized page while a Certified True Copy is open", () => {
 	it.each(["received", "approved_awaiting_payment", "paid_ready"] as const)(
-		"removes View, Download and the PDF password for the principal at %s",
+		"removes View and Download for the principal at %s",
 		async stage => {
 			renderActions({ ctcReview: ctcReview(stage) })
 			await openMenu()
 
 			expect(screen.queryByRole("menuitem", { name: "View" })).toBeNull()
 			expect(screen.queryByRole("menuitem", { name: "Download" })).toBeNull()
-			expect(screen.queryByText("pdf-secret")).toBeNull()
 			expect(
 				screen.getByText(/View and download return once your notary certifies and releases/)
 			).toBeInTheDocument()

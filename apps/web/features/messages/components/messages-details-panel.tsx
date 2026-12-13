@@ -134,9 +134,9 @@ export function MessagesDetailsPanel() {
 				<>
 					<p className="text-sm font-semibold">About this thread</p>
 					<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
-						{QUANBY_LEGAL_SENDER_NAME} sends automated notices here — including document passwords
-						after notarization and commission hearing lobby links. This thread is read-only; you
-						cannot reply.
+						{QUANBY_LEGAL_SENDER_NAME} sends automated notices here — including notarized-document
+						ready notices and commission hearing lobby links. This thread is read-only; you cannot
+						reply.
 					</p>
 				</>
 			) : (

@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
+import { QSIGN_ASSENT_VERSION_ID } from "../lib/assent"
 import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 
 const rotateSigningField = vi.fn()
@@ -106,13 +106,6 @@ function viewerFields() {
  * Record QUA-666 consent through the rail checkbox first — these tests are about rotation, and
  * consent has its own coverage in the ceremony spec.
  */
-async function acceptConsent(user: ReturnType<typeof userEvent.setup>) {
-	const accepted = `Signing terms accepted (version ${QSIGN_ASSENT_VERSION_ID})`
-	if (screen.queryAllByText(accepted).length > 0) return
-	const boxes = await screen.findAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING })
-	await user.click(boxes[0]!)
-	await waitFor(() => expect(screen.queryAllByText(accepted).length).toBeGreaterThan(0))
-}
 
 function notaryRows() {
 	return [
@@ -161,7 +154,7 @@ describe("Rotation of plotted signatures is locked for clients (BC-14)", () => {
 		renderPrincipal()
 		await waitFor(() => expect(viewerFields()).toBe("p-1:0:signed,p-2:0"))
 		expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveAttribute("data-rotate-wired", "no")
-		await acceptConsent(user)
+		
 		expect(screen.queryByRole("button", { name: /^Rotate / })).toBeNull()
 		expect(rotateSigningField).not.toHaveBeenCalled()
 	})
@@ -180,7 +173,7 @@ describe("Rotation of plotted signatures is locked for clients (BC-14)", () => {
 		renderNotary()
 		await waitFor(() => expect(viewerFields()).toBe("n-1:0:rotatable:signed"))
 		expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveAttribute("data-rotate-wired", "yes")
-		await acceptConsent(user)
+		
 		const [rotate] = await screen.findAllByRole("button", { name: ENP_ROTATE })
 		await user.click(rotate!)
 		await waitFor(() => expect(rotateSigningField).toHaveBeenCalledTimes(1))
@@ -193,7 +186,7 @@ describe("Rotation of plotted signatures is locked for clients (BC-14)", () => {
 		rotateSigningField.mockRejectedValueOnce(new Error("Not now"))
 		rows = notaryRows()
 		renderNotary()
-		await acceptConsent(user)
+		
 		const [rotate] = await screen.findAllByRole("button", { name: ENP_ROTATE })
 		await user.click(rotate!)
 		await waitFor(() => expect(rotateSigningField).toHaveBeenCalledTimes(1))

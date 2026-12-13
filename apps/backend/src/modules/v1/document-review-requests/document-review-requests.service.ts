@@ -1161,6 +1161,9 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			})
 		}
 		const visible = await this.list(ctx)
+		// `list` → shapeMany synthesizes sessionSignerSlots from createdAt when empty.
+		// Available Documents must not treat those fallbacks as client meeting times
+		// (toAvailableDocumentRows already ignores sessionSignerSlots for that check).
 		return toAvailableDocumentRows(visible, ctx.userId, Date.now())
 	}
 

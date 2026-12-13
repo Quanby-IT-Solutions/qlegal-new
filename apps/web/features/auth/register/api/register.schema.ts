@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { PasswordPolicySchema } from "@repo/auth/password-policy"
+import { PhilippinePhoneSchema } from "@repo/contracts"
 
 const NAME_PATTERN = /^[\p{L}\s'.-]+$/u
 
@@ -24,6 +25,7 @@ export const RegisterSchema = z.object({
 	middleName: optionalName(),
 	lastName: requiredName("Last name is required"),
 	suffix: optionalName(32),
+	phone: PhilippinePhoneSchema,
 	email: z.email("Please enter a valid email address"),
 	password: PasswordPolicySchema,
 })

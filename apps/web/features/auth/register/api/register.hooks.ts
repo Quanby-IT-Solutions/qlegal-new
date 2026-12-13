@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
+import { normalizePhilippineMobile } from "@repo/contracts"
+
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
@@ -42,6 +44,7 @@ export function useRegisterMutation(options?: {
 			const suffix = data.suffix?.trim() ?? ""
 			const name = composeRegisterDisplayName({ firstName, middleName, lastName, suffix })
 			const email = data.email.trim()
+			const phone = normalizePhilippineMobile(data.phone) ?? data.phone.trim()
 
 			const fetchOptions = signUpRequestHeaders(partnerSignUpFetchOptions(), signupChannel)
 			const result = await authClient.signUp.email({
@@ -77,9 +80,10 @@ export function useRegisterMutation(options?: {
 					firstName,
 					middleName,
 					lastName: suffix ? `${lastName} ${suffix}` : lastName,
+					phone,
 				})
 			} catch {
-				// Best-effort — name can be corrected on the profile page.
+				// Best-effort — name/phone can be corrected on the profile page.
 			}
 
 			return result.error

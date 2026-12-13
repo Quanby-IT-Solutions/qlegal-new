@@ -143,7 +143,6 @@ export const tourAnchors = {
 	notarialBookRowScSync: "tour-nb-row-sc-sync",
 	notarialBookRowNrid: "tour-nb-row-nrid",
 	notarialBookRowProjectUuid: "tour-nb-row-project-uuid",
-	notarialBookRowPassword: "tour-nb-row-password",
 	notarialBookRowNotarizedPdf: "tour-nb-row-notarized-pdf",
 	notarialBookRowSync: "tour-nb-row-sync",
 	notarialBookPagination: "tour-nb-pagination",

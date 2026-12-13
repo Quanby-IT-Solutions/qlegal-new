@@ -93,6 +93,7 @@ vi.mock("../api/available-documents.hooks", () => ({
 		data: rows.current,
 		isLoading: rows.isLoading,
 		isError: rows.isError,
+		isFetching: false,
 		refetch: vi.fn(),
 	}),
 	useInvalidateAvailableDocuments: () => vi.fn(),

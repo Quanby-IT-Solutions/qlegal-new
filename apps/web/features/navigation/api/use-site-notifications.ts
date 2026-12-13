@@ -224,7 +224,7 @@ export function useSiteNotifications() {
 
 	React.useEffect(() => {
 		const invalidateReviews = () => {
-			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		}
 		const invalidateMessages = () => {
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })

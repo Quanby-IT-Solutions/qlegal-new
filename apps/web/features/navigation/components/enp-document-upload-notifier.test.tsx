@@ -34,6 +34,7 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 vi.mock("@/services/orpc/client", () => ({
 	orpc: {
 		documentReviewRequest: {
+			key: () => ["orpc", "documentReviewRequest"],
 			list: { key: () => ["orpc", "documentReviewRequest", "list"] },
 			listFailedUploadAttempts: {
 				key: () => ["orpc", "documentReviewRequest", "listFailedUploadAttempts"],
@@ -139,6 +140,22 @@ describe("EnpDocumentUploadNotifier", () => {
 		expect(mocks.push).toHaveBeenCalledWith(
 			"/appointments?tab=reviews&review=rev-pending-2"
 		)
+	})
+
+	it("opens Available Documents for shared-pool uploads", () => {
+		render(<EnpDocumentUploadNotifier />)
+
+		mocks.handlers.get("document-review:open")?.({ reviewRequestId: "rev-open-3" })
+
+		const toastArgs = mocks.toastMessage.mock.calls.at(-1)?.[1] as {
+			action?: { onClick?: () => void }
+		}
+		toastArgs.action?.onClick?.()
+
+		expect(mocks.push).toHaveBeenCalledWith("/available-documents?review=rev-open-3")
+		expect(mocks.invalidateQueries).toHaveBeenCalledWith({
+			queryKey: ["orpc", "documentReviewRequest"],
+		})
 	})
 
 	describe("failed client upload", () => {

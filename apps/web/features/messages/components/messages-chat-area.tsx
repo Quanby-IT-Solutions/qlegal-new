@@ -72,7 +72,7 @@ import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
 import {
 	isQuanbyLegalConversation,
 	parseCommissionHearingNotice,
-	parseDocumentPasswordNotice,
+	parseDocumentReadyNotice,
 	QUANBY_LEGAL_SENDER_INITIALS,
 	QUANBY_LEGAL_SENDER_NAME,
 	systemSenderDisplayName,
@@ -569,7 +569,7 @@ export function MessagesChatArea() {
 			<Separator className="shrink-0" />
 			{isQuanbyLegalChat && !isQChatAssistant ? (
 				<div className="bg-muted/20 text-muted-foreground shrink-0 border-t px-4 py-3 text-center text-xs">
-					This is a read-only thread from {QUANBY_LEGAL_SENDER_NAME}. Document passwords and
+					This is a read-only thread from {QUANBY_LEGAL_SENDER_NAME}. Notarized-document notices and
 					commission hearing invites are delivered here automatically.
 				</div>
 			) : (
@@ -740,8 +740,10 @@ function MessageBubble({
 	) : null
 
 	if (message.type === "system" || message.type === "notification") {
-		const passwordNotice = parseDocumentPasswordNotice(message.content)
-		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
+		const documentReadyNotice = parseDocumentReadyNotice(message.content)
+		const hearingNotice = documentReadyNotice
+			? null
+			: parseCommissionHearingNotice(message.content)
 		return (
 			<div
 				{...rowProps}
@@ -767,24 +769,19 @@ function MessageBubble({
 						<p className="text-muted-foreground mt-2 text-center text-xs italic">
 							Message deleted for everyone
 						</p>
-					) : passwordNotice ? (
+					) : documentReadyNotice ? (
 						<div className="mt-2 space-y-2 text-left">
-							{passwordNotice.documentName ? (
+							<p className="text-foreground/90 wrap-break-word text-xs font-semibold">
+								Notarized document ready
+							</p>
+							{documentReadyNotice.documentName ? (
 								<p className="text-foreground/90 wrap-break-word text-xs font-medium">
-									{passwordNotice.documentName}
+									{documentReadyNotice.documentName}
 								</p>
 							) : null}
-							<div className="border-border/70 bg-background/70 rounded-lg border px-3 py-2">
-								<p className="text-muted-foreground text-[0.625rem] font-medium uppercase tracking-wide">
-									Document password
-								</p>
-								<p className="text-foreground mt-0.5 select-all break-all font-mono text-sm font-semibold tracking-tight">
-									{passwordNotice.password}
-								</p>
-							</div>
-							{passwordNotice.metaLines.length > 0 ? (
+							{documentReadyNotice.metaLines.length > 0 ? (
 								<div className="text-muted-foreground space-y-0.5 text-[0.6875rem]">
-									{passwordNotice.metaLines.map((line, index) => (
+									{documentReadyNotice.metaLines.map((line, index) => (
 										<p key={index} className="wrap-break-word">
 											{line}
 										</p>

@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AuthEmailCredentialsForm } from "./auth-email-credentials-form"
 
-const { loginMutate, registerMutate } = vi.hoisted(() => ({
+const { loginMutate, registerMutate, saveOAuthSignupPhone } = vi.hoisted(() => ({
 	loginMutate: vi.fn(),
 	registerMutate: vi.fn(),
+	saveOAuthSignupPhone: vi.fn(),
 }))
 
 vi.mock("@/features/auth/login/api/login.hooks", () => ({
@@ -27,6 +28,10 @@ vi.mock("@/features/auth/register/api/register.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/auth/lib/oauth-signup-phone", () => ({
+	saveOAuthSignupPhone,
+}))
+
 function following(earlier: Node, later: Node) {
 	return Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING)
 }
@@ -35,9 +40,10 @@ describe("AuthEmailCredentialsForm register", () => {
 	beforeEach(() => {
 		loginMutate.mockReset()
 		registerMutate.mockReset()
+		saveOAuthSignupPhone.mockReset()
 	})
 
-	it("keeps Continue with Google enabled without the terms checkbox and does not validate the form", async () => {
+	it("requires a mobile number before Continue with Google and does not validate the rest of the form", async () => {
 		const user = userEvent.setup()
 		const onGoogleSignIn = vi.fn()
 		render(<AuthEmailCredentialsForm mode="register" onGoogleSignIn={onGoogleSignIn} />)
@@ -48,24 +54,32 @@ describe("AuthEmailCredentialsForm register", () => {
 		expect(createAccount).toBeDisabled()
 
 		await user.click(google)
-		expect(onGoogleSignIn).toHaveBeenCalledTimes(1)
+		expect(onGoogleSignIn).not.toHaveBeenCalled()
+		expect(saveOAuthSignupPhone).not.toHaveBeenCalled()
+		expect(screen.getByText(/contact number is required/i)).toBeInTheDocument()
 		expect(registerMutate).not.toHaveBeenCalled()
-		expect(loginMutate).not.toHaveBeenCalled()
 		expect(screen.queryByText(/first name is required/i)).not.toBeInTheDocument()
+
+		await user.type(screen.getByLabelText("Mobile number"), "09171234567")
+		await user.click(google)
+		expect(saveOAuthSignupPhone).toHaveBeenCalledWith("+639171234567")
+		expect(onGoogleSignIn).toHaveBeenCalledTimes(1)
 	})
 
-	it("places terms, Google, and the or divider above the name fields", () => {
+	it("places terms, mobile, Google, and the or divider above the name fields", () => {
 		render(<AuthEmailCredentialsForm mode="register" onGoogleSignIn={vi.fn()} />)
 
 		const checkbox = screen.getByRole("checkbox", {
 			name: /agree to terms of use and privacy policy/i,
 		})
+		const phone = screen.getByLabelText("Mobile number")
 		const google = screen.getByTestId("continue-with-google")
 		const divider = screen.getByText(/^or$/i)
 		const firstName = screen.getByLabelText("First name")
 		const createAccount = screen.getByRole("button", { name: "Create account" })
 
-		expect(following(checkbox, google)).toBe(true)
+		expect(following(checkbox, phone)).toBe(true)
+		expect(following(phone, google)).toBe(true)
 		expect(following(google, divider)).toBe(true)
 		expect(following(divider, firstName)).toBe(true)
 		expect(following(firstName, createAccount)).toBe(true)
@@ -90,12 +104,13 @@ describe("AuthEmailCredentialsForm register", () => {
 })
 
 describe("AuthEmailCredentialsForm login", () => {
-	it("does not show the signup terms checkbox or an in-form Google button", () => {
+	it("does not show the signup terms checkbox, mobile field, or an in-form Google button", () => {
 		render(<AuthEmailCredentialsForm mode="login" />)
 
 		expect(
 			screen.queryByRole("checkbox", { name: /agree to terms of use and privacy policy/i })
 		).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Mobile number")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("continue-with-google")).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Sign in with email" })).toBeEnabled()
 	})
