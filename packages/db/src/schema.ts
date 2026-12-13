@@ -1841,6 +1841,21 @@ export const hypervergeTransactions = createTable(
 			.references(() => fileObjects.id, { onDelete: "set null" }),
 		ocrJson: t.jsonb("ocr_json"),
 		kycArtifactsSyncedAt: t.timestamp("kyc_artifacts_synced_at"),
+		/** Latest face-match score from the HyperVerge decision (`97.4`, `high`, …). */
+		faceMatchScore: t.text("face_match_score"),
+		/** Latest liveness score or confidence from the HyperVerge decision. */
+		livenessScore: t.text("liveness_score"),
+		/** Specific government ID type (passport, PhilSys, …), not the generic workflow label. */
+		idType: t.text("id_type"),
+		/** Why HyperVerge approved or declined this attempt. */
+		decisionReason: t.text("decision_reason"),
+		/** Set when the append-only raw result for this decision was stored. */
+		kycAuditRecordedAt: t.timestamp("kyc_audit_recorded_at"),
+		/**
+		 * Informational retention deadline from `KYC_AUDIT_RETENTION_DAYS`.
+		 * Null when the DPO has not set a period. The app does not delete on this date.
+		 */
+		kycRetentionUntil: t.timestamp("kyc_retention_until"),
 		/** Final HyperVerge Results payloads, keyed by lookup slot (`default`, `modules`). */
 		hvResultsJson: t.jsonb("hv_results_json"),
 		hvResultsFetchedAt: t.timestamp("hv_results_fetched_at"),
@@ -1849,6 +1864,37 @@ export const hypervergeTransactions = createTable(
 		deletedAt: t.timestamp("deleted_at"),
 	}),
 	t => [index("hyperverge_transactions_user_id_idx").on(t.userId)]
+)
+
+/**
+ * Append-only HyperVerge Results payloads. A later decision inserts another row.
+ * `hv_results_json` on the transaction stays a cache and may still be cleared.
+ */
+export const hypervergeKycResultArchives = createTable(
+	"hyperverge_kyc_result_archives",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		hypervergeTransactionId: t
+			.text("hyperverge_transaction_id")
+			.notNull()
+			.references(() => hypervergeTransactions.id, { onDelete: "restrict" }),
+		/** Stable per decision so a webhook replay does not insert a second copy. */
+		decisionKey: t.text("decision_key").notNull(),
+		applicationStatus: t.text("application_status"),
+		rawResultJson: t.jsonb("raw_result_json").notNull(),
+		recordedAt: t.timestamp("recorded_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("hyperverge_kyc_result_archives_decision_uidx").on(
+			t.hypervergeTransactionId,
+			t.decisionKey
+		),
+		index("hyperverge_kyc_result_archives_txn_idx").on(t.hypervergeTransactionId, t.recordedAt),
+	]
 )
 
 export const clientProfiles = createTable(
@@ -8712,6 +8758,7 @@ export const relations = defineRelations(
 		googleCalendarEventLinks,
 		googleCalendarJobs,
 		hypervergeTransactions,
+		hypervergeKycResultArchives,
 		clientProfiles,
 		enpClientDirectory,
 		enpFailedUploadAttempts,
@@ -9266,6 +9313,13 @@ export const relations = defineRelations(
 			idImageBackFile: r.one.fileObjects({
 				from: r.hypervergeTransactions.idImageBackFileId,
 				to: r.fileObjects.id,
+			}),
+			resultArchives: r.many.hypervergeKycResultArchives(),
+		},
+		hypervergeKycResultArchives: {
+			transaction: r.one.hypervergeTransactions({
+				from: r.hypervergeKycResultArchives.hypervergeTransactionId,
+				to: r.hypervergeTransactions.id,
 			}),
 		},
 		clientProfiles: {
@@ -10194,6 +10248,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		fileObjects,
 		fileScanJobs,
 		hypervergeTransactions,
+		hypervergeKycResultArchives,
 		clientProfiles,
 		enpClientDirectory,
 		enpFailedUploadAttempts,

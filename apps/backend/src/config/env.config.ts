@@ -205,6 +205,16 @@ export const env = createEnv({
 		 * Default 80 leaves headroom under HV’s ~100 RPM.
 		 */
 		HYPERVERGE_RESULTS_MAX_RPM: z.coerce.number().int().positive().default(80),
+		/**
+		 * How many days a KYC decision record is meant to be kept.
+		 * Unset or 0: the DPO has not set a period, so no deadline is stored.
+		 * A positive value stamps `kyc_retention_until` for new decisions.
+		 * The app never deletes KYC images or results on this date.
+		 */
+		KYC_AUDIT_RETENTION_DAYS: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.coerce.number().int().nonnegative().optional()
+		),
 
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),

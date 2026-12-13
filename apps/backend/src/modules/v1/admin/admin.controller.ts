@@ -338,6 +338,15 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.identityAudit)
+	async identityAudit(@Session() session: UserSession) {
+		return implement(v1.admin.identityAudit).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.getIdentityAudit(input.id, actorId)
+		})
+	}
+
 	@Implement(v1.admin.identityAudits)
 	async identityAudits(@Req() req: Request) {
 		return implement(v1.admin.identityAudits).handler(async () => {

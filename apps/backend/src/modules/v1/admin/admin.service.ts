@@ -11,6 +11,7 @@ import { randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
 	and,
+	asc,
 	count,
 	desc,
 	eq,
@@ -113,6 +114,7 @@ import {
 	enpProfiles,
 	enterpriseApplications,
 	fileObjects,
+	hypervergeKycResultArchives,
 	hypervergeTransactions,
 	integrationApiKeys,
 	integrationUserLinks,
@@ -176,6 +178,7 @@ import {
 	hashIntegrationApiKey,
 	integrationApiKeyPrefix,
 } from "@/modules/v1/external-api/lib/integration-api-key"
+import { FilesService } from "@/modules/v1/files/files.service"
 import {
 	enpInAnyFirm,
 	enpInFirm,
@@ -357,7 +360,8 @@ export class AdminService {
 		private readonly doconchainInvites: DoconchainInviteService,
 		private readonly authProfile: AuthProfileService,
 		private readonly appointments: AppointmentsService,
-		@Optional() private readonly events?: EventsService
+		@Optional() private readonly events?: EventsService,
+		@Optional() private readonly files?: FilesService
 	) {}
 
 	private async insertAudit(
@@ -2749,7 +2753,7 @@ export class AdminService {
 				userEmail: u?.email ?? "unknown@example.com",
 				hvTransactionId: t.hvTransactionId ?? null,
 				status: apiStatus,
-				documentType: meta.documentType ?? "Identity verification",
+				documentType: t.idType ?? meta.documentType ?? "Identity verification",
 				submittedAt: t.createdAt.toISOString(),
 				reviewedAt: reviewed ? t.updatedAt.toISOString() : null,
 				reviewerNotes: meta.reason ?? null,
@@ -2760,6 +2764,93 @@ export class AdminService {
 			})
 		}
 		return out
+	}
+
+	/** Admin view of one KYC decision: stored images, scores, and every raw HyperVerge result. */
+	async getIdentityAudit(txnId: string, actorUserId: string) {
+		const [txn] = await db
+			.select()
+			.from(hypervergeTransactions)
+			.where(and(eq(hypervergeTransactions.id, txnId), isNull(hypervergeTransactions.deletedAt)))
+			.limit(1)
+		if (!txn) throw new NotFoundException("KYC record not found")
+
+		const [user] = await db
+			.select({ id: users.id, name: users.name, email: users.email })
+			.from(users)
+			.where(eq(users.id, txn.userId))
+			.limit(1)
+		const archives = await db
+			.select()
+			.from(hypervergeKycResultArchives)
+			.where(eq(hypervergeKycResultArchives.hypervergeTransactionId, txn.id))
+			.orderBy(asc(hypervergeKycResultArchives.recordedAt))
+		const meta = readTxnMeta(txn.rawResponseJson)
+		const apiStatus = mapHypervergeTxnToAdminStatus(txn.status, txn.rawResponseJson)
+		const reviewed = txn.status === "success" || txn.status === "fail"
+		const imageUrl = async (fileId: string | null) => {
+			if (!fileId || !this.files) return null
+			try {
+				const signed = await this.files.getSignedDownloadUrlById(fileId, 120)
+				return signed.url
+			} catch (error) {
+				this.log.warn(
+					`KYC audit image link failed for ${txn.id}: ${error instanceof Error ? error.message : String(error)}`
+				)
+				return null
+			}
+		}
+		const [frontUrl, backUrl, selfieUrl] = await Promise.all([
+			imageUrl(txn.idImageFileId),
+			imageUrl(txn.idImageBackFileId),
+			imageUrl(txn.selfieFileId),
+		])
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_identity_audit_viewed",
+			"hyperverge_transactions",
+			txn.id,
+			{
+				targetUserId: txn.userId,
+			}
+		)
+
+		const retentionDays = env.KYC_AUDIT_RETENTION_DAYS
+		return {
+			id: txn.id,
+			userId: txn.userId,
+			userName: user?.name ?? "Unknown",
+			userEmail: user?.email ?? "unknown@example.com",
+			hvTransactionId: txn.hvTransactionId ?? null,
+			status: apiStatus,
+			idType: txn.idType ?? null,
+			documentType: txn.idType ?? meta.documentType ?? "Identity verification",
+			decisionReason: txn.decisionReason ?? meta.reason ?? null,
+			faceMatchScore: txn.faceMatchScore ?? null,
+			livenessScore: txn.livenessScore ?? null,
+			submittedAt: txn.createdAt.toISOString(),
+			reviewedAt: reviewed ? txn.updatedAt.toISOString() : null,
+			kycArtifactsMissing: kycArtifactsMissing(txn),
+			kycArtifactsSyncedAt: txn.kycArtifactsSyncedAt?.toISOString() ?? null,
+			kycAuditRecordedAt: txn.kycAuditRecordedAt?.toISOString() ?? null,
+			retentionUntil: txn.kycRetentionUntil?.toISOString() ?? null,
+			retentionDaysConfigured:
+				typeof retentionDays === "number" && retentionDays > 0 ? retentionDays : null,
+			images: { frontUrl, backUrl, selfieUrl },
+			results: archives.map(row => ({
+				id: row.id,
+				recordedAt: row.recordedAt.toISOString(),
+				applicationStatus: row.applicationStatus ?? null,
+				decisionKey: row.decisionKey,
+				rawResultJson:
+					row.rawResultJson &&
+					typeof row.rawResultJson === "object" &&
+					!Array.isArray(row.rawResultJson)
+						? (row.rawResultJson as Record<string, unknown>)
+						: { value: row.rawResultJson ?? null },
+			})),
+		}
 	}
 
 	async grantExamRetake(targetUserId: string, adminActorId: string) {
@@ -3529,10 +3620,7 @@ export class AdminService {
 		return status
 	}
 
-	async listRefundRequests(
-		status?: "pending_approval" | "all",
-		ctx?: QlegalSessionContext | null
-	) {
+	async listRefundRequests(status?: "pending_approval" | "all", ctx?: QlegalSessionContext | null) {
 		return this.paymentRefunds.listRefundRequests({ status, subOrgIds: tenantSubOrgIds(ctx) })
 	}
 

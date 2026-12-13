@@ -1,4 +1,5 @@
 import {
+	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
 	type HypervergeKycLogsService,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -19,6 +20,7 @@ jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
 		update: jest.fn(),
+		insert: jest.fn(),
 	},
 }))
 
@@ -268,5 +270,129 @@ describe("syncKycArtifactsFromHyperverge", () => {
 
 		expect(result).toEqual({ synced: false, skipReason: "transaction_not_found" })
 		expect(kycLogs.getKycLogs).not.toHaveBeenCalled()
+	})
+
+	it("stores the selfie and appends the raw result for a decline, and a replay does not throw", async () => {
+		mockDb.select.mockReturnValueOnce(
+			chainSelect([
+				{
+					id: "txn-1",
+					idImageFileId: null,
+					idImageBackFileId: null,
+					selfieFileId: null,
+					ocrJson: null,
+					rawResponseJson: { workflowKind: "onboarding" },
+				},
+			]) as never
+		)
+		const onConflictDoNothing = jest.fn().mockResolvedValue(undefined)
+		mockDb.insert.mockReturnValue({
+			values: jest.fn().mockReturnValue({ onConflictDoNothing }),
+		} as never)
+		files.ensureKycOwnerSubOrgId = jest.fn().mockResolvedValue("org-1")
+		kycLogs.getKycLogs = jest.fn().mockResolvedValue({
+			status: "success",
+			result: {
+				applicationStatus: "auto_declined",
+				results: [
+					{
+						module: "ID Card Validation front",
+						croppedDocumentImage: "https://hv.example/front.jpg",
+						fieldsExtracted: { idType: "dl", fullName: "JANE DOE" },
+					},
+					{
+						moduleId: "module_liveness",
+						apiResponse: { result: { image: "https://hv.example/selfie.jpg" } },
+					},
+				],
+			},
+		})
+		const fetchSpy = jest.spyOn(
+			await import("@/services/hyperverge/hyperverge-kyc-artifacts"),
+			"fetchImageBufferFromUrl"
+		)
+		fetchSpy.mockResolvedValue({
+			buffer: Buffer.from("image"),
+			mime: "image/jpeg",
+			extension: "jpg",
+		})
+		files.uploadKycImageBuffer = jest
+			.fn()
+			.mockResolvedValueOnce({ fileObjectId: "file-front" })
+			.mockResolvedValueOnce({ fileObjectId: "file-selfie" })
+
+		const audit = {
+			decisionKey: "auto_declined:2026-12-13T00:00:00.000Z",
+			applicationStatus: "auto_declined",
+			reasonHint: "face mismatch",
+			mode: "decision" as const,
+			swallowErrors: true,
+		}
+		const result = await syncKycArtifactsFromHyperverge(
+			{ kycLogs, files },
+			{ txnId: "txn-1", userId: "u1", hvTransactionId: "hv-1", audit }
+		)
+
+		expect(result.synced).toBe(true)
+		expect(result.selfieFileId).toBe("file-selfie")
+		expect(files.uploadKycImageBuffer).toHaveBeenCalledWith(
+			expect.objectContaining({
+				purpose: "kyc_liveness",
+				originalName: expect.stringContaining("kyc-selfie"),
+			})
+		)
+		expect(onConflictDoNothing).toHaveBeenCalled()
+		const inserted = mockDb.insert.mock.results[0]?.value.values as jest.Mock
+		expect(inserted).toHaveBeenCalledWith(
+			expect.objectContaining({
+				decisionKey: audit.decisionKey,
+				applicationStatus: "auto_declined",
+				rawResultJson: expect.objectContaining({ source: "hyperverge_logs" }),
+			})
+		)
+		fetchSpy.mockRestore()
+	})
+
+	it("logs a storage failure for a decline and still returns", async () => {
+		mockDb.select
+			.mockReturnValueOnce(
+				chainSelect([
+					{
+						id: "txn-1",
+						idImageFileId: null,
+						ocrJson: null,
+						rawResponseJson: { workflowKind: "onboarding" },
+					},
+				]) as never
+			)
+			.mockReturnValueOnce(
+				chainSelect([{ rawResponseJson: { workflowKind: "onboarding" } }]) as never
+			)
+		files.ensureKycOwnerSubOrgId = jest.fn().mockResolvedValue("org-1")
+		const rateLimit = new HypervergeRateLimitError("slow down")
+		kycLogs.getKycLogs = jest.fn().mockRejectedValue(rateLimit)
+
+		const result = await syncKycArtifactsFromHyperverge(
+			{ kycLogs, files },
+			{
+				txnId: "txn-1",
+				userId: "u1",
+				hvTransactionId: "hv-1",
+				audit: {
+					decisionKey: "auto_declined:t",
+					applicationStatus: "auto_declined",
+					mode: "decision",
+					swallowErrors: true,
+				},
+			}
+		)
+
+		expect(result).toEqual({ synced: false })
+		const setCall = mockDb.update.mock.results.at(-1)?.value.set as jest.Mock
+		expect(setCall).toHaveBeenCalledWith(
+			expect.objectContaining({
+				rawResponseJson: expect.objectContaining({ kycAuditSyncError: rateLimit.message }),
+			})
+		)
 	})
 })

@@ -38,6 +38,10 @@ import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
+	AdminBackfillNotarizedDocumentInputSchema,
+	AdminBackfillNotarizedDocumentResultSchema,
+	AdminBackfillNotarizedDocumentsBatchInputSchema,
+	AdminBackfillNotarizedDocumentsBatchResultSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
 	AdminChatbotConversationIdSchema,
@@ -83,13 +87,9 @@ import {
 	AdminGrantExamRetakeSchema,
 	AdminGrantQreditsToEnpInputSchema,
 	AdminGrantQreditsToEnpResultSchema,
-	AdminBackfillNotarizedDocumentInputSchema,
-	AdminBackfillNotarizedDocumentResultSchema,
-	AdminBackfillNotarizedDocumentsBatchInputSchema,
-	AdminBackfillNotarizedDocumentsBatchResultSchema,
+	AdminIdentityAuditDetailSchema,
+	AdminIdentityAuditIdSchema,
 	AdminIdentityAuditSchema,
-	AdminListNotarizedDocumentsInputSchema,
-	AdminListNotarizedDocumentsResultSchema,
 	AdminIntegrationApiKeySchema,
 	AdminListChatbotConversationsInputSchema,
 	AdminListChatbotConversationsResultSchema,
@@ -107,6 +107,8 @@ import {
 	AdminListFreeQreditUsageInputSchema,
 	AdminListFreeQreditUsageResultSchema,
 	AdminListIntegrationApiKeysResultSchema,
+	AdminListNotarizedDocumentsInputSchema,
+	AdminListNotarizedDocumentsResultSchema,
 	AdminListPartnerOrdersInputSchema,
 	AdminListPartnerOrdersResultSchema,
 	AdminListQreditUsageInputSchema,
@@ -490,6 +492,16 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminIdentityAuditSchema)),
+	identityAudit: oc
+		.route({
+			method: "GET",
+			path: "/admin/identity-audits/{id}",
+			summary:
+				"KYC decision record for one case, including stored images and raw HyperVerge results",
+			tags: ["Admin"],
+		})
+		.input(AdminIdentityAuditIdSchema)
+		.output(AdminIdentityAuditDetailSchema),
 	syncIdentityAudit: oc
 		.route({
 			method: "POST",
