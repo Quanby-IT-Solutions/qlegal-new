@@ -99,6 +99,7 @@ export class RevisionDeliveryService {
 					code: qsignDocumentAccess.verificationCode,
 					notarizedFileObjectId: qsignDocumentAccess.notarizedFileObjectId,
 					primaryQuicksignProjectId: qsignDocumentAccess.primaryQuicksignProjectId,
+					passwordHash: qsignDocumentAccess.passwordHash,
 				})
 				.from(qsignDocumentAccess)
 				.where(eq(qsignDocumentAccess.id, revision.resultAccessId))
@@ -106,6 +107,7 @@ export class RevisionDeliveryService {
 			db
 				.select({
 					code: qsignDocumentAccess.verificationCode,
+					passwordHash: qsignDocumentAccess.passwordHash,
 					passwordCiphertext: qsignDocumentAccess.passwordCiphertext,
 				})
 				.from(qsignDocumentAccess)
@@ -113,6 +115,8 @@ export class RevisionDeliveryService {
 				.limit(1),
 		])
 		if (!next || !base) return "abort"
+		const nextHasPassword = Boolean(next.passwordHash?.trim())
+		const baseHadPassword = Boolean(base.passwordHash?.trim() || base.passwordCiphertext?.trim())
 
 		// Every project sharing the package (linked signers too), not only the primary one.
 		const projectIds = await projectIdsForQsignDocumentAccess(next)
@@ -167,9 +171,9 @@ export class RevisionDeliveryService {
 				newCode,
 				verifyUrl,
 				previousCode,
-				includePasswordNote,
-				// No stored copy of the base password could be reused (local setups only).
-				passwordRotated: !base.passwordCiphertext,
+				includePasswordNote: includePasswordNote && nextHasPassword,
+				// Base had a password that could not be carried onto this corrected copy.
+				passwordRotated: baseHadPassword && !nextHasPassword,
 				recipientIsEnp: Boolean(enpKey) && key === enpKey,
 				certificateLine,
 			})

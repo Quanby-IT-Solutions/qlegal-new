@@ -768,7 +768,8 @@ export class NotarizedRevisionsService {
 			revisionNumber: ctx.revision.revisionNumber,
 			platformSealed: sealed.platformSealed,
 			scReupload: committed.scReuploadActIds.length > 0,
-			passwordRotated: !password,
+			// Only "rotated" when the base package had a verify-page password we could not reuse.
+			passwordRotated: Boolean(ctx.base.access.passwordHash?.trim()) && !password,
 		}
 	}
 

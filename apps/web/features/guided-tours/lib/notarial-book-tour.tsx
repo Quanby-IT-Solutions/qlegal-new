@@ -225,6 +225,15 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
+			icon: tourIcon.key,
+			title: "Password",
+			content:
+				"For older DocOnChain seals, the password that opens the notarized PDF. QSign entries leave this blank.",
+			selector: `#${tourAnchors.notarialBookRowPassword}`,
+		},
+		{
+			...stepDefaults,
+			side: "top",
 			icon: tourIcon.download,
 			title: "Notarized PDF",
 			content: "View or download the final notarized PDF for this act at any time.",

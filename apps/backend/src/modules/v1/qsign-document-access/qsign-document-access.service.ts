@@ -128,6 +128,8 @@ const VERIFIER_VIEWS_PER_IP = { limit: 20, windowMs: 10 * 60_000 }
 const NOT_FOUND = "No notarized document matches this verification code."
 const PASSWORD_REQUIRED = "Enter the document password to open this document."
 const WRONG_PASSWORD = "That password is not correct for this document."
+const PASSWORD_NOT_USED =
+	"This document does not use a password. Sign in as a party or use the email one-time code."
 const VERIFIER_VIEW_ONLY =
 	"Verifiers can view this document here but cannot download it. The parties hold the downloadable copy."
 const VERIFIER_VIEW_UNAVAILABLE =
@@ -293,6 +295,20 @@ export class QsignDocumentAccessService {
 				metadata: { ...extra },
 				now,
 			})
+
+		if (!access.passwordHash?.trim()) {
+			await recordQsignDocumentAccess({
+				access,
+				event: "password_failed",
+				channel,
+				req,
+				metadata: declaredMetadata,
+				declared: identity,
+				now,
+			})
+			await trailStep("password_invalid", { reason: "password_not_used" })
+			throw new UnauthorizedException(PASSWORD_NOT_USED)
+		}
 
 		const matches = await qsignDocumentPasswordMatches(access.passwordHash, password)
 		if (!matches) {
