@@ -943,6 +943,26 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin", "maxwell")
+	@Implement(v1.admin.topEnpsByNotarizations)
+	async topEnpsByNotarizations(@Req() req: Request) {
+		return implement(v1.admin.topEnpsByNotarizations).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return {
+					period: input.period,
+					from: "",
+					to: "",
+					priorFrom: "",
+					priorTo: "",
+					items: [],
+				}
+			}
+			applyCommonScenario(scenario, "Top ENPs by notarizations")
+			return this.service.topEnpsByNotarizations(input)
+		})
+	}
+
 	@Implement(v1.admin.listChatbotKnowledge)
 	async listChatbotKnowledge() {
 		return implement(v1.admin.listChatbotKnowledge).handler(async ({ input }) => {
