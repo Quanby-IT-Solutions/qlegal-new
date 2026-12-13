@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 
 /// NotarioPH branding with the compact ENP portal layout.
 class EnpTheme {
-  static const primary = AppPalette.navy;
-  static const accent = AppPalette.royalBlue;
-  static const background = AppPalette.warmGray;
+  static const primary = AppPalette.royalBlue;
+  static const accent = AppPalette.navy;
+  static const background = AppPalette.white;
   static const border = AppSemanticColors.borderSubtle;
   static const muted = AppSemanticColors.textSecondary;
   static const soft = AppPalette.lightBlue;
@@ -52,7 +53,7 @@ class EnpTheme {
           ),
         );
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: AppRadius.controlAll,
     );
     final button = TextButton.styleFrom(
       foregroundColor: ink,
@@ -74,7 +75,7 @@ class EnpTheme {
         onPrimary: Colors.white,
         secondary: accent,
         surface: background,
-        surfaceContainerLow: AppPalette.warmGray,
+        surfaceContainerLow: AppPalette.white,
         outlineVariant: border,
         onSurface: ink,
         onSurfaceVariant: muted,

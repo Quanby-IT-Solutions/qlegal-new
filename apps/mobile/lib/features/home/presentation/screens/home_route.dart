@@ -137,7 +137,8 @@ class HomeRoute extends ConsumerWidget {
           ref.invalidate(currentProfileProvider);
           ref.invalidate(pendingIenSigningsProvider);
         },
-        onStartRequest: () => _startRequest(context, ref, data),
+        onStartRequest: () =>
+            startRequest(context, ref, isVerified: data.isVerified),
         onSeeAllDocuments: () => context.go(AppRoutes.documents),
         // Pushed, not `go`: a scan is somewhere the user comes back from, and the camera
         // is not a tab.
@@ -206,7 +207,8 @@ class HomeRoute extends ConsumerWidget {
       onConfirmEmail: () => confirm(),
       // Each of these asks for the code first; once it is entered the profile refreshes,
       // Home leaves this state, and the user carries on with what they tapped.
-      onStartRequest: () => _startRequest(context, ref, data),
+      onStartRequest: () =>
+          startRequest(context, ref, isVerified: data.isVerified),
       onSeeAllDocuments: () => confirm(),
       onScanQr: () => context.push(AppRoutes.scan),
       onOpenDocument: (HomeDocument _) => confirm(),
@@ -219,58 +221,6 @@ class HomeRoute extends ConsumerWidget {
   Future<void> _openMessages(BuildContext context) async {
     if (!await confirmEmailFirst(context) || !context.mounted) return;
     unawaited(context.push(AppRoutes.messages));
-  }
-
-  /// FR-NAV-05 — explain, resume, and come back.
-  Future<void> _startRequest(
-    BuildContext context,
-    WidgetRef ref,
-    HomeSummary summary,
-  ) async {
-    // PAL-111: the address comes first. A confirmed account passes straight through.
-    if (ref.read(isEmailUnconfirmedProvider)) {
-      if (!await confirmEmailFirst(context) || !context.mounted) return;
-    }
-    if (summary.isVerified) {
-      // REQ-1 owns the wizard. Until it registers its route this is the one place that
-      // would send someone to a screen that does not exist, so it is left to the router's
-      // own not-found handling rather than faked.
-      context.go(IntentDestination.notarizeRoute);
-      return;
-    }
-
-    // PAL-92: a person is reviewing the check, so there is nothing to redo. "Check again"
-    // asks the server, and an approval that has landed meanwhile goes straight on to the
-    // request the user was starting.
-    final bool underReview =
-        ref.read(currentProfileProvider).value?.identityStatus.isUnderReview ??
-        false;
-    final bool verify = await VerificationRequiredSheet.show(
-      context,
-      underReview: underReview,
-    );
-    if (!verify || !context.mounted) return;
-    if (underReview) {
-      final IdentityStatus? status = await checkIdentityAgain(context, ref);
-      if (status?.isVerified == true && context.mounted) {
-        context.go(IntentDestination.notarizeRoute);
-      }
-      return;
-    }
-
-    // ONB-11's contract, not a second implementation: remember where they were, send them
-    // to screen 7 rather than screen 1, and screen 10's hand-off brings them back.
-    await ref
-        .read(interruptedActionControllerProvider.notifier)
-        .remember(
-          InterruptedAction(
-            route: IntentDestination.notarizeRoute,
-            startedAt: DateTime.now(),
-          ),
-        );
-    if (context.mounted) {
-      context.go(DeferredVerification.entryStep.route);
-    }
   }
 }
 
@@ -313,5 +263,57 @@ class TabPlaceholder extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// FR-NAV-05 — explain, resume, and come back.
+Future<void> startRequest(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool isVerified,
+}) async {
+  // PAL-111: the address comes first. A confirmed account passes straight through.
+  if (ref.read(isEmailUnconfirmedProvider)) {
+    if (!await confirmEmailFirst(context) || !context.mounted) return;
+  }
+  if (isVerified) {
+    // REQ-1 owns the wizard. Until it registers its route this is the one place that
+    // would send someone to a screen that does not exist, so it is left to the router's
+    // own not-found handling rather than faked.
+    context.go(IntentDestination.notarizeRoute);
+    return;
+  }
+
+  // PAL-92: a person is reviewing the check, so there is nothing to redo. "Check again"
+  // asks the server, and an approval that has landed meanwhile goes straight on to the
+  // request the user was starting.
+  final bool underReview =
+      ref.read(currentProfileProvider).value?.identityStatus.isUnderReview ??
+      false;
+  final bool verify = await VerificationRequiredSheet.show(
+    context,
+    underReview: underReview,
+  );
+  if (!verify || !context.mounted) return;
+  if (underReview) {
+    final IdentityStatus? status = await checkIdentityAgain(context, ref);
+    if (status?.isVerified == true && context.mounted) {
+      context.go(IntentDestination.notarizeRoute);
+    }
+    return;
+  }
+
+  // ONB-11's contract, not a second implementation: remember where they were, send them
+  // to screen 7 rather than screen 1, and screen 10's hand-off brings them back.
+  await ref
+      .read(interruptedActionControllerProvider.notifier)
+      .remember(
+        InterruptedAction(
+          route: IntentDestination.notarizeRoute,
+          startedAt: DateTime.now(),
+        ),
+      );
+  if (context.mounted) {
+    context.go(DeferredVerification.entryStep.route);
   }
 }

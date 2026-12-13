@@ -1,3 +1,5 @@
+import 'package:mobile/features/home/presentation/screens/home_route.dart'
+    show startRequest;
 import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
@@ -265,6 +267,17 @@ class DocumentListRoute extends ConsumerWidget {
           ),
           // The code on the notary's screen is the client's main way in (IEN-5).
           onScanNotaryCode: () => context.push(AppRoutes.scan),
+          onStartRequest: () => startRequest(
+            context,
+            ref,
+            isVerified:
+                ref
+                    .read(currentProfileProvider)
+                    .value
+                    ?.identityStatus
+                    .isVerified ??
+                false,
+          ),
           // The header the reference sheet draws. **Settings, not a fifth tab** — Annex A-2's
           // four-destination bar is binding under DES-01 and has no Profile destination, so
           // the avatar reaches SET-1 the same way the home dashboard's gear does (`WN-059`).
@@ -483,9 +496,8 @@ class DocumentListRoute extends ConsumerWidget {
       documentFileId: documentFileId,
       title: title,
     );
-    // The saved copy asks for its password when opened outside the app; the page says
-    // "Copied. Paste it when your phone asks for a password." Awaited, so the page never
-    // says copied before the clipboard holds it.
+    // A legacy encrypted copy asks for its password outside the app. Nothing shows it
+    // (web `484e21f4a`), so it goes to the clipboard as the session screens do.
     if (fetched.password case final String password?) {
       await ref.read(clipboardWriterProvider).copy(password);
     }
@@ -632,12 +644,7 @@ class DocumentListRoute extends ConsumerWidget {
     final String? password = sealed && roster.isPasswordProtected
         ? roster.documentPassword!.trim()
         : null;
-    // **Not copied here** (MQA-13, 11/9). Reading hands the password to the in-app
-    // viewer, which never asks for it, so a copy on every read only put a notarial
-    // password on the system clipboard, shared with other apps and, on iOS, with the
-    // owner's other devices. [_downloadDocumentFile] copies it: a saved copy opened
-    // outside the app does ask.
-
+    // Handed to the in-app viewer only, to unlock a legacy encrypted PDF silently.
     await saved.remember(
       document.id,
       documentFileId,
@@ -835,25 +842,6 @@ class DocumentListRoute extends ConsumerWidget {
             (document.kind == DocumentRowKind.appointment ||
                 document.kind == DocumentRowKind.quicksign);
 
-        // **The password, read rather than stumbled upon** (`WN-251`). It used to
-        // arrive only as a by-product of pressing Open, so a client looking at their
-        // granted document saw none and met a viewer's prompt with nothing to type.
-        // Asked for only once the copy is granted: fetching the key to a door the
-        // client may not open would be the same inconsistency the lock avoids.
-        final String? documentPassword = signed == null || locked
-            ? null
-            : ref
-                  .watch(
-                    notarizedDocumentPasswordProvider(
-                      appointmentId: signed.appointmentId,
-                      documentFileId: signed.documentFileId,
-                    ),
-                  )
-                  // A roster that has not answered — or could not — is not a document
-                  // without a password. The panel simply waits rather than asserting
-                  // there is none, and pressing Open still reveals it.
-                  .value;
-
         return DocumentPreviewScreen(
           document: PreviewDocument(
             id: document.id,
@@ -899,9 +887,6 @@ class DocumentListRoute extends ConsumerWidget {
                     .isDownloaded(document.id, documentFileId)
               : null,
           fileLockedReason: locked ? context.l10n.docFileVoided : null,
-          documentPassword: documentPassword,
-          onCopyPassword: (String password) =>
-              ref.read(clipboardWriterProvider).copy(password),
           onBack: () => Navigator.of(context).pop(),
           // **Told to the server, not only to the list** (QA-DOC-2 F4).
           //

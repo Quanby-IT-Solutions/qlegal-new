@@ -136,7 +136,18 @@ class QCard extends StatelessWidget {
           : null,
     );
 
-    final Widget themedContent = tone == QCardTone.hero
+    // Web's flat white card has a hairline. Painted over the content rather than set on
+    // the decoration, which `Ink` would inset the content by.
+    final Widget themedContent = tone == QCardTone.surface
+        ? DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: Border.all(color: theme.colorScheme.outlineVariant),
+              borderRadius: AppRadius.cardAll,
+            ),
+            child: content,
+          )
+        : tone == QCardTone.hero
         ? DefaultTextStyle.merge(
             style: const TextStyle(color: heroForeground),
             child: IconTheme.merge(

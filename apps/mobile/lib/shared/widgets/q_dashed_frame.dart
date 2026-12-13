@@ -12,7 +12,15 @@ import 'package:mobile/core/theme/app_tokens.dart';
 /// preview and for a booking link that cannot be used, and in both the point is the
 /// absence rather than the box.
 class QDashedFrame extends StatelessWidget {
-  const QDashedFrame({super.key, required this.child, this.padding});
+  const QDashedFrame({
+    super.key,
+    required this.child,
+    this.padding,
+    this.colour,
+  });
+
+  /// The dash colour; the quiet outline when null.
+  final Color? colour;
 
   final Widget child;
 
@@ -23,7 +31,7 @@ class QDashedFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomPaint(
     painter: _DashedBorder(
-      colour: Theme.of(context).colorScheme.outlineVariant,
+      colour: colour ?? Theme.of(context).colorScheme.outlineVariant,
     ),
     child: Padding(
       padding: padding ?? const EdgeInsets.all(AppSpacing.md),

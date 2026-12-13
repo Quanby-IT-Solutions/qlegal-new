@@ -30,6 +30,7 @@ class DocumentListScreen extends StatefulWidget {
     this.pendingSignings = const <PendingIenSigning>[],
     this.onSignPending,
     this.onScanNotaryCode,
+    this.onStartRequest,
     this.connectionNoticeShown = false,
   });
 
@@ -40,6 +41,9 @@ class DocumentListScreen extends StatefulWidget {
   /// Offline, that banner and this list's own card said the same thing twice, each with a
   /// Try again. While it is up the list keeps only its sentence about cached information.
   final bool connectionNoticeShown;
+
+  /// Web's "Upload a document" under the page title. Not drawn without a handler.
+  final VoidCallback? onStartRequest;
 
   /// Opens the notifications centre from the header bell. Null draws no bell.
   final VoidCallback? onOpenNotifications;
@@ -374,6 +378,18 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
+
+                      if (widget.onStartRequest != null) ...<Widget>[
+                        QButton.primary(
+                          key: const Key('document-list-upload'),
+                          label: l10n.docListUploadAction,
+                          icon: Icons.upload_file_outlined,
+                          onPressed: widget.onStartRequest,
+                          fullWidth: true,
+                          analyticsAction: 'document_list_upload',
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
 
                       // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
                       // is read before the rows it qualifies rather than after them.

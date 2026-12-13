@@ -50,7 +50,7 @@ void main() {
       expect(AppLayout.maxContentWidth, 560);
       expect(AppSizing.actionHeight, 56);
       expect(AppRadius.control, 10);
-      expect(AppRadius.card, 14);
+      expect(AppRadius.card, 18);
     });
 
     test('the target floor satisfies both platforms', () {
@@ -94,11 +94,11 @@ void main() {
   group('NotarioPH depth and radius', () {
     test('intent radii match the DESIGN.md contract exactly', () {
       expect(AppRadius.control, 10);
-      expect(AppRadius.card, 14);
+      expect(AppRadius.card, 18);
       expect(AppRadius.dialog, 24);
       expect(AppRadius.pill, 999);
       expect(AppRadius.controlAll, BorderRadius.circular(10));
-      expect(AppRadius.cardAll, BorderRadius.circular(14));
+      expect(AppRadius.cardAll, BorderRadius.circular(18));
       expect(AppRadius.dialogAll, BorderRadius.circular(24));
       expect(AppRadius.pillAll, BorderRadius.circular(999));
     });
@@ -110,11 +110,11 @@ void main() {
       expect(AppRadius.xl, AppRadius.dialog);
     });
 
-    test('card depth is navy-tinted 0 2 16 at 6 percent', () {
+    test('card depth is navy-tinted 0 1 2 at 4 percent', () {
       final BoxShadow shadow = AppShadow.card(AppPalette.navy).single;
-      expect(shadow.offset, const Offset(0, 2));
-      expect(shadow.blurRadius, 16);
-      expect(shadow.color, AppPalette.navy.withValues(alpha: 0.06));
+      expect(shadow.offset, const Offset(0, 1));
+      expect(shadow.blurRadius, 2);
+      expect(shadow.color, AppPalette.navy.withValues(alpha: 0.04));
     });
 
     test('raised depth is navy-tinted 0 4 24 at 12 percent', () {

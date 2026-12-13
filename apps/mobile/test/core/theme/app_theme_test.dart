@@ -17,8 +17,8 @@ void main() {
       expect(theme.colorScheme.onPrimary, AppPalette.white);
       expect(theme.colorScheme.primaryContainer, AppPalette.lightBlue);
       expect(theme.colorScheme.onPrimaryContainer, AppPalette.navy);
-      expect(theme.colorScheme.surface, AppPalette.warmGray);
-      expect(theme.scaffoldBackgroundColor, AppPalette.warmGray);
+      expect(theme.colorScheme.surface, const Color(0xFFFAFBFC));
+      expect(theme.scaffoldBackgroundColor, const Color(0xFFFAFBFC));
       expect(theme.colorScheme.surfaceContainerLowest, AppPalette.white);
       expect(theme.colorScheme.onSurface, AppPalette.darkGray);
       expect(
@@ -42,14 +42,14 @@ void main() {
       expect(semantic.scrim, AppSemanticColors.scrim);
     });
 
-    test('buttons use 56dp actions, 12dp controls and navy pressed state', () {
+    test('buttons use 56dp actions, 12dp controls and portal blue fill', () {
       final ButtonStyle? style = theme.filledButtonTheme.style;
       final Size? minimum = style?.minimumSize?.resolve(<WidgetState>{});
       expect(minimum, isNotNull);
       expect(minimum!.height, AppSizing.actionHeight);
       expect(
         style?.backgroundColor?.resolve(<WidgetState>{WidgetState.pressed}),
-        AppPalette.navy,
+        AppPalette.royalBlue,
       );
       final OutlinedBorder? shape = style?.shape?.resolve(<WidgetState>{});
       expect(shape, isA<RoundedRectangleBorder>());

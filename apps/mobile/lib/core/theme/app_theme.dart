@@ -68,7 +68,7 @@ class AppTheme {
       onError: AppPalette.white,
       errorContainer: AppSemanticColors.errorContainer,
       onErrorContainer: AppSemanticColors.error,
-      surface: AppPalette.warmGray,
+      surface: Color(0xFFFAFBFC),
       onSurface: AppTextColors.onLight,
       surfaceContainerLowest: AppPalette.white,
       surfaceContainerLow: AppPalette.white,

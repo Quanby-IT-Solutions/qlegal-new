@@ -85,7 +85,7 @@ class QStatusBadge extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: AppRadius.pillAll,
+        borderRadius: AppRadius.controlAll,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

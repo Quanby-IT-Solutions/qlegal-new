@@ -32,7 +32,7 @@ At a standard phone width, entry copy sits in a protected white panel over full-
 
 ## 2. Color
 
-**Aligned to notario.ph on 2026-09-25** (NPH-OB-0): navy, accent red, body gray, the typeface and the control/card radii now match the NotarioPH website. The site's link blue `#2F6BFF` is not adopted as a token because it reaches only 4.50:1 on white and 4.19:1 on warm gray; royal blue `#1E4DB7` remains the accessible accent, and the primary action fill uses navy as the site's own primary button does.
+**Aligned to the NotarioPH web portal on 2026-12-14:** the app copies the web app's mobile view in its light theme. Near-white page (`#FAFBFC`; pure white fails the contrast check on text under a pinned button), white cards with a `#E6EAF2` hairline, `#EEF1F6` muted panels, and the portal blue `#2455CE` for primary buttons, active states and the accent. The portal's lighter `#2F6BFF` is not used because white text on it falls just under 4.5:1. Navy stays for headings and trust surfaces.
 
 The shipped mobile appearance is light. A dark appearance is not approved by the supplied guide and must not be enabled or inferred without a separately reviewed palette.
 
@@ -40,11 +40,11 @@ The shipped mobile appearance is light. A dark appearance is not approved by the
 
 | Role | Flutter token intent | Hex | Usage |
 |---|---|---:|---|
-| Authority navy | `brand.navy` / `ColorScheme.secondary` | `#0B2A68` | Primary action fill, screen headings, app bars, trust surfaces |
-| Action royal blue | `brand.royalBlue` / `ColorScheme.primary` | `#1E4DB7` | Eyebrows, links, focus, active states, information |
+| Authority navy | `brand.navy` / `ColorScheme.secondary` | `#0B2A68` | Screen headings, app bars, trust surfaces |
+| Action royal blue | `brand.royalBlue` / `ColorScheme.primary` | `#2455CE` | Primary action fill, eyebrows, links, focus, active states, information |
 | Restrained accent red | `brand.accentRed` | `#D71920` | Small brand accents and campaign strokes only; never routine body copy or generic decoration |
 | Light blue | `surface.info` / `ColorScheme.primaryContainer` | `#E8F1FF` | Information panels, selected soft surfaces, focus halo |
-| Warm gray | `surface.page` / `ColorScheme.surface` | `#F5F7FA` | Operational page background and neutral panels |
+| Warm gray | `surface.page` / `ColorScheme.surface` | `#EEF1F6` | Muted panels and segmented tracks; the page itself is `#FAFBFC` |
 | Dark gray | `text.body` / `ColorScheme.onSurface` | `#3A3F4B` | Body copy and secondary interface copy |
 | White | `surface.card` / `ColorScheme.surfaceContainerLowest` | `#FFFFFF` | Cards, forms, dialogs, high-clarity surfaces, text on approved dark fills |
 | Campaign sand | `campaign.sand` | `#FFF7E6` | Optional campaign-only warmth; never an operational or semantic surface |
@@ -63,7 +63,7 @@ Supporting values below are the named accessible counterparts required to implem
 | Warning container | `semantic.warningContainer` | `#FFF7ED` | Soft warning status background; warning foreground |
 | Error | `ColorScheme.error` | `#B42318` | Failed, invalid, destructive; not interchangeable with accent red |
 | Error container | `ColorScheme.errorContainer` | `#FEF3F2` | Soft error background; error foreground |
-| Information | `semantic.info` | `#1E4DB7` | Guidance, progress, explanation |
+| Information | `semantic.info` | `#2455CE` | Guidance, progress, explanation |
 | Information container | `semantic.infoContainer` | `#E8F1FF` | Soft information background; information foreground |
 | Text primary | `text.primary` | `#0B2A68` | Headings and trust-leading text on light surfaces |
 | Text body | `text.body` | `#3A3F4B` | Body copy and control labels on light surfaces |
@@ -71,8 +71,8 @@ Supporting values below are the named accessible counterparts required to implem
 | Disabled foreground | `semantic.disabledForeground` | `#667085` | Disabled labels and icons, always paired with a reason |
 | Disabled surface | `semantic.disabledSurface` | `#E4E7EC` | Disabled control fill |
 | Border strong | `semantic.borderStrong` | `#64748B` | Resting input boundaries and meaningful control outlines |
-| Border subtle | `semantic.borderSubtle` | `#D0D5DD` | Decorative dividers and quiet surface separation |
-| Focus ring | `semantic.focusRing` | `#1E4DB7` | 2 dp visible focus boundary with light-blue outer halo where space permits |
+| Border subtle | `semantic.borderSubtle` | `#E6EAF2` | Decorative dividers and quiet surface separation |
+| Focus ring | `semantic.focusRing` | `#2455CE` | 2 dp visible focus boundary with light-blue outer halo where space permits |
 | Scrim | `semantic.scrim` | `#0B2A68` at 56% opacity | Modal separation only; content remains on an opaque dialog surface |
 
 ### Color rules
@@ -152,7 +152,7 @@ Default horizontal page gutter is `24 dp`. Vertical spacing between sections is 
 | `size.icon` | `24 x 24 dp` | Standard interface and navigation icon canvas |
 | `stroke.icon` | `2 dp` | Rounded icon stroke, caps, and joins |
 | `radius.control` | `10 dp` | Buttons, inputs, compact interactive tiles |
-| `radius.card` | `14 dp` | Cards and information panels |
+| `radius.card` | `18 dp` | Cards and information panels |
 | `radius.dialog` | `24 dp` | Dialogs and modal sheets |
 | `radius.pill` | `999 dp` | Status pills only; not a default button shape |
 
@@ -188,7 +188,7 @@ All product screens compose the existing shared Q* layer. A worker extends the c
 - **Structure:** semantic Material button containing a localized text label, optional leading icon/art, and optional loading indicator; disabled reason renders directly below.
 - **Variants:** `primary`, `secondary`, `tertiary`, `destructive`. Primary is full width by default and is limited to one per screen. Destructive is reached only through `QConfirmationDialog`.
 - **Tokens:** navy fill and white label for primary; strong royal-blue outline for secondary; royal-blue label for tertiary; semantic error fill for destructive; `52-56 dp` action height, `48 dp` minimum target, `10 dp` radius, `24 dp` horizontal inset, `16/20 600` label.
-- **States:** default; pressed keeps the navy fill with an immediate tactile ink response; focus uses a visible 2 dp focus ring; disabled uses named disabled tokens plus a plain-language reason; loading disables repeat activation and shows a calm spinner with a specific loading label. Error belongs to the surrounding flow, not an unexplained button tint. Empty is not applicable because a label is required.
+- **States:** default; pressed keeps the portal blue fill with an immediate tactile ink response; focus uses a visible 2 dp focus ring; disabled uses named disabled tokens plus a plain-language reason; loading disables repeat activation and shows a calm spinner with a specific loading label. Error belongs to the surrounding flow, not an unexplained button tint. Empty is not applicable because a label is required.
 - **Accessibility:** essential icons always accompany text; loading copy is announced; long labels wrap and grow the control; destructive labels name the exact action; analytics identifiers are stable tokens, never visible copy or personal data.
 - **Motion:** pressed/focus feedback uses the micro token. Loading never delays cancellation or navigation behavior supplied by the flow.
 - **Layout:** cluster inside a full-width action region; primary and secondary stack with at least `8 dp`, and destructive neighbors use at least `16 dp`.
@@ -197,7 +197,7 @@ All product screens compose the existing shared Q* layer. A worker extends the c
 
 - **Structure:** one surface with tokenized padding around child content; an optional whole-card tap target requires a semantic label.
 - **Variants:** `surface` maps to white, `tinted` maps to light blue or warm gray by meaning, and `hero` is restricted to approved campaign/entry or trust surfaces. Operational cards do not use decorative gradients.
-- **Tokens:** `14 dp` radius, `20-24 dp` content inset, mixed tonal/border/shadow depth from Section 7.
+- **Tokens:** `18 dp` radius, `20-24 dp` content inset, mixed tonal/border/shadow depth from Section 7.
 - **States:** default; pressed/focus only when tappable, using Material ink plus a visible focus boundary; disabled/loading/empty/error are expressed by composed children rather than a generic card-wide state. An empty card is prohibited; use a purposeful `QIllustration` empty-state composition instead.
 - **Accessibility:** tappable cards are one labelled button node and meet `48 dp`; non-interactive cards remain content containers; never hide several unrelated controls behind one card semantic label.
 - **Motion:** no decorative entrance motion. A tappable card uses micro state feedback only.
@@ -332,7 +332,7 @@ NotarioPH uses tonal shift first, a border when a boundary or state must be unde
 | Level | Token recipe | Usage |
 |---|---|---|
 | Level 0, base | Warm-gray page with white or light-blue tonal sections; optional 1 dp subtle border | Page groups, static panels, dividers |
-| Level 1, card | White surface, optional 1 dp subtle border, navy-tinted shadow `0 2 16` at 6% | Resting cards and floating guidance where elevation clarifies grouping |
+| Level 1, card | White surface, optional 1 dp subtle border, navy-tinted shadow `0 1 2` at 4% | Resting cards and floating guidance where elevation clarifies grouping |
 | Level 2, raised | White opaque surface, navy-tinted shadow `0 4 24` at 12%, scrim behind modal | Dialogs, sheets, bottom navigation |
 | Meaningful boundary | 1 dp strong border; 2 dp when selected, focused, or invalid | Inputs, selected controls, focus, errors |
 

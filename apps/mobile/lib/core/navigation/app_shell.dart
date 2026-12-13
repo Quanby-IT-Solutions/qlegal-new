@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/nav_drawer.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/support/bottom_obstruction.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
@@ -106,8 +109,74 @@ class QAppShell extends ConsumerWidget {
       );
     }
 
+    void go(String route) => context.go(route);
+    void push(String route) => unawaited(context.push<void>(route));
+    QNavDrawerItem item(
+      String label,
+      IconData icon,
+      String route, {
+      void Function(String)? open,
+    }) => QNavDrawerItem(
+      label: label,
+      icon: icon,
+      selected: location == route,
+      onTap: () => (open ?? go)(route),
+    );
+
     return Scaffold(
-      body: child,
+      drawer: QNavDrawer(
+        portalLabel: isEnp
+            ? l10n.navDrawerEnpPortal
+            : l10n.navDrawerClientPortal,
+        sections: <QNavDrawerSection>[
+          QNavDrawerSection(l10n.navDrawerOverview, <QNavDrawerItem>[
+            item(
+              isEnp ? l10n.enpShellDashboard : l10n.navHome,
+              Icons.home_outlined,
+              AppRoutes.home,
+            ),
+          ]),
+          if (isEnp)
+            QNavDrawerSection(l10n.navDrawerNotaryWork, <QNavDrawerItem>[
+              item(
+                l10n.enpShellAppointments,
+                Icons.calendar_month_outlined,
+                AppRoutes.enpAppointments,
+              ),
+            ]),
+          QNavDrawerSection(
+            isEnp ? l10n.navDrawerMyDocuments : l10n.navDrawerNotarization,
+            <QNavDrawerItem>[
+              item(
+                l10n.navDocuments,
+                Icons.upload_file_outlined,
+                AppRoutes.documents,
+              ),
+            ],
+          ),
+          QNavDrawerSection(l10n.navDrawerTools, <QNavDrawerItem>[
+            item(
+              l10n.navDrawerMessages,
+              Icons.chat_bubble_outline,
+              AppRoutes.messages,
+              open: push,
+            ),
+            item(l10n.navHelp, Icons.help_outline, AppRoutes.help),
+            item(
+              l10n.navDrawerSettings,
+              Icons.settings_outlined,
+              AppRoutes.settings,
+              open: push,
+            ),
+          ]),
+        ],
+      ),
+      body: Builder(
+        builder: (BuildContext inner) => QNavDrawerScope(
+          open: () => Scaffold.of(inner).openDrawer(),
+          child: child,
+        ),
+      ),
       // Measured and published so FND-4's affordance can sit clear of it (`WN-098`).
       // The affordance is mounted above the Navigator and cannot see a bar a route puts
       // below it, so the bar reports its own height upwards instead.

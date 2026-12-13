@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/navigation/nav_drawer.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -79,8 +80,17 @@ class QScreenHeader extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
+    final QNavDrawerScope? drawer = QNavDrawerScope.maybeOf(context);
+
     return Row(
       children: <Widget>[
+        if (drawer != null)
+          IconButton(
+            key: const Key('screen-header-menu'),
+            tooltip: l10n.navDrawerOpen,
+            onPressed: drawer.open,
+            icon: const Icon(Icons.view_sidebar_outlined),
+          ),
         Expanded(
           child: Align(
             alignment: AlignmentDirectional.centerStart,

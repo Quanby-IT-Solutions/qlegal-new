@@ -49,7 +49,7 @@ class AppRadius {
   const AppRadius._();
 
   static const double control = 10;
-  static const double card = 14;
+  static const double card = 18;
   static const double dialog = 24;
   static const double pill = 999;
 
@@ -256,9 +256,9 @@ class AppShadow {
   /// Card resting on the page background.
   static List<BoxShadow> card(Color shadowColor) => <BoxShadow>[
     BoxShadow(
-      offset: const Offset(0, 2),
-      blurRadius: 16,
-      color: shadowColor.withValues(alpha: 0.06),
+      offset: const Offset(0, 1),
+      blurRadius: 2,
+      color: shadowColor.withValues(alpha: 0.04),
     ),
   ];
 

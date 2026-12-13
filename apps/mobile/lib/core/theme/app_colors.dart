@@ -5,10 +5,10 @@ class AppPalette {
   const AppPalette._();
 
   static const Color navy = Color(0xFF0B2A68);
-  static const Color royalBlue = Color(0xFF1E4DB7);
+  static const Color royalBlue = Color(0xFF2455CE);
   static const Color accentRed = Color(0xFFD71920);
   static const Color lightBlue = Color(0xFFE8F1FF);
-  static const Color warmGray = Color(0xFFF5F7FA);
+  static const Color warmGray = Color(0xFFEEF1F6);
   static const Color darkGray = Color(0xFF3A3F4B);
   static const Color white = Color(0xFFFFFFFF);
   static const Color campaignSand = Color(0xFFFFF7E6);
@@ -24,7 +24,7 @@ class AppSemanticColors {
   static const Color warningContainer = Color(0xFFFFF7ED);
   static const Color error = Color(0xFFB42318);
   static const Color errorContainer = Color(0xFFFEF3F2);
-  static const Color info = Color(0xFF1E4DB7);
+  static const Color info = Color(0xFF2455CE);
   static const Color infoContainer = Color(0xFFE8F1FF);
   static const Color textPrimary = Color(0xFF0B2A68);
   static const Color textBody = Color(0xFF3A3F4B);
@@ -32,8 +32,8 @@ class AppSemanticColors {
   static const Color disabledForeground = Color(0xFF667085);
   static const Color disabledSurface = Color(0xFFE4E7EC);
   static const Color borderStrong = Color(0xFF64748B);
-  static const Color borderSubtle = Color(0xFFD0D5DD);
-  static const Color focusRing = Color(0xFF1E4DB7);
+  static const Color borderSubtle = Color(0xFFE6EAF2);
+  static const Color focusRing = Color(0xFF2455CE);
 
   /// Authority-navy modal scrim at the approved 56 percent opacity.
   static const Color scrim = Color(0x8F0B2A68);

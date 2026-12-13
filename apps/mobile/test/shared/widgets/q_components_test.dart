@@ -214,7 +214,7 @@ void main() {
       );
       expect(
         (container.decoration! as BoxDecoration).borderRadius,
-        AppRadius.pillAll,
+        AppRadius.controlAll,
       );
     });
   });

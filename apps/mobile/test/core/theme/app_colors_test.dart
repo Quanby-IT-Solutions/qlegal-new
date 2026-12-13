@@ -8,10 +8,10 @@ void main() {
   group('NotarioPH core palette', () {
     test('holds exactly the approved values', () {
       expect(AppPalette.navy, const Color(0xFF0B2A68));
-      expect(AppPalette.royalBlue, const Color(0xFF1E4DB7));
+      expect(AppPalette.royalBlue, const Color(0xFF2455CE));
       expect(AppPalette.accentRed, const Color(0xFFD71920));
       expect(AppPalette.lightBlue, const Color(0xFFE8F1FF));
-      expect(AppPalette.warmGray, const Color(0xFFF5F7FA));
+      expect(AppPalette.warmGray, const Color(0xFFEEF1F6));
       expect(AppPalette.darkGray, const Color(0xFF3A3F4B));
       expect(AppPalette.white, const Color(0xFFFFFFFF));
       expect(AppPalette.campaignSand, const Color(0xFFFFF7E6));
@@ -26,7 +26,7 @@ void main() {
       expect(AppSemanticColors.warningContainer, const Color(0xFFFFF7ED));
       expect(AppSemanticColors.error, const Color(0xFFB42318));
       expect(AppSemanticColors.errorContainer, const Color(0xFFFEF3F2));
-      expect(AppSemanticColors.info, const Color(0xFF1E4DB7));
+      expect(AppSemanticColors.info, const Color(0xFF2455CE));
       expect(AppSemanticColors.infoContainer, const Color(0xFFE8F1FF));
       expect(AppSemanticColors.textPrimary, const Color(0xFF0B2A68));
       expect(AppSemanticColors.textBody, const Color(0xFF3A3F4B));
@@ -34,8 +34,8 @@ void main() {
       expect(AppSemanticColors.disabledForeground, const Color(0xFF667085));
       expect(AppSemanticColors.disabledSurface, const Color(0xFFE4E7EC));
       expect(AppSemanticColors.borderStrong, const Color(0xFF64748B));
-      expect(AppSemanticColors.borderSubtle, const Color(0xFFD0D5DD));
-      expect(AppSemanticColors.focusRing, const Color(0xFF1E4DB7));
+      expect(AppSemanticColors.borderSubtle, const Color(0xFFE6EAF2));
+      expect(AppSemanticColors.focusRing, const Color(0xFF2455CE));
       expect(AppSemanticColors.scrim, const Color(0x8F0B2A68));
     });
   });
