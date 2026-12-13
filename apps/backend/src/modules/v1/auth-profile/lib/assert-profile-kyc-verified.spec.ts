@@ -227,6 +227,91 @@ describe("assertProfileKycVerified", () => {
 				detail: "Complete identity verification on your Profile before applying as an ENP.",
 			})
 		})
+
+		it("accepts a still-valid ENP identity when joining a meeting as client", async () => {
+			const verifiedAt = new Date("2026-10-20T10:00:00.000Z")
+			let call = 0
+			;(db.select as jest.Mock).mockImplementation(() => ({
+				from: jest.fn().mockImplementation(() => {
+					call += 1
+					const limit = jest.fn().mockResolvedValue(
+						call === 1
+							? [{ identityStatus: "unverified", identityVerifiedAt: null }]
+							: [
+									{
+										identityStatus: "verified",
+										identityVerifiedAt: verifiedAt,
+										governmentIdValidUntil: null,
+										governmentIdExpiryNoticeDismissals: [],
+										governmentIdExpiryNoticeSnoozeUntil: null,
+									},
+								]
+					)
+					return { where: jest.fn().mockReturnValue({ limit }) }
+				}),
+			}))
+
+			await expect(assertProfileKycVerified("dual-1", "client", "meeting")).resolves.toEqual({
+				ok: true,
+			})
+		})
+
+		it("accepts a still-valid ENP identity when booking as client", async () => {
+			const verifiedAt = new Date("2026-10-20T10:00:00.000Z")
+			let call = 0
+			;(db.select as jest.Mock).mockImplementation(() => ({
+				from: jest.fn().mockImplementation(() => {
+					call += 1
+					const limit = jest.fn().mockResolvedValue(
+						call === 1
+							? [{ identityStatus: "unverified", identityVerifiedAt: null }]
+							: [
+									{
+										identityStatus: "verified",
+										identityVerifiedAt: verifiedAt,
+										governmentIdValidUntil: null,
+										governmentIdExpiryNoticeDismissals: [],
+										governmentIdExpiryNoticeSnoozeUntil: null,
+									},
+								]
+					)
+					return { where: jest.fn().mockReturnValue({ limit }) }
+				}),
+			}))
+
+			await expect(assertProfileKycVerified("dual-1", "client", "booking")).resolves.toEqual({
+				ok: true,
+			})
+		})
+
+		it("does not accept ENP identity for applyEnp when client is unverified", async () => {
+			mockSelectLimit([{ identityStatus: "unverified" }])
+
+			await expect(assertProfileKycVerified("dual-1", "client", "applyEnp")).resolves.toEqual({
+				ok: false,
+				detail: "Complete identity verification on your Profile before applying as an ENP.",
+			})
+			// Only the client profile is queried; no ENP fallback for applyEnp.
+			expect(db.select).toHaveBeenCalledTimes(1)
+		})
+
+		it("rejects meeting when client and ENP are both unverified", async () => {
+			let call = 0
+			;(db.select as jest.Mock).mockImplementation(() => ({
+				from: jest.fn().mockImplementation(() => {
+					call += 1
+					const limit = jest
+						.fn()
+						.mockResolvedValue([{ identityStatus: "unverified", identityVerifiedAt: null }])
+					return { where: jest.fn().mockReturnValue({ limit }) }
+				}),
+			}))
+
+			await expect(assertProfileKycVerified("dual-1", "client", "meeting")).resolves.toEqual({
+				ok: false,
+				detail: "Complete identity verification on your Profile before joining this meeting.",
+			})
+		})
 	})
 })
 
