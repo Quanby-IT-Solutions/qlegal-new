@@ -419,15 +419,15 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
-		label: "ENP Performance",
-		shortLabel: "ENP perf",
-		href: "/admin/enp-performance" as Route,
-		roles: ["super_admin"],
-	},
-	{
 		label: "Session usage",
 		shortLabel: "Sessions",
 		href: "/admin/session-usage" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "ENP Performance",
+		shortLabel: "ENP perf",
+		href: "/admin/enp-performance" as Route,
 		roles: ["super_admin"],
 	},
 	{

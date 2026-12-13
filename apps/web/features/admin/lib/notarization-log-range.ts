@@ -32,6 +32,26 @@ export function rangeForPreset(
 	return { from: `${today.slice(0, 8)}01`, to: today }
 }
 
+const LOG_PRESET_IDS: Exclude<NotarizationLogPreset, "custom">[] = [
+	"today",
+	"yesterday",
+	"last7",
+	"month",
+]
+
+/** Match a from/to window to a logs preset, else custom (e.g. ENP week or yearly MTD). */
+export function presetForRange(
+	from: string,
+	to: string,
+	now = new Date()
+): NotarizationLogPreset {
+	for (const id of LOG_PRESET_IDS) {
+		const range = rangeForPreset(id, now)
+		if (range.from === from && range.to === to) return id
+	}
+	return "custom"
+}
+
 export function formatRangeLabel(from: string, to: string): string {
 	const fmt = new Intl.DateTimeFormat("en-PH", {
 		timeZone: "UTC",

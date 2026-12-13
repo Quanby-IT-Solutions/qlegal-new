@@ -997,7 +997,7 @@ export const adminContract = {
 		.route({
 			method: "GET",
 			path: "/admin/analytics/top-enps-by-notarizations",
-			summary: "Top 10 ENPs by completed notarizations for daily, weekly, or yearly Manila windows",
+			summary: "Top 10 ENPs by completed notarizations for daily, weekly, monthly, or yearly Manila windows",
 			tags: ["Admin"],
 		})
 		.input(AdminTopEnpsByNotarizationsInputSchema)

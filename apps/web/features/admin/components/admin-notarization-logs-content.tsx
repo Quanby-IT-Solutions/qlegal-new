@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useQueryClient } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
@@ -82,6 +83,15 @@ import {
 } from "@/features/admin/lib/notarization-log-range"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
+type AdminNotarizationLogsContentProps = {
+	initialEnpUserId?: string
+	initialEnpName?: string
+	initialFrom?: string
+	initialTo?: string
+	initialCompletionStatus?: NotarizationLogRow["completionStatus"]
+	initialPreset?: NotarizationLogPreset
+}
+
 const PAGE_SIZE = 25
 const EXPORT_LIMIT = 2000
 
@@ -119,19 +129,28 @@ function completionVariant(
 	return "secondary"
 }
 
-export function AdminNotarizationLogsContent() {
+export function AdminNotarizationLogsContent({
+	initialEnpUserId,
+	initialEnpName,
+	initialFrom,
+	initialTo,
+	initialCompletionStatus,
+	initialPreset,
+}: AdminNotarizationLogsContentProps = {}) {
 	const today = manilaToday()
-	const initial = rangeForPreset("today")
-	const [preset, setPreset] = React.useState<NotarizationLogPreset>("today")
-	const [from, setFrom] = React.useState(initial.from)
-	const [to, setTo] = React.useState(initial.to)
+	const fallbackRange = rangeForPreset("today")
+	const [preset, setPreset] = React.useState<NotarizationLogPreset>(initialPreset ?? "today")
+	const [from, setFrom] = React.useState(initialFrom ?? fallbackRange.from)
+	const [to, setTo] = React.useState(initialTo ?? fallbackRange.to)
 	const [searchDraft, setSearchDraft] = React.useState("")
 	const [q, setQ] = React.useState("")
-	const [enpUserId, setEnpUserId] = React.useState<string | undefined>()
+	const [enpUserId, setEnpUserId] = React.useState<string | undefined>(initialEnpUserId)
+	const enpNameFallback = initialEnpName
 	const [actType, setActType] = React.useState<NotarizationLogRow["actType"] | "all">("all")
 	const [completionStatus, setCompletionStatus] = React.useState<
 		NotarizationLogRow["completionStatus"] | "all"
-	>("all")
+	>(initialCompletionStatus ?? "all")
+	const [showDrillInBanner, setShowDrillInBanner] = React.useState(Boolean(initialEnpUserId))
 	const [scStatus, setScStatus] = React.useState<NotarizationLogRow["scStatus"] | "all">("all")
 	const [offset, setOffset] = React.useState(0)
 	const [exporting, setExporting] = React.useState<"csv" | "pdf" | null>(null)
@@ -184,6 +203,13 @@ export function AdminNotarizationLogsContent() {
 		setOffset(0)
 	}
 
+	function clearDrillInFilters() {
+		setEnpUserId(undefined)
+		setCompletionStatus("all")
+		setShowDrillInBanner(false)
+		setOffset(0)
+	}
+
 	async function exportLogs(kind: "csv" | "pdf") {
 		setExporting(kind)
 		try {
@@ -207,16 +233,44 @@ export function AdminNotarizationLogsContent() {
 	const enpOptions = React.useMemo(() => {
 		const options = data?.enpOptions ?? []
 		if (enpUserId && !options.some(option => option.enpUserId === enpUserId)) {
-			return [{ enpUserId, enpName: "Selected notary" }, ...options]
+			return [{ enpUserId, enpName: enpNameFallback?.trim() || "Selected notary" }, ...options]
 		}
 		return options
-	}, [data?.enpOptions, enpUserId])
+	}, [data?.enpOptions, enpNameFallback, enpUserId])
 	const singleDay = from === to
 	const pageStart = data && data.total > 0 ? data.offset + 1 : 0
 	const pageEnd = data ? Math.min(data.offset + data.rows.length, data.total) : 0
 
+	const drillInName =
+		enpOptions.find(option => option.enpUserId === enpUserId)?.enpName ??
+		enpNameFallback ??
+		"selected notary"
+
 	return (
 		<div className="space-y-6">
+			{showDrillInBanner && enpUserId ? (
+				<div className="bg-muted/40 flex flex-col gap-2 rounded-lg border px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
+					<p>
+						Completed notarizations for{" "}
+						<span className="text-foreground font-medium">{drillInName}</span>
+						{" · "}
+						{formatRangeLabel(from, to)}
+					</p>
+					<div className="flex flex-wrap gap-2">
+						<Button
+							nativeButton={false}
+							size="sm"
+							variant="ghost"
+							render={<Link href="/admin/enp-performance" />}
+						>
+							Back to ENP Performance
+						</Button>
+						<Button type="button" size="sm" variant="outline" onClick={clearDrillInFilters}>
+							Clear filters
+						</Button>
+					</div>
+				</div>
+			) : null}
 			<Card>
 				<CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<CardTitle>Period</CardTitle>

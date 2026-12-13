@@ -32,6 +32,28 @@ describe("enp-performance-range", () => {
 		})
 	})
 
+	it("monthly is month-to-date with prior month same day", () => {
+		const now = new Date("2026-03-15T12:00:00+08:00")
+		expect(rangeForEnpPerformancePeriod("monthly", now)).toEqual({
+			period: "monthly",
+			from: "2026-03-01",
+			to: "2026-03-15",
+			priorFrom: "2026-02-01",
+			priorTo: "2026-02-15",
+		})
+	})
+
+	it("monthly prior period caps to last day of prior month", () => {
+		const now = new Date("2026-03-31T12:00:00+08:00")
+		expect(rangeForEnpPerformancePeriod("monthly", now)).toEqual({
+			period: "monthly",
+			from: "2026-03-01",
+			to: "2026-03-31",
+			priorFrom: "2026-02-01",
+			priorTo: "2026-02-28",
+		})
+	})
+
 	it("yearly is Jan 1 through today with prior year capped", () => {
 		const now = new Date("2026-03-15T12:00:00+08:00")
 		expect(rangeForEnpPerformancePeriod("yearly", now)).toEqual({
