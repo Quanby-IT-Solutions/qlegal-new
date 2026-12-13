@@ -34,6 +34,7 @@ class SessionLobbyScreen extends StatelessWidget {
     this.onVerifyIdentity,
     this.isVerifying = false,
     this.gateDetail,
+    this.gateTitle,
     this.onJoinAudioOnly,
     this.onGetHelp,
     this.isEndedSession = false,
@@ -48,7 +49,28 @@ class SessionLobbyScreen extends StatelessWidget {
     this.isHost = false,
     this.onMessage,
     this.deviceCheck = LobbyDeviceCheck.none,
+    this.appointmentTitle,
+    this.clientName,
+    this.enpName,
+    this.isGuest = false,
+    this.acknowledgment,
+    this.acknowledgmentPending = false,
   });
+
+  /// The notarial acknowledgment row, where this booking asks for one.
+  final Widget? acknowledgment;
+
+  /// Entry waits until it is ticked.
+  final bool acknowledgmentPending;
+
+  /// The booking's subject and parties, drawn as web's summary card. Each is omitted
+  /// when the appointment read did not carry it.
+  final String? appointmentTitle;
+  final String? clientName;
+  final String? enpName;
+
+  /// An invited signer, who gets web's invitation sentence.
+  final bool isGuest;
 
   /// What the lobby's own camera and microphone test can show (`WN-280`).
   ///
@@ -123,6 +145,9 @@ class SessionLobbyScreen extends StatelessWidget {
   /// failed. Both beat the general copy, and for the same reason: they are the only
   /// descriptions of this particular refusal that are certainly accurate.
   final String? gateDetail;
+
+  /// A heading specific to [gate], where there is one.
+  final String? gateTitle;
 
   /// NFR-OFF-05's fallback, offered only where the provider supports it.
   final VoidCallback? onJoinAudioOnly;
@@ -241,7 +266,7 @@ class SessionLobbyScreen extends StatelessWidget {
     // because it is the only description of this refusal that is certainly accurate
     // (`WN-191`).
     LobbyGate() => (
-      title: l10n.vidLobbyGateBlockedTitle,
+      title: gateTitle ?? l10n.vidLobbyGateBlockedTitle,
       body: gateDetail ?? l10n.vidLobbyGateBlockedBody,
     ),
     // No gate refused: the join itself did not go through. **The reason belongs here**
@@ -324,15 +349,31 @@ class SessionLobbyScreen extends StatelessWidget {
         analyticsAction: 'lobby_unavailable_reschedule',
       ),
       children: <Widget>[
-        Text(copy.title, style: theme.textTheme.headlineMedium),
-        const SizedBox(height: AppSpacing.sm),
-        Text(copy.body, style: theme.textTheme.bodyLarge),
+        LobbyPageHeader(isGuest: isGuest),
+        const SizedBox(height: AppSpacing.md),
+        LobbyCard(
+          child: Padding(
+            padding: AppLayout.cardPadding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(copy.title, style: theme.textTheme.titleLarge),
+                const SizedBox(height: AppSpacing.sm),
+                Text(copy.body, style: theme.textTheme.bodyMedium),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
 
   Widget _lobby(BuildContext context, ThemeData theme, AppL10n l10n) {
-    final bool canJoin = readiness.canJoin && entryAllowed && !isEntering;
+    final bool canJoin =
+        readiness.canJoin &&
+        entryAllowed &&
+        !acknowledgmentPending &&
+        !isEntering;
     final bool stacksCompactRows =
         MediaQuery.textScalerOf(
           context,
@@ -356,12 +397,17 @@ class SessionLobbyScreen extends StatelessWidget {
     );
 
     return QFormLayout(
-      primaryAction: ColoredBox(
+      primaryAction: DecoratedBox(
         key: const Key('lobby-actions'),
         // QButton's disabled reason is rendered below its tinted disabled fill. Giving
         // the complete action/reason pair an opaque surface keeps that small copy at AA
         // contrast without duplicating the shared control or changing its semantics.
-        color: theme.colorScheme.surfaceContainerLowest,
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerLowest,
+          border: Border(
+            top: BorderSide(color: theme.colorScheme.outlineVariant),
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.xxs),
           child: Column(
@@ -398,7 +444,10 @@ class SessionLobbyScreen extends StatelessWidget {
                     ? null
                     : entryMessage ??
                           readiness.joinBlockedReasonOf(l10n) ??
-                          l10n.vidReadinessPending,
+                          (acknowledgmentPending
+                              ? 'Confirm the notarial acknowledgment before '
+                                    'entering this session.'
+                              : l10n.vidReadinessPending),
                 analyticsAction: 'join_session',
               ),
               if (entryAllowed && entryMessage != null)
@@ -415,118 +464,94 @@ class SessionLobbyScreen extends StatelessWidget {
         ),
       ),
       children: <Widget>[
-        Semantics(
-          header: true,
-          // What a screen reader hears is what the card shows (CON copy sweep): this read
-          // "Your notary session is ready!" on a consultation whose card said otherwise.
-          label: consultation == null
-              ? isHost
-                    ? '${l10n.vidLobbyHostTitle} ${l10n.vidLobbyHostSubtitle}'
-                    : '${l10n.vidLobbyTitle} ${l10n.vidLobbySubtitle}'
-              : '${l10n.vidLobbyConsultationTitle} '
-                    '${consultation!.headline(l10n)}',
-          excludeSemantics: true,
-          child: QCard(
-            key: const Key('lobby-session-summary'),
-            tone: QCardTone.tinted,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                const QIcon(QIcons.videoSession, size: AppSizing.iconLg),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  consultation == null
-                      ? (isHost ? l10n.vidLobbyHostTitle : l10n.vidLobbyTitle)
-                      : l10n.vidLobbyConsultationTitle,
-                  style: theme.textTheme.headlineMedium,
+        LobbyPageHeader(isGuest: isGuest),
+        const SizedBox(height: AppSpacing.sm),
+        _summary(theme, l10n),
+        const SizedBox(height: AppSpacing.sm),
+
+        // Web's "Ready to join" card: every check and confirmation is one row of it.
+        LobbyCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.xs,
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  switch (consultation) {
-                    null =>
-                      isHost
-                          ? l10n.vidLobbyHostSubtitle
-                          : l10n.vidLobbySubtitle,
-                    final LobbyConsultation c => c.headline(l10n),
-                  },
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Ready to join',
+                    style: theme.textTheme.titleMedium,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                Divider(color: theme.colorScheme.outlineVariant),
-                const SizedBox(height: AppSpacing.sm),
-                // **The ENP's own schedule, or no line at all** (`WN-244`). Annex A-2
-                // screen 6 shows the time because the time is the point: a user is being
-                // asked to join something they booked. Printing the current clock instead
-                // answered the question wrongly rather than leaving it open.
-                if (scheduledAt case final DateTime at) ...<Widget>[
-                  Wrap(
-                    spacing: AppSpacing.md,
-                    runSpacing: AppSpacing.xs,
-                    children: <Widget>[
-                      SessionLobbyIconLine(
-                        icon: QIcons.calendar,
-                        text: PhFormats.date(at),
-                      ),
-                      SessionLobbyIconLine(
-                        icon: QIcons.clock,
-                        text: PhFormats.time(at),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                ],
-                Text(
-                  // **The length that was actually booked, where there is one.** The
-                  // generic sentence is an estimate of a notarisation, and it was shown
-                  // over every booking regardless — a 90-minute consultation included,
-                  // which is the same defect as the date above (`WN-244`, CON-11).
-                  //
-                  // A consultation keeps its own sentence (CON-11): it is the product
-                  // whose length the client chose and paid for, so it is named as the
-                  // booking rather than as this session's duration. A notarisation that
-                  // states a length gets the neutral one, and only a booking that states
-                  // no length at all falls back to the estimate.
-                  switch ((consultation, durationMinutes)) {
-                    (LobbyConsultation(minutes: final int minutes), _) =>
-                      l10n.vidLobbyConsultationLength(
-                        ConsultationDuration.labelOf(l10n, minutes),
-                      ),
-                    (_, final int minutes) => l10n.vidLobbyBookedFor(
-                      ConsultationDuration.labelOf(l10n, minutes),
-                    ),
-                    _ => l10n.vidLobbyDuration,
-                  },
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+              ),
+              // FR-VID-01 — the checks, each with its state in words and a one-line fix.
+              for (final ReadinessCheck check in ReadinessCheck.values)
+                KeyedSubtree(
+                  key: check == ReadinessCheck.microphone
+                      ? const Key('lobby-microphone-check')
+                      : check == ReadinessCheck.values.last
+                      ? const Key('lobby-last-readiness-check')
+                      : null,
+                  child: SessionLobbyCheckRow(
+                    result:
+                        readiness.resultFor(check) ??
+                        CheckResult.checking(check),
+                    onOpenSettings: onOpenSettings,
+                    onVerifyIdentity: onVerifyIdentity,
+                    isVerifying: isVerifying,
+                    stacksContent: stacksCompactRows,
                   ),
                 ),
-              ],
-            ),
+              // FR-VID-02 — confirmed by the user, not inferred. A preview nobody looked
+              // at is not a check.
+              SessionLobbyConfirmation(
+                title: l10n.vidSelfViewTitle,
+                confirmLabel: l10n.vidSelfViewConfirm,
+                isConfirmed: readiness.hasConfirmedSelfView,
+                onConfirm: onConfirmSelfView,
+                analyticsAction: 'confirm_self_view',
+                // The picture the question is about (`WN-280`). Absent where the camera
+                // could not be opened — and the note then says so.
+                evidence: deviceCheck.selfView == null
+                    ? null
+                    : SessionLobbySelfView(
+                        view: deviceCheck.selfView!,
+                        semanticsLabel: sessionSelfViewLabel(
+                          l10n,
+                          isHost: isHost,
+                          isConsultation: consultation != null,
+                        ),
+                      ),
+                note: deviceCheck.cameraNoteOf(l10n, isHost: isHost),
+              ),
+              SessionLobbyConfirmation(
+                title: l10n.vidAudioTestTitle,
+                confirmLabel: l10n.vidAudioTestConfirm,
+                isConfirmed: readiness.hasConfirmedAudio,
+                onConfirm: onConfirmAudio,
+                analyticsAction: 'confirm_audio_test',
+                evidence: deviceCheck.isMicrophoneLive
+                    ? SessionLobbyLevelMeter(
+                        level: deviceCheck.level,
+                        isHearing: deviceCheck.hasHeardVoice,
+                      )
+                    : null,
+                note: deviceCheck.audioNoteOf(l10n, isHost: isHost),
+              ),
+              ?acknowledgment,
+              LobbyRow(
+                key: const Key('lobby-session-open-row'),
+                state: entryAllowed ? CheckState.passed : CheckState.unknown,
+                title: entryAllowed ? 'Session open' : 'Session not open yet',
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
-
-        // FR-VID-01 — the checks, each with its state in words and a one-line fix.
-        Text(l10n.vidLobbyChecksTitle, style: theme.textTheme.titleLarge),
-        const SizedBox(height: AppSpacing.xxs),
-        for (final ReadinessCheck check in ReadinessCheck.values)
-          Padding(
-            key: check == ReadinessCheck.microphone
-                ? const Key('lobby-microphone-check')
-                : check == ReadinessCheck.values.last
-                ? const Key('lobby-last-readiness-check')
-                : null,
-            padding: EdgeInsets.zero,
-            child: SessionLobbyCheckRow(
-              result: readiness.resultFor(check) ?? CheckResult.checking(check),
-              onOpenSettings: onOpenSettings,
-              onVerifyIdentity: onVerifyIdentity,
-              isVerifying: isVerifying,
-              stacksContent: stacksCompactRows,
-            ),
-          ),
         // NFR-OFF-05 — the warning and the fallback, together, because a warning without
         // an alternative is just bad news.
         if (readiness.shouldOfferAudioOnly &&
@@ -552,12 +577,14 @@ class SessionLobbyScreen extends StatelessWidget {
                   // at all, so every state that disabled it asserted. Reached less often
                   // — the card is drawn only on a poor connection — and no less fatal.
                   label: audioOnlyActionLabel ?? l10n.vidAudioOnlyJoin,
-                  onPressed: entryAllowed || isEntering
+                  onPressed:
+                      (entryAllowed && !acknowledgmentPending) || isEntering
                       ? onJoinAudioOnly
                       : null,
                   isLoading: isEntering,
                   loadingLabel: isEntering ? l10n.vidLobbyEntering : null,
-                  disabledReason: entryAllowed || isEntering
+                  disabledReason:
+                      (entryAllowed && !acknowledgmentPending) || isEntering
                       ? null
                       : entryMessage ?? l10n.vidReadinessPending,
                   analyticsAction: 'join_audio_only',
@@ -567,50 +594,140 @@ class SessionLobbyScreen extends StatelessWidget {
           ),
         ],
 
-        const SizedBox(height: AppSpacing.xl),
-        // FR-VID-02 — confirmed by the user, not inferred. A preview nobody looked at is
-        // not a check, and the first anyone should learn of a dead microphone is here.
-        SessionLobbyConfirmation(
-          title: l10n.vidSelfViewTitle,
-          confirmLabel: l10n.vidSelfViewConfirm,
-          isConfirmed: readiness.hasConfirmedSelfView,
-          onConfirm: onConfirmSelfView,
-          analyticsAction: 'confirm_self_view',
-          // The picture the question is about (`WN-280`). Absent where the camera could
-          // not be opened — and the note then says so, rather than leaving a question
-          // about a preview that is not there.
-          evidence: deviceCheck.selfView == null
-              ? null
-              : SessionLobbySelfView(
-                  view: deviceCheck.selfView!,
-                  semanticsLabel: sessionSelfViewLabel(
-                    l10n,
-                    isHost: isHost,
-                    isConsultation: consultation != null,
-                  ),
-                ),
-          note: deviceCheck.cameraNoteOf(l10n, isHost: isHost),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        SessionLobbyConfirmation(
-          title: l10n.vidAudioTestTitle,
-          confirmLabel: l10n.vidAudioTestConfirm,
-          isConfirmed: readiness.hasConfirmedAudio,
-          onConfirm: onConfirmAudio,
-          analyticsAction: 'confirm_audio_test',
-          evidence: deviceCheck.isMicrophoneLive
-              ? SessionLobbyLevelMeter(
-                  level: deviceCheck.level,
-                  isHearing: deviceCheck.hasHeardVoice,
-                )
-              : null,
-          note: deviceCheck.audioNoteOf(l10n, isHost: isHost),
-        ),
         if (unpinsSecondary) ...<Widget>[
           const SizedBox(height: AppSpacing.xl),
           secondary,
         ],
       ],
+    );
+  }
+
+  /// The booking: what it is, when, and who is in it.
+  Widget _summary(ThemeData theme, AppL10n l10n) {
+    final bool hasParties = clientName != null || enpName != null;
+    return LobbyCard(
+      key: const Key('lobby-session-summary'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (appointmentTitle != null) ...<Widget>[
+              const LobbyEyebrow(
+                label: 'Title',
+                hint: 'Subject of this booking.',
+              ),
+              Text(appointmentTitle!, style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            if (hasParties) ...<Widget>[
+              const LobbyEyebrow(
+                label: 'Participants',
+                hint: 'Parties joining this booking.',
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              LobbyParticipants(
+                tiles: <LobbyParticipantTile>[
+                  if (clientName != null)
+                    LobbyParticipantTile(role: 'Client', name: clientName!),
+                  if (enpName != null)
+                    LobbyParticipantTile(
+                      role: 'Electronic Notary Public',
+                      name: enpName!,
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            Semantics(
+              header: true,
+              // What a screen reader hears is what the card shows (CON copy sweep): this read
+              // "Your notary session is ready!" on a consultation whose card said otherwise.
+              label: consultation == null
+                  ? isHost
+                        ? '${l10n.vidLobbyHostTitle} ${l10n.vidLobbyHostSubtitle}'
+                        : '${l10n.vidLobbyTitle} ${l10n.vidLobbySubtitle}'
+                  : '${l10n.vidLobbyConsultationTitle} '
+                        '${consultation!.headline(l10n)}',
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    consultation == null
+                        ? (isHost ? l10n.vidLobbyHostTitle : l10n.vidLobbyTitle)
+                        : l10n.vidLobbyConsultationTitle,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    switch (consultation) {
+                      null =>
+                        isHost
+                            ? l10n.vidLobbyHostSubtitle
+                            : l10n.vidLobbySubtitle,
+                      final LobbyConsultation c => c.headline(l10n),
+                    },
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  // **The ENP's own schedule, or no line at all** (`WN-244`). Annex A-2
+                  // screen 6 shows the time because the time is the point: a user is being
+                  // asked to join something they booked. Printing the current clock instead
+                  // answered the question wrongly rather than leaving it open.
+                  if (scheduledAt case final DateTime at) ...<Widget>[
+                    Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.xs,
+                      children: <Widget>[
+                        SessionLobbyIconLine(
+                          icon: QIcons.calendar,
+                          text: PhFormats.date(at),
+                        ),
+                        SessionLobbyIconLine(
+                          icon: QIcons.clock,
+                          text: PhFormats.time(at),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                  ],
+                  Text(
+                    // **The length that was actually booked, where there is one.** The
+                    // generic sentence is an estimate of a notarisation, and it was shown
+                    // over every booking regardless — a 90-minute consultation included,
+                    // which is the same defect as the date above (`WN-244`, CON-11).
+                    //
+                    // A consultation keeps its own sentence (CON-11): it is the product
+                    // whose length the client chose and paid for, so it is named as the
+                    // booking rather than as this session's duration. A notarisation that
+                    // states a length gets the neutral one, and only a booking that states
+                    // no length at all falls back to the estimate.
+                    switch ((consultation, durationMinutes)) {
+                      (LobbyConsultation(minutes: final int minutes), _) =>
+                        l10n.vidLobbyConsultationLength(
+                          ConsultationDuration.labelOf(l10n, minutes),
+                        ),
+                      (_, final int minutes) => l10n.vidLobbyBookedFor(
+                        ConsultationDuration.labelOf(l10n, minutes),
+                      ),
+                      _ => l10n.vidLobbyDuration,
+                    },
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

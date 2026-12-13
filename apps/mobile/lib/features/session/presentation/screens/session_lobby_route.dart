@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
@@ -16,6 +18,9 @@ import 'package:mobile/features/delivery/presentation/screens/completion_screen.
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
+import 'package:mobile/features/session/data/edst_receipts_client.dart';
+import 'package:mobile/features/session/presentation/widgets/session_edst_sheet.dart';
+import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/liveness/presentation/daily_liveness_controller.dart';
 import 'package:mobile/features/session/data/http_session_liveness.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
@@ -32,6 +37,8 @@ import 'package:mobile/features/session/presentation/screens/notarial_session_ro
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
 import 'package:mobile/features/session/presentation/widgets/session_lobby_sections.dart';
 import 'package:mobile/features/session/domain/session_appointment.dart';
+import 'package:mobile/features/session/data/lobby_attestation_client.dart';
+import 'package:mobile/features/session/presentation/widgets/session_lobby_acknowledgment.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 
 part 'session_lobby_route.g.dart';
@@ -140,6 +147,51 @@ Future<SessionAppointment> sessionAppointment(
 SessionLivenessClient sessionLivenessClient(Ref ref) =>
     HttpSessionLivenessClient(ref.watch(dioProvider));
 
+/// The gates whose refusal is shown as soon as it is known: no readiness check can
+/// change the answer, so offering Join would only end in this sentence.
+const Set<LobbyGate> _closedOnArrival = <LobbyGate>{
+  LobbyGate.signerSlotNotOpen,
+  LobbyGate.inviteWrongAccount,
+  LobbyGate.inviteBoundToOtherAccount,
+  LobbyGate.notarizationUnavailable,
+};
+
+/// Words for the gates the Copy Deck has none for yet. Null keeps the general copy.
+({String title, String body})? lobbyGateCopy(LobbyDecision decision) {
+  final String? email = decision.invitedEmailMasked;
+  return switch (decision.gate) {
+    LobbyGate.signerSlotNotOpen => (
+      title: 'Not your signing time yet',
+      body: switch (decision.opensAt) {
+        final DateTime at =>
+          'You can join from ${PhFormats.dateTime(at)}. Open this session again '
+              'then.',
+        null => 'Open this session again at your scheduled time.',
+      },
+    ),
+    LobbyGate.inviteWrongAccount => (
+      title: 'Use the invited email',
+      body:
+          'This invite is for ${email ?? 'a different email address'}. Sign '
+          'out, then ${decision.inviteeHasAccount == false ? 'sign up' : 'sign in'} '
+          'with that email to join.',
+    ),
+    LobbyGate.inviteBoundToOtherAccount => (
+      title: 'Invite already accepted',
+      body:
+          '${email == null ? 'This invite' : 'The invite for $email'} was '
+          'accepted by another account. Ask the notary to send a new invite.',
+    ),
+    LobbyGate.notarizationUnavailable => (
+      title: 'Notarization unavailable',
+      body:
+          decision.detail ??
+          'Notarization is unavailable for this appointment. Contact support.',
+    ),
+    _ => null,
+  };
+}
+
 /// VID-1's route — the lobby (FR-VID-01..03).
 class SessionLobbyRoute extends ConsumerStatefulWidget {
   const SessionLobbyRoute({super.key, this.appointmentId});
@@ -200,6 +252,78 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
 
   /// Purpose, time and length (CON-8). Null until the gate has been asked.
   SessionAppointment? _appointment;
+
+  /// Web's lobby acknowledgment: what to read, and whether the box is ticked.
+  LobbyAcknowledgment? _acknowledgment;
+  bool _acknowledged = false;
+  final TextEditingController _statement = TextEditingController();
+
+  bool get _acknowledgmentPending => _acknowledgment != null && !_acknowledged;
+
+  /// Only a standard remote or hybrid notarisation asks (web
+  /// `renSessionAttestationRequired`); guests are asked in the meeting.
+  Future<void> _loadAcknowledgment(
+    String appointmentId,
+    SessionAppointment appointment,
+    String? participantRole,
+  ) async {
+    final String? viewer = ref.read(currentUserProvider)?.id;
+    if (viewer == null ||
+        participantRole == 'guest_signer' ||
+        appointment.kind != 'standard' ||
+        appointment.isConsultation ||
+        (appointment.sessionMode != SessionMode.remote &&
+            appointment.sessionMode != SessionMode.hybrid)) {
+      return;
+    }
+    try {
+      final LobbyAcknowledgment? found = await ref
+          .read(lobbyAttestationClientProvider)
+          .load(
+            appointmentId,
+            role: viewer == appointment.enpId ? 'enp' : 'principal',
+            viewerId: viewer,
+          );
+      if (!mounted || found == null) return;
+      setState(() {
+        _acknowledgment = found;
+        _acknowledged = found.isRecorded;
+        _statement.text = found.text;
+      });
+    } on Object catch (error) {
+      // Not read, so not asked for here: the meeting still asks before signing.
+      QDiagnostics.debugPrint('[lobby] acknowledgment not read: $error');
+    }
+  }
+
+  /// Files it before entry. False, with the server's sentence shown, when it refused.
+  Future<bool> _recordAcknowledgment(String appointmentId) async {
+    final LobbyAcknowledgment? asked = _acknowledgment;
+    final String? viewer = ref.read(currentUserProvider)?.id;
+    if (asked == null || asked.isRecorded || viewer == null) return true;
+    try {
+      await ref
+          .read(lobbyAttestationClientProvider)
+          .record(
+            appointmentId,
+            role: asked.role,
+            viewerId: viewer,
+            editedText: asked.role == 'enp' ? _statement.text : null,
+          );
+      return true;
+    } on Object catch (error) {
+      if (!mounted) return false;
+      final Object? body = error is DioException ? error.response?.data : null;
+      final Object? message = body is Map ? body['message'] : null;
+      setState(() {
+        _acknowledged = false;
+        _joinFailure = message is String && message.isNotEmpty
+            ? message
+            : 'Could not record your notarial acknowledgment.';
+      });
+      return false;
+    }
+  }
 
   bool get _isHost =>
       _hostEntry?.isAssignedEnp == true || _decision?.participantRole == 'enp';
@@ -348,6 +472,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
 
   @override
   void dispose() {
+    _statement.dispose();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_previewChanges?.cancel());
     _previewChanges = null;
@@ -719,7 +844,17 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
           _appointment = appointment;
           _hostEntry = hostEntry;
           _entryError = null;
+          if (_closedOnArrival.contains(decision.gate)) _available = false;
         });
+        if (decision.gate.isAdmitted) {
+          unawaited(
+            _loadAcknowledgment(
+              appointmentId,
+              appointment,
+              decision.participantRole,
+            ),
+          );
+        }
       }
       // **Shown the moment it is known, not only after a Join tap** (`session end` fix).
       // `_join` already refuses when `_decision` is closed, but nothing used to act on
@@ -850,17 +985,13 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         : null;
   }
 
-  /// The password, put on the clipboard before the document is read or reported as saved —
-  /// same pairing `_withNotarizedDocument` keeps on the live session route.
+  /// A legacy encrypted seal's password, on the clipboard for a copy opened elsewhere.
+  /// Nothing shows it (web `484e21f4a`).
   Future<void> _copyEndedDocumentPasswordIfAny() async {
     final String? password = _endedDocumentPassword;
     if (password == null) return;
     await ref.read(clipboardWriterProvider).copy(password);
-    if (mounted) setState(() => _endedPasswordCopied = true);
   }
-
-  /// Whether the password is already on the clipboard, which changes what the panel says.
-  bool _endedPasswordCopied = false;
 
   /// Reads the sealed PDF **in the app** (`WN-265`).
   ///
@@ -911,6 +1042,38 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   /// Why the last join attempt did not go through. Null until one fails.
   String? _joinFailure;
 
+  /// Set once the server has refused a start, so the receipts it may be asking about
+  /// are all offered again (saving one also records the review a hybrid start needs).
+  bool _reviewAllReceipts = false;
+
+  /// Asks for the eDST receipts a stamped remote or hybrid session cannot start
+  /// without. False only when the notary left the form unsaved: an unreadable list is
+  /// left for the server to judge, and its refusal is shown as it says it.
+  Future<bool> _receiptsSaved(String appointmentId) async {
+    final SessionAppointment? appointment = _appointment;
+    if (appointment?.isConsultation == true ||
+        appointment?.sessionMode == SessionMode.inPerson) {
+      return true;
+    }
+    final EdstReceiptsClient client = ref.read(edstReceiptsClientProvider);
+    final EdstDocuments list;
+    try {
+      list = await client.list(appointmentId);
+    } on Object {
+      return true;
+    }
+    final List<EdstDocument> wanted = _reviewAllReceipts
+        ? list.documents
+        : list.documents.where((EdstDocument d) => !d.isSaved).toList();
+    if (!list.editable || wanted.isEmpty || !mounted) return true;
+    return SessionEdstSheet.show(
+      context,
+      client: client,
+      appointmentId: appointmentId,
+      documents: wanted,
+    );
+  }
+
   /// Joins the session, with or without publishing video (NFR-OFF-05).
   ///
   /// **One method, because it is one join.** The audio-only path differs in exactly one
@@ -920,6 +1083,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   Future<void> _join({bool withCamera = true}) async {
     final String? id = widget.appointmentId;
     if (id == null || _entering || _entryError != null) return;
+    if (_acknowledgmentPending) return;
     final AppL10n l10n = context.l10n;
     final isEnpHost =
         _hostEntry?.isAssignedEnp == true ||
@@ -930,7 +1094,21 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     });
     try {
       LobbyDecision? decision = _decision;
+      if (!await _recordAcknowledgment(id)) return;
+      if (!mounted) return;
       if (isEnpHost) {
+        if (_hostEntry?.needsStart == true) {
+          final bool saved = await _receiptsSaved(id);
+          if (!mounted) return;
+          if (!saved) {
+            setState(
+              () => _joinFailure =
+                  'Save the eDST transaction number, payment date, and ATC code '
+                  'before starting this session.',
+            );
+            return;
+          }
+        }
         decision = await ref
             .read(sessionJoinClientProvider)
             .startEnpSession(id);
@@ -998,6 +1176,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       );
     } on Object catch (error) {
       if (mounted) {
+        if (error is SessionStartException) _reviewAllReceipts = true;
         setState(() {
           _available = isEnpHost;
           _joinFailure = error is SessionStartException
@@ -1043,6 +1222,13 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       );
     }
 
+    final LobbyDecision? refused = _decision?.gate.isAdmitted == false
+        ? _decision
+        : null;
+    final ({String title, String body})? gateCopy = refused == null
+        ? null
+        : lobbyGateCopy(refused);
+
     return Scaffold(
       body: SessionLobbyScreen(
         readiness: _readiness,
@@ -1056,13 +1242,29 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         // thing to disagree.
         scheduledAt: _appointment?.scheduledAt,
         durationMinutes: _appointment?.durationMinutes,
+        appointmentTitle: _appointment?.title,
+        clientName: _appointment?.clientName,
+        enpName: _appointment?.enpName,
+        isGuest: _decision?.participantRole == 'guest_signer',
+        acknowledgmentPending: _acknowledgmentPending,
+        acknowledgment: switch (_acknowledgment) {
+          null => null,
+          final LobbyAcknowledgment asked => SessionLobbyAcknowledgment(
+            statement: asked.text,
+            acknowledged: _acknowledged,
+            locked: asked.isRecorded,
+            editor: asked.role == 'enp' ? _statement : null,
+            onChanged: (bool value) => setState(() => _acknowledged = value),
+          ),
+        },
         isAvailable: _available,
         // **Only when the gate is what closed it.** `_available` also goes false when the
         // join call itself fails with INT-04 unwired, and that is a different sentence.
-        gate: _decision?.gate.isAdmitted == false ? _decision?.gate : null,
-        gateDetail: _decision?.gate.isAdmitted == false
-            ? _decision?.detail
-            : _joinFailure,
+        gate: refused?.gate,
+        gateTitle: gateCopy?.title,
+        gateDetail: refused == null
+            ? _joinFailure
+            : gateCopy?.body ?? refused.detail,
         onJoin: _join,
         primaryActionLabel: _hostEntry?.needsStart == true
             ? context.l10n.vidLobbyStart
@@ -1159,15 +1361,6 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
                     : context.go(AppRoutes.documents),
                 // Shown from the moment the file is, and under the same condition — a
                 // document that can be read is never one whose key is hidden.
-                documentPassword:
-                    _endedDocumentFetchState == _EndedDocumentFetchState.ready
-                    ? _endedDocumentPassword
-                    : null,
-                documentPasswordCopied: _endedPasswordCopied,
-                onCopyDocumentPassword: (String password) async {
-                  await ref.read(clipboardWriterProvider).copy(password);
-                  if (mounted) setState(() => _endedPasswordCopied = true);
-                },
                 isViewAvailable:
                     _endedDocumentFetchState == _EndedDocumentFetchState.ready,
                 isDownloadAvailable:

@@ -9,7 +9,7 @@ import 'package:mobile/features/session/domain/session_appointment.dart';
 
 /// Why the server will or will not let this user into the lobby.
 ///
-/// Transcribed from `LobbyCheckResultSchema`, a discriminated union of ten kinds. They are
+/// Transcribed from `LobbyCheckResultSchema`, a discriminated union. The kinds are
 /// kept **separate rather than collapsed to a boolean**: "you are not signed in", "the
 /// session has ended" and "we need to verify who you are" lead somewhere different, and a
 /// single "cannot join" would send all three users to the same dead end.
@@ -23,6 +23,18 @@ enum LobbyGate {
   identityRequired,
   inviteInvalid,
   inviteExpired,
+
+  /// The meeting is live, but this signer's own slot has not opened yet.
+  signerSlotNotOpen,
+
+  /// A guest link opened by an account that was not invited.
+  inviteWrongAccount,
+
+  /// The invited seat was already accepted by another account.
+  inviteBoundToOtherAccount,
+
+  /// The assigned notary's commission no longer allows notarial acts.
+  notarizationUnavailable,
 
   /// A kind this build does not know. **Not admitted** — an unrecognised gate is not an
   /// open one.
@@ -40,6 +52,11 @@ enum LobbyGate {
     'identity_required' => LobbyGate.identityRequired,
     'guest_invite_invalid' => LobbyGate.inviteInvalid,
     'guest_invite_expired' => LobbyGate.inviteExpired,
+    'signer_slot_not_open' => LobbyGate.signerSlotNotOpen,
+    'guest_invite_wrong_account' => LobbyGate.inviteWrongAccount,
+    'guest_invite_bound_to_other_account' =>
+      LobbyGate.inviteBoundToOtherAccount,
+    'notarization_unavailable' => LobbyGate.notarizationUnavailable,
     _ => LobbyGate.unrecognised,
   };
 }
@@ -55,9 +72,21 @@ class LobbyDecision {
     this.participantRole,
     this.detail,
     this.status,
+    this.opensAt,
+    this.invitedEmailMasked,
+    this.inviteeHasAccount,
   });
 
   final LobbyGate gate;
+
+  /// When this signer may join, with [LobbyGate.signerSlotNotOpen].
+  final DateTime? opensAt;
+
+  /// The invited address, masked by the server, for the two guest account gates.
+  final String? invitedEmailMasked;
+
+  /// With [LobbyGate.inviteWrongAccount]: sign in rather than sign up.
+  final bool? inviteeHasAccount;
 
   /// The server's own sentence about why it refused (`WN-191`).
   ///
@@ -107,6 +136,9 @@ class LobbyDecision {
             ? detail.trim()
             : null,
         status: json['status'] as String?,
+        opensAt: DateTime.tryParse(json['opensAt'] as String? ?? ''),
+        invitedEmailMasked: json['invitedEmailMasked'] as String?,
+        inviteeHasAccount: json['inviteeHasAccount'] as bool?,
       );
     }
     return LobbyDecision(
@@ -326,8 +358,9 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
 
   final Dio _dio;
 
-  /// Appointments whose lobby check came back `ok`, this run.
-  final Set<String> _admitted = <String>{};
+  /// Appointments whose lobby check came back `ok` this run, with the role the server
+  /// gave: a guest signer's token comes from a different route.
+  final Map<String, String?> _admitted = <String, String?>{};
 
   static String get lobbyCheckEndpoint =>
       '${ApiConstants.versionedUrl}/sessions/lobby-check';
@@ -335,12 +368,15 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
       '${ApiConstants.versionedUrl}/sessions/location/lobby-status';
   static String get joinTokenEndpoint =>
       '${ApiConstants.versionedUrl}/sessions/join-token';
+  static String get guestJoinTokenEndpoint =>
+      '${ApiConstants.versionedUrl}/sessions/guest/join-token';
   static String get locationVerifyEndpoint =>
       '${ApiConstants.versionedUrl}/sessions/location/verify';
   static String get vpnCheckEndpoint =>
       '${ApiConstants.versionedUrl}/sessions/location/vpn-check';
 
-  bool hasAdmitted(String appointmentId) => _admitted.contains(appointmentId);
+  bool hasAdmitted(String appointmentId) =>
+      _admitted.containsKey(appointmentId);
 
   @override
   Future<LobbyDecision> lobbyCheck(String appointmentId) async {
@@ -356,7 +392,7 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
     // Admission is granted and withdrawn by the same call, so a check that later comes
     // back `session_ended` closes the door it once opened.
     if (decision.gate.isAdmitted) {
-      _admitted.add(appointmentId);
+      _admitted[appointmentId] = decision.participantRole;
     } else {
       _admitted.remove(appointmentId);
     }
@@ -440,10 +476,24 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
           'This session is outside its scheduled start window. Check the appointment schedule.',
         );
       }
-      await _dio.put<Object?>(
-        '${ApiConstants.versionedUrl}/appointments/${Uri.encodeComponent(appointmentId)}/status',
-        data: <String, Object?>{'status': 'in_session'},
-      );
+      try {
+        await _dio.put<Object?>(
+          '${ApiConstants.versionedUrl}/appointments/${Uri.encodeComponent(appointmentId)}/status',
+          data: <String, Object?>{'status': 'in_session'},
+        );
+      } on DioException catch (error) {
+        // A refused start states what to fix (unsaved eDST receipts, unset signer
+        // modes). That sentence is the only way the notary learns it.
+        final int? code = error.response?.statusCode;
+        final Object? body = error.response?.data;
+        final Object? message = body is Map ? body['message'] : null;
+        if ((code == 400 || code == 422) &&
+            message is String &&
+            message.trim().isNotEmpty) {
+          throw SessionStartException(message.trim());
+        }
+        rethrow;
+      }
     } else if (entry.status != 'in_session') {
       throw const SessionStartException(
         'This appointment is no longer ready to start. Refresh its details.',
@@ -517,13 +567,15 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
 
   @override
   Future<JoinTicket> issueJoinToken(String appointmentId) async {
-    if (!_admitted.contains(appointmentId)) {
+    if (!_admitted.containsKey(appointmentId)) {
       // Not a network failure — a sequencing one. Asking for a capability before the
       // checks that authorise it is the ordering FR-VID-03 exists to enforce.
       throw FailureMapper.of(FailureKind.forbidden);
     }
     final Response<Object?> response = await _dio.post<Object?>(
-      joinTokenEndpoint,
+      _admitted[appointmentId] == 'guest_signer'
+          ? guestJoinTokenEndpoint
+          : joinTokenEndpoint,
       data: <String, Object?>{'appointmentId': appointmentId},
     );
     final Object? body = response.data;

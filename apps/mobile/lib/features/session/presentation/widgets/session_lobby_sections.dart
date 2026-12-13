@@ -2,9 +2,245 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+
+/// The web lobby's card: white, 1px ring, no inner padding of its own.
+class LobbyCard extends StatelessWidget {
+  const LobbyCard({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      borderRadius: AppRadius.cardAll,
+    ),
+    child: QCard(padding: EdgeInsets.zero, child: child),
+  );
+}
+
+/// "Session lobby" and the one sentence under it, as web's header.
+class LobbyPageHeader extends StatelessWidget {
+  const LobbyPageHeader({super.key, this.isGuest = false});
+
+  final bool isGuest;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text('Session lobby', style: theme.textTheme.titleLarge),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          isGuest
+              ? 'You were invited to join a live notarization. Complete the '
+                    'checks below, then enter the meeting.'
+              : 'Confirm each step below before opening the encrypted meeting '
+                    'room.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A small capitals heading over a group in the booking card ("PARTICIPANTS").
+class LobbyEyebrow extends StatelessWidget {
+  const LobbyEyebrow({super.key, required this.label, this.hint});
+
+  final String label;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final TextStyle? style = theme.textTheme.labelSmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Wrap(
+      spacing: AppSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        Text(label.toUpperCase(), style: style),
+        if (hint != null)
+          Text(
+            hint!,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// One party to the booking: web's muted tile with a role over a name.
+class LobbyParticipantTile extends StatelessWidget {
+  const LobbyParticipantTile({
+    super.key,
+    required this.role,
+    required this.name,
+  });
+
+  final String role;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainer,
+        borderRadius: AppRadius.controlAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              role.toUpperCase(),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(name, style: theme.textTheme.titleSmall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Web's two-column participants grid. One column from 150% text, where two would split
+/// words.
+class LobbyParticipants extends StatelessWidget {
+  const LobbyParticipants({super.key, required this.tiles});
+
+  final List<LobbyParticipantTile> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool stacks =
+        MediaQuery.textScalerOf(context).scale(AppSpacing.md) >=
+        AppSpacing.md * 1.5;
+    if (stacks || tiles.length < 2) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.xs,
+        children: tiles,
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.xs,
+      children: <Widget>[
+        for (final LobbyParticipantTile tile in tiles) Expanded(child: tile),
+      ],
+    );
+  }
+}
+
+/// The 24dp mark that leads a checklist row (web's `LobbyCheckRowIcon`). Each state has
+/// its own shape, so it survives a greyscale render (SF-07). Nothing animates.
+class LobbyStateMark extends StatelessWidget {
+  const LobbyStateMark({super.key, required this.state});
+
+  final CheckState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final QSemanticColors semantic = context.semanticColors;
+    final (Color colour, IconData icon) = switch (state) {
+      CheckState.passed => (semantic.success, Icons.check_circle),
+      CheckState.failed => (theme.colorScheme.error, Icons.error),
+      CheckState.checking => (
+        theme.colorScheme.primary,
+        Icons.pending_outlined,
+      ),
+      CheckState.unknown => (semantic.warning, Icons.radio_button_unchecked),
+    };
+    return ExcludeSemantics(
+      child: Icon(icon, size: AppSizing.iconMd, color: colour),
+    );
+  }
+}
+
+/// A row of the "Ready to join" card: hairline above, mark, then title and content.
+class LobbyRow extends StatelessWidget {
+  const LobbyRow({
+    super.key,
+    required this.state,
+    required this.title,
+    this.status,
+    this.trailing,
+    this.children = const <Widget>[],
+  });
+
+  final CheckState state;
+  final String title;
+  final Widget? status;
+  final Widget? trailing;
+
+  /// Lined up under the title, as web insets them.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.xs,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            LobbyStateMark(state: state),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(title, style: theme.textTheme.titleSmall),
+                  ?status,
+                  ...children,
+                ],
+              ),
+            ),
+            if (trailing != null) ...<Widget>[
+              const SizedBox(width: AppSpacing.xs),
+              trailing!,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class SessionLobbyIconLine extends StatelessWidget {
   const SessionLobbyIconLine({
@@ -57,12 +293,13 @@ class SessionLobbyCheckRow extends StatelessWidget {
     ReadinessCheck.liveness => QIcons.liveness,
   };
 
-  static QStatusTone _toneFor(CheckState state) => switch (state) {
-    CheckState.checking => QStatusTone.inProgress,
-    CheckState.passed => QStatusTone.success,
-    CheckState.failed => QStatusTone.error,
-    CheckState.unknown => QStatusTone.warning,
-  };
+  static Color _colourFor(BuildContext context, CheckState state) =>
+      switch (state) {
+        CheckState.checking => Theme.of(context).colorScheme.primary,
+        CheckState.passed => context.semanticColors.success,
+        CheckState.failed => Theme.of(context).colorScheme.error,
+        CheckState.unknown => context.semanticColors.warning,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -72,88 +309,54 @@ class SessionLobbyCheckRow extends StatelessWidget {
     final String state = result.stateLabelOf(l10n);
     final String? fix = result.fixOf(l10n);
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
-      ),
-      child: Semantics(
-        label: QSemantics.spoken(<String>[name, state, ?fix]),
-        excludeSemantics: true,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (stacksContent) ...<Widget>[
-                Row(
-                  children: <Widget>[
-                    QIcon(_iconFor(result.check), size: AppSizing.iconMd),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(name, style: theme.textTheme.titleMedium),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                QStatusBadge(label: state, tone: _toneFor(result.state)),
-              ] else
-                Row(
-                  children: <Widget>[
-                    QIcon(_iconFor(result.check), size: AppSizing.iconMd),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(name, style: theme.textTheme.titleMedium),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    QStatusBadge(label: state, tone: _toneFor(result.state)),
-                  ],
-                ),
-              if (fix != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.xs),
-                Text(fix, style: theme.textTheme.bodyMedium),
-              ],
-              if (result.needsSettings && onOpenSettings != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.xs),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: QTapTarget(
-                    child: TextButton.icon(
-                      onPressed: onOpenSettings,
-                      icon: const Icon(
-                        Icons.settings_outlined,
-                        size: AppSizing.iconSm,
-                      ),
-                      label: Text(l10n.vidOpenSettings),
-                    ),
-                  ),
-                ),
-              ],
-              if (result.needsVerification &&
-                  onVerifyIdentity != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.xs),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: QTapTarget(
-                    child: TextButton.icon(
-                      onPressed: isVerifying ? null : onVerifyIdentity,
-                      icon: const Icon(
-                        Icons.badge_outlined,
-                        size: AppSizing.iconSm,
-                      ),
-                      label: Text(
-                        isVerifying
-                            ? l10n.vidLivenessOpening
-                            : l10n.vidLivenessVerify,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
+    return Semantics(
+      label: QSemantics.spoken(<String>[name, state, ?fix]),
+      excludeSemantics: true,
+      child: LobbyRow(
+        state: result.state,
+        title: name,
+        status: Text(
+          state,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: _colourFor(context, result.state),
+            fontWeight: FontWeight.w600,
           ),
         ),
+        // At large text the words need the width more than the picture does.
+        trailing: stacksContent
+            ? null
+            : QIcon(_iconFor(result.check), size: AppSizing.iconSm),
+        children: <Widget>[
+          if (stacksContent)
+            QIcon(_iconFor(result.check), size: AppSizing.iconSm),
+          if (fix != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(fix, style: theme.textTheme.bodySmall),
+          ],
+          if (result.needsSettings && onOpenSettings != null)
+            QTapTarget(
+              child: TextButton.icon(
+                onPressed: onOpenSettings,
+                icon: const Icon(
+                  Icons.settings_outlined,
+                  size: AppSizing.iconSm,
+                ),
+                label: Text(l10n.vidOpenSettings),
+              ),
+            ),
+          if (result.needsVerification && onVerifyIdentity != null)
+            QTapTarget(
+              child: TextButton.icon(
+                onPressed: isVerifying ? null : onVerifyIdentity,
+                icon: const Icon(Icons.badge_outlined, size: AppSizing.iconSm),
+                label: Text(
+                  isVerifying
+                      ? l10n.vidLivenessOpening
+                      : l10n.vidLivenessVerify,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -258,47 +461,42 @@ class SessionLobbyConfirmation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    return QCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(title, style: theme.textTheme.titleMedium),
-          if (evidence != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.sm),
-            evidence!,
-          ],
-          if (note != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.xs),
-            // A live region: "we can hear you" arrives while the user is speaking, and a
-            // screen reader must say so rather than leave the meter as the only report
-            // (SF-30 — the bars are not readable).
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                note!,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
+    return LobbyRow(
+      state: isConfirmed ? CheckState.passed : CheckState.unknown,
+      title: title,
+      children: <Widget>[
+        if (evidence != null) ...<Widget>[
           const SizedBox(height: AppSpacing.sm),
-          if (isConfirmed)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: QStatusBadge(
-                label: confirmLabel,
-                tone: QStatusTone.success,
-              ),
-            )
-          else
-            QButton.secondary(
-              label: confirmLabel,
-              onPressed: onConfirm,
-              analyticsAction: analyticsAction,
-            ),
+          evidence!,
         ],
-      ),
+        if (note != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          // A live region: "we can hear you" arrives while the user is speaking, and a
+          // screen reader must say so rather than leave the meter as the only report
+          // (SF-30 — the bars are not readable).
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              note!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.xs),
+        if (isConfirmed)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: QStatusBadge(label: confirmLabel, tone: QStatusTone.success),
+          )
+        else
+          QButton.secondary(
+            label: confirmLabel,
+            onPressed: onConfirm,
+            analyticsAction: analyticsAction,
+          ),
+      ],
     );
   }
 }

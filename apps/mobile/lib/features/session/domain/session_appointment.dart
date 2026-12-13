@@ -27,6 +27,12 @@ class SessionAppointment {
     this.clientAppearance,
     this.clientId,
     this.enpId,
+    this.kind,
+    this.clientRecordingRequested = false,
+    this.enpRecordingRequested = false,
+    this.title,
+    this.clientName,
+    this.enpName,
   });
 
   /// What a failed or unreadable read resolves to.
@@ -50,6 +56,33 @@ class SessionAppointment {
   /// The booking client and the notary, for naming the viewer's role and appearance.
   final String? clientId;
   final String? enpId;
+
+  /// `standard`, `quicksign` or `commission_hearing`.
+  final String? kind;
+
+  /// The recording opt-ins taken at booking.
+  final bool clientRecordingRequested;
+  final bool enpRecordingRequested;
+
+  /// The booking's subject and parties, as the lobby names them.
+  final String? title;
+  final String? clientName;
+  final String? enpName;
+
+  static String? _text(Object? value) =>
+      value is String && value.trim().isNotEmpty ? value.trim() : null;
+
+  /// Whether the room is recorded: `shouldAutoStartRenRoomRecording`
+  /// (`packages/contracts/.../appointments/ren-recording-preference.ts`).
+  bool get shouldAutoRecord {
+    if (kind == 'commission_hearing') return true;
+    if (isConsultation) return false;
+    if (sessionMode != SessionMode.remote &&
+        sessionMode != SessionMode.hybrid) {
+      return false;
+    }
+    return clientRecordingRequested || enpRecordingRequested;
+  }
 
   /// The viewer's appearance in a hybrid session: the booking client's own, otherwise
   /// unstated (web: `viewerIsHybridIenBookingClient` compares the viewer with `clientId`).
@@ -139,6 +172,12 @@ class SessionAppointment {
       clientAppearance: SignerAppearance.fromWire(json['clientAppearanceMode']),
       clientId: json['clientId'] is String ? json['clientId']! as String : null,
       enpId: json['enpId'] is String ? json['enpId']! as String : null,
+      kind: json['kind'] is String ? json['kind']! as String : null,
+      clientRecordingRequested: json['clientRecordingRequested'] == true,
+      enpRecordingRequested: json['enpRecordingRequested'] == true,
+      title: _text(json['title']),
+      clientName: _text(json['clientName']),
+      enpName: _text(json['enpName']),
       purpose: AppointmentPurpose.fromWire(
         json['appointmentPurpose'] is String
             ? json['appointmentPurpose']! as String

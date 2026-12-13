@@ -107,7 +107,14 @@ class JoinTicket {
     required this.displayName,
     this.meetingEndsAt,
     this.participantRole,
+    this.meetingPausedAt,
+    this.sessionStartedAt,
+    this.clientNoShowGrace = defaultNoShowGrace,
+    this.enpNoShowGrace = defaultNoShowGrace,
+    this.uploaderRequesterOnly = false,
   });
+
+  static const Duration defaultNoShowGrace = Duration(minutes: 10);
 
   final String token;
   final String livekitUrl;
@@ -133,10 +140,24 @@ class JoinTicket {
   /// When set, every participant shares the same session time limit.
   final DateTime? meetingEndsAt;
 
+  /// Set while the notary is away mid-session: the countdown is frozen at this instant.
+  final DateTime? meetingPausedAt;
+
+  /// When the notary started the meeting; the no-show grace counts from here.
+  final DateTime? sessionStartedAt;
+  final Duration clientNoShowGrace;
+  final Duration enpNoShowGrace;
+
+  /// The uploader is not a signer, so nobody waits on the booking client.
+  final bool uploaderRequesterOnly;
+
   /// **Deliberately does not print the token.** It is a capability: whoever holds it can
   /// join a notarial session, and a log line is not where it belongs (SEC-03).
   @override
   String toString() => 'JoinTicket(room: $roomName)';
+
+  static Duration _minutes(Object? value) =>
+      value is int && value > 0 ? Duration(minutes: value) : defaultNoShowGrace;
 
   static JoinTicket? fromJson(Map<String, Object?> json) {
     final Object? token = json['token'];
@@ -155,6 +176,15 @@ class JoinTicket {
       displayName: json['displayName'] as String? ?? '',
       participantRole: json['participantRole'] as String?,
       meetingEndsAt: DateTime.tryParse(json['meetingEndsAt'] as String? ?? ''),
+      meetingPausedAt: DateTime.tryParse(
+        json['meetingPausedAt'] as String? ?? '',
+      ),
+      sessionStartedAt: DateTime.tryParse(
+        json['sessionStartedAt'] as String? ?? '',
+      ),
+      clientNoShowGrace: _minutes(json['clientNoShowGraceMinutes']),
+      enpNoShowGrace: _minutes(json['enpNoShowGraceMinutes']),
+      uploaderRequesterOnly: json['uploaderRequesterOnly'] == true,
     );
   }
 }
