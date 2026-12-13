@@ -208,6 +208,16 @@ export const env = createEnv({
 		/** Legacy header for raw-body HMAC; official HyperVerge header `x-hv-signature` is always accepted. */
 		HYPERVERGE_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
 		/**
+		 * Quanby Hyper Bot receives a copy of each decided HyperVerge KYC result.
+		 * Blank or unset disables forwarding. A non-HTTPS URL is ignored at send time.
+		 */
+		HYPERBOT_FORWARD_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		/** Bearer secret for Hyper Bot. Never log it. Blank or unset disables forwarding. */
+		HYPERBOT_WEBHOOK_SECRET: optionalEnvText,
+		/**
 		 * Max HyperVerge Results-family HTTP calls (`/v1/output` + `link-kyc/results`) per process per minute.
 		 * Default 80 leaves headroom under HV’s ~100 RPM.
 		 */

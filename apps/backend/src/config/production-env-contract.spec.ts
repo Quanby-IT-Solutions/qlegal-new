@@ -78,6 +78,26 @@ describe("production env schema × compose wiring contract (CFG-7)", () => {
 	)
 })
 
+describe("Hyper Bot KYC forward env", () => {
+	it("treats a blank URL and secret as unset so production still boots", () => {
+		const { ok, stderr } = bootEnvConfig({
+			...VALID_PRODUCTION_ENV,
+			HYPERBOT_FORWARD_URL: "",
+			HYPERBOT_WEBHOOK_SECRET: "   ",
+		})
+		expect({ ok, stderr }).toEqual({ ok: true, stderr: "" })
+	}, 15_000)
+
+	it("rejects a forward URL that is not a URL", () => {
+		const { ok, stderr } = bootEnvConfig({
+			...VALID_PRODUCTION_ENV,
+			HYPERBOT_FORWARD_URL: "not a url",
+		})
+		expect(ok).toBe(false)
+		expect(stderr).toContain("HYPERBOT_FORWARD_URL")
+	}, 15_000)
+})
+
 describe("SC_NPN_LOOKUP_HASH_SECRET (T-007 re-review)", () => {
 	it("refuses a production boot with a secret shorter than 32 characters", () => {
 		const { ok, stderr } = bootEnvConfig({
