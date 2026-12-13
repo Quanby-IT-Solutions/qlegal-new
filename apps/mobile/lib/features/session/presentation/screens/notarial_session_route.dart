@@ -5,6 +5,8 @@ import 'dart:io';
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:dio/dio.dart' show DioException;
+import 'package:mobile/features/request/domain/notarial_act.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +22,7 @@ import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/session/data/http_session_runtime.dart';
 import 'package:mobile/features/session/data/http_session_end.dart';
+import 'package:mobile/features/session/data/ren_meeting_client.dart';
 import 'package:mobile/features/session/data/socket_session_events.dart';
 import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
@@ -234,6 +237,218 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   bool _retryingMedia = false;
   String? _mediaStatus;
 
+  late final RenMeetingClient _meeting = ref.read(renMeetingClientProvider);
+
+  /// Frozen countdown while the notary is away (`meetingPausedAt`).
+  late DateTime? _meetingPausedAt = widget.ticket?.meetingPausedAt;
+  StreamSubscription<MeetingPause>? _pauseFeed;
+  StreamSubscription<RemovedDocument>? _documentRemovedFeed;
+
+  /// The resume in flight, awaited before the event room is joined so the gateway does
+  /// not replay `meeting-paused` to the notary who has just come back.
+  Future<void>? _resuming;
+
+  /// True once the notary ended the session here: there is nothing left to pause.
+  bool _endedHere = false;
+
+  VideoPhase _lastVideoPhase = VideoPhase.idle;
+  bool _recordingClaimed = false;
+  bool _isRecording = false;
+  bool _recordingFailed = false;
+
+  /// What runs each time the call connects, a reconnect included.
+  void _onConnected() {
+    final String? room = widget.ticket?.sessionRoomId;
+    if (room == null) return;
+    if (_isEnp) _resuming = _resume(room);
+    unawaited(_recordIfBooked(room));
+  }
+
+  Future<void> _resume(String room) async {
+    try {
+      final DateTime? endsAt = await _meeting.resume(room);
+      if (!mounted) return;
+      setState(() {
+        _meetingPausedAt = null;
+        if (endsAt != null) _meetingEndsAt = endsAt;
+      });
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[session] could not resume: $error');
+    }
+  }
+
+  /// Web's `startRecordingAfterConnect`: one start per connection, riding out
+  /// `finalizing`, and giving the slot back on a failure so a reconnect tries again.
+  Future<void> _recordIfBooked(String room) async {
+    final String? id = widget.appointmentId;
+    if (id == null || _recordingClaimed) return;
+    _recordingClaimed = true;
+    try {
+      final SessionAppointment appointment = await ref.read(
+        sessionAppointmentProvider(id).future,
+      );
+      if (!mounted) return;
+      if (!appointment.shouldAutoRecord) {
+        _recordingClaimed = false;
+        return;
+      }
+      for (int attempt = 1; ; attempt++) {
+        final RecordingStart result = await _meeting.startRecording(room);
+        if (!mounted) return;
+        if (result.reason == 'finalizing' && attempt < recordingMaxAttempts) {
+          await Future<void>.delayed(recordingRetryDelay);
+          if (!mounted) return;
+          continue;
+        }
+        if (result.canTryAgain) _recordingClaimed = false;
+        setState(() {
+          _isRecording = result.active;
+          _recordingFailed = result.canTryAgain;
+        });
+        return;
+      }
+    } on Object catch (error) {
+      _recordingClaimed = false;
+      QDiagnostics.debugPrint('[session] could not start recording: $error');
+      if (mounted) setState(() => _recordingFailed = true);
+    }
+  }
+
+  /// The consent notice for a recorded room, or why there is no recording.
+  String? get _recordingNotice => _isRecording
+      ? 'This session is being recorded. By staying in it you consent to the '
+            'recording.'
+      : _recordingFailed
+      ? 'Session recording did not start.'
+      : null;
+
+  // No-show prompts (web's `appointment-meeting-content.tsx`). The server re-checks the
+  // grace time and whether the other party ever joined.
+  bool _otherPartySeen = false;
+  bool _noShowAsked = false;
+
+  void _checkNoShow(DateTime now) {
+    final JoinTicket? ticket = widget.ticket;
+    final String? id = widget.appointmentId;
+    if (ticket == null || id == null || _noShowAsked || _otherPartySeen) return;
+    final DateTime? startedAt = ticket.sessionStartedAt;
+    if (startedAt == null || _state.phase == ConnectionPhase.ended) return;
+    final SessionAppointment? appointment = ref
+        .read(sessionAppointmentProvider(id))
+        .value;
+    if (appointment == null) return;
+    final bool isClient = ticket.participantRole == 'client';
+    if (!_isEnp && !isClient) return;
+    if (_isEnp &&
+        (appointment.sessionMode == SessionMode.hybrid ||
+            ticket.uploaderRequesterOnly ||
+            _enb.phase == EnbPhase.completed)) {
+      return;
+    }
+    final String? other = _isEnp ? appointment.clientId : appointment.enpId;
+    if (other == null) return;
+    if (_room.remotes.any((VideoParticipant p) => p.identity == other)) {
+      _otherPartySeen = true;
+      return;
+    }
+    final Duration grace = _isEnp
+        ? ticket.clientNoShowGrace
+        : ticket.enpNoShowGrace;
+    if (now.isBefore(startedAt.add(grace)) ||
+        _room.phase != VideoPhase.connected) {
+      return;
+    }
+    _noShowAsked = true;
+    unawaited(_promptNoShow(id, clientMissing: _isEnp));
+  }
+
+  Future<void> _promptNoShow(String id, {required bool clientMissing}) async {
+    final bool cancel = await QConfirmationDialog.show(
+      context,
+      title: clientMissing
+          ? 'The client has not joined'
+          : 'The notary has not joined',
+      consequence: clientMissing
+          ? 'Cancelling records a client no-show and ends this appointment. '
+                'This cannot be undone.'
+          : 'Cancelling records a notary no-show and ends this appointment. '
+                'This cannot be undone.',
+      confirmLabel: 'Cancel appointment',
+      cancelLabel: 'Keep waiting',
+    );
+    if (!cancel || !mounted) return;
+    try {
+      await _meeting.cancelNoShow(id, clientMissing: clientMissing);
+      _endedHere = true;
+      if (mounted) context.go(AppRoutes.home);
+    } on Object catch (error) {
+      if (mounted) _sayServerError(error);
+    }
+  }
+
+  void _sayServerError(Object error) {
+    final Object? body = error is DioException ? error.response?.data : null;
+    final Object? message = body is Map ? body['message'] : null;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          message is String && message.isNotEmpty
+              ? message
+              : FailureCopy.of(context.l10n, FailureMapper.map(error)).body,
+        ),
+      ),
+    );
+  }
+
+  String? _coverKey;
+
+  /// The notary covers an unpaid block; the server requires their reason.
+  Future<void> _coverExtension() async {
+    final String? id = widget.appointmentId;
+    if (id == null) return;
+    final String? reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const CoverExtensionDialog(),
+    );
+    if (reason == null || !mounted) return;
+    _coverKey ??= 'enp-cover-${clock.now().microsecondsSinceEpoch}';
+    try {
+      final DateTime? endsAt = await _meeting.coverExtension(
+        id,
+        reason: reason,
+        idempotencyKey: _coverKey!,
+      );
+      _coverKey = null;
+      if (!mounted) return;
+      if (endsAt != null) setState(() => _meetingEndsAt = endsAt);
+      await _extensionWatch?.refresh();
+    } on Object catch (error) {
+      if (mounted) _sayServerError(error);
+    }
+  }
+
+  /// A removed document must not stay listed, selected or open for signing.
+  Future<void> _onDocumentRemoved(String fileObjectId) async {
+    unawaited(_share?.refresh());
+    _documentsRevision.value++;
+    setState(() {
+      _documents = <SigningDocument>[
+        for (final SigningDocument d in _documents)
+          if (d.fileObjectId != fileObjectId) d,
+      ];
+      _rosters.remove(fileObjectId);
+      _attestations.remove(fileObjectId);
+      if (_documentFileId == fileObjectId) {
+        _documentFileId = null;
+        _roster = null;
+        _attestation = const SignerAttestation.notRequired();
+        _attestationOpen = false;
+        _signingOpen = false;
+      }
+    });
+    await _readSigning();
+  }
+
   Future<void> _manageDocuments() async {
     final id = widget.appointmentId;
     if (!_isEnp || id == null) return;
@@ -333,6 +548,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     _events;
     _videoRoom;
     _statusPollInterval;
+    _meeting;
     _initConsultationShare();
     _initExtensionWatch();
     _start();
@@ -473,6 +689,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         ),
       );
       _extensionWatch?.onTick(left);
+      _checkNoShow(now);
       if (_isEnp &&
           (_extensionWatch?.takeNotaryPrompt(_meetingEndsAt, left) ?? false)) {
         unawaited(_askForAnotherBlock());
@@ -585,6 +802,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       ),
       onRejectReceipt: () => unawaited(_rejectExtensionReceipt(id)),
       onSendReceipt: () => unawaited(_sendExtensionReceipt(id, extension)),
+      onCoverMyself: () => unawaited(_coverExtension()),
     );
   }
 
@@ -622,7 +840,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   Duration? _timeLeftAt(DateTime now) {
     final DateTime? endsAt = _meetingEndsAt;
     if (endsAt == null) return null;
-    final Duration left = endsAt.difference(now);
+    final Duration left = endsAt.difference(_meetingPausedAt ?? now);
     return left.isNegative ? Duration.zero : left;
   }
 
@@ -706,9 +924,29 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         case SessionEvent.selfDropped:
         case SessionEvent.reconnected:
           unawaited(_readState());
-        case SessionEvent.signatureRequested:
-          break;
+        case SessionEvent.recordingStarted:
+          setState(() {
+            _isRecording = true;
+            _recordingFailed = false;
+          });
+        case SessionEvent.recordingStopped:
+          setState(() => _isRecording = false);
       }
+    });
+    _pauseFeed = _events.meetingPauses.listen((MeetingPause pause) {
+      // The notary's own screen never freezes: being here is what resumes it.
+      if (!mounted || _isEnp) return;
+      setState(() {
+        _meetingPausedAt = pause.pausedAt;
+        _meetingEndsAt = pause.endsAt ?? _meetingEndsAt;
+        _state = _state.copyWith(timeLeft: _timeLeftAt(clock.now()));
+      });
+    });
+    _documentRemovedFeed = _events.documentRemoved.listen((
+      RemovedDocument removed,
+    ) {
+      if (!mounted || removed.appointmentId != widget.appointmentId) return;
+      unawaited(_onDocumentRemoved(removed.fileObjectId));
     });
     _chatFeed = _events.chat.listen((SessionMessage message) {
       if (!mounted) return;
@@ -721,6 +959,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       });
     });
 
+    await _resuming;
+    if (!mounted) return;
     try {
       await _events.connect(room);
     } on Object {
@@ -834,6 +1074,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // The clock starts when the call does, not when the screen was pushed: the lobby, the
     // token mint and the handshake are not part of the act.
     if (room.phase == VideoPhase.connected) _startClock();
+    final VideoPhase previousVideo = _lastVideoPhase;
+    _lastVideoPhase = room.phase;
+    if (room.phase == VideoPhase.connected &&
+        previousVideo != VideoPhase.connected) {
+      _onConnected();
+    }
     // A drop is the one reading the socket cannot settle by itself: the room refused us,
     // but only the server knows whether the session is over. Asked once here — if it
     // answers `completed`, `_readState` flips the screen to ended on its authority.
@@ -950,15 +1196,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   String? _signingNotice;
   bool _signingNoticeIsError = false;
 
-  /// The documents whose sealed PDF's password is already on the clipboard (`WN-244`).
-  final Set<String> _passwordCopiedDocs = <String>{};
-
   /// The documents whose sealed PDF is already saved on this phone.
   final Set<String> _downloadedDocs = <String>{};
 
   /// The selected document's two flags, as the live view and a one-document session
   /// read them.
-  bool get _passwordCopied => _passwordCopiedDocs.contains(_documentFileId);
   bool get _documentDownloaded => _downloadedDocs.contains(_documentFileId);
 
   /// True between the signing page closing and the server confirming.
@@ -1153,6 +1395,21 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     unawaited(_signingFeed?.cancel());
     unawaited(_documentAddedFeed?.cancel());
     unawaited(_timeBlockFeed?.cancel());
+    unawaited(_pauseFeed?.cancel());
+    unawaited(_documentRemovedFeed?.cancel());
+    // **The notary leaving pauses the meeting**, by every way out of this screen.
+    final String? room = widget.ticket?.sessionRoomId;
+    if (_isEnp &&
+        room != null &&
+        _joinedAt != null &&
+        !_endedHere &&
+        _state.phase != ConnectionPhase.ended) {
+      unawaited(
+        _meeting.pause(room).catchError((Object error) {
+          QDiagnostics.debugPrint('[session] could not pause: $error');
+        }),
+      );
+    }
     _extensionWatch
       ?..removeListener(_onExtensionChanged)
       ..dispose();
@@ -1766,7 +2023,6 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       final String? password = _passwordOf(doc);
       if (password != null) {
         await ref.read(clipboardWriterProvider).copy(password);
-        if (mounted) setState(() => _passwordCopiedDocs.add(doc!));
       }
 
       final String notice = await then(file, l10n);
@@ -1871,12 +2127,6 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           ? () => unawaited(_downloadNotarizedDocument(doc: doc))
           : null,
       downloaded: _downloadedDocs.contains(doc),
-      password: sealed ? _passwordOf(doc) : null,
-      passwordCopied: _passwordCopiedDocs.contains(doc),
-      onCopyPassword: (String password) async {
-        await ref.read(clipboardWriterProvider).copy(password);
-        if (mounted) setState(() => _passwordCopiedDocs.add(doc));
-      },
     );
   }
 
@@ -2225,6 +2475,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   Widget build(BuildContext context) => Scaffold(
     body: NotarialSessionScreen(
       extension: _extensionCard(),
+      recordingNotice: _recordingNotice,
+      recordingFailed: !_isRecording && _recordingFailed,
       isConsultation: _isConsultation,
       isHost: _isEnp,
       consultationDocuments: <ConsultationDocumentEntry>[
@@ -2271,9 +2523,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       onHelp: () => SupportScope.openFrom(context, surface: 'session_control'),
       onLeave: () => context.go(AppRoutes.home),
       onEndSession: _isEnp && widget.appointmentId != null
-          ? () => HttpSessionEndClient(
-              ref.read(dioProvider),
-            ).end(widget.appointmentId!)
+          ? () async {
+              await HttpSessionEndClient(
+                ref.read(dioProvider),
+              ).end(widget.appointmentId!);
+              _endedHere = true;
+            }
           : null,
       // **The appointment travels back with them** (`WN-191`). `go(sessionLobby)` with no
       // appointment returned a lobby that could not work: the liveness row reports unknown
@@ -2356,27 +2611,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           _journey.stage == SigningStage.complete && _journey.notarizedPdfReady
           ? () => unawaited(_readNotarizedDocument())
           : null,
-      // Shown once the sealed PDF exists — the same moment the control appears, and the
-      // same condition, so a document that can be opened is never one whose key is hidden.
-      documentPassword:
-          _journey.stage == SigningStage.complete &&
-              _journey.notarizedPdfReady &&
-              _roster?.isPasswordProtected == true
-          ? _roster!.documentPassword!.trim()
-          : null,
       onDownloadDocument:
           _journey.stage == SigningStage.complete && _journey.notarizedPdfReady
           ? () => unawaited(_downloadNotarizedDocument())
           : null,
       documentDownloaded: _documentDownloaded,
-      documentPasswordCopied: _passwordCopied,
-      onCopyDocumentPassword: (String password) async {
-        await ref.read(clipboardWriterProvider).copy(password);
-        final String? doc = _documentFileId;
-        if (mounted && doc != null) {
-          setState(() => _passwordCopiedDocs.add(doc));
-        }
-      },
       signingStatus: _signingStatusLine(context.l10n).text,
       signingStatusIsError: _signingStatusLine(context.l10n).isError,
       signing: _attestationOpen

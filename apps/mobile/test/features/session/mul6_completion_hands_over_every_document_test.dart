@@ -346,7 +346,7 @@ void main() {
   );
 
   testWidgets('MUL6-T01 — both sealed documents are handed over, each with its '
-      'own Read, Download and password', (WidgetTester tester) async {
+      'own Read and Download, and no password', (WidgetTester tester) async {
     server.rosters['file-1'] = _done(sealed: true, password: 'pw-one');
     server.rosters['file-2'] = _done(sealed: true, password: 'pw-two');
     await pumpEndedSession(tester);
@@ -362,8 +362,8 @@ void main() {
     }
     expect(inCard('file-1', find.text('Deed of Sale')), findsOneWidget);
     expect(inCard('file-2', find.text('Affidavit of Loss')), findsOneWidget);
-    expect(inCard('file-1', find.text('pw-one')), findsOneWidget);
-    expect(inCard('file-2', find.text('pw-two')), findsOneWidget);
+    expect(find.text('pw-one'), findsNothing);
+    expect(find.text('pw-two'), findsNothing);
     expect(server.sealsAskedFor.toSet(), <String>{'file-1', 'file-2'});
     await tearDownRoute(tester);
   });

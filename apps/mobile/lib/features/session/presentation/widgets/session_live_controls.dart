@@ -103,8 +103,8 @@ class SessionLiveControls extends StatelessWidget {
       color: Theme.of(context).colorScheme.inverseSurface,
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.md,
+          horizontal: AppSpacing.xxs,
+          vertical: AppSpacing.xs,
         ),
         child: shouldReflow
             // Large text: the controls wrap onto more rows, three to a row, so all of
@@ -289,10 +289,7 @@ class _SessionControlButton extends StatelessWidget {
     )) {
       // Ending a legal act mid-session is the one control that must not be reached for by
       // accident, so it is the one control that does not look like its neighbours.
-      (true, true, _) => (
-        theme.colorScheme.errorContainer,
-        theme.colorScheme.onErrorContainer,
-      ),
+      (true, true, _) => (theme.colorScheme.error, theme.colorScheme.onError),
       // **Loud, because something is not as it should be**: the microphone is muted, the
       // camera is off, or this device is publishing its screen. Solid white on the navy
       // bar is the highest contrast the palette has here, and it is spent on the one
@@ -313,12 +310,16 @@ class _SessionControlButton extends StatelessWidget {
       ),
     };
 
+    // Web's compact bar: round toggles, and End as a wider red pill.
     final Widget target = DecoratedBox(
-      decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
-      child: SizedBox.square(
+      decoration: BoxDecoration(color: fill, borderRadius: AppRadius.pillAll),
+      child: SizedBox(
         // The touch floor is the visual size here, so the plate cannot be smaller than
         // the target it stands for (SF-10).
-        dimension: AppSizing.minTouchTarget,
+        height: AppSizing.minTouchTarget,
+        width: control.isDestructive
+            ? AppSizing.minTouchTarget + AppSpacing.xs
+            : AppSizing.minTouchTarget,
         child: Center(
           child: QIcon(_asset, size: AppSizing.iconMd, color: glyph),
         ),

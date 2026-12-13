@@ -91,10 +91,12 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      final List<String> paths = <String>[];
       final dio = Dio()
         ..interceptors.add(
           InterceptorsWrapper(
             onRequest: (o, h) {
+              paths.add(o.path);
               h.resolve(
                 Response(
                   requestOptions: o,
@@ -141,7 +143,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.text('Session documents & plotting'),
+        find.byKey(const Key('session-enp-documents')),
         role == 'enp' ? findsOneWidget : findsNothing,
       );
       if (role == 'enp') {
@@ -150,7 +152,7 @@ void main() {
           findsNothing,
         );
         expect(find.text('Waiting for participants'), findsOneWidget);
-        await tester.tap(find.text('Session documents & plotting'));
+        await tester.tap(find.byKey(const Key('session-enp-documents')));
         await tester.pumpAndSettle();
         expect(find.text('Affidavit'), findsOneWidget);
         expect(find.text('Create signing project'), findsOneWidget);
@@ -162,7 +164,12 @@ void main() {
       }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
-      await tester.pump();
+      // The notary leaving posts the pause; a millisecond lets Dio finish it.
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(
+        paths.any((String path) => path.endsWith('/meeting/pause')),
+        role == 'enp',
+      );
     });
   }
 

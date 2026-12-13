@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/session/presentation/widgets/session_sheet_chrome.dart';
 import 'package:mobile/features/session/data/session_runtime.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -86,41 +87,26 @@ class _SessionChatPanelState extends State<SessionChatPanel> {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
-    return ColoredBox(
+    // The web's docked sheet: rounded top over the meeting, handle, icon chip, close.
+    return Material(
       color: theme.colorScheme.surface,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(AppRadius.card),
+      ),
       child: SafeArea(
         child: Column(
           children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Row(
-                      children: <Widget>[
-                        const QIcon(QIcons.chat),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            l10n.vidChatOpen,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
-                      ],
-                    ),
+            // The handle goes first when the keyboard leaves the panel little room.
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints _) =>
+                  SessionSheetHeader(
+                    icon: QIcons.chat,
+                    title: l10n.vidChatOpen,
+                    onClose: widget.onClose,
+                    closeTooltip: l10n.vidChatClose,
+                    showHandle: MediaQuery.viewInsetsOf(context).bottom == 0,
                   ),
-                  QTapTarget(
-                    child: IconButton(
-                      onPressed: widget.onClose,
-                      icon: const Icon(Icons.close),
-                      tooltip: l10n.vidChatClose,
-                    ),
-                  ),
-                ],
-              ),
             ),
             Expanded(
               child: widget.messages.isEmpty

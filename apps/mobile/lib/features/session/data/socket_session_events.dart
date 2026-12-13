@@ -68,7 +68,21 @@ abstract final class LiveEvents {
   /// A REN meeting's booked end moved: the notary added a block (FLOW-4). Emitted to the
   /// client and the notary by `sessions.service.ts` and `appointments.service.ts`.
   static const String meetingTimeBlock = 'session:meeting-time-block';
+
+  /// The notary ended the meeting; sent to everyone still in the room.
+  static const String sessionEnded = 'session:ended';
+
+  /// A document was taken off the meeting.
+  static const String meetingDocumentRemoved =
+      'appointments:meeting-document-removed';
 }
+
+/// A document removed from a meeting, from `appointments:meeting-document-removed`.
+typedef RemovedDocument = ({String appointmentId, String fileObjectId});
+
+/// A pause or resume: [pausedAt] is null once resumed, and [endsAt] is the meeting's
+/// end as the server now has it, paused time added.
+typedef MeetingPause = ({DateTime? pausedAt, DateTime? endsAt});
 
 /// The realtime session channel over Socket.IO (WIR-18, INT-05, FR-VID-05).
 ///
@@ -101,6 +115,16 @@ class SocketSessionEvents implements SessionEvents {
 
   final StreamController<MeetingTimeBlock> _timeBlocks =
       StreamController<MeetingTimeBlock>.broadcast();
+
+  final StreamController<RemovedDocument> _documentRemoved =
+      StreamController<RemovedDocument>.broadcast();
+
+  final StreamController<MeetingPause> _pauses =
+      StreamController<MeetingPause>.broadcast();
+
+  Stream<RemovedDocument> get documentRemoved => _documentRemoved.stream;
+
+  Stream<MeetingPause> get meetingPauses => _pauses.stream;
 
   final StreamController<SessionEvent> _events =
       StreamController<SessionEvent>.broadcast();
@@ -210,18 +234,42 @@ class SocketSessionEvents implements SessionEvents {
           _emitState(LiveChannelState.unavailable);
         }
       })
+      ..on(LiveEvents.meetingPaused, (Object? data) {
+        if (!accepts(data)) return;
+        _addPause(data, paused: true);
+        _handle(data, SessionEvent.notaryDropped);
+      })
+      ..on(LiveEvents.meetingResumed, (Object? data) {
+        if (!accepts(data)) return;
+        _addPause(data, paused: false);
+        _handle(data, SessionEvent.notaryJoined);
+      })
+      // `acknowledged` changes nothing about whether the room is being recorded.
+      ..on(LiveEvents.recordingNotice, (Object? data) {
+        switch (data is Map ? data['status'] : null) {
+          case 'started':
+            _handle(data, SessionEvent.recordingStarted);
+          case 'stopped':
+            _handle(data, SessionEvent.recordingStopped);
+        }
+      })
       ..on(
-        LiveEvents.meetingPaused,
-        (Object? data) => _handle(data, SessionEvent.notaryDropped),
+        LiveEvents.sessionEnded,
+        (Object? data) => _handle(data, SessionEvent.sessionEnded),
       )
-      ..on(
-        LiveEvents.meetingResumed,
-        (Object? data) => _handle(data, SessionEvent.notaryJoined),
-      )
-      ..on(
-        LiveEvents.recordingNotice,
-        (Object? data) => _handle(data, SessionEvent.signatureRequested),
-      )
+      ..on(LiveEvents.meetingDocumentRemoved, (Object? data) {
+        if (data is! Map) return;
+        final Object? appointment = data['appointmentId'];
+        final Object? file = data['fileObjectId'];
+        if (appointment is String &&
+            file is String &&
+            !_documentRemoved.isClosed) {
+          _documentRemoved.add((
+            appointmentId: appointment,
+            fileObjectId: file,
+          ));
+        }
+      })
       // Both signing events collapse to one nudge: the response to either is to re-read
       // the roster and the book phase from the server, which owns both answers.
       ..on(
@@ -308,6 +356,17 @@ class SocketSessionEvents implements SessionEvents {
     return true;
   }
 
+  void _addPause(Object? data, {required bool paused}) {
+    DateTime? read(String key) => data is Map && data[key] is String
+        ? DateTime.tryParse(data[key] as String)
+        : null;
+    if (_pauses.isClosed) return;
+    _pauses.add((
+      pausedAt: paused ? read('pausedAt') ?? DateTime.now() : null,
+      endsAt: read('meetingEndsAt'),
+    ));
+  }
+
   void _handle(Object? data, SessionEvent event) {
     if (!accepts(data)) return;
     if (!_events.isClosed) _events.add(event);
@@ -330,6 +389,8 @@ class SocketSessionEvents implements SessionEvents {
     await _chat.close();
     await _documentAdded.close();
     await _timeBlocks.close();
+    await _documentRemoved.close();
+    await _pauses.close();
     await _states.close();
   }
 }

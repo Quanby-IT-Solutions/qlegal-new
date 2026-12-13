@@ -35,6 +35,7 @@ class SessionExtensionCard extends StatelessWidget {
     this.onCashReceived,
     this.onConfirmReceipt,
     this.onRejectReceipt,
+    this.onCoverMyself,
   });
 
   final MeetingExtension extension;
@@ -50,6 +51,9 @@ class SessionExtensionCard extends StatelessWidget {
   final VoidCallback? onCashReceived;
   final VoidCallback? onConfirmReceipt;
   final VoidCallback? onRejectReceipt;
+
+  /// The notary grants the block at their own cost instead of waiting for the client.
+  final VoidCallback? onCoverMyself;
 
   @override
   Widget build(BuildContext context) {
@@ -167,6 +171,20 @@ class SessionExtensionCard extends StatelessWidget {
           const SizedBox(height: AppSizing.minNeighbourSpacing),
           action,
         ],
+        // Only while nothing has been sent for the notary to check.
+        if (isNotary &&
+            onCoverMyself != null &&
+            direct?.proofStatus != ExternalProofStatus.submitted) ...<Widget>[
+          const SizedBox(height: AppSizing.minNeighbourSpacing),
+          QButton.tertiary(
+            key: const Key('session-ext-cover'),
+            label: 'Cover it myself',
+            fullWidth: true,
+            onPressed: busy ? null : onCoverMyself,
+            disabledReason: busy ? l10n.shellLoadingLabel : null,
+            analyticsAction: 'session_ext_cover',
+          ),
+        ],
       ],
     );
     return Semantics(
@@ -219,4 +237,74 @@ class ExtensionCardInSheet extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ExtensionCardInSheet oldWidget) => false;
+}
+
+/// Asks why the notary is covering the block: the server records the reason. Pops it,
+/// or null when the notary backs out.
+class CoverExtensionDialog extends StatefulWidget {
+  const CoverExtensionDialog({super.key});
+
+  @override
+  State<CoverExtensionDialog> createState() => _CoverExtensionDialogState();
+}
+
+class _CoverExtensionDialogState extends State<CoverExtensionDialog> {
+  final TextEditingController _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String reason = _reason.text.trim();
+    // The actions sit in the content: a dialog's action bar cannot size a `QButton`.
+    return Dialog(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              'Cover this extension?',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            const Text(
+              'The client is not charged. 1 Qredit is debited from you.',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            QTextField(
+              label: 'Reason',
+              controller: _reason,
+              onChanged: (_) => setState(() {}),
+              maxLines: 3,
+              minLines: 1,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            QButton.primary(
+              key: const Key('session-ext-cover-confirm'),
+              label: 'Cover it',
+              fullWidth: true,
+              onPressed: reason.isEmpty
+                  ? null
+                  : () => Navigator.of(context).pop(reason),
+              disabledReason: reason.isEmpty ? 'Enter a reason.' : null,
+              analyticsAction: 'session_ext_cover_confirm',
+            ),
+            const SizedBox(height: AppSizing.minNeighbourSpacing),
+            QButton.tertiary(
+              label: 'Keep waiting',
+              fullWidth: true,
+              onPressed: () => Navigator.of(context).pop(),
+              analyticsAction: 'session_ext_cover_dismiss',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

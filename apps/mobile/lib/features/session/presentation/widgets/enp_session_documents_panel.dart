@@ -2,12 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/session/data/enp_session_documents.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/presentation/widgets/enp_plotter_flow.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
+import 'package:mobile/features/session/presentation/widgets/session_sheet_chrome.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Document preparation stays over the meeting so the media room stays connected.
 ///
@@ -121,8 +125,24 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
 
   Future<void> _assign(String doc) async {
     await _run(() async {
-      final participants = await widget.api.participants(widget.meetingId);
-      final saved = await widget.api.assignments(widget.meetingId, doc);
+      final everyone = await widget.api.participants(
+        widget.meetingId,
+        documentId: doc,
+      );
+      // "I'm not a signer" on this document: the uploader is not a choice, and an
+      // assignment saved before that must not carry them back in (web's picker).
+      final excluded = {
+        for (final p in everyone)
+          if (p['documentUploaderRequesterOnly'] == true) p['userId'],
+      };
+      final participants = [
+        for (final p in everyone)
+          if (!excluded.contains(p['userId'])) p,
+      ];
+      final saved = [
+        for (final s in await widget.api.assignments(widget.meetingId, doc))
+          if (!excluded.contains(s['userId'])) s,
+      ];
       if (!mounted) return;
       setState(() => _editing = true);
       final selection = await showModalBottomSheet<List<Map<String, dynamic>>>(
@@ -135,6 +155,17 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
       setState(() => _editing = false);
       await widget.api.assign(widget.meetingId, doc, selection);
       await _load();
+    });
+  }
+
+  Future<void> _showClientId(String doc) async {
+    await _run(() async {
+      final id = await widget.api.clientKycId(widget.meetingId, doc);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => _ClientIdDialog(id: id),
+      );
     });
   }
 
@@ -163,13 +194,12 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
       height: MediaQuery.sizeOf(context).height * .9,
       child: Column(
         children: [
-          ListTile(
-            title: Text(context.l10n.enpSessionDocsTitle),
-            trailing: IconButton(
-              tooltip: context.l10n.enpSessionDocsClose,
-              onPressed: _busy ? null : () => Navigator.pop(context),
-              icon: const Icon(Icons.close),
-            ),
+          SessionSheetHeader(
+            icon: QIcons.documents,
+            title: context.l10n.enpSessionDocsTitle,
+            closeTooltip: context.l10n.enpSessionDocsClose,
+            hasClose: true,
+            onClose: _busy ? null : () => Navigator.pop(context),
           ),
           if (_busy && !_editing) const LinearProgressIndicator(),
           if (_error != null)
@@ -215,24 +245,58 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
     final signers = roster.signers;
     final plotted = roster.plotCompletedAt != null;
     final complete = roster.completed;
+    final ThemeData theme = Theme.of(context);
+    final Color statusInk = complete
+        ? context.semanticColors.success
+        : theme.colorScheme.onSurfaceVariant;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.sm),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              doc['documentName'] as String? ??
-                  context.l10n.enpSessionDocsDocument,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              complete
-                  ? context.l10n.enpSessionDocsSigningComplete
-                  : plotted
-                  ? context.l10n.enpSessionDocsSignatureFieldsSaved
-                  : context.l10n.enpSessionDocsPrepareSignatureFieldsFor,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeSemantics(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: AppRadius.controlAll,
+                    ),
+                    child: const Padding(
+                      padding: EdgeInsets.all(AppSpacing.xs),
+                      child: QIcon(QIcons.file, size: AppSizing.iconMd),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        doc['documentName'] as String? ??
+                            context.l10n.enpSessionDocsDocument,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        complete
+                            ? context.l10n.enpSessionDocsSigningComplete
+                            : plotted
+                            ? context.l10n.enpSessionDocsSignatureFieldsSaved
+                            : context
+                                  .l10n
+                                  .enpSessionDocsPrepareSignatureFieldsFor,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: statusInk,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             for (final signer in signers)
               Padding(
@@ -246,6 +310,11 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
               spacing: 8,
               runSpacing: 8,
               children: [
+                OutlinedButton(
+                  key: Key('session-client-id-$id'),
+                  onPressed: _busy ? null : () => _showClientId(id),
+                  child: const Text('View client ID'),
+                ),
                 if (!hasProject)
                   FilledButton(
                     onPressed: _busy
@@ -285,6 +354,58 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The client's ID scans, from short-lived signed links. Screen capture is blocked, as
+/// on the meeting behind it.
+class _ClientIdDialog extends StatelessWidget {
+  const _ClientIdDialog({required this.id});
+
+  final Map<String, dynamic> id;
+
+  @override
+  Widget build(BuildContext context) {
+    final sides = <(String, String)>[
+      for (final (label, key) in const [('Front', 'front'), ('Back', 'back')])
+        if (id[key] case {'url': final String url}) (label, url),
+    ];
+    final type = id['governmentIdType'] as String?;
+    return QProtectedSurface(
+      surfaceId: 'notarial_session',
+      child: AlertDialog(
+        scrollable: true,
+        title: Text(id['clientName'] as String? ?? 'Client ID'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (type != null && type.isNotEmpty) Text(type),
+            if (sides.isEmpty) const Text('No ID on file for this document.'),
+            for (final (label, url) in sides) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(label),
+              SizedBox(
+                width: double.maxFinite,
+                child: Image.network(
+                  url,
+                  fit: BoxFit.contain,
+                  semanticLabel: 'Client ID, ${label.toLowerCase()}',
+                  errorBuilder: (_, _, _) =>
+                      const Text('This image could not be loaded.'),
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }

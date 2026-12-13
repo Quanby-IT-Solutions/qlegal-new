@@ -7,68 +7,66 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
+/// The web compact meeting header: title, role, then the clock and "Secure".
 class SessionLiveHeader extends StatelessWidget {
   const SessionLiveHeader({
     super.key,
     required this.state,
-    required this.onOpenChat,
-    required this.unreadMessages,
     this.isConsultation = false,
+    this.isHost = false,
   });
 
   final NotarialSessionState state;
-  final VoidCallback? onOpenChat;
-  final int unreadMessages;
 
   /// Names a consultation as one (CON-9).
   final bool isConsultation;
+
+  /// The viewer hosts the session: the notary, or the lawyer.
+  final bool isHost;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final Color quiet = theme.colorScheme.onSurfaceVariant;
+    final String role = !isHost
+        ? 'Client'
+        : isConsultation
+        ? 'Lawyer'
+        : 'Notary';
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.xs,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Row(
+          Wrap(
+            spacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
-              Expanded(
+              Semantics(
+                header: true,
                 child: Text(
                   isConsultation
                       ? l10n.vidSessionTitleConsultation
                       : l10n.vidSessionTitle,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.colorScheme.onInverseSurface,
-                  ),
+                  style: theme.textTheme.titleMedium,
                 ),
               ),
-              if (onOpenChat != null)
-                Semantics(
-                  label: unreadMessages > 0
-                      ? '${l10n.vidChatOpen}, ${l10n.vidChatUnread(unreadMessages)}'
-                      : l10n.vidChatOpen,
-                  button: true,
-                  excludeSemantics: true,
-                  child: QTapTarget(
-                    child: IconButton(
-                      onPressed: onOpenChat,
-                      tooltip: l10n.vidChatOpen,
-                      icon: Badge(
-                        isLabelVisible: unreadMessages > 0,
-                        label: Text('$unreadMessages'),
-                        child: QIcon(
-                          QIcons.chat,
-                          color: theme.colorScheme.onInverseSurface,
-                        ),
-                      ),
-                    ),
-                  ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: AppRadius.pillAll,
                 ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                  ),
+                  child: Text(role, style: theme.textTheme.labelSmall),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.xxs),
@@ -88,25 +86,22 @@ class SessionLiveHeader extends StatelessWidget {
                   excludeSemantics: true,
                   child: Text(
                     NotarialSessionState.formatElapsed(state.elapsed),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onInverseSurface,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: quiet,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
                     ),
                   ),
                 ),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  QIcon(
-                    QIcons.lock,
-                    size: AppSizing.iconSm,
-                    color: theme.colorScheme.onInverseSurface,
-                  ),
+                  QIcon(QIcons.lock, size: AppSizing.iconSm, color: quiet),
                   const SizedBox(width: AppSpacing.xxs),
                   Text(
                     l10n.vidSessionSecure,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onInverseSurface,
-                    ),
+                    style: theme.textTheme.bodySmall?.copyWith(color: quiet),
                   ),
                 ],
               ),
@@ -120,10 +115,10 @@ class SessionLiveHeader extends StatelessWidget {
 
 /// The REN block's countdown in the room header (FLOW-4).
 ///
-/// **On a filled pill once it turns, never as coloured text on the dark header.** The
-/// semantic colours are measured against their own containers (`tokenPairings`), not
-/// against `inverseSurface`; the pill carries its own background so its contrast is the
-/// token's, whatever the header is drawn on.
+/// **On a filled pill once it turns, never as coloured text on the header.** The
+/// semantic colours are measured against their own containers (`tokenPairings`); the
+/// pill carries its own background so its contrast is the token's, whatever the header
+/// is drawn on.
 class SessionTimeLeftPill extends StatelessWidget {
   const SessionTimeLeftPill({
     super.key,
@@ -139,7 +134,7 @@ class SessionTimeLeftPill extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final (Color? fill, Color ink) = switch (tone) {
-      TimeLeftTone.normal => (null, theme.colorScheme.onInverseSurface),
+      TimeLeftTone.normal => (null, theme.colorScheme.onSurface),
       TimeLeftTone.warning => (
         context.semanticColors.warning,
         context.semanticColors.onWarning,

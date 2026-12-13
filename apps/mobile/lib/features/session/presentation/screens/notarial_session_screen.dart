@@ -54,11 +54,10 @@ class NotarialSessionScreen extends StatelessWidget {
     this.onMediaSettings,
     this.mediaStatus,
     this.extension,
+    this.recordingNotice,
+    this.recordingFailed = false,
     this.onDownloadDocument,
     this.documentDownloaded = false,
-    this.documentPassword,
-    this.documentPasswordCopied = false,
-    this.onCopyDocumentPassword,
     this.onSwitchToAudioOnly,
     this.endedOutcome = SessionOutcome.unknown,
     this.notarizedPdfReady = false,
@@ -113,6 +112,12 @@ class NotarialSessionScreen extends StatelessWidget {
   /// The "Add 30 minutes" card (FLOW-4), drawn first in the dock. Null: nothing owed.
   final Widget? extension;
 
+  /// The recording consent notice, or why there is no recording.
+  final String? recordingNotice;
+
+  /// [recordingNotice] says the recording did not start.
+  final bool recordingFailed;
+
   /// Keeps the notarized document on the phone. Null while there is nothing to keep.
   ///
   /// The route owns the fetch and the password it reveals — the same division
@@ -122,15 +127,6 @@ class NotarialSessionScreen extends StatelessWidget {
   /// Whether the download has already happened, so the control says so rather than
   /// offering a second copy of the same file.
   final bool documentDownloaded;
-
-  /// The sealed PDF's password, where it is already known.
-  final String? documentPassword;
-
-  /// Whether the password has been put on the clipboard.
-  final bool documentPasswordCopied;
-
-  /// Puts the password back on the clipboard.
-  final Future<void> Function(String password)? onCopyDocumentPassword;
 
   /// Turns this device's camera off for the rest of the session (VID-2 AC3).
   ///
@@ -365,9 +361,6 @@ class NotarialSessionScreen extends StatelessWidget {
                   onView: document.onView,
                   onDownload: document.onDownload,
                   downloaded: document.downloaded,
-                  password: document.password,
-                  passwordCopied: document.passwordCopied,
-                  onCopyPassword: document.onCopyPassword,
                 ),
               ],
             ),
@@ -385,9 +378,6 @@ class NotarialSessionScreen extends StatelessWidget {
           onView: onViewDocument,
           onDownload: onDownloadDocument,
           downloaded: documentDownloaded,
-          password: documentPassword,
-          passwordCopied: documentPasswordCopied,
-          onCopyPassword: onCopyDocumentPassword,
         ),
       ],
       if (documentReadyWindow != null) ...<Widget>[
@@ -401,7 +391,7 @@ class NotarialSessionScreen extends StatelessWidget {
   );
 
   /// One document's controls on the ended panel: why it is not here yet (and a retry
-  /// when one can help), or Read and Download, then its password. Shared by the single
+  /// when one can help), or Read and Download. Shared by the single
   /// layout and each card of a several-document act (MUL-6), so the two cannot drift.
   List<Widget> _documentControls(
     BuildContext context,
@@ -413,9 +403,6 @@ class NotarialSessionScreen extends StatelessWidget {
     required VoidCallback? onView,
     required VoidCallback? onDownload,
     required bool downloaded,
-    required String? password,
-    required bool passwordCopied,
-    required Future<void> Function(String password)? onCopyPassword,
   }) => <Widget>[
     if (!isReady) ...<Widget>[
       // A fetch that could not run says why and offers another go, rather than
@@ -457,15 +444,6 @@ class NotarialSessionScreen extends StatelessWidget {
           analyticsAction: 'session_download_document',
         ),
     ],
-    // The password the sealed PDF will ask for, beside the file rather than after it.
-    if (password != null) ...<Widget>[
-      const SizedBox(height: AppSpacing.sm),
-      QDocumentPasswordPanel(
-        password: password,
-        copied: passwordCopied,
-        onCopy: () async => onCopyPassword?.call(password),
-      ),
-    ],
   ];
 
   Widget _live() {
@@ -505,6 +483,8 @@ class NotarialSessionScreen extends StatelessWidget {
       onMediaSettings: onMediaSettings,
       mediaStatus: mediaStatus,
       extension: extension,
+      recordingNotice: recordingNotice,
+      recordingFailed: recordingFailed,
     );
     final Widget? sheet = signing;
     if (sheet == null) return session;
@@ -534,9 +514,6 @@ class SessionSealedDocument {
     this.onView,
     this.onDownload,
     this.downloaded = false,
-    this.password,
-    this.passwordCopied = false,
-    this.onCopyPassword,
   });
 
   final String fileObjectId;
@@ -553,7 +530,4 @@ class SessionSealedDocument {
   final VoidCallback? onView;
   final VoidCallback? onDownload;
   final bool downloaded;
-  final String? password;
-  final bool passwordCopied;
-  final Future<void> Function(String password)? onCopyPassword;
 }

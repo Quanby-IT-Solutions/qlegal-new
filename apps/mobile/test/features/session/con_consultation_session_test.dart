@@ -1091,7 +1091,6 @@ void main() {
           // Everything the notarisation block would draw, supplied anyway: the consultation
           // branch must ignore it rather than merely not receive it.
           notarizedPdfReady: true,
-          documentPassword: 'secret',
           documentReadyWindow: 'within 24 hours',
           onViewDocument: () {},
           onDownloadDocument: () {},

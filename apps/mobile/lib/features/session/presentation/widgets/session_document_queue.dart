@@ -216,10 +216,13 @@ class _Row extends StatelessWidget {
             ),
             if (state != null) ...<Widget>[
               const SizedBox(width: AppSpacing.xs),
-              Text(
-                state,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              Flexible(
+                child: Text(
+                  state,
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],

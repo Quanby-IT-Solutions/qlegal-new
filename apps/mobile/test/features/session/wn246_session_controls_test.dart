@@ -100,14 +100,13 @@ void main() {
         view(onSign: () {}, onViewDocument: () {}, onManageDocuments: () {}),
       );
 
-      for (final Key key in <Key>[
-        const Key('session-live-read-document'),
-        const Key('session-enp-documents'),
-      ]) {
-        final QButton button = tester.widget<QButton>(find.byKey(key));
-        expect(button.variant, QButtonVariant.secondary, reason: '$key');
-        expect(button.onPressed, isNotNull, reason: '$key');
-      }
+      final QButton read = tester.widget<QButton>(
+        find.byKey(const Key('session-live-read-document')),
+      );
+      expect(read.variant, QButtonVariant.secondary);
+      expect(read.onPressed, isNotNull);
+      // The documents panel is on the Docs tab, as on web.
+      expect(find.byKey(const Key('session-enp-documents')), findsOneWidget);
     });
 
     testWidgets('stacked actions keep SF-11 clearance between them', (
@@ -244,10 +243,7 @@ void main() {
       WidgetTester tester,
     ) async {
       await onAPhone(tester, view(isMicrophoneOn: false));
-      expect(
-        plateOf(tester, 'leave'),
-        AppTheme.light().colorScheme.errorContainer,
-      );
+      expect(plateOf(tester, 'leave'), AppTheme.light().colorScheme.error);
       expect(plateOf(tester, 'leave'), isNot(plateOf(tester, 'microphone')));
     });
   });

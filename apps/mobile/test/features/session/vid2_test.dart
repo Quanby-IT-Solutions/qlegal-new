@@ -1406,7 +1406,7 @@ void main() {
     await tester.tap(find.text('App settings'));
     expect(retries, 1);
     expect(settings, 1);
-    expect(find.text('Session documents & plotting'), findsOneWidget);
+    expect(find.byKey(const Key('session-enp-documents')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

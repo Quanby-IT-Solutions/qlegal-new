@@ -14,11 +14,26 @@ class EnpSessionDocuments {
       '${ApiConstants.versionedUrl}/appointments/$id/attachments',
     )).data,
   );
-  Future<List<Map<String, dynamic>>> participants(String id) async => _list(
+  /// With [documentId] the server also marks what that document says about each
+  /// person, `documentUploaderRequesterOnly` among it.
+  Future<List<Map<String, dynamic>>> participants(
+    String id, {
+    String? documentId,
+  }) async => _list(
     (await dio.get<Object?>(
       '${ApiConstants.versionedUrl}/sessions/meetings/$id/signer-participants',
+      queryParameters: <String, Object?>{'documentId': ?documentId},
     )).data,
   );
+
+  /// The client's government ID images for the document being looked at.
+  Future<Map<String, dynamic>> clientKycId(String id, String documentId) async =>
+      _map(
+        (await dio.get<Object?>(
+          '${ApiConstants.versionedUrl}/sessions/meetings/$id/client-kyc-id',
+          queryParameters: <String, Object?>{'documentId': documentId},
+        )).data,
+      );
   Future<List<Map<String, dynamic>>> assignments(String id, String doc) async =>
       _list(
         _map(

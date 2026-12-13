@@ -169,7 +169,10 @@ enum SessionEvent {
   selfDropped,
   reconnected,
   sessionEnded,
-  signatureRequested,
+
+  /// `session:recording-notice` said a recording started, or stopped.
+  recordingStarted,
+  recordingStopped,
 
   /// Something about signing moved (`WN-218`).
   ///
