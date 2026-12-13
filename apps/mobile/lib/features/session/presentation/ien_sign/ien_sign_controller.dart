@@ -12,6 +12,7 @@ import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/location_pipeline.dart';
 import 'package:mobile/features/session/data/presence_client.dart';
+import 'package:mobile/features/session/domain/ien_sign_presigned_party.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/domain/session_appointment.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
@@ -224,6 +225,7 @@ class IenSignState {
     this.opensAt,
     this.documentFileId = '',
     this.attestation,
+    this.preSigned = false,
     this.statementTicked = false,
     this.liveness = IenLivenessStatus.checking,
     this.livenessError,
@@ -251,7 +253,6 @@ class IenSignState {
     this.ended = false,
     this.sealedBusy = false,
     this.sealedFailure,
-    this.passwordCopied = false,
   });
 
   final IenSignPhase phase;
@@ -330,9 +331,6 @@ class IenSignState {
   final bool sealedBusy;
   final Object? sealedFailure;
 
-  /// The sealed PDF's password is on the clipboard.
-  final bool passwordCopied;
-
   /// The sealed PDF exists on the server.
   bool get sealedReady => roster?.notarizedPdfReady ?? false;
 
@@ -359,15 +357,17 @@ class IenSignState {
 
   bool get gateOpen => presence?.gateOpen ?? false;
 
-  /// Pre-signed mode for a principal or a witness: they attest and tap Done; the notary
-  /// signs. Web's `isPreSignedParty`.
-  bool get preSigned => role != 'enp' && (attestation?.isPreSigned ?? false);
+  /// This viewer signed the uploaded document before the session: they attest and tap
+  /// Done. An unsigned principal or witness on the same document still signs
+  /// ([ienSignViewerIsPreSignedParty]).
+  final bool preSigned;
 
   IenSignState copyWith({
     IenSignPhase? phase,
     Object? opensAt = _unset,
     String? documentFileId,
     SignerAttestation? attestation,
+    bool? preSigned,
     bool? statementTicked,
     IenLivenessStatus? liveness,
     Object? livenessError = _unset,
@@ -395,13 +395,13 @@ class IenSignState {
     bool? ended,
     bool? sealedBusy,
     Object? sealedFailure = _unset,
-    bool? passwordCopied,
   }) => IenSignState(
     phase: phase ?? this.phase,
     role: role,
     opensAt: identical(opensAt, _unset) ? this.opensAt : opensAt as DateTime?,
     documentFileId: documentFileId ?? this.documentFileId,
     attestation: attestation ?? this.attestation,
+    preSigned: preSigned ?? this.preSigned,
     statementTicked: statementTicked ?? this.statementTicked,
     liveness: liveness ?? this.liveness,
     livenessError: identical(livenessError, _unset)
@@ -445,7 +445,6 @@ class IenSignState {
     sealedFailure: identical(sealedFailure, _unset)
         ? this.sealedFailure
         : sealedFailure,
-    passwordCopied: passwordCopied ?? this.passwordCopied,
   );
 }
 
@@ -539,15 +538,59 @@ class IenSignController extends Notifier<IenSignState> {
             documentFileId: documentFileId,
           );
       if (!_alive) return;
+      final bool preSigned = await _isPreSignedParty(
+        appointment,
+        attestation,
+        documentFileId,
+      );
+      if (!_alive) return;
       state = state.copyWith(
         documentFileId: documentFileId,
         attestation: attestation,
+        preSigned: preSigned,
         opensAt: appointment.signingOpensAt(args.role),
       );
       await _afterLoad();
     } on Object {
       if (_alive) state = state.copyWith(phase: IenSignPhase.loadFailed);
     }
+  }
+
+  /// Reads the viewer's roster row on a pre-signed document. A failed read throws, so
+  /// the page offers a retry rather than guessing whether this viewer still has to sign.
+  Future<bool> _isPreSignedParty(
+    SessionAppointment appointment,
+    SignerAttestation attestation,
+    String documentFileId,
+  ) async {
+    if (args.role == 'enp' || !attestation.isPreSigned) return false;
+    final MeetingDocumentSigners roster = await ref
+        .read(ienSigningClientProvider)
+        .signers(meetingId: args.appointmentId, documentId: documentFileId);
+    final UserProfile? profile = await ref.read(currentProfileProvider.future);
+    if (profile == null) throw StateError('No profile to match on the roster');
+    final DocumentSigner? mine = _rowFor(roster, profile);
+    return ienSignViewerIsPreSignedParty(
+      role: args.role,
+      signingMode: attestation.signingMode,
+      assigned: mine,
+      isUnassignedPreSignedUploader:
+          args.role == 'principal' &&
+          mine == null &&
+          appointment.clientId == profile.id,
+    );
+  }
+
+  /// The viewer's row, matched on the account id, then on the address.
+  static DocumentSigner? _rowFor(
+    MeetingDocumentSigners roster,
+    UserProfile profile,
+  ) {
+    DocumentSigner? mine;
+    for (final DocumentSigner row in roster.signers) {
+      if (row.userId.isNotEmpty && row.userId == profile.id) mine = row;
+    }
+    return mine ?? roster.forEmail(profile.email);
   }
 
   /// Re-reads everything after a failed load.
@@ -932,12 +975,7 @@ class IenSignController extends Notifier<IenSignState> {
       profile = null;
     }
     if (profile == null) return false;
-    DocumentSigner? mine;
-    for (final DocumentSigner row in roster.signers) {
-      if (row.userId.isNotEmpty && row.userId == profile.id) mine = row;
-    }
-    mine ??= roster.forEmail(profile.email);
-    return mine?.turn == SignerTurn.signed;
+    return _rowFor(roster, profile)?.turn == SignerTurn.signed;
   }
 
   void _startRosterPoll() {
@@ -1224,10 +1262,7 @@ class IenSignController extends Notifier<IenSignState> {
         await ref.read(clipboardWriterProvider).copy(password);
       }
       if (!_alive) return null;
-      state = state.copyWith(
-        sealedBusy: false,
-        passwordCopied: password != null ? true : state.passwordCopied,
-      );
+      state = state.copyWith(sealedBusy: false);
       return (path: path, password: password);
     } on Object catch (error) {
       if (_alive) {
@@ -1235,12 +1270,5 @@ class IenSignController extends Notifier<IenSignState> {
       }
       return null;
     }
-  }
-
-  Future<void> copyPassword() async {
-    final String? password = state.sealedPassword;
-    if (password == null) return;
-    await ref.read(clipboardWriterProvider).copy(password);
-    if (_alive) state = state.copyWith(passwordCopied: true);
   }
 }

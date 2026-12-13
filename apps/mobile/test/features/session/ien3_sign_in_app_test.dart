@@ -300,7 +300,9 @@ void main() {
 
   group('IEN3-T03 — pre-signed mode has no provider page', () {
     pageTest('the signer attests and taps Done', (WidgetTester tester) async {
-      server.signingMode = 'pre_signed';
+      server
+        ..signingMode = 'pre_signed'
+        ..isViewer = true;
       await pumpToReady(tester);
 
       expect(find.text(l10n.ienSignPreSignedReadyBody), findsOneWidget);
@@ -314,6 +316,76 @@ void main() {
       expect(web.controller.loads, isEmpty);
       expect(find.byKey(const Key('ien-sign-attested')), findsOneWidget);
       expect(find.text(l10n.ienSignAttestedTitle), findsOneWidget);
+    });
+
+    /// Attest-only: no provider page, the statement is filed, the page reads attested.
+    Future<void> expectAttestOnly(WidgetTester tester) async {
+      expect(find.text(l10n.ienSignPreSignedReadyBody), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('ien-sign-continue')));
+      await tester.tap(find.text(l10n.ienSignDone));
+      await settle(tester);
+      expect(web.controller.loads, isEmpty);
+      expect(find.byKey(const Key('ien-sign-attested')), findsOneWidget);
+    }
+
+    /// The signing page: the statement is filed, then the QSIGN page opens.
+    Future<void> expectSigningPage(WidgetTester tester, String role) async {
+      expect(find.text(l10n.ienSignPreSignedReadyBody), findsNothing);
+      await tapContinue(tester);
+      expect(server.attestationPosts, hasLength(1));
+      expect(web.controller.loads.single.uri.queryParameters['role'], role);
+      expect(find.byKey(const Key('ien-sign-attested')), findsNothing);
+    }
+
+    pageTest('an unsigned principal gets the signing page', (
+      WidgetTester tester,
+    ) async {
+      server.signingMode = 'pre_signed';
+      await pumpToReady(tester);
+      await expectSigningPage(tester, 'principal');
+    });
+
+    pageTest('a principal already marked signed only attests', (
+      WidgetTester tester,
+    ) async {
+      server
+        ..signingMode = 'pre_signed'
+        ..signedAlready = true;
+      await pumpToReady(tester);
+      await expectAttestOnly(tester);
+    });
+
+    pageTest('an unsigned witness gets the signing page', (
+      WidgetTester tester,
+    ) async {
+      server
+        ..signingMode = 'pre_signed'
+        ..myRole = 'witness'
+        ..principalSignedUpload = true;
+      await pumpToReady(tester, role: 'witness');
+      await expectSigningPage(tester, 'witness');
+    });
+
+    pageTest('a viewer witness only attests', (WidgetTester tester) async {
+      server
+        ..signingMode = 'pre_signed'
+        ..myRole = 'witness'
+        ..isViewer = true
+        ..principalSignedUpload = true;
+      await pumpToReady(tester, role: 'witness');
+      await expectAttestOnly(tester);
+      expect(server.attestationPosts.single['role'], 'witness');
+    });
+
+    pageTest('the unassigned uploader only attests, as principal', (
+      WidgetTester tester,
+    ) async {
+      server
+        ..signingMode = 'pre_signed'
+        ..assigned = false;
+      await pumpToReady(tester);
+      await expectAttestOnly(tester);
+      expect(server.attestationPosts.single['role'], 'principal');
     });
   });
 
@@ -423,6 +495,14 @@ class _Server implements HttpClientAdapter {
   String signingMode = 'live';
   bool acknowledged = false;
 
+  /// The signer's capacity, roster flags, and whether they are on the roster at all.
+  String myRole = 'principal';
+  bool isViewer = false;
+  bool assigned = true;
+
+  /// A second, already-signed principal row, so a witness is not held back.
+  bool principalSignedUpload = false;
+
   /// The signer list already reads signed before the page is opened.
   bool signedAlready = false;
 
@@ -452,7 +532,7 @@ class _Server implements HttpClientAdapter {
     'requiredRoles': <Object?>['principal'],
     'attestationRequired': true,
     'signingMode': signingMode,
-    'viewerRole': 'principal',
+    'viewerRole': myRole,
     'viewerAcknowledgmentText': _statement,
     'viewerAcknowledged': acknowledged,
   };
@@ -477,6 +557,7 @@ class _Server implements HttpClientAdapter {
         'scheduledAt': DateTime.utc(2026, 11, 4, 6, 30).toIso8601String(),
         'sessionMode': 'in_person',
         'notarizationType': 'acknowledgment',
+        'clientId': 'client-1',
       };
     } else if (path.endsWith('/appointments/appt-1/ien-attestations')) {
       body = _attestation();
@@ -490,14 +571,24 @@ class _Server implements HttpClientAdapter {
       _reads++;
       body = <String, Object?>{
         'signers': <Object?>[
-          <String, Object?>{
-            'userId': 'client-1',
-            'email': 'maria@example.ph',
-            'displayName': 'Maria Santos',
-            'role': 'principal',
-            'sequence': 1,
-            'status': _signed ? 'signed' : 'current',
-          },
+          if (principalSignedUpload)
+            <String, Object?>{
+              'userId': 'other-1',
+              'email': 'other@example.ph',
+              'role': 'principal',
+              'status': 'signed',
+              'isViewer': true,
+            },
+          if (assigned)
+            <String, Object?>{
+              'userId': 'client-1',
+              'email': 'maria@example.ph',
+              'displayName': 'Maria Santos',
+              'role': myRole,
+              'sequence': 1,
+              'status': _signed || isViewer ? 'signed' : 'current',
+              'isViewer': isViewer,
+            },
           <String, Object?>{
             'userId': 'notary-1',
             'email': 'notary@example.ph',

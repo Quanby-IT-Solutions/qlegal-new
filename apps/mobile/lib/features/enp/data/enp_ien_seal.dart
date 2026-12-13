@@ -247,7 +247,8 @@ enum IenSignLock {
   /// Live: the clients are done and a witness is not.
   witnessesPending,
 
-  /// Pre-signed: a client or witness has not attested.
+  /// Pre-signed: a client or witness has not attested. Signing that is still owed is
+  /// [partiesPending] or [witnessesPending], as on a live document.
   attestationsPending,
 }
 
@@ -361,15 +362,28 @@ class EnpSealState {
         ? project.prepared
         : project.linksSent || (project.prepared && signers.any(signedRow));
 
+    // Pre-signed: the server also waits for every party who still has to sign in the
+    // session (`to_sign`). Viewers signed the upload and owe only their attestation.
+    bool stillToSign(String role) =>
+        signers.any((s) => s.role == role && !s.isViewer && !signedRow(s));
+
     IenSignLock lock;
     if (!linksSent) {
       lock = IenSignLock.linksNotSent;
     } else if (preSigned) {
-      lock = parties == null
-          ? IenSignLock.unknown
-          : parties.complete
-          ? IenSignLock.none
-          : IenSignLock.attestationsPending;
+      if (parties == null) {
+        lock = IenSignLock.unknown;
+      } else if (!parties.complete) {
+        lock = IenSignLock.attestationsPending;
+      } else if (roster == null) {
+        lock = IenSignLock.unknown;
+      } else if (stillToSign('principal')) {
+        lock = IenSignLock.partiesPending;
+      } else if (stillToSign('witness')) {
+        lock = IenSignLock.witnessesPending;
+      } else {
+        lock = IenSignLock.none;
+      }
     } else if (roster == null && !project.signatories.any(signedSig)) {
       lock = IenSignLock.unknown;
     } else if (!principalSigned) {

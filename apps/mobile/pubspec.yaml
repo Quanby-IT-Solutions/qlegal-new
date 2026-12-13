@@ -113,6 +113,10 @@ dependencies:
   # requires before enabling a share — lives here and is not re-exported.
   flutter_webrtc: ^1.6.0
   webview_flutter: ^4.14.1
+  # The Android web view opens no file chooser on its own; the signing page's signature
+  # upload needs `setOnShowFileSelector`, which only this package exposes. Already
+  # resolved as webview_flutter's implementation.
+  webview_flutter_android: ^4.14.1
   flutter_image_compress: ^2.5.1
   # MQA-13 AC: removes the GPS block from a picked JPEG's EXIF without re-encoding it
   # (`photo_location.dart`). Already resolved through other packages; named directly

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+// The file picker's platform seam lets a test answer for the user.
+// ignore: depend_on_referenced_packages
+import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 // The plugin's platform seam lets this test play the QSIGN page.
 // ignore: depend_on_referenced_packages
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
@@ -246,5 +250,101 @@ void main() {
       expect(finished, 0);
       expect(find.textContaining('sign in again'), findsOneWidget);
     });
+
+    testWidgets('on Android the page\'s upload opens the file picker', (
+      WidgetTester tester,
+    ) async {
+      final _AndroidPlatform android = _AndroidPlatform();
+      WebViewPlatform.instance = android;
+      final FilePickerPlatform real = FilePickerPlatform.instance;
+      final _Picker picker = _Picker();
+      FilePickerPlatform.instance = picker;
+      addTearDown(() => FilePickerPlatform.instance = real);
+
+      await pump(tester, onFinished: () {});
+      await tester.pumpAndSettle();
+      expect(android.controller.loads.single.uri, page);
+      final Future<List<String>> Function(FileSelectorParams) choose =
+          (android.controller as _AndroidController).chooser!;
+
+      const FileSelectorParams upload = FileSelectorParams(
+        isCaptureEnabled: false,
+        acceptTypes: <String>['image/png', 'image/jpeg'],
+        mode: FileSelectorMode.open,
+      );
+      picker.path = '/tmp/my signature.png';
+      expect(await choose(upload), <String>['file:///tmp/my%20signature.png']);
+      expect(picker.asked, FileType.image);
+
+      picker.path = null;
+      expect(await choose(upload), isEmpty, reason: 'a cancelled choice');
+
+      picker.fails = true;
+      expect(await choose(upload), isEmpty, reason: 'never left unanswered');
+    });
   });
+}
+
+/// The Android web view, as far as the sheet asks for it.
+class _AndroidPlatform extends FakeWebViewPlatform {
+  @override
+  FakeWebController get controller => _android;
+
+  final _AndroidController _android = _AndroidController();
+}
+
+class _AndroidController extends FakeWebController
+    implements AndroidWebViewController {
+  Future<List<String>> Function(FileSelectorParams)? chooser;
+
+  @override
+  Future<void> setOnShowFileSelector(
+    Future<List<String>> Function(FileSelectorParams params)?
+    onShowFileSelector,
+  ) async {
+    chooser = onShowFileSelector;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Picker extends FilePickerPlatform {
+  String? path;
+  bool fails = false;
+  FileType? asked;
+
+  @override
+  Future<PlatformFile?> pickFile({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async {
+    if (fails) throw StateError('no picker');
+    asked = type;
+    return path == null ? null : _Picked(path!);
+  }
+}
+
+final class _Picked extends PlatformFile {
+  _Picked(this.filePath);
+
+  final String filePath;
+
+  @override
+  String get name => filePath.split('/').last;
+
+  @override
+  Uri get uri => Uri.file(filePath);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

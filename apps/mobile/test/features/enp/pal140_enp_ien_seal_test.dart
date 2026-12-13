@@ -29,6 +29,10 @@ class _Server {
   bool witnessSigned = false;
   bool withWitness = false;
   bool notarySigned = false;
+
+  /// Pre-signed: the parties signed the upload (roster viewers). False makes them
+  /// `to_sign` signers of this session.
+  bool signedUpload = true;
   bool allAttested = false;
   String appointmentStatus = 'in_session';
 
@@ -79,15 +83,20 @@ class _Server {
     String email,
     String role,
     bool signed,
-  ) => {
-    'userId': 'u-$role',
-    'email': email,
-    'displayName': name,
-    'role': role,
-    'sequence': 1,
-    'status': signed ? 'signed' : 'waiting',
-    'signedAt': signed ? '2026-10-13T09:00:00Z' : null,
-  };
+  ) {
+    final viewer =
+        signingMode == 'pre_signed' && role != 'notary' && signedUpload;
+    return {
+      'userId': 'u-$role',
+      'email': email,
+      'displayName': name,
+      'role': role,
+      'sequence': 1,
+      'status': signed || viewer ? 'signed' : 'waiting',
+      'signedAt': signed ? '2026-10-13T09:00:00Z' : null,
+      'isViewer': viewer,
+    };
+  }
 
   Map<String, Object?> get roster => {
     'signers': [
@@ -416,6 +425,45 @@ void main() {
       final page = shell.viewed.single;
       expect(page.path, '/appointments/apt-1/qsign-sign');
       expect(page.queryParameters, {'documentFileId': 'file-1', 'role': 'enp'});
+    });
+
+    testWidgets('locked while a to-sign client has not signed', (tester) async {
+      final server = _Server(signingMode: 'pre_signed')
+        ..allAttested = true
+        ..signedUpload = false;
+      await _pump(tester, server);
+      expect(_enabled(tester, 'Apply seal'), isFalse);
+      expect(_enabled(tester, 'Sign and seal'), isFalse);
+    });
+
+    test('to-sign signers hold the seal after every attestation', () {
+      final s = _Server(signingMode: 'pre_signed')
+        ..allAttested = true
+        ..signedUpload = false
+        ..withWitness = true;
+      IenSignLock lock() => EnpSealState.derive(
+        project: _project(s.project),
+        sessionEnpEmail: 'enp@example.test',
+        quoteWitnessCount: 0,
+        roster: MeetingDocumentSigners.fromJson(s.roster),
+        parties: IenPartyAttestations.fromJson(s.attestations),
+      ).lock;
+      expect(lock(), IenSignLock.partiesPending);
+      s.principalSigned = true;
+      expect(lock(), IenSignLock.witnessesPending);
+      s.witnessSigned = true;
+      expect(lock(), IenSignLock.none);
+    });
+
+    test('an unread roster is "checking", never open', () {
+      final s = _Server(signingMode: 'pre_signed')..allAttested = true;
+      final seal = EnpSealState.derive(
+        project: _project(s.project),
+        sessionEnpEmail: 'enp@example.test',
+        quoteWitnessCount: 0,
+        parties: IenPartyAttestations.fromJson(s.attestations),
+      );
+      expect(seal.lock, IenSignLock.unknown);
     });
 
     test('the attestation read is a GET with the document', () async {

@@ -1,17 +1,55 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/session/presentation/widgets/session_sheet_chrome.dart';
 import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/presentation/widgets/session_plotter_workspace.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+
+/// Answers the Android web view's file chooser with the URIs of the picked files. An
+/// empty list is a cancelled choice.
+typedef SigningFileChooser =
+    Future<List<String>> Function(FileSelectorParams params);
+
+/// The device's file picker behind the signing page's upload. A provider so a test can
+/// answer for the user.
+final Provider<SigningFileChooser> signingFileChooserProvider =
+    Provider<SigningFileChooser>((Ref ref) => _chooseFiles);
+
+Future<List<String>> _chooseFiles(FileSelectorParams params) async {
+  try {
+    // The page asks for images when it wants a signature picture.
+    final bool images =
+        params.acceptTypes.isNotEmpty &&
+        params.acceptTypes.every((String type) => type.startsWith('image/'));
+    final FileType type = images ? FileType.image : FileType.any;
+    final List<PlatformFile> picked;
+    if (params.mode == FileSelectorMode.openMultiple) {
+      picked = await FilePicker.pickFiles(type: type);
+    } else {
+      final PlatformFile? one = await FilePicker.pickFile(type: type);
+      picked = <PlatformFile>[?one];
+    }
+    return <String>[
+      for (final PlatformFile file in picked)
+        if (file.path != null) Uri.file(file.path!).toString(),
+    ];
+  } on Object {
+    // The web view waits for an answer; a picker that failed is a cancelled choice.
+    QDiagnostics.debugPrint('[signing] could not pick a file');
+    return const <String>[];
+  }
+}
 
 /// A QSIGN page — signing or plotting — inside a sheet over the session.
 ///
@@ -102,6 +140,14 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
       final WebViewController web = WebViewController();
       await web.setJavaScriptMode(JavaScriptMode.unrestricted);
       if (widget.isPlotting) await web.enableZoom(true);
+      // Android only: without this the page's "upload signature" does nothing. iOS
+      // opens its own chooser.
+      final Object platform = web.platform;
+      if (platform is AndroidWebViewController) {
+        await platform.setOnShowFileSelector(
+          ref.read(signingFileChooserProvider),
+        );
+      }
       await web.setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (NavigationRequest request) {
@@ -182,28 +228,12 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
       child: SafeArea(
         child: Column(
           children: <Widget>[
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: widget.isPlotting ? 0 : AppSpacing.sm,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      widget.title ?? l10n.vidSignSheetTitle,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                  QTapTarget(
-                    child: IconButton(
-                      onPressed: widget.onClose,
-                      icon: const Icon(Icons.close),
-                      tooltip: l10n.vidSignClose,
-                    ),
-                  ),
-                ],
-              ),
+            SessionSheetHeader(
+              icon: QIcons.signature,
+              title: widget.title ?? l10n.vidSignSheetTitle,
+              onClose: widget.onClose,
+              closeTooltip: l10n.vidSignClose,
+              showHandle: false,
             ),
             Expanded(child: _body(theme, l10n)),
           ],

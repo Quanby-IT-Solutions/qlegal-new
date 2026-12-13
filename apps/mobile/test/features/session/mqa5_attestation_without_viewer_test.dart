@@ -167,6 +167,58 @@ void main() {
     expect(server.asked, hasLength(1));
   });
 
+  group('the pre-signed uploader who is not on the roster', () {
+    (HttpIenAttestationClient, _Server) uploader({
+      String clientId = me,
+      String signingMode = 'pre_signed',
+    }) {
+      final _Server server = _Server(<String, Object?>{
+        '/ien-attestations': <String, Object?>{
+          ...listWithout(),
+          'signingMode': signingMode,
+        },
+        '/profile/me': <String, Object?>{'id': me},
+        '/signers': <String, Object?>{'signers': <Object?>[]},
+        '/appointments/apt-1': <String, Object?>{'clientId': clientId},
+        '/ien-attestation-preview': <String, Object?>{'content': statement},
+      });
+      final Dio dio = Dio(BaseOptions(baseUrl: 'https://api.test'))
+        ..httpClientAdapter = server;
+      return (HttpIenAttestationClient(dio), server);
+    }
+
+    Future<SignerAttestation> read(HttpIenAttestationClient client) =>
+        client.read(appointmentId: 'apt-1', documentFileId: 'doc-1');
+
+    test('owes the principal statement', () async {
+      final (HttpIenAttestationClient client, _) = uploader();
+      final SignerAttestation owed = await read(client);
+      expect(owed.role, 'principal');
+      expect(owed.isOutstanding, isTrue);
+      expect(owed.text, statement);
+    });
+
+    test('is the booking client only', () async {
+      final (HttpIenAttestationClient client, _) = uploader(
+        clientId: 'someone-else',
+      );
+      expect((await read(client)).role, isNull);
+    });
+
+    test('does not apply to a live document', () async {
+      final (HttpIenAttestationClient client, _Server server) = uploader(
+        signingMode: 'live',
+      );
+      expect((await read(client)).role, isNull);
+      expect(
+        server.asked.where(
+          (RequestOptions r) => r.uri.path.endsWith('/appointments/apt-1'),
+        ),
+        isEmpty,
+      );
+    });
+  });
+
   test('recording on such a backend leaves the statement given', () async {
     final (HttpIenAttestationClient client, _) = clientWith(listWithout());
     final SignerAttestation given = await client.record(

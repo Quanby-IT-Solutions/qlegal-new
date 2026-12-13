@@ -53,6 +53,7 @@ class DocumentSigner {
     required this.sequence,
     required this.turn,
     this.signedAt,
+    this.isViewer = false,
   });
 
   final String userId;
@@ -70,6 +71,9 @@ class DocumentSigner {
   final SignerTurn turn;
   final String? signedAt;
 
+  /// Signed the uploaded PDF before the session (`isViewer`): nothing to sign now.
+  final bool isViewer;
+
   bool get isNotary => role == 'notary';
 
   static DocumentSigner fromJson(Map<String, Object?> json) => DocumentSigner(
@@ -80,6 +84,7 @@ class DocumentSigner {
     sequence: (json['sequence'] as num?)?.toInt() ?? 0,
     turn: SignerTurn.fromJson(json['status']),
     signedAt: json['signedAt'] as String?,
+    isViewer: json['isViewer'] == true,
   );
 }
 

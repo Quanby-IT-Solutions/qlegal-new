@@ -181,9 +181,11 @@ class HttpIenAttestationClient implements IenAttestationClient {
       )).data,
     )['signers'];
     String? role;
+    bool assigned = false;
     if (signers is List) {
       for (final Object? signer in signers) {
         if (signer is Map && signer['userId'] == me) {
+          assigned = true;
           role = switch (signer['role']) {
             'notary' => 'enp',
             'principal' => 'principal',
@@ -192,6 +194,17 @@ class HttpIenAttestationClient implements IenAttestationClient {
           };
         }
       }
+    }
+    // **The booking client who uploaded a pre-signed document and is not on the roster
+    // yet** attests as the principal, as on web and as the server resolves them. Left as
+    // no role, nothing was recorded and the notary waited for an attestation forever.
+    if (!assigned && me != null && signingMode == 'pre_signed') {
+      final Object? clientId = _body(
+        (await _dio.get<Object?>(
+          HttpIenSigningReader.endpoint(appointmentId),
+        )).data,
+      )['clientId'];
+      if (clientId == me) role = 'principal';
     }
     final Object? requiredRoles = body['requiredRoles'];
     if (me == null ||

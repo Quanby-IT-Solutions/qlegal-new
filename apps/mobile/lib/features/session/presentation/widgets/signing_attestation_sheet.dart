@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/session/presentation/widgets/session_sheet_chrome.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -65,31 +66,12 @@ class _SigningAttestationSheetState extends State<SigningAttestationSheet> {
         child: SafeArea(
           child: Column(
             children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.sm,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          l10n.vidSignAcknowledgeTitle,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                      ),
-                    ),
-                    QTapTarget(
-                      child: IconButton(
-                        onPressed: widget.onClose,
-                        icon: const Icon(Icons.close),
-                        tooltip: l10n.vidSignAcknowledgeClose,
-                      ),
-                    ),
-                  ],
-                ),
+              SessionSheetHeader(
+                icon: QIcons.signature,
+                title: l10n.vidSignAcknowledgeTitle,
+                onClose: widget.onClose,
+                closeTooltip: l10n.vidSignAcknowledgeClose,
+                showHandle: false,
               ),
               Expanded(child: _body(theme, l10n, attestation)),
             ],
