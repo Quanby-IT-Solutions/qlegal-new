@@ -33,7 +33,7 @@ const FILTERS: { value: HistoryFilter; label: string }[] = [
 
 interface QsignHistoryTabProps {
 	code: string
-	token: string
+	token: string | null
 	onAccessError: (error: unknown) => string
 }
 

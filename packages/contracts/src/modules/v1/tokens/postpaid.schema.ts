@@ -447,6 +447,8 @@ export const AdminPostpaidWaiveRequestsMonthKeySchema = z.union([
 
 export const AdminListPostpaidWaiveRequestsInputSchema = z.object({
 	status: PostpaidWaiveRequestStatusEnum.optional(),
+	/** Scope to one ENP (per-ENP waive history). */
+	userId: z.string().min(1).optional(),
 	/** Filter by when the request was decided (approved/rejected). Pending rows are excluded when set. */
 	monthKey: AdminPostpaidWaiveRequestsMonthKeySchema.default("all"),
 	/** ENP name/email, client name, or appointment title. */
@@ -472,6 +474,15 @@ export const AdminListPostpaidWaiveRequestsResultSchema = z.object({
 	total: z.number().int(),
 	/** Distinct Manila `YYYY-MM` keys from decided requests, newest first. */
 	months: z.array(z.string()),
+	/** Present when `userId` was requested — ENP identity even if the list is empty. */
+	enp: z
+		.object({
+			id: z.string(),
+			name: z.string(),
+			email: z.string(),
+		})
+		.nullable()
+		.optional(),
 })
 
 export const AdminPostpaidWaiveRequestDetailSchema = z.object({

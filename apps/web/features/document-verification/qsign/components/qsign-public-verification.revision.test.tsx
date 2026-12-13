@@ -30,6 +30,7 @@ const BASE: DocumentVerificationVerified = {
 	scSyncStatus: "pending",
 	entryVoided: false,
 	fullDocumentView: { mode: "off", expiresAt: null, allowed: false, viewerIsParty: false },
+	hasDocumentPassword: false,
 }
 
 const CORRECTED = {
