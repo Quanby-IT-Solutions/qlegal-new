@@ -59,8 +59,11 @@ import {
 } from "@/features/admin/components/admin-postpaid-list-parts"
 import { AdminPostpaidWaiveDetailsDialog } from "@/features/admin/components/admin-postpaid-waive-details-dialog"
 import { POSTPAID_ADMIN_PAGE_SIZE } from "@/features/admin/lib/postpaid-admin-tabs"
+import { env } from "@/env"
 import { formatPhpAmount, formatPostpaidDate } from "@/features/tokens/lib/postpaid-display"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
+
+const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
 type WaiveAdminClient = {
 	tokens: {
@@ -463,6 +466,25 @@ function WaiveDecisionDialog({
 										</Badge>
 									),
 								},
+								...(decision.request.enpRefundedClient
+									? [
+											{
+												label: "Client refund",
+												value: decision.request.refundProofFileObjectId ? (
+													<a
+														href={`${apiBase}/v1/files/${encodeURIComponent(decision.request.refundProofFileObjectId)}`}
+														target="_blank"
+														rel="noopener noreferrer"
+														className="text-primary text-sm font-medium underline underline-offset-2"
+													>
+														ENP refunded client — View proof
+													</a>
+												) : (
+													"ENP refunded client"
+												),
+											},
+										]
+									: []),
 							]}
 						/>
 						{decision.kind === "reject" ? (

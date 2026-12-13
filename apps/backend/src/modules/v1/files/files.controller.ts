@@ -605,6 +605,36 @@ export class FilesController {
 		})
 	}
 
+	@Post("postpaid-waive-refund-proof-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadPostpaidWaiveRefundProof(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const body = req.body as Record<string, unknown>
+		const rawLedgerId = body["ledger_entry_id"]
+		if (typeof rawLedgerId !== "string" || rawLedgerId.trim().length === 0) {
+			throw new BadRequestException("Form field `ledger_entry_id` is required")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadPostpaidWaiveRefundProof({
+			userId: q.userId,
+			ledgerEntryId: rawLedgerId.trim(),
+			file,
+		})
+	}
+
 	@Post("recording-extension-proof-upload")
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	async uploadRecordingExtensionProof(
