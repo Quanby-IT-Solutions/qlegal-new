@@ -34,7 +34,12 @@ class UploadTask {
     this.storedMimeType,
     this.sentMimeType,
     this.refusal,
+    this.hasPriorSignatures = false,
   });
+
+  /// The stored PDF already carried digital signatures (`priorSignatures` on the upload
+  /// reply); it was kept as it was.
+  final bool hasPriorSignatures;
 
   final String id;
 
@@ -123,6 +128,7 @@ class UploadTask {
     String? storedMimeType,
     String? sentMimeType,
     UploadRejection? refusal,
+    bool? hasPriorSignatures,
   }) => UploadTask(
     id: id,
     displayName: displayName,
@@ -135,6 +141,7 @@ class UploadTask {
     storedMimeType: storedMimeType ?? this.storedMimeType,
     sentMimeType: sentMimeType ?? this.sentMimeType,
     refusal: refusal ?? this.refusal,
+    hasPriorSignatures: hasPriorSignatures ?? this.hasPriorSignatures,
   );
 
   @override
@@ -147,7 +154,8 @@ class UploadTask {
       other.remoteId == remoteId &&
       other.storedMimeType == storedMimeType &&
       other.sentMimeType == sentMimeType &&
-      other.refusal == refusal;
+      other.refusal == refusal &&
+      other.hasPriorSignatures == hasPriorSignatures;
 
   @override
   int get hashCode => Object.hash(
@@ -159,5 +167,6 @@ class UploadTask {
     storedMimeType,
     sentMimeType,
     refusal,
+    hasPriorSignatures,
   );
 }

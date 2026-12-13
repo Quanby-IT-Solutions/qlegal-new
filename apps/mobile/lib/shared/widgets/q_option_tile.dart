@@ -25,6 +25,7 @@ class QOptionTile extends StatelessWidget {
     this.leadingIcon,
     this.trailing,
     this.compact = false,
+    this.selected = false,
   }) : assert(title != '', 'An option needs a name.');
 
   /// The scale past which the row stacks instead of running side by side.
@@ -57,6 +58,9 @@ class QOptionTile extends StatelessWidget {
   final bool compact;
 
   final VoidCallback onTap;
+
+  /// Web's picked radio card: a primary border over a faint primary wash.
+  final bool selected;
 
   /// What the row announces as a single node — usually title plus description, so the
   /// screen reader does not read four fragments per row (SF-30).
@@ -123,7 +127,7 @@ class QOptionTile extends StatelessWidget {
           color: theme.colorScheme.onSurfaceVariant,
         );
 
-    return QCard(
+    final Widget card = QCard(
       onTap: onTap,
       semanticLabel: semanticLabel,
       padding: EdgeInsets.all(compact ? AppSpacing.sm : AppSpacing.md),
@@ -152,6 +156,16 @@ class QOptionTile extends StatelessWidget {
                 end,
               ],
             ),
+    );
+    if (!selected) return card;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary.withValues(alpha: 0.05),
+        border: Border.all(color: theme.colorScheme.primary, width: 2),
+        borderRadius: AppRadius.cardAll,
+      ),
+      child: card,
     );
   }
 }

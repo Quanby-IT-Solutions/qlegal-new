@@ -18,6 +18,7 @@ enum LegalField {
   immigrationNationality('Immigration & Nationality'),
   intellectualProperty('Intellectual Property & Creative Industries'),
   specialLegalServices('Special Legal Services');
+
   // l10n-exempt-end
 
   const LegalField(this.wireName);

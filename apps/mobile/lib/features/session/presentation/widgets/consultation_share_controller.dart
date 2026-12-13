@@ -191,6 +191,8 @@ class ConsultationShareController extends ChangeNotifier {
         return ConsultationShareFailure.legacyWord;
       case UploadRejection.unsupportedType:
       case UploadRejection.aggregateTooLarge:
+      // Only the server says a PDF is encrypted; the phone's own check never does.
+      case UploadRejection.encryptedPdf:
         return ConsultationShareFailure.unsupported;
       case null:
         break;

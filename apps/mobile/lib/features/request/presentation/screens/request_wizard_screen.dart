@@ -189,6 +189,8 @@ class RequestWizardScreen extends StatelessWidget {
     ),
     RequestStep.mode => RequestModeStep(
       selected: draft.mode,
+      draft: draft,
+      onDraftChanged: onDraftChanged,
       purpose: draft.effectivePurpose,
       recordingRequested: draft.clientRecordingRequested,
       // Records the choice and nothing else; Continue is what moves on. Same reasoning

@@ -778,6 +778,7 @@ class _PaymentChannelChoice extends StatelessWidget {
               key: Key('booking-quote-channel-${channel.wire}'),
               title: titleOf(l10n, channel),
               description: hintOf(l10n, channel),
+              selected: channel == selected,
               semanticLabel:
                   '${titleOf(l10n, channel)}. ${hintOf(l10n, channel)}',
               trailing: channel == selected

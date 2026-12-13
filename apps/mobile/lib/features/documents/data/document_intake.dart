@@ -25,7 +25,11 @@ final class IntakeCompleted extends IntakeOutcome {
     required this.title,
     this.storedMimeType,
     this.sizeBytes = 0,
+    this.hasPriorSignatures = false,
   });
+
+  /// One of the PDFs already carried digital signatures, which were kept.
+  final bool hasPriorSignatures;
 
   final List<String> fileObjectIds;
 
@@ -137,6 +141,7 @@ class DocumentIntake {
 
     final List<String> ids = <String>[];
     final Set<String?> storedTypes = <String?>{};
+    bool priorSignatures = false;
     for (final ChosenDocument file in chosen) {
       final UploadTask? sent = await _upload(
         file,
@@ -153,6 +158,7 @@ class DocumentIntake {
       final String? id = sent?.remoteId;
       if (id == null) return const IntakeFailed();
       ids.add(id);
+      priorSignatures = priorSignatures || sent!.hasPriorSignatures;
       // The server's answer when there is one, the sent type when there is not — with one
       // exception the app knows before the reply: photographed pages are accepted as
       // images but stored as PDFs by the backend converter. Keeping `image/jpeg` here is
@@ -194,6 +200,7 @@ class DocumentIntake {
       // has no single type, and picking either would name a format half the pages are not.
       storedMimeType: storedTypes.length == 1 ? storedTypes.first : null,
       sizeBytes: total,
+      hasPriorSignatures: priorSignatures,
     );
   }
 

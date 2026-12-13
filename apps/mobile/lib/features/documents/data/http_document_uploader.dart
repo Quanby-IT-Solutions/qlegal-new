@@ -80,6 +80,7 @@ class HttpDocumentUploader implements DocumentUploader {
     return UploadReceipt(
       fileObjectId: id,
       mimeType: mime is String && mime.isNotEmpty ? mime : null,
+      hasPriorSignatures: map?['priorSignatures'] is Map,
     );
   }
 }

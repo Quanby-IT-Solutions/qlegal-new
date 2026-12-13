@@ -327,6 +327,12 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
     switch (outcome) {
       case IntakeCompleted():
         support.recordSuccess(_step);
+        // Not blocking: the file is kept as it is, and this says so.
+        if (outcome.hasPriorSignatures) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text(context.l10n.docPriorSignaturesNotice)),
+          );
+        }
         widget.onAdded(outcome);
       case IntakeRejected(:final UploadRejection reason):
         support.recordFailure(_step);

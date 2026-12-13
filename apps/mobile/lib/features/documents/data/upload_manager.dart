@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/connectivity.dart';
 import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
 import 'package:mobile/features/documents/domain/upload_constraints.dart';
 import 'package:mobile/features/documents/domain/upload_task.dart';
@@ -165,6 +166,7 @@ class UploadManager {
         // the type that was sent, which is exact for a PDF or a photo and only approximate
         // for a Word document the server may have converted without saying so.
         storedMimeType: receipt.mimeType,
+        hasPriorSignatures: receipt.hasPriorSignatures,
       );
     } on Object catch (error) {
       final UploadTask current = _tasks[task.id]!;
@@ -251,10 +253,17 @@ class UploadManager {
   ///
   /// Read off the `DioException` rather than the mapped failure, because `FailureMapper`
   /// folds `413` into `unknown` along with every other status it does not name.
-  static UploadRejection? _refusalOf(Object error) =>
-      error is DioException && error.response?.statusCode == 413
-      ? UploadRejection.tooLarge
-      : null;
+  static UploadRejection? _refusalOf(Object error) {
+    if (failureOf(error)?.serverCode == 'PDF_ENCRYPTED' ||
+        (error is DioException &&
+            FailureMapper.readServerCode(error.response?.data) ==
+                'PDF_ENCRYPTED')) {
+      return UploadRejection.encryptedPdf;
+    }
+    return error is DioException && error.response?.statusCode == 413
+        ? UploadRejection.tooLarge
+        : null;
+  }
 
   void _emit() {
     if (!_changes.isClosed) _changes.add(tasks);

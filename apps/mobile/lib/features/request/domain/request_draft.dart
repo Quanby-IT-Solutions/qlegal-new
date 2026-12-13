@@ -289,7 +289,31 @@ class RequestDraft {
     this.legalFields = const <LegalField>[],
     this.legalOtherPractice,
     this.legalOtherExpertise,
+    this.signerCount = 1,
+    this.requesterNotSigner = false,
+    this.sessionMinutes,
   });
+
+  /// `REN_SESSION_DURATION_OPTIONS_MINUTES` and its default.
+  static const List<int> sessionMinuteOptions = <int>[30, 60, 120];
+  static const int defaultSessionMinutes = 30;
+
+  /// `QUOTE_SIGNING_PARTIES_MAX`.
+  static const int maxSigners = 20;
+
+  /// How many people sign the documents, counting the client unless
+  /// [requesterNotSigner]. The notary names the others on the quote (`clientPartyCount`).
+  final int signerCount;
+
+  /// "I am not a signer": the client only asks for the notarisation (`requesterOnly`).
+  final bool requesterNotSigner;
+
+  /// The notarisation session length the client asked for, or null for the default.
+  final int? sessionMinutes;
+
+  /// Whether the create call must carry `signingDetails`; one signer who is the client is
+  /// the server's own default.
+  bool get needsSigningDetails => signerCount > 1 || requesterNotSigner;
 
   /// Recorded when the directory offers no choice — see REQ-1's notary step. Not an ENP id,
   /// and WIR-14 refuses to submit with it: there is no auto-assignment route.
@@ -626,6 +650,9 @@ class RequestDraft {
     String? documentType,
     bool? clientRecordingRequested,
     int? uploadLimitMb,
+    int? signerCount,
+    bool? requesterNotSigner,
+    int? sessionMinutes,
     String? note,
     String? bookingInviteToken,
     String? idempotencyKey,
@@ -652,6 +679,9 @@ class RequestDraft {
     uploadLimitMb: uploadLimitMb ?? this.uploadLimitMb,
     note: note ?? this.note,
     bookingInviteToken: bookingInviteToken ?? this.bookingInviteToken,
+    signerCount: signerCount ?? this.signerCount,
+    requesterNotSigner: requesterNotSigner ?? this.requesterNotSigner,
+    sessionMinutes: sessionMinutes ?? this.sessionMinutes,
     idempotencyKey: idempotencyKey ?? this.idempotencyKey,
     wasSubmitted: wasSubmitted ?? this.wasSubmitted,
     consultationDisclaimerAccepted:
@@ -709,6 +739,9 @@ class RequestDraft {
     note: note,
     documentTypeIds: documentTypeIds,
     bookingInviteToken: bookingInviteToken,
+    signerCount: signerCount,
+    requesterNotSigner: requesterNotSigner,
+    sessionMinutes: sessionMinutes,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
     // A notarisation is not asked, and the contract stores none for it.
@@ -765,6 +798,9 @@ class RequestDraft {
     note: note,
     documentTypeIds: documentTypeIds,
     bookingInviteToken: bookingInviteToken,
+    signerCount: signerCount,
+    requesterNotSigner: requesterNotSigner,
+    sessionMinutes: sessionMinutes,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
     legalFields: legalFields,
@@ -787,6 +823,9 @@ class RequestDraft {
     uploadLimitMb: uploadLimitMb,
     documentTypeIds: documentTypeIds,
     bookingInviteToken: bookingInviteToken,
+    signerCount: signerCount,
+    requesterNotSigner: requesterNotSigner,
+    sessionMinutes: sessionMinutes,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
     legalFields: legalFields,
@@ -809,6 +848,9 @@ class RequestDraft {
     uploadLimitMb: uploadLimitMb,
     documentTypeIds: documentTypeIds,
     bookingInviteToken: bookingInviteToken,
+    signerCount: signerCount,
+    requesterNotSigner: requesterNotSigner,
+    sessionMinutes: sessionMinutes,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
   );
@@ -841,6 +883,9 @@ class RequestDraft {
       'documentType': documentType,
       'clientRecordingRequested': clientRecordingRequested,
       'uploadLimitMb': uploadLimitMb,
+      'signerCount': signerCount,
+      'requesterNotSigner': requesterNotSigner,
+      'sessionMinutes': sessionMinutes,
       'note': note,
       'bookingInviteToken': bookingInviteToken,
       'idempotencyKey': idempotencyKey,
@@ -895,6 +940,9 @@ class RequestDraft {
         // Normalised, not trusted: a draft written before the choice existed (or under
         // the old 15 MB free tier) decodes to today's included cap rather than to null.
         uploadLimitMb: normalizeUploadLimitMb(decoded['uploadLimitMb'] as int?),
+        signerCount: (decoded['signerCount'] as int?) ?? 1,
+        requesterNotSigner: decoded['requesterNotSigner'] == true,
+        sessionMinutes: decoded['sessionMinutes'] as int?,
         note: decoded['note'] as String?,
         bookingInviteToken: decoded['bookingInviteToken'] as String?,
         idempotencyKey: decoded['idempotencyKey'] as String?,

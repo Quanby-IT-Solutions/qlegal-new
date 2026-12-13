@@ -6,6 +6,9 @@ enum UploadRejection {
   /// Larger than the limit.
   tooLarge,
 
+  /// A password-protected PDF, which the server cannot open (`PDF_ENCRYPTED`).
+  encryptedPdf,
+
   /// A legacy `.doc`, which is not the same format as `.docx`.
   ///
   /// **Its own reason, because the general refusal gives wrong advice.** "Try a PDF, a Word

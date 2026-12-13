@@ -51,7 +51,7 @@ void main() {
     AppointmentPurpose.notarization,
     AppointmentPurpose.consultation,
   ]) {
-    testWidgets('MQA4-T01 ${purpose.name}: before accepting, Review your quote '
+    testWidgets('MQA4-T01 ${purpose.name}: before accepting, Review notary quote '
         'and the intro', (WidgetTester tester) async {
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
       await pump(tester, purpose, accepted: false);

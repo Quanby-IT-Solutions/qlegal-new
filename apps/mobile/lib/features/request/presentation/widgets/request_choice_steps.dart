@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/features/request/presentation/widgets/request_signing_options.dart';
+import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
@@ -127,7 +129,14 @@ class RequestModeStep extends StatelessWidget {
     this.selected,
     this.recordingRequested,
     this.purpose = AppointmentPurpose.notarization,
+    this.draft,
+    this.onDraftChanged,
   });
+
+  /// The draft the signer and session-length answers are read from and written to. Null
+  /// leaves those questions off.
+  final RequestDraft? draft;
+  final ValueChanged<RequestDraft>? onDraftChanged;
 
   final void Function(SessionMode mode) onChosen;
 
@@ -285,6 +294,17 @@ class RequestModeStep extends StatelessWidget {
             ],
           ),
         ),
+        if (purpose == AppointmentPurpose.notarization &&
+            selected != null &&
+            draft != null &&
+            onDraftChanged != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          RequestSigningOptions(
+            draft: draft!,
+            onChanged: onDraftChanged!,
+            asksSessionLength: selected!.usesVideoMeeting,
+          ),
+        ],
       ],
     );
   }

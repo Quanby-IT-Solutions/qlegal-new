@@ -41,7 +41,14 @@ abstract interface class DocumentUploader {
 /// picked — and until this type existed, no client had any way to know which. The mime
 /// travels beside the id so the upload card can name the document that actually exists.
 class UploadReceipt {
-  const UploadReceipt({required this.fileObjectId, this.mimeType});
+  const UploadReceipt({
+    required this.fileObjectId,
+    this.mimeType,
+    this.hasPriorSignatures = false,
+  });
+
+  /// Whether the server found digital signatures already on the PDF (`priorSignatures`).
+  final bool hasPriorSignatures;
 
   final String fileObjectId;
 
@@ -56,10 +63,11 @@ class UploadReceipt {
   bool operator ==(Object other) =>
       other is UploadReceipt &&
       other.fileObjectId == fileObjectId &&
-      other.mimeType == mimeType;
+      other.mimeType == mimeType &&
+      other.hasPriorSignatures == hasPriorSignatures;
 
   @override
-  int get hashCode => Object.hash(fileObjectId, mimeType);
+  int get hashCode => Object.hash(fileObjectId, mimeType, hasPriorSignatures);
 }
 
 /// The shipped implementation: refuses.

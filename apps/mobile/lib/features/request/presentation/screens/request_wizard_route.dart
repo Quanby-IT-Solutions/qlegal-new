@@ -880,7 +880,12 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
             // **Only when payments are on** (NFR-REL-05). With the module paused the screen
             // draws no pay control and says why, rather than opening a checkout the platform
             // has switched off.
-            onPay: ref.watch(isFeatureEnabledProvider(FeatureFlag.payments))
+            // PayMongo is not part of that module (web `3a5e84b41`): the flag pauses
+            // AltPayNet only.
+            onPay:
+                effectiveQuote?.paymentChannel ==
+                        QuotePaymentChannel.paymongo.wire ||
+                    ref.watch(isFeatureEnabledProvider(FeatureFlag.payments))
                 ? _pay
                 : null,
             onCheckPayment: () => _checkPayment(),

@@ -428,32 +428,35 @@ void main() {
       },
     );
 
-    test('a notarisation still sends no length at all', () async {
-      final _Captured captured = _Captured();
-      await HttpRequestClient(shellLike(captured)).submit(
-        const RequestDraft(
-          purpose: AppointmentPurpose.notarization,
-          documents: <RequestDocument>[
-            RequestDocument(
-              fileObjectIds: <String>['file-1'],
-              title: 'Deed of Sale',
-            ),
-          ],
-          mode: SessionMode.remote,
-          clientRecordingRequested: false,
-        ),
-      );
+    test(
+      'a notarisation over video sends the default session length',
+      () async {
+        final _Captured captured = _Captured();
+        await HttpRequestClient(shellLike(captured)).submit(
+          const RequestDraft(
+            purpose: AppointmentPurpose.notarization,
+            documents: <RequestDocument>[
+              RequestDocument(
+                fileObjectIds: <String>['file-1'],
+                title: 'Deed of Sale',
+              ),
+            ],
+            mode: SessionMode.remote,
+            clientRecordingRequested: false,
+          ),
+        );
 
-      final Map<String, Object?> body =
-          jsonDecode(jsonEncode(captured.options.single.data))
-              as Map<String, Object?>;
-      expect(body['appointmentPurpose'], 'notarization');
-      expect(
-        body.containsKey('durationMinutes'),
-        isFalse,
-        reason: 'the contract refuses the field on anything but a consultation',
-      );
-    });
+        final Map<String, Object?> body =
+            jsonDecode(jsonEncode(captured.options.single.data))
+                as Map<String, Object?>;
+        expect(body['appointmentPurpose'], 'notarization');
+        expect(
+          body['durationMinutes'],
+          30,
+          reason: 'the server stores it as quoteDurationMinutes',
+        );
+      },
+    );
 
     test('a length off the ladder never leaves the phone', () async {
       final _Captured captured = _Captured();

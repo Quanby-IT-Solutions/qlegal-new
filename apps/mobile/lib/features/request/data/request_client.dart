@@ -277,13 +277,18 @@ class QuotePayment {
   /// older hint on a server that has not filled it in yet.
   bool get isExternal => externalPayment != null || provider == 'external';
 
+  /// A PayMongo charge, or any charge with a checkout to open. It wins over
+  /// [einvoiceEnabled], which the server sets whatever the channel (web's `paymongoMode`,
+  /// `booking-quote-payment-content.tsx`).
+  bool get isHostedCheckout =>
+      !isExternal && (provider == 'paymongo' || (checkoutUrl ?? '').isNotEmpty);
+
   /// Whether the client settles this themselves at a checkout, or waits for the invoice.
-  bool get isInvoiced => einvoiceEnabled;
+  bool get isInvoiced => einvoiceEnabled && !isHostedCheckout && !isExternal;
 
   /// **Never ready to pay when the fee is invoiced.** There is no page to open, and
   /// offering one would start a second settlement path for money already on an invoice.
-  bool get isReadyToPay =>
-      !isInvoiced && !isExternal && (checkoutUrl ?? '').isNotEmpty;
+  bool get isReadyToPay => !isExternal && (checkoutUrl ?? '').isNotEmpty;
 
   /// Whether there is anything worth showing as a receipt (NPR-2).
   ///
@@ -385,7 +390,7 @@ const Duration quotePaymentWindow = Duration(minutes: 30);
 class BookingQuote {
   const BookingQuote({
     required this.appointmentId,
-    required this.isPaymentRequired,
+    required bool isPaymentRequired,
     required this.totalFeePhp,
     required this.isPaid,
     this.notes,
@@ -408,7 +413,7 @@ class BookingQuote {
     this.secretaryContact,
     this.paymentChannel,
     this.availablePaymentChannels = const <QuotePaymentChannel>[],
-  });
+  }) : _feeDue = isPaymentRequired;
 
   final String appointmentId;
 
@@ -441,7 +446,14 @@ class BookingQuote {
   /// open pool and closes only one a notary started; web words its message the same way.
   /// False when the review request does not say, which keeps the closing sentence.
   final bool declineReturnsToPool;
-  final bool isPaymentRequired;
+  final bool _feeDue;
+
+  /// Whether this quote is settled away from the platform: billed to a company retainer,
+  /// or waived. The client accepts it without paying (`acceptQuote`), whatever its total.
+  bool get isSettledOffPlatform =>
+      paymentChannel == 'billing_arrangement' || paymentChannel == 'waived';
+
+  bool get isPaymentRequired => _feeDue && !isSettledOffPlatform;
 
   /// The notary asked to be paid directly (GCash, Maya, bank transfer) rather than through
   /// the e-invoice. Known only once [withCharge] has read the payment status.
@@ -546,6 +558,7 @@ class BookingQuote {
   /// whose quote is set to `cash`.
   bool get allowsCashPayment =>
       !isConsultation &&
+      !isSettledOffPlatform &&
       (sessionMode == SessionMode.inPerson ||
           (sessionMode == SessionMode.remote && paymentChannel == 'cash'));
 
@@ -898,6 +911,9 @@ class HttpRequestClient implements RequestClient {
       '${ApiConstants.versionedUrl}/appointments';
 
   /// The open pool (`WN-174`). Not `/appointments`, which books a named notary.
+  static String get profileEndpoint =>
+      '${ApiConstants.versionedUrl}/profile/me';
+
   static String get reviewRequestsEndpoint =>
       '${ApiConstants.versionedUrl}/document-review-requests';
 
@@ -1387,6 +1403,11 @@ class HttpRequestClient implements RequestClient {
       if (existing != null) return existing;
     }
 
+    final Map<String, Object?>? signingDetails =
+        !isConsultation && draft.needsSigningDetails
+        ? await _signingDetails(draft)
+        : null;
+
     // **"Consultation" when there is nothing to name it after**, which is exactly what
     // `resolveUploadRequestTitle` sends for a documentless consultation on web. Not a
     // catalogue string: the title travels to the server and is what the lawyer reads in
@@ -1409,6 +1430,11 @@ class HttpRequestClient implements RequestClient {
         // Consultation only, and refused by the contract on anything else — which is why
         // the key is absent rather than null for a notarisation.
         'durationMinutes': ?durationMinutes,
+        // A notarisation over video carries the session length the client asked for; the
+        // notary may change it on the quote.
+        if (!isConsultation && (mode?.usesVideoMeeting ?? true))
+          'durationMinutes':
+              draft.sessionMinutes ?? RequestDraft.defaultSessionMinutes,
         // **Required for a consultation** since Sean's 10/13 change: the server refuses
         // one without it ("Accept the Online Consultation Disclaimer…") and records when it
         // was given. Absent for a notarisation, which the contract does not ask about.
@@ -1441,6 +1467,7 @@ class HttpRequestClient implements RequestClient {
                 if (document.purpose.trim() case final String purpose
                     when purpose.isNotEmpty)
                   'purposeOfNotarization': purpose,
+                'signingDetails': ?signingDetails,
                 // **`documentType` is absent, not empty** (NPR-1). The ENP sets it when they
                 // send the quote. Sending a client-chosen value here is what made mobile ask
                 // the question at all, and the answer was overwritten at quote time anyway.
@@ -1494,6 +1521,65 @@ class HttpRequestClient implements RequestClient {
       throw FailureMapper.of(FailureKind.server);
     }
     return created;
+  }
+
+  /// The signer count the notary completes on the quote: only the client is stored, with
+  /// how many people sign (web's `clientCountOnlySigningDetails`). The name is the
+  /// profile's, so a profile that cannot be read stops the send rather than dropping
+  /// what the client said.
+  Future<Map<String, Object?>> _signingDetails(RequestDraft draft) async {
+    final Object? profile = (await _dio.get<Object?>(profileEndpoint)).data;
+    final String name = _profileName(profile);
+    if (name.isEmpty) throw FailureMapper.of(FailureKind.server);
+    final bool notSigner = draft.requesterNotSigner;
+    final int count = draft.signerCount;
+    return <String, Object?>{
+      'mode': 'live',
+      'partyStructure': count + (notSigner ? 1 : 0) > 1
+          ? 'multiple'
+          : 'individual',
+      'principalCapacity': 'individual',
+      'parties': <Map<String, Object?>>[
+        <String, Object?>{
+          'partyIndex': 0,
+          'name': name,
+          if (notSigner) 'requesterOnly': true,
+          'email': null,
+          'signingStatus': notSigner ? null : 'to_sign',
+          'appearanceMode': null,
+          'principalCapacity': notSigner ? null : 'individual',
+          'signedAt': null,
+          'signedLocation': null,
+        },
+      ],
+      'clientPartyCount': count,
+      if (notSigner || count > 1) 'signersPendingNotary': true,
+    };
+  }
+
+  static String _profileName(Object? profile) {
+    if (profile is! Map) return '';
+    // Web's `sanitizeSigningNamePart`: identity checks can leave junk at either end of a
+    // name (".Santos"), which would then be refused as a legal name.
+    String? part(Object? v) => v is String
+        ? v.replaceAll(RegExp(r'^[^A-Za-zÑñ]+|[^A-Za-zÑñ]+$'), '')
+        : null;
+    final String composed =
+        <Object?>[
+              part(profile['firstName']),
+              part(profile['middleName']),
+              part(profile['lastName']),
+              profile['suffix'],
+            ]
+            .whereType<String>()
+            .map((String s) => s.trim())
+            .where((String s) {
+              return s.isNotEmpty;
+            })
+            .join(' ');
+    if (composed.isNotEmpty) return composed;
+    final Object? name = profile['name'];
+    return name is String ? name.trim() : '';
   }
 
   /// The appointment this draft already created, if it did.

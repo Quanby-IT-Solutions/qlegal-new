@@ -135,6 +135,7 @@ class AddDocumentScreen extends StatelessWidget {
     UploadRejection.unsupportedType => l10n.docRejectUnsupported,
     UploadRejection.legacyWordDocument => l10n.docRejectLegacyWord,
     UploadRejection.empty => l10n.docRejectEmpty,
+    UploadRejection.encryptedPdf => l10n.docRejectEncryptedPdf,
     UploadRejection.tooLarge =>
       constraints.maxBytes == null
           // No limit stated on the phone, so this is the server's refusal (CON-21): the
@@ -375,9 +376,37 @@ class AddDocumentScreen extends StatelessWidget {
                       // picker, which is a real destination rather than a variant of the
                       // other two. Laid out as a wrap so a third tile falls onto its own
                       // line instead of squeezing the pair above it.
-                      _SourceTiles(
-                        key: const Key('upload-alternatives'),
-                        onChoose: onChoose,
+                      // Web's dropzone: a dashed blue area on a faint blue wash.
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.05,
+                          ),
+                          borderRadius: AppRadius.cardAll,
+                        ),
+                        child: QDashedFrame(
+                          colour: theme.colorScheme.primary.withValues(
+                            alpha: 0.4,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Text(
+                                l10n.docAttachTitle,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              Text(
+                                l10n.docAttachHelp,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              _SourceTiles(
+                                key: const Key('upload-alternatives'),
+                                onChoose: onChoose,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       _FactsCard(

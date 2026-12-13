@@ -44,10 +44,11 @@ class UploadProgressCard extends StatelessWidget {
       (task.progress * 100).round(),
     ),
     UploadState.waitingForConnection => l10n.docUploadWaitingLabel,
-    UploadState.failed =>
-      task.refusal == UploadRejection.tooLarge
-          ? l10n.docUploadRefusedTooLarge
-          : l10n.docUploadFailedLabel,
+    UploadState.failed => switch (task.refusal) {
+      UploadRejection.tooLarge => l10n.docUploadRefusedTooLarge,
+      UploadRejection.encryptedPdf => l10n.docRejectEncryptedPdf,
+      _ => l10n.docUploadFailedLabel,
+    },
     UploadState.completed => l10n.docUploadCompletedLabel,
   };
 
