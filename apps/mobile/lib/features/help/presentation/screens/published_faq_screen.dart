@@ -49,7 +49,7 @@ class PublishedFaqScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             key: const Key('published-faq-scroll'),
-            padding: AppLayout.pagePadding,
+            padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
             child: QReadableWidth(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

@@ -502,12 +502,14 @@ Widget _homeState(Widget state) => notarioShell(
     type: MaterialType.transparency,
     child: SafeArea(
       bottom: false,
-      child: Padding(
-        padding: AppLayout.pagePadding,
-        child: QReadableWidth(
-          child: SizedBox.expand(
-            key: const Key('home-shell-state-frame'),
-            child: Center(child: state),
+      child: Builder(
+        builder: (BuildContext context) => Padding(
+          padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
+          child: QReadableWidth(
+            child: SizedBox.expand(
+              key: const Key('home-shell-state-frame'),
+              child: Center(child: state),
+            ),
           ),
         ),
       ),

@@ -163,6 +163,12 @@ class QAppShell extends ConsumerWidget {
     );
 
     return Scaffold(
+      // VD-26 round 3: the client bar's + sticks up above the bar's notched top edge, and
+      // the area beside it must show the page, not the scaffold background. Drawing the
+      // body behind the bar leaves only the notched bar and the button painted there; the
+      // Scaffold reports the bar's height as the body's bottom padding so pages can keep
+      // their last items clear of it (AppLayout.behindBottomBar). ENP is unchanged.
+      extendBody: !isEnp,
       drawer: QNavDrawer(
         portalLabel: isEnp
             ? l10n.navDrawerEnpPortal

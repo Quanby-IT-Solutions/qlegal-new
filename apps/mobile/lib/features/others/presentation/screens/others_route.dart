@@ -115,11 +115,14 @@ class OthersScreen extends StatelessWidget {
         bottom: false,
         child: ListView(
           key: const Key('others-scroll'),
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.xl,
+          padding: AppLayout.behindBottomBar(
+            context,
+            const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.xl,
+            ),
           ),
           children: <Widget>[
             Padding(

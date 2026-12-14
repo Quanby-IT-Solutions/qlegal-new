@@ -174,7 +174,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
               controller: _scroll,
               // Always scrollable, or a short list cannot be pulled.
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: AppLayout.pagePadding,
+              padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
               // See `QRefreshable.unboundedCacheExtent` — without it a control below the
               // fold can drop out of the semantics tree (SF-03).
               scrollCacheExtent: QRefreshable.unboundedCacheExtent,
