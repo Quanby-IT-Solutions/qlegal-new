@@ -100,6 +100,28 @@ describe("AuthEmailCredentialsForm register", () => {
 		await user.click(createAccount)
 		expect(registerMutate).not.toHaveBeenCalled()
 		expect(screen.getByLabelText("First name")).toHaveValue("")
+		expect(await screen.findByText(/first name is required/i)).toBeInTheDocument()
+		expect(screen.getByText(/contact number is required/i)).toBeInTheDocument()
+	})
+
+	it("shows a mobile validation error after Create account when the number is too long", async () => {
+		const user = userEvent.setup()
+		render(<AuthEmailCredentialsForm mode="register" onGoogleSignIn={vi.fn()} />)
+
+		await user.click(
+			screen.getByRole("checkbox", { name: /agree to terms of use and privacy policy/i })
+		)
+		await user.type(screen.getByLabelText("Mobile number"), "097586778689")
+		await user.type(screen.getByLabelText("First name"), "Chrisma")
+		await user.type(screen.getByLabelText("Last name"), "Maxwell")
+		await user.type(screen.getByLabelText("Email"), "chrisma@example.com")
+		await user.type(screen.getByLabelText("Password"), "Notarioph123!")
+		await user.click(screen.getByRole("button", { name: "Create account" }))
+
+		expect(registerMutate).not.toHaveBeenCalled()
+		expect(
+			await screen.findByText(/enter a valid philippine mobile number/i)
+		).toBeInTheDocument()
 	})
 })
 
