@@ -235,12 +235,15 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   /// Opens the in-person preparation screen for a QuickSign row (IEN-6, PAL-138).
   /// Rows on this tab are QuickSign projects, so the row id is the project id.
   Future<void> _prepare(EnpRecord row) async {
-    await Navigator.of(context).push<void>(
+    await Navigator.of(context, rootNavigator: true).push<void>(
       QPage.imperative<void>(
-        builder: (_) => EnpIenSessionScreen(
+        builder: (_) => Theme(
+data: EnpTheme.from(Theme.of(context)),
+child: EnpIenSessionScreen(
           sessionEnpEmail: widget.profile.email,
           projectId: row.id,
         ),
+),
       ),
     );
     if (mounted) unawaited(_load());

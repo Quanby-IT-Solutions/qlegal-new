@@ -40,7 +40,6 @@ void main() {
       SessionLiveControls(
         state: const NotarialSessionState(),
         onToggle: (_) {},
-        onHelp: () {},
         onLeave: () {},
         hasCamera: true,
         hasMicrophone: true,

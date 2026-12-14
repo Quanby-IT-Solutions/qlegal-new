@@ -146,17 +146,17 @@ void main() {
         FlutterError.onError = previous;
       }
       expect(errors, isEmpty, reason: errors.join('\n'));
-      for (final String label in <String>[
-        'No microphone',
-        'No camera',
-        'Speaker',
-        'Help',
-        'End',
+      for (final (String name, Finder control) in <(String, Finder)>[
+        ('No microphone', find.byTooltip('No microphone')),
+        ('No camera', find.byTooltip('No camera')),
+        ('Leave', find.text('Leave')),
+        // Speaker and Help are under More, as on web.
+        ('More', find.byKey(const Key('session-tab-more'))),
       ]) {
         expect(
-          find.text(label).hitTestable(),
+          control.hitTestable(),
           findsOneWidget,
-          reason: '$label is not on screen',
+          reason: '$name is not on screen',
         );
       }
       expect(unreadable(tester), isEmpty);
@@ -165,13 +165,13 @@ void main() {
     testWidgets('LT-T02 ($at): the room draws at 200% at most, so the larger '
         'setting looks exactly like 200%', (WidgetTester tester) async {
       await pump(tester, room(), size: phone);
-      final double atLargest = tester.getSize(find.text('End')).height;
+      final double atLargest = tester.getSize(find.text('Leave')).height;
       expect(
-        MediaQuery.textScalerOf(tester.element(find.text('End'))).scale(10),
+        MediaQuery.textScalerOf(tester.element(find.text('Leave'))).scale(10),
         SessionLiveView.maxTextScale * 10,
       );
       await pump(tester, room(), size: phone, textScale: 2.0);
-      expect(tester.getSize(find.text('End')).height, atLargest);
+      expect(tester.getSize(find.text('Leave')).height, atLargest);
     });
 
     testWidgets('LT-T03 ($at): the lawyer quote sheet at the largest text splits '

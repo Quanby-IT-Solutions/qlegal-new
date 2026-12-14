@@ -110,14 +110,14 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('no booked end keeps the elapsed time', (
+    testWidgets('no booked end draws no clock, as web', (
       WidgetTester tester,
     ) async {
       await pump(
         tester,
         const NotarialSessionState(elapsed: Duration(minutes: 5)),
       );
-      expect(find.text('00:05:00'), findsOneWidget);
+      expect(find.text('00:05:00'), findsNothing);
       expect(find.byKey(const Key('session-time-left')), findsNothing);
       expect(find.byKey(const Key('session-time-warning')), findsNothing);
     });

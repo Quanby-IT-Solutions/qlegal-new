@@ -10,6 +10,8 @@ import 'package:mobile/features/session/domain/signing_journey.dart';
 import 'package:mobile/features/session/presentation/widgets/consultation_share_controller.dart';
 import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_view.dart';
+import 'package:mobile/features/session/presentation/widgets/session_panels.dart';
+import 'package:mobile/features/session/presentation/widgets/session_stage_tiles.dart';
 import 'package:mobile/features/session/presentation/widgets/session_processing_panel.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -41,6 +43,16 @@ class NotarialSessionScreen extends StatelessWidget {
     this.canShareScreen = false,
     this.chat,
     this.onOpenChat,
+    this.onCloseChat,
+    this.people = const <SessionPerson>[],
+    this.appointmentTitle,
+    this.isGuest = false,
+    this.mainTile,
+    this.strip = const <SessionStageTile>[],
+    this.onPin,
+    this.documents = const <SessionDocumentRow>[],
+    this.notice,
+    this.moreSections = const <Widget>[],
     this.unreadMessages = 0,
     this.signing,
     this.documentQueue = const <SessionDocumentRow>[],
@@ -93,6 +105,16 @@ class NotarialSessionScreen extends StatelessWidget {
   final bool canShareScreen;
   final Widget? chat;
   final VoidCallback? onOpenChat;
+  final VoidCallback? onCloseChat;
+  final List<SessionPerson> people;
+  final String? appointmentTitle;
+  final bool isGuest;
+  final SessionStageTile? mainTile;
+  final List<SessionStageTile> strip;
+  final ValueChanged<String>? onPin;
+  final List<SessionDocumentRow> documents;
+  final Widget? notice;
+  final List<Widget> moreSections;
   final int unreadMessages;
   final Widget? signing;
 
@@ -468,6 +490,16 @@ class NotarialSessionScreen extends StatelessWidget {
       swapLabel: swapLabel,
       chat: chat,
       onOpenChat: onOpenChat,
+      onCloseChat: onCloseChat,
+      people: people,
+      appointmentTitle: appointmentTitle,
+      isGuest: isGuest,
+      mainTile: mainTile,
+      strip: strip,
+      onPin: onPin,
+      documents: documents,
+      notice: notice,
+      moreSections: moreSections,
       documentQueue: documentQueue,
       onSign: onSign,
       signActionLabel: signActionLabel,

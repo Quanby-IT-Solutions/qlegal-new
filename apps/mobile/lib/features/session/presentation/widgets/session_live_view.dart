@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
@@ -15,6 +16,8 @@ import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_controls.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_stage.dart';
+import 'package:mobile/features/session/presentation/widgets/session_panels.dart';
+import 'package:mobile/features/session/presentation/widgets/session_stage_tiles.dart';
 import 'package:mobile/features/session/presentation/widgets/session_sheet_chrome.dart';
 import 'package:mobile/features/session/presentation/widgets/session_tab_bar.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -43,6 +46,16 @@ class SessionLiveView extends StatelessWidget {
     this.swapLabel,
     this.chat,
     this.onOpenChat,
+    this.onCloseChat,
+    this.people = const <SessionPerson>[],
+    this.appointmentTitle,
+    this.isGuest = false,
+    this.mainTile,
+    this.strip = const <SessionStageTile>[],
+    this.onPin,
+    this.documents = const <SessionDocumentRow>[],
+    this.notice,
+    this.moreSections = const <Widget>[],
     this.onSign,
     this.signActionLabel,
     this.signingStatus,
@@ -82,6 +95,26 @@ class SessionLiveView extends StatelessWidget {
   final String? swapLabel;
   final Widget? chat;
   final VoidCallback? onOpenChat;
+  final VoidCallback? onCloseChat;
+
+  /// Everyone in the call, for the People tab.
+  final List<SessionPerson> people;
+  final String? appointmentTitle;
+  final bool isGuest;
+
+  /// Who is on the main stage, for the name written over it.
+  final SessionStageTile? mainTile;
+
+  /// The others, when three or more are in the call.
+  final List<SessionStageTile> strip;
+  final ValueChanged<String>? onPin;
+
+  /// Every document of the session, for the Documents panel.
+  final List<SessionDocumentRow> documents;
+
+  /// Drawn under the header: something waiting to be answered.
+  final Widget? notice;
+  final List<Widget> moreSections;
   final VoidCallback? onSign;
   final String? signActionLabel;
   final String? signingStatus;
@@ -146,14 +179,21 @@ class SessionLiveView extends StatelessWidget {
       maxScaleFactor: maxTextScale,
       child: _ExtensionSheetSwitch(
         owed: extension != null,
-        builder: (BuildContext context, bool raised, VoidCallback lower) => _room(
-          context,
-          theme,
-          l10n,
-          // Not over an open chat: the chat needs the keyboard's room, and the
-          // sheet comes back when it closes.
-          lowerSheet: raised && chat == null ? lower : null,
-        ),
+        builder: (BuildContext context, bool raised, VoidCallback lower) =>
+            _PanelSwitch(
+              builder: (BuildContext context, _Panel? panel, show) => _room(
+                context,
+                theme,
+                l10n,
+                panel: chat == null ? panel : null,
+                show: show,
+                // Not over an open panel: it needs the room, and the sheet comes
+                // back when it closes.
+                lowerSheet: raised && chat == null && panel == null
+                    ? lower
+                    : null,
+              ),
+            ),
       ),
     );
   }
@@ -162,6 +202,8 @@ class SessionLiveView extends StatelessWidget {
     BuildContext context,
     ThemeData theme,
     AppL10n l10n, {
+    required _Panel? panel,
+    required ValueChanged<_Panel?> show,
     VoidCallback? lowerSheet,
   }) {
     return ColoredBox(
@@ -169,101 +211,158 @@ class SessionLiveView extends StatelessWidget {
       color: theme.colorScheme.surface,
       child: Column(
         children: <Widget>[
-          SessionLiveHeader(
-            isConsultation: isConsultation,
-            isHost: isHost,
-            state: state,
-          ),
-          if (recordingNotice case final String notice)
-            _recordingLine(context, theme, notice),
-          // **The dock is capped against the space it shares with the video** (MQA-5
-          // F4), not against the screen. At large text on a small phone the header and
-          // the controls had already taken most of the screen, and 40% of the screen was
-          // most of what was left: the notary's video was 24 pt on a 375x667 phone at
-          // 200%. Half of the space between header and controls, at most, so the video
-          // always keeps the other half; the dock scrolls past that, as before.
-          // The web's compact stage: one rounded dark card holding the video, what
-          // is asked of you, and the call controls.
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xs,
-                0,
-                AppSpacing.xs,
-                AppSpacing.xs,
-              ),
-              child: ClipRRect(
-                borderRadius: AppRadius.mdAll,
-                child: ColoredBox(
-                  color: theme.colorScheme.inverseSurface,
+            child: Stack(
+              children: <Widget>[
+                Positioned.fill(
                   child: Column(
                     children: <Widget>[
+                      SessionLiveHeader(
+                        isConsultation: isConsultation,
+                        roleLabel: _roleLabel,
+                        appointmentTitle: appointmentTitle,
+                        onBack: () => confirmLeaveSession(
+                          context,
+                          isConsultation: isConsultation,
+                          onLeave: onLeave,
+                        ),
+                      ),
+                      if (recordingNotice case final String line)
+                        _recordingLine(context, theme, line),
+                      if (notice case final Widget waiting)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                          ),
+                          // Capped, so a long notice never takes the video's height.
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight:
+                                  MediaQuery.sizeOf(context).height * 0.2,
+                            ),
+                            child: SingleChildScrollView(child: waiting),
+                          ),
+                        ),
+                      // **The dock is capped against the space it shares with the video** (MQA-5
+                      // F4), not against the screen. At large text on a small phone the header and
+                      // the controls had already taken most of the screen, and 40% of the screen was
+                      // most of what was left: the notary's video was 24 pt on a 375x667 phone at
+                      // 200%. Half of the space between header and controls, at most, so the video
+                      // always keeps the other half; the dock scrolls past that, as before.
+                      // The web's compact stage: one rounded dark card holding the video, what
+                      // is asked of you, and the call controls.
                       Expanded(
-                        child: LayoutBuilder(
-                          builder: (BuildContext context, BoxConstraints space) => Column(
-                            children: <Widget>[
-                              Expanded(child: _stage(l10n)),
-                              // **Not while the chat is open** (MQA-5 F3). The room cannot scroll,
-                              // so the keyboard takes its height from this column; with the dock
-                              // still standing the stage the chat is drawn in was squeezed to
-                              // nothing and the column overflowed. The chat covers the stage and has
-                              // its own Close; the dock returns with it.
-                              // While the extension sheet is up the dock waits behind it: the
-                              // block is over, nothing else in the dock can go ahead until it is
-                              // paid, and every line here would come out of the video.
-                              if (chat == null && lowerSheet == null)
-                                _dock(
-                                  context,
-                                  theme,
-                                  l10n,
-                                  maxHeight: math.max(
-                                    0,
-                                    math.min(
-                                          MediaQuery.sizeOf(context).height *
-                                              0.4,
-                                          space.maxHeight / 2,
-                                        ) -
-                                        AppSpacing.xs,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.xs,
+                            0,
+                            AppSpacing.xs,
+                            AppSpacing.xs,
+                          ),
+                          child: ClipRRect(
+                            borderRadius: const BorderRadius.all(
+                              Radius.circular(AppRadius.card),
+                            ),
+                            child: ColoredBox(
+                              color: AppPalette.black,
+                              child: Column(
+                                children: <Widget>[
+                                  Expanded(
+                                    child: LayoutBuilder(
+                                      builder: (BuildContext context, BoxConstraints space) => Column(
+                                        children: <Widget>[
+                                          Expanded(child: _stage(l10n)),
+                                          if (strip.isNotEmpty &&
+                                              lowerSheet == null)
+                                            SessionStageStrip(
+                                              tiles: strip,
+                                              onPin: onPin ?? (_) {},
+                                            ),
+                                          // **Not while the chat is open** (MQA-5 F3). The room cannot scroll,
+                                          // so the keyboard takes its height from this column; with the dock
+                                          // still standing the stage the chat is drawn in was squeezed to
+                                          // nothing and the column overflowed. The chat covers the stage and has
+                                          // its own Close; the dock returns with it.
+                                          // While the extension sheet is up the dock waits behind it: the
+                                          // block is over, nothing else in the dock can go ahead until it is
+                                          // paid, and every line here would come out of the video.
+                                          if (lowerSheet == null)
+                                            _dock(
+                                              context,
+                                              theme,
+                                              l10n,
+                                              maxHeight: math.max(
+                                                0,
+                                                math.min(
+                                                      MediaQuery.sizeOf(
+                                                            context,
+                                                          ).height *
+                                                          0.4,
+                                                      space.maxHeight / 2,
+                                                    ) -
+                                                    AppSpacing.xs,
+                                              ),
+                                            ),
+                                          // Sized against the room's own space, as the dock is: everything but
+                                          // a strip of video, and never less than half.
+                                          if (lowerSheet != null)
+                                            _extensionSheet(
+                                              context,
+                                              theme,
+                                              l10n,
+                                              onLater: lowerSheet,
+                                              maxHeight: math.max(
+                                                space.maxHeight -
+                                                    _minVideoUnderSheet,
+                                                space.maxHeight / 2,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              // Sized against the room's own space, as the dock is: everything but
-                              // a strip of video, and never less than half.
-                              if (lowerSheet != null)
-                                _extensionSheet(
-                                  context,
-                                  theme,
-                                  l10n,
-                                  onLater: lowerSheet,
-                                  maxHeight: math.max(
-                                    space.maxHeight - _minVideoUnderSheet,
-                                    space.maxHeight / 2,
-                                  ),
-                                ),
-                            ],
+                                  if (lowerSheet == null)
+                                    SessionLiveControls(
+                                      isConsultation: isConsultation,
+                                      state: state,
+                                      onToggle: onToggle,
+                                      onLeave: onLeave,
+                                      onEndSession: onEndSession,
+                                      hasCamera: hasCamera,
+                                      hasMicrophone: hasMicrophone,
+                                      canShareScreen: canShareScreen,
+                                    ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                      if (lowerSheet == null)
-                        SessionLiveControls(
-                          isConsultation: isConsultation,
-                          state: state,
-                          onToggle: onToggle,
-                          onHelp: onHelp,
-                          onLeave: onLeave,
-                          onEndSession: onEndSession,
-                          hasCamera: hasCamera,
-                          hasMicrophone: hasMicrophone,
-                          canShareScreen: canShareScreen,
-                        ),
                     ],
                   ),
                 ),
-              ),
+                if (chat case final Widget chatPanel)
+                  Positioned.fill(
+                    child: SessionDockedPanel(
+                      onClose: onCloseChat ?? () {},
+                      child: chatPanel,
+                    ),
+                  ),
+                if (panel != null)
+                  Positioned.fill(
+                    child: SessionDockedPanel(
+                      onClose: () => show(null),
+                      child: _panel(context, panel, show),
+                    ),
+                  ),
+              ],
             ),
           ),
-          // Hidden under the chat, which needs the keyboard's room and has its own
-          // Close, and under the extension sheet, as the controls are.
-          if (lowerSheet == null && chat == null) _tabBar(context, l10n),
+          // Out of the way of the keyboard, and of the extension sheet, as the
+          // controls are.
+          if (lowerSheet == null &&
+              MediaQuery.viewInsetsOf(context).bottom == 0)
+            _tabBar(context, l10n, panel, show),
         ],
       ),
     );
@@ -325,7 +424,67 @@ class SessionLiveView extends StatelessWidget {
       onManageDocuments == null &&
       !isConsultation;
 
-  Widget _tabBar(BuildContext context, AppL10n l10n) {
+  String get _roleLabel => isHost
+      ? 'ENP'
+      : isGuest
+      ? 'Guest'
+      : 'Principal';
+
+  Widget _panel(
+    BuildContext context,
+    _Panel panel,
+    ValueChanged<_Panel?> show,
+  ) => switch (panel) {
+    _Panel.documents => SessionDocumentsPanel(
+      documents: documents,
+      onClose: () => show(null),
+      onView: onViewDocument == null
+          ? null
+          : () {
+              show(null);
+              onViewDocument!();
+            },
+    ),
+    _Panel.people => SessionPeoplePanel(
+      people: people,
+      onClose: () => show(null),
+    ),
+    _Panel.more => SessionMorePanel(
+      onClose: () => show(null),
+      meetingTitle: appointmentTitle,
+      sections: moreSections,
+      roleLabel: _roleLabel,
+      isSpeakerOn: state.isControlActive(SessionControl.speaker),
+      onSpeaker: () => onToggle(SessionControl.speaker),
+      onHelp: onHelp,
+      onLeaveMeeting: onEndSession == null
+          ? null
+          : () => confirmLeaveSession(
+              context,
+              isConsultation: isConsultation,
+              onLeave: onLeave,
+            ),
+    ),
+  };
+
+  Widget _tabBar(
+    BuildContext context,
+    AppL10n l10n,
+    _Panel? panel,
+    ValueChanged<_Panel?> show,
+  ) {
+    // Leaving an open panel for another tab, or closing the one that is up.
+    VoidCallback? from(VoidCallback? open) => open == null
+        ? null
+        : () {
+            show(null);
+            if (chat != null) onCloseChat?.call();
+            open();
+          };
+    VoidCallback toggle(_Panel target) => () {
+      if (chat != null) onCloseChat?.call();
+      show(panel == target ? null : target);
+    };
     final (
       Key docsKey,
       String docsSpoken,
@@ -348,7 +507,12 @@ class SessionLiveView extends StatelessWidget {
             l10n.delViewDocument,
             onViewDocument,
           )
-        : (const Key('session-tab-documents'), 'Documents', null);
+        : (
+            const Key('session-tab-documents'),
+            'Documents',
+            documents.isEmpty ? null : () => show(_Panel.documents),
+          );
+    final bool opensPanel = docsKey == const Key('session-tab-documents');
     return SessionTabBar(
       tabs: <SessionTab>[
         SessionTab(
@@ -356,7 +520,10 @@ class SessionLiveView extends StatelessWidget {
           icon: QIcons.documents,
           label: 'Docs',
           spokenLabel: docsSpoken,
-          onPressed: openDocs,
+          onPressed: opensPanel
+              ? (openDocs == null ? null : toggle(_Panel.documents))
+              : from(openDocs),
+          isActive: panel == _Panel.documents,
         ),
         SessionTab(
           key: const Key('session-tab-chat'),
@@ -365,8 +532,20 @@ class SessionLiveView extends StatelessWidget {
           spokenLabel: unreadMessages > 0
               ? '${l10n.vidChatOpen}, ${l10n.vidChatUnread(unreadMessages)}'
               : l10n.vidChatOpen,
-          onPressed: onOpenChat,
+          onPressed: chat != null ? onCloseChat : from(onOpenChat),
+          isActive: chat != null,
           badge: unreadMessages,
+          badgeColor: Theme.of(context).colorScheme.error,
+        ),
+        SessionTab(
+          key: const Key('session-tab-people'),
+          icon: QIcons.profile,
+          label: 'People',
+          spokenLabel: 'People',
+          onPressed: toggle(_Panel.people),
+          isActive: panel == _Panel.people,
+          badge: people.length,
+          badgeColor: Theme.of(context).colorScheme.primary,
         ),
         // Web offers Sign to the people signing, never to the host or in a
         // consultation.
@@ -376,9 +555,18 @@ class SessionLiveView extends StatelessWidget {
             icon: QIcons.signature,
             label: 'Sign',
             spokenLabel: signActionLabel ?? l10n.vidSignNow,
-            onPressed: onSign,
+            onPressed: from(onSign),
             badge: onSign == null ? 0 : 1,
           ),
+        SessionTab(
+          key: const Key('session-tab-more'),
+          icon: QIcons.information,
+          glyph: Icons.more_horiz,
+          label: 'More',
+          spokenLabel: 'More',
+          onPressed: toggle(_Panel.more),
+          isActive: panel == _Panel.more,
+        ),
       ],
     );
   }
@@ -564,7 +752,26 @@ class SessionLiveView extends StatelessWidget {
         ),
     ];
 
+    final String? signing = documents
+        .where((SessionDocumentRow d) => d.isCurrent)
+        .map((SessionDocumentRow d) => d.titleOf(l10n))
+        .firstOrNull;
     final List<Widget> actions = <Widget>[
+      // Web's action strip: whose move it is, on which file, then the button.
+      if (signIsPrimary)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('Your turn to sign', style: theme.textTheme.titleSmall),
+            if (signing != null)
+              Text(
+                signing,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall,
+              ),
+          ],
+        ),
       if (signIsPrimary)
         QButton.primary(
           key: const Key('session-sign-action'),
@@ -707,6 +914,17 @@ class SessionLiveView extends StatelessWidget {
               ),
         ),
       ),
+      if (mainTile case final SessionStageTile tile
+          when !state.showsStatusOverlay)
+        Positioned(
+          left: AppSpacing.sm,
+          right: AppSpacing.sm + pipWidth + AppSpacing.xs,
+          bottom: AppSpacing.sm,
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            child: SessionNameChip(tile: tile),
+          ),
+        ),
       if (secondaryView != null && onSwapView != null)
         Positioned(
           right: AppSpacing.sm,
@@ -784,7 +1002,11 @@ class SessionLiveView extends StatelessWidget {
             isConsultation: isConsultation,
           ),
         ),
-      if (chat != null) Positioned.fill(child: chat!),
+      Positioned(
+        top: AppSpacing.sm,
+        left: AppSpacing.sm,
+        child: SessionStageTimer(state: state),
+      ),
     ],
   );
 }
@@ -1051,5 +1273,33 @@ class _ExtensionSheetSwitchState extends State<_ExtensionSheetSwitch> {
     context,
     widget.owed && !_lowered,
     () => setState(() => _lowered = true),
+  );
+}
+
+enum _Panel { documents, people, more }
+
+/// Which of the room's own panels is up. Chat and documents belong to the route.
+class _PanelSwitch extends StatefulWidget {
+  const _PanelSwitch({required this.builder});
+
+  final Widget Function(
+    BuildContext context,
+    _Panel? panel,
+    ValueChanged<_Panel?> show,
+  )
+  builder;
+
+  @override
+  State<_PanelSwitch> createState() => _PanelSwitchState();
+}
+
+class _PanelSwitchState extends State<_PanelSwitch> {
+  _Panel? _panel;
+
+  @override
+  Widget build(BuildContext context) => widget.builder(
+    context,
+    _panel,
+    (_Panel? panel) => setState(() => _panel = panel),
   );
 }

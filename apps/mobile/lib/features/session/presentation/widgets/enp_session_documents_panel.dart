@@ -188,6 +188,69 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
     });
   }
 
+  static bool _hasNoProject(
+    Map<String, dynamic> doc,
+    MeetingDocumentSigners? roster,
+  ) =>
+      (roster?.signingProjectId ??
+          doc['doconchainProjectUuid'] ??
+          doc['quicksignProjectId']) ==
+      null;
+
+  /// Web's "Initiate all": one signing project per document still without one.
+  Future<void> _initiateAll(List<String> ids) => _run(() async {
+    for (final String id in ids) {
+      await widget.api.createProject(widget.meetingId, id);
+    }
+    await _load();
+  });
+
+  Future<void> _editFee(Map<String, dynamic> doc) async {
+    final ({int fee, String? remarks})? entered =
+        await showDialog<({int fee, String? remarks})>(
+          context: context,
+          builder: (_) => _FeeDialog(
+            fee: (doc['feePhp'] as num?)?.toInt(),
+            remarks: doc['feeRemarks'] as String?,
+          ),
+        );
+    if (entered == null) return;
+    await _run(() async {
+      await widget.api.setFee(
+        widget.meetingId,
+        doc['fileObjectId'] as String,
+        feePhp: entered.fee,
+        remarks: entered.remarks,
+      );
+      await _load();
+    });
+  }
+
+  Future<void> _delete(Map<String, dynamic> doc) async {
+    final String name =
+        doc['documentName'] as String? ?? context.l10n.enpSessionDocsDocument;
+    final bool yes = await QConfirmationDialog.show(
+      context,
+      title: 'Delete document?',
+      consequence:
+          'Remove "$name" from this session. This cannot be undone. You can '
+          'only delete documents that do not have signers assigned yet.',
+      confirmLabel: 'Delete document',
+      cancelLabel: 'Keep it',
+    );
+    if (!yes) return;
+    await _run(() async {
+      await widget.api.remove(widget.meetingId, doc['fileObjectId'] as String);
+      await _load();
+    });
+  }
+
+  List<String> get _uninitiated => <String>[
+    for (final doc in _documents)
+      if (_hasNoProject(doc, widget.rosterOf(doc['fileObjectId'] as String)))
+        doc['fileObjectId'] as String,
+  ];
+
   @override
   Widget build(BuildContext context) => SafeArea(
     child: SizedBox(
@@ -219,6 +282,14 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
                 children: [
                   if (_documents.isEmpty && !_busy)
                     Text(context.l10n.enpSessionDocsEmpty),
+                  if (_uninitiated.length > 1)
+                    FilledButton(
+                      key: const Key('session-initiate-all'),
+                      onPressed: _busy
+                          ? null
+                          : () => _initiateAll(_uninitiated),
+                      child: Text('Initiate all (${_uninitiated.length})'),
+                    ),
                   for (final doc in _documents) _card(doc),
                   TextButton.icon(
                     onPressed: _busy ? null : _load,
@@ -315,6 +386,18 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
                   onPressed: _busy ? null : () => _showClientId(id),
                   child: const Text('View client ID'),
                 ),
+                if (!complete)
+                  TextButton(
+                    key: Key('session-edit-fee-$id'),
+                    onPressed: _busy ? null : () => _editFee(doc),
+                    child: const Text('Edit fee'),
+                  ),
+                if (signers.isEmpty && !complete)
+                  TextButton(
+                    key: Key('session-delete-document-$id'),
+                    onPressed: _busy ? null : () => _delete(doc),
+                    child: const Text('Delete'),
+                  ),
                 if (!hasProject)
                   FilledButton(
                     onPressed: _busy
@@ -355,6 +438,82 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A document's notarization fee. Zero needs a note for the notarial book.
+class _FeeDialog extends StatefulWidget {
+  const _FeeDialog({this.fee, this.remarks});
+
+  final int? fee;
+  final String? remarks;
+
+  @override
+  State<_FeeDialog> createState() => _FeeDialogState();
+}
+
+class _FeeDialogState extends State<_FeeDialog> {
+  late final TextEditingController _fee = TextEditingController(
+    text: widget.fee?.toString() ?? '',
+  );
+  late final TextEditingController _remarks = TextEditingController(
+    text: widget.remarks ?? '',
+  );
+
+  @override
+  void dispose() {
+    _fee.dispose();
+    _remarks.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final int? fee = int.tryParse(_fee.text.trim());
+    final String remarks = _remarks.text.trim();
+    final bool valid =
+        fee != null && fee >= 0 && (fee > 0 || remarks.isNotEmpty);
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Notarization fee'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: AppSpacing.sm,
+        children: <Widget>[
+          TextField(
+            key: const Key('session-fee-amount'),
+            controller: _fee,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Fee (PHP)'),
+            onChanged: (_) => setState(() {}),
+          ),
+          TextField(
+            key: const Key('session-fee-remarks'),
+            controller: _remarks,
+            maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'Note (required when the fee is zero)',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('session-fee-save'),
+          onPressed: valid
+              ? () => Navigator.of(
+                  context,
+                ).pop((fee: fee, remarks: remarks.isEmpty ? null : remarks))
+              : null,
+          child: const Text('Save fee'),
+        ),
+      ],
     );
   }
 }

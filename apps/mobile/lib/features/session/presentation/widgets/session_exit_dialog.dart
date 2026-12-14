@@ -4,8 +4,8 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 
-/// ENP exit choices. Leaving is local; ending requires a second confirmation
-/// and a successful server transition before disconnecting the caller.
+/// The host's End confirmation. Ending needs a successful server transition before
+/// disconnecting the caller; leaving without ending is under the More tab.
 class SessionExitDialog extends StatefulWidget {
   const SessionExitDialog({
     super.key,
@@ -28,16 +28,6 @@ class _SessionExitDialogState extends State<SessionExitDialog> {
   Future<void> _end() async {
     if (_busy) return;
     final l10n = context.l10n;
-    final confirmed = await QConfirmationDialog.show(
-      context,
-      title: l10n.vidEndSessionTitle,
-      consequence: widget.isConsultation
-          ? l10n.vidEndSessionWarningConsultation
-          : l10n.vidEndSessionWarning,
-      confirmLabel: l10n.vidEndSession,
-      cancelLabel: l10n.vidLeaveStay,
-    );
-    if (!confirmed || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -85,15 +75,15 @@ class _SessionExitDialogState extends State<SessionExitDialog> {
       child: QReadableWidth(
         child: AlertDialog(
           scrollable: true,
-          title: Text(l10n.vidEnpExitTitle),
+          title: Text(l10n.vidEndSessionTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 widget.isConsultation
-                    ? l10n.vidEnpExitBodyConsultation
-                    : l10n.vidEnpExitBody,
+                    ? l10n.vidEndSessionWarningConsultation
+                    : l10n.vidEndSessionWarning,
               ),
               if (_error != null) ...[
                 const SizedBox(height: AppSpacing.md),
@@ -113,12 +103,6 @@ class _SessionExitDialogState extends State<SessionExitDialog> {
                 onPressed: _busy
                     ? null
                     : () => Navigator.of(context).pop(false),
-                disabledReason: _busy ? l10n.vidEndSessionBusy : null,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              QButton.secondary(
-                label: l10n.vidLeaveConfirm,
-                onPressed: _busy ? null : () => Navigator.of(context).pop(true),
                 disabledReason: _busy ? l10n.vidEndSessionBusy : null,
               ),
               const SizedBox(height: AppSpacing.md),

@@ -541,12 +541,15 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             onPressed: _busy || !allowedFor(r)
                 ? null
                 : () async {
-                    await Navigator.of(context).push<void>(
+                    await Navigator.of(context, rootNavigator: true).push<void>(
                       QPage.imperative<void>(
-                        builder: (_) => EnpIenSessionScreen(
+                        builder: (_) => Theme(
+data: EnpTheme.from(Theme.of(context)),
+child: EnpIenSessionScreen(
                           sessionEnpEmail: widget.profile.email,
                           reviewRequestId: r.id,
                         ),
+),
                       ),
                     );
                     if (mounted) await _load();

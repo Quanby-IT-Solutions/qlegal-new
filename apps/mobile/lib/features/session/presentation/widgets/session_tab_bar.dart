@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// One destination on the meeting's bottom bar.
@@ -14,6 +15,8 @@ class SessionTab {
     required this.onPressed,
     this.isActive = false,
     this.badge = 0,
+    this.badgeColor,
+    this.glyph,
   });
 
   final Key key;
@@ -31,9 +34,15 @@ class SessionTab {
   final VoidCallback? onPressed;
   final bool isActive;
   final int badge;
+
+  /// Web's badge colour for this tab; amber when not named.
+  final Color? badgeColor;
+
+  /// Drawn instead of [icon] where the brand set has no matching mark.
+  final IconData? glyph;
 }
 
-/// The web compact meeting's bottom bar: Docs, Chat, Sign.
+/// The web compact meeting's bottom bar: Docs, Chat, People, Sign, More.
 class SessionTabBar extends StatelessWidget {
   const SessionTabBar({super.key, required this.tabs});
 
@@ -100,19 +109,31 @@ class SessionTabBar extends StatelessWidget {
                       ),
                       child: Badge(
                         isLabelVisible: tab.badge > 0,
-                        backgroundColor: context.semanticColors.warning,
-                        textColor: context.semanticColors.onWarning,
+                        backgroundColor:
+                            tab.badgeColor ?? context.semanticColors.warning,
+                        textColor: tab.badgeColor == null
+                            ? context.semanticColors.onWarning
+                            : theme.colorScheme.onPrimary,
                         label: Text('${tab.badge}'),
-                        child: QIcon(
-                          tab.icon,
-                          size: AppSizing.iconMd,
-                          color: ink,
-                        ),
+                        child: tab.glyph == null
+                            ? QIcon(
+                                tab.icon,
+                                size: AppSizing.iconMd,
+                                color: ink,
+                              )
+                            : Icon(
+                                tab.glyph,
+                                size: AppSizing.iconMd,
+                                color: ink,
+                              ),
                       ),
                     ),
                   ),
-                  Text(
+                  // Five share the width, so large text shrinks a word
+                  // rather than splitting it.
+                  QWordSafeText(
                     tab.label,
+                    textAlign: TextAlign.center,
                     style: theme.textTheme.labelSmall?.copyWith(color: ink),
                   ),
                 ],

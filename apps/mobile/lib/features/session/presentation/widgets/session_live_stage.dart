@@ -2,110 +2,101 @@ import 'package:flutter/material.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// The web compact meeting header: title, role, then the clock and "Secure".
+/// Web's compact meeting header: back, "Live session", the role, and the appointment.
 class SessionLiveHeader extends StatelessWidget {
   const SessionLiveHeader({
     super.key,
-    required this.state,
+    required this.roleLabel,
+    required this.onBack,
+    this.appointmentTitle,
     this.isConsultation = false,
-    this.isHost = false,
   });
 
-  final NotarialSessionState state;
+  /// `ENP`, `Principal` or `Guest`.
+  final String roleLabel;
 
-  /// Names a consultation as one (CON-9).
+  /// Leaving, behind the same confirmation as the Leave control.
+  final VoidCallback onBack;
+  final String? appointmentTitle;
   final bool isConsultation;
-
-  /// The viewer hosts the session: the notary, or the lawyer.
-  final bool isHost;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-    final Color quiet = theme.colorScheme.onSurfaceVariant;
-    final String role = !isHost
-        ? 'Client'
-        : isConsultation
-        ? 'Lawyer'
-        : 'Notary';
+    Widget badge(String text, {bool isOutlined = false}) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: isOutlined ? null : theme.colorScheme.surfaceContainerHighest,
+        border: isOutlined
+            ? Border.all(color: theme.colorScheme.outlineVariant)
+            : null,
+        borderRadius: AppRadius.pillAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+        child: Text(text, style: theme.textTheme.labelSmall),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.xs,
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.xxs,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: <Widget>[
-          Wrap(
-            spacing: AppSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              Semantics(
-                header: true,
-                child: Text(
-                  isConsultation
-                      ? l10n.vidSessionTitleConsultation
-                      : l10n.vidSessionTitle,
-                  style: theme.textTheme.titleMedium,
+          Semantics(
+            label: MaterialLocalizations.of(context).backButtonTooltip,
+            button: true,
+            excludeSemantics: true,
+            onTap: onBack,
+            child: QTapTarget(
+              child: IconButton(
+                key: const Key('session-back'),
+                onPressed: onBack,
+                icon: QIcon(
+                  QIcons.back,
+                  size: AppSizing.iconMd,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: AppRadius.pillAll,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xs,
-                  ),
-                  child: Text(role, style: theme.textTheme.labelSmall),
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: AppSpacing.xxs),
-          Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.xxs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              // **A REN meeting counts down, not up** (FLOW-4, Miguel's call). Its block
-              // ends on the server's clock whatever is left unsigned, so the number that
-              // matters is what is left; a session with no booked end keeps the elapsed.
-              if (state.timeLeft case final Duration left)
-                SessionTimeLeftPill(left: left, tone: state.timeLeftTone)
-              else
-                Semantics(
-                  label: state.spokenElapsedOf(l10n),
-                  excludeSemantics: true,
-                  child: Text(
-                    NotarialSessionState.formatElapsed(state.elapsed),
+          const SizedBox(width: AppSpacing.xxs),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Live session',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                    badge(roleLabel),
+                    if (isConsultation) badge('Consultation', isOutlined: true),
+                  ],
+                ),
+                if (appointmentTitle case final String title)
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: quiet,
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  QIcon(QIcons.lock, size: AppSizing.iconSm, color: quiet),
-                  const SizedBox(width: AppSpacing.xxs),
-                  Text(
-                    l10n.vidSessionSecure,
-                    style: theme.textTheme.bodySmall?.copyWith(color: quiet),
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -113,9 +104,38 @@ class SessionLiveHeader extends StatelessWidget {
   }
 }
 
-/// The REN block's countdown in the room header (FLOW-4).
+/// Web's timer pill, over the top left of the stage.
 ///
-/// **On a filled pill once it turns, never as coloured text on the header.** The
+/// **A REN meeting counts down, not up** (FLOW-4). A session with no booked end draws
+/// nothing, as web does.
+class SessionStageTimer extends StatelessWidget {
+  const SessionStageTimer({super.key, required this.state});
+
+  final NotarialSessionState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final Duration? left = state.timeLeft;
+    if (left == null) return const SizedBox.shrink();
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: AppRadius.pillAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xs,
+          vertical: AppSpacing.xxs,
+        ),
+        child: SessionTimeLeftPill(left: left, tone: state.timeLeftTone),
+      ),
+    );
+  }
+}
+
+/// The REN block's countdown (FLOW-4).
+///
+/// **On a filled pill once it turns, never as coloured text on a bare surface.** The
 /// semantic colours are measured against their own containers (`tokenPairings`); the
 /// pill carries its own background so its contrast is the token's, whatever the header
 /// is drawn on.
@@ -253,7 +273,7 @@ class SessionVideoPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return ColoredBox(
-      color: theme.colorScheme.secondary,
+      color: AppPalette.black,
       child: Padding(
         padding: EdgeInsetsDirectional.only(end: endInset),
         child: LayoutBuilder(
@@ -286,7 +306,7 @@ class SessionVideoPlaceholder extends StatelessWidget {
                           QIcon(
                             QIcons.notary,
                             size: AppSizing.illustrationSm,
-                            color: theme.colorScheme.onSecondary,
+                            color: AppPalette.white,
                           ),
                           const SizedBox(height: AppSpacing.sm),
                         ],
@@ -294,7 +314,7 @@ class SessionVideoPlaceholder extends StatelessWidget {
                           notaryName,
                           textAlign: TextAlign.center,
                           style: theme.textTheme.titleLarge?.copyWith(
-                            color: theme.colorScheme.onSecondary,
+                            color: AppPalette.white,
                           ),
                         ),
                       ],
