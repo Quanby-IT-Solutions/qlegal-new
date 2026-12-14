@@ -14,7 +14,7 @@ part of 'resume_provider.dart';
 /// separation from AUTH-1's `auth_` keys and FND-6's `draft_` keys is visible.
 
 @ProviderFor(onboardingProgressStorage)
-const onboardingProgressStorageProvider = OnboardingProgressStorageProvider._();
+final onboardingProgressStorageProvider = OnboardingProgressStorageProvider._();
 
 /// The vault the resume state sits in.
 ///
@@ -33,7 +33,7 @@ final class OnboardingProgressStorageProvider
   ///
   /// Its own provider, like FND-6's, so tests can substitute one and so the namespace
   /// separation from AUTH-1's `auth_` keys and FND-6's `draft_` keys is visible.
-  const OnboardingProgressStorageProvider._()
+  OnboardingProgressStorageProvider._()
     : super(
         from: null,
         argument: null,
@@ -71,7 +71,7 @@ String _$onboardingProgressStorageHash() =>
     r'0a34a45c6076763794115334d8d6e875c95c3820';
 
 @ProviderFor(onboardingProgressStore)
-const onboardingProgressStoreProvider = OnboardingProgressStoreProvider._();
+final onboardingProgressStoreProvider = OnboardingProgressStoreProvider._();
 
 final class OnboardingProgressStoreProvider
     extends
@@ -81,7 +81,7 @@ final class OnboardingProgressStoreProvider
           OnboardingProgressStore
         >
     with $Provider<OnboardingProgressStore> {
-  const OnboardingProgressStoreProvider._()
+  OnboardingProgressStoreProvider._()
     : super(
         from: null,
         argument: null,
@@ -130,7 +130,7 @@ String _$onboardingProgressStoreHash() =>
 /// their screen back, and [ResumePoint.source] records that it came from the device.
 
 @ProviderFor(OnboardingResumeController)
-const onboardingResumeControllerProvider =
+final onboardingResumeControllerProvider =
     OnboardingResumeControllerProvider._();
 
 /// Where a returning user should land (FR-ON-RES-01, AC-F-04).
@@ -155,7 +155,7 @@ final class OnboardingResumeControllerProvider
   /// The server's refusal is not an error to show. It is the expected state until `R-01`
   /// closes, and the device's own record answers the question meanwhile — the user gets
   /// their screen back, and [ResumePoint.source] records that it came from the device.
-  const OnboardingResumeControllerProvider._()
+  OnboardingResumeControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -193,8 +193,7 @@ abstract class _$OnboardingResumeController
   FutureOr<ResumePoint> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<ResumePoint>, ResumePoint>;
     final element =
         ref.element
@@ -204,14 +203,14 @@ abstract class _$OnboardingResumeController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
 /// The invitation the user arrived with, if any (FR-ON-RES-05).
 
 @ProviderFor(InvitationContextController)
-const invitationContextControllerProvider =
+final invitationContextControllerProvider =
     InvitationContextControllerProvider._();
 
 /// The invitation the user arrived with, if any (FR-ON-RES-05).
@@ -222,7 +221,7 @@ final class InvitationContextControllerProvider
           InvitationContext?
         > {
   /// The invitation the user arrived with, if any (FR-ON-RES-05).
-  const InvitationContextControllerProvider._()
+  InvitationContextControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -251,8 +250,7 @@ abstract class _$InvitationContextController
   FutureOr<InvitationContext?> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref =
         this.ref as $Ref<AsyncValue<InvitationContext?>, InvitationContext?>;
     final element =
@@ -263,7 +261,7 @@ abstract class _$InvitationContextController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -271,7 +269,7 @@ abstract class _$InvitationContextController
 /// (FR-ON-RES-03).
 
 @ProviderFor(InterruptedActionController)
-const interruptedActionControllerProvider =
+final interruptedActionControllerProvider =
     InterruptedActionControllerProvider._();
 
 /// What the user was doing when deferred verification interrupted them
@@ -284,7 +282,7 @@ final class InterruptedActionControllerProvider
         > {
   /// What the user was doing when deferred verification interrupted them
   /// (FR-ON-RES-03).
-  const InterruptedActionControllerProvider._()
+  InterruptedActionControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -314,8 +312,7 @@ abstract class _$InterruptedActionController
   FutureOr<InterruptedAction?> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref =
         this.ref as $Ref<AsyncValue<InterruptedAction?>, InterruptedAction?>;
     final element =
@@ -326,6 +323,6 @@ abstract class _$InterruptedActionController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }

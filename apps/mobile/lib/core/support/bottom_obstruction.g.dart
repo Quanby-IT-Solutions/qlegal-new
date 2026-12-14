@@ -22,7 +22,7 @@ part of 'bottom_obstruction.dart';
 /// Zero when no shell is mounted, which is every onboarding and auth screen.
 
 @ProviderFor(BottomObstruction)
-const bottomObstructionProvider = BottomObstructionProvider._();
+final bottomObstructionProvider = BottomObstructionProvider._();
 
 /// How much of the bottom of the screen is already occupied by app chrome (`WN-098`).
 ///
@@ -50,7 +50,7 @@ final class BottomObstructionProvider
   /// reports the height; [SupportScope] lifts the affordance clear of it.
   ///
   /// Zero when no shell is mounted, which is every onboarding and auth screen.
-  const BottomObstructionProvider._()
+  BottomObstructionProvider._()
     : super(
         from: null,
         argument: null,
@@ -96,8 +96,7 @@ abstract class _$BottomObstruction extends $Notifier<double> {
   double build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<double, double>;
     final element =
         ref.element
@@ -107,6 +106,6 @@ abstract class _$BottomObstruction extends $Notifier<double> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }

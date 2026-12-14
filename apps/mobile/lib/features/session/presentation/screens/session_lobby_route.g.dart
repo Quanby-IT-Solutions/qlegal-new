@@ -12,7 +12,7 @@ part of 'session_lobby_route.dart';
 /// [MediaDeviceProbe] for why.
 
 @ProviderFor(mediaDeviceProbe)
-const mediaDeviceProbeProvider = MediaDeviceProbeProvider._();
+final mediaDeviceProbeProvider = MediaDeviceProbeProvider._();
 
 /// Camera and microphone, for the lobby. Separate from ONB-7's KYC permission seam — see
 /// [MediaDeviceProbe] for why.
@@ -27,7 +27,7 @@ final class MediaDeviceProbeProvider
     with $Provider<MediaDeviceProbe> {
   /// Camera and microphone, for the lobby. Separate from ONB-7's KYC permission seam — see
   /// [MediaDeviceProbe] for why.
-  const MediaDeviceProbeProvider._()
+  MediaDeviceProbeProvider._()
     : super(
         from: null,
         argument: null,
@@ -63,12 +63,12 @@ final class MediaDeviceProbeProvider
 String _$mediaDeviceProbeHash() => r'4d4fedb1b18ce488e588ad7046cfbb7e38f9db16';
 
 @ProviderFor(batteryProbe)
-const batteryProbeProvider = BatteryProbeProvider._();
+final batteryProbeProvider = BatteryProbeProvider._();
 
 final class BatteryProbeProvider
     extends $FunctionalProvider<BatteryProbe, BatteryProbe, BatteryProbe>
     with $Provider<BatteryProbe> {
-  const BatteryProbeProvider._()
+  BatteryProbeProvider._()
     : super(
         from: null,
         argument: null,
@@ -112,7 +112,7 @@ String _$batteryProbeHash() => r'd2c8f4177388c6a3c65b8e86b8b6d74c5cc66b86';
 /// `SESSION_DEV_RELAX_LOCATION`. This is the half that was missing.
 
 @ProviderFor(deviceLocationProbe)
-const deviceLocationProbeProvider = DeviceLocationProbeProvider._();
+final deviceLocationProbeProvider = DeviceLocationProbeProvider._();
 
 /// Where the device says it is, for WIR-16's jurisdiction check (`WN-282`).
 ///
@@ -137,7 +137,7 @@ final class DeviceLocationProbeProvider
   /// the row said "We couldn't check this" forever and `POST /sessions/join-token` refused
   /// every mobile join with `Location not verified` on any server without
   /// `SESSION_DEV_RELAX_LOCATION`. This is the half that was missing.
-  const DeviceLocationProbeProvider._()
+  DeviceLocationProbeProvider._()
     : super(
         from: null,
         argument: null,
@@ -188,7 +188,7 @@ String _$deviceLocationProbeHash() =>
 /// opinion and leaves the gate exactly as it was.
 
 @ProviderFor(publicEgressProbe)
-const publicEgressProbeProvider = PublicEgressProbeProvider._();
+final publicEgressProbeProvider = PublicEgressProbeProvider._();
 
 /// This device's public egress address, for the server's VPN path-mismatch check
 /// (`WN-295`).
@@ -223,7 +223,7 @@ final class PublicEgressProbeProvider
   ///
   /// Answers null on a build with no `STUN_SERVERS` configured, which sends no second
   /// opinion and leaves the gate exactly as it was.
-  const PublicEgressProbeProvider._()
+  PublicEgressProbeProvider._()
     : super(
         from: null,
         argument: null,
@@ -270,7 +270,7 @@ String _$publicEgressProbeHash() => r'1938ba1a82dddc13ec073f13efe5a48ef6a2987e';
 /// left, and must not be reopened by a rebuild of the screen.
 
 @ProviderFor(lobbyPreview)
-const lobbyPreviewProvider = LobbyPreviewProvider._();
+final lobbyPreviewProvider = LobbyPreviewProvider._();
 
 /// The lobby's own camera and microphone test (FR-VID-02, `WN-280`).
 ///
@@ -294,7 +294,7 @@ final class LobbyPreviewProvider
   ///
   /// `keepAlive`, and stopped on dispose: the devices must be released when the lobby is
   /// left, and must not be reopened by a rebuild of the screen.
-  const LobbyPreviewProvider._()
+  LobbyPreviewProvider._()
     : super(
         from: null,
         argument: null,
@@ -340,7 +340,7 @@ String _$lobbyPreviewHash() => r'5937a170928adaf2077d65c0973b0ca775fcf865';
 /// in the app to join a room with.
 
 @ProviderFor(sessionJoinClient)
-const sessionJoinClientProvider = SessionJoinClientProvider._();
+final sessionJoinClientProvider = SessionJoinClientProvider._();
 
 /// The lobby and the LiveKit handshake (WIR-16). Reachable because of BEN-1.
 ///
@@ -369,7 +369,7 @@ final class SessionJoinClientProvider
   ///
   /// The LiveKit SDK is still INT-04's: a token can now be minted, and there is still nothing
   /// in the app to join a room with.
-  const SessionJoinClientProvider._()
+  SessionJoinClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -417,7 +417,7 @@ String _$sessionJoinClientHash() => r'b5903fa943b404310f784bd7682198e8e25e7db5';
 /// and offers "Sign now".
 
 @ProviderFor(sessionAppointment)
-const sessionAppointmentProvider = SessionAppointmentFamily._();
+final sessionAppointmentProvider = SessionAppointmentFamily._();
 
 /// The appointment's purpose, time and length, for the lobby, the live session and the
 /// ended panel alike (CON-8).
@@ -450,7 +450,7 @@ final class SessionAppointmentProvider
   /// **Kept alive** so the answer the lobby read is still there when the live session opens
   /// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
   /// and offers "Sign now".
-  const SessionAppointmentProvider._({
+  SessionAppointmentProvider._({
     required SessionAppointmentFamily super.from,
     required String super.argument,
   }) : super(
@@ -510,7 +510,7 @@ String _$sessionAppointmentHash() =>
 
 final class SessionAppointmentFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<SessionAppointment>, String> {
-  const SessionAppointmentFamily._()
+  SessionAppointmentFamily._()
     : super(
         retry: null,
         name: r'sessionAppointmentProvider',
@@ -551,7 +551,7 @@ final class SessionAppointmentFamily extends $Family
 /// the thing it depends on behind one object.
 
 @ProviderFor(sessionLivenessClient)
-const sessionLivenessClientProvider = SessionLivenessClientProvider._();
+final sessionLivenessClientProvider = SessionLivenessClientProvider._();
 
 /// Opens the provider's hosted check in the browser.
 ///
@@ -586,7 +586,7 @@ final class SessionLivenessClientProvider
   /// never minted for a gate it has not seen pass; liveness is a precondition *of* that gate
   /// and knows nothing about tokens. Folding them together would put the admission rule and
   /// the thing it depends on behind one object.
-  const SessionLivenessClientProvider._()
+  SessionLivenessClientProvider._()
     : super(
         from: null,
         argument: null,

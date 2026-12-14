@@ -14,7 +14,7 @@ part of 'secure_storage_service.dart';
 /// is available synchronously via `ref.read`.
 
 @ProviderFor(secureStorage)
-const secureStorageProvider = SecureStorageProvider._();
+final secureStorageProvider = SecureStorageProvider._();
 
 /// Provider for [SecureStorageService].
 ///
@@ -33,7 +33,7 @@ final class SecureStorageProvider
   ///
   /// Overridden in main.dart with an eagerly created instance so the service
   /// is available synchronously via `ref.read`.
-  const SecureStorageProvider._()
+  SecureStorageProvider._()
     : super(
         from: null,
         argument: null,

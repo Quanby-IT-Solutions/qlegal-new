@@ -11,14 +11,14 @@ part of 'help_route.dart';
 /// Messaging a person at QLegal (WIR-19). Reachable because of BEN-1.
 
 @ProviderFor(qChat)
-const qChatProvider = QChatProvider._();
+final qChatProvider = QChatProvider._();
 
 /// Messaging a person at QLegal (WIR-19). Reachable because of BEN-1.
 
 final class QChatProvider extends $FunctionalProvider<QChat, QChat, QChat>
     with $Provider<QChat> {
   /// Messaging a person at QLegal (WIR-19). Reachable because of BEN-1.
-  const QChatProvider._()
+  QChatProvider._()
     : super(
         from: null,
         argument: null,
@@ -61,7 +61,7 @@ String _$qChatHash() => r'948861f0e1a0064ef64fadd98ddb4ed27f34bea8';
 /// hotline still works and is on the same screen.
 
 @ProviderFor(supportPeers)
-const supportPeersProvider = SupportPeersProvider._();
+final supportPeersProvider = SupportPeersProvider._();
 
 /// Who is available to message right now.
 ///
@@ -84,7 +84,7 @@ final class SupportPeersProvider
   /// as available when it is not, and an empty support roster is a real state — a Sunday
   /// evening, a team offline. Failing to ask is treated the same as nobody being there: the
   /// hotline still works and is on the same screen.
-  const SupportPeersProvider._()
+  SupportPeersProvider._()
     : super(
         from: null,
         argument: null,

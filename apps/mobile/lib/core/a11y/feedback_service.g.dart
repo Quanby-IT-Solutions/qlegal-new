@@ -11,7 +11,7 @@ part of 'feedback_service.dart';
 /// The feedback service configured from the user's toggles.
 
 @ProviderFor(feedbackService)
-const feedbackServiceProvider = FeedbackServiceProvider._();
+final feedbackServiceProvider = FeedbackServiceProvider._();
 
 /// The feedback service configured from the user's toggles.
 
@@ -20,7 +20,7 @@ final class FeedbackServiceProvider
         $FunctionalProvider<FeedbackService, FeedbackService, FeedbackService>
     with $Provider<FeedbackService> {
   /// The feedback service configured from the user's toggles.
-  const FeedbackServiceProvider._()
+  FeedbackServiceProvider._()
     : super(
         from: null,
         argument: null,
@@ -58,13 +58,13 @@ String _$feedbackServiceHash() => r'2f42713d8818a3d47f7ddba536d11bd92227ebb3';
 /// Whether haptic feedback is on (SF-32). **SET-1 surfaces this toggle** (FR-SET-03).
 
 @ProviderFor(HapticEnabled)
-const hapticEnabledProvider = HapticEnabledProvider._();
+final hapticEnabledProvider = HapticEnabledProvider._();
 
 /// Whether haptic feedback is on (SF-32). **SET-1 surfaces this toggle** (FR-SET-03).
 final class HapticEnabledProvider
     extends $NotifierProvider<HapticEnabled, bool> {
   /// Whether haptic feedback is on (SF-32). **SET-1 surfaces this toggle** (FR-SET-03).
-  const HapticEnabledProvider._()
+  HapticEnabledProvider._()
     : super(
         from: null,
         argument: null,
@@ -99,8 +99,7 @@ abstract class _$HapticEnabled extends $Notifier<bool> {
   bool build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<bool, bool>;
     final element =
         ref.element
@@ -110,19 +109,19 @@ abstract class _$HapticEnabled extends $Notifier<bool> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
 /// Whether audio feedback is on (SF-32). **SET-1 surfaces this toggle** (FR-SET-03).
 
 @ProviderFor(SoundEnabled)
-const soundEnabledProvider = SoundEnabledProvider._();
+final soundEnabledProvider = SoundEnabledProvider._();
 
 /// Whether audio feedback is on (SF-32). **SET-1 surfaces this toggle** (FR-SET-03).
 final class SoundEnabledProvider extends $NotifierProvider<SoundEnabled, bool> {
   /// Whether audio feedback is on (SF-32). **SET-1 surfaces this toggle** (FR-SET-03).
-  const SoundEnabledProvider._()
+  SoundEnabledProvider._()
     : super(
         from: null,
         argument: null,
@@ -157,8 +156,7 @@ abstract class _$SoundEnabled extends $Notifier<bool> {
   bool build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<bool, bool>;
     final element =
         ref.element
@@ -168,6 +166,6 @@ abstract class _$SoundEnabled extends $Notifier<bool> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }

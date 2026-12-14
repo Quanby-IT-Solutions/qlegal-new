@@ -15,7 +15,7 @@ part of 'offers_route.dart';
 /// handle; the two providers differ only in which field of the same payload they take.
 
 @ProviderFor(reviewOffers)
-const reviewOffersProvider = ReviewOffersFamily._();
+final reviewOffersProvider = ReviewOffersFamily._();
 
 /// The standing offers on one open-pool request.
 ///
@@ -38,7 +38,7 @@ final class ReviewOffersProvider
   /// **Read from the request, like [reviewQuote] beside it.** Offers ride on
   /// `DocumentReviewRequestSchema`, so there is no separate endpoint and no second failure to
   /// handle; the two providers differ only in which field of the same payload they take.
-  const ReviewOffersProvider._({
+  ReviewOffersProvider._({
     required ReviewOffersFamily super.from,
     required String super.argument,
   }) : super(
@@ -92,7 +92,7 @@ String _$reviewOffersHash() => r'b566d74d6b7456e7a2e5999e6211d241b6f0f1c5';
 
 final class ReviewOffersFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<MarketplaceOfferBoard>, String> {
-  const ReviewOffersFamily._()
+  ReviewOffersFamily._()
     : super(
         retry: null,
         name: r'reviewOffersProvider',

@@ -11,7 +11,7 @@ part of 'onboarding_storage_service.dart';
 /// Provider for [OnboardingStorageService].
 
 @ProviderFor(onboardingStorageService)
-const onboardingStorageServiceProvider = OnboardingStorageServiceProvider._();
+final onboardingStorageServiceProvider = OnboardingStorageServiceProvider._();
 
 /// Provider for [OnboardingStorageService].
 
@@ -24,7 +24,7 @@ final class OnboardingStorageServiceProvider
         >
     with $Provider<OnboardingStorageService> {
   /// Provider for [OnboardingStorageService].
-  const OnboardingStorageServiceProvider._()
+  OnboardingStorageServiceProvider._()
     : super(
         from: null,
         argument: null,

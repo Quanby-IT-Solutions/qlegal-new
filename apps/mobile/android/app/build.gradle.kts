@@ -33,8 +33,9 @@ val allowDebugSignedRelease =
 
 plugins {
     id("com.android.application")
-    id("kotlin-android")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    // The Flutter Gradle Plugin must be applied after the Android Gradle plugin.
+    // With android.builtInKotlin=false, FGP applies kotlin-android when KGP is on the
+    // classpath from settings.gradle.kts — do not apply it here (AGP 9 / Flutter 3.50).
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -44,18 +45,14 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
 
         // NOT-1 / `WN-149`. `flutter_local_notifications` schedules against java.time, which
         // does not exist below API 26 in the platform itself — desugaring back-ports it.
         // The build fails outright without this rather than misbehaving at runtime, which
         // is the good kind of requirement.
         isCoreLibraryDesugaringEnabled = true
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_11.toString()
     }
 
     defaultConfig {
@@ -128,6 +125,12 @@ gradle.taskGraph.whenReady {
     }
     if (signsARelease && !releaseSigningConfigured) {
         logger.warn("SHIP-4: release signed with the DEBUG key (allowDebugSignedRelease); this artifact cannot be distributed.")
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 

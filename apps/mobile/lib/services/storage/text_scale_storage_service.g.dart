@@ -11,7 +11,7 @@ part of 'text_scale_storage_service.dart';
 /// Provider for [TextScaleStorageService].
 
 @ProviderFor(textScaleStorageService)
-const textScaleStorageServiceProvider = TextScaleStorageServiceProvider._();
+final textScaleStorageServiceProvider = TextScaleStorageServiceProvider._();
 
 /// Provider for [TextScaleStorageService].
 
@@ -24,7 +24,7 @@ final class TextScaleStorageServiceProvider
         >
     with $Provider<TextScaleStorageService> {
   /// Provider for [TextScaleStorageService].
-  const TextScaleStorageServiceProvider._()
+  TextScaleStorageServiceProvider._()
     : super(
         from: null,
         argument: null,

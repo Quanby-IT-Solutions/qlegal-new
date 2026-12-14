@@ -11,7 +11,7 @@ part of 'settings_route.dart';
 /// The profile transport (WIR-11). Reachable because of BEN-1.
 
 @ProviderFor(profileClient)
-const profileClientProvider = ProfileClientProvider._();
+final profileClientProvider = ProfileClientProvider._();
 
 /// The profile transport (WIR-11). Reachable because of BEN-1.
 
@@ -19,7 +19,7 @@ final class ProfileClientProvider
     extends $FunctionalProvider<ProfileClient, ProfileClient, ProfileClient>
     with $Provider<ProfileClient> {
   /// The profile transport (WIR-11). Reachable because of BEN-1.
-  const ProfileClientProvider._()
+  ProfileClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -61,7 +61,7 @@ String _$profileClientHash() => r'13f3cd561b53d867d2cbb010a0f4f9e9dd3bec5b';
 /// would sign a user out because a display name failed to load.
 
 @ProviderFor(currentProfile)
-const currentProfileProvider = CurrentProfileProvider._();
+final currentProfileProvider = CurrentProfileProvider._();
 
 /// Who the signed-in user is, for display.
 ///
@@ -82,7 +82,7 @@ final class CurrentProfileProvider
   /// **Its own provider, separate from the session.** A profile that cannot be fetched is a
   /// card with a neutral heading; a session that cannot be read is signed out. Conflating them
   /// would sign a user out because a display name failed to load.
-  const CurrentProfileProvider._()
+  CurrentProfileProvider._()
     : super(
         from: null,
         argument: null,
@@ -108,12 +108,12 @@ final class CurrentProfileProvider
   }
 }
 
-String _$currentProfileHash() => r'681f670cb9bd61eb57ca2bfa4bb5ed02b4024648';
+String _$currentProfileHash() => r'e005ea3c95e4fb9298ba9e6ea0887ad61cb3b6a9';
 
 /// The notification preferences NOT-1 owns, as a settings-editable value (FR-SET-03).
 
 @ProviderFor(NotificationPreferencesController)
-const notificationPreferencesControllerProvider =
+final notificationPreferencesControllerProvider =
     NotificationPreferencesControllerProvider._();
 
 /// The notification preferences NOT-1 owns, as a settings-editable value (FR-SET-03).
@@ -124,7 +124,7 @@ final class NotificationPreferencesControllerProvider
           NotificationPreferences
         > {
   /// The notification preferences NOT-1 owns, as a settings-editable value (FR-SET-03).
-  const NotificationPreferencesControllerProvider._()
+  NotificationPreferencesControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -155,8 +155,7 @@ abstract class _$NotificationPreferencesController
   FutureOr<NotificationPreferences> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref =
         this.ref
             as $Ref<
@@ -174,6 +173,6 @@ abstract class _$NotificationPreferencesController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }

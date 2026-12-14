@@ -10,7 +10,7 @@ part of 'pending_daily_liveness_store.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(pendingDailyLivenessStore)
-const pendingDailyLivenessStoreProvider = PendingDailyLivenessStoreProvider._();
+final pendingDailyLivenessStoreProvider = PendingDailyLivenessStoreProvider._();
 
 final class PendingDailyLivenessStoreProvider
     extends
@@ -20,7 +20,7 @@ final class PendingDailyLivenessStoreProvider
           PendingDailyLivenessStore
         >
     with $Provider<PendingDailyLivenessStore> {
-  const PendingDailyLivenessStoreProvider._()
+  PendingDailyLivenessStoreProvider._()
     : super(
         from: null,
         argument: null,

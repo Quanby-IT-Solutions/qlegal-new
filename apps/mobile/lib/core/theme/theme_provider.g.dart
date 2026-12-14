@@ -15,7 +15,7 @@ part of 'theme_provider.dart';
 /// gone and only the light/dark axis remains, itself pinned by [darkAppearanceEnabled].
 
 @ProviderFor(ThemeController)
-const themeControllerProvider = ThemeControllerProvider._();
+final themeControllerProvider = ThemeControllerProvider._();
 
 /// The app's appearance selection.
 ///
@@ -29,7 +29,7 @@ final class ThemeControllerProvider
   /// The template this repository started from offered a six-way brand-palette picker.
   /// That is incompatible with DES-12 — there is one approved palette — so the picker is
   /// gone and only the light/dark axis remains, itself pinned by [darkAppearanceEnabled].
-  const ThemeControllerProvider._()
+  ThemeControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -68,8 +68,7 @@ abstract class _$ThemeController extends $Notifier<ThemeMode> {
   ThemeMode build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<ThemeMode, ThemeMode>;
     final element =
         ref.element
@@ -79,14 +78,14 @@ abstract class _$ThemeController extends $Notifier<ThemeMode> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
 /// The current appearance mode.
 
 @ProviderFor(themeMode)
-const themeModeProvider = ThemeModeProvider._();
+final themeModeProvider = ThemeModeProvider._();
 
 /// The current appearance mode.
 
@@ -94,7 +93,7 @@ final class ThemeModeProvider
     extends $FunctionalProvider<ThemeMode, ThemeMode, ThemeMode>
     with $Provider<ThemeMode> {
   /// The current appearance mode.
-  const ThemeModeProvider._()
+  ThemeModeProvider._()
     : super(
         from: null,
         argument: null,
@@ -132,7 +131,7 @@ String _$themeModeHash() => r'3729f9e70dcb2bf1039d952d4c4e7014072193b9';
 /// The shipped light theme, built from FND-1 tokens.
 
 @ProviderFor(lightTheme)
-const lightThemeProvider = LightThemeProvider._();
+final lightThemeProvider = LightThemeProvider._();
 
 /// The shipped light theme, built from FND-1 tokens.
 
@@ -140,7 +139,7 @@ final class LightThemeProvider
     extends $FunctionalProvider<ThemeData, ThemeData, ThemeData>
     with $Provider<ThemeData> {
   /// The shipped light theme, built from FND-1 tokens.
-  const LightThemeProvider._()
+  LightThemeProvider._()
     : super(
         from: null,
         argument: null,
@@ -179,7 +178,7 @@ String _$lightThemeHash() => r'23c1a1795646329e9dbd698755900fcbe882d8c4';
 /// [darkAppearanceEnabled] is `false`. See `WN-008`.
 
 @ProviderFor(darkTheme)
-const darkThemeProvider = DarkThemeProvider._();
+final darkThemeProvider = DarkThemeProvider._();
 
 /// The dark theme — built and contrast-checked, unreachable while
 /// [darkAppearanceEnabled] is `false`. See `WN-008`.
@@ -189,7 +188,7 @@ final class DarkThemeProvider
     with $Provider<ThemeData> {
   /// The dark theme — built and contrast-checked, unreachable while
   /// [darkAppearanceEnabled] is `false`. See `WN-008`.
-  const DarkThemeProvider._()
+  DarkThemeProvider._()
     : super(
         from: null,
         argument: null,

@@ -16,7 +16,7 @@ part of 'app_router.dart';
 /// recreating the router (which would not trigger a navigation).
 
 @ProviderFor(appRouter)
-const appRouterProvider = AppRouterProvider._();
+final appRouterProvider = AppRouterProvider._();
 
 /// Provides the [GoRouter] instance configured with redirect logic
 /// based on onboarding and authentication state.
@@ -34,7 +34,7 @@ final class AppRouterProvider
   /// Uses [refreshListenable] so the **same** GoRouter instance re-evaluates
   /// its redirect whenever auth or onboarding state changes, instead of
   /// recreating the router (which would not trigger a navigation).
-  const AppRouterProvider._()
+  AppRouterProvider._()
     : super(
         from: null,
         argument: null,
@@ -67,4 +67,4 @@ final class AppRouterProvider
   }
 }
 
-String _$appRouterHash() => r'8840e1441dec208971926544bed7827649422d5b';
+String _$appRouterHash() => r'65f1dd23ac40e8f1991bfec8a89dc252ac5f592e';

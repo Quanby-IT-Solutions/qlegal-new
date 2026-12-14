@@ -10,7 +10,7 @@ part of 'hosted_check_opener.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(hostedCheckOpener)
-const hostedCheckOpenerProvider = HostedCheckOpenerProvider._();
+final hostedCheckOpenerProvider = HostedCheckOpenerProvider._();
 
 final class HostedCheckOpenerProvider
     extends
@@ -20,7 +20,7 @@ final class HostedCheckOpenerProvider
           HostedCheckOpener
         >
     with $Provider<HostedCheckOpener> {
-  const HostedCheckOpenerProvider._()
+  HostedCheckOpenerProvider._()
     : super(
         from: null,
         argument: null,

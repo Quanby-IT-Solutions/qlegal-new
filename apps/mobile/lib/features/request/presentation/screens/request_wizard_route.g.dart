@@ -16,7 +16,7 @@ part of 'request_wizard_route.dart';
 /// device that gets lost.
 
 @ProviderFor(RequestDraftController)
-const requestDraftControllerProvider = RequestDraftControllerProvider._();
+final requestDraftControllerProvider = RequestDraftControllerProvider._();
 
 /// The wizard's saved answers (SF-25, SF-21).
 ///
@@ -32,7 +32,7 @@ final class RequestDraftControllerProvider
   /// for exactly this reason: a request draft holds the document's name and the names and
   /// email addresses of everyone being asked to sign, which is personal data at rest on a
   /// device that gets lost.
-  const RequestDraftControllerProvider._()
+  RequestDraftControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -65,8 +65,7 @@ abstract class _$RequestDraftController extends $AsyncNotifier<RequestDraft> {
   FutureOr<RequestDraft> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<RequestDraft>, RequestDraft>;
     final element =
         ref.element
@@ -76,14 +75,14 @@ abstract class _$RequestDraftController extends $AsyncNotifier<RequestDraft> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
 /// The booking transport (WIR-14). Reachable because of BEN-1.
 
 @ProviderFor(requestClient)
-const requestClientProvider = RequestClientProvider._();
+final requestClientProvider = RequestClientProvider._();
 
 /// The booking transport (WIR-14). Reachable because of BEN-1.
 
@@ -91,7 +90,7 @@ final class RequestClientProvider
     extends $FunctionalProvider<RequestClient, RequestClient, RequestClient>
     with $Provider<RequestClient> {
   /// The booking transport (WIR-14). Reachable because of BEN-1.
-  const RequestClientProvider._()
+  RequestClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -132,7 +131,7 @@ String _$requestClientHash() => r'cd56d976325a830db7f18401c324ffcc094ffae8';
 /// one ENP's price list beside another ENP's name.
 
 @ProviderFor(requestDocumentTypes)
-const requestDocumentTypesProvider = RequestDocumentTypesFamily._();
+final requestDocumentTypesProvider = RequestDocumentTypesFamily._();
 
 /// The chosen notary's priced document types (WIR-14, FR-REQ-01).
 ///
@@ -153,7 +152,7 @@ final class RequestDocumentTypesProvider
   ///
   /// Keyed on the notary, because the prices are theirs: a single unkeyed provider would show
   /// one ENP's price list beside another ENP's name.
-  const RequestDocumentTypesProvider._({
+  RequestDocumentTypesProvider._({
     required RequestDocumentTypesFamily super.from,
     required String? super.argument,
   }) : super(
@@ -211,7 +210,7 @@ final class RequestDocumentTypesFamily extends $Family
           FutureOr<List<RequestDocumentType>>,
           String?
         > {
-  const RequestDocumentTypesFamily._()
+  RequestDocumentTypesFamily._()
     : super(
         retry: null,
         name: r'requestDocumentTypesProvider',
@@ -239,7 +238,7 @@ final class RequestDocumentTypesFamily extends $Family
 /// generated after a successful response would only ever exist when it was not needed.
 
 @ProviderFor(RequestSubmissionController)
-const requestSubmissionControllerProvider =
+final requestSubmissionControllerProvider =
     RequestSubmissionControllerProvider._();
 
 /// Submits the wizard, once (WIR-14, FR-REQ-02).
@@ -255,7 +254,7 @@ final class RequestSubmissionControllerProvider
   /// The key is written to the draft **before** the request is sent, so an app killed
   /// mid-submission resumes knowing an attempt was made. That is the whole point: a key
   /// generated after a successful response would only ever exist when it was not needed.
-  const RequestSubmissionControllerProvider._()
+  RequestSubmissionControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -288,8 +287,7 @@ abstract class _$RequestSubmissionController
   FutureOr<SubmittedRequest?> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref =
         this.ref as $Ref<AsyncValue<SubmittedRequest?>, SubmittedRequest?>;
     final element =
@@ -300,7 +298,7 @@ abstract class _$RequestSubmissionController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -308,7 +306,7 @@ abstract class _$RequestSubmissionController
 /// carries `@AllowAnonymous()`, so `R-01` does not reach it.
 
 @ProviderFor(notaryDirectory)
-const notaryDirectoryProvider = NotaryDirectoryProvider._();
+final notaryDirectoryProvider = NotaryDirectoryProvider._();
 
 /// The notary directory transport (WIR-1). **A real one** — `GET /appointments/directory`
 /// carries `@AllowAnonymous()`, so `R-01` does not reach it.
@@ -319,7 +317,7 @@ final class NotaryDirectoryProvider
     with $Provider<NotaryDirectory> {
   /// The notary directory transport (WIR-1). **A real one** — `GET /appointments/directory`
   /// carries `@AllowAnonymous()`, so `R-01` does not reach it.
-  const NotaryDirectoryProvider._()
+  NotaryDirectoryProvider._()
     : super(
         from: null,
         argument: null,
@@ -361,7 +359,7 @@ String _$notaryDirectoryHash() => r'd665c26c00b60768978a354969b23e028061b6f1';
 /// while the vault has few doors.
 
 @ProviderFor(notaryDirectoryCache)
-const notaryDirectoryCacheProvider = NotaryDirectoryCacheProvider._();
+final notaryDirectoryCacheProvider = NotaryDirectoryCacheProvider._();
 
 /// Where the cached directory lives.
 ///
@@ -382,7 +380,7 @@ final class NotaryDirectoryCacheProvider
   /// Plain preferences, not the vault: a public directory of commissioned notaries says
   /// nothing about the person holding the phone, and SEC-02's audit stays meaningful only
   /// while the vault has few doors.
-  const NotaryDirectoryCacheProvider._()
+  NotaryDirectoryCacheProvider._()
     : super(
         from: null,
         argument: null,
@@ -420,7 +418,7 @@ String _$notaryDirectoryCacheHash() =>
     r'39dae5ac4b7032c9b88a6ae344049d7de4b9ed5b';
 
 @ProviderFor(notaryDirectoryLoader)
-const notaryDirectoryLoaderProvider = NotaryDirectoryLoaderProvider._();
+final notaryDirectoryLoaderProvider = NotaryDirectoryLoaderProvider._();
 
 final class NotaryDirectoryLoaderProvider
     extends
@@ -430,7 +428,7 @@ final class NotaryDirectoryLoaderProvider
           NotaryDirectoryLoader
         >
     with $Provider<NotaryDirectoryLoader> {
-  const NotaryDirectoryLoaderProvider._()
+  NotaryDirectoryLoaderProvider._()
     : super(
         from: null,
         argument: null,
@@ -473,7 +471,7 @@ String _$notaryDirectoryLoaderHash() =>
 /// act's notaries — the failure a single unkeyed provider would produce silently.
 
 @ProviderFor(notaryDirectoryFor)
-const notaryDirectoryForProvider = NotaryDirectoryForFamily._();
+final notaryDirectoryForProvider = NotaryDirectoryForFamily._();
 
 /// The notaries for the act the user has chosen (FR-REQ-03).
 ///
@@ -494,7 +492,7 @@ final class NotaryDirectoryForProvider
   ///
   /// Keyed on the act, so choosing a different one refetches rather than showing the previous
   /// act's notaries — the failure a single unkeyed provider would produce silently.
-  const NotaryDirectoryForProvider._({
+  NotaryDirectoryForProvider._({
     required NotaryDirectoryForFamily super.from,
     required (NotarialAct?, SessionMode?) super.argument,
   }) : super(
@@ -552,7 +550,7 @@ final class NotaryDirectoryForFamily extends $Family
           FutureOr<NotaryDirectoryState>,
           (NotarialAct?, SessionMode?)
         > {
-  const NotaryDirectoryForFamily._()
+  NotaryDirectoryForFamily._()
     : super(
         retry: null,
         name: r'notaryDirectoryForProvider',
@@ -591,7 +589,7 @@ final class NotaryDirectoryForFamily extends $Family
 /// skipped and which modes the mode step may offer. Asking it later is not available.
 
 @ProviderFor(RequestStepController)
-const requestStepControllerProvider = RequestStepControllerProvider._();
+final requestStepControllerProvider = RequestStepControllerProvider._();
 
 /// Which step the user is on. Not persisted: the *answers* are what matter, and the
 /// wizard opens at the top of the sequence rather than wherever the app happened to die.
@@ -627,7 +625,7 @@ final class RequestStepControllerProvider
   /// draft written before consultations existed out of the review step, and the enum's own
   /// comment says purpose is first because it decides whether the document step may be
   /// skipped and which modes the mode step may offer. Asking it later is not available.
-  const RequestStepControllerProvider._()
+  RequestStepControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -678,8 +676,7 @@ abstract class _$RequestStepController extends $Notifier<RequestStep> {
   RequestStep build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<RequestStep, RequestStep>;
     final element =
         ref.element
@@ -689,14 +686,14 @@ abstract class _$RequestStepController extends $Notifier<RequestStep> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
 /// The notary's quote for one appointment (WIR-14, FR-REQ-06).
 
 @ProviderFor(bookingQuote)
-const bookingQuoteProvider = BookingQuoteFamily._();
+final bookingQuoteProvider = BookingQuoteFamily._();
 
 /// The notary's quote for one appointment (WIR-14, FR-REQ-06).
 
@@ -709,7 +706,7 @@ final class BookingQuoteProvider
         >
     with $FutureModifier<BookingQuote?>, $FutureProvider<BookingQuote?> {
   /// The notary's quote for one appointment (WIR-14, FR-REQ-06).
-  const BookingQuoteProvider._({
+  BookingQuoteProvider._({
     required BookingQuoteFamily super.from,
     required String super.argument,
   }) : super(
@@ -759,7 +756,7 @@ String _$bookingQuoteHash() => r'8c04b459ef4284967453c5a664677ff447c4f4ff';
 
 final class BookingQuoteFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<BookingQuote?>, String> {
-  const BookingQuoteFamily._()
+  BookingQuoteFamily._()
     : super(
         retry: null,
         name: r'bookingQuoteProvider',
@@ -785,7 +782,7 @@ final class BookingQuoteFamily extends $Family
 /// the screen already draws as waiting.
 
 @ProviderFor(reviewQuote)
-const reviewQuoteProvider = ReviewQuoteFamily._();
+final reviewQuoteProvider = ReviewQuoteFamily._();
 
 /// The quote an ENP sent on a pooled request (`WN-179`).
 ///
@@ -808,7 +805,7 @@ final class ReviewQuoteProvider
   /// pooled request's quote are different routes on different objects, and the wizard now
   /// creates the second kind. A request the notary has not answered yet reports `null`, which
   /// the screen already draws as waiting.
-  const ReviewQuoteProvider._({
+  ReviewQuoteProvider._({
     required ReviewQuoteFamily super.from,
     required String super.argument,
   }) : super(
@@ -863,7 +860,7 @@ String _$reviewQuoteHash() => r'839aa2437dda2edca4459a60b6411e405b88e569';
 
 final class ReviewQuoteFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<BookingQuote?>, String> {
-  const ReviewQuoteFamily._()
+  ReviewQuoteFamily._()
     : super(
         retry: null,
         name: r'reviewQuoteProvider',
@@ -904,7 +901,7 @@ final class ReviewQuoteFamily extends $Family
 /// the screen's refusal instead.
 
 @ProviderFor(reviewQuoteCharge)
-const reviewQuoteChargeProvider = ReviewQuoteChargeFamily._();
+final reviewQuoteChargeProvider = ReviewQuoteChargeFamily._();
 
 /// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
 ///
@@ -947,7 +944,7 @@ final class ReviewQuoteChargeProvider
   /// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
   /// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
   /// the screen's refusal instead.
-  const ReviewQuoteChargeProvider._({
+  ReviewQuoteChargeProvider._({
     required ReviewQuoteChargeFamily super.from,
     required String super.argument,
   }) : super(
@@ -1012,7 +1009,7 @@ String _$reviewQuoteChargeHash() => r'a4774370fc0ff735ab38bf916a92dbcc12cbae22';
 
 final class ReviewQuoteChargeFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<QuotePayment?>, String> {
-  const ReviewQuoteChargeFamily._()
+  ReviewQuoteChargeFamily._()
     : super(
         retry: null,
         name: r'reviewQuoteChargeProvider',
@@ -1052,7 +1049,7 @@ final class ReviewQuoteChargeFamily extends $Family
 /// "Cancel this booking".
 
 @ProviderFor(bookedAppointmentStatus)
-const bookedAppointmentStatusProvider = BookedAppointmentStatusFamily._();
+final bookedAppointmentStatusProvider = BookedAppointmentStatusFamily._();
 
 /// The booked appointment's status, read when an answered quote is reopened (PAL-81).
 ///
@@ -1068,7 +1065,7 @@ final class BookedAppointmentStatusProvider
   /// **Not kept alive.** The point of the read is a fresh answer on each visit: a booking
   /// that was cancelled or whose session ended since the last one must stop offering
   /// "Cancel this booking".
-  const BookedAppointmentStatusProvider._({
+  BookedAppointmentStatusProvider._({
     required BookedAppointmentStatusFamily super.from,
     required String super.argument,
   }) : super(
@@ -1123,7 +1120,7 @@ String _$bookedAppointmentStatusHash() =>
 
 final class BookedAppointmentStatusFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<String?>, String> {
-  const BookedAppointmentStatusFamily._()
+  BookedAppointmentStatusFamily._()
     : super(
         retry: null,
         name: r'bookedAppointmentStatusProvider',

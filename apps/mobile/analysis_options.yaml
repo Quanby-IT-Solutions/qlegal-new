@@ -17,6 +17,10 @@ analyzer:
     # own, write or ship, and failed NFR-REL-03's gate on them (`WN-192`).
     - build/**
     - .dart_tool/**
+    - android/**
+    - ios/**
+    - web/**
+    - macos/**
 
 linter:
   # The lint rules applied to this project can be customized in the

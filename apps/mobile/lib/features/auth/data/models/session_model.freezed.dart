@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'session_model.dart';
@@ -9,6 +9,7 @@ part of 'session_model.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $SessionDataCopyWith<SessionData> get copyWith => _$SessionDataCopyWithImpl<Sess
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SessionData&&(identical(other.id, id) || other.id == id)&&(identical(other.token, token) || other.token == token)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.expiresAt, expiresAt) || other.expiresAt == expiresAt)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  final _this = this as SessionData;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SessionData&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.token, _this.token) || other.token == _this.token)&&(identical(other.userId, _this.userId) || other.userId == _this.userId)&&(identical(other.expiresAt, _this.expiresAt) || other.expiresAt == _this.expiresAt)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.updatedAt, _this.updatedAt) || other.updatedAt == _this.updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,token,userId,expiresAt,createdAt,updatedAt);
+int get hashCode {
+  final _this = this as SessionData;
+  return Object.hash(runtimeType,_this.id,_this.token,_this.userId,_this.expiresAt,_this.createdAt,_this.updatedAt);
+}
 
 @override
 String toString() {
-  return 'SessionData(id: $id, token: $token, userId: $userId, expiresAt: $expiresAt, createdAt: $createdAt, updatedAt: $updatedAt)';
+  final _this = this as SessionData;
+  return 'SessionData(id: ${_this.id}, token: ${_this.token}, userId: ${_this.userId}, expiresAt: ${_this.expiresAt}, createdAt: ${_this.createdAt}, updatedAt: ${_this.updatedAt})';
 }
 
 
@@ -66,7 +72,7 @@ class _$SessionDataCopyWithImpl<$Res>
 /// Create a copy of SessionData
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? token = null,Object? userId = freezed,Object? expiresAt = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
-  return _then(_self.copyWith(
+  return _then(SessionData(
 id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String?,token: null == token ? _self.token : token // ignore: cast_nullable_to_non_nullable
 as String,userId: freezed == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
@@ -237,16 +243,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _SessionData&&(identical(other.id, id) || other.id == id)&&(identical(other.token, token) || other.token == token)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.expiresAt, expiresAt) || other.expiresAt == expiresAt)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SessionData&&(identical(other.id, id) || other.id == id)&&(identical(other.token, token) || other.token == token)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.expiresAt, expiresAt) || other.expiresAt == expiresAt)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,token,userId,expiresAt,createdAt,updatedAt);
+int get hashCode {
+    return Object.hash(runtimeType,id,token,userId,expiresAt,createdAt,updatedAt);
+}
 
 @override
 String toString() {
-  return 'SessionData(id: $id, token: $token, userId: $userId, expiresAt: $expiresAt, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'SessionData(id: $id, token: $token, userId: $userId, expiresAt: $expiresAt, createdAt: $createdAt, updatedAt: $updatedAt)';
 }
 
 
@@ -306,16 +314,21 @@ $SessionModelCopyWith<SessionModel> get copyWith => _$SessionModelCopyWithImpl<S
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SessionModel&&(identical(other.session, session) || other.session == session)&&(identical(other.user, user) || other.user == user));
+  final _this = this as SessionModel;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SessionModel&&(identical(other.session, _this.session) || other.session == _this.session)&&(identical(other.user, _this.user) || other.user == _this.user));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,session,user);
+int get hashCode {
+  final _this = this as SessionModel;
+  return Object.hash(runtimeType,_this.session,_this.user);
+}
 
 @override
 String toString() {
-  return 'SessionModel(session: $session, user: $user)';
+  final _this = this as SessionModel;
+  return 'SessionModel(session: ${_this.session}, user: ${_this.user})';
 }
 
 
@@ -344,7 +357,7 @@ class _$SessionModelCopyWithImpl<$Res>
 /// Create a copy of SessionModel
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? session = null,Object? user = null,}) {
-  return _then(_self.copyWith(
+  return _then(SessionModel(
 session: null == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
 as SessionData,user: null == user ? _self.user : user // ignore: cast_nullable_to_non_nullable
 as UserModel,
@@ -525,16 +538,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _SessionModel&&(identical(other.session, session) || other.session == session)&&(identical(other.user, user) || other.user == user));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SessionModel&&(identical(other.session, session) || other.session == session)&&(identical(other.user, user) || other.user == user));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,session,user);
+int get hashCode {
+    return Object.hash(runtimeType,session,user);
+}
 
 @override
 String toString() {
-  return 'SessionModel(session: $session, user: $user)';
+    return 'SessionModel(session: $session, user: $user)';
 }
 
 

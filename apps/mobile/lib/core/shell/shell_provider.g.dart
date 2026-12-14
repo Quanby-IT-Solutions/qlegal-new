@@ -17,7 +17,7 @@ part of 'shell_provider.dart';
 /// second reports a service outage to everyone in a tunnel.
 
 @ProviderFor(connectivityProbe)
-const connectivityProbeProvider = ConnectivityProbeProvider._();
+final connectivityProbeProvider = ConnectivityProbeProvider._();
 
 /// How reachability is discovered. Overridden in tests; swappable for a platform plugin
 /// without touching a single consumer.
@@ -42,7 +42,7 @@ final class ConnectivityProbeProvider
   /// public `/health/ready` route answers "is the service answering". Asking only the first
   /// cannot tell a user whose signal is fine that the fault is ours, and asking only the
   /// second reports a service outage to everyone in a tunnel.
-  const ConnectivityProbeProvider._()
+  ConnectivityProbeProvider._()
     : super(
         from: null,
         argument: null,
@@ -81,7 +81,7 @@ String _$connectivityProbeHash() => r'2ff84d11f14cdd7aa4e6f0d2bcc80bd4b13fa110';
 /// The single connectivity monitor (NFR-OFF-01).
 
 @ProviderFor(connectivityMonitor)
-const connectivityMonitorProvider = ConnectivityMonitorProvider._();
+final connectivityMonitorProvider = ConnectivityMonitorProvider._();
 
 /// The single connectivity monitor (NFR-OFF-01).
 
@@ -94,7 +94,7 @@ final class ConnectivityMonitorProvider
         >
     with $Provider<ConnectivityMonitor> {
   /// The single connectivity monitor (NFR-OFF-01).
-  const ConnectivityMonitorProvider._()
+  ConnectivityMonitorProvider._()
     : super(
         from: null,
         argument: null,
@@ -137,7 +137,7 @@ String _$connectivityMonitorHash() =>
 /// the notifier's identity — a `ChangeNotifier` watched directly rebuilds nothing.
 
 @ProviderFor(ConnectivityStatusController)
-const connectivityStatusControllerProvider =
+final connectivityStatusControllerProvider =
     ConnectivityStatusControllerProvider._();
 
 /// Whether the app currently believes it is offline.
@@ -151,7 +151,7 @@ final class ConnectivityStatusControllerProvider
   ///
   /// A separate provider from the monitor so widgets rebuild on the *status* rather than on
   /// the notifier's identity — a `ChangeNotifier` watched directly rebuilds nothing.
-  const ConnectivityStatusControllerProvider._()
+  ConnectivityStatusControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -191,8 +191,7 @@ abstract class _$ConnectivityStatusController
   ConnectivityStatus build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<ConnectivityStatus, ConnectivityStatus>;
     final element =
         ref.element
@@ -202,7 +201,7 @@ abstract class _$ConnectivityStatusController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -212,7 +211,7 @@ abstract class _$ConnectivityStatusController
 /// holds the user's name and email, and by ONB-7 their identity answers. See [DraftStore].
 
 @ProviderFor(draftStore)
-const draftStoreProvider = DraftStoreProvider._();
+final draftStoreProvider = DraftStoreProvider._();
 
 /// Where preserved form input lives (NFR-OFF-03).
 ///
@@ -226,7 +225,7 @@ final class DraftStoreProvider
   ///
   /// Keychain/Keystore-backed rather than shared preferences: a draft of an onboarding form
   /// holds the user's name and email, and by ONB-7 their identity answers. See [DraftStore].
-  const DraftStoreProvider._()
+  DraftStoreProvider._()
     : super(
         from: null,
         argument: null,
@@ -265,7 +264,7 @@ String _$draftStoreHash() => r'84ae8f5f639a19876a2c42a48ea9fc66e016aa8d';
 /// namespace separation from AUTH-1's token store is visible rather than implied.
 
 @ProviderFor(draftSecureStorage)
-const draftSecureStorageProvider = DraftSecureStorageProvider._();
+final draftSecureStorageProvider = DraftSecureStorageProvider._();
 
 /// The vault the drafts sit in. Its own provider so tests can substitute one, and so the
 /// namespace separation from AUTH-1's token store is visible rather than implied.
@@ -280,7 +279,7 @@ final class DraftSecureStorageProvider
     with $Provider<SecureKeyValueStore> {
   /// The vault the drafts sit in. Its own provider so tests can substitute one, and so the
   /// namespace separation from AUTH-1's token store is visible rather than implied.
-  const DraftSecureStorageProvider._()
+  DraftSecureStorageProvider._()
     : super(
         from: null,
         argument: null,
@@ -320,7 +319,7 @@ String _$draftSecureStorageHash() =>
 /// Timeouts, backoff and the idempotency allow-list (NFR-OFF-07).
 
 @ProviderFor(networkPolicy)
-const networkPolicyProvider = NetworkPolicyProvider._();
+final networkPolicyProvider = NetworkPolicyProvider._();
 
 /// Timeouts, backoff and the idempotency allow-list (NFR-OFF-07).
 
@@ -328,7 +327,7 @@ final class NetworkPolicyProvider
     extends $FunctionalProvider<NetworkPolicy, NetworkPolicy, NetworkPolicy>
     with $Provider<NetworkPolicy> {
   /// Timeouts, backoff and the idempotency allow-list (NFR-OFF-07).
-  const NetworkPolicyProvider._()
+  NetworkPolicyProvider._()
     : super(
         from: null,
         argument: null,
@@ -366,7 +365,7 @@ String _$networkPolicyHash() => r'496eb5993ac467a32ed63efe6a20821bb72bfdd7';
 /// Whether the shell should refuse to start a step that needs a connection (NFR-OFF-06).
 
 @ProviderFor(requiresConnection)
-const requiresConnectionProvider = RequiresConnectionProvider._();
+final requiresConnectionProvider = RequiresConnectionProvider._();
 
 /// Whether the shell should refuse to start a step that needs a connection (NFR-OFF-06).
 
@@ -374,7 +373,7 @@ final class RequiresConnectionProvider
     extends $FunctionalProvider<bool, bool, bool>
     with $Provider<bool> {
   /// Whether the shell should refuse to start a step that needs a connection (NFR-OFF-06).
-  const RequiresConnectionProvider._()
+  RequiresConnectionProvider._()
     : super(
         from: null,
         argument: null,

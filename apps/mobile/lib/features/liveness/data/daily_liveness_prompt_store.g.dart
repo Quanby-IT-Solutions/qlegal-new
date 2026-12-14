@@ -10,7 +10,7 @@ part of 'daily_liveness_prompt_store.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(dailyLivenessPromptStore)
-const dailyLivenessPromptStoreProvider = DailyLivenessPromptStoreProvider._();
+final dailyLivenessPromptStoreProvider = DailyLivenessPromptStoreProvider._();
 
 final class DailyLivenessPromptStoreProvider
     extends
@@ -20,7 +20,7 @@ final class DailyLivenessPromptStoreProvider
           DailyLivenessPromptStore
         >
     with $Provider<DailyLivenessPromptStore> {
-  const DailyLivenessPromptStoreProvider._()
+  DailyLivenessPromptStoreProvider._()
     : super(
         from: null,
         argument: null,

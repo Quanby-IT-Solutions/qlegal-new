@@ -13,7 +13,7 @@ part of 'enp_client_invite_route.dart';
 /// real answer, which is the only way a QR a notary hands out can work.
 
 @ProviderFor(enpClientInviteClient)
-const enpClientInviteClientProvider = EnpClientInviteClientProvider._();
+final enpClientInviteClientProvider = EnpClientInviteClientProvider._();
 
 /// The invite transport. **A real one** — the contract declares `resolve` with `security:
 /// []` and the controller carries `@AllowAnonymous()`, so a stranger with a camera gets a
@@ -30,7 +30,7 @@ final class EnpClientInviteClientProvider
   /// The invite transport. **A real one** — the contract declares `resolve` with `security:
   /// []` and the controller carries `@AllowAnonymous()`, so a stranger with a camera gets a
   /// real answer, which is the only way a QR a notary hands out can work.
-  const EnpClientInviteClientProvider._()
+  EnpClientInviteClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -70,7 +70,7 @@ String _$enpClientInviteClientHash() =>
 /// Resolves one token. Keyed on the token so a second QR never shows the first's notary.
 
 @ProviderFor(resolvedEnpClientInvite)
-const resolvedEnpClientInviteProvider = ResolvedEnpClientInviteFamily._();
+final resolvedEnpClientInviteProvider = ResolvedEnpClientInviteFamily._();
 
 /// Resolves one token. Keyed on the token so a second QR never shows the first's notary.
 
@@ -85,7 +85,7 @@ final class ResolvedEnpClientInviteProvider
         $FutureModifier<ResolvedEnpClientInvite>,
         $FutureProvider<ResolvedEnpClientInvite> {
   /// Resolves one token. Keyed on the token so a second QR never shows the first's notary.
-  const ResolvedEnpClientInviteProvider._({
+  ResolvedEnpClientInviteProvider._({
     required ResolvedEnpClientInviteFamily super.from,
     required String? super.argument,
   }) : super(
@@ -137,7 +137,7 @@ String _$resolvedEnpClientInviteHash() =>
 
 final class ResolvedEnpClientInviteFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<ResolvedEnpClientInvite>, String?> {
-  const ResolvedEnpClientInviteFamily._()
+  ResolvedEnpClientInviteFamily._()
     : super(
         retry: null,
         name: r'resolvedEnpClientInviteProvider',

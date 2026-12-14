@@ -15,7 +15,7 @@ part of 'google_onboarding_shortcut_provider.dart';
 /// rather than four.
 
 @ProviderFor(googleOnboardingShortcut)
-const googleOnboardingShortcutProvider = GoogleOnboardingShortcutProvider._();
+final googleOnboardingShortcutProvider = GoogleOnboardingShortcutProvider._();
 
 /// The Google shortcut, assembled from AUTH-1's pieces (`WN-093`).
 ///
@@ -36,7 +36,7 @@ final class GoogleOnboardingShortcutProvider
   /// A provider rather than a construction in each route, so ONB-4 and ONB-5 cannot end up
   /// holding differently-wired copies of the same flow — and so a test overrides one thing
   /// rather than four.
-  const GoogleOnboardingShortcutProvider._()
+  GoogleOnboardingShortcutProvider._()
     : super(
         from: null,
         argument: null,

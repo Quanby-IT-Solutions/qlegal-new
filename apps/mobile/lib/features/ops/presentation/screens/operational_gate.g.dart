@@ -17,7 +17,7 @@ part of 'operational_gate.dart';
 /// of habit, which is exactly what it is for.
 
 @ProviderFor(opsStorage)
-const opsStorageProvider = OpsStorageProvider._();
+final opsStorageProvider = OpsStorageProvider._();
 
 /// Where the last-known-good state lives.
 ///
@@ -42,7 +42,7 @@ final class OpsStorageProvider
   /// — adding one for data that is not personal makes the list longer without making anything
   /// safer. The storage audit caught the first draft of this file reaching for the vault out
   /// of habit, which is exactly what it is for.
-  const OpsStorageProvider._()
+  OpsStorageProvider._()
     : super(
         from: null,
         argument: null,
@@ -79,7 +79,7 @@ final class OpsStorageProvider
 String _$opsStorageHash() => r'b40782c8b9bef8e4364add5d662368328d6d9ae8';
 
 @ProviderFor(operationalStateCache)
-const operationalStateCacheProvider = OperationalStateCacheProvider._();
+final operationalStateCacheProvider = OperationalStateCacheProvider._();
 
 final class OperationalStateCacheProvider
     extends
@@ -89,7 +89,7 @@ final class OperationalStateCacheProvider
           OperationalStateCache
         >
     with $Provider<OperationalStateCache> {
-  const OperationalStateCacheProvider._()
+  OperationalStateCacheProvider._()
     : super(
         from: null,
         argument: null,
@@ -129,7 +129,7 @@ String _$operationalStateCacheHash() =>
 /// **A real client.** `/maintenance/status` and `/platform-modules/*` are public.
 
 @ProviderFor(remoteConfigClient)
-const remoteConfigClientProvider = RemoteConfigClientProvider._();
+final remoteConfigClientProvider = RemoteConfigClientProvider._();
 
 /// **A real client.** `/maintenance/status` and `/platform-modules/*` are public.
 
@@ -142,7 +142,7 @@ final class RemoteConfigClientProvider
         >
     with $Provider<RemoteConfigClient> {
   /// **A real client.** `/maintenance/status` and `/platform-modules/*` are public.
-  const RemoteConfigClientProvider._()
+  RemoteConfigClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -182,7 +182,7 @@ String _$remoteConfigClientHash() =>
 /// The platform's operational state, with NFR-REL-05's last-known-good fallback.
 
 @ProviderFor(OperationalStateController)
-const operationalStateControllerProvider =
+final operationalStateControllerProvider =
     OperationalStateControllerProvider._();
 
 /// The platform's operational state, with NFR-REL-05's last-known-good fallback.
@@ -190,7 +190,7 @@ final class OperationalStateControllerProvider
     extends
         $AsyncNotifierProvider<OperationalStateController, OperationalState> {
   /// The platform's operational state, with NFR-REL-05's last-known-good fallback.
-  const OperationalStateControllerProvider._()
+  OperationalStateControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -219,8 +219,7 @@ abstract class _$OperationalStateController
   FutureOr<OperationalState> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref =
         this.ref as $Ref<AsyncValue<OperationalState>, OperationalState>;
     final element =
@@ -231,7 +230,7 @@ abstract class _$OperationalStateController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -242,7 +241,7 @@ abstract class _$OperationalStateController
 /// blinks off for one frame on every launch is worse than one that arrives a moment late.
 
 @ProviderFor(isFeatureEnabled)
-const isFeatureEnabledProvider = IsFeatureEnabledFamily._();
+final isFeatureEnabledProvider = IsFeatureEnabledFamily._();
 
 /// Whether a risk-bearing feature may run right now (NFR-REL-05).
 ///
@@ -258,7 +257,7 @@ final class IsFeatureEnabledProvider
   /// Reads the same state as the gate, so a feature cannot be enabled on one screen and
   /// disabled on another. Defaults to **enabled** while the state is loading: a flag that
   /// blinks off for one frame on every launch is worse than one that arrives a moment late.
-  const IsFeatureEnabledProvider._({
+  IsFeatureEnabledProvider._({
     required IsFeatureEnabledFamily super.from,
     required FeatureFlag super.argument,
   }) : super(
@@ -319,7 +318,7 @@ String _$isFeatureEnabledHash() => r'6bddc8f9b65d36ab812dcf5f4f7c2d19e206ca26';
 
 final class IsFeatureEnabledFamily extends $Family
     with $FunctionalFamilyOverride<bool, FeatureFlag> {
-  const IsFeatureEnabledFamily._()
+  IsFeatureEnabledFamily._()
     : super(
         retry: null,
         name: r'isFeatureEnabledProvider',
@@ -348,7 +347,7 @@ final class IsFeatureEnabledFamily extends $Family
 /// something?". Merging them would make a notice fetch able to fail a config fetch.
 
 @ProviderFor(MaintenanceWindowsController)
-const maintenanceWindowsControllerProvider =
+final maintenanceWindowsControllerProvider =
     MaintenanceWindowsControllerProvider._();
 
 /// The upcoming maintenance windows (WIR-3).
@@ -367,7 +366,7 @@ final class MaintenanceWindowsControllerProvider
   /// Its own provider rather than a field on `OperationalState`: the kill-switch and the
   /// flags answer "may I do this right now?", and this answers "when should I not start
   /// something?". Merging them would make a notice fetch able to fail a config fetch.
-  const MaintenanceWindowsControllerProvider._()
+  MaintenanceWindowsControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -400,8 +399,7 @@ abstract class _$MaintenanceWindowsController
   FutureOr<List<MaintenanceWindow>> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref =
         this.ref
             as $Ref<
@@ -419,14 +417,14 @@ abstract class _$MaintenanceWindowsController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
 /// The notices transport. Reachable because of BEN-1.
 
 @ProviderFor(maintenanceWindows)
-const maintenanceWindowsProvider = MaintenanceWindowsProvider._();
+final maintenanceWindowsProvider = MaintenanceWindowsProvider._();
 
 /// The notices transport. Reachable because of BEN-1.
 
@@ -439,7 +437,7 @@ final class MaintenanceWindowsProvider
         >
     with $Provider<MaintenanceWindows> {
   /// The notices transport. Reachable because of BEN-1.
-  const MaintenanceWindowsProvider._()
+  MaintenanceWindowsProvider._()
     : super(
         from: null,
         argument: null,
@@ -483,7 +481,7 @@ String _$maintenanceWindowsHash() =>
 /// worse, to somebody else's app. The screen's fallback copy names two other ways forward.
 
 @ProviderFor(storeOpener)
-const storeOpenerProvider = StoreOpenerProvider._();
+final storeOpenerProvider = StoreOpenerProvider._();
 
 /// The shipped opener: reports that it could not open.
 ///
@@ -499,7 +497,7 @@ final class StoreOpenerProvider
   /// No store URL exists to open — the application ID is unfixed while access item A-13 is
   /// open (`WN-006`), and a guessed listing URL would send a locked-out user to a 404 or,
   /// worse, to somebody else's app. The screen's fallback copy names two other ways forward.
-  const StoreOpenerProvider._()
+  StoreOpenerProvider._()
     : super(
         from: null,
         argument: null,

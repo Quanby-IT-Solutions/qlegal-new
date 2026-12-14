@@ -12,7 +12,7 @@ part of 'invitation_route.dart';
 /// (INT-07, `WN-048`).
 
 @ProviderFor(invitationClient)
-const invitationClientProvider = InvitationClientProvider._();
+final invitationClientProvider = InvitationClientProvider._();
 
 /// Resolves invitation tokens. Proposed rather than transcribed — no such endpoint exists
 /// (INT-07, `WN-048`).
@@ -27,7 +27,7 @@ final class InvitationClientProvider
     with $Provider<InvitationClient> {
   /// Resolves invitation tokens. Proposed rather than transcribed — no such endpoint exists
   /// (INT-07, `WN-048`).
-  const InvitationClientProvider._()
+  InvitationClientProvider._()
     : super(
         from: null,
         argument: null,

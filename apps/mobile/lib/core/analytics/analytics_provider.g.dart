@@ -15,7 +15,7 @@ part of 'analytics_provider.dart';
 /// remembers to check.
 
 @ProviderFor(AnalyticsConsentController)
-const analyticsConsentControllerProvider =
+final analyticsConsentControllerProvider =
     AnalyticsConsentControllerProvider._();
 
 /// The user's analytics consent, persisted (SEC-09).
@@ -30,7 +30,7 @@ final class AnalyticsConsentControllerProvider
   /// ONB-7 captures the decision and SET-1 lets it be withdrawn (FR-SET-05); both write
   /// through here, and everything that emits reads it. One switch, not a flag each feature
   /// remembers to check.
-  const AnalyticsConsentControllerProvider._()
+  AnalyticsConsentControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -71,8 +71,7 @@ abstract class _$AnalyticsConsentController
   AnalyticsConsent build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AnalyticsConsent, AnalyticsConsent>;
     final element =
         ref.element
@@ -82,7 +81,7 @@ abstract class _$AnalyticsConsentController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -98,7 +97,7 @@ abstract class _$AnalyticsConsentController
 /// build if anything in this directory so much as imports a network client.
 
 @ProviderFor(analyticsSink)
-const analyticsSinkProvider = AnalyticsSinkProvider._();
+final analyticsSinkProvider = AnalyticsSinkProvider._();
 
 /// The sink events are delivered to.
 ///
@@ -124,7 +123,7 @@ final class AnalyticsSinkProvider
   /// emitting from the component gallery" is something a person can watch happen as well as
   /// something a test asserts. Neither sink can transmit: `analytics-gate.mjs` fails the
   /// build if anything in this directory so much as imports a network client.
-  const AnalyticsSinkProvider._()
+  AnalyticsSinkProvider._()
     : super(
         from: null,
         argument: null,
@@ -162,7 +161,7 @@ String _$analyticsSinkHash() => r'897eb99befdaf517c5733c764cef44a948dc0aba';
 /// The dispatcher every emission goes through.
 
 @ProviderFor(analyticsService)
-const analyticsServiceProvider = AnalyticsServiceProvider._();
+final analyticsServiceProvider = AnalyticsServiceProvider._();
 
 /// The dispatcher every emission goes through.
 
@@ -175,7 +174,7 @@ final class AnalyticsServiceProvider
         >
     with $Provider<AnalyticsService> {
   /// The dispatcher every emission goes through.
-  const AnalyticsServiceProvider._()
+  AnalyticsServiceProvider._()
     : super(
         from: null,
         argument: null,

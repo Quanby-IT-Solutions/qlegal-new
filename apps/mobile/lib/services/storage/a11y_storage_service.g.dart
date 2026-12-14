@@ -11,7 +11,7 @@ part of 'a11y_storage_service.dart';
 /// Provider for [A11yStorageService].
 
 @ProviderFor(a11yStorageService)
-const a11yStorageServiceProvider = A11yStorageServiceProvider._();
+final a11yStorageServiceProvider = A11yStorageServiceProvider._();
 
 /// Provider for [A11yStorageService].
 
@@ -24,7 +24,7 @@ final class A11yStorageServiceProvider
         >
     with $Provider<A11yStorageService> {
   /// Provider for [A11yStorageService].
-  const A11yStorageServiceProvider._()
+  A11yStorageServiceProvider._()
     : super(
         from: null,
         argument: null,

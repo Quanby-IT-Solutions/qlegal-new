@@ -14,7 +14,7 @@ part of 'onboarding_provider.dart';
 /// It reads and writes to SharedPreferences via OnboardingStorageService.
 
 @ProviderFor(OnboardingState)
-const onboardingStateProvider = OnboardingStateProvider._();
+final onboardingStateProvider = OnboardingStateProvider._();
 
 /// Provider that manages onboarding completion state.
 ///
@@ -26,7 +26,7 @@ final class OnboardingStateProvider
   ///
   /// This provider is kept alive to maintain state throughout the app lifecycle.
   /// It reads and writes to SharedPreferences via OnboardingStorageService.
-  const OnboardingStateProvider._()
+  OnboardingStateProvider._()
     : super(
         from: null,
         argument: null,
@@ -64,8 +64,7 @@ abstract class _$OnboardingState extends $Notifier<bool> {
   bool build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<bool, bool>;
     final element =
         ref.element
@@ -75,7 +74,7 @@ abstract class _$OnboardingState extends $Notifier<bool> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -84,7 +83,7 @@ abstract class _$OnboardingState extends $Notifier<bool> {
 /// client can authenticate; see [OnboardingProgressSource] for why nothing is written.
 
 @ProviderFor(onboardingProgressSource)
-const onboardingProgressSourceProvider = OnboardingProgressSourceProvider._();
+final onboardingProgressSourceProvider = OnboardingProgressSourceProvider._();
 
 /// The server's view of onboarding progress — ONB-10's completion check (AC 3) and
 /// ONB-11's resume stage (FR-ON-RES-01) out of one endpoint. Refuses until the native
@@ -101,7 +100,7 @@ final class OnboardingProgressSourceProvider
   /// The server's view of onboarding progress — ONB-10's completion check (AC 3) and
   /// ONB-11's resume stage (FR-ON-RES-01) out of one endpoint. Refuses until the native
   /// client can authenticate; see [OnboardingProgressSource] for why nothing is written.
-  const OnboardingProgressSourceProvider._()
+  OnboardingProgressSourceProvider._()
     : super(
         from: null,
         argument: null,
@@ -141,7 +140,7 @@ String _$onboardingProgressSourceHash() =>
 /// ONB-8's KYC provider seam.
 
 @ProviderFor(idCaptureSdk)
-const idCaptureSdkProvider = IdCaptureSdkProvider._();
+final idCaptureSdkProvider = IdCaptureSdkProvider._();
 
 /// ONB-8's KYC provider seam.
 
@@ -149,7 +148,7 @@ final class IdCaptureSdkProvider
     extends $FunctionalProvider<IdCaptureSdk, IdCaptureSdk, IdCaptureSdk>
     with $Provider<IdCaptureSdk> {
   /// ONB-8's KYC provider seam.
-  const IdCaptureSdkProvider._()
+  IdCaptureSdkProvider._()
     : super(
         from: null,
         argument: null,
@@ -193,7 +192,7 @@ String _$idCaptureSdkHash() => r'fc6ef3e678c329f1c2bc285d91ff202e133ace80';
 /// the whole of what SEC-10 asks for.
 
 @ProviderFor(cameraPermission)
-const cameraPermissionProvider = CameraPermissionProvider._();
+final cameraPermissionProvider = CameraPermissionProvider._();
 
 /// ONB-7's camera permission seam (SEC-10, AC 3/4).
 ///
@@ -218,7 +217,7 @@ final class CameraPermissionProvider
   /// choosing a camera plugin". ONB-8 chose one that brings its own camera, so nothing ever
   /// replaced the refusing stub and the pre-permission screen became unreachable — which is
   /// the whole of what SEC-10 asks for.
-  const CameraPermissionProvider._()
+  CameraPermissionProvider._()
     : super(
         from: null,
         argument: null,
@@ -256,7 +255,7 @@ String _$cameraPermissionHash() => r'2d4df5f4682345f4f78bce2b29d6cd87da302e33';
 /// Convenience provider to check if onboarding has been completed.
 
 @ProviderFor(hasCompletedOnboarding)
-const hasCompletedOnboardingProvider = HasCompletedOnboardingProvider._();
+final hasCompletedOnboardingProvider = HasCompletedOnboardingProvider._();
 
 /// Convenience provider to check if onboarding has been completed.
 
@@ -264,7 +263,7 @@ final class HasCompletedOnboardingProvider
     extends $FunctionalProvider<bool, bool, bool>
     with $Provider<bool> {
   /// Convenience provider to check if onboarding has been completed.
-  const HasCompletedOnboardingProvider._()
+  HasCompletedOnboardingProvider._()
     : super(
         from: null,
         argument: null,

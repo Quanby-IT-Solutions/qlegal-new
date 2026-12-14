@@ -11,7 +11,7 @@ part of 'analytics_storage_service.dart';
 /// Provider for [AnalyticsStorageService].
 
 @ProviderFor(analyticsStorageService)
-const analyticsStorageServiceProvider = AnalyticsStorageServiceProvider._();
+final analyticsStorageServiceProvider = AnalyticsStorageServiceProvider._();
 
 /// Provider for [AnalyticsStorageService].
 
@@ -24,7 +24,7 @@ final class AnalyticsStorageServiceProvider
         >
     with $Provider<AnalyticsStorageService> {
   /// Provider for [AnalyticsStorageService].
-  const AnalyticsStorageServiceProvider._()
+  AnalyticsStorageServiceProvider._()
     : super(
         from: null,
         argument: null,

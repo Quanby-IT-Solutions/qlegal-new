@@ -10,12 +10,12 @@ part of 'intent_store.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(intentStore)
-const intentStoreProvider = IntentStoreProvider._();
+final intentStoreProvider = IntentStoreProvider._();
 
 final class IntentStoreProvider
     extends $FunctionalProvider<IntentStore, IntentStore, IntentStore>
     with $Provider<IntentStore> {
-  const IntentStoreProvider._()
+  IntentStoreProvider._()
     : super(
         from: null,
         argument: null,

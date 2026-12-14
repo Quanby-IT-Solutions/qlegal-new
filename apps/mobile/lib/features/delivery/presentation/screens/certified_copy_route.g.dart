@@ -14,7 +14,7 @@ part of 'certified_copy_route.dart';
 /// DEL-1's downloader there is nothing here that has to refuse.
 
 @ProviderFor(certifiedCopyClient)
-const certifiedCopyClientProvider = CertifiedCopyClientProvider._();
+final certifiedCopyClientProvider = CertifiedCopyClientProvider._();
 
 /// The post-notarization lifecycle's transport (NPR-6, wired by `WN-246`).
 ///
@@ -33,7 +33,7 @@ final class CertifiedCopyClientProvider
   ///
   /// A real client. `/signed/*` is bearer-guarded and BEN-1 holds the token, so unlike
   /// DEL-1's downloader there is nothing here that has to refuse.
-  const CertifiedCopyClientProvider._()
+  CertifiedCopyClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -78,7 +78,7 @@ String _$certifiedCopyClientHash() =>
 /// after anything that changes it.
 
 @ProviderFor(SignedDocuments)
-const signedDocumentsProvider = SignedDocumentsProvider._();
+final signedDocumentsProvider = SignedDocumentsProvider._();
 
 /// The client's finished documents and where each lifecycle has got to.
 ///
@@ -95,7 +95,7 @@ final class SignedDocumentsProvider
   /// are several, and a per-document fetch would issue the same request once per row a user
   /// opens. Kept alive so returning to a document does not re-spin; refreshed explicitly
   /// after anything that changes it.
-  const SignedDocumentsProvider._()
+  SignedDocumentsProvider._()
     : super(
         from: null,
         argument: null,
@@ -128,8 +128,7 @@ abstract class _$SignedDocuments
   FutureOr<List<SignedDocumentRecord>> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref =
         this.ref
             as $Ref<
@@ -147,7 +146,7 @@ abstract class _$SignedDocuments
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -167,7 +166,7 @@ abstract class _$SignedDocuments
 /// document has one, and only the sealed fetch proves we hold it.
 
 @ProviderFor(notarizedDocumentPassword)
-const notarizedDocumentPasswordProvider = NotarizedDocumentPasswordFamily._();
+final notarizedDocumentPasswordProvider = NotarizedDocumentPasswordFamily._();
 
 /// The sealed PDF's password, for a document whose copy has been granted (`WN-251`).
 ///
@@ -201,7 +200,7 @@ final class NotarizedDocumentPasswordProvider
   ///
   /// Null unless the sealed PDF actually exists and carries a password — only a sealed
   /// document has one, and only the sealed fetch proves we hold it.
-  const NotarizedDocumentPasswordProvider._({
+  NotarizedDocumentPasswordProvider._({
     required NotarizedDocumentPasswordFamily super.from,
     required ({String appointmentId, String documentFileId}) super.argument,
   }) : super(
@@ -274,7 +273,7 @@ final class NotarizedDocumentPasswordFamily extends $Family
           FutureOr<String?>,
           ({String appointmentId, String documentFileId})
         > {
-  const NotarizedDocumentPasswordFamily._()
+  NotarizedDocumentPasswordFamily._()
     : super(
         retry: null,
         name: r'notarizedDocumentPasswordProvider',
@@ -322,7 +321,7 @@ final class NotarizedDocumentPasswordFamily extends $Family
 /// spends a round trip to be told nothing.
 
 @ProviderFor(ctcPaymentStatus)
-const ctcPaymentStatusProvider = CtcPaymentStatusFamily._();
+final ctcPaymentStatusProvider = CtcPaymentStatusFamily._();
 
 /// The money behind one certified-copy request (`WN-253`).
 ///
@@ -355,7 +354,7 @@ final class CtcPaymentStatusProvider
   ///
   /// Asked for only where there is something to pay: a granted, settled or unquoted request
   /// spends a round trip to be told nothing.
-  const CtcPaymentStatusProvider._({
+  CtcPaymentStatusProvider._({
     required CtcPaymentStatusFamily super.from,
     required String super.argument,
   }) : super(
@@ -414,7 +413,7 @@ String _$ctcPaymentStatusHash() => r'a9d6f06ae1308fef42d94e57b6ed54ccb567c173';
 
 final class CtcPaymentStatusFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<CertifiedCopyRequest?>, String> {
-  const CtcPaymentStatusFamily._()
+  CtcPaymentStatusFamily._()
     : super(
         retry: null,
         name: r'ctcPaymentStatusProvider',

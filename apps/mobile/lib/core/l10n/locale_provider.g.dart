@@ -21,7 +21,7 @@ part of 'locale_provider.dart';
 /// updates state, so a crash between the two cannot leave the UI and the store disagreeing.
 
 @ProviderFor(LocaleController)
-const localeControllerProvider = LocaleControllerProvider._();
+final localeControllerProvider = LocaleControllerProvider._();
 
 /// The locale engine — **the language-switch API SET-1 consumes**.
 ///
@@ -47,7 +47,7 @@ final class LocaleControllerProvider
   /// Both halves are structural here: the provider is watched by `MaterialApp.locale`, so a
   /// change rebuilds every localised widget in one frame, and [setLocale] writes before it
   /// updates state, so a crash between the two cannot leave the UI and the store disagreeing.
-  const LocaleControllerProvider._()
+  LocaleControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -92,8 +92,7 @@ abstract class _$LocaleController extends $Notifier<Locale> {
   Locale build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<Locale, Locale>;
     final element =
         ref.element
@@ -103,14 +102,14 @@ abstract class _$LocaleController extends $Notifier<Locale> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
 /// The locales a language control may offer (SET-1 reads this to build its list).
 
 @ProviderFor(selectableLocales)
-const selectableLocalesProvider = SelectableLocalesProvider._();
+final selectableLocalesProvider = SelectableLocalesProvider._();
 
 /// The locales a language control may offer (SET-1 reads this to build its list).
 
@@ -118,7 +117,7 @@ final class SelectableLocalesProvider
     extends $FunctionalProvider<List<Locale>, List<Locale>, List<Locale>>
     with $Provider<List<Locale>> {
   /// The locales a language control may offer (SET-1 reads this to build its list).
-  const SelectableLocalesProvider._()
+  SelectableLocalesProvider._()
     : super(
         from: null,
         argument: null,

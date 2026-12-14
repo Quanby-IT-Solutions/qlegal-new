@@ -14,7 +14,7 @@ part of 'api_client.dart';
 /// is available synchronously via `ref.read`.
 
 @ProviderFor(dio)
-const dioProvider = DioProvider._();
+final dioProvider = DioProvider._();
 
 /// Provider for [Dio].
 ///
@@ -27,7 +27,7 @@ final class DioProvider extends $FunctionalProvider<Dio, Dio, Dio>
   ///
   /// Overridden in main.dart with an eagerly created instance so the client
   /// is available synchronously via `ref.read`.
-  const DioProvider._()
+  DioProvider._()
     : super(
         from: null,
         argument: null,

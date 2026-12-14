@@ -16,7 +16,7 @@ part of 'payment_route.dart';
 /// the user can retry into.
 
 @ProviderFor(paymentClient)
-const paymentClientProvider = PaymentClientProvider._();
+final paymentClientProvider = PaymentClientProvider._();
 
 /// The payment endpoints (WIR-15). Reachable because of BEN-1.
 ///
@@ -39,7 +39,7 @@ final class PaymentClientProvider
   /// now, so a gateway that is not configured comes back as a server failure rather than as
   /// a refusing seam — which the screen already draws as "not available", not as an error
   /// the user can retry into.
-  const PaymentClientProvider._()
+  PaymentClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -79,7 +79,7 @@ String _$paymentClientHash() => r'31676aba9a184f54f2c85799bce8cc37a1f3d74c';
 /// user navigates back to the screen (FR-REQ-07).
 
 @ProviderFor(paymentSubmissionGuard)
-const paymentSubmissionGuardProvider = PaymentSubmissionGuardProvider._();
+final paymentSubmissionGuardProvider = PaymentSubmissionGuardProvider._();
 
 /// One guard per app run, so a payment that succeeded stays un-submittable even if the
 /// user navigates back to the screen (FR-REQ-07).
@@ -94,7 +94,7 @@ final class PaymentSubmissionGuardProvider
     with $Provider<PaymentSubmissionGuard> {
   /// One guard per app run, so a payment that succeeded stays un-submittable even if the
   /// user navigates back to the screen (FR-REQ-07).
-  const PaymentSubmissionGuardProvider._()
+  PaymentSubmissionGuardProvider._()
     : super(
         from: null,
         argument: null,

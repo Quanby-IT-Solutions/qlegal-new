@@ -12,7 +12,7 @@ part of 'document_list_route.dart';
 /// the namespace separation from AUTH-1's `auth_` keys stays visible (SEC-02).
 
 @ProviderFor(documentCacheStorage)
-const documentCacheStorageProvider = DocumentCacheStorageProvider._();
+final documentCacheStorageProvider = DocumentCacheStorageProvider._();
 
 /// The vault the cached list sits in. Its own provider so tests can substitute one and so
 /// the namespace separation from AUTH-1's `auth_` keys stays visible (SEC-02).
@@ -27,7 +27,7 @@ final class DocumentCacheStorageProvider
     with $Provider<SecureKeyValueStore> {
   /// The vault the cached list sits in. Its own provider so tests can substitute one and so
   /// the namespace separation from AUTH-1's `auth_` keys stays visible (SEC-02).
-  const DocumentCacheStorageProvider._()
+  DocumentCacheStorageProvider._()
     : super(
         from: null,
         argument: null,
@@ -68,7 +68,7 @@ String _$documentCacheStorageHash() =>
 /// projects — neither route alone answers "what have I sent you?".
 
 @ProviderFor(documentSource)
-const documentSourceProvider = DocumentSourceProvider._();
+final documentSourceProvider = DocumentSourceProvider._();
 
 /// Where documents are read from (WIR-13). The union of appointments and quicksign
 /// projects — neither route alone answers "what have I sent you?".
@@ -78,7 +78,7 @@ final class DocumentSourceProvider
     with $Provider<DocumentSource> {
   /// Where documents are read from (WIR-13). The union of appointments and quicksign
   /// projects — neither route alone answers "what have I sent you?".
-  const DocumentSourceProvider._()
+  DocumentSourceProvider._()
     : super(
         from: null,
         argument: null,
@@ -116,17 +116,17 @@ String _$documentSourceHash() => r'd5ddd23c6540e3b533fefe5f7f3961f4df5ceda7';
 /// Opening a pure in-person appointment, which has no meeting (NPR-3).
 ///
 /// Composed from the two clients that already exist rather than a third transport: the
-/// reader answers what the appointment is and which document it booked, and the signing
-/// client resolves the signer's link for it.
+/// reader answers what the appointment is and which document it booked, and the QSIGN
+/// page addresses turn that into the signer's page.
 
 @ProviderFor(ienSessionEntry)
-const ienSessionEntryProvider = IenSessionEntryProvider._();
+final ienSessionEntryProvider = IenSessionEntryProvider._();
 
 /// Opening a pure in-person appointment, which has no meeting (NPR-3).
 ///
 /// Composed from the two clients that already exist rather than a third transport: the
-/// reader answers what the appointment is and which document it booked, and the signing
-/// client resolves the signer's link for it.
+/// reader answers what the appointment is and which document it booked, and the QSIGN
+/// page addresses turn that into the signer's page.
 
 final class IenSessionEntryProvider
     extends
@@ -135,9 +135,9 @@ final class IenSessionEntryProvider
   /// Opening a pure in-person appointment, which has no meeting (NPR-3).
   ///
   /// Composed from the two clients that already exist rather than a third transport: the
-  /// reader answers what the appointment is and which document it booked, and the signing
-  /// client resolves the signer's link for it.
-  const IenSessionEntryProvider._()
+  /// reader answers what the appointment is and which document it booked, and the QSIGN
+  /// page addresses turn that into the signer's page.
+  IenSessionEntryProvider._()
     : super(
         from: null,
         argument: null,
@@ -170,7 +170,7 @@ final class IenSessionEntryProvider
   }
 }
 
-String _$ienSessionEntryHash() => r'34fd046c7f43f02cd2e756a6233f1f1057e773cf';
+String _$ienSessionEntryHash() => r'0f63588743bd93e5b305698c6a362bbed8379300';
 
 /// The upload transport (WIR-12, then BEN-5).
 ///
@@ -180,7 +180,7 @@ String _$ienSessionEntryHash() => r'34fd046c7f43f02cd2e756a6233f1f1057e773cf';
 /// actually holds rather than starting again.
 
 @ProviderFor(documentUploader)
-const documentUploaderProvider = DocumentUploaderProvider._();
+final documentUploaderProvider = DocumentUploaderProvider._();
 
 /// The upload transport (WIR-12, then BEN-5).
 ///
@@ -203,7 +203,7 @@ final class DocumentUploaderProvider
   /// there was, and DOC-1's manager passed an offset that was ignored (`WN-042`). BEN-5
   /// added the chunked route set, so an interrupted upload continues from what the server
   /// actually holds rather than starting again.
-  const DocumentUploaderProvider._()
+  DocumentUploaderProvider._()
     : super(
         from: null,
         argument: null,
@@ -245,7 +245,7 @@ String _$documentUploaderHash() => r'617cd59a7f0821ba7a70583433e73f6bdbd96722';
 /// manager app-wide, so a queued upload survives leaving the screen that started it.
 
 @ProviderFor(uploadManager)
-const uploadManagerProvider = UploadManagerProvider._();
+final uploadManagerProvider = UploadManagerProvider._();
 
 /// DOC-1's upload manager, finally constructed.
 ///
@@ -261,7 +261,7 @@ final class UploadManagerProvider
   /// It was built at DOC-1 and never wired, because the uploader it needs refused — the same
   /// shape as WIR-1's notary directory: a screen whose other states had never rendered. One
   /// manager app-wide, so a queued upload survives leaving the screen that started it.
-  const UploadManagerProvider._()
+  UploadManagerProvider._()
     : super(
         from: null,
         argument: null,
@@ -297,7 +297,7 @@ final class UploadManagerProvider
 String _$uploadManagerHash() => r'157ab8a891b6a43deee4c40e782c59b388fb17ee';
 
 @ProviderFor(documentListCache)
-const documentListCacheProvider = DocumentListCacheProvider._();
+final documentListCacheProvider = DocumentListCacheProvider._();
 
 final class DocumentListCacheProvider
     extends
@@ -307,7 +307,7 @@ final class DocumentListCacheProvider
           DocumentListCache
         >
     with $Provider<DocumentListCache> {
-  const DocumentListCacheProvider._()
+  DocumentListCacheProvider._()
     : super(
         from: null,
         argument: null,
@@ -347,7 +347,7 @@ String _$documentListCacheHash() => r'b48f5b9cbe3b8643bfd16851a242198d9b6942f7';
 /// vault drawer as the list, under its own prefix.
 
 @ProviderFor(savedDocumentStore)
-const savedDocumentStoreProvider = SavedDocumentStoreProvider._();
+final savedDocumentStoreProvider = SavedDocumentStoreProvider._();
 
 /// Which documents are already on the phone, so they open offline (MQA-6 F1). The same
 /// vault drawer as the list, under its own prefix.
@@ -362,7 +362,7 @@ final class SavedDocumentStoreProvider
     with $Provider<SavedDocumentStore> {
   /// Which documents are already on the phone, so they open offline (MQA-6 F1). The same
   /// vault drawer as the list, under its own prefix.
-  const SavedDocumentStoreProvider._()
+  SavedDocumentStoreProvider._()
     : super(
         from: null,
         argument: null,
@@ -408,7 +408,7 @@ String _$savedDocumentStoreHash() =>
 /// answer replaces them when it arrives.
 
 @ProviderFor(DocumentListController)
-const documentListControllerProvider = DocumentListControllerProvider._();
+final documentListControllerProvider = DocumentListControllerProvider._();
 
 /// The list, from the server when it can be reached and from the cache otherwise
 /// (FR-DOC-09, NFR-OFF-04).
@@ -426,7 +426,7 @@ final class DocumentListControllerProvider
   /// anything means a spinner on every launch, and on a slow connection that spinner *is*
   /// the offline experience. The cached rows appear immediately, marked stale; the server's
   /// answer replaces them when it arrives.
-  const DocumentListControllerProvider._()
+  DocumentListControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -446,7 +446,7 @@ final class DocumentListControllerProvider
 }
 
 String _$documentListControllerHash() =>
-    r'a9f0b7e81eec69dcb4a584353d1ba0a2a7aaa2c1';
+    r'f099f674f75ddc2ce860e4d690b870e805fd507f';
 
 /// The list, from the server when it can be reached and from the cache otherwise
 /// (FR-DOC-09, NFR-OFF-04).
@@ -460,8 +460,7 @@ abstract class _$DocumentListController extends $AsyncNotifier<DocumentList> {
   FutureOr<DocumentList> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<DocumentList>, DocumentList>;
     final element =
         ref.element
@@ -471,6 +470,6 @@ abstract class _$DocumentListController extends $AsyncNotifier<DocumentList> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }

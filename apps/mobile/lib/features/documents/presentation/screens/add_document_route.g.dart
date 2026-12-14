@@ -11,7 +11,7 @@ part of 'add_document_route.dart';
 /// The platform pickers (DOC-1).
 
 @ProviderFor(documentPicker)
-const documentPickerProvider = DocumentPickerProvider._();
+final documentPickerProvider = DocumentPickerProvider._();
 
 /// The platform pickers (DOC-1).
 
@@ -19,7 +19,7 @@ final class DocumentPickerProvider
     extends $FunctionalProvider<DocumentPicker, DocumentPicker, DocumentPicker>
     with $Provider<DocumentPicker> {
   /// The platform pickers (DOC-1).
-  const DocumentPickerProvider._()
+  DocumentPickerProvider._()
     : super(
         from: null,
         argument: null,
@@ -67,7 +67,7 @@ String _$documentPickerHash() => r'b3e3a66c27c4c16a37f5866207edaf3b137a3894';
 /// rather than chosen; that endpoint no longer exists.
 
 @ProviderFor(documentIntake)
-const documentIntakeProvider = DocumentIntakeProvider._();
+final documentIntakeProvider = DocumentIntakeProvider._();
 
 /// **The per-file limit is stated only when one is configured** — Annex E open item #8 owns
 /// the client-facing size, and `UploadConstraints.undecided()` is what says so rather than
@@ -95,7 +95,7 @@ final class DocumentIntakeProvider
   /// **Read from the draft, which is where the choice is recorded.** It used to come from
   /// `GET /document-review-requests/upload-limit/payment-status`, back when the cap was bought
   /// rather than chosen; that endpoint no longer exists.
-  const DocumentIntakeProvider._()
+  DocumentIntakeProvider._()
     : super(
         from: null,
         argument: null,

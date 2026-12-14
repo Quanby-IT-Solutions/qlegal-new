@@ -11,7 +11,7 @@ part of 'external_payment_route.dart';
 /// The proof upload and submission. Reachable because of BEN-1.
 
 @ProviderFor(externalPaymentClient)
-const externalPaymentClientProvider = ExternalPaymentClientProvider._();
+final externalPaymentClientProvider = ExternalPaymentClientProvider._();
 
 /// The proof upload and submission. Reachable because of BEN-1.
 
@@ -24,7 +24,7 @@ final class ExternalPaymentClientProvider
         >
     with $Provider<ExternalPaymentClient> {
   /// The proof upload and submission. Reachable because of BEN-1.
-  const ExternalPaymentClientProvider._()
+  ExternalPaymentClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -66,7 +66,7 @@ String _$externalPaymentClientHash() =>
 /// touching the documents screens.
 
 @ProviderFor(externalProofPicker)
-const externalProofPickerProvider = ExternalProofPickerProvider._();
+final externalProofPickerProvider = ExternalProofPickerProvider._();
 
 /// The picker for the receipt. The documents feature's own implementation, so HEIC photos
 /// are re-encoded the same way; a separate provider so a test can stand in for it without
@@ -78,7 +78,7 @@ final class ExternalProofPickerProvider
   /// The picker for the receipt. The documents feature's own implementation, so HEIC photos
   /// are re-encoded the same way; a separate provider so a test can stand in for it without
   /// touching the documents screens.
-  const ExternalProofPickerProvider._()
+  ExternalProofPickerProvider._()
     : super(
         from: null,
         argument: null,
@@ -119,7 +119,7 @@ String _$externalProofPickerHash() =>
 /// [externalProofPicker].
 
 @ProviderFor(externalProofLibraryPicker)
-const externalProofLibraryPickerProvider =
+final externalProofLibraryPickerProvider =
     ExternalProofLibraryPickerProvider._();
 
 /// The photo-library pick for the receipt, offered first because a GCash, Maya or bank
@@ -137,7 +137,7 @@ final class ExternalProofLibraryPickerProvider
   /// The photo-library pick for the receipt, offered first because a GCash, Maya or bank
   /// app receipt is nearly always a screenshot. Its own provider for the same reason as
   /// [externalProofPicker].
-  const ExternalProofLibraryPickerProvider._()
+  ExternalProofLibraryPickerProvider._()
     : super(
         from: null,
         argument: null,

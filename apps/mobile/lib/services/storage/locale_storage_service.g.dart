@@ -11,7 +11,7 @@ part of 'locale_storage_service.dart';
 /// Provider for [LocaleStorageService].
 
 @ProviderFor(localeStorageService)
-const localeStorageServiceProvider = LocaleStorageServiceProvider._();
+final localeStorageServiceProvider = LocaleStorageServiceProvider._();
 
 /// Provider for [LocaleStorageService].
 
@@ -24,7 +24,7 @@ final class LocaleStorageServiceProvider
         >
     with $Provider<LocaleStorageService> {
   /// Provider for [LocaleStorageService].
-  const LocaleStorageServiceProvider._()
+  LocaleStorageServiceProvider._()
     : super(
         from: null,
         argument: null,

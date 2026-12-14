@@ -21,7 +21,7 @@ part of 'text_scale_provider.dart';
 /// cannot leave the screen and the store disagreeing.
 
 @ProviderFor(TextScaleController)
-const textScaleControllerProvider = TextScaleControllerProvider._();
+final textScaleControllerProvider = TextScaleControllerProvider._();
 
 /// The text-scaling engine (SF-02, SF-03).
 ///
@@ -47,7 +47,7 @@ final class TextScaleControllerProvider
   /// whole app and watches this provider, so a change rebuilds every text in one frame, and
   /// [setTextScale] writes to storage before it updates state, so a crash between the two
   /// cannot leave the screen and the store disagreeing.
-  const TextScaleControllerProvider._()
+  TextScaleControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -93,8 +93,7 @@ abstract class _$TextScaleController extends $Notifier<AppTextScale> {
   AppTextScale build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AppTextScale, AppTextScale>;
     final element =
         ref.element
@@ -104,14 +103,14 @@ abstract class _$TextScaleController extends $Notifier<AppTextScale> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
 /// Every step a control may offer, in order (SET-1 reads this to build its list).
 
 @ProviderFor(textScaleSteps)
-const textScaleStepsProvider = TextScaleStepsProvider._();
+final textScaleStepsProvider = TextScaleStepsProvider._();
 
 /// Every step a control may offer, in order (SET-1 reads this to build its list).
 
@@ -124,7 +123,7 @@ final class TextScaleStepsProvider
         >
     with $Provider<List<AppTextScale>> {
   /// Every step a control may offer, in order (SET-1 reads this to build its list).
-  const TextScaleStepsProvider._()
+  TextScaleStepsProvider._()
     : super(
         from: null,
         argument: null,

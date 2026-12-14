@@ -15,7 +15,7 @@ part of 'notification_centre_route.dart';
 /// visible (D-02).
 
 @ProviderFor(notificationStorage)
-const notificationStorageProvider = NotificationStorageProvider._();
+final notificationStorageProvider = NotificationStorageProvider._();
 
 /// The vault the notification drawer sits in (SEC-05).
 ///
@@ -36,7 +36,7 @@ final class NotificationStorageProvider
   /// Its own provider, on the `documents_`/`onboarding_` precedent, so tests can substitute
   /// an in-memory vault and so the namespace separation from AUTH-1's `auth_` keys stays
   /// visible (D-02).
-  const NotificationStorageProvider._()
+  NotificationStorageProvider._()
     : super(
         from: null,
         argument: null,
@@ -74,7 +74,7 @@ String _$notificationStorageHash() =>
     r'fda45859ca63b08246232c5e0e438ee5d6cbab3e';
 
 @ProviderFor(notificationStore)
-const notificationStoreProvider = NotificationStoreProvider._();
+final notificationStoreProvider = NotificationStoreProvider._();
 
 final class NotificationStoreProvider
     extends
@@ -84,7 +84,7 @@ final class NotificationStoreProvider
           NotificationStore
         >
     with $Provider<NotificationStore> {
-  const NotificationStoreProvider._()
+  NotificationStoreProvider._()
     : super(
         from: null,
         argument: null,
@@ -129,7 +129,7 @@ String _$notificationStoreHash() => r'd2e33686e6d9ce9c9f6a269c418745e1bbc1172c';
 /// (`docs/integrations/ntf-1-push-determination.md`).
 
 @ProviderFor(pushTokenSource)
-const pushTokenSourceProvider = PushTokenSourceProvider._();
+final pushTokenSourceProvider = PushTokenSourceProvider._();
 
 /// Where the push token comes from (INT-08).
 ///
@@ -150,7 +150,7 @@ final class PushTokenSourceProvider
   /// provider so the registration lifecycle can be tested against a source that produces and
   /// rotates tokens (NTF-2), and so the day credentials land only this line changes
   /// (`docs/integrations/ntf-1-push-determination.md`).
-  const PushTokenSourceProvider._()
+  PushTokenSourceProvider._()
     : super(
         from: null,
         argument: null,
@@ -188,7 +188,7 @@ String _$pushTokenSourceHash() => r'c3d247d75741f81e5a0aa24ad7d40ec69f6870d5';
 /// The push transport (INT-08). Refuses, until `FCM_*`/`APNS_*` exist — see R-24.
 
 @ProviderFor(pushRegistrar)
-const pushRegistrarProvider = PushRegistrarProvider._();
+final pushRegistrarProvider = PushRegistrarProvider._();
 
 /// The push transport (INT-08). Refuses, until `FCM_*`/`APNS_*` exist — see R-24.
 
@@ -196,7 +196,7 @@ final class PushRegistrarProvider
     extends $FunctionalProvider<PushRegistrar, PushRegistrar, PushRegistrar>
     with $Provider<PushRegistrar> {
   /// The push transport (INT-08). Refuses, until `FCM_*`/`APNS_*` exist — see R-24.
-  const PushRegistrarProvider._()
+  PushRegistrarProvider._()
     : super(
         from: null,
         argument: null,
@@ -242,7 +242,7 @@ String _$pushRegistrarHash() => r'da6cef3438d3db82b7c226362865b54556c1559c';
 /// biometric one.
 
 @ProviderFor(notificationPermission)
-const notificationPermissionProvider = NotificationPermissionProvider._();
+final notificationPermissionProvider = NotificationPermissionProvider._();
 
 /// The OS permission seam (SEC-10) — **real since `WN-141`**.
 ///
@@ -271,7 +271,7 @@ final class NotificationPermissionProvider
   /// Backed by preferences rather than the Keychain: "have we shown the OS prompt" is not a
   /// secret, and putting it behind the vault would make a notification question wait on a
   /// biometric one.
-  const NotificationPermissionProvider._()
+  NotificationPermissionProvider._()
     : super(
         from: null,
         argument: null,
@@ -309,12 +309,12 @@ String _$notificationPermissionHash() =>
     r'4af187aa4bd3fb80c962a73f49ab3df851bb1617';
 
 @ProviderFor(pushGateway)
-const pushGatewayProvider = PushGatewayProvider._();
+final pushGatewayProvider = PushGatewayProvider._();
 
 final class PushGatewayProvider
     extends $FunctionalProvider<PushGateway, PushGateway, PushGateway>
     with $Provider<PushGateway> {
-  const PushGatewayProvider._()
+  PushGatewayProvider._()
     : super(
         from: null,
         argument: null,
@@ -352,7 +352,7 @@ String _$pushGatewayHash() => r'f154f38d7c006c5b7ce00c7ab861e52d2d11c9bc';
 /// Raises the OS notification (NOT-1, `WN-149`).
 
 @ProviderFor(notificationPresenter)
-const notificationPresenterProvider = NotificationPresenterProvider._();
+final notificationPresenterProvider = NotificationPresenterProvider._();
 
 /// Raises the OS notification (NOT-1, `WN-149`).
 
@@ -365,7 +365,7 @@ final class NotificationPresenterProvider
         >
     with $Provider<NotificationPresenter> {
   /// Raises the OS notification (NOT-1, `WN-149`).
-  const NotificationPresenterProvider._()
+  NotificationPresenterProvider._()
     : super(
         from: null,
         argument: null,
@@ -414,7 +414,7 @@ String _$notificationPresenterHash() =>
 /// device things.
 
 @ProviderFor(messageAlerts)
-const messageAlertsProvider = MessageAlertsProvider._();
+final messageAlertsProvider = MessageAlertsProvider._();
 
 /// **The join `PushGateway` never had** (`WN-149`).
 ///
@@ -440,7 +440,7 @@ final class MessageAlertsProvider
   /// Started and stopped by the session, in `main.dart`: a channel opened before sign-in has
   /// no token to open with, and one left open after sign-out keeps telling a signed-out
   /// device things.
-  const MessageAlertsProvider._()
+  MessageAlertsProvider._()
     : super(
         from: null,
         argument: null,
@@ -473,15 +473,15 @@ final class MessageAlertsProvider
   }
 }
 
-String _$messageAlertsHash() => r'6b7f48255b35c0febf3b6b1f19c6520128e20b47';
+String _$messageAlertsHash() => r'f7de4ad1260367b97d705d692a808c99097f9246';
 
 @ProviderFor(pushDelivery)
-const pushDeliveryProvider = PushDeliveryProvider._();
+final pushDeliveryProvider = PushDeliveryProvider._();
 
 final class PushDeliveryProvider
     extends $FunctionalProvider<PushDelivery, PushDelivery, PushDelivery>
     with $Provider<PushDelivery> {
-  const PushDeliveryProvider._()
+  PushDeliveryProvider._()
     : super(
         from: null,
         argument: null,
@@ -522,7 +522,7 @@ String _$pushDeliveryHash() => r'025a04d6f674df5fe1578ed00fc64f2c7f680318';
 /// outlive every screen that could claim it.
 
 @ProviderFor(pendingDeepLink)
-const pendingDeepLinkProvider = PendingDeepLinkProvider._();
+final pendingDeepLinkProvider = PendingDeepLinkProvider._();
 
 /// The deep link a terminated-state launch arrived with (FR-NOT-03).
 ///
@@ -537,7 +537,7 @@ final class PendingDeepLinkProvider
   ///
   /// `keepAlive` and app-wide: the tap happens before any screen exists, so the holder must
   /// outlive every screen that could claim it.
-  const PendingDeepLinkProvider._()
+  PendingDeepLinkProvider._()
     : super(
         from: null,
         argument: null,
@@ -585,7 +585,7 @@ String _$pendingDeepLinkHash() => r'0301af6546790cd51f1507c86ead49526ce9869c';
 /// screen.
 
 @ProviderFor(NotificationTapRouter)
-const notificationTapRouterProvider = NotificationTapRouterProvider._();
+final notificationTapRouterProvider = NotificationTapRouterProvider._();
 
 /// Turns a tapped notification into a pending destination (FR-NOT-03, `AC-F-05`).
 ///
@@ -611,7 +611,7 @@ final class NotificationTapRouterProvider
   /// knows whether the target's gate is satisfied yet — a link into a session route tapped
   /// while signed out has to wait for sign-in rather than be spent on a bounce to the login
   /// screen.
-  const NotificationTapRouterProvider._()
+  NotificationTapRouterProvider._()
     : super(
         from: null,
         argument: null,
@@ -649,8 +649,7 @@ abstract class _$NotificationTapRouter extends $AsyncNotifier<void> {
   FutureOr<void> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<void>, void>;
     final element =
         ref.element
@@ -660,7 +659,7 @@ abstract class _$NotificationTapRouter extends $AsyncNotifier<void> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, null);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -670,7 +669,7 @@ abstract class _$NotificationTapRouter extends $AsyncNotifier<void> {
 /// the redirect to look again.
 
 @ProviderFor(notificationTapSignal)
-const notificationTapSignalProvider = NotificationTapSignalProvider._();
+final notificationTapSignalProvider = NotificationTapSignalProvider._();
 
 /// Bumped whenever a destination is parked, so the router re-runs its redirect.
 ///
@@ -689,7 +688,7 @@ final class NotificationTapSignalProvider
   ///
   /// The tap arrives from the OS, outside any navigation, so nothing would otherwise ask
   /// the redirect to look again.
-  const NotificationTapSignalProvider._()
+  NotificationTapSignalProvider._()
     : super(
         from: null,
         argument: null,
@@ -735,7 +734,7 @@ String _$notificationTapSignalHash() =>
 /// deleted rather than aborting the purge — see `SignOutPurge.run`.
 
 @ProviderFor(PushRegistration)
-const pushRegistrationProvider = PushRegistrationProvider._();
+final pushRegistrationProvider = PushRegistrationProvider._();
 
 /// Registers the device and retires the registration on sign-out (FR-NOT-01).
 ///
@@ -753,7 +752,7 @@ final class PushRegistrationProvider
   /// person's "Your notarized document is ready". `SignOutPurge` runs every step even when
   /// one throws, so a registrar that cannot reach the server still leaves the local token
   /// deleted rather than aborting the purge — see `SignOutPurge.run`.
-  const PushRegistrationProvider._()
+  PushRegistrationProvider._()
     : super(
         from: null,
         argument: null,
@@ -786,8 +785,7 @@ abstract class _$PushRegistration extends $AsyncNotifier<String?> {
   FutureOr<String?> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<String?>, String?>;
     final element =
         ref.element
@@ -797,20 +795,20 @@ abstract class _$PushRegistration extends $AsyncNotifier<String?> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
 /// The notification centre's contents (FR-NOT-04).
 
 @ProviderFor(NotificationCentre)
-const notificationCentreProvider = NotificationCentreProvider._();
+final notificationCentreProvider = NotificationCentreProvider._();
 
 /// The notification centre's contents (FR-NOT-04).
 final class NotificationCentreProvider
     extends $AsyncNotifierProvider<NotificationCentre, NotificationInbox> {
   /// The notification centre's contents (FR-NOT-04).
-  const NotificationCentreProvider._()
+  NotificationCentreProvider._()
     : super(
         from: null,
         argument: null,
@@ -830,7 +828,7 @@ final class NotificationCentreProvider
 }
 
 String _$notificationCentreHash() =>
-    r'891636cec39aa62bb1e1c001d6083c33e024d8b5';
+    r'8cf5b2aba2f5d7ed250c87079e110dec61303dd2';
 
 /// The notification centre's contents (FR-NOT-04).
 
@@ -838,8 +836,7 @@ abstract class _$NotificationCentre extends $AsyncNotifier<NotificationInbox> {
   FutureOr<NotificationInbox> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref =
         this.ref as $Ref<AsyncValue<NotificationInbox>, NotificationInbox>;
     final element =
@@ -850,7 +847,7 @@ abstract class _$NotificationCentre extends $AsyncNotifier<NotificationInbox> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -862,7 +859,7 @@ abstract class _$NotificationCentre extends $AsyncNotifier<NotificationInbox> {
 /// is paused, and a paused provider's `ref.listen` hears nothing.
 
 @ProviderFor(pushRegistrationFollowsSession)
-const pushRegistrationFollowsSessionProvider =
+final pushRegistrationFollowsSessionProvider =
     PushRegistrationFollowsSessionProvider._();
 
 /// Registers the device each time a session begins (NTF-2, FR-NOT-01).
@@ -881,7 +878,7 @@ final class PushRegistrationFollowsSessionProvider
   /// immediately as well, because a cold start that restores a session is a session start.
   /// Watched by `App`, on the [sessionGainedRefresh] precedent: a provider nobody listens to
   /// is paused, and a paused provider's `ref.listen` hears nothing.
-  const PushRegistrationFollowsSessionProvider._()
+  PushRegistrationFollowsSessionProvider._()
     : super(
         from: null,
         argument: null,
@@ -920,7 +917,7 @@ String _$pushRegistrationFollowsSessionHash() =>
 /// Whether the pre-prompt may be shown, and what happens to the answer (FR-NOT-02).
 
 @ProviderFor(NotificationPrePromptState)
-const notificationPrePromptStateProvider =
+final notificationPrePromptStateProvider =
     NotificationPrePromptStateProvider._();
 
 /// Whether the pre-prompt may be shown, and what happens to the answer (FR-NOT-02).
@@ -931,7 +928,7 @@ final class NotificationPrePromptStateProvider
           NotificationPermissionPolicy
         > {
   /// Whether the pre-prompt may be shown, and what happens to the answer (FR-NOT-02).
-  const NotificationPrePromptStateProvider._()
+  NotificationPrePromptStateProvider._()
     : super(
         from: null,
         argument: null,
@@ -960,8 +957,7 @@ abstract class _$NotificationPrePromptState
   FutureOr<NotificationPermissionPolicy> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref =
         this.ref
             as $Ref<
@@ -979,6 +975,6 @@ abstract class _$NotificationPrePromptState
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }

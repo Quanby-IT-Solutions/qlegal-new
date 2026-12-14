@@ -11,7 +11,7 @@ part of 'delivery_route.dart';
 /// The vault the delivery drawer sits in (SEC-05).
 
 @ProviderFor(deliveryStorage)
-const deliveryStorageProvider = DeliveryStorageProvider._();
+final deliveryStorageProvider = DeliveryStorageProvider._();
 
 /// The vault the delivery drawer sits in (SEC-05).
 
@@ -24,7 +24,7 @@ final class DeliveryStorageProvider
         >
     with $Provider<SecureKeyValueStore> {
   /// The vault the delivery drawer sits in (SEC-05).
-  const DeliveryStorageProvider._()
+  DeliveryStorageProvider._()
     : super(
         from: null,
         argument: null,
@@ -61,12 +61,12 @@ final class DeliveryStorageProvider
 String _$deliveryStorageHash() => r'f48d669e25c3123800eb446b88d2951dc4233547';
 
 @ProviderFor(deliveryStore)
-const deliveryStoreProvider = DeliveryStoreProvider._();
+final deliveryStoreProvider = DeliveryStoreProvider._();
 
 final class DeliveryStoreProvider
     extends $FunctionalProvider<DeliveryStore, DeliveryStore, DeliveryStore>
     with $Provider<DeliveryStore> {
-  const DeliveryStoreProvider._()
+  DeliveryStoreProvider._()
     : super(
         from: null,
         argument: null,
@@ -105,7 +105,7 @@ String _$deliveryStoreHash() => r'a8e86aa82f2df27f207cb9bcaee26acf13ece67c';
 /// anonymous, so `R-01` does not reach it.
 
 @ProviderFor(documentVerifier)
-const documentVerifierProvider = DocumentVerifierProvider._();
+final documentVerifierProvider = DocumentVerifierProvider._();
 
 /// The registry check (FR-DEL-04). **A real client** — `POST /verify/document` is
 /// anonymous, so `R-01` does not reach it.
@@ -120,7 +120,7 @@ final class DocumentVerifierProvider
     with $Provider<DocumentVerifier> {
   /// The registry check (FR-DEL-04). **A real client** — `POST /verify/document` is
   /// anonymous, so `R-01` does not reach it.
-  const DocumentVerifierProvider._()
+  DocumentVerifierProvider._()
     : super(
         from: null,
         argument: null,
@@ -159,7 +159,7 @@ String _$documentVerifierHash() => r'88bd684c2d64a4154342f771efa27fec486792a0';
 /// document check is: the person holding a printed instrument is not signed in.
 
 @ProviderFor(enpCommissionVerifier)
-const enpCommissionVerifierProvider = EnpCommissionVerifierProvider._();
+final enpCommissionVerifierProvider = EnpCommissionVerifierProvider._();
 
 /// The commission check behind the seal's own QR. Anonymous for the same reason the
 /// document check is: the person holding a printed instrument is not signed in.
@@ -174,7 +174,7 @@ final class EnpCommissionVerifierProvider
     with $Provider<EnpCommissionVerifier> {
   /// The commission check behind the seal's own QR. Anonymous for the same reason the
   /// document check is: the person holding a printed instrument is not signed in.
-  const EnpCommissionVerifierProvider._()
+  EnpCommissionVerifierProvider._()
     : super(
         from: null,
         argument: null,
@@ -218,7 +218,7 @@ String _$enpCommissionVerifierHash() =>
 /// notarised instrument belongs in neither (SEC-05).
 
 @ProviderFor(notarizedDocumentDownloader)
-const notarizedDocumentDownloaderProvider =
+final notarizedDocumentDownloaderProvider =
     NotarizedDocumentDownloaderProvider._();
 
 /// Saving the sealed PDF (WIR-20). Reachable because of BEN-1.
@@ -240,7 +240,7 @@ final class NotarizedDocumentDownloaderProvider
   /// Writes into the **application support** directory rather than documents: on iOS the
   /// documents directory is exposed to the Files app and included in iCloud backups, and a
   /// notarised instrument belongs in neither (SEC-05).
-  const NotarizedDocumentDownloaderProvider._()
+  NotarizedDocumentDownloaderProvider._()
     : super(
         from: null,
         argument: null,
@@ -280,7 +280,7 @@ String _$notarizedDocumentDownloaderHash() =>
 /// The OS share sheet (WIR-20).
 
 @ProviderFor(shareSheet)
-const shareSheetProvider = ShareSheetProvider._();
+final shareSheetProvider = ShareSheetProvider._();
 
 /// The OS share sheet (WIR-20).
 
@@ -288,7 +288,7 @@ final class ShareSheetProvider
     extends $FunctionalProvider<ShareSheet, ShareSheet, ShareSheet>
     with $Provider<ShareSheet> {
   /// The OS share sheet (WIR-20).
-  const ShareSheetProvider._()
+  ShareSheetProvider._()
     : super(
         from: null,
         argument: null,
@@ -331,7 +331,7 @@ String _$shareSheetHash() => r'28c0f0aa327708f416dd75cf8448cc8becd1dc6d';
 /// the only thing a user can actually pass to someone else.
 
 @ProviderFor(clipboardWriter)
-const clipboardWriterProvider = ClipboardWriterProvider._();
+final clipboardWriterProvider = ClipboardWriterProvider._();
 
 /// The system clipboard (FR-DEL-04).
 ///
@@ -350,7 +350,7 @@ final class ClipboardWriterProvider
   /// SDK and needs no plugin, no configuration and no session. Copying the verification code
   /// therefore works today, which matters — with download and share unreachable, the code is
   /// the only thing a user can actually pass to someone else.
-  const ClipboardWriterProvider._()
+  ClipboardWriterProvider._()
     : super(
         from: null,
         argument: null,
@@ -388,14 +388,14 @@ String _$clipboardWriterHash() => r'99964d388a84f4b884014ba8da24e68e0939d0d1';
 /// The delivered documents, readable offline (FR-DEL-05, NFR-OFF-04).
 
 @ProviderFor(DeliveredDocuments)
-const deliveredDocumentsProvider = DeliveredDocumentsProvider._();
+final deliveredDocumentsProvider = DeliveredDocumentsProvider._();
 
 /// The delivered documents, readable offline (FR-DEL-05, NFR-OFF-04).
 final class DeliveredDocumentsProvider
     extends
         $AsyncNotifierProvider<DeliveredDocuments, List<NotarizedDocument>> {
   /// The delivered documents, readable offline (FR-DEL-05, NFR-OFF-04).
-  const DeliveredDocumentsProvider._()
+  DeliveredDocumentsProvider._()
     : super(
         from: null,
         argument: null,
@@ -424,8 +424,7 @@ abstract class _$DeliveredDocuments
   FutureOr<List<NotarizedDocument>> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref =
         this.ref
             as $Ref<
@@ -443,20 +442,20 @@ abstract class _$DeliveredDocuments
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
 /// One document's verification state (FR-DEL-04).
 
 @ProviderFor(DocumentVerification)
-const documentVerificationProvider = DocumentVerificationFamily._();
+final documentVerificationProvider = DocumentVerificationFamily._();
 
 /// One document's verification state (FR-DEL-04).
 final class DocumentVerificationProvider
     extends $NotifierProvider<DocumentVerification, VerificationResult?> {
   /// One document's verification state (FR-DEL-04).
-  const DocumentVerificationProvider._({
+  DocumentVerificationProvider._({
     required DocumentVerificationFamily super.from,
     required String super.argument,
   }) : super(
@@ -514,7 +513,7 @@ final class DocumentVerificationFamily extends $Family
           VerificationResult?,
           String
         > {
-  const DocumentVerificationFamily._()
+  DocumentVerificationFamily._()
     : super(
         retry: null,
         name: r'documentVerificationProvider',
@@ -541,8 +540,7 @@ abstract class _$DocumentVerification extends $Notifier<VerificationResult?> {
   VerificationResult? build(String code);
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build(_$args);
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<VerificationResult?, VerificationResult?>;
     final element =
         ref.element
@@ -552,6 +550,6 @@ abstract class _$DocumentVerification extends $Notifier<VerificationResult?> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, () => build(_$args));
   }
 }

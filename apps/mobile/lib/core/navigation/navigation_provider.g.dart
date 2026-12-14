@@ -14,7 +14,7 @@ part of 'navigation_provider.dart';
 /// such as switching tabs or getting the current tab index.
 
 @ProviderFor(NavigationController)
-const navigationControllerProvider = NavigationControllerProvider._();
+final navigationControllerProvider = NavigationControllerProvider._();
 
 /// Provider for the PersistentTabController to manage bottom navigation state.
 ///
@@ -26,7 +26,7 @@ final class NavigationControllerProvider
   ///
   /// This allows other parts of the app to programmatically control navigation,
   /// such as switching tabs or getting the current tab index.
-  const NavigationControllerProvider._()
+  NavigationControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -65,8 +65,7 @@ abstract class _$NavigationController extends $Notifier<int> {
   int build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<int, int>;
     final element =
         ref.element
@@ -76,6 +75,6 @@ abstract class _$NavigationController extends $Notifier<int> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }

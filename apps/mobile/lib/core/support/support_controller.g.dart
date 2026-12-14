@@ -11,7 +11,7 @@ part of 'support_controller.dart';
 /// The hotline configuration (open item #9 — unconfigured today).
 
 @ProviderFor(supportContact)
-const supportContactProvider = SupportContactProvider._();
+final supportContactProvider = SupportContactProvider._();
 
 /// The hotline configuration (open item #9 — unconfigured today).
 
@@ -19,7 +19,7 @@ final class SupportContactProvider
     extends $FunctionalProvider<SupportContact, SupportContact, SupportContact>
     with $Provider<SupportContact> {
   /// The hotline configuration (open item #9 — unconfigured today).
-  const SupportContactProvider._()
+  SupportContactProvider._()
     : super(
         from: null,
         argument: null,
@@ -61,7 +61,7 @@ String _$supportContactHash() => r'a56de32c440d7bf796fe3744cf70e450add83be9';
 /// and the agent stops trusting any of it.
 
 @ProviderFor(SupportContextController)
-const supportContextControllerProvider = SupportContextControllerProvider._();
+final supportContextControllerProvider = SupportContextControllerProvider._();
 
 /// What the user is doing, for FR-SUP-03 and SF-29.
 ///
@@ -75,7 +75,7 @@ final class SupportContextControllerProvider
   /// Screens report their context as they mount; the support sheet reads it. Screens do not
   /// build a payload themselves — that is how one screen ends up sending a different shape
   /// and the agent stops trusting any of it.
-  const SupportContextControllerProvider._()
+  SupportContextControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -115,8 +115,7 @@ abstract class _$SupportContextController extends $Notifier<SupportContext> {
   SupportContext build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<SupportContext, SupportContext>;
     final element =
         ref.element
@@ -126,7 +125,7 @@ abstract class _$SupportContextController extends $Notifier<SupportContext> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -144,7 +143,7 @@ abstract class _$SupportContextController extends $Notifier<SupportContext> {
 /// `null`, and the sheet and AUTH-3 both drop the card instead of offering a dead one.
 
 @ProviderFor(supportChatOpener)
-const supportChatOpenerProvider = SupportChatOpenerProvider._();
+final supportChatOpenerProvider = SupportChatOpenerProvider._();
 
 /// The chat opener, or `null` when there is no session to chat from.
 ///
@@ -179,7 +178,7 @@ final class SupportChatOpenerProvider
   /// so the support sheet's "Chat with us" stayed a no-op on every screen. Support chat is a
   /// conversation on the user's account, so it exists only with a session: signed out this is
   /// `null`, and the sheet and AUTH-3 both drop the card instead of offering a dead one.
-  const SupportChatOpenerProvider._()
+  SupportChatOpenerProvider._()
     : super(
         from: null,
         argument: null,
@@ -219,7 +218,7 @@ String _$supportChatOpenerHash() => r'4aae3ef7d61d414425ad8aaa7b732a5eb520a992';
 /// and so AUTH-3's Call card and FND-4's hotline card share one implementation.
 
 @ProviderFor(supportDialler)
-const supportDiallerProvider = SupportDiallerProvider._();
+final supportDiallerProvider = SupportDiallerProvider._();
 
 /// Opens a `tel:` URI. Its own provider so a test can watch the dial without a plugin,
 /// and so AUTH-3's Call card and FND-4's hotline card share one implementation.
@@ -229,7 +228,7 @@ final class SupportDiallerProvider
     with $Provider<SupportDialler> {
   /// Opens a `tel:` URI. Its own provider so a test can watch the dial without a plugin,
   /// and so AUTH-3's Call card and FND-4's hotline card share one implementation.
-  const SupportDiallerProvider._()
+  SupportDiallerProvider._()
     : super(
         from: null,
         argument: null,
@@ -267,7 +266,7 @@ String _$supportDiallerHash() => r'935664ca3e5128aad388f37500696aa4c11f98f1';
 /// Whether help should be surfaced without the user looking for it (SF-29).
 
 @ProviderFor(shouldOfferProactiveHelp)
-const shouldOfferProactiveHelpProvider = ShouldOfferProactiveHelpProvider._();
+final shouldOfferProactiveHelpProvider = ShouldOfferProactiveHelpProvider._();
 
 /// Whether help should be surfaced without the user looking for it (SF-29).
 
@@ -275,7 +274,7 @@ final class ShouldOfferProactiveHelpProvider
     extends $FunctionalProvider<bool, bool, bool>
     with $Provider<bool> {
   /// Whether help should be surfaced without the user looking for it (SF-29).
-  const ShouldOfferProactiveHelpProvider._()
+  ShouldOfferProactiveHelpProvider._()
     : super(
         from: null,
         argument: null,

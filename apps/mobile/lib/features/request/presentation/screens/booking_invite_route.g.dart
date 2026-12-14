@@ -12,7 +12,7 @@ part of 'booking_invite_route.dart';
 /// an optional session, verified by reading the handler (`WN-069`).
 
 @ProviderFor(bookingInviteClient)
-const bookingInviteClientProvider = BookingInviteClientProvider._();
+final bookingInviteClientProvider = BookingInviteClientProvider._();
 
 /// The booking-invite transport (WIR-5). **A real one** — the route is anonymous and takes
 /// an optional session, verified by reading the handler (`WN-069`).
@@ -27,7 +27,7 @@ final class BookingInviteClientProvider
     with $Provider<BookingInviteClient> {
   /// The booking-invite transport (WIR-5). **A real one** — the route is anonymous and takes
   /// an optional session, verified by reading the handler (`WN-069`).
-  const BookingInviteClientProvider._()
+  BookingInviteClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -67,7 +67,7 @@ String _$bookingInviteClientHash() =>
 /// Resolves one token. Keyed on the token so a second link does not show the first's notary.
 
 @ProviderFor(resolvedBookingInvite)
-const resolvedBookingInviteProvider = ResolvedBookingInviteFamily._();
+final resolvedBookingInviteProvider = ResolvedBookingInviteFamily._();
 
 /// Resolves one token. Keyed on the token so a second link does not show the first's notary.
 
@@ -82,7 +82,7 @@ final class ResolvedBookingInviteProvider
         $FutureModifier<ResolvedBookingInvite>,
         $FutureProvider<ResolvedBookingInvite> {
   /// Resolves one token. Keyed on the token so a second link does not show the first's notary.
-  const ResolvedBookingInviteProvider._({
+  ResolvedBookingInviteProvider._({
     required ResolvedBookingInviteFamily super.from,
     required String? super.argument,
   }) : super(
@@ -133,7 +133,7 @@ String _$resolvedBookingInviteHash() =>
 
 final class ResolvedBookingInviteFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<ResolvedBookingInvite>, String?> {
-  const ResolvedBookingInviteFamily._()
+  ResolvedBookingInviteFamily._()
     : super(
         retry: null,
         name: r'resolvedBookingInviteProvider',

@@ -11,7 +11,7 @@ part of 'daily_liveness_controller.dart';
 /// The daily check's transport.
 
 @ProviderFor(dailyLivenessClient)
-const dailyLivenessClientProvider = DailyLivenessClientProvider._();
+final dailyLivenessClientProvider = DailyLivenessClientProvider._();
 
 /// The daily check's transport.
 
@@ -24,7 +24,7 @@ final class DailyLivenessClientProvider
         >
     with $Provider<DailyLivenessClient> {
   /// The daily check's transport.
-  const DailyLivenessClientProvider._()
+  DailyLivenessClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -73,7 +73,7 @@ String _$dailyLivenessClientHash() =>
 /// rule *applies*; whether today is satisfied comes from the server.
 
 @ProviderFor(DailyLivenessController)
-const dailyLivenessControllerProvider = DailyLivenessControllerProvider._();
+final dailyLivenessControllerProvider = DailyLivenessControllerProvider._();
 
 /// Reads and runs the once-per-day check.
 ///
@@ -97,7 +97,7 @@ final class DailyLivenessControllerProvider
   /// after midnight in Manila — the exact staleness that let a stale `identityStatus` send a
   /// verified-looking user into a refused submission. The profile decides only whether the
   /// rule *applies*; whether today is satisfied comes from the server.
-  const DailyLivenessControllerProvider._()
+  DailyLivenessControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -134,8 +134,7 @@ abstract class _$DailyLivenessController extends $AsyncNotifier<DailyLiveness> {
   FutureOr<DailyLiveness> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<DailyLiveness>, DailyLiveness>;
     final element =
         ref.element
@@ -145,6 +144,6 @@ abstract class _$DailyLivenessController extends $AsyncNotifier<DailyLiveness> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }

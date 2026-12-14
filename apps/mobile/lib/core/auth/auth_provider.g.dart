@@ -14,7 +14,7 @@ part of 'auth_provider.dart';
 /// visible in the wiring rather than only in a comment.
 
 @ProviderFor(authSecureStorage)
-const authSecureStorageProvider = AuthSecureStorageProvider._();
+final authSecureStorageProvider = AuthSecureStorageProvider._();
 
 /// The Keychain/Keystore-backed vault session material lives in.
 ///
@@ -33,7 +33,7 @@ final class AuthSecureStorageProvider
   ///
   /// Its own provider, separate from FND-6's, so the namespace boundary D-02 requires is
   /// visible in the wiring rather than only in a comment.
-  const AuthSecureStorageProvider._()
+  AuthSecureStorageProvider._()
     : super(
         from: null,
         argument: null,
@@ -72,7 +72,7 @@ String _$authSecureStorageHash() => r'0f798f5f82ecbc1d2fbfcd41eb052d6e6ab7bf64';
 /// The only code that touches session material (D-02, SEC-02).
 
 @ProviderFor(tokenStore)
-const tokenStoreProvider = TokenStoreProvider._();
+final tokenStoreProvider = TokenStoreProvider._();
 
 /// The only code that touches session material (D-02, SEC-02).
 
@@ -80,7 +80,7 @@ final class TokenStoreProvider
     extends $FunctionalProvider<TokenStore, TokenStore, TokenStore>
     with $Provider<TokenStore> {
   /// The only code that touches session material (D-02, SEC-02).
-  const TokenStoreProvider._()
+  TokenStoreProvider._()
     : super(
         from: null,
         argument: null,
@@ -122,7 +122,7 @@ String _$tokenStoreHash() => r'45e0c7c195dce3a7d85d40a2ae2093e8b749cd43';
 /// integration surface once the contract in `auth-1-client-interface.md` lands.
 
 @ProviderFor(authClient)
-const authClientProvider = AuthClientProvider._();
+final authClientProvider = AuthClientProvider._();
 
 /// The bearer-token transport.
 ///
@@ -138,7 +138,7 @@ final class AuthClientProvider
   /// **Open item INT-02 / risk R-01: the published `/api/v1` has no bearer path**, so what
   /// ships refuses rather than pretending. Overriding this provider is the entire
   /// integration surface once the contract in `auth-1-client-interface.md` lands.
-  const AuthClientProvider._()
+  AuthClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -176,7 +176,7 @@ String _$authClientHash() => r'547eea83df8f293505b0905a4ccb9642d52e8028';
 /// Everything sign-out removes (FR-AU-05, SEC-05).
 
 @ProviderFor(signOutPurge)
-const signOutPurgeProvider = SignOutPurgeProvider._();
+final signOutPurgeProvider = SignOutPurgeProvider._();
 
 /// Everything sign-out removes (FR-AU-05, SEC-05).
 
@@ -184,7 +184,7 @@ final class SignOutPurgeProvider
     extends $FunctionalProvider<SignOutPurge, SignOutPurge, SignOutPurge>
     with $Provider<SignOutPurge> {
   /// Everything sign-out removes (FR-AU-05, SEC-05).
-  const SignOutPurgeProvider._()
+  SignOutPurgeProvider._()
     : super(
         from: null,
         argument: null,
@@ -217,7 +217,7 @@ final class SignOutPurgeProvider
   }
 }
 
-String _$signOutPurgeHash() => r'3416b9e66f430509cce09d1430766cf8c6b4904b';
+String _$signOutPurgeHash() => r'75579956b74eaf65a0d2ad66c987239453cafa29';
 
 /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
 ///
@@ -232,7 +232,7 @@ String _$signOutPurgeHash() => r'3416b9e66f430509cce09d1430766cf8c6b4904b';
 /// would be a code prompt that never appears.
 
 @ProviderFor(mfaChallenge)
-const mfaChallengeProvider = MfaChallengeProvider._();
+final mfaChallengeProvider = MfaChallengeProvider._();
 
 /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
 ///
@@ -265,7 +265,7 @@ final class MfaChallengeProvider
   /// and the OTP screen resolves it. Kept alive because the interceptor holds it for the life
   /// of the HTTP client, and a challenge that was disposed between the 403 and the redirect
   /// would be a code prompt that never appears.
-  const MfaChallengeProvider._()
+  MfaChallengeProvider._()
     : super(
         from: null,
         argument: null,
@@ -302,12 +302,12 @@ final class MfaChallengeProvider
 String _$mfaChallengeHash() => r'89b32669bccd5620d8199500fae0a4b3264794f5';
 
 @ProviderFor(mfaClient)
-const mfaClientProvider = MfaClientProvider._();
+final mfaClientProvider = MfaClientProvider._();
 
 final class MfaClientProvider
     extends $FunctionalProvider<MfaClient, MfaClient, MfaClient>
     with $Provider<MfaClient> {
-  const MfaClientProvider._()
+  MfaClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -349,7 +349,7 @@ String _$mfaClientHash() => r'5eb387ef1b7b2f85e515850b2ccf11ed25c60e1f';
 /// which is about routes needing a session cookie, does not block it.
 
 @ProviderFor(recoveryClient)
-const recoveryClientProvider = RecoveryClientProvider._();
+final recoveryClientProvider = RecoveryClientProvider._();
 
 /// AUTH-3's reset-email client (FR-AU-07).
 ///
@@ -365,7 +365,7 @@ final class RecoveryClientProvider
   /// A **real** implementation, not another refusing seam: `POST /auth/forget-password` is
   /// unauthenticated by design — the premise is that the user cannot sign in — so `R-01`,
   /// which is about routes needing a session cookie, does not block it.
-  const RecoveryClientProvider._()
+  RecoveryClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -403,7 +403,7 @@ String _$recoveryClientHash() => r'77c1a51c958e8e40a75a710dfdcd5c039ab06407';
 /// The single session notifier every guarded route reads (D-02).
 
 @ProviderFor(sessionController)
-const sessionControllerProvider = SessionControllerProvider._();
+final sessionControllerProvider = SessionControllerProvider._();
 
 /// The single session notifier every guarded route reads (D-02).
 
@@ -416,7 +416,7 @@ final class SessionControllerProvider
         >
     with $Provider<SessionController> {
   /// The single session notifier every guarded route reads (D-02).
-  const SessionControllerProvider._()
+  SessionControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -455,13 +455,13 @@ String _$sessionControllerHash() => r'08d1f207780d6ef7e795d72f44fa35fa4c1eeacf';
 /// The session status, as a value widgets can watch.
 
 @ProviderFor(SessionStatusController)
-const sessionStatusControllerProvider = SessionStatusControllerProvider._();
+final sessionStatusControllerProvider = SessionStatusControllerProvider._();
 
 /// The session status, as a value widgets can watch.
 final class SessionStatusControllerProvider
     extends $NotifierProvider<SessionStatusController, SessionStatus> {
   /// The session status, as a value widgets can watch.
-  const SessionStatusControllerProvider._()
+  SessionStatusControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -497,8 +497,7 @@ abstract class _$SessionStatusController extends $Notifier<SessionStatus> {
   SessionStatus build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<SessionStatus, SessionStatus>;
     final element =
         ref.element
@@ -508,7 +507,7 @@ abstract class _$SessionStatusController extends $Notifier<SessionStatus> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -527,7 +526,7 @@ abstract class _$SessionStatusController extends $Notifier<SessionStatus> {
 /// to is paused, and a paused provider's own `ref.listen` hears nothing.
 
 @ProviderFor(sessionGainedRefresh)
-const sessionGainedRefreshProvider = SessionGainedRefreshProvider._();
+final sessionGainedRefreshProvider = SessionGainedRefreshProvider._();
 
 /// FR-AU-01, as a single predicate for the router to redirect on.
 /// The sign-in half of [signOutPurge] (WIR-7, found by `QA-AUTH-2`).
@@ -559,7 +558,7 @@ final class SessionGainedRefreshProvider
   /// session fires it too, against providers nothing has built yet, which costs nothing.
   /// Watched by [App], and it has to be watched rather than read: a provider nobody listens
   /// to is paused, and a paused provider's own `ref.listen` hears nothing.
-  const SessionGainedRefreshProvider._()
+  SessionGainedRefreshProvider._()
     : super(
         from: null,
         argument: null,
@@ -603,7 +602,7 @@ String _$sessionGainedRefreshHash() =>
 /// is first built.
 
 @ProviderFor(mfaStatusOnSession)
-const mfaStatusOnSessionProvider = MfaStatusOnSessionProvider._();
+final mfaStatusOnSessionProvider = MfaStatusOnSessionProvider._();
 
 /// Runs [checkMfaStatus] whenever a session starts: sign-in by password, Google or emailed
 /// code (all pass through `SessionController.adopt`) and a restore at app launch.
@@ -621,7 +620,7 @@ final class MfaStatusOnSessionProvider
   /// Watched by [App], like [sessionGainedRefresh], for the same reason: a provider nobody
   /// listens to is paused. `fireImmediately` covers a session that is already live when this
   /// is first built.
-  const MfaStatusOnSessionProvider._()
+  MfaStatusOnSessionProvider._()
     : super(
         from: null,
         argument: null,
@@ -658,12 +657,12 @@ String _$mfaStatusOnSessionHash() =>
     r'a699e5b429a863818362d9b8a883a145e1e34430';
 
 @ProviderFor(hasValidSession)
-const hasValidSessionProvider = HasValidSessionProvider._();
+final hasValidSessionProvider = HasValidSessionProvider._();
 
 final class HasValidSessionProvider
     extends $FunctionalProvider<bool, bool, bool>
     with $Provider<bool> {
-  const HasValidSessionProvider._()
+  HasValidSessionProvider._()
     : super(
         from: null,
         argument: null,
@@ -706,7 +705,7 @@ String _$hasValidSessionHash() => r'a9447a9b3f147b604b320919f71806c96ce74cb4';
 /// reading one flag rather than two.
 
 @ProviderFor(googleIdentityProvider)
-const googleIdentityProviderProvider = GoogleIdentityProviderProvider._();
+final googleIdentityProviderProvider = GoogleIdentityProviderProvider._();
 
 /// The platform biometric call. Unimplemented until a plugin is chosen (FR-AU-06).
 /// Google identity (WIR-26).
@@ -729,7 +728,7 @@ final class GoogleIdentityProviderProvider
   /// **Bound to the refusing implementation when the build is not configured**, which is the
   /// same condition under which the sign-in control is not drawn. The two are kept in step by
   /// reading one flag rather than two.
-  const GoogleIdentityProviderProvider._()
+  GoogleIdentityProviderProvider._()
     : super(
         from: null,
         argument: null,
@@ -767,7 +766,7 @@ String _$googleIdentityProviderHash() =>
     r'858e142e97735e7f2a813d464219c543c460975f';
 
 @ProviderFor(biometricAuthenticator)
-const biometricAuthenticatorProvider = BiometricAuthenticatorProvider._();
+final biometricAuthenticatorProvider = BiometricAuthenticatorProvider._();
 
 final class BiometricAuthenticatorProvider
     extends
@@ -777,7 +776,7 @@ final class BiometricAuthenticatorProvider
           BiometricAuthenticator
         >
     with $Provider<BiometricAuthenticator> {
-  const BiometricAuthenticatorProvider._()
+  BiometricAuthenticatorProvider._()
     : super(
         from: null,
         argument: null,
@@ -817,13 +816,13 @@ String _$biometricAuthenticatorHash() =>
 /// The user's biometric-unlock preference. **Default off** (FR-AU-06). SET-1 surfaces it.
 
 @ProviderFor(BiometricPreference)
-const biometricPreferenceProvider = BiometricPreferenceProvider._();
+final biometricPreferenceProvider = BiometricPreferenceProvider._();
 
 /// The user's biometric-unlock preference. **Default off** (FR-AU-06). SET-1 surfaces it.
 final class BiometricPreferenceProvider
     extends $NotifierProvider<BiometricPreference, bool> {
   /// The user's biometric-unlock preference. **Default off** (FR-AU-06). SET-1 surfaces it.
-  const BiometricPreferenceProvider._()
+  BiometricPreferenceProvider._()
     : super(
         from: null,
         argument: null,
@@ -859,8 +858,7 @@ abstract class _$BiometricPreference extends $Notifier<bool> {
   bool build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<bool, bool>;
     final element =
         ref.element
@@ -870,7 +868,7 @@ abstract class _$BiometricPreference extends $Notifier<bool> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -881,7 +879,7 @@ abstract class _$BiometricPreference extends $Notifier<bool> {
 /// there would blur a boundary worth keeping sharp.
 
 @ProviderFor(biometricUnlock)
-const biometricUnlockProvider = BiometricUnlockProvider._();
+final biometricUnlockProvider = BiometricUnlockProvider._();
 
 /// Biometric unlock, configured from the preference.
 ///
@@ -898,7 +896,7 @@ final class BiometricUnlockProvider
   /// The preference is a *preference*, not a credential, so it lives in shared preferences
   /// rather than the Keychain — SEC-02 reserves the vault for tokens, and putting a boolean
   /// there would blur a boundary worth keeping sharp.
-  const BiometricUnlockProvider._()
+  BiometricUnlockProvider._()
     : super(
         from: null,
         argument: null,

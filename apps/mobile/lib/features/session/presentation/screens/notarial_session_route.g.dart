@@ -11,7 +11,7 @@ part of 'notarial_session_route.dart';
 /// Keeps the screen awake for the session (FR-VID-08).
 
 @ProviderFor(wakeLock)
-const wakeLockProvider = WakeLockProvider._();
+final wakeLockProvider = WakeLockProvider._();
 
 /// Keeps the screen awake for the session (FR-VID-08).
 
@@ -19,7 +19,7 @@ final class WakeLockProvider
     extends $FunctionalProvider<WakeLock, WakeLock, WakeLock>
     with $Provider<WakeLock> {
   /// Keeps the screen awake for the session (FR-VID-08).
-  const WakeLockProvider._()
+  WakeLockProvider._()
     : super(
         from: null,
         argument: null,
@@ -57,7 +57,7 @@ String _$wakeLockHash() => r'9db5cbca6db9eaf5532c0393802f50e92e98ddd2';
 /// Records the SEC-08 acknowledgement of the recording disclosure.
 
 @ProviderFor(recordingDisclosureRecorder)
-const recordingDisclosureRecorderProvider =
+final recordingDisclosureRecorderProvider =
     RecordingDisclosureRecorderProvider._();
 
 /// Records the SEC-08 acknowledgement of the recording disclosure.
@@ -71,7 +71,7 @@ final class RecordingDisclosureRecorderProvider
         >
     with $Provider<RecordingDisclosureRecorder> {
   /// Records the SEC-08 acknowledgement of the recording disclosure.
-  const RecordingDisclosureRecorderProvider._()
+  RecordingDisclosureRecorderProvider._()
     : super(
         from: null,
         argument: null,
@@ -124,7 +124,7 @@ String _$recordingDisclosureRecorderHash() =>
 /// Injectable so a test can shrink it rather than wait fifteen real seconds.
 
 @ProviderFor(sessionStatusPollInterval)
-const sessionStatusPollIntervalProvider = SessionStatusPollIntervalProvider._();
+final sessionStatusPollIntervalProvider = SessionStatusPollIntervalProvider._();
 
 /// How often the live screen re-asks the server for its own status while parked in a
 /// waiting phase (`session end` fix, following `PAL-20`).
@@ -158,7 +158,7 @@ final class SessionStatusPollIntervalProvider
   /// class doc warns against for a *live* view.
   ///
   /// Injectable so a test can shrink it rather than wait fifteen real seconds.
-  const SessionStatusPollIntervalProvider._()
+  SessionStatusPollIntervalProvider._()
     : super(
         from: null,
         argument: null,
@@ -203,7 +203,7 @@ String _$sessionStatusPollIntervalHash() =>
 /// disconnected state.
 
 @ProviderFor(sessionEvents)
-const sessionEventsProvider = SessionEventsProvider._();
+final sessionEventsProvider = SessionEventsProvider._();
 
 /// The realtime session channel (WIR-18, INT-05).
 ///
@@ -228,7 +228,7 @@ final class SessionEventsProvider
   /// the socket cannot connect the screen says the live view is unavailable rather than
   /// falling back to a poll — a stale view in a legal proceeding is worse than an honest
   /// disconnected state.
-  const SessionEventsProvider._()
+  SessionEventsProvider._()
     : super(
         from: null,
         argument: null,
@@ -262,7 +262,7 @@ final class SessionEventsProvider
   }
 }
 
-String _$sessionEventsHash() => r'c5c8a928f3c162c84b8144cfb92183f465d55b5b';
+String _$sessionEventsHash() => r'4914e36bb12d48f4dd0f4046c42c0e968b5a3260';
 
 /// The call itself (INT-04, `WN-192`).
 ///
@@ -270,7 +270,7 @@ String _$sessionEventsHash() => r'c5c8a928f3c162c84b8144cfb92183f465d55b5b';
 /// would drop the notary mid-sentence every time the widget tree changed.
 
 @ProviderFor(sessionVideo)
-const sessionVideoProvider = SessionVideoProvider._();
+final sessionVideoProvider = SessionVideoProvider._();
 
 /// The call itself (INT-04, `WN-192`).
 ///
@@ -284,7 +284,7 @@ final class SessionVideoProvider
   ///
   /// **`keepAlive` on purpose.** The room outlives a rebuild of the screen; recreating it
   /// would drop the notary mid-sentence every time the widget tree changed.
-  const SessionVideoProvider._()
+  SessionVideoProvider._()
     : super(
         from: null,
         argument: null,
@@ -322,7 +322,7 @@ String _$sessionVideoHash() => r'8cdded33ea6f611ae78b191e6bd5391e9fde0745';
 /// Signing (`WN-209`). Reachable because of BEN-1.
 
 @ProviderFor(ienSigningClient)
-const ienSigningClientProvider = IenSigningClientProvider._();
+final ienSigningClientProvider = IenSigningClientProvider._();
 
 /// Signing (`WN-209`). Reachable because of BEN-1.
 
@@ -335,7 +335,7 @@ final class IenSigningClientProvider
         >
     with $Provider<IenSigningClient> {
   /// Signing (`WN-209`). Reachable because of BEN-1.
-  const IenSigningClientProvider._()
+  IenSigningClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -373,7 +373,7 @@ String _$ienSigningClientHash() => r'1fb28e6d8b57a0a29f5a09510e8cc903c4624f43';
 /// The appointment's signing status and document.
 
 @ProviderFor(ienSigningReader)
-const ienSigningReaderProvider = IenSigningReaderProvider._();
+final ienSigningReaderProvider = IenSigningReaderProvider._();
 
 /// The appointment's signing status and document.
 
@@ -386,7 +386,7 @@ final class IenSigningReaderProvider
         >
     with $Provider<IenSigningReader> {
   /// The appointment's signing status and document.
-  const IenSigningReaderProvider._()
+  IenSigningReaderProvider._()
     : super(
         from: null,
         argument: null,
@@ -424,7 +424,7 @@ String _$ienSigningReaderHash() => r'271f7dba3e4a95af72da3fcea8f6e59fb71ea544';
 /// The notarial book entry (`WN-218`). The second signature the act needs.
 
 @ProviderFor(enbSigningClient)
-const enbSigningClientProvider = EnbSigningClientProvider._();
+final enbSigningClientProvider = EnbSigningClientProvider._();
 
 /// The notarial book entry (`WN-218`). The second signature the act needs.
 
@@ -437,7 +437,7 @@ final class EnbSigningClientProvider
         >
     with $Provider<EnbSigningClient> {
   /// The notarial book entry (`WN-218`). The second signature the act needs.
-  const EnbSigningClientProvider._()
+  EnbSigningClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -476,7 +476,7 @@ String _$enbSigningClientHash() => r'0960876d70f1f917c94e29f5aedcdb3f240b303d';
 /// enforces on every ordinary notarial appointment.
 
 @ProviderFor(ienAttestationClient)
-const ienAttestationClientProvider = IenAttestationClientProvider._();
+final ienAttestationClientProvider = IenAttestationClientProvider._();
 
 /// The statement a signer acknowledges before signing (`WN-219`). The gate the server
 /// enforces on every ordinary notarial appointment.
@@ -491,7 +491,7 @@ final class IenAttestationClientProvider
     with $Provider<IenAttestationClient> {
   /// The statement a signer acknowledges before signing (`WN-219`). The gate the server
   /// enforces on every ordinary notarial appointment.
-  const IenAttestationClientProvider._()
+  IenAttestationClientProvider._()
     : super(
         from: null,
         argument: null,
@@ -531,7 +531,7 @@ String _$ienAttestationClientHash() =>
 /// The session's server side (WIR-17). Reachable because of BEN-1.
 
 @ProviderFor(sessionRuntime)
-const sessionRuntimeProvider = SessionRuntimeProvider._();
+final sessionRuntimeProvider = SessionRuntimeProvider._();
 
 /// The session's server side (WIR-17). Reachable because of BEN-1.
 
@@ -539,7 +539,7 @@ final class SessionRuntimeProvider
     extends $FunctionalProvider<SessionRuntime, SessionRuntime, SessionRuntime>
     with $Provider<SessionRuntime> {
   /// The session's server side (WIR-17). Reachable because of BEN-1.
-  const SessionRuntimeProvider._()
+  SessionRuntimeProvider._()
     : super(
         from: null,
         argument: null,

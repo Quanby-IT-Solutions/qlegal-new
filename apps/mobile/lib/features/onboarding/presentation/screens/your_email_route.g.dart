@@ -14,7 +14,7 @@ part of 'your_email_route.dart';
 /// for every address, so no user had ever reached Annex A screen 6.
 
 @ProviderFor(emailRegistrar)
-const emailRegistrarProvider = EmailRegistrarProvider._();
+final emailRegistrarProvider = EmailRegistrarProvider._();
 
 /// The registrar, against BEN-6's route (`WN-088`).
 ///
@@ -28,7 +28,7 @@ final class EmailRegistrarProvider
   ///
   /// This was the last refusing seam on the critical path: it returned `FailureKind.unknown`
   /// for every address, so no user had ever reached Annex A screen 6.
-  const EmailRegistrarProvider._()
+  EmailRegistrarProvider._()
     : super(
         from: null,
         argument: null,

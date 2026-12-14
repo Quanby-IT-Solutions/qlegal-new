@@ -15,7 +15,7 @@ part of 'verify_email_route.dart';
 /// screen, so onboarding now uses the same transport too.
 
 @ProviderFor(emailVerifier)
-const emailVerifierProvider = EmailVerifierProvider._();
+final emailVerifierProvider = EmailVerifierProvider._();
 
 /// The verification transport for a user who **already has a session**.
 ///
@@ -31,7 +31,7 @@ final class EmailVerifierProvider
   /// This is the route the merged backend exposes: verifying the address of someone who is
   /// signed in. Email signup adopts the session before the user reaches the verification
   /// screen, so onboarding now uses the same transport too.
-  const EmailVerifierProvider._()
+  EmailVerifierProvider._()
     : super(
         from: null,
         argument: null,
@@ -75,7 +75,7 @@ String _$emailVerifierHash() => r'92c4c960ae9cc50d87a54b99e87db21e30d30395';
 /// anonymous auth plugin route that the merged backend does not expose.
 
 @ProviderFor(onboardingEmailVerifier)
-const onboardingEmailVerifierProvider = OnboardingEmailVerifierProvider._();
+final onboardingEmailVerifierProvider = OnboardingEmailVerifierProvider._();
 
 /// ONB-6's transport after account creation.
 ///
@@ -100,7 +100,7 @@ final class OnboardingEmailVerifierProvider
   /// truth. The email is still accepted by the factory because the route state needs it for
   /// display and for the "change email" path, but the transport no longer posts it to an
   /// anonymous auth plugin route that the merged backend does not expose.
-  const OnboardingEmailVerifierProvider._()
+  OnboardingEmailVerifierProvider._()
     : super(
         from: null,
         argument: null,
@@ -145,7 +145,7 @@ String _$onboardingEmailVerifierHash() =>
 /// swappable if a better platform affordance appears.
 
 @ProviderFor(openEmailApp)
-const openEmailAppProvider = OpenEmailAppProvider._();
+final openEmailAppProvider = OpenEmailAppProvider._();
 
 /// Opens the device's mail app.
 ///
@@ -166,7 +166,7 @@ final class OpenEmailAppProvider
   /// `mailto:` with no recipient is what asks the platform for "the mail app" without
   /// composing anything. Injected as a provider so the intent is assertable in a test and
   /// swappable if a better platform affordance appears.
-  const OpenEmailAppProvider._()
+  OpenEmailAppProvider._()
     : super(
         from: null,
         argument: null,

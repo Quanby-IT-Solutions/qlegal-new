@@ -10,13 +10,13 @@ part of 'device_downloads.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(deviceDownloads)
-const deviceDownloadsProvider = DeviceDownloadsProvider._();
+final deviceDownloadsProvider = DeviceDownloadsProvider._();
 
 final class DeviceDownloadsProvider
     extends
         $FunctionalProvider<DeviceDownloads, DeviceDownloads, DeviceDownloads>
     with $Provider<DeviceDownloads> {
-  const DeviceDownloadsProvider._()
+  DeviceDownloadsProvider._()
     : super(
         from: null,
         argument: null,

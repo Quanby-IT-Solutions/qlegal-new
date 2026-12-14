@@ -11,7 +11,7 @@ part of 'intent_provider.dart';
 /// The backend transmission seam. Refuses until the contract exists — see [IntentSync].
 
 @ProviderFor(intentSync)
-const intentSyncProvider = IntentSyncProvider._();
+final intentSyncProvider = IntentSyncProvider._();
 
 /// The backend transmission seam. Refuses until the contract exists — see [IntentSync].
 
@@ -19,7 +19,7 @@ final class IntentSyncProvider
     extends $FunctionalProvider<IntentSync, IntentSync, IntentSync>
     with $Provider<IntentSync> {
   /// The backend transmission seam. Refuses until the contract exists — see [IntentSync].
-  const IntentSyncProvider._()
+  IntentSyncProvider._()
     : super(
         from: null,
         argument: null,
@@ -62,7 +62,7 @@ String _$intentSyncHash() => r'1cdce8259656f82a56afe524334a84c3ce3408fa';
 /// mechanism, and nothing needs to detect "a change of mind" as a special case.
 
 @ProviderFor(OnboardingIntentController)
-const onboardingIntentControllerProvider =
+final onboardingIntentControllerProvider =
     OnboardingIntentControllerProvider._();
 
 /// The user's chosen intent (FR-ON-03).
@@ -79,7 +79,7 @@ final class OnboardingIntentControllerProvider
   /// changeable while onboarding is in progress, so this is a plain setter rather than a
   /// one-shot commit — returning to screen 3 and tapping a different card is the whole
   /// mechanism, and nothing needs to detect "a change of mind" as a special case.
-  const OnboardingIntentControllerProvider._()
+  OnboardingIntentControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -121,8 +121,7 @@ abstract class _$OnboardingIntentController
   OnboardingIntent? build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<OnboardingIntent?, OnboardingIntent?>;
     final element =
         ref.element
@@ -132,6 +131,6 @@ abstract class _$OnboardingIntentController
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }

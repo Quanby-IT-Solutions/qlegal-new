@@ -25,7 +25,7 @@ part of 'mfa_preference.dart';
 /// screen shows, so asking twice would only add a request that can disagree with itself.
 
 @ProviderFor(MfaPreferenceController)
-const mfaPreferenceControllerProvider = MfaPreferenceControllerProvider._();
+final mfaPreferenceControllerProvider = MfaPreferenceControllerProvider._();
 
 /// Reads and writes the email-MFA preference (FR-AU-03, SET-1).
 ///
@@ -59,7 +59,7 @@ final class MfaPreferenceControllerProvider
   /// `preference?.enabled ?? status?.enabled ?? false` — but `EmailMfaStatusSchema` already
   /// carries `enabled`, and it is the same column. `status` answers both halves of what this
   /// screen shows, so asking twice would only add a request that can disagree with itself.
-  const MfaPreferenceControllerProvider._()
+  MfaPreferenceControllerProvider._()
     : super(
         from: null,
         argument: null,
@@ -101,8 +101,7 @@ abstract class _$MfaPreferenceController extends $AsyncNotifier<MfaStatus> {
   FutureOr<MfaStatus> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<MfaStatus>, MfaStatus>;
     final element =
         ref.element
@@ -112,6 +111,6 @@ abstract class _$MfaPreferenceController extends $AsyncNotifier<MfaStatus> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }

@@ -10,11 +10,11 @@ part of 'auth_provider.dart';
 // ignore_for_file: type=lint, type=warning
 
 @ProviderFor(AuthState)
-const authStateProvider = AuthStateProvider._();
+final authStateProvider = AuthStateProvider._();
 
 final class AuthStateProvider
     extends $AsyncNotifierProvider<AuthState, SessionModel?> {
-  const AuthStateProvider._()
+  AuthStateProvider._()
     : super(
         from: null,
         argument: null,
@@ -39,8 +39,7 @@ abstract class _$AuthState extends $AsyncNotifier<SessionModel?> {
   FutureOr<SessionModel?> build();
   @$mustCallSuper
   @override
-  void runBuild() {
-    final created = build();
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<SessionModel?>, SessionModel?>;
     final element =
         ref.element
@@ -50,17 +49,17 @@ abstract class _$AuthState extends $AsyncNotifier<SessionModel?> {
               Object?,
               Object?
             >;
-    element.handleValue(ref, created);
+    return element.handleCreate(ref, build);
   }
 }
 
 @ProviderFor(isAuthenticated)
-const isAuthenticatedProvider = IsAuthenticatedProvider._();
+final isAuthenticatedProvider = IsAuthenticatedProvider._();
 
 final class IsAuthenticatedProvider
     extends $FunctionalProvider<bool, bool, bool>
     with $Provider<bool> {
-  const IsAuthenticatedProvider._()
+  IsAuthenticatedProvider._()
     : super(
         from: null,
         argument: null,
@@ -96,12 +95,12 @@ final class IsAuthenticatedProvider
 String _$isAuthenticatedHash() => r'8525d6f86afda12fa9e11929ac9b547dc4a445d2';
 
 @ProviderFor(currentUser)
-const currentUserProvider = CurrentUserProvider._();
+final currentUserProvider = CurrentUserProvider._();
 
 final class CurrentUserProvider
     extends $FunctionalProvider<UserModel?, UserModel?, UserModel?>
     with $Provider<UserModel?> {
-  const CurrentUserProvider._()
+  CurrentUserProvider._()
     : super(
         from: null,
         argument: null,

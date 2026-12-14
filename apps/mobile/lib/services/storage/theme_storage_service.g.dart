@@ -14,7 +14,7 @@ part of 'theme_storage_service.dart';
 /// main.dart before use.
 
 @ProviderFor(themeStorageService)
-const themeStorageServiceProvider = ThemeStorageServiceProvider._();
+final themeStorageServiceProvider = ThemeStorageServiceProvider._();
 
 /// Provider for [ThemeStorageService].
 ///
@@ -33,7 +33,7 @@ final class ThemeStorageServiceProvider
   ///
   /// Depends on [sharedPreferencesProvider] which must be overridden in
   /// main.dart before use.
-  const ThemeStorageServiceProvider._()
+  ThemeStorageServiceProvider._()
     : super(
         from: null,
         argument: null,
@@ -75,7 +75,7 @@ String _$themeStorageServiceHash() =>
 /// Must be overridden in main.dart with an eagerly initialised instance.
 
 @ProviderFor(sharedPreferences)
-const sharedPreferencesProvider = SharedPreferencesProvider._();
+final sharedPreferencesProvider = SharedPreferencesProvider._();
 
 /// Provider for [SharedPreferences].
 ///
@@ -92,7 +92,7 @@ final class SharedPreferencesProvider
   /// Provider for [SharedPreferences].
   ///
   /// Must be overridden in main.dart with an eagerly initialised instance.
-  const SharedPreferencesProvider._()
+  SharedPreferencesProvider._()
     : super(
         from: null,
         argument: null,
