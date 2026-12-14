@@ -341,6 +341,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
+		label: "ENP Performance",
+		shortLabel: "ENP perf",
+		href: "/admin/enp-performance" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Qredit consumption",
 		shortLabel: "Qredits",
 		href: "/admin/token-transactions" as Route,
@@ -428,12 +434,6 @@ export const adminNavItems: NavItem[] = [
 		label: "Session usage",
 		shortLabel: "Sessions",
 		href: "/admin/session-usage" as Route,
-		roles: ["super_admin"],
-	},
-	{
-		label: "ENP Performance",
-		shortLabel: "ENP perf",
-		href: "/admin/enp-performance" as Route,
 		roles: ["super_admin"],
 	},
 	{

@@ -192,6 +192,7 @@ const adminNavGroups = [
 		label: "Reports",
 		hrefs: [
 			"/admin/payments",
+			"/admin/enp-performance",
 			"/admin/token-transactions",
 			"/admin/token-allocations",
 			"/admin/postpaid-statements",
@@ -202,7 +203,6 @@ const adminNavGroups = [
 			"/admin/session-usage",
 			"/admin/cancellation-analytics",
 			"/admin/daily-document-appointment-analytics",
-			"/admin/enp-performance",
 		],
 	},
 ] as const
