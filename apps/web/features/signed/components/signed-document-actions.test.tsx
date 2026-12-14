@@ -34,6 +34,7 @@ function renderActions(opts: {
 	viewerRelation?: "owner" | "invited_signer"
 	canRequestCtc?: boolean
 	ctcRequest?: SignedDocument["ctcRequest"]
+	documentPassword?: string | null
 }) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	return render(
@@ -42,6 +43,7 @@ function renderActions(opts: {
 				appointmentId="apt-1"
 				documentFileId="file-1"
 				documentTitle="Affidavit of Loss"
+				documentPassword={opts.documentPassword ?? null}
 				viewerRelation={opts.viewerRelation ?? "owner"}
 				ctcRequest={opts.ctcRequest ?? null}
 				ctcReview={opts.ctcReview ?? null}
@@ -60,6 +62,33 @@ async function openMenu() {
 	fireEvent.click(screen.getByRole("button", { name: "Actions for Affidavit of Loss" }))
 	await screen.findByRole("menu")
 }
+
+describe("DocOnChain document password on Show documents", () => {
+	it("shows the open password with a copy control when provided", () => {
+		renderActions({ documentPassword: "abcDEF123456" })
+
+		expect(screen.getByTestId("document-password-row")).toBeInTheDocument()
+		expect(screen.getByText("abcDEF123456")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Copy document password" })).toBeInTheDocument()
+	})
+
+	it("hides the password row when null (QSign / no DocOnChain password)", () => {
+		renderActions({ documentPassword: null })
+
+		expect(screen.queryByTestId("document-password-row")).toBeNull()
+		expect(screen.queryByRole("button", { name: "Copy document password" })).toBeNull()
+	})
+
+	it("hides the password while a CTC locks the record", () => {
+		renderActions({
+			documentPassword: "abcDEF123456",
+			ctcReview: ctcReview("received"),
+		})
+
+		expect(screen.queryByTestId("document-password-row")).toBeNull()
+		expect(screen.queryByText("abcDEF123456")).toBeNull()
+	})
+})
 
 describe("RON-201: Notarized page while a Certified True Copy is open", () => {
 	it.each(["received", "approved_awaiting_payment", "paid_ready"] as const)(
