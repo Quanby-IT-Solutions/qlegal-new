@@ -46,7 +46,7 @@ import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
-import { EventsService } from "@/modules/v1/events/events.service"
+import type { EventsService } from "@/modules/v1/events/events.service"
 import { atomicMoveUnbilledToStatement } from "@/modules/v1/payments/lib/atomic-balance"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { PLATFORM_MODULE_FLAGS_ROW_ID } from "@/modules/v1/platform-modules/lib/commission-applications-module"
@@ -66,8 +66,8 @@ import {
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import {
 	billerooRedeemLedgerMetadata,
-	TokensService,
 	type PostpaidSettler,
+	type TokensService,
 } from "@/modules/v1/tokens/tokens.service"
 
 import {
@@ -3411,10 +3411,15 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					ledgerCreatedAt: clientTokenLedger.createdAt,
 					appointmentTitle: appointments.title,
 					clientName: clientUsers.name,
+					statementStatus: postpaidStatements.status,
 				})
 				.from(postpaidWaiveRequests)
 				.innerJoin(users, eq(users.id, postpaidWaiveRequests.userId))
 				.innerJoin(clientTokenLedger, eq(clientTokenLedger.id, postpaidWaiveRequests.ledgerEntryId))
+				.leftJoin(
+					postpaidStatements,
+					eq(postpaidStatements.id, clientTokenLedger.postpaidStatementId)
+				)
 				.leftJoin(appointments, eq(appointments.id, clientTokenLedger.appointmentId))
 				.leftJoin(clientUsers, eq(clientUsers.id, appointments.clientUserId))
 				.where(where)
@@ -3463,6 +3468,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				clientName: r.clientName ?? null,
 				postpaidPhp: r.request.requestedTokens * TOKEN_PHP_PER_TOKEN,
 				ledgerCreatedAt: r.ledgerCreatedAt.toISOString(),
+				statementStatus: r.statementStatus ?? null,
 			})),
 			total: totalRow?.n ?? 0,
 			months,
@@ -3760,7 +3766,26 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			} else if (statement) {
 				const usageTokens = Math.max(0, statement.usageTokens - waiveTokens)
 				const amounts = computePostpaidStatementAmounts(usageTokens)
-				if (usageTokens === 0) {
+				const paidPhp = statementAmountPaidPhp(statement)
+				const overpaymentPhp = Math.max(0, paidPhp - amounts.amountPhp)
+				const hasConfirmedPayment = paidPhp > 0
+
+				let nextMetadata: Record<string, unknown> = { ...(statement.metadata ?? {}) }
+				if (hasConfirmedPayment && overpaymentPhp > 0) {
+					nextMetadata = {
+						...nextMetadata,
+						postpaidWaiveOverpayment: {
+							at: now.toISOString(),
+							waiveRequestId: request.id,
+							ledgerEntryId: ledger.id,
+							waiveTokens,
+							overpaymentPhp,
+							note: "Waive approved on a paid statement; amount_paid unchanged. Accounting reimburses the overpayment outside the app.",
+						},
+					}
+				}
+
+				if (usageTokens === 0 && !hasConfirmedPayment) {
 					await tx
 						.update(postpaidStatements)
 						.set({
@@ -3770,7 +3795,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 							amountPhp: 0,
 							status: "void",
 							metadata: {
-								...(statement.metadata ?? {}),
+								...nextMetadata,
 								voidedBy: input.actorUserId,
 								voidedAt: now.toISOString(),
 								voidReason: "All usage waived",
@@ -3806,11 +3831,13 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 							subtotalPhp: amounts.subtotalPhp,
 							vatPhp: amounts.vatPhp,
 							amountPhp: amounts.amountPhp,
-							paymentIntentId: null,
+							// Keep amountPaidPhp unchanged so paid-bill overpayment stays visible.
+							paymentIntentId: hasConfirmedPayment ? statement.paymentIntentId : null,
+							metadata: nextMetadata,
 							updatedAt: now,
 						})
 						.where(eq(postpaidStatements.id, statement.id))
-					if (statement.paymentIntentId) {
+					if (!hasConfirmedPayment && statement.paymentIntentId) {
 						await tx
 							.update(paymentIntents)
 							.set({ status: "cancelled", updatedAt: now })
@@ -3823,6 +3850,16 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					}
 				}
 			}
+
+			const paidPhpForAudit = statement ? statementAmountPaidPhp(statement) : 0
+			const amountsAfter =
+				statement !== null
+					? computePostpaidStatementAmounts(
+							Math.max(0, statement.usageTokens - waiveTokens)
+						)
+					: null
+			const overpaymentPhpForAudit =
+				amountsAfter !== null ? Math.max(0, paidPhpForAudit - amountsAfter.amountPhp) : 0
 
 			const [row] = await tx
 				.update(postpaidWaiveRequests)
@@ -3852,6 +3889,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					ledgerEntryId: request.ledgerEntryId,
 					statementId: ledger.postpaidStatementId ?? null,
 					reason,
+					overpaymentPhp: overpaymentPhpForAudit > 0 ? overpaymentPhpForAudit : null,
 				},
 			})
 			return { row, userId: request.userId, workspaceSubOrgId: request.workspaceSubOrgId }

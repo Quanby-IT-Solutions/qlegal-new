@@ -1450,6 +1450,107 @@ describe("PostpaidService waive requests", () => {
 		expect(updates.some(u => u?.paymentIntentId === null && u?.status === undefined)).toBe(true)
 	})
 
+	it("approves a settled-statement waive keeping amountPaid and recording overpayment", async () => {
+		const { svc } = makeService()
+		const settled = statement({
+			status: "settled",
+			usageTokens: 4,
+			subtotalPhp: 200,
+			vatPhp: 24,
+			amountPhp: 224,
+			amountPaidPhp: 224,
+			paymentIntentId: "pi-paid",
+			settledAt: new Date("2026-10-06T00:00:00Z"),
+		})
+		results.push(
+			[waiveRequest()],
+			[ledgerDebit({ postpaidStatementId: "st-1" })],
+			[settled],
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }],
+			[], // ledger zero
+			[], // statement amounts (keep amountPaid / paymentIntentId)
+			[waiveRequest({ status: "approved" })],
+			[], // audit
+			[{ id: "overdue-keep" }],
+			[] // notify
+		)
+
+		await svc.adminApproveWaiveRequest({
+			requestId: "wr-1",
+			reason: "Incomplete REN — reimburse overpayment outside app",
+			actorUserId: "admin-1",
+		})
+
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates[0]).toMatchObject({ postpaidTokens: 0 })
+		expect(updates[1]).toMatchObject({
+			usageTokens: 2,
+			subtotalPhp: 100,
+			vatPhp: 12,
+			amountPhp: 112,
+			paymentIntentId: "pi-paid",
+			metadata: expect.objectContaining({
+				postpaidWaiveOverpayment: expect.objectContaining({
+					waiveTokens: 2,
+					overpaymentPhp: 112,
+				}),
+			}),
+		})
+		expect(updates.some(u => u?.status === "void")).toBe(false)
+		const audit = calls.find(c => c.op === "insert")?.args[0]
+		expect(audit).toMatchObject({
+			eventType: "postpaid_waive_request_approved",
+			payload: expect.objectContaining({ overpaymentPhp: 112 }),
+		})
+	})
+
+	it("does not void a paid statement when the last usage row is waived", async () => {
+		const { svc } = makeService()
+		const settled = statement({
+			status: "settled",
+			usageTokens: 2,
+			subtotalPhp: 100,
+			vatPhp: 12,
+			amountPhp: 112,
+			amountPaidPhp: 112,
+			paymentIntentId: "pi-paid",
+			settledAt: new Date("2026-10-06T00:00:00Z"),
+		})
+		results.push(
+			[waiveRequest()],
+			[ledgerDebit({ postpaidStatementId: "st-1" })],
+			[settled],
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }],
+			[], // ledger zero
+			[], // statement to 0 amounts, still settled
+			[waiveRequest({ status: "approved" })],
+			[], // audit
+			[{ id: "overdue-keep" }],
+			[] // notify
+		)
+
+		await svc.adminApproveWaiveRequest({
+			requestId: "wr-1",
+			reason: "Last row waived on paid bill",
+			actorUserId: "admin-1",
+		})
+
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates.some(u => u?.status === "void")).toBe(false)
+		expect(updates[1]).toMatchObject({
+			usageTokens: 0,
+			subtotalPhp: 0,
+			vatPhp: 0,
+			amountPhp: 0,
+			paymentIntentId: "pi-paid",
+			metadata: expect.objectContaining({
+				postpaidWaiveOverpayment: expect.objectContaining({
+					overpaymentPhp: 112,
+				}),
+			}),
+		})
+	})
+
 	it("rejects with a reason and notifies the ENP", async () => {
 		const { svc, events, email } = makeService()
 		results.push(
@@ -1499,6 +1600,7 @@ describe("PostpaidService waive requests", () => {
 					ledgerCreatedAt: new Date("2026-10-10T00:00:00Z"),
 					appointmentTitle: "Deed",
 					clientName: "Juan",
+					statementStatus: "settled",
 				},
 			],
 			[{ n: 1 }],
@@ -1521,6 +1623,7 @@ describe("PostpaidService waive requests", () => {
 					enpName: "Atty. Cruz",
 					chargeLabel: expect.any(String),
 					postpaidPhp: 100,
+					statementStatus: "settled",
 				}),
 			],
 		})
