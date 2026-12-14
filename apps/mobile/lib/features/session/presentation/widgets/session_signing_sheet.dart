@@ -11,6 +11,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/session/data/android_signing_cookie.dart';
 import 'package:mobile/features/session/presentation/widgets/session_sheet_chrome.dart';
 import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/presentation/widgets/session_plotter_workspace.dart';
@@ -186,6 +187,12 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
         page,
       );
       if (cookie == null) return;
+      // Android: the plugin passes the bare host as the URL and omits `Secure`, so the
+      // session cookie was silently rejected. Set it natively instead.
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        await setAndroidSigningCookie(cookie, page);
+        return;
+      }
       await WebViewCookieManager().setCookie(
         WebViewCookie(
           name: cookie.name,
