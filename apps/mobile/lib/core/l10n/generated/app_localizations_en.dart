@@ -10390,6 +10390,12 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get serviceSelectClose => 'Close';
+
+  @override
+  String get uploadOptionTakePhoto => 'Take a photo';
+
+  @override
+  String get uploadOptionChooseFiles => 'Choose from files';
 }
 
 /// The translations for English (`en_XA`).
@@ -21124,4 +21130,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get serviceSelectClose => '«Çļôšé ng»';
+
+  @override
+  String get uploadOptionTakePhoto => '«Ţáķé á pĥôţô ng ang»';
+
+  @override
+  String get uploadOptionChooseFiles => '«Çĥôôšé fřôm fîļéš ng ang»';
 }

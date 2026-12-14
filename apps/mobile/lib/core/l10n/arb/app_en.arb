@@ -13368,5 +13368,13 @@
   "serviceSelectClose": "Close",
   "@serviceSelectClose": {
     "description": "VD-29 — accessible label of the X that closes the client service sheet."
+  },
+  "uploadOptionTakePhoto": "Take a photo",
+  "@uploadOptionTakePhoto": {
+    "description": "VD-29 — opens the camera in the upload options sheet."
+  },
+  "uploadOptionChooseFiles": "Choose from files",
+  "@uploadOptionChooseFiles": {
+    "description": "VD-29 — opens the file picker in the upload options sheet."
   }
 }

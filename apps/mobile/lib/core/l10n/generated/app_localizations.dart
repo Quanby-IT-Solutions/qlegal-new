@@ -17612,6 +17612,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Close'**
   String get serviceSelectClose;
+
+  /// VD-29 — opens the camera in the upload options sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo'**
+  String get uploadOptionTakePhoto;
+
+  /// VD-29 — opens the file picker in the upload options sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose from files'**
+  String get uploadOptionChooseFiles;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

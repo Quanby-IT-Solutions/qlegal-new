@@ -2919,5 +2919,7 @@
   "serviceSelectTitleLine2": "«ðô ÿôû ñééð? ng ang»",
   "serviceSelectNotarizationSubtitle": "«Ôñļîñé ôř îñ péřšôñ ng ang mga»",
   "serviceSelectConsultationSubtitle": "«Ţáļķ ţô á ļáŵÿéř ng ang»",
-  "serviceSelectClose": "«Çļôšé ng»"
+  "serviceSelectClose": "«Çļôšé ng»",
+  "uploadOptionTakePhoto": "«Ţáķé á pĥôţô ng ang»",
+  "uploadOptionChooseFiles": "«Çĥôôšé fřôm fîļéš ng ang»"
 }
