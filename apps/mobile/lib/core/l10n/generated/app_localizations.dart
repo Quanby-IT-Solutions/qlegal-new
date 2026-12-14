@@ -17516,6 +17516,72 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Upload a document'**
   String get docListUploadAction;
+
+  /// VD-26: the QChat tab in the client bottom bar.
+  ///
+  /// In en, this message translates to:
+  /// **'QChat'**
+  String get navQchat;
+
+  /// VD-26: the Others tab in the client bottom bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Others'**
+  String get navOthers;
+
+  /// VD-26: what a screen reader says for the centre + button, which starts a new notarisation request.
+  ///
+  /// In en, this message translates to:
+  /// **'New request'**
+  String get navCreateRequest;
+
+  /// VD-26: the title of the Others screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Others'**
+  String get othersTitle;
+
+  /// VD-26: the small chip beside the name on the Others account card, shown only when the identity is verified.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get othersVerified;
+
+  /// VD-26: category header on the Others screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get othersSectionAppearance;
+
+  /// VD-26: category header on the Others screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Sounds and vibration'**
+  String get othersSectionSounds;
+
+  /// VD-26: category header on the Others screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications and privacy'**
+  String get othersSectionNotifications;
+
+  /// VD-26: category header on the Others screen.
+  ///
+  /// In en, this message translates to:
+  /// **'About us'**
+  String get othersSectionAbout;
+
+  /// VD-26: the Others row that opens the sign-in security (email code) setting.
+  ///
+  /// In en, this message translates to:
+  /// **'MFA'**
+  String get othersMfa;
+
+  /// VD-26: the Others row that opens Help.
+  ///
+  /// In en, this message translates to:
+  /// **'Help me'**
+  String get othersHelpMe;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

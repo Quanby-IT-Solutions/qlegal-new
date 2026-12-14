@@ -109,7 +109,15 @@ final FutureProvider<int> unreadConversationsProvider = FutureProvider<int>((
 /// making the user wait for a list they did not ask for to read a message they did is the
 /// delay this route exists to remove.
 class MessagesRoute extends ConsumerStatefulWidget {
-  const MessagesRoute({super.key, required this.onBack, this.conversationId});
+  const MessagesRoute({
+    super.key,
+    required this.onBack,
+    this.conversationId,
+    this.showListBack = true,
+  });
+
+  /// Whether the conversation list draws its Back control (VD-26 hides it on the tab).
+  final bool showListBack;
 
   final VoidCallback onBack;
 
@@ -947,6 +955,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       selfId: ref.watch(currentProfileProvider).value?.id,
       onOpen: (DmConversation c) => _openThread(c),
       onBack: widget.onBack,
+      showBack: widget.showListBack,
       onRefresh: _loadList,
       onNewMessage: _startPicking,
     );

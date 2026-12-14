@@ -19,6 +19,7 @@ import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/settings/domain/legal_document.dart';
 import 'package:mobile/features/settings/presentation/screens/profile_route.dart';
+import 'package:mobile/features/others/presentation/screens/others_route.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
@@ -334,6 +335,9 @@ class AppRoutes {
   /// WN-260 — the Messages surface, at web's own address. A pushed route, not a fifth
   /// destination: Annex A-2 fixes the bar at four and DES-04 forbids inventing another.
   static const messages = '/messages';
+
+  /// VD-26 — the Others tab: account, preferences, notifications, help and sign-out.
+  static const others = '/others';
 }
 
 /// Settings and Profile's "Verify my identity" (PAL-111): the address is confirmed first.
@@ -987,38 +991,6 @@ GoRouter appRouter(Ref ref) {
         ),
       ),
       GoRoute(
-        path: AppRoutes.messages,
-        name: AppRoutes.messages,
-        pageBuilder: (context, state) => QPage.hierarchical(
-          context,
-          state,
-          // `WN-260` — web's `/messages?conversation=<id>`, at the same address. A
-          // notification names its conversation and this opens it; with none named the
-          // screen lists them.
-          child: Consumer(
-            builder: (context, ref, _) {
-              return EmailConfirmationGate(
-                onBack: () => context.canPop()
-                    ? context.pop()
-                    : context.go(AppRoutes.home),
-                child: MessagesRoute(
-                  conversationId:
-                      state.uri.queryParameters[conversationQueryKey],
-                  // **`pop` only when there is something to pop** (`WN-263`). A notification is
-                  // followed with `go`, which replaces the stack rather than pushing onto it —
-                  // so Back threw "There is nothing to pop" and the user was stranded on the
-                  // screen the button was meant to leave. Falling back to the centre they came
-                  // from, rather than to Home, because that is where the tap started.
-                  onBack: () => context.canPop()
-                      ? context.pop()
-                      : context.go(AppRoutes.notifications),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-      GoRoute(
         path: AppRoutes.settings,
         name: AppRoutes.settings,
         pageBuilder: (context, state) => QPage.hierarchical(
@@ -1380,6 +1352,53 @@ GoRouter appRouter(Ref ref) {
                     // Read from the query rather than from history: a deep link into Help and a
                     // tap from a screen must behave the same way.
                     fromPath: state.uri.queryParameters['from'],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.others,
+                name: AppRoutes.others,
+                pageBuilder: (context, state) =>
+                    QPage.branch(context, state, child: const OthersRoute()),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.messages,
+                name: AppRoutes.messages,
+                pageBuilder: (context, state) => QPage.branch(
+                  context,
+                  state,
+                  // `WN-260` — web's `/messages?conversation=<id>`, at the same address. A
+                  // notification names its conversation and this opens it; with none named the
+                  // screen lists them.
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      return EmailConfirmationGate(
+                        onBack: () => context.canPop()
+                            ? context.pop()
+                            : context.go(AppRoutes.home),
+                        child: MessagesRoute(
+                          conversationId:
+                              state.uri.queryParameters[conversationQueryKey],
+                          showListBack: context.canPop(),
+                          // **`pop` only when there is something to pop** (`WN-263`). A notification is
+                          // followed with `go`, which replaces the stack rather than pushing onto it —
+                          // so Back threw "There is nothing to pop" and the user was stranded on the
+                          // screen the button was meant to leave. Falling back to the centre they came
+                          // from, rather than to Home, because that is where the tap started.
+                          onBack: () => context.canPop()
+                              ? context.pop()
+                              : context.go(AppRoutes.notifications),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),

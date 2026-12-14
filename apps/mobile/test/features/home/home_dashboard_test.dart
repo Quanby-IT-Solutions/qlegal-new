@@ -475,7 +475,7 @@ void main() {
       ]);
       expect(
         NavDestination.values,
-        hasLength(4),
+        hasLength(6),
         reason:
             'the proposed placeholder shows five tabs with a centre Notarize action; '
             'Annex A-2 governs under DES-01 (WN-040)',

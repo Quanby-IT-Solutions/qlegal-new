@@ -54,7 +54,7 @@ class HelpTopicScreen extends StatelessWidget {
         child: SafeArea(
           bottom: false,
           child: SingleChildScrollView(
-            padding: AppLayout.pagePadding,
+            padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
             child: QReadableWidth(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

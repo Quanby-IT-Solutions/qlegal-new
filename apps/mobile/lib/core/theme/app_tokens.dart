@@ -320,6 +320,20 @@ class AppLayout {
     vertical: AppSpacing.xl,
   );
 
+  /// [padding] with the room the shell's bottom bar covers added at the bottom
+  /// (VD-26 round 3).
+  ///
+  /// The client shell draws its body behind the notched bar (extendBody: true), so the
+  /// page shows through above the bar's top edge. A Scaffold that does this reports the
+  /// bar's height as the body's bottom MediaQuery padding; a scroll view with its own
+  /// padding ignores that, so it adds it here and its last item can scroll clear of the
+  /// bar. Where the body stops above the bar (the ENP shell, pushed routes), that padding
+  /// is zero and nothing changes.
+  static EdgeInsets behindBottomBar(BuildContext context, EdgeInsets padding) =>
+      padding.copyWith(
+        bottom: padding.bottom + MediaQuery.paddingOf(context).bottom,
+      );
+
   /// Padding inside a card (DES-21 — "card padding").
   static const EdgeInsets cardPadding = EdgeInsets.all(AppSpacing.lg);
 

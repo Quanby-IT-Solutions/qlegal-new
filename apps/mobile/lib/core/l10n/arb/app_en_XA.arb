@@ -2903,5 +2903,16 @@
   "navDrawerSettings": "«Šéţţîñğš ng ang»",
   "docAttachTitle": "«Áţţáçĥ ðôçûméñţš ng ang»",
   "docAttachHelp": "«PÐF, Ŵôřð ôř îmáğéš ng ang mga»",
-  "docListUploadAction": "«Ûpļôáð á ðôçûméñţ ng ang»"
+  "docListUploadAction": "«Ûpļôáð á ðôçûméñţ ng ang»",
+  "navQchat": "«QÇĥáţ ng»",
+  "navOthers": "«Ôţĥéřš ng»",
+  "navCreateRequest": "«Ñéŵ řéqûéšţ ng ang»",
+  "othersTitle": "«Ôţĥéřš ng»",
+  "othersVerified": "«Véřîfîéð ng ang»",
+  "othersSectionAppearance": "«Áppéářáñçé ng ang»",
+  "othersSectionSounds": "«Šôûñðš áñð vîbřáţîôñ ng ang mga»",
+  "othersSectionNotifications": "«Ñôţîfîçáţîôñš áñð přîváçÿ ng ang mga»",
+  "othersSectionAbout": "«Ábôûţ ûš ng ang»",
+  "othersMfa": "«MFÁ ng»",
+  "othersHelpMe": "«Ĥéļp mé ng»"
 }

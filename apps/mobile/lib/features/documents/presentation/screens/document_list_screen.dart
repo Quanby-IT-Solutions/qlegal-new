@@ -317,7 +317,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
               // Always scrollable, or a list shorter than the viewport cannot be pulled and
               // the gesture silently does nothing.
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: AppLayout.pagePadding,
+              padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
               scrollCacheExtent: QRefreshable.unboundedCacheExtent,
               addSemanticIndexes: false,
               children: <Widget>[
