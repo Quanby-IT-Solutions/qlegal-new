@@ -10341,6 +10341,39 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get docListUploadAction => 'Upload a document';
+
+  @override
+  String get navQchat => 'QChat';
+
+  @override
+  String get navOthers => 'Others';
+
+  @override
+  String get navCreateRequest => 'New request';
+
+  @override
+  String get othersTitle => 'Others';
+
+  @override
+  String get othersVerified => 'Verified';
+
+  @override
+  String get othersSectionAppearance => 'Appearance';
+
+  @override
+  String get othersSectionSounds => 'Sounds and vibration';
+
+  @override
+  String get othersSectionNotifications => 'Notifications and privacy';
+
+  @override
+  String get othersSectionAbout => 'About us';
+
+  @override
+  String get othersMfa => 'MFA';
+
+  @override
+  String get othersHelpMe => 'Help me';
 }
 
 /// The translations for English (`en_XA`).
@@ -21025,4 +21058,38 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docListUploadAction => '«Ûpļôáð á ðôçûméñţ ng ang»';
+
+  @override
+  String get navQchat => '«QÇĥáţ ng»';
+
+  @override
+  String get navOthers => '«Ôţĥéřš ng»';
+
+  @override
+  String get navCreateRequest => '«Ñéŵ řéqûéšţ ng ang»';
+
+  @override
+  String get othersTitle => '«Ôţĥéřš ng»';
+
+  @override
+  String get othersVerified => '«Véřîfîéð ng ang»';
+
+  @override
+  String get othersSectionAppearance => '«Áppéářáñçé ng ang»';
+
+  @override
+  String get othersSectionSounds => '«Šôûñðš áñð vîbřáţîôñ ng ang mga»';
+
+  @override
+  String get othersSectionNotifications =>
+      '«Ñôţîfîçáţîôñš áñð přîváçÿ ng ang mga»';
+
+  @override
+  String get othersSectionAbout => '«Ábôûţ ûš ng ang»';
+
+  @override
+  String get othersMfa => '«MFÁ ng»';
+
+  @override
+  String get othersHelpMe => '«Ĥéļp mé ng»';
 }

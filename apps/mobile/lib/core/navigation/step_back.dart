@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 
 /// Steps back one screen, using the stack when there is one.
@@ -40,10 +41,16 @@ void stepBack(BuildContext context, String fallback) {
 /// Answers when the pushed page closes, so a tap guard holds the card for exactly as long
 /// as the page it opened is on top.
 Future<void> followDeepLink(BuildContext context, String path) async {
-  final String target = Uri.parse(path).path;
-  final bool isTab = NavDestination.values.any(
-    (NavDestination tab) => tab.route == target,
-  );
+  final Uri uri = Uri.parse(path);
+  final String target = uri.path;
+  // VD-26: QChat is a tab, but a notification that names a conversation opens that
+  // thread, which is pushed so the system Back returns to the centre (MQA-7).
+  final bool opensThread =
+      target == AppRoutes.messages &&
+      uri.queryParameters.containsKey('conversation');
+  final bool isTab =
+      !opensThread &&
+      NavDestination.values.any((NavDestination tab) => tab.route == target);
   if (isTab) {
     context.go(path);
     return;

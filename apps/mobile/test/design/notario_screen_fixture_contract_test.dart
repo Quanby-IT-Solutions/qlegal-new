@@ -33,20 +33,21 @@ void main() {
         ('main-home-empty-final.png', 0, 'Home'),
         ('documents-list-final.png', 1, 'Requests'),
         ('documents-list-offline-final.png', 1, 'Requests'),
-        ('notifications-centre-final.png', 2, 'Notifications'),
-        ('help-centre-final.png', 3, 'Help'),
+        // VD-26: Notifications and Help are reached from Others, which stays marked.
+        ('notifications-centre-final.png', 3, 'Others'),
+        ('help-centre-final.png', 3, 'Others'),
       ];
 
       for (final (String file, int index, String label) in cases) {
         await _pumpEntry(tester, screens, file);
 
         expect(find.byType(QAppShell), findsOneWidget, reason: file);
-        final QNavBar bar = tester.widget<QNavBar>(find.byType(QNavBar));
+        final QClientNavBar bar = tester.widget<QClientNavBar>(find.byType(QClientNavBar));
         expect(bar.selectedIndex, index, reason: file);
         expect(bar.destinations[index].label, label, reason: file);
         expect(
           bar.destinations.map((QNavDestination item) => item.label),
-          <String>['Home', 'Requests', 'Notifications', 'Help'],
+          <String>['Home', 'Requests', 'QChat', 'Others'],
           reason: file,
         );
       }
@@ -63,7 +64,7 @@ void main() {
     await tester.pump(AppMotion.slow);
 
     expect(tester.takeException(), isNull);
-    expect(tester.widget<QNavBar>(find.byType(QNavBar)).selectedIndex, 1);
+    expect(tester.widget<QClientNavBar>(find.byType(QClientNavBar)).selectedIndex, 1);
     expect(find.text('Documents destination'), findsOneWidget);
   });
 
@@ -82,12 +83,12 @@ void main() {
         await _pumpEntry(tester, screens, file);
 
         expect(find.byType(QAppShell), findsOneWidget, reason: file);
-        expect(find.byType(QNavBar), findsOneWidget, reason: file);
+        expect(find.byType(QClientNavBar), findsOneWidget, reason: file);
         expect(find.byType(stateType), findsOneWidget, reason: file);
         final Rect frame = tester.getRect(
           find.byKey(const Key('home-shell-state-frame')),
         );
-        final Rect navigation = tester.getRect(find.byType(QNavBar));
+        final Rect navigation = tester.getRect(find.byType(QClientNavBar));
         expect(frame.left, AppLayout.pageGutter, reason: file);
         expect(
           frame.top,

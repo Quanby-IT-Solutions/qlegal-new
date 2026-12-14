@@ -127,7 +127,7 @@ class HomeDashboard extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             // 24 at the top like the other tabs (`NPH-UI-6`), so the shared header does not
             // jump 8dp when switching to or from Home.
-            padding: AppLayout.pagePadding,
+            padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
             scrollCacheExtent: QRefreshable.unboundedCacheExtent,
             addSemanticIndexes: false,
             children: <Widget>[

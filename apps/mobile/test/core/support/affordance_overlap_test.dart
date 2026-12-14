@@ -109,7 +109,7 @@ void main() {
 
       expect(find.byIcon(Icons.support_agent), findsNothing);
       // Help is still reachable, which is the whole basis for not drawing the pill.
-      expect(find.byType(QNavBar), findsOneWidget);
+      expect(find.byType(QClientNavBar), findsOneWidget);
     });
   });
 

@@ -56,7 +56,7 @@ class PublishedFaqAnswerScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             key: Key('published-faq-answer-${entry.id}'),
-            padding: AppLayout.pagePadding,
+            padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
             child: QReadableWidth(
               // **Plain `Text` throughout, not `SelectableText`** (`SUP1-T21`). The
               // selectable widget publishes itself to the semantics tree as a text field

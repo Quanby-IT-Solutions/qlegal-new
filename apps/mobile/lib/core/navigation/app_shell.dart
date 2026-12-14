@@ -8,6 +8,9 @@ import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/nav_drawer.dart';
+import 'package:mobile/features/help/presentation/screens/messages_route.dart';
+import 'package:mobile/features/home/presentation/screens/home_route.dart'
+    show startRequest;
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/support/bottom_obstruction.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
@@ -84,6 +87,32 @@ class QAppShell extends ConsumerWidget {
       ),
     );
     final destinations = destinationsOf(l10n, unread: unread);
+    // VD-26: the client bar is Home, Requests, +, QChat, Others. The badge moves from
+    // Notifications (no longer a tab) to QChat, counting unread conversations as Home's
+    // QChat entry does.
+    final List<QNavDestination> clientDestinations = <QNavDestination>[
+      destinations[0],
+      destinations[1],
+      QNavDestination(
+        label: l10n.navQchat,
+        icon: Icons.chat_bubble_outline,
+        selectedIcon: Icons.chat_bubble,
+        routeName: 'messages',
+      ),
+      QNavDestination(
+        label: l10n.navOthers,
+        icon: Icons.menu,
+        selectedIcon: Icons.menu,
+        routeName: 'others',
+      ),
+    ];
+    final int clientIndex = switch (current) {
+      NavDestination.home => 0,
+      NavDestination.documents => 1,
+      NavDestination.qchat => 2,
+      // Notifications and Help are reached from Others and keep it marked.
+      _ => 3,
+    };
     final isEnp = ref.watch(currentProfileProvider).value?.isEnp == true;
     if (isEnp) {
       index = location == AppRoutes.enpAppointments
@@ -108,6 +137,16 @@ class QAppShell extends ConsumerWidget {
         routeName: 'enp_appointments',
       );
     }
+    final int unreadChats = isEnp
+        ? 0
+        : ref.watch(unreadConversationsProvider).value ?? 0;
+    clientDestinations[2] = QNavDestination(
+      label: l10n.navQchat,
+      icon: Icons.chat_bubble_outline,
+      selectedIcon: Icons.chat_bubble,
+      routeName: 'messages',
+      badgeCount: unreadChats,
+    );
 
     void go(String route) => context.go(route);
     void push(String route) => unawaited(context.push<void>(route));
@@ -124,6 +163,12 @@ class QAppShell extends ConsumerWidget {
     );
 
     return Scaffold(
+      // VD-26 round 3: the client bar's + sticks up above the bar's notched top edge, and
+      // the area beside it must show the page, not the scaffold background. Drawing the
+      // body behind the bar leaves only the notched bar and the button painted there; the
+      // Scaffold reports the bar's height as the body's bottom padding so pages can keep
+      // their last items clear of it (AppLayout.behindBottomBar). ENP is unchanged.
+      extendBody: !isEnp,
       drawer: QNavDrawer(
         portalLabel: isEnp
             ? l10n.navDrawerEnpPortal
@@ -181,31 +226,59 @@ class QAppShell extends ConsumerWidget {
       // The affordance is mounted above the Navigator and cannot see a bar a route puts
       // below it, so the bar reports its own height upwards instead.
       bottomNavigationBar: QBottomObstructionReporter(
-        child: QNavBar(
-          destinations: destinations,
-          scaleLabelsToFit: isEnp,
-          selectedIndex: index,
-          onDestinationSelected: (int selected) {
-            if (isEnp) {
-              context.go(
-                [
-                  AppRoutes.home,
-                  AppRoutes.enpAppointments,
-                  AppRoutes.notifications,
-                  AppRoutes.help,
-                ][selected],
-              );
-              return;
-            }
-            final NavDestination destination =
-                RouteRegistry.navigationOrder[selected];
-            if (destination == current) return;
-            // `go`, not `push`: tabs are peers, and pushing would build a back stack of
-            // tab visits that the system Back button then walks in reverse — a senior user
-            // pressing Back four times to leave the app is the failure this avoids.
-            context.go(destination.route);
-          },
-        ),
+        child: isEnp
+            ? QNavBar(
+                destinations: destinations,
+                scaleLabelsToFit: isEnp,
+                selectedIndex: index,
+                onDestinationSelected: (int selected) {
+                  if (isEnp) {
+                    context.go(
+                      [
+                        AppRoutes.home,
+                        AppRoutes.enpAppointments,
+                        AppRoutes.notifications,
+                        AppRoutes.help,
+                      ][selected],
+                    );
+                    return;
+                  }
+                  final NavDestination destination =
+                      RouteRegistry.navigationOrder[selected];
+                  if (destination == current) return;
+                  // `go`, not `push`: tabs are peers, and pushing would build a back stack of
+                  // tab visits that the system Back button then walks in reverse — a senior user
+                  // pressing Back four times to leave the app is the failure this avoids.
+                  context.go(destination.route);
+                },
+              )
+            : QClientNavBar(
+                destinations: clientDestinations,
+                selectedIndex: clientIndex,
+                onDestinationSelected: (int selected) {
+                  const List<String> routes = <String>[
+                    AppRoutes.home,
+                    AppRoutes.documents,
+                    AppRoutes.messages,
+                    AppRoutes.others,
+                  ];
+                  context.go(routes[selected]);
+                },
+                onCreate: () => unawaited(
+                  startRequest(
+                    context,
+                    ref,
+                    isVerified:
+                        ref
+                            .read(currentProfileProvider)
+                            .value
+                            ?.identityStatus
+                            .isVerified ??
+                        false,
+                  ),
+                ),
+                createSemanticLabel: l10n.navCreateRequest,
+              ),
       ),
     );
   }

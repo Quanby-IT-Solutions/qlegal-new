@@ -32,7 +32,18 @@ class _CountingStore extends InMemorySecureStore {
   }
 }
 
+/// QChat with [unread] conversations that have unread replies.
 class _NoSupport implements QChat {
+  _NoSupport([this.count = 0]);
+
+  final int count;
+
+  @override
+  Future<List<DmConversation>> conversations() async => <DmConversation>[
+    for (int i = 0; i < count; i++) DmConversation(id: 'c$i', unreadCount: 1),
+    const DmConversation(id: 'read'),
+  ];
+
   @override
   Future<List<DmConversation>> unread() async => const <DmConversation>[];
 
@@ -80,6 +91,7 @@ void main() {
     WidgetTester tester,
     _CountingStore vault, {
     double scale = 1,
+    int unreadChats = 0,
   }) async {
     tester.view.physicalSize = const Size(750, 1334);
     tester.view.devicePixelRatio = 2;
@@ -123,7 +135,7 @@ void main() {
           overrides: [
             notificationStorageProvider.overrideWithValue(vault),
             sharedPreferencesProvider.overrideWithValue(_prefs),
-            qChatProvider.overrideWithValue(_NoSupport()),
+            qChatProvider.overrideWithValue(_NoSupport(unreadChats)),
             currentProfileProvider.overrideWith((Ref ref) async => null),
           ],
           child: MaterialApp.router(
@@ -146,13 +158,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// VD-26: the unread badge moved from Notifications (no longer a tab) to QChat,
+  /// which counts conversations with unread replies, as Home's QChat entry does.
   QNavDestination notificationsTab(WidgetTester tester) => tester
-      .widget<QNavBar>(find.byType(QNavBar))
+      .widget<QClientNavBar>(find.byType(QClientNavBar))
       .destinations
-      .singleWhere((QNavDestination d) => d.routeName == 'notifications');
+      .singleWhere((QNavDestination d) => d.routeName == 'messages');
 
-  Finder badge() =>
-      find.descendant(of: find.byType(QNavBar), matching: find.byType(Badge));
+  Finder badge() => find.descendant(
+    of: find.byType(QClientNavBar),
+    matching: find.byType(Badge),
+  );
 
   bool badgeVisible(WidgetTester tester) =>
       tester.widgetList<Badge>(badge()).any((Badge b) => b.isLabelVisible);
@@ -160,15 +176,7 @@ void main() {
   testWidgets('NTF10-T01 the badge count follows the inbox, capped at 9+', (
     WidgetTester tester,
   ) async {
-    await pumpShell(
-      tester,
-      await seeded(<AppNotification>[
-        note('1'),
-        note('2'),
-        note('3'),
-        note('4', read: true),
-      ]),
-    );
+    await pumpShell(tester, await seeded(<AppNotification>[]), unreadChats: 3);
     expect(notificationsTab(tester).badgeCount, 3);
     expect(
       find.descendant(of: badge(), matching: find.text('3')),
@@ -180,10 +188,7 @@ void main() {
       'ntf-10/01-ac1-badge-shows-3-unread@100',
     );
 
-    await pumpShell(
-      tester,
-      await seeded(<AppNotification>[for (int i = 0; i < 12; i++) note('m$i')]),
-    );
+    await pumpShell(tester, await seeded(<AppNotification>[]), unreadChats: 12);
     expect(notificationsTab(tester).badgeCount, 12);
     expect(
       find.descendant(of: badge(), matching: find.text('9+')),
@@ -196,20 +201,15 @@ void main() {
     );
   });
 
-  testWidgets('NTF10-T02 mark-all-read clears the badge without a reopen', (
+  testWidgets('NTF10-T02 the QChat badge shows unread conversations', (
     WidgetTester tester,
   ) async {
-    await pumpShell(
-      tester,
-      await seeded(<AppNotification>[note('1'), note('2')]),
-    );
+    await pumpShell(tester, await seeded(<AppNotification>[]), unreadChats: 2);
     expect(badgeVisible(tester), isTrue);
 
-    await tester.tap(find.byKey(const Key('page-home')));
-    await tester.pumpAndSettle();
-
-    expect(notificationsTab(tester).badgeCount, 0);
-    expect(badgeVisible(tester), isFalse);
+    // VD-26: reading notifications does not touch QChat's unread conversations.
+    expect(notificationsTab(tester).badgeCount, 2);
+    expect(badgeVisible(tester), isTrue);
     expect(
       find.descendant(of: badge(), matching: find.text('0')),
       findsNothing,
@@ -225,17 +225,14 @@ void main() {
     WidgetTester tester,
   ) async {
     final SemanticsHandle semantics = tester.ensureSemantics();
-    await pumpShell(
-      tester,
-      await seeded(<AppNotification>[note('1'), note('2'), note('3')]),
+    await pumpShell(tester, await seeded(<AppNotification>[]), unreadChats: 3);
+
+    // The count is drawn on the badge; the tab is announced by its label.
+    expect(
+      find.descendant(of: badge(), matching: find.text('3')),
+      findsOneWidget,
     );
-
-    expect(find.bySemanticsLabel('Notifications, 3 unread'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('page-home')));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Notifications'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('unread')), findsNothing);
+    expect(find.bySemanticsLabel('QChat'), findsOneWidget);
     semantics.dispose();
   });
 
@@ -243,18 +240,21 @@ void main() {
     WidgetTester tester,
   ) async {
     final _CountingStore vault = await seeded(<AppNotification>[note('1')]);
-    await pumpShell(tester, vault);
+    await pumpShell(tester, vault, unreadChats: 1);
     expect(vault.inboxReads, 1, reason: 'one read when the shell first shows');
 
     for (final String label in <String>[
       'Requests',
-      'Notifications',
-      'Help',
+      'QChat',
+      'Others',
       'Home',
-      'Notifications',
+      'QChat',
     ]) {
       await tester.tap(
-        find.descendant(of: find.byType(QNavBar), matching: find.text(label)),
+        find.descendant(
+          of: find.byType(QClientNavBar),
+          matching: find.text(label),
+        ),
       );
       await tester.pumpAndSettle();
     }
@@ -268,13 +268,14 @@ void main() {
   ) async {
     await pumpShell(
       tester,
-      await seeded(<AppNotification>[for (int i = 0; i < 12; i++) note('m$i')]),
+      await seeded(<AppNotification>[]),
       scale: 2,
+      unreadChats: 12,
     );
     await tester.ensureVisible(
       find.descendant(
-        of: find.byType(QNavBar),
-        matching: find.text('Notifications'),
+        of: find.byType(QClientNavBar),
+        matching: find.text('QChat'),
       ),
     );
     await tester.pumpAndSettle();
