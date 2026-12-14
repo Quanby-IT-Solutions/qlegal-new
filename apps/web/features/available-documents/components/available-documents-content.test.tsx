@@ -9,8 +9,13 @@ import { AvailableDocumentsContent } from "./available-documents-content"
 
 async function selectDocumentType(user: ReturnType<typeof userEvent.setup>, name: string) {
 	await user.click(screen.getByRole("button", { name: /^Filters/ }))
-	await user.click(screen.getByRole("combobox", { name: "Document type" }))
-	await user.click(screen.getByRole("option", { name, exact: true }))
+	const combo = screen.getByRole("combobox", { name: "Document type" })
+	await user.click(combo)
+	if (!screen.queryByRole("option", { name, exact: true })) {
+		combo.focus()
+		await user.keyboard("{ArrowDown}")
+	}
+	await user.click(await screen.findByRole("option", { name, exact: true }))
 	await user.click(screen.getByRole("button", { name: "Done" }))
 }
 
@@ -541,9 +546,7 @@ describe("AvailableDocumentsContent", () => {
 		fireEvent.click(menuItem("Approve"))
 
 		await waitFor(() => {
-			expect(router.push).toHaveBeenCalledWith(
-				"/appointments?tab=reviews&review=review-deed"
-			)
+			expect(router.push).toHaveBeenCalledWith("/appointments?tab=reviews&review=review-deed")
 		})
 		expect(claim.mutateAsync).toHaveBeenCalledWith("review-deed")
 		expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Upload approved — send your quote next")

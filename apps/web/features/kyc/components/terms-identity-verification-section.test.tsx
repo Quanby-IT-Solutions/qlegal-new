@@ -9,7 +9,7 @@ const launchHyperverge = vi.fn()
 const workflowFlagsRefetch = vi.fn()
 let workflowFlagsData: { workflowFlags: string[] } = { workflowFlags: [] }
 let workflowFlagsLoading = false
-let profileData: Pick<UserProfile, "identityStatus"> | undefined
+let profileData: Pick<UserProfile, "identityStatus" | "identityReviewReason"> | undefined
 
 vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
 	useHyperVergeSdk: () => ({
@@ -86,6 +86,26 @@ describe("TermsIdentityVerificationSection", () => {
 		expect(screen.queryByRole("button", { name: /start verification/i })).not.toBeInTheDocument()
 		expect(screen.getByText("In progress")).toBeInTheDocument()
 		expect(screen.getByText(/being reviewed/i)).toBeInTheDocument()
+	})
+
+	it("does not offer Try again when identity is already registered to another account", () => {
+		profileData = { identityStatus: "rejected", identityReviewReason: "dedupe_match" }
+
+		render(<TermsIdentityVerificationSection initialIdentityStatus="rejected" role="client" />)
+
+		expect(screen.queryByRole("button", { name: /try again/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /start verification/i })).not.toBeInTheDocument()
+		expect(screen.getByText(/already registered to another/i)).toBeInTheDocument()
+		expect(screen.getByText("Blocked")).toBeInTheDocument()
+	})
+
+	it("still offers Start verification when a decline is not a duplicate identity", () => {
+		profileData = { identityStatus: "rejected", identityReviewReason: null }
+
+		render(<TermsIdentityVerificationSection initialIdentityStatus="rejected" role="client" />)
+
+		expect(screen.getByRole("button", { name: /start verification/i })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /try again/i })).not.toBeInTheDocument()
 	})
 
 	it("shows HyperVerge workflow flags when identity is declined", () => {

@@ -16,6 +16,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 import { PENDING_IDENTITY_DESCRIPTION } from "@/features/kyc/lib/identity-reverification-copy"
@@ -82,8 +83,8 @@ export function ProfileKycRequiredDialog({
 	}, [closeAsVerified, open, profileQ.data])
 
 	const liveProfile = profileQ.data as UserProfile | undefined
-	const verificationInProgress =
-		liveProfile?.identityStatus === "pending" && !isIdentityBlockedAsDuplicate(liveProfile)
+	const duplicateBlocked = isIdentityBlockedAsDuplicate(liveProfile)
+	const verificationInProgress = liveProfile?.identityStatus === "pending" && !duplicateBlocked
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -92,7 +93,9 @@ export function ProfileKycRequiredDialog({
 					<DialogTitle>Identity verification required</DialogTitle>
 					<DialogDescription>{profileKycGateMessage(profile.role, context)}</DialogDescription>
 				</DialogHeader>
-				{isApplyEnp && verificationInProgress ? (
+				{duplicateBlocked ? (
+					<IdentityDuplicateBlockedNotice reference={liveProfile?.identityBlockedReference} />
+				) : isApplyEnp && verificationInProgress ? (
 					<div className="space-y-2">
 						<p className="text-muted-foreground text-sm">{PENDING_IDENTITY_DESCRIPTION}</p>
 						<Button type="button" className="w-full" disabled>

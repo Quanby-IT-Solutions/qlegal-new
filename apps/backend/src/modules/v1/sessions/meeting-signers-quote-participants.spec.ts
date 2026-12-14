@@ -177,7 +177,9 @@ describe("MeetingSignersService.setMeetingDocumentSigners quote participant guar
 	/** Every select chain resolves to no rows, whether awaited after where() or limit(). */
 	function emptySelect() {
 		const node: Record<string, unknown> = {}
-		for (const key of ["from", "where", "limit", "orderBy"]) node[key] = jest.fn(() => node)
+		for (const key of ["from", "innerJoin", "leftJoin", "where", "limit", "orderBy"]) {
+			node[key] = jest.fn(() => node)
+		}
 		node.then = (resolve: (v: unknown) => unknown) => Promise.resolve([]).then(resolve)
 		return node
 	}

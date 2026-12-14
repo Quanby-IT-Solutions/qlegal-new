@@ -1,7 +1,10 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 
+import { attachDatabasePoolGuards } from "./pg-pool-guards.js"
 import { schema } from "./schema.js"
+
+export { attachDatabasePoolGuards }
 
 /**
  * Type for the Drizzle database client
@@ -67,6 +70,7 @@ export function createDBClient(connectionString?: string): DBClient {
 			DEFAULT_CONNECTION_TIMEOUT_MS
 		),
 	})
+	attachDatabasePoolGuards(pool)
 	const db = drizzle({ client: pool, schema })
 	cache.set(cacheKey, { db, pool })
 	return db

@@ -64,7 +64,9 @@ vi.mock("next/dynamic", () => ({
 			return <div data-testid="livekit-room">{children}</div>
 		},
 }))
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), message: vi.fn() } }))
+vi.mock("sonner", () => ({
+	toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), message: vi.fn() },
+}))
 vi.mock("@/core/hooks/use-can-share-screen", () => ({ useCanShareScreen: () => true }))
 vi.mock("@/services/better-auth/auth-client", () => ({
 	authClient: { useSession: () => ({ data: { user: { id: "guest-1" } }, isPending: false }) },
@@ -80,7 +82,12 @@ vi.mock("@/env", () => ({ env: {} }))
 vi.mock("@/features/appointments/api/appointments.hooks", () =>
 	h.stubModule({ useAppointmentQuery: () => ({ data: h.apt, isPending: false, error: null }) })
 )
-vi.mock("@/features/appointments/api/meeting.hooks", () => h.stubModule())
+vi.mock("@/features/appointments/api/meeting.hooks", () =>
+	h.stubModule({
+		// The catch-all stub renders components as null, which would drop the room.
+		SessionNotaryPresenceProvider: ({ children }: { children?: React.ReactNode }) => children,
+	})
+)
 vi.mock("@/features/appointments/api/ien-attestation.hooks", () => h.stubModule())
 vi.mock("@/features/appointments/api/session-guest.hooks", () => h.stubModule())
 vi.mock("@/features/appointments/api/use-document-signing", () => h.stubModule())

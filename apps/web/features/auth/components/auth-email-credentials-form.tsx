@@ -4,8 +4,9 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useForm } from "@tanstack/react-form"
+import { z } from "zod"
 
-import { PhilippinePhoneSchema, normalizePhilippineMobile } from "@repo/contracts"
+import { normalizePhilippineMobile, PhilippinePhoneSchema } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
@@ -22,6 +23,19 @@ import { useLoginMutation } from "@/features/auth/login/api/login.hooks"
 import { LoginSchema } from "@/features/auth/login/api/login.schema"
 import { useRegisterMutation } from "@/features/auth/register/api/register.hooks"
 import { RegisterSchema } from "@/features/auth/register/api/register.schema"
+
+/**
+ * Login only checks email and password, but this form always holds the register
+ * fields too. TanStack Form requires the submit schema's input to be that full
+ * value, so the unused fields are accepted and ignored.
+ */
+const credentialsFormLoginSchema = LoginSchema.extend({
+	firstName: z.string(),
+	middleName: z.string(),
+	lastName: z.string(),
+	suffix: z.string(),
+	phone: z.string(),
+})
 
 interface AuthEmailCredentialsFormProps {
 	mode: "login" | "register"
@@ -83,9 +97,7 @@ export function AuthEmailCredentialsForm({
 		},
 		validators: {
 			// Standard Schema so TanStack Form maps issues onto field meta.errors.
-			// Form values are always register-shaped; LoginSchema only checks email/password
-			// (extra keys are stripped). Cast keeps the shared form typed as Register.
-			onSubmit: (isRegister ? RegisterSchema : LoginSchema) as typeof RegisterSchema,
+			onSubmit: isRegister ? RegisterSchema : credentialsFormLoginSchema,
 		},
 		onSubmit: async ({ value }) => {
 			try {
@@ -148,14 +160,14 @@ export function AuthEmailCredentialsForm({
 							className={intro ? "auth-intro-item" : undefined}
 							style={intro ? authIntroDelay("0.48s") : undefined}
 						>
-						<SignupLegalConsent
-							idPrefix="auth-register"
-							consented={hasConsented}
-							onConsentChange={setHasConsented}
-							disabled={busy}
-							actionLabel="Create account"
-							variant="inline"
-						/>
+							<SignupLegalConsent
+								idPrefix="auth-register"
+								consented={hasConsented}
+								onConsentChange={setHasConsented}
+								disabled={busy}
+								actionLabel="Create account"
+								variant="inline"
+							/>
 						</div>
 						<form.Field
 							name="phone"
@@ -203,37 +215,43 @@ export function AuthEmailCredentialsForm({
 								className={intro ? "auth-intro-item" : undefined}
 								style={intro ? authIntroDelay("0.56s") : undefined}
 							>
-							<Button
-								type="button"
-								variant="outline"
-								data-testid="continue-with-google"
-								className="border-border/80 bg-background hover:bg-muted/60 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#0a1a3d] dark:text-white dark:hover:bg-[#12244f]"
-								disabled={busy}
-								onClick={handleGoogleClick}
-							>
-								<span className="size-4.5 shrink-0">
-									<GoogleIcon />
-								</span>
-								{googlePending ? "Redirecting…" : "Continue with Google"}
-							</Button>
+								<Button
+									type="button"
+									variant="outline"
+									data-testid="continue-with-google"
+									className="border-border/80 bg-background hover:bg-muted/60 dark:border-white/12 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:bg-[#0a1a3d] dark:text-white dark:hover:bg-[#12244f]"
+									disabled={busy}
+									onClick={handleGoogleClick}
+								>
+									<span className="size-4.5 shrink-0">
+										<GoogleIcon />
+									</span>
+									{googlePending ? "Redirecting…" : "Continue with Google"}
+								</Button>
 							</div>
 						) : null}
 						<div
-							className={intro ? "auth-intro-item flex items-center gap-3" : "flex items-center gap-3"}
+							className={
+								intro ? "auth-intro-item flex items-center gap-3" : "flex items-center gap-3"
+							}
 							style={intro ? authIntroDelay("0.64s") : undefined}
 						>
-							<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
-							<span className="text-muted-foreground text-[0.625rem] tracking-wide uppercase dark:text-white/45">
+							<div className="via-border/80 to-border/40 bg-linear-to-r h-px flex-1 from-transparent" />
+							<span className="text-muted-foreground text-[0.625rem] uppercase tracking-wide dark:text-white/45">
 								or
 							</span>
-							<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-l from-transparent" />
+							<div className="via-border/80 to-border/40 bg-linear-to-l h-px flex-1 from-transparent" />
 						</div>
 					</>
 				) : null}
 				{isRegister ? (
 					<>
 						<div
-							className={intro ? "auth-intro-item grid gap-2.5 sm:grid-cols-2" : "grid gap-2.5 sm:grid-cols-2"}
+							className={
+								intro
+									? "auth-intro-item grid gap-2.5 sm:grid-cols-2"
+									: "grid gap-2.5 sm:grid-cols-2"
+							}
 							style={intro ? authIntroDelay("0.72s") : undefined}
 						>
 							<form.Field

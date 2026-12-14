@@ -60,6 +60,28 @@ describe("ProfileKycRequiredDialog", () => {
 		expect(onVerified).toHaveBeenCalledTimes(1)
 	})
 
+	it("does not offer Verify identity when the identity is already registered", () => {
+		profileMeData = {
+			identityStatus: "rejected",
+			identityReviewReason: "dedupe_match",
+			identityBlockedReference: "HV-REF",
+		}
+		render(
+			<ProfileKycRequiredDialog
+				open
+				onOpenChange={onOpenChange}
+				profile={{ role: "client" }}
+				context="applyEnp"
+				onVerified={onVerified}
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: /verify identity/i })).toBeNull()
+		expect(screen.getByText(/already registered to another/i)).toBeInTheDocument()
+		expect(screen.getByText("HV-REF")).toBeInTheDocument()
+		expect(launchHyperverge).not.toHaveBeenCalled()
+	})
+
 	it("shows an in-progress state instead of a start button while verification is pending", () => {
 		profileMeData = { identityStatus: "pending", identityReviewReason: null }
 		render(

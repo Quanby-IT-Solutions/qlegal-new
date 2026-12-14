@@ -107,8 +107,8 @@ export function TermsIdentityVerificationSection({
 
 	const canStart =
 		!kycVerified &&
-		(duplicateBlocked ||
-			identityStatus === "unverified" ||
+		!duplicateBlocked &&
+		(identityStatus === "unverified" ||
 			identityStatus === "rejected" ||
 			identityStatus === "expired")
 
@@ -170,9 +170,7 @@ export function TermsIdentityVerificationSection({
 							? "Coming soon"
 							: hv.isLoading
 								? "Opening verification…"
-								: duplicateBlocked
-									? "Try again"
-									: "Start verification"}
+								: "Start verification"}
 					</Button>
 				) : null}
 			</div>
