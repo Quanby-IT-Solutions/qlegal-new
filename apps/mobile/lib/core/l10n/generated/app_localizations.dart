@@ -17714,6 +17714,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'{percent}% · {status}'**
   String addDocumentsProgress(int percent, String status);
+
+  /// VD-29 B — first line of the heading on the session mode step in the top sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your'**
+  String get sessionModeTitleLine1;
+
+  /// VD-29 B — second line of the heading on the session mode step in the top sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'session mode'**
+  String get sessionModeTitleLine2;
+
+  /// VD-29 B — subtitle of the Online card.
+  ///
+  /// In en, this message translates to:
+  /// **'Video call with your notary'**
+  String get sessionModeOnlineSubtitle;
+
+  /// VD-29 B — subtitle of the In person card.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit your notary\'s office'**
+  String get sessionModeInPersonSubtitle;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

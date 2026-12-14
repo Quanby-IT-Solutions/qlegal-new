@@ -2936,5 +2936,9 @@
   "addDocumentsUploading": "«Ûpļôáðîñğ ng ang»",
   "documentPreviewUnavailable": "«Ţĥîš ðôçûméñţ çôûļðñ'ţ bé ôpéñéð. ng ang mga sa»",
   "documentPreviewNoPurpose": "«Ñôţ ğîvéñ ng ang»",
-  "addDocumentsProgress": "«{percent}% · {status} ng»"
+  "addDocumentsProgress": "«{percent}% · {status} ng»",
+  "sessionModeTitleLine1": "«Çĥôôšé ÿôûř ng ang»",
+  "sessionModeTitleLine2": "«šéššîôñ môðé ng ang»",
+  "sessionModeOnlineSubtitle": "«Vîðéô çáļļ ŵîţĥ ÿôûř ñôţářÿ ng ang mga»",
+  "sessionModeInPersonSubtitle": "«Vîšîţ ÿôûř ñôţářÿ'š ôffîçé ng ang mga»"
 }

@@ -10454,6 +10454,18 @@ class AppL10nEn extends AppL10n {
   String addDocumentsProgress(int percent, String status) {
     return '$percent% · $status';
   }
+
+  @override
+  String get sessionModeTitleLine1 => 'Choose your';
+
+  @override
+  String get sessionModeTitleLine2 => 'session mode';
+
+  @override
+  String get sessionModeOnlineSubtitle => 'Video call with your notary';
+
+  @override
+  String get sessionModeInPersonSubtitle => 'Visit your notary\'s office';
 }
 
 /// The translations for English (`en_XA`).
@@ -21254,4 +21266,18 @@ class AppL10nEnXa extends AppL10nEn {
   String addDocumentsProgress(int percent, String status) {
     return '«$percent% · $status ng»';
   }
+
+  @override
+  String get sessionModeTitleLine1 => '«Çĥôôšé ÿôûř ng ang»';
+
+  @override
+  String get sessionModeTitleLine2 => '«šéššîôñ môðé ng ang»';
+
+  @override
+  String get sessionModeOnlineSubtitle =>
+      '«Vîðéô çáļļ ŵîţĥ ÿôûř ñôţářÿ ng ang mga»';
+
+  @override
+  String get sessionModeInPersonSubtitle =>
+      '«Vîšîţ ÿôûř ñôţářÿ\'š ôffîçé ng ang mga»';
 }

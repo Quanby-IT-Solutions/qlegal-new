@@ -230,15 +230,18 @@ void main() {
     expect(find.byKey(const Key('add-documents-heading')), findsOneWidget);
   });
 
-  testWidgets('Continue goes on to the mode step', (WidgetTester tester) async {
+  testWidgets('Continue goes on to the session mode sheet', (
+    WidgetTester tester,
+  ) async {
     final GoRouter router = await pumpShell(tester);
     await openDocumentsStep(tester);
     await addDocument(tester, 'one.pdf', purpose: 'a');
     await tester.tap(find.byKey(const Key('add-documents-continue')));
     await tester.pumpAndSettle();
 
-    expect(location(router), AppRoutes.requestWizard);
-    expect(container.read(requestStepControllerProvider), RequestStep.mode);
+    // VD-29 B: the mode step is now a top sheet in the same overlay.
+    expect(location(router), '/documents');
+    expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
     expect(find.byKey(const Key('add-documents-sheet')), findsNothing);
   });
 
