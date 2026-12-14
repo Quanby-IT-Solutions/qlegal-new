@@ -18,7 +18,7 @@ export function SecretaryKindProvider({
 	)
 }
 
-/** Enterprise Secretaries have view-only access to appointments and document reviews. */
+/** Enterprise Secretaries have view-only access to appointments and document reviews (plus ENB registry). */
 export function useIsEnterpriseSecretary(): boolean {
 	return React.useContext(SecretaryKindContext) === "enterprise"
 }
@@ -28,4 +28,5 @@ export const ENTERPRISE_SECRETARY_HREFS: ReadonlySet<string> = new Set([
 	"/secretary/availability",
 	"/secretary/requests",
 	"/secretary/record-requests",
+	"/secretary/registry",
 ])

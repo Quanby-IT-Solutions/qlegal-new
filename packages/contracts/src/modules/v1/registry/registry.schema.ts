@@ -160,6 +160,17 @@ export const RegistryActSchema = z.object({
 	...TimestampFields,
 })
 
+/**
+ * Optional target ENP for enterprise secretaries operating a covered notary's book.
+ * ENPs omit this (session user is the book owner).
+ */
+export const ActingEnpUserIdSchema = z.string().min(1).optional()
+
+export const RegistryActingScopeSchema = z.object({
+	actingEnpUserId: ActingEnpUserIdSchema,
+})
+export type RegistryActingScope = z.infer<typeof RegistryActingScopeSchema>
+
 export const SessionDraftInputSchema = z.object({
 	documentTitle: z.string().min(1).max(255),
 	notarizationType: z.string().min(1).max(120),
@@ -174,6 +185,7 @@ export const FinalizeSessionDraftInputSchema = z.object({
 	/** When set, links the act to an appointment owned by the same ENP (ignored if the id is unknown). */
 	appointmentId: z.string().min(1).optional(),
 	draft: SessionDraftInputSchema,
+	actingEnpUserId: ActingEnpUserIdSchema,
 })
 
 export const CreateRegistryActSchema = z.object({
@@ -182,10 +194,12 @@ export const CreateRegistryActSchema = z.object({
 	parties: z.array(z.object({ name: z.string().max(255), role: z.string().max(120) })),
 	executedAt: z.string(),
 	documentUrl: z.string().url().optional(),
+	actingEnpUserId: ActingEnpUserIdSchema,
 })
 
 export const RegistryActIdSchema = z.object({
 	id: z.coerce.string(),
+	actingEnpUserId: ActingEnpUserIdSchema,
 })
 
 export const VoidRegistryActSchema = RegistryActIdSchema.extend({
@@ -195,6 +209,7 @@ export const VoidRegistryActSchema = RegistryActIdSchema.extend({
 
 export const BulkScSyncInputSchema = z.object({
 	actIds: z.array(z.string()).min(1),
+	actingEnpUserId: ActingEnpUserIdSchema,
 })
 
 export const BulkScSyncResultSchema = z.object({
@@ -319,6 +334,7 @@ export const SaveEnpLedgerSignatureSchema = z.object({
 		.max(600_000)
 		.refine(v => v.startsWith("data:image/png;base64,"), "Signature must be a PNG data URL")
 		.nullable(),
+	actingEnpUserId: ActingEnpUserIdSchema,
 })
 
 /** ENF accreditation inbox. The monthly book email always goes here. */
@@ -329,6 +345,7 @@ export const EmailMonthlyNotarialBookSchema = z.object({
 	bookYearKey: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
 	subject: z.string().trim().min(1).max(200),
 	body: z.string().trim().min(1).max(8000),
+	actingEnpUserId: ActingEnpUserIdSchema,
 })
 
 export const EmailMonthlyNotarialBookResultSchema = z.object({
@@ -347,6 +364,7 @@ export const SubmitMonthlyNotarialBookSchema = z.object({
 	/** Calendar book key: YYYY-MM (book month = MM). */
 	bookYearKey: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
 	destination: MonthlyNotarialBookDestinationEnum.default("scp"),
+	actingEnpUserId: ActingEnpUserIdSchema,
 })
 
 export const SubmitMonthlyNotarialBookResultSchema = z.object({

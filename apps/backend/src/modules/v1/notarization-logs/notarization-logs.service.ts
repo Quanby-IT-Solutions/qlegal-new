@@ -198,7 +198,10 @@ export class NotarizationLogsService {
 		}
 	}
 
-	/** Uploaded documents with activity in the range, and how far each is toward notarization. */
+	/**
+	 * Uploaded documents whose milestone “latest event” falls in the Manila date range,
+	 * and how far each is toward notarization. Stage pill counts use the same window.
+	 */
 	async listUploads(input: NotarizationUploadsQuery): Promise<NotarizationUploadsResult> {
 		const { from, to } = this.resolveRange(input.from, input.to)
 		const endExclusive = addIsoDays(to, 1)
@@ -218,16 +221,52 @@ export class NotarizationLogsService {
 				or ${quicksignProjects.status} = 'partially_signed' then 'in_session'
 			else 'approved'
 		end`
-		const lastActivity = sql<Date>`greatest(
-			${documentReviewRequests.updatedAt},
-			coalesce(${appointments.updatedAt}, ${documentReviewRequests.updatedAt}),
-			coalesce(${quicksignProjects.updatedAt}, ${documentReviewRequests.updatedAt})
+		const sessionStartedAt = sql<Date | null>`coalesce(
+			${appointments.enbSigningStartedAt},
+			${quicksignProjects.principalSigningInviteSentAt},
+			${appointments.confirmedAt}
 		)`
+		const completedAt = sql<Date | null>`coalesce(
+			${quicksignProjects.completedAt},
+			${appointments.enbSigningCompletedAt}
+		)`
+		// Same milestone timestamps as resolveUploadLatestEvent (Latest event column).
+		const latestEventAt = sql<Date>`case
+			when ${documentReviewRequests.status} in ('cancelled', 'declined', 'rejected') then coalesce(
+				${documentReviewRequests.respondedAt},
+				${appointments.confirmedAt},
+				${documentReviewRequests.createdAt}
+			)
+			when ${documentReviewRequests.status} = 'open' then ${documentReviewRequests.createdAt}
+			when ${documentReviewRequests.status} = 'pending' then ${documentReviewRequests.createdAt}
+			when ${documentReviewRequests.status} = 'quote_sent' then coalesce(
+				${documentReviewRequests.quoteSentAt},
+				${documentReviewRequests.createdAt}
+			)
+			when ${appointments.status} = 'ended' or ${quicksignProjects.status} = 'completed' then coalesce(
+				${completedAt},
+				${documentReviewRequests.respondedAt},
+				${documentReviewRequests.createdAt}
+			)
+			when ${appointments.status} = 'in_session'
+				or ${appointments.enbSigningStatus} = 'active'
+				or ${quicksignProjects.status} = 'partially_signed' then coalesce(
+				${sessionStartedAt},
+				${appointments.confirmedAt},
+				${documentReviewRequests.respondedAt},
+				${documentReviewRequests.createdAt}
+			)
+			else coalesce(
+				${documentReviewRequests.respondedAt},
+				${appointments.confirmedAt},
+				${documentReviewRequests.createdAt}
+			)
+		end`
 
 		// Timestamps are timestamp without time zone holding the UTC clock time (see `conditions`).
 		const conditions: SQL[] = [
-			sql`${lastActivity} >= ((${from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
-			sql`${documentReviewRequests.createdAt} < ((${endExclusive}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+			sql`${latestEventAt} >= ((${from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+			sql`${latestEventAt} < ((${endExclusive}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
 			// Uploads for excluded ENPs stay out of the notarization-log upload board.
 			or(sql`${enp.id} is null`, notarizationLogEmailNotExcluded(enp.email))!,
 		]
@@ -243,6 +282,9 @@ export class NotarizationLogsService {
 				)`
 			)
 		}
+		if (input.enpUserId) {
+			conditions.push(eq(documentReviewRequests.enpUserId, input.enpUserId))
+		}
 
 		const base = () =>
 			db
@@ -257,7 +299,6 @@ export class NotarizationLogsService {
 					enpName: enp.name,
 					scheduledAt: sql<Date | null>`coalesce(${appointments.scheduledAt}, ${documentReviewRequests.quoteScheduledAt})`,
 					createdAt: documentReviewRequests.createdAt,
-					lastActivityAt: lastActivity,
 					drrStatus: documentReviewRequests.status,
 					appointmentStatus: appointments.status,
 					signingStatus: appointments.enbSigningStatus,
@@ -271,15 +312,8 @@ export class NotarizationLogsService {
 					quoteSentAt: documentReviewRequests.quoteSentAt,
 					respondedAt: documentReviewRequests.respondedAt,
 					confirmedAt: appointments.confirmedAt,
-					sessionStartedAt: sql<Date | null>`coalesce(
-						${appointments.enbSigningStartedAt},
-						${quicksignProjects.principalSigningInviteSentAt},
-						${appointments.confirmedAt}
-					)`,
-					completedAt: sql<Date | null>`coalesce(
-						${quicksignProjects.completedAt},
-						${appointments.enbSigningCompletedAt}
-					)`,
+					sessionStartedAt,
+					completedAt,
 					paymentChannel: sql<
 						string | null
 					>`coalesce(${appointments.quotePaymentChannel}, ${documentReviewRequests.quotePaymentChannel})`,
@@ -308,7 +342,7 @@ export class NotarizationLogsService {
 				.groupBy(stage),
 			base()
 				.where(and(...conditions, ...(input.stage ? [sql`${stage} = ${input.stage}`] : [])))
-				.orderBy(desc(lastActivity))
+				.orderBy(desc(latestEventAt))
 				.limit(input.limit)
 				.offset(input.offset),
 		])

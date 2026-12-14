@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm"
 import { appointments, paymentIntents } from "@repo/db/schema"
 
 import { PaymongoService } from "@/services/paymongo/paymongo.service"
+import { PaymongoChildAccountsService } from "@/modules/v1/paymongo-child-accounts/paymongo-child-accounts.service"
 import { db } from "@/common/database/database.client"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
@@ -31,6 +32,7 @@ export class PaymentPaymongoWebhookService {
 
 	constructor(
 		private readonly paymongo: PaymongoService,
+		private readonly childAccounts: PaymongoChildAccountsService,
 		private readonly events: EventsService,
 		@Inject(forwardRef(() => TokensService))
 		private readonly tokens: TokensService,
@@ -52,10 +54,12 @@ export class PaymentPaymongoWebhookService {
 	}
 
 	async handleRawWebhook(headers: Record<string, unknown>, rawBody: Buffer): Promise<void> {
-		if (!this.paymongo.isWebhookConfigured()) {
+		// Child accounts (linked ENPs) sign with their own webhook secret, stored encrypted on link.
+		const childSecrets = await this.childAccounts.childWebhookSecrets().catch(() => [] as string[])
+		if (!this.paymongo.isWebhookConfigured() && childSecrets.length === 0) {
 			throw new BadRequestException("PAYMONGO_WEBHOOK_SECRET is not configured")
 		}
-		if (!this.paymongo.assertValidWebhookSignature(headers, rawBody)) {
+		if (!this.paymongo.assertValidWebhookSignature(headers, rawBody, childSecrets)) {
 			throw new UnauthorizedException("Invalid PayMongo webhook signature")
 		}
 

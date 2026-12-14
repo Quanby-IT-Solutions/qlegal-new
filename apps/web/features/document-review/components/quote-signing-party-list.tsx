@@ -49,7 +49,9 @@ export function quotePartySigningStatusEditable(
 	parties: readonly SigningPartyStatusInput[],
 	partyStructure?: string | null
 ): boolean {
-	if (parties.length < 2) return false
+	// Requester-only uploaders are not signers — a lone principal must not get a
+	// second Pre-signed / Unsigned control beside the document-level Signed card.
+	if (signingPartyCountForDisplay(parties) < 2) return false
 	return partySigningStatusApplies({
 		mode: signingMode,
 		partyStructure: partyStructure === "individual" ? "individual" : "multiple",
@@ -65,6 +67,7 @@ export function QuoteSigningPartyList({
 	editable = false,
 	disabled = false,
 	onPartySigningStatusChange,
+	onPartySignedFactsChange,
 }: {
 	parties: readonly SigningPartyStatusInput[]
 	signingMode: SessionSigningMode
@@ -75,6 +78,10 @@ export function QuoteSigningPartyList({
 	editable?: boolean
 	disabled?: boolean
 	onPartySigningStatusChange?: (partyIndex: number, status: PartySigningStatus) => void
+	onPartySignedFactsChange?: (
+		partyIndex: number,
+		patch: { signedAt?: string; signedLocation?: string }
+	) => void
 }) {
 	if (signingPartyCountForDisplay(parties) === 0) return null
 	const mismatch = quoteSigningPartyCountMismatch(parties, signingMode, expectedSessionSignerCount)
@@ -91,6 +98,7 @@ export function QuoteSigningPartyList({
 				editable={canEdit}
 				disabled={disabled}
 				onPartySigningStatusChange={onPartySigningStatusChange}
+				onPartySignedFactsChange={canEdit ? onPartySignedFactsChange : undefined}
 			/>
 			{mismatch ? (
 				<p

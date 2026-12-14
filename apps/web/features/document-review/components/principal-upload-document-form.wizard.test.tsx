@@ -229,9 +229,8 @@ async function fillDocumentInfo(
 	// The notary picks the document type and notarial act on the quote; the client gives
 	// the purpose only.
 	void user
-	fireEvent.change(scope.getByLabelText("Purpose of notarization or notarial request"), {
-		target: { value: "Bank requirement" },
-	})
+	// Purpose moved to the ENP send-quote form; the client no longer types it.
+	void scope
 }
 
 function setAppointment() {
@@ -475,7 +474,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const payload = sentPayload()
 		expect(payload.sessionMode).toBe("in_person")
 		const sent = payload.documents[0]! as SentDocument & { purposeOfNotarization?: string }
-		expect(sent.purposeOfNotarization).toBe("Bank requirement")
+		expect(sent.purposeOfNotarization).toBeUndefined()
 		const details = sent.signingDetails as SentDocument["signingDetails"] & {
 			clientPartyCount?: number
 		}
@@ -560,13 +559,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["a.pdf", "b.pdf"])
 		await showDocument(user, "a.pdf")
-		fireEvent.change(card("a.pdf").getByLabelText("Purpose of notarization or notarial request"), {
-			target: { value: "Purpose A" },
-		})
 		await showDocument(user, "b.pdf")
-		fireEvent.change(card("b.pdf").getByLabelText("Purpose of notarization or notarial request"), {
-			target: { value: "Purpose B" },
-		})
 		pick(card("b.pdf"), "Who signs this document?", "Me and others (multiple parties)")
 
 		await user.click(screen.getByRole("button", { name: "Back to documents" }))
@@ -581,9 +574,6 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		await screen.findByRole("heading", { name: "Document details" }, { timeout: 10000 })
 
 		expect(screen.queryByText("Document 1 of 2")).not.toBeInTheDocument()
-		expect(card("b.pdf").getByLabelText("Purpose of notarization or notarial request")).toHaveValue(
-			"Purpose B"
-		)
 		expect(
 			within(card("b.pdf").getByRole("group", { name: "Number of signers" })).getByRole("status")
 		).toHaveTextContent("2")
@@ -807,9 +797,6 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 				PAST_APPOINTMENT_MESSAGE
 			)
 			expect(appointment).toHaveValue(PAST_APPOINTMENT)
-			expect(screen.getByLabelText("Purpose of notarization or notarial request")).toHaveValue(
-				"Bank requirement"
-			)
 			// Label top 660 through error bottom 786, padded view ends at 168.
 			expect(placed.scrollTo).toHaveBeenCalledWith({ top: 618, behavior: "smooth" })
 			expect(intoView).not.toHaveBeenCalled()
@@ -847,9 +834,6 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(container.querySelector("ul[role='alert']")).toBeNull()
 			expect(screen.queryByRole("alert")).not.toBeInTheDocument()
 			expect(appointmentField()).toHaveValue(FUTURE_APPOINTMENT)
-			expect(screen.getByLabelText("Purpose of notarization or notarial request")).toHaveValue(
-				"Bank requirement"
-			)
 			expect(placed.scrollTo).not.toHaveBeenCalled()
 			const payload = createRequest.mock.calls[0]?.[0] as { scheduledNotarizationAt?: string }
 			expect(payload.scheduledNotarizationAt).toBe(manilaDateTimeLocalToIso(FUTURE_APPOINTMENT))
@@ -871,8 +855,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		if (!(form instanceof HTMLFormElement)) throw new Error("Upload form was not rendered")
 		fireEvent.submit(form)
 
-		const purpose = screen.getByLabelText("Purpose of notarization or notarial request")
-		expect(purpose).not.toHaveAttribute("aria-invalid", "true")
+		expect(
+			screen.queryByLabelText("Purpose of notarization or notarial request")
+		).not.toBeInTheDocument()
 		expect(appointmentField()).toHaveFocus()
 		expect(appointmentField()).toHaveAttribute("aria-invalid", "true")
 		expect(createRequest).not.toHaveBeenCalled()
@@ -1013,9 +998,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 				expect(sheet).not.toHaveAttribute("data-offscreen")
 				expect(actions).not.toHaveClass("max-md:invisible")
 
-				const purpose = screen.getByLabelText("Purpose of notarization or notarial request")
-				expect(purpose).toHaveAttribute("autocomplete", "off")
-				act(() => purpose.focus())
+				const purpose = screen.getByLabelText("Appointment time (PHT)")
+								act(() => purpose.focus())
 				expect(sheet).not.toHaveAttribute("data-offscreen")
 				resizeTo(420)
 				expect(sheet).toHaveAttribute("data-offscreen")
@@ -1072,7 +1056,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(beforeClass).not.toMatch(/dvh|svh|lvh/)
 			expect(beforeStyle ?? "").not.toMatch(/height/)
 
-			const purpose = screen.getByLabelText("Purpose of notarization or notarial request")
+			const purpose = screen.getByLabelText("Appointment time (PHT)")
 			purpose.focus()
 			expect(purpose).toHaveFocus()
 

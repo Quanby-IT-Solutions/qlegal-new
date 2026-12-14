@@ -22,7 +22,8 @@ export function RoleGate({ role }: RoleGateProps) {
 				<div className="text-destructive mx-auto mb-4 text-5xl">⛔</div>
 				<h2 className="text-lg font-semibold">Access Restricted</h2>
 				<p className="text-muted-foreground mt-1 text-sm">
-					The Notarial Registry is only accessible to Electronic Notaries Public (ENP).
+					The Notarial Registry is accessible to Electronic Notaries Public (ENP) and to enterprise
+					secretaries acting for a covered ENP.
 				</p>
 				<p className="text-muted-foreground mt-2 text-xs">
 					Your current role: <strong>{label}</strong>

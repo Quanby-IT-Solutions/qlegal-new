@@ -36,6 +36,7 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { EnpBionoteCard } from "@/features/profile/components/enp-bionote-card"
 import { EnpPaymentPolicyCard } from "@/features/profile/components/enp-payment-policy-card"
+import { PaymongoChildAccountCard } from "@/features/profile/components/paymongo-child-account-card"
 import {
 	accountRoleBadgeLabel,
 	isConsultationOnlyAccount,
@@ -1302,6 +1303,7 @@ export function ProfilePageContent({
 					</div>
 				}
 				publicPageCard={<PublicPageCard userId={profile.id} />}
+				paymongoCard={<PaymongoChildAccountCard />}
 				servicesCard={<EnpServicesProvidedCard saved={profile.servicesProvided ?? EMPTY_LIST} />}
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
@@ -1352,7 +1354,12 @@ export function ProfilePageContent({
 					</div>
 				}
 				publicPageCard={<PublicPageCard userId={profile.id} />}
-				paymentPolicyCard={<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />}
+				paymentPolicyCard={
+					<div className="flex flex-col gap-4">
+						<PaymongoChildAccountCard />
+						<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />
+					</div>
+				}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
 						<AttestationTemplateProfileCard />

@@ -48,7 +48,6 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
-import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { renRecordingAvailable } from "@/features/appointments/lib/ren-recording-availability"
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
@@ -164,7 +163,7 @@ import {
 	DEFAULT_REN_SESSION_DURATION_MINUTES,
 	SessionDurationPicker,
 } from "./session-duration-picker"
-import { TransactionDocumentPreview } from "./transaction-document-preview"
+import { UploadedDocumentsOpenList } from "./open-uploaded-document-button"
 import { UploadDocumentDetailsCard } from "./upload-document-details-card"
 import { UploadGuideBar, UploadGuideOverlay, UploadGuideSpacer } from "./upload-guide-ui"
 import { UploadModeSection } from "./upload-mode-section"
@@ -486,17 +485,9 @@ export function PrincipalUploadDocumentForm({
 		setScheduledSlotIso(null)
 	}, [notary?.id, notary?.isOnline, effectiveLockedEnp])
 
-	const lockedDirectoryEnp = effectiveLockedEnp?.id
-		? directoryQ.data?.find(entry => entry.id === effectiveLockedEnp.id)
-		: undefined
 	const enpDisplayName = notary
 		? `${notary.firstName} ${notary.lastName}`.trim()
 		: effectiveLockedEnp?.displayName
-	const enpPolicy =
-		effectiveLockedEnp?.paymentCancellationPolicy?.trim() ||
-		lockedDirectoryEnp?.paymentCancellationPolicy?.trim() ||
-		notary?.paymentCancellationPolicy?.trim() ||
-		null
 	React.useEffect(() => {
 		if (!notary?.id || !directoryQ.data) return
 		const fresh = directoryQ.data.find(n => n.id === notary.id)
@@ -1738,6 +1729,9 @@ export function PrincipalUploadDocumentForm({
 	// Mobile step 1 has no details content once the stepper and panel hint are gone,
 	// so drop the empty details card and leave only the floating Next.
 	// Mobile details with no document picked yet shows only the instruction and the sheet.
+	// Left column (documents panel) is gone on the details step unless the notary card is there.
+	const pageLeftColumn =
+		pageLayout && (Boolean(notarySection) || wizardStep === "request" || isConsultation)
 	const mobileDetailsEmpty =
 		(mobileSheetLayout &&
 			wizardStep === "request" &&
@@ -1758,12 +1752,12 @@ export function PrincipalUploadDocumentForm({
 			}}
 			className={cn(
 				"flex min-h-0 flex-1 flex-col",
-				pageLayout &&
+				pageLeftColumn &&
 					"min-w-0 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(380px,520px)] lg:items-start lg:gap-6 [&_input]:min-h-11 [&_input]:text-base lg:[&_input]:text-sm [&_select]:min-h-11 [&_select]:text-base lg:[&_select]:text-sm [&_textarea]:text-base lg:[&_textarea]:text-sm"
 			)}
 			{...(guide.enabled ? guide.handlers : {})}
 		>
-			{pageLayout && (
+			{pageLeftColumn && (
 				<div data-create-guide="files" className="min-w-0 space-y-4 lg:self-stretch">
 					{notarySection && (
 						<div className="bg-card space-y-5 rounded-2xl border p-4 sm:p-5">{notarySection}</div>
@@ -1771,13 +1765,11 @@ export function PrincipalUploadDocumentForm({
 					{(wizardStep === "request" || isConsultation) && (
 						<div className="bg-card rounded-2xl border p-4 sm:p-5">{uploadSection}</div>
 					)}
-					{uploadedDocs.length > 0 && !mobileSheetLayout && (
-						<TransactionDocumentPreview
-							documents={uploadedDocs}
-							selectedIndex={documentPageIndex}
-							onSelect={setDocumentPageIndex}
-						/>
-					)}
+					{uploadedDocs.length > 0 &&
+						!mobileSheetLayout &&
+						(wizardStep === "request" || isConsultation) && (
+							<UploadedDocumentsOpenList documents={uploadedDocs} />
+						)}
 				</div>
 			)}
 			{mobileDetailsStep && !mobileDocumentPicked ? (
@@ -2175,6 +2167,7 @@ export function PrincipalUploadDocumentForm({
 										>
 											<UploadDocumentDetailsCard
 												index={index}
+												openDocumentFileId={doc.fileObjectId}
 												documentName={doc.displayName?.trim() || `Document ${index + 1}`}
 												copySources={copySourceOptions(uploadedDocs, doc.fileObjectId)}
 												onCopyFrom={sourceId => copyDetailsInto(doc.fileObjectId, sourceId)}
@@ -2312,11 +2305,6 @@ export function PrincipalUploadDocumentForm({
 									description="Your ENP will see this request before sending the quote and may turn recording off. Recording is available for remote or hybrid notarization meetings."
 								/>
 							) : null}
-							<EnpSessionPolicyNotice
-								highlighted={pageLayout}
-								enpName={enpDisplayName}
-								enpPolicy={enpPolicy}
-							/>
 						</div>
 					)}
 					<UploadGuideSpacer guide={guide} />

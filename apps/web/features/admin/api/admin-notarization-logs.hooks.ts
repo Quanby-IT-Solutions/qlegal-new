@@ -46,6 +46,7 @@ export type NotarizationUploadsInput = {
 	from?: string
 	to?: string
 	q?: string
+	enpUserId?: string
 	stage?: NotarizationUploadStage
 	limit?: number
 	offset?: number

@@ -248,6 +248,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "PayMongo accounts",
+		shortLabel: "PayMongo",
+		href: "/admin/paymongo-accounts" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Compliance",
 		href: "/admin/sc-sync-monitor" as Route,
 		roles: ["admin", "super_admin"],
@@ -333,6 +339,12 @@ export const adminNavItems: NavItem[] = [
 		label: "Reports",
 		href: "/admin/payments" as Route,
 		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "ENP Performance",
+		shortLabel: "ENP perf",
+		href: "/admin/enp-performance" as Route,
+		roles: ["super_admin"],
 	},
 	{
 		label: "Qredit consumption",
@@ -425,12 +437,6 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
-		label: "ENP Performance",
-		shortLabel: "ENP perf",
-		href: "/admin/enp-performance" as Route,
-		roles: ["super_admin"],
-	},
-	{
 		label: "DocOnChain credits",
 		shortLabel: "DC credits",
 		href: "/admin/doconchain-credits" as Route,
@@ -448,7 +454,7 @@ export const secretaryNavItems: NavItem[] = [
 		shortLabel: "Records",
 		href: "/secretary/record-requests" as Route,
 	},
-	{ label: "Registry", href: "/secretary/registry" as Route },
+	{ label: "Notarial Book (ENB)", href: "/secretary/registry" as Route },
 	{
 		label: "Billing arrangements",
 		shortLabel: "Billing",

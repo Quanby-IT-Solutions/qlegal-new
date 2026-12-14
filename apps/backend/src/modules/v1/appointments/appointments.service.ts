@@ -8310,7 +8310,10 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 
 		let remote: Awaited<ReturnType<QuotePaymongoService["retrievePaidCheckout"]>> = null
 		try {
-			remote = await this.quotePaymongo.retrievePaidCheckout(sessionId)
+			remote = await this.quotePaymongo.retrievePaidCheckout(
+				sessionId,
+				typeof meta.paymongoChildAccountId === "string" ? meta.paymongoChildAccountId : null
+			)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`PayMongo payment sync failed intent=${intent.id}: ${msg}`)
@@ -8950,10 +8953,8 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 		}
 
 		let paymongoAvailable = false
-		if (
-			(row.appointmentPurpose ?? "notarization") === "consultation" &&
-			this.quotePaymongo.isEnabled()
-		) {
+		// PayMongo is offered for consultation and notarization quotes.
+		if (this.quotePaymongo.isEnabled()) {
 			try {
 				await this.quotePaymongo.assertCanIssue(row.enpUserId, row.workspaceSubOrgId)
 				paymongoAvailable = true

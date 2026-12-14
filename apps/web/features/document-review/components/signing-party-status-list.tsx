@@ -10,6 +10,8 @@ import {
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
 import {
 	Select,
 	SelectContent,
@@ -17,6 +19,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { FUTURE_DATE_ERROR, isFutureDateKey, manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 
 import {
@@ -39,6 +42,7 @@ export function SigningPartyStatusList({
 	showStatusBadges = true,
 	disabled = false,
 	onPartySigningStatusChange,
+	onPartySignedFactsChange,
 	layout = "list",
 	hideModeLine = false,
 	bareRows = false,
@@ -54,6 +58,11 @@ export function SigningPartyStatusList({
 	showStatusBadges?: boolean
 	disabled?: boolean
 	onPartySigningStatusChange?: (partyIndex: number, status: PartySigningStatus) => void
+	/** When a party is Pre-signed, ENP can enter date and place of signing. */
+	onPartySignedFactsChange?: (
+		partyIndex: number,
+		patch: { signedAt?: string; signedLocation?: string }
+	) => void
 	/** `rows`: read-only tappable-size rows with initials and status pills (mobile detail page). */
 	layout?: "list" | "rows"
 	/** `rows` only: skip the "Notarization mode" line when the page already shows it above. */
@@ -66,6 +75,7 @@ export function SigningPartyStatusList({
 	const modeLabel = documentNotarizationModeLabel(notarizationMode)
 	const hybrid = notarizationMode === "hybrid"
 	const canEdit = editable && typeof onPartySigningStatusChange === "function"
+	const canEditFacts = canEdit && typeof onPartySignedFactsChange === "function"
 
 	if (layout === "rows") {
 		return (
@@ -140,7 +150,7 @@ export function SigningPartyStatusList({
 					Review each signatory and correct Pre-signed or Unsigned when needed.
 				</p>
 			) : null}
-			<ul className="text-muted-foreground space-y-1 text-xs leading-relaxed">
+			<ul className="text-muted-foreground space-y-2 text-xs leading-relaxed">
 				{signingRows.map(({ party, originalIndex, displayIndex }) => {
 					const statusLabel = partySigningStatusLabel(party.signingStatus)
 					const signerMode = hybrid ? documentNotarizationModeLabel(party.appearanceMode) : null
@@ -149,49 +159,98 @@ export function SigningPartyStatusList({
 							? party.signingStatus
 							: null
 					const showEditor = canEdit && statusValue !== null
+					const showFacts =
+						canEditFacts && statusValue === "pre_signed" && onPartySignedFactsChange
+					const dateId = `party-signed-at-${originalIndex}`
+					const placeId = `party-signed-location-${originalIndex}`
+					const signedAt = party.signedAt?.trim() ?? ""
+					const signedLocation = party.signedLocation?.trim() ?? ""
+					const futureDate = Boolean(signedAt && isFutureDateKey(signedAt))
 					return (
 						<li
 							key={`${party.name ?? "party"}-${originalIndex}`}
-							className="flex flex-wrap items-center gap-2"
+							className="space-y-2"
 						>
-							<span className="min-w-0 flex-1">
-								{signingPartyStatusLine(party, displayIndex, signingMode)}
-							</span>
-							{signerMode ? <Badge variant="outline">{signerMode}</Badge> : null}
-							{showEditor ? (
-								<Select
-									value={statusValue}
-									disabled={disabled}
-									onValueChange={next => {
-										if (next === "pre_signed" || next === "to_sign") {
-											onPartySigningStatusChange(originalIndex, next)
-										}
-									}}
-								>
-									<SelectTrigger
-										size="sm"
-										className="h-7 w-[8.5rem] shrink-0 text-xs"
-										aria-label={`Signing status for ${party.name ?? `signatory ${displayIndex + 1}`}`}
-									>
-										<SelectValue>
-											{(selected: string | null) =>
-												PARTY_STATUS_OPTIONS.find(option => option.value === selected)?.label ??
-												"Status"
+							<div className="flex flex-wrap items-center gap-2">
+								<span className="min-w-0 flex-1">
+									{signingPartyStatusLine(party, displayIndex, signingMode)}
+								</span>
+								{signerMode ? <Badge variant="outline">{signerMode}</Badge> : null}
+								{showEditor ? (
+									<Select
+										value={statusValue}
+										disabled={disabled}
+										onValueChange={next => {
+											if (next === "pre_signed" || next === "to_sign") {
+												onPartySigningStatusChange(originalIndex, next)
 											}
-										</SelectValue>
-									</SelectTrigger>
-									<SelectContent>
-										{PARTY_STATUS_OPTIONS.map(option => (
-											<SelectItem key={option.value} value={option.value}>
-												{option.label}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							) : statusLabel && showStatusBadges ? (
-								<Badge variant={party.signingStatus === "to_sign" ? "secondary" : "outline"}>
-									{statusLabel}
-								</Badge>
+										}}
+									>
+										<SelectTrigger
+											size="sm"
+											className="h-7 w-[8.5rem] shrink-0 text-xs"
+											aria-label={`Signing status for ${party.name ?? `signatory ${displayIndex + 1}`}`}
+										>
+											<SelectValue>
+												{(selected: string | null) =>
+													PARTY_STATUS_OPTIONS.find(option => option.value === selected)
+														?.label ?? "Status"
+												}
+											</SelectValue>
+										</SelectTrigger>
+										<SelectContent>
+											{PARTY_STATUS_OPTIONS.map(option => (
+												<SelectItem key={option.value} value={option.value}>
+													{option.label}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								) : statusLabel && showStatusBadges ? (
+									<Badge variant={party.signingStatus === "to_sign" ? "secondary" : "outline"}>
+										{statusLabel}
+									</Badge>
+								) : null}
+							</div>
+							{showFacts ? (
+								<div className="grid gap-3 sm:grid-cols-2">
+									<div className="space-y-1.5">
+										<Label htmlFor={dateId}>Date signed</Label>
+										<Input
+											id={dateId}
+											type="date"
+											max={manilaTodayKey()}
+											value={signedAt}
+											disabled={disabled}
+											aria-invalid={futureDate}
+											aria-label={`Date signed for ${party.name ?? `signatory ${displayIndex + 1}`}`}
+											onChange={event =>
+												onPartySignedFactsChange(originalIndex, {
+													signedAt: event.target.value,
+												})
+											}
+										/>
+										{futureDate ? (
+											<p role="alert" className="text-destructive text-xs font-medium">
+												{FUTURE_DATE_ERROR}
+											</p>
+										) : null}
+									</div>
+									<div className="space-y-1.5">
+										<Label htmlFor={placeId}>Place signed</Label>
+										<Input
+											id={placeId}
+											value={signedLocation}
+											disabled={disabled}
+											aria-label={`Place signed for ${party.name ?? `signatory ${displayIndex + 1}`}`}
+											onChange={event =>
+												onPartySignedFactsChange(originalIndex, {
+													signedLocation: event.target.value,
+												})
+											}
+										/>
+									</div>
+								</div>
 							) : null}
 						</li>
 					)

@@ -91,6 +91,7 @@ import {
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { FUTURE_DATE_ERROR, isFutureDateKey } from "@/core/lib/manila-date-bounds"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
@@ -107,7 +108,6 @@ import {
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
-import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
 import {
 	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
@@ -299,10 +299,10 @@ interface QuoteLineDraft {
 }
 
 /**
- * Seed overrides only when the ENP can edit them (pre-signed + multiple parties).
- * Otherwise return [] so live / single-party quotes keep the file's stored statuses
- * and do not invent Pre-signed badges or rewrite clientSigningDetails on send.
- * Requester-only uploaders keep a null slot so array length still matches parties.
+ * Seed party overrides whenever the quote is Signed (pre_signed) so the ENP can
+ * enter date/place and the send payload can persist them. Live quotes keep [].
+ * Multi-party docs may keep per-party Unsigned; a lone signing party is always
+ * Pre-signed under document-level Signed. Requester-only uploaders keep a null slot.
  */
 function seedPartySigningStatuses(
 	parties:
@@ -317,21 +317,72 @@ function seedPartySigningStatuses(
 	opts: { signingMode: SigningMode; partyStructure?: string | null }
 ): QuotePartySigningStatusUpdate[] {
 	if (!parties?.length) return []
-	if (!quotePartySigningStatusEditable(opts.signingMode, parties, opts.partyStructure)) {
-		return []
-	}
+	if (opts.signingMode !== "pre_signed") return []
+	const mixedStatusesEditable = quotePartySigningStatusEditable(
+		opts.signingMode,
+		parties,
+		opts.partyStructure
+	)
 	return parties.map(party => {
 		if (party.requesterOnly) {
 			return { signingStatus: null, signedAt: null, signedLocation: null }
 		}
 		const signingStatus: PartySigningStatus =
-			party.signingStatus === "to_sign" ? "to_sign" : "pre_signed"
+			mixedStatusesEditable && party.signingStatus === "to_sign" ? "to_sign" : "pre_signed"
 		return {
 			signingStatus,
-			signedAt: party.signedAt ?? null,
-			signedLocation: party.signedLocation ?? null,
+			signedAt: signingStatus === "to_sign" ? null : (party.signedAt ?? null),
+			signedLocation: signingStatus === "to_sign" ? null : (party.signedLocation ?? null),
 		}
 	})
+}
+
+/** First signing party that still needs date/place under Signed mode. */
+function quotePreSignedFactsIssue(
+	parties: ReadonlyArray<{
+		requesterOnly?: boolean | null
+		signingStatus?: string | null
+		signedAt?: string | null
+		signedLocation?: string | null
+		name?: string | null
+	}>,
+	signingMode: SigningMode,
+	partyStructure?: string | null
+): { partyIndex: number; field: "signedAt" | "signedLocation"; message: string } | null {
+	if (signingMode !== "pre_signed") return null
+	const mixed = quotePartySigningStatusEditable(signingMode, parties, partyStructure)
+	for (let index = 0; index < parties.length; index++) {
+		const party = parties[index]
+		if (!party || party.requesterOnly) continue
+		const status = party.signingStatus
+		const needsFacts = mixed ? status === "pre_signed" : status !== "to_sign"
+		if (!needsFacts) continue
+		const label = party.name?.trim() || `Signer ${index + 1}`
+		const signedAt = party.signedAt?.trim() ?? ""
+		const signedLocation = party.signedLocation?.trim() ?? ""
+		if (!signedAt) {
+			return {
+				partyIndex: index,
+				field: "signedAt",
+				message: `${label}: enter the date of signing.`,
+			}
+		}
+		if (isFutureDateKey(signedAt)) {
+			return {
+				partyIndex: index,
+				field: "signedAt",
+				message: `${label}: ${FUTURE_DATE_ERROR}`,
+			}
+		}
+		if (!signedLocation) {
+			return {
+				partyIndex: index,
+				field: "signedLocation",
+				message: `${label}: enter the place of signing.`,
+			}
+		}
+	}
+	return null
 }
 
 /**
@@ -1127,8 +1178,46 @@ function BookingSendReviewQuoteDialog({
 							: null
 					})
 					.find(issue => issue !== null)
+		const signedFactsIssue = isConsultation
+			? null
+			: lines
+					.map(line => {
+						const file = request.files.find(item => item.fileObjectId === line.fileObjectId)
+						const signersEdited = quoteSignersMustBeSent(
+							line.signers,
+							line.seededSigners,
+							line.signersPending
+						)
+						const baseParties = signersEdited
+							? quoteSignersAsParties(line.signers)
+							: (file?.clientSigningDetails?.parties ?? [])
+						const partyStructure = signersEdited
+							? quoteSignerCount(line.signers) > 1
+								? "multiple"
+								: "individual"
+							: (file?.clientSigningDetails?.partyStructure ?? null)
+						const statuses =
+							line.partySigningStatuses.length > 0
+								? line.partySigningStatuses
+								: seedPartySigningStatuses(baseParties, {
+										signingMode: line.signingMode,
+										partyStructure,
+									})
+						const parties = partiesWithQuoteSigningStatuses(baseParties, statuses)
+						const issue = quotePreSignedFactsIssue(parties, line.signingMode, partyStructure)
+						return issue
+							? {
+									fileObjectId: line.fileObjectId,
+									label: line.label,
+									field: "signedFacts" as const,
+									message: issue.message,
+								}
+							: null
+					})
+					.find(issue => issue !== null)
 		const fieldIssue =
 			signersIssue ??
+			signedFactsIssue ??
 			findFirstInvalidQuoteLine(lines, {
 				isConsultation,
 				signerError: line => {
@@ -1223,9 +1312,32 @@ function BookingSendReviewQuoteDialog({
 							expectedSessionSignerCount: slotsForQuote.length,
 							sessionSignerRoles: rolesFromSessionSignerSlots(slotsForQuote),
 							sessionSignerSlots: slotsForQuote,
-							...(line.partySigningStatuses.length > 0
-								? { partySigningStatuses: line.partySigningStatuses }
-								: {}),
+							...(() => {
+								const file = request.files.find(
+									item => item.fileObjectId === line.fileObjectId
+								)
+								const signersEdited = quoteSignersMustBeSent(
+									line.signers,
+									line.seededSigners,
+									line.signersPending
+								)
+								const parties = signersEdited
+									? quoteSignersAsParties(line.signers)
+									: (file?.clientSigningDetails?.parties ?? [])
+								const partyStructure = signersEdited
+									? quoteSignerCount(line.signers) > 1
+										? "multiple"
+										: "individual"
+									: (file?.clientSigningDetails?.partyStructure ?? null)
+								const statuses =
+									line.partySigningStatuses.length > 0
+										? line.partySigningStatuses
+										: seedPartySigningStatuses(parties, {
+												signingMode: line.signingMode,
+												partyStructure,
+											})
+								return statuses.length > 0 ? { partySigningStatuses: statuses } : {}
+							})(),
 							...(quoteSignersEditableFor(
 								request.sessionMode,
 								request.files.find(file => file.fileObjectId === line.fileObjectId)
@@ -1236,6 +1348,9 @@ function BookingSendReviewQuoteDialog({
 								: {}),
 						}),
 				...(line.documentType ? { documentType: line.documentType } : {}),
+				...(isConsultation
+					? {}
+					: { purposeOfNotarization: line.purposeOfNotarization.trim() }),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}
@@ -1717,7 +1832,7 @@ function BookingSendReviewQuoteDialog({
 											? quoteSignersAsParties(line.signers)
 											: (lineFile?.clientSigningDetails?.parties ?? [])
 										const basePartyStructure = signersEdited
-											? line.signers.length > 1
+											? quoteSignerCount(line.signers) > 1
 												? "multiple"
 												: "individual"
 											: (lineFile?.clientSigningDetails?.partyStructure ?? null)
@@ -1725,6 +1840,38 @@ function BookingSendReviewQuoteDialog({
 											baseParties,
 											line.partySigningStatuses
 										)
+										const partyStatusEditable = quotePartySigningStatusEditable(
+											line.signingMode,
+											lineParties,
+											basePartyStructure
+										)
+										const documentSignedParty = !partyStatusEditable
+											? lineParties.find(party => !party.requesterOnly)
+											: undefined
+										const showDocumentSignedFacts =
+											line.signingMode === "pre_signed" && Boolean(documentSignedParty)
+										const signedFactsErrorMessage = quoteLineFieldMessage(
+											line.fileObjectId,
+											"signedFacts"
+										)
+										const signedFactsErrors =
+											showDocumentSignedFacts && signedFactsErrorMessage
+												? {
+														signedAt: /date/i.test(signedFactsErrorMessage)
+															? signedFactsErrorMessage
+															: undefined,
+														signedLocation: /place/i.test(signedFactsErrorMessage)
+															? signedFactsErrorMessage
+															: undefined,
+													}
+												: undefined
+										const ensurePartyStatuses = () =>
+											line.partySigningStatuses.length > 0
+												? line.partySigningStatuses
+												: seedPartySigningStatuses(baseParties, {
+														signingMode: line.signingMode,
+														partyStructure: basePartyStructure,
+													})
 										const signersEditable = quoteSignersEditableFor(
 											request.sessionMode,
 											lineFile?.clientSigningDetails?.notarizationMode,
@@ -1782,6 +1929,51 @@ function BookingSendReviewQuoteDialog({
 													})
 												}
 												disabled={sendPending}
+												signedFacts={
+													showDocumentSignedFacts
+														? {
+																signedAt: documentSignedParty?.signedAt?.trim() ?? "",
+																signedLocation:
+																	documentSignedParty?.signedLocation?.trim() ?? "",
+															}
+														: null
+												}
+												onSignedFactsChange={
+													showDocumentSignedFacts
+														? patch => {
+																const nextStatuses = ensurePartyStatuses().map(
+																	(entry, index) => {
+																		const party = baseParties[index]
+																		if (
+																			!party ||
+																			party.requesterOnly ||
+																			entry.signingStatus === null ||
+																			entry.signingStatus === "to_sign"
+																		) {
+																			return entry
+																		}
+																		return {
+																			...entry,
+																			signingStatus: "pre_signed" as const,
+																			signedAt:
+																				patch.signedAt !== undefined
+																					? patch.signedAt || null
+																					: entry.signedAt,
+																			signedLocation:
+																				patch.signedLocation !== undefined
+																					? patch.signedLocation || null
+																					: entry.signedLocation,
+																		}
+																	}
+																)
+																patchLine(line.fileObjectId, {
+																	partySigningStatuses: nextStatuses,
+																	signingStatusConfirmed: false,
+																})
+															}
+														: undefined
+												}
+												signedFactsErrors={signedFactsErrors}
 											/>
 										)
 										const signerRolesField = (
@@ -1829,24 +2021,45 @@ function BookingSendReviewQuoteDialog({
 												editable
 												disabled={sendPending}
 												onPartySigningStatusChange={(partyIndex, status) => {
-													const seedOpts = {
-														signingMode: line.signingMode,
-														partyStructure: basePartyStructure,
-													}
-													const nextStatuses = (
-														line.partySigningStatuses.length > 0
-															? line.partySigningStatuses
-															: seedPartySigningStatuses(baseParties, seedOpts)
-													).map((entry, i) =>
+													const nextStatuses = ensurePartyStatuses().map((entry, i) =>
 														i === partyIndex
 															? {
 																	...entry,
 																	signingStatus: status,
+																	signedAt:
+																		status === "to_sign" ? null : (entry.signedAt ?? null),
+																	signedLocation:
+																		status === "to_sign"
+																			? null
+																			: (entry.signedLocation ?? null),
 																}
 															: entry
 													)
 													patchLine(line.fileObjectId, {
 														partySigningStatuses: nextStatuses,
+														signingStatusConfirmed: false,
+													})
+												}}
+												onPartySignedFactsChange={(partyIndex, patch) => {
+													const nextStatuses = ensurePartyStatuses().map((entry, i) =>
+														i === partyIndex
+															? {
+																	...entry,
+																	signingStatus: "pre_signed" as const,
+																	signedAt:
+																		patch.signedAt !== undefined
+																			? patch.signedAt || null
+																			: entry.signedAt,
+																	signedLocation:
+																		patch.signedLocation !== undefined
+																			? patch.signedLocation || null
+																			: entry.signedLocation,
+																}
+															: entry
+													)
+													patchLine(line.fileObjectId, {
+														partySigningStatuses: nextStatuses,
+														signingStatusConfirmed: false,
 													})
 												}}
 											/>
@@ -1955,6 +2168,27 @@ function BookingSendReviewQuoteDialog({
 
 												<QuoteSection title="Document details & fees" mobile={isMobile}>
 													<div className="grid items-start gap-5 sm:grid-cols-2">
+														<div className="min-w-0 space-y-1.5 sm:col-span-2">
+															<Label htmlFor={`rq-purpose-${line.fileObjectId}`}>
+																Purpose of notarization or notarial request
+															</Label>
+															<p className="text-muted-foreground text-xs">
+																Optional. Recorded for this document and used in the notarial register.
+															</p>
+															<Input
+																id={`rq-purpose-${line.fileObjectId}`}
+																value={line.purposeOfNotarization}
+																onChange={e =>
+																	patchLine(line.fileObjectId, {
+																		purposeOfNotarization: e.target.value,
+																	})
+																}
+																maxLength={255}
+																disabled={sendPending}
+																placeholder="Why does the client need this document notarized?"
+																autoComplete="off"
+															/>
+														</div>
 														<div className="space-y-2 sm:col-span-2">
 															<DocumentInstrumentSelect
 																id={`rq-document-type-${line.fileObjectId}`}
@@ -2341,16 +2575,6 @@ function BookingSendReviewQuoteDialog({
 										placeholder="Phone number"
 									/>
 								</section>
-								<section className={cn("space-y-2", isMobile && MOBILE_CARD)}>
-									<p className="text-muted-foreground text-xs">What the client will see</p>
-									<QuoteClientNotice
-										secretaryName={secretaryName.trim()}
-										secretaryPhone={secretaryPhone.trim()}
-										feeRequired
-										enpName={profileQ.data?.name}
-										enpPolicy={profileQ.data?.paymentCancellationPolicy}
-									/>
-								</section>
 							</>
 						) : null}
 						<section className={cn("space-y-2", isMobile && MOBILE_CARD)}>
@@ -2440,7 +2664,7 @@ function BookingSendReviewQuoteDialog({
 								<EnpClientPaymentOptionsPreview
 									isConsultation={isConsultationQuote}
 									allowCash={allowCashQuote}
-									paymongoAvailable={isConsultationQuote}
+									paymongoAvailable
 								/>
 								<EnpExternalPaymentSetupFields
 									state={externalPaymentSetup}

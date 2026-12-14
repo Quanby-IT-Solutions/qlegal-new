@@ -1,3 +1,4 @@
+import { paymongoAccountHeaders } from "./paymongo-accounts"
 import {
 	PAYMONGO_REQUEST_TIMEOUT_MS,
 	paymongoApiBaseUrl,
@@ -32,7 +33,9 @@ type PaymongoCheckoutRetrieveResponse = {
  * @see https://developers.paymongo.com/reference/retrieve-a-checkout
  */
 export async function retrievePaymongoCheckoutSession(
-	checkoutSessionId: string
+	checkoutSessionId: string,
+	/** Child account the checkout was created on (stored on the intent), if any. */
+	childAccountId?: string | null
 ): Promise<PaymongoCheckoutPaidRemote | null> {
 	const id = checkoutSessionId.trim()
 	if (!id.startsWith("cs_")) return null
@@ -44,6 +47,7 @@ export async function retrievePaymongoCheckoutSession(
 			headers: {
 				Authorization: paymongoAuthorizationHeader(),
 				Accept: "application/json",
+				...paymongoAccountHeaders(childAccountId),
 			},
 			signal: AbortSignal.timeout(PAYMONGO_REQUEST_TIMEOUT_MS),
 		})

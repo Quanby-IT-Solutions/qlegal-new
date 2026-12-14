@@ -9,7 +9,9 @@ import { paymongoWebhookSecret } from "./paymongo.client"
  */
 export function verifyPaymongoWebhookSignature(
 	headers: Record<string, unknown>,
-	rawBody: Buffer
+	rawBody: Buffer,
+	/** Extra secrets to try (per-child webhook secrets) besides PAYMONGO_WEBHOOK_SECRET. */
+	extraSecrets: readonly string[] = []
 ): boolean {
 	const headerVal =
 		headers["paymongo-signature"] ??
@@ -29,15 +31,23 @@ export function verifyPaymongoWebhookSignature(
 	const liveSig = parts.li || ""
 	if (!timestamp || (!testSig && !liveSig)) return false
 
-	const secret = paymongoWebhookSecret()
+	let parentSecret: string | null = null
+	try {
+		parentSecret = paymongoWebhookSecret()
+	} catch {
+		parentSecret = null
+	}
+	const secrets = [parentSecret, ...extraSecrets].filter((s): s is string => Boolean(s?.trim()))
+	if (secrets.length === 0) return false
 	const signedPayload = `${timestamp}.${rawBody.toString("utf8")}`
-	const expected = createHmac("sha256", secret).update(signedPayload).digest("hex")
-
 	const candidates = [testSig, liveSig].filter(Boolean)
-	return candidates.some(sig => {
-		const a = Buffer.from(expected, "utf8")
-		const b = Buffer.from(sig, "utf8")
-		return a.length === b.length && timingSafeEqual(a, b)
+	return secrets.some(secret => {
+		const expected = createHmac("sha256", secret).update(signedPayload).digest("hex")
+		return candidates.some(sig => {
+			const a = Buffer.from(expected, "utf8")
+			const b = Buffer.from(sig, "utf8")
+			return a.length === b.length && timingSafeEqual(a, b)
+		})
 	})
 }
 
@@ -83,16 +93,26 @@ export function parsePaymongoWebhookEvent(json: unknown): PaymongoWebhookEvent {
 
 	const referenceNumber =
 		typeof attrs.reference_number === "string" ? attrs.reference_number.trim() : ""
-	const paymentIntentId =
-		(typeof metadata.payment_intent_id === "string" && metadata.payment_intent_id.trim()) ||
-		(typeof metadata.paymentIntentId === "string" && metadata.paymentIntentId.trim()) ||
-		(referenceNumber || null)
+	const nestedMetaSource = [attrs.payment_intent, attrs.checkout_session].find(
+		v => v && typeof v === "object" && (v as { metadata?: unknown }).metadata
+	) as { metadata?: Record<string, unknown> } | undefined
+	const nestedMeta = nestedMetaSource?.metadata ?? {}
+	const metaId = (mm: Record<string, unknown>) =>
+		(typeof mm.payment_intent_id === "string" && mm.payment_intent_id.trim()) ||
+		(typeof mm.paymentIntentId === "string" && mm.paymentIntentId.trim()) ||
+		""
+	const paymentIntentId = metaId(metadata) || metaId(nestedMeta) || (referenceNumber || null)
 
 	const resourceId = typeof resource?.id === "string" ? resource.id : null
+	const nestedCheckout =
+		attrs.checkout_session && typeof attrs.checkout_session === "object"
+			? (attrs.checkout_session as { id?: unknown }).id
+			: null
 	const paymongoLinkId =
 		(resourceId?.startsWith("link_") || resourceId?.startsWith("cs_") ? resourceId : null) ||
 		(typeof attrs.payment_link_id === "string" ? attrs.payment_link_id : null) ||
-		(typeof attrs.checkout_session_id === "string" ? attrs.checkout_session_id : null)
+		(typeof attrs.checkout_session_id === "string" ? attrs.checkout_session_id : null) ||
+		(typeof nestedCheckout === "string" ? nestedCheckout : null)
 
 	const payments = Array.isArray(attrs.payments) ? attrs.payments : []
 	const paidPayment = payments.find(

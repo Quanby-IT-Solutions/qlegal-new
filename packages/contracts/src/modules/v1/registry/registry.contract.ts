@@ -20,6 +20,7 @@ import {
 	ProtestProceedingsSchema,
 	RecordIncompleteActSchema,
 	RefreshRegistryNotarizedDocumentResultSchema,
+	RegistryActingScopeSchema,
 	RegistryActIdSchema,
 	RegistryActSchema,
 	RegistryExportContextSchema,
@@ -41,6 +42,7 @@ export const registryContract = {
 			summary: "List registry acts",
 			tags: ["Registry"],
 		})
+		.input(RegistryActingScopeSchema)
 		.output(z.array(RegistryActSchema)),
 
 	// Static GET paths must be registered before `/registry/{id}` so they are not captured as an act id.
@@ -51,6 +53,7 @@ export const registryContract = {
 			summary: "ENP notarial book statistics for dashboard",
 			tags: ["Registry"],
 		})
+		.input(RegistryActingScopeSchema)
 		.output(EnpRegistryStatsSchema),
 
 	listEnbAccessRequests: oc
@@ -60,6 +63,7 @@ export const registryContract = {
 			summary: "List ENB inspect/copy requests (Rule 24-10-14-SC c)",
 			tags: ["Registry"],
 		})
+		.input(RegistryActingScopeSchema)
 		.output(z.array(EnbAccessRequestSchema)),
 
 	getLedgerSignature: oc
@@ -69,6 +73,7 @@ export const registryContract = {
 			summary: "ENP signature printed on the notarial register certification",
 			tags: ["Registry"],
 		})
+		.input(RegistryActingScopeSchema)
 		.output(EnpLedgerSignatureSchema),
 
 	exportContext: oc
@@ -78,6 +83,7 @@ export const registryContract = {
 			summary: "Facility details printed on the notarial register export (ENF accreditation / NFN)",
 			tags: ["Registry"],
 		})
+		.input(RegistryActingScopeSchema)
 		.output(RegistryExportContextSchema),
 
 	listAdminEnpBooks: oc

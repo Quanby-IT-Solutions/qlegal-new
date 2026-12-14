@@ -35,6 +35,16 @@ describe("secretary navigation", () => {
 	it("keeps billing arrangements out of the enterprise secretary surface", () => {
 		expect(ENTERPRISE_SECRETARY_HREFS.has("/secretary/billing-accounts")).toBe(false)
 	})
+
+	it("exposes the notarial book registry to enterprise secretaries", () => {
+		expect(ENTERPRISE_SECRETARY_HREFS.has("/secretary/registry")).toBe(true)
+		expect(getNavItemsByRole("secretary")).toContainEqual(
+			expect.objectContaining({
+				href: "/secretary/registry",
+				label: "Notarial Book (ENB)",
+			})
+		)
+	})
 })
 
 describe("ENP navigation", () => {

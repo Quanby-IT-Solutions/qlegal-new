@@ -42,7 +42,7 @@ function draftFromSaved(saved: ExternalPaymentDetails | null | undefined): Exter
  * ENP does not select/lock a channel here — the client chooses later.
  */
 export function EnpClientPaymentOptionsPreview({
-	isConsultation,
+	isConsultation: _isConsultation,
 	allowCash,
 	paymongoAvailable = true,
 }: {
@@ -52,7 +52,7 @@ export function EnpClientPaymentOptionsPreview({
 	paymongoAvailable?: boolean
 }) {
 	const options: string[] = []
-	if (isConsultation && paymongoAvailable) {
+	if (paymongoAvailable) {
 		options.push("Card or QR Ph (PayMongo)")
 	}
 	options.push("GCash, Maya, or bank transfer (set up details below)")

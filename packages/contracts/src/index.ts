@@ -701,6 +701,7 @@ export type {
 	EnbAccessRequest,
 	SendCtcQuote,
 	EnpLedgerSignature,
+	RegistryActingScope,
 	RegistryExportContext,
 	EnpRegistryStats,
 	EnpMonthlyActCount,
@@ -718,6 +719,10 @@ export type {
 	SetScpEnbSubmitSchedule,
 	UpsertProtestProceedings,
 	VoidRegistryAct,
+} from "./modules/v1/registry/registry.schema.js"
+export {
+	ActingEnpUserIdSchema,
+	RegistryActingScopeSchema,
 } from "./modules/v1/registry/registry.schema.js"
 export type {
 	CtcComplianceForm,
@@ -1442,6 +1447,20 @@ export {
 	type ConnectEsnappedAccountInput,
 	type EsnappedAccountStatus,
 } from "./modules/v1/esnapped/esnapped-account.schema.js"
+export {
+	AdminPaymongoChildEnpInputSchema,
+	AdminPaymongoChildLinksSchema,
+	AdminSetPaymongoChildLinkInputSchema,
+	LinkPaymongoChildAccountInputSchema,
+	PaymongoChildAccountLinkStatusSchema,
+	PaymongoChildAccountsListSchema,
+	type AdminPaymongoChildEnpInput,
+	type AdminPaymongoChildLinks,
+	type AdminSetPaymongoChildLinkInput,
+	type LinkPaymongoChildAccountInput,
+	type PaymongoChildAccountLinkStatus,
+	type PaymongoChildAccountsList,
+} from "./modules/v1/paymongo/paymongo-child-account.schema.js"
 export type {
 	AttestationTemplate,
 	AttestationTemplateKey,
