@@ -224,13 +224,23 @@ export class RegistryController {
 	}
 
 	@Implement(v1.registry.saveLedgerSignature)
+	@AuditEvent({
+		eventType: "registry.ledger_signature_changed",
+		targetTable: "enp_profiles",
+		targetIdSource: "audit.actingEnpUserId",
+		// Presence only (true = a signature is now on file, false = cleared). Never the image.
+		payloadFields: [{ key: "signatureOnFile", source: "response.imageData", as: "present" }],
+	})
 	async saveLedgerSignature(@Session() session: UserSession) {
 		return implement(v1.registry.saveLedgerSignature).handler(async ({ input, context }) => {
+			// The register signature is printed as the ENP's own on every export and on the monthly
+			// book sent to the Supreme Court, so only the ENP may change it (secretaries get a 403).
 			const enpUserId = await resolveRegistryEnpUserId(
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ enpOnly: true }
 			)
 			return this.service.saveLedgerSignature(enpUserId, input.imageData)
 		})
@@ -299,7 +309,16 @@ export class RegistryController {
 	}
 
 	@Implement(v1.registry.bulkScSync)
-	@AuditEvent({ eventType: "registry.sc_bulk_sync", targetTable: "registry_acts" })
+	@AuditEvent({
+		eventType: "registry.sc_bulk_sync",
+		targetTable: "registry_acts",
+		// Target = the ENP whose book was synced; the acts are in the payload.
+		targetIdParts: [{ label: "enp", source: "audit.actingEnpUserId" }],
+		payloadFields: [
+			{ key: "actIds", source: "body.actIds", as: "ids" },
+			{ key: "actCount", source: "body.actIds", as: "count" },
+		],
+	})
 	async bulkScSync(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.bulkScSync).handler(async ({ input, context }) => {
 			const failAll = (message: string) => ({
@@ -347,6 +366,7 @@ export class RegistryController {
 	}
 
 	@Implement(v1.registry.refreshNotarizedDocument)
+	@AuditEvent({ eventType: "registry.notarized_document_refreshed", targetTable: "registry_acts" })
 	async refreshNotarizedDocument(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.refreshNotarizedDocument).handler(async ({ input, context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(
@@ -496,6 +516,11 @@ export class RegistryController {
 	@AuditEvent({
 		eventType: "registry.monthly_book_emailed",
 		targetTable: "registry_acts",
+		targetIdParts: [
+			{ label: "enp", source: "audit.actingEnpUserId" },
+			{ label: "book", source: "body.bookYearKey" },
+		],
+		payloadFields: [{ key: "bookYearKey", source: "body.bookYearKey" }],
 	})
 	async emailMonthlyNotarialBook(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.emailMonthlyNotarialBook).handler(async ({ input, context }) => {
@@ -514,6 +539,14 @@ export class RegistryController {
 	@AuditEvent({
 		eventType: "registry.monthly_book_submit_requested",
 		targetTable: "registry_acts",
+		targetIdParts: [
+			{ label: "enp", source: "audit.actingEnpUserId" },
+			{ label: "book", source: "body.bookYearKey" },
+		],
+		payloadFields: [
+			{ key: "bookYearKey", source: "body.bookYearKey" },
+			{ key: "destination", source: "body.destination" },
+		],
 	})
 	async submitMonthlyNotarialBook(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.submitMonthlyNotarialBook).handler(async ({ input, context }) => {

@@ -217,4 +217,13 @@ describe("RegistryFiltersToolbar (desktop)", () => {
 		expect(props.onExportPdf).toHaveBeenCalledTimes(1)
 		expect(screen.getByTestId("ledger-signature-dialog")).toBeTruthy()
 	})
+
+	it("hides the ENP signature control when the viewer cannot edit it (secretary)", () => {
+		renderToolbar({ canEditLedgerSignature: false })
+		expect(screen.queryByRole("button", { name: "ENP signature" })).toBeNull()
+		expect(screen.queryByTestId("ledger-signature-dialog")).toBeNull()
+		// Viewing and exporting the register still works.
+		expect(screen.getByRole("button", { name: "Export CSV" })).toBeTruthy()
+		expect(screen.getByRole("button", { name: "Export PDF" })).toBeTruthy()
+	})
 })

@@ -1,9 +1,14 @@
 import { ORPCError } from "@orpc/server"
 import type { UserSession } from "@thallesp/nestjs-better-auth"
+import type { Request } from "express"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { attachAuditActingEnp } from "@/shared/audit/audit-acting-enp"
 
 import { secretaryCanViewForEnp } from "../../secretary/lib/secretary-can-act-for-enp"
+
+export const ENP_ONLY_MESSAGE =
+	"Only the Electronic Notary Public can add, replace or remove the register signature. Secretaries cannot change it."
 
 export type RegistryEnpProfileLookup = {
 	userHasEnpProfile(userId: string): Promise<boolean>
@@ -15,13 +20,36 @@ export type RegistryEnpProfileLookup = {
  * matches registry access (avoids 403 when OpenAPI context omits `request` → `qlegal: null`).
  *
  * Secretaries (ENP or enterprise) may pass `actingEnpUserId` to operate a covered ENP's book
- * with full parity.
+ * with full parity, except for `enpOnly` actions (the ENP's own register signature), which only the
+ * ENP may perform.
+ *
+ * The id that is returned (and so authorised) is recorded on the request for the audit row, so
+ * `audit_events.payload.actingEnpUserId` is never taken from the caller-supplied body.
  */
 export async function resolveRegistryEnpUserId(
 	session: UserSession,
 	context: unknown,
 	registry: RegistryEnpProfileLookup,
-	actingEnpUserId?: string | null
+	actingEnpUserId?: string | null,
+	opts?: { enpOnly?: boolean }
+): Promise<string> {
+	const enpUserId = await resolveRegistryEnpUserIdInner(
+		session,
+		context,
+		registry,
+		actingEnpUserId,
+		opts
+	)
+	attachAuditActingEnp((context as { request?: Request } | null)?.request, enpUserId)
+	return enpUserId
+}
+
+async function resolveRegistryEnpUserIdInner(
+	session: UserSession,
+	context: unknown,
+	registry: RegistryEnpProfileLookup,
+	actingEnpUserId?: string | null,
+	opts?: { enpOnly?: boolean }
 ): Promise<string> {
 	const userId = session.user?.id
 	if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -41,6 +69,9 @@ export async function resolveRegistryEnpUserId(
 	}
 
 	if (qlegal?.role === "secretary") {
+		if (opts?.enpOnly) {
+			throw new ORPCError("FORBIDDEN", { message: ENP_ONLY_MESSAGE })
+		}
 		if (!targetEnp) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Select an ENP (actingEnpUserId) to open their notarial book",

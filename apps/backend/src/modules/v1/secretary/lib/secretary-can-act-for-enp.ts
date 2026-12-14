@@ -41,7 +41,14 @@ export async function secretaryCanActForEnp(
 	return secretaryCoversEnp(secretaryUserId, enpUserId, { enpSecretaryOnly: true })
 }
 
-/** Any secretary (ENP or Enterprise) viewing an ENP's appointments/reviews read-only. */
+/**
+ * Whether a secretary (ENP or Enterprise kind) covers this ENP. Despite the name, this is the
+ * coverage check behind both views and writes: it lets the secretary read the ENP's appointments
+ * and reviews and, through `resolveRegistryEnpUserId`, operate the ENP's notarial register
+ * (create/void acts, SC sync, ENB access, monthly book). Those writes are audited under the
+ * secretary's own account with the ENP they acted for. The one exception is the ENP's register
+ * signature, which only the ENP may change.
+ */
 export async function secretaryCanViewForEnp(
 	secretaryUserId: string,
 	enpUserId: string
