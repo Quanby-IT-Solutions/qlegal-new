@@ -131,7 +131,6 @@ import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
 import {
 	findQsignDocumentAccessForDocuments,
 	type QsignDocumentAccessRow,
@@ -2836,14 +2835,16 @@ export class RegistryService {
 	}
 
 	/**
-	 * DocOnChain passwords come from the project row as before. qsign seals carry their
-	 * verification code here, and the password only when `revealQsignPasswords` is set:
-	 * the stored copy is decrypted server-side for the ENP's own book, never for exports.
+	 * DocOnChain open passwords come from the project row. QSign verification-page
+	 * passwords are never surfaced in the ENB (new seals are passwordless; legacy
+	 * ciphertext stays server-side only). `revealQsignPasswords` is retained for call-site
+	 * compatibility but ignored.
 	 */
 	private async attachDocumentPasswords(
 		acts: RegistryAct[],
 		options: { revealQsignPasswords: boolean }
 	): Promise<RegistryAct[]> {
+		void options.revealQsignPasswords
 		const projectUuids = [
 			...new Set(
 				acts
@@ -2930,10 +2931,6 @@ export class RegistryService {
 			}
 			if (fileId) {
 				const password = passwordByFileKey.get(`${act.enpId}:${fileId}`)
-				if (password) return { ...withQsign, documentPassword: password }
-			}
-			if (qsignAccess && options.revealQsignPasswords) {
-				const password = revealQsignDocumentPassword(qsignAccess.passwordCiphertext)
 				if (password) return { ...withQsign, documentPassword: password }
 			}
 			return withQsign

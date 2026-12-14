@@ -189,7 +189,7 @@ function channelParam(channel: DocumentAccessChannel): string | undefined {
 
 export function fetchDocumentSummary(
 	code: string,
-	token: string,
+	token: string | null,
 	channel: DocumentAccessChannel
 ): Promise<DocumentAccessSummary> {
 	return getJson(
@@ -201,20 +201,26 @@ export function fetchDocumentSummary(
 
 export function fetchDocumentIntegrity(
 	code: string,
-	token: string
+	token: string | null
 ): Promise<DocumentAccessIntegrity> {
 	return getJson(documentAccessUrl(code, "integrity"), token, "The integrity check did not finish.")
 }
 
-export function fetchDocumentHistory(code: string, token: string): Promise<DocumentAccessHistory> {
+export function fetchDocumentHistory(
+	code: string,
+	token: string | null
+): Promise<DocumentAccessHistory> {
 	return getJson(documentAccessUrl(code, "history"), token, "We could not load the history.")
 }
 
-export function fetchDocumentUsers(code: string, token: string): Promise<DocumentAccessUsers> {
+export function fetchDocumentUsers(
+	code: string,
+	token: string | null
+): Promise<DocumentAccessUsers> {
 	return getJson(documentAccessUrl(code, "users"), token, "We could not load the signers.")
 }
 
-async function getBlob(url: string, token: string, fallback: string): Promise<Blob> {
+async function getBlob(url: string, token: string | null, fallback: string): Promise<Blob> {
 	const response = await fetch(url, {
 		method: "GET",
 		credentials: "include",
@@ -227,7 +233,7 @@ async function getBlob(url: string, token: string, fallback: string): Promise<Bl
 
 export function fetchDocumentPdf(
 	code: string,
-	token: string,
+	token: string | null,
 	channel: DocumentAccessChannel,
 	options: { download?: boolean } = {}
 ): Promise<Blob> {
@@ -243,7 +249,7 @@ export function fetchDocumentPdf(
 
 export function fetchCertificateOfCompletion(
 	code: string,
-	token: string,
+	token: string | null,
 	channel: DocumentAccessChannel
 ): Promise<Blob> {
 	return getBlob(

@@ -51,6 +51,8 @@ import {
 	type AdminCreateSecretaryResult,
 	type AdminDailyDocumentAppointmentAnalytics,
 	type AdminDailyDocumentAppointmentAnalyticsInput,
+	type AdminTopEnpsByNotarizationsInput,
+	type AdminTopEnpsByNotarizationsResult,
 	type AdminDoconchainParentOrgSyncResult,
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
@@ -154,7 +156,13 @@ import {
 	findCredentialForLiveOrg,
 	findLiveOrgForCreated,
 } from "@/modules/v1/admin/lib/doconchain-sub-org-identity"
+import {
+	changePct,
+	rangeForEnpPerformancePeriod,
+} from "@/modules/v1/admin/lib/enp-performance-range"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
+import { notarizationLogEmailNotExcluded } from "@/modules/v1/notarization-logs/notarization-log-excluded-enps"
+import { addIsoDays } from "@/modules/v1/notarization-logs/notarization-log-range"
 import { AuthProfileService } from "@/modules/v1/auth-profile/auth-profile.service"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
@@ -6178,6 +6186,90 @@ export class AdminService {
 				declinedRequests: sum("declinedRequests"),
 			},
 			trend,
+		}
+	}
+
+	/**
+	 * Top 10 ENPs by completed registry acts for Daily / Weekly / Yearly Manila windows,
+	 * with prior-period comparison (same audience metric as notarization-logs counts).
+	 */
+	async topEnpsByNotarizations(
+		input: AdminTopEnpsByNotarizationsInput
+	): Promise<AdminTopEnpsByNotarizationsResult> {
+		const range = rangeForEnpPerformancePeriod(input.period)
+
+		const completedConditions = (from: string, to: string) => {
+			const endExclusive = addIsoDays(to, 1)
+			return and(
+				eq(registryActs.completionStatus, "completed"),
+				sql`${registryActs.executedAt} >= ((${from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+				sql`${registryActs.executedAt} < ((${endExclusive}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+				notarizationLogEmailNotExcluded(users.email)
+			)
+		}
+
+		const currentRows = await db
+			.select({
+				userId: registryActs.enpUserId,
+				name: sql<string>`concat_ws(' ', ${enpProfiles.prefix}, ${enpProfiles.firstName}, ${enpProfiles.lastName})`,
+				email: users.email,
+				completed: count(),
+			})
+			.from(registryActs)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
+			.innerJoin(users, eq(users.id, registryActs.enpUserId))
+			.where(completedConditions(range.from, range.to))
+			.groupBy(
+				registryActs.enpUserId,
+				enpProfiles.prefix,
+				enpProfiles.firstName,
+				enpProfiles.lastName,
+				users.email
+			)
+			.orderBy(desc(count()))
+			.limit(10)
+
+		const userIds = currentRows.map(row => row.userId)
+		const priorByUserId = new Map<string, number>()
+		if (userIds.length > 0) {
+			const priorRows = await db
+				.select({
+					userId: registryActs.enpUserId,
+					completed: count(),
+				})
+				.from(registryActs)
+				.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
+				.innerJoin(users, eq(users.id, registryActs.enpUserId))
+				.where(
+					and(completedConditions(range.priorFrom, range.priorTo), inArray(registryActs.enpUserId, userIds))
+				)
+				.groupBy(registryActs.enpUserId)
+			for (const row of priorRows) {
+				priorByUserId.set(row.userId, Number(row.completed) || 0)
+			}
+		}
+
+		const items = currentRows.map((row, index) => {
+			const completed = Number(row.completed) || 0
+			const priorCompleted = priorByUserId.get(row.userId) ?? 0
+			return {
+				rank: index + 1,
+				userId: row.userId,
+				name: row.name.trim() || "Unnamed notary",
+				email: row.email ?? null,
+				completed,
+				priorCompleted,
+				changePct: changePct(completed, priorCompleted),
+			}
+		})
+
+		return {
+			period: range.period,
+			from: range.from,
+			to: range.to,
+			priorFrom: range.priorFrom,
+			priorTo: range.priorTo,
+			items,
 		}
 	}
 

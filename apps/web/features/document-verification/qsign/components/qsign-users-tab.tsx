@@ -15,7 +15,7 @@ import { formatManilaDateTime, formatRoleLabel } from "../lib/format"
 
 interface QsignUsersTabProps {
 	code: string
-	token: string
+	token: string | null
 	onAccessError: (error: unknown) => string
 }
 

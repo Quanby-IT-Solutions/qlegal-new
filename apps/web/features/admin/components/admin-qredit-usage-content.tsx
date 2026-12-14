@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { Csv01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -13,7 +15,8 @@ import {
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
@@ -42,6 +45,7 @@ import {
 } from "@/core/components/ui/table"
 import { useAdminQreditUsageSummaryQuery } from "@/features/admin/api/admin-qredit-usage.hooks"
 import { downloadAdminQreditUsageSummaryCsv } from "@/features/admin/lib/export-admin-qredit-usage"
+import { waiveHistoryHref } from "@/features/admin/lib/waive-history-href"
 import { PostpaidUsageBreakdown } from "@/features/tokens/components/postpaid-usage-breakdown"
 
 const ENP_PAGE_SIZE = 10
@@ -118,6 +122,7 @@ function SummaryCard({
 }
 
 export function AdminQreditUsageContent() {
+	const pathname = usePathname()
 	const [period, setPeriod] = React.useState<AdminQreditUsagePeriodPreset>("month")
 	const [customFrom, setCustomFrom] = React.useState("")
 	const [customTo, setCustomTo] = React.useState("")
@@ -481,6 +486,12 @@ export function AdminQreditUsageContent() {
 															>
 																Monthly usage
 															</Button>
+															<Link
+																href={waiveHistoryHref(item.enp.id, pathname)}
+																className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+															>
+																Waive history
+															</Link>
 															<Button
 																type="button"
 																variant="ghost"

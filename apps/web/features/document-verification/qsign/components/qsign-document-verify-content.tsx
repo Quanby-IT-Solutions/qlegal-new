@@ -31,13 +31,13 @@ type Phase =
 	| { kind: "done"; result: DocumentVerificationResult }
 
 /**
- * The gated record under the public card: the document password (full record) or the
- * Tier 2 email code (sealed PDF only, labelled with the verified email and session).
+ * The gated record under the public card: signed-in party cookie / legacy password (full
+ * record) or the Tier 2 email code (sealed PDF only).
  */
 type FullRecord =
 	| { kind: "closed" }
 	| { kind: "locked" }
-	| { kind: "open"; token: string; password?: string }
+	| { kind: "open"; token: string | null; password?: string }
 	| { kind: "code" }
 	| { kind: "verifier"; verified: VerifierCodeVerifyResult }
 
@@ -56,8 +56,8 @@ interface QsignDocumentVerifyContentProps {
  * Tier 1: scanning or typing the code shows VERIFIED and the public notarial record with
  * no password, and logs a verification session. Below it, while the principal's view
  * setting allows it, Tier 2 lets a verifier open the sealed PDF with an email one-time
- * code. The parties (and the ENP from the notarial book, `?via=enb`) keep opening the full
- * document, history, signers and certificate with the document password, whatever the setting.
+ * code. Signed-in parties and the ENP (`?via=enb`) open the full record via session cookie.
+ * Legacy packages that still have a verification-page password keep that unlock path.
  */
 export function QsignDocumentVerifyContent({
 	code,
@@ -83,10 +83,20 @@ export function QsignDocumentVerifyContent({
 				if (cancelled) return
 				setPhase({ kind: "done", result })
 				if (result.status !== "verified") return
-				// The password path (and a stored unlock token) works whatever the view setting.
 				const token = readStoredAccessToken(result.verificationCode)
-				if (token) setFull({ kind: "open", token })
-				else if (channel === "enb") setFull({ kind: "locked" })
+				if (token) {
+					setFull({ kind: "open", token })
+					return
+				}
+				// Signed-in ENP/party: open with cookie auth (no password token).
+				if (result.fullDocumentView.viewerIsParty) {
+					setFull({ kind: "open", token: null })
+					return
+				}
+				// ENB without a party session: legacy password gate only when one exists.
+				if (channel === "enb" && result.hasDocumentPassword !== false) {
+					setFull({ kind: "locked" })
+				}
 			},
 			error => {
 				if (cancelled) return
@@ -108,11 +118,17 @@ export function QsignDocumentVerifyContent({
 	}, [code, attempt])
 
 	const verified = phase.kind === "done" && phase.result.status === "verified" ? phase.result : null
+	/** Older backends omit the flag; treat missing as legacy (password path still offered). */
+	const hasDocumentPassword = verified?.hasDocumentPassword !== false
 
 	const relock = React.useCallback(() => {
 		if (verified) clearAccessToken(verified.verificationCode)
-		setFull(prev => (prev.kind === "open" ? { kind: "locked" } : prev))
-	}, [verified])
+		// Fall back to the password card only for legacy packages that still have one.
+		setFull(prev => {
+			if (prev.kind !== "open") return prev
+			return hasDocumentPassword ? { kind: "locked" } : { kind: "closed" }
+		})
+	}, [verified, hasDocumentPassword])
 
 	const openPanel = React.useCallback((next: FullRecord) => {
 		moveFocus.current = true
@@ -197,6 +213,7 @@ export function QsignDocumentVerifyContent({
 					<div className="mx-auto w-full max-w-3xl">
 						<QsignViewDocumentOptions
 							view={result.fullDocumentView}
+							hasDocumentPassword={result.hasDocumentPassword !== false}
 							onRequestCode={() => openPanel({ kind: "code" })}
 							onUsePassword={() => openPanel({ kind: "locked" })}
 							returnFocusTo={returnFocusTo}
@@ -207,9 +224,13 @@ export function QsignDocumentVerifyContent({
 						code={result.verificationCode}
 						verificationSessionId={result.verificationSessionId}
 						channel={scanChannel}
-						onVerified={verified => openPanel({ kind: "verifier", verified })}
+						onVerified={verifiedCode => openPanel({ kind: "verifier", verified: verifiedCode })}
 						onCancel={() => backToOptions("code")}
-						onUsePassword={() => openPanel({ kind: "locked" })}
+						onUsePassword={
+							result.hasDocumentPassword !== false
+								? () => openPanel({ kind: "locked" })
+								: undefined
+						}
 					/>
 				) : full.kind === "verifier" ? (
 					<QsignVerifierDocumentView
@@ -229,7 +250,7 @@ export function QsignDocumentVerifyContent({
 					/>
 				) : (
 					<QsignDocumentVerification
-						key={full.token}
+						key={full.token ?? "party-session"}
 						code={result.verificationCode}
 						token={full.token}
 						password={full.password}

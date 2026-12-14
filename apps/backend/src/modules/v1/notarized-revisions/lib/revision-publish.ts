@@ -42,7 +42,7 @@ export type PublishCommit = {
 	verificationCode: string
 	fileObjectId: string
 	sha256: string
-	/** Reused verify-page password (null: a new one is generated). */
+	/** Reused legacy verify-page password (null: passwordless access, no mint). */
 	password: string | null
 	effectiveInput: Parameters<typeof renderSnapshotValues>[0]["input"]
 	layoutVersion: number
@@ -232,7 +232,7 @@ export async function commitRevisionPublish(input: PublishCommit): Promise<Publi
 					platformSeal: input.platformSealed,
 					padesLevel: input.padesLevel,
 					...(input.pdfa ? { pdfa: input.pdfa } : {}),
-					passwordRotated: !input.password,
+					passwordRotated: Boolean(input.base.passwordHash?.trim()) && !input.password,
 					...(input.certificateAudit ?? {}),
 					actorRole: "super_admin",
 				}),

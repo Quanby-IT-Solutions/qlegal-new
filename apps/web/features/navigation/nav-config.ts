@@ -425,6 +425,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "ENP Performance",
+		shortLabel: "ENP perf",
+		href: "/admin/enp-performance" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "DocOnChain credits",
 		shortLabel: "DC credits",
 		href: "/admin/doconchain-credits" as Route,

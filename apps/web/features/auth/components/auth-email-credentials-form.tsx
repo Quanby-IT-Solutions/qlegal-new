@@ -68,6 +68,7 @@ export function AuthEmailCredentialsForm({
 	const error = isRegister ? registerMutation.error : loginMutation.error
 	const [hasConsented, setHasConsented] = React.useState(false)
 	const [googlePhoneError, setGooglePhoneError] = React.useState<string | null>(null)
+	const [submitAttempted, setSubmitAttempted] = React.useState(false)
 	const busy = isPending || googlePending
 
 	const form = useForm({
@@ -81,12 +82,8 @@ export function AuthEmailCredentialsForm({
 			password: "",
 		},
 		validators: {
-			onSubmit: ({ value }) => {
-				const result = (isRegister ? RegisterSchema : LoginSchema).safeParse(
-					isRegister ? value : { email: value.email, password: value.password }
-				)
-				if (!result.success) return result.error
-			},
+			// Standard Schema so TanStack Form maps issues onto field meta.errors.
+			onSubmit: isRegister ? RegisterSchema : LoginSchema,
 		},
 		onSubmit: async ({ value }) => {
 			try {
@@ -109,6 +106,9 @@ export function AuthEmailCredentialsForm({
 		},
 	})
 
+	const fieldInvalid = (meta: { isTouched: boolean; isValid: boolean }) =>
+		(meta.isTouched || submitAttempted) && !meta.isValid
+
 	const handleGoogleClick = () => {
 		if (!onGoogleSignIn) return
 		const phone = form.getFieldValue("phone")
@@ -130,9 +130,11 @@ export function AuthEmailCredentialsForm({
 	return (
 		<form
 			className={cn("flex flex-col gap-2.5", className)}
+			noValidate
 			onSubmit={e => {
 				e.preventDefault()
 				if (isRegister && !hasConsented) return
+				setSubmitAttempted(true)
 				void form.handleSubmit()
 			}}
 		>
@@ -156,8 +158,7 @@ export function AuthEmailCredentialsForm({
 						<form.Field
 							name="phone"
 							children={field => {
-								const isInvalid =
-									(field.state.meta.isTouched && !field.state.meta.isValid) || Boolean(googlePhoneError)
+								const isInvalid = fieldInvalid(field.state.meta) || Boolean(googlePhoneError)
 								return (
 									<Field
 										data-invalid={isInvalid}
@@ -236,7 +237,7 @@ export function AuthEmailCredentialsForm({
 							<form.Field
 								name="firstName"
 								children={field => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									const isInvalid = fieldInvalid(field.state.meta)
 									return (
 										<Field data-invalid={isInvalid}>
 											<FieldLabel htmlFor="auth-first-name" className={labelClassName}>
@@ -264,7 +265,7 @@ export function AuthEmailCredentialsForm({
 							<form.Field
 								name="lastName"
 								children={field => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									const isInvalid = fieldInvalid(field.state.meta)
 									return (
 										<Field data-invalid={isInvalid}>
 											<FieldLabel htmlFor="auth-last-name" className={labelClassName}>
@@ -292,7 +293,7 @@ export function AuthEmailCredentialsForm({
 							<form.Field
 								name="middleName"
 								children={field => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									const isInvalid = fieldInvalid(field.state.meta)
 									return (
 										<Field data-invalid={isInvalid}>
 											<FieldLabel htmlFor="auth-middle-name" className={labelClassName}>
@@ -319,7 +320,7 @@ export function AuthEmailCredentialsForm({
 							<form.Field
 								name="suffix"
 								children={field => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									const isInvalid = fieldInvalid(field.state.meta)
 									return (
 										<Field data-invalid={isInvalid}>
 											<FieldLabel htmlFor="auth-suffix" className={labelClassName}>
@@ -347,7 +348,7 @@ export function AuthEmailCredentialsForm({
 						<form.Field
 							name="email"
 							children={field => {
-								const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+								const isInvalid = fieldInvalid(field.state.meta)
 								return (
 									<Field
 										data-invalid={isInvalid}
@@ -381,7 +382,7 @@ export function AuthEmailCredentialsForm({
 					<form.Field
 						name="email"
 						children={field => {
-							const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+							const isInvalid = fieldInvalid(field.state.meta)
 							return (
 								<Field
 									data-invalid={isInvalid}
@@ -415,7 +416,7 @@ export function AuthEmailCredentialsForm({
 				<form.Field
 					name="password"
 					children={field => {
-						const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+						const isInvalid = fieldInvalid(field.state.meta)
 						return (
 							<Field
 								data-invalid={isInvalid}

@@ -255,8 +255,17 @@ export const AdminIdentityAuditSchema = z.object({
 	outreachEmailCount: z.number().int().nonnegative(),
 })
 
+/** Why HyperVerge's manually_declined decision should land on the user. */
+export const AdminManualDeclineReasonSchema = z.enum(["face_dedupe", "plain_decline"])
+export type AdminManualDeclineReason = z.infer<typeof AdminManualDeclineReasonSchema>
+
 export const AdminSyncIdentityAuditSchema = z.object({
 	id: z.string().min(1),
+	/**
+	 * Required when HyperVerge's status is manually_declined: face duplicate vs other decline.
+	 * Omitted on the first sync probe; returned as `needs_decline_reason` until provided.
+	 */
+	manualDeclineReason: AdminManualDeclineReasonSchema.optional(),
 })
 
 export const AdminSyncIdentityAuditResultSchema = z.object({
@@ -266,6 +275,7 @@ export const AdminSyncIdentityAuditResultSchema = z.object({
 		"not_found",
 		"artifacts_synced",
 		"artifacts_unavailable",
+		"needs_decline_reason",
 	]),
 	status: z.string().optional(),
 })
@@ -952,6 +962,33 @@ export const AdminDailyDocumentAppointmentAnalyticsSchema = z.object({
 	trend: z.array(AdminDailyDocumentAppointmentTrendPointSchema),
 })
 
+/** Superadmin Top 10 ENPs by completed notarizations (registry acts). */
+export const AdminEnpPerformancePeriodEnum = z.enum(["daily", "weekly", "monthly", "yearly"])
+
+export const AdminTopEnpsByNotarizationsInputSchema = z.object({
+	period: AdminEnpPerformancePeriodEnum.default("daily"),
+})
+
+export const AdminTopEnpByNotarizationsItemSchema = z.object({
+	rank: z.number().int().positive(),
+	userId: z.string(),
+	name: z.string(),
+	email: z.string().nullable(),
+	completed: z.number().int().nonnegative(),
+	priorCompleted: z.number().int().nonnegative(),
+	/** Percent change vs prior period; null when prior is 0 and current > 0. */
+	changePct: z.number().nullable(),
+})
+
+export const AdminTopEnpsByNotarizationsResultSchema = z.object({
+	period: AdminEnpPerformancePeriodEnum,
+	from: z.string(),
+	to: z.string(),
+	priorFrom: z.string(),
+	priorTo: z.string(),
+	items: z.array(AdminTopEnpByNotarizationsItemSchema),
+})
+
 export type ChatbotKnowledgeItem = z.infer<typeof ChatbotKnowledgeItemSchema>
 export type AdminListChatbotKnowledgeInput = z.infer<typeof AdminListChatbotKnowledgeInputSchema>
 export type AdminListChatbotKnowledgeResult = z.infer<typeof AdminListChatbotKnowledgeResultSchema>
@@ -987,6 +1024,12 @@ export type AdminDailyDocumentAppointmentAnalytics = z.infer<
 >
 export type AdminDailyDocumentAppointmentTrendPoint = z.infer<
 	typeof AdminDailyDocumentAppointmentTrendPointSchema
+>
+export type AdminEnpPerformancePeriod = z.infer<typeof AdminEnpPerformancePeriodEnum>
+export type AdminTopEnpsByNotarizationsInput = z.infer<typeof AdminTopEnpsByNotarizationsInputSchema>
+export type AdminTopEnpByNotarizationsItem = z.infer<typeof AdminTopEnpByNotarizationsItemSchema>
+export type AdminTopEnpsByNotarizationsResult = z.infer<
+	typeof AdminTopEnpsByNotarizationsResultSchema
 >
 export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
 

@@ -38,6 +38,10 @@ export const QSIGN_DOCUMENT_ACCESS_MIGRATION = "20261115100000_qsign_document_ac
  */
 export const QSIGN_DOCUMENT_ACCESS_VIEW_MIGRATION = "20261115500000_qsign_verifier_view_setting"
 
+/** New seals are passwordless: password_hash may be null. */
+export const QSIGN_DOCUMENT_ACCESS_PASSWORD_NULLABLE_MIGRATION =
+	"20261213230000_qsign_document_access_password_hash_nullable"
+
 /** Drop before quicksign_projects, file_objects and users. The access row references all three. */
 export const DROP_QSIGN_DOCUMENT_ACCESS_SQL = "DROP TABLE IF EXISTS qsign_document_access CASCADE;"
 
@@ -87,12 +91,13 @@ function accessTableStatements(source: string): string[] {
 
 /**
  * The access table from 20261115100000, then the verifier-view columns from
- * 20261115500000. Events stay out: no exercised path inserts them.
+ * 20261115500000, then password_hash nullable. Events stay out: no exercised path inserts them.
  */
 export function qsignDocumentAccessCreateSql(sources?: {
 	access?: string
 	view?: string
 	revisions?: string
+	passwordNullable?: string
 }): string {
 	const created = accessTableStatements(
 		sources?.access ?? migrationSql(QSIGN_DOCUMENT_ACCESS_MIGRATION)
@@ -108,7 +113,15 @@ export function qsignDocumentAccessCreateSql(sources?: {
 	const revisions = qsignDocumentAccessRevisionStatements(
 		sources?.revisions ?? migrationSql(QSIGN_NOTARIZED_REVISIONS_MIGRATION)
 	)
-	return [...created, ...view, ...revisions].join("\n\n")
+	const passwordNullable = sqlStatements(
+		sources?.passwordNullable ?? migrationSql(QSIGN_DOCUMENT_ACCESS_PASSWORD_NULLABLE_MIGRATION)
+	)
+	if (passwordNullable.length !== 1) {
+		throw new Error(
+			`Expected 1 password_hash nullable statement, found ${passwordNullable.length}`
+		)
+	}
+	return [...created, ...view, ...revisions, ...passwordNullable].join("\n\n")
 }
 
 /** T-015: corrected copies (qsign_render_snapshots, revisions, the supersede chain). */
@@ -244,6 +257,15 @@ export function assertColumnNullability(input: {
 	columns: readonly { sqlName: string; schemaNotNull: boolean }[]
 }): void {
 	const parsed = createTableColumnNotNull(input.createSql, input.table)
+	// Expand migrations may DROP NOT NULL after CREATE; treat those as nullable.
+	const dropNotNull = new RegExp(
+		`ALTER TABLE\\s+"?${input.table}"?\\s+ALTER COLUMN\\s+"?([a-z0-9_]+)"?\\s+DROP NOT NULL`,
+		"gi"
+	)
+	for (const match of input.createSql.matchAll(dropNotNull)) {
+		const column = match[1]
+		if (column) parsed.set(column, false)
+	}
 	const problems: string[] = []
 	for (const column of input.columns) {
 		const migrationNotNull = parsed.get(column.sqlName)

@@ -124,8 +124,8 @@ export function IdentityVerificationCard({
 	const awaitingReview = profile.identityStatus === "pending" && !duplicateBlocked
 	const canStart =
 		!awaitingReview &&
-		(duplicateBlocked ||
-			profile.identityStatus === "unverified" ||
+		!duplicateBlocked &&
+		(profile.identityStatus === "unverified" ||
 			profile.identityStatus === "rejected" ||
 			profile.identityStatus === "expired" ||
 			govIdBlocked)
@@ -133,7 +133,7 @@ export function IdentityVerificationCard({
 	const description = KYC_VERIFICATION_TEMPORARILY_DISABLED
 		? KYC_VERIFICATION_COMING_SOON_MESSAGE
 		: duplicateBlocked
-			? `${IDENTITY_DUPLICATE_BLOCKED_TITLE}. Your last verification was blocked — you can try again.`
+			? `${IDENTITY_DUPLICATE_BLOCKED_TITLE}. Sign in with your existing verified account.`
 			: renewalPending
 				? identityRenewalCopy(profile).description
 				: profile.identityStatus === "pending"
@@ -233,11 +233,9 @@ export function IdentityVerificationCard({
 						? "Coming soon"
 						: hv.isLoading
 							? "Opening verification…"
-							: duplicateBlocked
-								? "Try again"
-								: govIdBlocked
-									? "Verify with renewed ID"
-									: "Start verification"}
+							: govIdBlocked
+								? "Verify with renewed ID"
+								: "Start verification"}
 				</Button>
 			) : null}
 			{hv.error && !identityVerified && !duplicateBlocked ? (

@@ -316,6 +316,7 @@ export class PostpaidController {
 				return runOrpcHandler(() =>
 					this.service.adminApproveWaiveRequest({
 						requestId: input.requestId,
+						reason: input.reason,
 						actorUserId,
 						actorRole,
 						expectedStatus: input.expectedStatus,

@@ -4074,6 +4074,8 @@ export const postpaidWaiveRequests = createTable(
 			.text("decided_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		decidedAt: t.timestamp("decided_at"),
+		/** Admin remarks recorded when approving (shown to the ENP). */
+		approvedReason: t.text("approved_reason"),
 		rejectedReason: t.text("rejected_reason"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -5357,10 +5359,11 @@ export const userSavedSignatures = createTable(
  *
  * `verificationCode` is the canonical 10-symbol code (no `QS-` prefix or dashes) the
  * certificate QR and its PDF link point at: `{origin}/verify/document/QS-XXXXX-XXXXX`.
- * The open-password is kept twice: `passwordHash` (better-auth scrypt) is the only thing
- * the unlock endpoint compares against, and `passwordCiphertext` is an AES-256-GCM
- * envelope under `DATA_ENCRYPTION_KEY` so the ENB can show and copy it to its own ENP.
- * The sealed PDF itself is never encrypted or re-saved; that would break its signatures.
+ * Legacy packages keep a verification-page password as `passwordHash` (better-auth scrypt)
+ * plus optional `passwordCiphertext` (AES-256-GCM under `DATA_ENCRYPTION_KEY`). New seals
+ * leave both null: parties and the ENP open via signed-in session; others use the Tier 2
+ * email code. The sealed PDF itself is never encrypted or re-saved; that would break its
+ * signatures.
  */
 export const qsignDocumentAccess = createTable(
 	"qsign_document_access",
@@ -5388,8 +5391,12 @@ export const qsignDocumentAccess = createTable(
 			.references(() => users.id, { onDelete: "restrict" }),
 		/** SHA-256 hex of the sealed package, as published at seal time. */
 		sha256: t.text("sha256").notNull(),
-		passwordHash: t.text("password_hash").notNull(),
-		/** Null only when `DATA_ENCRYPTION_KEY` was unset outside production at seal time. */
+		/**
+		 * Legacy verification-page password hash. Null on new seals (passwordless): unlock
+		 * by password is unavailable; parties use sign-in and others the Tier 2 email code.
+		 */
+		passwordHash: t.text("password_hash"),
+		/** Null when passwordless, or when `DATA_ENCRYPTION_KEY` was unset outside prod at seal. */
 		passwordCiphertext: t.text("password_ciphertext"),
 		sealedAt: t.timestamp("sealed_at").notNull(),
 		/**

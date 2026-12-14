@@ -128,20 +128,37 @@ export async function persistKycIdentityPatch(
 	await executor.update(clientProfiles).set(patch).where(eq(clientProfiles.userId, userId))
 }
 
+type KycSiblingRow = {
+	latestHypervergeTxnId: string | null
+	identityStatus?: "unverified" | "pending" | "verified" | "failed"
+}
+
 /**
  * Write the decision to the displayed row. If the other row still points at this transaction,
  * keep it on the same decision so a later role change does not revive the review.
+ *
+ * When ENP verification succeeds and the sibling client row is not yet verified, mirror the
+ * verified identity onto the client so ENPs who later book/join as principal are not blocked.
  */
 export async function persistDisplayedKycIdentity(
 	target: DisplayedKycTarget,
 	userId: string,
 	txnId: string,
 	patch: KycIdentityPatch,
-	sibling: { latestHypervergeTxnId: string | null } | undefined,
+	sibling: KycSiblingRow | undefined,
 	executor: IdentityExecutor = db
 ): Promise<void> {
 	await persistKycIdentityPatch(target.kind, userId, patch, executor)
-	if (!sibling || sibling.latestHypervergeTxnId !== txnId || !("identityStatus" in patch)) return
+	if (!sibling || !("identityStatus" in patch)) return
+
+	const sameTxnMirror = sibling.latestHypervergeTxnId === txnId
+	const enpVerifiedOntoUnverifiedClient =
+		target.kind === "enp" &&
+		patch.identityStatus === "verified" &&
+		sibling.identityStatus !== "verified"
+
+	if (!sameTxnMirror && !enpVerifiedOntoUnverifiedClient) return
+
 	const mirror: KycIdentityPatch = { ...patch }
 	delete mirror.retakeCount
 	const siblingKind: DisplayedKycKind = target.kind === "enp" ? "client" : "enp"

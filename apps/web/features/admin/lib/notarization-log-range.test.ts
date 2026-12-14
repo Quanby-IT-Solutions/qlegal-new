@@ -1,4 +1,10 @@
-import { addIsoDays, formatRangeLabel, manilaToday, rangeForPreset } from "./notarization-log-range"
+import {
+	addIsoDays,
+	formatRangeLabel,
+	manilaToday,
+	presetForRange,
+	rangeForPreset,
+} from "./notarization-log-range"
 
 describe("notarization log range", () => {
 	it("treats Manila midnight as the next calendar day after 16:00 UTC", () => {
@@ -14,6 +20,13 @@ describe("notarization log range", () => {
 
 	it("rolls a date across a month boundary", () => {
 		expect(addIsoDays("2026-10-01", -1)).toBe("2026-09-30")
+	})
+
+	it("maps matching windows to presets and others to custom", () => {
+		const now = new Date("2026-10-20T02:00:00.000Z")
+		expect(presetForRange("2026-10-20", "2026-10-20", now)).toBe("today")
+		expect(presetForRange("2026-10-01", "2026-10-20", now)).toBe("month")
+		expect(presetForRange("2026-01-01", "2026-10-20", now)).toBe("custom")
 	})
 
 	it("labels a single day and a range", () => {

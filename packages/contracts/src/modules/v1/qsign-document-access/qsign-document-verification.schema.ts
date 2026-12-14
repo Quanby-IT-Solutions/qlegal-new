@@ -7,8 +7,8 @@ import { z } from "zod"
  * QR (or typing the code) shows VERIFIED plus the public notarial metadata below. Every
  * call is logged as one verification session (`V-YYYYMMDD-XXXXX`).
  *
- * Opening the full document is a separate, gated step (today: the parties' password
- * gate under `/document-access`; later the Tier 2 email one-time code).
+ * Opening the full document is a separate, gated step: signed-in parties/ENP, the
+ * Tier 2 email one-time code, or (legacy packages only) the document password.
  */
 
 /** How the verifier reached the page; `qr_link` is the QR / printed link default. */
@@ -23,8 +23,8 @@ export const DocumentVerificationPartySchema = z.object({
 /**
  * The principal's consent for verifiers to open the full document from Tier 1:
  * `always` (default), `24h` / `1w` (a window from when it was chosen) or `off`.
- * It governs only the public verifier path; the document password (and a party's
- * sign-in) always opens the document, whatever the setting.
+ * It governs only the public verifier path; a party's sign-in (and a legacy document
+ * password, when one exists) always opens the document, whatever the setting.
  */
 export const VerifierViewModeEnum = z.enum(["always", "24h", "1w", "off"])
 
@@ -87,6 +87,12 @@ export const DocumentVerificationVerifiedSchema = z.object({
 		/** The signed-in visitor is a party or the ENP (never locked out by it). */
 		viewerIsParty: z.boolean(),
 	}),
+	/**
+	 * Legacy packages keep a verification-page password. New seals are passwordless:
+	 * hide the password option and do not ask for one. Optional for blue/green: older
+	 * backends omit it and clients treat that as true (show the password path).
+	 */
+	hasDocumentPassword: z.boolean().optional().default(true),
 	/** T-015 corrected-copy chain. Absent from servers that predate it. */
 	revision: DocumentRevisionInfoSchema.nullable().optional(),
 })

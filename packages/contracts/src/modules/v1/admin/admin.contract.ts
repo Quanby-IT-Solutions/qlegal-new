@@ -58,6 +58,8 @@ import {
 	AdminCreateSecretaryResultSchema,
 	AdminDailyDocumentAppointmentAnalyticsInputSchema,
 	AdminDailyDocumentAppointmentAnalyticsSchema,
+	AdminTopEnpsByNotarizationsInputSchema,
+	AdminTopEnpsByNotarizationsResultSchema,
 	AdminDashboardStatsSchema,
 	AdminDoconchainDeleteSubOrgMemberSchema,
 	AdminDoconchainDeleteSubOrgSchema,
@@ -990,6 +992,16 @@ export const adminContract = {
 		})
 		.input(AdminDailyDocumentAppointmentAnalyticsInputSchema)
 		.output(AdminDailyDocumentAppointmentAnalyticsSchema),
+
+	topEnpsByNotarizations: oc
+		.route({
+			method: "GET",
+			path: "/admin/analytics/top-enps-by-notarizations",
+			summary: "Top 10 ENPs by completed notarizations for daily, weekly, monthly, or yearly Manila windows",
+			tags: ["Admin"],
+		})
+		.input(AdminTopEnpsByNotarizationsInputSchema)
+		.output(AdminTopEnpsByNotarizationsResultSchema),
 
 	listChatbotKnowledge: oc
 		.route({

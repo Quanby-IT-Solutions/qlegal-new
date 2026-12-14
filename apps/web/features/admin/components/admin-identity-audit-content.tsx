@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import type {
 	AdminIdentityAudit,
+	AdminManualDeclineReason,
 	AdminNotifyIdentityAuditResult,
 	AdminSyncIdentityAuditResult,
 } from "@repo/contracts"
@@ -20,7 +21,17 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import {
 	Select,
 	SelectContent,
@@ -127,6 +138,9 @@ function manualIdHref(entry: AdminIdentityAudit): string {
 }
 
 function announceSyncResult(entry: AdminIdentityAudit, outcome: AdminSyncIdentityAuditResult) {
+	if (outcome.result === "needs_decline_reason") {
+		return
+	}
 	if (outcome.result === "artifacts_synced") {
 		toast.success(`${entry.userName}: ID images and details saved from HyperVerge`)
 	} else if (outcome.result === "artifacts_unavailable") {
@@ -173,6 +187,8 @@ export function AdminIdentityAuditContent() {
 	const [search, setSearch] = React.useState("")
 	const deferredSearch = React.useDeferredValue(search)
 	const [page, setPage] = React.useState(0)
+	const [declinePrompt, setDeclinePrompt] = React.useState<AdminIdentityAudit | null>(null)
+	const [declineReason, setDeclineReason] = React.useState<AdminManualDeclineReason | "">("")
 
 	const searchQuery = deferredSearch.trim().toLowerCase()
 
@@ -210,15 +226,44 @@ export function AdminIdentityAuditContent() {
 		if (page !== safePage) setPage(safePage)
 	}, [page, safePage])
 
-	const handleSync = (entry: AdminIdentityAudit) => {
+	const runSync = (
+		entry: AdminIdentityAudit,
+		manualDeclineReason?: AdminManualDeclineReason
+	) => {
 		syncAudit.mutate(
-			{ id: entry.id },
+			{ id: entry.id, ...(manualDeclineReason ? { manualDeclineReason } : {}) },
 			{
-				onSuccess: outcome => announceSyncResult(entry, outcome),
+				onSuccess: outcome => {
+					if (outcome.result === "needs_decline_reason") {
+						setDeclineReason("")
+						setDeclinePrompt(entry)
+						return
+					}
+					setDeclinePrompt(null)
+					setDeclineReason("")
+					announceSyncResult(entry, outcome)
+				},
 				onError: err =>
 					toast.error(err instanceof Error ? err.message : "Could not sync from HyperVerge"),
 			}
 		)
+	}
+
+	const handleSync = (entry: AdminIdentityAudit) => {
+		if (entry.status === "manually_declined") {
+			setDeclineReason("")
+			setDeclinePrompt(entry)
+			return
+		}
+		runSync(entry)
+	}
+
+	const handleConfirmDeclineReason = () => {
+		if (!declinePrompt || !declineReason) {
+			toast.error("Choose whether this is a face duplicate or another decline.")
+			return
+		}
+		runSync(declinePrompt, declineReason)
 	}
 
 	const handleNotify = (entry: AdminIdentityAudit) => {
@@ -458,6 +503,71 @@ export function AdminIdentityAuditContent() {
 					</>
 				)}
 			</CardContent>
+
+			<Dialog
+				open={declinePrompt !== null}
+				onOpenChange={open => {
+					if (!open) {
+						setDeclinePrompt(null)
+						setDeclineReason("")
+					}
+				}}
+			>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Why was this KYC declined?</DialogTitle>
+						<DialogDescription>
+							{declinePrompt
+								? `HyperVerge marked ${declinePrompt.userName}'s verification as manually declined. Choose how it should appear for the user.`
+								: "Choose how this decline should appear for the user."}
+						</DialogDescription>
+					</DialogHeader>
+					<RadioGroup
+						value={declineReason}
+						onValueChange={value => setDeclineReason(value as AdminManualDeclineReason)}
+						className="gap-3"
+					>
+						<label className="hover:bg-muted/50 flex cursor-pointer items-start gap-3 rounded-md border p-3">
+							<RadioGroupItem value="face_dedupe" className="mt-0.5" />
+							<span className="space-y-1">
+								<Label className="font-medium">Face duplicate</Label>
+								<p className="text-muted-foreground text-sm">
+									Tell the user to sign in with their existing verified account.
+								</p>
+							</span>
+						</label>
+						<label className="hover:bg-muted/50 flex cursor-pointer items-start gap-3 rounded-md border p-3">
+							<RadioGroupItem value="plain_decline" className="mt-0.5" />
+							<span className="space-y-1">
+								<Label className="font-medium">Other decline</Label>
+								<p className="text-muted-foreground text-sm">
+									Normal KYC failure — the user can try verification again.
+								</p>
+							</span>
+						</label>
+					</RadioGroup>
+					<DialogFooter>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => {
+								setDeclinePrompt(null)
+								setDeclineReason("")
+							}}
+							disabled={syncAudit.isPending}
+						>
+							Cancel
+						</Button>
+						<Button
+							type="button"
+							onClick={handleConfirmDeclineReason}
+							disabled={!declineReason || syncAudit.isPending}
+						>
+							{syncAudit.isPending ? "Applying…" : "Apply decline"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</Card>
 	)
 }

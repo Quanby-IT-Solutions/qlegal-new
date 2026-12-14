@@ -1008,6 +1008,7 @@ function waiveRequest(overrides: Row = {}) {
 		refundProofFileObjectId: null,
 		decidedByUserId: null,
 		decidedAt: null,
+		approvedReason: null,
 		rejectedReason: null,
 		createdAt: new Date("2026-10-15T00:00:00Z"),
 		updatedAt: new Date("2026-10-15T00:00:00Z"),
@@ -1306,9 +1307,25 @@ describe("PostpaidService waive requests", () => {
 		expect(calls.some(c => c.op === "insert")).toBe(false)
 	})
 
+	it("requires remarks when approving a waive", async () => {
+		const { svc } = makeService()
+		await expect(
+			svc.adminApproveWaiveRequest({
+				requestId: "wr-1",
+				reason: "   ",
+				actorUserId: "admin-1",
+			})
+		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+		expect(calls.some(c => c.op === "update")).toBe(false)
+	})
+
 	it("approves an unbilled waive by zeroing postpaid tokens and unbilled wallet debt", async () => {
 		const { svc, tokens, events, email } = makeService()
-		const approved = waiveRequest({ status: "approved", decidedByUserId: "admin-1" })
+		const approved = waiveRequest({
+			status: "approved",
+			decidedByUserId: "admin-1",
+			approvedReason: "Verified no-show",
+		})
 		results.push(
 			[waiveRequest()], // lock request
 			[ledgerDebit()], // lock ledger
@@ -1324,8 +1341,12 @@ describe("PostpaidService waive requests", () => {
 		)
 
 		await expect(
-			svc.adminApproveWaiveRequest({ requestId: "wr-1", actorUserId: "admin-1" })
-		).resolves.toMatchObject({ status: "approved" })
+			svc.adminApproveWaiveRequest({
+				requestId: "wr-1",
+				reason: " Verified no-show ",
+				actorUserId: "admin-1",
+			})
+		).resolves.toMatchObject({ status: "approved", approvedReason: "Verified no-show" })
 
 		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
 		expect(updates[0]).toMatchObject({ postpaidTokens: 0 })
@@ -1333,6 +1354,7 @@ describe("PostpaidService waive requests", () => {
 		expect(updates[2]).toMatchObject({
 			status: "approved",
 			decidedByUserId: "admin-1",
+			approvedReason: "Verified no-show",
 		})
 		expect(tokens.emitWalletBalance).toHaveBeenCalledWith("enp-1", "ws-1")
 		expect(events.emitToUser).toHaveBeenCalledWith(
@@ -1343,7 +1365,11 @@ describe("PostpaidService waive requests", () => {
 		expect(email.sendTransactional).toHaveBeenCalledWith(
 			"enp@test.ph",
 			"postpaid_waive_decided",
-			expect.objectContaining({ approved: "true", tokens: "2" })
+			expect.objectContaining({
+				approved: "true",
+				tokens: "2",
+				reason: "Verified no-show",
+			})
 		)
 	})
 
@@ -1371,7 +1397,11 @@ describe("PostpaidService waive requests", () => {
 			[] // notify user missing email
 		)
 
-		await svc.adminApproveWaiveRequest({ requestId: "wr-1", actorUserId: "admin-1" })
+		await svc.adminApproveWaiveRequest({
+			requestId: "wr-1",
+			reason: "OK to waive",
+			actorUserId: "admin-1",
+		})
 
 		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
 		expect(updates[0]).toMatchObject({ postpaidTokens: 0 })
@@ -1409,11 +1439,116 @@ describe("PostpaidService waive requests", () => {
 			[] // notify
 		)
 
-		await svc.adminApproveWaiveRequest({ requestId: "wr-1", actorUserId: "admin-1" })
+		await svc.adminApproveWaiveRequest({
+			requestId: "wr-1",
+			reason: "OK to waive",
+			actorUserId: "admin-1",
+		})
 
 		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
 		expect(updates.some(u => u?.status === "void" && u?.usageTokens === 0)).toBe(true)
 		expect(updates.some(u => u?.paymentIntentId === null && u?.status === undefined)).toBe(true)
+	})
+
+	it("approves a settled-statement waive keeping amountPaid and recording overpayment", async () => {
+		const { svc } = makeService()
+		const settled = statement({
+			status: "settled",
+			usageTokens: 4,
+			subtotalPhp: 200,
+			vatPhp: 24,
+			amountPhp: 224,
+			amountPaidPhp: 224,
+			paymentIntentId: "pi-paid",
+			settledAt: new Date("2026-10-06T00:00:00Z"),
+		})
+		results.push(
+			[waiveRequest()],
+			[ledgerDebit({ postpaidStatementId: "st-1" })],
+			[settled],
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }],
+			[], // ledger zero
+			[], // statement amounts (keep amountPaid / paymentIntentId)
+			[waiveRequest({ status: "approved" })],
+			[], // audit
+			[{ id: "overdue-keep" }],
+			[] // notify
+		)
+
+		await svc.adminApproveWaiveRequest({
+			requestId: "wr-1",
+			reason: "Incomplete REN — reimburse overpayment outside app",
+			actorUserId: "admin-1",
+		})
+
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates[0]).toMatchObject({ postpaidTokens: 0 })
+		expect(updates[1]).toMatchObject({
+			usageTokens: 2,
+			subtotalPhp: 100,
+			vatPhp: 12,
+			amountPhp: 112,
+			paymentIntentId: "pi-paid",
+			metadata: expect.objectContaining({
+				postpaidWaiveOverpayment: expect.objectContaining({
+					waiveTokens: 2,
+					overpaymentPhp: 112,
+				}),
+			}),
+		})
+		expect(updates.some(u => u?.status === "void")).toBe(false)
+		const audit = calls.find(c => c.op === "insert")?.args[0]
+		expect(audit).toMatchObject({
+			eventType: "postpaid_waive_request_approved",
+			payload: expect.objectContaining({ overpaymentPhp: 112 }),
+		})
+	})
+
+	it("does not void a paid statement when the last usage row is waived", async () => {
+		const { svc } = makeService()
+		const settled = statement({
+			status: "settled",
+			usageTokens: 2,
+			subtotalPhp: 100,
+			vatPhp: 12,
+			amountPhp: 112,
+			amountPaidPhp: 112,
+			paymentIntentId: "pi-paid",
+			settledAt: new Date("2026-10-06T00:00:00Z"),
+		})
+		results.push(
+			[waiveRequest()],
+			[ledgerDebit({ postpaidStatementId: "st-1" })],
+			[settled],
+			[{ scheduledAt: new Date("2026-11-10T00:00:00Z") }],
+			[], // ledger zero
+			[], // statement to 0 amounts, still settled
+			[waiveRequest({ status: "approved" })],
+			[], // audit
+			[{ id: "overdue-keep" }],
+			[] // notify
+		)
+
+		await svc.adminApproveWaiveRequest({
+			requestId: "wr-1",
+			reason: "Last row waived on paid bill",
+			actorUserId: "admin-1",
+		})
+
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates.some(u => u?.status === "void")).toBe(false)
+		expect(updates[1]).toMatchObject({
+			usageTokens: 0,
+			subtotalPhp: 0,
+			vatPhp: 0,
+			amountPhp: 0,
+			paymentIntentId: "pi-paid",
+			metadata: expect.objectContaining({
+				postpaidWaiveOverpayment: expect.objectContaining({
+					overpaymentPhp: 112,
+				}),
+			}),
+		})
 	})
 
 	it("rejects with a reason and notifies the ENP", async () => {
@@ -1465,6 +1600,7 @@ describe("PostpaidService waive requests", () => {
 					ledgerCreatedAt: new Date("2026-10-10T00:00:00Z"),
 					appointmentTitle: "Deed",
 					clientName: "Juan",
+					statementStatus: "settled",
 				},
 			],
 			[{ n: 1 }],
@@ -1479,6 +1615,7 @@ describe("PostpaidService waive requests", () => {
 		).resolves.toMatchObject({
 			total: 1,
 			months: ["2026-11", "2026-10"],
+			enp: null,
 			items: [
 				expect.objectContaining({
 					id: "wr-1",
@@ -1486,6 +1623,7 @@ describe("PostpaidService waive requests", () => {
 					enpName: "Atty. Cruz",
 					chargeLabel: expect.any(String),
 					postpaidPhp: 100,
+					statementStatus: "settled",
 				}),
 			],
 		})
@@ -1749,6 +1887,7 @@ describe("PostpaidService admin decisions: CAS and audit (T-008 §3.3)", () => {
 		const e = await svc
 			.adminApproveWaiveRequest({
 				requestId: "wr-1",
+				reason: "Looks fine",
 				actorUserId: "ops-1",
 				expectedStatus: "pending",
 			})
@@ -1765,7 +1904,7 @@ describe("PostpaidService admin decisions: CAS and audit (T-008 §3.3)", () => {
 			[], // ledger postpaid -> 0
 			[{ unbilled: 5 }],
 			[],
-			[waiveRequest({ status: "approved", decidedByUserId: "ops-1" })],
+			[waiveRequest({ status: "approved", decidedByUserId: "ops-1", approvedReason: "Looks fine" })],
 			[], // audit insert
 			personalWorkspaceInfo(),
 			[{ id: "overdue-keep" }],
@@ -1773,6 +1912,7 @@ describe("PostpaidService admin decisions: CAS and audit (T-008 §3.3)", () => {
 		)
 		await svc.adminApproveWaiveRequest({
 			requestId: "wr-1",
+			reason: "Looks fine",
 			actorUserId: "ops-1",
 			actorRole: "maxwell",
 			expectedStatus: "pending",
@@ -1785,6 +1925,7 @@ describe("PostpaidService admin decisions: CAS and audit (T-008 §3.3)", () => {
 				actorRole: "maxwell",
 				before: { status: "pending", requestedTokens: 2 },
 				after: { status: "approved", requestedTokens: 2 },
+				reason: "Looks fine",
 			},
 		})
 	})

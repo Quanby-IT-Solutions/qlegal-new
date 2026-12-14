@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -59,6 +61,7 @@ import {
 } from "@/features/admin/components/admin-postpaid-list-parts"
 import { AdminPostpaidWaiveDetailsDialog } from "@/features/admin/components/admin-postpaid-waive-details-dialog"
 import { POSTPAID_ADMIN_PAGE_SIZE } from "@/features/admin/lib/postpaid-admin-tabs"
+import { waiveHistoryHref } from "@/features/admin/lib/waive-history-href"
 import { env } from "@/env"
 import { formatPhpAmount, formatPostpaidDate } from "@/features/tokens/lib/postpaid-display"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
@@ -73,6 +76,7 @@ type WaiveAdminClient = {
 		/** CAS (T-008 §3.3): only a pending request can be decided. */
 		adminApprovePostpaidWaiveRequest: (input: {
 			requestId: string
+			reason: string
 			expectedStatus: "pending"
 		}) => Promise<PostpaidWaiveRequest>
 		adminRejectPostpaidWaiveRequest: (input: {
@@ -110,11 +114,17 @@ function monthLabel(monthKey: string): string {
 }
 
 /** ENP postpaid waive requests — shared by Superadmin and Accounting. */
-export function AdminPostpaidWaiveRequestsPanel() {
+export function AdminPostpaidWaiveRequestsPanel({
+	lockedUserId,
+}: {
+	/** When set, scopes the list to one ENP (per-ENP waive history page). */
+	lockedUserId?: string
+} = {}) {
+	const pathname = usePathname()
 	const queryClient = useQueryClient()
 	const [decision, setDecision] = React.useState<PendingDecision | null>(null)
 	const [detailId, setDetailId] = React.useState<string | null>(null)
-	const [status, setStatus] = React.useState<StatusFilter>("pending")
+	const [status, setStatus] = React.useState<StatusFilter>(lockedUserId ? "all" : "pending")
 	const [monthKey, setMonthKey] = React.useState("all")
 	const [searchInput, setSearchInput] = React.useState("")
 	const [search, setSearch] = React.useState("")
@@ -133,12 +143,21 @@ export function AdminPostpaidWaiveRequestsPanel() {
 
 	const offset = page * POSTPAID_ADMIN_PAGE_SIZE
 	const listQ = useQuery({
-		queryKey: [...WAIVE_REQUESTS_QUERY_KEY, "list", status, monthKey, search, offset],
+		queryKey: [
+			...WAIVE_REQUESTS_QUERY_KEY,
+			"list",
+			lockedUserId ?? "all-enps",
+			status,
+			monthKey,
+			search,
+			offset,
+		],
 		staleTime: 15_000,
 		placeholderData: keepPreviousData,
 		queryFn: () =>
 			client.tokens.adminListPostpaidWaiveRequests({
 				...(status === "all" ? {} : { status }),
+				...(lockedUserId ? { userId: lockedUserId } : {}),
 				monthKey,
 				...(search ? { search } : {}),
 				limit: POSTPAID_ADMIN_PAGE_SIZE,
@@ -154,6 +173,7 @@ export function AdminPostpaidWaiveRequestsPanel() {
 
 	const items = listQ.data?.items ?? []
 	const total = listQ.data?.total ?? 0
+	const enp = listQ.data?.enp ?? null
 	const monthOptions = React.useMemo(() => {
 		// Always list every calendar month through the current one, even months with no requests.
 		return ["all", ...buildCalendarMonthKeys(listQ.data?.months ?? [])]
@@ -165,9 +185,17 @@ export function AdminPostpaidWaiveRequestsPanel() {
 			? "No pending waive requests."
 			: "No waive requests match these filters."
 
+	const scoped = Boolean(lockedUserId)
+
 	return (
 		<Card>
 			<CardContent className="space-y-4">
+				{scoped && enp ? (
+					<div className="border-b pb-3">
+						<p className="font-medium">{enp.name}</p>
+						<p className="text-muted-foreground text-sm">{enp.email}</p>
+					</div>
+				) : null}
 				<div className="flex flex-wrap items-end gap-3">
 					<div className="min-w-56 flex-1 space-y-1.5">
 						<Label htmlFor="waive-search" className="sr-only">
@@ -178,7 +206,11 @@ export function AdminPostpaidWaiveRequestsPanel() {
 							type="search"
 							value={searchInput}
 							onChange={e => setSearchInput(e.target.value)}
-							placeholder="Search ENP, client, email, or appointment"
+							placeholder={
+								scoped
+									? "Search client, email, or appointment"
+									: "Search ENP, client, email, or appointment"
+							}
 						/>
 					</div>
 					<div className="w-full space-y-1.5 sm:w-44">
@@ -186,7 +218,7 @@ export function AdminPostpaidWaiveRequestsPanel() {
 						<Select
 							value={status}
 							onValueChange={value => {
-								setStatus((value as StatusFilter) || "pending")
+								setStatus((value as StatusFilter) || (scoped ? "all" : "pending"))
 								setPage(0)
 							}}
 						>
@@ -243,7 +275,7 @@ export function AdminPostpaidWaiveRequestsPanel() {
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead>ENP</TableHead>
+								{scoped ? null : <TableHead>ENP</TableHead>}
 								<TableHead>Charge</TableHead>
 								<TableHead className="text-right">Qredits</TableHead>
 								<TableHead>Reason</TableHead>
@@ -256,12 +288,20 @@ export function AdminPostpaidWaiveRequestsPanel() {
 						<TableBody>
 							{items.map(request => {
 								const badge = waiveStatusBadge(request.status)
+								const historyHref = waiveHistoryHref(request.userId, pathname)
 								return (
 									<TableRow key={request.id}>
-										<TableCell>
-											<p className="font-medium">{request.enpName}</p>
-											<p className="text-muted-foreground text-xs">{request.enpEmail}</p>
-										</TableCell>
+										{scoped ? null : (
+											<TableCell>
+												<Link
+													href={historyHref}
+													className="hover:text-primary font-medium underline-offset-2 hover:underline"
+												>
+													{request.enpName}
+												</Link>
+												<p className="text-muted-foreground text-xs">{request.enpEmail}</p>
+											</TableCell>
+										)}
 										<TableCell className="max-w-48">
 											<p className="font-medium">{request.chargeLabel}</p>
 											{request.appointmentTitle ? (
@@ -349,7 +389,9 @@ export function AdminPostpaidWaiveRequestsPanel() {
 }
 
 /** Accounting page still imports the card name. */
-export const AdminPostpaidWaiveRequestsCard = AdminPostpaidWaiveRequestsPanel
+export function AdminPostpaidWaiveRequestsCard(props: { lockedUserId?: string } = {}) {
+	return <AdminPostpaidWaiveRequestsPanel {...props} />
+}
 
 function waiveStatusLabel(status: string): string {
 	return (STATUS_LABELS as Record<string, string>)[status] ?? status
@@ -376,11 +418,16 @@ function WaiveDecisionDialog({
 		}
 	}, [decision])
 
+	const paidStatement =
+		decision?.request.statementStatus === "paid" ||
+		decision?.request.statementStatus === "settled"
+
 	const decideM = useMutation({
 		mutationFn: async (input: PendingDecision & { reason: string }) =>
 			input.kind === "approve"
 				? client.tokens.adminApprovePostpaidWaiveRequest({
 						requestId: input.request.id,
+						reason: input.reason.trim(),
 						expectedStatus: "pending",
 					})
 				: client.tokens.adminRejectPostpaidWaiveRequest({
@@ -388,10 +435,15 @@ function WaiveDecisionDialog({
 						reason: input.reason.trim(),
 						expectedStatus: "pending",
 					}),
-		onSuccess: async result => {
+		onSuccess: async (result, variables) => {
 			if (result.status === "approved") {
+				const onPaidBill =
+					variables.request.statementStatus === "paid" ||
+					variables.request.statementStatus === "settled"
 				toast.success("Waive request approved", {
-					description: `Waived ${formatQreditsLabel(result.requestedTokens)}. Recorded in the audit log.`,
+					description: onPaidBill
+						? `Waived ${formatQreditsLabel(result.requestedTokens)}. Statement stays paid — reimburse the overpayment outside the app. The ENP was emailed your remarks.`
+						: `Waived ${formatQreditsLabel(result.requestedTokens)}. The ENP was emailed your remarks.`,
 				})
 			} else {
 				toast.success("Waive request rejected", { description: "The ENP was emailed your reason." })
@@ -411,7 +463,7 @@ function WaiveDecisionDialog({
 		},
 	})
 
-	const valid = decision?.kind === "approve" ? true : reason.trim().length > 0
+	const valid = reason.trim().length > 0
 
 	return (
 		<Dialog
@@ -443,7 +495,9 @@ function WaiveDecisionDialog({
 							</DialogTitle>
 							<DialogDescription>
 								{decision.kind === "approve"
-									? "The ENP no longer owes the waived charge on this statement."
+									? paidStatement
+										? "This charge is on a paid statement. Approving keeps the payment on record and creates an overpayment — reimburse the ENP outside the app. They are emailed your remarks."
+										: "The ENP no longer owes the waived charge on this statement. They are emailed your remarks."
 									: "The ENP is emailed your reason."}
 							</DialogDescription>
 						</DialogHeader>
@@ -487,30 +541,35 @@ function WaiveDecisionDialog({
 									: []),
 							]}
 						/>
-						{decision.kind === "reject" ? (
-							<div className="space-y-1.5">
-								<Label htmlFor="postpaid-waive-reject-reason">Reason (the ENP will see this)</Label>
-								<Textarea
-									id="postpaid-waive-reject-reason"
-									value={reason}
-									maxLength={500}
-									aria-invalid={showReasonError && !valid ? true : undefined}
-									aria-describedby={
-										showReasonError && !valid ? "postpaid-waive-reject-reason-error" : undefined
-									}
-									onChange={e => setReason(e.target.value)}
-								/>
-								{showReasonError && !valid ? (
-									<p id="postpaid-waive-reject-reason-error" className="text-destructive text-xs">
-										Enter a reason to reject this request.
-									</p>
-								) : null}
-							</div>
-						) : (
+						{decision.kind === "approve" ? (
 							<blockquote className="bg-muted/40 rounded-lg border-l-2 p-3 text-sm whitespace-pre-wrap">
 								{decision.request.reason}
 							</blockquote>
-						)}
+						) : null}
+						<div className="space-y-1.5">
+							<Label htmlFor="postpaid-waive-decision-reason">
+								{decision.kind === "approve"
+									? "Remarks (the ENP will see this)"
+									: "Reason (the ENP will see this)"}
+							</Label>
+							<Textarea
+								id="postpaid-waive-decision-reason"
+								value={reason}
+								maxLength={500}
+								aria-invalid={showReasonError && !valid ? true : undefined}
+								aria-describedby={
+									showReasonError && !valid ? "postpaid-waive-decision-reason-error" : undefined
+								}
+								onChange={e => setReason(e.target.value)}
+							/>
+							{showReasonError && !valid ? (
+								<p id="postpaid-waive-decision-reason-error" className="text-destructive text-xs">
+									{decision.kind === "approve"
+										? "Enter remarks to approve this request."
+										: "Enter a reason to reject this request."}
+								</p>
+							) : null}
+						</div>
 						{conflictStatus ? (
 							<PostpaidConflictBox
 								detail={`This request was already ${

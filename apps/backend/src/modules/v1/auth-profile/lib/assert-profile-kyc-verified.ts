@@ -6,6 +6,7 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { isKycBypassed } from "@/modules/v1/auth-profile/lib/kyc-bypass"
+import { isIdentityVerificationStillEffective } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 
 /** Mirrors the web gate (terms-platform-entry-gate.ts); maxwell is an admin role too (T-008 D4). */
 const PLATFORM_ENTRY_KYC_EXEMPT_ROLES = new Set([
@@ -121,6 +122,14 @@ export async function assertProfileKycVerified(
 		.where(eq(clientProfiles.userId, userId))
 		.limit(1)
 	if (!client) return { ok: false, detail: "Client profile is required." }
-	if (client.identityStatus !== "verified") return { ok: false, detail }
-	return { ok: true }
+	if (client.identityStatus === "verified") return { ok: true }
+
+	// ENPs verify on the ENP workspace row; when they book/join as principal (client slot),
+	// a still-valid ENP identity is the same HyperVerge check. applyEnp still requires client.
+	if (context === "meeting" || context === "booking") {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (enp && isIdentityVerificationStillEffective(enp)) return { ok: true }
+	}
+
+	return { ok: false, detail }
 }

@@ -354,7 +354,9 @@ export class AdminController {
 		return implement(v1.admin.syncIdentityAudit).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.hypervergeReviewSync.syncFromHyperverge(input.id, actorId)
+			return this.hypervergeReviewSync.syncFromHyperverge(input.id, actorId, {
+				manualDeclineReason: input.manualDeclineReason,
+			})
 		})
 	}
 
@@ -940,6 +942,26 @@ export class AdminController {
 			}
 			applyCommonScenario(scenario, "Daily document appointment analytics")
 			return this.service.dailyDocumentAppointmentAnalytics(input)
+		})
+	}
+
+	@Roles("super_admin", "maxwell")
+	@Implement(v1.admin.topEnpsByNotarizations)
+	async topEnpsByNotarizations(@Req() req: Request) {
+		return implement(v1.admin.topEnpsByNotarizations).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return {
+					period: input.period,
+					from: "",
+					to: "",
+					priorFrom: "",
+					priorTo: "",
+					items: [],
+				}
+			}
+			applyCommonScenario(scenario, "Top ENPs by notarizations")
+			return this.service.topEnpsByNotarizations(input)
 		})
 	}
 

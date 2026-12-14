@@ -477,6 +477,47 @@ describe("HypervergeWebhookService KYC side effects", () => {
 			expect(applyDedupeOutcomeFromKyc).not.toHaveBeenCalled()
 		})
 
+		it("forces a face_dedupe decline even without a pending hold", async () => {
+			mockTxnAwaitingDecision({})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+				{ adminSync: true, manualDeclineReason: "face_dedupe" }
+			)
+
+			expect(profileSets[0]).toMatchObject({
+				identityStatus: "failed",
+				identityReviewReason: "dedupe_match",
+			})
+			expect(txnSets[0]?.rawResponseJson).toMatchObject({
+				dedupeReview: { status: "rejected", decidedBy: "manually_declined" },
+			})
+			expect(applyDedupeOutcomeFromKyc).not.toHaveBeenCalled()
+		})
+
+		it("plain_decline fails without dedupe_match even when a pending hold existed", async () => {
+			mockTxnAwaitingDecision({
+				dedupeReview: { status: "pending", matchedUids: ["other-account"] },
+			})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+				{ adminSync: true, manualDeclineReason: "plain_decline" }
+			)
+
+			expect(profileSets[0]).toMatchObject({
+				identityStatus: "failed",
+				identityReviewReason: null,
+			})
+			expect(txnSets[0]?.rawResponseJson).toMatchObject({
+				dedupeReview: {
+					status: "dismissed",
+					reason: "plain_manual_decline",
+					decidedBy: "manually_declined",
+				},
+			})
+		})
+
 		it("keeps a plain decline on the normal failed path", async () => {
 			mockTxnAwaitingDecision({})
 

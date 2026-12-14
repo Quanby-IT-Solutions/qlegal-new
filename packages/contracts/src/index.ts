@@ -979,6 +979,10 @@ export type {
 	AdminDailyDocumentAppointmentAnalytics,
 	AdminDailyDocumentAppointmentAnalyticsInput,
 	AdminDailyDocumentAppointmentTrendPoint,
+	AdminEnpPerformancePeriod,
+	AdminTopEnpsByNotarizationsInput,
+	AdminTopEnpByNotarizationsItem,
+	AdminTopEnpsByNotarizationsResult,
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
@@ -997,6 +1001,7 @@ export type {
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
+	AdminManualDeclineReason,
 	AdminNotifyIdentityAuditResult,
 	AdminSyncIdentityAuditResult,
 	AdminResendSubOrgAdminInviteResult,
@@ -1089,6 +1094,7 @@ export type {
 	AdminUserRole,
 } from "./modules/v1/admin/admin.schema.js"
 export {
+	AdminEnpPerformancePeriodEnum,
 	AdminGrantFreeQreditsWorkspaceEnum,
 	AdminUserRoleEnum,
 	AdminQreditUsagePeriodPresetEnum,
