@@ -1,21 +1,17 @@
 "use client"
 
-import * as React from "react"
-import { Clock01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
+import { Clock01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
 	DEFAULT_REN_SESSION_DURATION_MINUTES,
 	formatRenSessionDurationLabel,
 	recommendedRenSessionDurationMinutes,
-	REN_SESSION_DURATION_ADVISORY,
-	REN_SESSION_DURATION_ADVISORY_EXTENSION,
 	REN_SESSION_DURATION_OPTIONS_MINUTES,
 	REN_SESSION_LONGER_DURATION_DOC_THRESHOLD,
 	type RenSessionDurationMinutes,
 } from "@repo/contracts"
 
-import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 
@@ -29,8 +25,7 @@ interface SessionDurationPickerProps {
 	disabled?: boolean
 	id?: string
 	/**
-	 * Create transaction page below md: a "Session duration" heading with an info button
-	 * that toggles the recommendation upward, instead of the always-open alert.
+	 * Create transaction page below md: a shorter "Session duration" heading.
 	 */
 	mobileCompact?: boolean
 }
@@ -46,7 +41,6 @@ export function SessionDurationPicker({
 	const hideHelpers = useHideSendQuoteMobileHints()
 	const recommended = recommendedRenSessionDurationMinutes(documentCount)
 	const recommendsLonger = documentCount >= REN_SESSION_LONGER_DURATION_DOC_THRESHOLD
-	const [tipOpen, setTipOpen] = React.useState(false)
 
 	return (
 		<section className="space-y-3" aria-labelledby={`${id}-heading`}>
@@ -92,60 +86,7 @@ export function SessionDurationPicker({
 						</p>
 					)}
 				</div>
-				{mobileCompact && !hideHelpers ? (
-					<>
-						<button
-							type="button"
-							aria-label="Recommended session duration"
-							aria-expanded={tipOpen}
-							aria-controls={`${id}-tip`}
-							onClick={() => setTipOpen(open => !open)}
-							className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex size-11 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2 md:hidden"
-						>
-							<HugeiconsIcon
-								icon={InformationCircleIcon}
-								strokeWidth={1.75}
-								className="size-[18px]"
-							/>
-						</button>
-						{/* Opens upward so the documents sheet below never clips it. */}
-						<div
-							id={`${id}-tip`}
-							role="tooltip"
-							hidden={!tipOpen}
-							className="bg-popover text-popover-foreground absolute inset-x-0 bottom-full z-10 mb-1 space-y-1.5 rounded-xl border px-3 py-2.5 text-xs leading-relaxed shadow-[0_8px_24px_-8px_rgb(0_0_0/0.28)] md:hidden"
-						>
-							<p className="text-[12.5px] font-semibold">Recommended Session Duration</p>
-							<p className="text-muted-foreground">{REN_SESSION_DURATION_ADVISORY}</p>
-							<p className="text-muted-foreground">{REN_SESSION_DURATION_ADVISORY_EXTENSION}</p>
-						</div>
-					</>
-				) : null}
 			</div>
-
-			{hideHelpers ? null : (
-			<Alert
-				className={cn(
-					"border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-amber-950 dark:text-amber-50",
-					mobileCompact && "max-md:hidden"
-				)}
-				role="status"
-			>
-				<HugeiconsIcon
-					icon={InformationCircleIcon}
-					strokeWidth={1.75}
-					className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
-					aria-hidden
-				/>
-				<AlertTitle className="text-xs font-medium text-amber-950 dark:text-amber-50">
-					Recommended Session Duration
-				</AlertTitle>
-				<AlertDescription className="space-y-1.5 text-xs leading-relaxed text-amber-950 dark:text-amber-50">
-					<p>{REN_SESSION_DURATION_ADVISORY}</p>
-					<p>{REN_SESSION_DURATION_ADVISORY_EXTENSION}</p>
-				</AlertDescription>
-			</Alert>
-			)}
 
 			{!hideHelpers && recommendsLonger && value === 30 ? (
 				<p

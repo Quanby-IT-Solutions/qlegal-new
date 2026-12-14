@@ -44,7 +44,7 @@ describe("deriveGuidedSteps clientMinimal", () => {
 	it("leaves the notarial act and document type to the notary", () => {
 		const steps = deriveGuidedSteps(input({ clientMinimal: true }))
 		const details = steps.filter(step => step.wizard === "details")
-		expect(details.map(step => step.id)).toEqual(["a:purpose", "a:party", "appointment"])
+		expect(details.map(step => step.id)).toEqual(["a:party", "appointment"])
 		expect(details.find(step => step.id === "a:party")!.label).toBe("Number of signers")
 	})
 
@@ -71,10 +71,9 @@ describe("deriveGuidedSteps clientMinimal", () => {
 			mode: "in_person" as const,
 		}
 		const steps = detailSteps(draft)
-		expect(steps.map(step => step.id)).toEqual(["a:purpose", "a:party", "a:mode", "appointment"])
-		const purpose = steps.find(step => step.id === "a:purpose")!
-		expect(purpose.label).toBe("Purpose of notarization (optional)")
-		expect(purpose.valid).toBe(true)
+		expect(steps.map(step => step.id)).toEqual(["a:party", "a:mode", "appointment"])
+		// Purpose moved to the ENP send-quote form, so the client guide has no purpose step.
+		expect(steps.some(step => step.id === "a:purpose")).toBe(false)
 		const party = steps.find(step => step.id === "a:party")!
 		expect(party.kind).toBe("confirm")
 		expect(party.valid).toBe(true)
@@ -89,7 +88,7 @@ describe("deriveGuidedSteps clientMinimal", () => {
 			mode: "in_person" as const,
 		}
 		const steps = detailSteps(draft)
-		expect(steps.map(step => step.id)).toEqual(["a:purpose", "a:party", "a:mode", "appointment"])
+		expect(steps.map(step => step.id)).toEqual(["a:party", "a:mode", "appointment"])
 		expect(steps.every(step => step.valid || step.id === "appointment")).toBe(true)
 	})
 })

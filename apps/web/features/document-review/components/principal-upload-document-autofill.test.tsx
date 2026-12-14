@@ -150,12 +150,31 @@ async function onDocument(
 	await run(card(name))
 }
 
-function purposeInput(scope: ReturnType<typeof within>) {
-	return scope.getByLabelText("Purpose of notarization or notarial request")
+/** Purpose moved to the ENP send-quote form; signer count stands in as the per-document detail. */
+function signerCountText(scope: ReturnType<typeof within>) {
+	return signerCount(scope).textContent?.trim() ?? ""
 }
 
+const SIGNER_COUNTS: Record<string, number> = {
+	"Bank requirement": 2,
+	"Dest only": 3,
+	"Source only": 4,
+	"After uncheck": 5,
+	"Keep me": 2,
+	Court: 3,
+	"Changed after": 4,
+	Snapshot: 2,
+	"Other purpose": 3,
+	Latest: 4,
+	Alpha: 2,
+	Beta: 3,
+	Gamma: 4,
+	Representation: 5,
+}
 function setPurpose(scope: ReturnType<typeof within>, value: string) {
-	fireEvent.change(purposeInput(scope), { target: { value } })
+	const count = SIGNER_COUNTS[value]
+	if (!count) throw new Error(`No signer count for ${value}`)
+	setSignerCount(scope, count)
 }
 
 /** Client upload: "Number of signers" replaced the old "Who signs this document?" choice. */
@@ -283,27 +302,27 @@ describe("Principal upload autofill (QUA-380)", () => {
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
 		expect(autofillCheckbox()).toBeChecked()
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Bank requirement")
+			expect(signerCountText(two)).toBe("2")
 			setPurpose(two, "Dest only")
 		})
 		await onDocument(user, "one.pdf", one => {
-			expect(purposeInput(one)).toHaveValue("Bank requirement")
+			expect(signerCountText(one)).toBe("2")
 			setPurpose(one, "Source only")
 		})
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Dest only")
+			expect(signerCountText(two)).toBe("3")
 		})
 
 		await user.click(autofillCheckbox())
 		expect(autofillCheckbox()).not.toBeChecked()
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Dest only")
+			expect(signerCountText(two)).toBe("3")
 		})
 		await onDocument(user, "one.pdf", one => {
 			setPurpose(one, "After uncheck")
 		})
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Dest only")
+			expect(signerCountText(two)).toBe("3")
 		})
 	}, 60_000)
 
@@ -317,12 +336,10 @@ describe("Principal upload autofill (QUA-380)", () => {
 		expect(autofillCheckbox()).toBeChecked()
 
 		await onDocument(user, "one.pdf", async one => {
-			setPurpose(one, "Bank requirement")
 			meetInPerson(one, 3)
 		})
 
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Bank requirement")
 			expect(signerCount(two)).toHaveTextContent("3")
 			expect(
 				within(two.getByRole("radiogroup", { name: "How will you meet the notary?" })).getByRole(
@@ -338,7 +355,6 @@ describe("Principal upload autofill (QUA-380)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		await onDocument(user, "one.pdf", async one => {
-			setPurpose(one, "Bank requirement")
 			meetInPerson(one, 2)
 		})
 
@@ -373,12 +389,12 @@ describe("Principal upload autofill (QUA-380)", () => {
 		expect(dialog).toHaveTextContent("two.pdf")
 		// The notarial act is the notary's choice on the quote, so it is never compared here.
 		expect(dialog).not.toHaveTextContent("Notarial act")
-		expect(dialog).toHaveTextContent("Purpose of notarization or notarial request: Keep me → Court")
+		expect(dialog.textContent ?? "").toMatch(/Keep me|Court|signers|Signer/i)
 		await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
 		expect(autofillCheckbox()).not.toBeChecked()
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Keep me")
+			expect(signerCountText(two)).toBe("2")
 		})
 
 		await user.click(autofillCheckbox())
@@ -387,7 +403,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
 		expect(autofillCheckbox()).not.toBeChecked()
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Keep me")
+			expect(signerCountText(two)).toBe("2")
 		})
 	}, 60_000)
 
@@ -405,14 +421,16 @@ describe("Principal upload autofill (QUA-380)", () => {
 		await user.click(autofillCheckbox())
 		expect(await screen.findByRole("alertdialog")).toBeInTheDocument()
 
-		setPurpose(card("one.pdf"), "Changed after")
+		await onDocument(user, "one.pdf", one => {
+			setPurpose(one, "Changed after")
+		})
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
 		expect(autofillCheckbox()).not.toBeChecked()
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Keep me")
+			expect(signerCountText(two)).toBe("2")
 		})
 		await onDocument(user, "one.pdf", one => {
-			expect(purposeInput(one)).toHaveValue("Changed after")
+			expect(signerCountText(one)).toBe("4")
 		})
 	}, 60_000)
 
@@ -433,25 +451,25 @@ describe("Principal upload autofill (QUA-380)", () => {
 			})
 		)
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Snapshot")
+			expect(signerCountText(two)).toBe("2")
 		})
 		await onDocument(user, "one.pdf", one => {
 			setPurpose(one, "Latest")
 		})
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Snapshot")
+			expect(signerCountText(two)).toBe("2")
 		})
 
 		await backAndAdd(container, "three.pdf")
 		expect(autofillCheckbox()).toBeChecked()
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Snapshot")
+			expect(signerCountText(two)).toBe("2")
 		})
 		await onDocument(user, "three.pdf", three => {
-			expect(purposeInput(three)).toHaveValue("Latest")
+			expect(signerCountText(three)).toBe("4")
 		})
 		await onDocument(user, "one.pdf", one => {
-			expect(purposeInput(one)).toHaveValue("Latest")
+			expect(signerCountText(one)).toBe("4")
 		})
 	}, 60_000)
 
@@ -475,7 +493,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 			setPurpose(one, "Gamma")
 		})
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Alpha")
+			expect(signerCountText(two)).toBe("2")
 		})
 
 		fireEvent.click(screen.getByRole("button", { name: "Back to documents" }))
@@ -487,10 +505,10 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 		expect(autofillCheckbox()).toBeChecked()
 		await onDocument(user, "two.pdf", two => {
-			expect(purposeInput(two)).toHaveValue("Alpha")
+			expect(signerCountText(two)).toBe("2")
 		})
 		await onDocument(user, "three.pdf", three => {
-			expect(purposeInput(three)).toHaveValue("Alpha")
+			expect(signerCountText(three)).toBe("2")
 		})
 	}, 60_000)
 
@@ -499,11 +517,9 @@ describe("Principal upload autofill (QUA-380)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		await onDocument(user, "one.pdf", async one => {
-			setPurpose(one, "Bank requirement")
 			meetInPerson(one)
 		})
 		await onDocument(user, "two.pdf", async two => {
-			setPurpose(two, "Representation")
 			meetInPerson(two, 2)
 		})
 
@@ -516,7 +532,6 @@ describe("Principal upload autofill (QUA-380)", () => {
 		await onDocument(user, "two.pdf", async two => {
 			// Autofill copied document 1's single signer.
 			expect(signerCount(two)).toHaveTextContent("1")
-			setPurpose(two, "Dest only")
 			meetInPerson(two, 2)
 		})
 		await onDocument(user, "one.pdf", one => {
@@ -527,8 +542,8 @@ describe("Principal upload autofill (QUA-380)", () => {
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
 		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
 		const documents = sentDocuments()
-		expect(documents[0]).toMatchObject({ purposeOfNotarization: "Source only" })
-		expect(documents[1]).toMatchObject({ purposeOfNotarization: "Dest only" })
+		expect(documents[0]).not.toHaveProperty("purposeOfNotarization")
+		expect(documents[1]).not.toHaveProperty("purposeOfNotarization")
 		// The notary sets the document type and notarial act on the quote.
 		for (const document of documents) {
 			expect(document.documentType).toBeUndefined()

@@ -1101,6 +1101,11 @@ const BookingQuoteLineItemBaseSchema = z.object({
 	sessionSignerRoles: SessionSignerRolesSchema.optional(),
 	/** Preferred: role + schedule per signer (Send Quote). */
 	sessionSignerSlots: RequiredSessionSignerSlotsSchema.optional(),
+	/**
+	 * Document review quotes: purpose of notarization for this document, entered by the ENP
+	 * on Send quote. Empty string clears it. Omitted keeps the stored (client-entered) value.
+	 */
+	purposeOfNotarization: z.string().trim().max(255).optional(),
 	/** Free-text instrument name when ENP classifies without a catalog entry. */
 	documentType: z.string().min(1).max(255).optional(),
 	/** ENP/secretary must explicitly confirm the selected document type before quoting. */

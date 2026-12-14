@@ -40,6 +40,7 @@ import {
 	type UploaderIdentity,
 	type UploadSignerDraft,
 } from "../lib/upload-document-draft"
+import { OpenUploadedDocumentButton } from "./open-uploaded-document-button"
 import {
 	MOBILE_FLAT_CARD,
 	NotarizationDocumentInfoFields,
@@ -1109,6 +1110,7 @@ export function UploadDocumentDetailsCard({
 	copySources,
 	onCopyFrom,
 	clientMinimal = false,
+	openDocumentFileId,
 }: {
 	/**
 	 * Client upload: the notary sets the notarial act, document type and every signer's
@@ -1116,6 +1118,8 @@ export function UploadDocumentDetailsCard({
 	 * of signers, how they meet the notary, and an optional purpose.
 	 */
 	clientMinimal?: boolean
+	/** Client upload: show an "Open document" button that opens this file in a new tab. */
+	openDocumentFileId?: string
 	/** Other documents this card can copy its details from. Hidden when empty. */
 	copySources?: ReadonlyArray<{ id: string; label: string }>
 	/** One-shot copy of another document's details into this one. */
@@ -1202,6 +1206,11 @@ export function UploadDocumentDetailsCard({
 				</CardTitle>
 			</CardHeader>
 			<CardContent className={cn("space-y-5", mobileFlat && "max-md:space-y-4 max-md:px-0")}>
+				{openDocumentFileId ? (
+					<div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+						<OpenUploadedDocumentButton fileObjectId={openDocumentFileId} displayName={documentName} />
+					</div>
+				) : null}
 				{copySources && copySources.length > 0 && onCopyFrom ? (
 					<div className="min-w-0 space-y-1.5">
 						<Label htmlFor={`${idPrefix}copy-from`}>Copy details from another document</Label>
