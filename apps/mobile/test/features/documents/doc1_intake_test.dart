@@ -177,7 +177,7 @@ void main() {
       expect(uploader.sent, isEmpty);
     });
 
-    test('a legacy .doc is refused with advice, not a shrug', () async {
+    test('VD-28: a legacy .doc is accepted for server conversion', () async {
       // "Try a Word document instead" is what a user who just chose a Word document reads
       // as nonsense. `.doc` is a different format that nothing in this stack opens — the
       // browser client rejects it too — so it gets the sentence that names what works.
@@ -186,10 +186,7 @@ void main() {
           doc(path: '/tmp/deed.doc', mime: 'application/msword'),
         ],
       );
-      expect(
-        (outcome as IntakeRejected).reason,
-        UploadRejection.legacyWordDocument,
-      );
+      expect(outcome, isA<IntakeCompleted>());
     });
 
     test(

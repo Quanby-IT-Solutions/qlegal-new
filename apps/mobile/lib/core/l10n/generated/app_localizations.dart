@@ -3066,7 +3066,7 @@ abstract class AppL10n {
   /// DOC-1 / FR-DOC-03 — what file-buckets.ts actually accepts for the qlegal-documents bucket: application/pdf, .docx, and any image/*. The reference lists PDF, JPG, JPEG, PNG and HEIC, which both omits Word and enumerates image types the server does not distinguish.
   ///
   /// In en, this message translates to:
-  /// **'PDF, Word documents, and photos.'**
+  /// **'PDF, Office documents (Word, Excel, PowerPoint, OpenDocument, RTF, text), and photos.'**
   String get docFactsFormatsDetail;
 
   /// DOC-1 / FR-DOC-03 — heads the size limit, verbatim from the approved reference. The row is drawn only where a limit is configured; see UploadConstraints and Annex E open item #8.
@@ -3120,13 +3120,13 @@ abstract class AppL10n {
   /// DOC-1 / FR-DOC-03 — stated BEFORE any upload attempt. No size is named because Annex E open item #8 owns the value and a stated limit is a promise about what will work. See WN-042.
   ///
   /// In en, this message translates to:
-  /// **'You can add a PDF, a Word document, or photos. We\'ll check every file for safety before your notary sees it.'**
+  /// **'You can add a PDF, an Office document (Word, Excel, PowerPoint and others), or photos. We\'ll check every file for safety before your notary sees it.'**
   String get docLimitsTypesOnly;
 
   /// DOC-1 / FR-DOC-03 — used once open item #8 supplies a size.
   ///
   /// In en, this message translates to:
-  /// **'You can add a PDF, a Word document, or photos, up to {limit}. We\'ll check every file for safety before your notary sees it.'**
+  /// **'You can add a PDF, an Office document (Word, Excel, PowerPoint and others), or photos, up to {limit}. We\'ll check every file for safety before your notary sees it.'**
   String docLimitsWithSize(String limit);
 
   /// SUP-1 — the help topic for DOC-1's add-document screen. Its own topic rather than the request wizard's, because "how do I add my document?" is the question asked here.
@@ -3138,7 +3138,7 @@ abstract class AppL10n {
   /// SUP-1 — answers the three routes, the accepted types, and the retake-one-page reassurance, which is the worry a user photographing a document actually has.
   ///
   /// In en, this message translates to:
-  /// **'You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Word documents and photos. If a page comes out blurry you can retake just that page — you won\'t have to start again.'**
+  /// **'You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Office documents (Word, Excel, PowerPoint and others) and photos. If a page comes out blurry you can retake just that page — you won\'t have to start again.'**
   String get helpTopicAddDocumentBody;
 
   /// DOC-1 / FR-DOC-01 — a chosen route could not run: no camera, a refused permission, or a picker the platform would not open. Names the other routes because one of them will work.
@@ -3156,7 +3156,7 @@ abstract class AppL10n {
   /// DOC-1 / FR-DOC-03 — shown before any upload. Names what will work rather than what did not (SF-19). Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'We can\'t use that kind of file. Try a PDF, a Word document, or a photo instead.'**
+  /// **'We can\'t use that kind of file. Try a PDF, an Office document (Word, Excel, PowerPoint and others), or a photo instead.'**
   String get docRejectUnsupported;
 
   /// DOC-1 / FR-DOC-03 — offers the route that solves it rather than telling the user to find a smaller file they do not have.
@@ -17508,7 +17508,7 @@ abstract class AppL10n {
   /// Add document screen — accepted file types under the upload heading.
   ///
   /// In en, this message translates to:
-  /// **'PDF, Word or images'**
+  /// **'PDF, Office documents or images'**
   String get docAttachHelp;
 
   /// Client requests list: the button that starts a new request by adding a document, as on web.
