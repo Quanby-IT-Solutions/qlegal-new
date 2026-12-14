@@ -71,8 +71,8 @@ describe("registry ledger signature: ENP only", () => {
 	])("returns 403 for a %s, with a clear message and no write", async (_label, secId) => {
 		secretaryCanViewForEnp.mockResolvedValue(true)
 		const { controller, service } = makeController()
-		const { context } = ctx("secretary", secId)
-		const procedure = await controller.saveLedgerSignature(session(secId))
+		const { request, context } = ctx("secretary", secId)
+		const procedure = await controller.saveLedgerSignature(request as never, session(secId))
 		await expect(
 			call(procedure as never, { imageData: IMAGE, actingEnpUserId: "enp-1" } as never, {
 				context,
@@ -85,7 +85,7 @@ describe("registry ledger signature: ENP only", () => {
 	it("saves for the ENP on their own register and records the ENP for the audit row", async () => {
 		const { controller, service } = makeController()
 		const { request, context } = ctx("enp", "enp-1")
-		const procedure = await controller.saveLedgerSignature(session("enp-1"))
+		const procedure = await controller.saveLedgerSignature(request as never, session("enp-1"))
 		const out = await call(procedure as never, { imageData: IMAGE } as never, { context })
 		expect(service.saveLedgerSignature).toHaveBeenCalledWith("enp-1", IMAGE)
 		expect((out as { imageData: string }).imageData).toBe(IMAGE)
@@ -101,10 +101,38 @@ describe("registry ledger signature: ENP only", () => {
 			resolvedImageData: null,
 			resolvedSource: null,
 		})
-		const { context } = ctx("enp", "enp-1")
-		const procedure = await controller.saveLedgerSignature(session("enp-1"))
+		const { request, context } = ctx("enp", "enp-1")
+		const procedure = await controller.saveLedgerSignature(request as never, session("enp-1"))
 		await call(procedure as never, { imageData: null } as never, { context })
 		expect(service.saveLedgerSignature).toHaveBeenCalledWith("enp-1", null)
+	})
+
+	describe("as on a live server (oRPC context has no request and no qlegal)", () => {
+		const liveCtx = () => ({ request: undefined, response: undefined, qlegal: null })
+		const reqWithRole = (role: "enp" | "secretary", userId: string) =>
+			({ qlegalSessionContext: { role, userId } }) as never
+
+		it("still returns the clear ENP-only 403 for a secretary", async () => {
+			const { controller, service } = makeController()
+			const req = reqWithRole("secretary", "sec-1")
+			const procedure = await controller.saveLedgerSignature(req, session("sec-1"))
+			await expect(
+				call(procedure as never, { imageData: IMAGE, actingEnpUserId: "enp-1" } as never, {
+					context: liveCtx(),
+				})
+			).rejects.toMatchObject({ code: "FORBIDDEN", message: ENP_ONLY_MESSAGE })
+			expect(service.saveLedgerSignature).not.toHaveBeenCalled()
+		})
+
+		it("records the ENP on the audit row for the ENP's own save", async () => {
+			const { controller, service } = makeController()
+			service.userHasEnpProfile.mockResolvedValue(true)
+			const req = reqWithRole("enp", "enp-1")
+			const procedure = await controller.saveLedgerSignature(req, session("enp-1"))
+			await call(procedure as never, { imageData: IMAGE } as never, { context: liveCtx() })
+			expect(service.saveLedgerSignature).toHaveBeenCalledWith("enp-1", IMAGE)
+			expect(getAuditActingEnp(req)).toBe("enp-1")
+		})
 	})
 
 	it("keeps viewing working for a covered secretary", async () => {
