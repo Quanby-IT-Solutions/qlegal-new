@@ -200,7 +200,11 @@ describe("HypervergeManualReviewSyncService", () => {
 		})
 	})
 
-	it("does not call HyperVerge when the per-case sync limit is hit", async () => {
+	it("rate-limits the apply after Logs so a decline-reason confirm can follow a probe", async () => {
+		getKycLogs.mockResolvedValue({
+			status: "success",
+			result: { applicationStatus: "manually_approved" },
+		})
 		rateLimitCheck.mockRejectedValueOnce(
 			new ORPCError("TOO_MANY_REQUESTS", { message: "slow down" })
 		)
@@ -208,7 +212,8 @@ describe("HypervergeManualReviewSyncService", () => {
 		await expect(service.syncFromHyperverge("txn-1", "admin-1")).rejects.toMatchObject({
 			code: "TOO_MANY_REQUESTS",
 		})
-		expect(getKycLogs).not.toHaveBeenCalled()
+		expect(getKycLogs).toHaveBeenCalled()
+		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
 	})
 
 	it("refuses approved cases that already have their ID images", async () => {
@@ -234,6 +239,55 @@ describe("HypervergeManualReviewSyncService", () => {
 			result: "applied",
 		})
 	})
+
+	it("asks for a decline reason before applying manually_declined", async () => {
+		getKycLogs.mockResolvedValue({
+			status: "success",
+			result: { applicationStatus: "manually_declined" },
+		})
+
+		await expect(service.syncFromHyperverge("txn-1", "admin-1")).resolves.toEqual({
+			result: "needs_decline_reason",
+			status: "manually_declined",
+		})
+		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
+		expect(rateLimitCheck).not.toHaveBeenCalled()
+		expect(auditRows).toHaveLength(0)
+	})
+
+	it.each(["face_dedupe", "plain_decline"] as const)(
+		"applies manually_declined with %s",
+		async manualDeclineReason => {
+			getKycLogs.mockResolvedValue({
+				status: "success",
+				result: { applicationStatus: "manually_declined" },
+			})
+
+			await expect(
+				service.syncFromHyperverge("txn-1", "admin-1", { manualDeclineReason })
+			).resolves.toEqual({
+				result: "applied",
+				status: "manually_declined",
+			})
+			expect(handleVerifiedJsonPayload).toHaveBeenCalledWith(
+				{
+					transactionId: "hv-1",
+					applicationStatus: "manually_declined",
+					status: "manually_declined",
+				},
+				{
+					adminSync: true,
+					keepResultsSnapshot: true,
+					logsReady: true,
+					manualDeclineReason,
+				}
+			)
+			expect(auditRows[0]).toMatchObject({
+				eventType: "admin_hyperverge_review_synced",
+				payload: expect.objectContaining({ manualDeclineReason }),
+			})
+		}
+	)
 
 	it("fetches missing ID images for an approved case with one Link KYC read", async () => {
 		mockTxn({ status: "success", idImageFileId: null, ocrJson: null })

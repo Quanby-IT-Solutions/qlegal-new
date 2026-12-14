@@ -467,6 +467,8 @@ export const AdminPostpaidWaiveRequestSchema = PostpaidWaiveRequestSchema.extend
 	clientName: z.string().nullable(),
 	postpaidPhp: z.number().int().nonnegative(),
 	ledgerCreatedAt: z.string(),
+	/** Linked statement status when the charge is already on a monthly bill. */
+	statementStatus: PostpaidStatementStatusEnum.nullable(),
 })
 
 export const AdminListPostpaidWaiveRequestsResultSchema = z.object({
@@ -489,7 +491,6 @@ export const AdminPostpaidWaiveRequestDetailSchema = z.object({
 	request: AdminPostpaidWaiveRequestSchema.extend({
 		statementId: z.string().nullable(),
 		statementNumber: z.string().nullable(),
-		statementStatus: PostpaidStatementStatusEnum.nullable(),
 	}),
 	/** One-line auto-review summary for the drawer header. */
 	reviewSummary: z.string(),

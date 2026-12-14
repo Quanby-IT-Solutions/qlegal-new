@@ -255,8 +255,17 @@ export const AdminIdentityAuditSchema = z.object({
 	outreachEmailCount: z.number().int().nonnegative(),
 })
 
+/** Why HyperVerge's manually_declined decision should land on the user. */
+export const AdminManualDeclineReasonSchema = z.enum(["face_dedupe", "plain_decline"])
+export type AdminManualDeclineReason = z.infer<typeof AdminManualDeclineReasonSchema>
+
 export const AdminSyncIdentityAuditSchema = z.object({
 	id: z.string().min(1),
+	/**
+	 * Required when HyperVerge's status is manually_declined: face duplicate vs other decline.
+	 * Omitted on the first sync probe; returned as `needs_decline_reason` until provided.
+	 */
+	manualDeclineReason: AdminManualDeclineReasonSchema.optional(),
 })
 
 export const AdminSyncIdentityAuditResultSchema = z.object({
@@ -266,6 +275,7 @@ export const AdminSyncIdentityAuditResultSchema = z.object({
 		"not_found",
 		"artifacts_synced",
 		"artifacts_unavailable",
+		"needs_decline_reason",
 	]),
 	status: z.string().optional(),
 })

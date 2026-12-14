@@ -78,20 +78,36 @@ describe("evaluatePostpaidWaiveEligibility", () => {
 		})
 	})
 
-	it("blocks paid/settled/void statements and partial payments", () => {
+	it("allows paid/settled statements and partial payments; blocks void", () => {
 		expect(
 			evaluatePostpaidWaiveEligibility({
 				...base,
 				postpaidStatementId: "st-1",
 				statementStatus: "paid",
+				statementAmountPaidPhp: 1176,
 			})
-		).toMatchObject({ canRequestWaive: false })
+		).toMatchObject({ canRequestWaive: true, blockReason: null })
+		expect(
+			evaluatePostpaidWaiveEligibility({
+				...base,
+				postpaidStatementId: "st-1",
+				statementStatus: "settled",
+				statementAmountPaidPhp: 1176,
+			})
+		).toMatchObject({ canRequestWaive: true, blockReason: null })
 		expect(
 			evaluatePostpaidWaiveEligibility({
 				...base,
 				postpaidStatementId: "st-1",
 				statementStatus: "issued",
 				statementAmountPaidPhp: 50,
+			})
+		).toMatchObject({ canRequestWaive: true, blockReason: null })
+		expect(
+			evaluatePostpaidWaiveEligibility({
+				...base,
+				postpaidStatementId: "st-1",
+				statementStatus: "void",
 			})
 		).toMatchObject({ canRequestWaive: false })
 	})

@@ -21,6 +21,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 
 import {
 	isUndecidedHypervergeStatus,
+	manualReviewDecision,
 	mapHypervergeStatusToDbStatus,
 } from "./hyperverge-status-mapping"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
@@ -30,12 +31,15 @@ import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hy
 
 export const HYPERVERGE_ADMIN_SYNC_WINDOW_MS = 60_000
 
+export type ManualDeclineReason = "face_dedupe" | "plain_decline"
+
 export type HypervergeManualReviewSyncResult =
 	| { result: "applied"; status: string }
 	| { result: "still_review"; status?: string }
 	| { result: "not_found" }
 	| { result: "artifacts_synced" }
 	| { result: "artifacts_unavailable" }
+	| { result: "needs_decline_reason"; status: string }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v)
@@ -87,7 +91,8 @@ export class HypervergeManualReviewSyncService {
 	 */
 	async syncFromHyperverge(
 		txnId: string,
-		actorUserId: string
+		actorUserId: string,
+		opts: { manualDeclineReason?: ManualDeclineReason } = {}
 	): Promise<HypervergeManualReviewSyncResult> {
 		const [txn] = await db
 			.select()
@@ -112,16 +117,15 @@ export class HypervergeManualReviewSyncService {
 			})
 		}
 
-		await this.rateLimit.check(hypervergeAdminSyncKey(txn.id), {
-			limit: 1,
-			windowMs: HYPERVERGE_ADMIN_SYNC_WINDOW_MS,
-			message: "This case was synced moments ago. Try again in a minute.",
-		})
-
 		const logs = await this.readLogs(transactionId, repairArtifacts)
 		if (!logs) return { result: "not_found" }
 
 		if (repairArtifacts) {
+			await this.rateLimit.check(hypervergeAdminSyncKey(txn.id), {
+				limit: 1,
+				windowMs: HYPERVERGE_ADMIN_SYNC_WINDOW_MS,
+				message: "This case was synced moments ago. Try again in a minute.",
+			})
 			const out = await syncKycArtifactsFromHyperverge(
 				{ kycLogs: this.kycLogs, files: this.files },
 				{ txnId: txn.id, userId: txn.userId, hvTransactionId: transactionId }
@@ -148,14 +152,39 @@ export class HypervergeManualReviewSyncService {
 			return { result: "still_review", ...(hyperStatus ? { status: hyperStatus } : {}) }
 		}
 
+		// Superadmin must choose face-dedupe vs plain decline before we apply a manual decline.
+		// Do not rate-limit this probe so the confirm call can apply immediately after.
+		if (manualReviewDecision(hyperStatus) === "declined" && !opts.manualDeclineReason) {
+			this.log.log(
+				`HV_ADMIN_SYNC_NEEDS_DECLINE_REASON transactionId=${transactionId} status=${hyperStatus}`
+			)
+			return { result: "needs_decline_reason", status: hyperStatus ?? "manually_declined" }
+		}
+
+		await this.rateLimit.check(hypervergeAdminSyncKey(txn.id), {
+			limit: 1,
+			windowMs: HYPERVERGE_ADMIN_SYNC_WINDOW_MS,
+			message: "This case was synced moments ago. Try again in a minute.",
+		})
+
 		await this.webhook.handleVerifiedJsonPayload(
 			{ transactionId, applicationStatus: hyperStatus, status: hyperStatus },
-			{ adminSync: true, keepResultsSnapshot: true, logsReady: true }
+			{
+				adminSync: true,
+				keepResultsSnapshot: true,
+				logsReady: true,
+				...(opts.manualDeclineReason
+					? { manualDeclineReason: opts.manualDeclineReason }
+					: {}),
+			}
 		)
 
 		await this.audit(actorUserId, txn.id, "admin_hyperverge_review_synced", {
 			transactionId,
 			applicationStatus: hyperStatus,
+			...(opts.manualDeclineReason
+				? { manualDeclineReason: opts.manualDeclineReason }
+				: {}),
 		})
 		this.log.log(`HV_ADMIN_SYNC_APPLIED transactionId=${transactionId} status=${hyperStatus}`)
 		if (txn.status === "started" && mapped === "needs_review") {

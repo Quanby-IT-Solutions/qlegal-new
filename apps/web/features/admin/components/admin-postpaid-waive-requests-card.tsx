@@ -418,6 +418,10 @@ function WaiveDecisionDialog({
 		}
 	}, [decision])
 
+	const paidStatement =
+		decision?.request.statementStatus === "paid" ||
+		decision?.request.statementStatus === "settled"
+
 	const decideM = useMutation({
 		mutationFn: async (input: PendingDecision & { reason: string }) =>
 			input.kind === "approve"
@@ -431,10 +435,15 @@ function WaiveDecisionDialog({
 						reason: input.reason.trim(),
 						expectedStatus: "pending",
 					}),
-		onSuccess: async result => {
+		onSuccess: async (result, variables) => {
 			if (result.status === "approved") {
+				const onPaidBill =
+					variables.request.statementStatus === "paid" ||
+					variables.request.statementStatus === "settled"
 				toast.success("Waive request approved", {
-					description: `Waived ${formatQreditsLabel(result.requestedTokens)}. The ENP was emailed your remarks.`,
+					description: onPaidBill
+						? `Waived ${formatQreditsLabel(result.requestedTokens)}. Statement stays paid — reimburse the overpayment outside the app. The ENP was emailed your remarks.`
+						: `Waived ${formatQreditsLabel(result.requestedTokens)}. The ENP was emailed your remarks.`,
 				})
 			} else {
 				toast.success("Waive request rejected", { description: "The ENP was emailed your reason." })
@@ -486,7 +495,9 @@ function WaiveDecisionDialog({
 							</DialogTitle>
 							<DialogDescription>
 								{decision.kind === "approve"
-									? "The ENP no longer owes the waived charge on this statement. They are emailed your remarks."
+									? paidStatement
+										? "This charge is on a paid statement. Approving keeps the payment on record and creates an overpayment — reimburse the ENP outside the app. They are emailed your remarks."
+										: "The ENP no longer owes the waived charge on this statement. They are emailed your remarks."
 									: "The ENP is emailed your reason."}
 							</DialogDescription>
 						</DialogHeader>

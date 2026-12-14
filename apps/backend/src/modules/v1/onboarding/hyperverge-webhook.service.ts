@@ -66,6 +66,8 @@ import {
 	HV_LEGACY_SIGNATURE_HEADER_DEFAULT,
 } from "./lib/verify-hyperverge-webhook-signature"
 
+export type ManualDeclineReason = "face_dedupe" | "plain_decline"
+
 export type HypervergeWebhookHandleOptions = {
 	/** Webhook endpoint: reply immediately and read Logs in the background. */
 	deferSideEffects?: boolean
@@ -78,6 +80,11 @@ export type HypervergeWebhookHandleOptions = {
 	adminSync?: boolean
 	/** The caller just stored fresh Results for this decision; keep them instead of clearing. */
 	keepResultsSnapshot?: boolean
+	/**
+	 * How a manually_declined sync should land: face duplicate ("Identity already registered") vs
+	 * plain KYC failure. Required for adminSync declines.
+	 */
+	manualDeclineReason?: ManualDeclineReason
 }
 
 /** Pushed to the user whenever their identity status may have changed. */
@@ -192,7 +199,16 @@ export class HypervergeWebhookService implements OnModuleInit {
 		// The reviewer's approval wins over our duplicate suspicion, but not over HyperVerge's blocklist.
 		const reviewerApproved =
 			manualDecision === "approved" && !dedupeRejectedByBlocklist(txn.rawResponseJson)
-		const declinedHeldDuplicate = manualDecision === "declined" && priorDedupe === "pending"
+		// Admin sync: face_dedupe always blocks as duplicate; plain_decline never does.
+		// Without an explicit reason, a pending face-dedupe hold is still finalized as a duplicate.
+		const declinedHeldDuplicate =
+			manualDecision === "declined" &&
+			(opts.manualDeclineReason === "face_dedupe" ||
+				(opts.manualDeclineReason !== "plain_decline" && priorDedupe === "pending"))
+		const dismissPendingDedupe =
+			manualDecision === "declined" &&
+			opts.manualDeclineReason === "plain_decline" &&
+			priorDedupe === "pending"
 
 		if (idempotentSkip) {
 			await applyStaleIdentityFromHypervergeOutcome({
@@ -230,6 +246,14 @@ export class HypervergeWebhookService implements OnModuleInit {
 				...priorReview,
 				status: "rejected",
 				reason: "duplicate_identity",
+				decidedBy: "manually_declined",
+				at: now.toISOString(),
+			}
+		} else if (dismissPendingDedupe) {
+			mergedRaw.dedupeReview = {
+				...priorReview,
+				status: "dismissed",
+				reason: "plain_manual_decline",
 				decidedBy: "manually_declined",
 				at: now.toISOString(),
 			}

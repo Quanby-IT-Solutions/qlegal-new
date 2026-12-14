@@ -79,9 +79,9 @@ export function isKycAlreadyVerifiedMessage(message: string): boolean {
 
 export const IDENTITY_DUPLICATE_BLOCKED_TITLE = "Identity already registered"
 
-export const IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION = `This identity is already registered to another ${brand.shortName} account. Each person can verify only one account. You can try again, or contact support if you believe this is a mistake.`
+export const IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION = `This identity is already registered to another ${brand.shortName} account. Each person can verify only one account. Sign in with your existing verified account instead of retrying verification here. Contact support if you believe this is a mistake.`
 
-export const IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE = `Identity verification blocked: this identity is already registered to another ${brand.shortName} account.`
+export const IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE = `Identity verification blocked: this identity is already registered to another ${brand.shortName} account. Sign in with your existing verified account.`
 
 export const IDENTITY_SUPPORT_EMAIL = "support@quanbyit.com"
 
