@@ -113,6 +113,7 @@ import {
 	presignedRequiresEnpDoconchainSigning,
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import {
+	appointmentUploaderIsRequesterOnly,
 	preSignedInvitedPartyEmailsFromSigningDetails,
 	reviewFileSigningDetailsForAppointmentFile,
 	toSignInvitedPartyEmailsFromSigningDetails,
@@ -339,10 +340,14 @@ export class MeetingSignersService {
 		}
 
 		const includeBookingClient = await bookingClientBelongsToMeeting(apt)
+		// Appointment-wide "I'm not a signer": drop the uploader from the signer roster entirely
+		// (not just unselectable). They are not a principal and must not block other signers.
+		const appointmentRequesterOnly = await appointmentUploaderIsRequesterOnly(apt.id)
+		const includeUploaderAsParticipant = includeBookingClient && !appointmentRequesterOnly
 		const userIds = [
 			...new Set([
 				apt.enpUserId,
-				...(includeBookingClient ? [apt.clientUserId] : []),
+				...(includeUploaderAsParticipant ? [apt.clientUserId] : []),
 				...guestIds,
 				...invitedGuestIds,
 			]),
@@ -357,10 +362,12 @@ export class MeetingSignersService {
 			let role: MeetingSignerParticipant["role"] = "guest_signer"
 			if (userId === apt.enpUserId) role = "enp"
 			else if (userId === apt.clientUserId) role = "client"
+			const inviteRole =
+				inviteRoleByUserId.get(userId) ?? inviteRoleByEmail.get(email.trim().toLowerCase())
+			// Requester-only uploaders are not principals — do not invent a principal seat for them.
 			const intendedSignerRole =
-				inviteRoleByUserId.get(userId) ??
-				inviteRoleByEmail.get(email.trim().toLowerCase()) ??
-				(role === "client" ? ("principal" as const) : undefined)
+				inviteRole ??
+				(role === "client" && !appointmentRequesterOnly ? ("principal" as const) : undefined)
 			const appearanceMode =
 				inviteAppearanceByUserId.get(userId) ??
 				inviteAppearanceByEmail.get(email.trim().toLowerCase()) ??
@@ -420,6 +427,8 @@ export class MeetingSignersService {
 					participant.userId === apt.clientUserId
 				) {
 					participant.documentUploaderRequesterOnly = true
+					// Mixed appointments: this document is requester-only even when others are not.
+					delete participant.intendedSignerRole
 				}
 				if (apt.sessionMode === "hybrid") continue
 				if (uploadList.onlyMe) participant.documentOnlyMe = true
@@ -690,7 +699,9 @@ export class MeetingSignersService {
 		const hadPlotted = Boolean(quicksignProject.plotCompletedAt)
 		const isQsignProject = isQsignSigningProject(quicksignProject)
 
-		const participants = await this.listMeetingSignerParticipants(ctx, meetingId)
+		// Pass documentId so requester-only uploaders are annotated and never fail live-join
+		// when a stale FE still includes them in the submitted roster (they are filtered below).
+		const participants = await this.listMeetingSignerParticipants(ctx, meetingId, documentId)
 		const participantIds = new Set(participants.filter(p => !p.pendingJoin).map(p => p.userId))
 		/**
 		 * Remote / hybrid-remote require LiveKit (or invite) participation before assignment.

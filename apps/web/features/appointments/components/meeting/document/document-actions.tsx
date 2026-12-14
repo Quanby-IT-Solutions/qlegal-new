@@ -323,9 +323,14 @@ export const DocumentActions = React.memo(function DocumentActions({
 		loadDocumentRoster ? meetingId : undefined,
 		loadDocumentRoster ? documentId : undefined
 	)
-	const participantsForAssignment = Array.isArray(annotatedParticipantsQ.data)
-		? annotatedParticipantsQ.data
-		: participants
+	// Prefer the document-scoped roster so a requester-only uploader stays unselectable.
+	// While that query loads, strip any booking-client row already marked requester-only on
+	// the panel roster rather than flashing them as a live-signer checkbox.
+	const participantsForAssignment = React.useMemo(() => {
+		if (Array.isArray(annotatedParticipantsQ.data)) return annotatedParticipantsQ.data
+		if (!loadDocumentRoster) return participants
+		return participants.filter(p => !p.documentUploaderRequesterOnly)
+	}, [annotatedParticipantsQ.data, loadDocumentRoster, participants])
 
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined

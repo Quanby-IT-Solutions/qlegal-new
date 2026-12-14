@@ -31,6 +31,7 @@ import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.mo
 import { EnterprisePrefilledFormsModule } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.module"
 import { EnterprisesModule } from "./enterprises/enterprises.module"
 import { EsnappedAccountsModule } from "./esnapped-accounts/esnapped-accounts.module"
+import { PaymongoChildAccountsModule } from "./paymongo-child-accounts/paymongo-child-accounts.module"
 import { EventsModule } from "./events/events.module"
 import { ExternalApiModule } from "./external-api/external-api.module"
 import { FilesModule } from "./files/files.module"
@@ -101,6 +102,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		EmailMfaModule,
 		AccountSessionsModule,
 		EsnappedAccountsModule,
+		PaymongoChildAccountsModule,
 		EmailVerificationModule,
 		OnboardingModule,
 		CertExamModule,

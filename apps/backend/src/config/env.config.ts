@@ -251,6 +251,11 @@ export const env = createEnv({
 		PAYMONGO_SECRET_KEY: z.string().optional(),
 		PAYMONGO_WEBHOOK_SECRET: z.string().optional(),
 		PAYMONGO_API_URL: z.string().url().optional(),
+		/**
+		 * Optional public HTTPS URL registered on each linked ENP child account for payment webhooks.
+		 * Defaults to BACKEND_PUBLIC_URL + /api/v1/payments/paymongo/webhook when that is https.
+		 */
+		PAYMONGO_WEBHOOK_URL: z.string().url().optional(),
 
 		/** @deprecated Unused — meeting convenience fee is no longer charged (kept for env compatibility). */
 		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(0),

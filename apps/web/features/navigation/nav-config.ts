@@ -248,6 +248,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "PayMongo accounts",
+		shortLabel: "PayMongo",
+		href: "/admin/paymongo-accounts" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Compliance",
 		href: "/admin/sc-sync-monitor" as Route,
 		roles: ["admin", "super_admin"],

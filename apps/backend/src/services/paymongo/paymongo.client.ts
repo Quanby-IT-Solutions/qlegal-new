@@ -6,6 +6,15 @@ export function paymongoConfigured(): boolean {
 	return Boolean(env.PAYMONGO_SECRET_KEY?.trim())
 }
 
+/** Whether the configured secret key is live, test, some other value, or missing. Never returns the key. */
+export function paymongoSecretKeyMode(): "live" | "test" | "other" | "missing" {
+	const key = env.PAYMONGO_SECRET_KEY?.trim()
+	if (!key) return "missing"
+	if (key.startsWith("sk_live")) return "live"
+	if (key.startsWith("sk_test")) return "test"
+	return "other"
+}
+
 export function paymongoWebhookConfigured(): boolean {
 	return Boolean(env.PAYMONGO_WEBHOOK_SECRET?.trim())
 }

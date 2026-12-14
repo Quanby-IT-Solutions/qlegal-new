@@ -5,7 +5,8 @@ export type ClientSelectableQuoteChannel = "paymongo" | "external" | "cash"
 
 /**
  * Which payment methods a client may pick when the ENP left quotePaymentChannel unset.
- * PayMongo is consultation-only; cash is in-person or remote notarization (REN).
+ * PayMongo is offered for consultation and notarization quotes; cash is in-person or remote
+ * notarization (REN).
  */
 export function resolveClientSelectableQuoteChannels(input: {
 	sessionMode: SessionMode
@@ -15,11 +16,10 @@ export function resolveClientSelectableQuoteChannels(input: {
 }): ClientSelectableQuoteChannel[] {
 	const channels: ClientSelectableQuoteChannel[] = []
 	const purpose = input.appointmentPurpose ?? "notarization"
-	const isConsultation = purpose === "consultation"
 	const isRen = input.sessionMode === "remote" && purpose === "notarization"
 	const isInPerson = input.sessionMode === "in_person"
 
-	if (isConsultation && input.paymongoAvailable) {
+	if (input.paymongoAvailable) {
 		channels.push("paymongo")
 	}
 	if (input.hasExternalDetails) {

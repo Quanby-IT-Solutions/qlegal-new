@@ -1846,6 +1846,8 @@ export function SessionDocumentsPanel({
 			intendedSignerRole: p.intendedSignerRole,
 			appearanceMode: p.appearanceMode,
 			pendingJoin: p.pendingJoin,
+			// Appointment-wide "I'm not a signer" — keep so Add Signers never flashes the uploader.
+			documentUploaderRequesterOnly: p.documentUploaderRequesterOnly,
 		}))
 	}, [participantsQ.data])
 	const enpUserId = React.useMemo(

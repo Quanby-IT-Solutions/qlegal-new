@@ -5,6 +5,11 @@ import type { MeetingFeeBreakdown } from "@repo/contracts"
 import { appointments, paymentIntents } from "@repo/db/schema"
 
 import { PaymongoService } from "@/services/paymongo/paymongo.service"
+import { PAYMONGO_CHILD_PAYMENT_METHOD_TYPES, PaymongoApiError } from "@/services/paymongo/paymongo-accounts"
+import {
+	PAYMONGO_CHILD_REJECTED_MESSAGE,
+	PaymongoChildAccountsService,
+} from "@/modules/v1/paymongo-child-accounts/paymongo-child-accounts.service"
 import { PAYMONGO_QUOTE_PAYMENT_METHOD_TYPES } from "@/services/paymongo/paymongo-checkout-session"
 import type { PaymongoCheckoutPaidRemote } from "@/services/paymongo/paymongo-retrieve-checkout"
 import { paymongoBookingQuotePaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
@@ -27,6 +32,8 @@ export type PaymongoIntentMetadata = {
 	paymongoReferenceNumber?: string | null
 	paymentBrandLabel?: string
 	paymentMethodTypes?: string[]
+	/** Child account (org_…) the checkout was created on; absent = Quanby parent account. */
+	paymongoChildAccountId?: string | null
 	issueAttempts?: number
 	lastError?: string | null
 	supersededAt?: string
@@ -43,18 +50,25 @@ const OPEN_STATUSES = ["pending", "processing"] as const
 export class QuotePaymongoService {
 	private readonly log = new Logger(QuotePaymongoService.name)
 
-	constructor(private readonly paymongo: PaymongoService) {}
+	constructor(
+		private readonly paymongo: PaymongoService,
+		private readonly childAccounts: PaymongoChildAccountsService
+	) {}
 
 	isEnabled(): boolean {
 		return this.paymongo.isConfigured()
 	}
 
-	/** Rollback when webhooks lag: retrieve Hosted Checkout and return paid details if settled. */
+	/**
+	 * Rollback when webhooks lag: retrieve Hosted Checkout and return paid details if settled.
+	 * Pass the child account stored on the intent so the retrieve uses the same Account-ID.
+	 */
 	async retrievePaidCheckout(
-		checkoutSessionId: string
+		checkoutSessionId: string,
+		childAccountId?: string | null
 	): Promise<PaymongoCheckoutPaidRemote | null> {
 		if (!this.isEnabled()) return null
-		return this.paymongo.retrievePaidCheckoutSession(checkoutSessionId)
+		return this.paymongo.retrievePaidCheckoutSession(checkoutSessionId, childAccountId)
 	}
 
 	async assertCanIssue(_enpUserId: string, _workspaceSubOrgId?: string | null): Promise<void> {
@@ -137,6 +151,11 @@ export class QuotePaymongoService {
 			const returnUrl = appointmentId
 				? paymongoBookingQuotePaymentCallbackUrl(appointmentId)
 				: paymongoBookingQuotePaymentCallbackUrl("unknown")
+			const routing = await this.routingForIntent(intent.appointmentId)
+			const childAccountId = routing.kind === "child" ? routing.childAccountId : null
+			const methods: readonly string[] = childAccountId
+				? PAYMONGO_CHILD_PAYMENT_METHOD_TYPES
+				: PAYMONGO_QUOTE_PAYMENT_METHOD_TYPES
 			const session = await this.paymongo.createCheckoutSession({
 				amountPhp: Math.floor(intent.amount),
 				description: intent.description || "QLegal quote payment",
@@ -144,7 +163,8 @@ export class QuotePaymongoService {
 				appointmentId: intent.appointmentId,
 				successUrl: returnUrl,
 				cancelUrl: returnUrl,
-				paymentMethodTypes: PAYMONGO_QUOTE_PAYMENT_METHOD_TYPES,
+				paymentMethodTypes: methods,
+				childAccountId,
 			})
 
 			const [updated] = await db
@@ -156,8 +176,9 @@ export class QuotePaymongoService {
 						...meta,
 						checkoutUrl: session.url,
 						paymongoCheckoutSessionId: session.id,
-						paymentBrandLabel: "Card or QR Ph",
-						paymentMethodTypes: [...PAYMONGO_QUOTE_PAYMENT_METHOD_TYPES],
+						paymentBrandLabel: childAccountId ? "QR Ph" : "Card or QR Ph",
+						paymentMethodTypes: [...methods],
+						paymongoChildAccountId: childAccountId,
 						issueAttempts: attempts,
 						lastError: null,
 					} satisfies PaymongoIntentMetadata,
@@ -171,7 +192,12 @@ export class QuotePaymongoService {
 			)
 			return updated ?? intent
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
+			let msg = e instanceof Error ? e.message : String(e)
+			const routedChild = meta.paymongoChildAccountId ?? (await this.currentChildForAppointment(intent.appointmentId))
+			if (routedChild && e instanceof PaymongoApiError && e.childAccountRejected) {
+				await this.childAccounts.noteChildRejected(routedChild, msg).catch(() => undefined)
+				msg = `${PAYMONGO_CHILD_REJECTED_MESSAGE} (${msg})`
+			}
 			this.log.warn(`PayMongo issue failed intent=${intent.id} attempt=${attempts}: ${msg}`)
 			const [updated] = await db
 				.update(paymentIntents)
@@ -270,6 +296,28 @@ export class QuotePaymongoService {
 		return {
 			breakdown,
 			totalPhp: notarialFeePhp > 0 ? breakdown.totalPhp : 0,
+		}
+	}
+
+	/** Linked ENP → child account; unlinked → Quanby parent. Throws (no fallback) if the link is invalid. */
+	private async routingForIntent(appointmentId: string | null) {
+		if (!appointmentId) return { kind: "platform" as const }
+		const [apt] = await db
+			.select({ enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) return { kind: "platform" as const }
+		return this.childAccounts.routingForEnp(apt.enpUserId)
+	}
+
+	private async currentChildForAppointment(appointmentId: string | null): Promise<string | null> {
+		if (!appointmentId) return null
+		try {
+			const routing = await this.routingForIntent(appointmentId)
+			return routing.kind === "child" ? routing.childAccountId : null
+		} catch {
+			return null
 		}
 	}
 

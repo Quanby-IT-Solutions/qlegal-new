@@ -1,3 +1,4 @@
+import { PaymongoApiError, paymongoAccountHeaders } from "./paymongo-accounts"
 import {
 	PAYMONGO_REQUEST_TIMEOUT_MS,
 	paymongoApiBaseUrl,
@@ -16,6 +17,8 @@ export type CreatePaymongoCheckoutSessionInput = {
 	paymentIntentId: string
 	appointmentId?: string | null
 	paymentMethodTypes?: readonly string[]
+	/** ENP's PayMongo child account (org_…). Sent as Account-ID so funds settle there. */
+	childAccountId?: string | null
 }
 
 export type PaymongoCheckoutSessionResult = {
@@ -83,6 +86,7 @@ export async function createPaymongoCheckoutSession(
 				Authorization: paymongoAuthorizationHeader(),
 				"Content-Type": "application/json",
 				Accept: "application/json",
+				...paymongoAccountHeaders(input.childAccountId),
 			},
 			body: JSON.stringify(body),
 			signal: AbortSignal.timeout(PAYMONGO_REQUEST_TIMEOUT_MS),
@@ -108,7 +112,19 @@ export async function createPaymongoCheckoutSession(
 		const detail =
 			json.errors?.map(err => err.detail || err.code).filter(Boolean).join("; ") ||
 			text.slice(0, 300)
-		throw new Error(`PayMongo checkout session error: ${response.status} — ${detail}`)
+		const child = input.childAccountId?.trim()
+		const rejected =
+			Boolean(child) &&
+			(response.status === 401 ||
+				response.status === 403 ||
+				response.status === 404 ||
+				/account-id|child account|not authori[sz]ed|authori[sz]ation/i.test(detail))
+		throw new PaymongoApiError(
+			`PayMongo checkout session error: ${response.status} — ${detail}`,
+			response.status,
+			detail,
+			rejected
+		)
 	}
 
 	const id = (json.data?.id || "").trim()

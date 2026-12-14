@@ -2440,7 +2440,7 @@ function BookingSendReviewQuoteDialog({
 								<EnpClientPaymentOptionsPreview
 									isConsultation={isConsultationQuote}
 									allowCash={allowCashQuote}
-									paymongoAvailable={isConsultationQuote}
+									paymongoAvailable
 								/>
 								<EnpExternalPaymentSetupFields
 									state={externalPaymentSetup}

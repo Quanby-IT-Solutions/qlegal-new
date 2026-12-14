@@ -839,7 +839,7 @@ export function SendBookingQuoteDialog({
 											(appointment?.sessionMode === "remote" ||
 												appointment?.sessionMode === "in_person")
 										}
-										paymongoAvailable={isConsultationQuote}
+										paymongoAvailable
 									/>
 									<EnpExternalPaymentSetupFields
 										state={externalPaymentSetup}

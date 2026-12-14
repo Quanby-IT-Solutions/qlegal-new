@@ -3362,6 +3362,49 @@ export const esnappedAccounts = createTable(
 	]
 )
 
+/**
+ * Per-ENP PayMongo child account (Quanby Solutions is the parent). Linked ENPs get quote
+ * checkouts created with `Account-ID: org_…`, so payments settle to their own PayMongo account.
+ */
+export const paymongoChildAccounts = createTable(
+	"paymongo_child_accounts",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** PayMongo child account id (`org_…`). */
+		childAccountId: t.text("child_account_id").notNull(),
+		tradeName: t.text("trade_name"),
+		activationStatus: t.text("activation_status"),
+		status: t.text("status").notNull().default("linked").$type<"linked" | "invalid">(),
+		linkedAt: t.timestamp("linked_at").notNull().defaultNow(),
+		linkedByUserId: t.text("linked_by_user_id"),
+		linkSource: t.text("link_source").notNull().default("enp").$type<"enp" | "admin">(),
+		verifiedAt: t.timestamp("verified_at"),
+		lastError: t.text("last_error"),
+		webhookId: t.text("webhook_id"),
+		webhookSecretEncrypted: t.text("webhook_secret_encrypted"),
+		webhookRegisteredAt: t.timestamp("webhook_registered_at"),
+		webhookError: t.text("webhook_error"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		deletedAt: t.timestamp("deleted_at"),
+	}),
+	t => [
+		uniqueIndex("paymongo_child_accounts_enp_user_active_uidx")
+			.on(t.enpUserId)
+			.where(sql`${t.deletedAt} is null`),
+		uniqueIndex("paymongo_child_accounts_child_active_uidx")
+			.on(t.childAccountId)
+			.where(sql`${t.deletedAt} is null`),
+	]
+)
+
 export const paymentIntents = createTable(
 	"payment_intents",
 	t => ({
