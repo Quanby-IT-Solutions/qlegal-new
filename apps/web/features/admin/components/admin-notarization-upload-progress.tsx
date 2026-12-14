@@ -39,6 +39,7 @@ import {
 	uploadStageLabel,
 	uploadStageStep,
 } from "@/features/admin/lib/notarization-log-labels"
+import { formatRangeLabel } from "@/features/admin/lib/notarization-log-range"
 
 const PAGE_SIZE = 25
 
@@ -243,7 +244,10 @@ export function AdminNotarizationUploadProgress({
 						</Button>
 					))}
 				</div>
-				<LiveIndicator updatedAt={uploads.dataUpdatedAt} fetching={uploads.isFetching} />
+				<div className="flex flex-col items-start gap-1 sm:items-end">
+					<p className="text-muted-foreground text-xs">Period · {formatRangeLabel(from, to)}</p>
+					<LiveIndicator updatedAt={uploads.dataUpdatedAt} fetching={uploads.isFetching} />
+				</div>
 			</div>
 
 			{uploads.isError ? (

@@ -275,7 +275,12 @@ export function AdminNotarizationLogsContent({
 			) : null}
 			<Card>
 				<CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-					<CardTitle>Period</CardTitle>
+					<div className="space-y-1">
+						<CardTitle>Period</CardTitle>
+						<CardDescription>
+							Applies to Book entries and Upload pipeline (Asia/Manila).
+						</CardDescription>
+					</div>
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
@@ -572,6 +577,7 @@ export function AdminNotarizationLogsContent({
 				<CardHeader>
 					<CardTitle>Entries</CardTitle>
 					<CardDescription>
+						Period, search, and Notary apply to both tabs. Stage pills are Upload pipeline only.
 						Qredits are per meeting; Notaries counts each meeting once when several documents
 						share a session.
 					</CardDescription>
