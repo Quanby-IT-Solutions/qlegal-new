@@ -162,6 +162,98 @@ describe("OnboardingService", () => {
 			governmentIdValidUntil: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
 		}
 
+		it("rejects a new attempt when the identity is already registered to another account", async () => {
+			mockDb.select
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({
+							limit: async () => [
+								{
+									userId: "u1",
+									identityStatus: "failed",
+									identityReviewReason: "dedupe_match",
+								},
+							],
+						}),
+					}),
+				})
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({ limit: async () => [undefined] }),
+					}),
+				})
+
+			await expect(service.startHypervergeAttempt("u1", "onboarding")).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: "Identity already registered",
+			})
+			expect(hypervergeClient.startAttempt).not.toHaveBeenCalled()
+		})
+
+		it("rejects a new attempt when only the client profile is blocked as a duplicate", async () => {
+			mockDb.select
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({ limit: async () => [undefined] }),
+					}),
+				})
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({
+							limit: async () => [
+								{
+									userId: "u1",
+									identityStatus: "failed",
+									identityReviewReason: "dedupe_match",
+								},
+							],
+						}),
+					}),
+				})
+
+			await expect(service.startHypervergeAttempt("u1", "onboarding")).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: "Identity already registered",
+			})
+			expect(hypervergeClient.startAttempt).not.toHaveBeenCalled()
+		})
+
+		it("still starts a new attempt when a decline is not a duplicate identity", async () => {
+			mockDb.select
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({
+							limit: async () => [
+								{
+									userId: "u1",
+									identityStatus: "failed",
+									identityReviewReason: null,
+								},
+							],
+						}),
+					}),
+				})
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({ limit: async () => [undefined] }),
+					}),
+				})
+
+			hypervergeClient.startAttempt.mockResolvedValueOnce({
+				transactionId: "tid-declined",
+				sdkToken: "sdk-token",
+				appId: "app-id",
+				workflowId: "wf-id",
+				sdkVersion: "1.2.3",
+			})
+			mockDb.insert.mockReturnValueOnce({ values: jest.fn(async () => undefined) })
+
+			const out = await service.startHypervergeAttempt("u1", "onboarding")
+
+			expect(hypervergeClient.startAttempt).toHaveBeenCalledWith("u1", "onboarding")
+			expect(out.transactionId).toBe("tid-declined")
+		})
+
 		it("rejects a new attempt when either workspace profile is already verified", async () => {
 			mockDb.select
 				.mockReturnValueOnce({

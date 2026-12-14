@@ -19,6 +19,12 @@ export type DisplayedKycTarget = { kind: "enp"; row: EnpRow } | { kind: "client"
 export const KYC_AWAITING_REVIEW_MESSAGE =
 	"Your identity verification is being reviewed. You can start a new verification once the review is complete."
 
+/**
+ * Returned when a new attempt is blocked because this identity is already registered
+ * to another account. The web matches this string and shows the existing notice.
+ */
+export const KYC_DUPLICATE_IDENTITY_MESSAGE = "Identity already registered"
+
 type IdentityExecutor = Pick<typeof db, "select" | "update">
 
 export type KycIdentityPatch = Partial<{
