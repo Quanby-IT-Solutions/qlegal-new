@@ -164,23 +164,31 @@ export function AdminNotarizationUploadProgress({
 	from,
 	to,
 	q,
+	enpUserId,
+	embedded = false,
 }: {
 	from: string
 	to: string
 	q?: string
+	enpUserId?: string
+	/** When true, render without the outer Card (for use inside Entries tabs). */
+	embedded?: boolean
 }) {
 	const [stage, setStage] = React.useState<NotarizationUploadStage | undefined>()
 	const [offset, setOffset] = React.useState(0)
 	const [expandedIds, setExpandedIds] = React.useState<Set<string>>(new Set())
+	const hideNotary = Boolean(enpUserId)
+	const colSpan = hideNotary ? 4 : 5
 
 	React.useEffect(() => {
 		setOffset(0)
-	}, [from, to, q])
+	}, [from, to, q, enpUserId])
 
 	const uploads = useNotarizationUploadsQuery({
 		from,
 		to,
 		q: q || undefined,
+		enpUserId,
 		stage,
 		limit: PAGE_SIZE,
 		offset,
@@ -205,18 +213,9 @@ export function AdminNotarizationUploadProgress({
 		})
 	}
 
-	return (
-		<Card className="min-w-0 overflow-hidden">
-			<CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-				<div className="space-y-1">
-					<CardTitle>Upload progress</CardTitle>
-					<CardDescription>
-						Uploaded documents with activity in this period and where each one is now.
-					</CardDescription>
-				</div>
-				<LiveIndicator updatedAt={uploads.dataUpdatedAt} fetching={uploads.isFetching} />
-			</CardHeader>
-			<CardContent className="space-y-4">
+	const body = (
+		<div className="space-y-4">
+			<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
 				<div role="group" aria-label="Filter by stage" className="flex flex-wrap gap-2">
 					<Button
 						type="button"
@@ -244,121 +243,144 @@ export function AdminNotarizationUploadProgress({
 						</Button>
 					))}
 				</div>
+				<LiveIndicator updatedAt={uploads.dataUpdatedAt} fetching={uploads.isFetching} />
+			</div>
 
-				{uploads.isError ? (
-					<p className="text-destructive text-sm">
-						Could not load upload progress.{" "}
-						<button type="button" className="underline" onClick={() => void uploads.refetch()}>
-							Try again
-						</button>
-					</p>
-				) : null}
+			{uploads.isError ? (
+				<p className="text-destructive text-sm">
+					Could not load upload progress.{" "}
+					<button type="button" className="underline" onClick={() => void uploads.refetch()}>
+						Try again
+					</button>
+				</p>
+			) : null}
 
-				<div className="overflow-x-auto">
-					<Table>
-						<TableHeader>
+			<div className="overflow-x-auto">
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Document</TableHead>
+							{hideNotary ? null : <TableHead>Notary</TableHead>}
+							<TableHead>Progress</TableHead>
+							<TableHead>Scheduled</TableHead>
+							<TableHead>Latest event</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{uploads.isLoading ? (
 							<TableRow>
-								<TableHead>Document</TableHead>
-								<TableHead>Notary</TableHead>
-								<TableHead>Progress</TableHead>
-								<TableHead>Scheduled</TableHead>
-								<TableHead>Latest event</TableHead>
+								<TableCell colSpan={colSpan} className="text-muted-foreground py-8 text-center">
+									Loading uploads…
+								</TableCell>
 							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{uploads.isLoading ? (
-								<TableRow>
-									<TableCell colSpan={5} className="text-muted-foreground py-8 text-center">
-										Loading uploads…
-									</TableCell>
-								</TableRow>
-							) : !data || data.rows.length === 0 ? (
-								<TableRow>
-									<TableCell colSpan={5} className="text-muted-foreground py-8 text-center">
-										{stage
-											? `No uploads at “${uploadStageLabel(stage)}” in this period.`
-											: "No uploaded documents with activity in this period."}
-									</TableCell>
-								</TableRow>
-							) : (
-								data.rows.map(row => (
-									<React.Fragment key={row.id}>
-										<TableRow
-											className="hover:bg-muted/50 cursor-pointer"
-											onClick={() => toggleExpanded(row.id)}
-											title="Click to see detailed status"
-										>
-											<TableCell className="max-w-72">
-												<p className="truncate font-medium" title={row.title}>
-													{row.title}
-												</p>
-												<p
-													className="text-muted-foreground truncate text-xs"
-													title={row.clientEmail}
-												>
-													{row.clientName}
-													{row.appointmentPurpose === "consultation" ? " · Consultation" : ""}
-												</p>
-											</TableCell>
+						) : !data || data.rows.length === 0 ? (
+							<TableRow>
+								<TableCell colSpan={colSpan} className="text-muted-foreground py-8 text-center">
+									{stage
+										? `No uploads at “${uploadStageLabel(stage)}” in this period.`
+										: "No uploaded documents with activity in this period."}
+								</TableCell>
+							</TableRow>
+						) : (
+							data.rows.map(row => (
+								<React.Fragment key={row.id}>
+									<TableRow
+										className="hover:bg-muted/50 cursor-pointer"
+										onClick={() => toggleExpanded(row.id)}
+										title="Click to see detailed status"
+									>
+										<TableCell className="max-w-72">
+											<p className="truncate font-medium" title={row.title}>
+												{row.title}
+											</p>
+											<p
+												className="text-muted-foreground truncate text-xs"
+												title={row.clientEmail}
+											>
+												{row.clientName}
+												{row.appointmentPurpose === "consultation" ? " · Consultation" : ""}
+											</p>
+										</TableCell>
+										{hideNotary ? null : (
 											<TableCell className="whitespace-nowrap">
-												{row.enpName ?? <span className="text-muted-foreground">Not assigned</span>}
+												{row.enpName ?? (
+													<span className="text-muted-foreground">Not assigned</span>
+												)}
 											</TableCell>
-											<TableCell>
-												<StageProgress row={row} />
-											</TableCell>
-											<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-												{row.scheduledAt ? formatManilaDateTime(row.scheduledAt) : "—"}
-											</TableCell>
-											<TableCell className="text-sm whitespace-nowrap">
-												<p className="font-medium">{row.latestEventLabel}</p>
-												<p className="text-muted-foreground text-xs">
-													{formatManilaDateTime(row.latestEventAt)}
-												</p>
+										)}
+										<TableCell>
+											<StageProgress row={row} />
+										</TableCell>
+										<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
+											{row.scheduledAt ? formatManilaDateTime(row.scheduledAt) : "—"}
+										</TableCell>
+										<TableCell className="text-sm whitespace-nowrap">
+											<p className="font-medium">{row.latestEventLabel}</p>
+											<p className="text-muted-foreground text-xs">
+												{formatManilaDateTime(row.latestEventAt)}
+											</p>
+										</TableCell>
+									</TableRow>
+									{expandedIds.has(row.id) ? (
+										<TableRow>
+											<TableCell colSpan={colSpan} className="p-2">
+												<UploadDetailPanel row={row} />
 											</TableCell>
 										</TableRow>
-										{expandedIds.has(row.id) ? (
-											<TableRow>
-												<TableCell colSpan={5} className="p-2">
-													<UploadDetailPanel row={row} />
-												</TableCell>
-											</TableRow>
-										) : null}
-									</React.Fragment>
-								))
-							)}
-						</TableBody>
-					</Table>
-				</div>
+									) : null}
+								</React.Fragment>
+							))
+						)}
+					</TableBody>
+				</Table>
+			</div>
 
-				{data && data.total > PAGE_SIZE ? (
-					<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-						<p className="text-muted-foreground tabular-nums">
-							Showing {pageStart.toLocaleString()}–{pageEnd.toLocaleString()} of{" "}
-							{data.total.toLocaleString()}
-						</p>
-						<div className="flex gap-2">
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								disabled={offset === 0}
-								onClick={() => setOffset(current => Math.max(0, current - PAGE_SIZE))}
-							>
-								Previous
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								disabled={pageEnd >= data.total}
-								onClick={() => setOffset(current => current + PAGE_SIZE)}
-							>
-								Next
-							</Button>
-						</div>
+			{data && data.total > PAGE_SIZE ? (
+				<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+					<p className="text-muted-foreground tabular-nums">
+						Showing {pageStart.toLocaleString()}–{pageEnd.toLocaleString()} of{" "}
+						{data.total.toLocaleString()}
+					</p>
+					<div className="flex gap-2">
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={offset === 0}
+							onClick={() => setOffset(current => Math.max(0, current - PAGE_SIZE))}
+						>
+							Previous
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={pageEnd >= data.total}
+							onClick={() => setOffset(current => current + PAGE_SIZE)}
+						>
+							Next
+						</Button>
 					</div>
-				) : null}
-			</CardContent>
+				</div>
+			) : null}
+		</div>
+	)
+
+	if (embedded) {
+		return body
+	}
+
+	return (
+		<Card className="min-w-0 overflow-hidden">
+			<CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+				<div className="space-y-1">
+					<CardTitle>Upload progress</CardTitle>
+					<CardDescription>
+						Uploaded documents with activity in this period and where each one is now.
+					</CardDescription>
+				</div>
+			</CardHeader>
+			<CardContent>{body}</CardContent>
 		</Card>
 	)
 }

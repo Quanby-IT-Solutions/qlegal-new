@@ -120,4 +120,47 @@ describe("NotarizationLogsService.listUploads", () => {
 			})
 		).rejects.toThrow("The start date must be on or before the end date.")
 	})
+
+	it("accepts an enpUserId filter and returns matching rows", async () => {
+		results.push(
+			[{ stage: "under_review", count: 1 }],
+			[
+				{
+					id: "rev-enp",
+					title: "SPA",
+					stage: "under_review",
+					appointmentPurpose: "notarization",
+					sessionMode: "remote",
+					clientName: "Client",
+					clientEmail: "client@yopmail.com",
+					enpName: "Atty. Filtered",
+					scheduledAt: null,
+					createdAt: new Date("2026-10-19T02:00:00.000Z"),
+					lastActivityAt: "2026-10-20 05:12:00.123",
+					quoteSentAt: null,
+					respondedAt: null,
+					confirmedAt: null,
+					sessionStartedAt: null,
+					completedAt: null,
+				},
+			]
+		)
+
+		const result = await new NotarizationLogsService().listUploads({
+			q: undefined,
+			from: "2026-10-20",
+			to: "2026-10-20",
+			enpUserId: "enp-user-1",
+			limit: 25,
+			offset: 0,
+		})
+
+		expect(result.total).toBe(1)
+		expect(result.rows).toHaveLength(1)
+		expect(result.rows[0]).toMatchObject({
+			id: "rev-enp",
+			enpName: "Atty. Filtered",
+			stage: "under_review",
+		})
+	})
 })

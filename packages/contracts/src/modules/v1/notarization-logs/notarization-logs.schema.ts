@@ -168,6 +168,7 @@ export const NotarizationUploadsQuerySchema = z.object({
 		.max(200)
 		.optional()
 		.transform(value => (value ? value : undefined)),
+	enpUserId: z.string().min(1).max(128).optional(),
 	stage: NotarizationUploadStageSchema.optional(),
 	limit: z.coerce.number().int().min(1).max(200).default(25),
 	offset: z.coerce.number().int().min(0).default(0),
