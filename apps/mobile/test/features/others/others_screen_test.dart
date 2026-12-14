@@ -96,7 +96,7 @@ void main() {
   ) async {
     await pump(tester);
     final Finder dividers = find.byKey(const Key('others-divider'));
-    expect(dividers, findsNWidgets(12));
+    expect(dividers, findsNWidgets(7));
     for (final String label in <String>[
       'Text size',
       'Vibration',
@@ -117,4 +117,105 @@ void main() {
       expect(labelLeft, greaterThan(tester.getTopLeft(find.text('Others')).dx));
     }
   });
+
+  testWidgets('each section is its own rounded card, header outside it', (
+    WidgetTester tester,
+  ) async {
+    await pump(tester);
+    final Finder cards = find.byKey(const Key('others-card'));
+    // Appearance, Sounds, Notifications, About, and Help me / Sign out.
+    expect(cards, findsNWidgets(5));
+    final List<Rect> rects = <Rect>[
+      for (int i = 0; i < 5; i++) tester.getRect(cards.at(i)),
+    ];
+    final List<List<String>> rows = <List<String>>[
+      <String>['Text size', 'Appearance', 'Language'],
+      <String>['Vibration', 'Sounds'],
+      <String>['Notifications', 'MFA', 'Delete my account'],
+      <String>['Terms and Privacy Notice', 'Contact us'],
+      <String>['Help me', 'Sign out'],
+    ];
+    for (int i = 0; i < 5; i++) {
+      final Container card = tester.widget<Container>(cards.at(i));
+      final BoxDecoration deco = card.decoration! as BoxDecoration;
+      expect(deco.color, const Color(0xFFFFFFFF));
+      expect(deco.borderRadius, BorderRadius.circular(16));
+      for (final String label in rows[i]) {
+        final Rect r = tester.getRect(find.text(label));
+        expect(r.top, greaterThanOrEqualTo(rects[i].top), reason: label);
+        expect(r.bottom, lessThanOrEqualTo(rects[i].bottom), reason: label);
+        // Inner horizontal padding: the label starts inside the card.
+        expect(r.left, greaterThan(rects[i].left), reason: label);
+      }
+      // The card keeps the page gutter on the right.
+      expect(rects[i].right, lessThanOrEqualTo(400 - 16));
+      expect(rects[i].left, greaterThanOrEqualTo(16));
+    }
+    // Headers sit above their card, outside it.
+    final List<String> headers = <String>[
+      'APPEARANCE',
+      'SOUNDS AND VIBRATION',
+      'NOTIFICATIONS AND PRIVACY',
+      'ABOUT US',
+    ];
+    for (int i = 0; i < headers.length; i++) {
+      final Rect h = tester.getRect(find.text(headers[i]));
+      expect(h.bottom, lessThanOrEqualTo(rects[i].top), reason: headers[i]);
+      expect(
+        find.descendant(of: cards.at(i), matching: find.text(headers[i])),
+        findsNothing,
+      );
+    }
+    // Gap from a card's end to the next header, and to the last card: 24-28.
+    for (int i = 1; i < 4; i++) {
+      final double gap =
+          tester.getRect(find.text(headers[i])).top - rects[i - 1].bottom;
+      expect(gap, inInclusiveRange(24, 28), reason: headers[i]);
+    }
+    expect(rects[4].top - rects[3].bottom, inInclusiveRange(24, 28));
+    // The account card is not one of the section cards.
+    expect(
+      find.descendant(
+        of: cards,
+        matching: find.byKey(const Key('others-account-card')),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+    'no divider after the last row of a card, and dividers end at the card edge',
+    (WidgetTester tester) async {
+      await pump(tester);
+      final Finder cards = find.byKey(const Key('others-card'));
+      final List<int> expected = <int>[2, 1, 2, 1, 1];
+      for (int i = 0; i < 5; i++) {
+        final Finder inCard = find.descendant(
+          of: cards.at(i),
+          matching: find.byKey(const Key('others-divider')),
+        );
+        expect(inCard, findsNWidgets(expected[i]), reason: 'card $i');
+        final Rect card = tester.getRect(cards.at(i));
+        for (int j = 0; j < expected[i]; j++) {
+          final Rect d = tester.getRect(inCard.at(j));
+          expect(d.right, closeTo(card.right - 1, 1.5), reason: 'card $i');
+        }
+      }
+      // The divider under a row sits above the next row, never under the last row.
+      for (final String last in <String>[
+        'Language',
+        'Sounds',
+        'Delete my account',
+        'Contact us',
+        'Sign out',
+      ]) {
+        final Rect row = tester.getRect(find.text(last));
+        final Iterable<Rect> below = tester
+            .widgetList(find.byKey(const Key('others-divider')))
+            .map((Widget w) => tester.getRect(find.byWidget(w)))
+            .where((Rect d) => d.top >= row.bottom && d.top < row.bottom + 20);
+        expect(below, isEmpty, reason: last);
+      }
+    },
+  );
 }

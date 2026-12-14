@@ -118,7 +118,7 @@ class OthersScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.md,
             AppSpacing.md,
-            0,
+            AppSpacing.md,
             AppSpacing.xl,
           ),
           children: <Widget>[
@@ -142,7 +142,7 @@ class OthersScreen extends StatelessWidget {
                 onTap: onOpenProfile,
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: _sectionGap),
             _Header(l10n.othersSectionAppearance),
             _MenuGroup(
               children: <Widget>[
@@ -229,7 +229,6 @@ class OthersScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.lg),
             _MenuGroup(
               children: <Widget>[
                 _MenuRow(
@@ -478,7 +477,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xs),
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
       child: Semantics(
         header: true,
         child: Text(
@@ -500,11 +499,46 @@ class _MenuGroup extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: children,
-  );
+  Widget build(BuildContext context) {
+    // iOS Settings style: the section's rows share one rounded white card, inset from
+    // the card's left edge, with the dividers running to its right edge. The last row
+    // has no divider.
+    final List<Widget> rows = <Widget>[
+      for (int i = 0; i < children.length; i++)
+        if (children[i] case final _MenuRow row)
+          row._withDivider(i < children.length - 1)
+        else
+          children[i],
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: _sectionGap),
+      child: Container(
+        key: const Key('others-card'),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: AppPalette.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppPalette.navy.withValues(alpha: 0.08)),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: AppPalette.navy.withValues(alpha: 0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        padding: const EdgeInsets.only(left: AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: rows,
+        ),
+      ),
+    );
+  }
 }
+
+/// Gap between one card's end and the next category header (VD-26 round 2).
+const double _sectionGap = 26;
 
 /// Where a row's label starts: the icon, the gap after it, and the list's left padding
 /// is outside. The divider starts at the label.
@@ -523,7 +557,24 @@ class _MenuRow extends StatelessWidget {
     this.onToggle,
     this.chevron = true,
     this.destructive = false,
+    this.showDivider = true,
   });
+
+  /// False on the last row of a card.
+  final bool showDivider;
+
+  _MenuRow _withDivider(bool show) => _MenuRow(
+    key: key,
+    icon: icon,
+    label: label,
+    value: value,
+    onTap: onTap,
+    toggle: toggle,
+    onToggle: onToggle,
+    chevron: chevron,
+    destructive: destructive,
+    showDivider: show,
+  );
 
   final IconData icon;
   final String label;
@@ -586,15 +637,16 @@ class _MenuRow extends StatelessWidget {
             ),
           ),
         ),
-        Padding(
-          // Starts exactly where the label text starts, runs to the right edge.
-          padding: const EdgeInsets.only(left: _labelInset),
-          child: Container(
-            key: const Key('others-divider'),
-            height: 1,
-            color: AppPalette.navy.withValues(alpha: 0.09),
+        if (showDivider)
+          Padding(
+            // Starts exactly where the label text starts, runs to the card's right edge.
+            padding: const EdgeInsets.only(left: _labelInset),
+            child: Container(
+              key: const Key('others-divider'),
+              height: 1,
+              color: AppPalette.navy.withValues(alpha: 0.09),
+            ),
           ),
-        ),
       ],
     );
   }
