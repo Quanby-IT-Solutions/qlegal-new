@@ -52,6 +52,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import {
 	notarizationLogsListOptions,
 	notarizationLogsQueryKey,
@@ -155,6 +156,7 @@ export function AdminNotarizationLogsContent({
 	const [offset, setOffset] = React.useState(0)
 	const [exporting, setExporting] = React.useState<"csv" | "pdf" | null>(null)
 	const [breakdownRow, setBreakdownRow] = React.useState<NotarizationLogRow | null>(null)
+	const [entriesTab, setEntriesTab] = React.useState<"book" | "pipeline">("book")
 	const queryClient = useQueryClient()
 
 	React.useEffect(() => {
@@ -273,7 +275,12 @@ export function AdminNotarizationLogsContent({
 			) : null}
 			<Card>
 				<CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-					<CardTitle>Period</CardTitle>
+					<div className="space-y-1">
+						<CardTitle>Period</CardTitle>
+						<CardDescription>
+							Applies to Book entries and Upload pipeline (Asia/Manila).
+						</CardDescription>
+					</div>
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
@@ -501,8 +508,6 @@ export function AdminNotarizationLogsContent({
 				/>
 			</div>
 
-			<AdminNotarizationUploadProgress from={from} to={to} q={q} />
-
 			{data && data.byHour.length > 0 ? (
 				<Card>
 					<CardHeader>
@@ -572,136 +577,171 @@ export function AdminNotarizationLogsContent({
 				<CardHeader>
 					<CardTitle>Entries</CardTitle>
 					<CardDescription>
+						Period, search, and Notary apply to both tabs. Stage pills are Upload pipeline only.
 						Qredits are per meeting; Notaries counts each meeting once when several documents
 						share a session.
 					</CardDescription>
 				</CardHeader>
-				<CardContent className="space-y-4">
-					{logs.isLoading ? (
-						<p className="text-muted-foreground text-sm">Loading notarization logs…</p>
-					) : data && data.rows.length === 0 ? (
-						<p className="text-muted-foreground text-sm">No notarizations match this filter.</p>
-					) : data ? (
-						<div className="overflow-x-auto rounded-lg border">
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Time</TableHead>
-										<TableHead>Document</TableHead>
-										<TableHead>Type</TableHead>
-										<TableHead>Notary</TableHead>
-										<TableHead>Parties</TableHead>
-										<TableHead>Book / page</TableHead>
-										<TableHead className="text-right">Fee</TableHead>
-										<TableHead className="text-right">Qredits</TableHead>
-										<TableHead>Duration</TableHead>
-										<TableHead>Status</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{data.rows.map(row => (
-										<TableRow key={row.id}>
-											<TableCell className="text-xs whitespace-nowrap">
-												{formatManilaDateTime(row.executedAt)}
-											</TableCell>
-											<TableCell className="max-w-56">
-												<div className="truncate text-sm" title={row.title}>
-													{row.title}
-												</div>
-												<div className="text-muted-foreground font-mono text-xs">
-													{row.actNumber}
-												</div>
-												{row.entryNumber ? (
-													<div className="text-muted-foreground text-xs">
-														Entry {row.entryNumber}
-													</div>
-												) : null}
-											</TableCell>
-											<TableCell className="text-xs">{actTypeLabel(row.actType)}</TableCell>
-											<TableCell className="max-w-40">
-												<div className="truncate text-sm">{row.enpName}</div>
-												<div className="text-muted-foreground truncate text-xs">{row.enpEmail}</div>
-											</TableCell>
-											<TableCell className="max-w-48 truncate text-xs" title={row.parties}>
-												{row.parties || "—"}
-											</TableCell>
-											<TableCell className="text-xs">
-												{bookPageLabel(row.bookNo, row.pageNo)}
-											</TableCell>
-											<TableCell className="text-right text-xs">
-												{formatFeePhp(row.feePhp)}
-											</TableCell>
-											<TableCell className="text-right text-xs">
-												{row.qreditsConsumed ? (
-													<div className="flex flex-col items-end gap-0.5">
-														<button
-															type="button"
-															className="text-primary tabular-nums hover:underline"
-															onClick={() => setBreakdownRow(row)}
-														>
-															{formatQreditsLabel(row.qreditsConsumed.totalTokens)}
-														</button>
-														{row.meetingDocumentCount > 1 ? (
-															<span className="text-muted-foreground text-[11px] leading-tight">
-																Shared meeting · {row.meetingDocumentCount} docs
-															</span>
-														) : null}
-													</div>
-												) : (
-													<span className="text-muted-foreground">—</span>
-												)}
-											</TableCell>
-											<TableCell className="text-xs whitespace-nowrap">
-												<div>Complete {formatElapsed(row.approvalToCompletedSeconds)}</div>
-												<div className="text-muted-foreground">
-													Sync {formatElapsed(row.completedToSyncedSeconds)}
-												</div>
-											</TableCell>
-											<TableCell>
-												<div className="flex flex-col items-start gap-1">
-													<Badge variant={completionVariant(row.completionStatus)}>
-														{completionLabel(row.completionStatus)}
-													</Badge>
-													<span className="text-muted-foreground text-xs">
-														{scStatusLabel(row.scStatus)}
-													</span>
-												</div>
-											</TableCell>
-										</TableRow>
-									))}
-								</TableBody>
-							</Table>
-						</div>
-					) : null}
+				<CardContent>
+					<Tabs
+						value={entriesTab}
+						onValueChange={value => setEntriesTab(value as "book" | "pipeline")}
+						className="gap-4"
+					>
+						<TabsList>
+							<TabsTrigger value="book">Book entries</TabsTrigger>
+							<TabsTrigger value="pipeline">Upload pipeline</TabsTrigger>
+						</TabsList>
 
-					{data && data.total > 0 ? (
-						<div className="flex items-center justify-between gap-3">
-							<p className="text-muted-foreground text-xs">
-								{pageStart.toLocaleString()}–{pageEnd.toLocaleString()} of{" "}
-								{data.total.toLocaleString()}
-							</p>
-							<div className="flex gap-2">
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									disabled={offset === 0}
-									onClick={() => setOffset(current => Math.max(0, current - PAGE_SIZE))}
-								>
-									Previous
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									disabled={offset + PAGE_SIZE >= data.total}
-									onClick={() => setOffset(current => current + PAGE_SIZE)}
-								>
-									Next
-								</Button>
-							</div>
-						</div>
-					) : null}
+						<TabsContent value="book" className="space-y-4">
+							{logs.isLoading ? (
+								<p className="text-muted-foreground text-sm">Loading notarization logs…</p>
+							) : data && data.rows.length === 0 ? (
+								<p className="text-muted-foreground text-sm">
+									No notarizations match this filter.
+								</p>
+							) : data ? (
+								<div className="overflow-x-auto rounded-lg border">
+									<Table>
+										<TableHeader>
+											<TableRow>
+												<TableHead>Time</TableHead>
+												<TableHead>Document</TableHead>
+												<TableHead>Type</TableHead>
+												<TableHead>Notary</TableHead>
+												<TableHead>Parties</TableHead>
+												<TableHead>Book / page</TableHead>
+												<TableHead className="text-right">Fee</TableHead>
+												<TableHead className="text-right">Qredits</TableHead>
+												<TableHead>Duration</TableHead>
+												<TableHead>Status</TableHead>
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{data.rows.map(row => (
+												<TableRow key={row.id}>
+													<TableCell className="text-xs whitespace-nowrap">
+														{formatManilaDateTime(row.executedAt)}
+													</TableCell>
+													<TableCell className="max-w-56">
+														<div className="truncate text-sm" title={row.title}>
+															{row.title}
+														</div>
+														<div className="text-muted-foreground font-mono text-xs">
+															{row.actNumber}
+														</div>
+														{row.entryNumber ? (
+															<div className="text-muted-foreground text-xs">
+																Entry {row.entryNumber}
+															</div>
+														) : null}
+													</TableCell>
+													<TableCell className="text-xs">{actTypeLabel(row.actType)}</TableCell>
+													<TableCell className="max-w-40">
+														<div className="truncate text-sm">{row.enpName}</div>
+														<div className="text-muted-foreground truncate text-xs">
+															{row.enpEmail}
+														</div>
+													</TableCell>
+													<TableCell
+														className="max-w-48 truncate text-xs"
+														title={row.parties}
+													>
+														{row.parties || "—"}
+													</TableCell>
+													<TableCell className="text-xs">
+														{bookPageLabel(row.bookNo, row.pageNo)}
+													</TableCell>
+													<TableCell className="text-right text-xs">
+														{formatFeePhp(row.feePhp)}
+													</TableCell>
+													<TableCell className="text-right text-xs">
+														{row.qreditsConsumed ? (
+															<div className="flex flex-col items-end gap-0.5">
+																<button
+																	type="button"
+																	className="text-primary tabular-nums hover:underline"
+																	onClick={() => setBreakdownRow(row)}
+																>
+																	{formatQreditsLabel(row.qreditsConsumed.totalTokens)}
+																</button>
+																{row.meetingDocumentCount > 1 ? (
+																	<span className="text-muted-foreground text-[11px] leading-tight">
+																		Shared meeting · {row.meetingDocumentCount} docs
+																	</span>
+																) : null}
+															</div>
+														) : (
+															<span className="text-muted-foreground">—</span>
+														)}
+													</TableCell>
+													<TableCell className="text-xs whitespace-nowrap">
+														<div>
+															Complete {formatElapsed(row.approvalToCompletedSeconds)}
+														</div>
+														<div className="text-muted-foreground">
+															Sync {formatElapsed(row.completedToSyncedSeconds)}
+														</div>
+													</TableCell>
+													<TableCell>
+														<div className="flex flex-col items-start gap-1">
+															<Badge variant={completionVariant(row.completionStatus)}>
+																{completionLabel(row.completionStatus)}
+															</Badge>
+															<span className="text-muted-foreground text-xs">
+																{scStatusLabel(row.scStatus)}
+															</span>
+														</div>
+													</TableCell>
+												</TableRow>
+											))}
+										</TableBody>
+									</Table>
+								</div>
+							) : null}
+
+							{data && data.total > 0 ? (
+								<div className="flex items-center justify-between gap-3">
+									<p className="text-muted-foreground text-xs">
+										{pageStart.toLocaleString()}–{pageEnd.toLocaleString()} of{" "}
+										{data.total.toLocaleString()}
+									</p>
+									<div className="flex gap-2">
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={offset === 0}
+											onClick={() => setOffset(current => Math.max(0, current - PAGE_SIZE))}
+										>
+											Previous
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={offset + PAGE_SIZE >= data.total}
+											onClick={() => setOffset(current => current + PAGE_SIZE)}
+										>
+											Next
+										</Button>
+									</div>
+								</div>
+							) : null}
+						</TabsContent>
+
+						<TabsContent value="pipeline">
+							{entriesTab === "pipeline" ? (
+								<AdminNotarizationUploadProgress
+									from={from}
+									to={to}
+									q={q}
+									enpUserId={enpUserId}
+									embedded
+								/>
+							) : null}
+						</TabsContent>
+					</Tabs>
 				</CardContent>
 			</Card>
 

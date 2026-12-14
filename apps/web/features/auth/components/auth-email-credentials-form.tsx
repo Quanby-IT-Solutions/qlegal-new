@@ -83,7 +83,9 @@ export function AuthEmailCredentialsForm({
 		},
 		validators: {
 			// Standard Schema so TanStack Form maps issues onto field meta.errors.
-			onSubmit: isRegister ? RegisterSchema : LoginSchema,
+			// Form values are always register-shaped; LoginSchema only checks email/password
+			// (extra keys are stripped). Cast keeps the shared form typed as Register.
+			onSubmit: (isRegister ? RegisterSchema : LoginSchema) as typeof RegisterSchema,
 		},
 		onSubmit: async ({ value }) => {
 			try {

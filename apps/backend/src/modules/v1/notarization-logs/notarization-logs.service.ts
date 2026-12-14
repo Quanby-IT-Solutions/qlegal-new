@@ -243,6 +243,9 @@ export class NotarizationLogsService {
 				)`
 			)
 		}
+		if (input.enpUserId) {
+			conditions.push(eq(documentReviewRequests.enpUserId, input.enpUserId))
+		}
 
 		const base = () =>
 			db

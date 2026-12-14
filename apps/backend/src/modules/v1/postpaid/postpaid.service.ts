@@ -46,7 +46,7 @@ import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
-import type { EventsService } from "@/modules/v1/events/events.service"
+import { EventsService } from "@/modules/v1/events/events.service"
 import { atomicMoveUnbilledToStatement } from "@/modules/v1/payments/lib/atomic-balance"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { PLATFORM_MODULE_FLAGS_ROW_ID } from "@/modules/v1/platform-modules/lib/commission-applications-module"
@@ -66,8 +66,8 @@ import {
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import {
 	billerooRedeemLedgerMetadata,
+	TokensService,
 	type PostpaidSettler,
-	type TokensService,
 } from "@/modules/v1/tokens/tokens.service"
 
 import {
