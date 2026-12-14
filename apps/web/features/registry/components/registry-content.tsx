@@ -387,6 +387,7 @@ function RegistryContentInner({
 				onBulkSync={() => setBulkOpen(true)}
 				onExportCsv={handleExportCsv}
 				onExportPdf={handleExportPdf}
+				canEditLedgerSignature={role !== "secretary"}
 			/>
 
 			<RegistryTable

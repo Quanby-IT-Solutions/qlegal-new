@@ -163,6 +163,7 @@ export function RegistryFiltersToolbar({
 	onBulkSync,
 	onExportCsv,
 	onExportPdf,
+	canEditLedgerSignature = true,
 }: {
 	search: string
 	onSearchChange: (value: string) => void
@@ -179,6 +180,11 @@ export function RegistryFiltersToolbar({
 	onBulkSync: () => void
 	onExportCsv: () => void
 	onExportPdf: () => void
+	/**
+	 * The register signature printed on every export is the ENP's own. Secretaries acting for a
+	 * covered ENP can export it but not replace or remove it (the server rejects it with a 403).
+	 */
+	canEditLedgerSignature?: boolean
 }) {
 	const isMobile = useIsMobile()
 	const [signatureOpen, setSignatureOpen] = useState(false)
@@ -263,10 +269,12 @@ export function RegistryFiltersToolbar({
 							More
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" className="w-52">
-							<DropdownMenuItem className="min-h-11 gap-3" onClick={() => setSignatureOpen(true)}>
-								<HugeiconsIcon icon={SignatureIcon} className="size-4" strokeWidth={2} />
-								ENP signature
-							</DropdownMenuItem>
+							{canEditLedgerSignature ? (
+								<DropdownMenuItem className="min-h-11 gap-3" onClick={() => setSignatureOpen(true)}>
+									<HugeiconsIcon icon={SignatureIcon} className="size-4" strokeWidth={2} />
+									ENP signature
+								</DropdownMenuItem>
+							) : null}
 							<DropdownMenuItem
 								id={tourAnchors.notarialBookExportCsv}
 								className="min-h-11 gap-3"
@@ -296,7 +304,9 @@ export function RegistryFiltersToolbar({
 					) : null}
 				</div>
 
-				<LedgerSignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
+				{canEditLedgerSignature ? (
+					<LedgerSignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
+				) : null}
 
 				<Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
 					<SheetContent
@@ -371,11 +381,15 @@ export function RegistryFiltersToolbar({
 					</Button>
 				) : null}
 				<div className="flex flex-wrap gap-2 sm:ml-auto">
-					<Button size="sm" variant="outline" onClick={() => setSignatureOpen(true)}>
-						<HugeiconsIcon icon={SignatureIcon} className="size-3.5" strokeWidth={2} />
-						ENP signature
-					</Button>
-					<LedgerSignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
+					{canEditLedgerSignature ? (
+						<>
+							<Button size="sm" variant="outline" onClick={() => setSignatureOpen(true)}>
+								<HugeiconsIcon icon={SignatureIcon} className="size-3.5" strokeWidth={2} />
+								ENP signature
+							</Button>
+							<LedgerSignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
+						</>
+					) : null}
 					<Button
 						id={tourAnchors.notarialBookExportCsv}
 						size="sm"
