@@ -2209,7 +2209,7 @@
   "@docFactsFormatsTitle": {
     "description": "DOC-1 / FR-DOC-03 — heads the accepted types on the facts card, verbatim from the approved reference. The list itself is docFactsFormatsDetail, transcribed from the server rather than from the reference."
   },
-  "docFactsFormatsDetail": "PDF, Word documents, and photos.",
+  "docFactsFormatsDetail": "PDF, Office documents (Word, Excel, PowerPoint, OpenDocument, RTF, text), and photos.",
   "@docFactsFormatsDetail": {
     "description": "DOC-1 / FR-DOC-03 — what file-buckets.ts actually accepts for the qlegal-documents bucket: application/pdf, .docx, and any image/*. The reference lists PDF, JPG, JPEG, PNG and HEIC, which both omits Word and enumerates image types the server does not distinguish."
   },
@@ -2250,11 +2250,11 @@
   "@docFactsSafetyDetailConsultation": {
     "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `docFactsSafetyDetail`. A consultation's file is read by a lawyer, not a notary."
   },
-  "docLimitsTypesOnly": "You can add a PDF, a Word document, or photos. We'll check every file for safety before your notary sees it.",
+  "docLimitsTypesOnly": "You can add a PDF, an Office document (Word, Excel, PowerPoint and others), or photos. We'll check every file for safety before your notary sees it.",
   "@docLimitsTypesOnly": {
     "description": "DOC-1 / FR-DOC-03 — stated BEFORE any upload attempt. No size is named because Annex E open item #8 owns the value and a stated limit is a promise about what will work. See WN-042."
   },
-  "docLimitsWithSize": "You can add a PDF, a Word document, or photos, up to {limit}. We'll check every file for safety before your notary sees it.",
+  "docLimitsWithSize": "You can add a PDF, an Office document (Word, Excel, PowerPoint and others), or photos, up to {limit}. We'll check every file for safety before your notary sees it.",
   "@docLimitsWithSize": {
     "description": "DOC-1 / FR-DOC-03 — used once open item #8 supplies a size.",
     "placeholders": {
@@ -2268,7 +2268,7 @@
   "@helpTopicAddDocumentTitle": {
     "description": "SUP-1 — the help topic for DOC-1's add-document screen. Its own topic rather than the request wizard's, because \"how do I add my document?\" is the question asked here."
   },
-  "helpTopicAddDocumentBody": "You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Word documents and photos. If a page comes out blurry you can retake just that page — you won't have to start again.",
+  "helpTopicAddDocumentBody": "You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Office documents (Word, Excel, PowerPoint and others) and photos. If a page comes out blurry you can retake just that page — you won't have to start again.",
   "@helpTopicAddDocumentBody": {
     "description": "SUP-1 — answers the three routes, the accepted types, and the retake-one-page reassurance, which is the worry a user photographing a document actually has."
   },
@@ -2280,7 +2280,7 @@
   "@docPickerNoAnswer": {
     "description": "DOC-1 / `WN-291` — the pick never answered. Android runs the chooser in another activity, and a result can be lost on the way back — the plugin's pending result dropped when the activity was recreated, or refused as already active. The screen unlocks itself and says so, rather than swallowing every later tap in silence."
   },
-  "docRejectUnsupported": "We can't use that kind of file. Try a PDF, a Word document, or a photo instead.",
+  "docRejectUnsupported": "We can't use that kind of file. Try a PDF, an Office document (Word, Excel, PowerPoint and others), or a photo instead.",
   "@docRejectUnsupported": {
     "description": "DOC-1 / FR-DOC-03 — shown before any upload. Names what will work rather than what did not (SF-19). Developer-authored pending the Copy Deck."
   },
@@ -13297,7 +13297,7 @@
   "@docAttachTitle": {
     "description": "Add document screen — heading of the dashed upload area."
   },
-  "docAttachHelp": "PDF, Word or images",
+  "docAttachHelp": "PDF, Office documents or images",
   "@docAttachHelp": {
     "description": "Add document screen — accepted file types under the upload heading."
   },

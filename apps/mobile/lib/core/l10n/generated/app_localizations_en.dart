@@ -1707,7 +1707,8 @@ class AppL10nEn extends AppL10n {
   String get docFactsFormatsTitle => 'Supported formats';
 
   @override
-  String get docFactsFormatsDetail => 'PDF, Word documents, and photos.';
+  String get docFactsFormatsDetail =>
+      'PDF, Office documents (Word, Excel, PowerPoint, OpenDocument, RTF, text), and photos.';
 
   @override
   String get docFactsSizeTitle => 'Maximum file size';
@@ -1741,11 +1742,11 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get docLimitsTypesOnly =>
-      'You can add a PDF, a Word document, or photos. We\'ll check every file for safety before your notary sees it.';
+      'You can add a PDF, an Office document (Word, Excel, PowerPoint and others), or photos. We\'ll check every file for safety before your notary sees it.';
 
   @override
   String docLimitsWithSize(String limit) {
-    return 'You can add a PDF, a Word document, or photos, up to $limit. We\'ll check every file for safety before your notary sees it.';
+    return 'You can add a PDF, an Office document (Word, Excel, PowerPoint and others), or photos, up to $limit. We\'ll check every file for safety before your notary sees it.';
   }
 
   @override
@@ -1753,7 +1754,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get helpTopicAddDocumentBody =>
-      'You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Word documents and photos. If a page comes out blurry you can retake just that page — you won\'t have to start again.';
+      'You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Office documents (Word, Excel, PowerPoint and others) and photos. If a page comes out blurry you can retake just that page — you won\'t have to start again.';
 
   @override
   String get docSourceUnavailable =>
@@ -1765,7 +1766,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get docRejectUnsupported =>
-      'We can\'t use that kind of file. Try a PDF, a Word document, or a photo instead.';
+      'We can\'t use that kind of file. Try a PDF, an Office document (Word, Excel, PowerPoint and others), or a photo instead.';
 
   @override
   String docRejectTooLarge(String limit) {
@@ -10337,7 +10338,7 @@ class AppL10nEn extends AppL10n {
   String get docAttachTitle => 'Attach documents';
 
   @override
-  String get docAttachHelp => 'PDF, Word or images';
+  String get docAttachHelp => 'PDF, Office documents or images';
 
   @override
   String get docListUploadAction => 'Upload a document';

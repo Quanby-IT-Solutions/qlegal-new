@@ -162,7 +162,9 @@ void main() {
 
       // The formats row names what `file-buckets.ts` actually accepts.
       expect(
-        find.text('PDF, Word documents, and photos.'),
+        find.text(
+          'PDF, Office documents (Word, Excel, PowerPoint, OpenDocument, RTF, text), and photos.',
+        ),
         findsOneWidget,
         reason: 'stated before the picker opens — the earliest honest moment',
       );
@@ -200,7 +202,7 @@ void main() {
       expect(find.textContaining('Up to 25'), findsOneWidget);
     });
 
-    test('a legacy .doc is refused, and by its own name', () {
+    test('VD-28: a legacy .doc is accepted for server conversion', () {
       // Still refused — `assertMimeAllowedForBucket` does not accept it for
       // `qlegal-documents`, and neither does the browser client. What changed is the
       // *reason*: the general refusal advises trying a Word document, which is what a user
@@ -210,7 +212,7 @@ void main() {
           mimeType: 'application/msword',
           sizeBytes: 1024,
         ),
-        UploadRejection.legacyWordDocument,
+        isNull,
       );
     });
 
@@ -229,11 +231,7 @@ void main() {
           reason: accepted,
         );
       }
-      for (final String refused in <String>[
-        'text/plain',
-        'application/zip',
-        'video/mp4',
-      ]) {
+      for (final String refused in <String>['application/zip', 'video/mp4']) {
         expect(
           constraints.reject(mimeType: refused, sizeBytes: 1024),
           UploadRejection.unsupportedType,
@@ -292,7 +290,9 @@ void main() {
       await tester.pump();
 
       expect(
-        find.textContaining('Try a PDF, a Word document, or a photo instead'),
+        find.textContaining(
+          'Try a PDF, an Office document (Word, Excel, PowerPoint and others), or a photo instead',
+        ),
         findsOneWidget,
       );
       expect(

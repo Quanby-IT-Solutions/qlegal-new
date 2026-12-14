@@ -93,6 +93,24 @@ class UploadConstraints {
   static const Set<String> exactTypes = <String>{
     'application/pdf',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    // VD-28: Office documents, converted to PDF by the server (Gotenberg).
+    ...officeTypes,
+  };
+
+  /// Office documents other than `.docx` (VD-28): legacy Word, OpenDocument, RTF, plain
+  /// text, spreadsheets and presentations.
+  static const Set<String> officeTypes = <String>{
+    legacyWordType,
+    'application/vnd.oasis.opendocument.text',
+    'application/rtf',
+    'text/rtf',
+    'text/plain',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.oasis.opendocument.spreadsheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/vnd.oasis.opendocument.presentation',
   };
 
   /// Word 97–2003. Named so it can be refused with advice rather than a shrug.
@@ -116,9 +134,7 @@ class UploadConstraints {
     if (!acceptsType(mimeType)) {
       // Checked before the general refusal: a `.doc` is unsupported *and* has advice of its
       // own, and the specific sentence is the useful one.
-      return mimeType.trim().toLowerCase() == legacyWordType
-          ? UploadRejection.legacyWordDocument
-          : UploadRejection.unsupportedType;
+      return UploadRejection.unsupportedType;
     }
     final int? limit = maxBytes;
     if (limit != null && sizeBytes > limit) return UploadRejection.tooLarge;
