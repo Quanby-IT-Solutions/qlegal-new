@@ -10,6 +10,16 @@ import { secretaryCanViewForEnp } from "../../secretary/lib/secretary-can-act-fo
 export const ENP_ONLY_MESSAGE =
 	"Only the Electronic Notary Public can add, replace or remove the register signature. Secretaries cannot change it."
 
+export type RegistryEnpResolveOptions = {
+	/** Only the ENP themself may do this (secretaries get a 403). */
+	enpOnly?: boolean
+	/**
+	 * The real Express request (from @Req()). Used to record the resolved ENP on the audit row and
+	 * for the enpOnly role check, because the oRPC context has no request on a live server.
+	 */
+	request?: Request
+}
+
 export type RegistryEnpProfileLookup = {
 	userHasEnpProfile(userId: string): Promise<boolean>
 }
@@ -31,7 +41,7 @@ export async function resolveRegistryEnpUserId(
 	context: unknown,
 	registry: RegistryEnpProfileLookup,
 	actingEnpUserId?: string | null,
-	opts?: { enpOnly?: boolean }
+	opts?: RegistryEnpResolveOptions
 ): Promise<string> {
 	const enpUserId = await resolveRegistryEnpUserIdInner(
 		session,
@@ -40,7 +50,10 @@ export async function resolveRegistryEnpUserId(
 		actingEnpUserId,
 		opts
 	)
-	attachAuditActingEnp((context as { request?: Request } | null)?.request, enpUserId)
+	attachAuditActingEnp(
+		opts?.request ?? (context as { request?: Request } | null)?.request,
+		enpUserId
+	)
 	return enpUserId
 }
 
@@ -49,10 +62,16 @@ async function resolveRegistryEnpUserIdInner(
 	context: unknown,
 	registry: RegistryEnpProfileLookup,
 	actingEnpUserId?: string | null,
-	opts?: { enpOnly?: boolean }
+	opts?: RegistryEnpResolveOptions
 ): Promise<string> {
 	const userId = session.user?.id
 	if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+	// The oRPC handler context does not carry the HTTP request on a live server (qlegal is null
+	// there), so ENP-only actions also check the role the session guard put on the real request.
+	if (opts?.enpOnly && opts.request?.qlegalSessionContext?.role === "secretary") {
+		throw new ORPCError("FORBIDDEN", { message: ENP_ONLY_MESSAGE })
+	}
 
 	const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
 	const targetEnp = actingEnpUserId?.trim() || undefined

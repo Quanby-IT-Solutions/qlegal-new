@@ -231,7 +231,7 @@ export class RegistryController {
 		// Presence only (true = a signature is now on file, false = cleared). Never the image.
 		payloadFields: [{ key: "signatureOnFile", source: "response.imageData", as: "present" }],
 	})
-	async saveLedgerSignature(@Session() session: UserSession) {
+	async saveLedgerSignature(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.saveLedgerSignature).handler(async ({ input, context }) => {
 			// The register signature is printed as the ENP's own on every export and on the monthly
 			// book sent to the Supreme Court, so only the ENP may change it (secretaries get a 403).
@@ -240,7 +240,7 @@ export class RegistryController {
 				context,
 				this.service,
 				actingEnpFromInput(input),
-				{ enpOnly: true }
+				{ enpOnly: true, request: req }
 			)
 			return this.service.saveLedgerSignature(enpUserId, input.imageData)
 		})
@@ -336,7 +336,8 @@ export class RegistryController {
 					session,
 					context,
 					this.service,
-					actingEnpFromInput(input)
+					actingEnpFromInput(input),
+					{ request: req }
 				)
 				try {
 					await this.rateLimit.check(`registry-sc-bulk:${enpUserId}`, {
@@ -528,7 +529,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Email")
 			return this.service.emailMonthlyNotarialBook(enpUserId, input)
@@ -554,7 +556,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Submit")
 			return this.service.submitMonthlyNotarialBook(enpUserId, input)
