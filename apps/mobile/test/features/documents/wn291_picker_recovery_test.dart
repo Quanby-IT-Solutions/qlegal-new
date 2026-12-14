@@ -5,167 +5,126 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_shell.dart';
+import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/documents/data/document_picker.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
-import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
+import 'package:mobile/features/documents/presentation/document_providers.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
-/// `WN-291` — a pick that never answers must not take the screen with it.
+import '../../core/shell/in_memory_secure_store.dart';
+
+/// `WN-291`, moved to the VD-29 v6 upload path when the add-document page was removed.
 ///
-/// **Reported from a device (MIUI):** "when i choose from files again its not working i
-/// want to change the one i uploaded". Taps were reaching the window — the OS log is full
-/// of ACTION_DOWN/ACTION_UP on the right activity — and the app did nothing with them.
-///
-/// `_busy` gates every control on this screen: the three source tiles, the camera's add-a-
-/// page, the upload-limit choice. It is set when a pick starts and cleared when the pick
-/// answers, and nothing else clears it. Android's picker runs in another activity, and a
-/// result that never comes back — the activity recreated under memory pressure, the
-/// plugin's `pendingResult` dropped, `already_active` on the next call — leaves the future
-/// hanging and every control on the screen silently inert, with no message, for as long as
-/// the user stays there.
+/// A pick that never answers used to leave the old page inert, because `_busy` gated its
+/// controls. The sheet has no such gate: while the picker is open nothing is pending, and
+/// once it answers with nothing the sheet is as it was, ready for another try.
 void main() {
   Future<void> pump(WidgetTester tester, DocumentPicker picker) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final GoRouter router = GoRouter(
+      initialLocation: '/documents',
+      routes: <RouteBase>[
+        ShellRoute(
+          builder: (BuildContext context, GoRouterState state, Widget c) =>
+              QAppShell(location: state.matchedLocation, child: c),
+          routes: <RouteBase>[
+            for (final NavDestination d in NavDestination.values)
+              GoRoute(
+                path: d.route,
+                builder: (BuildContext context, GoRouterState state) =>
+                    Scaffold(body: Center(child: Text('tab ${d.route}'))),
+              ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    final ProviderContainer container = ProviderContainer(
+      overrides: [
+        draftSecureStorageProvider.overrideWithValue(InMemorySecureStore()),
+        documentPickerProvider.overrideWithValue(picker),
+        dioProvider.overrideWithValue(Dio()),
+        currentProfileProvider.overrideWith(
+          (Ref ref) async => UserProfile.fromJson(<String, Object?>{
+            'id': 'u1',
+            'name': 'Maria Santos',
+            'email': 'maria@example.ph',
+            'role': 'client',
+            'identityStatus': 'verified',
+            'emailVerified': true,
+            'phone': '+639171234567',
+          })!,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          documentPickerProvider.overrideWithValue(picker),
-          // The screen reaches the network only through the uploader, which no test here
-          // lets it get as far as.
-          dioProvider.overrideWithValue(Dio()),
-        ],
-        child: MaterialApp(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
           theme: AppTheme.light(),
           locale: AppLocale.english,
           localizationsDelegates: AppL10n.localizationsDelegates,
           supportedLocales: AppLocale.supported,
-          home: AddDocumentRoute(onBack: () {}, onAdded: (_) {}),
+          routerConfig: router,
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(QClientNavBar.createKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('service-select-continue')));
+    await tester.pumpAndSettle();
   }
 
   Future<void> tapFiles(WidgetTester tester) async {
-    final Finder tile = find.text('Choose from files');
-    await tester.ensureVisible(tile);
+    await tester.tap(find.byKey(const Key('add-documents-upload-tile')));
     await tester.pumpAndSettle();
-    await tester.tap(tile);
-    await tester.pump();
+    await tester.tap(find.byKey(const Key('upload-option-files')));
+    await tester.pumpAndSettle();
   }
 
-  testWidgets('a pick that never answers leaves the screen inert', (
+  testWidgets('a pick that never answers shows no pending card', (
     WidgetTester tester,
   ) async {
     final _HangingPicker picker = _HangingPicker();
     await pump(tester, picker);
-
     await tapFiles(tester);
     expect(picker.asks, 1);
-
-    // Every later tap is swallowed: this is the bug as the user met it.
-    await tapFiles(tester);
-    expect(picker.asks, 1);
+    expect(find.byKey(const Key('add-documents-pending-0')), findsNothing);
+    expect(find.byKey(const Key('add-documents-upload-tile')), findsOneWidget);
   });
 
-  testWidgets('coming back to the app offers the screen again', (
-    WidgetTester tester,
-  ) async {
-    final _HangingPicker picker = _HangingPicker();
-    await pump(tester, picker);
+  testWidgets(
+    'a pick that answers with nothing leaves the sheet ready to retry',
+    (WidgetTester tester) async {
+      final _HangingPicker picker = _HangingPicker();
+      await pump(tester, picker);
+      await tapFiles(tester);
+      picker.answer(0, const DocumentChoiceCancelled());
+      await tester.pumpAndSettle();
 
-    await tapFiles(tester);
-    expect(picker.asks, 1);
-
-    // The picker is another activity: leaving and returning is what every pick looks
-    // like, and a returning user whose result was lost is the case this recovers.
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
-
-    await tapFiles(tester);
-    expect(
-      picker.asks,
-      2,
-      reason: 'the user must be able to try again without restarting the app',
-    );
-  });
-
-  testWidgets('and says so on the page, where the user is looking', (
-    WidgetTester tester,
-  ) async {
-    await pump(tester, _HangingPicker());
-
-    await tapFiles(tester);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
-
-    // **Not a snackbar.** This page is pushed over the wizard and owns no `Scaffold`, so
-    // `ScaffoldMessenger` handed every message to the wizard's messenger underneath —
-    // behind an opaque full-screen page, which is a tap that does nothing as far as
-    // anyone on the phone can tell.
-    expect(find.byKey(const Key('add-document-notice')), findsOneWidget);
-    expect(
-      find.textContaining('closed without giving us anything'),
-      findsOneWidget,
-    );
-    expect(find.byType(SnackBar), findsNothing);
-  });
-
-  testWidgets('a failed picker is reported where it can be seen', (
-    WidgetTester tester,
-  ) async {
-    final _HangingPicker picker = _HangingPicker();
-    await pump(tester, picker);
-
-    await tapFiles(tester);
-    picker.answer(0, const DocumentChoiceUnavailable());
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('add-document-notice')), findsOneWidget);
-    expect(find.byType(SnackBar), findsNothing);
-  });
-
-  testWidgets('and the next attempt clears it', (WidgetTester tester) async {
-    final _HangingPicker picker = _HangingPicker();
-    await pump(tester, picker);
-
-    await tapFiles(tester);
-    picker.answer(0, const DocumentChoiceUnavailable());
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('add-document-notice')), findsOneWidget);
-
-    await tapFiles(tester);
-    // A message about the last attempt reads as a verdict on this one.
-    expect(find.byKey(const Key('add-document-notice')), findsNothing);
-  });
-
-  testWidgets('a result that arrives after the user gave up is ignored', (
-    WidgetTester tester,
-  ) async {
-    final _HangingPicker picker = _HangingPicker();
-    await pump(tester, picker);
-
-    await tapFiles(tester);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
-    await tapFiles(tester);
-
-    // The first pick finally answers. It belongs to a pick the screen has moved on from,
-    // and taking it now would upload a file the user chose two attempts ago.
-    picker.answer(0, const DocumentChoiceCancelled());
-    await tester.pumpAndSettle();
-
-    expect(tester.takeException(), isNull);
-    expect(picker.asks, 2);
-  });
+      await tapFiles(tester);
+      expect(picker.asks, 2);
+      picker.answer(1, const DocumentChoiceCancelled());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('add-documents-heading')), findsOneWidget);
+    },
+  );
 }
 
 /// A picker whose futures are completed by the test, never by itself.

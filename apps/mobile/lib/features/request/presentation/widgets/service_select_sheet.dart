@@ -11,6 +11,7 @@ import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/request/presentation/widgets/add_documents_sheet.dart';
+import 'package:mobile/features/request/presentation/widgets/session_mode_sheet.dart';
 
 /// VD-29 — whether the client service sheet (Notarization / Consultation) is open.
 ///
@@ -77,6 +78,50 @@ serviceSheetDocumentsPhaseProvider =
       ServiceSheetDocumentsPhase.new,
     );
 
+/// VD-29 v6 — a tab tapped in the bottom nav while the + flow is showing. The sheet
+/// slides up, then the shell goes to that tab.
+class ServiceSheetExitRequest extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void request(String route) => state = route;
+
+  void clear() => state = null;
+}
+
+final NotifierProvider<ServiceSheetExitRequest, String?>
+serviceSheetExitRequestProvider =
+    NotifierProvider<ServiceSheetExitRequest, String?>(
+      ServiceSheetExitRequest.new,
+    );
+
+/// VD-29 B — true while the sheet shows the notarization "Choose your session mode" step.
+class ServiceSheetModePhase extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void show() => state = true;
+
+  void hide() => state = false;
+}
+
+final NotifierProvider<ServiceSheetModePhase, bool> serviceSheetModePhaseProvider =
+    NotifierProvider<ServiceSheetModePhase, bool>(ServiceSheetModePhase.new);
+
+/// VD-29 B — true once the session mode step's Continue has been pressed, so the wizard
+/// opens on the step after mode.
+class ServiceSheetModeDone extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void mark() => state = true;
+
+  void clear() => state = false;
+}
+
+final NotifierProvider<ServiceSheetModeDone, bool> serviceSheetModeDoneProvider =
+    NotifierProvider<ServiceSheetModeDone, bool>(ServiceSheetModeDone.new);
+
 /// VD-29 — the service sheet: slides down from the top edge over the client tabs.
 class ServiceSelectSheet extends ConsumerStatefulWidget {
   const ServiceSelectSheet({super.key});
@@ -120,14 +165,16 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
   }
 
   /// Slides the sheet back up off the top, then lands on the client Home tab.
-  Future<void> _dismiss() async {
+  Future<void> _dismiss({String to = AppRoutes.home}) async {
     if (_closing) return;
     _closing = true;
     await _controller.reverse();
     if (!mounted) return;
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
+    ref.read(serviceSheetModePhaseProvider.notifier).hide();
+    ref.read(serviceSheetExitRequestProvider.notifier).clear();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
-    context.go(AppRoutes.home);
+    context.go(to);
   }
 
   Future<void> _continue() async {
@@ -153,17 +200,37 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     context.go(AppRoutes.requestWizard);
   }
 
-  /// VD-29 A: documents Continue goes on to the existing next step, the mode step.
+  /// VD-29 B: documents Continue shows the session mode step inside the same sheet.
   void _documentsContinue() {
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
+    ref.read(serviceSheetModeDoneProvider.notifier).clear();
+    ref.read(serviceSheetModePhaseProvider.notifier).show();
+  }
+
+  /// VD-29 B: mode Back returns to the documents step.
+  void _modeBack() {
+    ref.read(serviceSheetModePhaseProvider.notifier).hide();
+    ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
+  }
+
+  /// VD-29 B: mode Continue goes on to the step after mode, the review.
+  void _modeContinue() {
+    ref.read(serviceSheetModePhaseProvider.notifier).hide();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
     ref.read(serviceSheetDocumentsDoneProvider.notifier).mark();
-    ref.read(requestStepControllerProvider.notifier).goTo(RequestStep.mode);
+    ref.read(serviceSheetModeDoneProvider.notifier).mark();
+    ref.read(requestStepControllerProvider.notifier).goTo(RequestStep.review);
     context.go(AppRoutes.requestWizard);
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(serviceSheetExitRequestProvider, (
+      String? previous,
+      String? next,
+    ) {
+      if (next != null) unawaited(_dismiss(to: next));
+    });
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final Color brand = theme.colorScheme.primary;
@@ -195,7 +262,14 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
             child: SlideTransition(
               key: const Key('service-select-slide'),
               position: _slide,
-              child: ref.watch(serviceSheetDocumentsPhaseProvider)
+              child: ref.watch(serviceSheetModePhaseProvider)
+                  ? SessionModeSheetContent(
+                      topInset: topInset,
+                      onBack: _modeBack,
+                      onClose: () => unawaited(_dismiss()),
+                      onContinue: _modeContinue,
+                    )
+                  : ref.watch(serviceSheetDocumentsPhaseProvider)
                   ? TweenAnimationBuilder<double>(
                       tween: Tween<double>(begin: 0, end: 1),
                       duration: const Duration(milliseconds: 280),

@@ -105,8 +105,6 @@ class RequestDocumentStep extends StatelessWidget {
               ? null
               : draft.documents.isEmpty
               ? l10n.reqDocumentNeeded
-              : draft.documents.any((RequestDocument d) => !d.hasPurpose)
-              ? l10n.reqDocumentPurposeNeeded
               : l10n.reqInstrumentNeeded,
           analyticsAction: 'request_document_chosen',
         ),

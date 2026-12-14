@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
-part of 'add_document_route.dart';
+part of 'document_providers.dart';
 
 // **************************************************************************
 // RiverpodGenerator

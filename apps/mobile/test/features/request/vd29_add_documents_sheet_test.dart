@@ -183,8 +183,8 @@ void main() {
     expect(find.text('contract.docx'), findsOneWidget);
     expect(find.textContaining('Converted to PDF'), findsOneWidget);
     expect(find.text('Upload another document'), findsOneWidget);
-    // FLOW-5: a purpose is still required, so Continue waits for it.
-    expect(continueButton(tester).onPressed, isNull);
+    // v6: the purpose is optional, so Continue is ready with it empty.
+    expect(continueButton(tester).onPressed, isNotNull);
 
     expect(
       find.byKey(
@@ -198,13 +198,13 @@ void main() {
   });
 
   testWidgets(
-    'the sheet keeps its minimum height, grows with cards, caps at 75%',
+    'the sheet hugs its cards, grows with them, caps at 75%',
     (WidgetTester tester) async {
       await pumpShell(tester);
       await openDocumentsStep(tester);
 
       await addDocument(tester, 'one.pdf', purpose: 'a');
-      expect(sheetHeight(tester), greaterThanOrEqualTo(844 * 0.63 - 1));
+      expect(sheetHeight(tester), lessThan(844 * 0.63));
 
       await addDocument(tester, 'two.pdf', purpose: 'b');
       final double two = sheetHeight(tester);
@@ -230,15 +230,18 @@ void main() {
     expect(find.byKey(const Key('add-documents-heading')), findsOneWidget);
   });
 
-  testWidgets('Continue goes on to the mode step', (WidgetTester tester) async {
+  testWidgets('Continue goes on to the session mode sheet', (
+    WidgetTester tester,
+  ) async {
     final GoRouter router = await pumpShell(tester);
     await openDocumentsStep(tester);
     await addDocument(tester, 'one.pdf', purpose: 'a');
     await tester.tap(find.byKey(const Key('add-documents-continue')));
     await tester.pumpAndSettle();
 
-    expect(location(router), AppRoutes.requestWizard);
-    expect(container.read(requestStepControllerProvider), RequestStep.mode);
+    // VD-29 B: the mode step is now a top sheet in the same overlay.
+    expect(location(router), '/documents');
+    expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
     expect(find.byKey(const Key('add-documents-sheet')), findsNothing);
   });
 

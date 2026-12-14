@@ -264,7 +264,11 @@ class QAppShell extends ConsumerWidget {
               )
             : QClientNavBar(
                 destinations: clientDestinations,
-                selectedIndex: clientIndex,
+                // VD-29 v6: while the + flow is showing, no tab is highlighted.
+                selectedIndex:
+                    ref.watch(serviceSelectSheetVisibilityProvider)
+                    ? -1
+                    : clientIndex,
                 onDestinationSelected: (int selected) {
                   const List<String> routes = <String>[
                     AppRoutes.home,
@@ -272,6 +276,13 @@ class QAppShell extends ConsumerWidget {
                     AppRoutes.messages,
                     AppRoutes.others,
                   ];
+                  // VD-29 v6: from the + flow, the sheet slides up first, then the tab.
+                  if (ref.read(serviceSelectSheetVisibilityProvider)) {
+                    ref
+                        .read(serviceSheetExitRequestProvider.notifier)
+                        .request(routes[selected]);
+                    return;
+                  }
                   context.go(routes[selected]);
                 },
                 onCreate: () => unawaited(

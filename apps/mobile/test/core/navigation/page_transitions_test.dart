@@ -98,7 +98,7 @@ void main() {
         // joined: `go` there abandoned the push of the row that opened them, and an
         // abandoned push leaves that row held — dimmed and unpressable — because the tap
         // guard releases on the action's future.
-        12,
+        11,
         reason:
             'Settings and its five sub-pages, one legal document, plus DOC-1\'s '
             'add-document screen — every route the user is pushed into and comes back '

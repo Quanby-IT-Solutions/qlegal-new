@@ -54,7 +54,7 @@ import 'package:mobile/features/session/domain/session_appointment.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/data/consultation_share.dart';
 import 'package:mobile/features/session/presentation/widgets/consultation_share_controller.dart';
-import 'package:mobile/features/documents/presentation/screens/add_document_route.dart'
+import 'package:mobile/features/documents/presentation/document_providers.dart'
     show documentPickerProvider;
 import 'package:mobile/features/session/presentation/widgets/session_live_view.dart';
 import 'package:mobile/features/session/data/meeting_extension_client.dart';

@@ -2928,5 +2928,17 @@
   "addDocumentsPages": "«{count, plural, =1{1 páğé} other{{count} páğéš}} ng ang»",
   "addDocumentsConverted": "«Çôñvéřţéð ţô PÐF ng ang»",
   "uploadOptionTakePhoto": "«Ţáķé á pĥôţô ng ang»",
-  "uploadOptionChooseFiles": "«Çĥôôšé fřôm fîļéš ng ang»"
+  "uploadOptionChooseFiles": "«Çĥôôšé fřôm fîļéš ng ang»",
+  "addDocumentsPurposeOptional": "«Pûřpôšé ôf ñôţářîžáţîôñ (ôpţîôñáļ) ng ang mga sa»",
+  "addDocumentsPurposeExample": "«é.ğ. Báñķ řéqûîřéméñţ ng ang mga»",
+  "addDocumentsView": "«Vîéŵ ðôçûméñţ ng ang»",
+  "addDocumentsConverting": "«Çôñvéřţîñğ ţô PÐF ng ang»",
+  "addDocumentsUploading": "«Ûpļôáðîñğ ng ang»",
+  "documentPreviewUnavailable": "«Ţĥîš ðôçûméñţ çôûļðñ'ţ bé ôpéñéð. ng ang mga sa»",
+  "documentPreviewNoPurpose": "«Ñôţ ğîvéñ ng ang»",
+  "addDocumentsProgress": "«{percent}% · {status} ng»",
+  "sessionModeTitleLine1": "«Çĥôôšé ÿôûř ng ang»",
+  "sessionModeTitleLine2": "«šéššîôñ môðé ng ang»",
+  "sessionModeOnlineSubtitle": "«Vîðéô çáļļ ŵîţĥ ÿôûř ñôţářÿ ng ang mga»",
+  "sessionModeInPersonSubtitle": "«Vîšîţ ÿôûř ñôţářÿ'š ôffîçé ng ang mga»"
 }
