@@ -134,9 +134,7 @@ describe("QuoteSigningPartyList", () => {
 		expect(screen.queryByRole("button")).not.toBeInTheDocument()
 	})
 
-	it("hides a requester-only uploader and keeps status callbacks on the original party index", async () => {
-		const user = userEvent.setup()
-		const onPartySigningStatusChange = vi.fn()
+	it("does not show a second Pre-signed control when only one party signs (requester-only uploader)", () => {
 		render(
 			<QuoteSigningPartyList
 				parties={[
@@ -150,6 +148,43 @@ describe("QuoteSigningPartyList", () => {
 				]}
 				signingMode="pre_signed"
 				expectedSessionSignerCount={2}
+				partyStructure="multiple"
+				editable
+				onPartySigningStatusChange={vi.fn()}
+			/>
+		)
+
+		expect(screen.queryByText(/Uploader Only/)).not.toBeInTheDocument()
+		expect(screen.getByText(/Ana L\. Reyes — Principal/)).toBeInTheDocument()
+		expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+	})
+
+	it("hides a requester-only uploader and keeps status callbacks on the original party index", async () => {
+		const user = userEvent.setup()
+		const onPartySigningStatusChange = vi.fn()
+		render(
+			<QuoteSigningPartyList
+				parties={[
+					{ ...principal, name: "Uploader Only", requesterOnly: true, signingStatus: null },
+					{
+						...witness,
+						role: "client",
+						signingStatus: "pre_signed",
+						signedAt: "2026-10-01",
+					},
+					{
+						...witness,
+						name: "Second Signer",
+						firstName: "Second",
+						middleName: null,
+						lastName: "Signer",
+						role: "witness",
+						signingStatus: "pre_signed",
+						signedAt: "2026-10-02",
+					},
+				]}
+				signingMode="pre_signed"
+				expectedSessionSignerCount={3}
 				partyStructure="multiple"
 				editable
 				onPartySigningStatusChange={onPartySigningStatusChange}

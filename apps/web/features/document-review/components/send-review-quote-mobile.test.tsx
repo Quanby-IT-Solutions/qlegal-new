@@ -4,8 +4,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
-	REN_SESSION_DURATION_ADVISORY,
-	REN_SESSION_DURATION_ADVISORY_EXTENSION,
 	type DocumentReviewRequest,
 } from "@repo/contracts"
 
@@ -197,9 +195,6 @@ const DEFAULT_NOTARIZATION_HELPERS = [
 	SIGNED_DESC,
 	SHARED_SESSION_ADMISSION_LINE,
 	CHOOSE_DURATION_HELPER,
-	"Recommended Session Duration",
-	REN_SESSION_DURATION_ADVISORY,
-	REN_SESSION_DURATION_ADVISORY_EXTENSION,
 	EXTENSION_HELPER,
 	PLEASE_SCHEDULE_HELPER,
 	EDST_ENTER_AMOUNT_HELPER,

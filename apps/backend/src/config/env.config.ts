@@ -180,6 +180,17 @@ export const env = createEnv({
 		 */
 		LOCAL_DISK_SIGNING_SECRET: optionalEnvText,
 
+		/**
+		 * Gotenberg's base URL, e.g. `http://127.0.0.1:3702` (VD-28). Optional: without it,
+		 * uploads and DOCX exports use the existing in-process conversion.
+		 */
+		GOTENBERG_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		/** Time one Gotenberg conversion may take, in ms (VD-28). */
+		GOTENBERG_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+
 		/** ClamAV daemon used exclusively by the file-scan worker. */
 		CLAMAV_HOST: z.string().min(1).default("clamav"),
 		CLAMAV_PORT: z.coerce.number().int().positive().default(3310),

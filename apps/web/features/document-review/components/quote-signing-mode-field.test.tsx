@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import {
@@ -38,5 +39,41 @@ describe("QuoteSigningModeField", () => {
 		expect(screen.getByText("Unsigned")).toBeInTheDocument()
 		expect(screen.queryByText("Signed")).not.toBeInTheDocument()
 		expect(onChange).toHaveBeenCalledWith("live")
+	})
+
+	it("shows date and place fields when Signed is selected with signedFacts", async () => {
+		const user = userEvent.setup()
+		const onSignedFactsChange = vi.fn()
+		render(
+			<QuoteSigningModeField
+				value="pre_signed"
+				onChange={() => {}}
+				signedFacts={{ signedAt: "", signedLocation: "" }}
+				onSignedFactsChange={onSignedFactsChange}
+			/>
+		)
+
+		expect(screen.getByLabelText("Date signed")).toBeInTheDocument()
+		expect(screen.getByLabelText("Place signed")).toBeInTheDocument()
+
+		await user.type(screen.getByLabelText("Place signed"), "Quezon City")
+		expect(onSignedFactsChange).toHaveBeenCalled()
+		expect(onSignedFactsChange.mock.calls.at(-1)?.[0]).toEqual(
+			expect.objectContaining({ signedLocation: expect.stringContaining("y") })
+		)
+	})
+
+	it("hides date and place when Unsigned is selected", () => {
+		render(
+			<QuoteSigningModeField
+				value="live"
+				onChange={() => {}}
+				signedFacts={{ signedAt: "2026-10-01", signedLocation: "Manila" }}
+				onSignedFactsChange={() => {}}
+			/>
+		)
+
+		expect(screen.queryByLabelText("Date signed")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Place signed")).not.toBeInTheDocument()
 	})
 })

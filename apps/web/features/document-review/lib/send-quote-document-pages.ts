@@ -21,6 +21,7 @@ export type QuoteLineField =
 	| "documentType"
 	| "documentTypeConfirmed"
 	| "signingStatusConfirmed"
+	| "signedFacts"
 	| "feePhp"
 	| "feeRemarks"
 	| "edstCount"
@@ -131,6 +132,7 @@ const QUOTE_LINE_PATCH_KEYS: Record<QuoteLineField, readonly string[]> = {
 	documentType: ["documentType", "documentTypeSelection"],
 	documentTypeConfirmed: ["documentTypeConfirmed"],
 	signingStatusConfirmed: ["signingStatusConfirmed"],
+	signedFacts: ["partySigningStatuses", "signingMode"],
 	feePhp: ["feePhp"],
 	feeRemarks: ["feeRemarks"],
 	edstCount: ["edstCount"],
@@ -156,6 +158,8 @@ export function quoteLineFieldFocusId(fileObjectId: string, field: QuoteLineFiel
 			return `rq-document-type-confirm-${fileObjectId}`
 		case "signingStatusConfirmed":
 			return `rq-signing-status-confirm-${fileObjectId}`
+		case "signedFacts":
+			return `rq-signing-${fileObjectId}-signed-at`
 		case "feePhp":
 			return `rq-fee-${fileObjectId}`
 		case "feeRemarks":

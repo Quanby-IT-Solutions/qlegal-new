@@ -4,6 +4,9 @@ import { useEffect } from "react"
 
 import type { SigningMode } from "@repo/contracts"
 
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import { FUTURE_DATE_ERROR, isFutureDateKey, manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 
 import { useHideSendQuoteMobileHints } from "../lib/send-quote-mobile-hints"
@@ -44,6 +47,10 @@ export function QuoteSigningModeField({
 	disabled,
 	allowedModes,
 	unsignedOnly = false,
+	/** When Signed is selected for a single signing party, ENP enters date & place here. */
+	signedFacts,
+	onSignedFactsChange,
+	signedFactsErrors,
 }: {
 	idPrefix?: string
 	value: SigningMode
@@ -53,6 +60,9 @@ export function QuoteSigningModeField({
 	allowedModes?: readonly SigningMode[]
 	/** Jurats / unsigned-required document types: principal signs in front of the notary. */
 	unsignedOnly?: boolean
+	signedFacts?: { signedAt: string; signedLocation: string } | null
+	onSignedFactsChange?: (patch: { signedAt?: string; signedLocation?: string }) => void
+	signedFactsErrors?: { signedAt?: string; signedLocation?: string }
 }) {
 	const hideHelpers = useHideSendQuoteMobileHints()
 	const modes = allowedModes?.length ? new Set(allowedModes) : null
@@ -61,6 +71,8 @@ export function QuoteSigningModeField({
 		if (liveOnly) return option.value === "live"
 		return modes ? modes.has(option.value) : true
 	})
+	const showSignedFacts =
+		value === "pre_signed" && signedFacts != null && typeof onSignedFactsChange === "function"
 
 	useEffect(() => {
 		if (liveOnly && value !== "live") onChange("live")
@@ -104,6 +116,78 @@ export function QuoteSigningModeField({
 					)
 				})}
 			</div>
+			{showSignedFacts ? (
+				<div className="grid gap-3 sm:grid-cols-2">
+					<div className="space-y-1.5">
+						<Label htmlFor={`${idPrefix}-signed-at`}>Date signed</Label>
+						{hideHelpers ? null : (
+							<p id={`${idPrefix}-signed-at-helper`} className="text-muted-foreground text-xs">
+								The date on the signature.
+							</p>
+						)}
+						<Input
+							id={`${idPrefix}-signed-at`}
+							type="date"
+							max={manilaTodayKey()}
+							value={signedFacts.signedAt}
+							disabled={disabled}
+							aria-invalid={Boolean(signedFactsErrors?.signedAt)}
+							aria-describedby={
+								signedFactsErrors?.signedAt
+									? `${idPrefix}-signed-at-error`
+									: hideHelpers
+										? undefined
+										: `${idPrefix}-signed-at-helper`
+							}
+							onChange={event => onSignedFactsChange({ signedAt: event.target.value })}
+						/>
+						{signedFactsErrors?.signedAt ||
+						(signedFacts.signedAt && isFutureDateKey(signedFacts.signedAt)) ? (
+							<p
+								id={`${idPrefix}-signed-at-error`}
+								role="alert"
+								className="text-destructive text-xs font-medium"
+							>
+								{signedFactsErrors?.signedAt ?? FUTURE_DATE_ERROR}
+							</p>
+						) : null}
+					</div>
+					<div className="space-y-1.5">
+						<Label htmlFor={`${idPrefix}-signed-location`}>Place signed</Label>
+						{hideHelpers ? null : (
+							<p
+								id={`${idPrefix}-signed-location-helper`}
+								className="text-muted-foreground text-xs"
+							>
+								City or municipality where it was signed.
+							</p>
+						)}
+						<Input
+							id={`${idPrefix}-signed-location`}
+							value={signedFacts.signedLocation}
+							disabled={disabled}
+							aria-invalid={Boolean(signedFactsErrors?.signedLocation)}
+							aria-describedby={
+								signedFactsErrors?.signedLocation
+									? `${idPrefix}-signed-location-error`
+									: hideHelpers
+										? undefined
+										: `${idPrefix}-signed-location-helper`
+							}
+							onChange={event => onSignedFactsChange({ signedLocation: event.target.value })}
+						/>
+						{signedFactsErrors?.signedLocation ? (
+							<p
+								id={`${idPrefix}-signed-location-error`}
+								role="alert"
+								className="text-destructive text-xs font-medium"
+							>
+								{signedFactsErrors.signedLocation}
+							</p>
+						) : null}
+					</div>
+				</div>
+			) : null}
 		</div>
 	)
 }

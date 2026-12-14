@@ -67,6 +67,7 @@ import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { QuoteExternalPaymentService } from "@/modules/v1/quote-external-payment/quote-external-payment.service"
 import { isCtcSourceCopyLockedForViewer } from "@/modules/v1/document-review-requests/lib/ctc-download-gate"
+import { convertDocxBufferToPdfWithPdfLib } from "@/modules/v1/legal-templates/docx-buffer-to-pdf"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -97,8 +98,10 @@ import {
 	isQlegalFilePurpose,
 	type QlegalFileBucket,
 	type QlegalFilePurpose,
+	CONVERTIBLE_OFFICE_MIMES,
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
+import { GotenbergService } from "./gotenberg.service"
 import { dmFileUrlSqlPattern } from "./lib/dm-file-url"
 import { downloadFileName, signedUrlResponseOverrides } from "./lib/file-response-headers"
 import { fileTenantScope } from "./lib/file-tenant-scope"
@@ -119,6 +122,12 @@ import {
 	withSniffedCommissionCertificateMime,
 	withSniffedDmAttachmentMime,
 } from "./sniff-upload-mime"
+import {
+	conversionFileName,
+	conversionKindOf,
+	OFFICE_CONVERSION_UNAVAILABLE_MESSAGE,
+	pdfNameFor,
+} from "./upload-pdf-conversion"
 
 export type FileUploadResult = {
 	fileObjectId: string
@@ -218,8 +227,73 @@ export class FilesService {
 		private readonly quoteExternalPayment: QuoteExternalPaymentService,
 		@Optional()
 		@Inject(EMAIL_ADAPTER)
-		private readonly email?: EmailAdapter
+		private readonly email?: EmailAdapter,
+		@Optional()
+		private readonly gotenberg?: GotenbergService
 	) {}
+
+	/**
+	 * VD-28 — turns an appointment document upload into a PDF before it is checked and stored.
+	 *
+	 * Office documents and JPEG/PNG/TIFF/BMP/GIF go to Gotenberg. If Gotenberg is not
+	 * configured, fails or times out:
+	 * - images are left as they are, and the AI Compression Agent turns JPEG/PNG into PDF as
+	 *   before;
+	 * - DOCX is converted with mammoth + pdf-lib;
+	 * - any other Office type is refused with a 400.
+	 * The upload's temp file is replaced by the PDF; the original temp file is removed.
+	 */
+	private async convertAppointmentUploadToPdf(
+		file: Express.Multer.File
+	): Promise<Express.Multer.File> {
+		const kind = conversionKindOf(file.mimetype, file.originalname)
+		if (!kind) return file
+
+		let pdf: Buffer | null = null
+		const gotenberg = this.gotenberg
+		if (gotenberg?.isEnabled()) {
+			try {
+				const source = await readFile(file.path)
+				pdf = await gotenberg.convertToPdf(
+					source,
+					conversionFileName(file.mimetype, file.originalname)
+				)
+			} catch (error) {
+				gotenberg.logFailure(`Gotenberg conversion failed for ${kind} upload`, error)
+				pdf = null
+			}
+		}
+
+		if (!pdf && kind === "image") return file
+
+		if (!pdf && kind === "docx") {
+			try {
+				const source = await readFile(file.path)
+				pdf = (await convertDocxBufferToPdfWithPdfLib(source)).buffer
+			} catch {
+				// As before: a DOCX that cannot be converted is stored as a DOCX.
+				this.logger.warn("DOCX upload stored unconverted: fallback conversion failed")
+				return file
+			}
+		}
+
+		if (!pdf) {
+			await unlink(file.path).catch(() => undefined)
+			throw new BadRequestException(OFFICE_CONVERSION_UNAVAILABLE_MESSAGE)
+		}
+
+		const tmpPath = join(os.tmpdir(), `converted-${randomUUID()}.pdf`)
+		await writeFile(tmpPath, pdf)
+		await unlink(file.path).catch(() => undefined)
+		return {
+			...file,
+			path: tmpPath,
+			filename: basename(tmpPath),
+			mimetype: "application/pdf",
+			size: pdf.length,
+			originalname: pdfNameFor(file.originalname),
+		} as Express.Multer.File
+	}
 
 	async uploadMultipart(args: {
 		subOrgId: string
@@ -263,6 +337,12 @@ export class FilesService {
 				"Legal template uploads must use the ENP legal-template upload endpoint"
 			)
 		}
+		// VD-28: before the ZIP check below, which would refuse an XLSX, PPTX or ODT as a ZIP
+		// bundle. Afterwards an Office upload is the PDF it was converted to.
+		if (purpose === "appointment_attachment") {
+			args = { ...args, file: await this.convertAppointmentUploadToPdf(args.file) }
+		}
+
 		// T-013: a QChat attachment is stored and served as what its bytes are; SVG, HTML and
 		// anything else off the allow-list is refused whatever the client called it.
 		let file = args.file
@@ -293,6 +373,15 @@ export class FilesService {
 		}
 		assertMimeAllowedForBucket(bucket, file.mimetype)
 		assertMimeAllowedForPurpose(purpose, file.mimetype)
+		// VD-28: the new Office types are for appointment documents only, where they become PDF.
+		if (
+			purpose !== "appointment_attachment" &&
+			CONVERTIBLE_OFFICE_MIMES.has(file.mimetype.toLowerCase())
+		) {
+			throw new BadRequestException(
+				`MIME type "${file.mimetype}" is not allowed for purpose "${purpose}"`
+			)
+		}
 		assertFileSizeForBucket(bucket, args.file.size)
 		assertFileSizeForPurpose(purpose, args.file.size)
 

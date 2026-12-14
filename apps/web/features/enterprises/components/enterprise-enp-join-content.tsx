@@ -26,8 +26,9 @@ export function EnterpriseEnpJoinContent({ token }: { token: string }) {
 		try {
 			const result = await claim.mutateAsync(token)
 			toast.success(`You joined ${result.enterpriseName}`)
-			router.replace("/dashboard" as Route)
-			router.refresh()
+			// Hard navigation so firm membership / active workspace from the claim shows
+			// immediately — soft replace left Personal until a full refresh.
+			window.location.assign("/dashboard")
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Failed to join enterprise"))
 		}

@@ -156,6 +156,7 @@ export function NotarizationDocumentInfoFields({
 					</div>
 				</>
 			)}
+			{hideNotarialDetails ? null : (
 			<div className="space-y-1.5" data-guide-field={anchor("purpose")}>
 				<Label htmlFor={`${idPrefix}purpose`}>Purpose of notarization or notarial request</Label>
 				{hideNotarialDetails ? (
@@ -193,6 +194,7 @@ export function NotarizationDocumentInfoFields({
 					</p>
 				) : null}
 			</div>
+			)}
 		</div>
 	)
 }

@@ -108,8 +108,15 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 		try {
 			const result = await acceptM.mutateAsync({ token, ...values })
 			if (result.status === "joined") {
-				setDoneMessage(`You joined ${result.orgName}.`)
 				toast.success(`You joined ${result.orgName}.`)
+				const signedInJoin =
+					Boolean(sessionEmail) && values.email.trim().toLowerCase() === sessionEmail.toLowerCase()
+				if (signedInJoin) {
+					// Hard navigation: soft Link kept the pre-join Personal profile until a full refresh.
+					window.location.assign("/dashboard")
+					return
+				}
+				setDoneMessage(`You joined ${result.orgName}.`)
 			} else if (result.status === "check_email") {
 				setCheckEmail(values.email)
 			} else {
@@ -234,12 +241,12 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 									</div>
 									<div className="flex flex-col gap-2.5">
 										{joinedAsSignedInUser ? (
-											<Link
-												href={"/dashboard" as Route}
+											<a
+												href="/dashboard"
 												className={cn(buttonVariants({ size: "lg" }), "h-11 w-full text-base")}
 											>
 												Continue to dashboard
-											</Link>
+											</a>
 										) : (
 											<>
 												<Link

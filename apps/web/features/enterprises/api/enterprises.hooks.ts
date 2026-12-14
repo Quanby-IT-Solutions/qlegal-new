@@ -146,10 +146,11 @@ export function useClaimEnterpriseEnpInviteMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: (token: string) => client.enterprise.claimEnpInvite({ token }),
-		onSuccess: () =>
-			queryClient.invalidateQueries({
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
 				queryKey: api.authProfile.key(),
-			}),
+			})
+		},
 	})
 }
 

@@ -43,9 +43,11 @@ export function useAcceptFirmClientInviteMutation() {
 					}
 				}
 			).firmClientInvite.accept(input),
-		onSuccess: () => {
-			void queryClient.invalidateQueries({
-				queryKey: api.authProfile.me.queryOptions().queryKey,
+		onSuccess: async () => {
+			// Drop both me + bootstrap so the next dashboard paint does not keep Personal
+			// workspace / missing firm sidebar from the pre-join cache.
+			await queryClient.invalidateQueries({
+				queryKey: api.authProfile.key(),
 			})
 		},
 	})

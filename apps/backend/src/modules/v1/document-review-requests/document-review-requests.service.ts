@@ -3985,6 +3985,9 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 					sessionSignerRoles: lineSignerRoles,
 					sessionSignerSlots: lineSignerSlots,
 					...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
+					...(item.purposeOfNotarization !== undefined && !isConsultation
+						? { purposeOfNotarization: item.purposeOfNotarization.trim() || null }
+						: {}),
 					...(nextClientSigningDetails ? { clientSigningDetails: nextClientSigningDetails } : {}),
 					documentTypeConfirmedAt: now,
 					signingStatusConfirmedAt: item.signingStatusConfirmed === true ? now : null,

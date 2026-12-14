@@ -141,6 +141,7 @@ function docSteps(
 					: undefined,
 		})
 	}
+	if (!clientMinimal)
 	add({
 		id: `${f}:purpose`,
 		label: clientMinimal
