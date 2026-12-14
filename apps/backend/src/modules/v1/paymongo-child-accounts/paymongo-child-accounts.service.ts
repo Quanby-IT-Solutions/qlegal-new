@@ -15,9 +15,10 @@ import {
 	isPaymongoChildAccountId,
 	listAllActivatedPaymongoChildAccounts,
 	listPaymongoWebhooks,
+	PaymongoApiError,
 	type PaymongoChildAccount,
 } from "@/services/paymongo/paymongo-accounts"
-import { paymongoConfigured } from "@/services/paymongo/paymongo.client"
+import { paymongoConfigured, paymongoSecretKeyMode } from "@/services/paymongo/paymongo.client"
 import { db } from "@/common/database/database.client"
 import { decryptEnvelopeString, encryptEnvelopeString } from "@/common/security/envelope-encryption"
 import { env } from "@/config/env.config"
@@ -27,6 +28,51 @@ type LinkRow = typeof paymongoChildAccounts.$inferSelect
 const LINK_WINDOW_MS = 10 * 60 * 1000
 const LINK_MAX_ATTEMPTS = 10
 const LAST_ERROR_MAX = 500
+
+export const PAYMONGO_CHILD_TABLE_MISSING_MESSAGE =
+	"Database table paymongo_child_accounts is missing — the PayMongo child accounts migration has not been applied on this server."
+
+export const PAYMONGO_TEST_KEY_MESSAGE =
+	"The PayMongo key on this server is a test key (sk_test). Listing child accounts needs the live secret key (sk_live)."
+
+/** Walk an error and its causes looking for a Postgres "undefined_table" (42P01) on our table. */
+export function isMissingPaymongoChildTableError(e: unknown): boolean {
+	let cur: unknown = e
+	for (let depth = 0; cur && typeof cur === "object" && depth < 6; depth++) {
+		const o = cur as { code?: unknown; message?: unknown; cause?: unknown }
+		const msg = typeof o.message === "string" ? o.message : ""
+		if (o.code === "42P01" && /paymongo_child_accounts/.test(msg)) return true
+		if (/relation "?paymongo_child_accounts"? does not exist/i.test(msg)) return true
+		cur = o.cause
+	}
+	return false
+}
+
+/** Remove anything that looks like a PayMongo key or token from text shown to admins or logged. */
+export function redactPaymongoSecrets(text: string): string {
+	return text
+		.replace(/\b(sk|pk|whsk)_(live|test)_[A-Za-z0-9]+/gi, "$1_$2_***")
+		.replace(/\bBasic\s+[A-Za-z0-9+/=]+/gi, "Basic ***")
+		.replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer ***")
+}
+
+/** Safe, specific reason why the admin child-account list failed. */
+export function describePaymongoChildListError(e: unknown): string {
+	if (isMissingPaymongoChildTableError(e)) return PAYMONGO_CHILD_TABLE_MISSING_MESSAGE
+	const mode = paymongoSecretKeyMode()
+	if (e instanceof PaymongoApiError) {
+		const detail = redactPaymongoSecrets(e.detail || "").slice(0, 200)
+		const base = `PayMongo returned HTTP ${e.status}${detail ? `: ${detail}` : ""}.`
+		if (mode === "test" && (e.status === 401 || e.status === 403)) {
+			return `${base} ${PAYMONGO_TEST_KEY_MESSAGE}`
+		}
+		return base
+	}
+	const msg = redactPaymongoSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200)
+	if (/timed out/i.test(msg)) return `PayMongo did not respond in time (${msg}).`
+	if (mode === "missing") return "PayMongo is not configured on this server (PAYMONGO_SECRET_KEY is not set)."
+	return `Could not load child accounts from PayMongo${msg ? `: ${msg}` : ""}.`
+}
 
 export const PAYMONGO_CHILD_WEBHOOK_EVENTS = ["checkout_session.payment.paid", "payment.paid"]
 
@@ -185,9 +231,14 @@ export class PaymongoChildAccountsService {
 		try {
 			children = await listAllActivatedPaymongoChildAccounts(searchTerm?.trim() || undefined)
 		} catch (e) {
-			throw this.toGatewayError(e)
+			throw this.toAdminListError(e, "PayMongo list")
 		}
-		const links = await this.activeLinksWithUsers()
+		let links: Awaited<ReturnType<PaymongoChildAccountsService["activeLinksWithUsers"]>>
+		try {
+			links = await this.activeLinksWithUsers()
+		} catch (e) {
+			throw this.toAdminListError(e, "links lookup")
+		}
 		const byChild = new Map(links.map(l => [l.link.childAccountId, l]))
 		return {
 			enabled: true,
@@ -205,6 +256,15 @@ export class PaymongoChildAccountsService {
 	}
 
 	async adminListLinks(): Promise<AdminPaymongoChildLinks> {
+		try {
+			return await this.adminListLinksInner()
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			throw this.toAdminListError(e, "ENP links list")
+		}
+	}
+
+	private async adminListLinksInner(): Promise<AdminPaymongoChildLinks> {
 		const [links, enps] = await Promise.all([
 			this.activeLinksWithUsers(),
 			db
@@ -411,6 +471,22 @@ export class PaymongoChildAccountsService {
 		} catch (e) {
 			throw this.toGatewayError(e)
 		}
+	}
+
+	/** Admin list failures: log the upstream status/body, return a specific safe reason. */
+	private toAdminListError(e: unknown, step: string): ORPCError<string, unknown> {
+		const upstream =
+			e instanceof PaymongoApiError
+				? ` status=${e.status} body=${redactPaymongoSecrets(e.detail || "").slice(0, 500)}`
+				: ""
+		const raw = redactPaymongoSecrets(e instanceof Error ? e.message : String(e)).slice(0, 500)
+		this.log.warn(
+			`Admin PayMongo child accounts failed at ${step}:${upstream} ${raw} keyMode=${paymongoSecretKeyMode()}`
+		)
+		if (isMissingPaymongoChildTableError(e)) {
+			return new ORPCError("PRECONDITION_FAILED", { message: PAYMONGO_CHILD_TABLE_MISSING_MESSAGE })
+		}
+		return new ORPCError("BAD_GATEWAY", { message: describePaymongoChildListError(e) })
 	}
 
 	private toGatewayError(e: unknown): ORPCError<string, unknown> {

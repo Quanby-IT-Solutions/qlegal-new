@@ -4,10 +4,18 @@ import {
 	createPaymongoWebhook,
 	findPaymongoChildAccount,
 	listPaymongoWebhooks,
+	PaymongoApiError,
 } from "@/services/paymongo/paymongo-accounts"
 import { decryptEnvelopeString } from "@/common/security/envelope-encryption"
 
-import { PaymongoChildAccountsService } from "./paymongo-child-accounts.service"
+import {
+	PaymongoChildAccountsService,
+	describePaymongoChildListError,
+	isMissingPaymongoChildTableError,
+	redactPaymongoSecrets,
+} from "./paymongo-child-accounts.service"
+
+let mockKeyMode: "live" | "test" | "other" | "missing" = "live"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
@@ -19,6 +27,7 @@ jest.mock("@/config/env.config", () => ({
 
 jest.mock("@/services/paymongo/paymongo.client", () => ({
 	paymongoConfigured: () => true,
+	paymongoSecretKeyMode: () => mockKeyMode,
 }))
 
 jest.mock("@/services/paymongo/paymongo-accounts", () => ({
@@ -82,6 +91,7 @@ const createHookMock = createPaymongoWebhook as jest.Mock
 const CHILD = "org_3607a3a03e185740e4c706cc"
 
 beforeEach(() => {
+	mockKeyMode = "live"
 	state.links = []
 	state.isEnp = true
 	state.nextId = 1
@@ -219,5 +229,32 @@ describe("routing", () => {
 		const status = await svc.unlink("enp-1")
 		expect(status.status).toBe("none")
 		expect(state.links[0]!.deletedAt).toBeInstanceOf(Date)
+	})
+})
+
+describe("admin list error reasons", () => {
+	it("detects a missing paymongo_child_accounts table, including wrapped causes", () => {
+		const pg = Object.assign(new Error('relation "paymongo_child_accounts" does not exist'), { code: "42P01" })
+		const wrapped = new Error("Failed query: select ...", { cause: pg })
+		expect(isMissingPaymongoChildTableError(wrapped)).toBe(true)
+		expect(describePaymongoChildListError(wrapped)).toMatch(/migration has not been applied/)
+		expect(isMissingPaymongoChildTableError(new Error("boom"))).toBe(false)
+	})
+
+	it("reports the PayMongo status and detail", () => {
+		const e = new PaymongoApiError("x", 403, "Test mode is not supported", false)
+		expect(describePaymongoChildListError(e)).toBe("PayMongo returned HTTP 403: Test mode is not supported.")
+	})
+
+	it("says when the server key is a test key after a 401/403", () => {
+		mockKeyMode = "test"
+		const e = new PaymongoApiError("x", 401, "Invalid API key", false)
+		expect(describePaymongoChildListError(e)).toContain("test key (sk_test)")
+	})
+
+	it("redacts keys and auth headers", () => {
+		const out = redactPaymongoSecrets("bad sk_live_abc123 and Basic c2tfbGl2ZV8= ")
+		expect(out).not.toContain("abc123")
+		expect(out).not.toContain("c2tfbGl2ZV8")
 	})
 })

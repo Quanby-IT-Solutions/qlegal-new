@@ -104,6 +104,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/content-filter": Shield01FreeIcons,
 	"/admin/settings": Settings01FreeIcons,
 	"/admin/integration-api-keys": Settings01FreeIcons,
+	"/admin/paymongo-accounts": CreditCardIcon,
 	"/admin/sc-sync-monitor": Chart01Icon,
 	"/admin/identity-audit": Shield01FreeIcons,
 	"/admin/audit-trails": BookOpen01Icon,
@@ -159,6 +160,7 @@ const adminNavGroups = [
 			"/admin/content-filter",
 			"/admin/settings",
 			"/admin/integration-api-keys",
+			"/admin/paymongo-accounts",
 		],
 	},
 	{

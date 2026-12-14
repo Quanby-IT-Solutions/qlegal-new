@@ -145,7 +145,12 @@ export function AdminPaymongoChildAccountsContent() {
 				</CardHeader>
 				<CardContent>
 					{childrenQ.isError ? (
-						<p className="text-destructive text-sm">Could not load child accounts from PayMongo.</p>
+						<p className="text-destructive text-sm break-words">
+							{getOrpcMutationErrorMessage(
+								childrenQ.error,
+								"Could not load child accounts from PayMongo."
+							)}
+						</p>
 					) : children.length === 0 && !childrenQ.isLoading ? (
 						<p className="text-muted-foreground text-sm">No activated child accounts found.</p>
 					) : (
@@ -174,6 +179,11 @@ export function AdminPaymongoChildAccountsContent() {
 			/>
 
 			{linksQ.isLoading ? <p className="text-muted-foreground text-sm">Loading…</p> : null}
+			{linksQ.isError ? (
+				<p className="text-destructive text-sm break-words">
+					{getOrpcMutationErrorMessage(linksQ.error, "Could not load ENP PayMongo links.")}
+				</p>
+			) : null}
 			<div className="grid gap-3 md:grid-cols-2">
 				{enps.map(e => {
 					const link = e.link
