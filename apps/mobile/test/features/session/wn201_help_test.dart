@@ -122,7 +122,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(video.disconnects, 0, reason: 'nothing has left yet');
 
-    await tester.tap(find.text('Help'));
+    await tester.tap(find.byKey(const Key('session-tab-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-control-help')));
     await tester.pumpAndSettle();
 
     expect(
@@ -141,6 +143,6 @@ void main() {
       findsNothing,
       reason: 'the session is not navigated away from',
     );
-    expect(find.text('Notary Session'), findsOneWidget);
+    expect(find.text('Live session'), findsOneWidget);
   });
 }

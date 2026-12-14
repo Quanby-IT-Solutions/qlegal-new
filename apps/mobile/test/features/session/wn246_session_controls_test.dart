@@ -150,9 +150,7 @@ void main() {
       expect(muteY, endY, reason: 'five fit across a 390 pt phone');
     });
 
-    testWidgets('a sixth breaks the row rather than the words', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('screen share joins the same row', (WidgetTester tester) async {
       await onAPhone(tester, view(canShareScreen: true));
 
       final double muteY = tester
@@ -161,13 +159,7 @@ void main() {
       final double endY = tester
           .getCenter(find.byKey(const Key('session-control-leave')))
           .dy;
-      expect(
-        endY,
-        greaterThan(muteY),
-        reason:
-            'six across leaves 53 pt a column and "Unmute" breaks in half there — the '
-            'state the bar shipped in wherever a screen can be shared',
-      );
+      expect(endY, muteY, reason: 'icons alone fit, as on web');
 
       for (final String control in <String>[
         'microphone',
@@ -176,7 +168,7 @@ void main() {
       ]) {
         expect(
           tester.getSize(find.byKey(Key('session-control-$control'))).width,
-          greaterThanOrEqualTo(AppSizing.minTouchTarget + AppSpacing.md),
+          greaterThanOrEqualTo(AppSizing.minTouchTarget),
           reason: control,
         );
       }
@@ -187,36 +179,33 @@ void main() {
     ) async {
       await onAPhone(tester, view());
 
-      final Rect help = tester.getRect(
-        find.byKey(const Key('session-control-help')),
+      final Rect camera = tester.getRect(
+        find.byKey(const Key('session-control-camera')),
       );
       final Rect end = tester.getRect(
         find.byKey(const Key('session-control-leave')),
       );
       expect(
-        end.left - help.right,
+        end.left - camera.right,
         greaterThanOrEqualTo(AppSizing.destructiveNeighbourSpacing),
-        reason:
-            'SF-11 wants 16 around a destructive action; the row had none between any of '
-            'them, so End sat flush against Help',
+        reason: 'SF-11 wants 16 around a destructive action',
       );
     });
   });
 
-  group('WN246-T03 — the loud plate marks the state worth noticing', () {
-    Color plateOf(WidgetTester tester, String control) {
-      final DecoratedBox box = tester.widget<DecoratedBox>(
-        find
-            .descendant(
-              of: find.byKey(Key('session-control-$control')),
-              matching: find.byType(DecoratedBox),
-            )
-            .first,
-      );
-      return (box.decoration as BoxDecoration).color!;
-    }
+  group('WN246-T03 — the red plate marks the state worth noticing', () {
+    Color plateOf(WidgetTester tester, String control) => tester
+        .widget<Material>(
+          find
+              .descendant(
+                of: find.byKey(Key('session-control-$control')),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .color!;
 
-    testWidgets('a muted microphone is the solid one, a live one is quiet', (
+    testWidgets('a muted microphone is red, a live one is quiet', (
       WidgetTester tester,
     ) async {
       final ColorScheme scheme = AppTheme.light().colorScheme;
@@ -224,27 +213,14 @@ void main() {
       await onAPhone(tester, view(isMicrophoneOn: false));
       expect(
         plateOf(tester, 'microphone'),
-        scheme.onInverseSurface,
+        scheme.error,
         reason:
             'the one question anyone asks mid-call is whether their mic is off',
       );
 
       await onAPhone(tester, view(isMicrophoneOn: true));
-      expect(
-        plateOf(tester, 'microphone'),
-        isNot(scheme.onInverseSurface),
-        reason:
-            'filling the plate for the normal state lit three of the five and left the '
-            'exception looking ordinary',
-      );
-    });
-
-    testWidgets('ending the session never borrows another control\'s plate', (
-      WidgetTester tester,
-    ) async {
-      await onAPhone(tester, view(isMicrophoneOn: false));
-      expect(plateOf(tester, 'leave'), AppTheme.light().colorScheme.error);
-      expect(plateOf(tester, 'leave'), isNot(plateOf(tester, 'microphone')));
+      expect(plateOf(tester, 'microphone'), isNot(scheme.error));
+      expect(plateOf(tester, 'leave'), scheme.error);
     });
   });
 }

@@ -1,3 +1,14 @@
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
+import 'package:mobile/features/enp/data/enp_ien_links.dart';
+import 'package:mobile/features/enp/data/enp_ien_seal.dart';
+import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
+import 'package:mobile/features/request/presentation/widgets/appointment_cancel_sheet.dart';
+import 'package:mobile/features/session/data/lobby_attestation_client.dart';
+import 'package:mobile/features/session/data/session_meeting_actions.dart';
+import 'package:mobile/features/session/presentation/widgets/session_cancel_dialog.dart';
+import 'package:mobile/features/session/presentation/widgets/session_more_sections.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:path_provider/path_provider.dart';
@@ -44,6 +55,8 @@ import 'package:mobile/features/session/domain/signing_refusal.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/session/presentation/widgets/enb_book_signing_sheet.dart';
 import 'package:mobile/features/session/presentation/widgets/session_chat_panel.dart';
+import 'package:mobile/features/session/presentation/widgets/session_panels.dart';
+import 'package:mobile/features/session/presentation/widgets/session_stage_tiles.dart';
 import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 import 'package:mobile/features/session/presentation/widgets/signing_attestation_sheet.dart';
@@ -359,8 +372,150 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       return;
     }
     _noShowAsked = true;
+    _noShowMissing = _isEnp;
     unawaited(_promptNoShow(id, clientMissing: _isEnp));
   }
+
+  /// Set once the no-show prompt has been offered, so "Cancel appointment" stays under
+  /// More after "Keep waiting", as on web.
+  bool? _noShowMissing;
+
+  /// Web's "Cancel session": the client reads the server's preview first; the notary
+  /// reads the Qredit policy and gives a reason.
+  Future<void> _cancelSession(String id) async {
+    final RequestClient requests = ref.read(requestClientProvider);
+    try {
+      if (_isEnp) {
+        final String? reason = await showDialog<String>(
+          context: context,
+          builder: (_) => const CancelOngoingSessionDialog(),
+        );
+        if (reason == null) return;
+        await requests.cancel(id, reason: reason);
+      } else {
+        final AppointmentCancellation? chosen =
+            await AppointmentCancelSheet.show(
+              context,
+              appointmentId: id,
+              loadPreview: requests.cancelPreview,
+            );
+        if (chosen == null) return;
+        await requests.cancel(
+          id,
+          reason: chosen.reason,
+          reasonCode: chosen.code,
+        );
+      }
+      _endedHere = true;
+      if (mounted) context.go(AppRoutes.home);
+    } on Object catch (error) {
+      if (mounted) _sayServerError(error);
+    }
+  }
+
+  SessionAppointment? get _appointmentNow => widget.appointmentId == null
+      ? null
+      : ref.watch(sessionAppointmentProvider(widget.appointmentId!)).value;
+
+  /// The server reads and writes behind More need a joined session to act on.
+  String? get _actionsId => widget.ticket == null ? null : widget.appointmentId;
+
+  bool get _extends {
+    final SessionAppointment? appointment = _appointmentNow;
+    return appointment != null &&
+        !appointment.isConsultation &&
+        appointment.sessionMode != SessionMode.inPerson &&
+        widget.ticket?.participantRole != 'guest';
+  }
+
+  Widget _extensionSection(String id, {bool isNotice = false}) =>
+      SessionExtensionSection(
+        actions: ref.read(sessionMeetingActionsProvider),
+        appointmentId: id,
+        isHost: _isEnp,
+        isNotice: isNotice,
+        onAskClient: () =>
+            ref.read(meetingExtensionClientProvider).requestBlock(id),
+      );
+
+  List<Widget> _moreSections() {
+    final String? id = _actionsId;
+    final SessionAppointment? appointment = _appointmentNow;
+    if (id == null || appointment == null) return const <Widget>[];
+    if (widget.ticket?.participantRole == 'guest') return const <Widget>[];
+    final SessionMeetingActions actions = ref.read(
+      sessionMeetingActionsProvider,
+    );
+    final bool consultation = appointment.isConsultation;
+    final bool done =
+        _journey.stage == SigningStage.complete ||
+        _enb.phase == EnbPhase.completed;
+    return <Widget>[
+      if (_extends) _extensionSection(id),
+      if (_isEnp && !consultation) _bookSection(id),
+      if (!_isEnp)
+        SessionPaymentSection(
+          actions: actions,
+          appointmentId: id,
+          isConsultation: consultation,
+        ),
+      if (!consultation && appointment.shouldAutoRecord)
+        SessionRecordingsSection(
+          actions: actions,
+          appointmentId: id,
+          isHost: _isEnp,
+          readBytes: (String file) =>
+              DocumentFileReader(ref.read(dioProvider)).bytes(file),
+        ),
+      if (_noShowMissing case final bool clientMissing when !_otherPartySeen)
+        QButton.destructive(
+          key: const Key('session-cancel-no-show'),
+          label: 'Cancel appointment',
+          onPressed: () => _promptNoShow(id, clientMissing: clientMissing),
+        ),
+      if (!consultation && !done)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.md),
+          child: QButton.destructive(
+            key: const Key('session-cancel'),
+            label: 'Cancel session',
+            onPressed: () => _cancelSession(id),
+          ),
+        ),
+    ];
+  }
+
+  Widget _bookSection(String id) => SessionBookSection(
+    load: () async {
+      final EnpBookStatus status = await ref
+          .read(enpIenSealClientProvider)
+          .bookStatus(id);
+      return (
+        phase: status.phase.name,
+        canStart: status.canStart,
+        signed: status.signedCount,
+        assigned: status.assignedCount,
+      );
+    },
+    statement: () async {
+      final String? viewer = ref.read(currentUserProvider)?.id;
+      if (viewer == null) return null;
+      final LobbyAcknowledgment? found = await ref
+          .read(lobbyAttestationClientProvider)
+          .load(id, role: 'enp', viewerId: viewer);
+      return found?.text;
+    },
+    start: () async {
+      final String? viewer = ref.read(currentUserProvider)?.id;
+      if (viewer == null) return;
+      await ref
+          .read(lobbyAttestationClientProvider)
+          .record(id, role: 'enp', viewerId: viewer);
+      await ref.read(enpIenSealClientProvider).startBook(id);
+      await _refreshSigning();
+    },
+    signLink: ienBookSignUrl(origin: ienLinkOrigin(null), appointmentId: id),
+  );
 
   Future<void> _promptNoShow(String id, {required bool clientMissing}) async {
     final bool cancel = await QConfirmationDialog.show(
@@ -2449,9 +2604,64 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     if (_showingScreenShare) {
       return ParticipantVideo(participant: _sharer!, showScreenShare: true);
     }
-    if (_room.remotes.isEmpty) return null;
-    return ParticipantVideo(participant: _room.remotes.first);
+    // A camera that is off draws nothing, so the named placeholder stands in.
+    final VideoParticipant? primary = _primary;
+    if (primary == null || !primary.hasVideo) return null;
+    return ParticipantVideo(participant: primary);
   }
+
+  /// Who holds the main stage: a pinned person, else the notary, else whoever is there,
+  /// as web's compact layout picks.
+  VideoParticipant? get _primary {
+    final List<VideoParticipant> remotes = _room.remotes;
+    final String? enpId = widget.appointmentId == null
+        ? null
+        : ref
+              .read(sessionAppointmentProvider(widget.appointmentId!))
+              .value
+              ?.enpId;
+    for (final String? wanted in <String?>[_pinned, enpId]) {
+      for (final VideoParticipant p in remotes) {
+        if (p.identity == wanted) return p;
+      }
+    }
+    return remotes.firstOrNull;
+  }
+
+  /// The person the user pinned to the main stage.
+  String? _pinned;
+
+  SessionStageTile _tile(VideoParticipant p) => SessionStageTile(
+    id: p.identity,
+    name: p.name.trim().isEmpty ? 'Participant' : p.name,
+    isMuted: p.isMuted,
+    isSpeaking: p.isSpeaking,
+    video: p.hasVideo ? ParticipantVideo(participant: p) : null,
+  );
+
+  /// Everyone off the main stage, once there are three or more in the call.
+  List<SessionStageTile> get _strip {
+    if (_room.remotes.length < 2) return const <SessionStageTile>[];
+    final String? shown = _primary?.identity;
+    return <SessionStageTile>[
+      for (final VideoParticipant p in _room.remotes)
+        if (p.identity != shown) _tile(p),
+    ];
+  }
+
+  /// Every document of the act, one or many, for the Documents panel.
+  List<SessionDocumentRow> _panelDocuments() => <SessionDocumentRow>[
+    for (final SigningQueueEntry entry in _queue.entries)
+      SessionDocumentRow(
+        position: entry.position,
+        name: entry.document.name,
+        state: SessionDocumentState.ofStage(entry.journey.stage),
+        isCurrent: entry.fileObjectId == _documentFileId,
+        onOpen: entry.fileObjectId == _documentFileId
+            ? null
+            : () => _selectDocument(entry.fileObjectId),
+      ),
+  ];
 
   /// The tile beside it — whichever of the two is not on the stage. Null when nobody is
   /// sharing, because a tile that duplicates the main view is noise.
@@ -2490,7 +2700,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       notaryName: _isEnp && _room.remotes.isEmpty
           ? context.l10n.vidEnpWaitingParticipants
           : _isEnp
-          ? _room.remotes.first.name
+          ? _primary!.name
           : widget.notaryName ?? '',
       // Not on a consultation (PAL-86): its documents are view-only reference with no
       // plotting (CON-9, CON-10); the consultation-documents button remains.
@@ -2544,6 +2754,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // The notary's tile. Null while nobody else is in the room, which is the state the
       // screen already draws as waiting rather than as a blank rectangle.
       video: _mainView,
+      mainTile: _showingScreenShare || _primary == null
+          ? null
+          : _tile(_primary!),
+      strip: _strip,
+      onPin: (String id) => setState(() => _pinned = id),
+      documents: _isEnp ? const <SessionDocumentRow>[] : _panelDocuments(),
       secondaryView: _secondaryView,
       onSwapView: _sharer == null
           ? null
@@ -2651,6 +2867,31 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
               onClose: () => setState(() => _bookOpen = false),
             )
           : null,
+      onCloseChat: () => setState(() => _chatOpen = false),
+      appointmentTitle: widget.appointmentId == null
+          ? null
+          : ref
+                .watch(sessionAppointmentProvider(widget.appointmentId!))
+                .value
+                ?.title,
+      isGuest: widget.ticket?.participantRole == 'guest',
+      people: <SessionPerson>[
+        for (final VideoParticipant p in <VideoParticipant>[
+          ?_room.local,
+          ..._room.remotes,
+        ])
+          SessionPerson(
+            name: p.name.trim().isEmpty ? 'Participant' : p.name,
+            isYou: p.isLocal,
+            isNotary: p.isLocal && _isEnp,
+            isMuted: p.isMuted,
+          ),
+      ],
+      notice: switch (_actionsId) {
+        final String id when _extends => _extensionSection(id, isNotice: true),
+        _ => null,
+      },
+      moreSections: _moreSections(),
       onOpenChat: widget.ticket == null
           ? null
           : () => setState(() {

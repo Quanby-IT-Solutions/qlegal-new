@@ -70,12 +70,16 @@ void main() {
     );
     await tester.pump();
 
-    // The three that act on the call. Labels change with state, so each is found by the
-    // label it currently carries.
-    for (final String label in <String>['Mute', 'Camera', 'Speaker']) {
-      await tester.tap(find.text(label));
+    // The bar's two. Labels change with state, so each is found by the label it
+    // currently carries.
+    for (final String label in <String>['Mute', 'Camera']) {
+      await tester.tap(find.byTooltip(label));
       await tester.pump();
     }
+    await tester.tap(find.byKey(const Key('session-tab-more')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('session-control-speaker')));
+    await tester.pump();
     expect(toggled, <SessionControl>[
       SessionControl.microphone,
       SessionControl.camera,
@@ -83,7 +87,7 @@ void main() {
     ]);
 
     // Help — the one that was dead.
-    await tester.tap(find.text('Help'));
+    await tester.tap(find.byKey(const Key('session-control-help')));
     await tester.pump();
     expect(
       helped,
@@ -107,7 +111,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('End'));
+    await tester.tap(find.text('Leave'));
     await tester.pumpAndSettle();
 
     // Leaving mid-act is destructive, so it confirms first.
@@ -139,7 +143,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('End'));
+    await tester.tap(find.text('Leave'));
     await tester.pumpAndSettle();
 
     // The dialog's own words. QButton.destructive refuses "OK", "Yes" and the rest, so

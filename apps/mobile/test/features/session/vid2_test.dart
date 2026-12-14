@@ -126,8 +126,6 @@ void main() {
         for (final String control in <String>[
           'microphone',
           'camera',
-          'speaker',
-          'help',
           'leave',
         ]) {
           expect(
@@ -139,28 +137,18 @@ void main() {
       },
     );
 
-    testWidgets('all five, each with words as well as an icon', (
+    testWidgets('each control on the bar is named, as web draws them', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(session());
       await tester.pump();
 
-      for (final String label in <String>[
-        'Mute',
-        'Camera',
-        'Speaker',
-        'Help',
-        'End',
-      ]) {
-        expect(
-          find.text(label),
-          findsOneWidget,
-          reason: '$label: FR-VID-04 and SF-07 both prohibit icons alone',
-        );
-      }
+      expect(find.byTooltip('Mute'), findsOneWidget);
+      expect(find.byTooltip('Camera'), findsOneWidget);
+      expect(find.text('Leave'), findsOneWidget);
     });
 
-    testWidgets('the controls reflow and remain reachable at large text', (
+    testWidgets('every control stays reachable at large text', (
       WidgetTester tester,
     ) async {
       await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
@@ -173,34 +161,18 @@ void main() {
         );
         await tester.pump();
 
-        // Decided 2026-10-07: at large text the controls wrap onto more rows so all
-        // of them are on screen at once, rather than scrolling sideways.
-        expect(
-          find.ancestor(
-            of: find.text('Mute'),
-            matching: find.byType(SingleChildScrollView),
-          ),
-          findsNothing,
-        );
-        for (final String label in <String>[
-          'Mute',
-          'Camera',
-          'Speaker',
-          'Help',
-          'End',
-        ]) {
-          final Rect r = tester.getRect(find.text(label));
-          expect(r.left, greaterThanOrEqualTo(0), reason: label);
-          expect(
-            r.right,
-            lessThanOrEqualTo(kSmallestSupportedScreen.width),
-            reason: label,
-          );
-          expect(find.text(label).hitTestable(), findsOneWidget);
-        }
-        await tester.tap(find.text('Help'));
+        expect(tester.takeException(), isNull);
+        expect(find.byTooltip('Mute').hitTestable(), findsOneWidget);
+        expect(find.byTooltip('Camera').hitTestable(), findsOneWidget);
+        expect(find.text('Leave').hitTestable(), findsOneWidget);
+        await tester.tap(find.byKey(const Key('session-tab-more')));
+        await tester.pump();
+        final Finder help = find.byKey(const Key('session-control-help'));
+        await tester.ensureVisible(help);
+        await tester.tap(help);
         await tester.pump();
         expect(helpRequests, 1);
+        await tester.pumpWidget(const SizedBox());
       }
     });
 
@@ -219,49 +191,29 @@ void main() {
       );
     });
 
-    testWidgets(
-      'a platform that cannot share draws the approved five and no more',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(session());
-        await tester.pump();
+    testWidgets('a platform that cannot share draws no share control', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(session());
+      await tester.pump();
 
-        expect(
-          find.text('Share screen'),
-          findsNothing,
-          reason:
-              'absent, never disabled — a control that can never succeed is the defect '
-              'WN-089 removed from the sign-in screen',
-        );
-        for (final String label in <String>[
-          'Mute',
-          'Camera',
-          'Speaker',
-          'Help',
-          'End',
-        ]) {
-          expect(find.text(label), findsOneWidget);
-        }
-      },
-    );
+      expect(
+        find.byTooltip('Share screen'),
+        findsNothing,
+        reason:
+            'absent, never disabled — a control that can never succeed is the defect '
+            'WN-089 removed from the sign-in screen',
+      );
+    });
 
-    testWidgets(
-      'a platform that can share draws it, with words like the rest',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(session(canShareScreen: true));
-        await tester.pump();
+    testWidgets('a platform that can share draws it', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(session(canShareScreen: true));
+      await tester.pump();
 
-        expect(find.text('Share screen'), findsOneWidget);
-        for (final String label in <String>[
-          'Mute',
-          'Camera',
-          'Speaker',
-          'Help',
-          'End',
-        ]) {
-          expect(find.text(label), findsOneWidget);
-        }
-      },
-    );
+      expect(find.byTooltip('Share screen'), findsOneWidget);
+    });
 
     testWidgets('the label says what the tap will do while sharing', (
       WidgetTester tester,
@@ -274,8 +226,8 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Stop sharing'), findsOneWidget);
-      expect(find.text('Share screen'), findsNothing);
+      expect(find.byTooltip('Stop sharing'), findsOneWidget);
+      expect(find.byTooltip('Share screen'), findsNothing);
       expect(
         find.text('You are sharing your screen'),
         findsOneWidget,
@@ -290,14 +242,14 @@ void main() {
     ) async {
       await tester.pumpWidget(session());
       await tester.pump();
-      expect(find.text('Mute'), findsOneWidget);
+      expect(find.byTooltip('Mute'), findsOneWidget);
 
       await tester.pumpWidget(
         session(state: const NotarialSessionState(isMicrophoneOn: false)),
       );
       await tester.pump();
       expect(
-        find.text('Unmute'),
+        find.byTooltip('Unmute'),
         findsOneWidget,
         reason:
             'a button reading "Mute" while you are already muted is how someone ends up '
@@ -310,9 +262,11 @@ void main() {
       await tester.pumpWidget(session(onToggle: toggled.add));
       await tester.pump();
 
-      await tester.tap(find.text('Camera'));
+      await tester.tap(find.byTooltip('Camera'));
       await tester.pump();
-      await tester.tap(find.text('Speaker'));
+      await tester.tap(find.byKey(const Key('session-tab-more')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('session-control-speaker')));
       await tester.pump();
 
       expect(toggled, <SessionControl>[
@@ -328,7 +282,7 @@ void main() {
       await tester.pumpWidget(session(onLeave: () => left++));
       await tester.pump();
 
-      await tester.tap(find.text('End'));
+      await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
 
       expect(find.byType(QConfirmationDialog), findsOneWidget);
@@ -720,15 +674,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      for (final String label in <String>[
-        'Mute',
-        'Camera',
-        'Speaker',
-        'Help',
-        'End',
-      ]) {
-        expect(find.text(label), findsOneWidget, reason: 'landscape: $label');
+      for (final String label in <String>['Mute', 'Camera']) {
+        expect(
+          find.byTooltip(label),
+          findsOneWidget,
+          reason: 'landscape: $label',
+        );
       }
+      expect(find.text('Leave'), findsOneWidget, reason: 'landscape: Leave');
     });
 
     testWidgets('each phase reports its own funnel step', (
@@ -1258,7 +1211,7 @@ void main() {
       await tester.pump();
       expect(find.text('panel'), findsOneWidget);
       // The session is still beneath it, not replaced.
-      expect(find.text('Notary Session'), findsOneWidget);
+      expect(find.text('Live session'), findsOneWidget);
     });
 
     testWidgets('with no unread, no count is announced', (
@@ -1425,8 +1378,8 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('No microphone'), findsOneWidget);
-      await tester.tap(find.text('No microphone'));
+      expect(find.byTooltip('No microphone'), findsOneWidget);
+      await tester.tap(find.byTooltip('No microphone'));
       await tester.pump();
       expect(tapped, isFalse);
     });
@@ -1472,10 +1425,10 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('No camera'), findsOneWidget);
-      expect(find.text('Camera off'), findsNothing);
+      expect(find.byTooltip('No camera'), findsOneWidget);
+      expect(find.byTooltip('Camera off'), findsNothing);
 
-      await tester.tap(find.text('No camera'));
+      await tester.tap(find.byTooltip('No camera'));
       await tester.pump();
       expect(
         tapped,
@@ -1504,9 +1457,9 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('No camera'), findsNothing);
+      expect(find.byTooltip('No camera'), findsNothing);
       expect(find.textContaining('Audio only'), findsNothing);
-      await tester.tap(find.textContaining('Camera'));
+      await tester.tap(find.byTooltip('Camera'));
       await tester.pump();
       expect(tapped, isTrue);
     });

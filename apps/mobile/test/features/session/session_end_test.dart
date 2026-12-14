@@ -24,7 +24,6 @@ void main() {
           body: SessionLiveControls(
             state: const NotarialSessionState(),
             onToggle: (_) {},
-            onHelp: () {},
             onLeave: leave ?? () {},
             onEndSession: end,
             hasCamera: true,
@@ -39,14 +38,12 @@ void main() {
   }
 
   Future<void> confirm(WidgetTester tester) async {
-    await tester.tap(find.text('End session'));
-    await tester.pumpAndSettle();
     expect(find.text('End this session for everyone?'), findsOneWidget);
     expect(
       find.textContaining('no longer be able to add or redo signatures'),
       findsOneWidget,
     );
-    await tester.tap(find.text('End session').last);
+    await tester.tap(find.text('End session'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
   }
@@ -57,7 +54,7 @@ void main() {
     expect(find.text('End session'), findsNothing);
   });
 
-  testWidgets('ENP can cancel warning or leave without ending', (tester) async {
+  testWidgets('ENP can cancel the end warning', (tester) async {
     var ends = 0;
     var leaves = 0;
     await open(
@@ -69,17 +66,11 @@ void main() {
         leaves++;
       },
     );
-    await tester.tap(find.text('End session'));
-    await tester.pumpAndSettle();
-    expect(ends, 0);
-    await tester.tap(find.text('Stay in the session').last);
+    expect(find.text('End this session for everyone?'), findsOneWidget);
+    await tester.tap(find.text('Stay in the session'));
     await tester.pumpAndSettle();
     expect(ends, 0);
     expect(leaves, 0);
-    await tester.tap(find.text('Leave the session'));
-    await tester.pumpAndSettle();
-    expect(leaves, 1);
-    expect(ends, 0);
   });
 
   testWidgets('ending waits for success and prevents duplicate requests', (
@@ -109,7 +100,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(ends, 1);
     expect(leaves, 1);
-    expect(find.text('Leave or end this session?'), findsNothing);
+    expect(find.text('End this session for everyone?'), findsNothing);
   });
 
   testWidgets('server refusal retains session and permits retry', (

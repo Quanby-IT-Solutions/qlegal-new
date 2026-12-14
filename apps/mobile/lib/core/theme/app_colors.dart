@@ -11,6 +11,9 @@ class AppPalette {
   static const Color warmGray = Color(0xFFEEF1F6);
   static const Color darkGray = Color(0xFF3A3F4B);
   static const Color white = Color(0xFFFFFFFF);
+
+  /// The meeting stage and its control bar, as web's compact stage.
+  static const Color black = Color(0xFF000000);
   static const Color campaignSand = Color(0xFFFFF7E6);
 }
 
