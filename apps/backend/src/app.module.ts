@@ -8,6 +8,7 @@ import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod"
 
 import { getAuth } from "@repo/auth"
 
+import { AnalyticsModule } from "@/common/analytics/analytics.module"
 import { BootstrapModule } from "@/common/bootstrap/bootstrap.module"
 import { DistributedLockModule } from "@/common/distributed-lock/distributed-lock.module"
 import { EnbBackupModule } from "@/common/enb-backup/enb-backup.module"
@@ -53,6 +54,7 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		BootstrapModule,
 		EnbBackupModule,
 		MetricsModule,
+		AnalyticsModule,
 		SessionModule,
 		DoconchainModule,
 		DocusignModule,

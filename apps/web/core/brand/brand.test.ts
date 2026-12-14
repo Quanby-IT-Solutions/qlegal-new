@@ -30,10 +30,23 @@ const SEARCHED = ["app", "core", "features", "services"]
 /*
  * The CTC letterhead (RON-140) is the fixed NotarioPH / Quanby Legal header every CTC PDF
  * carries on both doors, so the screen preview must match it rather than follow the brand.
+ *
+ * The DFA, PRC, and JuanNotaryo pages are partner QR microsites, not the product's two
+ * front doors. DFA and PRC name the government bodies those sites are for. Their partner
+ * credit is specified to say NotarioPH (JuanNotaryo also says JuanPay) and the operator
+ * Quanby Legal. That lockup is the channel brand, not `brand.name`, which would rename it
+ * on the QLegal door. The shared chrome, metadata, and the NotarioPH logo alt live here.
  */
 const EXEMPT_FILES = [
 	"features/messages/lib/support-peer-display.ts",
 	"features/legal-templates/lib/ctc-letterhead.ts",
+	"app/(public)/dfa/page.tsx",
+	"app/(public)/juannotaryo/page.tsx",
+	"app/(public)/prc/page.tsx",
+	"features/dfa/lib/dfa-brand.ts",
+	"features/juannotaryo/components/channel-site.tsx",
+	"features/juannotaryo/components/juannotaryo-brand.tsx",
+	"features/prc/lib/prc-brand.ts",
 ]
 
 /** Internal names nobody reads: socket helpers, asset paths, CSS classes, this file. */

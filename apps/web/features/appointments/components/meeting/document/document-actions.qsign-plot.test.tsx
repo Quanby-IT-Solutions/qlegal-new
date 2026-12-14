@@ -45,7 +45,8 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@/features/qsign-signing/lib/qsign-work-tab", async importOriginal => {
-	const actual = await importOriginal<typeof import("@/features/qsign-signing/lib/qsign-work-tab")>()
+	const actual =
+		await importOriginal<typeof import("@/features/qsign-signing/lib/qsign-work-tab")>()
 	return {
 		...actual,
 		openQsignWorkTab: (...args: unknown[]) => openQsignWorkTab(...args),
@@ -134,6 +135,7 @@ vi.mock("../../../api/meeting.hooks", async () => {
 				refetch: vi.fn(),
 			}
 		},
+		useSessionNotaryPresence: (own: boolean | undefined) => own,
 		useSetMeetingDocumentSignersMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 		useReorderMeetingDocumentSignersMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 		useRestartMeetingDocumentSigningMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
