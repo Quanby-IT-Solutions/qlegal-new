@@ -969,9 +969,8 @@ export class AuthProfileService {
 		const accountName = accountNameFromRows(canonicalLoaded, userRow.name)
 		const accountDisplayName = composeCanonicalDisplayName(accountName)
 		const effectiveIdentity = resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow })
-		const identityStatus = identityStatusForProfile(
-			userRow.kycBypass,
-			mapIdentityFromEnp(effectiveIdentity.status)
+		const identityStatus = mapIdentityFromEnp(
+			identityStatusForProfile(userRow.kycBypass, effectiveIdentity.status)
 		)
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
@@ -1486,9 +1485,11 @@ export class AuthProfileService {
 			workspaceFirmSubOrgId: workspace.firmSubOrgId,
 		})
 		const firmBranding = brandingFirmId ? await loadFirmBranding(brandingFirmId) : null
-		const identityStatus = identityStatusForProfile(
-			userRow.kycBypass,
-			mapIdentityFromEnp(resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status)
+		const identityStatus = mapIdentityFromEnp(
+			identityStatusForProfile(
+				userRow.kycBypass,
+				resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status
+			)
 		)
 		const [dailyLiveness, secretaryKind] = await Promise.all([
 			resolveDailyLivenessProfileFields({

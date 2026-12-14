@@ -103,6 +103,8 @@ vi.mock("@/features/appointments/api/meeting.hooks", () =>
 			mutate: () => undefined,
 			isPending: false,
 		}),
+		// The catch-all stub renders components as null, which would drop the room.
+		SessionNotaryPresenceProvider: ({ children }: { children?: React.ReactNode }) => children,
 	})
 )
 vi.mock("@/features/appointments/api/ien-attestation.hooks", () => h.stubModule())
