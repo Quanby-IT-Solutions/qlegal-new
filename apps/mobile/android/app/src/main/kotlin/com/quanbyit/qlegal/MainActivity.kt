@@ -55,6 +55,13 @@ class MainActivity : FlutterFragmentActivity() {
          * is spelled out for 12L and below, where the constant does not exist yet.
          */
         const val CLIPBOARD_CHANNEL = "ph.qlegal.mobile/clipboard"
+
+        /**
+         * The QSIGN signing web view's session cookie. `webview_flutter_android` passes
+         * the bare host to `CookieManager.setCookie` and adds no `Secure`, so Android
+         * rejected the `__Secure-` session cookie; this sets it with a real URL.
+         */
+        const val WEBVIEW_COOKIES_CHANNEL = "ph.qlegal.mobile/webview_cookies"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -129,6 +136,35 @@ class MainActivity : FlutterFragmentActivity() {
                             // is not a failed download. Dart reports null as "kept in the
                             // app" rather than as an error.
                             result.success(null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WEBVIEW_COOKIES_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setSessionCookie" -> {
+                        val url = call.argument<String>("url")
+                        val cookie = call.argument<String>("cookie")
+                        if (url.isNullOrBlank() || cookie.isNullOrBlank()) {
+                            result.error(
+                                "invalid",
+                                "setSessionCookie needs a url and a cookie",
+                                null,
+                            )
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val cookies = android.webkit.CookieManager.getInstance()
+                            cookies.setCookie(url, cookie) { ok ->
+                                cookies.flush()
+                                result.success(ok)
+                            }
+                        } catch (error: Exception) {
+                            // Never echo the arguments: the cookie is the session.
+                            result.error("cookie_failed", error.javaClass.simpleName, null)
                         }
                     }
                     else -> result.notImplemented()

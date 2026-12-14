@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 // The file picker's platform seam lets a test answer for the user.
@@ -10,6 +11,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 import 'package:mobile/core/auth/session.dart';
+import 'package:mobile/features/session/data/android_signing_cookie.dart';
 import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 
@@ -19,6 +21,7 @@ import '../../support/harness.dart';
 /// Signing and plotting open the web's own QSIGN pages in the app, signed in with the
 /// app's session; the page records the act, and its fallback navigation is the ending.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   // A web portal on its own port, as in development.
   final QsignPages pages = QsignPages(Uri.parse('http://localhost:3000'));
 
@@ -162,11 +165,132 @@ void main() {
     });
   });
 
+  group('the Android session cookie', () {
+    const QsignSessionCookie secure = QsignSessionCookie(
+      name: '__Secure-better-auth.session_token',
+      value: 'abc%2Bdef.sig',
+      domain: 'app.example.test',
+    );
+    const QsignSessionCookie plain = QsignSessionCookie(
+      name: 'better-auth.session_token',
+      value: 'abc.sig',
+      domain: 'localhost',
+    );
+    const MethodChannel channel = MethodChannel(
+      'ph.qlegal.mobile/webview_cookies',
+    );
+    TestDefaultBinaryMessenger messenger() =>
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final Uri https = Uri.parse(
+      'https://app.example.test/appointments/a/qsign-sign',
+    );
+
+    tearDown(() => messenger().setMockMethodCallHandler(channel, null));
+
+    test(
+      'the URL is the page origin with a trailing slash, without the port',
+      () {
+        expect(androidSigningCookieUrl(https), 'https://app.example.test/');
+        expect(
+          androidSigningCookieUrl(Uri.parse('http://localhost:3000/x')),
+          'http://localhost/',
+        );
+      },
+    );
+
+    test('over https the cookie is marked Secure, value as stored', () {
+      expect(
+        androidSigningCookieString(secure, https),
+        '__Secure-better-auth.session_token=abc%2Bdef.sig; Path=/; SameSite=Lax; Secure',
+      );
+    });
+
+    test('over http the cookie is not marked Secure', () {
+      expect(
+        androidSigningCookieString(
+          plain,
+          Uri.parse('http://localhost:3000/appointments/a/qsign-sign'),
+        ),
+        'better-auth.session_token=abc.sig; Path=/; SameSite=Lax',
+      );
+    });
+
+    test('Android is asked through the native channel', () async {
+      final List<MethodCall> calls = <MethodCall>[];
+      messenger().setMockMethodCallHandler(channel, (MethodCall call) async {
+        calls.add(call);
+        return true;
+      });
+      expect(await setAndroidSigningCookie(secure, https), isTrue);
+      expect(calls.single.method, 'setSessionCookie');
+      expect(calls.single.arguments, <String, Object?>{
+        'url': 'https://app.example.test/',
+        'cookie':
+            '__Secure-better-auth.session_token=abc%2Bdef.sig; Path=/; SameSite=Lax; Secure',
+      });
+    });
+
+    test('a refusal or a failure is logged without the cookie value', () async {
+      final List<String> logs = <String>[];
+      final DebugPrintCallback real = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        if (message != null) logs.add(message);
+      };
+      addTearDown(() => debugPrint = real);
+
+      messenger().setMockMethodCallHandler(
+        channel,
+        (MethodCall call) async => false,
+      );
+      expect(await setAndroidSigningCookie(secure, https), isFalse);
+
+      messenger().setMockMethodCallHandler(channel, (MethodCall call) async {
+        throw PlatformException(
+          code: 'cookie_failed',
+          message: 'rejected abc%2Bdef.sig',
+        );
+      });
+      expect(await setAndroidSigningCookie(secure, https), isFalse);
+
+      // No handler at all: MissingPluginException.
+      messenger().setMockMethodCallHandler(channel, null);
+      expect(await setAndroidSigningCookie(secure, https), isFalse);
+
+      debugPrint = real;
+      expect(logs, hasLength(3));
+      for (final String line in logs) {
+        expect(line, startsWith('[signing]'));
+        expect(line, isNot(contains('abc')));
+        expect(line, isNot(contains('session_token')));
+      }
+    });
+  });
+
   group('the sheet', () {
     late FakeWebViewPlatform platform;
+    // Widget tests run as Android, where the session cookie goes through the native
+    // cookie channel rather than the plugin's cookie manager.
+    const MethodChannel cookieChannel = MethodChannel(
+      'ph.qlegal.mobile/webview_cookies',
+    );
+    TestDefaultBinaryMessenger messenger() =>
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late List<MethodCall> nativeCookies;
     setUp(() {
       platform = FakeWebViewPlatform();
       WebViewPlatform.instance = platform;
+      nativeCookies = <MethodCall>[];
+      messenger().setMockMethodCallHandler(cookieChannel, (
+        MethodCall call,
+      ) async {
+        nativeCookies.add(call);
+        return true;
+      });
+    });
+
+    tearDown(() {
+      messenger().setMockMethodCallHandler(cookieChannel, null);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     final Uri page = pages.sign(
@@ -205,11 +329,28 @@ void main() {
     ) async {
       await pump(tester, onFinished: () {});
       await tester.pumpAndSettle();
-      expect(platform.cookies.set.single.name, 'better-auth.session_token');
-      expect(platform.cookies.set.single.domain, 'localhost');
+      expect(nativeCookies.single.method, 'setSessionCookie');
+      expect(nativeCookies.single.arguments, <String, Object?>{
+        'url': 'http://localhost/',
+        'cookie': 'better-auth.session_token=abc.sig; Path=/; SameSite=Lax',
+      });
+      expect(platform.cookies.set, isEmpty);
       expect(platform.controller.loads.single.uri, page);
       expect(find.byKey(const Key('embedded-webview')), findsOneWidget);
     });
+
+    testWidgets(
+      'off Android the plugin cookie manager still signs the page in',
+      (WidgetTester tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        await pump(tester, onFinished: () {});
+        await tester.pumpAndSettle();
+        expect(platform.cookies.set.single.name, 'better-auth.session_token');
+        expect(platform.cookies.set.single.domain, 'localhost');
+        expect(nativeCookies, isEmpty);
+        debugDefaultTargetPlatformOverride = null;
+      },
+    );
 
     testWidgets('the fallback finishes once and is never loaded', (
       WidgetTester tester,
