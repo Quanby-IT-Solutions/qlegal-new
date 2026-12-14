@@ -451,7 +451,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(details.mode).toBe("live")
 		expect(details.notarizationMode).toBe("remote")
 		expect(details.clientPartyCount).toBe(1)
-		expect(details.signersPendingNotary).toBe(true)
+		// The uploader is the only signer, so the notary has nobody left to collect.
+		expect(details.signersPendingNotary).toBeUndefined()
 		expect(details.parties).toHaveLength(1)
 		expect(details.parties[0]).toMatchObject({ name: "Ana Cruz", signingStatus: "to_sign" })
 	}, 60_000)

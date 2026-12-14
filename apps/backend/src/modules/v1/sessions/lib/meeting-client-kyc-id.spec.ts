@@ -45,6 +45,19 @@ jest.mock("@repo/db/schema", () => ({
 		ownerUserId: "fileObjects.ownerUserId",
 		deletedAt: "fileObjects.deletedAt",
 	},
+	meetingSignatureRequests: {
+		signerUserId: "meetingSignatureRequests.signerUserId",
+		signingOrder: "meetingSignatureRequests.signingOrder",
+		appointmentId: "meetingSignatureRequests.appointmentId",
+		documentFileObjectId: "meetingSignatureRequests.documentFileObjectId",
+		signerRole: "meetingSignatureRequests.signerRole",
+	},
+	users: {
+		id: "users.id",
+		name: "users.name",
+		email: "users.email",
+		deletedAt: "users.deletedAt",
+	},
 }))
 
 const selectMock = jest.fn()
@@ -59,6 +72,12 @@ jest.mock("drizzle-orm", () => ({
 	and: (...args: unknown[]) => ({ and: args }),
 	eq: (a: unknown, b: unknown) => ({ eq: [a, b] }),
 	isNull: (c: unknown) => ({ isNull: c }),
+	asc: (c: unknown) => ({ asc: c }),
+	sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ sql: strings, values }),
+}))
+
+jest.mock("@/modules/v1/quicksign/lib/review-file-signing-mode", () => ({
+	reviewFileSigningDetailsForAppointmentFile: jest.fn().mockResolvedValue(null),
 }))
 
 jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
@@ -67,10 +86,16 @@ jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
 
 function mockSelectLimit(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)
-	const where = jest.fn().mockReturnValue({ limit })
+	const orderBy = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ limit, orderBy })
 	const from = jest.fn().mockReturnValue({ where })
 	selectMock.mockReturnValueOnce({ from })
-	return { from, where, limit }
+	return { from, where, limit, orderBy }
+}
+
+/** Empty seated principals, so the preview stays on the booking client. */
+function mockNoSeatedPrincipals() {
+	mockSelectLimit([])
 }
 
 describe("getMeetingClientKycIdForEnp", () => {
@@ -94,6 +119,7 @@ describe("getMeetingClientKycIdForEnp", () => {
 			getMeetingClientKycIdForEnp({
 				ctx: { userId: "client_1" } as never,
 				meetingId: "apt_1",
+				documentId: "doc-1",
 				files: files as never,
 				clientDisplayName: "Jane Client",
 			})
@@ -107,6 +133,7 @@ describe("getMeetingClientKycIdForEnp", () => {
 			getMeetingClientKycIdForEnp({
 				ctx: { userId: "guest_1" } as never,
 				meetingId: "apt_1",
+				documentId: "doc-1",
 				files: files as never,
 				clientDisplayName: "Jane Client",
 			})
@@ -115,11 +142,13 @@ describe("getMeetingClientKycIdForEnp", () => {
 
 	it("allows the appointment ENP and returns empty when client has no HyperVerge txn", async () => {
 		mockSelectLimit([{ id: "apt_1", enpUserId: "enp_1", clientUserId: "client_1" }])
+		mockNoSeatedPrincipals()
 		mockSelectLimit([{ governmentIdType: "Philippine National ID", latestHypervergeTxnId: null }])
 
 		const result: MeetingClientKycId = await getMeetingClientKycIdForEnp({
 			ctx: { userId: "enp_1" } as never,
 			meetingId: "apt_1",
+			documentId: "doc-1",
 			files: files as never,
 			clientDisplayName: "Jane Client",
 		})
@@ -135,11 +164,13 @@ describe("getMeetingClientKycIdForEnp", () => {
 	it("allows a secretary acting for the ENP", async () => {
 		;(secretaryCanActForEnp as jest.Mock).mockResolvedValue(true)
 		mockSelectLimit([{ id: "apt_1", enpUserId: "enp_1", clientUserId: "client_1" }])
+		mockNoSeatedPrincipals()
 		mockSelectLimit([{ governmentIdType: null, latestHypervergeTxnId: null }])
 
 		const result = await getMeetingClientKycIdForEnp({
 			ctx: { userId: "sec_1" } as never,
 			meetingId: "apt_1",
+			documentId: "doc-1",
 			files: files as never,
 			clientDisplayName: "Jane Client",
 		})
@@ -150,6 +181,7 @@ describe("getMeetingClientKycIdForEnp", () => {
 
 	it("returns signed front image for the meeting ENP", async () => {
 		mockSelectLimit([{ id: "apt_1", enpUserId: "enp_1", clientUserId: "client_1" }])
+		mockNoSeatedPrincipals()
 		mockSelectLimit([{ governmentIdType: "Driver's License", latestHypervergeTxnId: "txn_1" }])
 		mockSelectLimit([
 			{
@@ -170,6 +202,7 @@ describe("getMeetingClientKycIdForEnp", () => {
 		const result = await getMeetingClientKycIdForEnp({
 			ctx: { userId: "enp_1" } as never,
 			meetingId: "apt_1",
+			documentId: "doc-1",
 			files: files as never,
 			clientDisplayName: "Jane Client",
 		})
@@ -212,6 +245,7 @@ describe("openMeetingClientKycImageForEnp", () => {
 
 	function mockFrontImageRows() {
 		mockSelectLimit([{ id: "apt_1", enpUserId: "enp_1", clientUserId: "client_1" }])
+		mockNoSeatedPrincipals()
 		mockSelectLimit([{ governmentIdType: "Philippine Passport", latestHypervergeTxnId: "txn_1" }])
 		mockSelectLimit([
 			{
@@ -237,6 +271,7 @@ describe("openMeetingClientKycImageForEnp", () => {
 			openMeetingClientKycImageForEnp({
 				ctx: { userId: "guest_1" } as never,
 				meetingId: "apt_1",
+				documentId: "doc-1",
 				files: files as never,
 				side: "front",
 			})
@@ -251,6 +286,7 @@ describe("openMeetingClientKycImageForEnp", () => {
 		const opened = await openMeetingClientKycImageForEnp({
 			ctx: { userId: "enp_1" } as never,
 			meetingId: "apt_1",
+			documentId: "doc-1",
 			files: files as never,
 			side: "front",
 		})
@@ -267,6 +303,7 @@ describe("openMeetingClientKycImageForEnp", () => {
 			openMeetingClientKycImageForEnp({
 				ctx: { userId: "enp_1" } as never,
 				meetingId: "apt_1",
+				documentId: "doc-1",
 				files: files as never,
 				side: "front",
 			})

@@ -319,6 +319,7 @@ describe("TokensService external purchases", () => {
 
 	it("creates a pending bank-transfer intent without calling Billeroo or AltPayNet", async () => {
 		const { svc, billeroo, tlpe } = makeTokensService()
+		selectResults.push([{ commissionCertificateStatus: "approved" }])
 		selectResults.push([])
 		returningRow = intent({ status: "pending" }, { proofFileObjectId: null })
 
@@ -347,6 +348,7 @@ describe("TokensService external purchases", () => {
 
 	it("blocks a new bank transfer while one is under review", async () => {
 		const { svc } = makeTokensService()
+		selectResults.push([{ commissionCertificateStatus: "approved" }])
 		selectResults.push([{ id: "pi-under-review" }])
 
 		await expect(

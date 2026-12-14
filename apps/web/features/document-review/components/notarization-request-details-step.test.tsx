@@ -125,8 +125,13 @@ describe("NotarizationRequestDetailsStep document type", () => {
 
 		expect(screen.queryByRole("radio", { name: /Notarial Request/i })).not.toBeInTheDocument()
 		await user.click(screen.getByRole("combobox", { name: "Notarial act" }))
-		const offered = screen.getAllByRole("option").map(option => option.textContent)
-		expect(offered).toEqual(["Acknowledgment", "Jurat", "Oath / Affirmation", "Signature Witnessing"])
+		const offered = (await screen.findAllByRole("option")).map(option => option.textContent)
+		expect(offered).toEqual([
+			"Acknowledgment",
+			"Jurat",
+			"Oath / Affirmation",
+			"Signature Witnessing",
+		])
 		expect(screen.queryByRole("button", { name: "Fill out Form" })).not.toBeInTheDocument()
 	})
 })
