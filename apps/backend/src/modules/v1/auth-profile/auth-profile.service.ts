@@ -75,6 +75,10 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import {
+	identityDeclineReasonForProfile,
+	identityPendingKind,
+} from "@/modules/v1/auth-profile/lib/identity-customer-fields"
 import { identityStatusForProfile } from "@/modules/v1/auth-profile/lib/identity-status-for-profile"
 import { isDedupeEnrolled } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
 import { profileBrandingFirmId } from "@/modules/v1/auth-profile/lib/profile-branding-firm"
@@ -274,19 +278,21 @@ function readTxnMeta(raw: unknown): {
 	return { documentType, confidence, reason }
 }
 
-/** KYC reference shown to a user whose identity is blocked as a duplicate. */
-async function loadIdentityBlockedReference(
-	row:
-		| { identityReviewReason: "dedupe_match" | null; latestHypervergeTxnId: string | null }
-		| undefined
-): Promise<string | null> {
-	if (row?.identityReviewReason !== "dedupe_match" || !row.latestHypervergeTxnId) return null
+/** Latest KYC row for the profile, used for the support reference and the pending kind. */
+async function loadLatestKycTxn(txnId: string | null | undefined): Promise<{
+	hvTransactionId: string | null
+	status: string
+} | null> {
+	if (!txnId) return null
 	const [txn] = await db
-		.select({ hvTransactionId: hypervergeTransactions.hvTransactionId })
+		.select({
+			hvTransactionId: hypervergeTransactions.hvTransactionId,
+			status: hypervergeTransactions.status,
+		})
 		.from(hypervergeTransactions)
-		.where(eq(hypervergeTransactions.id, row.latestHypervergeTxnId))
+		.where(eq(hypervergeTransactions.id, txnId))
 		.limit(1)
-	return txn?.hvTransactionId ?? null
+	return txn ?? null
 }
 
 export type DoconchainParentOrgSyncStatus =
@@ -898,7 +904,11 @@ export class AuthProfileService {
 			.from(clientProfiles)
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
-		const [enpAfter] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [enpAfter] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
 		return this.getProfile(
 			userId,
 			qlegalRoleFromProfiles(userRow.platformRole, enpAfter, clientRow)
@@ -958,10 +968,26 @@ export class AuthProfileService {
 		)
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
-		const [enpBlockedReference, clientBlockedReference] = await Promise.all([
-			loadIdentityBlockedReference(enpRow),
-			loadIdentityBlockedReference(clientRow),
+		const [enpTxn, clientTxn] = await Promise.all([
+			loadLatestKycTxn(enpRow?.latestHypervergeTxnId),
+			loadLatestKycTxn(clientRow?.latestHypervergeTxnId),
 		])
+		const sourceRow = effectiveIdentity.source === "client" ? clientRow : enpRow
+		const sourceTxn = effectiveIdentity.source === "client" ? clientTxn : enpTxn
+		const identityCustomerFields = {
+			identityDeclineReason: identityDeclineReasonForProfile({
+				apiIdentityStatus: identityStatus,
+				stored: sourceRow?.identityDeclineReason,
+				identityReviewReason: sourceRow?.identityReviewReason,
+			}),
+			identityPendingKind: identityPendingKind(identityStatus, sourceTxn?.status),
+		}
+		const enpBlockedReference =
+			enpRow?.identityReviewReason === "dedupe_match" ? (enpTxn?.hvTransactionId ?? null) : null
+		const clientBlockedReference =
+			clientRow?.identityReviewReason === "dedupe_match"
+				? (clientTxn?.hvTransactionId ?? null)
+				: null
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
 		const accountRoleBadge = resolveAccountRoleBadge({
@@ -1071,6 +1097,7 @@ export class AuthProfileService {
 				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
 				identityDedupeEnrolled: isDedupeEnrolled(enpRow),
 				identityReviewReason: enpRow.identityReviewReason ?? null,
+				...identityCustomerFields,
 				identityReverifyReason: enpRow.identityReverifyReason ?? null,
 				identityBlockedReference: enpBlockedReference,
 				...kycNameReviewFields,
@@ -1193,6 +1220,7 @@ export class AuthProfileService {
 				identityLastExpiredAt: dateToIsoOrNull(clientRow.identityLastExpiredAt ?? undefined),
 				identityDedupeEnrolled: isDedupeEnrolled(clientRow),
 				identityReviewReason: clientRow.identityReviewReason ?? null,
+				...identityCustomerFields,
 				identityReverifyReason: clientRow.identityReverifyReason ?? null,
 				identityBlockedReference: clientBlockedReference,
 				...kycNameReviewFields,
@@ -1296,6 +1324,8 @@ export class AuthProfileService {
 			identityLastExpiredAt: null,
 			identityDedupeEnrolled: false,
 			identityReviewReason: null,
+			identityDeclineReason: null,
+			identityPendingKind: null,
 			identityReverifyReason: null,
 			identityBlockedReference: null,
 			...kycNameReviewFields,
@@ -1469,9 +1499,7 @@ export class AuthProfileService {
 		const firmBranding = brandingFirmId ? await loadFirmBranding(brandingFirmId) : null
 		const identityStatus = identityStatusForProfile(
 			userRow.kycBypass,
-			mapIdentityFromEnp(
-				resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status
-			)
+			mapIdentityFromEnp(resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status)
 		)
 		const [dailyLiveness, secretaryKind] = await Promise.all([
 			resolveDailyLivenessProfileFields({

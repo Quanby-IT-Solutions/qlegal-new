@@ -771,10 +771,7 @@ function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): R
 	return { subject, text }
 }
 
-function renderFailedClientUploadAttemptEmail(
-	vars: Vars,
-	subjectFallback?: string
-): RenderedEmail {
+function renderFailedClientUploadAttemptEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const clientName = vars.clientName?.trim() || "A client"
 	const clientEmail = vars.clientEmail?.trim()
@@ -782,8 +779,7 @@ function renderFailedClientUploadAttemptEmail(
 	const reason = vars.reason?.trim() || "The upload could not be completed."
 	const proposedSlot = vars.proposedSlot?.trim()
 	const viaQrInvite = vars.viaQrInvite === "yes"
-	const subject =
-		subjectFallback ?? "A client tried to upload but it did not go through"
+	const subject = subjectFallback ?? "A client tried to upload but it did not go through"
 	const source = viaQrInvite ? "using your QR code" : "from your directory / profile"
 	const text = [
 		`Hello ${name},`,
@@ -1508,6 +1504,30 @@ function renderKycIncompleteOutreachEmail(vars: Vars, subjectFallback?: string):
 	})
 }
 
+function renderKycDecisionNoticeEmail(
+	template: "kyc_declined" | "kyc_under_review",
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const brand = brandForRender(vars)
+	const declined = template === "kyc_declined"
+	const body = String(vars.body ?? "").trim()
+	const ticketUrl = String(vars.ticketUrl ?? "").trim()
+	return renderNoticeEmail({
+		subject:
+			subjectFallback ??
+			(declined
+				? `We couldn't verify your identity — ${brand.shortName}`
+				: `Your identity verification is under review — ${brand.shortName}`),
+		heading: declined
+			? "We couldn't verify your identity"
+			: "Your identity verification is under review",
+		intro: body,
+		...(ticketUrl ? { cta: { label: "File a ticket", url: ticketUrl } } : {}),
+		footerNote: "This notice is sent once for this verification.",
+	})
+}
+
 function renderEnpCommissionCertificateRevokedEmail(
 	vars: Vars,
 	subjectFallback?: string
@@ -1827,6 +1847,14 @@ export function renderTransactionalEmail(
 
 	if (template === "kyc_incomplete_outreach") {
 		return renderKycIncompleteOutreachEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "kyc_declined") {
+		return renderKycDecisionNoticeEmail("kyc_declined", vars, opts?.subjectFallback)
+	}
+
+	if (template === "kyc_under_review") {
+		return renderKycDecisionNoticeEmail("kyc_under_review", vars, opts?.subjectFallback)
 	}
 
 	if (

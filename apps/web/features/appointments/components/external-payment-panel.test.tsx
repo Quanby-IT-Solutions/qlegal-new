@@ -209,7 +209,7 @@ describe("ExternalPaymentPanel", () => {
 		expect(screen.getByRole("alert")).toHaveTextContent(/Attach a screenshot or receipt/)
 		expect(receipt).toHaveAttribute("aria-invalid", "true")
 		await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" }))
-		expect(receipt).toHaveFocus()
+		await waitFor(() => expect(receipt).toHaveFocus())
 		expect(mutateAsync).not.toHaveBeenCalled()
 		slot.remove()
 	})

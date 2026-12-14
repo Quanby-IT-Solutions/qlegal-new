@@ -86,6 +86,12 @@ function permanentNotFoundSkip(now: Date, lastReconcileError: string): Record<st
 
 type HypervergeTxn = typeof hypervergeTransactions.$inferSelect
 
+function hypervergeDecisionPayload(transactionId: string, hyperStatus: string, source: unknown) {
+	const base = { transactionId, applicationStatus: hyperStatus, status: hyperStatus }
+	if (!source || typeof source !== "object" || Array.isArray(source)) return base
+	return { ...(source as Record<string, unknown>), ...base }
+}
+
 export type HypervergeKycReconcileResult = {
 	scanned: number
 	applied: number
@@ -106,7 +112,7 @@ export class HypervergeKycReconcileService {
 	async reconcileStuckTransactions(now = new Date()): Promise<HypervergeKycReconcileResult> {
 		const startedCutoff = new Date(now.getTime() - STARTED_MIN_AGE_MS)
 
-		// needs_review rows are never polled: a superadmin syncs them after HyperVerge's reviewer decides.
+		// needs_review rows are owned by the auto-sync claim. This pass still catches started and success.
 		const unverifiedSuccess = await this.selectSuccessWithUnverifiedIdentity(now, BATCH_SIZE)
 		const remaining = BATCH_SIZE - unverifiedSuccess.length
 		const started =
@@ -148,8 +154,9 @@ export class HypervergeKycReconcileService {
 			try {
 				if (pacedCalls > 0) await sleepMs(REQUEST_GAP_MS)
 				pacedCalls += 1
-				const hyperStatus = await this.resolveHyperStatus(txn, transactionId)
-				if (!hyperStatus) {
+				const resolved = await this.resolveHyperOutcome(txn, transactionId)
+				const hyperStatus = resolved?.status ?? null
+				if (!hyperStatus || !resolved) {
 					result.skipped += 1
 					await this.touchAttempt(
 						txn,
@@ -159,12 +166,16 @@ export class HypervergeKycReconcileService {
 					continue
 				}
 				const dbStatus = mapHypervergeStatusToDbStatus(hyperStatus)
+				const decisionPayload = hypervergeDecisionPayload(
+					transactionId,
+					hyperStatus,
+					resolved.payload
+				)
 				if (dbStatus === "needs_review") {
-					// Record it once so the row leaves the polled set and shows in the superadmin queue.
-					await this.webhook.handleVerifiedJsonPayload({
-						transactionId,
-						applicationStatus: hyperStatus,
-						status: hyperStatus,
+					// Record it once so the row leaves the polled set. Auto-sync keeps checking the decision.
+					await this.webhook.handleVerifiedJsonPayload(decisionPayload, {
+						decisionSource: "reconcile",
+						logsReady: true,
 					})
 					result.skipped += 1
 					await this.touchAttempt(txn, now, { lastReconcileSkip: "awaiting_admin_review" })
@@ -181,10 +192,9 @@ export class HypervergeKycReconcileService {
 					)
 				}
 
-				const outcome = await this.webhook.handleVerifiedJsonPayload({
-					transactionId,
-					applicationStatus: hyperStatus,
-					status: hyperStatus,
+				const outcome = await this.webhook.handleVerifiedJsonPayload(decisionPayload, {
+					decisionSource: "reconcile",
+					logsReady: true,
 				})
 				if (outcome?.transactionNotFound) {
 					result.skipped += 1
@@ -238,16 +248,18 @@ export class HypervergeKycReconcileService {
 		return result
 	}
 
-	private async resolveHyperStatus(
+	private async resolveHyperOutcome(
 		txn: HypervergeTxn,
 		transactionId: string
-	): Promise<string | null> {
+	): Promise<{ status: string; payload: unknown } | null> {
 		const stored = extractHypervergeApplicationStatus(txn.rawResponseJson)
 		if (stored && mapHypervergeStatusToDbStatus(stored) !== "needs_review") {
-			return stored
+			return { status: stored, payload: txn.rawResponseJson }
 		}
 		const logs = await this.kycLogs.getKycLogs(transactionId, { fresh: true, recheckReview: true })
-		return extractHypervergeApplicationStatus(logs)
+		const status = extractHypervergeApplicationStatus(logs)
+		if (!status) return null
+		return { status, payload: logs }
 	}
 
 	private selectStuckStarted(now: Date, cutoff: Date, limit: number): Promise<HypervergeTxn[]> {
@@ -289,6 +301,14 @@ export class HypervergeKycReconcileService {
 				kycArtifactsSyncedAt: hypervergeTransactions.kycArtifactsSyncedAt,
 				hvResultsJson: hypervergeTransactions.hvResultsJson,
 				hvResultsFetchedAt: hypervergeTransactions.hvResultsFetchedAt,
+				decisionReason: hypervergeTransactions.decisionReason,
+				decisionReasonSource: hypervergeTransactions.decisionReasonSource,
+				decisionAt: hypervergeTransactions.decisionAt,
+				autoSyncAttempts: hypervergeTransactions.autoSyncAttempts,
+				autoSyncNextAt: hypervergeTransactions.autoSyncNextAt,
+				autoSyncClaimedAt: hypervergeTransactions.autoSyncClaimedAt,
+				kycUnderReviewNotifiedAt: hypervergeTransactions.kycUnderReviewNotifiedAt,
+				kycDeclinedNotifiedAt: hypervergeTransactions.kycDeclinedNotifiedAt,
 				createdAt: hypervergeTransactions.createdAt,
 				updatedAt: hypervergeTransactions.updatedAt,
 				deletedAt: hypervergeTransactions.deletedAt,

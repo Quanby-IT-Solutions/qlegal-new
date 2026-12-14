@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq, isNull } from "drizzle-orm"
 
-import { auditEvents, hypervergeTransactions } from "@repo/db/schema"
+import type { KycClientReasonCode } from "@repo/contracts"
+import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
 import {
 	HypervergeKycLogsService,
@@ -81,13 +82,14 @@ export class HypervergeManualReviewSyncService {
 	) {}
 
 	/**
-	 * Superadmin pulls HyperVerge's reviewer decision for a held KYC case with one Logs call and
-	 * applies it to the user. This is the only path that resolves `needs_review` identities. For an
-	 * approved case missing its ID images or OCR, the same call fetches and saves them.
+	 * Pull HyperVerge's reviewer decision for a held KYC case with one Logs call and apply it.
+	 * Superadmin sync and the auto-sync both use this. For an approved case missing its ID images
+	 * or OCR, the same call fetches and saves them.
 	 */
 	async syncFromHyperverge(
 		txnId: string,
-		actorUserId: string
+		actorUserId: string | null,
+		options?: { system?: boolean; declineReasonCode?: KycClientReasonCode }
 	): Promise<HypervergeManualReviewSyncResult> {
 		const [txn] = await db
 			.select()
@@ -112,11 +114,13 @@ export class HypervergeManualReviewSyncService {
 			})
 		}
 
-		await this.rateLimit.check(hypervergeAdminSyncKey(txn.id), {
-			limit: 1,
-			windowMs: HYPERVERGE_ADMIN_SYNC_WINDOW_MS,
-			message: "This case was synced moments ago. Try again in a minute.",
-		})
+		if (!options?.system) {
+			await this.rateLimit.check(hypervergeAdminSyncKey(txn.id), {
+				limit: 1,
+				windowMs: HYPERVERGE_ADMIN_SYNC_WINDOW_MS,
+				message: "This case was synced moments ago. Try again in a minute.",
+			})
+		}
 
 		const logs = await this.readLogs(transactionId, repairArtifacts)
 		if (!logs) return { result: "not_found" }
@@ -148,20 +152,143 @@ export class HypervergeManualReviewSyncService {
 			return { result: "still_review", ...(hyperStatus ? { status: hyperStatus } : {}) }
 		}
 
+		const logsRecord = isRecord(logs) ? logs : {}
 		await this.webhook.handleVerifiedJsonPayload(
-			{ transactionId, applicationStatus: hyperStatus, status: hyperStatus },
-			{ adminSync: true, keepResultsSnapshot: true, logsReady: true }
+			{
+				...logsRecord,
+				transactionId,
+				applicationStatus: hyperStatus,
+				status: hyperStatus,
+			},
+			{
+				adminSync: true,
+				keepResultsSnapshot: true,
+				logsReady: true,
+				decisionSource: options?.declineReasonCode ? "admin" : "sync",
+				...(options?.declineReasonCode ? { clientReasonCode: options.declineReasonCode } : {}),
+			}
 		)
 
-		await this.audit(actorUserId, txn.id, "admin_hyperverge_review_synced", {
-			transactionId,
-			applicationStatus: hyperStatus,
-		})
+		await this.audit(
+			actorUserId,
+			txn.id,
+			options?.system ? "system_hyperverge_review_synced" : "admin_hyperverge_review_synced",
+			{
+				transactionId,
+				applicationStatus: hyperStatus,
+			}
+		)
 		this.log.log(`HV_ADMIN_SYNC_APPLIED transactionId=${transactionId} status=${hyperStatus}`)
 		if (txn.status === "started" && mapped === "needs_review") {
 			return { result: "still_review", status: hyperStatus ?? "needs_review" }
 		}
 		return { result: "applied", status: hyperStatus ?? "unknown" }
+	}
+
+	/**
+	 * Review bot or an admin sets the client-safe reason without calling HyperVerge.
+	 * The profile is updated only when this transaction is the one the customer is looking at.
+	 */
+	async setClientDecisionReason(
+		txnId: string,
+		reasonCode: KycClientReasonCode,
+		actorUserId: string
+	): Promise<{ ok: true; reasonCode: KycClientReasonCode }> {
+		const [txn] = await db
+			.select()
+			.from(hypervergeTransactions)
+			.where(and(eq(hypervergeTransactions.id, txnId), isNull(hypervergeTransactions.deletedAt)))
+			.limit(1)
+		if (!txn) throw new ORPCError("NOT_FOUND", { message: "KYC record not found" })
+		if (isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))) {
+			throw new ORPCError("BAD_REQUEST", { message: "Liveness checks are not reviewed here" })
+		}
+		const now = new Date()
+		const terminal = txn.status === "fail" || txn.status === "success"
+		await db.transaction(async tx => {
+			await tx
+				.update(hypervergeTransactions)
+				.set({
+					decisionReason: reasonCode,
+					decisionReasonSource: "admin",
+					...(terminal ? { decisionAt: txn.decisionAt ?? now } : {}),
+					updatedAt: now,
+				})
+				.where(eq(hypervergeTransactions.id, txn.id))
+			await this.applyReasonToDisplayedProfile(tx, txn.userId, txn.id, reasonCode, now)
+			await tx.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId,
+				subOrgId: null,
+				eventType: "admin_kyc_decision_reason_set",
+				targetTable: "hyperverge_transactions",
+				targetId: txn.id,
+				payload: { reasonCode },
+				occurredAt: now,
+			})
+		})
+		return { ok: true, reasonCode }
+	}
+
+	private async applyReasonToDisplayedProfile(
+		tx: Pick<typeof db, "select" | "update">,
+		userId: string,
+		txnId: string,
+		reasonCode: KycClientReasonCode,
+		now: Date
+	): Promise<void> {
+		const duplicate = reasonCode === "duplicate_account"
+		const [enp] = await tx
+			.select({
+				latestHypervergeTxnId: enpProfiles.latestHypervergeTxnId,
+				identityStatus: enpProfiles.identityStatus,
+				identityReviewReason: enpProfiles.identityReviewReason,
+				identityReviewMatchedUid: enpProfiles.identityReviewMatchedUid,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		if (
+			enp &&
+			enp.latestHypervergeTxnId === txnId &&
+			(enp.identityStatus === "failed" || enp.identityReviewReason === "dedupe_match")
+		) {
+			await tx
+				.update(enpProfiles)
+				.set({
+					identityDeclineReason: reasonCode,
+					identityReviewReason: duplicate ? "dedupe_match" : null,
+					identityReviewMatchedUid: duplicate ? enp.identityReviewMatchedUid : null,
+					updatedAt: now,
+				})
+				.where(eq(enpProfiles.userId, userId))
+		}
+		const [client] = await tx
+			.select({
+				latestHypervergeTxnId: clientProfiles.latestHypervergeTxnId,
+				identityStatus: clientProfiles.identityStatus,
+				identityReviewReason: clientProfiles.identityReviewReason,
+				identityReviewMatchedUid: clientProfiles.identityReviewMatchedUid,
+			})
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		if (
+			!client ||
+			client.latestHypervergeTxnId !== txnId ||
+			(client.identityStatus !== "failed" && client.identityReviewReason !== "dedupe_match")
+		) {
+			return
+		}
+		await tx
+			.update(clientProfiles)
+			.set({
+				identityDeclineReason: reasonCode,
+				identityReviewReason: duplicate ? "dedupe_match" : null,
+				identityReviewMatchedUid: duplicate ? client.identityReviewMatchedUid : null,
+				updatedAt: now,
+			})
+			.where(eq(clientProfiles.userId, userId))
 	}
 
 	/** One Link KYC read (it carries image URLs), stored so the follow-up reads are served locally. */
@@ -192,7 +319,7 @@ export class HypervergeManualReviewSyncService {
 	}
 
 	private async audit(
-		actorUserId: string,
+		actorUserId: string | null,
 		txnId: string,
 		eventType: string,
 		payload: Record<string, unknown>

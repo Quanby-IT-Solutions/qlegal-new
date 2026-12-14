@@ -6,6 +6,7 @@ import {
 	EnpPartnerApplicationStatusSchema,
 	EnpPartnerApplicationYesNoSchema,
 } from "../enp-partner-applications/enp-partner-applications.schema.js"
+import { KycClientReasonCodeSchema } from "../kyc/kyc-customer-reason.js"
 import {
 	PartnerOrderBusinessTypeSchema,
 	PartnerOrderDomainManagementSchema,
@@ -250,6 +251,8 @@ export const AdminIdentityAuditSchema = z.object({
 
 export const AdminSyncIdentityAuditSchema = z.object({
 	id: z.string().min(1),
+	/** Optional client-safe code. When omitted, the server derives one from HyperVerge. */
+	declineReasonCode: KycClientReasonCodeSchema.optional(),
 })
 
 export const AdminSyncIdentityAuditResultSchema = z.object({
@@ -266,6 +269,17 @@ export const AdminSyncIdentityAuditResultSchema = z.object({
 /** Super/admin outreach when a KYC attempt looks incomplete or stuck. */
 export const AdminNotifyIdentityAuditSchema = z.object({
 	id: z.string().min(1),
+})
+
+/** Review bot or admin corrects the client-safe reason stored for one transaction. */
+export const AdminSetIdentityDecisionReasonSchema = z.object({
+	id: z.string().min(1),
+	reasonCode: KycClientReasonCodeSchema,
+})
+
+export const AdminSetIdentityDecisionReasonResultSchema = z.object({
+	ok: z.literal(true),
+	reasonCode: KycClientReasonCodeSchema,
 })
 
 export const AdminNotifyIdentityAuditResultSchema = z.object({
@@ -1924,7 +1938,9 @@ export const AdminBackfillNotarizedDocumentsBatchResultSchema = z.object({
 })
 
 export type AdminNotarizedDocumentReadiness = z.infer<typeof AdminNotarizedDocumentReadinessEnum>
-export type AdminListNotarizedDocumentsInput = z.infer<typeof AdminListNotarizedDocumentsInputSchema>
+export type AdminListNotarizedDocumentsInput = z.infer<
+	typeof AdminListNotarizedDocumentsInputSchema
+>
 export type AdminNotarizedDocumentRow = z.infer<typeof AdminNotarizedDocumentRowSchema>
 export type AdminListNotarizedDocumentsResult = z.infer<
 	typeof AdminListNotarizedDocumentsResultSchema

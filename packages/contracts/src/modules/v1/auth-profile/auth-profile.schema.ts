@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import { EnpCommissionCertificateSchema } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
+import { KycClientReasonCodeSchema } from "../kyc/kyc-customer-reason.js"
 import { LawyerVerificationSchema } from "../lawyer-verification/lawyer-verification.schema.js"
 import { CAPABILITIES } from "../shared/capabilities.js"
 import {
@@ -129,6 +130,10 @@ export const UserProfileSchema = z.object({
 	identityDedupeEnrolled: z.boolean().optional(),
 	/** Identity blocked: the KYC face is already registered to another account (or blocklisted). KYC cannot be retried. */
 	identityReviewReason: z.enum(["dedupe_match"]).nullable().optional(),
+	/** Client-safe decline code. Null while verified, in progress, or before a decision is stored. */
+	identityDeclineReason: KycClientReasonCodeSchema.nullable().optional(),
+	/** `manual_review` waits on a person. `processing` is still with HyperVerge. */
+	identityPendingKind: z.enum(["manual_review", "processing"]).nullable().optional(),
 	/** Identity was reset because a new verification flow was introduced. */
 	identityReverifyReason: z.enum(["flow_upgrade"]).nullable().optional(),
 	/** HyperVerge transaction ID of the blocked KYC attempt, for support; only set while blocked. */
@@ -390,7 +395,10 @@ export const UpdateProfileSchema = z
 		commissionArea: z.string().max(500).optional(),
 		ulasCompliance: z.string().max(255).optional(),
 		ulasNote: z.string().max(500).optional(),
-		ulasDate: z.union([CalendarYmdStringSchema, z.literal("")]).optional().nullable(),
+		ulasDate: z
+			.union([CalendarYmdStringSchema, z.literal("")])
+			.optional()
+			.nullable(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
 		servicesProvided: EnpServicesSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),

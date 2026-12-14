@@ -5,6 +5,19 @@
 
 // Export version contracts and types
 export * from "./contracts.js"
+export {
+	IDENTITY_SUPPORT_TICKET_URL,
+	KYC_CLIENT_REASON_CODES,
+	KYC_DUPLICATE_ACCOUNT_BLOCKED_MESSAGE,
+	KycClientReasonCodeSchema,
+	identitySupportTicketUrl,
+	isKycClientReasonCode,
+	kycDeclinedCustomerMessage,
+	kycDuplicateCustomerMessage,
+	kycReasonLine,
+	kycUnderReviewCustomerMessage,
+	type KycClientReasonCode,
+} from "./modules/v1/kyc/kyc-customer-reason.js"
 
 // The vocabulary both front doors read (`SET-3`): one place, so the name on an email and
 // the name on the page it links to cannot drift.

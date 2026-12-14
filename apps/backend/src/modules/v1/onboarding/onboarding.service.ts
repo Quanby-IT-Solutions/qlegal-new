@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq } from "drizzle-orm"
 
+import { KYC_DUPLICATE_ACCOUNT_BLOCKED_MESSAGE } from "@repo/contracts"
 import {
 	auditEvents,
 	clientProfiles,
@@ -35,6 +36,7 @@ import {
 	healDisplayedIdentityFromSiblingReview,
 	KYC_AWAITING_REVIEW_MESSAGE,
 	persistDisplayedKycIdentity,
+	persistKycIdentityPatch,
 	resolveDisplayedKycTarget,
 } from "./lib/displayed-kyc-identity"
 import { isHypervergeTxnPermanentlySkipped } from "./lib/hyperverge-txn-not-found"
@@ -324,6 +326,12 @@ export class OnboardingService {
 				})
 			}
 			await this.assertNoKycAwaitingDecision(effective.profile ?? identity.displayed)
+			if (
+				identity.displayed?.identityReviewReason === "dedupe_match" ||
+				identity.displayed?.identityDeclineReason === "duplicate_account"
+			) {
+				throw new ORPCError("CONFLICT", { message: KYC_DUPLICATE_ACCOUNT_BLOCKED_MESSAGE })
+			}
 		}
 
 		/** Profile KYC is free for clients and ENPs — Qredits are only consumed by notarization sessions. */
@@ -339,6 +347,17 @@ export class OnboardingService {
 			createdAt: now,
 			updatedAt: now,
 		})
+
+		const displayed = identity.displayed
+		if (displayed?.identityDeclineReason) {
+			const target = await resolveDisplayedKycTarget(userId, identity.enp, identity.client)
+			if (target) {
+				await persistKycIdentityPatch(target.kind, userId, {
+					identityDeclineReason: null,
+					updatedAt: now,
+				})
+			}
+		}
 
 		return {
 			transactionId: attempt.transactionId,

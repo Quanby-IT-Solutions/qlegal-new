@@ -38,6 +38,10 @@ import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
+	AdminBackfillNotarizedDocumentInputSchema,
+	AdminBackfillNotarizedDocumentResultSchema,
+	AdminBackfillNotarizedDocumentsBatchInputSchema,
+	AdminBackfillNotarizedDocumentsBatchResultSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
 	AdminChatbotConversationIdSchema,
@@ -83,13 +87,7 @@ import {
 	AdminGrantExamRetakeSchema,
 	AdminGrantQreditsToEnpInputSchema,
 	AdminGrantQreditsToEnpResultSchema,
-	AdminBackfillNotarizedDocumentInputSchema,
-	AdminBackfillNotarizedDocumentResultSchema,
-	AdminBackfillNotarizedDocumentsBatchInputSchema,
-	AdminBackfillNotarizedDocumentsBatchResultSchema,
 	AdminIdentityAuditSchema,
-	AdminListNotarizedDocumentsInputSchema,
-	AdminListNotarizedDocumentsResultSchema,
 	AdminIntegrationApiKeySchema,
 	AdminListChatbotConversationsInputSchema,
 	AdminListChatbotConversationsResultSchema,
@@ -107,6 +105,8 @@ import {
 	AdminListFreeQreditUsageInputSchema,
 	AdminListFreeQreditUsageResultSchema,
 	AdminListIntegrationApiKeysResultSchema,
+	AdminListNotarizedDocumentsInputSchema,
+	AdminListNotarizedDocumentsResultSchema,
 	AdminListPartnerOrdersInputSchema,
 	AdminListPartnerOrdersResultSchema,
 	AdminListQreditUsageInputSchema,
@@ -144,6 +144,8 @@ import {
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
+	AdminSetIdentityDecisionReasonResultSchema,
+	AdminSetIdentityDecisionReasonSchema,
 	AdminSetUserAccountTierSchema,
 	AdminSetUserEmailMfaSchema,
 	AdminSubOrgCreateSchema,
@@ -500,6 +502,15 @@ export const adminContract = {
 		})
 		.input(AdminSyncIdentityAuditSchema)
 		.output(AdminSyncIdentityAuditResultSchema),
+	setIdentityDecisionReason: oc
+		.route({
+			method: "POST",
+			path: "/admin/identity-audits/decision-reason",
+			summary: "Set or correct the client-safe reason code stored for one KYC transaction",
+			tags: ["Admin"],
+		})
+		.input(AdminSetIdentityDecisionReasonSchema)
+		.output(AdminSetIdentityDecisionReasonResultSchema),
 	notifyIdentityAudit: oc
 		.route({
 			method: "POST",

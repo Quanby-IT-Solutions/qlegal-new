@@ -354,7 +354,19 @@ export class AdminController {
 		return implement(v1.admin.syncIdentityAudit).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.hypervergeReviewSync.syncFromHyperverge(input.id, actorId)
+			return this.hypervergeReviewSync.syncFromHyperverge(input.id, actorId, {
+				...(input.declineReasonCode ? { declineReasonCode: input.declineReasonCode } : {}),
+			})
+		})
+	}
+
+	@Roles("admin", "super_admin")
+	@Implement(v1.admin.setIdentityDecisionReason)
+	async setIdentityDecisionReason(@Session() session: UserSession) {
+		return implement(v1.admin.setIdentityDecisionReason).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.hypervergeReviewSync.setClientDecisionReason(input.id, input.reasonCode, actorId)
 		})
 	}
 

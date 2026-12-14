@@ -16,9 +16,13 @@ import {
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { IdentityDecisionNotice } from "@/features/kyc/components/identity-decision-notice"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
-import { PENDING_IDENTITY_DESCRIPTION } from "@/features/kyc/lib/identity-reverification-copy"
+import {
+	identityCustomerNotice,
+	PENDING_IDENTITY_DESCRIPTION,
+} from "@/features/kyc/lib/identity-reverification-copy"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { isProfileKycVerified, profileKycGateMessage } from "../lib/profile-kyc-gate"
@@ -82,8 +86,9 @@ export function ProfileKycRequiredDialog({
 	}, [closeAsVerified, open, profileQ.data])
 
 	const liveProfile = profileQ.data as UserProfile | undefined
-	const verificationInProgress =
-		liveProfile?.identityStatus === "pending" && !isIdentityBlockedAsDuplicate(liveProfile)
+	const notice = identityCustomerNotice(liveProfile)
+	const duplicateBlocked = isIdentityBlockedAsDuplicate(liveProfile)
+	const verificationInProgress = liveProfile?.identityStatus === "pending" && !duplicateBlocked
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -92,9 +97,14 @@ export function ProfileKycRequiredDialog({
 					<DialogTitle>Identity verification required</DialogTitle>
 					<DialogDescription>{profileKycGateMessage(profile.role, context)}</DialogDescription>
 				</DialogHeader>
-				{isApplyEnp && verificationInProgress ? (
+				{notice ? (
+					<IdentityDecisionNotice text={notice.text} className="text-muted-foreground text-sm" />
+				) : null}
+				{duplicateBlocked ? null : isApplyEnp && verificationInProgress ? (
 					<div className="space-y-2">
-						<p className="text-muted-foreground text-sm">{PENDING_IDENTITY_DESCRIPTION}</p>
+						{notice ? null : (
+							<p className="text-muted-foreground text-sm">{PENDING_IDENTITY_DESCRIPTION}</p>
+						)}
 						<Button type="button" className="w-full" disabled>
 							Verification in progress
 						</Button>
@@ -111,7 +121,7 @@ export function ProfileKycRequiredDialog({
 						>
 							{hv.isLoading ? "Opening verification..." : "Verify identity"}
 						</Button>
-						{hv.error ? <p className="text-destructive text-xs break-words">{hv.error}</p> : null}
+						{hv.error ? <p className="text-destructive break-words text-xs">{hv.error}</p> : null}
 					</div>
 				) : (
 					<Link

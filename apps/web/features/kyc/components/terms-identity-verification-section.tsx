@@ -10,11 +10,15 @@ import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useIdentityLatestWorkflowFlagsQuery } from "@/features/kyc/api/identity-workflow-flags.hooks"
 import { HypervergeWorkflowFlagsPanel } from "@/features/kyc/components/hyperverge-workflow-flags-panel"
+import { IdentityDecisionNotice } from "@/features/kyc/components/identity-decision-notice"
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
 import { usePendingIdentityStatusRefresh } from "@/features/kyc/hooks/use-pending-identity-status-refresh"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
-import { PENDING_IDENTITY_DESCRIPTION } from "@/features/kyc/lib/identity-reverification-copy"
+import {
+	identityCustomerNotice,
+	PENDING_IDENTITY_DESCRIPTION,
+} from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
@@ -84,7 +88,9 @@ export function TermsIdentityVerificationSection({
 	const identityStatus = profile?.identityStatus ?? initialIdentityStatus
 	const kycVerified = isProfileKycVerified(identityStatus)
 	const duplicateBlocked = isIdentityBlockedAsDuplicate(profile)
-	const showWorkflowFlags = identityStatus === "rejected" && !duplicateBlocked
+	const notice = identityCustomerNotice(profile)
+	const showWorkflowFlags =
+		identityStatus === "rejected" && !duplicateBlocked && !profile?.identityDeclineReason
 	const workflowFlagsQ = useIdentityLatestWorkflowFlagsQuery(showWorkflowFlags)
 	usePendingIdentityStatusRefresh({ identityStatus }, profileQ.refetch)
 
@@ -107,13 +113,13 @@ export function TermsIdentityVerificationSection({
 
 	const canStart =
 		!kycVerified &&
-		(duplicateBlocked ||
-			identityStatus === "unverified" ||
+		!duplicateBlocked &&
+		(identityStatus === "unverified" ||
 			identityStatus === "rejected" ||
 			identityStatus === "expired")
 
 	return (
-		<div className="border-primary/30 bg-primary/10 mb-3 rounded-xl border p-3 sm:p-3.5 dark:border-[#6d18d8] dark:bg-[#8b5cf6]/12">
+		<div className="border-primary/30 bg-primary/10 dark:bg-[#8b5cf6]/12 mb-3 rounded-xl border p-3 sm:p-3.5 dark:border-[#6d18d8]">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<div className="min-w-0 flex-1 space-y-2">
 					<div className="flex flex-wrap items-center gap-2">
@@ -131,6 +137,11 @@ export function TermsIdentityVerificationSection({
 						<IdentityDuplicateBlockedNotice
 							reference={profile?.identityBlockedReference}
 							className="font-montserrat text-[0.6875rem] sm:text-xs"
+						/>
+					) : notice && !KYC_VERIFICATION_TEMPORARILY_DISABLED ? (
+						<IdentityDecisionNotice
+							text={notice.text}
+							className="text-muted-foreground font-montserrat text-[0.6875rem] leading-relaxed sm:text-xs dark:text-[#d8cdef]"
 						/>
 					) : (
 						<p className="text-muted-foreground font-montserrat text-[0.6875rem] leading-relaxed sm:text-xs dark:text-[#d8cdef]">
@@ -170,9 +181,7 @@ export function TermsIdentityVerificationSection({
 							? "Coming soon"
 							: hv.isLoading
 								? "Opening verification…"
-								: duplicateBlocked
-									? "Try again"
-									: "Start verification"}
+								: "Start verification"}
 					</Button>
 				) : null}
 			</div>

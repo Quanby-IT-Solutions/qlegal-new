@@ -23,6 +23,7 @@ import {
 import {
 	IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
 	IDENTITY_DUPLICATE_BLOCKED_TITLE,
+	identityCustomerNotice,
 	identityRenewalCopy,
 	isKycAlreadyVerifiedMessage,
 	isKycAwaitingReviewMessage,
@@ -204,11 +205,19 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			return
 		}
 
-		if (
-			workflow === "onboarding" &&
-			profile.identityStatus === "pending" &&
-			!isIdentityBlockedAsDuplicate(profile)
-		) {
+		if (workflow === "onboarding" && isIdentityBlockedAsDuplicate(profile)) {
+			const blocked = identityCustomerNotice(profile)
+			toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
+				description: blocked?.text ?? IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
+			})
+			setError(blocked?.text ?? IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION)
+			busyRef.current = false
+			setStatus("done")
+			onCompleteRef.current?.("blocked")
+			return
+		}
+
+		if (workflow === "onboarding" && profile.identityStatus === "pending") {
 			toast.message("Verification in progress", { description: PENDING_IDENTITY_DESCRIPTION })
 			busyRef.current = false
 			setStatus("done")
@@ -368,10 +377,11 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 							if (workflow === "onboarding" && s !== "user_cancelled" && s !== "user_canceled") {
 								const refreshed = await refetchProfileAndSyncCaches()
 								if (isIdentityBlockedAsDuplicate(refreshed.data as UserProfile | undefined)) {
+									const blocked = identityCustomerNotice(refreshed.data as UserProfile)
 									toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
-										description: IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
+										description: blocked?.text ?? IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
 									})
-									setError(IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION)
+									setError(blocked?.text ?? IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION)
 									resolve("blocked")
 									return
 								}
@@ -389,10 +399,11 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 									const next = await pollProfileAfterKycSuccess(() => refetchProfileAndSyncCaches())
 									toast.dismiss(finishing)
 									if (isIdentityBlockedAsDuplicate(next)) {
+										const blocked = identityCustomerNotice(next)
 										toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
-											description: IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
+											description: blocked?.text ?? IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
 										})
-										setError(IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION)
+										setError(blocked?.text ?? IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION)
 										resolve("blocked")
 										return
 									}
@@ -426,9 +437,18 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 									}
 								}
 							} else if (s === "auto_declined" || s === "declined") {
-								toast.error("Verification was declined. You can try again with clearer documents.")
+								const declined = identityCustomerNotice(profileQ.data as UserProfile | undefined)
+								toast.error("Identity verification declined", {
+									description: declined?.text,
+								})
 							} else if (s === "needs_review" || s === "manual_review") {
-								toast.message("Verification is under review.")
+								const review = identityCustomerNotice({
+									identityStatus: "pending",
+									identityPendingKind: "manual_review",
+								})
+								toast.message("Identity verification under review", {
+									description: review?.text,
+								})
 							} else if (s === "user_cancelled" || s === "user_canceled") {
 								toast.message("Verification cancelled.")
 							} else if (s === "error") {

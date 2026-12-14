@@ -9,7 +9,15 @@ const launchHyperverge = vi.fn()
 const workflowFlagsRefetch = vi.fn()
 let workflowFlagsData: { workflowFlags: string[] } = { workflowFlags: [] }
 let workflowFlagsLoading = false
-let profileData: Pick<UserProfile, "identityStatus"> | undefined
+let profileData:
+	| Pick<
+			UserProfile,
+			| "identityStatus"
+			| "identityReviewReason"
+			| "identityDeclineReason"
+			| "identityBlockedReference"
+	  >
+	| undefined
 
 vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
 	useHyperVergeSdk: () => ({
@@ -81,11 +89,26 @@ describe("TermsIdentityVerificationSection", () => {
 		expect(onIdentityStatusChange).toHaveBeenCalledWith("verified")
 	})
 
+	it("hides retry when the identity is blocked as a duplicate", () => {
+		profileData = {
+			identityStatus: "rejected",
+			identityReviewReason: "dedupe_match",
+			identityDeclineReason: "duplicate_account",
+		}
+		render(<TermsIdentityVerificationSection initialIdentityStatus="rejected" role="client" />)
+		expect(screen.queryByRole("button", { name: /try again/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /start verification/i })).not.toBeInTheDocument()
+		expect(
+			screen.getByText(/already registered to another Notario\.PH account/i)
+		).toBeInTheDocument()
+		expect(screen.queryByText(/support@quanbyit.com/i)).not.toBeInTheDocument()
+	})
+
 	it("hides Start verification while the verification awaits review", () => {
 		render(<TermsIdentityVerificationSection initialIdentityStatus="pending" role="client" />)
 		expect(screen.queryByRole("button", { name: /start verification/i })).not.toBeInTheDocument()
 		expect(screen.getByText("In progress")).toBeInTheDocument()
-		expect(screen.getByText(/being reviewed/i)).toBeInTheDocument()
+		expect(screen.getByText(/under review/i)).toBeInTheDocument()
 	})
 
 	it("shows HyperVerge workflow flags when identity is declined", () => {
