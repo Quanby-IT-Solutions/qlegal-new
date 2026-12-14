@@ -10,7 +10,7 @@ import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/documents/data/document_picker.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
-import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
+import 'package:mobile/features/documents/presentation/document_providers.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 

@@ -244,21 +244,6 @@ class RouteRegistry {
     ),
 
     AppRoute(
-      name: 'add_document',
-      path: AppRoutes.addDocument,
-      // Same gate as the wizard it opens from: a user without a session is sent here and
-      // told what is needed, rather than the route refusing them (FR-NAV-05).
-      gate: RouteGate.session,
-      // DOC-1's own topic, not the wizard's. "How do I add my document?" is the question
-      // asked on this screen, and answering it with the request overview is the mismatch
-      // SUP-1 exists to prevent.
-      helpTopic: 'add_document',
-      // The camera fills the screen during capture, and a bottom bar under a viewfinder
-      // invites the user to leave a document half-photographed.
-      isFullScreen: true,
-    ),
-
-    AppRoute(
       name: 'request_offers',
       path: AppRoutes.requestOffers,
       gate: RouteGate.session,

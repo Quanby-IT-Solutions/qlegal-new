@@ -77,6 +77,23 @@ serviceSheetDocumentsPhaseProvider =
       ServiceSheetDocumentsPhase.new,
     );
 
+/// VD-29 v6 — a tab tapped in the bottom nav while the + flow is showing. The sheet
+/// slides up, then the shell goes to that tab.
+class ServiceSheetExitRequest extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void request(String route) => state = route;
+
+  void clear() => state = null;
+}
+
+final NotifierProvider<ServiceSheetExitRequest, String?>
+serviceSheetExitRequestProvider =
+    NotifierProvider<ServiceSheetExitRequest, String?>(
+      ServiceSheetExitRequest.new,
+    );
+
 /// VD-29 — the service sheet: slides down from the top edge over the client tabs.
 class ServiceSelectSheet extends ConsumerStatefulWidget {
   const ServiceSelectSheet({super.key});
@@ -120,14 +137,15 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
   }
 
   /// Slides the sheet back up off the top, then lands on the client Home tab.
-  Future<void> _dismiss() async {
+  Future<void> _dismiss({String to = AppRoutes.home}) async {
     if (_closing) return;
     _closing = true;
     await _controller.reverse();
     if (!mounted) return;
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
+    ref.read(serviceSheetExitRequestProvider.notifier).clear();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
-    context.go(AppRoutes.home);
+    context.go(to);
   }
 
   Future<void> _continue() async {
@@ -164,6 +182,12 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(serviceSheetExitRequestProvider, (
+      String? previous,
+      String? next,
+    ) {
+      if (next != null) unawaited(_dismiss(to: next));
+    });
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final Color brand = theme.colorScheme.primary;

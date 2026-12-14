@@ -53,7 +53,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('request-document-purpose-0')), findsOneWidget);
-    expect(draft.isComplete(RequestStep.document), isFalse);
+    // VD-29 v6: the purpose is optional, so a document alone completes the step.
+    expect(draft.isComplete(RequestStep.document), isTrue);
 
     await tester.enterText(
       find.descendant(

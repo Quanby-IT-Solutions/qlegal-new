@@ -413,7 +413,8 @@ void main() {
           RequestDocument(fileObjectIds: <String>['file_1'], title: ''),
         ],
       );
-      expect(fileOnly.isComplete(RequestStep.document), isFalse);
+      // VD-29 v6: the purpose is optional, so the file alone finishes the step.
+      expect(fileOnly.isComplete(RequestStep.document), isTrue);
       expect(
         fileOnly
             .copyWith(

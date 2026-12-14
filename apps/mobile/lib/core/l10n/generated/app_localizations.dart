@@ -17666,6 +17666,54 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Choose from files'**
   String get uploadOptionChooseFiles;
+
+  /// VD-29 v6 — label in the notch of the optional purpose field on a document card.
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose of notarization (optional)'**
+  String get addDocumentsPurposeOptional;
+
+  /// VD-29 v6 — hint in the optional purpose field.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Bank requirement'**
+  String get addDocumentsPurposeExample;
+
+  /// VD-29 v6 — the eye button on a document card.
+  ///
+  /// In en, this message translates to:
+  /// **'View document'**
+  String get addDocumentsView;
+
+  /// VD-29 v6 — status on a card whose Word file or photo is being uploaded and converted.
+  ///
+  /// In en, this message translates to:
+  /// **'Converting to PDF'**
+  String get addDocumentsConverting;
+
+  /// VD-29 v6 — status on a card whose PDF is being uploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading'**
+  String get addDocumentsUploading;
+
+  /// VD-29 v6 — shown on the preview page when the file cannot be read.
+  ///
+  /// In en, this message translates to:
+  /// **'This document couldn\'t be opened.'**
+  String get documentPreviewUnavailable;
+
+  /// VD-29 v6 — shown on the preview page when no purpose was entered.
+  ///
+  /// In en, this message translates to:
+  /// **'Not given'**
+  String get documentPreviewNoPurpose;
+
+  /// VD-29 v6 — progress line on a card still uploading.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% · {status}'**
+  String addDocumentsProgress(int percent, String status);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

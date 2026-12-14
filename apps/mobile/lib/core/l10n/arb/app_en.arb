@@ -13386,5 +13386,21 @@
   "uploadOptionTakePhoto": "Take a photo",
   "@uploadOptionTakePhoto": {"description": "VD-29 — opens the camera in the upload options sheet."},
   "uploadOptionChooseFiles": "Choose from files",
-  "@uploadOptionChooseFiles": {"description": "VD-29 — opens the file picker in the upload options sheet."}
+  "@uploadOptionChooseFiles": {"description": "VD-29 — opens the file picker in the upload options sheet."},
+  "addDocumentsPurposeOptional": "Purpose of notarization (optional)",
+  "@addDocumentsPurposeOptional": {"description": "VD-29 v6 — label in the notch of the optional purpose field on a document card."},
+  "addDocumentsPurposeExample": "e.g. Bank requirement",
+  "@addDocumentsPurposeExample": {"description": "VD-29 v6 — hint in the optional purpose field."},
+  "addDocumentsView": "View document",
+  "@addDocumentsView": {"description": "VD-29 v6 — the eye button on a document card."},
+  "addDocumentsConverting": "Converting to PDF",
+  "@addDocumentsConverting": {"description": "VD-29 v6 — status on a card whose Word file or photo is being uploaded and converted."},
+  "addDocumentsUploading": "Uploading",
+  "@addDocumentsUploading": {"description": "VD-29 v6 — status on a card whose PDF is being uploaded."},
+  "documentPreviewUnavailable": "This document couldn't be opened.",
+  "@documentPreviewUnavailable": {"description": "VD-29 v6 — shown on the preview page when the file cannot be read."},
+  "documentPreviewNoPurpose": "Not given",
+  "@documentPreviewNoPurpose": {"description": "VD-29 v6 — shown on the preview page when no purpose was entered."},
+  "addDocumentsProgress": "{percent}% · {status}",
+  "@addDocumentsProgress": {"description": "VD-29 v6 — progress line on a card still uploading.", "placeholders": {"percent": {"type": "int"}, "status": {"type": "String"}}}
 }

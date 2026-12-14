@@ -588,11 +588,9 @@ class RequestDraft {
     // **A consultation may have nothing to read yet** (NPR-2). The create contract refuses
     // a notarisation with no documents and allows a consultation with none, so the step
     // that collects one is satisfied either by a document or by the purpose not needing it.
-    // FLOW-5: on a notarization every document also says why (web requires it too).
+    // VD-29 v6: the purpose of notarization is optional, so documents alone complete it.
     RequestStep.document =>
-      !effectivePurpose.requiresDocument ||
-          (documents.isNotEmpty &&
-              documents.every((RequestDocument d) => d.hasPurpose)),
+      !effectivePurpose.requiresDocument || documents.isNotEmpty,
     RequestStep.mode =>
       mode != null &&
           effectivePurpose.selectableModes.contains(mode) &&

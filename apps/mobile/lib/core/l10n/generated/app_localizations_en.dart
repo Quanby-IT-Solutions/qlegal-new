@@ -10427,6 +10427,33 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get uploadOptionChooseFiles => 'Choose from files';
+
+  @override
+  String get addDocumentsPurposeOptional =>
+      'Purpose of notarization (optional)';
+
+  @override
+  String get addDocumentsPurposeExample => 'e.g. Bank requirement';
+
+  @override
+  String get addDocumentsView => 'View document';
+
+  @override
+  String get addDocumentsConverting => 'Converting to PDF';
+
+  @override
+  String get addDocumentsUploading => 'Uploading';
+
+  @override
+  String get documentPreviewUnavailable => 'This document couldn\'t be opened.';
+
+  @override
+  String get documentPreviewNoPurpose => 'Not given';
+
+  @override
+  String addDocumentsProgress(int percent, String status) {
+    return '$percent% · $status';
+  }
 }
 
 /// The translations for English (`en_XA`).
@@ -21199,4 +21226,32 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get uploadOptionChooseFiles => '«Çĥôôšé fřôm fîļéš ng ang»';
+
+  @override
+  String get addDocumentsPurposeOptional =>
+      '«Pûřpôšé ôf ñôţářîžáţîôñ (ôpţîôñáļ) ng ang mga sa»';
+
+  @override
+  String get addDocumentsPurposeExample => '«é.ğ. Báñķ řéqûîřéméñţ ng ang mga»';
+
+  @override
+  String get addDocumentsView => '«Vîéŵ ðôçûméñţ ng ang»';
+
+  @override
+  String get addDocumentsConverting => '«Çôñvéřţîñğ ţô PÐF ng ang»';
+
+  @override
+  String get addDocumentsUploading => '«Ûpļôáðîñğ ng ang»';
+
+  @override
+  String get documentPreviewUnavailable =>
+      '«Ţĥîš ðôçûméñţ çôûļðñ\'ţ bé ôpéñéð. ng ang mga sa»';
+
+  @override
+  String get documentPreviewNoPurpose => '«Ñôţ ğîvéñ ng ang»';
+
+  @override
+  String addDocumentsProgress(int percent, String status) {
+    return '«$percent% · $status ng»';
+  }
 }

@@ -28,7 +28,7 @@ import 'package:mobile/features/onboarding/presentation/providers/resume_provide
 import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
-import 'package:mobile/features/documents/data/document_intake.dart';
+import 'package:mobile/features/request/presentation/widgets/add_documents_sheet.dart';
 import 'package:mobile/features/request/presentation/widgets/service_select_sheet.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
@@ -558,27 +558,9 @@ class RequestWizardRoute extends ConsumerWidget {
               // `bookingDocumentIds` was read by the submit guard and written by nothing — so
               // every request failed validation before it was sent.
               onAddDocument: () async {
-                final IntakeCompleted? added = await context
-                    .push<IntakeCompleted>(AppRoutes.addDocument);
-                if (added == null || !context.mounted) return;
-                await ref
-                    .read(requestDraftControllerProvider.notifier)
-                    .record(
-                      // **Appended, not replaced** (MUL-3). Adding from this step used to
-                      // mean "use this one instead"; a request now carries several
-                      // documents, and replacing is Remove followed by Add.
-                      value.withDocument(
-                        RequestDocument(
-                          fileObjectIds: added.fileObjectIds,
-                          title: added.title,
-                          // **What the file actually is** (`WN-222`). The title is the picked
-                          // name with its extension stripped, because the server may have
-                          // converted the document.
-                          mimeType: added.storedMimeType,
-                          sizeBytes: added.sizeBytes,
-                        ),
-                      ),
-                    );
+                // VD-29 v6: the old add-document page is gone; the upload options sheet
+                // opens the picker, and the upload runs from there onto the draft.
+                await addDocumentFromOptions(context, ref);
               },
               step: shown,
               draft: value,

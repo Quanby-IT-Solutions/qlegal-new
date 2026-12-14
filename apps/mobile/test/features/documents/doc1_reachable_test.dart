@@ -42,16 +42,18 @@ void main() {
       );
     });
 
-    test('the add-document screens are reachable from the router', () {
+    test('the add-document page is gone; uploads start from the sheet (VD-29 v6)', () {
       final String router = read('lib/core/navigation/app_router.dart');
+      expect(router, isNot(contains('AddDocumentRoute')));
+      expect(router, isNot(contains('AppRoutes.addDocument')));
       expect(
-        router,
-        contains('AddDocumentRoute'),
+        read(
+          'lib/features/documents/presentation/sheet_uploads.dart',
+        ),
+        contains('documentIntakeProvider'),
         reason:
-            'AddDocumentScreen and CapturePagesScreen were built and tested with no route '
-            'to either — a feature that passes its tests and cannot be opened',
+            'the sheet must reach the same intake the old add-document route used',
       );
-      expect(router, contains('AppRoutes.addDocument'));
     });
 
     test('the request draft is given its booking documents', () {
