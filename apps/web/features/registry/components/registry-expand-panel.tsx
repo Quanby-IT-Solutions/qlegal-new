@@ -44,6 +44,7 @@ import {
 	formatLedgerEnpRemarks,
 	isCancelledRegistryAct,
 	notarizedPdfDownloadFilename,
+	registryActCanOpenNotarizedPdf,
 	REGISTRY_SC_ENVIRONMENT_LABELS,
 	type RegistryAct,
 } from "../lib/fixtures"
@@ -292,7 +293,7 @@ export function RegistryExpandPanel({
 		}
 	}
 
-	const canOpenPdf = !isCancelled && (canProxyNotarizedPdf || Boolean(storedUrl))
+	const canOpenPdf = registryActCanOpenNotarizedPdf(act)
 
 	return (
 		<div

@@ -175,6 +175,26 @@ describe("buildNotarialRegisterHtml status and remarks", () => {
 		expect(html).not.toContain("Completed")
 	})
 
+	it("prints cancelled after seal (tag stays Cancelled; PDF remains in ENB for SCP)", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					completionStatus: "completed",
+					appointmentStatus: "cancelled",
+					appointmentCancelReason: "Client cancelled after notarization",
+					documentUrl: "/api/v1/quicksign/x/notarized-pdf",
+					documentFileObjectId: "file-1",
+				},
+			],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("<li>cancelled</li>")
+		expect(html).toContain("Client cancelled after notarization")
+		expect(html).not.toContain("<li>notarized</li>")
+	})
+
 	it("prints cancelled after quote payment with the cancel reason as remarks", () => {
 		const html = buildNotarialRegisterHtml(
 			[
