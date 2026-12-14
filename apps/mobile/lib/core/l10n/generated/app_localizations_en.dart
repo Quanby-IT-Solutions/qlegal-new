@@ -10392,6 +10392,37 @@ class AppL10nEn extends AppL10n {
   String get serviceSelectClose => 'Close';
 
   @override
+  String get addDocumentsTitleLine1 => 'Add your';
+
+  @override
+  String get addDocumentsTitleLine2 => 'documents';
+
+  @override
+  String addDocumentsSubline(int limit) {
+    return 'PDF, Word or photos. Up to $limit MB each.';
+  }
+
+  @override
+  String get addDocumentsUpload => 'Upload document';
+
+  @override
+  String get addDocumentsUploadAnother => 'Upload another document';
+
+  @override
+  String addDocumentsPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pages',
+      one: '1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get addDocumentsConverted => 'Converted to PDF';
+
+  @override
   String get uploadOptionTakePhoto => 'Take a photo';
 
   @override
@@ -21130,6 +21161,38 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get serviceSelectClose => '«Çļôšé ng»';
+
+  @override
+  String get addDocumentsTitleLine1 => '«Áðð ÿôûř ng ang»';
+
+  @override
+  String get addDocumentsTitleLine2 => '«ðôçûméñţš ng ang»';
+
+  @override
+  String addDocumentsSubline(int limit) {
+    return '«PÐF, Ŵôřð ôř pĥôţôš. Ûp ţô $limit MB éáçĥ. ng ang mga sa ay»';
+  }
+
+  @override
+  String get addDocumentsUpload => '«Ûpļôáð ðôçûméñţ ng ang»';
+
+  @override
+  String get addDocumentsUploadAnother =>
+      '«Ûpļôáð áñôţĥéř ðôçûméñţ ng ang mga»';
+
+  @override
+  String addDocumentsPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count páğéš',
+      one: '1 páğé',
+    );
+    return '«$_temp0 ng ang»';
+  }
+
+  @override
+  String get addDocumentsConverted => '«Çôñvéřţéð ţô PÐF ng ang»';
 
   @override
   String get uploadOptionTakePhoto => '«Ţáķé á pĥôţô ng ang»';

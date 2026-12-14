@@ -2920,6 +2920,13 @@
   "serviceSelectNotarizationSubtitle": "«Ôñļîñé ôř îñ péřšôñ ng ang mga»",
   "serviceSelectConsultationSubtitle": "«Ţáļķ ţô á ļáŵÿéř ng ang»",
   "serviceSelectClose": "«Çļôšé ng»",
+  "addDocumentsTitleLine1": "«Áðð ÿôûř ng ang»",
+  "addDocumentsTitleLine2": "«ðôçûméñţš ng ang»",
+  "addDocumentsSubline": "«PÐF, Ŵôřð ôř pĥôţôš. Ûp ţô {limit} MB éáçĥ. ng ang mga sa ay»",
+  "addDocumentsUpload": "«Ûpļôáð ðôçûméñţ ng ang»",
+  "addDocumentsUploadAnother": "«Ûpļôáð áñôţĥéř ðôçûméñţ ng ang mga»",
+  "addDocumentsPages": "«{count, plural, =1{1 páğé} other{{count} páğéš}} ng ang»",
+  "addDocumentsConverted": "«Çôñvéřţéð ţô PÐF ng ang»",
   "uploadOptionTakePhoto": "«Ţáķé á pĥôţô ng ang»",
   "uploadOptionChooseFiles": "«Çĥôôšé fřôm fîļéš ng ang»"
 }

@@ -10,6 +10,7 @@ import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
+import 'package:mobile/features/request/presentation/widgets/add_documents_sheet.dart';
 
 /// VD-29 — whether the client service sheet (Notarization / Consultation) is open.
 ///
@@ -42,6 +43,39 @@ class ServiceSelectEntry extends Notifier<bool> {
 
 final NotifierProvider<ServiceSelectEntry, bool> serviceSelectEntryProvider =
     NotifierProvider<ServiceSelectEntry, bool>(ServiceSelectEntry.new);
+
+/// VD-29 A — true once the documents step's Continue has been pressed, so the wizard
+/// opens on the mode step (the step controller is not kept alive across the navigation).
+class ServiceSheetDocumentsDone extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void mark() => state = true;
+
+  void clear() => state = false;
+}
+
+final NotifierProvider<ServiceSheetDocumentsDone, bool>
+serviceSheetDocumentsDoneProvider =
+    NotifierProvider<ServiceSheetDocumentsDone, bool>(
+      ServiceSheetDocumentsDone.new,
+    );
+
+/// VD-29 A — true while the sheet shows the notarization "Add your documents" step.
+class ServiceSheetDocumentsPhase extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void show() => state = true;
+
+  void hide() => state = false;
+}
+
+final NotifierProvider<ServiceSheetDocumentsPhase, bool>
+serviceSheetDocumentsPhaseProvider =
+    NotifierProvider<ServiceSheetDocumentsPhase, bool>(
+      ServiceSheetDocumentsPhase.new,
+    );
 
 /// VD-29 — the service sheet: slides down from the top edge over the client tabs.
 class ServiceSelectSheet extends ConsumerStatefulWidget {
@@ -91,6 +125,7 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     _closing = true;
     await _controller.reverse();
     if (!mounted) return;
+    ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
     context.go(AppRoutes.home);
   }
@@ -107,7 +142,23 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
         .record(draft.withPurpose(chosen));
     ref.read(serviceSelectEntryProvider.notifier).mark();
     if (!mounted) return;
+    if (chosen == AppointmentPurpose.notarization) {
+      // VD-29 A: the documents step replaces this content inside the same sheet.
+      _closing = false;
+      ref.read(serviceSheetDocumentsDoneProvider.notifier).clear();
+      ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
+      return;
+    }
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
+    context.go(AppRoutes.requestWizard);
+  }
+
+  /// VD-29 A: documents Continue goes on to the existing next step, the mode step.
+  void _documentsContinue() {
+    ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
+    ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
+    ref.read(serviceSheetDocumentsDoneProvider.notifier).mark();
+    ref.read(requestStepControllerProvider.notifier).goTo(RequestStep.mode);
     context.go(AppRoutes.requestWizard);
   }
 
@@ -140,10 +191,25 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
             top: 0,
             left: 0,
             right: 0,
+            bottom: 0,
             child: SlideTransition(
               key: const Key('service-select-slide'),
               position: _slide,
-              child: Column(
+              child: ref.watch(serviceSheetDocumentsPhaseProvider)
+                  ? TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0, end: 1),
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                      builder: (BuildContext context, double t, Widget? _) =>
+                          AddDocumentsSheetContent(
+                            topInset: topInset,
+                            onClose: () => unawaited(_dismiss()),
+                            onContinue: _documentsContinue,
+                            morphFrom: sheetHeight,
+                            morphProgress: t,
+                          ),
+                    )
+                  : Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Container(

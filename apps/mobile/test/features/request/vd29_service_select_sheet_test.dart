@@ -178,33 +178,52 @@ void main() {
 
   for (final (String purpose, RequestStep first, AppointmentPurpose expected)
       in <(String, RequestStep, AppointmentPurpose)>[
-        ('notarization', RequestStep.document, AppointmentPurpose.notarization),
         ('consultation', RequestStep.lawyer, AppointmentPurpose.consultation),
       ]) {
-    testWidgets(
-      'Continue with $purpose opens its flow past the purpose step',
-      (WidgetTester tester) async {
-        final GoRouter router = await pumpShell(tester);
-        await openFromPlus(tester);
-        await tester.tap(find.byKey(Key('service-select-card-$purpose')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('service-select-continue')));
-        await tester.pumpAndSettle();
+    testWidgets('Continue with $purpose opens its flow past the purpose step', (
+      WidgetTester tester,
+    ) async {
+      final GoRouter router = await pumpShell(tester);
+      await openFromPlus(tester);
+      await tester.tap(find.byKey(Key('service-select-card-$purpose')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('service-select-continue')));
+      await tester.pumpAndSettle();
 
-        expect(location(router), AppRoutes.requestWizard);
-        expect(find.byKey(const Key('service-select-sheet')), findsNothing);
-        final RequestDraft draft = await container.read(
-          requestDraftControllerProvider.future,
-        );
-        expect(draft.purpose, expected);
-        expect(container.read(requestStepControllerProvider), first);
-        expect(
-          find.byKey(const Key('request-purpose-option-notarization')),
-          findsNothing,
-        );
-      },
-    );
+      expect(location(router), AppRoutes.requestWizard);
+      expect(find.byKey(const Key('service-select-sheet')), findsNothing);
+      final RequestDraft draft = await container.read(
+        requestDraftControllerProvider.future,
+      );
+      expect(draft.purpose, expected);
+      expect(container.read(requestStepControllerProvider), first);
+      expect(
+        find.byKey(const Key('request-purpose-option-notarization')),
+        findsNothing,
+      );
+    });
   }
+
+  testWidgets(
+    'Continue with notarization shows the documents step inside the sheet',
+    (WidgetTester tester) async {
+      final GoRouter router = await pumpShell(tester);
+      await openFromPlus(tester);
+      await tester.tap(
+        find.byKey(const Key('service-select-card-notarization')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('service-select-continue')));
+      await tester.pumpAndSettle();
+
+      expect(location(router), '/documents');
+      expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
+      final RequestDraft draft = await container.read(
+        requestDraftControllerProvider.future,
+      );
+      expect(draft.purpose, AppointmentPurpose.notarization);
+    },
+  );
 
   testWidgets(
     'gating: an unverified client gets the verification sheet, not this one',

@@ -435,7 +435,15 @@ class RequestWizardRoute extends ConsumerWidget {
             ref.read(serviceSelectEntryProvider) &&
             step == RequestStep.purpose &&
             value.purpose != null;
-        final RequestStep shown = fromSheet
+        // VD-29 A: notarization documents were added in the sheet, so open on the mode step.
+        final bool documentsDone =
+            ref.read(serviceSelectEntryProvider) &&
+            ref.read(serviceSheetDocumentsDoneProvider) &&
+            purpose == AppointmentPurpose.notarization &&
+            (step == RequestStep.purpose || step == RequestStep.document);
+        final RequestStep shown = documentsDone
+            ? RequestStep.mode
+            : fromSheet
             ? (purpose == AppointmentPurpose.consultation
                   ? RequestStep.lawyer
                   : RequestStep.document)
@@ -479,6 +487,16 @@ class RequestWizardRoute extends ConsumerWidget {
 
         void back() {
           final RequestStep? previous = shown.previousIn(purpose);
+          // VD-29 A: notarization documents were added in the sheet, so Back from the
+          // mode step returns to Home with the sheet showing those documents again.
+          if (previous == RequestStep.document &&
+              purpose == AppointmentPurpose.notarization &&
+              ref.read(serviceSelectEntryProvider)) {
+            ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
+            ref.read(serviceSelectSheetVisibilityProvider.notifier).open();
+            context.go(AppRoutes.home);
+            return;
+          }
           // VD-29: entered from the service sheet, the purpose was chosen there, so Back
           // from the first step after it returns to Home and reopens that sheet.
           if (previous == RequestStep.purpose &&
