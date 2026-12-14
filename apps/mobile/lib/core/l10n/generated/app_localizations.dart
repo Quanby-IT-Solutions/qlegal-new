@@ -17738,6 +17738,114 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Visit your notary\'s office'**
   String get sessionModeInPersonSubtitle;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Document details'**
+  String get documentDetailsTitle;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Number of signers'**
+  String get documentDetailsSignersTitle;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Count yourself and everyone else who signs this document.'**
+  String get documentDetailsSignersHelper;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Fewer signers'**
+  String get documentDetailsFewerSigners;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'More signers'**
+  String get documentDetailsMoreSigners;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'I am not a signer'**
+  String get documentDetailsNotSignerTitle;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick this if you won\'t sign. You won\'t need to join the session.'**
+  String get documentDetailsNotSignerHelper;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Document {index} of {total}'**
+  String documentDetailsPosition(int index, int total);
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get documentDetailsDocuments;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'{set} of {total} set'**
+  String documentDetailsSetCount(int set, int total);
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 signer} other{{count} signers}} · Set'**
+  String documentDetailsSignersSet(int count);
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set yet'**
+  String get documentDetailsNotSet;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Next document'**
+  String get documentDetailsNextDocument;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Send request'**
+  String get documentDetailsSendRequest;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this document?'**
+  String get documentDetailsDeleteTitle;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'It will be removed from this request.'**
+  String get documentDetailsDeleteBody;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get documentDetailsDelete;
+
+  /// VD-29 step 4 — Document details.
+  ///
+  /// In en, this message translates to:
+  /// **'Your request could not be sent. Please try again.'**
+  String get documentDetailsSendFailed;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

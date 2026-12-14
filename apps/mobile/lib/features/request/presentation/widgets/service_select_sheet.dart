@@ -11,6 +11,7 @@ import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/request/presentation/widgets/add_documents_sheet.dart';
+import 'package:mobile/features/request/presentation/widgets/document_details_step.dart';
 import 'package:mobile/features/request/presentation/widgets/session_mode_sheet.dart';
 
 /// VD-29 — whether the client service sheet (Notarization / Consultation) is open.
@@ -122,6 +123,22 @@ class ServiceSheetModeDone extends Notifier<bool> {
 final NotifierProvider<ServiceSheetModeDone, bool> serviceSheetModeDoneProvider =
     NotifierProvider<ServiceSheetModeDone, bool>(ServiceSheetModeDone.new);
 
+/// VD-29 step 4 — true while the + flow shows "Document details" after session mode.
+class ServiceSheetDetailsPhase extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void show() => state = true;
+
+  void hide() => state = false;
+}
+
+final NotifierProvider<ServiceSheetDetailsPhase, bool>
+serviceSheetDetailsPhaseProvider =
+    NotifierProvider<ServiceSheetDetailsPhase, bool>(
+      ServiceSheetDetailsPhase.new,
+    );
+
 /// VD-29 — the service sheet: slides down from the top edge over the client tabs.
 class ServiceSelectSheet extends ConsumerStatefulWidget {
   const ServiceSelectSheet({super.key});
@@ -172,6 +189,7 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     if (!mounted) return;
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
     ref.read(serviceSheetModePhaseProvider.notifier).hide();
+    ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
     ref.read(serviceSheetExitRequestProvider.notifier).clear();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
     context.go(to);
@@ -202,6 +220,8 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
 
   /// VD-29 B: documents Continue shows the session mode step inside the same sheet.
   void _documentsContinue() {
+    // Drop the purpose field's focus so the keyboard closes before the mode step shows.
+    FocusManager.instance.primaryFocus?.unfocus();
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
     ref.read(serviceSheetModeDoneProvider.notifier).clear();
     ref.read(serviceSheetModePhaseProvider.notifier).show();
@@ -213,13 +233,28 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
   }
 
-  /// VD-29 B: mode Continue goes on to the step after mode, the review.
+  /// VD-29 step 4: mode Continue shows Document details inside the same + flow.
   void _modeContinue() {
     ref.read(serviceSheetModePhaseProvider.notifier).hide();
+    ref.read(serviceSheetDetailsPhaseProvider.notifier).show();
+  }
+
+  /// VD-29 step 4: details Back returns to the session mode step.
+  void _detailsBack() {
+    ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
+    ref.read(serviceSheetModePhaseProvider.notifier).show();
+  }
+
+  /// VD-29 step 4: the last document was deleted, so back to the documents step.
+  void _detailsNoDocuments() {
+    ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
+    ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
+  }
+
+  /// VD-29 step 4: sent; the wizard shows the confirmation.
+  void _detailsSent() {
+    ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
-    ref.read(serviceSheetDocumentsDoneProvider.notifier).mark();
-    ref.read(serviceSheetModeDoneProvider.notifier).mark();
-    ref.read(requestStepControllerProvider.notifier).goTo(RequestStep.review);
     context.go(AppRoutes.requestWizard);
   }
 
@@ -262,7 +297,14 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
             child: SlideTransition(
               key: const Key('service-select-slide'),
               position: _slide,
-              child: ref.watch(serviceSheetModePhaseProvider)
+              child: ref.watch(serviceSheetDetailsPhaseProvider)
+                  ? DocumentDetailsContent(
+                      topInset: topInset,
+                      onBack: _detailsBack,
+                      onNoDocuments: _detailsNoDocuments,
+                      onSent: _detailsSent,
+                    )
+                  : ref.watch(serviceSheetModePhaseProvider)
                   ? SessionModeSheetContent(
                       topInset: topInset,
                       onBack: _modeBack,

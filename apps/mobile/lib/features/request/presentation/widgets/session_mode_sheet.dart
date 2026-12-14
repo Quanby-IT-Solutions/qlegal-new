@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +26,9 @@ class SessionModeSheetContent extends ConsumerWidget {
   final VoidCallback onContinue;
 
   static const double sheetFraction = 0.63;
+
+  /// The gap under the sheet (40) plus the Continue pill (56).
+  static const double belowSheetHeight = 96;
 
   Future<void> _choose(WidgetRef ref, SessionMode mode) async {
     final RequestDraft draft = await ref.read(
@@ -89,123 +93,165 @@ class SessionModeSheetContent extends ConsumerWidget {
         selected != null &&
         draft.effectivePurpose.selectableModes.contains(selected);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Container(
-          key: const Key('session-mode-sheet'),
-          height: screenHeight * sheetFraction,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[brand, AppPalette.white, const Color(0xFFDCEBFF)],
-              stops: const <double>[0, 0.5, 1],
-            ),
-            borderRadius: const BorderRadius.vertical(
-              bottom: Radius.circular(28),
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: AppPalette.navy.withValues(alpha: 0.12),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(20, topInset + 8, 20, 24),
-            child: Column(
-              children: <Widget>[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: <Widget>[
-                    _circleButton(
-                      key: const Key('session-mode-back'),
-                      icon: Icons.arrow_back,
-                      label: l10n.commonBack,
-                      onTap: onBack,
-                    ),
-                    _circleButton(
-                      key: const Key('session-mode-close'),
-                      icon: Icons.close,
-                      label: l10n.serviceSelectClose,
-                      onTap: onClose,
-                    ),
+    // The keyboard shrinks the area under the sheet, so the sheet gives up height
+    // rather than pushing the Continue button past the bottom (VD-29 keyboard fix).
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double preferred = screenHeight * sheetFraction;
+        final double room = constraints.maxHeight.isFinite
+            ? constraints.maxHeight - belowSheetHeight
+            : preferred;
+        final double sheetHeight = math.max(0, math.min(preferred, room));
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Container(
+              key: const Key('session-mode-sheet'),
+              height: sheetHeight,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[
+                    brand,
+                    AppPalette.white,
+                    const Color(0xFFDCEBFF),
                   ],
+                  stops: const <double>[0, 0.5, 1],
                 ),
-                const Spacer(),
-                Semantics(
-                  header: true,
-                  child: Column(
-                    key: const Key('session-mode-heading'),
-                    children: <Widget>[
-                      Text(
-                        l10n.sessionModeTitleLine1,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.headlineLarge?.copyWith(
-                          color: AppPalette.navy,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        l10n.sessionModeTitleLine2,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.headlineLarge?.copyWith(
-                          color: AppPalette.navy.withValues(alpha: 0.6),
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                    ],
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(28),
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: AppPalette.navy.withValues(alpha: 0.12),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
                   ),
-                ),
-                const Spacer(),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    for (final SessionMode mode
-                        in SessionMode.principalSelectable) ...<Widget>[
-                      if (mode != SessionMode.principalSelectable.first)
-                        const SizedBox(width: 12),
-                      Expanded(
-                        child: _ModeCard(
-                          mode: mode,
-                          selected: selected == mode,
-                          onTap: () => unawaited(_choose(ref, mode)),
+                ],
+              ),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(20, topInset + 8, 20, 24),
+                // When the keyboard shortens the sheet, lay the content out at its
+                // normal height and scale it down to fit, so nothing overflows.
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints inner) {
+                    final double design = preferred - (topInset + 8) - 24;
+                    final double contentHeight = inner.maxHeight.isFinite
+                        ? math.max(inner.maxHeight, design)
+                        : design;
+                    return FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.topCenter,
+                      child: SizedBox(
+                        width: inner.maxWidth,
+                        height: contentHeight,
+                        child: Column(
+                          children: <Widget>[
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: <Widget>[
+                                _circleButton(
+                                  key: const Key('session-mode-back'),
+                                  icon: Icons.arrow_back,
+                                  label: l10n.commonBack,
+                                  onTap: onBack,
+                                ),
+                                _circleButton(
+                                  key: const Key('session-mode-close'),
+                                  icon: Icons.close,
+                                  label: l10n.serviceSelectClose,
+                                  onTap: onClose,
+                                ),
+                              ],
+                            ),
+                            const Spacer(),
+                            Semantics(
+                              header: true,
+                              child: Column(
+                                key: const Key('session-mode-heading'),
+                                children: <Widget>[
+                                  Text(
+                                    l10n.sessionModeTitleLine1,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.headlineLarge
+                                        ?.copyWith(
+                                          color: AppPalette.navy,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                  Text(
+                                    l10n.sessionModeTitleLine2,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.headlineLarge
+                                        ?.copyWith(
+                                          color: AppPalette.navy.withValues(
+                                            alpha: 0.6,
+                                          ),
+                                          fontWeight: FontWeight.w400,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                for (final SessionMode mode
+                                    in SessionMode
+                                        .principalSelectable) ...<Widget>[
+                                  if (mode !=
+                                      SessionMode.principalSelectable.first)
+                                    const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _ModeCard(
+                                      mode: mode,
+                                      selected: selected == mode,
+                                      onTap: () =>
+                                          unawaited(_choose(ref, mode)),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 40),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: FilledButton(
-              key: const Key('session-mode-continue'),
-              onPressed: canContinue ? () => unawaited(_continue(ref)) : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: brand,
-                foregroundColor: AppPalette.white,
-                disabledBackgroundColor: brand.withValues(alpha: 0.45),
-                disabledForegroundColor: AppPalette.white,
-                shape: const StadiumBorder(),
-                textStyle: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                    );
+                  },
                 ),
               ),
-              child: Text(l10n.commonContinue),
             ),
-          ),
-        ),
-      ],
+            const SizedBox(height: 40),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: SizedBox(
+                width: double.infinity,
+                height: 56,
+                child: FilledButton(
+                  key: const Key('session-mode-continue'),
+                  onPressed: canContinue
+                      ? () => unawaited(_continue(ref))
+                      : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: brand,
+                    foregroundColor: AppPalette.white,
+                    disabledBackgroundColor: brand.withValues(alpha: 0.45),
+                    disabledForegroundColor: AppPalette.white,
+                    shape: const StadiumBorder(),
+                    textStyle: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  child: Text(l10n.commonContinue),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

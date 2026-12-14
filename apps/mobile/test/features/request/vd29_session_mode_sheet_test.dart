@@ -10,7 +10,6 @@ import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
-import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/request/presentation/widgets/service_select_sheet.dart';
@@ -248,7 +247,7 @@ void main() {
     expect(location(router), AppRoutes.messages);
   });
 
-  testWidgets('mode Continue opens the step after mode, and Back returns', (
+  testWidgets('mode Continue opens Document details, and Back returns', (
     WidgetTester tester,
   ) async {
     final GoRouter router = await pumpShell(tester);
@@ -258,16 +257,13 @@ void main() {
     await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
 
-    expect(location(router), AppRoutes.requestWizard);
-    expect(
-      container.read(requestStepControllerProvider),
-      RequestStep.mode.nextIn(AppointmentPurpose.notarization),
-    );
+    // VD-29 step 4: Document details replaces the review for the + flow.
+    expect(location(router), '/documents');
+    expect(find.text('Document details'), findsOneWidget);
     expect(container.read(serviceSheetModePhaseProvider), isFalse);
 
-    await tester.tap(find.byType(QBackControl).first);
+    await tester.tap(find.byKey(const Key('document-details-back')));
     await tester.pumpAndSettle();
-    expect(location(router), AppRoutes.home);
     expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
     expect(find.byKey(const Key('session-mode-check-remote')), findsOneWidget);
   });

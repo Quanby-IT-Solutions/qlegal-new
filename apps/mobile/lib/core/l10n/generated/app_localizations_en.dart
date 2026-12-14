@@ -10466,6 +10466,76 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get sessionModeInPersonSubtitle => 'Visit your notary\'s office';
+
+  @override
+  String get documentDetailsTitle => 'Document details';
+
+  @override
+  String get documentDetailsSignersTitle => 'Number of signers';
+
+  @override
+  String get documentDetailsSignersHelper =>
+      'Count yourself and everyone else who signs this document.';
+
+  @override
+  String get documentDetailsFewerSigners => 'Fewer signers';
+
+  @override
+  String get documentDetailsMoreSigners => 'More signers';
+
+  @override
+  String get documentDetailsNotSignerTitle => 'I am not a signer';
+
+  @override
+  String get documentDetailsNotSignerHelper =>
+      'Tick this if you won\'t sign. You won\'t need to join the session.';
+
+  @override
+  String documentDetailsPosition(int index, int total) {
+    return 'Document $index of $total';
+  }
+
+  @override
+  String get documentDetailsDocuments => 'Documents';
+
+  @override
+  String documentDetailsSetCount(int set, int total) {
+    return '$set of $total set';
+  }
+
+  @override
+  String documentDetailsSignersSet(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count signers',
+      one: '1 signer',
+    );
+    return '$_temp0 · Set';
+  }
+
+  @override
+  String get documentDetailsNotSet => 'Not set yet';
+
+  @override
+  String get documentDetailsNextDocument => 'Next document';
+
+  @override
+  String get documentDetailsSendRequest => 'Send request';
+
+  @override
+  String get documentDetailsDeleteTitle => 'Delete this document?';
+
+  @override
+  String get documentDetailsDeleteBody =>
+      'It will be removed from this request.';
+
+  @override
+  String get documentDetailsDelete => 'Delete';
+
+  @override
+  String get documentDetailsSendFailed =>
+      'Your request could not be sent. Please try again.';
 }
 
 /// The translations for English (`en_XA`).
@@ -21280,4 +21350,74 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get sessionModeInPersonSubtitle =>
       '«Vîšîţ ÿôûř ñôţářÿ\'š ôffîçé ng ang mga»';
+
+  @override
+  String get documentDetailsTitle => '«Ðôçûméñţ ðéţáîļš ng ang»';
+
+  @override
+  String get documentDetailsSignersTitle => '«Ñûmbéř ôf šîğñéřš ng ang»';
+
+  @override
+  String get documentDetailsSignersHelper =>
+      '«Çôûñţ ÿôûřšéļf áñð évéřÿôñé éļšé ŵĥô šîğñš ţĥîš ðôçûméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get documentDetailsFewerSigners => '«Féŵéř šîğñéřš ng ang»';
+
+  @override
+  String get documentDetailsMoreSigners => '«Môřé šîğñéřš ng ang»';
+
+  @override
+  String get documentDetailsNotSignerTitle => '«Î ám ñôţ á šîğñéř ng ang»';
+
+  @override
+  String get documentDetailsNotSignerHelper =>
+      '«Ţîçķ ţĥîš îf ÿôû ŵôñ\'ţ šîğñ. Ÿôû ŵôñ\'ţ ñééð ţô ĵôîñ ţĥé šéššîôñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String documentDetailsPosition(int index, int total) {
+    return '«Ðôçûméñţ $index ôf $total ng ang»';
+  }
+
+  @override
+  String get documentDetailsDocuments => '«Ðôçûméñţš ng ang»';
+
+  @override
+  String documentDetailsSetCount(int set, int total) {
+    return '«$set ôf $total šéţ ng ang»';
+  }
+
+  @override
+  String documentDetailsSignersSet(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count šîğñéřš',
+      one: '1 šîğñéř',
+    );
+    return '«$_temp0 · Šéţ ng ang mga»';
+  }
+
+  @override
+  String get documentDetailsNotSet => '«Ñôţ šéţ ÿéţ ng ang»';
+
+  @override
+  String get documentDetailsNextDocument => '«Ñéxţ ðôçûméñţ ng ang»';
+
+  @override
+  String get documentDetailsSendRequest => '«Šéñð řéqûéšţ ng ang»';
+
+  @override
+  String get documentDetailsDeleteTitle => '«Ðéļéţé ţĥîš ðôçûméñţ? ng ang mga»';
+
+  @override
+  String get documentDetailsDeleteBody =>
+      '«Îţ ŵîļļ bé řémôvéð fřôm ţĥîš řéqûéšţ. ng ang mga sa ay»';
+
+  @override
+  String get documentDetailsDelete => '«Ðéļéţé ng»';
+
+  @override
+  String get documentDetailsSendFailed =>
+      '«Ÿôûř řéqûéšţ çôûļð ñôţ bé šéñţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at»';
 }
