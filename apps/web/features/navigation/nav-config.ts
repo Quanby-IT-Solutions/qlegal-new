@@ -454,7 +454,7 @@ export const secretaryNavItems: NavItem[] = [
 		shortLabel: "Records",
 		href: "/secretary/record-requests" as Route,
 	},
-	{ label: "Registry", href: "/secretary/registry" as Route },
+	{ label: "Notarial Book (ENB)", href: "/secretary/registry" as Route },
 	{
 		label: "Billing arrangements",
 		shortLabel: "Billing",

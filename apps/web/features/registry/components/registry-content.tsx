@@ -27,6 +27,7 @@ import {
 	useRegistryBulkScSyncMutation,
 	useRegistryExportContextQuery,
 } from "../api/registry.hooks"
+import { RegistryActingEnpProvider } from "../lib/registry-acting-enp-context"
 import { enpDigitalSignatureForExport } from "../lib/enp-digital-signature-for-export"
 import { generateCsvContent, type RegistryActType } from "../lib/fixtures"
 import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
@@ -63,10 +64,12 @@ const DEFAULT_REGISTRY_PAGE_SIZE: RegistryPageSize = 10
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const registryApi = orpc as any
 
-export function RegistryContent({
+function RegistryContentInner({
 	initialProfile,
+	actingEnpUserId,
 }: {
 	initialProfile?: UserProfile | SessionBootstrap | null
+	actingEnpUserId?: string
 }) {
 	const profileQ = useAuthProfileMeQuery(
 		initialProfile && "createdAt" in initialProfile ? initialProfile : undefined
@@ -76,14 +79,17 @@ export function RegistryContent({
 		(initialProfile && "createdAt" in initialProfile ? initialProfile : undefined)
 	const role = profile?.role ?? initialProfile?.role
 	const isEnp = role === "enp"
+	const isEnterpriseSecretaryActing =
+		role === "secretary" && Boolean(actingEnpUserId?.trim())
+	const canUseRegistry = isEnp || isEnterpriseSecretaryActing
 
 	// Gate on the resolved role (server-provided when available), so the list fires on mount for
 	// ENPs without waiting on the client profile request.
-	const listQ = useRegistryActsQuery(isEnp)
-	const ledgerSignatureQ = useLedgerSignatureQuery(isEnp)
+	const listQ = useRegistryActsQuery(canUseRegistry)
+	const ledgerSignatureQ = useLedgerSignatureQuery(canUseRegistry)
 	const enpSignatureImageData = enpDigitalSignatureForExport(ledgerSignatureQ.data)
-	const exportContextQ = useRegistryExportContextQuery(isEnp)
-	const enbRequestsQ = useEnbAccessRequestsQuery(isEnp)
+	const exportContextQ = useRegistryExportContextQuery(canUseRegistry)
+	const enbRequestsQ = useEnbAccessRequestsQuery(canUseRegistry)
 	const queryClient = useQueryClient()
 	const router = useRouter()
 	const bulkMutation = useRegistryBulkScSyncMutation()
@@ -133,7 +139,7 @@ export function RegistryContent({
 	const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
 
 	React.useEffect(() => {
-		if (!isEnp) return
+		if (!canUseRegistry) return
 		const invalidate = () => {
 			void queryClient.invalidateQueries({
 				queryKey: registryApi.registry.listEnbAccessRequests.key(),
@@ -145,7 +151,7 @@ export function RegistryContent({
 			offCtc()
 			offEnb()
 		}
-	}, [isEnp, queryClient])
+	}, [canUseRegistry, queryClient])
 
 	React.useEffect(() => {
 		setPage(1)
@@ -268,7 +274,7 @@ export function RegistryContent({
 		return <p className="text-muted-foreground text-sm">Loading…</p>
 	}
 
-	if (!isEnp) {
+	if (!canUseRegistry) {
 		return <RoleGate role={role ?? "client"} />
 	}
 
@@ -425,6 +431,21 @@ export function RegistryContent({
 
 			<RecordIncompleteActDialog open={incompleteOpen} onOpenChange={setIncompleteOpen} />
 		</div>
+	)
+}
+
+export function RegistryContent({
+	initialProfile,
+	actingEnpUserId,
+}: {
+	initialProfile?: UserProfile | SessionBootstrap | null
+	/** Enterprise secretary: operate this ENP's notarial book with full ENP parity. */
+	actingEnpUserId?: string
+}) {
+	return (
+		<RegistryActingEnpProvider actingEnpUserId={actingEnpUserId}>
+			<RegistryContentInner initialProfile={initialProfile} actingEnpUserId={actingEnpUserId} />
+		</RegistryActingEnpProvider>
 	)
 }
 

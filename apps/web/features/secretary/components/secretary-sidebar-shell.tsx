@@ -129,8 +129,9 @@ const secretaryPageHeaders = [
 	},
 	{
 		path: "/secretary/registry",
-		title: "Registry",
-		description: "Read-only notarial registry acts for assigned ENPs.",
+		title: "Notarial Book (ENB)",
+		description:
+			"Open a covered ENP's Electronic Notarial Book — same tools as the notary, including SCP submit.",
 	},
 	{
 		path: "/secretary/reports",

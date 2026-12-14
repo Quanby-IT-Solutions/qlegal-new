@@ -14,6 +14,7 @@ import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
 import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"
 import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
+import { resolveRegistryEnpUserId } from "./lib/resolve-registry-enp-user-id"
 import { buildLastSixMonthsActCounts, RegistryService } from "./registry.service"
 
 // Lazy require breaks the circular value dependency with AppointmentsService at module load time.
@@ -21,40 +22,10 @@ const getAppointmentsService = () =>
 	require("../appointments/appointments.service")
 		.AppointmentsService as typeof import("../appointments/appointments.service").AppointmentsService
 
-/**
- * Registry is ENP-only data. Prefer session role, but fall back to `enp_profiles` when `qlegal`
- * is missing/stale — mirrors {@link AuthProfileService.getProfile} so `/profile/me` role "enp"
- * matches registry access (avoids 403 when OpenAPI context omits `request` → `qlegal: null`).
- */
-async function resolveRegistryEnpUserId(
-	session: UserSession,
-	context: unknown,
-	registry: RegistryService
-): Promise<string> {
-	const userId = session.user?.id
-	if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-	const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
-
-	if (
-		qlegal?.role === "admin" ||
-		qlegal?.role === "super_admin" ||
-		qlegal?.role === "sub_org_admin"
-	) {
-		throw new ORPCError("FORBIDDEN", { message: "Notary (ENP) access required" })
-	}
-	if (qlegal?.role === "client") {
-		throw new ORPCError("FORBIDDEN", { message: "Notary (ENP) access required" })
-	}
-	if (qlegal?.role === "enp") {
-		return userId
-	}
-
-	const hasEnp = await registry.userHasEnpProfile(userId)
-	if (!hasEnp) {
-		throw new ORPCError("FORBIDDEN", { message: "Notary (ENP) access required" })
-	}
-	return userId
+function actingEnpFromInput(input: unknown): string | undefined {
+	if (!input || typeof input !== "object") return undefined
+	const value = (input as { actingEnpUserId?: unknown }).actingEnpUserId
+	return typeof value === "string" ? value : undefined
 }
 
 function assertSuperAdmin(req: Request, session: UserSession, context: unknown): void {
@@ -127,8 +98,13 @@ export class RegistryController {
 
 	@Implement(v1.registry.list)
 	async list(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.registry.list).handler(async ({ context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+		return implement(v1.registry.list).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Registry Acts")
@@ -150,8 +126,13 @@ export class RegistryController {
 	/** Register before `get` (`/registry/:id`) so `enb-access-requests` is not treated as an act id. */
 	@Implement(v1.registry.stats)
 	async stats(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.registry.stats).handler(async ({ context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+		return implement(v1.registry.stats).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") {
 				const now = new Date()
@@ -174,16 +155,21 @@ export class RegistryController {
 
 	@Implement(v1.registry.getLedgerSignature)
 	async getLedgerSignature(@Session() session: UserSession) {
-		return implement(v1.registry.getLedgerSignature).handler(async ({ context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+		return implement(v1.registry.getLedgerSignature).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			return this.service.getLedgerSignature(enpUserId)
 		})
 	}
 
 	@Implement(v1.registry.exportContext)
 	async exportContext(@Session() session: UserSession) {
-		return implement(v1.registry.exportContext).handler(async ({ context }) => {
-			await resolveRegistryEnpUserId(session, context, this.service)
+		return implement(v1.registry.exportContext).handler(async ({ input, context }) => {
+			await resolveRegistryEnpUserId(session, context, this.service, actingEnpFromInput(input))
 			return { enfAccreditationNo: scNormalizeId(env.SUPREME_COURT_NFN, "NFN-") || null }
 		})
 	}
@@ -240,20 +226,25 @@ export class RegistryController {
 	@Implement(v1.registry.saveLedgerSignature)
 	async saveLedgerSignature(@Session() session: UserSession) {
 		return implement(v1.registry.saveLedgerSignature).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
-			if (enpUserId !== session.user.id) {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Only the ENP can set their own ledger signature.",
-				})
-			}
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			return this.service.saveLedgerSignature(enpUserId, input.imageData)
 		})
 	}
 
 	@Implement(v1.registry.listEnbAccessRequests)
 	async listEnbAccessRequests(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.registry.listEnbAccessRequests).handler(async ({ context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+		return implement(v1.registry.listEnbAccessRequests).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			applyCommonScenario(getMockScenario(req), "ENB Access Requests")
 			await this.enbAccessPayments.syncPendingOnlinePaymentsForEnp(enpUserId)
 			return this.service.listEnbAccessRequests(enpUserId)
@@ -263,7 +254,12 @@ export class RegistryController {
 	@Implement(v1.registry.get)
 	async get(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.get).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Registry Act")
 			return this.service.findOneForEnp(enpUserId, input.id)
@@ -274,7 +270,12 @@ export class RegistryController {
 	@AuditEvent({ eventType: "registry.act_created", targetTable: "registry_acts" })
 	async create(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.create).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Registry Act")
 			return this.service.create(enpUserId, input)
@@ -285,7 +286,12 @@ export class RegistryController {
 	@AuditEvent({ eventType: "registry.finalize_session_draft", targetTable: "registry_acts" })
 	async finalizeSessionDraft(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.finalizeSessionDraft).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Registry Act")
 			return this.service.finalizeSessionDraft(enpUserId, input)
@@ -307,7 +313,12 @@ export class RegistryController {
 			})
 
 			try {
-				const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+				const enpUserId = await resolveRegistryEnpUserId(
+					session,
+					context,
+					this.service,
+					actingEnpFromInput(input)
+				)
 				try {
 					await this.rateLimit.check(`registry-sc-bulk:${enpUserId}`, {
 						limit: env.REGISTRY_SC_SYNC_RATE_LIMIT_MAX,
@@ -338,7 +349,12 @@ export class RegistryController {
 	@Implement(v1.registry.refreshNotarizedDocument)
 	async refreshNotarizedDocument(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.refreshNotarizedDocument).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Registry Notarized Document")
 			return this.service.refreshActNotarizedDocument(enpUserId, input.id)
@@ -349,7 +365,12 @@ export class RegistryController {
 	@AuditEvent({ eventType: "registry.storage_upgraded", targetTable: "registry_acts" })
 	async upgradeStorage(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.upgradeStorage).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			applyCommonScenario(getMockScenario(req), "Registry Storage Upgrade")
 			return runOrpcHandler(() => this.service.upgradeStorage(enpUserId, input.id))
 		})
@@ -359,7 +380,12 @@ export class RegistryController {
 	@AuditEvent({ eventType: "registry.incomplete_act_recorded", targetTable: "registry_acts" })
 	async recordIncompleteAct(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.recordIncompleteAct).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			applyCommonScenario(getMockScenario(req), "Registry Act")
 			return this.service.recordIncompleteAct(enpUserId, input)
 		})
@@ -369,7 +395,12 @@ export class RegistryController {
 	@AuditEvent({ eventType: "registry.act_voided", targetTable: "registry_acts" })
 	async voidAct(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.voidAct).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			applyCommonScenario(getMockScenario(req), "Registry Act")
 			return runOrpcHandler(() => this.service.voidAct(enpUserId, input.id, input.reason))
 		})
@@ -382,7 +413,12 @@ export class RegistryController {
 	})
 	async createEnbAccessRequest(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.createEnbAccessRequest).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			applyCommonScenario(getMockScenario(req), "ENB Access Request")
 			return this.service.createEnbAccessRequest(enpUserId, input)
 		})
@@ -395,7 +431,12 @@ export class RegistryController {
 	})
 	async decideEnbAccessRequest(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.decideEnbAccessRequest).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			applyCommonScenario(getMockScenario(req), "ENB Access Request")
 			return runOrpcHandler(() => this.service.decideEnbAccessRequest(enpUserId, input))
 		})
@@ -408,7 +449,12 @@ export class RegistryController {
 	})
 	async sendCtcQuote(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.sendCtcQuote).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			applyCommonScenario(getMockScenario(req), "CTC Quote")
 			return runOrpcHandler(() => this.service.sendCtcQuote(enpUserId, input))
 		})
@@ -417,7 +463,12 @@ export class RegistryController {
 	@Implement(v1.registry.getProtestProceedings)
 	async getProtestProceedings(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.getProtestProceedings).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			applyCommonScenario(getMockScenario(req), "Protest Proceedings")
 			return this.service.getProtestProceedings(enpUserId, input.id)
 		})
@@ -430,7 +481,12 @@ export class RegistryController {
 	})
 	async upsertProtestProceedings(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.upsertProtestProceedings).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			applyCommonScenario(getMockScenario(req), "Protest Proceedings")
 			return this.service.upsertProtestProceedings(enpUserId, input)
 		})
@@ -443,7 +499,12 @@ export class RegistryController {
 	})
 	async emailMonthlyNotarialBook(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.emailMonthlyNotarialBook).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Email")
 			return this.service.emailMonthlyNotarialBook(enpUserId, input)
 		})
@@ -456,7 +517,12 @@ export class RegistryController {
 	})
 	async submitMonthlyNotarialBook(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.submitMonthlyNotarialBook).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const enpUserId = await resolveRegistryEnpUserId(
+				session,
+				context,
+				this.service,
+				actingEnpFromInput(input)
+			)
 			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Submit")
 			return this.service.submitMonthlyNotarialBook(enpUserId, input)
 		})

@@ -44,6 +44,8 @@ export const UpsertProtestProceedingsSchema = z.object({
 	presentationNotes: z.string().max(2000).optional(),
 	notices: z.array(ProtestNoticeSchema).default([]),
 	otherFacts: z.string().max(5000).optional(),
+	/** Enterprise secretary: target ENP whose book this protest belongs to. */
+	actingEnpUserId: z.string().min(1).optional(),
 })
 
 export const RecordIncompleteActSchema = z
@@ -55,6 +57,8 @@ export const RecordIncompleteActSchema = z
 		appointmentId: z.string().min(1).optional(),
 		incompleteReason: z.string().min(1).max(2000),
 		incompleteCircumstances: z.string().min(1).max(5000),
+		/** Enterprise secretary: target ENP whose book receives the incomplete act. */
+		actingEnpUserId: z.string().min(1).optional(),
 	})
 	.refine(
 		data =>
@@ -114,6 +118,8 @@ export const CreateEnbAccessRequestSchema = z.object({
 		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL"),
 	/** Compliance fields mirroring the ENB access form template (includes payment method). */
 	enbCompliance: CtcComplianceFormSchema,
+	/** Enterprise secretary: target ENP whose book the request is logged against. */
+	actingEnpUserId: z.string().min(1).optional(),
 })
 
 /** Validate a notarial book entry before a virtual inspect/copy request (Rule 24-10-14-SC c). */
@@ -202,6 +208,8 @@ export const DecideEnbAccessRequestSchema = z
 			.max(600_000)
 			.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL")
 			.optional(),
+		/** Enterprise secretary: target ENP who owns the request. */
+		actingEnpUserId: z.string().min(1).optional(),
 	})
 	.refine(data => data.outcome === "refused" || Boolean(data.enpSignatureImageData?.trim()), {
 		message: "Electronic Notary Public signature is required when granting ENB access",
@@ -212,6 +220,8 @@ export const DecideEnbAccessRequestSchema = z
 export const SendCtcQuoteSchema = z.object({
 	id: z.string().min(1),
 	feePhp: z.number().int().positive().max(1_000_000),
+	/** Enterprise secretary: target ENP who owns the request. */
+	actingEnpUserId: z.string().min(1).optional(),
 })
 
 export const EnbAccessRequestSchema = z.object({

@@ -701,6 +701,7 @@ export type {
 	EnbAccessRequest,
 	SendCtcQuote,
 	EnpLedgerSignature,
+	RegistryActingScope,
 	RegistryExportContext,
 	EnpRegistryStats,
 	EnpMonthlyActCount,
@@ -718,6 +719,10 @@ export type {
 	SetScpEnbSubmitSchedule,
 	UpsertProtestProceedings,
 	VoidRegistryAct,
+} from "./modules/v1/registry/registry.schema.js"
+export {
+	ActingEnpUserIdSchema,
+	RegistryActingScopeSchema,
 } from "./modules/v1/registry/registry.schema.js"
 export type {
 	CtcComplianceForm,
