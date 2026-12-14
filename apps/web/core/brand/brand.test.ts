@@ -34,6 +34,10 @@ const SEARCHED = ["app", "core", "features", "services"]
 const EXEMPT_FILES = [
 	"features/messages/lib/support-peer-display.ts",
 	"features/legal-templates/lib/ctc-letterhead.ts",
+	// JuanNotaryo is a named partner page. It has to say NotarioPH.
+	"app/(public)/juannotaryo/page.tsx",
+	"features/juannotaryo/components/juannotaryo-brand.tsx",
+	"features/juannotaryo/components/juannotaryo-site.tsx",
 ]
 
 /** Internal names nobody reads: socket helpers, asset paths, CSS classes, this file. */
