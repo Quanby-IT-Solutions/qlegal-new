@@ -278,7 +278,7 @@ export function AdminNotarizationLogsContent({
 					<div className="space-y-1">
 						<CardTitle>Period</CardTitle>
 						<CardDescription>
-							Applies to Book entries and Upload pipeline (Asia/Manila).
+							Book entries by execution date; Upload pipeline by latest event (Asia/Manila).
 						</CardDescription>
 					</div>
 					<div className="flex flex-wrap gap-2">

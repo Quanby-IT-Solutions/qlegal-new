@@ -245,7 +245,9 @@ export function AdminNotarizationUploadProgress({
 					))}
 				</div>
 				<div className="flex flex-col items-start gap-1 sm:items-end">
-					<p className="text-muted-foreground text-xs">Period · {formatRangeLabel(from, to)}</p>
+					<p className="text-muted-foreground text-xs">
+						Period (latest event) · {formatRangeLabel(from, to)}
+					</p>
 					<LiveIndicator updatedAt={uploads.dataUpdatedAt} fetching={uploads.isFetching} />
 				</div>
 			</div>
@@ -282,7 +284,7 @@ export function AdminNotarizationUploadProgress({
 								<TableCell colSpan={colSpan} className="text-muted-foreground py-8 text-center">
 									{stage
 										? `No uploads at “${uploadStageLabel(stage)}” in this period.`
-										: "No uploaded documents with activity in this period."}
+										: "No uploaded documents with a latest event in this period."}
 								</TableCell>
 							</TableRow>
 						) : (
@@ -380,7 +382,8 @@ export function AdminNotarizationUploadProgress({
 				<div className="space-y-1">
 					<CardTitle>Upload progress</CardTitle>
 					<CardDescription>
-						Uploaded documents with activity in this period and where each one is now.
+						Uploaded documents whose latest event falls in this period and where each one is
+						now.
 					</CardDescription>
 				</div>
 			</CardHeader>
