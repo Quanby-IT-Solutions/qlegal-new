@@ -13304,5 +13304,49 @@
   "docListUploadAction": "Upload a document",
   "@docListUploadAction": {
     "description": "Client requests list: the button that starts a new request by adding a document, as on web."
+  },
+  "navQchat": "QChat",
+  "@navQchat": {
+    "description": "VD-26: the QChat tab in the client bottom bar."
+  },
+  "navOthers": "Others",
+  "@navOthers": {
+    "description": "VD-26: the Others tab in the client bottom bar."
+  },
+  "navCreateRequest": "New request",
+  "@navCreateRequest": {
+    "description": "VD-26: what a screen reader says for the centre + button, which starts a new notarisation request."
+  },
+  "othersTitle": "Others",
+  "@othersTitle": {
+    "description": "VD-26: the title of the Others screen."
+  },
+  "othersVerified": "Verified",
+  "@othersVerified": {
+    "description": "VD-26: the small chip beside the name on the Others account card, shown only when the identity is verified."
+  },
+  "othersSectionAppearance": "Appearance",
+  "@othersSectionAppearance": {
+    "description": "VD-26: category header on the Others screen."
+  },
+  "othersSectionSounds": "Sounds and vibration",
+  "@othersSectionSounds": {
+    "description": "VD-26: category header on the Others screen."
+  },
+  "othersSectionNotifications": "Notifications and privacy",
+  "@othersSectionNotifications": {
+    "description": "VD-26: category header on the Others screen."
+  },
+  "othersSectionAbout": "About us",
+  "@othersSectionAbout": {
+    "description": "VD-26: category header on the Others screen."
+  },
+  "othersMfa": "MFA",
+  "@othersMfa": {
+    "description": "VD-26: the Others row that opens the sign-in security (email code) setting."
+  },
+  "othersHelpMe": "Help me",
+  "@othersHelpMe": {
+    "description": "VD-26: the Others row that opens Help."
   }
 }

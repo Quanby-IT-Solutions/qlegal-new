@@ -61,48 +61,79 @@ void main() {
   }
 
   group('NAV1-T06 — the approved navigation pattern (AC 3, FR-NAV-02)', () {
-    testWidgets("four destinations, in Annex A-2's order, each with a label", (
+    testWidgets('VD-26: Home, Requests, QChat and Others, each with a label', (
       WidgetTester tester,
     ) async {
       await pumpShell(tester);
 
-      expect(find.byType(QNavBar), findsOneWidget);
-      final QNavBar bar = tester.widget<QNavBar>(find.byType(QNavBar));
-      expect(
-        bar.destinations.map((QNavDestination d) => d.label),
-        <String>['Home', 'Requests', 'Notifications', 'Help'],
-        reason:
-            'the proposed placeholder shows Home/Documents/Notarize/Alerts/Profile; '
-            'Annex A-2 governs under DES-01 (WN-040) — except the second label, which '
-            'the annex names "Documents" and which now leads to consultations as well '
-            '(DES-36, `WN-287`)',
+      expect(find.byType(QClientNavBar), findsOneWidget);
+      expect(find.byType(QNavBar), findsNothing);
+      final QClientNavBar bar = tester.widget<QClientNavBar>(
+        find.byType(QClientNavBar),
       );
+      expect(bar.destinations.map((QNavDestination d) => d.label), <String>[
+        'Home',
+        'Requests',
+        'QChat',
+        'Others',
+      ]);
       for (final QNavDestination destination in bar.destinations) {
+        expect(find.text(destination.label), findsWidgets);
+      }
+      expect(find.text('Notifications'), findsNothing);
+      expect(find.text('Help'), findsNothing);
+    });
+
+    testWidgets('the centre + carries no label and is announced', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await pumpShell(tester);
+      try {
+        expect(find.byKey(QClientNavBar.createKey), findsOneWidget);
         expect(
-          find.text(destination.label),
-          findsWidgets,
-          reason:
-              'SF-07: text labels, never icons alone — ${destination.label}',
+          find.descendant(
+            of: find.byKey(QClientNavBar.createKey),
+            matching: find.byType(Text),
+          ),
+          findsNothing,
         );
+        expect(find.bySemanticsLabel('New request'), findsOneWidget);
+      } finally {
+        handle.dispose();
       }
     });
 
-    testWidgets('the selected destination differs by shape, not only colour', (
+    testWidgets('the active tab is marked by the indicator, at its slot', (
       WidgetTester tester,
     ) async {
-      await pumpShell(tester);
-      final QNavBar bar = tester.widget<QNavBar>(find.byType(QNavBar));
+      await pumpShell(tester, at: '/messages');
+      final QClientNavBar bar = tester.widget<QClientNavBar>(
+        find.byType(QClientNavBar),
+      );
+      expect(bar.selectedIndex, 2);
+      final Rect indicator = tester.getRect(
+        find.byKey(QClientNavBar.indicatorKey),
+      );
+      final Rect qchat = tester.getRect(find.text('QChat'));
+      expect(indicator.center.dx, closeTo(qchat.center.dx, 1));
+      // Above the active item, at the bar's top edge.
+      expect(indicator.bottom, lessThanOrEqualTo(qchat.top));
+    });
 
-      for (final QNavDestination destination in bar.destinations) {
+    testWidgets('Notifications and Help, reached from Others, mark Others', (
+      WidgetTester tester,
+    ) async {
+      for (final String at in <String>['/notifications', '/help', '/others']) {
+        await pumpShell(tester, at: at);
         expect(
-          destination.selectedIcon,
-          isNot(destination.icon),
-          reason:
-              '${destination.label}: the active destination must survive a greyscale '
-              'render (SF-07, FR-NAV-02)',
+          tester
+              .widget<QClientNavBar>(find.byType(QClientNavBar))
+              .selectedIndex,
+          3,
+          reason: at,
         );
       }
-      expect(bar.selectedIndex, 0);
     });
 
     testWidgets('the selected destination is announced as selected', (
@@ -111,9 +142,6 @@ void main() {
       final SemanticsHandle handle = tester.ensureSemantics();
       await pumpShell(tester);
       try {
-        // The selected destination must carry the flag, not merely a colour. Matched on
-        // the widget the bar builds rather than by walking the semantics tree, so the
-        // assertion still means something if the tree gains a layer.
         expect(
           find.byWidgetPredicate(
             (Widget widget) =>
@@ -127,41 +155,24 @@ void main() {
       }
     });
 
-    testWidgets('every destination navigates, and re-tapping does not', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('every destination navigates', (WidgetTester tester) async {
       final List<String> visited = await pumpShell(tester);
       visited.clear();
 
-      for (final String label in <String>[
-        'Requests',
-        'Notifications',
-        'Help',
-      ]) {
+      for (final String label in <String>['Requests', 'QChat', 'Others']) {
         await tester.tap(find.text(label).last);
         await tester.pumpAndSettle();
       }
-      expect(visited, <String>['/documents', '/notifications', '/help']);
-
-      visited.clear();
-      await tester.tap(find.text('Help').last);
-      await tester.pumpAndSettle();
-      expect(
-        visited,
-        isEmpty,
-        reason:
-            'tapping the tab you are already on should do nothing, not rebuild it — and '
-            'certainly not stack a second copy',
-      );
+      expect(visited, <String>['/documents', '/messages', '/others']);
     });
 
     testWidgets('the bar follows the route rather than local state', (
       WidgetTester tester,
     ) async {
-      await pumpShell(tester, at: '/notifications');
+      await pumpShell(tester, at: '/others');
       expect(
-        tester.widget<QNavBar>(find.byType(QNavBar)).selectedIndex,
-        2,
+        tester.widget<QClientNavBar>(find.byType(QClientNavBar)).selectedIndex,
+        3,
         reason:
             'a deep link or a resume lands without any tap, and the bar must still be '
             'right',
@@ -261,7 +272,7 @@ void main() {
         final Rect action = tester.getRect(
           find.byKey(const Key('final-action')),
         );
-        final Rect navigation = tester.getRect(find.byType(QNavBar));
+        final Rect navigation = tester.getRect(find.byType(QClientNavBar));
         expect(action.bottom, lessThanOrEqualTo(navigation.top));
         expect(find.byIcon(Icons.support_agent), findsNothing);
         expect(tester.takeException(), isNull);

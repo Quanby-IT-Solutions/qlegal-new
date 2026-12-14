@@ -30,7 +30,11 @@ class MessagesScreen extends StatelessWidget {
     required this.onBack,
     this.onRefresh,
     this.onNewMessage,
+    this.showBack = true,
   });
+
+  /// VD-26: QChat is a tab, so its list draws no Back when nothing is under it.
+  final bool showBack;
 
   /// Newest activity first, as the client sorts them.
   final List<DmConversation> conversations;
@@ -80,8 +84,10 @@ class MessagesScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      QBackControl(label: l10n.commonBack, onPressed: onBack),
-                      const SizedBox(height: AppSpacing.xs),
+                      if (showBack) ...<Widget>[
+                        QBackControl(label: l10n.commonBack, onPressed: onBack),
+                        const SizedBox(height: AppSpacing.xs),
+                      ],
                       Semantics(
                         header: true,
                         child: Text(

@@ -5,7 +5,13 @@ enum NavDestination {
   home,
   documents,
   notifications,
-  help;
+  help,
+
+  /// VD-26 — the QChat tab of the client bar.
+  qchat,
+
+  /// VD-26 — the Others tab of the client bar.
+  others;
 
   /// The route a tab lands on.
   String get route => switch (this) {
@@ -13,6 +19,8 @@ enum NavDestination {
     NavDestination.documents => AppRoutes.documents,
     NavDestination.notifications => AppRoutes.notifications,
     NavDestination.help => AppRoutes.help,
+    NavDestination.qchat => AppRoutes.messages,
+    NavDestination.others => AppRoutes.others,
   };
 }
 
@@ -517,7 +525,16 @@ class RouteRegistry {
       // visitor has none.
       gate: RouteGate.session,
       helpTopic: 'help',
-      isFullScreen: true,
+      // VD-26: QChat is a tab of the client bar now.
+      destination: NavDestination.qchat,
+    ),
+    AppRoute(
+      name: 'others',
+      path: AppRoutes.others,
+      // A session, as Settings: a browse-only user must still change text size and sign out.
+      gate: RouteGate.session,
+      helpTopic: 'settings',
+      destination: NavDestination.others,
     ),
     AppRoute(
       name: 'help',

@@ -28,12 +28,12 @@ void main() {
       );
     });
 
-    test('the four tabs carry no route transition, and nothing else does', () {
+    test('the tab branches carry no route transition, and nothing else does', () {
       // Siblings have no direction between them; picking one invents a hierarchy the user
       // does not have. Four destinations, because Annex A-2's bar is binding at four.
       expect(
         RegExp('QPage.branch').allMatches(router).length,
-        4,
+        6,
         reason:
             'the tabs are StatefulShellRoute branches — QBranchSlider animates '
             'them, so the routes themselves must add nothing',

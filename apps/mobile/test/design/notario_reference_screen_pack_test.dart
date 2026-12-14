@@ -30,7 +30,8 @@ void main() {
     );
     // The ENP (notary) appointments tab is not a client screen, and this pack is the
     // client reference. Remove the exemption when a notary pack exists.
-    const Set<String> notInClientPack = <String>{'enp_appointments'};
+    // VD-26's Others tab has no reference frame yet.
+    const Set<String> notInClientPack = <String>{'enp_appointments', 'others'};
     expect(
       screens.map((NotarioScreenEntry screen) => screen.routeName).toSet(),
       RouteRegistry.routes

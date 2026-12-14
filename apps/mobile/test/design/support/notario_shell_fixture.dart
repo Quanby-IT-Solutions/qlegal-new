@@ -76,4 +76,6 @@ String _label(NavDestination destination) => switch (destination) {
   NavDestination.documents => 'Documents',
   NavDestination.notifications => 'Notifications',
   NavDestination.help => 'Help',
+  NavDestination.qchat => 'QChat',
+  NavDestination.others => 'Others',
 };
