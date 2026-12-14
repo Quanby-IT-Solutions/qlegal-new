@@ -197,19 +197,9 @@ class CheckResult {
 
 /// Everything the lobby knows about whether the user can join (VID-1).
 class SessionReadiness {
-  const SessionReadiness({
-    this.results = const <CheckResult>[],
-    this.hasConfirmedSelfView = false,
-    this.hasConfirmedAudio = false,
-  });
+  const SessionReadiness({this.results = const <CheckResult>[]});
 
   final List<CheckResult> results;
-
-  /// FR-VID-02 — confirmed by the user, **not** inferred from the camera check passing.
-  /// A preview nobody looked at is not a confirmation.
-  final bool hasConfirmedSelfView;
-
-  final bool hasConfirmedAudio;
 
   /// The same readiness with one check's result swapped out.
   ///
@@ -223,8 +213,6 @@ class SessionReadiness {
         if (existing.check != result.check) existing,
       result,
     ],
-    hasConfirmedSelfView: hasConfirmedSelfView,
-    hasConfirmedAudio: hasConfirmedAudio,
   );
 
   CheckResult? resultFor(ReadinessCheck check) {
@@ -328,13 +316,8 @@ class SessionReadiness {
   }
 
   /// FR-VID-03 / NFR-OFF-05 — whether the audio-only join may be taken.
-  ///
-  /// **Only the audio confirmation is asked for.** "Yes, I can see myself" is not something
-  /// a user without a camera can honestly answer, and requiring it would make this button
-  /// the very thing the rest of this screen exists to prevent: a control that cannot be
-  /// satisfied (WN-089).
   bool get canJoinAudioOnly =>
-      shouldOfferAudioOnly && hasConfirmedAudio && _audioOnlyBlocker == null;
+      shouldOfferAudioOnly && _audioOnlyBlocker == null;
 
   /// Why the audio-only action is unavailable — null when it is available (SF-08).
   String? audioOnlyBlockedReasonOf(AppL10n l10n) {
@@ -343,21 +326,12 @@ class SessionReadiness {
     if (blocker != null) {
       return l10n.vidReadinessBlockedBy(blocker.check.labelOf(l10n));
     }
-    // **Not `vidReadinessPending`**, which asks to be seen *and* heard. On this path there
-    // is nothing to see, so asking for it is the same defect as F2 one control along.
-    return l10n.vidAudioOnlyConfirmAudio;
+    return l10n.vidCheckChecking;
   }
 
-  /// FR-VID-03 — whether the single large join action may be taken.
-  ///
-  /// Both confirmations are required. The criterion puts them **before** joining, and the
-  /// reason is the user story: the meeting itself should just work, which it cannot if the
-  /// first anyone learns of a dead microphone is the notary asking why they are silent.
-  bool get canJoin =>
-      !isChecking &&
-      !hasBlockingFailure &&
-      hasConfirmedSelfView &&
-      hasConfirmedAudio;
+  /// FR-VID-03 — whether the single large join action may be taken. As web, the device
+  /// checks decide it; the user is not asked to confirm them by hand.
+  bool get canJoin => !isChecking && !hasBlockingFailure;
 
   /// Why Join is unavailable, in words the user can act on — null when it is available.
   ///
@@ -379,9 +353,9 @@ class SessionReadiness {
     if (canJoin) return null;
     // Still measuring: the confirmations cannot honestly be asked for yet, and naming a
     // failure that may not survive the next probe would be worse than the general line.
-    if (isChecking) return l10n.vidReadinessPending;
+    if (isChecking) return l10n.vidCheckChecking;
     final CheckResult? blocker = blockingFailure;
-    if (blocker == null) return l10n.vidReadinessPending;
+    if (blocker == null) return l10n.vidCheckChecking;
     return l10n.vidReadinessBlockedBy(blocker.check.labelOf(l10n));
   }
 }

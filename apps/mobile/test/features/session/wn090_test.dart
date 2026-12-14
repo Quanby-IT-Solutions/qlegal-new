@@ -27,8 +27,6 @@ void main() {
       onJoin: () {},
       onReschedule: () {},
       onRecheck: () {},
-      onConfirmSelfView: () {},
-      onConfirmAudio: () {},
       onBack: () {},
       onGetHelp: () {},
     ),

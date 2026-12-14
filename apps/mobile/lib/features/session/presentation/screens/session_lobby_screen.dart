@@ -25,8 +25,6 @@ class SessionLobbyScreen extends StatelessWidget {
     required this.onJoin,
     required this.onReschedule,
     required this.onRecheck,
-    required this.onConfirmSelfView,
-    required this.onConfirmAudio,
     required this.onBack,
     this.isAvailable = true,
     this.gate,
@@ -53,6 +51,9 @@ class SessionLobbyScreen extends StatelessWidget {
     this.clientName,
     this.enpName,
     this.isGuest = false,
+    this.isHybrid = false,
+    this.hasWitness = false,
+    this.witnessAt,
     this.acknowledgment,
     this.acknowledgmentPending = false,
   });
@@ -71,6 +72,13 @@ class SessionLobbyScreen extends StatelessWidget {
 
   /// An invited signer, who gets web's invitation sentence.
   final bool isGuest;
+
+  /// Web's "Hybrid" badge under the title.
+  final bool isHybrid;
+
+  /// Web's witness tile, with the witness's own slot where one is set.
+  final bool hasWitness;
+  final DateTime? witnessAt;
 
   /// What the lobby's own camera and microphone test can show (`WN-280`).
   ///
@@ -112,8 +120,6 @@ class SessionLobbyScreen extends StatelessWidget {
 
   final VoidCallback onReschedule;
   final VoidCallback onRecheck;
-  final VoidCallback onConfirmSelfView;
-  final VoidCallback onConfirmAudio;
   final VoidCallback onBack;
 
   /// Whether the video provider is wired at all (INT-04).
@@ -190,47 +196,15 @@ class SessionLobbyScreen extends StatelessWidget {
           bottom: false,
           child: Column(
             children: <Widget>[
-              // **Full width, at the page gutter** (MQA-13). The `Wrap` shrank to its
-              // two controls and the column centred it, so Back sat wherever the pair
-              // happened to start and `spaceBetween` had nothing to spread.
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppLayout.pageGutter,
                 ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    // **A floor, not only an arrangement.** `spaceBetween` distributes what
-                    // is spare, and a `Wrap` that shrink-wraps its children has none — so
-                    // Back and "Check again" rendered flush against each other, 0.0 dp
-                    // apart against SF-11's 8. The spacing is set from the rule so the
-                    // arrangement cannot take it away.
-                    spacing: AppSizing.minNeighbourSpacing,
-                    runSpacing: AppSizing.minNeighbourSpacing,
-                    children: <Widget>[
-                      QBackControl(label: l10n.commonBack, onPressed: onBack),
-                      if (isAvailable)
-                        QTapTarget(
-                          // Re-runs the four device checks; a bare `TextButton` would run
-                          // them once per tap.
-                          child: QSingleTap(
-                            action: onRecheck,
-                            builder:
-                                (
-                                  BuildContext context,
-                                  VoidCallback? activate,
-                                ) => TextButton.icon(
-                                  onPressed: activate,
-                                  icon: const Icon(
-                                    Icons.refresh,
-                                    size: AppSizing.iconSm,
-                                  ),
-                                  label: Text(l10n.vidCheckAgain),
-                                ),
-                          ),
-                        ),
-                    ],
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: QBackControl(
+                    label: l10n.commonBack,
+                    onPressed: onBack,
                   ),
                 ),
               ),
@@ -374,19 +348,45 @@ class SessionLobbyScreen extends StatelessWidget {
         entryAllowed &&
         !acknowledgmentPending &&
         !isEntering;
-    final bool stacksCompactRows =
-        MediaQuery.textScalerOf(
-          context,
-        ).scale(theme.textTheme.bodyMedium?.fontSize ?? AppSpacing.md) >=
-        (theme.textTheme.headlineLarge?.fontSize ?? AppSpacing.xxl);
-
-    // PAL-85: at large text the pinned panel took half the screen and pushed the
-    // readiness confirmations below it. The way out ("Book a new consultation" or
-    // "Reschedule") is not what this screen exists for, so from 150% text it leaves the
-    // pinned panel and closes the scrolling content instead; Join stays pinned.
-    final bool unpinsSecondary =
-        MediaQuery.textScalerOf(context).scale(AppSpacing.md) >=
-        AppSpacing.md * 1.5;
+    // Web's order: identity, place, devices. Battery and connection have no web row, so
+    // they appear only when there is something to say about them.
+    CheckResult resultOf(ReadinessCheck check) =>
+        readiness.resultFor(check) ?? CheckResult.checking(check);
+    Widget checkRow(ReadinessCheck check) => SessionLobbyCheckRow(
+      result: resultOf(check),
+      onOpenSettings: onOpenSettings,
+      onVerifyIdentity: onVerifyIdentity,
+      onRetry: onRecheck,
+      isVerifying: isVerifying,
+    );
+    final List<Widget> rows = <Widget>[
+      checkRow(ReadinessCheck.liveness),
+      checkRow(ReadinessCheck.location),
+      SessionLobbyMediaRow(
+        key: const Key('lobby-microphone-check'),
+        camera: resultOf(ReadinessCheck.camera),
+        microphone: resultOf(ReadinessCheck.microphone),
+        deviceCheck: deviceCheck,
+        isHost: isHost,
+        isConsultation: consultation != null,
+        onOpenSettings: onOpenSettings,
+        onRetest: onRecheck,
+      ),
+      ?acknowledgment,
+      for (final ReadinessCheck check in const <ReadinessCheck>[
+        ReadinessCheck.connection,
+        ReadinessCheck.battery,
+      ])
+        if (resultOf(check).state != CheckState.passed) checkRow(check),
+      KeyedSubtree(
+        key: const Key('lobby-last-readiness-check'),
+        child: LobbyRow(
+          key: const Key('lobby-session-open-row'),
+          state: entryAllowed ? CheckState.passed : CheckState.unknown,
+          title: entryAllowed ? 'Session open' : 'Session not open yet',
+        ),
+      ),
+    ];
     final Widget secondary = QButton.secondary(
       // A consultation cannot be moved; this opens a new request (CON-11).
       label: consultation == null
@@ -429,7 +429,9 @@ class SessionLobbyScreen extends StatelessWidget {
                 // is neither usable nor refused, and `isLoading` is what that state is
                 // called. `vidLobbyEntering` was already the loading sentence; it is read
                 // as one rather than pasted over the label of a dead button.
-                label: primaryActionLabel ?? l10n.vidLobbyJoin,
+                label:
+                    primaryActionLabel ??
+                    (consultation == null ? 'Enter REN' : 'Enter Consultation'),
                 icon: Icons.videocam_outlined,
                 // Non-null while entering: `isLoading` makes the control inert, which is
                 // what draws the spinner instead of a grey rectangle.
@@ -447,7 +449,7 @@ class SessionLobbyScreen extends StatelessWidget {
                           (acknowledgmentPending
                               ? 'Confirm the notarial acknowledgment before '
                                     'entering this session.'
-                              : l10n.vidReadinessPending),
+                              : l10n.vidCheckChecking),
                 analyticsAction: 'join_session',
               ),
               if (entryAllowed && entryMessage != null)
@@ -455,10 +457,6 @@ class SessionLobbyScreen extends StatelessWidget {
                   entryMessage!,
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
-              if (!unpinsSecondary) ...<Widget>[
-                const SizedBox(height: AppSizing.minNeighbourSpacing),
-                secondary,
-              ],
             ],
           ),
         ),
@@ -489,66 +487,7 @@ class SessionLobbyScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              // FR-VID-01 — the checks, each with its state in words and a one-line fix.
-              for (final ReadinessCheck check in ReadinessCheck.values)
-                KeyedSubtree(
-                  key: check == ReadinessCheck.microphone
-                      ? const Key('lobby-microphone-check')
-                      : check == ReadinessCheck.values.last
-                      ? const Key('lobby-last-readiness-check')
-                      : null,
-                  child: SessionLobbyCheckRow(
-                    result:
-                        readiness.resultFor(check) ??
-                        CheckResult.checking(check),
-                    onOpenSettings: onOpenSettings,
-                    onVerifyIdentity: onVerifyIdentity,
-                    isVerifying: isVerifying,
-                    stacksContent: stacksCompactRows,
-                  ),
-                ),
-              // FR-VID-02 — confirmed by the user, not inferred. A preview nobody looked
-              // at is not a check.
-              SessionLobbyConfirmation(
-                title: l10n.vidSelfViewTitle,
-                confirmLabel: l10n.vidSelfViewConfirm,
-                isConfirmed: readiness.hasConfirmedSelfView,
-                onConfirm: onConfirmSelfView,
-                analyticsAction: 'confirm_self_view',
-                // The picture the question is about (`WN-280`). Absent where the camera
-                // could not be opened — and the note then says so.
-                evidence: deviceCheck.selfView == null
-                    ? null
-                    : SessionLobbySelfView(
-                        view: deviceCheck.selfView!,
-                        semanticsLabel: sessionSelfViewLabel(
-                          l10n,
-                          isHost: isHost,
-                          isConsultation: consultation != null,
-                        ),
-                      ),
-                note: deviceCheck.cameraNoteOf(l10n, isHost: isHost),
-              ),
-              SessionLobbyConfirmation(
-                title: l10n.vidAudioTestTitle,
-                confirmLabel: l10n.vidAudioTestConfirm,
-                isConfirmed: readiness.hasConfirmedAudio,
-                onConfirm: onConfirmAudio,
-                analyticsAction: 'confirm_audio_test',
-                evidence: deviceCheck.isMicrophoneLive
-                    ? SessionLobbyLevelMeter(
-                        level: deviceCheck.level,
-                        isHearing: deviceCheck.hasHeardVoice,
-                      )
-                    : null,
-                note: deviceCheck.audioNoteOf(l10n, isHost: isHost),
-              ),
-              ?acknowledgment,
-              LobbyRow(
-                key: const Key('lobby-session-open-row'),
-                state: entryAllowed ? CheckState.passed : CheckState.unknown,
-                title: entryAllowed ? 'Session open' : 'Session not open yet',
-              ),
+              ...rows,
             ],
           ),
         ),
@@ -586,7 +525,7 @@ class SessionLobbyScreen extends StatelessWidget {
                   disabledReason:
                       (entryAllowed && !acknowledgmentPending) || isEntering
                       ? null
-                      : entryMessage ?? l10n.vidReadinessPending,
+                      : entryMessage ?? l10n.vidCheckChecking,
                   analyticsAction: 'join_audio_only',
                 ),
               ],
@@ -594,17 +533,15 @@ class SessionLobbyScreen extends StatelessWidget {
           ),
         ],
 
-        if (unpinsSecondary) ...<Widget>[
-          const SizedBox(height: AppSpacing.xl),
-          secondary,
-        ],
+        const SizedBox(height: AppSpacing.md),
+        secondary,
       ],
     );
   }
 
   /// The booking: what it is, when, and who is in it.
   Widget _summary(ThemeData theme, AppL10n l10n) {
-    final bool hasParties = clientName != null || enpName != null;
+    final bool hasParties = isGuest || clientName != null || enpName != null;
     return LobbyCard(
       key: const Key('lobby-session-summary'),
       child: Padding(
@@ -621,6 +558,16 @@ class SessionLobbyScreen extends StatelessWidget {
                 hint: 'Subject of this booking.',
               ),
               Text(appointmentTitle!, style: theme.textTheme.titleMedium),
+              if (isHybrid) ...<Widget>[
+                const SizedBox(height: AppSpacing.xs),
+                const Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: QStatusBadge(
+                    label: 'Hybrid',
+                    tone: QStatusTone.neutral,
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.sm),
             ],
             if (hasParties) ...<Widget>[
@@ -631,12 +578,25 @@ class SessionLobbyScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.xxs),
               LobbyParticipants(
                 tiles: <LobbyParticipantTile>[
-                  if (clientName != null)
+                  if (isGuest)
+                    const LobbyParticipantTile(
+                      role: 'You',
+                      name: 'Invited guest (you)',
+                    )
+                  else if (clientName != null)
                     LobbyParticipantTile(role: 'Client', name: clientName!),
                   if (enpName != null)
                     LobbyParticipantTile(
                       role: 'Electronic Notary Public',
                       name: enpName!,
+                    ),
+                  if (hasWitness)
+                    LobbyParticipantTile(
+                      role: 'Witness',
+                      name: 'Expected in session',
+                      detail: witnessAt == null
+                          ? null
+                          : PhFormats.dateTime(witnessAt!),
                     ),
                 ],
               ),

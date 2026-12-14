@@ -92,10 +92,12 @@ class LobbyParticipantTile extends StatelessWidget {
     super.key,
     required this.role,
     required this.name,
+    this.detail,
   });
 
   final String role;
   final String name;
+  final String? detail;
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +123,13 @@ class LobbyParticipantTile extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xxs),
             Text(name, style: theme.textTheme.titleSmall),
+            if (detail != null)
+              Text(
+                detail!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
           ],
         ),
       ),
@@ -147,18 +156,31 @@ class LobbyParticipants extends StatelessWidget {
         children: tiles,
       );
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.xs,
       children: <Widget>[
-        for (final LobbyParticipantTile tile in tiles) Expanded(child: tile),
+        for (int i = 0; i < tiles.length; i += 2)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.xs,
+            children: <Widget>[
+              Expanded(child: tiles[i]),
+              Expanded(
+                child: i + 1 < tiles.length
+                    ? tiles[i + 1]
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
       ],
     );
   }
 }
 
-/// The 24dp mark that leads a checklist row (web's `LobbyCheckRowIcon`). Each state has
-/// its own shape, so it survives a greyscale render (SF-07). Nothing animates.
+/// The 24dp round mark that leads a checklist row, as web's `LobbyCheckRowIcon`: a
+/// filled tick, a filled "!", or a ring. Each state has its own shape, so it survives a
+/// greyscale render (SF-07). Nothing animates.
 class LobbyStateMark extends StatelessWidget {
   const LobbyStateMark({super.key, required this.state});
 
@@ -167,18 +189,36 @@ class LobbyStateMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final QSemanticColors semantic = context.semanticColors;
-    final (Color colour, IconData icon) = switch (state) {
-      CheckState.passed => (semantic.success, Icons.check_circle),
-      CheckState.failed => (theme.colorScheme.error, Icons.error),
-      CheckState.checking => (
-        theme.colorScheme.primary,
-        Icons.pending_outlined,
-      ),
-      CheckState.unknown => (semantic.warning, Icons.radio_button_unchecked),
+    final Color? fill = switch (state) {
+      CheckState.passed => context.semanticColors.success,
+      CheckState.failed => theme.colorScheme.error,
+      CheckState.checking || CheckState.unknown => null,
     };
     return ExcludeSemantics(
-      child: Icon(icon, size: AppSizing.iconMd, color: colour),
+      child: Container(
+        width: AppSizing.iconMd,
+        height: AppSizing.iconMd,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: fill,
+          border: fill != null
+              ? null
+              : Border.all(
+                  width: state == CheckState.checking ? 3 : 2,
+                  color: state == CheckState.checking
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.outline,
+                ),
+        ),
+        child: fill == null
+            ? null
+            : Icon(
+                state == CheckState.passed ? Icons.check : Icons.priority_high,
+                size: AppSizing.iconSm,
+                color: theme.colorScheme.surface,
+              ),
+      ),
     );
   }
 }
@@ -273,25 +313,14 @@ class SessionLobbyCheckRow extends StatelessWidget {
     required this.onOpenSettings,
     required this.onVerifyIdentity,
     required this.isVerifying,
-    required this.stacksContent,
+    this.onRetry,
   });
 
   final CheckResult result;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onVerifyIdentity;
+  final VoidCallback? onRetry;
   final bool isVerifying;
-  final bool stacksContent;
-
-  /// The icon for a row: what is being checked, never how it went. The badge beside it
-  /// carries the state, so a status glyph here either repeats it or contradicts it.
-  static String _iconFor(ReadinessCheck check) => switch (check) {
-    ReadinessCheck.camera => QIcons.camera,
-    ReadinessCheck.microphone => QIcons.microphone,
-    ReadinessCheck.connection => QIcons.trackStatus,
-    ReadinessCheck.battery => QIcons.battery,
-    ReadinessCheck.location => QIcons.notary,
-    ReadinessCheck.liveness => QIcons.liveness,
-  };
 
   static Color _colourFor(BuildContext context, CheckState state) =>
       switch (state) {
@@ -308,56 +337,82 @@ class SessionLobbyCheckRow extends StatelessWidget {
     final String name = result.check.labelOf(l10n);
     final String state = result.stateLabelOf(l10n);
     final String? fix = result.fixOf(l10n);
+    final bool canRetry =
+        onRetry != null &&
+        !result.needsVerification &&
+        (result.state == CheckState.failed ||
+            result.state == CheckState.unknown);
 
-    return Semantics(
-      label: QSemantics.spoken(<String>[name, state, ?fix]),
-      excludeSemantics: true,
-      child: LobbyRow(
-        state: result.state,
-        title: name,
-        status: Text(
-          state,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: _colourFor(context, result.state),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        // At large text the words need the width more than the picture does.
-        trailing: stacksContent
-            ? null
-            : QIcon(_iconFor(result.check), size: AppSizing.iconSm),
-        children: <Widget>[
-          if (stacksContent)
-            QIcon(_iconFor(result.check), size: AppSizing.iconSm),
-          if (fix != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.xxs),
-            Text(fix, style: theme.textTheme.bodySmall),
+    return LobbyRow(
+      state: result.state,
+      title: name,
+      // The words are spoken as one phrase; the buttons under them keep their own.
+      status: Semantics(
+        label: QSemantics.spoken(<String>[name, state, ?fix]),
+        excludeSemantics: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              state,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: _colourFor(context, result.state),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (fix != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.xxs),
+              Text(fix, style: theme.textTheme.bodySmall),
+            ],
           ],
-          if (result.needsSettings && onOpenSettings != null)
-            QTapTarget(
-              child: TextButton.icon(
-                onPressed: onOpenSettings,
-                icon: const Icon(
-                  Icons.settings_outlined,
-                  size: AppSizing.iconSm,
-                ),
-                label: Text(l10n.vidOpenSettings),
-              ),
-            ),
-          if (result.needsVerification && onVerifyIdentity != null)
-            QTapTarget(
-              child: TextButton.icon(
-                onPressed: isVerifying ? null : onVerifyIdentity,
-                icon: const Icon(Icons.badge_outlined, size: AppSizing.iconSm),
-                label: Text(
-                  isVerifying
-                      ? l10n.vidLivenessOpening
-                      : l10n.vidLivenessVerify,
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
+      children: <Widget>[
+        Wrap(
+          spacing: AppSizing.minNeighbourSpacing,
+          runSpacing: AppSizing.minNeighbourSpacing,
+          children: <Widget>[
+            if (result.needsSettings && onOpenSettings != null)
+              QTapTarget(
+                child: TextButton.icon(
+                  onPressed: onOpenSettings,
+                  icon: const Icon(
+                    Icons.settings_outlined,
+                    size: AppSizing.iconSm,
+                  ),
+                  label: Text(l10n.vidOpenSettings),
+                ),
+              ),
+            if (result.needsVerification && onVerifyIdentity != null)
+              QTapTarget(
+                child: TextButton.icon(
+                  onPressed: isVerifying ? null : onVerifyIdentity,
+                  icon: const Icon(
+                    Icons.badge_outlined,
+                    size: AppSizing.iconSm,
+                  ),
+                  label: Text(
+                    isVerifying
+                        ? l10n.vidLivenessOpening
+                        : l10n.vidLivenessVerify,
+                  ),
+                ),
+              ),
+            if (canRetry)
+              QTapTarget(
+                child: QSingleTap(
+                  action: onRetry!,
+                  builder: (BuildContext context, VoidCallback? activate) =>
+                      TextButton.icon(
+                        onPressed: activate,
+                        icon: const Icon(Icons.refresh, size: AppSizing.iconSm),
+                        label: Text(l10n.vidCheckAgain),
+                      ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -425,77 +480,182 @@ class LobbyDeviceCheck {
   }
 }
 
-/// A readiness confirmation explicitly supplied by the user.
-///
-/// **It now has something to confirm** (`WN-280`). The question and the button were the
-/// whole check: "Can you see yourself?" over a card with no picture in it, and "can we
-/// hear you?" over a card that heard nothing. [evidence] is the live camera or the live
-/// meter, drawn between the question and the answer, so the user is vouching for
-/// something the app has actually shown them — which is what FR-VID-02 asks for.
-class SessionLobbyConfirmation extends StatelessWidget {
-  const SessionLobbyConfirmation({
+/// Web's single "Camera and microphone" row: a small self-view, the microphone meter and
+/// "Test again". Ready comes from the device checks; nothing is confirmed by hand.
+class SessionLobbyMediaRow extends StatelessWidget {
+  const SessionLobbyMediaRow({
     super.key,
-    required this.title,
-    required this.confirmLabel,
-    required this.isConfirmed,
-    required this.onConfirm,
-    required this.analyticsAction,
-    this.evidence,
-    this.note,
+    required this.camera,
+    required this.microphone,
+    required this.deviceCheck,
+    required this.isHost,
+    required this.isConsultation,
+    required this.onOpenSettings,
+    required this.onRetest,
   });
 
-  final String title;
-  final String confirmLabel;
-  final bool isConfirmed;
-  final VoidCallback onConfirm;
-  final String analyticsAction;
+  final CheckResult camera;
+  final CheckResult microphone;
+  final LobbyDeviceCheck deviceCheck;
+  final bool isHost;
+  final bool isConsultation;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback onRetest;
 
-  /// What the user is being asked to judge: the camera, or the microphone's meter.
-  /// Null draws the card as it was — which is what happens where no test could run.
-  final Widget? evidence;
-
-  /// One line under the evidence, saying what the app itself can tell: that it is still
-  /// opening the camera, that it can hear you, or that the test could not start.
-  final String? note;
+  static const double _thumbnail = 56;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final List<CheckState> states = <CheckState>[
+      camera.state,
+      microphone.state,
+    ];
+    final CheckState state = states.contains(CheckState.failed)
+        ? CheckState.failed
+        : states.contains(CheckState.checking)
+        ? CheckState.checking
+        : states.every((CheckState s) => s == CheckState.passed)
+        ? CheckState.passed
+        : CheckState.unknown;
+    final List<String> fixes = <String>{
+      ?camera.fixOf(l10n),
+      ?microphone.fixOf(l10n),
+    }.toList();
+    // A failed or unrun check says so first, then the fix, as the other rows do.
+    final String status = switch (state) {
+      CheckState.passed =>
+        'Camera and microphone are on. Speak to confirm the meter moves.',
+      CheckState.checking => l10n.vidCheckChecking,
+      CheckState.failed => l10n.vidCheckFailed,
+      CheckState.unknown => l10n.vidCheckUnknown,
+    };
+    final String? cameraNote = deviceCheck.cameraNoteOf(l10n, isHost: isHost);
+    final String? audioNote = deviceCheck.audioNoteOf(l10n, isHost: isHost);
+
     return LobbyRow(
-      state: isConfirmed ? CheckState.passed : CheckState.unknown,
-      title: title,
-      children: <Widget>[
-        if (evidence != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.sm),
-          evidence!,
+      state: state,
+      title: 'Camera and microphone',
+      status: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            status,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: state == CheckState.failed
+                  ? theme.colorScheme.error
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          for (final String fix in fixes)
+            Text(fix, style: theme.textTheme.bodySmall),
         ],
-        if (note != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.xs),
-          // A live region: "we can hear you" arrives while the user is speaking, and a
-          // screen reader must say so rather than leave the meter as the only report
-          // (SF-30 — the bars are not readable).
+      ),
+      children: <Widget>[
+        const SizedBox(height: AppSpacing.xs),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            SizedBox(
+              width: _thumbnail,
+              height: _thumbnail,
+              child: ClipRRect(
+                borderRadius: AppRadius.controlAll,
+                child: ColoredBox(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  child: deviceCheck.selfView == null
+                      ? const Center(
+                          child: QIcon(QIcons.camera, size: AppSizing.iconSm),
+                        )
+                      : Semantics(
+                          label: sessionSelfViewLabel(
+                            l10n,
+                            isHost: isHost,
+                            isConsultation: isConsultation,
+                          ),
+                          image: true,
+                          excludeSemantics: true,
+                          child: deviceCheck.selfView,
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Microphone', style: theme.textTheme.labelLarge),
+                  Text(
+                    deviceCheck.isMicrophoneLive
+                        ? 'Receiving audio'
+                        : 'Waiting for access',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: deviceCheck.isMicrophoneLive
+                          ? context.semanticColors.success
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (deviceCheck.isMicrophoneLive) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xxs),
+                    SessionLobbyLevelMeter(
+                      level: deviceCheck.level,
+                      isHearing: deviceCheck.hasHeardVoice,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+        for (final String note in <String>[
+          ?cameraNote,
+          ?audioNote,
+        ]) ...<Widget>[
+          const SizedBox(height: AppSpacing.xxs),
+          // A live region: "we can hear you" arrives while the user is speaking (SF-30).
           Semantics(
             liveRegion: true,
             child: Text(
-              note!,
+              note,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ),
         ],
-        const SizedBox(height: AppSpacing.xs),
-        if (isConfirmed)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: QStatusBadge(label: confirmLabel, tone: QStatusTone.success),
-          )
-        else
-          QButton.secondary(
-            label: confirmLabel,
-            onPressed: onConfirm,
-            analyticsAction: analyticsAction,
-          ),
+        const SizedBox(height: AppSizing.minNeighbourSpacing),
+        Wrap(
+          spacing: AppSizing.minNeighbourSpacing,
+          runSpacing: AppSizing.minNeighbourSpacing,
+          children: <Widget>[
+            if ((camera.needsSettings || microphone.needsSettings) &&
+                onOpenSettings != null)
+              QTapTarget(
+                child: TextButton.icon(
+                  onPressed: onOpenSettings,
+                  icon: const Icon(
+                    Icons.settings_outlined,
+                    size: AppSizing.iconSm,
+                  ),
+                  label: Text(l10n.vidOpenSettings),
+                ),
+              ),
+            QTapTarget(
+              child: QSingleTap(
+                action: onRetest,
+                builder: (BuildContext context, VoidCallback? activate) =>
+                    TextButton.icon(
+                      key: const Key('lobby-media-retest'),
+                      onPressed: activate,
+                      icon: const Icon(Icons.refresh, size: AppSizing.iconSm),
+                      label: const Text('Test again'),
+                    ),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -514,42 +674,6 @@ String sessionSelfViewLabel(
     : isConsultation
     ? l10n.vidSelfViewLabelConsultation
     : l10n.vidSelfViewLabel;
-
-/// The self-view: this device's camera, as the notary will see it (FR-VID-02).
-///
-/// **A fixed frame, not a fixed-height text box.** DES-20 forbids the second; this is a
-/// picture, and a picture that reflows with the font scale is a picture that disappears on
-/// the phone of the user who most needs to see it. The frame keeps its shape and the card
-/// around it grows.
-class SessionLobbySelfView extends StatelessWidget {
-  const SessionLobbySelfView({
-    super.key,
-    required this.view,
-    required this.semanticsLabel,
-  });
-
-  /// The live camera, built by the route so this file imports no SDK.
-  final Widget view;
-
-  final String semanticsLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    return Semantics(
-      label: semanticsLabel,
-      image: true,
-      excludeSemantics: true,
-      child: ClipRRect(
-        borderRadius: AppRadius.cardAll,
-        child: ColoredBox(
-          color: theme.colorScheme.surfaceContainerHighest,
-          child: AspectRatio(aspectRatio: 4 / 3, child: view),
-        ),
-      ),
-    );
-  }
-}
 
 /// What the microphone is hearing, right now (FR-VID-02).
 ///

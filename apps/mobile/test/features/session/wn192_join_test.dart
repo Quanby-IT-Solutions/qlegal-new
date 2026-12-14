@@ -163,17 +163,6 @@ void main() {
 
           // FR-VID-02 — both confirmations come before Join, and neither is inferred from a
           // check passing. A preview nobody looked at is not a confirmation.
-          for (final String label in <String>[
-            'Yes, I can see myself',
-            'Yes, I can be heard',
-          ]) {
-            final Finder button = find.text(label);
-            expect(button, findsOneWidget, reason: label);
-            await tester.ensureVisible(button);
-            await tester.pumpAndSettle();
-            await tester.tap(button);
-            await tester.pumpAndSettle();
-          }
 
           final screen = tester.widget<SessionLobbyScreen>(
             find.byType(SessionLobbyScreen),
@@ -184,9 +173,7 @@ void main() {
             reason:
                 '${screen.readiness.results.map((r) => '${r.check}: ${r.state} ${r.failure}').join(', ')} ${screen.entryMessage}',
           );
-          final Finder join = find.text(
-            isEnp ? 'Start session' : 'Join session',
-          );
+          final Finder join = find.text(isEnp ? 'Start REN' : 'Enter REN');
           expect(join, findsOneWidget, reason: 'the lobby must offer a way in');
           await tester.ensureVisible(join);
           await tester.pumpAndSettle();
@@ -279,18 +266,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      for (final String label in <String>[
-        'Yes, I can see myself',
-        'Yes, I can be heard',
-      ]) {
-        await tester.ensureVisible(find.text(label));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(label));
-        await tester.pumpAndSettle();
-      }
-      await tester.ensureVisible(find.text('Join session'));
+      await tester.ensureVisible(find.text('Enter REN'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Join session'));
+      await tester.tap(find.text('Enter REN'));
       await tester.pumpAndSettle();
 
       expect(

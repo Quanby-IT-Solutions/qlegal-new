@@ -529,8 +529,6 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       setState(
         () => _readiness = SessionReadiness(
           results: ReadinessCheck.values.map(CheckResult.checking).toList(),
-          hasConfirmedSelfView: _readiness.hasConfirmedSelfView,
-          hasConfirmedAudio: _readiness.hasConfirmedAudio,
         ),
       );
 
@@ -571,13 +569,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       _gateAnswered = false;
 
       if (!mounted) return;
-      setState(
-        () => _readiness = SessionReadiness(
-          results: results,
-          hasConfirmedSelfView: _readiness.hasConfirmedSelfView,
-          hasConfirmedAudio: _readiness.hasConfirmedAudio,
-        ),
-      );
+      setState(() => _readiness = SessionReadiness(results: results));
     } finally {
       _checking = false;
     }
@@ -1246,6 +1238,9 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         clientName: _appointment?.clientName,
         enpName: _appointment?.enpName,
         isGuest: _decision?.participantRole == 'guest_signer',
+        isHybrid: _appointment?.sessionMode == SessionMode.hybrid,
+        hasWitness: _appointment?.signerSlots.containsKey('witness') ?? false,
+        witnessAt: _appointment?.signerSlots['witness'],
         acknowledgmentPending: _acknowledgmentPending,
         acknowledgment: switch (_acknowledgment) {
           null => null,
@@ -1266,12 +1261,11 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
             ? _joinFailure
             : gateCopy?.body ?? refused.detail,
         onJoin: _join,
-        primaryActionLabel: _hostEntry?.needsStart == true
-            ? context.l10n.vidLobbyStart
-            : (_hostEntry?.isAssignedEnp == true ||
-                  _decision?.participantRole == 'enp')
-            ? context.l10n.vidRejoin
-            : null,
+        primaryActionLabel: _hostEntry?.needsStart != true
+            ? null
+            : _consultation != null
+            ? 'Start Consultation'
+            : 'Start REN',
         audioOnlyActionLabel: _hostEntry?.needsStart == true
             ? context.l10n.vidLobbyStartAudioOnly
             : null,
@@ -1304,20 +1298,6 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
           isMicrophoneLive: _preview.hasMicrophone,
           level: _preview.level,
           hasHeardVoice: _preview.hasHeardVoice,
-        ),
-        onConfirmSelfView: () => setState(
-          () => _readiness = SessionReadiness(
-            results: _readiness.results,
-            hasConfirmedSelfView: true,
-            hasConfirmedAudio: _readiness.hasConfirmedAudio,
-          ),
-        ),
-        onConfirmAudio: () => setState(
-          () => _readiness = SessionReadiness(
-            results: _readiness.results,
-            hasConfirmedSelfView: _readiness.hasConfirmedSelfView,
-            hasConfirmedAudio: true,
-          ),
         ),
         onBack: () => context.go(AppRoutes.home),
         onOpenSettings: _openDeviceSettings,
