@@ -1403,10 +1403,27 @@ class HttpRequestClient implements RequestClient {
       if (existing != null) return existing;
     }
 
+    // VD-29 step 4: the Document details step sets signers per document.
+    final bool perDocumentSigners =
+        !isConsultation &&
+        draft.documents.any(
+          (RequestDocument d) =>
+              d.effectiveSignerCount > 1 || d.requesterNotSigner,
+        );
     final Map<String, Object?>? signingDetails =
-        !isConsultation && draft.needsSigningDetails
+        !isConsultation && draft.needsSigningDetails && !perDocumentSigners
         ? await _signingDetails(draft)
         : null;
+    final String? signerProfileName = perDocumentSigners
+        ? await _signerProfileName()
+        : null;
+    Map<String, Object?>? detailsFor(RequestDocument document) {
+      if (signerProfileName == null) return signingDetails;
+      final bool notSigner = document.requesterNotSigner;
+      final int count = document.effectiveSignerCount;
+      if (count <= 1 && !notSigner) return null;
+      return _signingDetailsFor(signerProfileName, count, notSigner);
+    }
 
     // **"Consultation" when there is nothing to name it after**, which is exactly what
     // `resolveUploadRequestTitle` sends for a documentless consultation on web. Not a
@@ -1467,7 +1484,7 @@ class HttpRequestClient implements RequestClient {
                 if (document.purpose.trim() case final String purpose
                     when purpose.isNotEmpty)
                   'purposeOfNotarization': purpose,
-                'signingDetails': ?signingDetails,
+                'signingDetails': ?detailsFor(document),
                 // **`documentType` is absent, not empty** (NPR-1). The ENP sets it when they
                 // send the quote. Sending a client-chosen value here is what made mobile ask
                 // the question at all, and the answer was overwritten at quote time anyway.
@@ -1531,8 +1548,25 @@ class HttpRequestClient implements RequestClient {
     final Object? profile = (await _dio.get<Object?>(profileEndpoint)).data;
     final String name = _profileName(profile);
     if (name.isEmpty) throw FailureMapper.of(FailureKind.server);
-    final bool notSigner = draft.requesterNotSigner;
-    final int count = draft.signerCount;
+    return _signingDetailsFor(
+      name,
+      draft.signerCount,
+      draft.requesterNotSigner,
+    );
+  }
+
+  Future<String> _signerProfileName() async {
+    final Object? profile = (await _dio.get<Object?>(profileEndpoint)).data;
+    final String name = _profileName(profile);
+    if (name.isEmpty) throw FailureMapper.of(FailureKind.server);
+    return name;
+  }
+
+  Map<String, Object?> _signingDetailsFor(
+    String name,
+    int count,
+    bool notSigner,
+  ) {
     return <String, Object?>{
       'mode': 'live',
       'partyStructure': count + (notSigner ? 1 : 0) > 1

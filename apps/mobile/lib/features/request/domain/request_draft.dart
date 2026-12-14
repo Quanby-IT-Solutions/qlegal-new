@@ -181,7 +181,23 @@ class RequestDocument {
     this.mimeType,
     this.sizeBytes = 0,
     this.purpose = '',
+    this.signerCount,
+    this.requesterNotSigner = false,
+    this.detailsSet = false,
   });
+
+  /// VD-29 step 4: how many people sign this document, counting the client unless
+  /// [requesterNotSigner]. Null until the Document details step sets it.
+  final int? signerCount;
+
+  /// VD-29 step 4: "I am not a signer" for this document. Only meaningful with 2+ signers.
+  final bool requesterNotSigner;
+
+  /// VD-29 step 4: true once "Next document" (or "Send request") saved this document.
+  final bool detailsSet;
+
+  /// The signer count shown on the Document details step.
+  int get effectiveSignerCount => signerCount ?? 1;
 
   /// Why the client needs it notarized (FLOW-5), sent as `purposeOfNotarization` and
   /// written to the notarial register. Required on a notarization, as on web.
@@ -206,6 +222,9 @@ class RequestDocument {
     mimeType: mimeType,
     sizeBytes: sizeBytes,
     purpose: purpose,
+    signerCount: signerCount,
+    requesterNotSigner: requesterNotSigner,
+    detailsSet: detailsSet,
   );
 
   RequestDocument withPurpose(String next) => RequestDocument(
@@ -214,7 +233,34 @@ class RequestDocument {
     mimeType: mimeType,
     sizeBytes: sizeBytes,
     purpose: next,
+    signerCount: signerCount,
+    requesterNotSigner: requesterNotSigner,
+    detailsSet: detailsSet,
   );
+
+  /// VD-29 step 4: this document with its signer details. Dropping below 2 signers
+  /// clears "I am not a signer".
+  RequestDocument withSigners({
+    int? signerCount,
+    bool? requesterNotSigner,
+    bool? detailsSet,
+  }) {
+    final int count = (signerCount ?? effectiveSignerCount).clamp(
+      1,
+      RequestDraft.maxSigners,
+    );
+    return RequestDocument(
+      fileObjectIds: fileObjectIds,
+      title: title,
+      mimeType: mimeType,
+      sizeBytes: sizeBytes,
+      purpose: purpose,
+      signerCount: count,
+      requesterNotSigner:
+          count >= 2 && (requesterNotSigner ?? this.requesterNotSigner),
+      detailsSet: detailsSet ?? this.detailsSet,
+    );
+  }
 
   bool get hasPurpose => purpose.trim().isNotEmpty;
 
@@ -224,6 +270,9 @@ class RequestDocument {
     'mimeType': mimeType,
     'sizeBytes': sizeBytes,
     'purpose': purpose,
+    if (signerCount != null) 'signerCount': signerCount,
+    if (requesterNotSigner) 'requesterNotSigner': true,
+    if (detailsSet) 'detailsSet': true,
   };
 
   static RequestDocument? fromJson(Object? raw) {
@@ -236,6 +285,9 @@ class RequestDocument {
       mimeType: raw['mimeType'] as String?,
       sizeBytes: (raw['sizeBytes'] as num?)?.toInt() ?? 0,
       purpose: raw['purpose'] as String? ?? '',
+      signerCount: (raw['signerCount'] as num?)?.toInt(),
+      requesterNotSigner: raw['requesterNotSigner'] == true,
+      detailsSet: raw['detailsSet'] == true,
     );
   }
 
@@ -246,6 +298,9 @@ class RequestDocument {
       other.mimeType == mimeType &&
       other.sizeBytes == sizeBytes &&
       other.purpose == purpose &&
+      other.signerCount == signerCount &&
+      other.requesterNotSigner == requesterNotSigner &&
+      other.detailsSet == detailsSet &&
       _sameIds(other.fileObjectIds, fileObjectIds);
 
   @override
