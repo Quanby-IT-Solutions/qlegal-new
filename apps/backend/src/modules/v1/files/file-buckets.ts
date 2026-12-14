@@ -152,6 +152,8 @@ export function assertMimeAllowedForBucket(bucket: QlegalFileBucket, mime: strin
 		if (
 			m === "application/pdf" ||
 			m === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+			// VD-28: Office documents are accepted so they can be converted to PDF on ingest.
+			CONVERTIBLE_OFFICE_MIMES.has(m) ||
 			isImageMime(m)
 		) {
 			return
@@ -169,6 +171,26 @@ export function assertMimeAllowedForBucket(bucket: QlegalFileBucket, mime: strin
 	}
 	throw new BadRequestException(`MIME type "${mime}" is not allowed for bucket "${bucket}"`)
 }
+
+/**
+ * VD-28 — Office documents other than DOCX that the documents bucket accepts so the upload
+ * ingest can convert them to PDF (Gotenberg). Kept here, not imported, so this module stays
+ * free of other files' imports.
+ */
+export const CONVERTIBLE_OFFICE_MIMES: ReadonlySet<string> = new Set([
+	"application/msword",
+	"application/vnd.oasis.opendocument.text",
+	"application/rtf",
+	"application/x-rtf",
+	"text/rtf",
+	"text/plain",
+	"application/vnd.ms-excel",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	"application/vnd.oasis.opendocument.spreadsheet",
+	"application/vnd.ms-powerpoint",
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	"application/vnd.oasis.opendocument.presentation",
+])
 
 export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
