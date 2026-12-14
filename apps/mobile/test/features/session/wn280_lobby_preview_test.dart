@@ -223,8 +223,6 @@ void main() {
             onJoin: () {},
             onReschedule: () {},
             onRecheck: () {},
-            onConfirmSelfView: () {},
-            onConfirmAudio: () {},
             onBack: () {},
             deviceCheck: deviceCheck,
           ),
@@ -279,17 +277,13 @@ void main() {
       await tester.pump();
 
       expect(find.byType(SessionLobbyLevelMeter), findsNothing);
-      // Both confirmations are still offered: a check that could not run says nothing
-      // about the equipment, and must not strand a user whose camera is fine.
-      for (final String label in <String>[
-        'Yes, I can see myself',
-        'Yes, I can be heard',
-      ]) {
-        final Finder button = find.text(label);
-        expect(button, findsOneWidget, reason: label);
-        await tester.ensureVisible(button);
-        await tester.pump();
-      }
+      // A check that could not run says nothing about the equipment, and must not
+      // strand a user whose camera is fine.
+      final SessionLobbyScreen screen = tester.widget<SessionLobbyScreen>(
+        find.byType(SessionLobbyScreen),
+      );
+      expect(screen.readiness.hasBlockingFailure, isFalse);
+      expect(find.text('Test again'), findsOneWidget);
     });
   });
 

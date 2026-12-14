@@ -91,9 +91,7 @@ void main() {
   /// covers which control is drawn when, and the two confirmations are a precondition of
   /// Join rather than the subject of this file.
   Future<void> join(WidgetTester tester) async {
-    screenOf(tester).onConfirmSelfView();
     await tester.pump();
-    screenOf(tester).onConfirmAudio();
     await tester.pump();
     screenOf(tester).onJoin();
     await tester.pumpAndSettle();

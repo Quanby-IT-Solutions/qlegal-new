@@ -53,8 +53,6 @@ void main() {
         const CheckResult.passed(ReadinessCheck.liveness),
         location,
       ],
-      hasConfirmedSelfView: true,
-      hasConfirmedAudio: true,
     );
 
     test('a refused jurisdiction blocks the join, as liveness does', () {
@@ -278,8 +276,6 @@ void main() {
       final SessionLobbyScreen screen = tester.widget<SessionLobbyScreen>(
         find.byType(SessionLobbyScreen),
       );
-      screen.onConfirmSelfView();
-      screen.onConfirmAudio();
       await tester.pumpAndSettle();
       screen.onJoin();
       await tester.pumpAndSettle();

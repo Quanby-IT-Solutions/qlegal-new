@@ -75,21 +75,20 @@ void main() {
     onBack: () {},
   );
 
-  Widget lobby({bool confirmed = true}) => SessionLobbyScreen(
+  Widget lobby({bool ready = true}) => SessionLobbyScreen(
     readiness: SessionReadiness(
-      results: const <CheckResult>[
-        CheckResult.passed(ReadinessCheck.camera),
-        CheckResult.passed(ReadinessCheck.microphone),
+      results: <CheckResult>[
+        if (ready)
+          const CheckResult.passed(ReadinessCheck.camera)
+        else
+          const CheckResult.checking(ReadinessCheck.camera),
+        const CheckResult.passed(ReadinessCheck.microphone),
       ],
-      hasConfirmedSelfView: confirmed,
-      hasConfirmedAudio: confirmed,
     ),
     scheduledAt: DateTime.now(),
     onJoin: () {},
     onReschedule: () {},
     onRecheck: () {},
-    onConfirmSelfView: () {},
-    onConfirmAudio: () {},
     onBack: () {},
     consultation: LobbyConsultation(
       closesAt: DateTime.now().add(const Duration(hours: 1)),
@@ -129,7 +128,7 @@ void main() {
     'PAL85-T03: at 200% the lobby pins only Join and its reason; the way out '
     'moves into the content, after the readiness checks',
     (WidgetTester tester) async {
-      await pumpWithPill(tester, lobby(confirmed: false));
+      await pumpWithPill(tester, lobby(ready: false));
       final Finder region = find.byKey(const Key('q-form-action-region'));
       expect(
         find.descendant(
@@ -144,10 +143,7 @@ void main() {
               find.descendant(of: region, matching: find.byType(Text)),
             )
             .map((Text t) => t.data),
-        <String>[
-          'Join session',
-          'Confirm you can be seen and heard before joining.',
-        ],
+        <String>['Enter Consultation', 'Checking'],
       );
       // Still reachable, at the end of the scrolling content.
       final Finder bookNew = find.text('Book a new consultation');
@@ -158,7 +154,7 @@ void main() {
     },
   );
 
-  testWidgets('PAL85-T04: at 100% the lobby still pins the way out', (
+  testWidgets('PAL85-T04: at 100% only Enter is pinned, as web', (
     WidgetTester tester,
   ) async {
     await pumpWithPill(tester, lobby(), textScale: 1.0);
@@ -167,7 +163,7 @@ void main() {
         of: find.byKey(const Key('q-form-action-region')),
         matching: find.text('Book a new consultation'),
       ),
-      findsOneWidget,
+      findsNothing,
     );
   });
 }

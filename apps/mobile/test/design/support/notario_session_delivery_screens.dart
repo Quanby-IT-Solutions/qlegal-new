@@ -24,8 +24,6 @@ final SessionReadiness _readiness = SessionReadiness(
     CheckResult.passed(ReadinessCheck.battery),
     CheckResult.passed(ReadinessCheck.liveness),
   ],
-  hasConfirmedSelfView: true,
-  hasConfirmedAudio: true,
 );
 
 final List<NotarioScreenEntry> notarioSessionDeliveryScreens =
@@ -39,8 +37,6 @@ final List<NotarioScreenEntry> notarioSessionDeliveryScreens =
           onJoin: _noop,
           onReschedule: _noop,
           onRecheck: _noop,
-          onConfirmSelfView: _noop,
-          onConfirmAudio: _noop,
           onBack: _noop,
         ),
       ),

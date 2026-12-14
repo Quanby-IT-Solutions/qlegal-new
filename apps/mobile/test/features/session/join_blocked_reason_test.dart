@@ -17,15 +17,8 @@ import 'package:mobile/features/session/domain/readiness_check.dart';
 /// — both of which were true the whole time. What was wrong was the sentence shown in a
 /// state that suite never constructed: blocked *and* confirmed.
 void main() {
-  SessionReadiness readiness({
-    required List<CheckResult> results,
-    bool selfView = true,
-    bool audio = true,
-  }) => SessionReadiness(
-    results: results,
-    hasConfirmedSelfView: selfView,
-    hasConfirmedAudio: audio,
-  );
+  SessionReadiness readiness({required List<CheckResult> results}) =>
+      SessionReadiness(results: results);
 
   const List<CheckResult> allPassing = <CheckResult>[
     CheckResult.passed(ReadinessCheck.camera),
@@ -69,9 +62,8 @@ void main() {
       expect(reason, l10n.vidReadinessBlockedBy(l10n.vidCheckCamera));
       expect(
         reason,
-        isNot(l10n.vidReadinessPending),
-        reason:
-            'this is the defect: both boxes are ticked, so asking for them is a lie',
+        isNot(l10n.vidCheckChecking),
+        reason: 'a named failure beats the general line',
       );
     });
 
@@ -108,29 +100,9 @@ void main() {
       );
     });
 
-    test(
-      'JBR-06 the confirmation sentence survives for the case it describes',
-      () {
-        expect(
-          readiness(
-            results: allPassing,
-            selfView: false,
-          ).joinBlockedReasonOf(l10n),
-          l10n.vidReadinessPending,
-        );
-        expect(
-          readiness(
-            results: allPassing,
-            audio: false,
-          ).joinBlockedReasonOf(l10n),
-          l10n.vidReadinessPending,
-        );
-      },
-    );
-
     test('JBR-07 while the checks are still running, nothing is named', () {
       // Naming a failure that may not survive the next probe is worse than the general
-      // line, so `isChecking` deliberately keeps the confirmation sentence.
+      // line, so `isChecking` deliberately keeps the general sentence.
       expect(
         readiness(
           results: const <CheckResult>[
@@ -140,11 +112,11 @@ void main() {
             ),
           ],
         ).joinBlockedReasonOf(l10n),
-        l10n.vidReadinessPending,
+        l10n.vidCheckChecking,
       );
       expect(
         readiness(results: const <CheckResult>[]).joinBlockedReasonOf(l10n),
-        l10n.vidReadinessPending,
+        l10n.vidCheckChecking,
       );
     });
 
@@ -178,7 +150,7 @@ void main() {
 
     test('JBR-09 a warning is not a blocker and never becomes the reason', () {
       // Low battery warns; it must not block, and it must not be mistaken for the cause
-      // when the real cause is the confirmations.
+      // when the real cause is the checks.
       final SessionReadiness lowBattery = readiness(
         results: <CheckResult>[
           const CheckResult.passed(ReadinessCheck.camera),
@@ -190,11 +162,10 @@ void main() {
             failure: CheckFailure.batteryLow,
           ),
         ],
-        selfView: false,
       );
 
       expect(lowBattery.blockingFailure, isNull);
-      expect(lowBattery.joinBlockedReasonOf(l10n), l10n.vidReadinessPending);
+      expect(lowBattery.joinBlockedReasonOf(l10n), isNull);
     });
   });
 }

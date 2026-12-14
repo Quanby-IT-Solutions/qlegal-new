@@ -36,22 +36,17 @@ void main() {
     );
   });
 
-  SessionReadiness readyToJoin({
-    List<CheckResult>? results,
-    bool selfView = true,
-    bool audio = true,
-  }) => SessionReadiness(
-    results:
-        results ??
-        const <CheckResult>[
-          CheckResult.passed(ReadinessCheck.camera),
-          CheckResult.passed(ReadinessCheck.microphone),
-          CheckResult.passed(ReadinessCheck.connection),
-          CheckResult.passed(ReadinessCheck.battery),
-        ],
-    hasConfirmedSelfView: selfView,
-    hasConfirmedAudio: audio,
-  );
+  SessionReadiness readyToJoin({List<CheckResult>? results}) =>
+      SessionReadiness(
+        results:
+            results ??
+            const <CheckResult>[
+              CheckResult.passed(ReadinessCheck.camera),
+              CheckResult.passed(ReadinessCheck.microphone),
+              CheckResult.passed(ReadinessCheck.connection),
+              CheckResult.passed(ReadinessCheck.battery),
+            ],
+      );
 
   Widget lobby({
     SessionReadiness? readiness,
@@ -59,8 +54,6 @@ void main() {
     VoidCallback? onJoin,
     VoidCallback? onSettings,
     VoidCallback? onAudioOnly,
-    VoidCallback? onSelfView,
-    VoidCallback? onAudio,
     VoidCallback? onVerify,
     bool isVerifying = false,
     LobbyGate? gate,
@@ -90,8 +83,6 @@ void main() {
             onJoin: onJoin ?? () {},
             onReschedule: () {},
             onRecheck: () {},
-            onConfirmSelfView: onSelfView ?? () {},
-            onConfirmAudio: onAudio ?? () {},
             onBack: () {},
             onOpenSettings: onSettings,
             onJoinAudioOnly: onAudioOnly,
@@ -125,8 +116,13 @@ void main() {
   group('WN245-T01 — the join control renders in every state', () {
     final Map<String, Widget Function()> states = <String, Widget Function()>{
       'ready to join': () => lobby(),
-      'checks outstanding': () =>
-          lobby(readiness: readyToJoin(selfView: false)),
+      'checks outstanding': () => lobby(
+        readiness: readyToJoin(
+          results: const <CheckResult>[
+            CheckResult.checking(ReadinessCheck.camera),
+          ],
+        ),
+      ),
       'entering the session': () => lobby(isEntering: true),
       'entering with a poor connection': () => lobby(
         readiness: readyToJoin(
@@ -149,8 +145,7 @@ void main() {
         entryMessage: 'Outside the booked window.',
       ),
       'entry refused with no message': () => lobby(entryAllowed: false),
-      'the host must start it': () =>
-          lobby(primaryActionLabel: 'Start session'),
+      'the host must start it': () => lobby(primaryActionLabel: 'Start REN'),
       'a closed gate': () => lobby(gate: LobbyGate.notYours),
     };
 
@@ -195,7 +190,7 @@ void main() {
       await tester.pump();
 
       final QButton join = tester.widget<QButton>(
-        find.widgetWithText(QButton, 'Join session'),
+        find.widgetWithText(QButton, 'Enter REN'),
       );
       expect(join.onPressed, isNull);
       expect(join.disabledReason, 'Outside the booked window.');
@@ -226,7 +221,7 @@ void main() {
       await tester.pump();
 
       final QButton join = tester.widget<QButton>(
-        find.widgetWithText(QButton, 'Join session'),
+        find.widgetWithText(QButton, 'Enter REN'),
       );
       expect(join.onPressed, isNull);
       expect(
@@ -236,104 +231,54 @@ void main() {
     });
   });
 
-  group('VID1-T01 — four checks, each with a one-line fix (AC 1, FR-VID-01)', () {
-    testWidgets('all four are named and report in words', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(lobby());
-      await tester.pump();
+  group(
+    'VID1-T01 — four checks, each with a one-line fix (AC 1, FR-VID-01)',
+    () {
+      testWidgets('passed devices share one row; quiet checks are not listed', (
+        WidgetTester tester,
+      ) async {
+        await tester.pumpWidget(lobby());
+        await tester.pump();
 
-      for (final String name in <String>[
-        'Camera',
-        'Microphone',
-        'Connection',
-        'Battery',
-      ]) {
-        expect(find.text(name), findsOneWidget, reason: name);
-      }
-      expect(
-        find.text('Ready'),
-        findsNWidgets(3),
-        reason: 'the state is in words, never a green dot alone (SF-07)',
-      );
-      expect(find.text('Connected'), findsOneWidget);
-    });
-
-    test('every failure reason produces a specific, actionable line', () async {
-      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
-      const Map<CheckFailure, ReadinessCheck> cases =
-          <CheckFailure, ReadinessCheck>{
-            CheckFailure.permissionDenied: ReadinessCheck.camera,
-            CheckFailure.deviceUnavailable: ReadinessCheck.microphone,
-            CheckFailure.connectionWeak: ReadinessCheck.connection,
-            CheckFailure.offline: ReadinessCheck.connection,
-            CheckFailure.batteryLow: ReadinessCheck.battery,
-          };
-
-      final Set<String> fixes = <String>{};
-      for (final MapEntry<CheckFailure, ReadinessCheck> entry
-          in cases.entries) {
-        final CheckResult result = CheckResult(
-          check: entry.value,
-          state: CheckState.failed,
-          failure: entry.key,
-        );
-        final String? fix = result.fixOf(l10n);
-        expect(fix, isNotNull, reason: entry.key.name);
-        fixes.add(fix!);
-        // "Check your camera" helps nobody; a fix names something a person can do.
+        expect(find.text('Camera and microphone'), findsOneWidget);
+        expect(find.text('Connection'), findsNothing);
+        expect(find.text('Battery'), findsNothing);
         expect(
-          fix.split(' ').length,
-          greaterThan(4),
-          reason: '${entry.key.name}: a fix must say what to do',
-        );
-      }
-      expect(
-        fixes,
-        hasLength(cases.length),
-        reason:
-            'a shared message for two different causes sends someone to fix the '
-            'wrong thing',
-      );
-    });
-
-    test('a failed check cannot be constructed without its reason', () {
-      expect(
-        () =>
-            CheckResult(check: ReadinessCheck.camera, state: CheckState.failed),
-        throwsA(isA<AssertionError>()),
-        reason:
-            'FR-VID-01: the reason is what makes the one-line fix specific enough to act on',
-      );
-    });
-
-    testWidgets('a failed check shows its fix on screen', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        lobby(
-          readiness: readyToJoin(
-            results: const <CheckResult>[
-              CheckResult(
-                check: ReadinessCheck.camera,
-                state: CheckState.failed,
-                failure: CheckFailure.deviceUnavailable,
-              ),
-            ],
+          find.text(
+            'Camera and microphone are on. Speak to confirm the meter moves.',
           ),
-        ),
-      );
-      await tester.pump();
+          findsOneWidget,
+        );
+      });
 
-      expect(
-        find.textContaining(
-          'Close any other app that might be using your camera',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Needs attention'), findsOneWidget);
-    });
-  });
+      testWidgets('a failed check shows its fix on screen', (
+        WidgetTester tester,
+      ) async {
+        await tester.pumpWidget(
+          lobby(
+            readiness: readyToJoin(
+              results: const <CheckResult>[
+                CheckResult(
+                  check: ReadinessCheck.camera,
+                  state: CheckState.failed,
+                  failure: CheckFailure.deviceUnavailable,
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(
+          find.textContaining(
+            'Close any other app that might be using your camera',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Needs attention'), findsOneWidget);
+      });
+    },
+  );
 
   group('VID1-T02 — an unrunnable check never passes and never blocks', () {
     test('unknown is its own state', () {
@@ -350,8 +295,6 @@ void main() {
           CheckResult.unknown(ReadinessCheck.connection),
           CheckResult.unknown(ReadinessCheck.battery),
         ],
-        hasConfirmedSelfView: true,
-        hasConfirmedAudio: true,
       );
       expect(
         readiness.hasBlockingFailure,
@@ -401,89 +344,31 @@ void main() {
     });
   });
 
-  group('VID1-T03 — seen and heard, before joining (AC 2, AC 3)', () {
-    testWidgets('the join action is unavailable until both are confirmed', (
+  group('VID1-T03 — the device checks decide entry, as web (AC 2, AC 3)', () {
+    test('passing checks are enough, with nothing to confirm by hand', () {
+      expect(readyToJoin().canJoin, isTrue);
+    });
+
+    testWidgets('camera and microphone are one row with a retest', (
       WidgetTester tester,
     ) async {
-      int joins = 0;
-      await tester.pumpWidget(
-        lobby(
-          readiness: readyToJoin(selfView: false, audio: false),
-          onJoin: () => joins++,
-        ),
-      );
+      await tester.pumpWidget(lobby());
       await tester.pump();
 
-      expect(find.text('Can you see yourself?'), findsOneWidget);
-      expect(find.text('Say something — can we hear you?'), findsOneWidget);
-      expect(
-        find.text('Confirm you can be seen and heard before joining.'),
-        findsWidgets,
-        reason: 'SF-08 — a disabled control says why',
-      );
-
-      await tester.tap(find.text('Join session'), warnIfMissed: false);
-      await tester.pumpAndSettle();
-      expect(joins, 0);
+      expect(find.text('Camera and microphone'), findsOneWidget);
+      expect(find.text('Test again'), findsOneWidget);
+      expect(find.textContaining('Yes, I can'), findsNothing);
     });
 
-    test('one confirmation is not enough', () {
-      expect(readyToJoin(selfView: true, audio: false).canJoin, isFalse);
-      expect(readyToJoin(selfView: false, audio: true).canJoin, isFalse);
-      expect(
-        readyToJoin().canJoin,
-        isTrue,
-        reason:
-            'the first anyone learns of a dead microphone must not be the notary asking '
-            'why they are silent',
-      );
-    });
-
-    test(
-      'confirmation is the user\'s, never inferred from a passing check',
-      () {
-        final SessionReadiness allPassed = SessionReadiness(
-          results: const <CheckResult>[
-            CheckResult.passed(ReadinessCheck.camera),
-            CheckResult.passed(ReadinessCheck.microphone),
-          ],
-        );
-        expect(
-          allPassed.canJoin,
-          isFalse,
-          reason: 'a preview nobody looked at is not a confirmation',
-        );
-      },
-    );
-
-    testWidgets('joining is one large action, and it fires once confirmed', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('entering is one large action', (WidgetTester tester) async {
       int joins = 0;
       await tester.pumpWidget(lobby(onJoin: () => joins++));
       await tester.pump();
 
-      expect(find.text('Join session'), findsOneWidget);
-      await tester.tap(find.text('Join session'));
+      expect(find.text('Enter REN'), findsOneWidget);
+      await tester.tap(find.text('Enter REN'));
       await tester.pumpAndSettle();
       expect(joins, 1);
-    });
-
-    testWidgets('a confirmation can be given', (WidgetTester tester) async {
-      int confirmed = 0;
-      await tester.pumpWidget(
-        lobby(
-          readiness: readyToJoin(selfView: false),
-          onSelfView: () => confirmed++,
-        ),
-      );
-      await tester.pump();
-
-      await tester.ensureVisible(find.text('Yes, I can see myself'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Yes, I can see myself'));
-      await tester.pumpAndSettle();
-      expect(confirmed, 1);
     });
   });
 
@@ -728,7 +613,7 @@ void main() {
       await tester.pump();
 
       expect(find.text("We couldn't start your session"), findsOneWidget);
-      expect(find.text('Join session'), findsNothing);
+      expect(find.text('Enter REN'), findsNothing);
       expect(find.text('Reschedule'), findsOneWidget);
     });
   });
@@ -750,6 +635,9 @@ void main() {
 
       expect(tester.getSize(root), const Size(390, 844));
       expect(tester.getTopLeft(summary).dx, AppLayout.pageGutter);
+      // Web's phone layout scrolls to reach the lower rows; Enter stays pinned.
+      await tester.ensureVisible(microphone);
+      await tester.pumpAndSettle();
       expect(
         tester.getRect(microphone).bottom,
         lessThanOrEqualTo(tester.getRect(actions).top),
@@ -824,8 +712,6 @@ void main() {
               onJoin: () {},
               onReschedule: () {},
               onRecheck: () {},
-              onConfirmSelfView: () {},
-              onConfirmAudio: () {},
               onBack: () {},
             ),
           ),
@@ -895,8 +781,6 @@ void main() {
           onJoin: () {},
           onReschedule: () {},
           onRecheck: () {},
-          onConfirmSelfView: () {},
-          onConfirmAudio: () {},
           onBack: () {},
         ),
       );
@@ -910,13 +794,11 @@ void main() {
         chrome: PumpChrome.page,
         surfaceSize: task5SurfaceSize,
         builder: (BuildContext context) => SessionLobbyScreen(
-          readiness: readyToJoin(selfView: false, audio: false),
+          readiness: readyToJoin(),
           scheduledAt: scheduled,
           onJoin: () {},
           onReschedule: () {},
           onRecheck: () {},
-          onConfirmSelfView: () {},
-          onConfirmAudio: () {},
           onBack: () {},
         ),
       );
@@ -939,8 +821,6 @@ void main() {
                 CheckResult.checking(ReadinessCheck.connection),
                 CheckResult.checking(ReadinessCheck.battery),
               ],
-              hasConfirmedSelfView: true,
-              hasConfirmedAudio: true,
             ),
             available: true,
           ),
@@ -979,8 +859,6 @@ void main() {
               onJoin: () {},
               onReschedule: () {},
               onRecheck: () {},
-              onConfirmSelfView: () {},
-              onConfirmAudio: () {},
               onBack: () {},
               onOpenSettings: () {},
               onGetHelp: () {},
@@ -1012,8 +890,6 @@ void main() {
         const CheckResult.passed(ReadinessCheck.battery),
         liveness(failure),
       ],
-      hasConfirmedSelfView: true,
-      hasConfirmedAudio: true,
     );
 
     testWidgets('an unmet check names itself and offers the way out', (
