@@ -235,11 +235,15 @@ function documentDescriptionCell(act: RegistryAct): string {
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
 const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
 
-/** Status column paired with ENP remarks: notarized, void, cancelled, or not completed. */
+/**
+ * Status column paired with ENP remarks: notarized, void, cancelled, or not completed.
+ * Cancelled bookings stay Cancelled even after seal; the sealed PDF is still linked
+ * in the ENB UI for SCP submission.
+ */
 function notarialBookStatusLabel(act: RegistryAct): string {
 	if (act.completionStatus === "void") return "void"
-	if (act.completionStatus === "completed") return "notarized"
 	if (act.appointmentStatus === "cancelled") return "cancelled"
+	if (act.completionStatus === "completed") return "notarized"
 	if (act.completionStatus === "incomplete") return "not completed"
 	return "notarized"
 }

@@ -106,7 +106,7 @@ export interface RegistryAct {
 	pageNo: string | null
 	/** Linked appointment when the act originated from a booking session. */
 	appointmentId: string | null
-	/** Linked appointment status. Cancelled sessions print as cancelled in the book. */
+	/** Linked appointment status. Cancelled bookings stay Cancelled in the book (PDF may still open). */
 	appointmentStatus?: string | null
 	/** Reason stored when that appointment was cancelled, including a client no-show. */
 	appointmentCancelReason?: string | null
@@ -210,11 +210,40 @@ export function formatLedgerEnpRemarks(
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
 const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
 
-/** Cancelled booking kept in the ENB as an incomplete historical row. */
+/**
+ * Cancelled booking row in the ENB (badge, remarks, CSV).
+ * Stays Cancelled even when a document was already sealed — SCP still needs
+ * the PDF, but the book label remains Cancelled.
+ */
 export function isCancelledRegistryAct(
 	act: Pick<RegistryAct, "appointmentStatus">
 ): boolean {
 	return act.appointmentStatus === "cancelled"
+}
+
+/** True when the ENB row has a sealed notarized PDF the ENP can open for SCP. */
+export function registryActHasNotarizedDocument(
+	act: Pick<RegistryAct, "documentFileObjectId" | "documentUrl" | "completionStatus">
+): boolean {
+	if (act.completionStatus !== "completed") return false
+	return Boolean(act.documentFileObjectId?.trim() || act.documentUrl?.trim())
+}
+
+/**
+ * View/Download in the notarial book.
+ * Cancelled bookings keep the Cancelled tag, but if a sealed PDF already
+ * exists it stays open for SCP submission.
+ */
+export function registryActCanOpenNotarizedPdf(
+	act: Pick<
+		RegistryAct,
+		"appointmentStatus" | "completionStatus" | "documentFileObjectId" | "documentUrl"
+	>
+): boolean {
+	const hasProxyOrUrl = Boolean(act.documentFileObjectId?.trim() || act.documentUrl?.trim())
+	if (!hasProxyOrUrl) return false
+	if (registryActHasNotarizedDocument(act)) return true
+	return !isCancelledRegistryAct(act)
 }
 
 /**
@@ -241,7 +270,7 @@ export function formatNotCompletedReasons(
 		const reason = act.voidReason?.trim() || act.voidRequestReason?.trim()
 		return reason ? `Void. Reason: ${reason}` : "Void"
 	}
-	if (act.appointmentStatus === "cancelled") {
+	if (isCancelledRegistryAct(act)) {
 		const reason =
 			act.appointmentCancelReason?.trim() ||
 			(act.incompleteReason?.trim() === MID_SESSION_INCOMPLETE_REASON

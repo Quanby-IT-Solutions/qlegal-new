@@ -4,6 +4,7 @@ import {
 	formatLedgerEnpRemarks,
 	formatNotCompletedReasons,
 	generateCsvContent,
+	isCancelledRegistryAct,
 	type RegistryAct,
 } from "./fixtures"
 
@@ -149,5 +150,22 @@ describe("notarial book CSV ENP remarks", () => {
 				})
 			)
 		).toBe("Cancelled. Reason: Client unresponsive (no-show after session start)")
+	})
+
+	it("keeps Cancelled tag after seal but still records the cancel reason", () => {
+		expect(
+			formatNotCompletedReasons(
+				ledgerAct({
+					completionStatus: "completed",
+					appointmentStatus: "cancelled",
+					appointmentCancelReason: "Client cancelled after notarization",
+				})
+			)
+		).toBe("Cancelled. Reason: Client cancelled after notarization")
+		expect(
+			isCancelledRegistryAct({
+				appointmentStatus: "cancelled",
+			})
+		).toBe(true)
 	})
 })
