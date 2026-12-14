@@ -28,6 +28,7 @@ import 'package:mobile/features/onboarding/domain/invitation_context.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
+import 'package:mobile/features/request/presentation/widgets/service_select_sheet.dart';
 
 /// Wires Home to the deferred-verification contract (NAV-1, FR-NAV-05).
 class HomeRoute extends ConsumerWidget {
@@ -277,10 +278,9 @@ Future<void> startRequest(
     if (!await confirmEmailFirst(context) || !context.mounted) return;
   }
   if (isVerified) {
-    // REQ-1 owns the wizard. Until it registers its route this is the one place that
-    // would send someone to a screen that does not exist, so it is left to the router's
-    // own not-found handling rather than faked.
-    context.go(IntentDestination.notarizeRoute);
+    // VD-29: the client picks Notarization or Consultation in a sheet from the top,
+    // drawn by the shell over the current tab, instead of the wizard's purpose step.
+    ref.read(serviceSelectSheetVisibilityProvider.notifier).open();
     return;
   }
 

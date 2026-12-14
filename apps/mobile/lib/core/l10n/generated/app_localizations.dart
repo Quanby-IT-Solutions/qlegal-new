@@ -17582,6 +17582,36 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Help me'**
   String get othersHelpMe;
+
+  /// VD-29 — first line of the heading on the client service sheet opened from the nav's + button.
+  ///
+  /// In en, this message translates to:
+  /// **'What service'**
+  String get serviceSelectTitleLine1;
+
+  /// VD-29 — second line of the heading on the client service sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'do you need?'**
+  String get serviceSelectTitleLine2;
+
+  /// VD-29 — subtitle of the Notarization card on the client service sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Online or in person'**
+  String get serviceSelectNotarizationSubtitle;
+
+  /// VD-29 — subtitle of the Consultation card on the client service sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Talk to a lawyer'**
+  String get serviceSelectConsultationSubtitle;
+
+  /// VD-29 — accessible label of the X that closes the client service sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get serviceSelectClose;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

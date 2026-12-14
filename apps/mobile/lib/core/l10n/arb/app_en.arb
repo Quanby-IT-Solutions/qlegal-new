@@ -13348,5 +13348,25 @@
   "othersHelpMe": "Help me",
   "@othersHelpMe": {
     "description": "VD-26: the Others row that opens Help."
+  },
+  "serviceSelectTitleLine1": "What service",
+  "@serviceSelectTitleLine1": {
+    "description": "VD-29 — first line of the heading on the client service sheet opened from the nav's + button."
+  },
+  "serviceSelectTitleLine2": "do you need?",
+  "@serviceSelectTitleLine2": {
+    "description": "VD-29 — second line of the heading on the client service sheet."
+  },
+  "serviceSelectNotarizationSubtitle": "Online or in person",
+  "@serviceSelectNotarizationSubtitle": {
+    "description": "VD-29 — subtitle of the Notarization card on the client service sheet."
+  },
+  "serviceSelectConsultationSubtitle": "Talk to a lawyer",
+  "@serviceSelectConsultationSubtitle": {
+    "description": "VD-29 — subtitle of the Consultation card on the client service sheet."
+  },
+  "serviceSelectClose": "Close",
+  "@serviceSelectClose": {
+    "description": "VD-29 — accessible label of the X that closes the client service sheet."
   }
 }
