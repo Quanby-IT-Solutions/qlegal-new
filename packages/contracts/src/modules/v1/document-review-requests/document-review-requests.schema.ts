@@ -1265,7 +1265,7 @@ export function applyQuoteSigningParties(
 			delete party.requesterOnly
 		} else {
 			delete party.role
-			delete party.requesterOnly
+			// Never strip "I'm not a signer" from the uploader seat.
 		}
 		return party
 	})

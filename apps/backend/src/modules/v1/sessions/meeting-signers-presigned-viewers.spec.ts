@@ -63,6 +63,9 @@ describe("MeetingSignersService pre-signed viewer assignment", () => {
 		const end = source.indexOf("async listMeetingDocumentSignerAssignments(", start + 1)
 		const method = source.slice(start, end > start ? end : start + 40_000)
 		expect(method).toContain("documentUploaderRequesterOnly = true")
+		expect(method).toContain("appointmentUploaderIsRequesterOnly")
+		expect(method).toContain("includeUploaderAsParticipant")
+		expect(method).toContain("!appointmentRequesterOnly")
 		expect(method).toContain('if (apt.sessionMode === "hybrid") continue')
 		expect(method).not.toMatch(
 			/if \(apt\.sessionMode !== "hybrid"\) \{\s*const uploadList = uploadListAnnotationsFromSigningDetails/
