@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common"
 import * as Sentry from "@sentry/nestjs"
 
+import type { AnalyticsWebhookService } from "@/common/analytics/analytics-webhook.service"
 import { env } from "@/config/env.config"
 
 import { HttpExceptionFilter } from "./http-exception.filter"
@@ -115,5 +116,42 @@ describe("HttpExceptionFilter", () => {
 		runFilter(new BadRequestException("Bad input"))
 
 		expect(Sentry.captureException).not.toHaveBeenCalled()
+	})
+
+	it("reports 5xx to analytics after the response is written and ignores analytics failures", () => {
+		const captureServerError = jest.fn(() => {
+			throw new Error("analytics down")
+		})
+		const request = {
+			method: "GET",
+			route: { path: "/v1/users/:id" },
+			originalUrl: "/api/v1/users/user_123?token=sekret",
+		}
+		const json = jest.fn()
+		const status = jest.fn(() => ({ json }))
+		const host = {
+			switchToHttp: () => ({
+				getResponse: () => ({ status }),
+				getRequest: () => request,
+			}),
+		} as unknown as ArgumentsHost
+
+		const analytics = { captureServerError, enabled: true } as unknown as AnalyticsWebhookService
+		new HttpExceptionFilter(analytics).catch(new InternalServerErrorException("boom"), host)
+
+		expect(status).toHaveBeenCalledWith(500)
+		expect(json).toHaveBeenCalledWith(
+			expect.objectContaining({
+				success: false,
+				error: expect.objectContaining({ message: "boom" }),
+			})
+		)
+		expect(captureServerError).toHaveBeenCalledWith(request, 500)
+		expect(JSON.stringify(json.mock.calls)).not.toContain("sekret")
+		expect(JSON.stringify(json.mock.calls)).not.toContain("user_123")
+
+		captureServerError.mockClear()
+		new HttpExceptionFilter(analytics).catch(new BadRequestException("Bad input"), host)
+		expect(captureServerError).not.toHaveBeenCalled()
 	})
 })
