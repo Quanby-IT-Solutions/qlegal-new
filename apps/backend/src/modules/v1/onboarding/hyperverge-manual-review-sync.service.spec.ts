@@ -118,12 +118,18 @@ describe("HypervergeManualReviewSyncService", () => {
 			needsImageUrls: false,
 		})
 		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith(
-			{
+			expect.objectContaining({
 				transactionId: "hv-1",
 				applicationStatus: "manually_approved",
 				status: "manually_approved",
-			},
-			{ adminSync: true, keepResultsSnapshot: true, logsReady: true }
+				result: { applicationStatus: "manually_approved" },
+			}),
+			expect.objectContaining({
+				adminSync: true,
+				keepResultsSnapshot: true,
+				logsReady: true,
+				decisionSource: "sync",
+			})
 		)
 		expect(rateLimitCheck).toHaveBeenCalledWith(
 			"hv:admin-sync:txn-1",
@@ -255,12 +261,18 @@ describe("HypervergeManualReviewSyncService", () => {
 			status: "manually_approved",
 		})
 		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith(
-			{
+			expect.objectContaining({
 				transactionId: "hv-1",
 				applicationStatus: "manually_approved",
 				status: "manually_approved",
-			},
-			{ adminSync: true, keepResultsSnapshot: true, logsReady: true }
+				result: { applicationStatus: "manually_approved" },
+			}),
+			expect.objectContaining({
+				adminSync: true,
+				keepResultsSnapshot: true,
+				logsReady: true,
+				decisionSource: "sync",
+			})
 		)
 	})
 

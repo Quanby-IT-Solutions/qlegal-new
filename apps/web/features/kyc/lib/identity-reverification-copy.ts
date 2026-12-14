@@ -1,6 +1,11 @@
-import type { UserProfile } from "@repo/contracts"
-
-import { brand } from "@/core/brand/brand"
+import {
+	identitySupportTicketUrl,
+	kycDeclinedCustomerMessage,
+	kycDuplicateCustomerMessage,
+	kycUnderReviewCustomerMessage,
+	type KycClientReasonCode,
+	type UserProfile,
+} from "@repo/contracts"
 
 export const IDENTITY_RENEWAL_TITLE = "Please verify your identity again"
 
@@ -50,8 +55,12 @@ export function identityReverificationBadgeLabel(profile: {
 	return profile.identityDedupeEnrolled ? "Face authentication enabled" : null
 }
 
-export const PENDING_IDENTITY_DESCRIPTION =
-	"Your verification is being reviewed. This page updates automatically once it's complete."
+export const PENDING_IDENTITY_DESCRIPTION = kycUnderReviewCustomerMessage(
+	identitySupportTicketUrl()
+)
+
+export const IDENTITY_PROCESSING_DESCRIPTION =
+	"Your identity verification is still processing. This page updates automatically once it's decided. No action needed."
 
 /**
  * API conflict from `startHypervergeAttempt` when HyperVerge is still deciding.
@@ -79,15 +88,70 @@ export function isKycAlreadyVerifiedMessage(message: string): boolean {
 
 export const IDENTITY_DUPLICATE_BLOCKED_TITLE = "Identity already registered"
 
-export const IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION = `This identity is already registered to another ${brand.shortName} account. Each person can verify only one account. You can try again, or contact support if you believe this is a mistake.`
+export function identityDecisionTicketUrl(
+	profile?: {
+		identityBlockedReference?: string | null
+		identityDeclineReason?: string | null
+	} | null
+): string {
+	return identitySupportTicketUrl({
+		reference: profile?.identityBlockedReference,
+		reasonCode: profile?.identityDeclineReason,
+	})
+}
 
-export const IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE = `Identity verification blocked: this identity is already registered to another ${brand.shortName} account.`
+export const IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION = kycDuplicateCustomerMessage(
+	identitySupportTicketUrl({ reasonCode: "duplicate_account" })
+)
+
+export const IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE = kycDuplicateCustomerMessage(
+	identitySupportTicketUrl({ reasonCode: "duplicate_account" })
+)
 
 export const IDENTITY_SUPPORT_EMAIL = "support@quanbyit.com"
 
 export function identityDuplicateSupportMailto(reference: string | null | undefined): string {
-	const subject = reference
-		? `Identity already registered (reference ${reference})`
-		: "Identity already registered"
-	return `mailto:${IDENTITY_SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`
+	return identitySupportTicketUrl({ reference, reasonCode: "duplicate_account" })
+}
+
+export function declinedIdentityMessage(
+	reason: KycClientReasonCode | null | undefined,
+	link: string
+): string {
+	return kycDeclinedCustomerMessage(reason ?? "other", link)
+}
+
+/** Notice for the profile card, terms pop-up, toasts, and the gate. */
+export function identityCustomerNotice(
+	profile:
+		| Pick<
+				UserProfile,
+				| "identityStatus"
+				| "identityReviewReason"
+				| "identityDeclineReason"
+				| "identityPendingKind"
+				| "identityBlockedReference"
+		  >
+		| null
+		| undefined
+): { kind: "duplicate" | "declined" | "under_review" | "processing"; text: string } | null {
+	if (!profile) return null
+	const link = identityDecisionTicketUrl(profile)
+	const duplicate =
+		profile.identityReviewReason === "dedupe_match" ||
+		profile.identityDeclineReason === "duplicate_account"
+	if (duplicate) return { kind: "duplicate", text: kycDuplicateCustomerMessage(link) }
+	if (profile.identityStatus === "rejected") {
+		return {
+			kind: "declined",
+			text: kycDeclinedCustomerMessage(profile.identityDeclineReason ?? "other", link),
+		}
+	}
+	if (profile.identityStatus === "pending" && profile.identityPendingKind === "processing") {
+		return { kind: "processing", text: IDENTITY_PROCESSING_DESCRIPTION }
+	}
+	if (profile.identityStatus === "pending") {
+		return { kind: "under_review", text: kycUnderReviewCustomerMessage(link) }
+	}
+	return null
 }

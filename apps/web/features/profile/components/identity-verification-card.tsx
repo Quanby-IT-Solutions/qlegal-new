@@ -20,6 +20,7 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { IdentityDecisionNotice } from "@/features/kyc/components/identity-decision-notice"
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
 import { usePendingIdentityStatusRefresh } from "@/features/kyc/hooks/use-pending-identity-status-refresh"
@@ -28,7 +29,7 @@ import {
 	isIdentityRenewalPending,
 } from "@/features/kyc/lib/identity-renewal-pending"
 import {
-	IDENTITY_DUPLICATE_BLOCKED_TITLE,
+	identityCustomerNotice,
 	identityRenewalCopy,
 	PENDING_IDENTITY_DESCRIPTION,
 } from "@/features/kyc/lib/identity-reverification-copy"
@@ -118,22 +119,23 @@ export function IdentityVerificationCard({
 	}, [govIdDetailsPending, profileQ.refetch])
 	const renewalPending = isIdentityRenewalPending(profile)
 	const duplicateBlocked = isIdentityBlockedAsDuplicate(profile)
+	const notice = identityCustomerNotice(profile)
 
 	const govIdBlocked = profile.governmentIdValidation?.blocked === true
 	// A submitted verification awaiting review (or finalizing) can't be restarted until it resolves.
 	const awaitingReview = profile.identityStatus === "pending" && !duplicateBlocked
 	const canStart =
 		!awaitingReview &&
-		(duplicateBlocked ||
-			profile.identityStatus === "unverified" ||
+		!duplicateBlocked &&
+		(profile.identityStatus === "unverified" ||
 			profile.identityStatus === "rejected" ||
 			profile.identityStatus === "expired" ||
 			govIdBlocked)
 
 	const description = KYC_VERIFICATION_TEMPORARILY_DISABLED
 		? KYC_VERIFICATION_COMING_SOON_MESSAGE
-		: duplicateBlocked
-			? `${IDENTITY_DUPLICATE_BLOCKED_TITLE}. Your last verification was blocked — you can try again.`
+		: notice
+			? ""
 			: renewalPending
 				? identityRenewalCopy(profile).description
 				: profile.identityStatus === "pending"
@@ -209,8 +211,15 @@ export function IdentityVerificationCard({
 					) : null}
 				</div>
 			</div>
-			{duplicateBlocked ? (
-				<IdentityDuplicateBlockedNotice reference={profile.identityBlockedReference} />
+			{notice && !KYC_VERIFICATION_TEMPORARILY_DISABLED ? (
+				duplicateBlocked ? (
+					<IdentityDuplicateBlockedNotice reference={profile.identityBlockedReference} />
+				) : (
+					<IdentityDecisionNotice
+						text={notice.text}
+						className="text-muted-foreground text-sm leading-relaxed"
+					/>
+				)
 			) : null}
 			{canStart ? (
 				<Button
@@ -233,15 +242,13 @@ export function IdentityVerificationCard({
 						? "Coming soon"
 						: hv.isLoading
 							? "Opening verification…"
-							: duplicateBlocked
-								? "Try again"
-								: govIdBlocked
-									? "Verify with renewed ID"
-									: "Start verification"}
+							: govIdBlocked
+								? "Verify with renewed ID"
+								: "Start verification"}
 				</Button>
 			) : null}
 			{hv.error && !identityVerified && !duplicateBlocked ? (
-				<p className="text-destructive text-xs break-words">{hv.error}</p>
+				<p className="text-destructive break-words text-xs">{hv.error}</p>
 			) : null}
 			{identityVerified && returnTo ? (
 				<Link
@@ -343,7 +350,9 @@ export function IdentityVerificationCard({
 			<Card id="profile-kyc-verification" className={cn("border-border/80 shadow-sm", className)}>
 				<CardHeader>
 					<CardTitle className="text-base">Identity verification</CardTitle>
-					<CardDescription className="line-clamp-3 leading-relaxed">{description}</CardDescription>
+					{description ? (
+						<CardDescription className="leading-relaxed">{description}</CardDescription>
+					) : null}
 				</CardHeader>
 				<CardContent className="space-y-4 lg:space-y-3">{statusSection}</CardContent>
 			</Card>
@@ -371,7 +380,9 @@ export function IdentityVerificationCard({
 		>
 			<CardHeader>
 				<CardTitle className="text-base">Identity verification</CardTitle>
-				<CardDescription className="leading-relaxed">{description}</CardDescription>
+				{description ? (
+					<CardDescription className="leading-relaxed">{description}</CardDescription>
+				) : null}
 			</CardHeader>
 			<CardContent className="space-y-4 lg:space-y-3">
 				{statusSection}

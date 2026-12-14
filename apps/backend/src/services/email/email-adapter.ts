@@ -61,6 +61,8 @@ export type TransactionalEmailTemplate =
 	| "enp_commission_certificate_revoked"
 	| "enp_commission_certificate_uploaded_for_you"
 	| "kyc_incomplete_outreach"
+	| "kyc_declined"
+	| "kyc_under_review"
 	| "ctc_request_approved"
 	| "ctc_request_denied"
 	| "ctc_release_notice"
@@ -217,6 +219,8 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	enp_commission_certificate_uploaded_for_you:
 		"Your ENP commission certificate was uploaded and approved",
 	kyc_incomplete_outreach: "Help with your identity verification — {brandShortName}",
+	kyc_declined: "We couldn't verify your identity — {brandShortName}",
+	kyc_under_review: "Your identity verification is under review — {brandShortName}",
 	ctc_request_approved: "Notice of Approval — Certified True Copy request",
 	ctc_request_denied: "Notice of Declined Request — Certified True Copy",
 	ctc_release_notice: "Your Certified True Copy is ready",

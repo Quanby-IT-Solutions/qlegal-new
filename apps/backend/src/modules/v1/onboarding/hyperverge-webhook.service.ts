@@ -4,11 +4,13 @@ import {
 	Logger,
 	NotFoundException,
 	OnModuleInit,
+	Optional,
 	UnauthorizedException,
 } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
-import { eq } from "drizzle-orm"
+import { and, eq, gt, isNull } from "drizzle-orm"
 
+import type { KycClientReasonCode } from "@repo/contracts"
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
 import {
@@ -29,6 +31,7 @@ import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 
 import { manualReviewDecision, mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import { KycDecisionNoticeService } from "./kyc-decision-notice.service"
 import {
 	applyDedupeOutcomeFromKyc,
 	dedupeMatchedUidFromTxnRaw,
@@ -48,11 +51,13 @@ import {
 } from "./lib/displayed-kyc-identity"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import { markHypervergeTxnNotFound } from "./lib/hyperverge-txn-not-found"
+import { planKycDecisionApply } from "./lib/kyc-auto-sync"
 import {
 	beginKycNameReview,
 	isFirstIdentityVerification,
 	settleKycNameCapture,
 } from "./lib/kyc-name-review"
+import { collectKycFailureSignals, mapKycDecisionReason } from "./lib/map-kyc-decision-reason"
 import { promoteIdentityAfterDedupe } from "./lib/promote-identity-after-dedupe"
 import {
 	identityProfileSetFromUpdate,
@@ -72,12 +77,16 @@ export type HypervergeWebhookHandleOptions = {
 	/** The caller just read complete Logs, so skip the settle-time wait before reading them again. */
 	logsReady?: boolean
 	/**
-	 * A superadmin synced this decision from HyperVerge. Reviewer decisions (manually approved /
-	 * declined) only reach the user this way; a webhook alone just records that one is ready.
+	 * A superadmin or the auto-sync pulled this decision from HyperVerge. Manual reviewer
+	 * webhooks apply on their own as well.
 	 */
 	adminSync?: boolean
 	/** The caller just stored fresh Results for this decision; keep them instead of clearing. */
 	keepResultsSnapshot?: boolean
+	/** Where the client-safe reason was written. */
+	decisionSource?: "webhook" | "sync" | "reconcile" | "admin"
+	/** Admin or review-bot override. Wins over the flag mapper. */
+	clientReasonCode?: KycClientReasonCode
 }
 
 /** Pushed to the user whenever their identity status may have changed. */
@@ -100,7 +109,8 @@ export class HypervergeWebhookService implements OnModuleInit {
 		private readonly hypervergeLiveness: HypervergeLivenessService,
 		private readonly lmsSync: LmsSyncService,
 		private readonly files: FilesService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		@Optional() private readonly notices?: KycDecisionNoticeService
 	) {}
 
 	private notifyIdentityUpdated(userId: string, transactionId: string): void {
@@ -180,21 +190,39 @@ export class HypervergeWebhookService implements OnModuleInit {
 
 		const now = new Date()
 		const workflowKind = workflowKindFromTxnRaw(txn.rawResponseJson)
-		const idempotentSkip = txn.webhookReceivedAt !== null && txn.status === dbStatus
 		const manualDecision = isLivenessWorkflowKind(workflowKind)
 			? null
 			: manualReviewDecision(hyperStatus)
-		if (manualDecision && !opts.adminSync) {
-			await this.recordManualDecisionReady(txn, transactionId, hyperStatus, now)
-			return {}
-		}
+		const liveness = isLivenessWorkflowKind(workflowKind)
+		const newerAttemptId = liveness ? null : await this.newerAttemptId(txn)
+		const decisionPlan = planKycDecisionApply({
+			txnStatus: txn.status,
+			decisionAt: txn.decisionAt ?? null,
+			incomingDbStatus: dbStatus,
+			newerAttemptId,
+		})
+		const applyToProfile = decisionPlan === "apply"
+		const idempotentSkip =
+			decisionPlan === "skip" || (txn.webhookReceivedAt !== null && txn.status === dbStatus)
 		const priorDedupe = dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson)
 		// The reviewer's approval wins over our duplicate suspicion, but not over HyperVerge's blocklist.
 		const reviewerApproved =
 			manualDecision === "approved" && !dedupeRejectedByBlocklist(txn.rawResponseJson)
-		const declinedHeldDuplicate = manualDecision === "declined" && priorDedupe === "pending"
+		const matchedUid = dedupeMatchedUidFromTxnRaw(txn.rawResponseJson)
+		const reasonCode =
+			liveness || dbStatus !== "fail"
+				? null
+				: mapKycDecisionReason({
+						flags: collectKycFailureSignals(o, txn.rawResponseJson, txn.hvResultsJson),
+						faceDedupe:
+							!opts.clientReasonCode && (priorDedupe === "pending" || Boolean(matchedUid)),
+						explicitCode: opts.clientReasonCode,
+					})
+		const declinedAsDuplicate = reasonCode === "duplicate_account"
 
 		if (idempotentSkip) {
+			// A late replay of an older attempt must not promote or rewrite the newer one.
+			if (newerAttemptId) return {}
 			await applyStaleIdentityFromHypervergeOutcome({
 				userId: txn.userId,
 				txnId: txn.id,
@@ -225,18 +253,21 @@ export class HypervergeWebhookService implements OnModuleInit {
 				reason: "manually_approved",
 				at: now.toISOString(),
 			}
-		} else if (declinedHeldDuplicate) {
+		} else if (declinedAsDuplicate && priorDedupe !== "rejected") {
 			mergedRaw.dedupeReview = {
 				...priorReview,
 				status: "rejected",
 				reason: "duplicate_identity",
-				decidedBy: "manually_declined",
+				decidedBy: manualDecision === "declined" ? "manually_declined" : "face_dedupe",
 				at: now.toISOString(),
 			}
 		}
-		const heldMatchedUid = declinedHeldDuplicate
-			? dedupeMatchedUidFromTxnRaw(txn.rawResponseJson)
-			: null
+		const heldMatchedUid = declinedAsDuplicate ? matchedUid : null
+		const terminal = dbStatus === "success" || dbStatus === "fail"
+		const decisionSource =
+			decisionPlan === "record_only"
+				? "superseded"
+				: (opts.decisionSource ?? (opts.clientReasonCode ? "admin" : "webhook"))
 		// Read before the reviewer approval writes `verified`, which promotion will no longer match.
 		let reviewerApprovedFirstVerification = false
 
@@ -249,6 +280,13 @@ export class HypervergeWebhookService implements OnModuleInit {
 					rawResponseJson: mergedRaw,
 					// A new decision (e.g. reviewer override) makes the stored Results payload stale.
 					...(opts.keepResultsSnapshot ? {} : { hvResultsJson: null, hvResultsFetchedAt: null }),
+					...(!liveness && (terminal || decisionPlan === "record_only")
+						? {
+								decisionReason: applyToProfile && dbStatus === "fail" ? reasonCode : null,
+								decisionReasonSource: decisionSource,
+								decisionAt: now,
+							}
+						: {}),
 					updatedAt: now,
 				})
 				.where(eq(hypervergeTransactions.id, txn.id))
@@ -285,7 +323,26 @@ export class HypervergeWebhookService implements OnModuleInit {
 			}
 
 			const target = await resolveDisplayedKycTarget(txn.userId, enp, client, tx)
-			if (!target) return
+			if (!target || !applyToProfile) {
+				if (target) {
+					await tx.insert(auditEvents).values({
+						id: randomUUID(),
+						actorUserId: null,
+						subOrgId: target.row.subOrgId ?? null,
+						eventType: "hyperverge_identity_webhook",
+						targetTable: "hyperverge_transactions",
+						targetId: txn.id,
+						payload: {
+							status: dbStatus,
+							transactionId,
+							identityStatus: "preserved",
+							supersededBy: newerAttemptId,
+						},
+						occurredAt: now,
+					})
+				}
+				return
+			}
 			const profileRow = target.row
 
 			const profileUpdate = resolveHypervergeIdentityProfileUpdate(hyperStatus, profileRow, {
@@ -300,7 +357,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 			})
 			// A declined suspected duplicate lands on the "Identity already registered" notice.
 			const duplicateDeclineSet =
-				declinedHeldDuplicate && profileUpdate.apply && profileUpdate.identityStatus === "failed"
+				declinedAsDuplicate && profileUpdate.apply && profileUpdate.identityStatus === "failed"
 					? {
 							identityReviewReason: "dedupe_match" as const,
 							identityReviewMatchedUid: heldMatchedUid,
@@ -324,6 +381,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 					{
 						...identityProfileSetFromUpdate(profileUpdate, now),
 						...duplicateDeclineSet,
+						identityDeclineReason: profileUpdate.identityStatus === "failed" ? reasonCode : null,
 						latestHypervergeTxnId: txn.id,
 						...(profileUpdate.bumpRetake ? { retakeCount: profileRow.retakeCount + 1 } : {}),
 					},
@@ -353,7 +411,8 @@ export class HypervergeWebhookService implements OnModuleInit {
 					transactionId,
 					identityStatus: profileUpdate.apply ? profileUpdate.identityStatus : "preserved",
 					...(manualDecision ? { manualDecision } : {}),
-					...(declinedHeldDuplicate ? { duplicateDeclined: true } : {}),
+					...(declinedAsDuplicate ? { duplicateDeclined: true } : {}),
+					...(reasonCode ? { decisionReason: reasonCode } : {}),
 				},
 				occurredAt: now,
 			})
@@ -368,6 +427,9 @@ export class HypervergeWebhookService implements OnModuleInit {
 			return {}
 		}
 
+		if (!applyToProfile) return {}
+
+		this.scheduleCustomerNotice(txn, transactionId, dbStatus, reasonCode)
 		this.notifyIdentityUpdated(txn.userId, transactionId)
 		return this.runKycSideEffects(
 			txn,
@@ -437,38 +499,67 @@ export class HypervergeWebhookService implements OnModuleInit {
 		return {}
 	}
 
-	private async recordManualDecisionReady(
-		txn: { id: string; userId: string; rawResponseJson: unknown },
+	/** A later KYC attempt for the same user. The mock returns this row itself, which is not newer. */
+	private async newerAttemptId(txn: {
+		id: string
+		userId: string
+		createdAt: Date
+	}): Promise<string | null> {
+		if (!txn.createdAt) return null
+		const [row] = await db
+			.select({ id: hypervergeTransactions.id })
+			.from(hypervergeTransactions)
+			.where(
+				and(
+					eq(hypervergeTransactions.userId, txn.userId),
+					isNull(hypervergeTransactions.deletedAt),
+					gt(hypervergeTransactions.createdAt, txn.createdAt)
+				)
+			)
+			.limit(1)
+		if (!row || row.id === txn.id) return null
+		return row.id
+	}
+
+	/** After the decision transaction commits. The notice service claims the send so a replay is quiet. */
+	private scheduleCustomerNotice(
+		txn: { id: string; userId: string },
 		transactionId: string,
-		hyperStatus: string,
-		now: Date
-	): Promise<void> {
-		const prior = isRecord(txn.rawResponseJson) ? txn.rawResponseJson : {}
-		await db.transaction(async tx => {
-			await tx
-				.update(hypervergeTransactions)
-				.set({
-					rawResponseJson: {
-						...prior,
-						hvManualDecision: { status: hyperStatus, at: now.toISOString() },
-					},
-					updatedAt: now,
+		dbStatus: string,
+		reasonCode: KycClientReasonCode | null
+	): void {
+		if (!this.notices) return
+		if (dbStatus === "fail" && reasonCode) {
+			void this.notices
+				.notifyAfterCommit({
+					txnId: txn.id,
+					userId: txn.userId,
+					kind: "declined",
+					reasonCode,
+					reference: transactionId,
 				})
-				.where(eq(hypervergeTransactions.id, txn.id))
-			await tx.insert(auditEvents).values({
-				id: randomUUID(),
-				actorUserId: null,
-				subOrgId: null,
-				eventType: "hyperverge_manual_decision_received",
-				targetTable: "hyperverge_transactions",
-				targetId: txn.id,
-				payload: { transactionId, applicationStatus: hyperStatus },
-				occurredAt: now,
-			})
-		})
-		this.log.log(
-			`HV_MANUAL_DECISION_READY transactionId=${transactionId} status=${hyperStatus}; awaiting superadmin sync`
-		)
+				.catch((error: unknown) => {
+					this.log.warn(
+						`KYC decline notice failed for ${transactionId}: ${error instanceof Error ? error.message : String(error)}`
+					)
+				})
+			return
+		}
+		if (dbStatus === "needs_review") {
+			void this.notices
+				.notifyAfterCommit({
+					txnId: txn.id,
+					userId: txn.userId,
+					kind: "under_review",
+					reasonCode: null,
+					reference: transactionId,
+				})
+				.catch((error: unknown) => {
+					this.log.warn(
+						`KYC review notice failed for ${transactionId}: ${error instanceof Error ? error.message : String(error)}`
+					)
+				})
+		}
 	}
 
 	private async runDedupeOutcome(

@@ -28,6 +28,7 @@ export type KycIdentityPatch = Partial<{
 	identityReverifyReason: "flow_upgrade" | null
 	identityReviewReason: "dedupe_match" | null
 	identityReviewMatchedUid: string | null
+	identityDeclineReason: string | null
 	latestHypervergeTxnId: string | null
 	hypervergeDedupeEnrolledAt: Date | null
 	hypervergeDedupeUid: string | null
@@ -195,6 +196,7 @@ export async function healDisplayedIdentityFromSiblingReview(input: {
 		identityVerifiedAt: sibling.identityVerifiedAt,
 		identityReviewReason: sibling.identityReviewReason,
 		identityReviewMatchedUid: sibling.identityReviewMatchedUid,
+		identityDeclineReason: sibling.identityDeclineReason ?? null,
 		updatedAt: now,
 	}
 	await persistKycIdentityPatch(target.kind, input.userId, patch)

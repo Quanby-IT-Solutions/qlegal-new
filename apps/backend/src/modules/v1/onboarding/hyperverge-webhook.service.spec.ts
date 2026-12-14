@@ -469,6 +469,7 @@ describe("HypervergeWebhookService KYC side effects", () => {
 				identityStatus: "failed",
 				identityReviewReason: "dedupe_match",
 				identityReviewMatchedUid: "other-account",
+				identityDeclineReason: "duplicate_account",
 			})
 			expect(txnSets[0]?.rawResponseJson).toMatchObject({
 				dedupeReview: { status: "rejected", decidedBy: "manually_declined" },
@@ -485,7 +486,11 @@ describe("HypervergeWebhookService KYC side effects", () => {
 				{ adminSync: true }
 			)
 
-			expect(profileSets[0]).toMatchObject({ identityStatus: "failed", identityReviewReason: null })
+			expect(profileSets[0]).toMatchObject({
+				identityStatus: "failed",
+				identityReviewReason: null,
+				identityDeclineReason: "other",
+			})
 		})
 
 		it("clears the stored Results snapshot so the new decision is read once", async () => {
@@ -512,9 +517,13 @@ describe("HypervergeWebhookService KYC side effects", () => {
 		})
 
 		it.each(["manually_approved", "manually_declined"])(
-			"only records a %s webhook as ready for superadmin sync",
+			"applies a %s webhook without waiting for a superadmin",
 			async applicationStatus => {
 				mockTxnAwaitingDecision({})
+				;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+					kind: "none",
+					reason: "no_dedupe_module",
+				})
 
 				await service.handleVerifiedJsonPayload(
 					{ transactionId: "hv-1", applicationStatus },
@@ -522,17 +531,60 @@ describe("HypervergeWebhookService KYC side effects", () => {
 				)
 				await flush()
 
-				expect(txnSets).toHaveLength(1)
-				expect(txnSets[0]).not.toHaveProperty("status")
-				expect(txnSets[0]?.rawResponseJson).toMatchObject({
-					workflowKind: "onboarding",
-					hvManualDecision: { status: applicationStatus },
+				expect(txnSets[0]).toMatchObject({
+					status: applicationStatus === "manually_approved" ? "success" : "fail",
+					decisionReasonSource: "webhook",
 				})
-				expect(profileSets).toHaveLength(0)
-				expect(applyDedupeOutcomeFromKyc).not.toHaveBeenCalled()
-				expect(events.emitToUser).not.toHaveBeenCalled()
+				expect(profileSets.length).toBeGreaterThan(0)
+				expect(events.emitToUser).toHaveBeenCalled()
 			}
 		)
+
+		it("does not apply the same decline twice", async () => {
+			mockDbFull.transaction.mockReset()
+			mockDbFull.select.mockReturnValue({
+				from: () => ({
+					where: () => ({
+						limit: async () => [
+							{
+								id: "txn-1",
+								userId: "u1",
+								hvTransactionId: "hv-1",
+								status: "fail",
+								webhookReceivedAt: new Date("2026-12-01T00:00:00Z"),
+								decisionAt: new Date("2026-12-01T00:00:00Z"),
+								sdkCallbackAt: null,
+								createdAt: new Date("2026-12-01T00:00:00Z"),
+								rawResponseJson: { workflowKind: "onboarding" },
+							},
+						],
+					}),
+				}),
+			})
+
+			await service.handleVerifiedJsonPayload({
+				transactionId: "hv-1",
+				applicationStatus: "manually_declined",
+			})
+
+			expect(mockDbFull.transaction).not.toHaveBeenCalled()
+			expect(events.emitToUser).not.toHaveBeenCalled()
+		})
+
+		it("stores a client-safe code from flags and keeps the raw flag off the profile", async () => {
+			mockTxnAwaitingDecision({})
+
+			await service.handleVerifiedJsonPayload({
+				transactionId: "hv-1",
+				applicationStatus: "auto_declined",
+				result: {
+					flagsFound: [{ module: "id_front", flags: { blur: "ID blurred" } }],
+				},
+			})
+
+			expect(profileSets[0]).toMatchObject({ identityDeclineReason: "id_unreadable" })
+			expect(JSON.stringify(profileSets[0])).not.toContain("ID blurred")
+		})
 
 		it("records a needs_review webhook without reading Logs", async () => {
 			mockTxnAwaitingDecision({})

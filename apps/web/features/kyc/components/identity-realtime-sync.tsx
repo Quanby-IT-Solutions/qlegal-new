@@ -10,8 +10,8 @@ import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 import {
-	IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE,
 	IDENTITY_DUPLICATE_BLOCKED_TITLE,
+	identityCustomerNotice,
 } from "@/features/kyc/lib/identity-reverification-copy"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC query key inference gap
@@ -38,18 +38,28 @@ export function IdentityRealtimeSync() {
 			void queryClient
 				.fetchQuery<UserProfile>(meOptions)
 				.then(profile => {
+					const notice = identityCustomerNotice(profile)
+					if (
+						profile.identityStatus === "pending" &&
+						profile.identityPendingKind === "manual_review" &&
+						previousStatus !== "pending" &&
+						notice
+					) {
+						toast.message("Identity verification under review", { description: notice.text })
+						return
+					}
 					if (previousStatus !== "pending" || profile.identityStatus === "pending") return
 					if (profile.identityStatus === "verified") {
 						toast.success("Identity verified", {
 							description: "Your identity verification was approved.",
 						})
-					} else if (isIdentityBlockedAsDuplicate(profile)) {
+					} else if (isIdentityBlockedAsDuplicate(profile) || notice?.kind === "duplicate") {
 						toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
-							description: IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE,
+							description: notice?.text,
 						})
 					} else if (profile.identityStatus === "rejected") {
 						toast.error("Identity verification declined", {
-							description: "Your identity verification was not approved. You can try again.",
+							description: notice?.text,
 						})
 					}
 				})

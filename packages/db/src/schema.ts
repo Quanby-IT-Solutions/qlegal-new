@@ -1844,11 +1844,27 @@ export const hypervergeTransactions = createTable(
 		/** Final HyperVerge Results payloads, keyed by lookup slot (`default`, `modules`). */
 		hvResultsJson: t.jsonb("hv_results_json"),
 		hvResultsFetchedAt: t.timestamp("hv_results_fetched_at"),
+		/** Client-safe decline code. Raw HyperVerge flag text stays in `raw_response_json` only. */
+		decisionReason: t.text("decision_reason"),
+		/** `webhook`, `sync`, `reconcile`, `admin`, or `superseded`. */
+		decisionReasonSource: t.text("decision_reason_source"),
+		/** Set when a terminal approve/decline is stored, or when a newer attempt supersedes this row. */
+		decisionAt: t.timestamp("decision_at"),
+		/** Auto-sync attempts while the row has no terminal decision. Null means none yet. */
+		autoSyncAttempts: t.integer("auto_sync_attempts"),
+		autoSyncNextAt: t.timestamp("auto_sync_next_at"),
+		/** Lease for the Postgres row claim. Stale leases can be taken by the other backend. */
+		autoSyncClaimedAt: t.timestamp("auto_sync_claimed_at"),
+		kycUnderReviewNotifiedAt: t.timestamp("kyc_under_review_notified_at"),
+		kycDeclinedNotifiedAt: t.timestamp("kyc_declined_notified_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [index("hyperverge_transactions_user_id_idx").on(t.userId)]
+	t => [
+		index("hyperverge_transactions_user_id_idx").on(t.userId),
+		index("hyperverge_transactions_auto_sync_due_idx").on(t.autoSyncNextAt),
+	]
 )
 
 export const clientProfiles = createTable(
@@ -1908,6 +1924,8 @@ export const clientProfiles = createTable(
 		identityReviewReason: t.text("identity_review_reason").$type<"dedupe_match">(),
 		/** HyperVerge UID of the conflicting enrolled record. */
 		identityReviewMatchedUid: t.text("identity_review_matched_uid"),
+		/** Client-safe decline code for the latest attempt. Cleared when a new attempt starts. */
+		identityDeclineReason: t.text("identity_decline_reason"),
 		/** Why identity was reset for re-verification outside the normal validity window. */
 		identityReverifyReason: t.text("identity_reverify_reason").$type<"flow_upgrade">(),
 		retakeCount: t.integer("retake_count").notNull().default(0),
@@ -2113,6 +2131,8 @@ export const enpProfiles = createTable(
 		identityReviewReason: t.text("identity_review_reason").$type<"dedupe_match">(),
 		/** HyperVerge UID of the conflicting enrolled record. */
 		identityReviewMatchedUid: t.text("identity_review_matched_uid"),
+		/** Client-safe decline code for the latest attempt. Cleared when a new attempt starts. */
+		identityDeclineReason: t.text("identity_decline_reason"),
 		/** Why identity was reset for re-verification outside the normal validity window. */
 		identityReverifyReason: t.text("identity_reverify_reason").$type<"flow_upgrade">(),
 		certificateStatus: t

@@ -540,6 +540,40 @@ describe("kyc_incomplete_outreach transactional email", () => {
 	})
 })
 
+describe("kyc decision notices", () => {
+	it("sends the approved declined sentence once, with the ticket link", () => {
+		const ticketUrl =
+			"https://support.notario.ph/contact?category=identity&message=Verification%20reference%3A%20hv-1"
+		const body = `We couldn't verify your identity: your ID photo was unclear or incomplete. You can retake your verification anytime. Need help? File a ticket with our support team: ${ticketUrl}`
+		const mail = renderTransactionalEmail("kyc_declined", {
+			name: "Maria Santos",
+			body,
+			ticketUrl,
+			brandShortName: "Notario.PH",
+		})
+		expect(mail.subject).toBe("We couldn't verify your identity — Notario.PH")
+		expect(mail.text).toContain(body)
+		expect(mail.text).toContain(ticketUrl)
+		expect(mail.text?.toLowerCase()).not.toContain("pro bono")
+		expect(mail.text?.toLowerCase()).not.toContain("office hour")
+		expect(mail.text).not.toContain("ID blurred")
+	})
+
+	it("sends the approved under-review sentence", () => {
+		const ticketUrl = "https://support.notario.ph/contact?category=identity"
+		const body = `Your identity verification is under review by our team. This page and your email will update as soon as it's decided. No action needed. Questions? File a ticket: ${ticketUrl}`
+		const mail = renderTransactionalEmail("kyc_under_review", {
+			name: "Maria Santos",
+			body,
+			ticketUrl,
+			brandShortName: "Notario.PH",
+		})
+		expect(mail.subject).toBe("Your identity verification is under review — Notario.PH")
+		expect(mail.text).toContain(body)
+		expect(mail.text?.toLowerCase()).not.toContain("office hour")
+	})
+})
+
 describe("enp_commission_certificate_revoked transactional email (T-007)", () => {
 	const vars = {
 		name: "Ana Cruz",

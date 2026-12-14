@@ -159,11 +159,14 @@ describe("HypervergeKycReconcileService", () => {
 		const result = await service.reconcileStuckTransactions()
 		expect(getKycLogs).toHaveBeenCalledTimes(1)
 		expect(getKycLogs).toHaveBeenCalledWith("empty-1", { fresh: true, recheckReview: true })
-		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith({
-			transactionId: "empty-1",
-			applicationStatus: "manually_approved",
-			status: "manually_approved",
-		})
+		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith(
+			expect.objectContaining({
+				transactionId: "empty-1",
+				applicationStatus: "manually_approved",
+				status: "manually_approved",
+			}),
+			expect.objectContaining({ decisionSource: "reconcile" })
+		)
 		expect(result).toEqual({ scanned: 2, applied: 1, skipped: 1, failed: 0 })
 	})
 
@@ -176,11 +179,14 @@ describe("HypervergeKycReconcileService", () => {
 
 		const result = await service.reconcileStuckTransactions(new Date("2026-01-02T00:00:00Z"))
 		expect(getKycLogs).toHaveBeenCalledWith("review-1", { fresh: true, recheckReview: true })
-		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith({
-			transactionId: "review-1",
-			applicationStatus: "needs_review",
-			status: "needs_review",
-		})
+		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith(
+			expect.objectContaining({
+				transactionId: "review-1",
+				applicationStatus: "needs_review",
+				status: "needs_review",
+			}),
+			expect.objectContaining({ decisionSource: "reconcile" })
+		)
 		expect(result).toEqual({ scanned: 1, applied: 0, skipped: 1, failed: 0 })
 		expect(updateSets[0]?.rawResponseJson).toMatchObject({
 			lastReconcileSkip: "awaiting_admin_review",
@@ -239,21 +245,30 @@ describe("HypervergeKycReconcileService", () => {
 		})
 
 		const result = await service.reconcileStuckTransactions()
-		expect(handleVerifiedJsonPayload).toHaveBeenNthCalledWith(1, {
-			transactionId: "success-1",
-			applicationStatus: "auto_approved",
-			status: "auto_approved",
-		})
-		expect(handleVerifiedJsonPayload).toHaveBeenNthCalledWith(2, {
-			transactionId: "started-1",
-			applicationStatus: "auto_approved",
-			status: "auto_approved",
-		})
-		expect(handleVerifiedJsonPayload).toHaveBeenNthCalledWith(3, {
-			transactionId: "declined-1",
-			applicationStatus: "auto_declined",
-			status: "auto_declined",
-		})
+		expect(handleVerifiedJsonPayload).toHaveBeenNthCalledWith(
+			1,
+			expect.objectContaining({
+				transactionId: "success-1",
+				applicationStatus: "auto_approved",
+			}),
+			expect.objectContaining({ decisionSource: "reconcile" })
+		)
+		expect(handleVerifiedJsonPayload).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({
+				transactionId: "started-1",
+				applicationStatus: "auto_approved",
+			}),
+			expect.objectContaining({ decisionSource: "reconcile" })
+		)
+		expect(handleVerifiedJsonPayload).toHaveBeenNthCalledWith(
+			3,
+			expect.objectContaining({
+				transactionId: "declined-1",
+				applicationStatus: "auto_declined",
+			}),
+			expect.objectContaining({ decisionSource: "reconcile" })
+		)
 		expect(result).toEqual({ scanned: 3, applied: 3, skipped: 0, failed: 0 })
 	})
 
@@ -309,11 +324,14 @@ describe("HypervergeKycReconcileService", () => {
 
 		const result = await service.reconcileStuckTransactions()
 		expect(getKycLogs).not.toHaveBeenCalled()
-		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith({
-			transactionId: "success-missing",
-			applicationStatus: "auto_approved",
-			status: "auto_approved",
-		})
+		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith(
+			expect.objectContaining({
+				transactionId: "success-missing",
+				applicationStatus: "auto_approved",
+				status: "auto_approved",
+			}),
+			expect.objectContaining({ decisionSource: "reconcile" })
+		)
 		expect(result).toEqual({ scanned: 1, applied: 0, skipped: 1, failed: 0 })
 		expect(mockDb.update).toHaveBeenCalled()
 	})
