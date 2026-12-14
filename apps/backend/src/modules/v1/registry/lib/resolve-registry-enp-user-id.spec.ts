@@ -3,15 +3,12 @@ import { ORPCError } from "@orpc/server"
 import { resolveRegistryEnpUserId } from "./resolve-registry-enp-user-id"
 
 jest.mock("../../secretary/lib/secretary-can-act-for-enp", () => ({
-	getSecretaryKind: jest.fn(),
 	secretaryCanViewForEnp: jest.fn(),
 }))
 
-const {
-	getSecretaryKind,
-	secretaryCanViewForEnp,
-} = jest.requireMock("../../secretary/lib/secretary-can-act-for-enp") as {
-	getSecretaryKind: jest.Mock
+const { secretaryCanViewForEnp } = jest.requireMock(
+	"../../secretary/lib/secretary-can-act-for-enp"
+) as {
 	secretaryCanViewForEnp: jest.Mock
 }
 
@@ -46,7 +43,6 @@ describe("resolveRegistryEnpUserId", () => {
 	})
 
 	it("allows enterprise secretaries for a covered ENP", async () => {
-		getSecretaryKind.mockResolvedValue("enterprise")
 		secretaryCanViewForEnp.mockResolvedValue(true)
 		await expect(
 			resolveRegistryEnpUserId(session("sec-1"), context("secretary"), registry, "enp-1")
@@ -54,22 +50,22 @@ describe("resolveRegistryEnpUserId", () => {
 		expect(secretaryCanViewForEnp).toHaveBeenCalledWith("sec-1", "enp-1")
 	})
 
+	it("allows ENP secretaries for a covered ENP", async () => {
+		secretaryCanViewForEnp.mockResolvedValue(true)
+		await expect(
+			resolveRegistryEnpUserId(session("sec-enp"), context("secretary"), registry, "enp-1")
+		).resolves.toBe("enp-1")
+		expect(secretaryCanViewForEnp).toHaveBeenCalledWith("sec-enp", "enp-1")
+	})
+
 	it("requires actingEnpUserId for secretaries", async () => {
 		await expect(
 			resolveRegistryEnpUserId(session("sec-1"), context("secretary"), registry)
 		).rejects.toMatchObject({ code: "FORBIDDEN" })
-	})
-
-	it("rejects ENP secretaries from operating the registry book", async () => {
-		getSecretaryKind.mockResolvedValue("enp")
-		await expect(
-			resolveRegistryEnpUserId(session("sec-1"), context("secretary"), registry, "enp-1")
-		).rejects.toMatchObject({ code: "FORBIDDEN" })
 		expect(secretaryCanViewForEnp).not.toHaveBeenCalled()
 	})
 
-	it("rejects enterprise secretaries for an uncovered ENP", async () => {
-		getSecretaryKind.mockResolvedValue("enterprise")
+	it("rejects secretaries for an uncovered ENP", async () => {
 		secretaryCanViewForEnp.mockResolvedValue(false)
 		await expect(
 			resolveRegistryEnpUserId(session("sec-1"), context("secretary"), registry, "enp-x")

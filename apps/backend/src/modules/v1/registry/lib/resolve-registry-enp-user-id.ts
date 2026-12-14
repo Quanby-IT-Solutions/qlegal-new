@@ -3,10 +3,7 @@ import type { UserSession } from "@thallesp/nestjs-better-auth"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
-import {
-	getSecretaryKind,
-	secretaryCanViewForEnp,
-} from "../../secretary/lib/secretary-can-act-for-enp"
+import { secretaryCanViewForEnp } from "../../secretary/lib/secretary-can-act-for-enp"
 
 export type RegistryEnpProfileLookup = {
 	userHasEnpProfile(userId: string): Promise<boolean>
@@ -17,7 +14,8 @@ export type RegistryEnpProfileLookup = {
  * is missing/stale — mirrors {@link AuthProfileService.getProfile} so `/profile/me` role "enp"
  * matches registry access (avoids 403 when OpenAPI context omits `request` → `qlegal: null`).
  *
- * Enterprise secretaries may pass `actingEnpUserId` to operate a covered ENP's book with full parity.
+ * Secretaries (ENP or enterprise) may pass `actingEnpUserId` to operate a covered ENP's book
+ * with full parity.
  */
 export async function resolveRegistryEnpUserId(
 	session: UserSession,
@@ -46,12 +44,6 @@ export async function resolveRegistryEnpUserId(
 		if (!targetEnp) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Select an ENP (actingEnpUserId) to open their notarial book",
-			})
-		}
-		const kind = await getSecretaryKind(userId)
-		if (kind !== "enterprise") {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only enterprise secretaries can operate an ENP notarial book",
 			})
 		}
 		const allowed = await secretaryCanViewForEnp(userId, targetEnp)
