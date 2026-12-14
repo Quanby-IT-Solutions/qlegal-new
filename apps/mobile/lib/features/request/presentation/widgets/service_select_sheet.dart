@@ -202,6 +202,8 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
 
   /// VD-29 B: documents Continue shows the session mode step inside the same sheet.
   void _documentsContinue() {
+    // Drop the purpose field's focus so the keyboard closes before the mode step shows.
+    FocusManager.instance.primaryFocus?.unfocus();
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
     ref.read(serviceSheetModeDoneProvider.notifier).clear();
     ref.read(serviceSheetModePhaseProvider.notifier).show();
