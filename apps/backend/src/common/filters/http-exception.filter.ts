@@ -1,8 +1,17 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from "@nestjs/common"
+import {
+	Catch,
+	HttpException,
+	Inject,
+	Logger,
+	Optional,
+	type ArgumentsHost,
+	type ExceptionFilter,
+} from "@nestjs/common"
 import * as Sentry from "@sentry/nestjs"
 import { ZodSerializationException } from "nestjs-zod"
 import { ZodError } from "zod"
 
+import { AnalyticsWebhookService } from "@/common/analytics/analytics-webhook.service"
 import { env } from "@/config/env.config"
 
 const PRODUCTION_DETAIL_KEYS = new Set(["code", "issues", "validationIssues"])
@@ -19,6 +28,12 @@ function filterProductionDetails(
 @Catch(HttpException)
 export class HttpExceptionFilter implements ExceptionFilter {
 	private readonly logger = new Logger(HttpExceptionFilter.name)
+
+	constructor(
+		@Optional()
+		@Inject(AnalyticsWebhookService)
+		private readonly analytics?: AnalyticsWebhookService
+	) {}
 
 	catch(exception: HttpException, host: ArgumentsHost) {
 		const ctx = host.switchToHttp()
@@ -97,5 +112,18 @@ export class HttpExceptionFilter implements ExceptionFilter {
 		}
 
 		response.status(status).json(errorResponse)
+		this.reportServerError(host, status)
+	}
+
+	/** Side channel only. Runs after the response is written and must not change it. */
+	private reportServerError(host: ArgumentsHost, status: number): void {
+		if (!this.analytics || status < 500) return
+		try {
+			const http = host.switchToHttp() as { getRequest?: () => unknown }
+			if (typeof http.getRequest !== "function") return
+			this.analytics.captureServerError(http.getRequest(), status)
+		} catch {
+			// Analytics must not change the error response or the logs above.
+		}
 	}
 }
