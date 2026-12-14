@@ -149,8 +149,21 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
           ref.read(signingFileChooserProvider),
         );
       }
+      // VD-27: when the page is done it calls window.close(). In an Android web view that
+      // was opened with loadRequest the close is allowed, so the page never navigates to
+      // its fallback and nothing below would see it finish. The page's close is handed to
+      // the app instead, and read as the page finishing.
+      await web.addJavaScriptChannel(
+        _hostChannel,
+        onMessageReceived: (JavaScriptMessage message) {
+          if (message.message != 'close') return;
+          _finish(page);
+        },
+      );
       await web.setNavigationDelegate(
         NavigationDelegate(
+          onPageStarted: (String _) => unawaited(_catchClose(web, page)),
+          onPageFinished: (String _) => unawaited(_catchClose(web, page)),
           onNavigationRequest: (NavigationRequest request) {
             if (!request.isMainFrame) return NavigationDecision.navigate;
             return _inspect(request.url, page)
@@ -205,6 +218,32 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
     }
   }
 
+  /// The JavaScript channel the page's window.close() is redirected to.
+  static const String _hostChannel = 'QsignHost';
+
+  /// Replaces the page's window.close() with a message to [_hostChannel]. Safe to run
+  /// more than once on the same page.
+  static const String _catchCloseScript =
+      "(function(){try{window.close=function(){"
+      "if(window.QsignHost){window.QsignHost.postMessage('close');}};}catch(e){}})();";
+
+  Future<void> _catchClose(WebViewController web, Uri page) async {
+    if (!mounted || _loaded != page) return;
+    try {
+      await web.runJavaScript(_catchCloseScript);
+    } on Object {
+      // The page may have gone; its fallback navigation is still read by _inspect.
+      QDiagnostics.debugPrint('[signing] could not catch the page close');
+    }
+  }
+
+  /// Reports that the page finished, once.
+  void _finish(Uri page) {
+    if (!mounted || _loaded != page || _reported) return;
+    _reported = true;
+    widget.onFinished();
+  }
+
   /// Whether the view may go to [url], acting on what it means.
   bool _inspect(String url, Uri page) {
     if (!mounted || _loaded != page) return false;
@@ -212,10 +251,7 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
       case QsignPageState.onPage:
         return true;
       case QsignPageState.finished:
-        if (!_reported) {
-          _reported = true;
-          widget.onFinished();
-        }
+        _finish(page);
         return false;
       case QsignPageState.signInRequired:
         if (!_signInRequired) setState(() => _signInRequired = true);

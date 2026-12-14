@@ -39,6 +39,31 @@ class FakeWebController extends PlatformWebViewController {
 
   final List<LoadRequestParams> loads = <LoadRequestParams>[];
 
+  /// JavaScript channels the app added, by name.
+  final Map<String, void Function(JavaScriptMessage)> channels =
+      <String, void Function(JavaScriptMessage)>{};
+
+  /// Scripts the app ran in the page.
+  final List<String> scripts = <String>[];
+
+  @override
+  Future<void> addJavaScriptChannel(
+    JavaScriptChannelParams javaScriptChannelParams,
+  ) async {
+    channels[javaScriptChannelParams.name] =
+        javaScriptChannelParams.onMessageReceived;
+  }
+
+  @override
+  Future<void> runJavaScript(String javaScript) async {
+    scripts.add(javaScript);
+  }
+
+  /// The page posts [message] on the channel [name].
+  void post(String name, String message) {
+    channels[name]!(JavaScriptMessage(message: message));
+  }
+
   @override
   Future<void> setJavaScriptMode(JavaScriptMode mode) async {}
 
@@ -59,9 +84,18 @@ class FakeWebNavigation extends PlatformNavigationDelegate {
 
   NavigationRequestCallback? navigate;
   void Function(UrlChange)? urlChange;
+  PageEventCallback? pageStarted;
+  PageEventCallback? pageFinished;
 
   @override
-  Future<void> setOnPageFinished(PageEventCallback callback) async {}
+  Future<void> setOnPageStarted(PageEventCallback callback) async {
+    pageStarted = callback;
+  }
+
+  @override
+  Future<void> setOnPageFinished(PageEventCallback callback) async {
+    pageFinished = callback;
+  }
 
   @override
   Future<void> setOnNavigationRequest(
