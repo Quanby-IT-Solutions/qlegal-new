@@ -17582,6 +17582,90 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Help me'**
   String get othersHelpMe;
+
+  /// VD-29 — first line of the heading on the client service sheet opened from the nav's + button.
+  ///
+  /// In en, this message translates to:
+  /// **'What service'**
+  String get serviceSelectTitleLine1;
+
+  /// VD-29 — second line of the heading on the client service sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'do you need?'**
+  String get serviceSelectTitleLine2;
+
+  /// VD-29 — subtitle of the Notarization card on the client service sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Online or in person'**
+  String get serviceSelectNotarizationSubtitle;
+
+  /// VD-29 — subtitle of the Consultation card on the client service sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Talk to a lawyer'**
+  String get serviceSelectConsultationSubtitle;
+
+  /// VD-29 — accessible label of the X that closes the client service sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get serviceSelectClose;
+
+  /// VD-29 — first line of the heading on the notarization documents step in the top sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your'**
+  String get addDocumentsTitleLine1;
+
+  /// VD-29 — second line of the heading on the notarization documents step in the top sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'documents'**
+  String get addDocumentsTitleLine2;
+
+  /// VD-29 — accepted types and the per-request upload limit, from the draft's uploadLimitMb.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF, Word or photos. Up to {limit} MB each.'**
+  String addDocumentsSubline(int limit);
+
+  /// VD-29 — the dashed tile that opens the upload options when no document is attached yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload document'**
+  String get addDocumentsUpload;
+
+  /// VD-29 — the dashed tile under the attached documents.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload another document'**
+  String get addDocumentsUploadAnother;
+
+  /// VD-29 — page count on a document card.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 page} other{{count} pages}}'**
+  String addDocumentsPages(int count);
+
+  /// VD-29 — shown on a document card when the stored file is a PDF.
+  ///
+  /// In en, this message translates to:
+  /// **'Converted to PDF'**
+  String get addDocumentsConverted;
+
+  /// VD-29 — opens the camera in the upload options sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo'**
+  String get uploadOptionTakePhoto;
+
+  /// VD-29 — opens the file picker in the upload options sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose from files'**
+  String get uploadOptionChooseFiles;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

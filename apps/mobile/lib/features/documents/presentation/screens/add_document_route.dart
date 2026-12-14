@@ -81,7 +81,12 @@ class AddDocumentRoute extends ConsumerStatefulWidget {
     super.key,
     required this.onBack,
     required this.onAdded,
+    this.initialSource,
   });
+
+  /// VD-29: when set, the route starts this source's existing path at once, so the
+  /// caller can offer its own chooser (the upload options sheet).
+  final DocumentSource? initialSource;
 
   final VoidCallback onBack;
 
@@ -140,6 +145,11 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
     WidgetsBinding.instance.addObserver(this);
     // Read, not watched: the manager is `keepAlive` and app-wide, and this screen wants
     // its stream rather than a rebuild on the notifier's identity.
+    if (widget.initialSource case final DocumentSource source) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_choose(source));
+      });
+    }
     _queue = ref.read(uploadManagerProvider).changes.listen((
       List<UploadTask> tasks,
     ) {
@@ -253,6 +263,8 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
     switch (choice) {
       case DocumentChoiceCancelled():
         // Nothing to say. The user is back on the choices, which is where they were.
+        // VD-29: started from the upload options sheet, so go back there instead.
+        if (widget.initialSource != null) widget.onBack();
         break;
       case DocumentChoiceUnavailable():
         _report(context.l10n.docSourceUnavailable);
@@ -291,6 +303,8 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
         // capture that never started — so the choices come back rather than an empty list.
         if ((_session?.pages ?? const <CapturedPage>[]).isEmpty) {
           setState(() => _session = null);
+          // VD-29: started from the upload options sheet, so go back there instead.
+          if (widget.initialSource != null) widget.onBack();
         }
       case DocumentChoiceUnavailable():
         setState(() => _session = null);

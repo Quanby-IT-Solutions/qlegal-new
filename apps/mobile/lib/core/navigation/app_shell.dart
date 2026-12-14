@@ -12,6 +12,7 @@ import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_route.dart'
     show startRequest;
 import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/features/request/presentation/widgets/service_select_sheet.dart';
 import 'package:mobile/core/support/bottom_obstruction.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
@@ -219,7 +220,16 @@ class QAppShell extends ConsumerWidget {
       body: Builder(
         builder: (BuildContext inner) => QNavDrawerScope(
           open: () => Scaffold.of(inner).openDrawer(),
-          child: child,
+          // VD-29: the service sheet slides down over the client tabs; the bottom nav is
+          // the Scaffold's own bar, so it stays visible and unchanged above nothing.
+          child: !isEnp && ref.watch(serviceSelectSheetVisibilityProvider)
+              ? Stack(
+                  children: <Widget>[
+                    child,
+                    const Positioned.fill(child: ServiceSelectSheet()),
+                  ],
+                )
+              : child,
         ),
       ),
       // Measured and published so FND-4's affordance can sit clear of it (`WN-098`).

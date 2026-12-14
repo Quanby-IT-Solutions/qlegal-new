@@ -29,6 +29,7 @@ import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/documents/data/document_intake.dart';
+import 'package:mobile/features/request/presentation/widgets/service_select_sheet.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
@@ -427,10 +428,36 @@ class RequestWizardRoute extends ConsumerWidget {
         // step left over from before the client switched to a consultation) opens where
         // the draft is unfinished instead.
         final AppointmentPurpose purpose = value.effectivePurpose;
-        final RequestStep shown =
-            RequestStep.sequenceFor(purpose).contains(step)
+        // VD-29: the service sheet chose the purpose, so the wizard opens on the step
+        // after it rather than asking again. The step controller is not kept alive, so it
+        // is decided here, where the wizard is on screen.
+        final bool fromSheet =
+            ref.read(serviceSelectEntryProvider) &&
+            step == RequestStep.purpose &&
+            value.purpose != null;
+        // VD-29 A: notarization documents were added in the sheet, so open on the mode step.
+        final bool documentsDone =
+            ref.read(serviceSelectEntryProvider) &&
+            ref.read(serviceSheetDocumentsDoneProvider) &&
+            purpose == AppointmentPurpose.notarization &&
+            (step == RequestStep.purpose || step == RequestStep.document);
+        final RequestStep shown = documentsDone
+            ? RequestStep.mode
+            : fromSheet
+            ? (purpose == AppointmentPurpose.consultation
+                  ? RequestStep.lawyer
+                  : RequestStep.document)
+            : RequestStep.sequenceFor(purpose).contains(step)
             ? step
             : value.firstIncomplete;
+        if (fromSheet && shown != step) {
+          // Record it, so Back and Continue walk from the step actually shown.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) {
+              ref.read(requestStepControllerProvider.notifier).goTo(shown);
+            }
+          });
+        }
         final String? lawyerId = value.hasChosenLawyer ? value.notaryId : null;
 
         // The confirmation replaces the wizard rather than sitting on top of it: the draft
@@ -460,6 +487,25 @@ class RequestWizardRoute extends ConsumerWidget {
 
         void back() {
           final RequestStep? previous = shown.previousIn(purpose);
+          // VD-29 A: notarization documents were added in the sheet, so Back from the
+          // mode step returns to Home with the sheet showing those documents again.
+          if (previous == RequestStep.document &&
+              purpose == AppointmentPurpose.notarization &&
+              ref.read(serviceSelectEntryProvider)) {
+            ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
+            ref.read(serviceSelectSheetVisibilityProvider.notifier).open();
+            context.go(AppRoutes.home);
+            return;
+          }
+          // VD-29: entered from the service sheet, the purpose was chosen there, so Back
+          // from the first step after it returns to Home and reopens that sheet.
+          if (previous == RequestStep.purpose &&
+              ref.read(serviceSelectEntryProvider)) {
+            ref.read(serviceSelectEntryProvider.notifier).clear();
+            ref.read(serviceSelectSheetVisibilityProvider.notifier).open();
+            context.go(AppRoutes.home);
+            return;
+          }
           if (previous == null) {
             context.go(AppRoutes.home);
             return;

@@ -13348,5 +13348,43 @@
   "othersHelpMe": "Help me",
   "@othersHelpMe": {
     "description": "VD-26: the Others row that opens Help."
-  }
+  },
+  "serviceSelectTitleLine1": "What service",
+  "@serviceSelectTitleLine1": {
+    "description": "VD-29 — first line of the heading on the client service sheet opened from the nav's + button."
+  },
+  "serviceSelectTitleLine2": "do you need?",
+  "@serviceSelectTitleLine2": {
+    "description": "VD-29 — second line of the heading on the client service sheet."
+  },
+  "serviceSelectNotarizationSubtitle": "Online or in person",
+  "@serviceSelectNotarizationSubtitle": {
+    "description": "VD-29 — subtitle of the Notarization card on the client service sheet."
+  },
+  "serviceSelectConsultationSubtitle": "Talk to a lawyer",
+  "@serviceSelectConsultationSubtitle": {
+    "description": "VD-29 — subtitle of the Consultation card on the client service sheet."
+  },
+  "serviceSelectClose": "Close",
+  "@serviceSelectClose": {
+    "description": "VD-29 — accessible label of the X that closes the client service sheet."
+  },
+  "addDocumentsTitleLine1": "Add your",
+  "@addDocumentsTitleLine1": {"description": "VD-29 — first line of the heading on the notarization documents step in the top sheet."},
+  "addDocumentsTitleLine2": "documents",
+  "@addDocumentsTitleLine2": {"description": "VD-29 — second line of the heading on the notarization documents step in the top sheet."},
+  "addDocumentsSubline": "PDF, Word or photos. Up to {limit} MB each.",
+  "@addDocumentsSubline": {"description": "VD-29 — accepted types and the per-request upload limit, from the draft's uploadLimitMb.", "placeholders": {"limit": {"type": "int"}}},
+  "addDocumentsUpload": "Upload document",
+  "@addDocumentsUpload": {"description": "VD-29 — the dashed tile that opens the upload options when no document is attached yet."},
+  "addDocumentsUploadAnother": "Upload another document",
+  "@addDocumentsUploadAnother": {"description": "VD-29 — the dashed tile under the attached documents."},
+  "addDocumentsPages": "{count, plural, =1{1 page} other{{count} pages}}",
+  "@addDocumentsPages": {"description": "VD-29 — page count on a document card.", "placeholders": {"count": {"type": "int"}}},
+  "addDocumentsConverted": "Converted to PDF",
+  "@addDocumentsConverted": {"description": "VD-29 — shown on a document card when the stored file is a PDF."},
+  "uploadOptionTakePhoto": "Take a photo",
+  "@uploadOptionTakePhoto": {"description": "VD-29 — opens the camera in the upload options sheet."},
+  "uploadOptionChooseFiles": "Choose from files",
+  "@uploadOptionChooseFiles": {"description": "VD-29 — opens the file picker in the upload options sheet."}
 }

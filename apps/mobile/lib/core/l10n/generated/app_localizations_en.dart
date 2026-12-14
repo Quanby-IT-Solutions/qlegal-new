@@ -10375,6 +10375,58 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get othersHelpMe => 'Help me';
+
+  @override
+  String get serviceSelectTitleLine1 => 'What service';
+
+  @override
+  String get serviceSelectTitleLine2 => 'do you need?';
+
+  @override
+  String get serviceSelectNotarizationSubtitle => 'Online or in person';
+
+  @override
+  String get serviceSelectConsultationSubtitle => 'Talk to a lawyer';
+
+  @override
+  String get serviceSelectClose => 'Close';
+
+  @override
+  String get addDocumentsTitleLine1 => 'Add your';
+
+  @override
+  String get addDocumentsTitleLine2 => 'documents';
+
+  @override
+  String addDocumentsSubline(int limit) {
+    return 'PDF, Word or photos. Up to $limit MB each.';
+  }
+
+  @override
+  String get addDocumentsUpload => 'Upload document';
+
+  @override
+  String get addDocumentsUploadAnother => 'Upload another document';
+
+  @override
+  String addDocumentsPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pages',
+      one: '1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get addDocumentsConverted => 'Converted to PDF';
+
+  @override
+  String get uploadOptionTakePhoto => 'Take a photo';
+
+  @override
+  String get uploadOptionChooseFiles => 'Choose from files';
 }
 
 /// The translations for English (`en_XA`).
@@ -12154,7 +12206,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docFactsFormatsDetail =>
-      '«PÐF, Ŵôřð ðôçûméñţš, áñð pĥôţôš. ng ang mga sa»';
+      '«PÐF, Ôffîçé ðôçûméñţš (Ŵôřð, Éxçéļ, PôŵéřPôîñţ, ÔpéñÐôçûméñţ, ŘŢF, ţéxţ), áñð pĥôţôš. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get docFactsSizeTitle => '«Máxîmûm fîļé šîžé ng ang»';
@@ -12189,11 +12241,11 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docLimitsTypesOnly =>
-      '«Ÿôû çáñ áðð á PÐF, á Ŵôřð ðôçûméñţ, ôř pĥôţôš. Ŵé\'ļļ çĥéçķ évéřÿ fîļé fôř šáféţÿ béfôřé ÿôûř ñôţářÿ šééš îţ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+      '«Ÿôû çáñ áðð á PÐF, áñ Ôffîçé ðôçûméñţ (Ŵôřð, Éxçéļ, PôŵéřPôîñţ áñð ôţĥéřš), ôř pĥôţôš. Ŵé\'ļļ çĥéçķ évéřÿ fîļé fôř šáféţÿ béfôřé ÿôûř ñôţářÿ šééš îţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
 
   @override
   String docLimitsWithSize(String limit) {
-    return '«Ÿôû çáñ áðð á PÐF, á Ŵôřð ðôçûméñţ, ôř pĥôţôš, ûp ţô $limit. Ŵé\'ļļ çĥéçķ évéřÿ fîļé fôř šáféţÿ béfôřé ÿôûř ñôţářÿ šééš îţ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+    return '«Ÿôû çáñ áðð á PÐF, áñ Ôffîçé ðôçûméñţ (Ŵôřð, Éxçéļ, PôŵéřPôîñţ áñð ôţĥéřš), ôř pĥôţôš, ûp ţô $limit. Ŵé\'ļļ çĥéçķ évéřÿ fîļé fôř šáféţÿ béfôřé ÿôûř ñôţářÿ šééš îţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
   }
 
   @override
@@ -12201,7 +12253,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get helpTopicAddDocumentBody =>
-      '«Ÿôû çáñ pĥôţôğřápĥ pápéř páğéš ôñé áţ á ţîmé, çĥôôšé á fîļé áļřéáðÿ ôñ ţĥîš pĥôñé, ôř pîçķ ôñé fřôm Ğôôğļé Ðřîvé ôř îÇļôûð. Ŵé áççépţ PÐFš, Ŵôřð ðôçûméñţš áñð pĥôţôš. Îf á páğé çôméš ôûţ bļûřřÿ ÿôû çáñ řéţáķé ĵûšţ ţĥáţ páğé — ÿôû ŵôñ\'ţ ĥávé ţô šţářţ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay»';
+      '«Ÿôû çáñ pĥôţôğřápĥ pápéř páğéš ôñé áţ á ţîmé, çĥôôšé á fîļé áļřéáðÿ ôñ ţĥîš pĥôñé, ôř pîçķ ôñé fřôm Ğôôğļé Ðřîvé ôř îÇļôûð. Ŵé áççépţ PÐFš, Ôffîçé ðôçûméñţš (Ŵôřð, Éxçéļ, PôŵéřPôîñţ áñð ôţĥéřš) áñð pĥôţôš. Îf á páğé çôméš ôûţ bļûřřÿ ÿôû çáñ řéţáķé ĵûšţ ţĥáţ páğé — ÿôû ŵôñ\'ţ ĥávé ţô šţářţ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
 
   @override
   String get docSourceUnavailable =>
@@ -12213,7 +12265,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docRejectUnsupported =>
-      '«Ŵé çáñ\'ţ ûšé ţĥáţ ķîñð ôf fîļé. Ţřÿ á PÐF, á Ŵôřð ðôçûméñţ, ôř á pĥôţô îñšţéáð. ng ang mga sa ay at ito para ng»';
+      '«Ŵé çáñ\'ţ ûšé ţĥáţ ķîñð ôf fîļé. Ţřÿ á PÐF, áñ Ôffîçé ðôçûméñţ (Ŵôřð, Éxçéļ, PôŵéřPôîñţ áñð ôţĥéřš), ôř á pĥôţô îñšţéáð. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
   String docRejectTooLarge(String limit) {
@@ -21055,7 +21107,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get docAttachTitle => '«Áţţáçĥ ðôçûméñţš ng ang»';
 
   @override
-  String get docAttachHelp => '«PÐF, Ŵôřð ôř îmáğéš ng ang mga»';
+  String get docAttachHelp => '«PÐF, Ôffîçé ðôçûméñţš ôř îmáğéš ng ang mga sa»';
 
   @override
   String get docListUploadAction => '«Ûpļôáð á ðôçûméñţ ng ang»';
@@ -21093,4 +21145,58 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get othersHelpMe => '«Ĥéļp mé ng»';
+
+  @override
+  String get serviceSelectTitleLine1 => '«Ŵĥáţ šéřvîçé ng ang»';
+
+  @override
+  String get serviceSelectTitleLine2 => '«ðô ÿôû ñééð? ng ang»';
+
+  @override
+  String get serviceSelectNotarizationSubtitle =>
+      '«Ôñļîñé ôř îñ péřšôñ ng ang mga»';
+
+  @override
+  String get serviceSelectConsultationSubtitle => '«Ţáļķ ţô á ļáŵÿéř ng ang»';
+
+  @override
+  String get serviceSelectClose => '«Çļôšé ng»';
+
+  @override
+  String get addDocumentsTitleLine1 => '«Áðð ÿôûř ng ang»';
+
+  @override
+  String get addDocumentsTitleLine2 => '«ðôçûméñţš ng ang»';
+
+  @override
+  String addDocumentsSubline(int limit) {
+    return '«PÐF, Ŵôřð ôř pĥôţôš. Ûp ţô $limit MB éáçĥ. ng ang mga sa ay»';
+  }
+
+  @override
+  String get addDocumentsUpload => '«Ûpļôáð ðôçûméñţ ng ang»';
+
+  @override
+  String get addDocumentsUploadAnother =>
+      '«Ûpļôáð áñôţĥéř ðôçûméñţ ng ang mga»';
+
+  @override
+  String addDocumentsPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count páğéš',
+      one: '1 páğé',
+    );
+    return '«$_temp0 ng ang»';
+  }
+
+  @override
+  String get addDocumentsConverted => '«Çôñvéřţéð ţô PÐF ng ang»';
+
+  @override
+  String get uploadOptionTakePhoto => '«Ţáķé á pĥôţô ng ang»';
+
+  @override
+  String get uploadOptionChooseFiles => '«Çĥôôšé fřôm fîļéš ng ang»';
 }
