@@ -2,11 +2,15 @@ import { env } from "@/config/env.config"
 
 import {
 	buildHyperbotKycForwardBody,
+	claimHyperbotKycForward,
 	deliverHyperbotKycForward,
+	HYPERBOT_FORWARD_CLAIM_EVENT,
+	HYPERBOT_FORWARD_CLAIM_TARGET,
 	HYPERBOT_FORWARD_RETRY_DELAYS_MS,
 	HYPERBOT_FORWARD_TIMEOUT_MS,
 	loadHyperbotForwardContext,
 	resetHyperbotKycForwardForTests,
+	scheduleHyperbotForwardForDecision,
 	scheduleHyperbotKycForward,
 	type HyperbotForwardContext,
 	type HyperbotForwardLog,
@@ -20,8 +24,51 @@ jest.mock("@/config/env.config", () => ({
 }))
 
 jest.mock("@/common/database/database.client", () => ({
-	db: { select: jest.fn() },
+	db: { select: jest.fn(), transaction: jest.fn() },
 }))
+
+type ClaimRow = {
+	eventType: string
+	targetTable: string
+	targetId: string
+	payload: { decisionStatus: string }
+}
+
+/** In-memory stand-in for the audit_events ledger. Transactions run one at a time, like the advisory lock. */
+const claimRows: ClaimRow[] = []
+const claimExecutes: unknown[] = []
+function installClaimLedger(): void {
+	claimRows.length = 0
+	claimExecutes.length = 0
+	let lock: Promise<unknown> = Promise.resolve()
+	const mockDb = require("@/common/database/database.client").db as { transaction: jest.Mock }
+	mockDb.transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) => {
+		const tx = {
+			execute: async (query: unknown) => {
+				claimExecutes.push(query)
+				return []
+			},
+			select: () => ({
+				from: () => ({
+					where: () => ({
+						orderBy: () => ({
+							limit: async () => claimRows.slice(-1).map(row => ({ payload: row.payload })),
+						}),
+					}),
+				}),
+			}),
+			insert: () => ({
+				values: async (row: ClaimRow) => {
+					await new Promise(resolve => setImmediate(resolve))
+					claimRows.push(row)
+				},
+			}),
+		}
+		const run = lock.then(() => fn(tx))
+		lock = run.catch(() => undefined)
+		return run
+	})
+}
 
 const mockedEnv = env as { HYPERBOT_FORWARD_URL?: string; HYPERBOT_WEBHOOK_SECRET?: string }
 const SECRET = "super-secret-value"
@@ -206,6 +253,7 @@ describe("buildHyperbotKycForwardBody", () => {
 describe("deliverHyperbotKycForward", () => {
 	beforeEach(() => {
 		resetHyperbotKycForwardForTests()
+		installClaimLedger()
 		mockedEnv.HYPERBOT_FORWARD_URL = "https://hyperbot.example/hook"
 		mockedEnv.HYPERBOT_WEBHOOK_SECRET = SECRET
 	})
@@ -274,6 +322,7 @@ describe("deliverHyperbotKycForward", () => {
 	it("does not retry 401, 403, or other 4xx", async () => {
 		const sleep = jest.fn(async () => undefined)
 		for (const status of [401, 403, 400, 422]) {
+			claimRows.length = 0
 			const fetchImpl = jest.fn().mockResolvedValue(response(status))
 			const log = logger()
 			await deliverHyperbotKycForward(declinedWebhook(), {
@@ -390,6 +439,7 @@ describe("deliverHyperbotKycForward", () => {
 describe("scheduleHyperbotKycForward", () => {
 	beforeEach(() => {
 		resetHyperbotKycForwardForTests()
+		installClaimLedger()
 		mockedEnv.HYPERBOT_FORWARD_URL = "https://hyperbot.example/hook"
 		mockedEnv.HYPERBOT_WEBHOOK_SECRET = SECRET
 	})
@@ -414,9 +464,140 @@ describe("scheduleHyperbotKycForward", () => {
 			)
 		).not.toThrow()
 		expect(Date.now() - started).toBeLessThan(500)
-		await new Promise(resolve => setImmediate(resolve))
+		// The claim write takes a few turns of the event loop before the request starts.
+		for (let i = 0; i < 20 && fetchImpl.mock.calls.length === 0; i++) {
+			await new Promise(resolve => setImmediate(resolve))
+		}
 		expect(fetchImpl).toHaveBeenCalledTimes(1)
 		release(response(200))
 		await new Promise(resolve => setImmediate(resolve))
+	})
+})
+
+describe("Hyper Bot forward dedupe", () => {
+	beforeEach(() => {
+		resetHyperbotKycForwardForTests()
+		mockedEnv.HYPERBOT_FORWARD_URL = "https://hyperbot.example/hook"
+		mockedEnv.HYPERBOT_WEBHOOK_SECRET = SECRET
+		installClaimLedger()
+	})
+
+	const approved = { transactionId: "hv-1", applicationStatus: "auto_approved" }
+	const context = async () => ({
+		...onboardingContext,
+		rawResponseJson: { workflowKind: "onboarding" },
+	})
+
+	it("sends a decision once when the webhook and the SDK callback deliver it together", async () => {
+		const fetchImpl = jest.fn().mockResolvedValue(response(200))
+		const log = logger()
+		await Promise.all([
+			deliverHyperbotKycForward(
+				{ ...approved, eventType: "FINISH_TRANSACTION_WEBHOOK" },
+				{ fetch: fetchImpl, loadContext: context, log }
+			),
+			deliverHyperbotKycForward(
+				{ ...approved, status: "auto_approved" },
+				{ fetch: fetchImpl, loadContext: context, log }
+			),
+		])
+		expect(fetchImpl).toHaveBeenCalledTimes(1)
+		expect(claimRows).toHaveLength(1)
+		expect(log.info).toHaveBeenCalledWith(
+			"HYPERBOT_FORWARD_ALREADY_SENT transactionId=hv-1 decisionStatus=success"
+		)
+	})
+
+	it("does not resend a repeated decision from refresh or reconcile", async () => {
+		const fetchImpl = jest.fn().mockResolvedValue(response(200))
+		for (let i = 0; i < 3; i++) {
+			await deliverHyperbotKycForward(approved, {
+				fetch: fetchImpl,
+				loadContext: context,
+				log: logger(),
+			})
+		}
+		expect(fetchImpl).toHaveBeenCalledTimes(1)
+	})
+
+	it("sends a later different decision for the same transaction", async () => {
+		const fetchImpl = jest.fn().mockResolvedValue(response(200))
+		await deliverHyperbotKycForward(
+			{ transactionId: "hv-1", applicationStatus: "needs_review" },
+			{ fetch: fetchImpl, loadContext: context, log: logger() }
+		)
+		await deliverHyperbotKycForward(
+			{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+			{ fetch: fetchImpl, loadContext: context, log: logger() }
+		)
+		expect(fetchImpl).toHaveBeenCalledTimes(2)
+		expect(claimRows.map(row => row.payload.decisionStatus)).toEqual(["needs_review", "fail"])
+	})
+
+	it("writes the claim under a transaction-scoped advisory lock", async () => {
+		await expect(claimHyperbotKycForward("hv-9", "fail")).resolves.toBe(true)
+		await expect(claimHyperbotKycForward("hv-9", "fail")).resolves.toBe(false)
+		expect(claimExecutes).toHaveLength(2)
+		expect(JSON.stringify(claimExecutes[0])).toContain("pg_advisory_xact_lock")
+		expect(claimRows).toHaveLength(1)
+		expect(claimRows[0]).toMatchObject({
+			eventType: HYPERBOT_FORWARD_CLAIM_EVENT,
+			targetTable: HYPERBOT_FORWARD_CLAIM_TARGET,
+			targetId: "hv-9",
+			payload: { decisionStatus: "fail" },
+		})
+	})
+
+	it("skips the send and keeps the secret out of logs when the claim cannot be written", async () => {
+		const fetchImpl = jest.fn().mockResolvedValue(response(200))
+		const log = logger()
+		await deliverHyperbotKycForward(approved, {
+			fetch: fetchImpl,
+			loadContext: context,
+			log,
+			claim: async () => {
+				throw new Error(`db down Bearer ${SECRET}`)
+			},
+		})
+		expect(fetchImpl).not.toHaveBeenCalled()
+		expect(String(log.error.mock.calls)).toContain("HYPERBOT_FORWARD_CLAIM_FAILED")
+		expect(log.lines()).not.toContain(SECRET)
+	})
+
+	it("never claims or sends an in-progress or cancelled status", async () => {
+		const fetchImpl = jest.fn().mockResolvedValue(response(200))
+		const claim = jest.fn(async () => true)
+		for (const applicationStatus of ["kyc_in_progress", "user_cancelled", "started"]) {
+			await deliverHyperbotKycForward(
+				{ transactionId: "hv-1", applicationStatus },
+				{ fetch: fetchImpl, loadContext: context, log: logger(), claim }
+			)
+		}
+		expect(claim).not.toHaveBeenCalled()
+		expect(fetchImpl).not.toHaveBeenCalled()
+	})
+})
+
+describe("scheduleHyperbotForwardForDecision", () => {
+	beforeEach(() => {
+		mockedEnv.HYPERBOT_FORWARD_URL = "https://hyperbot.example/hook"
+		mockedEnv.HYPERBOT_WEBHOOK_SECRET = SECRET
+		installClaimLedger()
+	})
+
+	it("does nothing for a missing or undecided status", async () => {
+		const mockDb = require("@/common/database/database.client").db as { select: jest.Mock }
+		mockDb.select.mockClear()
+		for (const status of [null, undefined, "", "user_cancelled", "kyc_in_progress"]) {
+			expect(() =>
+				scheduleHyperbotForwardForDecision(
+					{ transactionId: "hv-1", applicationStatus: status },
+					status
+				)
+			).not.toThrow()
+		}
+		await new Promise(resolve => setImmediate(resolve))
+		expect(mockDb.select).not.toHaveBeenCalled()
+		expect(claimRows).toHaveLength(0)
 	})
 })

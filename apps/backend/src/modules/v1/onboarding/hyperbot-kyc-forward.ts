@@ -1,7 +1,8 @@
 import { Logger } from "@nestjs/common"
-import { eq } from "drizzle-orm"
+import { randomUUID } from "node:crypto"
+import { and, desc, eq, sql } from "drizzle-orm"
 
-import { hypervergeTransactions } from "@repo/db/schema"
+import { auditEvents, hypervergeTransactions } from "@repo/db/schema"
 
 import {
 	formatGovernmentIdTypeLabel,
@@ -74,8 +75,15 @@ export type HyperbotForwardLog = {
 	error: (message: string) => void
 }
 
+/** Records that this decision is about to be sent. Returns false when it was already sent. */
+export type HyperbotForwardClaim = (
+	transactionId: string,
+	decisionStatus: HyperbotKycForwardBody["decisionStatus"]
+) => Promise<boolean>
+
 export type HyperbotKycForwardDeps = {
 	fetch?: typeof fetch
+	claim?: HyperbotForwardClaim
 	sleep?: (ms: number) => Promise<void>
 	loadContext?: (hvTransactionId: string) => Promise<HyperbotForwardContext | null>
 	log?: HyperbotForwardLog
@@ -427,6 +435,70 @@ export async function loadHyperbotForwardContext(
 	return txn ?? null
 }
 
+/** Audit rows that record each decision sent to Hyper Bot, keyed by HyperVerge transaction id. */
+export const HYPERBOT_FORWARD_CLAIM_EVENT = "hyperbot_kyc_forward_claimed"
+export const HYPERBOT_FORWARD_CLAIM_TARGET = "hyperbot_kyc_forward"
+
+/**
+ * One forward per decision per HyperVerge transaction, whichever path applied it (webhook, SDK
+ * callback, status refresh, reconcile, admin sync).
+ *
+ * A transaction-scoped advisory lock serializes concurrent claims for the same transaction, so when
+ * the SDK callback and a webhook land together, the second claim waits, then sees the first claim's
+ * row and returns false. A claim is only written when the decision differs from the last one sent,
+ * so repeats are skipped but a later real change (needs_review, then manually_declined) is still
+ * sent. The ledger is append-only audit_events rows, so no other writer can overwrite it.
+ */
+export async function claimHyperbotKycForward(
+	transactionId: string,
+	decisionStatus: HyperbotKycForwardBody["decisionStatus"]
+): Promise<boolean> {
+	return db.transaction(async tx => {
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["hyperbot-kyc-forward", transactionId])}, 0))`
+		)
+		const [last] = await tx
+			.select({ payload: auditEvents.payload })
+			.from(auditEvents)
+			.where(
+				and(
+					eq(auditEvents.targetTable, HYPERBOT_FORWARD_CLAIM_TARGET),
+					eq(auditEvents.targetId, transactionId),
+					eq(auditEvents.eventType, HYPERBOT_FORWARD_CLAIM_EVENT)
+				)
+			)
+			.orderBy(desc(auditEvents.occurredAt))
+			.limit(1)
+		if (lastClaimedDecision(last?.payload) === decisionStatus) return false
+		await tx.insert(auditEvents).values({
+			id: randomUUID(),
+			actorUserId: null,
+			subOrgId: null,
+			eventType: HYPERBOT_FORWARD_CLAIM_EVENT,
+			targetTable: HYPERBOT_FORWARD_CLAIM_TARGET,
+			targetId: transactionId,
+			payload: { decisionStatus },
+			// Taken after the lock, so claim order matches the order rows are read back in.
+			occurredAt: new Date(),
+		})
+		return true
+	})
+}
+
+function lastClaimedDecision(payload: unknown): string | null {
+	if (!isRecord(payload)) return null
+	return typeof payload.decisionStatus === "string" ? payload.decisionStatus : null
+}
+
+/** Sends nothing for in-progress or cancelled statuses; never throws. */
+export function scheduleHyperbotForwardForDecision(
+	webhook: Record<string, unknown>,
+	applicationStatus: string | null | undefined
+): void {
+	if (!applicationStatus || isUndecidedHypervergeStatus(applicationStatus)) return
+	scheduleHyperbotKycForward(webhook)
+}
+
 function forwardSettings(
 	deps: HyperbotKycForwardDeps,
 	log: HyperbotForwardLog
@@ -519,6 +591,27 @@ export async function deliverHyperbotKycForward(
 
 	const body = buildHyperbotKycForwardBody(webhook, context)
 	if (!body) return
+
+	let claimed = false
+	try {
+		const claim = deps.claim ?? claimHyperbotKycForward
+		claimed = await claim(body.transactionId, body.decisionStatus)
+	} catch (error) {
+		// Without the ledger a send could repeat, so skip it. Hyper Bot's queue sweep is the backup.
+		log.error(
+			redactHyperbotSecret(
+				`HYPERBOT_FORWARD_CLAIM_FAILED transactionId=${body.transactionId} error=${safeError(error, settings.secret)}`,
+				settings.secret
+			)
+		)
+		return
+	}
+	if (!claimed) {
+		log.info(
+			`HYPERBOT_FORWARD_ALREADY_SENT transactionId=${body.transactionId} decisionStatus=${body.decisionStatus}`
+		)
+		return
+	}
 
 	const fetchImpl = deps.fetch ?? fetch
 	const sleep = deps.sleep ?? sleepMs

@@ -1,5 +1,6 @@
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 
+import { scheduleHyperbotForwardForDecision } from "./hyperbot-kyc-forward"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 import { OnboardingService } from "./onboarding.service"
@@ -82,6 +83,11 @@ jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => (
 	expireIdentityIfNeeded: jest.fn(async () => false),
 }))
 
+jest.mock("./hyperbot-kyc-forward", () => ({
+	scheduleHyperbotForwardForDecision: jest.fn(),
+}))
+
+const forward = scheduleHyperbotForwardForDecision as jest.Mock
 const mockExpireIdentityIfNeeded = expireIdentityIfNeeded as jest.Mock
 
 describe("OnboardingService", () => {
@@ -684,6 +690,126 @@ describe("OnboardingService", () => {
 			expect(profileSets[1]).toMatchObject({ identityStatus: "pending" })
 			expect(profileSets[1]).not.toHaveProperty("identityReviewReason", "dedupe_match")
 			expect(syncGovernmentIdExpiryFromKyc).not.toHaveBeenCalled()
+		})
+
+		describe("Hyper Bot forward", () => {
+			function mockCallbackTxn(row: Record<string, unknown>) {
+				mockProfileSelects()
+				mockDb.select.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({
+							limit: async () => [
+								{
+									id: "hv-row-1",
+									userId: "u1",
+									hvTransactionId: "tid-1",
+									status: "started",
+									sdkCallbackAt: null,
+									webhookReceivedAt: null,
+									rawResponseJson: { workflowKind: "onboarding" },
+									...row,
+								},
+							],
+						}),
+					}),
+				})
+				mockDb.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) => {
+					await fn({
+						update: () => ({ set: () => ({ where: async () => undefined }) }),
+						select: jest
+							.fn()
+							.mockReturnValueOnce({
+								from: () => ({
+									where: () => ({
+										limit: async () => [
+											{
+												userId: "u1",
+												subOrgId: "org-1",
+												identityStatus: "unverified",
+												identityVerifiedAt: null,
+												retakeCount: 0,
+											},
+										],
+									}),
+								}),
+							})
+							.mockReturnValueOnce({
+								from: () => ({ where: () => ({ limit: async () => [undefined] }) }),
+							}),
+						insert: () => ({ values: async () => undefined }),
+					})
+				})
+			}
+
+			it("forwards HyperVerge's decline once the SDK callback records it", async () => {
+				mockCallbackTxn({})
+				kycLogs.getKycLogs.mockResolvedValueOnce({
+					status: "success",
+					result: { applicationStatus: "auto_declined" },
+				} as never)
+
+				await service.syncHypervergeSdkCallback("u1", {
+					transactionId: "tid-1",
+					status: "auto_declined",
+				})
+				await flushMicrotasks()
+
+				expect(forward).toHaveBeenCalledTimes(1)
+				expect(forward).toHaveBeenCalledWith(
+					{ transactionId: "tid-1", applicationStatus: "auto_declined", status: "auto_declined" },
+					"auto_declined"
+				)
+			})
+
+			it("forwards HyperVerge's status, not the one the browser reported", async () => {
+				mockCallbackTxn({})
+				kycLogs.getKycLogs.mockResolvedValueOnce({
+					status: "success",
+					result: { applicationStatus: "kyc_in_progress" },
+				} as never)
+
+				await service.syncHypervergeSdkCallback("u1", {
+					transactionId: "tid-1",
+					status: "auto_approved",
+				})
+				await flushMicrotasks()
+
+				expect(forward).toHaveBeenCalledWith(
+					{
+						transactionId: "tid-1",
+						applicationStatus: "kyc_in_progress",
+						status: "kyc_in_progress",
+					},
+					"kyc_in_progress"
+				)
+			})
+
+			it("does not forward a repeated callback for a status already recorded", async () => {
+				mockCallbackTxn({ status: "fail", sdkCallbackAt: new Date("2026-12-14T17:53:31Z") })
+
+				await service.syncHypervergeSdkCallback("u1", {
+					transactionId: "tid-1",
+					status: "auto_declined",
+				})
+				await flushMicrotasks()
+
+				expect(mockDb.transaction).not.toHaveBeenCalled()
+				expect(kycLogs.getKycLogs).not.toHaveBeenCalled()
+				expect(forward).not.toHaveBeenCalled()
+			})
+
+			it("does not forward when the Results read fails", async () => {
+				mockCallbackTxn({})
+				kycLogs.getKycLogs.mockRejectedValueOnce(new Error("HV_LOGS_HTTP") as never)
+
+				await service.syncHypervergeSdkCallback("u1", {
+					transactionId: "tid-1",
+					status: "auto_declined",
+				})
+				await flushMicrotasks()
+
+				expect(forward).not.toHaveBeenCalled()
+			})
 		})
 
 		it("does not run KYC success side effects when identity verification fails", async () => {
