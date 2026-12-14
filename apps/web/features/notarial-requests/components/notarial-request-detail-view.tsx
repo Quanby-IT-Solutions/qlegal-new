@@ -10,6 +10,7 @@ import {
 	type NotarialRequestStatus,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { NotarialLetterPreview } from "@/features/notarial-record-requests/components/notarial-letter-preview"
@@ -31,11 +32,11 @@ import { NotarialRequestStatusBadge } from "./notarial-requests-list"
 
 const CLIENT_NEXT_STEP: Partial<Record<NotarialRequestStatus, string>> = {
 	submitted: "The ENP is checking your request against their notarial book.",
-	enp_agreed_awaiting_payment: "The ENP confirmed the record and set the processing fee. Settle it below to continue.",
+	enp_agreed_awaiting_payment:
+		"The ENP confirmed the record and set the processing fee. Settle it below to continue.",
 	payment_submitted: "We are confirming your payment.",
-	paid_awaiting_admin:
-		"Payment confirmed. Your request is with Quanby Legal for the final decision.",
-	enp_disagreed: "Your request is with Quanby Legal for the final decision.",
+	paid_awaiting_admin: `Payment confirmed. Your request is with ${brand.operator} for the final decision.`,
+	enp_disagreed: `Your request is with ${brand.operator} for the final decision.`,
 	approved_released:
 		"Approved. Download the Notice of Approval and your Certified True Copy below.",
 	declined: "Declined. Download the Notice of Declined Request for the reasons.",

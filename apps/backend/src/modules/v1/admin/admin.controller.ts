@@ -945,7 +945,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin", "maxwell")
+	@Roles("super_admin")
 	@Implement(v1.admin.topEnpsByNotarizations)
 	async topEnpsByNotarizations(@Req() req: Request) {
 		return implement(v1.admin.topEnpsByNotarizations).handler(async ({ input }) => {
