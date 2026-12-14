@@ -12,6 +12,7 @@ import {
 	describeFileStorage,
 	FILE_STORAGE_ADAPTER,
 } from "./file-storage.adapter"
+import { GotenbergService } from "./gotenberg.service"
 import { FilesController } from "./files.controller"
 import { FilesService } from "./files.service"
 import { OrgLogosController } from "./org-logos.controller"
@@ -22,10 +23,11 @@ const fileStorageLog = new Logger("FileStorage")
 @Module({
 	imports: [QuoteExternalPaymentModule],
 	controllers: [FilesController, ProfilePhotosController, OrgLogosController],
-	exports: [FilesService, FILE_STORAGE_ADAPTER],
+	exports: [FilesService, FILE_STORAGE_ADAPTER, GotenbergService],
 	providers: [
 		FilesService,
 		AiCompressionAgentService,
+		GotenbergService,
 		FileObjectTenancyGuard,
 		QlegalSessionGuard,
 		emailAdapterProvider,
