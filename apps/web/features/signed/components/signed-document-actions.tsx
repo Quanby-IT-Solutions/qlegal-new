@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { MoreHorizontalCircle01Icon } from "@hugeicons/core-free-icons"
+import { Copy01Icon, MoreHorizontalCircle01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import {
 	CTC_STAGE_LABELS,
@@ -49,6 +50,10 @@ interface SignedDocumentActionsProps {
 	appointmentId: string
 	documentFileId: string
 	documentTitle: string
+	/**
+	 * DocOnChain sealed-PDF open password. Null for QSign seals (same as ENB Password column).
+	 */
+	documentPassword?: string | null
 	/** Booking clients may request CTC/void and change "Who can view". Invited signers cannot. */
 	viewerRelation?: "owner" | "invited_signer"
 	/** `QS-XXXXX-XXXXX` when sealed on our own verify page; enables "Who can view". */
@@ -69,6 +74,41 @@ interface SignedDocumentActionsProps {
 	/** RON-145: owner, ENB record, and no open reproduction request on it. */
 	canRequestReproduction?: boolean
 	onRequestReproduction?: () => void
+}
+
+/** DocOnChain open password only; matches ENB Password column / expand panel. */
+function DocumentPasswordRow({ password }: { password: string }) {
+	return (
+		<div
+			data-testid="document-password-row"
+			className="bg-muted/40 flex min-w-0 max-w-sm items-center gap-2 rounded-md border px-2.5 py-1.5 lg:max-w-xs"
+		>
+			<div className="min-w-0 flex-1">
+				<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
+					Document password
+				</p>
+				<p className="truncate font-mono text-xs" title={password}>
+					{password}
+				</p>
+			</div>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				className="h-7 shrink-0 gap-1.5 px-2 text-xs"
+				aria-label="Copy document password"
+				onClick={() => {
+					void navigator.clipboard.writeText(password).then(
+						() => toast.success("Password copied"),
+						() => toast.error("Could not copy password")
+					)
+				}}
+			>
+				<HugeiconsIcon icon={Copy01Icon} className="size-3.5" strokeWidth={2} />
+				Copy
+			</Button>
+		</div>
+	)
 }
 
 export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
@@ -218,6 +258,7 @@ export function SignedDocumentActions({
 	appointmentId,
 	documentFileId,
 	documentTitle,
+	documentPassword = null,
 	viewerRelation = "owner",
 	qsignVerificationCode = null,
 	ctcRequest,
@@ -346,8 +387,11 @@ export function SignedDocumentActions({
 		statusNotes.push(<StatusNote key="ctc-refused">Reason: {ctcRequest.refusalReason}</StatusNote>)
 	}
 
+	const openPassword = documentPassword?.trim() || null
+
 	return (
 		<div className="flex w-full flex-col gap-2.5">
+			{!ctcLocksRecord && openPassword ? <DocumentPasswordRow password={openPassword} /> : null}
 			<div className="absolute top-4 right-4">
 				<DropdownMenu>
 					<DropdownMenuTrigger

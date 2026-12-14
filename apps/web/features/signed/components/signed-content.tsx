@@ -584,6 +584,7 @@ function SignedSessionCard({
 													appointmentId={doc.appointmentId}
 													documentFileId={doc.documentFileId}
 													documentTitle={doc.documentTitle}
+													documentPassword={doc.documentPassword}
 													viewerRelation={doc.viewerRelation}
 													qsignVerificationCode={doc.qsignVerificationCode ?? null}
 													ctcRequest={doc.ctcRequest}

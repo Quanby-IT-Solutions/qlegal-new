@@ -36,7 +36,6 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
 import { ctcDenialReasonSummary } from "@/modules/v1/document-review-requests/lib/ctc-decision"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
 import { findQsignDocumentAccessForDocuments } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
@@ -55,7 +54,10 @@ import {
 	type CtcSupportingFilesStored,
 } from "./lib/ctc-request"
 import { CTC_INELIGIBLE_MESSAGES, ctcEligibilityOf } from "./lib/ctc-eligibility"
-import { shouldRevealSignedDocumentPassword } from "./lib/signed-document-access"
+import {
+	resolveDocOnChainOpenPassword,
+	shouldRevealSignedDocumentPassword,
+} from "./lib/signed-document-access"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -220,6 +222,9 @@ export class SignedService {
 				status: string
 				completedAt: Date | null
 				notarizedPdfEmailedAt: Date | null
+				/** DocOnChain vault UUID when this project was sealed on DocOnChain. */
+				doconchainProjectUuid: string | null
+				/** DocOnChain open password only; null for QSign seals. */
 				documentPassword: string | null
 			}
 		>()
@@ -237,6 +242,7 @@ export class SignedService {
 					status: quicksignProjects.status,
 					completedAt: quicksignProjects.completedAt,
 					notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
+					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 					documentPassword: quicksignProjects.documentPassword,
 				})
 				.from(quicksignProjects)
@@ -253,12 +259,17 @@ export class SignedService {
 				const existing = qsKeys.get(key)
 				// Prefer any completed project over a newer draft/re-plot for the same document.
 				if (!existing || (existing.status !== "completed" && q.status === "completed")) {
+					const doconchainProjectUuid = q.doconchainProjectUuid?.trim() || null
 					qsKeys.set(key, {
 						id: q.id,
 						status: q.status,
 						completedAt: q.completedAt,
 						notarizedPdfEmailedAt: q.notarizedPdfEmailedAt,
-						documentPassword: q.documentPassword?.trim() || null,
+						doconchainProjectUuid,
+						documentPassword: resolveDocOnChainOpenPassword({
+							doconchainProjectUuid,
+							documentPassword: q.documentPassword,
+						}),
 					})
 				}
 			}
@@ -437,10 +448,8 @@ export class SignedService {
 			const ctc = ctcByDocKey.get(dedupeKey)
 			const meta = registryMeta.get(dedupeKey)
 			const qsignAccess = qsignAccessByDoc.get(`${r.enpUserId}:${r.fileObjectId}`)
-			// QuickSign seals keep the PDF password encrypted on the access row (not on the
-			// project), so reveal it for the booking client and for invited principals,
-			// like the ENB does for the ENP. The helper returns null when the key cannot
-			// open it. Witnesses are not listed here and never receive the password.
+			// DocOnChain open passwords come from the project row (same as ENB). QSign
+			// verification-page passwords are never revealed on the client notarized list.
 			const viewerRelation = r.clientUserId === ctx.userId ? "owner" : "invited_signer"
 			const ctcReview = meta?.registryActId
 				? (ctcReviewByAct.get(meta.registryActId) ?? null)
@@ -453,9 +462,8 @@ export class SignedService {
 				(CTC_OPEN_STAGES as readonly string[]).includes(ctcReview.stage)
 			const documentPassword =
 				!ctcLocksRecord && shouldRevealSignedDocumentPassword(viewerRelation)
-				? (qs?.documentPassword ??
-					(qsignAccess ? revealQsignDocumentPassword(qsignAccess.passwordCiphertext) : null))
-				: null
+					? (qs?.documentPassword ?? null)
+					: null
 
 			out.push({
 				id: dedupeKey,

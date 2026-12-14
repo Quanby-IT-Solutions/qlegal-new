@@ -37,6 +37,20 @@ export function shouldRevealSignedDocumentPassword(
 	return relation === "owner" || relation === "invited_signer"
 }
 
+/**
+ * DocOnChain open password from the project row only. QSign seals (no vault UUID) never
+ * surface a password on the client notarized list — same rule as the ENB Password column.
+ */
+export function resolveDocOnChainOpenPassword(input: {
+	doconchainProjectUuid: string | null | undefined
+	documentPassword: string | null | undefined
+}): string | null {
+	const uuid = input.doconchainProjectUuid?.trim() || null
+	const password = input.documentPassword?.trim() || null
+	if (!uuid || !password) return null
+	return password
+}
+
 /** Certified true copy and void requests stay with the booking client. */
 export function canRequestCertifiedTrueCopyOrVoid(
 	relation: SignedDocumentViewerRelation | null
