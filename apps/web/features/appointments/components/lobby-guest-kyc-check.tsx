@@ -15,7 +15,9 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
+import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
@@ -46,7 +48,10 @@ export function LobbyGuestKycCheck({
 	})
 
 	const profile = profileQ.data as UserProfile | undefined
-	const verified = serverKycComplete === true || isProfileKycVerified(profile?.identityStatus)
+	const duplicateBlocked = isIdentityBlockedAsDuplicate(profile)
+	const verified =
+		!duplicateBlocked &&
+		(serverKycComplete === true || isProfileKycVerified(profile?.identityStatus))
 
 	React.useEffect(() => {
 		onVerifiedChange(verified)
@@ -81,7 +86,9 @@ export function LobbyGuestKycCheck({
 						{profileQ.isLoading ? "Checking…" : verified ? "Complete" : "Required"}
 					</Badge>
 				</div>
-				{!verified ? (
+				{duplicateBlocked ? (
+					<IdentityDuplicateBlockedNotice reference={profile?.identityBlockedReference} />
+				) : !verified ? (
 					<Button
 						type="button"
 						size="sm"
@@ -103,7 +110,9 @@ export function LobbyGuestKycCheck({
 						Identity verification is on file. Continue with the checks below.
 					</p>
 				)}
-				{hv.error ? <p className="text-destructive text-sm break-words">{hv.error}</p> : null}
+				{hv.error && !duplicateBlocked ? (
+					<p className="text-destructive text-sm break-words">{hv.error}</p>
+				) : null}
 			</CardContent>
 		</Card>
 	)

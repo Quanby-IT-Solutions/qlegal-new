@@ -4,6 +4,7 @@ import {
 	FLOW_UPGRADE_RENEWAL_BANNER_MESSAGE,
 	FLOW_UPGRADE_RENEWAL_DESCRIPTION,
 	FLOW_UPGRADE_RENEWAL_TITLE,
+	IDENTITY_DUPLICATE_BLOCKED_TITLE,
 	IDENTITY_RENEWAL_BANNER_MESSAGE,
 	IDENTITY_RENEWAL_DESCRIPTION,
 	IDENTITY_RENEWAL_TITLE,
@@ -11,8 +12,10 @@ import {
 	identityReverificationBadgeLabel,
 	isKycAlreadyVerifiedMessage,
 	isKycAwaitingReviewMessage,
+	isKycDuplicateIdentityMessage,
 	KYC_ALREADY_VERIFIED_MESSAGE,
 	KYC_AWAITING_REVIEW_MESSAGE,
+	KYC_DUPLICATE_IDENTITY_MESSAGE,
 } from "./identity-reverification-copy"
 
 describe("isKycAwaitingReviewMessage", () => {
@@ -27,6 +30,15 @@ describe("isKycAlreadyVerifiedMessage", () => {
 		expect(isKycAlreadyVerifiedMessage(KYC_ALREADY_VERIFIED_MESSAGE)).toBe(true)
 		expect(isKycAlreadyVerifiedMessage(KYC_AWAITING_REVIEW_MESSAGE)).toBe(false)
 		expect(isKycAlreadyVerifiedMessage("Could not start verification")).toBe(false)
+	})
+})
+
+describe("isKycDuplicateIdentityMessage", () => {
+	it("matches the start-attempt conflict so the UI can show Identity already registered", () => {
+		expect(KYC_DUPLICATE_IDENTITY_MESSAGE).toBe(IDENTITY_DUPLICATE_BLOCKED_TITLE)
+		expect(isKycDuplicateIdentityMessage(KYC_DUPLICATE_IDENTITY_MESSAGE)).toBe(true)
+		expect(isKycDuplicateIdentityMessage(KYC_ALREADY_VERIFIED_MESSAGE)).toBe(false)
+		expect(isKycDuplicateIdentityMessage("Could not start verification")).toBe(false)
 	})
 })
 

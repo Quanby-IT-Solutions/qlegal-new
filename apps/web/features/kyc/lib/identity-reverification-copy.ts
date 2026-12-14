@@ -79,6 +79,16 @@ export function isKycAlreadyVerifiedMessage(message: string): boolean {
 
 export const IDENTITY_DUPLICATE_BLOCKED_TITLE = "Identity already registered"
 
+/**
+ * API conflict from `startHypervergeAttempt` when identity is blocked as a duplicate.
+ * Must match `KYC_DUPLICATE_IDENTITY_MESSAGE` in displayed-kyc-identity.
+ */
+export const KYC_DUPLICATE_IDENTITY_MESSAGE = IDENTITY_DUPLICATE_BLOCKED_TITLE
+
+export function isKycDuplicateIdentityMessage(message: string): boolean {
+	return message === KYC_DUPLICATE_IDENTITY_MESSAGE
+}
+
 export const IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION = `This identity is already registered to another ${brand.shortName} account. Each person can verify only one account. Sign in with your existing verified account instead of retrying verification here. Contact support if you believe this is a mistake.`
 
 export const IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE = `Identity verification blocked: this identity is already registered to another ${brand.shortName} account. Sign in with your existing verified account.`

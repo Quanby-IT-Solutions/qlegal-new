@@ -34,6 +34,7 @@ import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-ident
 import {
 	healDisplayedIdentityFromSiblingReview,
 	KYC_AWAITING_REVIEW_MESSAGE,
+	KYC_DUPLICATE_IDENTITY_MESSAGE,
 	persistDisplayedKycIdentity,
 	resolveDisplayedKycTarget,
 } from "./lib/displayed-kyc-identity"
@@ -304,6 +305,18 @@ export class OnboardingService {
 		})
 
 		if (workflow === "onboarding") {
+			// A duplicate block is final. A new attempt must not clear it; the web shows
+			// "Identity already registered" and does not offer another try.
+			if (
+				[loaded.enp, loaded.client, identity.enp, identity.client, identity.displayed].some(
+					row => row?.identityReviewReason === "dedupe_match"
+				)
+			) {
+				throw new ORPCError("CONFLICT", {
+					message: KYC_DUPLICATE_IDENTITY_MESSAGE,
+				})
+			}
+
 			const effective = resolveEffectiveIdentityStatus({
 				enp: identity.enp,
 				client: identity.client,
