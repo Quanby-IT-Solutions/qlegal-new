@@ -238,6 +238,64 @@ void main() {
       expect(finished, 1);
     });
 
+    testWidgets(
+      'VD-27: the page close is caught on every load and finishes the sheet',
+      (WidgetTester tester) async {
+        await pump(tester, onFinished: () {});
+        await tester.pumpAndSettle();
+        expect(platform.controller.channels.keys, contains('QsignHost'));
+
+        platform.navigation.pageStarted!(page.toString());
+        await tester.pump();
+        platform.navigation.pageFinished!(page.toString());
+        await tester.pump();
+        expect(platform.controller.scripts, hasLength(2));
+        for (final String script in platform.controller.scripts) {
+          expect(script, contains('window.close=function()'));
+          expect(script, contains("QsignHost.postMessage('close')"));
+        }
+      },
+    );
+
+    testWidgets(
+      'VD-27: the close message finishes once, even twice or after finished',
+      (WidgetTester tester) async {
+        int finished = 0;
+        await pump(tester, onFinished: () => finished++);
+        await tester.pumpAndSettle();
+
+        platform.controller.post('QsignHost', 'close');
+        platform.controller.post('QsignHost', 'close');
+        expect(finished, 1);
+
+        // A fallback navigation after the close does not finish it again.
+        platform.navigation.goTo(
+          'http://localhost:3000/appointments/apt-1/meeting',
+        );
+        expect(finished, 1);
+      },
+    );
+
+    testWidgets(
+      'VD-27: a close message after the fallback finished is ignored',
+      (WidgetTester tester) async {
+        int finished = 0;
+        await pump(tester, onFinished: () => finished++);
+        await tester.pumpAndSettle();
+
+        expect(
+          await platform.navigation.request(
+            'http://localhost:3000/appointments/apt-1/meeting',
+          ),
+          NavigationDecision.prevent,
+        );
+        expect(finished, 1);
+        platform.controller.post('QsignHost', 'close');
+        platform.controller.post('QsignHost', 'something else');
+        expect(finished, 1);
+      },
+    );
+
     testWidgets('a sign-in redirect says so instead of finishing', (
       WidgetTester tester,
     ) async {
