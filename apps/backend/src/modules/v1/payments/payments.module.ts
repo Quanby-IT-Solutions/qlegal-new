@@ -1,6 +1,7 @@
 import { forwardRef, Module } from "@nestjs/common"
 
 import { PaymongoModule } from "@/services/paymongo/paymongo.module"
+import { PaymongoChildAccountsModule } from "@/modules/v1/paymongo-child-accounts/paymongo-child-accounts.module"
 import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
@@ -26,6 +27,7 @@ import { PaymentsService } from "./payments.service"
 	imports: [
 		TlpeModule,
 		PaymongoModule,
+		PaymongoChildAccountsModule,
 		VisaSrcModule,
 		EventsModule,
 		GoogleCalendarModule,

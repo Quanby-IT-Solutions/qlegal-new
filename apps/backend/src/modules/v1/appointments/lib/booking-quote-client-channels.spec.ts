@@ -23,7 +23,7 @@ describe("resolveClientSelectableQuoteChannels", () => {
 		).toEqual([])
 	})
 
-	it("offers external + cash for remote notarization when the ENP has transfer details", () => {
+	it("offers PayMongo + external + cash for remote notarization when PayMongo is ready", () => {
 		expect(
 			resolveClientSelectableQuoteChannels({
 				sessionMode: "remote",
@@ -31,7 +31,7 @@ describe("resolveClientSelectableQuoteChannels", () => {
 				paymongoAvailable: true,
 				hasExternalDetails: true,
 			})
-		).toEqual(["external", "cash"])
+		).toEqual(["paymongo", "external", "cash"])
 	})
 
 	it("offers only cash for REN when the ENP has no external details", () => {

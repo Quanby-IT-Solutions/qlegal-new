@@ -54,6 +54,7 @@ export function LawyerProfileBento({
 	bionoteCard,
 	publicPageCard,
 	servicesCard,
+	paymongoCard,
 	specializationsCard,
 	className,
 }: {
@@ -69,6 +70,8 @@ export function LawyerProfileBento({
 	publicPageCard?: ReactNode
 	/** Notarization, consultation, or both. */
 	servicesCard?: ReactNode
+	/** PayMongo child-account link card. */
+	paymongoCard?: ReactNode
 	specializationsCard?: ReactNode
 	className?: string
 }) {
@@ -121,6 +124,7 @@ export function LawyerProfileBento({
 					{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
 					{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
 					{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
+					{paymongoCard ? <BentoCell>{paymongoCard}</BentoCell> : null}
 					{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
 				</div>
 			</section>

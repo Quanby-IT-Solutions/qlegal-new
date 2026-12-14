@@ -50,15 +50,20 @@ export class PaymongoService {
 
 	/** Returns paid remote details when the Hosted Checkout session is already paid. */
 	async retrievePaidCheckoutSession(
-		checkoutSessionId: string
+		checkoutSessionId: string,
+		childAccountId?: string | null
 	): Promise<PaymongoCheckoutPaidRemote | null> {
 		if (!this.isConfigured()) return null
-		return retrievePaymongoCheckoutSession(checkoutSessionId)
+		return retrievePaymongoCheckoutSession(checkoutSessionId, childAccountId)
 	}
 
-	assertValidWebhookSignature(headers: Record<string, unknown>, rawBody: Buffer): boolean {
-		if (!this.isWebhookConfigured()) return false
-		return verifyPaymongoWebhookSignature(headers, rawBody)
+	assertValidWebhookSignature(
+		headers: Record<string, unknown>,
+		rawBody: Buffer,
+		extraSecrets: readonly string[] = []
+	): boolean {
+		if (!this.isWebhookConfigured() && extraSecrets.length === 0) return false
+		return verifyPaymongoWebhookSignature(headers, rawBody, extraSecrets)
 	}
 
 	parseWebhookEvent(json: unknown): PaymongoWebhookEvent {
