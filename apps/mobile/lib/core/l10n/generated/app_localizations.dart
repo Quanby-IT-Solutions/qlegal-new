@@ -17852,6 +17852,36 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your request could not be sent. Please try again.'**
   String get documentDetailsSendFailed;
+
+  /// Button in the Submit proof of payment sheet that opens the upload options (take a photo or choose a file).
+  ///
+  /// In en, this message translates to:
+  /// **'Attach receipt or screenshot'**
+  String get proofSheetAttach;
+
+  /// Button in the Submit proof of payment sheet once a receipt is attached.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace receipt'**
+  String get proofSheetReplace;
+
+  /// Sticky submit button of the Submit proof of payment sheet. Web mobile sheet footer: Submit.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit'**
+  String get proofSheetSubmit;
+
+  /// Status on the quote screen after the client submitted proof of a direct payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Proof submitted, waiting for notary to confirm'**
+  String get proofSheetWaiting;
+
+  /// Sticky button on the quote screen after the notary rejected the client's proof.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit new proof of payment'**
+  String get proofSheetResubmit;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
