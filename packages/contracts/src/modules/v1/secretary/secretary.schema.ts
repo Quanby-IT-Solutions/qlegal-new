@@ -272,20 +272,6 @@ export const SecretaryQuicksignProjectSchema = z.object({
 	updatedAt: z.string(),
 })
 
-export const SecretaryEnbAccessRequestSchema = z.object({
-	id: z.string(),
-	enpUserId: z.string(),
-	enpName: z.string(),
-	registryActId: z.string().nullable(),
-	requestType: z.enum(["inspect", "copy", "disposal"]),
-	requestMode: z.enum(["physical", "virtual"]).nullable(),
-	certifiedTrueCopy: z.boolean(),
-	requesterName: z.string(),
-	outcome: z.enum(["pending", "granted", "refused"]),
-	requestedAt: z.string(),
-	decidedAt: z.string().nullable(),
-})
-
 export const SecretaryRegistryActSchema = z.object({
 	id: z.string(),
 	enpUserId: z.string(),
@@ -342,11 +328,6 @@ export const SecretaryPaginatedQuicksignProjectsSchema =
 		items: z.array(SecretaryQuicksignProjectSchema),
 	})
 
-export const SecretaryPaginatedEnbAccessRequestsSchema =
-	SecretaryPaginatedAppointmentsSchema.extend({
-		items: z.array(SecretaryEnbAccessRequestSchema),
-	})
-
 export const SecretaryPaginatedRegistryActsSchema = SecretaryPaginatedAppointmentsSchema.extend({
 	items: z.array(SecretaryRegistryActSchema),
 })
@@ -376,6 +357,5 @@ export type CreateSecretaryDocumentReviewInput = z.infer<
 >
 export type SecretaryDocumentReview = z.infer<typeof SecretaryDocumentReviewSchema>
 export type SecretaryQuicksignProject = z.infer<typeof SecretaryQuicksignProjectSchema>
-export type SecretaryEnbAccessRequest = z.infer<typeof SecretaryEnbAccessRequestSchema>
 export type SecretaryRegistryAct = z.infer<typeof SecretaryRegistryActSchema>
 export type SecretaryReports = z.infer<typeof SecretaryReportsSchema>

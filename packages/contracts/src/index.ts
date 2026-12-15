@@ -530,7 +530,6 @@ export type {
 	CreateSecretaryReassignmentProposalInput,
 	FinalizeSecretaryCancellationInput,
 	SecretaryDocumentReview,
-	SecretaryEnbAccessRequest,
 	SecretaryFirmClient,
 	SecretaryFirmClientsInput,
 	SecretaryOverview,
