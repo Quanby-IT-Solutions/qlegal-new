@@ -10552,6 +10552,54 @@ class AppL10nEn extends AppL10n {
   @override
   String get preferredAppointmentPast =>
       'Choose an appointment time that hasn\'t passed yet.';
+
+  @override
+  String get requestDetailWaitingTitle => 'Waiting for notary to accept';
+
+  @override
+  String get requestDetailHoursLeft => 'hours left to find a notary';
+
+  @override
+  String get requestDetailWaitingBody =>
+      'We\'ll notify you once a notary is ready.';
+
+  @override
+  String get requestDetailApprovedChip => 'Approved by notary';
+
+  @override
+  String get requestDetailApprovedNoName => 'A notary accepted your request.';
+
+  @override
+  String get requestDetailLockedNote =>
+      'Documents can\'t be removed after approval.';
+
+  @override
+  String get requestDetailQuoteLocked =>
+      'Review quote unlocks once the notary sends a quote.';
+
+  @override
+  String get requestDetailReviewQuote => 'Review quote';
+
+  @override
+  String get requestDetailRemoveFailed =>
+      'We couldn\'t remove that document just now. Please try again.';
+
+  @override
+  String get requestDetailDownloaded => 'Saved to your phone.';
+
+  @override
+  String get requestDetailDownloadFailed =>
+      'We couldn\'t save that document just now. Please try again.';
+
+  @override
+  String requestDetailSentAt(String when) {
+    return 'Request sent $when';
+  }
+
+  @override
+  String requestDetailApprovedBy(String name) {
+    return '$name accepted your request.';
+  }
 }
 
 /// The translations for English (`en_XA`).

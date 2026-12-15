@@ -170,6 +170,18 @@ void main() {
   double sheetHeight(WidgetTester tester) =>
       tester.getSize(find.byKey(const Key('add-documents-sheet'))).height;
 
+  /// VD-29 job C: the bottom nav is hidden (kept in the tree, not painted) while
+  /// the + flow shows.
+  bool navHidden(WidgetTester tester) {
+    final Iterable<Visibility> vis = tester.widgetList<Visibility>(
+      find.ancestor(
+        of: find.byType(QClientNavBar, skipOffstage: false),
+        matching: find.byType(Visibility, skipOffstage: false),
+      ),
+    );
+    return vis.isNotEmpty && vis.every((Visibility v) => !v.visible);
+  }
+
   testWidgets(
     'Notarization Continue morphs the sheet into the empty documents step',
     (WidgetTester tester) async {
@@ -197,7 +209,7 @@ void main() {
       expect(sheet.contains(tile.bottomRight - const Offset(1, 1)), isTrue);
       expect(sheet.height, closeTo(844 * 0.63, 1));
       expect(continueButton(tester).onPressed, isNull);
-      expect(find.byType(QClientNavBar), findsOneWidget);
+      expect(navHidden(tester), isTrue);
     },
   );
 

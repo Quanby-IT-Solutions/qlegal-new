@@ -8,10 +8,12 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/request/presentation/widgets/add_documents_sheet.dart';
 import 'package:mobile/features/request/presentation/widgets/document_details_step.dart';
+import 'package:mobile/features/documents/presentation/screens/request_detail_screen.dart';
 import 'package:mobile/features/request/presentation/widgets/preferred_appointment_sheet.dart';
 import 'package:mobile/features/request/presentation/widgets/session_mode_sheet.dart';
 
@@ -255,11 +257,36 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
   }
 
-  /// VD-29 step 4: sent; the wizard shows the confirmation.
+  /// VD-29 job A: sent; land on the new request's detail page. Back there goes
+  /// to Home. The detail page is pushed on the root navigator first, so the
+  /// bottom nav stays covered while the sheet closes underneath it.
+  bool _sentHandled = false;
+
   void _detailsSent() {
+    if (_sentHandled) return;
+    _sentHandled = true;
+    final SubmittedRequest? sent = ref
+        .read(requestSubmissionControllerProvider)
+        .value;
+    ref.invalidate(requestSubmissionControllerProvider);
+    // Captured before the sheet closes: `go` rebuilds the root stack, so the
+    // detail page is pushed on the next frame, above Home.
+    final NavigatorState rootNavigator = Navigator.of(
+      context,
+      rootNavigator: true,
+    );
     ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
-    context.go(AppRoutes.requestWizard);
+    context.go(AppRoutes.home);
+    if (sent != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        rootNavigator.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => RequestDetailScreen(requestId: sent.id),
+          ),
+        );
+      });
+    }
   }
 
   @override
@@ -270,6 +297,22 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     ) {
       if (next != null) unawaited(_dismiss(to: next));
     });
+    // VD-29 job A: submission clears the draft, and Document details draws nothing
+    // without documents, so it can be gone before submit() returns (the list
+    // refresh follows). The + flow itself watches for the sent request.
+    ref.listen<AsyncValue<SubmittedRequest?>>(
+      requestSubmissionControllerProvider,
+      (
+        AsyncValue<SubmittedRequest?>? previous,
+        AsyncValue<SubmittedRequest?> next,
+      ) {
+        if (next.value != null &&
+            ref.read(serviceSheetDetailsPhaseProvider) &&
+            !_sentHandled) {
+          _detailsSent();
+        }
+      },
+    );
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final Color brand = theme.colorScheme.primary;
@@ -305,6 +348,7 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
                   ? DocumentDetailsContent(
                       topInset: topInset,
                       onBack: _detailsBack,
+                      onClose: () => unawaited(_dismiss()),
                       onNoDocuments: _detailsNoDocuments,
                       onSent: _detailsSent,
                     )
@@ -494,10 +538,6 @@ class _ServiceCard extends StatelessWidget {
       AppointmentPurpose.notarization => Icons.verified_outlined,
       AppointmentPurpose.consultation => Icons.balance_outlined,
     };
-    final String subtitle = switch (purpose) {
-      AppointmentPurpose.notarization => l10n.serviceSelectNotarizationSubtitle,
-      AppointmentPurpose.consultation => l10n.serviceSelectConsultationSubtitle,
-    };
 
     return Semantics(
       button: true,
@@ -534,13 +574,6 @@ class _ServiceCard extends StatelessWidget {
                         style: theme.textTheme.titleMedium?.copyWith(
                           color: AppPalette.navy,
                           fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: AppPalette.darkGray.withValues(alpha: 0.75),
                         ),
                       ),
                     ],

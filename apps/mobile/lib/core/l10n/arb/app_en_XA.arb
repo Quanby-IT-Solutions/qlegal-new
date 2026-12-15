@@ -2963,5 +2963,18 @@
   "preferredAppointmentTitle": "«Přéféřřéð áppôîñţméñţ ng ang mga»",
   "preferredAppointmentTime": "«Ţîmé ng»",
   "preferredAppointmentPickTime": "«Pîçķ á ţîmé ng ang»",
-  "preferredAppointmentPast": "«Çĥôôšé áñ áppôîñţméñţ ţîmé ţĥáţ ĥášñ'ţ páššéð ÿéţ. ng ang mga sa ay at»"
+  "preferredAppointmentPast": "«Çĥôôšé áñ áppôîñţméñţ ţîmé ţĥáţ ĥášñ'ţ páššéð ÿéţ. ng ang mga sa ay at»",
+  "requestDetailWaitingTitle": "«Ŵáîţîñğ fôř ñôţářÿ ţô áççépţ ng ang mga sa»",
+  "requestDetailHoursLeft": "«ĥôûřš ļéfţ ţô fîñð á ñôţářÿ ng ang mga»",
+  "requestDetailWaitingBody": "«Ŵé'ļļ ñôţîfÿ ÿôû ôñçé á ñôţářÿ îš řéáðÿ. ng ang mga sa ay»",
+  "requestDetailApprovedChip": "«Áppřôvéð bÿ ñôţářÿ ng ang mga»",
+  "requestDetailApprovedNoName": "«Á ñôţářÿ áççépţéð ÿôûř řéqûéšţ. ng ang mga sa»",
+  "requestDetailLockedNote": "«Ðôçûméñţš çáñ'ţ bé řémôvéð áfţéř áppřôváļ. ng ang mga sa ay»",
+  "requestDetailQuoteLocked": "«Řévîéŵ qûôţé ûñļôçķš ôñçé ţĥé ñôţářÿ šéñðš á qûôţé. ng ang mga sa ay at ito»",
+  "requestDetailReviewQuote": "«Řévîéŵ qûôţé ng ang»",
+  "requestDetailRemoveFailed": "«Ŵé çôûļðñ'ţ řémôvé ţĥáţ ðôçûméñţ ĵûšţ ñôŵ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»",
+  "requestDetailDownloaded": "«Šávéð ţô ÿôûř pĥôñé. ng ang mga»",
+  "requestDetailDownloadFailed": "«Ŵé çôûļðñ'ţ šávé ţĥáţ ðôçûméñţ ĵûšţ ñôŵ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»",
+  "requestDetailSentAt": "«Řéqûéšţ šéñţ {when} ng ang»",
+  "requestDetailApprovedBy": "«{name} áççépţéð ÿôûř řéqûéšţ. ng ang mga»"
 }

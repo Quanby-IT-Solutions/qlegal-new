@@ -13357,14 +13357,6 @@
   "@serviceSelectTitleLine2": {
     "description": "VD-29 — second line of the heading on the client service sheet."
   },
-  "serviceSelectNotarizationSubtitle": "Online or in person",
-  "@serviceSelectNotarizationSubtitle": {
-    "description": "VD-29 — subtitle of the Notarization card on the client service sheet."
-  },
-  "serviceSelectConsultationSubtitle": "Talk to a lawyer",
-  "@serviceSelectConsultationSubtitle": {
-    "description": "VD-29 — subtitle of the Consultation card on the client service sheet."
-  },
   "serviceSelectClose": "Close",
   "@serviceSelectClose": {
     "description": "VD-29 — accessible label of the X that closes the client service sheet."
@@ -13456,5 +13448,31 @@
   "preferredAppointmentPickTime": "Pick a time",
   "@preferredAppointmentPickTime": {"description": "VD-29 preferred appointment sheet on step 2."},
   "preferredAppointmentPast": "Choose an appointment time that hasn't passed yet.",
-  "@preferredAppointmentPast": {"description": "VD-29 preferred appointment sheet on step 2."}
+  "@preferredAppointmentPast": {"description": "VD-29 preferred appointment sheet on step 2."},
+  "requestDetailWaitingTitle": "Waiting for notary to accept",
+  "@requestDetailWaitingTitle": {"description": "VD-29 request detail page."},
+  "requestDetailHoursLeft": "hours left to find a notary",
+  "@requestDetailHoursLeft": {"description": "VD-29 request detail page."},
+  "requestDetailWaitingBody": "We'll notify you once a notary is ready.",
+  "@requestDetailWaitingBody": {"description": "VD-29 request detail page."},
+  "requestDetailApprovedChip": "Approved by notary",
+  "@requestDetailApprovedChip": {"description": "VD-29 request detail page."},
+  "requestDetailApprovedNoName": "A notary accepted your request.",
+  "@requestDetailApprovedNoName": {"description": "VD-29 request detail page."},
+  "requestDetailLockedNote": "Documents can't be removed after approval.",
+  "@requestDetailLockedNote": {"description": "VD-29 request detail page."},
+  "requestDetailQuoteLocked": "Review quote unlocks once the notary sends a quote.",
+  "@requestDetailQuoteLocked": {"description": "VD-29 request detail page."},
+  "requestDetailReviewQuote": "Review quote",
+  "@requestDetailReviewQuote": {"description": "VD-29 request detail page."},
+  "requestDetailRemoveFailed": "We couldn't remove that document just now. Please try again.",
+  "@requestDetailRemoveFailed": {"description": "VD-29 request detail page."},
+  "requestDetailDownloaded": "Saved to your phone.",
+  "@requestDetailDownloaded": {"description": "VD-29 request detail page."},
+  "requestDetailDownloadFailed": "We couldn't save that document just now. Please try again.",
+  "@requestDetailDownloadFailed": {"description": "VD-29 request detail page."},
+  "requestDetailSentAt": "Request sent {when}",
+  "@requestDetailSentAt": {"description": "VD-29 request detail page.", "placeholders": {"when": {"type": "String"}}},
+  "requestDetailApprovedBy": "{name} accepted your request.",
+  "@requestDetailApprovedBy": {"description": "VD-29 request detail page.", "placeholders": {"name": {"type": "String"}}}
 }

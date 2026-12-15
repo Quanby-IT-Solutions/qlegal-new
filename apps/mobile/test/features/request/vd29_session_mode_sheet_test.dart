@@ -148,6 +148,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// VD-29 job C: the bottom nav is hidden (kept in the tree, not painted) while
+  /// the + flow shows.
+  bool navHidden(WidgetTester tester) {
+    final Iterable<Visibility> vis = tester.widgetList<Visibility>(
+      find.ancestor(
+        of: find.byType(QClientNavBar, skipOffstage: false),
+        matching: find.byType(Visibility, skipOffstage: false),
+      ),
+    );
+    return vis.isNotEmpty && vis.every((Visibility v) => !v.visible);
+  }
+
   int selectedTabs(WidgetTester tester) {
     return tester
         .widgetList<Semantics>(
@@ -263,20 +275,12 @@ void main() {
     expect(location(router), AppRoutes.home);
   });
 
-  testWidgets('a nav tab from the mode step slides the sheet up to that tab', (
+  testWidgets('the bottom nav is hidden on the mode step', (
     WidgetTester tester,
   ) async {
-    final GoRouter router = await pumpShell(tester);
+    await pumpShell(tester);
     await openModeStep(tester);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(QClientNavBar),
-        matching: find.text('QChat'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
-    expect(location(router), AppRoutes.messages);
+    expect(navHidden(tester), isTrue);
   });
 
   testWidgets('mode Continue opens Document details, and Back returns', (

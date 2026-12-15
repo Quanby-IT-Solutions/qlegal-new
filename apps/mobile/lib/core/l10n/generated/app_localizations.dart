@@ -17876,6 +17876,84 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Choose an appointment time that hasn\'t passed yet.'**
   String get preferredAppointmentPast;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for notary to accept'**
+  String get requestDetailWaitingTitle;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'hours left to find a notary'**
+  String get requestDetailHoursLeft;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll notify you once a notary is ready.'**
+  String get requestDetailWaitingBody;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved by notary'**
+  String get requestDetailApprovedChip;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'A notary accepted your request.'**
+  String get requestDetailApprovedNoName;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents can\'t be removed after approval.'**
+  String get requestDetailLockedNote;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Review quote unlocks once the notary sends a quote.'**
+  String get requestDetailQuoteLocked;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Review quote'**
+  String get requestDetailReviewQuote;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t remove that document just now. Please try again.'**
+  String get requestDetailRemoveFailed;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to your phone.'**
+  String get requestDetailDownloaded;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t save that document just now. Please try again.'**
+  String get requestDetailDownloadFailed;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Request sent {when}'**
+  String requestDetailSentAt(String when);
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} accepted your request.'**
+  String requestDetailApprovedBy(String name);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -144,6 +144,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// VD-29 job C: the bottom nav is hidden (kept in the tree, not painted) while
+  /// the + flow shows.
+  bool navHidden(WidgetTester tester) {
+    final Iterable<Visibility> vis = tester.widgetList<Visibility>(
+      find.ancestor(
+        of: find.byType(QClientNavBar, skipOffstage: false),
+        matching: find.byType(Visibility, skipOffstage: false),
+      ),
+    );
+    return vis.isNotEmpty && vis.every((Visibility v) => !v.visible);
+  }
+
   int selectedTabs(WidgetTester tester) {
     return tester
         .widgetList<Semantics>(
@@ -203,8 +215,8 @@ void main() {
     expect(find.textContaining('Preferred notarization'), findsNothing);
     expect(find.textContaining('Session duration'), findsNothing);
     expect(primaryLabel(tester), 'Next document');
-    expect(selectedTabs(tester), 0);
-    expect(find.byType(QClientNavBar), findsOneWidget);
+    // VD-29 job C: the bottom nav is hidden on Document details.
+    expect(navHidden(tester), isTrue);
   });
 
   testWidgets(

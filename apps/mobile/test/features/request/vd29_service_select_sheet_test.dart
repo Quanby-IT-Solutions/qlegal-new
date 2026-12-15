@@ -121,6 +121,18 @@ void main() {
   FilledButton continueButton(WidgetTester tester) => tester
       .widget<FilledButton>(find.byKey(const Key('service-select-continue')));
 
+  /// VD-29 job C: the bottom nav is hidden (kept in the tree, not painted) while
+  /// the + flow shows.
+  bool navHidden(WidgetTester tester) {
+    final Iterable<Visibility> vis = tester.widgetList<Visibility>(
+      find.ancestor(
+        of: find.byType(QClientNavBar, skipOffstage: false),
+        matching: find.byType(Visibility, skipOffstage: false),
+      ),
+    );
+    return vis.isNotEmpty && vis.every((Visibility v) => !v.visible);
+  }
+
   testWidgets('+ opens the sheet, nothing selected, Continue disabled', (
     WidgetTester tester,
   ) async {
@@ -130,8 +142,9 @@ void main() {
     expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
     expect(find.text('What service'), findsOneWidget);
     expect(find.text('do you need?'), findsOneWidget);
-    expect(find.text('Online or in person'), findsOneWidget);
-    expect(find.text('Talk to a lawyer'), findsOneWidget);
+    // VD-29 job B: the service cards carry no guide or helper text.
+    expect(find.text('Online or in person'), findsNothing);
+    expect(find.text('Talk to a lawyer'), findsNothing);
     expect(continueButton(tester).onPressed, isNull);
     expect(
       find.byKey(const Key('service-select-check-notarization')),
@@ -144,8 +157,8 @@ void main() {
     expect(cardBorder(tester, 'notarization').top.width, 1);
     // The sheet slides down from above the top edge.
     expect(slideY(tester), 0);
-    // The bottom nav stays visible.
-    expect(find.byType(QClientNavBar), findsOneWidget);
+    // VD-29 job C: the bottom nav is hidden on the service sheet.
+    expect(navHidden(tester), isTrue);
   });
 
   testWidgets('selecting a card draws the 2px border and the check', (

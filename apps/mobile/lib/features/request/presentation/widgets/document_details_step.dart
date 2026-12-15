@@ -18,12 +18,16 @@ class DocumentDetailsContent extends ConsumerStatefulWidget {
     super.key,
     required this.topInset,
     required this.onBack,
+    required this.onClose,
     required this.onNoDocuments,
     required this.onSent,
   });
 
   final double topInset;
   final VoidCallback onBack;
+
+  /// VD-29 job C: the X exits to Home, sliding the + flow up.
+  final VoidCallback onClose;
 
   /// The last document was deleted: back to the documents step.
   final VoidCallback onNoDocuments;
@@ -253,6 +257,28 @@ class _DocumentDetailsContentState
                         style: theme.textTheme.titleMedium?.copyWith(
                           color: AppPalette.navy,
                           fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Material(
+                          color: AppPalette.white,
+                          shape: const CircleBorder(),
+                          elevation: 1,
+                          child: InkWell(
+                            key: const Key('document-details-close'),
+                            customBorder: const CircleBorder(),
+                            onTap: widget.onClose,
+                            child: SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Icon(
+                                Icons.close,
+                                color: AppPalette.navy,
+                                semanticLabel: l10n.serviceSelectClose,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
