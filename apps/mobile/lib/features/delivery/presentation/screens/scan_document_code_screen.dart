@@ -7,6 +7,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/delivery/domain/document_code_scan.dart';
 import 'package:mobile/features/delivery/domain/enp_commission_status.dart';
+import 'package:mobile/features/delivery/domain/qr_scan_target.dart';
 import 'package:mobile/features/session/domain/signing_scan.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -40,7 +41,25 @@ class ScanDocumentCodeScreen extends StatefulWidget {
     this.previewBuilder,
     this.captures,
     this.onOpenSettings,
+    this.onAppLink,
+    this.onOtherContent,
+    this.isAppRoute,
+    this.appLinkHosts,
   });
+
+  /// Called once, with the in-app location of a notario.ph link the app has a route for
+  /// (client home redesign). Null keeps the scanner a document reader, as before.
+  final ValueChanged<String>? onAppLink;
+
+  /// Called once, with a QR that is neither a QLegal code nor a link the app opens: shown
+  /// as it is on an in-app page. Null keeps such a QR "unreadable", as before.
+  final ValueChanged<String>? onOtherContent;
+
+  /// Whether the app has a route for a path. Required with [onAppLink].
+  final bool Function(String path)? isAppRoute;
+
+  /// The hosts whose links open in the app. Null reads [notarioLinkHosts].
+  final Set<String>? appLinkHosts;
 
   /// Called once, with the code read out of the QR.
   final ValueChanged<String> onCode;
@@ -194,6 +213,28 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
         _handled = true;
         onInvite(invite);
         return;
+      }
+
+      // Client home redesign: notario.ph links open in the app, and anything that is not
+      // a QLegal code is shown as it is, instead of being read as a vault code.
+      final ValueChanged<String>? onAppLink = widget.onAppLink;
+      final ValueChanged<String>? onOther = widget.onOtherContent;
+      if (onAppLink != null || onOther != null) {
+        final QrScanTarget? target = qrScanTarget(
+          barcode.rawValue,
+          hosts: widget.appLinkHosts ?? notarioLinkHosts(),
+          isAppRoute: widget.isAppRoute ?? (_) => false,
+        );
+        if (target is QrAppLink && onAppLink != null) {
+          _handled = true;
+          onAppLink(target.location);
+          return;
+        }
+        if (target is QrOtherContent && onOther != null) {
+          _handled = true;
+          onOther(target.content);
+          return;
+        }
       }
 
       final String? code = documentCodeFromScan(barcode.rawValue);

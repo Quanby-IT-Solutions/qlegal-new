@@ -66,6 +66,7 @@ import 'package:mobile/features/delivery/domain/enp_commission_status.dart';
 import 'package:mobile/features/delivery/presentation/screens/certified_copy_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/scan_document_code_screen.dart';
 import 'package:mobile/features/session/domain/signing_scan.dart';
+import 'package:mobile/features/home/presentation/screens/qr_content_screen.dart';
 import 'package:mobile/features/request/presentation/screens/enp_client_invite_route.dart';
 
 part 'app_router.g.dart';
@@ -954,6 +955,22 @@ GoRouter appRouter(Ref ref) {
               ),
             ),
             onBack: () => leaveScanner(context, null),
+            // Client home redesign: a notario.ph link the app has a route for opens
+            // there, through the router's own redirects; anything else is shown as is.
+            isAppRoute: (String path) => RouteRegistry.byPath(path) != null,
+            onAppLink: (String location) => leaveScanner(
+              context,
+              (GoRouter router, _) => router.go(location),
+            ),
+            onOtherContent: (String content) => leaveScanner(
+              context,
+              (_, NavigatorState navigator) => navigator.push(
+                QPage.imperative<void>(
+                  builder: (BuildContext _) =>
+                      QrContentScreen(content: content),
+                ),
+              ),
+            ),
           ),
         ),
       ),
