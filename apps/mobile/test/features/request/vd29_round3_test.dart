@@ -402,7 +402,6 @@ void main() {
       for (final Element e
           in find.descendant(of: card, matching: find.byType(Text)).evaluate()) {
         final Rect label = tester.getRect(find.byElementPredicate((x) => x == e));
-        // Labels follow the card tilt, so compare with the screen edges.
         expect(label.left, greaterThanOrEqualTo(0));
         expect(label.right, lessThanOrEqualTo(320));
       }

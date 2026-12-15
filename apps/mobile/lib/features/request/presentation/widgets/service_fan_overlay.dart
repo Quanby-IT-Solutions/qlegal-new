@@ -5,9 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 
-/// VD-29 mockup v3: the three service cards fan out from the nav's centre button and
-/// settle on an arch over the blurred page. [progress] runs 0 (at the button) to 1
-/// (settled); closing runs it back to 0.
+/// VD-29 mockup v4: three full-width service rows stack in the vertical middle of
+/// the screen, over the blurred page. They animate out from the nav's centre button
+/// into their stacked positions. [progress] runs 0 (at the button) to 1 (settled);
+/// closing runs it back to 0.
 class ServiceFanOverlay extends StatelessWidget {
   const ServiceFanOverlay({
     super.key,
@@ -24,8 +25,10 @@ class ServiceFanOverlay extends StatelessWidget {
 
   static const Color cardFill = Color(0xFFE3EEFF);
   static const Color cardBorder = Color(0xFFBFD6FF);
-  static const double cardWidth = 112;
-  static const double cardHeight = 124;
+  static const double cardHeight = 56;
+  static const double sideMargin = 24;
+  static const double gap = 12;
+  static const double radius = 16;
 
   @override
   Widget build(BuildContext context) {
@@ -33,20 +36,21 @@ class ServiceFanOverlay extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) {
         final Size size = box.biggest;
+        final double rowWidth = size.width - 2 * sideMargin;
         // The centre button sits at the horizontal middle, just above the nav.
         final Offset origin = Offset(
-          size.width / 2 - cardWidth / 2,
+          (size.width - rowWidth) / 2,
           size.height - cardHeight + 8,
         );
-        final double middleY = size.height * 0.40;
-        final double sideInset = (size.width - 3 * cardWidth - 24) / 2;
+        const double step = cardHeight + gap;
+        final double top = (size.height - (3 * cardHeight + 2 * gap)) / 2;
         final List<_FanCard> cards = <_FanCard>[
           _FanCard(
             keyName: 'service-fan-notarize',
             label: l10n.serviceFanNotarize,
             icon: Icons.approval_outlined,
-            target: Offset(sideInset.clamp(8.0, 40.0), middleY + 36),
-            tilt: -0.14,
+            target: Offset(sideMargin, top),
+            origin: origin,
             delay: 0.0,
             onTap: onNotarize,
           ),
@@ -54,8 +58,8 @@ class ServiceFanOverlay extends StatelessWidget {
             keyName: 'service-fan-consultation',
             label: l10n.reqPurposeConsultation,
             icon: Icons.balance_outlined,
-            target: Offset(size.width / 2 - cardWidth / 2, middleY),
-            tilt: 0,
+            target: Offset(sideMargin, top + step),
+            origin: origin,
             delay: 0.08,
             onTap: onConsultation,
           ),
@@ -63,11 +67,8 @@ class ServiceFanOverlay extends StatelessWidget {
             keyName: 'service-fan-notarial-request',
             label: l10n.serviceFanNotarialRequest,
             icon: Icons.task_outlined,
-            target: Offset(
-              size.width - sideInset.clamp(8.0, 40.0) - cardWidth,
-              middleY + 36,
-            ),
-            tilt: 0.14,
+            target: Offset(sideMargin, top + 2 * step),
+            origin: origin,
             delay: 0.16,
             disabled: true,
             caption: l10n.serviceFanComingSoon,
@@ -92,7 +93,7 @@ class ServiceFanOverlay extends StatelessWidget {
                     ),
                   ),
                 ),
-                for (final _FanCard card in cards) _positioned(card, origin, t),
+X
               ],
             );
           },
@@ -101,22 +102,19 @@ class ServiceFanOverlay extends StatelessWidget {
     );
   }
 
-  Widget _positioned(_FanCard card, Offset origin, double t) {
+  Widget _positioned(_FanCard card, double rowWidth, double t) {
     final double local = ((t - card.delay) / (1 - card.delay)).clamp(0.0, 1.0);
     final double eased = Curves.easeOutBack.transform(local);
-    final Offset at = Offset.lerp(origin, card.target, eased)!;
+    final Offset at = Offset.lerp(card.origin, card.target, eased)!;
     return Positioned(
       left: at.dx,
       top: at.dy,
-      width: cardWidth,
+      width: rowWidth,
       child: Opacity(
         opacity: local,
-        child: Transform.rotate(
-          angle: card.tilt * eased,
-          child: Transform.scale(
-            scale: 0.3 + 0.7 * eased,
-            child: _FanCardView(card: card),
-          ),
+        child: Transform.scale(
+          scale: 0.3 + 0.7 * eased,
+          child: _FanCardView(card: card),
         ),
       ),
     );
@@ -129,7 +127,7 @@ class _FanCard {
     required this.label,
     required this.icon,
     required this.target,
-    required this.tilt,
+    required this.origin,
     required this.delay,
     this.onTap,
     this.disabled = false,
@@ -140,7 +138,7 @@ class _FanCard {
   final String label;
   final IconData icon;
   final Offset target;
-  final double tilt;
+  final Offset origin;
   final double delay;
   final VoidCallback? onTap;
   final bool disabled;
@@ -168,7 +166,7 @@ class _FanCardView extends StatelessWidget {
         opacity: card.disabled ? 0.45 : 1,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(ServiceFanOverlay.radius),
             boxShadow: <BoxShadow>[
               BoxShadow(
                 color: AppPalette.navy.withValues(alpha: 0.14),
@@ -180,60 +178,71 @@ class _FanCardView extends StatelessWidget {
           child: Material(
             color: ServiceFanOverlay.cardFill,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(ServiceFanOverlay.radius),
               side: const BorderSide(color: ServiceFanOverlay.cardBorder),
             ),
             child: InkWell(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(ServiceFanOverlay.radius),
               onTap: card.disabled ? null : card.onTap,
               child: SizedBox(
                 height: ServiceFanOverlay.cardHeight,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: card.disabled
-                            ? const Color(0xFFD5DAE1)
-                            : const Color(0xFFC7DBFF),
-                      ),
-                      child: Icon(
-                        card.icon,
-                        size: 26,
-                        color: card.disabled
-                            ? const Color(0xFF6B7280)
-                            : theme.colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          card.label,
-                          maxLines: 1,
-                          softWrap: false,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: ink,
-                            fontWeight: FontWeight.w700,
-                          ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: card.disabled
+                              ? const Color(0xFFD5DAE1)
+                              : const Color(0xFFC7DBFF),
+                        ),
+                        child: Icon(
+                          card.icon,
+                          size: 20,
+                          color: card.disabled
+                              ? const Color(0xFF6B7280)
+                              : theme.colorScheme.primary,
                         ),
                       ),
-                    ),
-                    if (card.caption != null)
-                      Text(
-                        card.caption!,
-                        key: const Key('service-fan-coming-soon'),
-                        style: theme.textTheme.labelSmall?.copyWith(
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              card.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: ink,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (card.caption != null)
+                              Text(
+                                card.caption!,
+                                key: const Key('service-fan-coming-soon'),
+                                maxLines: 1,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: ink,
+                                  fontSize: 10,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (!card.disabled)
+                        Icon(
+                          Icons.chevron_right,
+                          key: Key('${card.keyName}-chevron'),
                           color: ink,
-                          fontSize: 10,
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

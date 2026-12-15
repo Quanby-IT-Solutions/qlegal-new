@@ -12,6 +12,7 @@ import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/home/presentation/widgets/verification_required_sheet.dart';
+import 'package:mobile/features/request/presentation/widgets/service_fan_overlay.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -288,26 +289,83 @@ void main() {
     );
   });
 
-  testWidgets('cards sit on an arch: Notarize left, Consultation middle and '
-      'highest, Notarial request right', (WidgetTester tester) async {
+  testWidgets('mockup v4: rows stack Notarize, Consultation, Notarial request, '
+      'equal widths, about 56 tall, no rotation, centred', (
+    WidgetTester tester,
+  ) async {
     await pumpShell(tester);
     await openFromPlus(tester);
-    final Offset left = tester.getCenter(
-      find.byKey(const Key('service-fan-notarize')),
-    );
-    final Offset middle = tester.getCenter(
-      find.byKey(const Key('service-fan-consultation')),
-    );
-    final Offset right = tester.getCenter(
-      find.byKey(const Key('service-fan-notarial-request')),
-    );
-    expect(left.dx, lessThan(middle.dx));
-    expect(middle.dx, lessThan(right.dx));
-    expect(middle.dy, lessThan(left.dy));
-    expect(middle.dy, lessThan(right.dy));
+    final List<Rect> rects = <Rect>[
+      for (final String name in <String>[
+        'notarize',
+        'consultation',
+        'notarial-request',
+      ])
+        tester.getRect(find.byKey(Key('service-fan-$name'))),
+    ];
+    final Size screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    for (int i = 0; i < rects.length; i++) {
+      final Rect r = rects[i];
+      expect(r.height, closeTo(56, 0.5));
+      expect(r.left, closeTo(24, 0.5));
+      expect(r.right, closeTo(screen.width - 24, 0.5));
+      expect(r.width, closeTo(rects.first.width, 0.5));
+      if (i > 0) {
+        // Stacked in order, 12 apart.
+        expect(r.top, closeTo(rects[i - 1].bottom + 12, 0.5));
+      }
+    }
+    // Vertically centred on the screen.
+    final double middle = (rects.first.top + rects.last.bottom) / 2;
+    expect(middle, closeTo(screen.height / 2, 1));
+    // No tilt: no rotation in the fan.
+    for (final Transform t in tester.widgetList<Transform>(
+      find.descendant(
+        of: find.byType(ServiceFanOverlay),
+        matching: find.byType(Transform),
+      ),
+    )) {
+      final Matrix4 m = t.transform;
+      expect(m.entry(1, 0), closeTo(0, 1e-9));
+      expect(m.entry(0, 1), closeTo(0, 1e-9));
+    }
     expect(find.text('Notarize'), findsOneWidget);
     expect(find.text('Consultation'), findsOneWidget);
     expect(find.text('Notarial request'), findsOneWidget);
+  });
+
+  testWidgets('mockup v4: chevrons on Notarize and Consultation only, and the '
+      'name sits left of the chevron', (WidgetTester tester) async {
+    await pumpShell(tester);
+    await openFromPlus(tester);
+    for (final String name in <String>['notarize', 'consultation']) {
+      final Finder chevron = find.byKey(Key('service-fan-$name-chevron'));
+      expect(chevron, findsOneWidget);
+      final Rect row = tester.getRect(find.byKey(Key('service-fan-$name')));
+      final Rect c = tester.getRect(chevron);
+      expect(c.center.dx, greaterThan(row.center.dx));
+      final Rect label = tester.getRect(
+        find.descendant(
+          of: find.byKey(Key('service-fan-$name')),
+          matching: find.byType(Text),
+        ),
+      );
+      // Left-aligned, after the icon circle, before the chevron.
+      expect(label.left, lessThan(row.center.dx));
+      expect(label.left, greaterThan(row.left + 36));
+      expect(label.right, lessThanOrEqualTo(c.left));
+    }
+    expect(
+      find.byKey(const Key('service-fan-notarial-request-chevron')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('service-fan-notarial-request')),
+        matching: find.byIcon(Icons.chevron_right),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('Notarial request is disabled, shows Coming soon, taps do '
