@@ -1862,7 +1862,7 @@ export const DocumentReviewRequestSchema = z.object({
 	 * (secretary console upload) or the ENP (`initiatedBy: "enp"`). The quote's signer list
 	 * then labels the client "Client" instead of "Uploader".
 	 */
-	uploadedOnBehalfOfClient: z.boolean().optional().default(false),
+	uploadedOnBehalfOfClient: z.boolean().optional(),
 	/**
 	 * Send quote: the assigned ENP's saved GCash / Maya / bank details, so a secretary acting
 	 * for that ENP sees the ENP's details instead of their own profile. Only present for the
