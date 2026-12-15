@@ -3567,36 +3567,6 @@ abstract class AppL10n {
   /// **'We couldn\'t open this file safely. Adding it again usually fixes it — or we can help.'**
   String get docStatusNeedsAnotherCopyDetail;
 
-  /// REQ-2 / FR-REQ-06 — the ENP's per-document quote, itemised. Each line is one instrument and its fee, which is the shape the ENP actually priced.
-  ///
-  /// In en, this message translates to:
-  /// **'What you\'re paying for'**
-  String get reqQuotePerDocumentTitle;
-
-  /// REQ-2 — the itemised document list's heading when nothing is due. 'What you're paying for' above a PHP 0.00 line reads wrongly beside 'Nothing is due for this request.'
-  ///
-  /// In en, this message translates to:
-  /// **'What\'s included'**
-  String get reqQuoteIncludedTitle;
-
-  /// MUL-7 — a document on the quote the notary has not priced yet. Shown instead of an amount, never as ₱0.
-  ///
-  /// In en, this message translates to:
-  /// **'Not priced yet'**
-  String get reqQuoteFeePending;
-
-  /// MUL-7 — the total of the per-document fees on a quote carrying two or more documents. Not the amount charged, which the fee card above states.
-  ///
-  /// In en, this message translates to:
-  /// **'Notary\'s fees'**
-  String get reqQuoteDocumentsTotal;
-
-  /// MUL-7 — under the per-document total when some documents have no fee yet.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 document is not priced yet, so this may still go up.} other{{count} documents are not priced yet, so this may still go up.}}'**
-  String reqQuoteDocumentsPendingNote(int count);
-
   /// CON-6 — heads the block on a consultation quote that states what was bought: how long and when.
   ///
   /// In en, this message translates to:
@@ -5241,47 +5211,11 @@ abstract class AppL10n {
   /// **'Quote accepted'**
   String get reqQuoteTitleAccepted;
 
-  /// WIR-14 / FR-REQ-06 — the line beneath the quote heading, verbatim from the approved reference.
-  ///
-  /// In en, this message translates to:
-  /// **'The notary has reviewed your request and provided the available quote.'**
-  String get reqQuoteIntro;
-
-  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqQuoteIntro`. The quote on a consultation comes from a lawyer.
-  ///
-  /// In en, this message translates to:
-  /// **'Your lawyer has reviewed your request and sent a quote.'**
-  String get reqQuoteIntroConsultation;
-
   /// WIR-14 / FR-REQ-06 — heads the breakdown, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
   /// **'Notarial fees'**
   String get reqQuoteFeesTitle;
-
-  /// WIR-14 — heads the preparation notice above the accepting action, verbatim from the approved reference.
-  ///
-  /// In en, this message translates to:
-  /// **'Before your session'**
-  String get reqQuoteBeforeTitle;
-
-  /// WIR-14 — the preparation notice, verbatim from the approved reference. Said before the price is accepted, because that is the last moment the session can still be declined.
-  ///
-  /// In en, this message translates to:
-  /// **'Please bring a valid government-issued ID and the original document to be notarized.'**
-  String get reqQuoteBeforeBody;
-
-  /// MQA-13 (iOS walk, 2026-11-09) — the online notarization counterpart of `reqQuoteBeforeBody`. The document was uploaded and the meeting is on video, so there is nothing to bring; the ID is still shown to the notary on camera.
-  ///
-  /// In en, this message translates to:
-  /// **'Have a valid government-issued ID with you, and join from a quiet place with a steady internet connection.'**
-  String get reqQuoteBeforeBodyOnline;
-
-  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqQuoteBeforeBody`. A consultation is online only and notarizes nothing, so there is no original document to bring.
-  ///
-  /// In en, this message translates to:
-  /// **'Join from a quiet place with a steady internet connection.'**
-  String get reqQuoteBeforeBodyConsultation;
 
   /// WIR-14 — a quote that has not arrived is not an error.
   ///
@@ -5319,24 +5253,6 @@ abstract class AppL10n {
   /// **'Pay in cash at the session'**
   String get reqQuoteAcceptCash;
 
-  /// #1186 — heading of the choice shown when the notary sent a quote without choosing the payment method.
-  ///
-  /// In en, this message translates to:
-  /// **'How will you pay?'**
-  String get reqQuoteChannelTitle;
-
-  /// #1186 — says why the choice is here and what to do.
-  ///
-  /// In en, this message translates to:
-  /// **'Your notary left the payment method to you. Choose one, then continue.'**
-  String get reqQuoteChannelIntro;
-
-  /// #1186 — PayMongo hosted checkout, as web labels it.
-  ///
-  /// In en, this message translates to:
-  /// **'Card or QR Ph'**
-  String get reqQuoteChannelPaymongo;
-
   /// #1186 — what choosing PayMongo means.
   ///
   /// In en, this message translates to:
@@ -5354,18 +5270,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Pay online through the AltPayNet checkout.'**
   String get reqQuoteChannelAltpaynetHint;
-
-  /// #1186 — paying the notary directly and uploading proof.
-  ///
-  /// In en, this message translates to:
-  /// **'GCash, Maya or bank transfer'**
-  String get reqQuoteChannelExternal;
-
-  /// #1186 — what choosing direct payment means.
-  ///
-  /// In en, this message translates to:
-  /// **'Pay your notary directly and upload proof. They confirm the payment.'**
-  String get reqQuoteChannelExternalHint;
 
   /// #1186 — paying the notary in cash.
   ///
@@ -17919,13 +17823,13 @@ abstract class AppL10n {
   /// **'Approved by notary'**
   String get requestDetailApprovedChip;
 
-  /// VD-29 request detail page.
+  /// No description provided for @requestDetailApprovedNoName.
   ///
   /// In en, this message translates to:
   /// **'A notary accepted your request.'**
   String get requestDetailApprovedNoName;
 
-  /// VD-29 request detail page.
+  /// No description provided for @requestDetailLockedNote.
   ///
   /// In en, this message translates to:
   /// **'Documents can\'t be removed after approval.'**
@@ -17943,7 +17847,7 @@ abstract class AppL10n {
   /// **'Review quote'**
   String get requestDetailReviewQuote;
 
-  /// VD-29 request detail page.
+  /// No description provided for @requestDetailRemoveFailed.
   ///
   /// In en, this message translates to:
   /// **'We couldn\'t remove that document just now. Please try again.'**
@@ -17967,11 +17871,11 @@ abstract class AppL10n {
   /// **'Request sent {when}'**
   String requestDetailSentAt(String when);
 
-  /// VD-29 request detail page.
+  /// No description provided for @requestDetailApprovedBy.
   ///
   /// In en, this message translates to:
   /// **'{name} accepted your request.'**
-  String requestDetailApprovedBy(String name);
+  String requestDetailApprovedBy(Object name);
 
   /// ENP appointments — badge on a Certified True Copy request.
   ///
@@ -18020,6 +17924,48 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Commission valid until {date}'**
   String requestDetailEnpCommissionUntil(String date);
+
+  /// VD-29 review quote redesign.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment method'**
+  String get reqQuoteMethodTitle;
+
+  /// VD-29 review quote redesign.
+  ///
+  /// In en, this message translates to:
+  /// **'Card'**
+  String get reqQuoteMethodCard;
+
+  /// VD-29 review quote redesign.
+  ///
+  /// In en, this message translates to:
+  /// **'QR Ph'**
+  String get reqQuoteMethodQrPh;
+
+  /// VD-29 review quote redesign.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct payment'**
+  String get reqQuoteMethodDirect;
+
+  /// VD-29 review quote redesign.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay your notary directly, then upload proof'**
+  String get reqQuoteMethodDirectCaption;
+
+  /// VD-29 review quote redesign.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available for this notary'**
+  String get reqQuoteMethodUnavailable;
+
+  /// VD-29 Review quote sheet: the bold total row of the fee summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get reqQuoteSummaryTotal;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

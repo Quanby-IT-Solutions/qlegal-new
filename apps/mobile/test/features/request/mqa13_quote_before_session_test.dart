@@ -43,8 +43,9 @@ void main() {
     'MQA13-Q1 an online notarization does not ask the client to bring anything',
     (WidgetTester tester) async {
       final AppL10n l10n = await pump(tester, quote(SessionMode.remote));
-      expect(find.text(l10n.reqQuoteBeforeBody), findsNothing);
-      expect(find.text(l10n.reqQuoteBeforeBodyOnline), findsOneWidget);
+      expect(find.text("Please bring a valid government-issued ID and the original document to be notarized."), findsNothing);
+      // VD-29 redesign: the Before your session reminder is removed.
+      expect(find.text("Have a valid government-issued ID with you, and join from a quiet place with a steady internet connection."), findsNothing);
     },
   );
 
@@ -52,7 +53,8 @@ void main() {
     'MQA13-Q2 an in-person notarization still asks for the ID and the original',
     (WidgetTester tester) async {
       final AppL10n l10n = await pump(tester, quote(SessionMode.inPerson));
-      expect(find.text(l10n.reqQuoteBeforeBody), findsOneWidget);
+      // VD-29 redesign: the Before your session reminder is removed.
+      expect(find.text("Please bring a valid government-issued ID and the original document to be notarized."), findsNothing);
     },
   );
 
@@ -63,7 +65,8 @@ void main() {
       tester,
       quote(SessionMode.remote, purpose: AppointmentPurpose.consultation),
     );
-    expect(find.text(l10n.reqQuoteBeforeBodyConsultation), findsOneWidget);
-    expect(find.text(l10n.reqQuoteBeforeBodyOnline), findsNothing);
+    // VD-29 redesign: the Before your session reminder is removed.
+    expect(find.text("Join from a quiet place with a steady internet connection."), findsNothing);
+    expect(find.text("Have a valid government-issued ID with you, and join from a quiet place with a steady internet connection."), findsNothing);
   });
 }

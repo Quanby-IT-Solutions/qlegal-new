@@ -567,7 +567,8 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
   /// Same destination Home's card uses for a quote-ready row:
   /// DocumentListRoute.openRow pushes the quote route keyed by the review id.
   Future<void> _openQuoteLikeHome(RequestDetail detail) {
-    return context.push(AppRoutes.requestQuoteFor(detail.id));
+    // VD-29 redesign: the quote opens as a bottom sheet over this page.
+    return BookingQuoteRoute.showSheet(context, detail.id);
   }
 
   Future<void> _cancel() async {

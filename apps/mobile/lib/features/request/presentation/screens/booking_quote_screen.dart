@@ -14,7 +14,6 @@ import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/widgets/booking_quote_content.dart';
 import 'package:mobile/features/request/presentation/widgets/quote_expiry_card.dart';
-import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 export 'package:mobile/features/request/presentation/widgets/request_sent_screen.dart';
@@ -67,6 +66,7 @@ class BookingQuoteScreen extends StatefulWidget {
     this.chargeFailureMessage,
     this.onQuoteExpired,
     this.onSelectPaymentChannel,
+    this.inSheet = false,
     this.directPayment,
     this.onSubmitProof,
     this.directAmountDuePhp,
@@ -90,6 +90,10 @@ class BookingQuoteScreen extends StatefulWidget {
   /// chosen there is nothing to pay or accept, so the choice replaces those controls.
   /// Null where the caller cannot record one, which keeps the older controls.
   final void Function(QuotePaymentChannel channel)? onSelectPaymentChannel;
+
+  /// VD-29 redesign: drawn inside the Review quote bottom sheet (handle, title, X)
+  /// instead of the full page (back arrow and brand).
+  final bool inSheet;
 
   /// Called once when [BookingQuote.expiresAt] passes with the quote unpaid (FLOW-3).
   final VoidCallback? onQuoteExpired;
@@ -239,14 +243,6 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     final BookingQuote? value = _shownQuote;
     final bool consultation = value?.purpose == AppointmentPurpose.consultation;
 
-    /// What to have ready, by how they meet (MQA-13, 11/9): "bring the original document"
-    /// only means something in person; an online notarization has nothing to bring.
-    final String beforeBody = consultation
-        ? l10n.reqQuoteBeforeBodyConsultation
-        : (value?.isVideoMeeting ?? false)
-        ? l10n.reqQuoteBeforeBodyOnline
-        : l10n.reqQuoteBeforeBody;
-
     final QuoteAction? running = widget.busyAction;
 
     /// A caller that says only "busy" keeps the behaviour it had: everything disabled, and
@@ -270,6 +266,10 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     final ({Widget primary, Widget? secondary}) actions = widget.isAccepted
         ? _settledActions(l10n, running: running, elsewhere: elsewhere)
         : _decidingActions(l10n, running: running, elsewhere: elsewhere);
+    // Side by side only in the Review quote sheet; the full page keeps the
+    // stacked layout the tablet width check measures.
+    final bool sideBySide =
+        widget.inSheet && !widget.isAccepted && actions.secondary != null;
 
     return QAnalyticsStep(
       flow: 'request',
@@ -280,66 +280,67 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
         bottom: false,
         child: Column(
           children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppLayout.pageGutter,
-              ),
-              child: Row(
-                children: <Widget>[
-                  QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
-                    showLabel: false,
-                  ),
-                  // Centred on the page rather than on what is left of it, so the back
-                  // control's width is held again on the far side.
-                  Expanded(
-                    child: Center(
-                      child: QBrandLockup(
-                        height: AppSizing.brandLockupHeight,
-                        semantics: QImageSemantics.informative(l10n.appTitle),
+            if (widget.inSheet)
+              _SheetHeader(onClose: widget.onBack)
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppLayout.pageGutter,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    QBackControl(
+                      label: l10n.commonBack,
+                      onPressed: widget.onBack,
+                      showLabel: false,
+                    ),
+                    // Centred on the page rather than on what is left of it, so the back
+                    // control's width is held again on the far side.
+                    Expanded(
+                      child: Center(
+                        child: QBrandLockup(
+                          height: AppSizing.brandLockupHeight,
+                          semantics: QImageSemantics.informative(l10n.appTitle),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: AppSizing.minTouchTarget),
-                ],
+                    const SizedBox(width: AppSizing.minTouchTarget),
+                  ],
+                ),
               ),
-            ),
             Expanded(
               child: QFormLayout(
-                primaryAction: actions.primary,
-                secondaryAction: actions.secondary,
+                primaryAction: sideBySide
+                    ? Row(
+                        key: const Key('booking-quote-actions-row'),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(child: actions.secondary!),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(child: actions.primary),
+                        ],
+                      )
+                    : actions.primary,
+                secondaryAction: sideBySide ? null : actions.secondary,
                 children: <Widget>[
-                  Text(
-                    consultation ? l10n.reqEyebrowNeutral : l10n.reqEyebrow,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      widget.isAccepted
-                          ? l10n.reqQuoteTitleAccepted
-                          : l10n.reqQuoteTitle,
-                      style: theme.textTheme.displaySmall,
-                    ),
-                  ),
-                  // MQA-4: once accepted, "has reviewed your request" reads as still
-                  // waiting on the client; the accepted card says what happens next.
-                  if (!widget.isAccepted) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xxs),
+                  if (!widget.inSheet) ...<Widget>[
                     Text(
-                      consultation
-                          ? l10n.reqQuoteIntroConsultation
-                          : l10n.reqQuoteIntro,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      consultation ? l10n.reqEyebrowNeutral : l10n.reqEyebrow,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        widget.isAccepted
+                            ? l10n.reqQuoteTitleAccepted
+                            : l10n.reqQuoteTitle,
+                        style: theme.textTheme.displaySmall,
                       ),
                     ),
                   ],
-                  const SizedBox(height: AppSpacing.sm),
                   // FLOW-3: the server cancels an unpaid priced quote after 30 minutes.
                   if (value?.expiresAt case final DateTime expiresAt
                       when !widget.isAccepted && !value!.isPaid) ...<Widget>[
@@ -350,6 +351,7 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     const SizedBox(height: AppSpacing.sm),
                   ],
                   BookingQuoteContent(
+                    outlinedFees: widget.inSheet,
                     quote: value,
                     selectedSlot: _slot,
                     isAccepted: widget.isAccepted,
@@ -379,6 +381,8 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                       offered: value!.availablePaymentChannels,
                       selected: _channel,
                       enabled: running == null && !busyUnnamed,
+                      consultation:
+                          value.purpose == AppointmentPurpose.consultation,
                       onSelected: (QuotePaymentChannel channel) =>
                           setState(() => _pickedChannel = channel),
                     ),
@@ -391,63 +395,6 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                       l10n.reqQuoteSecretaryContact(contact),
                       key: const Key('quote-secretary-contact'),
                       style: theme.textTheme.bodyMedium,
-                    ),
-                  ],
-                  // **Before the price is accepted, not after.** Accepting settles the booking;
-                  // this is the last screen on which someone can still decline because they have
-                  // no ID to hand.
-                  if (value != null && !widget.isAccepted) ...<Widget>[
-                    const SizedBox(height: AppSpacing.sm),
-                    Semantics(
-                      container: true,
-                      label: '${l10n.reqQuoteBeforeTitle}. $beforeBody',
-                      excludeSemantics: true,
-                      child: QCard(
-                        tone: QCardTone.tinted,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            SizedBox.square(
-                              dimension: MediaQuery.textScalerOf(
-                                context,
-                              ).scale(AppSizing.minTouchTarget),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.surface,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Center(
-                                  child: QIcon(
-                                    QIcons.information,
-                                    size: AppSizing.iconMd,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Text(
-                                    l10n.reqQuoteBeforeTitle,
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      color: theme.colorScheme.secondary,
-                                    ),
-                                  ),
-                                  QWordSafeText(
-                                    beforeBody,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
                   ],
                 ],
@@ -686,7 +633,7 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     /// is already in flight.
     final bool declining = running == QuoteAction.decline;
     lower.add(
-      QButton.secondary(
+      _DeclineButton(
         key: const Key('booking-quote-decline'),
         label: l10n.reqQuoteCancel,
         onPressed: declining || elsewhere == null ? widget.onCancel : null,
@@ -772,7 +719,7 @@ extension on _BookingQuoteScreenState {
     final bool declining = running == QuoteAction.decline;
     return (
       primary: primary,
-      secondary: QButton.secondary(
+      secondary: _DeclineButton(
         key: const Key('booking-quote-decline'),
         label: l10n.reqQuoteCancel,
         onPressed: declining || elsewhere == null ? widget.onCancel : null,
@@ -806,10 +753,10 @@ extension on _BookingQuoteScreenState {
                   ? l10n.reqQuoteChannelPickFirst
                   : null);
     final Widget primary = blocked != null
-        ? _BlockedQuoteAction(label: l10n.commonContinue, reason: blocked)
+        ? _BlockedQuoteAction(label: l10n.reqQuoteAccept, reason: blocked)
         : QButton.primary(
             key: const Key('booking-quote-channel-continue'),
-            label: l10n.commonContinue,
+            label: l10n.reqQuoteAccept,
             icon: Icons.arrow_forward,
             iconAlignment: IconAlignment.end,
             onPressed: () => widget.onSelectPaymentChannel!(channel!),
@@ -820,7 +767,7 @@ extension on _BookingQuoteScreenState {
     final bool declining = running == QuoteAction.decline;
     return (
       primary: primary,
-      secondary: QButton.secondary(
+      secondary: _DeclineButton(
         key: const Key('booking-quote-decline'),
         label: l10n.reqQuoteCancel,
         onPressed: declining || elsewhere == null ? widget.onCancel : null,
@@ -833,42 +780,321 @@ extension on _BookingQuoteScreenState {
   }
 }
 
+/// VD-29 redesign: the Review quote sheet's header — drag handle, "Review quote", X.
+class _SheetHeader extends StatelessWidget {
+  const _SheetHeader({required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    return Column(
+      key: const Key('booking-quote-sheet-header'),
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        const SizedBox(height: AppSpacing.xs),
+        Container(
+          width: 40,
+          height: 4,
+          decoration: BoxDecoration(
+            color: theme.colorScheme.outlineVariant,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppLayout.pageGutter, 4, 8, 4),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.requestDetailReviewQuote,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const Key('booking-quote-sheet-close'),
+                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                icon: const Icon(Icons.close),
+                onPressed: onClose,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Decline, as the mockup draws it: a red outline.
+class _DeclineButton extends StatelessWidget {
+  const _DeclineButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.isLoading = false,
+    this.loadingLabel,
+    this.disabledReason,
+    this.analyticsAction,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool isLoading;
+  final String? loadingLabel;
+  final String? disabledReason;
+  final String? analyticsAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color red = Theme.of(context).colorScheme.error;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          height: 52,
+          child: OutlinedButton(
+            onPressed: isLoading ? null : onPressed,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: red,
+              side: BorderSide(
+                color: onPressed == null && !isLoading
+                    ? red.withValues(alpha: 0.4)
+                    : red,
+              ),
+              shape: const StadiumBorder(),
+            ),
+            child: isLoading
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: red,
+                        ),
+                      ),
+                      if (loadingLabel != null) ...<Widget>[
+                        const SizedBox(width: AppSpacing.xs),
+                        Flexible(child: Text(loadingLabel!)),
+                      ],
+                    ],
+                  )
+                : Text(label),
+          ),
+        ),
+        if (disabledReason != null && onPressed == null && !isLoading)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xxs),
+            child: Text(
+              disabledReason!,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// One payment method row of the redesigned quote.
+class _MethodRow extends StatelessWidget {
+  const _MethodRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.captions,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final List<String> captions;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    final Color fg = enabled
+        ? scheme.onSurface
+        : scheme.onSurface.withValues(alpha: 0.38);
+    final Color muted = enabled
+        ? scheme.onSurfaceVariant
+        : scheme.onSurface.withValues(alpha: 0.38);
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
+      enabled: enabled,
+      button: true,
+      label: <String>[title, ...captions].join('. '),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.xs),
+        child: Material(
+          color: enabled ? scheme.surface : scheme.surfaceContainerHighest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: selected ? scheme.primary : scheme.outlineVariant,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: enabled ? onTap : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: <Widget>[
+                  Icon(icon, color: selected ? scheme.primary : muted),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          title,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: fg,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        for (final String c in captions)
+                          Text(
+                            c,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: muted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    selected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    color: selected ? scheme.primary : muted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The ways to pay a quote the notary left open, one of which is picked (#1186).
 ///
-/// Only the channels the server listed are drawn, in its order; it refuses anything else.
+/// Card and QR Ph are both PayMongo ("Card or QR Ph"), so they are selectable only when
+/// the server lists paymongo in availablePaymentChannels, which it does only when the
+/// ENP can issue a PayMongo checkout (booking-quote-client-channels.ts:22). For a
+/// consultation without it they are drawn greyed, "Not available for this notary"; a
+/// notarization never offers PayMongo, so they are not drawn. Other methods are drawn
+/// only when listed, in the server's order.
 class _PaymentChannelChoice extends StatelessWidget {
   const _PaymentChannelChoice({
     required this.offered,
     required this.selected,
     required this.enabled,
     required this.onSelected,
+    this.consultation = false,
   });
 
   final List<QuotePaymentChannel> offered;
   final QuotePaymentChannel? selected;
   final bool enabled;
   final ValueChanged<QuotePaymentChannel> onSelected;
-
-  static String titleOf(AppL10n l10n, QuotePaymentChannel channel) =>
-      switch (channel) {
-        QuotePaymentChannel.paymongo => l10n.reqQuoteChannelPaymongo,
-        QuotePaymentChannel.altpaynet => l10n.reqQuoteChannelAltpaynet,
-        QuotePaymentChannel.external => l10n.reqQuoteChannelExternal,
-        QuotePaymentChannel.cash => l10n.reqQuoteChannelCash,
-      };
-
-  static String hintOf(AppL10n l10n, QuotePaymentChannel channel) =>
-      switch (channel) {
-        QuotePaymentChannel.paymongo => l10n.reqQuoteChannelPaymongoHint,
-        QuotePaymentChannel.altpaynet => l10n.reqQuoteChannelAltpaynetHint,
-        QuotePaymentChannel.external => l10n.reqQuoteChannelExternalHint,
-        QuotePaymentChannel.cash => l10n.reqQuoteChannelCashHint,
-      };
+  final bool consultation;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final bool paymongo = offered.contains(QuotePaymentChannel.paymongo);
+    final bool canTap = enabled;
+
+    Widget paymongoRow(
+      String key,
+      IconData icon,
+      String title,
+      List<String> captions,
+    ) => _MethodRow(
+      key: Key(key),
+      icon: icon,
+      title: title,
+      captions: <String>[
+        ...captions,
+        if (!paymongo) l10n.reqQuoteMethodUnavailable,
+      ],
+      selected: paymongo && selected == QuotePaymentChannel.paymongo,
+      enabled: paymongo && canTap,
+      onTap: () => onSelected(QuotePaymentChannel.paymongo),
+    );
+
+    final List<Widget> rows = <Widget>[];
+    if (paymongo || consultation) {
+      rows.add(
+        paymongoRow(
+          'booking-quote-channel-card',
+          Icons.credit_card,
+          l10n.reqQuoteMethodCard,
+          <String>[l10n.reqQuoteChannelPaymongoHint],
+        ),
+      );
+      rows.add(
+        paymongoRow(
+          'booking-quote-channel-qrph',
+          Icons.qr_code_2,
+          l10n.reqQuoteMethodQrPh,
+          const <String>[],
+        ),
+      );
+    }
+    for (final QuotePaymentChannel channel in offered) {
+      if (channel == QuotePaymentChannel.paymongo) continue;
+      rows.add(
+        _MethodRow(
+          key: Key('booking-quote-channel-' + channel.wire),
+          icon: switch (channel) {
+            QuotePaymentChannel.external => Icons.account_balance,
+            QuotePaymentChannel.cash => Icons.payments_outlined,
+            _ => Icons.language,
+          },
+          title: switch (channel) {
+            QuotePaymentChannel.external => l10n.reqQuoteMethodDirect,
+            QuotePaymentChannel.cash => l10n.reqQuoteChannelCash,
+            _ => l10n.reqQuoteChannelAltpaynet,
+          },
+          captions: <String>[
+            switch (channel) {
+              QuotePaymentChannel.external => l10n.reqQuoteMethodDirectCaption,
+              QuotePaymentChannel.cash => l10n.reqQuoteChannelCashHint,
+              _ => l10n.reqQuoteChannelAltpaynetHint,
+            },
+          ],
+          selected: channel == selected,
+          enabled: canTap,
+          onTap: () => onSelected(channel),
+        ),
+      );
+    }
+
     return Column(
       key: const Key('booking-quote-channel-choice'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -877,39 +1103,11 @@ class _PaymentChannelChoice extends StatelessWidget {
         Semantics(
           header: true,
           child: Text(
-            l10n.reqQuoteChannelTitle,
+            l10n.reqQuoteMethodTitle,
             style: theme.textTheme.titleMedium,
           ),
         ),
-        const SizedBox(height: AppSpacing.xxs),
-        Text(
-          l10n.reqQuoteChannelIntro,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        for (final QuotePaymentChannel channel in offered) ...<Widget>[
-          const SizedBox(height: AppSpacing.xs),
-          Semantics(
-            inMutuallyExclusiveGroup: true,
-            checked: channel == selected,
-            child: QOptionTile(
-              key: Key('booking-quote-channel-${channel.wire}'),
-              title: titleOf(l10n, channel),
-              description: hintOf(l10n, channel),
-              selected: channel == selected,
-              semanticLabel:
-                  '${titleOf(l10n, channel)}. ${hintOf(l10n, channel)}',
-              trailing: channel == selected
-                  ? Icon(Icons.check_circle, color: theme.colorScheme.primary)
-                  : Icon(
-                      Icons.radio_button_unchecked,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-              onTap: enabled ? () => onSelected(channel) : () {},
-            ),
-          ),
-        ],
+        ...rows,
       ],
     );
   }

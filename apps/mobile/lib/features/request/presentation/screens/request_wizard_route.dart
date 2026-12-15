@@ -774,10 +774,37 @@ class BookingQuoteRoute extends ConsumerStatefulWidget {
     super.key,
     required this.appointmentId,
     required this.onBack,
+    this.inSheet = false,
   });
 
   final String appointmentId;
   final VoidCallback onBack;
+
+  /// VD-29 redesign: shown inside the Review quote bottom sheet.
+  final bool inSheet;
+
+  /// Opens the quote as a bottom sheet over the dimmed page it was opened from.
+  static Future<void> showSheet(BuildContext context, String appointmentId) =>
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (BuildContext sheetContext) => FractionallySizedBox(
+          heightFactor: 0.92,
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            child: Material(
+              color: Theme.of(sheetContext).colorScheme.surface,
+              child: BookingQuoteRoute(
+                appointmentId: appointmentId,
+                inSheet: true,
+                onBack: () => Navigator.of(sheetContext).maybePop(),
+              ),
+            ),
+          ),
+        ),
+      );
 
   /// The appointment a cancel and its preview act on (device pass, 2026-10-06).
   ///
@@ -912,6 +939,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
 
         return Scaffold(
           body: BookingQuoteScreen(
+            inSheet: widget.inSheet,
             quote: effectiveQuote,
             // **Never true once the charge has resolved**, including to `null` data (a free
             // quote, or a not-found charge) — only while a fetch for an existing
