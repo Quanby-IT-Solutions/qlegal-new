@@ -260,8 +260,9 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text(l10n.reqQuoteIncludedTitle), findsOneWidget);
-      expect(find.text(l10n.reqQuotePerDocumentTitle), findsNothing);
+      // VD-29 redesign: the document and price card is removed.
+      expect(find.text("What's included"), findsNothing);
+      expect(find.text("What you're paying for"), findsNothing);
     });
 
     testWidgets('matching document lines render their localized itemisation', (
@@ -280,11 +281,10 @@ void main() {
       await tester.pumpWidget(quoteScreen(value));
       await tester.pump();
 
-      expect(find.text(l10n.reqQuotePerDocumentTitle), findsOneWidget);
-      expect(find.text('Affidavit of Loss'), findsOneWidget);
-      expect(find.text('Special Power of Attorney'), findsOneWidget);
-      expect(find.text(PhFormats.currency(500)), findsOneWidget);
-      expect(find.text(PhFormats.currency(750)), findsOneWidget);
+      // VD-29 redesign: the document and price card is removed.
+      expect(find.text("What you're paying for"), findsNothing);
+      expect(find.text('Affidavit of Loss'), findsNothing);
+      expect(find.text('Special Power of Attorney'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

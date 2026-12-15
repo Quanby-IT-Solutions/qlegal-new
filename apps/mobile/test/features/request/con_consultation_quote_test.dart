@@ -311,7 +311,8 @@ void main() {
             ),
           );
           expect(find.text('Your consultation'), findsNothing);
-          expect(find.text("What you're paying for"), findsOneWidget);
+          // VD-29 redesign: the document and price card is removed.
+          expect(find.text("What you're paying for"), findsNothing);
         });
       });
 

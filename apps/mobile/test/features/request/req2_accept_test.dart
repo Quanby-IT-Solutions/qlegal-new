@@ -267,11 +267,18 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      final QButton decline = tester.widget<QButton>(
-        find.widgetWithText(QButton, l10n.reqQuoteCancel),
+      // VD-29 redesign: Decline is a red outlined button.
+      final Finder declineFinder = find.byKey(
+        const Key('booking-quote-decline'),
       );
+      final OutlinedButton decline = tester.widget<OutlinedButton>(
+        find.descendant(
+          of: declineFinder,
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+      expect(find.text(l10n.reqQuoteCancel), findsWidgets);
       expect(decline.onPressed, isNotNull);
-      expect(decline.disabledReason, isNull);
     });
   });
 
@@ -298,13 +305,22 @@ void main() {
             'the screen-is-loading sentence is not what a tapped control has to say (SF-30)',
       );
 
-      final QButton decline = tester.widget<QButton>(
-        find.byKey(const Key('booking-quote-decline')),
+      final Finder declineFinder = find.byKey(
+        const Key('booking-quote-decline'),
+      );
+      final OutlinedButton decline = tester.widget<OutlinedButton>(
+        find.descendant(
+          of: declineFinder,
+          matching: find.byType(OutlinedButton),
+        ),
       );
       expect(decline.onPressed, isNull);
       expect(
-        decline.disabledReason,
-        l10n.reqQuotePayOpening,
+        find.descendant(
+          of: declineFinder,
+          matching: find.text(l10n.reqQuotePayOpening),
+        ),
+        findsOneWidget,
         reason:
             'the neighbour says what it is waiting for, not "loading" (SF-08)',
       );
@@ -319,14 +335,29 @@ void main() {
       );
       await tester.pump();
 
-      final QButton decline = tester.widget<QButton>(
-        find.byKey(const Key('booking-quote-decline')),
+      final Finder declineFinder = find.byKey(
+        const Key('booking-quote-decline'),
       );
-      expect(decline.isLoading, isTrue);
-      expect(decline.loadingLabel, l10n.reqQuoteDeclining);
       expect(
-        decline.disabledReason,
-        isNull,
+        find.descendant(
+          of: declineFinder,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: declineFinder,
+          matching: find.text(l10n.reqQuoteDeclining),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: declineFinder,
+          matching: find.text(l10n.reqQuotePayOpening),
+        ),
+        findsNothing,
         reason:
             'the working sentence is its loading label; a second copy as a disabled reason '
             'would print the same words twice',

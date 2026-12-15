@@ -73,8 +73,17 @@ class _DocumentDetailsContentState
   Future<void> _primary(List<RequestDocument> documents) async {
     if (documents.isEmpty || _sending) return;
     final int current = _selected.clamp(0, documents.length - 1);
-    final bool allSet = documents.every((RequestDocument d) => d.detailsSet);
-    if (allSet) {
+    // Send once every document is set, counting the current one as set by this press.
+    if (_lastToSet(documents, current)) {
+      if (!documents[current].detailsSet) {
+        await _updateDocument(
+          current,
+          (RequestDocument d) => d.withSigners(
+            signerCount: d.effectiveSignerCount,
+            detailsSet: true,
+          ),
+        );
+      }
       await _send();
       return;
     }
@@ -94,6 +103,15 @@ class _DocumentDetailsContentState
         return;
       }
     }
+  }
+
+  /// True when every document other than [current] is already set, so this press
+  /// sets the last one (with 1 document, always).
+  static bool _lastToSet(List<RequestDocument> documents, int current) {
+    for (int i = 0; i < documents.length; i++) {
+      if (i != current && !documents[i].detailsSet) return false;
+    }
+    return true;
   }
 
   Future<void> _send() async {
@@ -182,7 +200,8 @@ class _DocumentDetailsContentState
     final int setCount = documents
         .where((RequestDocument d) => d.detailsSet)
         .length;
-    final bool allSet = setCount == documents.length;
+    final bool allSet =
+        setCount == documents.length || _lastToSet(documents, selected);
     final double navInset = MediaQuery.paddingOf(context).bottom;
 
     final Widget pill = SizedBox(

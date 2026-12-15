@@ -12,6 +12,12 @@ import 'package:pdfrx/pdfrx.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/failure_copy.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/features/documents/domain/document_source.dart';
+import 'package:mobile/features/documents/data/document_intake.dart';
+import 'package:mobile/features/documents/presentation/sheet_uploads.dart';
+import 'package:mobile/features/request/presentation/widgets/upload_options_sheet.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/support/support_scope.dart';
 import 'package:mobile/core/theme/app_colors.dart';
@@ -108,7 +114,7 @@ Future<RequestEnpProfile?> fetchRequestEnpProfile(Dio dio, String enpId) async {
 /// VD-29 job A — the server's view of a submitted review request, read from
 /// GET /document-review-requests/{id}.
 class RequestDetail {
-  const RequestDetail({
+  RequestDetail({
     required this.id,
     required this.status,
     required this.createdAt,
@@ -117,6 +123,9 @@ class RequestDetail {
     required this.enpId,
     required this.title,
     required this.files,
+    this.quoteSentAt,
+    this.quoteAppointmentId,
+    this.approvedAppointmentId,
   });
 
   factory RequestDetail.fromJson(Map<String, Object?> json) {
@@ -146,6 +155,9 @@ class RequestDetail {
       enpId: (json['enpId'] as String?)?.trim(),
       title: (json['title'] as String?)?.trim() ?? '',
       files: files,
+      quoteSentAt: time(json['quoteSentAt']),
+      quoteAppointmentId: _nonEmpty(json['quoteAppointmentId']),
+      approvedAppointmentId: _nonEmpty(json['approvedAppointmentId']),
     );
   }
 
@@ -167,17 +179,59 @@ class RequestDetail {
   final String title;
   final List<RequestDetailFile> files;
 
-  bool get hasQuote => status == 'quote_sent';
+  /// When the ENP sent the quote (contract `quoteSentAt`).
+  final DateTime? quoteSentAt;
+
+  /// The quote's payment appointment (contract `quoteAppointmentId`).
+  final String? quoteAppointmentId;
+  final String? approvedAppointmentId;
+
+  /// Statuses this build knows (DocumentReviewRequestStatusEnum).
+  static const Set<String> knownStatuses = <String>{
+    'open',
+    'pending',
+    'quote_sent',
+    'awaiting_enp_approval',
+    'approved',
+    'rejected',
+    'declined',
+    'cancelled',
+  };
+
+  bool get knownStatus => knownStatuses.contains(status);
+
+  /// Real cancelled / declined / rejected only.
+  bool get closed =>
+      status == 'cancelled' || status == 'rejected' || status == 'declined';
+
+  /// The server says a quote was sent.
+  bool get quoteSent => status == 'quote_sent';
+
+  /// A quote exists on the payload even if the status word is not quote_sent.
+  bool get quoteOnPayload =>
+      quoteSentAt != null || quoteAppointmentId != null;
+
+  /// Set by the page when the quote's payment appointment is still open
+  /// (GET .../booking-quote/payment answers only while it is quote_sent or
+  /// confirmed).
+  bool quoteAppointmentOpen = false;
+
+  /// Review quote is offered when the quote is the client's to answer.
+  bool get hasQuote =>
+      quoteSent ||
+      (quoteOnPayload && !closed && status != 'approved') ||
+      (closed && quoteAppointmentOpen);
+
 
   /// Nobody has taken the request yet.
   bool get waitingForNotary => status == 'open';
 
   /// A notary approved (claimed) it: pending until the quote, then quote_sent.
   bool get approvedByNotary =>
-      status == 'pending' || status == 'quote_sent' || status == 'approved';
-
-  bool get closed =>
-      status == 'cancelled' || status == 'rejected' || status == 'declined';
+      status == 'pending' ||
+      status == 'approved' ||
+      hasQuote ||
+      status == 'awaiting_enp_approval';
 
   /// The 24h deadline to find a notary, from server data: the server's own
   /// offersOpenUntil when it sent one while the request is still open, otherwise
@@ -190,6 +244,22 @@ class RequestDetail {
   /// The client may cancel while open, pending or quote_sent, as the server allows.
   bool get canCancel =>
       status == 'open' || status == 'pending' || status == 'quote_sent';
+}
+
+String? _nonEmpty(Object? v) =>
+    v is String && v.trim().isNotEmpty ? v.trim() : null;
+
+/// True when the quote's payment appointment is still open for payment.
+Future<bool> quoteAppointmentStillOpen(Dio dio, String appointmentId) async {
+  try {
+    await dio.get<Object?>(
+      '${ApiConstants.versionedUrl}/appointments/'
+      '${Uri.encodeComponent(appointmentId)}/booking-quote/payment',
+    );
+    return true;
+  } on Object {
+    return false;
+  }
 }
 
 Future<RequestDetail> fetchRequestDetail(Dio dio, String id) async {
@@ -354,6 +424,16 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
         _detail = detail;
         _failed = false;
       });
+      if (detail.closed &&
+          detail.quoteOnPayload &&
+          detail.quoteAppointmentId != null) {
+        detail.quoteAppointmentOpen = await quoteAppointmentStillOpen(
+          ref.read(dioProvider),
+          detail.quoteAppointmentId!,
+        );
+        if (!mounted) return;
+        setState(() {});
+      }
       unawaited(_countPages(detail));
       unawaited(_loadEnpProfile(detail));
     } on Object {
@@ -450,44 +530,82 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
     );
   }
 
-  Future<void> _delete(RequestDetailFile file) async {
+  /// Replace is offered once the notary has approved (pending) and before the quote:
+  /// POST /document-review-requests/{id}/replace-file takes the client then
+  /// (document-review-requests.service.ts:6844, status open or pending only).
+  bool _canReplace(RequestDetail detail) => detail.status == 'pending';
+
+  Future<void> _replace(RequestDetailFile file) async {
     final AppL10n l10n = context.l10n;
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        key: const Key('request-detail-delete-dialog'),
-        title: Text(l10n.documentDetailsDeleteTitle),
-        content: Text(l10n.documentDetailsDeleteBody),
-        actions: <Widget>[
-          TextButton(
-            key: const Key('request-detail-delete-cancel'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          TextButton(
-            key: const Key('request-detail-delete-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.documentDetailsDelete),
-          ),
-        ],
-      ),
+    final DocumentSource? source = await showUploadOptionsSheet(context);
+    if (source == null || !mounted) return;
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(
+      context,
     );
-    if (confirmed != true || !mounted) return;
-    try {
-      await ref.read(dioProvider).post<Object?>(
-        '${HttpRequestClient.reviewRequestEndpoint(widget.requestId)}'
-        '/files/${Uri.encodeComponent(file.fileObjectId)}/remove',
-        data: <String, Object?>{'reason': 'Removed by the client'},
-      );
-      _bytes.remove(file.fileObjectId);
-      await _load();
-      ref.invalidate(documentListControllerProvider);
-    } on Object {
-      if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(l10n.requestDetailRemoveFailed)),
-      );
+    final SheetUploadOutcome outcome = await ref
+        .read(sheetUploadsProvider.notifier)
+        .add(source);
+    if (!mounted) return;
+    switch (outcome) {
+      case SheetUploadDone(:final IntakeCompleted added)
+          when added.fileObjectIds.isNotEmpty:
+        try {
+          await ref
+              .read(dioProvider)
+              .post<Object?>(
+                '${HttpRequestClient.reviewRequestEndpoint(widget.requestId)}'
+                '/replace-file',
+                data: <String, Object?>{
+                  'previousFileObjectId': file.fileObjectId,
+                  'fileObjectId': added.fileObjectIds.first,
+                  if (added.title.trim().isNotEmpty)
+                    'displayName': added.title.trim(),
+                },
+              );
+          _bytes.remove(file.fileObjectId);
+          await _load();
+          ref.invalidate(documentListControllerProvider);
+        } on Object catch (error) {
+          messenger?.showSnackBar(
+            SnackBar(
+              content: Text(
+                FailureCopy.of(l10n, FailureMapper.map(error)).body,
+              ),
+            ),
+          );
+        }
+      case SheetUploadDone():
+      case SheetUploadFailed():
+      case SheetUploadRejected():
+        messenger?.showSnackBar(
+          SnackBar(content: Text(l10n.docUploadFailedLabel)),
+        );
+      case SheetUploadCancelled():
+        break;
+      case SheetUploadSourceUnavailable():
+        messenger?.showSnackBar(
+          SnackBar(content: Text(l10n.docSourceUnavailable)),
+        );
+      case SheetUploadCameraDenied():
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(l10n.docCameraDeniedTitle),
+            action: SnackBarAction(
+              label: l10n.onbCameraOpenSettings,
+              onPressed: () => unawaited(
+                ref.read(sheetUploadsProvider.notifier).openCameraSettings(),
+              ),
+            ),
+          ),
+        );
     }
+  }
+
+  /// Same destination Home's card uses for a quote-ready row:
+  /// DocumentListRoute.openRow pushes the quote route keyed by the review id.
+  Future<void> _openQuoteLikeHome(RequestDetail detail) {
+    // VD-29 redesign: the quote opens as a bottom sheet over this page.
+    return BookingQuoteRoute.showSheet(context, detail.id);
   }
 
   Future<void> _cancel() async {
@@ -546,29 +664,42 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
           bottom: false,
           child: Column(
             children: <Widget>[
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Material(
-                    color: AppPalette.white,
-                    shape: const CircleBorder(),
-                    elevation: 1,
-                    child: InkWell(
-                      key: const Key('request-detail-back'),
-                      customBorder: const CircleBorder(),
-                      onTap: _back,
-                      child: SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Icon(
-                          Icons.arrow_back,
-                          color: AppPalette.navy,
-                          semanticLabel: l10n.commonBack,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Row(
+                  children: <Widget>[
+                    Material(
+                      color: AppPalette.white,
+                      shape: const CircleBorder(),
+                      elevation: 1,
+                      child: InkWell(
+                        key: const Key('request-detail-back'),
+                        customBorder: const CircleBorder(),
+                        onTap: _back,
+                        child: SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Icon(
+                            Icons.arrow_back,
+                            color: AppPalette.navy,
+                            semanticLabel: l10n.commonBack,
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    Expanded(
+                      child: Text(
+                        l10n.requestDetailTopTitle,
+                        key: const Key('request-detail-top-title'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: AppPalette.navy,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 40),
+                  ],
                 ),
               ),
               Expanded(
@@ -616,7 +747,6 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
         _StatusCard(
           detail: detail,
           enpProfile: _enpProfile,
-          fallbackTitle: widget.fallbackTitle,
         ),
       ],
     );
@@ -624,9 +754,8 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
 
   Widget _bottom(ThemeData theme, AppL10n l10n, RequestDetail detail) {
     final Color brand = theme.colorScheme.primary;
-    final bool approved = detail.approvedByNotary;
-    // Delete only before approval, and the server keeps at least one document.
-    final bool canDelete = detail.status == 'open' && detail.files.length > 1;
+    // VD-29: no delete at any stage. Replace only after the notary approved.
+    final bool canReplace = _canReplace(detail);
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -717,37 +846,14 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
                           index: i,
                           file: f,
                           detail: _fileDetail(f),
-                          canDelete: canDelete,
+                          canReplace: canReplace,
                           onView: () => unawaited(_view(f)),
-                          onDelete: () => unawaited(_delete(f)),
+                          onReplace: () => unawaited(_replace(f)),
                         ),
                       ],
                     ],
                   ),
                 ),
-                if (approved) ...<Widget>[
-                  const SizedBox(height: 10),
-                  Row(
-                    key: const Key('request-detail-locked-note'),
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      Icon(
-                        Icons.lock_outline,
-                        size: 14,
-                        color: AppPalette.darkGray.withValues(alpha: 0.7),
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          l10n.requestDetailLockedNote,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppPalette.darkGray.withValues(alpha: 0.7),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
               ],
             ],
           ),
@@ -798,9 +904,7 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
                         key: const Key('request-detail-review-quote'),
                         onPressed: detail.hasQuote
                             ? () => unawaited(
-                                context
-                                    .push(AppRoutes.requestQuoteFor(detail.id))
-                                    .then((_) => _load()),
+                                _openQuoteLikeHome(detail).then((_) => _load()),
                               )
                             : null,
                         style: FilledButton.styleFrom(
@@ -932,19 +1036,29 @@ class _StatusCard extends StatelessWidget {
   const _StatusCard({
     required this.detail,
     this.enpProfile,
-    this.fallbackTitle,
   });
 
   final RequestDetail detail;
   final RequestEnpProfile? enpProfile;
-  final String? fallbackTitle;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final bool approved = detail.approvedByNotary;
-    final String? name = detail.enpName;
+    if (detail.approvedByNotary) {
+      final String name = (detail.enpName ?? enpProfile?.displayName ?? '')
+          .trim();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const _ApprovedCard(),
+          if (name.isNotEmpty || enpProfile != null) ...<Widget>[
+            const SizedBox(height: 12),
+            _EnpCard(profile: enpProfile, name: name),
+          ],
+        ],
+      );
+    }
     return Container(
       key: const Key('request-detail-status-card'),
       padding: const EdgeInsets.all(16),
@@ -955,79 +1069,13 @@ class _StatusCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(
-            approved ? Icons.description_outlined : Icons.hourglass_empty,
-            color: approved ? _RequestDetailScreenState.green : AppPalette.navy,
-            size: 28,
-          ),
+          const Icon(Icons.hourglass_empty, color: AppPalette.navy, size: 28),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                if (approved) ...<Widget>[
-                  Text(
-                    detail.title.isNotEmpty
-                        ? detail.title
-                        : (fallbackTitle?.trim().isNotEmpty ?? false
-                              ? fallbackTitle!.trim()
-                              : (detail.files.isEmpty
-                                    ? ''
-                                    : detail.files.first.name)),
-                    key: const Key('request-detail-title'),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: AppPalette.navy,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    key: const Key('request-detail-approved-chip'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _RequestDetailScreenState.green.withValues(
-                        alpha: 0.12,
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        const Icon(
-                          Icons.check,
-                          size: 14,
-                          color: _RequestDetailScreenState.green,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            l10n.requestDetailApprovedChip,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: _RequestDetailScreenState.green,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    name == null || name.isEmpty
-                        ? l10n.requestDetailApprovedNoName
-                        : l10n.requestDetailApprovedBy(
-                            name.startsWith('Atty.') ? name : 'Atty. $name',
-                          ),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  if (enpProfile case final RequestEnpProfile enp) ...<Widget>[
-                    const SizedBox(height: 10),
-                    _EnpDetails(profile: enp, name: name ?? enp.displayName),
-                  ],
-                ] else if (detail.closed) ...<Widget>[
+                if (detail.closed && !detail.hasQuote) ...<Widget>[
                   Text(
                     l10n.docStatusCancelled,
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -1060,77 +1108,142 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
-/// VD-29 round 3: the assigned ENP, from GET /public-profile/{enpId}: the
-/// avatar (photoUrl), and city and commission validity when the API has them.
-class _EnpDetails extends StatelessWidget {
-  const _EnpDetails({required this.profile, required this.name});
+/// VD-29 approved v2, card 1: green, a scalloped check badge, "Approved by notary".
+class _ApprovedCard extends StatelessWidget {
+  const _ApprovedCard();
 
-  final RequestEnpProfile profile;
-  final String? name;
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    const Color green = _RequestDetailScreenState.green;
+    return Container(
+      key: const Key('request-detail-status-card'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: green.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: green.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(
+            Icons.verified,
+            key: Key('request-detail-approved-badge'),
+            color: green,
+            size: 28,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              context.l10n.requestDetailApprovedChip,
+              key: const Key('request-detail-approved-chip'),
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: green,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// VD-29 approved v2, card 2: the assigned notary, from GET /public-profile/{enpId}
+/// (photoUrl, city, commission.validUntil) and the request's enpName. No endpoint gives
+/// the client the notary's phone or email, so those rows are not drawn.
+class _EnpCard extends StatelessWidget {
+  const _EnpCard({required this.profile, required this.name});
+
+  final RequestEnpProfile? profile;
+  final String name;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final String display = (name ?? profile.displayName ?? '').trim();
-    final String? photo = profile.photoUri;
+    final Color grey = AppPalette.darkGray.withValues(alpha: 0.75);
+    final String? photo = profile?.photoUri;
+    final String? city = profile?.city;
+    final DateTime? until = profile?.commissionValidUntil;
     final Widget initials = Center(
       child: Text(
-        QScreenHeader.initialsFrom(display) ?? '?',
+        QScreenHeader.initialsFrom(name) ?? '?',
         style: theme.textTheme.titleSmall?.copyWith(
           color: AppPalette.white,
           fontWeight: FontWeight.w700,
         ),
       ),
     );
-    final List<String> lines = <String>[
-      if (profile.city case final String city) city,
-      if (profile.commissionValidUntil case final DateTime until)
-        l10n.requestDetailEnpCommissionUntil(PhFormats.date(until)),
-    ];
-    return Row(
+    return Container(
       key: const Key('request-detail-enp'),
-      children: <Widget>[
-        ClipOval(
-          child: Container(
-            key: const Key('request-detail-enp-avatar'),
-            width: 40,
-            height: 40,
-            color: theme.colorScheme.primary,
-            child: photo == null
-                ? initials
-                : Image.network(
-                    photo,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => initials,
-                  ),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppPalette.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppSemanticColors.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            l10n.requestDetailYourNotary,
+            style: theme.textTheme.bodySmall?.copyWith(color: grey),
           ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 10),
+          Row(
             children: <Widget>[
-              if (display.isNotEmpty)
-                Text(
-                  display.startsWith('Atty.') ? display : 'Atty. $display',
-                  key: const Key('request-detail-enp-name'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: AppPalette.navy,
-                    fontWeight: FontWeight.w700,
-                  ),
+              ClipOval(
+                child: Container(
+                  key: const Key('request-detail-enp-avatar'),
+                  width: 44,
+                  height: 44,
+                  color: theme.colorScheme.primary,
+                  child: photo == null
+                      ? initials
+                      : Image.network(
+                          photo,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => initials,
+                        ),
                 ),
-              for (final String line in lines)
-                Text(
-                  line,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppPalette.darkGray.withValues(alpha: 0.75),
-                  ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: <Widget>[
+                    if (name.isNotEmpty)
+                      Text(
+                        name.startsWith('Atty.') ? name : 'Atty. $name',
+                        key: const Key('request-detail-enp-name'),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: AppPalette.navy,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    if (city != null)
+                      Text(
+                        city,
+                        key: const Key('request-detail-enp-city'),
+                        style: theme.textTheme.bodySmall?.copyWith(color: grey),
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
-        ),
-      ],
+          if (until != null) ...<Widget>[
+            const Divider(height: 24),
+            Text(
+              l10n.requestDetailEnpCommissionUntil(PhFormats.date(until)),
+              key: const Key('request-detail-enp-commission'),
+              style: theme.textTheme.bodySmall?.copyWith(color: grey),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -1140,17 +1253,17 @@ class _FileRow extends StatelessWidget {
     required this.index,
     required this.file,
     required this.detail,
-    required this.canDelete,
+    required this.canReplace,
     required this.onView,
-    required this.onDelete,
+    required this.onReplace,
   });
 
   final int index;
   final RequestDetailFile file;
   final String detail;
-  final bool canDelete;
+  final bool canReplace;
   final VoidCallback onView;
-  final VoidCallback onDelete;
+  final VoidCallback onReplace;
 
   @override
   Widget build(BuildContext context) {
@@ -1220,14 +1333,12 @@ class _FileRow extends StatelessWidget {
             color: theme.colorScheme.primary,
             onPressed: onView,
           ),
-          IconButton(
-            key: Key('request-detail-delete-$index'),
-            tooltip: l10n.documentDetailsDelete,
-            icon: const Icon(Icons.delete_outline),
-            color: AppPalette.navy,
-            disabledColor: AppPalette.darkGray.withValues(alpha: 0.35),
-            onPressed: canDelete ? onDelete : null,
-          ),
+          if (canReplace)
+            TextButton(
+              key: Key('request-detail-replace-$index'),
+              onPressed: onReplace,
+              child: Text(l10n.requestDetailReplace),
+            ),
         ],
       ),
     );

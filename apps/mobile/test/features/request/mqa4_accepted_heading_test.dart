@@ -61,10 +61,11 @@ void main() {
       expect(
         find.text(
           purpose == AppointmentPurpose.consultation
-              ? l10n.reqQuoteIntroConsultation
-              : l10n.reqQuoteIntro,
+              ? "Your lawyer has reviewed your request and sent a quote."
+              : "The notary has reviewed your request and provided the available quote.",
         ),
-        findsOneWidget,
+        // VD-29 redesign: the intro is removed.
+        findsNothing,
       );
     });
 
@@ -75,8 +76,8 @@ void main() {
 
       expect(find.text('Quote accepted'), findsOneWidget);
       expect(find.text(l10n.reqQuoteTitle), findsNothing);
-      expect(find.text(l10n.reqQuoteIntro), findsNothing);
-      expect(find.text(l10n.reqQuoteIntroConsultation), findsNothing);
+      expect(find.text("The notary has reviewed your request and provided the available quote."), findsNothing);
+      expect(find.text("Your lawyer has reviewed your request and sent a quote."), findsNothing);
     });
   }
 }

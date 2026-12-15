@@ -2059,29 +2059,6 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t open this file safely. Adding it again usually fixes it — or we can help.';
 
   @override
-  String get reqQuotePerDocumentTitle => 'What you\'re paying for';
-
-  @override
-  String get reqQuoteIncludedTitle => 'What\'s included';
-
-  @override
-  String get reqQuoteFeePending => 'Not priced yet';
-
-  @override
-  String get reqQuoteDocumentsTotal => 'Notary\'s fees';
-
-  @override
-  String reqQuoteDocumentsPendingNote(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count documents are not priced yet, so this may still go up.',
-      one: '1 document is not priced yet, so this may still go up.',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get reqQuoteConsultationTitle => 'Your consultation';
 
   @override
@@ -3106,30 +3083,7 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteTitleAccepted => 'Quote accepted';
 
   @override
-  String get reqQuoteIntro =>
-      'The notary has reviewed your request and provided the available quote.';
-
-  @override
-  String get reqQuoteIntroConsultation =>
-      'Your lawyer has reviewed your request and sent a quote.';
-
-  @override
   String get reqQuoteFeesTitle => 'Notarial fees';
-
-  @override
-  String get reqQuoteBeforeTitle => 'Before your session';
-
-  @override
-  String get reqQuoteBeforeBody =>
-      'Please bring a valid government-issued ID and the original document to be notarized.';
-
-  @override
-  String get reqQuoteBeforeBodyOnline =>
-      'Have a valid government-issued ID with you, and join from a quiet place with a steady internet connection.';
-
-  @override
-  String get reqQuoteBeforeBodyConsultation =>
-      'Join from a quiet place with a steady internet connection.';
 
   @override
   String get reqQuoteWaiting =>
@@ -3152,16 +3106,6 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteAcceptCash => 'Pay in cash at the session';
 
   @override
-  String get reqQuoteChannelTitle => 'How will you pay?';
-
-  @override
-  String get reqQuoteChannelIntro =>
-      'Your notary left the payment method to you. Choose one, then continue.';
-
-  @override
-  String get reqQuoteChannelPaymongo => 'Card or QR Ph';
-
-  @override
   String get reqQuoteChannelPaymongoHint =>
       'Pay by card or QR Ph on PayMongo\'s secure page.';
 
@@ -3171,13 +3115,6 @@ class AppL10nEn extends AppL10n {
   @override
   String get reqQuoteChannelAltpaynetHint =>
       'Pay online through the AltPayNet checkout.';
-
-  @override
-  String get reqQuoteChannelExternal => 'GCash, Maya or bank transfer';
-
-  @override
-  String get reqQuoteChannelExternalHint =>
-      'Pay your notary directly and upload proof. They confirm the payment.';
 
   @override
   String get reqQuoteChannelCash => 'Cash';
@@ -10578,22 +10515,11 @@ class AppL10nEn extends AppL10n {
   String get requestDetailApprovedChip => 'Approved by notary';
 
   @override
-  String get requestDetailApprovedNoName => 'A notary accepted your request.';
-
-  @override
-  String get requestDetailLockedNote =>
-      'Documents can\'t be removed after approval.';
-
-  @override
   String get requestDetailQuoteLocked =>
       'Review quote unlocks once the notary sends a quote.';
 
   @override
   String get requestDetailReviewQuote => 'Review quote';
-
-  @override
-  String get requestDetailRemoveFailed =>
-      'We couldn\'t remove that document just now. Please try again.';
 
   @override
   String get requestDetailDownloaded => 'Saved to your phone.';
@@ -10605,11 +10531,6 @@ class AppL10nEn extends AppL10n {
   @override
   String requestDetailSentAt(String when) {
     return 'Request sent $when';
-  }
-
-  @override
-  String requestDetailApprovedBy(String name) {
-    return '$name accepted your request.';
   }
 
   @override
@@ -10639,6 +10560,37 @@ class AppL10nEn extends AppL10n {
   String requestDetailEnpCommissionUntil(String date) {
     return 'Commission valid until $date';
   }
+
+  @override
+  String get reqQuoteMethodTitle => 'Payment method';
+
+  @override
+  String get reqQuoteMethodCard => 'Card';
+
+  @override
+  String get reqQuoteMethodQrPh => 'QR Ph';
+
+  @override
+  String get reqQuoteMethodDirect => 'Direct payment';
+
+  @override
+  String get reqQuoteMethodDirectCaption =>
+      'Pay your notary directly, then upload proof';
+
+  @override
+  String get reqQuoteMethodUnavailable => 'Not available for this notary';
+
+  @override
+  String get requestDetailReplace => 'Replace';
+
+  @override
+  String get requestDetailTopTitle => 'Request';
+
+  @override
+  String get requestDetailYourNotary => 'Your notary';
+
+  @override
+  String get reqQuoteSummaryTotal => 'Total';
 }
 
 /// The translations for English (`en_XA`).
@@ -12772,29 +12724,6 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ŵé çôûļðñ\'ţ ôpéñ ţĥîš fîļé šáféļÿ. Áððîñğ îţ áğáîñ ûšûáļļÿ fîxéš îţ — ôř ŵé çáñ ĥéļp. ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get reqQuotePerDocumentTitle => '«Ŵĥáţ ÿôû\'řé páÿîñğ fôř ng ang mga»';
-
-  @override
-  String get reqQuoteIncludedTitle => '«Ŵĥáţ\'š îñçļûðéð ng ang»';
-
-  @override
-  String get reqQuoteFeePending => '«Ñôţ přîçéð ÿéţ ng ang»';
-
-  @override
-  String get reqQuoteDocumentsTotal => '«Ñôţářÿ\'š fééš ng ang»';
-
-  @override
-  String reqQuoteDocumentsPendingNote(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count ðôçûméñţš ářé ñôţ přîçéð ÿéţ, šô ţĥîš máÿ šţîļļ ğô ûp.',
-      one: '1 ðôçûméñţ îš ñôţ přîçéð ÿéţ, šô ţĥîš máÿ šţîļļ ğô ûp.',
-    );
-    return '«$_temp0 ng ang mga sa ay at ito para ng ang mga sa ay»';
-  }
-
-  @override
   String get reqQuoteConsultationTitle => '«Ÿôûř çôñšûļţáţîôñ ng ang»';
 
   @override
@@ -13842,30 +13771,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqQuoteTitleAccepted => '«Qûôţé áççépţéð ng ang»';
 
   @override
-  String get reqQuoteIntro =>
-      '«Ţĥé ñôţářÿ ĥáš řévîéŵéð ÿôûř řéqûéšţ áñð přôvîðéð ţĥé áváîļábļé qûôţé. ng ang mga sa ay at ito para»';
-
-  @override
-  String get reqQuoteIntroConsultation =>
-      '«Ÿôûř ļáŵÿéř ĥáš řévîéŵéð ÿôûř řéqûéšţ áñð šéñţ á qûôţé. ng ang mga sa ay at ito»';
-
-  @override
   String get reqQuoteFeesTitle => '«Ñôţářîáļ fééš ng ang»';
-
-  @override
-  String get reqQuoteBeforeTitle => '«Béfôřé ÿôûř šéššîôñ ng ang mga»';
-
-  @override
-  String get reqQuoteBeforeBody =>
-      '«Pļéášé břîñğ á váļîð ğôvéřñméñţ-îššûéð ÎÐ áñð ţĥé ôřîğîñáļ ðôçûméñţ ţô bé ñôţářîžéð. ng ang mga sa ay at ito para ng ang»';
-
-  @override
-  String get reqQuoteBeforeBodyOnline =>
-      '«Ĥávé á váļîð ğôvéřñméñţ-îššûéð ÎÐ ŵîţĥ ÿôû, áñð ĵôîñ fřôm á qûîéţ pļáçé ŵîţĥ á šţéáðÿ îñţéřñéţ çôññéçţîôñ. ng ang mga sa ay at ito para ng ang mga sa»';
-
-  @override
-  String get reqQuoteBeforeBodyConsultation =>
-      '«Ĵôîñ fřôm á qûîéţ pļáçé ŵîţĥ á šţéáðÿ îñţéřñéţ çôññéçţîôñ. ng ang mga sa ay at ito»';
 
   @override
   String get reqQuoteWaiting =>
@@ -13888,16 +13794,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqQuoteAcceptCash => '«Páÿ îñ çášĥ áţ ţĥé šéššîôñ ng ang mga»';
 
   @override
-  String get reqQuoteChannelTitle => '«Ĥôŵ ŵîļļ ÿôû páÿ? ng ang»';
-
-  @override
-  String get reqQuoteChannelIntro =>
-      '«Ÿôûř ñôţářÿ ļéfţ ţĥé páÿméñţ méţĥôð ţô ÿôû. Çĥôôšé ôñé, ţĥéñ çôñţîñûé. ng ang mga sa ay at ito para»';
-
-  @override
-  String get reqQuoteChannelPaymongo => '«Çářð ôř QŘ Pĥ ng ang»';
-
-  @override
   String get reqQuoteChannelPaymongoHint =>
       '«Páÿ bÿ çářð ôř QŘ Pĥ ôñ PáÿMôñğô\'š šéçûřé páğé. ng ang mga sa ay at»';
 
@@ -13907,14 +13803,6 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteChannelAltpaynetHint =>
       '«Páÿ ôñļîñé ţĥřôûğĥ ţĥé ÁļţPáÿÑéţ çĥéçķôûţ. ng ang mga sa ay»';
-
-  @override
-  String get reqQuoteChannelExternal =>
-      '«ĞÇášĥ, Máÿá ôř báñķ ţřáñšféř ng ang mga sa»';
-
-  @override
-  String get reqQuoteChannelExternalHint =>
-      '«Páÿ ÿôûř ñôţářÿ ðîřéçţļÿ áñð ûpļôáð přôôf. Ţĥéÿ çôñfîřm ţĥé páÿméñţ. ng ang mga sa ay at ito para»';
 
   @override
   String get reqQuoteChannelCash => '«Çášĥ ng»';
@@ -21569,23 +21457,11 @@ class AppL10nEnXa extends AppL10nEn {
   String get requestDetailApprovedChip => '«Áppřôvéð bÿ ñôţářÿ ng ang mga»';
 
   @override
-  String get requestDetailApprovedNoName =>
-      '«Á ñôţářÿ áççépţéð ÿôûř řéqûéšţ. ng ang mga sa»';
-
-  @override
-  String get requestDetailLockedNote =>
-      '«Ðôçûméñţš çáñ\'ţ bé řémôvéð áfţéř áppřôváļ. ng ang mga sa ay»';
-
-  @override
   String get requestDetailQuoteLocked =>
       '«Řévîéŵ qûôţé ûñļôçķš ôñçé ţĥé ñôţářÿ šéñðš á qûôţé. ng ang mga sa ay at ito»';
 
   @override
   String get requestDetailReviewQuote => '«Řévîéŵ qûôţé ng ang»';
-
-  @override
-  String get requestDetailRemoveFailed =>
-      '«Ŵé çôûļðñ\'ţ řémôvé ţĥáţ ðôçûméñţ ĵûšţ ñôŵ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»';
 
   @override
   String get requestDetailDownloaded => '«Šávéð ţô ÿôûř pĥôñé. ng ang mga»';
@@ -21597,11 +21473,6 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String requestDetailSentAt(String when) {
     return '«Řéqûéšţ šéñţ $when ng ang»';
-  }
-
-  @override
-  String requestDetailApprovedBy(String name) {
-    return '«$name áççépţéð ÿôûř řéqûéšţ. ng ang mga»';
   }
 
   @override
@@ -21626,4 +21497,40 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get proofSheetResubmit => '«Šûbmîţ ñéŵ přôôf ôf páÿméñţ ng ang mga»';
+
+  @override
+  String requestDetailEnpCommissionUntil(String date) {
+    return '«Çômmîššîôñ váļîð ûñţîļ $date ng ang mga»';
+  }
+
+  @override
+  String get reqQuoteMethodTitle => 'Payment method';
+
+  @override
+  String get reqQuoteMethodCard => 'Card';
+
+  @override
+  String get reqQuoteMethodQrPh => 'QR Ph';
+
+  @override
+  String get reqQuoteMethodDirect => 'Direct payment';
+
+  @override
+  String get reqQuoteMethodDirectCaption =>
+      'Pay your notary directly, then upload proof';
+
+  @override
+  String get reqQuoteMethodUnavailable => 'Not available for this notary';
+
+  @override
+  String get requestDetailReplace => 'Replace';
+
+  @override
+  String get requestDetailTopTitle => 'Request';
+
+  @override
+  String get requestDetailYourNotary => 'Your notary';
+
+  @override
+  String get reqQuoteSummaryTotal => 'Total';
 }

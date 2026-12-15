@@ -425,8 +425,7 @@ void main() {
   ) async {
     final GoRouter router = await pumpShell(tester);
     await toStep3(tester);
-    await tester.tap(find.byKey(const Key('document-details-primary')));
-    await tester.pumpAndSettle();
+    // VD-29 fix: one press sends once every document is set.
     await tester.tap(find.byKey(const Key('document-details-primary')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('request-detail-page')), findsOneWidget);

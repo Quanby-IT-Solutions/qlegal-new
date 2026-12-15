@@ -136,8 +136,9 @@ void main() {
           ),
           theme: AppTheme.light(),
         );
-        expect(find.text("What you're paying for"), findsOneWidget);
-        expect(find.text('Affidavit of Loss'), findsOneWidget);
+        // VD-29 redesign: the per-document card is gone from the quote.
+        expect(find.text("What you're paying for"), findsNothing);
+        expect(find.text('Affidavit of Loss'), findsNothing);
       });
     },
   );

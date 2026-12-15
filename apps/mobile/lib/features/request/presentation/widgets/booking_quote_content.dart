@@ -10,6 +10,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 class BookingQuoteContent extends StatelessWidget {
   const BookingQuoteContent({
     super.key,
+    this.outlinedFees = false,
     required this.quote,
     required this.selectedSlot,
     required this.isAccepted,
@@ -29,6 +30,9 @@ class BookingQuoteContent extends StatelessWidget {
   /// it changes. Without a handler the setup is shown and no tick is offered.
   final bool hybridConfirmed;
   final ValueChanged<bool>? onHybridConfirmed;
+
+  /// VD-29: the Review quote sheet's outlined fee summary.
+  final bool outlinedFees;
 
   @override
   Widget build(BuildContext context) {
@@ -103,104 +107,8 @@ class BookingQuoteContent extends StatelessWidget {
             key: const Key('booking-quote-fee'),
             fee: breakdown,
             purpose: value.purpose,
+            outlined: outlinedFees,
           ),
-        // **Never on a consultation** (CON-6, decided 2026-10-07): its documents are
-        // view-only reference (CON-9) and carry no price, so a per-document section would
-        // list a document fee the client is not paying for. The device pass found it doing
-        // exactly that: "Affidavit of Loss ₱60.00" on a 90-minute consultation.
-        if (!value.isConsultation &&
-            value.documentLines.isNotEmpty) ...<Widget>[
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            // Nothing due: "what you're paying for" over a PHP 0.00 line is wrong.
-            value.totalFeePhp == 0
-                ? l10n.reqQuoteIncludedTitle
-                : l10n.reqQuotePerDocumentTitle,
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpacing.xxs),
-          QCard(
-            key: const Key('booking-quote-documents'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                // **Each document by its own name, with its fee or "Not priced yet"**
-                // (MUL-7). One stop per line for a screen reader, so a figure is never
-                // heard without the document it is for.
-                for (final (int i, QuotedDocument line)
-                    in value.documentLines.indexed)
-                  Padding(
-                    key: Key('booking-quote-document-$i'),
-                    padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
-                    child: MergeSemantics(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  line.title,
-                                  style: theme.textTheme.bodyLarge,
-                                ),
-                                if (line.subtitle case final String type)
-                                  Text(
-                                    type,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(switch (line.feePhp) {
-                            final int fee => PhFormats.currency(fee),
-                            null => l10n.reqQuoteFeePending,
-                          }, style: theme.textTheme.bodyLarge),
-                        ],
-                      ),
-                    ),
-                  ),
-                // **The documents' total, when there is more than one** (MUL-7): the sum
-                // of the fees the server returned, never counting an unpriced one as zero.
-                if (value.documentLines.length > 1) ...<Widget>[
-                  const Divider(height: AppSpacing.md),
-                  MergeSemantics(
-                    key: const Key('booking-quote-documents-total'),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            l10n.reqQuoteDocumentsTotal,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          PhFormats.currency(value.documentFeesPhp),
-                          style: theme.textTheme.titleMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (value.unpricedDocuments > 0) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      l10n.reqQuoteDocumentsPendingNote(
-                        value.unpricedDocuments,
-                      ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ],
-            ),
-          ),
-        ],
         if (value.hybridParticipants.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           Text(l10n.reqQuoteHybridTitle, style: theme.textTheme.titleMedium),

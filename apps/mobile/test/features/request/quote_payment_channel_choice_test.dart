@@ -153,7 +153,8 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.byKey(const Key('booking-quote-channel-paymongo')),
+        // VD-29 redesign: PayMongo is drawn as its Card and QR Ph rows.
+        find.byKey(const Key('booking-quote-channel-card')),
         findsOneWidget,
       );
       expect(

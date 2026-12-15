@@ -11,7 +11,12 @@ class RequestFeeCard extends StatelessWidget {
     super.key,
     required this.fee,
     this.purpose = AppointmentPurpose.notarization,
+    this.outlined = false,
   });
+
+  /// VD-29 Review quote sheet: an outlined summary — label and amount rows, a divider and
+  /// a bold Total — with no heading or payment icon.
+  final bool outlined;
 
   final FeeBreakdown fee;
 
@@ -24,6 +29,7 @@ class RequestFeeCard extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final bool isConsultation = purpose == AppointmentPurpose.consultation;
+    if (outlined) return _outlined(theme, l10n, isConsultation);
 
     return QCard(
       tone: QCardTone.tinted,
@@ -65,10 +71,13 @@ class RequestFeeCard extends StatelessWidget {
                 label: l10n.reqReviewFeeConvenience,
                 amountPhp: fee.convenienceFeePhp,
               ),
-            _FeeLine(
-              label: fee.processingFeeLabel ?? l10n.reqReviewFeeProcessing,
-              amountPhp: fee.processingFeePhp,
-            ),
+            // A zero processing fee is a method that charges none (direct, PayMongo,
+            // cash), not a charge: web's breakdown drops zero rows too.
+            if (fee.processingFeePhp > 0)
+              _FeeLine(
+                label: fee.processingFeeLabel ?? l10n.reqReviewFeeProcessing,
+                amountPhp: fee.processingFeePhp,
+              ),
             // A Non-VAT ENP quotes no VAT at all, so this row is genuinely absent rather
             // than zero: the server sends `vatPhp: 0` and web's breakdown drops the row
             // (`showVat`). Drawing "VAT ₱0" here would state a charge the client is not
@@ -111,6 +120,68 @@ class RequestFeeCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _outlined(ThemeData theme, AppL10n l10n, bool isConsultation) {
+    final TextStyle? bold = theme.textTheme.titleMedium?.copyWith(
+      fontWeight: FontWeight.w700,
+    );
+    return Container(
+      key: const Key('request-fee-summary'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (fee.isConsistent) ...<Widget>[
+            _FeeLine(
+              label: isConsultation
+                  ? l10n.reqConsultationLawyerFee
+                  : l10n.reqReviewFeeNotarial,
+              amountPhp: fee.notarialFeePhp,
+            ),
+            if (fee.qreditsFeePhp > 0)
+              _FeeLine(
+                label: l10n.reqReviewFeePlatform,
+                amountPhp: fee.qreditsFeePhp,
+              ),
+            if (fee.convenienceFeePhp > 0)
+              _FeeLine(
+                label: l10n.reqReviewFeeConvenience,
+                amountPhp: fee.convenienceFeePhp,
+              ),
+            if (fee.processingFeePhp > 0)
+              _FeeLine(
+                label: fee.processingFeeLabel ?? l10n.reqReviewFeeProcessing,
+                amountPhp: fee.processingFeePhp,
+              ),
+            if (fee.vatPhp > 0)
+              _FeeLine(label: l10n.reqReviewFeeVat, amountPhp: fee.vatPhp),
+            const Divider(),
+          ],
+          Semantics(
+            key: const Key('request-fee-final-content'),
+            label:
+                '${l10n.reqQuoteSummaryTotal}: ${PhFormats.currency(fee.totalPhp)}',
+            excludeSemantics: true,
+            child: Row(
+              children: <Widget>[
+                Expanded(child: Text(l10n.reqQuoteSummaryTotal, style: bold)),
+                Text(
+                  PhFormats.currency(fee.totalPhp),
+                  key: const Key('request-fee-summary-total'),
+                  style: bold,
                 ),
               ],
             ),
