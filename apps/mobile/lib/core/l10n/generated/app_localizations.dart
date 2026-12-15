@@ -17823,12 +17823,6 @@ abstract class AppL10n {
   /// **'Approved by notary'**
   String get requestDetailApprovedChip;
 
-  /// No description provided for @requestDetailApprovedNoName.
-  ///
-  /// In en, this message translates to:
-  /// **'A notary accepted your request.'**
-  String get requestDetailApprovedNoName;
-
   /// VD-29 request detail page.
   ///
   /// In en, this message translates to:
@@ -17858,12 +17852,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Request sent {when}'**
   String requestDetailSentAt(String when);
-
-  /// No description provided for @requestDetailApprovedBy.
-  ///
-  /// In en, this message translates to:
-  /// **'{name} accepted your request.'**
-  String requestDetailApprovedBy(Object name);
 
   /// ENP appointments — badge on a Certified True Copy request.
   ///
@@ -17949,17 +17937,29 @@ abstract class AppL10n {
   /// **'Not available for this notary'**
   String get reqQuoteMethodUnavailable;
 
-  /// VD-29 Review quote sheet: the bold total row of the fee summary.
-  ///
-  /// In en, this message translates to:
-  /// **'Total'**
-  String get reqQuoteSummaryTotal;
-
   /// VD-29 request detail documents sheet: replaces one document after the notary approved.
   ///
   /// In en, this message translates to:
   /// **'Replace'**
   String get requestDetailReplace;
+
+  /// VD-29 request detail page: the top bar title.
+  ///
+  /// In en, this message translates to:
+  /// **'Request'**
+  String get requestDetailTopTitle;
+
+  /// VD-29 approved request: label of the assigned notary card.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary'**
+  String get requestDetailYourNotary;
+
+  /// VD-29 Review quote sheet: the bold total row of the fee summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get reqQuoteSummaryTotal;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

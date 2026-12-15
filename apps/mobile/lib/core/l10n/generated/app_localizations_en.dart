@@ -10515,9 +10515,6 @@ class AppL10nEn extends AppL10n {
   String get requestDetailApprovedChip => 'Approved by notary';
 
   @override
-  String get requestDetailApprovedNoName => 'A notary accepted your request.';
-
-  @override
   String get requestDetailQuoteLocked =>
       'Review quote unlocks once the notary sends a quote.';
 
@@ -10534,11 +10531,6 @@ class AppL10nEn extends AppL10n {
   @override
   String requestDetailSentAt(String when) {
     return 'Request sent $when';
-  }
-
-  @override
-  String requestDetailApprovedBy(Object name) {
-    return '$name accepted your request.';
   }
 
   @override
@@ -10589,10 +10581,16 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteMethodUnavailable => 'Not available for this notary';
 
   @override
-  String get reqQuoteSummaryTotal => 'Total';
+  String get requestDetailReplace => 'Replace';
 
   @override
-  String get requestDetailReplace => 'Replace';
+  String get requestDetailTopTitle => 'Request';
+
+  @override
+  String get requestDetailYourNotary => 'Your notary';
+
+  @override
+  String get reqQuoteSummaryTotal => 'Total';
 }
 
 /// The translations for English (`en_XA`).
@@ -21459,10 +21457,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get requestDetailApprovedChip => '«Áppřôvéð bÿ ñôţářÿ ng ang mga»';
 
   @override
-  String get requestDetailApprovedNoName =>
-      '«Á ñôţářÿ áççépţéð ÿôûř řéqûéšţ. ng ang mga sa»';
-
-  @override
   String get requestDetailQuoteLocked =>
       '«Řévîéŵ qûôţé ûñļôçķš ôñçé ţĥé ñôţářÿ šéñðš á qûôţé. ng ang mga sa ay at ito»';
 
@@ -21479,11 +21473,6 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String requestDetailSentAt(String when) {
     return '«Řéqûéšţ šéñţ $when ng ang»';
-  }
-
-  @override
-  String requestDetailApprovedBy(Object name) {
-    return '«$name áççépţéð ÿôûř řéqûéšţ. ng ang mga»';
   }
 
   @override
@@ -21534,8 +21523,14 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqQuoteMethodUnavailable => 'Not available for this notary';
 
   @override
-  String get reqQuoteSummaryTotal => 'Total';
+  String get requestDetailReplace => 'Replace';
 
   @override
-  String get requestDetailReplace => 'Replace';
+  String get requestDetailTopTitle => 'Request';
+
+  @override
+  String get requestDetailYourNotary => 'Your notary';
+
+  @override
+  String get reqQuoteSummaryTotal => 'Total';
 }

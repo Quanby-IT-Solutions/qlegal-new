@@ -13410,7 +13410,6 @@
   "@requestDetailWaitingBody": {"description": "VD-29 request detail page."},
   "requestDetailApprovedChip": "Approved by notary",
   "@requestDetailApprovedChip": {"description": "VD-29 request detail page."},
-  "requestDetailApprovedNoName": "A notary accepted your request.",
   "requestDetailQuoteLocked": "Review quote unlocks once the notary sends a quote.",
   "@requestDetailQuoteLocked": {"description": "VD-29 request detail page."},
   "requestDetailReviewQuote": "Review quote",
@@ -13421,7 +13420,6 @@
   "@requestDetailDownloadFailed": {"description": "VD-29 request detail page."},
   "requestDetailSentAt": "Request sent {when}",
   "@requestDetailSentAt": {"description": "VD-29 request detail page.", "placeholders": {"when": {"type": "String"}}},
-  "requestDetailApprovedBy": "{name} accepted your request.",
   "enpCtcBadge": "Certified copy request",
   "@enpCtcBadge": {"description": "ENP appointments — badge on a Certified True Copy request."},
   "enpCtcHandledOnWeb": "CTC requests are handled on the web for now.",
@@ -13450,8 +13448,12 @@
   "@reqQuoteMethodDirectCaption": {"description": "VD-29 review quote redesign."},
   "reqQuoteMethodUnavailable": "Not available for this notary",
   "@reqQuoteMethodUnavailable": {"description": "VD-29 review quote redesign."},
-  "reqQuoteSummaryTotal": "Total",
-  "@reqQuoteSummaryTotal": {"description": "VD-29 Review quote sheet: the bold total row of the fee summary."},
   "requestDetailReplace": "Replace",
-  "@requestDetailReplace": {"description": "VD-29 request detail documents sheet: replaces one document after the notary approved."}
+  "@requestDetailReplace": {"description": "VD-29 request detail documents sheet: replaces one document after the notary approved."},
+  "requestDetailTopTitle": "Request",
+  "@requestDetailTopTitle": {"description": "VD-29 request detail page: the top bar title."},
+  "requestDetailYourNotary": "Your notary",
+  "@requestDetailYourNotary": {"description": "VD-29 approved request: label of the assigned notary card."},
+  "reqQuoteSummaryTotal": "Total",
+  "@reqQuoteSummaryTotal": {"description": "VD-29 Review quote sheet: the bold total row of the fee summary."}
 }

@@ -664,29 +664,42 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
           bottom: false,
           child: Column(
             children: <Widget>[
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Material(
-                    color: AppPalette.white,
-                    shape: const CircleBorder(),
-                    elevation: 1,
-                    child: InkWell(
-                      key: const Key('request-detail-back'),
-                      customBorder: const CircleBorder(),
-                      onTap: _back,
-                      child: SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Icon(
-                          Icons.arrow_back,
-                          color: AppPalette.navy,
-                          semanticLabel: l10n.commonBack,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Row(
+                  children: <Widget>[
+                    Material(
+                      color: AppPalette.white,
+                      shape: const CircleBorder(),
+                      elevation: 1,
+                      child: InkWell(
+                        key: const Key('request-detail-back'),
+                        customBorder: const CircleBorder(),
+                        onTap: _back,
+                        child: SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Icon(
+                            Icons.arrow_back,
+                            color: AppPalette.navy,
+                            semanticLabel: l10n.commonBack,
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    Expanded(
+                      child: Text(
+                        l10n.requestDetailTopTitle,
+                        key: const Key('request-detail-top-title'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: AppPalette.navy,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 40),
+                  ],
                 ),
               ),
               Expanded(
@@ -734,7 +747,6 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
         _StatusCard(
           detail: detail,
           enpProfile: _enpProfile,
-          fallbackTitle: widget.fallbackTitle,
         ),
       ],
     );
@@ -1024,19 +1036,29 @@ class _StatusCard extends StatelessWidget {
   const _StatusCard({
     required this.detail,
     this.enpProfile,
-    this.fallbackTitle,
   });
 
   final RequestDetail detail;
   final RequestEnpProfile? enpProfile;
-  final String? fallbackTitle;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final bool approved = detail.approvedByNotary;
-    final String? name = detail.enpName;
+    if (detail.approvedByNotary) {
+      final String name = (detail.enpName ?? enpProfile?.displayName ?? '')
+          .trim();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const _ApprovedCard(),
+          if (name.isNotEmpty || enpProfile != null) ...<Widget>[
+            const SizedBox(height: 12),
+            _EnpCard(profile: enpProfile, name: name),
+          ],
+        ],
+      );
+    }
     return Container(
       key: const Key('request-detail-status-card'),
       padding: const EdgeInsets.all(16),
@@ -1047,79 +1069,13 @@ class _StatusCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(
-            approved ? Icons.description_outlined : Icons.hourglass_empty,
-            color: approved ? _RequestDetailScreenState.green : AppPalette.navy,
-            size: 28,
-          ),
+          const Icon(Icons.hourglass_empty, color: AppPalette.navy, size: 28),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                if (approved) ...<Widget>[
-                  Text(
-                    detail.title.isNotEmpty
-                        ? detail.title
-                        : (fallbackTitle?.trim().isNotEmpty ?? false
-                              ? fallbackTitle!.trim()
-                              : (detail.files.isEmpty
-                                    ? ''
-                                    : detail.files.first.name)),
-                    key: const Key('request-detail-title'),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: AppPalette.navy,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    key: const Key('request-detail-approved-chip'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _RequestDetailScreenState.green.withValues(
-                        alpha: 0.12,
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        const Icon(
-                          Icons.check,
-                          size: 14,
-                          color: _RequestDetailScreenState.green,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            l10n.requestDetailApprovedChip,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: _RequestDetailScreenState.green,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    name == null || name.isEmpty
-                        ? l10n.requestDetailApprovedNoName
-                        : l10n.requestDetailApprovedBy(
-                            name.startsWith('Atty.') ? name : 'Atty. $name',
-                          ),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  if (enpProfile case final RequestEnpProfile enp) ...<Widget>[
-                    const SizedBox(height: 10),
-                    _EnpDetails(profile: enp, name: name ?? enp.displayName),
-                  ],
-                ] else if (detail.closed && !detail.hasQuote) ...<Widget>[
+                if (detail.closed && !detail.hasQuote) ...<Widget>[
                   Text(
                     l10n.docStatusCancelled,
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -1152,77 +1108,142 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
-/// VD-29 round 3: the assigned ENP, from GET /public-profile/{enpId}: the
-/// avatar (photoUrl), and city and commission validity when the API has them.
-class _EnpDetails extends StatelessWidget {
-  const _EnpDetails({required this.profile, required this.name});
+/// VD-29 approved v2, card 1: green, a scalloped check badge, "Approved by notary".
+class _ApprovedCard extends StatelessWidget {
+  const _ApprovedCard();
 
-  final RequestEnpProfile profile;
-  final String? name;
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    const Color green = _RequestDetailScreenState.green;
+    return Container(
+      key: const Key('request-detail-status-card'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: green.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: green.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(
+            Icons.verified,
+            key: Key('request-detail-approved-badge'),
+            color: green,
+            size: 28,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              context.l10n.requestDetailApprovedChip,
+              key: const Key('request-detail-approved-chip'),
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: green,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// VD-29 approved v2, card 2: the assigned notary, from GET /public-profile/{enpId}
+/// (photoUrl, city, commission.validUntil) and the request's enpName. No endpoint gives
+/// the client the notary's phone or email, so those rows are not drawn.
+class _EnpCard extends StatelessWidget {
+  const _EnpCard({required this.profile, required this.name});
+
+  final RequestEnpProfile? profile;
+  final String name;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final String display = (name ?? profile.displayName ?? '').trim();
-    final String? photo = profile.photoUri;
+    final Color grey = AppPalette.darkGray.withValues(alpha: 0.75);
+    final String? photo = profile?.photoUri;
+    final String? city = profile?.city;
+    final DateTime? until = profile?.commissionValidUntil;
     final Widget initials = Center(
       child: Text(
-        QScreenHeader.initialsFrom(display) ?? '?',
+        QScreenHeader.initialsFrom(name) ?? '?',
         style: theme.textTheme.titleSmall?.copyWith(
           color: AppPalette.white,
           fontWeight: FontWeight.w700,
         ),
       ),
     );
-    final List<String> lines = <String>[
-      if (profile.city case final String city) city,
-      if (profile.commissionValidUntil case final DateTime until)
-        l10n.requestDetailEnpCommissionUntil(PhFormats.date(until)),
-    ];
-    return Row(
+    return Container(
       key: const Key('request-detail-enp'),
-      children: <Widget>[
-        ClipOval(
-          child: Container(
-            key: const Key('request-detail-enp-avatar'),
-            width: 40,
-            height: 40,
-            color: theme.colorScheme.primary,
-            child: photo == null
-                ? initials
-                : Image.network(
-                    photo,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => initials,
-                  ),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppPalette.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppSemanticColors.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            l10n.requestDetailYourNotary,
+            style: theme.textTheme.bodySmall?.copyWith(color: grey),
           ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 10),
+          Row(
             children: <Widget>[
-              if (display.isNotEmpty)
-                Text(
-                  display.startsWith('Atty.') ? display : 'Atty. $display',
-                  key: const Key('request-detail-enp-name'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: AppPalette.navy,
-                    fontWeight: FontWeight.w700,
-                  ),
+              ClipOval(
+                child: Container(
+                  key: const Key('request-detail-enp-avatar'),
+                  width: 44,
+                  height: 44,
+                  color: theme.colorScheme.primary,
+                  child: photo == null
+                      ? initials
+                      : Image.network(
+                          photo,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => initials,
+                        ),
                 ),
-              for (final String line in lines)
-                Text(
-                  line,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppPalette.darkGray.withValues(alpha: 0.75),
-                  ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: <Widget>[
+                    if (name.isNotEmpty)
+                      Text(
+                        name.startsWith('Atty.') ? name : 'Atty. $name',
+                        key: const Key('request-detail-enp-name'),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: AppPalette.navy,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    if (city != null)
+                      Text(
+                        city,
+                        key: const Key('request-detail-enp-city'),
+                        style: theme.textTheme.bodySmall?.copyWith(color: grey),
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
-        ),
-      ],
+          if (until != null) ...<Widget>[
+            const Divider(height: 24),
+            Text(
+              l10n.requestDetailEnpCommissionUntil(PhFormats.date(until)),
+              key: const Key('request-detail-enp-commission'),
+              style: theme.textTheme.bodySmall?.copyWith(color: grey),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

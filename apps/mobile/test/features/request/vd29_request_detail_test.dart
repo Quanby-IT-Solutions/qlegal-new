@@ -180,7 +180,7 @@ void main() {
     await pumpDetail(tester, _request(status: 'pending', enpName: 'Juan Cruz'));
     expect(find.byKey(const Key('request-detail-timer-card')), findsNothing);
     expect(find.text('Approved by notary'), findsOneWidget);
-    expect(find.text('Atty. Juan Cruz accepted your request.'), findsOneWidget);
+    expect(find.text('Atty. Juan Cruz'), findsOneWidget);
     for (int i = 0; i < 2; i++) {
       expect(find.byKey(Key('request-detail-delete-$i')), findsNothing);
       expect(find.byKey(Key('request-detail-view-$i')), findsOneWidget);

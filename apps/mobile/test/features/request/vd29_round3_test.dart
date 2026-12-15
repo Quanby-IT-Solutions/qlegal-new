@@ -197,12 +197,10 @@ void main() {
 
     expect(find.byKey(const Key('request-detail-timer-card')), findsNothing);
     expect(find.text('Approved by notary'), findsOneWidget);
-    expect(find.byKey(const Key('request-detail-title')), findsOneWidget);
-    expect(find.text('Deed of Sale'), findsOneWidget);
-    expect(
-      find.text('Atty. Maria Santos accepted your request.'),
-      findsOneWidget,
-    );
+    // VD-29 approved v2: no document name, the notary's name on the notary card.
+    expect(find.byKey(const Key('request-detail-title')), findsNothing);
+    expect(find.text('Deed of Sale'), findsNothing);
+    expect(find.text('Atty. Maria Santos'), findsOneWidget);
     expect(find.byKey(const Key('request-detail-enp')), findsOneWidget);
     expect(find.byKey(const Key('request-detail-enp-avatar')), findsOneWidget);
     expect(find.text('Makati City'), findsOneWidget);
