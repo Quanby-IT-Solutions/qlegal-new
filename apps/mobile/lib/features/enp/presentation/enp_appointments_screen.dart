@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:mobile/features/enp/presentation/deck_turn_countdown.dart';
 import 'package:mobile/features/enp/presentation/enp_appointment_detail_screen.dart';
+import 'package:mobile/features/enp/presentation/enp_ctc_note.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
 import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'dart:io';
@@ -93,6 +94,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
 
   List<EnpRecord> _rows = [];
   Map<String, int> _counts = {};
+  Set<String> _ctcIds = {};
   String? _error;
   final Set<String> _busy = {};
   final Map<String, Future<Map<String, dynamic>>> _estimates = {};
@@ -185,8 +187,15 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         rows = await _api.inPerson();
         rows.sort((a, b) => b.text('updatedAt').compareTo(a.text('updatedAt')));
       }
+      // Read with the rows, so a CTC's appointment never shows actions for a moment.
+      // A failed read fails the load: better no list than a CTC with live buttons.
+      var ctcIds = <String>{};
+      if (_tab == 2 ? rows.isNotEmpty : _tab == 0 && rows.any(mayBeCtc)) {
+        ctcIds = ctcLinkedIds(await _api.reviews());
+      }
       if (!mounted || generation != _generation) return;
       setState(() {
+        _ctcIds = ctcIds;
         _rows = rows;
         _counts = counts;
         _pages = pages;
@@ -697,11 +706,14 @@ child: EnpIenSessionScreen(
                   icon: const Icon(Icons.description_outlined),
                   label: Text(ctx.l10n.enpApptsReviewDocument),
                 ),
-                FilledButton(
-                  onPressed: () => _prepare(row),
-                  child: Text(ctx.l10n.enpApptsPrepareSession),
-                ),
-                if (row.text('appointmentId').isNotEmpty)
+                if (_isCtcSession(row))
+                  const EnpCtcNote()
+                else
+                  FilledButton(
+                    onPressed: () => _prepare(row),
+                    child: Text(ctx.l10n.enpApptsPrepareSession),
+                  ),
+                if (!_isCtcSession(row) && row.text('appointmentId').isNotEmpty)
                   OutlinedButton(
                     onPressed: () => openAppointmentSigning(
                       context,
@@ -1225,6 +1237,10 @@ child: EnpIenSessionScreen(
     );
   }
 
+  /// A session or in-person row that a CTC review owns (see [ctcLinkedIds]).
+  bool _isCtcSession(EnpRecord row) =>
+      _ctcIds.contains(row.id) || _ctcIds.contains(row.text('appointmentId'));
+
   Widget _reviewCard(EnpRecord row) {
     final busy = _busy.contains(row.id);
     final owned = row.ownedBy(widget.profile.id);
@@ -1246,6 +1262,7 @@ child: EnpIenSessionScreen(
             children: [
               if (row.isConsultation)
                 _badge(context.l10n.enpApptsConsultation, outlined: true),
+              if (row.isCtc) _badge(context.l10n.enpCtcBadge, outlined: true),
               _badge(
                 row.reviewCompleted
                     ? context.l10n.enpDetailCompleted
@@ -1329,13 +1346,14 @@ child: EnpIenSessionScreen(
                         : context.l10n.enpApptsApprove,
                   ),
                 ),
-              if (owned && row.status == 'pending')
+              if (owned && row.status == 'pending' && !row.isCtc)
                 FilledButton(
                   onPressed: disabled
                       ? null
                       : () => _act(row.id, () async {
                           final r = await _api.review(row.id);
                           if (r.status == 'pending' &&
+                              !r.isCtc &&
                               r.ownedBy(widget.profile.id)) {
                             await _quote(r);
                           } else {
@@ -1345,7 +1363,9 @@ child: EnpIenSessionScreen(
                         }),
                   child: Text(context.l10n.enpApptsSendQuote),
                 ),
-              if (owned && ['pending', 'quote_sent'].contains(row.status))
+              if (owned &&
+                  !row.isCtc &&
+                  ['pending', 'quote_sent'].contains(row.status))
                 TextButton(
                   onPressed: busy ? null : () => _reject(row),
                   child: Text(
@@ -1382,6 +1402,7 @@ child: EnpIenSessionScreen(
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
+          if (row.isCtc) EnpCtcNote(heading: row.ctcHeading),
           if (row.status == 'open')
             Container(
               padding: const EdgeInsets.all(AppSpacing.sm),
@@ -1467,6 +1488,7 @@ child: EnpIenSessionScreen(
                 ),
               ),
         const SizedBox(height: AppSpacing.sm),
+        if (_isCtcSession(row)) const EnpCtcNote(),
         Wrap(
           spacing: AppSpacing.xs,
           children: [
@@ -1474,7 +1496,7 @@ child: EnpIenSessionScreen(
               onPressed: () => _details(row),
               child: Text(context.l10n.enpApptsViewDetails),
             ),
-            if (_tab == 0 && row.status == 'pending')
+            if (_tab == 0 && row.status == 'pending' && !_isCtcSession(row))
               FilledButton(
                 onPressed:
                     _busy.contains(row.id) ||
@@ -1491,6 +1513,7 @@ child: EnpIenSessionScreen(
                 ),
               ),
             if (_tab == 0 &&
+                !_isCtcSession(row) &&
                 [
                   'pending',
                   'quote_sent',
@@ -1526,12 +1549,14 @@ child: EnpIenSessionScreen(
                       : context.l10n.enpApptsStartSession,
                 ),
               ),
-            if (_tab == 2)
+            if (_tab == 2 && !_isCtcSession(row))
               FilledButton(
                 onPressed: _blocked(row) ? null : () => _prepare(row),
                 child: Text(context.l10n.enpApptsPrepareSession),
               ),
-            if (_tab == 2 && row.text('appointmentId').isNotEmpty)
+            if (_tab == 2 &&
+                !_isCtcSession(row) &&
+                row.text('appointmentId').isNotEmpty)
               OutlinedButton(
                 onPressed: _blocked(row)
                     ? null

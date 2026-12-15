@@ -10,6 +10,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/presentation/enp_ctc_note.dart';
 import 'package:mobile/features/enp/presentation/enp_external_payment_card.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
@@ -44,6 +45,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   EnpRecord? _row, _meeting;
   Map<String, EnpRecord> _children = {};
   String? _error;
+
+  /// The open record is a CTC request, or the appointment a CTC quote created.
+  bool _ctc = false;
   bool _fetching = false, _busy = false, _foreground = true;
   Timer? _timer;
   EnpAppointmentsClient get api => ref.read(enpAppointmentsClientProvider);
@@ -90,8 +94,13 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       final childIds = (meeting?.data['childAppointmentIds'] as List? ?? [])
           .whereType<String>();
       final children = await Future.wait(childIds.map(api.appointment));
+      // Before the record is shown: a failed read leaves no buttons rather than live ones.
+      final ctc = widget.review
+          ? row.isCtc
+          : mayBeCtc(row) && ctcLinkedIds(await api.reviews()).contains(row.id);
       if (mounted) {
         setState(() {
+          _ctc = ctc;
           _row = row;
           _meeting = meeting;
           _children = {for (final child in children) child.id: child};
@@ -236,6 +245,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     _ => r.statusLabel,
   };
   String reviewDescription(EnpRecord r) => switch (r.status) {
+    _ when r.isCtc => context.l10n.enpCtcHandledOnWeb,
     'open' => context.l10n.enpDetailApproveThisUploadTo,
     'pending' => context.l10n.enpDetailTheEnpIsReviewing,
     'quote_sent' => context.l10n.enpDetailWaitingForTheClient,
@@ -371,6 +381,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   }
 
   String next(EnpRecord r) {
+    if (r.isCtc) return context.l10n.enpCtcHandledOnWeb;
     if (r.status == 'open') {
       return r.isConsultation
           ? context.l10n.enpDetailApproveTheRequestThen
@@ -415,6 +426,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   }
 
   Widget actions(EnpRecord r) {
+    // Every button here would act on the CTC; the web does that for now.
+    if (_ctc) return EnpCtcNote(heading: widget.review ? r.ctcHeading : null);
     final m = _meeting;
     final owns = m?.ownedBy(widget.profile.id) ?? false;
     final remote =
@@ -1436,6 +1449,7 @@ child: EnpIenSessionScreen(
                 children: [
                   if (r.isConsultation)
                     badge(context.l10n.enpDetailConsultation),
+                  if (_ctc) badge(context.l10n.enpCtcBadge),
                   badge(
                     widget.review
                         ? reviewLabel(r)
@@ -1462,7 +1476,7 @@ child: EnpIenSessionScreen(
               ),
               const SizedBox(height: AppSpacing.md),
               actions(r),
-              if (_paymentAppointmentId(r) case final String id)
+              if (_ctc ? null : _paymentAppointmentId(r) case final String id)
                 // Keyed by the appointment it reads, so a record that changes hands
                 // never shows the previous one's proof.
                 EnpExternalPaymentCard(
