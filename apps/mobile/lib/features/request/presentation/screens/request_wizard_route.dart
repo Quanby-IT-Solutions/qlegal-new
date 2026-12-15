@@ -985,7 +985,10 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
             onSubmitProof: quoteAppointmentId == null
                 ? null
                 : () => _submitProof(quoteAppointmentId),
-            directAmountDuePhp: charge.value?.amountDuePhp,
+            directAmountDuePhp: switch (charge.value) {
+              final QuotePayment paid => value?.directAmountDueFor(paid),
+              null => null,
+            },
           ),
         );
       },

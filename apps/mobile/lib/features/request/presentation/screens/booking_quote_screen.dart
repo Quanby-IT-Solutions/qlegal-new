@@ -10,6 +10,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/payment/domain/external_payment.dart';
 import 'package:mobile/features/payment/presentation/widgets/proof_of_payment_sheet.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/widgets/booking_quote_content.dart';
 import 'package:mobile/features/request/presentation/widgets/quote_expiry_card.dart';
@@ -180,6 +181,16 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
   }
 
   /// Whether this screen is asking how the client will pay.
+  /// The quote as priced for the method picked while the client is choosing: the
+  /// processing fee only for AltPayNet online payment (BookingQuote.breakdownFor).
+  BookingQuote? get _shownQuote {
+    final BookingQuote? q = widget.quote;
+    if (q == null || !_choosingChannel) return q;
+    final FeeBreakdown? fee = q.breakdownFor(_channel);
+    if (identical(fee, q.breakdown)) return q;
+    return q.withBreakdown(fee, q.totalFor(_channel));
+  }
+
   bool get _choosingChannel =>
       !widget.isAccepted &&
       widget.onSelectPaymentChannel != null &&
@@ -225,7 +236,7 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final BookingQuote? value = widget.quote;
+    final BookingQuote? value = _shownQuote;
     final bool consultation = value?.purpose == AppointmentPurpose.consultation;
 
     /// What to have ready, by how they meet (MQA-13, 11/9): "bring the original document"

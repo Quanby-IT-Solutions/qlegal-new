@@ -339,9 +339,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('preferred-appointment-continue')));
     await tester.pumpAndSettle();
-    expect(find.text('Next document'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('document-details-primary')));
-    await tester.pumpAndSettle();
+    // One document: "Send request" straight away, and one press sends.
+    expect(find.text('Next document'), findsNothing);
     expect(find.text('Send request'), findsOneWidget);
     // VD-29 job C: step 4 has an X that exits to Home.
     expect(find.byKey(const Key('document-details-close')), findsOneWidget);

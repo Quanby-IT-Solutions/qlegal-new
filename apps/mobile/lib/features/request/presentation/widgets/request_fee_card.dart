@@ -65,10 +65,13 @@ class RequestFeeCard extends StatelessWidget {
                 label: l10n.reqReviewFeeConvenience,
                 amountPhp: fee.convenienceFeePhp,
               ),
-            _FeeLine(
-              label: fee.processingFeeLabel ?? l10n.reqReviewFeeProcessing,
-              amountPhp: fee.processingFeePhp,
-            ),
+            // A zero processing fee is a method that charges none (direct, PayMongo,
+            // cash), not a charge: web's breakdown drops zero rows too.
+            if (fee.processingFeePhp > 0)
+              _FeeLine(
+                label: fee.processingFeeLabel ?? l10n.reqReviewFeeProcessing,
+                amountPhp: fee.processingFeePhp,
+              ),
             // A Non-VAT ENP quotes no VAT at all, so this row is genuinely absent rather
             // than zero: the server sends `vatPhp: 0` and web's breakdown drops the row
             // (`showVat`). Drawing "VAT ₱0" here would state a charge the client is not

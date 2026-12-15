@@ -263,31 +263,56 @@ void main() {
     expect(find.text('Doc B.pdf'), findsOneWidget);
   });
 
-  testWidgets('"Next document" moves on and becomes "Send request"', (
+  testWidgets('1 document: the primary says "Send request" from the start', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester);
-    await openDetails(tester, 2);
-    expect(primaryLabel(tester), 'Next document');
-    await tester.tap(find.byKey(const Key('document-details-primary')));
-    await tester.pumpAndSettle();
-    RequestDraft draft = await draftOf();
-    expect(draft.documents[0].detailsSet, isTrue);
-    expect(draft.documents[1].detailsSet, isFalse);
-    expect(find.text('Document 2 of 2'), findsOneWidget);
-    expect(primaryLabel(tester), 'Next document');
-
-    await tester.tap(find.byKey(const Key('document-details-primary')));
-    await tester.pumpAndSettle();
-    draft = await draftOf();
-    expect(draft.documents.every((RequestDocument d) => d.detailsSet), isTrue);
+    await openDetails(tester, 1);
+    expect(find.text('Document 1 of 1'), findsOneWidget);
     expect(primaryLabel(tester), 'Send request');
-
-    await tester.tap(find.byKey(const Key('document-details-collapsed-row')));
-    await tester.pumpAndSettle();
-    expect(find.text('2 of 2 set'), findsOneWidget);
-    expect(find.text('1 signer · Set'), findsNWidgets(2));
+    expect(find.text('Next document'), findsNothing);
   });
+
+  testWidgets(
+    '2+ documents: "Next document" until only the current one is left',
+    (WidgetTester tester) async {
+      await pumpShell(tester);
+      await openDetails(tester, 3);
+      expect(primaryLabel(tester), 'Next document');
+      await tester.tap(find.byKey(const Key('document-details-primary')));
+      await tester.pumpAndSettle();
+      RequestDraft draft = await draftOf();
+      expect(draft.documents[0].detailsSet, isTrue);
+      expect(draft.documents[1].detailsSet, isFalse);
+      expect(find.text('Document 2 of 3'), findsOneWidget);
+      expect(primaryLabel(tester), 'Next document');
+
+      await tester.tap(find.byKey(const Key('document-details-primary')));
+      await tester.pumpAndSettle();
+      draft = await draftOf();
+      expect(draft.documents[1].detailsSet, isTrue);
+      expect(find.text('Document 3 of 3'), findsOneWidget);
+      // The last unset document is the one on screen: this press sends.
+      expect(primaryLabel(tester), 'Send request');
+
+      await tester.tap(find.byKey(const Key('document-details-collapsed-row')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 of 3 set'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    '2 documents: the second one shows "Send request" once the first is set',
+    (WidgetTester tester) async {
+      await pumpShell(tester);
+      await openDetails(tester, 2);
+      expect(primaryLabel(tester), 'Next document');
+      await tester.tap(find.byKey(const Key('document-details-primary')));
+      await tester.pumpAndSettle();
+      expect(find.text('Document 2 of 2'), findsOneWidget);
+      expect(primaryLabel(tester), 'Send request');
+    },
+  );
 
   testWidgets('delete asks first, and deleting the last goes to documents', (
     WidgetTester tester,
