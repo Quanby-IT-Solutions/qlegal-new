@@ -108,7 +108,7 @@ Future<RequestEnpProfile?> fetchRequestEnpProfile(Dio dio, String enpId) async {
 /// VD-29 job A — the server's view of a submitted review request, read from
 /// GET /document-review-requests/{id}.
 class RequestDetail {
-  const RequestDetail({
+  RequestDetail({
     required this.id,
     required this.status,
     required this.createdAt,
@@ -117,6 +117,9 @@ class RequestDetail {
     required this.enpId,
     required this.title,
     required this.files,
+    this.quoteSentAt,
+    this.quoteAppointmentId,
+    this.approvedAppointmentId,
   });
 
   factory RequestDetail.fromJson(Map<String, Object?> json) {
@@ -146,6 +149,9 @@ class RequestDetail {
       enpId: (json['enpId'] as String?)?.trim(),
       title: (json['title'] as String?)?.trim() ?? '',
       files: files,
+      quoteSentAt: time(json['quoteSentAt']),
+      quoteAppointmentId: _nonEmpty(json['quoteAppointmentId']),
+      approvedAppointmentId: _nonEmpty(json['approvedAppointmentId']),
     );
   }
 
@@ -167,17 +173,59 @@ class RequestDetail {
   final String title;
   final List<RequestDetailFile> files;
 
-  bool get hasQuote => status == 'quote_sent';
+  /// When the ENP sent the quote (contract `quoteSentAt`).
+  final DateTime? quoteSentAt;
+
+  /// The quote's payment appointment (contract `quoteAppointmentId`).
+  final String? quoteAppointmentId;
+  final String? approvedAppointmentId;
+
+  /// Statuses this build knows (DocumentReviewRequestStatusEnum).
+  static const Set<String> knownStatuses = <String>{
+    'open',
+    'pending',
+    'quote_sent',
+    'awaiting_enp_approval',
+    'approved',
+    'rejected',
+    'declined',
+    'cancelled',
+  };
+
+  bool get knownStatus => knownStatuses.contains(status);
+
+  /// Real cancelled / declined / rejected only.
+  bool get closed =>
+      status == 'cancelled' || status == 'rejected' || status == 'declined';
+
+  /// The server says a quote was sent.
+  bool get quoteSent => status == 'quote_sent';
+
+  /// A quote exists on the payload even if the status word is not quote_sent.
+  bool get quoteOnPayload =>
+      quoteSentAt != null || quoteAppointmentId != null;
+
+  /// Set by the page when the quote's payment appointment is still open
+  /// (GET .../booking-quote/payment answers only while it is quote_sent or
+  /// confirmed).
+  bool quoteAppointmentOpen = false;
+
+  /// Review quote is offered when the quote is the client's to answer.
+  bool get hasQuote =>
+      quoteSent ||
+      (quoteOnPayload && !closed && status != 'approved') ||
+      (closed && quoteAppointmentOpen);
+
 
   /// Nobody has taken the request yet.
   bool get waitingForNotary => status == 'open';
 
   /// A notary approved (claimed) it: pending until the quote, then quote_sent.
   bool get approvedByNotary =>
-      status == 'pending' || status == 'quote_sent' || status == 'approved';
-
-  bool get closed =>
-      status == 'cancelled' || status == 'rejected' || status == 'declined';
+      status == 'pending' ||
+      status == 'approved' ||
+      hasQuote ||
+      status == 'awaiting_enp_approval';
 
   /// The 24h deadline to find a notary, from server data: the server's own
   /// offersOpenUntil when it sent one while the request is still open, otherwise
@@ -190,6 +238,22 @@ class RequestDetail {
   /// The client may cancel while open, pending or quote_sent, as the server allows.
   bool get canCancel =>
       status == 'open' || status == 'pending' || status == 'quote_sent';
+}
+
+String? _nonEmpty(Object? v) =>
+    v is String && v.trim().isNotEmpty ? v.trim() : null;
+
+/// True when the quote's payment appointment is still open for payment.
+Future<bool> quoteAppointmentStillOpen(Dio dio, String appointmentId) async {
+  try {
+    await dio.get<Object?>(
+      '${ApiConstants.versionedUrl}/appointments/'
+      '${Uri.encodeComponent(appointmentId)}/booking-quote/payment',
+    );
+    return true;
+  } on Object {
+    return false;
+  }
 }
 
 Future<RequestDetail> fetchRequestDetail(Dio dio, String id) async {
@@ -354,6 +418,16 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
         _detail = detail;
         _failed = false;
       });
+      if (detail.closed &&
+          detail.quoteOnPayload &&
+          detail.quoteAppointmentId != null) {
+        detail.quoteAppointmentOpen = await quoteAppointmentStillOpen(
+          ref.read(dioProvider),
+          detail.quoteAppointmentId!,
+        );
+        if (!mounted) return;
+        setState(() {});
+      }
       unawaited(_countPages(detail));
       unawaited(_loadEnpProfile(detail));
     } on Object {
@@ -488,6 +562,12 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
         SnackBar(content: Text(l10n.requestDetailRemoveFailed)),
       );
     }
+  }
+
+  /// Same destination Home's card uses for a quote-ready row:
+  /// DocumentListRoute.openRow pushes the quote route keyed by the review id.
+  Future<void> _openQuoteLikeHome(RequestDetail detail) {
+    return context.push(AppRoutes.requestQuoteFor(detail.id));
   }
 
   Future<void> _cancel() async {
@@ -798,9 +878,7 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
                         key: const Key('request-detail-review-quote'),
                         onPressed: detail.hasQuote
                             ? () => unawaited(
-                                context
-                                    .push(AppRoutes.requestQuoteFor(detail.id))
-                                    .then((_) => _load()),
+                                _openQuoteLikeHome(detail).then((_) => _load()),
                               )
                             : null,
                         style: FilledButton.styleFrom(
@@ -1027,7 +1105,7 @@ class _StatusCard extends StatelessWidget {
                     const SizedBox(height: 10),
                     _EnpDetails(profile: enp, name: name ?? enp.displayName),
                   ],
-                ] else if (detail.closed) ...<Widget>[
+                ] else if (detail.closed && !detail.hasQuote) ...<Widget>[
                   Text(
                     l10n.docStatusCancelled,
                     style: theme.textTheme.titleMedium?.copyWith(
