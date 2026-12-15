@@ -13466,5 +13466,15 @@
   "documentDetailsDelete": "Delete",
   "@documentDetailsDelete": {"description": "VD-29 step 4 — Document details."},
   "documentDetailsSendFailed": "Your request could not be sent. Please try again.",
-  "@documentDetailsSendFailed": {"description": "VD-29 step 4 — Document details."}
+  "@documentDetailsSendFailed": {"description": "VD-29 step 4 — Document details."},
+  "proofSheetAttach": "Attach receipt or screenshot",
+  "@proofSheetAttach": {"description": "Button in the Submit proof of payment sheet that opens the upload options (take a photo or choose a file)."},
+  "proofSheetReplace": "Replace receipt",
+  "@proofSheetReplace": {"description": "Button in the Submit proof of payment sheet once a receipt is attached."},
+  "proofSheetSubmit": "Submit",
+  "@proofSheetSubmit": {"description": "Sticky submit button of the Submit proof of payment sheet. Web mobile sheet footer: Submit."},
+  "proofSheetWaiting": "Proof submitted, waiting for notary to confirm",
+  "@proofSheetWaiting": {"description": "Status on the quote screen after the client submitted proof of a direct payment."},
+  "proofSheetResubmit": "Submit new proof of payment",
+  "@proofSheetResubmit": {"description": "Sticky button on the quote screen after the notary rejected the client's proof."}
 }

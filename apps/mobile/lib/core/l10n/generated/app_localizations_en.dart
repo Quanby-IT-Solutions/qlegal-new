@@ -10553,6 +10553,22 @@ class AppL10nEn extends AppL10n {
   @override
   String get documentDetailsSendFailed =>
       'Your request could not be sent. Please try again.';
+
+  @override
+  String get proofSheetAttach => 'Attach receipt or screenshot';
+
+  @override
+  String get proofSheetReplace => 'Replace receipt';
+
+  @override
+  String get proofSheetSubmit => 'Submit';
+
+  @override
+  String get proofSheetWaiting =>
+      'Proof submitted, waiting for notary to confirm';
+
+  @override
+  String get proofSheetResubmit => 'Submit new proof of payment';
 }
 
 /// The translations for English (`en_XA`).
@@ -21455,4 +21471,20 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get documentDetailsSendFailed =>
       '«Ÿôûř řéqûéšţ çôûļð ñôţ bé šéñţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at»';
+
+  @override
+  String get proofSheetAttach => '«Áţţáçĥ řéçéîpţ ôř šçřééñšĥôţ ng ang mga sa»';
+
+  @override
+  String get proofSheetReplace => '«Řépļáçé řéçéîpţ ng ang»';
+
+  @override
+  String get proofSheetSubmit => '«Šûbmîţ ng»';
+
+  @override
+  String get proofSheetWaiting =>
+      '«Přôôf šûbmîţţéð, ŵáîţîñğ fôř ñôţářÿ ţô çôñfîřm ng ang mga sa ay at»';
+
+  @override
+  String get proofSheetResubmit => '«Šûbmîţ ñéŵ přôôf ôf páÿméñţ ng ang mga»';
 }
