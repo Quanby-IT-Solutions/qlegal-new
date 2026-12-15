@@ -11726,6 +11726,26 @@
   "@enpIenPlotIntro": {
     "description": "ENP in-person session (PAL-138) — plot step instruction."
   },
+  "enpIenPlotQsignIntro": "The IEN session page opens. Tap Plot signature fields, place them, tap Complete plotting, then close the page.",
+  "@enpIenPlotQsignIntro": {
+    "description": "IEN — plot step for an in-house (QSign) document, before the button that opens the web session page."
+  },
+  "enpIenEdstRequired": "Review details and EDST in View Details first. Save the eDST details below to enable the session.",
+  "@enpIenEdstRequired": {
+    "description": "IEN — why Open IEN session is disabled. Web copy."
+  },
+  "enpIenEdstAdd": "Add eDST details",
+  "@enpIenEdstAdd": {
+    "description": "IEN — opens the BIR eDST receipt sheet while a receipt is unsaved."
+  },
+  "enpIenEdstEdit": "Edit eDST details",
+  "@enpIenEdstEdit": {
+    "description": "IEN — opens the BIR eDST receipt sheet once saved."
+  },
+  "enpIenEdstLoadFailed": "Could not load the eDST details.",
+  "@enpIenEdstLoadFailed": {
+    "description": "IEN — the eDST list could not be read; a retry button follows."
+  },
   "enpIenPlotButton": "Place signature fields",
   "@enpIenPlotButton": {
     "description": "ENP in-person session (PAL-138) — button that opens the plotter."
@@ -13305,6 +13325,10 @@
   "@docListUploadAction": {
     "description": "Client requests list: the button that starts a new request by adding a document, as on web."
   },
+  "docListUploadForYourselfAction": "Upload for yourself",
+  "@docListUploadForYourselfAction": {
+    "description": "Documents tab, notary account: the button that sends the notary's own document to another notary, as on web."
+  },
   "navQchat": "QChat",
   "@navQchat": {
     "description": "VD-26: the QChat tab in the client bottom bar."
@@ -13472,5 +13496,19 @@
   "requestDetailSentAt": "Request sent {when}",
   "@requestDetailSentAt": {"description": "VD-29 request detail page.", "placeholders": {"when": {"type": "String"}}},
   "requestDetailApprovedBy": "{name} accepted your request.",
-  "@requestDetailApprovedBy": {"description": "VD-29 request detail page.", "placeholders": {"name": {"type": "String"}}}
+  "@requestDetailApprovedBy": {"description": "VD-29 request detail page.", "placeholders": {"name": {"type": "String"}}},
+  "enpCtcBadge": "Certified copy request",
+  "@enpCtcBadge": {"description": "ENP appointments — badge on a Certified True Copy request."},
+  "enpCtcHandledOnWeb": "CTC requests are handled on the web for now.",
+  "@enpCtcHandledOnWeb": {"description": "ENP appointments — shown where a CTC request's actions would be."},
+  "proofSheetAttach": "Attach receipt or screenshot",
+  "@proofSheetAttach": {"description": "Button in the Submit proof of payment sheet that opens the upload options (take a photo or choose a file)."},
+  "proofSheetReplace": "Replace receipt",
+  "@proofSheetReplace": {"description": "Button in the Submit proof of payment sheet once a receipt is attached."},
+  "proofSheetSubmit": "Submit",
+  "@proofSheetSubmit": {"description": "Sticky submit button of the Submit proof of payment sheet. Web mobile sheet footer: Submit."},
+  "proofSheetWaiting": "Proof submitted, waiting for notary to confirm",
+  "@proofSheetWaiting": {"description": "Status on the quote screen after the client submitted proof of a direct payment."},
+  "proofSheetResubmit": "Submit new proof of payment",
+  "@proofSheetResubmit": {"description": "Sticky button on the quote screen after the notary rejected the client's proof."}
 }

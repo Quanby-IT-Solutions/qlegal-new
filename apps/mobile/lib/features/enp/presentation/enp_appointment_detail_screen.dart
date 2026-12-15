@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
+import 'package:mobile/features/enp/presentation/enp_ien_entry.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -10,12 +10,12 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/presentation/enp_ctc_note.dart';
 import 'package:mobile/features/enp/presentation/enp_external_payment_card.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/app_typography.dart';
-import 'package:mobile/core/navigation/page_transitions.dart';
 
 /// Native counterpart of the web upload and appointment detail pages.
 /// Fetches the detail contract instead of treating a list snapshot as current data.
@@ -41,9 +41,12 @@ class EnpAppointmentDetailScreen extends ConsumerStatefulWidget {
 
 class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     with WidgetsBindingObserver {
-  EnpRecord? _row, _meeting;
+  EnpRecord? _row, _meeting, _ienReview;
   Map<String, EnpRecord> _children = {};
   String? _error;
+
+  /// The open record is a CTC request, or the appointment a CTC quote created.
+  bool _ctc = false;
   bool _fetching = false, _busy = false, _foreground = true;
   Timer? _timer;
   EnpAppointmentsClient get api => ref.read(enpAppointmentsClientProvider);
@@ -87,13 +90,22 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           : widget.review
           ? null
           : row;
+      final ienReview = !widget.review && _isIenBooking(row)
+          ? await _linkedReview(row.id)
+          : null;
       final childIds = (meeting?.data['childAppointmentIds'] as List? ?? [])
           .whereType<String>();
       final children = await Future.wait(childIds.map(api.appointment));
+      // Before the record is shown: a failed read leaves no buttons rather than live ones.
+      final ctc = widget.review
+          ? row.isCtc
+          : mayBeCtc(row) && ctcLinkedIds(await api.reviews()).contains(row.id);
       if (mounted) {
         setState(() {
+          _ctc = ctc;
           _row = row;
           _meeting = meeting;
+          _ienReview = ienReview;
           _children = {for (final child in children) child.id: child};
           _error = null;
         });
@@ -104,6 +116,38 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       _fetching = false;
     }
   }
+
+  bool _isIenBooking(EnpRecord r) =>
+      r.text('sessionMode') == 'in_person' &&
+      !r.isConsultation &&
+      ['confirmed', 'in_session'].contains(r.status) &&
+      r.ownedBy(widget.profile.id);
+
+  /// The upload this booking pays for. The booking still shows when the list cannot be
+  /// read; only the shortcut is missing.
+  Future<EnpRecord?> _linkedReview(String appointmentId) async {
+    try {
+      final known = _ienReview?.id;
+      if (known != null) return await api.review(known);
+      return (await api.reviews())
+          .where(
+            (r) =>
+                r.text('approvedAppointmentId') == appointmentId ||
+                r.text('quoteAppointmentId') == appointmentId,
+          )
+          .firstOrNull;
+    } on Object {
+      return _ienReview;
+    }
+  }
+
+  /// `reviewIsReadyForEnpIenSession` on the web, for the assigned notary.
+  bool _ienReady(EnpRecord r) =>
+      r.status == 'approved' &&
+      r.text('approvedPath') == 'quicksign' &&
+      r.ownedBy(widget.profile.id) &&
+      r.text('activeQuicksignProjectId').isNotEmpty &&
+      !r.flag('notarizationComplete');
 
   Future<void> _act(Future<void> Function() action) async {
     if (_busy) return;
@@ -236,6 +280,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     _ => r.statusLabel,
   };
   String reviewDescription(EnpRecord r) => switch (r.status) {
+    _ when r.isCtc => context.l10n.enpCtcHandledOnWeb,
     'open' => context.l10n.enpDetailApproveThisUploadTo,
     'pending' => context.l10n.enpDetailTheEnpIsReviewing,
     'quote_sent' => context.l10n.enpDetailWaitingForTheClient,
@@ -371,6 +416,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   }
 
   String next(EnpRecord r) {
+    if (r.isCtc) return context.l10n.enpCtcHandledOnWeb;
     if (r.status == 'open') {
       return r.isConsultation
           ? context.l10n.enpDetailApproveTheRequestThen
@@ -415,6 +461,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   }
 
   Widget actions(EnpRecord r) {
+    // Every button here would act on the CTC; the web does that for now.
+    if (_ctc) return EnpCtcNote(heading: widget.review ? r.ctcHeading : null);
     final m = _meeting;
     final owns = m?.ownedBy(widget.profile.id) ?? false;
     final remote =
@@ -532,29 +580,24 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 child: Text(context.l10n.enpDetailPrepareLobby),
               ),
           ],
-        if (widget.review &&
-            r.status == 'approved' &&
-            r.text('approvedPath') == 'quicksign' &&
-            r.ownedBy(widget.profile.id) &&
-            r.text('activeQuicksignProjectId').isNotEmpty)
-          FilledButton(
-            onPressed: _busy || !allowedFor(r)
-                ? null
-                : () async {
-                    await Navigator.of(context, rootNavigator: true).push<void>(
-                      QPage.imperative<void>(
-                        builder: (_) => Theme(
-data: EnpTheme.from(Theme.of(context)),
-child: EnpIenSessionScreen(
-                          sessionEnpEmail: widget.profile.email,
-                          reviewRequestId: r.id,
-                        ),
-),
-                      ),
-                    );
-                    if (mounted) await _load();
-                  },
-            child: Text(context.l10n.enpDetailOpenIenSession),
+        if (widget.review && _ienReady(r))
+          EnpIenEntry(
+            key: ValueKey('ien-${r.id}'),
+            review: r,
+            sessionEnpEmail: widget.profile.email,
+            enabled: !_busy && allowedFor(r),
+            onChanged: _load,
+          ),
+        // The web offers it on the paid IEN booking too.
+        if (!widget.review && _ienReview != null && _ienReady(_ienReview!))
+          EnpIenEntry(
+            key: ValueKey('ien-${_ienReview!.id}'),
+            review: _ienReview!,
+            sessionEnpEmail: widget.profile.email,
+            enabled: !_busy && allowedFor(_ienReview!),
+            // A session already live was prepared, so nothing is left to gate.
+            gated: r.status == 'confirmed',
+            onChanged: _load,
           ),
         if (!widget.review && r.status == 'quote_sent')
           OutlinedButton(
@@ -869,14 +912,10 @@ child: EnpIenSessionScreen(
           const SizedBox(height: AppSpacing.sm),
           Text(context.l10n.enpDetailNextStep(next(r))),
         ], description: status.$2),
-        card(
-          context.l10n.enpDetailDocuments,
-          [
-            for (final f in files) widget.fileBuilder(f),
-            if (files.isEmpty) Text(context.l10n.enpDetailNoDocuments),
-          ],
-          description: context.l10n.enpDetailFilesAttachedUpload,
-        ),
+        card(context.l10n.enpDetailDocuments, [
+          for (final f in files) widget.fileBuilder(f),
+          if (files.isEmpty) Text(context.l10n.enpDetailNoDocuments),
+        ], description: context.l10n.enpDetailFilesAttachedUpload),
       ],
     );
   }
@@ -980,11 +1019,9 @@ child: EnpIenSessionScreen(
               ? context.l10n.enpDetailCurrentPaymentReceiptAnd
               : context.l10n.enpDetailCurrentPaymentReceiptAnd2,
         ),
-        card(
-          context.l10n.enpDetailDocuments,
-          [Text(context.l10n.enpDetailDocsCurrentlyAttached(docLabel))],
-          description: context.l10n.enpDetailDocsAttached(docLabel),
-        ),
+        card(context.l10n.enpDetailDocuments, [
+          Text(context.l10n.enpDetailDocsCurrentlyAttached(docLabel)),
+        ], description: context.l10n.enpDetailDocsAttached(docLabel)),
       ],
     );
   }
@@ -1436,6 +1473,7 @@ child: EnpIenSessionScreen(
                 children: [
                   if (r.isConsultation)
                     badge(context.l10n.enpDetailConsultation),
+                  if (_ctc) badge(context.l10n.enpCtcBadge),
                   badge(
                     widget.review
                         ? reviewLabel(r)
@@ -1462,7 +1500,7 @@ child: EnpIenSessionScreen(
               ),
               const SizedBox(height: AppSpacing.md),
               actions(r),
-              if (_paymentAppointmentId(r) case final String id)
+              if (_ctc ? null : _paymentAppointmentId(r) case final String id)
                 // Keyed by the appointment it reads, so a record that changes hands
                 // never shows the previous one's proof.
                 EnpExternalPaymentCard(

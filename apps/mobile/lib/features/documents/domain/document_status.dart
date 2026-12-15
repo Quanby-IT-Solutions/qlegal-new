@@ -76,6 +76,49 @@ enum NotarisationStage {
   }
 }
 
+/// Where a row stands when the viewer is its **notary**, not its client, in the words
+/// web's ENP cards use (`reviewStatusLabel`).
+///
+/// [PlainStatus] is written from the client's side: "Quote ready" tells the reader to
+/// accept a price. A notary who sent that quote is told "Quote sent" instead, and the row
+/// opens the ENP screens rather than the client's.
+enum NotaryRowStatus {
+  awaitingNotary,
+  pending,
+  awaitingReview,
+  quoteSent,
+  approved,
+  scheduled,
+  inSession,
+  completed,
+  sessionEndedUnnotarized,
+  declined,
+  cancelled,
+
+  /// A status this build does not know: the row keeps [PlainStatus]'s words.
+  unknown;
+
+  /// Null where [PlainStatus] already says it correctly.
+  String? labelOf(AppL10n l10n, {bool isConsultation = false}) =>
+      switch (this) {
+        NotaryRowStatus.awaitingNotary =>
+          isConsultation
+              ? l10n.docStatusWaitingForLawyer
+              : l10n.docStatusWaitingForNotary,
+        NotaryRowStatus.pending => l10n.enpApptsPending,
+        NotaryRowStatus.awaitingReview => l10n.enpDetailAwaitingReview,
+        NotaryRowStatus.quoteSent => l10n.enpDetailQuoteSent,
+        NotaryRowStatus.approved => l10n.enpDetailApproved,
+        NotaryRowStatus.scheduled => l10n.enpDetailScheduled,
+        NotaryRowStatus.completed => l10n.enpDetailCompleted,
+        NotaryRowStatus.sessionEndedUnnotarized =>
+          l10n.docStatusSessionEndedUnnotarized,
+        NotaryRowStatus.declined => l10n.enpDashDeclined,
+        NotaryRowStatus.cancelled => l10n.docStatusCancelled,
+        NotaryRowStatus.inSession || NotaryRowStatus.unknown => null,
+      };
+}
+
 /// What the **user** is told (FR-DOC-05, FR-DOC-06).
 ///
 /// A small, closed set of things a person can act on — deliberately far smaller than the

@@ -15,6 +15,7 @@ import 'package:mobile/features/liveness/presentation/daily_liveness_controller.
 import 'package:mobile/features/enp/data/enp_ien_session.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
 import 'package:mobile/features/session/presentation/widgets/enp_plotter_flow.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 
 /// IEN-6 (PAL-138): the notary prepares an in-person session on the phone.
 ///
@@ -28,6 +29,7 @@ class _Server {
   String? uuid = 'dc-1';
   String? appointmentId;
   String? plotCompletedAt;
+  String? signingProvider;
   List<Map<String, Object?>> signatories = [
     {
       'name': 'Pia Client',
@@ -60,6 +62,7 @@ class _Server {
     'title': 'Affidavit',
     'status': status,
     'signingMode': signingMode,
+    'signingProvider': signingProvider,
     'doconchainProjectUuid': uuid,
     'appointmentId': appointmentId,
     'plotCompletedAt': plotCompletedAt,
@@ -500,6 +503,43 @@ void main() {
         findsOneWidget,
       );
       expect(server.calls.where((c) => c.path.endsWith('/plot-link')), isEmpty);
+    });
+
+    testWidgets('a QSign document is placed before the session is prepared', (
+      tester,
+    ) async {
+      // In-house signing has no provider project: nothing to prepare, plot is open.
+      final server = _Server()
+        ..signingProvider = 'qsign'
+        ..uuid = null
+        ..signatories = [
+          ..._Server().signatories,
+          {
+            'name': 'Wes Witness',
+            'email': 'wes@example.test',
+            'role': 'witness',
+            'order': 3,
+            'signedAt': null,
+          },
+        ];
+      Uri? opened;
+      await _pump(
+        tester,
+        server,
+        plotter: (context, page) async {
+          opened = page;
+          server.plotCompletedAt = '2026-10-13T08:00:00Z';
+          return PlotterResult.closed;
+        },
+      );
+      await _tap(tester, 'Place signature fields');
+      await tester.pumpAndSettle();
+      expect(opened!.path, '/ien-session');
+      expect(
+        QsignPages.storageScript(opened!),
+        allOf(contains('wizard-session:v2'), contains('p1')),
+      );
+      expect(_enabled(tester, 'Prepare signing session'), isTrue);
     });
 
     testWidgets('without a provider project the plot step says so', (

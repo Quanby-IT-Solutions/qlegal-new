@@ -18,6 +18,7 @@ const reviewStatuses = <String, String>{
   'open': 'Available',
   'pending': 'Pending',
   'quote_sent': 'Quoted',
+  'awaiting_enp_approval': 'CTC for decision',
   'approved': 'Approved',
   'rejected': 'Rejected',
   'declined': 'Declined',
@@ -59,7 +60,29 @@ class EnpRecord {
       for (final Object? v in list)
         if (v is String && v.trim().isNotEmpty) v.trim(),
   ];
+
+  /// A Certified True Copy request. The phone has no CTC flow, so it shows these rows
+  /// and sends nothing for them: the web decides, quotes and certifies them.
+  bool get isCtc => data['ctc'] is Map || status == 'awaiting_enp_approval';
+
+  /// Waiting for the notary to approve or deny (web `awaitsCtcDecision`).
+  bool get awaitsCtcDecision =>
+      status == 'awaiting_enp_approval' ||
+      const {'received', 'under_review'}.contains(_ctc['stage']);
+  Map<Object?, Object?> get _ctc => switch (data['ctc']) {
+    final Map<Object?, Object?> ctc => ctc,
+    _ => const {},
+  };
+
+  /// The web panel's heading: `Certified True Copy · <reference> · <stage>`.
+  String get ctcHeading => [
+    'Certified True Copy',
+    if (_ctc['referenceNo'] case final String no when no.isNotEmpty) no,
+    if (_ctcStageLabels[_ctc['stage']] case final String stage) stage,
+  ].join(' · ');
+
   bool get canClaim =>
+      !isCtc &&
       status == 'open' &&
       !flag('alreadyApprovedByViewer') &&
       !flag('viewerBusyWithExclusiveUpload');
@@ -96,7 +119,9 @@ class EnpRecord {
   /// at `approved`; the card and the detail both read it as completed (MQA-10, 11/3).
   bool get reviewCompleted =>
       status == 'approved' && flag('notarizationComplete');
-  String get statusLabel => status == 'open'
+  String get statusLabel => awaitsCtcDecision
+      ? 'For decision'
+      : status == 'open'
       ? (isConsultation ? 'Awaiting lawyer' : 'Awaiting notary')
       : reviewStatuses[status] ?? sessionStatuses[status] ?? _humanised(status);
 
@@ -107,6 +132,39 @@ class EnpRecord {
     return words.isEmpty ? words : words[0].toUpperCase() + words.substring(1);
   }
 }
+
+/// The web's `CTC_STAGE_LABELS`.
+const _ctcStageLabels = <String, String>{
+  'received': 'Received',
+  'under_review': 'Under Review',
+  'approved_awaiting_payment': 'Approved (Awaiting Payment)',
+  'denied': 'Denied',
+  'paid_ready': 'Paid / Ready for Certification',
+  'certified_released': 'Certified / Released',
+  'cancelled': 'Cancelled',
+};
+
+/// The appointments and signing projects that belong to a CTC review. Neither record says
+/// so itself, and a payment decision or a signature sent from either one acts on the CTC.
+Set<String> ctcLinkedIds(Iterable<EnpRecord> reviews) => {
+  for (final r in reviews.where((r) => r.isCtc)) ...[
+    for (final key in [
+      'quoteAppointmentId',
+      'approvedAppointmentId',
+      'activeQuicksignProjectId',
+    ])
+      r.text(key),
+    ...(r.data['childAppointmentIds'] as List? ?? []).whereType<String>(),
+    for (final file in mapList(r.data['files'] ?? []))
+      file['quicksignProjectId'] as String? ?? '',
+  ],
+}..remove('');
+
+/// Whether an appointment can be the shell a CTC quote created: the server makes it an
+/// in-person notarisation. Only then is the reviews list worth reading for it.
+bool mayBeCtc(EnpRecord appointment) =>
+    !appointment.isConsultation &&
+    appointment.text('sessionMode') == 'in_person';
 
 /// Whether [profile]'s commission stops it acting on [record] (CON-13).
 ///
@@ -133,11 +191,15 @@ List<EnpRecord> filterReviews(
   final clock = now ?? DateTime.now();
   final today = DateTime(clock.year, clock.month, clock.day);
   return rows.where((r) {
+    // As on the web: a CTC awaiting its decision is listed under that filter only.
     final matches =
         status == 'all' ||
-        r.status == status ||
-        (status == 'for_approval' &&
-            (r.status == 'open' || r.status == 'pending'));
+        (status == 'awaiting_enp_approval'
+            ? r.awaitsCtcDecision
+            : !r.awaitsCtcDecision &&
+                  (r.status == status ||
+                      (status == 'for_approval' &&
+                          (r.status == 'open' || r.status == 'pending'))));
     if (!matches) return false;
     if (period == UploadPeriod.all) return true;
     final date = r.date('createdAt');

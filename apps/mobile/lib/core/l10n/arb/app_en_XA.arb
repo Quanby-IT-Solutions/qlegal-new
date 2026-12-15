@@ -2550,6 +2550,11 @@
   "enpIenPlotNotReady": "«Ţĥé šîğñîñğ přôĵéçţ îš ñôţ řéáðÿ ÿéţ. ng ang mga sa ay»",
   "enpIenPlotSaveFirst": "«Šávé ţĥé šîğñéřš fîřšţ. ng ang mga»",
   "enpIenPlotIntro": "«Pļáçé ţĥé šîğñáţûřé fîéļðš ôñ ţĥé ðôçûméñţ. ng ang mga sa ay at»",
+  "enpIenPlotQsignIntro": "«Ţĥé ÎÉÑ šéššîôñ páğé ôpéñš. Ţáp Pļôţ šîğñáţûřé fîéļðš, pļáçé ţĥém, ţáp Çômpļéţé pļôţţîñğ, ţĥéñ çļôšé ţĥé páğé. ng ang mga sa ay at ito para ng ang mga sa ay»",
+  "enpIenEdstRequired": "«Řévîéŵ ðéţáîļš áñð ÉÐŠŢ îñ Vîéŵ Ðéţáîļš fîřšţ. Šávé ţĥé éÐŠŢ ðéţáîļš béļôŵ ţô éñábļé ţĥé šéššîôñ. ng ang mga sa ay at ito para ng ang mga»",
+  "enpIenEdstAdd": "«Áðð éÐŠŢ ðéţáîļš ng ang»",
+  "enpIenEdstEdit": "«Éðîţ éÐŠŢ ðéţáîļš ng ang»",
+  "enpIenEdstLoadFailed": "«Çôûļð ñôţ ļôáð ţĥé éÐŠŢ ðéţáîļš. ng ang mga sa»",
   "enpIenPlotButton": "«Pļáçé šîğñáţûřé fîéļðš ng ang mga»",
   "enpIenPlotReopen": "«Řé-ôpéñ pļôţţéř ng ang»",
   "enpIenPlotDone": "«Šîğñáţûřé fîéļðš pļáçéð. ng ang mga»",
@@ -2904,6 +2909,7 @@
   "docAttachTitle": "«Áţţáçĥ ðôçûméñţš ng ang»",
   "docAttachHelp": "«PÐF, Ôffîçé ðôçûméñţš ôř îmáğéš ng ang mga sa»",
   "docListUploadAction": "«Ûpļôáð á ðôçûméñţ ng ang»",
+  "docListUploadForYourselfAction": "«Ûpļôáð fôř ÿôûřšéļf ng ang mga»",
   "navQchat": "«QÇĥáţ ng»",
   "navOthers": "«Ôţĥéřš ng»",
   "navCreateRequest": "«Ñéŵ řéqûéšţ ng ang»",
@@ -2973,5 +2979,12 @@
   "requestDetailDownloaded": "«Šávéð ţô ÿôûř pĥôñé. ng ang mga»",
   "requestDetailDownloadFailed": "«Ŵé çôûļðñ'ţ šávé ţĥáţ ðôçûméñţ ĵûšţ ñôŵ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»",
   "requestDetailSentAt": "«Řéqûéšţ šéñţ {when} ng ang»",
-  "requestDetailApprovedBy": "«{name} áççépţéð ÿôûř řéqûéšţ. ng ang mga»"
+  "requestDetailApprovedBy": "«{name} áççépţéð ÿôûř řéqûéšţ. ng ang mga»",
+  "enpCtcBadge": "«Çéřţîfîéð çôpÿ řéqûéšţ ng ang mga»",
+  "enpCtcHandledOnWeb": "«ÇŢÇ řéqûéšţš ářé ĥáñðļéð ôñ ţĥé ŵéb fôř ñôŵ. ng ang mga sa ay at»",
+  "proofSheetAttach": "«Áţţáçĥ řéçéîpţ ôř šçřééñšĥôţ ng ang mga sa»",
+  "proofSheetReplace": "«Řépļáçé řéçéîpţ ng ang»",
+  "proofSheetSubmit": "«Šûbmîţ ng»",
+  "proofSheetWaiting": "«Přôôf šûbmîţţéð, ŵáîţîñğ fôř ñôţářÿ ţô çôñfîřm ng ang mga sa ay at»",
+  "proofSheetResubmit": "«Šûbmîţ ñéŵ přôôf ôf páÿméñţ ng ang mga»"
 }

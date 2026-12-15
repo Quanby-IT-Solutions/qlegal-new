@@ -31,6 +31,7 @@ class DocumentListScreen extends StatefulWidget {
     this.onSignPending,
     this.onScanNotaryCode,
     this.onStartRequest,
+    this.uploadForYourself = false,
     this.connectionNoticeShown = false,
   });
 
@@ -44,6 +45,9 @@ class DocumentListScreen extends StatefulWidget {
 
   /// Web's "Upload a document" under the page title. Not drawn without a handler.
   final VoidCallback? onStartRequest;
+
+  /// A lawyer account: web labels the same action "Upload for yourself".
+  final bool uploadForYourself;
 
   /// Opens the notifications centre from the header bell. Null draws no bell.
   final VoidCallback? onOpenNotifications;
@@ -317,7 +321,10 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
               // Always scrollable, or a list shorter than the viewport cannot be pulled and
               // the gesture silently does nothing.
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
+              padding: AppLayout.behindBottomBar(
+                context,
+                AppLayout.pagePadding,
+              ),
               scrollCacheExtent: QRefreshable.unboundedCacheExtent,
               addSemanticIndexes: false,
               children: <Widget>[
@@ -382,7 +389,9 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       if (widget.onStartRequest != null) ...<Widget>[
                         QButton.primary(
                           key: const Key('document-list-upload'),
-                          label: l10n.docListUploadAction,
+                          label: widget.uploadForYourself
+                              ? l10n.docListUploadForYourselfAction
+                              : l10n.docListUploadAction,
                           icon: Icons.upload_file_outlined,
                           onPressed: widget.onStartRequest,
                           fullWidth: true,
@@ -448,6 +457,10 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                         _StatusFilterRow(
                           isConsultation:
                               tab == AppointmentPurpose.consultation,
+                          // A notary's piles are not "waiting for notary" aloud.
+                          asNotary: searched.documents.any(
+                            (DocumentSummary d) => d.notaryStatus != null,
+                          ),
                           counts: counts,
                           selected: filter,
                           total: searched.documents.length,
@@ -752,6 +765,7 @@ class _ProductTab extends StatelessWidget {
 class _StatusFilterRow extends StatelessWidget {
   const _StatusFilterRow({
     required this.isConsultation,
+    required this.asNotary,
     required this.counts,
     required this.selected,
     required this.total,
@@ -761,6 +775,9 @@ class _StatusFilterRow extends StatelessWidget {
   /// The Consultations tab (CON-DEV-16): the chips' spoken names and the filter
   /// announcement said "Waiting for notary" there. The visible chip was already neutral.
   final bool isConsultation;
+
+  /// The viewer notarizes rows here, so a pile is named by its chip, which takes no side.
+  final bool asNotary;
 
   final Map<PlainStatus, int> counts;
   final PlainStatus? selected;
@@ -777,7 +794,9 @@ class _StatusFilterRow extends StatelessWidget {
       label: selected == null
           ? null
           : l10n.docListFilterSelected(
-              selected!.labelOf(l10n, isConsultation: isConsultation),
+              asNotary
+                  ? selected!.chipLabelOf(l10n)
+                  : selected!.labelOf(l10n, isConsultation: isConsultation),
               l10n.docListFilterCount(counts[selected] ?? 0),
             ),
       child: LayoutBuilder(
@@ -795,10 +814,9 @@ class _StatusFilterRow extends StatelessWidget {
             for (final MapEntry<PlainStatus, int> entry in counts.entries)
               _FilterChip(
                 label: entry.key.chipLabelOf(l10n),
-                spokenLabel: entry.key.labelOf(
-                  l10n,
-                  isConsultation: isConsultation,
-                ),
+                spokenLabel: asNotary
+                    ? null
+                    : entry.key.labelOf(l10n, isConsultation: isConsultation),
                 count: entry.value,
                 isSelected: selected == entry.key,
                 maxWidth: constraints.maxWidth,
@@ -1146,14 +1164,25 @@ class _DocumentRow extends StatelessWidget {
     // **In person is said as "In person"** (IEN-5, PAL-137), for a booked or live row whose
     // path is the sign page. "Join now" and the video icon promised a room that does not
     // exist; the decision is the one the tap makes (`sessionEntryFor`).
-    final bool isInPerson = document.isInPersonFor(inPerson.viewerUserId);
+    // A notary's row is worded for the notary and carries none of the client's advice.
+    final NotaryRowStatus? notary = document.notaryStatus;
+    final bool isInPerson =
+        notary == null && document.isInPersonFor(inPerson.viewerUserId);
     final PendingIenSigning? pending = isInPerson
         ? inPerson.pendingFor(document)
         : null;
     final String label = isInPerson
         ? l10n.docStatusInPerson
-        : status.labelOf(l10n, isConsultation: document.isConsultation);
-    final String? detail = isInPerson
+        : (status == PlainStatus.sessionEnded
+                  ? null
+                  : notary?.labelOf(
+                      l10n,
+                      isConsultation: document.isConsultation,
+                    )) ??
+              status.labelOf(l10n, isConsultation: document.isConsultation);
+    final String? detail = notary != null
+        ? null
+        : isInPerson
         ? _inPersonDetail(l10n, document, pending, inPerson.now)
         : document.proofAwaitingNotary
         ? l10n.docStatusProofSentDetail

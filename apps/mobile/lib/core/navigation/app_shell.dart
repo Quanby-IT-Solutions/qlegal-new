@@ -115,8 +115,16 @@ class QAppShell extends ConsumerWidget {
       _ => 3,
     };
     final isEnp = ref.watch(currentProfileProvider).value?.isEnp == true;
+    final bool sheetOpen = ref.watch(serviceSelectSheetVisibilityProvider);
     if (isEnp) {
-      index = location == AppRoutes.enpAppointments
+      // Documents and QChat are not on the lawyer bar, and neither is the upload
+      // sheet, so none of its tabs is marked while one of them is showing.
+      index =
+          sheetOpen ||
+              current == NavDestination.documents ||
+              current == NavDestination.qchat
+          ? -1
+          : location == AppRoutes.enpAppointments
           ? 1
           : current == NavDestination.notifications
           ? 2
@@ -149,7 +157,16 @@ class QAppShell extends ConsumerWidget {
       badgeCount: unreadChats,
     );
 
-    void go(String route) => context.go(route);
+    // VD-29 v6: from the + flow, the sheet slides up first, then the next page. Without
+    // this the sheet would stay drawn over wherever the user went.
+    void go(String route) {
+      if (ref.read(serviceSelectSheetVisibilityProvider)) {
+        ref.read(serviceSheetExitRequestProvider.notifier).request(route);
+        return;
+      }
+      context.go(route);
+    }
+
     void push(String route) => unawaited(context.push<void>(route));
     QNavDrawerItem item(
       String label,
@@ -220,9 +237,10 @@ class QAppShell extends ConsumerWidget {
       body: Builder(
         builder: (BuildContext inner) => QNavDrawerScope(
           open: () => Scaffold.of(inner).openDrawer(),
-          // VD-29: the service sheet slides down over the client tabs; the bottom nav is
+          // VD-29: the service sheet slides down over the tabs; the bottom nav is
           // the Scaffold's own bar, so it stays visible and unchanged above nothing.
-          child: !isEnp && ref.watch(serviceSelectSheetVisibilityProvider)
+          // A lawyer opens it from Documents, to send their own document.
+          child: sheetOpen
               ? Stack(
                   children: <Widget>[
                     child,
@@ -243,13 +261,13 @@ class QAppShell extends ConsumerWidget {
           children: <Widget>[
             // Hidden, the bar stops taking taps, and a tap there would fall
             // through to the + flow's tap-outside area and close it.
-            if (!isEnp && ref.watch(serviceSelectSheetVisibilityProvider))
+            // A lawyer opens the + flow from Documents too, so the bar hides there as well.
+            if (ref.watch(serviceSelectSheetVisibilityProvider))
               const Positioned.fill(
                 child: AbsorbPointer(child: SizedBox.expand()),
               ),
             Visibility(
-              visible:
-                  isEnp || !ref.watch(serviceSelectSheetVisibilityProvider),
+              visible: !ref.watch(serviceSelectSheetVisibilityProvider),
               maintainSize: true,
               maintainAnimation: true,
               maintainState: true,
@@ -260,7 +278,7 @@ class QAppShell extends ConsumerWidget {
                 selectedIndex: index,
                 onDestinationSelected: (int selected) {
                   if (isEnp) {
-                    context.go(
+                    go(
                       [
                         AppRoutes.home,
                         AppRoutes.enpAppointments,
@@ -282,10 +300,7 @@ class QAppShell extends ConsumerWidget {
             : QClientNavBar(
                 destinations: clientDestinations,
                 // VD-29 v6: while the + flow is showing, no tab is highlighted.
-                selectedIndex:
-                    ref.watch(serviceSelectSheetVisibilityProvider)
-                    ? -1
-                    : clientIndex,
+                selectedIndex: sheetOpen ? -1 : clientIndex,
                 onDestinationSelected: (int selected) {
                   const List<String> routes = <String>[
                     AppRoutes.home,
@@ -293,14 +308,7 @@ class QAppShell extends ConsumerWidget {
                     AppRoutes.messages,
                     AppRoutes.others,
                   ];
-                  // VD-29 v6: from the + flow, the sheet slides up first, then the tab.
-                  if (ref.read(serviceSelectSheetVisibilityProvider)) {
-                    ref
-                        .read(serviceSheetExitRequestProvider.notifier)
-                        .request(routes[selected]);
-                    return;
-                  }
-                  context.go(routes[selected]);
+                  go(routes[selected]);
                 },
                 onCreate: () => unawaited(
                   startRequest(

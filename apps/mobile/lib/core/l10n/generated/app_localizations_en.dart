@@ -9097,6 +9097,23 @@ class AppL10nEn extends AppL10n {
   String get enpIenPlotIntro => 'Place the signature fields on the document.';
 
   @override
+  String get enpIenPlotQsignIntro =>
+      'The IEN session page opens. Tap Plot signature fields, place them, tap Complete plotting, then close the page.';
+
+  @override
+  String get enpIenEdstRequired =>
+      'Review details and EDST in View Details first. Save the eDST details below to enable the session.';
+
+  @override
+  String get enpIenEdstAdd => 'Add eDST details';
+
+  @override
+  String get enpIenEdstEdit => 'Edit eDST details';
+
+  @override
+  String get enpIenEdstLoadFailed => 'Could not load the eDST details.';
+
+  @override
   String get enpIenPlotButton => 'Place signature fields';
 
   @override
@@ -10344,6 +10361,9 @@ class AppL10nEn extends AppL10n {
   String get docListUploadAction => 'Upload a document';
 
   @override
+  String get docListUploadForYourselfAction => 'Upload for yourself';
+
+  @override
   String get navQchat => 'QChat';
 
   @override
@@ -10591,6 +10611,29 @@ class AppL10nEn extends AppL10n {
   String requestDetailApprovedBy(String name) {
     return '$name accepted your request.';
   }
+
+  @override
+  String get enpCtcBadge => 'Certified copy request';
+
+  @override
+  String get enpCtcHandledOnWeb =>
+      'CTC requests are handled on the web for now.';
+
+  @override
+  String get proofSheetAttach => 'Attach receipt or screenshot';
+
+  @override
+  String get proofSheetReplace => 'Replace receipt';
+
+  @override
+  String get proofSheetSubmit => 'Submit';
+
+  @override
+  String get proofSheetWaiting =>
+      'Proof submitted, waiting for notary to confirm';
+
+  @override
+  String get proofSheetResubmit => 'Submit new proof of payment';
 }
 
 /// The translations for English (`en_XA`).
@@ -19985,6 +20028,24 @@ class AppL10nEnXa extends AppL10nEn {
       '«Pļáçé ţĥé šîğñáţûřé fîéļðš ôñ ţĥé ðôçûméñţ. ng ang mga sa ay at»';
 
   @override
+  String get enpIenPlotQsignIntro =>
+      '«Ţĥé ÎÉÑ šéššîôñ páğé ôpéñš. Ţáp Pļôţ šîğñáţûřé fîéļðš, pļáçé ţĥém, ţáp Çômpļéţé pļôţţîñğ, ţĥéñ çļôšé ţĥé páğé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpIenEdstRequired =>
+      '«Řévîéŵ ðéţáîļš áñð ÉÐŠŢ îñ Vîéŵ Ðéţáîļš fîřšţ. Šávé ţĥé éÐŠŢ ðéţáîļš béļôŵ ţô éñábļé ţĥé šéššîôñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpIenEdstAdd => '«Áðð éÐŠŢ ðéţáîļš ng ang»';
+
+  @override
+  String get enpIenEdstEdit => '«Éðîţ éÐŠŢ ðéţáîļš ng ang»';
+
+  @override
+  String get enpIenEdstLoadFailed =>
+      '«Çôûļð ñôţ ļôáð ţĥé éÐŠŢ ðéţáîļš. ng ang mga sa»';
+
+  @override
   String get enpIenPlotButton => '«Pļáçé šîğñáţûřé fîéļðš ng ang mga»';
 
   @override
@@ -21277,6 +21338,10 @@ class AppL10nEnXa extends AppL10nEn {
   String get docListUploadAction => '«Ûpļôáð á ðôçûméñţ ng ang»';
 
   @override
+  String get docListUploadForYourselfAction =>
+      '«Ûpļôáð fôř ÿôûřšéļf ng ang mga»';
+
+  @override
   String get navQchat => '«QÇĥáţ ng»';
 
   @override
@@ -21384,6 +21449,9 @@ class AppL10nEnXa extends AppL10nEn {
   String addDocumentsProgress(int percent, String status) {
     return '«$percent% · $status ng»';
   }
+
+  @override
+  String get sessionModeTitle => '«Çĥôôšé ÿôûř šéššîôñ môðé ng ang mga»';
 
   @override
   String get sessionModeOnlineSubtitle =>
@@ -21530,4 +21598,27 @@ class AppL10nEnXa extends AppL10nEn {
   String requestDetailApprovedBy(String name) {
     return '«$name áççépţéð ÿôûř řéqûéšţ. ng ang mga»';
   }
+
+  @override
+  String get enpCtcBadge => '«Çéřţîfîéð çôpÿ řéqûéšţ ng ang mga»';
+
+  @override
+  String get enpCtcHandledOnWeb =>
+      '«ÇŢÇ řéqûéšţš ářé ĥáñðļéð ôñ ţĥé ŵéb fôř ñôŵ. ng ang mga sa ay at»';
+
+  @override
+  String get proofSheetAttach => '«Áţţáçĥ řéçéîpţ ôř šçřééñšĥôţ ng ang mga sa»';
+
+  @override
+  String get proofSheetReplace => '«Řépļáçé řéçéîpţ ng ang»';
+
+  @override
+  String get proofSheetSubmit => '«Šûbmîţ ng»';
+
+  @override
+  String get proofSheetWaiting =>
+      '«Přôôf šûbmîţţéð, ŵáîţîñğ fôř ñôţářÿ ţô çôñfîřm ng ang mga sa ay at»';
+
+  @override
+  String get proofSheetResubmit => '«Šûbmîţ ñéŵ přôôf ôf páÿméñţ ng ang mga»';
 }

@@ -35,6 +35,8 @@ import 'package:mobile/features/documents/data/resumable_uploader.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/documents/domain/session_entry.dart';
+import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart'
+    show EnpRecordDetailScreen;
 import 'package:mobile/features/session/data/ien_session_entry.dart';
 import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
@@ -61,8 +63,10 @@ SecureKeyValueStore documentCacheStorage(Ref ref) =>
 /// Where documents are read from (WIR-13). The union of appointments and quicksign
 /// projects — neither route alone answers "what have I sent you?".
 @Riverpod(keepAlive: true)
-DocumentSource documentSource(Ref ref) =>
-    HttpDocumentSource(ref.watch(dioProvider));
+DocumentSource documentSource(Ref ref) => HttpDocumentSource(
+  ref.watch(dioProvider),
+  viewerId: () => ref.read(currentUserProvider)?.id,
+);
 
 /// Opening a pure in-person appointment, which has no meeting (NPR-3).
 ///
@@ -181,6 +185,24 @@ class DocumentListController extends _$DocumentListController {
       // second would put a "saved earlier" notice over a list the server had just
       // confirmed.
       final DocumentList current = state.value!;
+      // **Rows the server says are not this viewer's do go**, or a notary whose whole
+      // cached list was the open pool would keep it.
+      final List<DocumentSummary> held = <DocumentSummary>[
+        for (final DocumentSummary d in current.documents)
+          if (!fresh.withheldIds.contains(d.id)) d,
+      ];
+      if (held.length != current.documents.length) {
+        final DocumentList next = held.isEmpty
+            ? fresh
+            : DocumentList(
+                documents: held,
+                retrievedAt: current.retrievedAt,
+                isStale: fresh.isStale,
+              );
+        state = AsyncData<DocumentList>(next);
+        await ref.read(documentListCacheProvider).save(next);
+        return;
+      }
       if (fresh.isStale && !current.isStale) {
         state = AsyncData<DocumentList>(
           DocumentList(
@@ -279,6 +301,8 @@ class DocumentListRoute extends ConsumerWidget {
                     .isVerified ??
                 false,
           ),
+          uploadForYourself:
+              ref.watch(currentProfileProvider).value?.isEnp == true,
           // The header the reference sheet draws. **Settings, not a fifth tab** — Annex A-2's
           // four-destination bar is binding under DES-01 and has no Profile destination, so
           // the avatar reaches SET-1 the same way the home dashboard's gear does (`WN-059`).
@@ -321,6 +345,10 @@ class DocumentListRoute extends ConsumerWidget {
     WidgetRef ref,
     DocumentSummary document,
   ) async {
+    if (document.notaryStatus != null) {
+      await _openAsNotary(context, ref, document);
+      return;
+    }
     // **A quote is not a preview** (`WN-179`). Every other row opens DOC-3's viewer;
     // a quoted row opens the price, because that is the thing the row is telling the
     // user about and the only reason it asked to be tapped.
@@ -350,6 +378,30 @@ class DocumentListRoute extends ConsumerWidget {
       return;
     }
     await _openDocument(context, ref, document);
+  }
+
+  /// A row the viewer notarizes opens the ENP's screens: the review or appointment
+  /// detail, never the client's quote, offers, signing or withdraw. A notarized one
+  /// keeps the preview, which is where its sealed file is read and saved.
+  Future<void> _openAsNotary(
+    BuildContext context,
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final bool review = document.kind == DocumentRowKind.reviewRequest;
+    if (!review &&
+        (document.status == PlainStatus.notarized ||
+            document.status == PlainStatus.sessionEndedUnnotarized)) {
+      await _openDocument(context, ref, document);
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      QPage.imperative<void>(
+        builder: (_) => EnpRecordDetailScreen(id: document.id, review: review),
+      ),
+    );
+    if (!context.mounted) return;
+    await ref.read(documentListControllerProvider.notifier).refresh();
   }
 
   /// Takes a live row to the session it actually belongs to (NPR-3).
@@ -915,7 +967,9 @@ class DocumentListRoute extends ConsumerWidget {
           // Only a review request can be withdrawn, and only by its own client: `cancel`
           // refuses anyone else and refuses a request past `open`, `pending` or
           // `quote_sent`. An appointment or quicksign row gets no control at all.
-          onDelete: document.kind == DocumentRowKind.reviewRequest
+          onDelete:
+              document.kind == DocumentRowKind.reviewRequest &&
+                  document.notaryStatus == null
               ? () => _withdraw(context, ref, document)
               : null,
           // **The lifecycle web's Signed page has always had** (`WN-246`): request a

@@ -17,17 +17,22 @@ enum DailyLivenessPromptChoice {
 
   /// Not now. Holds the prompt back for [dailyLivenessPromptSnooze].
   later,
+
+  /// The hosted check is open in the browser.
+  started,
+
+  /// Today's check is already passed, so there is nothing left to ask.
+  passed,
 }
 
-/// Shows the daily-liveness prompt.
+/// Shows the daily-liveness prompt. [context] must be at or below a Navigator.
 ///
-/// Returns null when dismissed by a back gesture or a tap outside, which the caller treats
-/// as [DailyLivenessPromptChoice.later] — the same intent, reached a different way.
+/// A back gesture or a tap outside answers [DailyLivenessPromptChoice.later] — the same
+/// intent, reached a different way. Null therefore means the route was removed from under
+/// the user, who declined nothing.
 ///
-/// **Starting the check closes the prompt without a result.** The sheet runs the hosted
-/// hand-off itself and pops with null, so the caller snoozes: the browser now has the
-/// screen, and a prompt waiting underneath it for a user who *is* taking the check would
-/// greet them on return with the thing they just did.
+/// A check that could not start leaves the prompt open with the reason and the same
+/// button, so it can be tried again.
 Future<DailyLivenessPromptChoice?> showDailyLivenessPrompt(
   BuildContext context,
 ) => showDialog<DailyLivenessPromptChoice>(
@@ -37,7 +42,14 @@ Future<DailyLivenessPromptChoice?> showDailyLivenessPrompt(
   // taking the check (SF-26). The gates still refuse without a pass, and the footnote
   // says so.
   barrierDismissible: true,
-  builder: (BuildContext context) => const _DailyLivenessPromptDialog(),
+  builder: (BuildContext context) => PopScope<DailyLivenessPromptChoice>(
+    canPop: false,
+    onPopInvokedWithResult: (bool didPop, DailyLivenessPromptChoice? _) {
+      if (didPop) return;
+      Navigator.of(context).pop(DailyLivenessPromptChoice.later);
+    },
+    child: const _DailyLivenessPromptDialog(),
+  ),
 );
 
 class _DailyLivenessPromptDialog extends ConsumerStatefulWidget {
@@ -52,56 +64,84 @@ class _DailyLivenessPromptDialogState
     extends ConsumerState<_DailyLivenessPromptDialog> {
   bool _starting = false;
 
+  /// Why the last attempt to start did not open, shown in place.
+  String? _error;
+
   Future<void> _start() async {
     if (_starting) return;
     final AppL10n l10n = context.l10n;
-    final NavigatorState navigator = Navigator.of(context);
-    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(
-      context,
-    );
-    setState(() => _starting = true);
+    setState(() {
+      _starting = true;
+      _error = null;
+    });
+    String? error;
     try {
       final DailyLivenessStartOutcome outcome = await ref
           .read(dailyLivenessControllerProvider.notifier)
           .start();
       if (!mounted) return;
-      // Closed before the message, so the snackbar is not read through a scrim.
-      navigator.pop();
       switch (outcome) {
         case DailyLivenessStartOutcome.alreadyPassed:
-          _say(messenger, l10n.livenessDailyPassed);
-        case DailyLivenessStartOutcome.couldNotOpen:
-          _say(messenger, l10n.vidLivenessCouldNotOpen);
+          ScaffoldMessenger.maybeOf(
+            context,
+          )?.showSnackBar(SnackBar(content: Text(l10n.livenessDailyPassed)));
+          _close(DailyLivenessPromptChoice.passed);
+          return;
         case DailyLivenessStartOutcome.opened:
-        // The browser has the screen; the result arrives on resume.
+          _close(DailyLivenessPromptChoice.started);
+          return;
+        case DailyLivenessStartOutcome.couldNotOpen:
+          error = l10n.vidLivenessCouldNotOpen;
       }
-    } on Object catch (error) {
+    } on Object catch (thrown) {
       if (!mounted) return;
-      setState(() => _starting = false);
-      final QFailure failure = FailureMapper.map(error);
-      navigator.pop();
-      _say(
-        messenger,
-        failure.kind == FailureKind.forbidden ||
-                failure.kind == FailureKind.validation
-            ? l10n.livenessDailyNeedsIdentity
-            : FailureCopy.of(l10n, failure).body,
-      );
+      final QFailure failure = FailureMapper.map(thrown);
+      error =
+          failure.kind == FailureKind.forbidden ||
+              failure.kind == FailureKind.validation
+          ? l10n.livenessDailyNeedsIdentity
+          : FailureCopy.of(l10n, failure).body;
     }
+    setState(() {
+      _starting = false;
+      _error = error;
+    });
   }
 
-  void _say(ScaffoldMessengerState? messenger, String message) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 6)),
-    );
+  /// Closes this dialog even when another route has been pushed over it.
+  void _close(DailyLivenessPromptChoice choice) {
+    final ModalRoute<Object?>? route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    final NavigatorState navigator = Navigator.of(context);
+    if (route.isCurrent) {
+      navigator.pop(choice);
+    } else {
+      navigator.removeRoute(route, choice);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final DailyLiveness? liveness = ref
+        .watch(dailyLivenessControllerProvider)
+        .value;
+    final String? error =
+        _error ??
+        ((liveness?.wasRefused ?? false) ? l10n.livenessDailyRefused : null);
+
+    // The pass can arrive while this is up: taken on the web, or settled on resume.
+    ref.listen<AsyncValue<DailyLiveness>>(dailyLivenessControllerProvider, (
+      AsyncValue<DailyLiveness>? _,
+      AsyncValue<DailyLiveness> next,
+    ) {
+      if (next.isLoading || (next.value?.isOutstanding ?? true)) return;
+      _close(DailyLivenessPromptChoice.passed);
+    });
 
     return AlertDialog(
+      scrollable: true,
       key: const Key('daily-liveness-prompt'),
       icon: QIcon(QIcons.consent, color: theme.colorScheme.primary),
       title: Column(
@@ -122,6 +162,16 @@ class _DailyLivenessPromptDialogState
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Text(l10n.livenessPromptBody, style: theme.textTheme.bodyMedium),
+          if (error != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              error,
+              key: const Key('daily-liveness-prompt-error'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           // **What "later" does, and what it does not do.** Dismissing a notice never
           // dismisses the requirement, and a user who thinks it might will meet the lobby

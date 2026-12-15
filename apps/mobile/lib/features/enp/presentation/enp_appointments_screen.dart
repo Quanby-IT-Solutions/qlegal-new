@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:mobile/features/enp/presentation/deck_turn_countdown.dart';
 import 'package:mobile/features/enp/presentation/enp_appointment_detail_screen.dart';
+import 'package:mobile/features/enp/presentation/enp_ctc_note.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
 import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'dart:io';
@@ -23,6 +24,8 @@ import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart'
+    show currentProfileProvider;
 import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
@@ -50,10 +53,56 @@ class EnpAppointmentsScreen extends StatelessWidget {
   );
 }
 
+/// One review request or appointment on the ENP's detail screen, with the inbox's own
+/// actions, for a row opened from outside the inbox (the Documents list).
+class EnpRecordDetailScreen extends ConsumerWidget {
+  const EnpRecordDetailScreen({
+    super.key,
+    required this.id,
+    required this.review,
+  });
+  final String id;
+  final bool review;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<UserProfile?> profile = ref.watch(currentProfileProvider);
+    final UserProfile? held = profile.value;
+    if (held == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: profile.isLoading
+              ? const CircularProgressIndicator()
+              : TextButton(
+                  onPressed: () => ref.invalidate(currentProfileProvider),
+                  child: Text(context.l10n.shellRetryAction),
+                ),
+        ),
+      );
+    }
+    return Theme(
+      data: EnpTheme.from(Theme.of(context)),
+      child: _EnpAppointmentsBody(
+        profile: held,
+        initialTab: review ? 1 : 0,
+        detail: (id: id, review: review),
+      ),
+    );
+  }
+}
+
 /// ENP inbox. All data and mutations use the app's existing authenticated Dio.
 class _EnpAppointmentsBody extends ConsumerStatefulWidget {
-  const _EnpAppointmentsBody({required this.profile, required this.initialTab});
+  const _EnpAppointmentsBody({
+    required this.profile,
+    required this.initialTab,
+    this.detail,
+  });
   final int initialTab;
+
+  /// Set to show only that record's detail screen: no inbox is fetched or polled.
+  final ({String id, bool review})? detail;
   final UserProfile profile;
   @override
   ConsumerState<_EnpAppointmentsBody> createState() =>
@@ -93,6 +142,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
 
   List<EnpRecord> _rows = [];
   Map<String, int> _counts = {};
+  Set<String> _ctcIds = {};
   String? _error;
   final Set<String> _busy = {};
   final Map<String, Future<Map<String, dynamic>>> _estimates = {};
@@ -108,6 +158,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     super.initState();
     _tab = widget.initialTab;
     WidgetsBinding.instance.addObserver(this);
+    if (widget.detail != null) return;
     unawaited(_load());
     _pollTimer = Timer.periodic(
       const Duration(seconds: 20),
@@ -152,6 +203,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   }
 
   Future<void> _load({bool silent = false}) async {
+    if (widget.detail != null) return;
     final generation = ++_generation;
     if (!widget.profile.isEnp || !widget.profile.appointmentsModuleEnabled) {
       if (mounted) setState(() => _loading = false);
@@ -185,8 +237,15 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         rows = await _api.inPerson();
         rows.sort((a, b) => b.text('updatedAt').compareTo(a.text('updatedAt')));
       }
+      // Read with the rows, so a CTC's appointment never shows actions for a moment.
+      // A failed read fails the load: better no list than a CTC with live buttons.
+      var ctcIds = <String>{};
+      if (_tab == 2 ? rows.isNotEmpty : _tab == 0 && rows.any(mayBeCtc)) {
+        ctcIds = ctcLinkedIds(await _api.reviews());
+      }
       if (!mounted || generation != _generation) return;
       setState(() {
+        _ctcIds = ctcIds;
         _rows = rows;
         _counts = counts;
         _pages = pages;
@@ -238,12 +297,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     await Navigator.of(context, rootNavigator: true).push<void>(
       QPage.imperative<void>(
         builder: (_) => Theme(
-data: EnpTheme.from(Theme.of(context)),
-child: EnpIenSessionScreen(
-          sessionEnpEmail: widget.profile.email,
-          projectId: row.id,
+          data: EnpTheme.from(Theme.of(context)),
+          child: EnpIenSessionScreen(
+            sessionEnpEmail: widget.profile.email,
+            projectId: row.id,
+          ),
         ),
-),
       ),
     );
     if (mounted) unawaited(_load());
@@ -697,11 +756,14 @@ child: EnpIenSessionScreen(
                   icon: const Icon(Icons.description_outlined),
                   label: Text(ctx.l10n.enpApptsReviewDocument),
                 ),
-                FilledButton(
-                  onPressed: () => _prepare(row),
-                  child: Text(ctx.l10n.enpApptsPrepareSession),
-                ),
-                if (row.text('appointmentId').isNotEmpty)
+                if (_isCtcSession(row))
+                  const EnpCtcNote()
+                else
+                  FilledButton(
+                    onPressed: () => _prepare(row),
+                    child: Text(ctx.l10n.enpApptsPrepareSession),
+                  ),
+                if (!_isCtcSession(row) && row.text('appointmentId').isNotEmpty)
                   OutlinedButton(
                     onPressed: () => openAppointmentSigning(
                       context,
@@ -1225,6 +1287,10 @@ child: EnpIenSessionScreen(
     );
   }
 
+  /// A session or in-person row that a CTC review owns (see [ctcLinkedIds]).
+  bool _isCtcSession(EnpRecord row) =>
+      _ctcIds.contains(row.id) || _ctcIds.contains(row.text('appointmentId'));
+
   Widget _reviewCard(EnpRecord row) {
     final busy = _busy.contains(row.id);
     final owned = row.ownedBy(widget.profile.id);
@@ -1246,6 +1312,7 @@ child: EnpIenSessionScreen(
             children: [
               if (row.isConsultation)
                 _badge(context.l10n.enpApptsConsultation, outlined: true),
+              if (row.isCtc) _badge(context.l10n.enpCtcBadge, outlined: true),
               _badge(
                 row.reviewCompleted
                     ? context.l10n.enpDetailCompleted
@@ -1329,13 +1396,14 @@ child: EnpIenSessionScreen(
                         : context.l10n.enpApptsApprove,
                   ),
                 ),
-              if (owned && row.status == 'pending')
+              if (owned && row.status == 'pending' && !row.isCtc)
                 FilledButton(
                   onPressed: disabled
                       ? null
                       : () => _act(row.id, () async {
                           final r = await _api.review(row.id);
                           if (r.status == 'pending' &&
+                              !r.isCtc &&
                               r.ownedBy(widget.profile.id)) {
                             await _quote(r);
                           } else {
@@ -1345,7 +1413,9 @@ child: EnpIenSessionScreen(
                         }),
                   child: Text(context.l10n.enpApptsSendQuote),
                 ),
-              if (owned && ['pending', 'quote_sent'].contains(row.status))
+              if (owned &&
+                  !row.isCtc &&
+                  ['pending', 'quote_sent'].contains(row.status))
                 TextButton(
                   onPressed: busy ? null : () => _reject(row),
                   child: Text(
@@ -1382,6 +1452,7 @@ child: EnpIenSessionScreen(
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
+          if (row.isCtc) EnpCtcNote(heading: row.ctcHeading),
           if (row.status == 'open')
             Container(
               padding: const EdgeInsets.all(AppSpacing.sm),
@@ -1467,6 +1538,7 @@ child: EnpIenSessionScreen(
                 ),
               ),
         const SizedBox(height: AppSpacing.sm),
+        if (_isCtcSession(row)) const EnpCtcNote(),
         Wrap(
           spacing: AppSpacing.xs,
           children: [
@@ -1474,7 +1546,7 @@ child: EnpIenSessionScreen(
               onPressed: () => _details(row),
               child: Text(context.l10n.enpApptsViewDetails),
             ),
-            if (_tab == 0 && row.status == 'pending')
+            if (_tab == 0 && row.status == 'pending' && !_isCtcSession(row))
               FilledButton(
                 onPressed:
                     _busy.contains(row.id) ||
@@ -1491,6 +1563,7 @@ child: EnpIenSessionScreen(
                 ),
               ),
             if (_tab == 0 &&
+                !_isCtcSession(row) &&
                 [
                   'pending',
                   'quote_sent',
@@ -1526,12 +1599,14 @@ child: EnpIenSessionScreen(
                       : context.l10n.enpApptsStartSession,
                 ),
               ),
-            if (_tab == 2)
+            if (_tab == 2 && !_isCtcSession(row))
               FilledButton(
                 onPressed: _blocked(row) ? null : () => _prepare(row),
                 child: Text(context.l10n.enpApptsPrepareSession),
               ),
-            if (_tab == 2 && row.text('appointmentId').isNotEmpty)
+            if (_tab == 2 &&
+                !_isCtcSession(row) &&
+                row.text('appointmentId').isNotEmpty)
               OutlinedButton(
                 onPressed: _blocked(row)
                     ? null
@@ -1551,6 +1626,17 @@ child: EnpIenSessionScreen(
   );
   @override
   Widget build(BuildContext context) {
+    if (widget.detail case final detail?) {
+      return EnpAppointmentDetailScreen(
+        id: detail.id,
+        review: detail.review,
+        profile: widget.profile,
+        onClaim: _claim,
+        onQuote: _quote,
+        onCancel: _cancelSession,
+        fileBuilder: _fileTile,
+      );
+    }
     if (widget.profile.isEnp && widget.profile.appointmentsModuleEnabled) {
       ref.listen(enpAppointmentEventsProvider, (_, next) {
         if (next is AsyncData<int>) _onServerUpdate();

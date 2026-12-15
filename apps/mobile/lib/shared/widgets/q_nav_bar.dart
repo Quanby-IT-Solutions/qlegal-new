@@ -100,11 +100,13 @@ class QNavBar extends StatelessWidget {
          'width falls below the SF-10 target floor on the smallest supported screen.',
        ),
        assert(
-         selectedIndex >= 0 && selectedIndex < destinations.length,
-         'selectedIndex must address one of the destinations.',
+         selectedIndex >= -1 && selectedIndex < destinations.length,
+         'selectedIndex must address one of the destinations, or -1 for none.',
        );
 
   final List<QNavDestination> destinations;
+
+  /// -1 when the page showing is not one of [destinations].
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
 

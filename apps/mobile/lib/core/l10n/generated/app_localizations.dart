@@ -15393,6 +15393,36 @@ abstract class AppL10n {
   /// **'Place the signature fields on the document.'**
   String get enpIenPlotIntro;
 
+  /// IEN — plot step for an in-house (QSign) document, before the button that opens the web session page.
+  ///
+  /// In en, this message translates to:
+  /// **'The IEN session page opens. Tap Plot signature fields, place them, tap Complete plotting, then close the page.'**
+  String get enpIenPlotQsignIntro;
+
+  /// IEN — why Open IEN session is disabled. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Review details and EDST in View Details first. Save the eDST details below to enable the session.'**
+  String get enpIenEdstRequired;
+
+  /// IEN — opens the BIR eDST receipt sheet while a receipt is unsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Add eDST details'**
+  String get enpIenEdstAdd;
+
+  /// IEN — opens the BIR eDST receipt sheet once saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit eDST details'**
+  String get enpIenEdstEdit;
+
+  /// IEN — the eDST list could not be read; a retry button follows.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the eDST details.'**
+  String get enpIenEdstLoadFailed;
+
   /// ENP in-person session (PAL-138) — button that opens the plotter.
   ///
   /// In en, this message translates to:
@@ -17517,6 +17547,12 @@ abstract class AppL10n {
   /// **'Upload a document'**
   String get docListUploadAction;
 
+  /// Documents tab, notary account: the button that sends the notary's own document to another notary, as on web.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload for yourself'**
+  String get docListUploadForYourselfAction;
+
   /// VD-26: the QChat tab in the client bottom bar.
   ///
   /// In en, this message translates to:
@@ -17936,6 +17972,48 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'{name} accepted your request.'**
   String requestDetailApprovedBy(String name);
+
+  /// ENP appointments — badge on a Certified True Copy request.
+  ///
+  /// In en, this message translates to:
+  /// **'Certified copy request'**
+  String get enpCtcBadge;
+
+  /// ENP appointments — shown where a CTC request's actions would be.
+  ///
+  /// In en, this message translates to:
+  /// **'CTC requests are handled on the web for now.'**
+  String get enpCtcHandledOnWeb;
+
+  /// Button in the Submit proof of payment sheet that opens the upload options (take a photo or choose a file).
+  ///
+  /// In en, this message translates to:
+  /// **'Attach receipt or screenshot'**
+  String get proofSheetAttach;
+
+  /// Button in the Submit proof of payment sheet once a receipt is attached.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace receipt'**
+  String get proofSheetReplace;
+
+  /// Sticky submit button of the Submit proof of payment sheet. Web mobile sheet footer: Submit.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit'**
+  String get proofSheetSubmit;
+
+  /// Status on the quote screen after the client submitted proof of a direct payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Proof submitted, waiting for notary to confirm'**
+  String get proofSheetWaiting;
+
+  /// Sticky button on the quote screen after the notary rejected the client's proof.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit new proof of payment'**
+  String get proofSheetResubmit;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -19,6 +19,7 @@ import 'package:mobile/features/documents/data/saved_document_store.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -237,7 +238,10 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
     if (navigator.canPop()) {
       navigator.popUntil((Route<dynamic> r) => r.isFirst);
     }
-    context.go(AppRoutes.home);
+    // A lawyer's own uploads are listed under Documents, as mt does when the
+    // + flow closes for a lawyer.
+    final bool isEnp = ref.read(currentProfileProvider).value?.isEnp == true;
+    context.go(isEnp ? AppRoutes.documents : AppRoutes.home);
   }
 
   String _fileDetail(RequestDetailFile file) {

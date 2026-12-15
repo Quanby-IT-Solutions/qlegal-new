@@ -16,6 +16,7 @@ import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/features/request/data/lawyer_booking.dart';
+import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/data/notary_directory.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -34,6 +35,8 @@ import 'package:mobile/features/documents/presentation/screens/document_list_rou
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
+import 'package:mobile/features/payment/domain/external_payment.dart';
+import 'package:mobile/features/payment/presentation/widgets/proof_of_payment_sheet.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 import 'package:mobile/features/request/presentation/widgets/appointment_cancel_sheet.dart';
@@ -473,7 +476,13 @@ class RequestWizardRoute extends ConsumerWidget {
               request: sent,
               onDone: () {
                 ref.invalidate(requestSubmissionControllerProvider);
-                context.go(AppRoutes.home);
+                // A lawyer's Home is the practice dashboard, which does not list their
+                // own uploads; Documents does.
+                context.go(
+                  profile.value?.isEnp == true
+                      ? AppRoutes.documents
+                      : AppRoutes.home,
+                );
               },
               askForNotifications:
                   ref
@@ -549,8 +558,17 @@ class RequestWizardRoute extends ConsumerWidget {
                   : null,
               // Read only on the step that shows them, and fresh each time it opens: another
               // client may have taken a time since.
+              // A lawyer booking for themselves is not offered their own name: the
+              // server refuses it, and web leaves it out of the picker.
               lawyers: shown == RequestStep.lawyer
-                  ? ref.watch(consultationLawyersProvider)
+                  ? ref
+                        .watch(consultationLawyersProvider)
+                        .whenData(
+                          (List<NotaryOption> all) => <NotaryOption>[
+                            for (final NotaryOption lawyer in all)
+                              if (lawyer.id != profile.value?.id) lawyer,
+                          ],
+                        )
                   : null,
               onRetryLawyers: () => ref.invalidate(consultationLawyersProvider),
               openSlots: shown == RequestStep.time && lawyerId != null
@@ -922,7 +940,11 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
                     ref.watch(isFeatureEnabledProvider(FeatureFlag.payments))
                 ? _pay
                 : null,
-            onCheckPayment: () => _checkPayment(),
+            onCheckPayment: () =>
+                quoteAppointmentId != null &&
+                    charge.value?.externalPayment != null
+                ? _checkDirectPayment(quoteAppointmentId)
+                : _checkPayment(),
             // A quote the charge already reports paid is accepted as paid online, the
             // same call `_pay` makes when it finds the payment settled (PAL-81).
             onAccept: (DateTime? slot) =>
@@ -952,6 +974,18 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
             onCancel: _cancel,
             onBack: widget.onBack,
             onQuoteExpired: _expired,
+            // A quote paid directly to the notary shows the notary's payment details
+            // here, and "Submit proof of payment" opens the proof sheet. This does not
+            // depend on the payments module: that switch pauses the platform's online
+            // checkout, and a direct payment never goes through it (web's document
+            // review quote sheet shows the proof form regardless).
+            directPayment: settled || quoteAppointmentId == null
+                ? null
+                : charge.value?.externalPayment,
+            onSubmitProof: quoteAppointmentId == null
+                ? null
+                : () => _submitProof(quoteAppointmentId),
+            directAmountDuePhp: charge.value?.amountDuePhp,
           ),
         );
       },
@@ -967,6 +1001,23 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
           .value
           ?.hybridSetupNeedsConfirmation ??
       false;
+
+  /// Opens the "Submit proof of payment" sheet for a quote paid directly to the notary,
+  /// then re-reads the charge so the screen shows the proof's new state.
+  Future<void> _submitProof(String quoteAppointmentId) async {
+    final QuotePayment? next = await showProofOfPaymentSheet(
+      context,
+      appointmentId: quoteAppointmentId,
+      payment: ref
+          .read(reviewQuoteChargeProvider(quoteAppointmentId))
+          .value
+          ?.externalPayment,
+    );
+    if (!mounted) return;
+    if (next != null) _say(context.l10n.payExtSent);
+    ref.invalidate(reviewQuoteChargeProvider(quoteAppointmentId));
+    ref.invalidate(reviewQuoteProvider(widget.appointmentId));
+  }
 
   /// Records how the client will pay, then re-reads the quote and its charge (#1186).
   ///
@@ -1187,6 +1238,35 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
       await _accept(_paidSlot, wasPaidOnline: true);
     } on Object catch (error) {
       if (!mounted || quiet) return;
+      _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  /// Re-reads a direct-payment quote, to see whether the notary confirmed or rejected
+  /// the proof. Confirmed means paid, and a paid quote is accepted as paid online, as
+  /// after an online checkout (PAL-81).
+  Future<void> _checkDirectPayment(String quoteAppointmentId) async {
+    final AppL10n l10n = context.l10n;
+    setState(() => _busy = QuoteAction.checkPayment);
+    try {
+      final QuotePayment payment = await ref
+          .read(requestClientProvider)
+          .quotePaymentStatus(quoteAppointmentId);
+      if (!mounted) return;
+      ref.invalidate(reviewQuoteChargeProvider(quoteAppointmentId));
+      if (payment.isPaid) {
+        await _accept(null, wasPaidOnline: true);
+        return;
+      }
+      if (payment.externalPayment?.proofStatus ==
+          ExternalProofStatus.rejected) {
+        return;
+      }
+      _say(l10n.reqQuotePayNotYet);
+    } on Object catch (error) {
+      if (!mounted) return;
       _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
     } finally {
       if (mounted) setState(() => _busy = null);
