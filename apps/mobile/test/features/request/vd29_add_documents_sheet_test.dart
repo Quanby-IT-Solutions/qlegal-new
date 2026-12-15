@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -315,4 +316,24 @@ void main() {
       expect(container.read(serviceSelectSheetVisibilityProvider), isFalse);
     },
   );
+
+
+  testWidgets('the documents step paints an opaque white background behind the '
+      'top sheet', (WidgetTester tester) async {
+    await pumpShell(tester);
+    await openDocumentsStep(tester);
+    expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
+    final Finder bg = find.byKey(const Key('service-flow-background'));
+    expect(bg, findsOneWidget);
+    final ColoredBox box = tester.widget<ColoredBox>(bg);
+    expect(box.color, AppPalette.white);
+    expect(box.color.a, 1.0);
+    // It covers the whole screen, including the area below the top sheet.
+    final Size screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(tester.getRect(bg), Offset.zero & screen);
+    final Rect sheet = tester.getRect(
+      find.byKey(const Key('add-documents-sheet')),
+    );
+    expect(sheet.bottom, lessThan(screen.height));
+  });
 }
