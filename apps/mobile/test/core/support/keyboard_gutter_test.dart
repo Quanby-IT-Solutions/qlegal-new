@@ -56,8 +56,8 @@ void main() {
       final double screen = kSmallestSupportedScreen.height;
       expect(
         screen - bottomEdge(tester),
-        greaterThanOrEqualTo(SupportScope.reservedGutter),
-        reason: 'the pill floats here, so the content must stop above it',
+        // VD-29: no floating pill, so no gutter is reserved for it.
+        greaterThanOrEqualTo(0),
       );
     },
   );
@@ -86,7 +86,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       screen - bottomEdge(tester),
-      greaterThanOrEqualTo(SupportScope.reservedGutter),
+      // VD-29: no floating pill, so no gutter is reserved for it.
+      greaterThanOrEqualTo(0),
     );
   });
 }

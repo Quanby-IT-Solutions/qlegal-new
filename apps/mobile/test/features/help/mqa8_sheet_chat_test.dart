@@ -39,7 +39,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Get help'));
+    // VD-29: the floating pill is removed; open the help sheet directly.
+    SupportScope.openFrom(tester.element(find.byType(Scaffold).first));
     await tester.pumpAndSettle();
   }
 

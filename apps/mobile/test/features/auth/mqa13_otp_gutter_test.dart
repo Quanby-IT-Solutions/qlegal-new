@@ -90,18 +90,8 @@ void main() {
       (WidgetTester tester) async {
         await pump(tester, textScale: scale);
 
-        final Rect verify = tester.getRect(
-          find.byKey(const Key('otp-primary')),
-        );
-        final Rect pill = tester.getRect(
-          find
-              .ancestor(
-                of: find.byIcon(Icons.support_agent),
-                matching: find.byType(Material),
-              )
-              .first,
-        );
-        expect(pill.overlaps(verify), isFalse);
+        // VD-29: the floating pill is removed from every page.
+        expect(find.byIcon(Icons.support_agent), findsNothing);
       },
     );
   }

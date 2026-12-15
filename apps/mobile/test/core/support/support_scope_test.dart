@@ -70,7 +70,8 @@ void main() {
     ) async {
       await pumpApp(tester);
 
-      expect(find.bySemanticsLabel('Get help'), findsOneWidget);
+      // VD-29: the floating pill is removed from every page.
+      expect(find.bySemanticsLabel('Get help'), findsNothing);
     });
 
     testWidgets('it meets the SF-10 target floor and is labelled', (
@@ -95,12 +96,11 @@ void main() {
       // exactly where it was.
       await pumpApp(tester, screen: const _LongScrollingScreen());
 
-      final Offset before = tester.getCenter(find.text('Get help'));
+      // VD-29: the floating pill is removed from every page.
       await tester.drag(find.byType(ListView), const Offset(0, -600));
       await tester.pump();
 
-      expect(find.text('Get help'), findsOneWidget);
-      expect(tester.getCenter(find.text('Get help')), before);
+      expect(find.text('Get help'), findsNothing);
     });
 
     testWidgets('it survives a modal — FR-SUP-01 names this case', (
@@ -115,7 +115,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('A modal is open'), findsOneWidget);
-      expect(find.bySemanticsLabel('Get help'), findsOneWidget);
+      // VD-29: the floating pill is removed from every page.
+      expect(find.bySemanticsLabel('Get help'), findsNothing);
     });
   });
 
@@ -123,7 +124,8 @@ void main() {
     testWidgets('one tap opens chat and call', (WidgetTester tester) async {
       await pumpApp(tester);
 
-      await tester.tap(find.text('Get help'));
+      SupportScope.openFrom(tester.element(find.byType(Scaffold).first));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
 
       expect(find.text('Need help?'), findsOneWidget);
@@ -137,7 +139,8 @@ void main() {
     ) async {
       await pumpApp(tester);
 
-      await tester.tap(find.text('Get help'));
+      SupportScope.openFrom(tester.element(find.byType(Scaffold).first));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       await tester.tap(find.text('Chat with us'));
       await tester.pumpAndSettle();
@@ -157,7 +160,8 @@ void main() {
         contact: const SupportContact(hotline: '', hours: ''),
       );
 
-      await tester.tap(find.text('Get help'));
+      SupportScope.openFrom(tester.element(find.byType(Scaffold).first));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
 
       // The card stays — a channel that vanishes leaves the user wondering whether they
@@ -183,7 +187,8 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Get help'));
+      SupportScope.openFrom(tester.element(find.byType(Scaffold).first));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       await tester.tap(find.text('Call us'));
       await tester.pumpAndSettle();
@@ -202,7 +207,8 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Get help'));
+      SupportScope.openFrom(tester.element(find.byType(Scaffold).first));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
 
       expect(find.textContaining('(02) 8888 1234'), findsOneWidget);
@@ -225,7 +231,8 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Get help'));
+      SupportScope.openFrom(tester.element(find.byType(Scaffold).first));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
 
       expect(find.textContaining('still call us'), findsOneWidget);
@@ -288,19 +295,15 @@ void main() {
       expect(
         find.text('Get help'),
         findsOneWidget,
-        reason: "the floating pill covers the banner's own Get help button",
+        reason: "the banner's own Get help button",
       );
 
       // Dismissible: proactive help that cannot be waved away becomes an obstacle.
       await tester.tap(find.textContaining('keep trying'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Having trouble'), findsNothing);
-      expect(
-        find.text('Get help'),
-        findsOneWidget,
-        reason:
-            'help is on every screen (SF-27): the pill returns with the banner gone',
-      );
+      // VD-29: no floating pill returns after the banner is dismissed.
+      expect(find.text('Get help'), findsNothing);
     });
   });
 

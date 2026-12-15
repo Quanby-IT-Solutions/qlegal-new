@@ -320,13 +320,15 @@ void main() {
       await pumpApp(tester);
       sink.clear();
 
-      await tester.tap(find.text('Get help'));
+      // VD-29: the floating pill is removed; help opens from a screen's own control.
+      expect(find.text('Get help'), findsNothing);
+      SupportScope.openFrom(tester.element(find.byType(Scaffold).first));
       await tester.pumpAndSettle();
 
       expect(sink.names, <String>['help_invoked']);
       expect(
         sink.payloads.single,
-        containsPair('surface', 'persistent_button'),
+        containsPair('surface', 'screen_control'),
       );
       expect(sink.payloads.single, containsPair('offline', false));
     });
