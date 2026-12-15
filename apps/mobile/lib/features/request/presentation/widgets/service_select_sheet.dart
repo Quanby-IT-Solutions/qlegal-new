@@ -13,6 +13,7 @@ import 'package:mobile/features/request/presentation/screens/request_wizard_rout
 import 'package:mobile/features/request/presentation/widgets/add_documents_sheet.dart';
 import 'package:mobile/features/request/presentation/widgets/document_details_step.dart';
 import 'package:mobile/features/request/presentation/widgets/session_mode_sheet.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
 /// VD-29 — whether the client service sheet (Notarization / Consultation) is open.
 ///
@@ -181,8 +182,9 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     super.dispose();
   }
 
-  /// Slides the sheet back up off the top, then lands on the client Home tab.
-  Future<void> _dismiss({String to = AppRoutes.home}) async {
+  /// Slides the sheet back up off the top, then lands on [to]: by default the client
+  /// Home tab, or Documents for a lawyer, who opened it from there.
+  Future<void> _dismiss({String? to}) async {
     if (_closing) return;
     _closing = true;
     await _controller.reverse();
@@ -192,7 +194,8 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
     ref.read(serviceSheetExitRequestProvider.notifier).clear();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
-    context.go(to);
+    final bool isEnp = ref.read(currentProfileProvider).value?.isEnp == true;
+    context.go(to ?? (isEnp ? AppRoutes.documents : AppRoutes.home));
   }
 
   Future<void> _continue() async {

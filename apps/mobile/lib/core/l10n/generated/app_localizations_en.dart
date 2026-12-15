@@ -10344,6 +10344,9 @@ class AppL10nEn extends AppL10n {
   String get docListUploadAction => 'Upload a document';
 
   @override
+  String get docListUploadForYourselfAction => 'Upload for yourself';
+
+  @override
   String get navQchat => 'QChat';
 
   @override
@@ -21220,6 +21223,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docListUploadAction => '«Ûpļôáð á ðôçûméñţ ng ang»';
+
+  @override
+  String get docListUploadForYourselfAction =>
+      '«Ûpļôáð fôř ÿôûřšéļf ng ang mga»';
 
   @override
   String get navQchat => '«QÇĥáţ ng»';

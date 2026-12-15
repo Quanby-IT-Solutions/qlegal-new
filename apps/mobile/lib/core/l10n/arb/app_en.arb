@@ -13305,6 +13305,10 @@
   "@docListUploadAction": {
     "description": "Client requests list: the button that starts a new request by adding a document, as on web."
   },
+  "docListUploadForYourselfAction": "Upload for yourself",
+  "@docListUploadForYourselfAction": {
+    "description": "Documents tab, notary account: the button that sends the notary's own document to another notary, as on web."
+  },
   "navQchat": "QChat",
   "@navQchat": {
     "description": "VD-26: the QChat tab in the client bottom bar."

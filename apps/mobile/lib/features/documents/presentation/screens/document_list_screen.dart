@@ -31,6 +31,7 @@ class DocumentListScreen extends StatefulWidget {
     this.onSignPending,
     this.onScanNotaryCode,
     this.onStartRequest,
+    this.uploadForYourself = false,
     this.connectionNoticeShown = false,
   });
 
@@ -44,6 +45,9 @@ class DocumentListScreen extends StatefulWidget {
 
   /// Web's "Upload a document" under the page title. Not drawn without a handler.
   final VoidCallback? onStartRequest;
+
+  /// A lawyer account: web labels the same action "Upload for yourself".
+  final bool uploadForYourself;
 
   /// Opens the notifications centre from the header bell. Null draws no bell.
   final VoidCallback? onOpenNotifications;
@@ -382,7 +386,9 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       if (widget.onStartRequest != null) ...<Widget>[
                         QButton.primary(
                           key: const Key('document-list-upload'),
-                          label: l10n.docListUploadAction,
+                          label: widget.uploadForYourself
+                              ? l10n.docListUploadForYourselfAction
+                              : l10n.docListUploadAction,
                           icon: Icons.upload_file_outlined,
                           onPressed: widget.onStartRequest,
                           fullWidth: true,

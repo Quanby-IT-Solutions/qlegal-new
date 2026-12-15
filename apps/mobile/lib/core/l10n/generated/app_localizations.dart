@@ -17517,6 +17517,12 @@ abstract class AppL10n {
   /// **'Upload a document'**
   String get docListUploadAction;
 
+  /// Documents tab, notary account: the button that sends the notary's own document to another notary, as on web.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload for yourself'**
+  String get docListUploadForYourselfAction;
+
   /// VD-26: the QChat tab in the client bottom bar.
   ///
   /// In en, this message translates to:

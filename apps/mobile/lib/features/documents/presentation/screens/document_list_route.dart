@@ -278,6 +278,8 @@ class DocumentListRoute extends ConsumerWidget {
                     .isVerified ??
                 false,
           ),
+          uploadForYourself:
+              ref.watch(currentProfileProvider).value?.isEnp == true,
           // The header the reference sheet draws. **Settings, not a fifth tab** — Annex A-2's
           // four-destination bar is binding under DES-01 and has no Profile destination, so
           // the avatar reaches SET-1 the same way the home dashboard's gear does (`WN-059`).
