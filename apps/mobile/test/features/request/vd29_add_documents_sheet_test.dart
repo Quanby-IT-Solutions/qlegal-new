@@ -119,7 +119,7 @@ void main() {
   Future<void> openDocumentsStep(WidgetTester tester) async {
     await tester.tap(find.byKey(QClientNavBar.createKey));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
+    await tester.tap(find.byKey(const Key('service-fan-notarize')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('session-mode-card-remote')));
     await tester.pumpAndSettle();
@@ -191,7 +191,7 @@ void main() {
       await openDocumentsStep(tester);
 
       expect(location(router), '/documents');
-      expect(find.byKey(const Key('service-select-sheet')), findsNothing);
+      expect(find.byKey(const Key('service-fan-scrim')), findsNothing);
       expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
       expect(find.text('Add your'), findsOneWidget);
       expect(find.text('documents'), findsOneWidget);

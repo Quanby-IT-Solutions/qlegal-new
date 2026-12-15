@@ -10334,12 +10334,6 @@ class AppL10nEn extends AppL10n {
   String get othersHelpMe => 'Help me';
 
   @override
-  String get serviceSelectTitleLine1 => 'What service';
-
-  @override
-  String get serviceSelectTitleLine2 => 'do you need?';
-
-  @override
   String get serviceSelectClose => 'Close';
 
   @override
@@ -10591,6 +10585,31 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqQuoteSummaryTotal => 'Total';
+
+  @override
+  String get reqQuotePaymentConfirmed => 'Payment confirmed';
+
+  @override
+  String get reqQuoteWaitingForSession =>
+      'Waiting for the notary to start the session';
+
+  @override
+  String get reqQuoteJoinRen => 'Join REN';
+
+  @override
+  String get requestDetailEnpWaiting => 'ENP is waiting for you';
+
+  @override
+  String get serviceFanNotarize => 'Notarize';
+
+  @override
+  String get serviceFanNotarialRequest => 'Notarial request';
+
+  @override
+  String get serviceFanComingSoon => 'Coming soon';
+
+  @override
+  String get serviceFanClose => 'Close';
 }
 
 /// The translations for English (`en_XA`).
@@ -21269,12 +21288,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get othersHelpMe => '«Ĥéļp mé ng»';
 
   @override
-  String get serviceSelectTitleLine1 => '«Ŵĥáţ šéřvîçé ng ang»';
-
-  @override
-  String get serviceSelectTitleLine2 => '«ðô ÿôû ñééð? ng ang»';
-
-  @override
   String get serviceSelectClose => '«Çļôšé ng»';
 
   @override
@@ -21533,4 +21546,29 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteSummaryTotal => 'Total';
+
+  @override
+  String get reqQuotePaymentConfirmed => 'Payment confirmed';
+
+  @override
+  String get reqQuoteWaitingForSession =>
+      'Waiting for the notary to start the session';
+
+  @override
+  String get reqQuoteJoinRen => 'Join REN';
+
+  @override
+  String get requestDetailEnpWaiting => 'ENP is waiting for you';
+
+  @override
+  String get serviceFanNotarize => 'Notarize';
+
+  @override
+  String get serviceFanNotarialRequest => 'Notarial request';
+
+  @override
+  String get serviceFanComingSoon => 'Coming soon';
+
+  @override
+  String get serviceFanClose => 'Close';
 }

@@ -114,7 +114,7 @@ void main() {
   Future<void> openDocumentsStep(WidgetTester tester) async {
     await tester.tap(find.byKey(QClientNavBar.createKey));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
+    await tester.tap(find.byKey(const Key('service-fan-notarize')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('session-mode-card-remote')));
     await tester.pumpAndSettle();

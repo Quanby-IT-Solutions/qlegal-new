@@ -116,6 +116,13 @@ class QAppShell extends ConsumerWidget {
     };
     final isEnp = ref.watch(currentProfileProvider).value?.isEnp == true;
     final bool sheetOpen = ref.watch(serviceSelectSheetVisibilityProvider);
+    // VD-29 mockup v3: step 1 of the + flow is the card fan; the nav stays visible and
+    // its centre button is an X. The later steps keep the nav hidden.
+    final bool fanOpen =
+        sheetOpen &&
+        !ref.watch(serviceSheetDocumentsPhaseProvider) &&
+        !ref.watch(serviceSheetDetailsPhaseProvider);
+    final bool navHidden = sheetOpen && !fanOpen;
     if (isEnp) {
       // Documents and QChat are not on the lawyer bar, and neither is the upload
       // sheet, so none of its tabs is marked while one of them is showing.
@@ -262,12 +269,12 @@ class QAppShell extends ConsumerWidget {
             // Hidden, the bar stops taking taps, and a tap there would fall
             // through to the + flow's tap-outside area and close it.
             // A lawyer opens the + flow from Documents too, so the bar hides there as well.
-            if (ref.watch(serviceSelectSheetVisibilityProvider))
+            if (navHidden)
               const Positioned.fill(
                 child: AbsorbPointer(child: SizedBox.expand()),
               ),
             Visibility(
-              visible: !ref.watch(serviceSelectSheetVisibilityProvider),
+              visible: !navHidden,
               maintainSize: true,
               maintainAnimation: true,
               maintainState: true,
@@ -300,7 +307,7 @@ class QAppShell extends ConsumerWidget {
             : QClientNavBar(
                 destinations: clientDestinations,
                 // VD-29 v6: while the + flow is showing, no tab is highlighted.
-                selectedIndex: sheetOpen ? -1 : clientIndex,
+                selectedIndex: sheetOpen && !fanOpen ? -1 : clientIndex,
                 onDestinationSelected: (int selected) {
                   const List<String> routes = <String>[
                     AppRoutes.home,
@@ -310,20 +317,27 @@ class QAppShell extends ConsumerWidget {
                   ];
                   go(routes[selected]);
                 },
-                onCreate: () => unawaited(
-                  startRequest(
-                    context,
-                    ref,
-                    isVerified:
-                        ref
-                            .read(currentProfileProvider)
-                            .value
-                            ?.identityStatus
-                            .isVerified ??
-                        false,
-                  ),
-                ),
-                createSemanticLabel: l10n.navCreateRequest,
+                createIsClose: fanOpen,
+                onCreate: fanOpen
+                    ? () => ref
+                          .read(serviceSheetExitRequestProvider.notifier)
+                          .request(location)
+                    : () => unawaited(
+                        startRequest(
+                          context,
+                          ref,
+                          isVerified:
+                              ref
+                                  .read(currentProfileProvider)
+                                  .value
+                                  ?.identityStatus
+                                  .isVerified ??
+                              false,
+                        ),
+                    ),
+                createSemanticLabel: fanOpen
+                    ? l10n.serviceFanClose
+                    : l10n.navCreateRequest,
               ),
             ),
           ],

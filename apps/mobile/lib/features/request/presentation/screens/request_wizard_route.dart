@@ -19,6 +19,7 @@ import 'package:mobile/features/request/data/lawyer_booking.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/data/notary_directory.dart';
 import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/invitation_context.dart';
 import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
@@ -840,6 +841,63 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
 
   bool get _isAwaitingPayment => _paymentAppointmentId != null && !_isAccepted;
 
+  /// VD-29: the booked appointment's status (GET /appointments/{id}), re-read on socket
+  /// events and every 10 s while the app is in the foreground. `in_session` means the
+  /// notary started the REN.
+  String? _bookingStatus;
+  String? _bookingStatusFor;
+
+  /// VD-29: `quotePaymentChannel == 'external'` on the booked appointment, read even
+  /// after the REN starts (when GET booking-quote/payment answers 400).
+  bool? _bookingDirect;
+  Timer? _poll;
+  bool _foreground = true;
+  static const Duration _pollInterval = Duration(seconds: 10);
+
+  Future<void> _refreshBookingStatus(String? appointmentId) async {
+    if (appointmentId == null) return;
+    _bookingStatusFor = appointmentId;
+    try {
+      final ({String? status, String? quotePaymentChannel}) state = await ref
+          .read(requestClientProvider)
+          .bookingState(appointmentId);
+      final String? status = state.status;
+      final bool? direct = state.quotePaymentChannel == null
+          ? null
+          : state.quotePaymentChannel == 'external';
+      if (!mounted ||
+          (status == _bookingStatus &&
+              (direct == null || direct == _bookingDirect))) {
+        return;
+      }
+      setState(() {
+        _bookingStatus = status;
+        if (direct != null) _bookingDirect = direct;
+      });
+    } on Object {
+      // Best-effort: the next event or poll asks again.
+    }
+  }
+
+  void _refreshAll() {
+    if (!mounted) return;
+    ref.invalidate(reviewQuoteProvider(widget.appointmentId));
+    final String? id = _bookingStatusFor;
+    if (id != null) {
+      ref.invalidate(reviewQuoteChargeProvider(id));
+      unawaited(_refreshBookingStatus(id));
+    }
+  }
+
+  void _syncPolling() {
+    if (_foreground) {
+      _poll ??= Timer.periodic(_pollInterval, (_) => _refreshAll());
+    } else {
+      _poll?.cancel();
+      _poll = null;
+    }
+  }
+
   /// The time chosen when the checkout was opened, carried so acceptance sends the same one.
   DateTime? _paidSlot;
 
@@ -847,11 +905,13 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _syncPolling();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _poll?.cancel();
     super.dispose();
   }
 
@@ -866,6 +926,12 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     if (state == AppLifecycleState.resumed && _isAwaitingPayment && !_isBusy) {
       unawaited(_checkPayment(quiet: true));
     }
+    final bool foreground = state == AppLifecycleState.resumed;
+    if (foreground != _foreground) {
+      _foreground = foreground;
+      _syncPolling();
+      if (foreground) _refreshAll();
+    }
   }
 
   @override
@@ -873,6 +939,14 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     final AsyncValue<BookingQuote?> quote = ref.watch(
       reviewQuoteProvider(widget.appointmentId),
     );
+    // VD-29: the notary's confirmation and the REN start arrive as socket events
+    // (appointments:payment-updated, document-review:updated, appointments:updated).
+    ref.listen<AsyncValue<int>>(enpAppointmentEventsProvider, (
+      AsyncValue<int>? previous,
+      AsyncValue<int> next,
+    ) {
+      if (next.hasValue) _refreshAll();
+    });
 
     return quote.when(
       loading: () => Scaffold(body: QLoadingView.standard(context)),
@@ -937,6 +1011,20 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
               _ => false,
             };
 
+        // VD-29: the notary confirmed a direct payment when the charge says paid, or when
+        // the review request is `approved` (the payment finaliser writes it).
+        final bool directConfirmed =
+            quoteAppointmentId != null &&
+            ((charge.value?.isExternal ?? (value?.paysDirectly ?? false)) ||
+                (_bookingDirect ?? false)) &&
+            ((charge.value?.isPaid ?? false) || value?.status == 'approved');
+        if (quoteAppointmentId != null &&
+            _bookingStatusFor != quoteAppointmentId &&
+            (directConfirmed || settled)) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => unawaited(_refreshBookingStatus(quoteAppointmentId)),
+          );
+        }
         return Scaffold(
           body: BookingQuoteScreen(
             inSheet: widget.inSheet,
@@ -1007,9 +1095,22 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
             // depend on the payments module: that switch pauses the platform's online
             // checkout, and a direct payment never goes through it (web's document
             // review quote sheet shows the proof form regardless).
-            directPayment: settled || quoteAppointmentId == null
+            directPayment:
+                quoteAppointmentId == null || (settled && !directConfirmed)
                 ? null
-                : charge.value?.externalPayment,
+                : charge.value?.externalPayment ??
+                      (directConfirmed
+                          ? const ExternalQuotePayment(
+                              proofStatus: ExternalProofStatus.submitted,
+                            )
+                          : null),
+            directConfirmed: directConfirmed,
+            sessionStarted: _bookingStatus == 'in_session',
+            onJoinRen: quoteAppointmentId == null
+                ? null
+                : () => context.push(
+                    AppRoutes.sessionLobbyFor(quoteAppointmentId),
+                  ),
             onSubmitProof: quoteAppointmentId == null
                 ? null
                 : () => _submitProof(quoteAppointmentId),
@@ -1036,7 +1137,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
   /// Opens the "Submit proof of payment" sheet for a quote paid directly to the notary,
   /// then re-reads the charge so the screen shows the proof's new state.
   Future<void> _submitProof(String quoteAppointmentId) async {
-    final QuotePayment? next = await showProofOfPaymentSheet(
+    await showProofOfPaymentSheet(
       context,
       appointmentId: quoteAppointmentId,
       payment: ref
@@ -1045,7 +1146,6 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
           ?.externalPayment,
     );
     if (!mounted) return;
-    if (next != null) _say(context.l10n.payExtSent);
     ref.invalidate(reviewQuoteChargeProvider(quoteAppointmentId));
     ref.invalidate(reviewQuoteProvider(widget.appointmentId));
   }
@@ -1287,15 +1387,25 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
           .quotePaymentStatus(quoteAppointmentId);
       if (!mounted) return;
       ref.invalidate(reviewQuoteChargeProvider(quoteAppointmentId));
-      if (payment.isPaid) {
-        await _accept(null, wasPaidOnline: true);
+      // VD-29: the review request turns `approved` when the payment is confirmed, so it
+      // is re-read too; the sheet then shows Payment confirmed.
+      ref.invalidate(reviewQuoteProvider(widget.appointmentId));
+      BookingQuote? review;
+      try {
+        review = await ref.read(
+          reviewQuoteProvider(widget.appointmentId).future,
+        );
+      } on Object {
+        review = null;
+      }
+      if (!mounted) return;
+      if (payment.isPaid || review?.status == 'approved') {
+        unawaited(_refreshBookingStatus(quoteAppointmentId));
         return;
       }
-      if (payment.externalPayment?.proofStatus ==
-          ExternalProofStatus.rejected) {
-        return;
-      }
-      _say(l10n.reqQuotePayNotYet);
+      // Still waiting for the notary: the waiting notice on the sheet says so, and the
+      // "We can't see your payment yet" snackbar is gone (VD-29).
+      return;
     } on Object catch (error) {
       if (!mounted) return;
       _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);

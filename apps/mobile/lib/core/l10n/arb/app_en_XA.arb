@@ -2905,8 +2905,6 @@
   "othersSectionAbout": "«Ábôûţ ûš ng ang»",
   "othersMfa": "«MFÁ ng»",
   "othersHelpMe": "«Ĥéļp mé ng»",
-  "serviceSelectTitleLine1": "«Ŵĥáţ šéřvîçé ng ang»",
-  "serviceSelectTitleLine2": "«ðô ÿôû ñééð? ng ang»",
   "serviceSelectClose": "«Çļôšé ng»",
   "addDocumentsTitleLine1": "«Áðð ÿôûř ng ang»",
   "addDocumentsTitleLine2": "«ðôçûméñţš ng ang»",
@@ -2977,5 +2975,13 @@
   "requestDetailReplace": "Replace",
   "requestDetailTopTitle": "Request",
   "requestDetailYourNotary": "Your notary",
-  "reqQuoteSummaryTotal": "Total"
+  "reqQuoteSummaryTotal": "Total",
+  "reqQuotePaymentConfirmed": "Payment confirmed",
+  "reqQuoteWaitingForSession": "Waiting for the notary to start the session",
+  "reqQuoteJoinRen": "Join REN",
+  "requestDetailEnpWaiting": "ENP is waiting for you",
+  "serviceFanNotarize": "Notarize",
+  "serviceFanNotarialRequest": "Notarial request",
+  "serviceFanComingSoon": "Coming soon",
+  "serviceFanClose": "Close"
 }

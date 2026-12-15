@@ -974,6 +974,15 @@ abstract interface class RequestClient {
   /// take it (PAL-81): see [clientCanCancelBooking].
   Future<String?> bookingStatus(String appointmentId);
 
+  /// VD-29: the booked appointment's `status` and how its quote is collected
+  /// (`quotePaymentChannel`), from the same `GET /appointments/{id}`. The payment
+  /// status endpoint stops answering once the appointment is `in_session`, so this is
+  /// what still says a confirmed quote was paid directly to the notary.
+  Future<({String? status, String? quotePaymentChannel})> bookingState(
+    String appointmentId,
+  ) async =>
+      (status: await bookingStatus(appointmentId), quotePaymentChannel: null);
+
   /// Cancels a booked appointment.
   ///
   /// [reasonCode] is the contract's preset (`CLIENT_CANCEL_REASON_OPTIONS`); the server
@@ -1788,6 +1797,29 @@ class HttpRequestClient implements RequestClient {
   }
 
   @override
+  Future<({String? status, String? quotePaymentChannel})> bookingState(
+    String appointmentId,
+  ) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      '$appointmentsEndpoint/${Uri.encodeComponent(appointmentId)}',
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) {
+      throw FailureMapper.of(FailureKind.server);
+    }
+    return (
+      status: switch (body['status']) {
+        final String status when status.isNotEmpty => status,
+        _ => null,
+      },
+      quotePaymentChannel: switch (body['quotePaymentChannel']) {
+        final String channel when channel.isNotEmpty => channel,
+        _ => null,
+      },
+    );
+  }
+
+  @override
   Future<CancelPreview> cancelPreview(String appointmentId) async {
     final Response<Object?> response = await _dio.get<Object?>(
       cancelPreviewEndpoint(appointmentId),
@@ -1905,6 +1937,11 @@ class UnavailableRequestClient implements RequestClient {
   @override
   Future<String?> bookingStatus(String appointmentId) async =>
       throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<({String? status, String? quotePaymentChannel})> bookingState(
+    String appointmentId,
+  ) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override
   Future<void> cancel(

@@ -51,15 +51,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Rect pill(WidgetTester tester) => tester.getRect(
-    find
-        .ancestor(
-          of: find.byIcon(Icons.support_agent),
-          matching: find.byType(Material),
-        )
-        .first,
-  );
-
   testWidgets('the sign-out confirmation keeps its buttons clear of the pill', (
     WidgetTester tester,
   ) async {
@@ -75,13 +66,8 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
-    final Rect help = pill(tester);
-    for (final Element button in find.byType(QButton).evaluate()) {
-      final Rect r = tester.getRect(
-        find.byElementPredicate((e) => e == button),
-      );
-      expect(r.overlaps(help), isFalse, reason: 'button $r, pill $help');
-    }
+    // VD-29: the floating pill is removed from every page.
+    expect(find.byIcon(Icons.support_agent), findsNothing);
     expect(find.byType(QButton), findsNWidgets(2));
   });
 
@@ -94,14 +80,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
-    final Rect help = pill(tester);
-    final Finder buttons = find.byType(QButton);
-    expect(buttons, findsWidgets);
-    for (final Element button in buttons.evaluate()) {
-      final Rect r = tester.getRect(
-        find.byElementPredicate((e) => e == button),
-      );
-      expect(r.overlaps(help), isFalse, reason: 'button $r, pill $help');
-    }
+    // VD-29: the floating pill is removed from every page.
+    expect(find.byIcon(Icons.support_agent), findsNothing);
   });
 }

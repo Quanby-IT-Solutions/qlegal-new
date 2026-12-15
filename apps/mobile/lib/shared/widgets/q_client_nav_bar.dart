@@ -21,6 +21,7 @@ class QClientNavBar extends StatelessWidget {
     required this.onDestinationSelected,
     required this.onCreate,
     required this.createSemanticLabel,
+    this.createIsClose = false,
   }) : assert(destinations.length == 4, 'Home, Requests, QChat and Others.');
 
   final List<QNavDestination> destinations;
@@ -28,6 +29,9 @@ class QClientNavBar extends StatelessWidget {
   final ValueChanged<int> onDestinationSelected;
   final VoidCallback onCreate;
   final String createSemanticLabel;
+
+  /// VD-29 mockup v3: while the + fan is open the centre button shows an X.
+  final bool createIsClose;
 
   /// How far the + button sticks up above the bar's top edge.
   static const double createOverhang = 18;
@@ -136,12 +140,28 @@ class QClientNavBar extends StatelessWidget {
                       child: InkWell(
                         customBorder: const CircleBorder(),
                         onTap: onCreate,
-                        child: const SizedBox.square(
+                        child: SizedBox.square(
                           dimension: createSize,
-                          child: Icon(
-                            Icons.add,
-                            color: AppPalette.white,
-                            size: 28,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 200),
+                            transitionBuilder:
+                                (Widget child, Animation<double> a) =>
+                                    RotationTransition(
+                                      turns: Tween<double>(
+                                        begin: 0.75,
+                                        end: 1,
+                                      ).animate(a),
+                                      child: FadeTransition(
+                                        opacity: a,
+                                        child: child,
+                                      ),
+                                    ),
+                            child: Icon(
+                              createIsClose ? Icons.close : Icons.add,
+                              key: ValueKey<bool>(createIsClose),
+                              color: AppPalette.white,
+                              size: 28,
+                            ),
                           ),
                         ),
                       ),

@@ -176,7 +176,10 @@ void main() {
     );
   });
 
-  testWidgets('with PayMongo: Card and QR Ph enabled; only offered methods', (
+  testWidgets(
+    'PayMongo offered by the server: Card and QR Ph still greyed (VD-29 flag off); '
+    'only offered methods',
+    (
     WidgetTester tester,
   ) async {
     await pumpSheet(
@@ -185,9 +188,11 @@ void main() {
         status(available: <String>['paymongo', 'external']),
       ),
     );
-    expect(rowEnabled(tester, 'booking-quote-channel-card'), isTrue);
-    expect(rowEnabled(tester, 'booking-quote-channel-qrph'), isTrue);
-    expect(find.text('Not available for this notary'), findsNothing);
+    // VD-29: PayMongo is switched off for every notary for now.
+    expect(paymongoEnabledForClients, isFalse);
+    expect(rowEnabled(tester, 'booking-quote-channel-card'), isFalse);
+    expect(rowEnabled(tester, 'booking-quote-channel-qrph'), isFalse);
+    expect(find.text('Not available for this notary'), findsNWidgets(2));
     expect(find.byKey(const Key('booking-quote-channel-altpaynet')), findsNothing);
     expect(find.byKey(const Key('booking-quote-channel-cash')), findsNothing);
     expect(find.text("Pay your notary directly, then upload proof"), findsOneWidget);

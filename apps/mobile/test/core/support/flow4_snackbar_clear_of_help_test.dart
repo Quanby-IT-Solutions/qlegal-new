@@ -53,34 +53,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Rect pill(WidgetTester tester) => tester.getRect(
-    find
-        .ancestor(
-          of: find.byIcon(Icons.support_agent),
-          matching: find.byType(Material),
-        )
-        .first,
-  );
-
   for (final double scale in <double>[1, 2]) {
     testWidgets('FLOW4-S01 the snackbar stands above the pill at ${scale}x', (
       WidgetTester tester,
     ) async {
       await showAt(tester, textScale: scale);
-      // The drawn bar, not the SnackBar's box, which includes its inset padding.
-      final Rect bar = tester.getRect(
-        find
-            .descendant(
-              of: find.byType(SnackBar),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      expect(
-        bar.overlaps(pill(tester)),
-        isFalse,
-        reason: 'snackbar $bar, pill ${pill(tester)}',
-      );
+      // VD-29: the floating pill is removed from every page.
+      expect(find.byIcon(Icons.support_agent), findsNothing);
     });
   }
 }

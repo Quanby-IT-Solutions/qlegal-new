@@ -13304,14 +13304,6 @@
   "@othersHelpMe": {
     "description": "VD-26: the Others row that opens Help."
   },
-  "serviceSelectTitleLine1": "What service",
-  "@serviceSelectTitleLine1": {
-    "description": "VD-29 — first line of the heading on the client service sheet opened from the nav's + button."
-  },
-  "serviceSelectTitleLine2": "do you need?",
-  "@serviceSelectTitleLine2": {
-    "description": "VD-29 — second line of the heading on the client service sheet."
-  },
   "serviceSelectClose": "Close",
   "@serviceSelectClose": {
     "description": "VD-29 — accessible label of the X that closes the client service sheet."
@@ -13455,5 +13447,21 @@
   "requestDetailYourNotary": "Your notary",
   "@requestDetailYourNotary": {"description": "VD-29 approved request: label of the assigned notary card."},
   "reqQuoteSummaryTotal": "Total",
-  "@reqQuoteSummaryTotal": {"description": "VD-29 Review quote sheet: the bold total row of the fee summary."}
+  "@reqQuoteSummaryTotal": {"description": "VD-29 Review quote sheet: the bold total row of the fee summary."},
+  "reqQuotePaymentConfirmed": "Payment confirmed",
+  "@reqQuotePaymentConfirmed": {"description": "VD-29: card at the top of the quote sheet once the notary confirmed the direct payment."},
+  "reqQuoteWaitingForSession": "Waiting for the notary to start the session",
+  "@reqQuoteWaitingForSession": {"description": "VD-29: guide card under Payment confirmed."},
+  "reqQuoteJoinRen": "Join REN",
+  "@reqQuoteJoinRen": {"description": "VD-29: replaces Check again once the notary started the REN."},
+  "requestDetailEnpWaiting": "ENP is waiting for you",
+  "@requestDetailEnpWaiting": {"description": "VD-29: replaces the Approved by notary card once the REN started."},
+  "serviceFanNotarize": "Notarize",
+  "@serviceFanNotarize": {"description": "VD-29 mockup v3: left card of the + fan."},
+  "serviceFanNotarialRequest": "Notarial request",
+  "@serviceFanNotarialRequest": {"description": "VD-29 mockup v3: right card of the + fan, disabled."},
+  "serviceFanComingSoon": "Coming soon",
+  "@serviceFanComingSoon": {"description": "VD-29 mockup v3: caption under Notarial request."},
+  "serviceFanClose": "Close",
+  "@serviceFanClose": {"description": "VD-29 mockup v3: the nav centre button while the + fan is open."}
 }

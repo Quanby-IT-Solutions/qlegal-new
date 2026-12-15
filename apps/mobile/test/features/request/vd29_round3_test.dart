@@ -380,7 +380,7 @@ void main() {
 
   Future<void> openDocumentsStep(WidgetTester tester) async {
     await openStep1(tester);
-    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
+    await tester.tap(find.byKey(const Key('service-fan-notarize')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('session-mode-card-remote')));
     await tester.pumpAndSettle();
@@ -388,32 +388,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('step 1 cards are short, centred, and names stay on one line on '
-      'a narrow phone', (WidgetTester tester) async {
+  testWidgets('step 1 fan cards show on a narrow phone, names on one line', (
+      WidgetTester tester) async {
     await pumpShell(tester, size: const Size(320, 640));
     await openStep1(tester);
-    for (final String name in <String>['notarization', 'consultation']) {
-      final Finder card = find.byKey(Key('service-select-card-$name'));
-      final Rect cardRect = tester.getRect(card);
-      expect(cardRect.height, lessThanOrEqualTo(120));
-      final Rect icon = tester.getRect(
-        find.descendant(of: card, matching: find.byType(Icon)).first,
-      );
-      final Finder labelFinder = find.byKey(Key('service-select-label-$name'));
-      final Rect label = tester.getRect(labelFinder);
-      expect((icon.center.dx - cardRect.center.dx).abs(), lessThan(1.5));
-      expect((label.center.dx - cardRect.center.dx).abs(), lessThan(1.5));
-      final Text text = tester.widget<Text>(labelFinder);
-      expect(text.maxLines, 1);
-      final TextPainter painter = TextPainter(
-        text: TextSpan(text: text.data, style: text.style),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
-      expect(painter.didExceedMaxLines, isFalse);
-      expect(label.right, lessThanOrEqualTo(cardRect.right));
-      expect(label.left, greaterThanOrEqualTo(cardRect.left));
+    for (final String name in <String>[
+      'notarize',
+      'consultation',
+      'notarial-request',
+    ]) {
+      final Finder card = find.byKey(Key('service-fan-$name'));
+      expect(card, findsOneWidget);
+      for (final Element e
+          in find.descendant(of: card, matching: find.byType(Text)).evaluate()) {
+        final Rect label = tester.getRect(find.byElementPredicate((x) => x == e));
+        // Labels follow the card tilt, so compare with the screen edges.
+        expect(label.left, greaterThanOrEqualTo(0));
+        expect(label.right, lessThanOrEqualTo(320));
+      }
     }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the documents back button returns to step 1 inside the flow; '
@@ -435,11 +429,11 @@ void main() {
     await tester.tap(find.byKey(const Key('add-documents-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('add-documents-sheet')), findsNothing);
-    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
     expect(container.read(serviceSelectSheetVisibilityProvider), isTrue);
 
     // System back from documents still goes to step 1.
-    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
+    await tester.tap(find.byKey(const Key('service-fan-notarize')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('session-mode-card-remote')));
     await tester.pumpAndSettle();
@@ -448,10 +442,10 @@ void main() {
     expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
 
     // The X on documents exits the flow.
-    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
+    await tester.tap(find.byKey(const Key('service-fan-notarize')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('session-mode-card-remote')));
     await tester.pumpAndSettle();

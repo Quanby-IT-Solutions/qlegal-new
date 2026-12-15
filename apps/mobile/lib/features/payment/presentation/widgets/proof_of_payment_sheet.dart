@@ -323,17 +323,56 @@ class _ProofOfPaymentSheetState extends ConsumerState<ProofOfPaymentSheet> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: QButton.primary(
-                  key: const Key('proof-sheet-submit'),
-                  label: l10n.proofSheetSubmit,
-                  onPressed: _busy ? null : _submit,
-                  isLoading: _busy,
-                  loadingLabel: _phase == _Phase.uploading
-                      ? l10n.payExtUploading
-                      : l10n.payExtSending,
-                  disabledReason: _busy ? l10n.payExtSending : null,
-                  analyticsAction: 'external_payment_submit',
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                // VD-29: rounded like Decline, no arrow; a long label shrinks to one line.
+                child: SizedBox(
+                  height: 52,
+                  // QSingleTap: repeated taps submit once, as QButton did.
+                  child: QSingleTap(
+                    action: _busy ? null : _submit,
+                    builder: (BuildContext context, VoidCallback? activate) =>
+                        FilledButton(
+                          key: const Key('proof-sheet-submit'),
+                          onPressed: activate,
+                          style: FilledButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                          ),
+                          child: _busy
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          _phase == _Phase.uploading
+                                              ? l10n.payExtUploading
+                                              : l10n.payExtSending,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    l10n.proofSheetSubmit,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                  ),
+                                ),
+                        ),
+                  ),
                 ),
               ),
             ],
@@ -398,16 +437,10 @@ class QuoteDirectPaymentDetails extends StatelessWidget {
     final ExternalPaymentMethod? method = payment.method;
     final String? account = payment.accountNumber;
     final String? reference = payment.referenceNo;
-    final TextStyle? muted = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-
     return Column(
       key: const Key('quote-direct-payment'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text(l10n.payExtIntro, style: muted),
-        const SizedBox(height: 12),
         Container(
           key: const Key('quote-direct-payment-details'),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -416,7 +449,7 @@ class QuoteDirectPaymentDetails extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
-            children: <Widget>[
+            children: _separated(<Widget>[
               if (method != null)
                 _DetailRow(
                   label: l10n.payExtRowPayVia,
@@ -448,7 +481,7 @@ class QuoteDirectPaymentDetails extends StatelessWidget {
                 value: amountText,
                 emphasis: true,
               ),
-            ],
+            ]),
           ),
         ),
         if (payment.instructions != null) ...<Widget>[
@@ -483,6 +516,19 @@ class QuoteDirectPaymentDetails extends StatelessWidget {
     );
   }
 }
+
+/// VD-29: a separator between the pay-via card's rows, at about 40% opacity.
+List<Widget> _separated(List<Widget> rows) => <Widget>[
+  for (final (int i, Widget row) in rows.indexed) ...<Widget>[
+    if (i > 0)
+      Divider(
+        key: Key('quote-direct-payment-separator-$i'),
+        height: 1,
+        color: AppSemanticColors.borderSubtle.withValues(alpha: 0.4),
+      ),
+    row,
+  ],
+];
 
 class _DetailRow extends StatelessWidget {
   const _DetailRow({
