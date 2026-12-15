@@ -327,6 +327,11 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
 
   bool get _sessionStarted => _bookingStatus == 'in_session';
 
+  /// VD-29: payment is confirmed (request `approved`), whether or not the
+  /// notary has started the REN. The action is Join REN (disabled until
+  /// `in_session`), with no quote-locked helper.
+  bool _paidApproved(RequestDetail detail) => detail.status == 'approved';
+
   Future<void> _loadBookingStatus(RequestDetail detail) async {
     final String? id =
         detail.approvedAppointmentId ?? detail.quoteAppointmentId;
@@ -898,7 +903,8 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (!detail.hasQuote) ...<Widget>[
+              if (!detail.hasQuote &&
+                  !_paidApproved(detail)) ...<Widget>[
                 Text(
                   l10n.requestDetailQuoteLocked,
                   key: const Key('request-detail-quote-helper'),
@@ -959,7 +965,7 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
                           shape: const StadiumBorder(),
                         ),
                         child: Text(
-                          _sessionStarted
+                          _sessionStarted || _paidApproved(detail)
                               ? l10n.reqQuoteJoinRen
                               : l10n.requestDetailReviewQuote,
                         ),

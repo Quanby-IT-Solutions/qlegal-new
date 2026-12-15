@@ -38,8 +38,8 @@ Map<String, Object?> _request() {
   };
 }
 
-class _Adapter implements HttpClientAdapter {
-  _Adapter(this.bookingStatus);
+class Adapter implements HttpClientAdapter {
+  Adapter(this.bookingStatus);
   String bookingStatus;
   final List<String> paths = <String>[];
 
@@ -78,11 +78,11 @@ class _Adapter implements HttpClientAdapter {
   }
 }
 
-Future<_Adapter> pumpDetail(WidgetTester tester, String booking) async {
+Future<Adapter> pumpDetail(WidgetTester tester, String booking) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final _Adapter adapter = _Adapter(booking);
+  final Adapter adapter = Adapter(booking);
   final Dio dio = Dio()..httpClientAdapter = adapter;
   final GoRouter router = GoRouter(
     routes: <RouteBase>[
@@ -122,9 +122,9 @@ Future<_Adapter> pumpDetail(WidgetTester tester, String booking) async {
 
 void main() {
   testWidgets(
-    '#12 before the REN starts: Approved by notary and Review quote',
+    '#12 before the REN starts: Approved by notary and a disabled Join REN',
     (WidgetTester tester) async {
-      final _Adapter a = await pumpDetail(tester, 'confirmed');
+      final Adapter a = await pumpDetail(tester, 'confirmed');
       expect(
         a.paths.any((String p) => p.endsWith('/appointments/appt-1')),
         isTrue,
@@ -133,7 +133,16 @@ void main() {
         find.byKey(const Key('request-detail-enp-waiting-card')),
         findsNothing,
       );
-      expect(find.text('Join REN'), findsNothing);
+      // Add-on: Join REN shows disabled until the REN starts.
+      expect(find.text('Join REN'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('request-detail-review-quote')),
+            )
+            .onPressed,
+        isNull,
+      );
     },
   );
 
