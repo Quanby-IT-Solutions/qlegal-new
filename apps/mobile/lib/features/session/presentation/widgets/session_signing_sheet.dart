@@ -108,6 +108,9 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
   /// The site asked the user to sign in: the app's session was not accepted.
   bool _signInRequired = false;
 
+  /// Waiting on [QsignPages.storagePrimer] before the page itself is loaded.
+  bool _priming = false;
+
   /// [SessionSigningSheet.onFinished] has been called. The fallback can arrive as a
   /// navigation request *and* as a URL change; finishing twice would reconcile twice.
   bool _reported = false;
@@ -160,10 +163,18 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
           _finish(page);
         },
       );
+      final String? seed = QsignPages.storageScript(page);
+      _priming = seed != null;
       await web.setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (String _) => unawaited(_catchClose(web, page)),
-          onPageFinished: (String _) => unawaited(_catchClose(web, page)),
+          onPageFinished: (String _) {
+            if (_priming) {
+              unawaited(_prime(web, page, seed!));
+            } else {
+              unawaited(_catchClose(web, page));
+            }
+          },
           onNavigationRequest: (NavigationRequest request) {
             if (!request.isMainFrame) return NavigationDecision.navigate;
             return _inspect(request.url, page)
@@ -183,6 +194,23 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
         ),
       );
       if (!mounted || _loaded != page) return;
+      await web.loadRequest(
+        seed == null ? page : QsignPages.storagePrimer(page),
+      );
+      if (seed == null && mounted && _loaded == page) {
+        setState(() => _web = web);
+      }
+    } on Object {
+      if (mounted && _loaded == page) setState(() => _loadFailed = true);
+    }
+  }
+
+  /// Writes what the page reads on load, then loads it.
+  Future<void> _prime(WebViewController web, Uri page, String script) async {
+    if (!mounted || _loaded != page || !_priming) return;
+    try {
+      await web.runJavaScript(script);
+      _priming = false;
       await web.loadRequest(page);
       if (mounted && _loaded == page) setState(() => _web = web);
     } on Object {
@@ -247,6 +275,8 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
   /// Whether the view may go to [url], acting on what it means.
   bool _inspect(String url, Uri page) {
     if (!mounted || _loaded != page) return false;
+    // The primer is ours, not the page moving off itself.
+    if (Uri.tryParse(url) == QsignPages.storagePrimer(page)) return true;
     switch (QsignPages.classify(url, page: page)) {
       case QsignPageState.onPage:
         return true;

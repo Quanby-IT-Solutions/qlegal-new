@@ -15393,6 +15393,36 @@ abstract class AppL10n {
   /// **'Place the signature fields on the document.'**
   String get enpIenPlotIntro;
 
+  /// IEN — plot step for an in-house (QSign) document, before the button that opens the web session page.
+  ///
+  /// In en, this message translates to:
+  /// **'The IEN session page opens. Tap Plot signature fields, place them, tap Complete plotting, then close the page.'**
+  String get enpIenPlotQsignIntro;
+
+  /// IEN — why Open IEN session is disabled. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Review details and EDST in View Details first. Save the eDST details below to enable the session.'**
+  String get enpIenEdstRequired;
+
+  /// IEN — opens the BIR eDST receipt sheet while a receipt is unsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Add eDST details'**
+  String get enpIenEdstAdd;
+
+  /// IEN — opens the BIR eDST receipt sheet once saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit eDST details'**
+  String get enpIenEdstEdit;
+
+  /// IEN — the eDST list could not be read; a retry button follows.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the eDST details.'**
+  String get enpIenEdstLoadFailed;
+
   /// ENP in-person session (PAL-138) — button that opens the plotter.
   ///
   /// In en, this message translates to:

@@ -478,30 +478,31 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     )?.showSnackBar(SnackBar(content: Text(l10n.enpIenSignersSaved)));
   }, _Action.saveSigners);
 
-  /// Opens the QSIGN plotting page for the prepared session's document.
+  /// Opens the page that places this document's fields.
   ///
   /// The page saves and completes the fields itself, so nothing is recorded here; the
-  /// project is re-read whichever way the visit ended. **Only once the session is
-  /// prepared**: QSIGN's plotting page is keyed on the appointment, and before
-  /// preparation there is none, so the notary is told to place the fields on the web.
+  /// project is re-read whichever way the visit ended. A QSIGN document is placed on the
+  /// web's in-person workspace, before the session is prepared (the web's order: plot,
+  /// then finalize). Another provider's plotter is reachable here only once the session
+  /// has an appointment.
   Future<void> _plot() => _run(() async {
     final IenProject? project = _project;
-    final String? appointmentId = project?.appointmentId;
-    final String? documentFileId = project?.documentFileId;
-    if (appointmentId == null ||
-        appointmentId.isEmpty ||
-        documentFileId == null ||
-        documentFileId.isEmpty) {
+    final String appointmentId = project?.appointmentId ?? '';
+    final String documentFileId = project?.documentFileId ?? '';
+    final QsignPages pages = ref.read(qsignPagesProvider);
+    final Uri page;
+    if (project?.isQsign ?? false) {
+      page = pages.ienSession(widget.row.projectId);
+    } else if (appointmentId.isNotEmpty && documentFileId.isNotEmpty) {
+      page = pages.plot(
+        appointmentId: appointmentId,
+        documentFileId: documentFileId,
+        documentName: widget.row.title,
+      );
+    } else {
       setState(() => _info = context.l10n.enpIenPlotOnWeb);
       return;
     }
-    final Uri page = ref
-        .read(qsignPagesProvider)
-        .plot(
-          appointmentId: appointmentId,
-          documentFileId: documentFileId,
-          documentName: widget.row.title,
-        );
     await ref.read(plotterRunnerProvider)(context, page);
     if (!mounted) return;
     await _load();
@@ -668,7 +669,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
       else if (!signersReady)
         Text(l10n.enpIenPlotSaveFirst)
       else
-        Text(l10n.enpIenPlotIntro),
+        Text(p.isQsign ? l10n.enpIenPlotQsignIntro : l10n.enpIenPlotIntro),
       if (plotLocked)
         Text(l10n.enpIenPlotLocked)
       else

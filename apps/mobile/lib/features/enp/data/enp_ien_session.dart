@@ -120,6 +120,7 @@ class IenProject {
     required this.status,
     required this.signingMode,
     required this.signatories,
+    this.signingProvider,
     this.doconchainProjectUuid,
     this.appointmentId,
     this.documentFileId,
@@ -133,6 +134,7 @@ class IenProject {
     title: json['title'] as String? ?? '',
     status: json['status'] as String? ?? '',
     signingMode: json['signingMode'] as String? ?? 'live',
+    signingProvider: json['signingProvider'] as String?,
     doconchainProjectUuid: json['doconchainProjectUuid'] as String?,
     appointmentId: json['appointmentId'] as String?,
     documentFileId: json['documentFileId'] as String?,
@@ -152,6 +154,7 @@ class IenProject {
 
   /// `live` or `pre_signed`.
   final String signingMode;
+  final String? signingProvider;
   final String? doconchainProjectUuid;
   final String? appointmentId;
 
@@ -168,16 +171,22 @@ class IenProject {
   bool get plotDone => (plotCompletedAt ?? '').isNotEmpty;
   bool get prepared => (appointmentId ?? '').isNotEmpty;
 
+  /// The web's `isQsignSigningProvider`: signed in-house, so there is never a provider
+  /// project to create and the fields are placed on the web's own editor.
+  bool get isQsign => signingProvider == 'qsign';
+
+  bool get _hasSigningProject =>
+      isQsign || (doconchainProjectUuid ?? '').trim().isNotEmpty;
+
   /// A project the provider has no project for yet, and that nothing has moved past.
   /// The backend skips plotted and prepared ones when initiating (`isPlotReady`).
-  bool get needsPrepare =>
-      !prepared && !plotDone && (doconchainProjectUuid ?? '').trim().isEmpty;
+  bool get needsPrepare => !prepared && !plotDone && !_hasSigningProject;
   bool get linksSent => (principalSigningInviteSentAt ?? '').isNotEmpty;
 
   /// `plotReady` on the web card: a provider project exists and the project is still
   /// draft or pending, unless plotting already finished.
   bool get plotReady =>
-      (doconchainProjectUuid ?? '').trim().isNotEmpty &&
+      _hasSigningProject &&
       (status == 'draft' || status == 'pending_signatures' || plotDone);
 
   /// Live documents lock the signers once anyone has signed.

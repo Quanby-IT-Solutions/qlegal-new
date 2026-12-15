@@ -11,6 +11,8 @@
 /// Nothing here performs I/O, so every rule can be exercised directly.
 library;
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -110,6 +112,47 @@ class QsignPages {
       'documentName': documentName!.trim(),
     'returnTo': returnTo.wire,
   });
+
+  /// `/ien-session`, the web's in-person workspace, resumed on [projectId].
+  ///
+  /// The only page that places an IEN document's fields before the session is prepared:
+  /// `qsign-plot` is keyed on an appointment, which `finalize` creates and refuses to
+  /// create until the fields are placed. The query is read by [storageScript], not by
+  /// the web.
+  Uri ienSession(String projectId) => Uri(
+    scheme: portal.scheme,
+    host: portal.host,
+    port: portal.hasPort ? portal.port : null,
+    pathSegments: const <String>['ien-session'],
+    queryParameters: <String, String>{_resumeProject: projectId},
+  );
+
+  static const String _resumeProject = 'resumeProject';
+
+  /// A same-origin address that needs no sign-in, loaded first so [storageScript] can
+  /// run before the page's own code reads what it writes.
+  static Uri storagePrimer(Uri page) => Uri(
+    scheme: page.scheme,
+    host: page.host,
+    port: page.hasPort ? page.port : null,
+    pathSegments: const <String>['favicon.ico'],
+  );
+
+  /// What [page] needs in `sessionStorage` before it loads, or null when nothing: the
+  /// web's own "Resume" on an in-person session (`primeQuicksignProjectResume`).
+  static String? storageScript(Uri page) {
+    final String? id = page.queryParameters[_resumeProject];
+    if (_trimmed(page.path) != '/ien-session' || id == null || id.isEmpty) {
+      return null;
+    }
+    final String value = jsonEncode(<String, Object>{
+      'projectId': id,
+      'ienFromReview': true,
+      'sessionMode': 'in_person',
+    });
+    return "sessionStorage.setItem('qlegal-quicksign-wizard-session:v2',"
+        '${jsonEncode(value)});';
+  }
 
   /// What [url] means for a view that opened [page].
   ///
