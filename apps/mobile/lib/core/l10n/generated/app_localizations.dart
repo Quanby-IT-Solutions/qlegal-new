@@ -17964,8 +17964,8 @@ abstract class AppL10n {
   /// VD-29: replaces Check again once the notary started the REN.
   ///
   /// In en, this message translates to:
-  /// **'Join REN'**
-  String get reqQuoteJoinRen;
+  /// **'Join session'**
+  String get reqQuoteJoinSession;
 
   /// VD-29: replaces the Approved by notary card once the REN started.
   ///
@@ -17996,6 +17996,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Close'**
   String get serviceFanClose;
+
+  /// VD-29: card on the quote sheet after the proof is in, before the notary confirms it.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your notary to confirm your payment'**
+  String get reqQuoteWaitingForConfirmation;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

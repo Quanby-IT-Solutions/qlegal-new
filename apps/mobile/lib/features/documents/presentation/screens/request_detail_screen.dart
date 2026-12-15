@@ -966,7 +966,7 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
                         ),
                         child: Text(
                           _sessionStarted || _paidApproved(detail)
-                              ? l10n.reqQuoteJoinRen
+                              ? l10n.reqQuoteJoinSession
                               : l10n.requestDetailReviewQuote,
                         ),
                       ),

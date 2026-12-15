@@ -2978,10 +2978,11 @@
   "reqQuoteSummaryTotal": "Total",
   "reqQuotePaymentConfirmed": "Payment confirmed",
   "reqQuoteWaitingForSession": "Waiting for the notary to start the session",
-  "reqQuoteJoinRen": "Join REN",
   "requestDetailEnpWaiting": "ENP is waiting for you",
   "serviceFanNotarize": "Notarize",
   "serviceFanNotarialRequest": "Notarial request",
   "serviceFanComingSoon": "Coming soon",
-  "serviceFanClose": "Close"
+  "serviceFanClose": "Close",
+  "reqQuoteJoinSession": "«Jôîn séssîôn ng ang»",
+  "reqQuoteWaitingForConfirmation": "«Wáîtînég fôr yôûr nôtáry tô cônfîrm yôûr páymént ng ang»"
 }

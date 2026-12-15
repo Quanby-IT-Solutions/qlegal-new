@@ -10594,7 +10594,7 @@ class AppL10nEn extends AppL10n {
       'Waiting for the notary to start the session';
 
   @override
-  String get reqQuoteJoinRen => 'Join REN';
+  String get reqQuoteJoinSession => 'Join session';
 
   @override
   String get requestDetailEnpWaiting => 'ENP is waiting for you';
@@ -10610,6 +10610,10 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get serviceFanClose => 'Close';
+
+  @override
+  String get reqQuoteWaitingForConfirmation =>
+      'Waiting for your notary to confirm your payment';
 }
 
 /// The translations for English (`en_XA`).
@@ -21555,7 +21559,7 @@ class AppL10nEnXa extends AppL10nEn {
       'Waiting for the notary to start the session';
 
   @override
-  String get reqQuoteJoinRen => 'Join REN';
+  String get reqQuoteJoinSession => '«Jôîn séssîôn ng ang»';
 
   @override
   String get requestDetailEnpWaiting => 'ENP is waiting for you';
@@ -21571,4 +21575,8 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get serviceFanClose => 'Close';
+
+  @override
+  String get reqQuoteWaitingForConfirmation =>
+      '«Wáîtînég fôr yôûr nôtáry tô cônfîrm yôûr páymént ng ang»';
 }

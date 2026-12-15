@@ -69,6 +69,7 @@ class BookingQuoteScreen extends StatefulWidget {
     this.inSheet = false,
     this.directConfirmed = false,
     this.sessionStarted = false,
+    this.bookingStatus,
     this.onJoinRen,
     this.directPayment,
     this.onSubmitProof,
@@ -104,6 +105,10 @@ class BookingQuoteScreen extends StatefulWidget {
 
   /// VD-29: the booked appointment is `in_session`: the notary started the REN.
   final bool sessionStarted;
+
+  /// VD-29: the booked appointment's status (GET /appointments/{id}). Join session
+  /// is enabled only while it is `in_session`.
+  final String? bookingStatus;
 
   /// Opens the session lobby. Null where the caller cannot navigate.
   final VoidCallback? onJoinRen;
@@ -280,15 +285,21 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     /// came from `onPressed` and `disabledReason` being computed separately and
     /// disagreeing; this keeps going — the label, the handler, the spinner and the reason
     /// are all resolved together, per control, from the same facts.
-    final ({Widget primary, Widget? secondary}) actions = widget.directConfirmed
-        ? _confirmedDirectActions(l10n, running: running, elsewhere: elsewhere)
+    final bool proofWaiting =
+        !widget.directConfirmed &&
+        widget.directPayment?.proofStatus == ExternalProofStatus.submitted;
+    final bool afterProof = widget.directConfirmed || proofWaiting;
+    final ({Widget primary, Widget? secondary}) actions = afterProof
+        ? _afterProofActions(l10n, running: running, elsewhere: elsewhere)
         : widget.isAccepted
         ? _settledActions(l10n, running: running, elsewhere: elsewhere)
         : _decidingActions(l10n, running: running, elsewhere: elsewhere);
     // Side by side only in the Review quote sheet; the full page keeps the
     // stacked layout the tablet width check measures.
     final bool sideBySide =
-        widget.inSheet && !widget.isAccepted && actions.secondary != null;
+        widget.inSheet &&
+        (!widget.isAccepted || afterProof) &&
+        actions.secondary != null;
 
     return QAnalyticsStep(
       flow: 'request',
@@ -343,6 +354,10 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     : actions.primary,
                 secondaryAction: sideBySide ? null : actions.secondary,
                 children: <Widget>[
+                  if (proofWaiting) ...<Widget>[
+                    const _WaitingForConfirmationCard(),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
                   if (widget.directConfirmed) ...<Widget>[
                     const _PaymentConfirmedCard(),
                     const SizedBox(height: AppSpacing.sm),
@@ -432,36 +447,41 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     );
   }
 
-  /// VD-29: once the notary confirmed the direct payment: Decline, and Check again until
-  /// the notary starts the REN, then Join REN.
-  ({Widget primary, Widget? secondary}) _confirmedDirectActions(
+  /// VD-29: from proof submission on: Cancel (the appointment cancel flow) on the
+  /// left and Join session on the right. There is no Check again; the socket and
+  /// the 10 s poll update the sheet.
+  ({Widget primary, Widget? secondary}) _afterProofActions(
     AppL10n l10n, {
     required QuoteAction? running,
     required String? elsewhere,
   }) {
-    final bool declining = running == QuoteAction.decline;
-    final bool checking = running == QuoteAction.checkPayment;
-    final bool join = widget.sessionStarted && widget.onJoinRen != null;
+    final bool cancelling =
+        running == QuoteAction.cancelBooking || running == QuoteAction.decline;
+    // Joinable is the appointment `in_session`, as the documents list's Join now
+    // (PlainStatus.sessionLive). Before confirmation, or once closed, disabled.
+    final bool joinable =
+        widget.directConfirmed &&
+        (widget.bookingStatus ?? (widget.sessionStarted ? 'in_session' : null)) ==
+            'in_session' &&
+        widget.onJoinRen != null;
+    final VoidCallback? cancel = widget.onCancelBooking;
     return (
       primary: _PillPrimaryButton(
-        key: Key(join ? 'booking-quote-join-ren' : 'booking-quote-proof-check'),
-        label: join ? l10n.reqQuoteJoinRen : l10n.payExtCheckAgain,
-        onPressed: join
-            ? widget.onJoinRen
-            : checking || elsewhere == null
-            ? widget.onCheckPayment
-            : null,
-        isLoading: !join && checking,
-        loadingLabel: checking ? l10n.reqQuotePayChecking : null,
-        disabledReason: checking || join ? null : elsewhere,
+        key: const Key('booking-quote-join-session'),
+        label: l10n.reqQuoteJoinSession,
+        onPressed: joinable && elsewhere == null ? widget.onJoinRen : null,
+        disabledReason: joinable ? elsewhere : null,
       ),
       secondary: _DeclineButton(
-        key: const Key('booking-quote-decline'),
-        label: l10n.reqQuoteCancel,
-        onPressed: declining || elsewhere == null ? widget.onCancel : null,
-        isLoading: declining,
-        loadingLabel: declining ? l10n.reqQuoteDeclining : null,
-        disabledReason: declining ? null : elsewhere,
+        key: const Key('booking-quote-cancel'),
+        label: l10n.commonCancel,
+        onPressed: cancel != null && (cancelling || elsewhere == null)
+            ? cancel
+            : null,
+        isLoading: cancelling,
+        loadingLabel: cancelling ? l10n.reqQuoteCancelBookingWorking : null,
+        disabledReason: cancelling ? null : elsewhere,
+        analyticsAction: 'request_booking_cancel_started',
       ),
     );
   }
@@ -733,8 +753,6 @@ extension on _BookingQuoteScreenState {
         (value?.hybridSetupNeedsConfirmation ?? false) && !_hybridConfirmed;
     final bool slotMissing =
         (value?.requiresSlot ?? false) && _chosenSlot == null;
-    final bool waiting = direct.proofStatus == ExternalProofStatus.submitted;
-    final bool checking = running == QuoteAction.checkPayment;
     final String? blocked = reading
         ? l10n.reqQuoteReadingAmount
         : elsewhere ??
@@ -744,16 +762,7 @@ extension on _BookingQuoteScreenState {
                   ? l10n.reqQuoteHybridConfirmFirst
                   : null);
     final Widget primary;
-    if (waiting) {
-      primary = _PillPrimaryButton(
-        key: const Key('booking-quote-proof-check'),
-        label: l10n.payExtCheckAgain,
-        onPressed: checking || elsewhere == null ? widget.onCheckPayment : null,
-        isLoading: checking,
-        loadingLabel: checking ? l10n.reqQuotePayChecking : null,
-        disabledReason: checking ? null : elsewhere,
-      );
-    } else if (blocked != null) {
+    if (blocked != null) {
       primary = _BlockedQuoteAction(
         label: direct.proofStatus == ExternalProofStatus.rejected
             ? l10n.proofSheetResubmit
@@ -1281,6 +1290,37 @@ class _PillPrimaryButton extends StatelessWidget {
 }
 
 /// VD-29: shown at the very top of the quote sheet once the notary confirmed the payment.
+/// VD-29: after the proof is in and before the notary confirms it.
+class _WaitingForConfirmationCard extends StatelessWidget {
+  const _WaitingForConfirmationCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Container(
+      key: const Key('booking-quote-waiting-confirmation'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(Icons.schedule, color: theme.colorScheme.primary),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              context.l10n.reqQuoteWaitingForConfirmation,
+              style: theme.textTheme.bodyLarge,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PaymentConfirmedCard extends StatelessWidget {
   const _PaymentConfirmedCard();
 

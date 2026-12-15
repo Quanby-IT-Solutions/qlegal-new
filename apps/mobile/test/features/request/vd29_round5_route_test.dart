@@ -131,7 +131,7 @@ Future<void> pumpRoute(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    '#8 Check again after the notary confirmed: no snackbar, no accept, '
+    '#8 the live poll after the notary confirmed: no snackbar, no accept, '
     'Payment confirmed card',
     (WidgetTester tester) async {
       reviewStatus = 'quote_sent';
@@ -139,10 +139,14 @@ void main() {
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
       expect(
         find.byKey(const Key('booking-quote-proof-check')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('booking-quote-waiting-confirmation')),
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const Key('booking-quote-proof-check')));
+      await tester.pump(const Duration(seconds: 11));
       await tester.pumpAndSettle();
       expect(find.text(l10n.reqQuotePayNotYet), findsNothing);
       expect(
@@ -153,7 +157,7 @@ void main() {
       // The notary confirms: the charge reads paid and the review turns approved.
       client.paid = true;
       reviewStatus = 'approved';
-      await tester.tap(find.byKey(const Key('booking-quote-proof-check')));
+      await tester.pump(const Duration(seconds: 11));
       await tester.pumpAndSettle();
       expect(find.text(l10n.reqQuotePayNotYet), findsNothing);
       expect(client.accepts, 0);
@@ -165,8 +169,8 @@ void main() {
   );
 
   testWidgets(
-    '#11 a socket event shows Join REN once the appointment is in_session, '
-    'and #13 Join REN opens the session lobby',
+    '#11 a socket event shows Join session once the appointment is in_session, '
+    'and #13 Join session opens the session lobby',
     (WidgetTester tester) async {
       reviewStatus = 'approved';
       await pumpRoute(tester);
@@ -175,13 +179,28 @@ void main() {
         find.byKey(const Key('booking-quote-payment-confirmed')),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('booking-quote-join-ren')), findsNothing);
+      // Join session shows, disabled until the appointment is in_session.
+      final Finder joinBefore = find.byKey(
+        const Key('booking-quote-join-session'),
+      );
+      expect(joinBefore, findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.descendant(
+                of: joinBefore,
+                matching: find.byType(FilledButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
 
       client.booking = 'in_session';
       client.paymentEndpointFails = true;
       events.add(1);
       await tester.pumpAndSettle();
-      final Finder join = find.byKey(const Key('booking-quote-join-ren'));
+      final Finder join = find.byKey(const Key('booking-quote-join-session'));
       expect(join, findsOneWidget);
       expect(
         find.byKey(const Key('booking-quote-payment-confirmed')),
@@ -194,7 +213,7 @@ void main() {
     },
   );
 
-  testWidgets('#11 the 10 s foreground poll shows Join REN', (
+  testWidgets('#11 the 10 s foreground poll shows Join session', (
     WidgetTester tester,
   ) async {
     reviewStatus = 'approved';
@@ -203,6 +222,6 @@ void main() {
     client.booking = 'in_session';
     await tester.pump(const Duration(seconds: 11));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('booking-quote-join-ren')), findsOneWidget);
+    expect(find.byKey(const Key('booking-quote-join-session')), findsOneWidget);
   });
 }

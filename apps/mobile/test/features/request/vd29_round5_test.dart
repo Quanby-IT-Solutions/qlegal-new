@@ -10,7 +10,7 @@ import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 
 /// VD-29 round 5: PayMongo off, rounded primary actions, confirmed direct payment,
-/// Join REN, and the pay-via card.
+/// Join session, and the pay-via card.
 QuotePayment status({
   List<String> available = const <String>[],
   bool external = false,
@@ -61,6 +61,8 @@ Future<void> pump(
   ExternalQuotePayment? directPayment,
   bool directConfirmed = false,
   bool sessionStarted = false,
+  String? bookingStatus,
+  VoidCallback? onCancelBooking,
   bool selectChannel = false,
   double bottomInset = 0,
 }) async {
@@ -95,6 +97,8 @@ Future<void> pump(
           onCheckPayment: () => checked++,
           directConfirmed: directConfirmed,
           sessionStarted: sessionStarted,
+          bookingStatus: bookingStatus,
+          onCancelBooking: onCancelBooking,
           onJoinRen: () => joined++,
         ),
       ),
@@ -191,13 +195,13 @@ void main() {
     },
   );
 
-  testWidgets('#7 Check again is a stadium', (WidgetTester tester) async {
+  testWidgets('#7 Join session is a stadium', (WidgetTester tester) async {
     await pump(
       tester,
       review(channel: 'external').withCharge(status(external: true)),
       directPayment: direct(proof: 'submitted'),
     );
-    final FilledButton b = filledUnder(tester, 'booking-quote-proof-check');
+    final FilledButton b = filledUnder(tester, 'booking-quote-join-session');
     expect(b.style?.shape?.resolve(<WidgetState>{}), isA<StadiumBorder>());
   });
 
@@ -211,10 +215,10 @@ void main() {
       bottomInset: 34,
     );
     final Rect decline = tester.getRect(
-      find.byKey(const Key('booking-quote-decline')),
+      find.byKey(const Key('booking-quote-cancel')),
     );
     final Rect check = tester.getRect(
-      find.byKey(const Key('booking-quote-proof-check')),
+      find.byKey(const Key('booking-quote-join-session')),
     );
     final double lowest = decline.bottom > check.bottom
         ? decline.bottom
@@ -282,14 +286,14 @@ void main() {
         lessThan(tester.getTopLeft(waiting).dy),
       );
       expect(
-        find.byKey(const Key('booking-quote-proof-check')),
+        find.byKey(const Key('booking-quote-join-session')),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('booking-quote-join-ren')), findsNothing);
+      expect(find.byKey(const Key('booking-quote-join-session')), findsOneWidget);
     },
   );
 
-  testWidgets('#11 REN started: Check again becomes Join REN', (
+  testWidgets('#11 REN started: Join session is enabled', (
     WidgetTester tester,
   ) async {
     await pump(
@@ -300,17 +304,106 @@ void main() {
       sessionStarted: true,
     );
     final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
-    expect(find.byKey(const Key('booking-quote-proof-check')), findsNothing);
-    final Finder join = find.byKey(const Key('booking-quote-join-ren'));
+    final Finder join = find.byKey(const Key('booking-quote-join-session'));
     expect(join, findsOneWidget);
     expect(
-      find.descendant(of: join, matching: find.text(l10n.reqQuoteJoinRen)),
+      find.descendant(of: join, matching: find.text(l10n.reqQuoteJoinSession)),
       findsOneWidget,
     );
-    final FilledButton b = filledUnder(tester, 'booking-quote-join-ren');
+    final FilledButton b = filledUnder(tester, 'booking-quote-join-session');
     expect(b.style?.shape?.resolve(<WidgetState>{}), isA<StadiumBorder>());
     await tester.tap(join);
     await tester.pump();
     expect(joined, 1);
   });
+
+  // VD-29 new round: after the proof is in, Cancel + Join session.
+  FilledButton? joinButton(WidgetTester tester) =>
+      filledUnder(tester, 'booking-quote-join-session');
+
+  testWidgets('after the proof is in, before confirmation: waiting-for-'
+      'confirmation card, Cancel + disabled Join session, no Check again', (
+    WidgetTester tester,
+  ) async {
+    int bookingCancels = 0;
+    await pump(
+      tester,
+      review(channel: 'external').withCharge(status(external: true)),
+      directPayment: direct(proof: 'submitted'),
+      onCancelBooking: () => bookingCancels++,
+    );
+    final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+    expect(
+      find.byKey(const Key('booking-quote-waiting-confirmation')),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.reqQuoteWaitingForConfirmation), findsOneWidget);
+    expect(find.text(l10n.payExtCheckAgain), findsNothing);
+    expect(find.byKey(const Key('booking-quote-proof-check')), findsNothing);
+    expect(find.text('Decline'), findsNothing);
+    final Finder cancel = find.byKey(const Key('booking-quote-cancel'));
+    final Finder join = find.byKey(const Key('booking-quote-join-session'));
+    expect(
+      find.descendant(of: cancel, matching: find.text(l10n.commonCancel)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: join, matching: find.text(l10n.reqQuoteJoinSession)),
+      findsOneWidget,
+    );
+    // Side by side: same row, Cancel on the left.
+    final Rect c = tester.getRect(cancel);
+    final Rect j = tester.getRect(join);
+    expect(c.center.dy, closeTo(j.center.dy, 0.5));
+    expect(c.right, lessThanOrEqualTo(j.left));
+    expect(joinButton(tester)!.onPressed, isNull);
+    expect(find.text('Join REN'), findsNothing);
+    await tester.tap(cancel);
+    await tester.pump();
+    expect(bookingCancels, 1);
+  });
+
+  testWidgets('confirmed, not in_session: Join session disabled; confirmed '
+      'and in_session: enabled; closed afterwards: disabled again', (
+    WidgetTester tester,
+  ) async {
+    await pump(
+      tester,
+      review(channel: 'external').withCharge(status(external: true)),
+      directPayment: direct(proof: 'submitted'),
+      directConfirmed: true,
+      bookingStatus: 'confirmed',
+    );
+    expect(joinButton(tester)!.onPressed, isNull);
+    expect(
+      find.byKey(const Key('booking-quote-payment-confirmed')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('booking-quote-waiting-session')),
+      findsOneWidget,
+    );
+
+    await pump(
+      tester,
+      review(channel: 'external').withCharge(status(external: true)),
+      directPayment: direct(proof: 'submitted'),
+      directConfirmed: true,
+      sessionStarted: true,
+      bookingStatus: 'in_session',
+    );
+    expect(joinButton(tester)!.onPressed, isNotNull);
+
+    for (final String closed in <String>['ended', 'completed', 'cancelled']) {
+      await pump(
+        tester,
+        review(channel: 'external').withCharge(status(external: true)),
+        directPayment: direct(proof: 'submitted'),
+        directConfirmed: true,
+        bookingStatus: closed,
+      );
+      expect(joinButton(tester)!.onPressed, isNull, reason: closed);
+    }
+  });
+
 }
