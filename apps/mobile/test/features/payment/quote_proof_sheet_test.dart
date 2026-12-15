@@ -326,7 +326,9 @@ void main() {
     );
     expect(find.text(l10n.proofSheetWaiting), findsOneWidget);
     expect(find.byKey(const Key('booking-quote-submit-proof')), findsNothing);
-    expect(find.byKey(const Key('booking-quote-proof-check')), findsOneWidget);
+    // VD-29: no Check again once the proof is in; Join session waits, disabled.
+    expect(find.byKey(const Key('booking-quote-proof-check')), findsNothing);
+    expect(find.byKey(const Key('booking-quote-join-session')), findsOneWidget);
   });
 
   testWidgets('QPROOF-T08: a submitted proof shows the waiting state', (
@@ -341,7 +343,9 @@ void main() {
     expect(find.text(l10n.proofSheetWaiting), findsOneWidget);
     expect(find.text(l10n.payExtSubmittedBody('REF-77')), findsOneWidget);
     expect(find.byKey(const Key('booking-quote-submit-proof')), findsNothing);
-    expect(find.byKey(const Key('booking-quote-proof-check')), findsOneWidget);
+    // VD-29: no Check again once the proof is in; Join session waits, disabled.
+    expect(find.byKey(const Key('booking-quote-proof-check')), findsNothing);
+    expect(find.byKey(const Key('booking-quote-join-session')), findsOneWidget);
   });
 
   testWidgets('QPROOF-T09: a rejected proof shows the reason and lets the '
@@ -411,6 +415,23 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('proof-sheet-submit')), findsOneWidget);
   });
+
+  testWidgets('VD-29: the Submit button is full width', (
+    WidgetTester tester,
+  ) async {
+    await pumpQuote(tester, direct: external());
+    await openSheet(tester);
+    final Rect sheet = tester.getRect(
+      find.byKey(const Key('proof-of-payment-sheet')),
+    );
+    final Rect submit = tester.getRect(
+      find.byKey(const Key('proof-sheet-submit')),
+    );
+    // 20 px padding on each side of the sheet.
+    expect(submit.left, closeTo(sheet.left + 20, 0.5));
+    expect(submit.right, closeTo(sheet.right - 20, 0.5));
+  });
+
 }
 
 class _Fakes {

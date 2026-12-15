@@ -325,8 +325,10 @@ class _ProofOfPaymentSheetState extends ConsumerState<ProofOfPaymentSheet> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                 // VD-29: rounded like Decline, no arrow; a long label shrinks to one line.
+                // VD-29: full width.
                 child: SizedBox(
                   height: 52,
+                  width: double.infinity,
                   // QSingleTap: repeated taps submit once, as QButton did.
                   child: QSingleTap(
                     action: _busy ? null : _submit,
