@@ -9097,6 +9097,23 @@ class AppL10nEn extends AppL10n {
   String get enpIenPlotIntro => 'Place the signature fields on the document.';
 
   @override
+  String get enpIenPlotQsignIntro =>
+      'The IEN session page opens. Tap Plot signature fields, place them, tap Complete plotting, then close the page.';
+
+  @override
+  String get enpIenEdstRequired =>
+      'Review details and EDST in View Details first. Save the eDST details below to enable the session.';
+
+  @override
+  String get enpIenEdstAdd => 'Add eDST details';
+
+  @override
+  String get enpIenEdstEdit => 'Edit eDST details';
+
+  @override
+  String get enpIenEdstLoadFailed => 'Could not load the eDST details.';
+
+  @override
   String get enpIenPlotButton => 'Place signature fields';
 
   @override
@@ -19954,6 +19971,24 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpIenPlotIntro =>
       '«Pļáçé ţĥé šîğñáţûřé fîéļðš ôñ ţĥé ðôçûméñţ. ng ang mga sa ay at»';
+
+  @override
+  String get enpIenPlotQsignIntro =>
+      '«Ţĥé ÎÉÑ šéššîôñ páğé ôpéñš. Ţáp Pļôţ šîğñáţûřé fîéļðš, pļáçé ţĥém, ţáp Çômpļéţé pļôţţîñğ, ţĥéñ çļôšé ţĥé páğé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpIenEdstRequired =>
+      '«Řévîéŵ ðéţáîļš áñð ÉÐŠŢ îñ Vîéŵ Ðéţáîļš fîřšţ. Šávé ţĥé éÐŠŢ ðéţáîļš béļôŵ ţô éñábļé ţĥé šéššîôñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpIenEdstAdd => '«Áðð éÐŠŢ ðéţáîļš ng ang»';
+
+  @override
+  String get enpIenEdstEdit => '«Éðîţ éÐŠŢ ðéţáîļš ng ang»';
+
+  @override
+  String get enpIenEdstLoadFailed =>
+      '«Çôûļð ñôţ ļôáð ţĥé éÐŠŢ ðéţáîļš. ng ang mga sa»';
 
   @override
   String get enpIenPlotButton => '«Pļáçé šîğñáţûřé fîéļðš ng ang mga»';

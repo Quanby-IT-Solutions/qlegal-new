@@ -303,6 +303,7 @@ void main() {
       WidgetTester tester, {
       required VoidCallback onFinished,
       VoidCallback? onClose,
+      Uri? open,
     }) => pumpComponentRaw(
       tester,
       ProviderScope(
@@ -316,13 +317,33 @@ void main() {
           ),
         ],
         child: SessionSigningSheet(
-          page: page,
+          page: open ?? page,
           refusal: null,
           onClose: onClose ?? () {},
           onFinished: onFinished,
         ),
       ),
     );
+
+    testWidgets('the IEN workspace is told which document before it loads', (
+      WidgetTester tester,
+    ) async {
+      final Uri ien = pages.ienSession('p1');
+      final Uri primer = QsignPages.storagePrimer(ien);
+      int finished = 0;
+      await pump(tester, open: ien, onFinished: () => finished++);
+      await tester.pumpAndSettle();
+      expect(platform.controller.loads.single.uri, primer);
+      // The primer is not the page moving off itself.
+      platform.navigation.goTo(primer.toString());
+      expect(finished, 0);
+
+      platform.navigation.pageFinished!(primer.toString());
+      await tester.pumpAndSettle();
+      expect(platform.controller.scripts.single, contains('p1'));
+      expect(platform.controller.loads.last.uri, ien);
+      expect(find.byKey(const Key('embedded-webview')), findsOneWidget);
+    });
 
     testWidgets('signs the page in, then opens it', (
       WidgetTester tester,

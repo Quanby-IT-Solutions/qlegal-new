@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
+import 'package:mobile/features/enp/presentation/enp_ien_entry.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -16,7 +16,6 @@ import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/app_typography.dart';
-import 'package:mobile/core/navigation/page_transitions.dart';
 
 /// Native counterpart of the web upload and appointment detail pages.
 /// Fetches the detail contract instead of treating a list snapshot as current data.
@@ -42,7 +41,7 @@ class EnpAppointmentDetailScreen extends ConsumerStatefulWidget {
 
 class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     with WidgetsBindingObserver {
-  EnpRecord? _row, _meeting;
+  EnpRecord? _row, _meeting, _ienReview;
   Map<String, EnpRecord> _children = {};
   String? _error;
 
@@ -91,6 +90,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           : widget.review
           ? null
           : row;
+      final ienReview = !widget.review && _isIenBooking(row)
+          ? await _linkedReview(row.id)
+          : null;
       final childIds = (meeting?.data['childAppointmentIds'] as List? ?? [])
           .whereType<String>();
       final children = await Future.wait(childIds.map(api.appointment));
@@ -103,6 +105,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           _ctc = ctc;
           _row = row;
           _meeting = meeting;
+          _ienReview = ienReview;
           _children = {for (final child in children) child.id: child};
           _error = null;
         });
@@ -113,6 +116,38 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       _fetching = false;
     }
   }
+
+  bool _isIenBooking(EnpRecord r) =>
+      r.text('sessionMode') == 'in_person' &&
+      !r.isConsultation &&
+      ['confirmed', 'in_session'].contains(r.status) &&
+      r.ownedBy(widget.profile.id);
+
+  /// The upload this booking pays for. The booking still shows when the list cannot be
+  /// read; only the shortcut is missing.
+  Future<EnpRecord?> _linkedReview(String appointmentId) async {
+    try {
+      final known = _ienReview?.id;
+      if (known != null) return await api.review(known);
+      return (await api.reviews())
+          .where(
+            (r) =>
+                r.text('approvedAppointmentId') == appointmentId ||
+                r.text('quoteAppointmentId') == appointmentId,
+          )
+          .firstOrNull;
+    } on Object {
+      return _ienReview;
+    }
+  }
+
+  /// `reviewIsReadyForEnpIenSession` on the web, for the assigned notary.
+  bool _ienReady(EnpRecord r) =>
+      r.status == 'approved' &&
+      r.text('approvedPath') == 'quicksign' &&
+      r.ownedBy(widget.profile.id) &&
+      r.text('activeQuicksignProjectId').isNotEmpty &&
+      !r.flag('notarizationComplete');
 
   Future<void> _act(Future<void> Function() action) async {
     if (_busy) return;
@@ -545,29 +580,24 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 child: Text(context.l10n.enpDetailPrepareLobby),
               ),
           ],
-        if (widget.review &&
-            r.status == 'approved' &&
-            r.text('approvedPath') == 'quicksign' &&
-            r.ownedBy(widget.profile.id) &&
-            r.text('activeQuicksignProjectId').isNotEmpty)
-          FilledButton(
-            onPressed: _busy || !allowedFor(r)
-                ? null
-                : () async {
-                    await Navigator.of(context, rootNavigator: true).push<void>(
-                      QPage.imperative<void>(
-                        builder: (_) => Theme(
-data: EnpTheme.from(Theme.of(context)),
-child: EnpIenSessionScreen(
-                          sessionEnpEmail: widget.profile.email,
-                          reviewRequestId: r.id,
-                        ),
-),
-                      ),
-                    );
-                    if (mounted) await _load();
-                  },
-            child: Text(context.l10n.enpDetailOpenIenSession),
+        if (widget.review && _ienReady(r))
+          EnpIenEntry(
+            key: ValueKey('ien-${r.id}'),
+            review: r,
+            sessionEnpEmail: widget.profile.email,
+            enabled: !_busy && allowedFor(r),
+            onChanged: _load,
+          ),
+        // The web offers it on the paid IEN booking too.
+        if (!widget.review && _ienReview != null && _ienReady(_ienReview!))
+          EnpIenEntry(
+            key: ValueKey('ien-${_ienReview!.id}'),
+            review: _ienReview!,
+            sessionEnpEmail: widget.profile.email,
+            enabled: !_busy && allowedFor(_ienReview!),
+            // A session already live was prepared, so nothing is left to gate.
+            gated: r.status == 'confirmed',
+            onChanged: _load,
           ),
         if (!widget.review && r.status == 'quote_sent')
           OutlinedButton(
@@ -882,14 +912,10 @@ child: EnpIenSessionScreen(
           const SizedBox(height: AppSpacing.sm),
           Text(context.l10n.enpDetailNextStep(next(r))),
         ], description: status.$2),
-        card(
-          context.l10n.enpDetailDocuments,
-          [
-            for (final f in files) widget.fileBuilder(f),
-            if (files.isEmpty) Text(context.l10n.enpDetailNoDocuments),
-          ],
-          description: context.l10n.enpDetailFilesAttachedUpload,
-        ),
+        card(context.l10n.enpDetailDocuments, [
+          for (final f in files) widget.fileBuilder(f),
+          if (files.isEmpty) Text(context.l10n.enpDetailNoDocuments),
+        ], description: context.l10n.enpDetailFilesAttachedUpload),
       ],
     );
   }
@@ -993,11 +1019,9 @@ child: EnpIenSessionScreen(
               ? context.l10n.enpDetailCurrentPaymentReceiptAnd
               : context.l10n.enpDetailCurrentPaymentReceiptAnd2,
         ),
-        card(
-          context.l10n.enpDetailDocuments,
-          [Text(context.l10n.enpDetailDocsCurrentlyAttached(docLabel))],
-          description: context.l10n.enpDetailDocsAttached(docLabel),
-        ),
+        card(context.l10n.enpDetailDocuments, [
+          Text(context.l10n.enpDetailDocsCurrentlyAttached(docLabel)),
+        ], description: context.l10n.enpDetailDocsAttached(docLabel)),
       ],
     );
   }
