@@ -10591,6 +10591,19 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqQuoteSummaryTotal => 'Total';
+
+  @override
+  String get reqQuotePaymentConfirmed => 'Payment confirmed';
+
+  @override
+  String get reqQuoteWaitingForSession =>
+      'Waiting for the notary to start the session';
+
+  @override
+  String get reqQuoteJoinRen => 'Join REN';
+
+  @override
+  String get requestDetailEnpWaiting => 'ENP is waiting for you';
 }
 
 /// The translations for English (`en_XA`).
@@ -21533,4 +21546,17 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteSummaryTotal => 'Total';
+
+  @override
+  String get reqQuotePaymentConfirmed => 'Payment confirmed';
+
+  @override
+  String get reqQuoteWaitingForSession =>
+      'Waiting for the notary to start the session';
+
+  @override
+  String get reqQuoteJoinRen => 'Join REN';
+
+  @override
+  String get requestDetailEnpWaiting => 'ENP is waiting for you';
 }

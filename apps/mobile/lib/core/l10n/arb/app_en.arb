@@ -13455,5 +13455,13 @@
   "requestDetailYourNotary": "Your notary",
   "@requestDetailYourNotary": {"description": "VD-29 approved request: label of the assigned notary card."},
   "reqQuoteSummaryTotal": "Total",
-  "@reqQuoteSummaryTotal": {"description": "VD-29 Review quote sheet: the bold total row of the fee summary."}
+  "@reqQuoteSummaryTotal": {"description": "VD-29 Review quote sheet: the bold total row of the fee summary."},
+  "reqQuotePaymentConfirmed": "Payment confirmed",
+  "@reqQuotePaymentConfirmed": {"description": "VD-29: card at the top of the quote sheet once the notary confirmed the direct payment."},
+  "reqQuoteWaitingForSession": "Waiting for the notary to start the session",
+  "@reqQuoteWaitingForSession": {"description": "VD-29: guide card under Payment confirmed."},
+  "reqQuoteJoinRen": "Join REN",
+  "@reqQuoteJoinRen": {"description": "VD-29: replaces Check again once the notary started the REN."},
+  "requestDetailEnpWaiting": "ENP is waiting for you",
+  "@requestDetailEnpWaiting": {"description": "VD-29: replaces the Approved by notary card once the REN started."}
 }

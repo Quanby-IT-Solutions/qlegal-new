@@ -319,6 +319,35 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
   bool _foreground = true;
   bool _loading = false;
   bool _loadAgain = false;
+
+  /// VD-29: the booked appointment's status (GET /appointments/{id}); `in_session`
+  /// means the notary started the REN. Re-read with the request, on socket events and
+  /// by the 10 s foreground poll.
+  String? _bookingStatus;
+
+  bool get _sessionStarted => _bookingStatus == 'in_session';
+
+  Future<void> _loadBookingStatus(RequestDetail detail) async {
+    final String? id =
+        detail.approvedAppointmentId ?? detail.quoteAppointmentId;
+    if (id == null || !(detail.status == 'approved' || detail.hasQuote)) return;
+    try {
+      final Response<Object?> r = await ref
+          .read(dioProvider)
+          .get<Object?>(
+            '${ApiConstants.versionedUrl}/appointments/${Uri.encodeComponent(id)}',
+          );
+      final Object? body = r.data;
+      final String? status = body is Map<String, Object?>
+          ? body['status'] as String?
+          : null;
+      if (!mounted || status == _bookingStatus) return;
+      setState(() => _bookingStatus = status);
+    } on Object {
+      // Best-effort: the next refresh asks again.
+    }
+  }
+
   RequestEnpProfile? _enpProfile;
   String? _enpProfileFor;
 
@@ -436,6 +465,7 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
       }
       unawaited(_countPages(detail));
       unawaited(_loadEnpProfile(detail));
+      unawaited(_loadBookingStatus(detail));
     } on Object {
       if (mounted && _detail == null) setState(() => _failed = true);
     } finally {
@@ -529,6 +559,9 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
       ),
     );
   }
+
+  String? _sessionAppointment(RequestDetail detail) =>
+      detail.approvedAppointmentId ?? detail.quoteAppointmentId;
 
   /// Replace is offered once the notary has approved (pending) and before the quote:
   /// POST /document-review-requests/{id}/replace-file takes the client then
@@ -747,6 +780,7 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
         _StatusCard(
           detail: detail,
           enpProfile: _enpProfile,
+          sessionStarted: _sessionStarted,
         ),
       ],
     );
@@ -902,7 +936,17 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
                       height: 52,
                       child: FilledButton(
                         key: const Key('request-detail-review-quote'),
-                        onPressed: detail.hasQuote
+                        onPressed:
+                            _sessionStarted &&
+                                _sessionAppointment(detail) != null
+                            ? () => unawaited(
+                                context.push(
+                                  AppRoutes.sessionLobbyFor(
+                                    _sessionAppointment(detail)!,
+                                  ),
+                                ),
+                              )
+                            : detail.hasQuote
                             ? () => unawaited(
                                 _openQuoteLikeHome(detail).then((_) => _load()),
                               )
@@ -914,7 +958,11 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
                           disabledForegroundColor: AppPalette.white,
                           shape: const StadiumBorder(),
                         ),
-                        child: Text(l10n.requestDetailReviewQuote),
+                        child: Text(
+                          _sessionStarted
+                              ? l10n.reqQuoteJoinRen
+                              : l10n.requestDetailReviewQuote,
+                        ),
                       ),
                     ),
                   ),
@@ -1035,16 +1083,21 @@ class _TimerCard extends StatelessWidget {
 class _StatusCard extends StatelessWidget {
   const _StatusCard({
     required this.detail,
+    this.sessionStarted = false,
     this.enpProfile,
   });
 
   final RequestDetail detail;
   final RequestEnpProfile? enpProfile;
+  final bool sessionStarted;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    if (sessionStarted) {
+      return const _EnpWaitingCard();
+    }
     if (detail.approvedByNotary) {
       final String name = (detail.enpName ?? enpProfile?.displayName ?? '')
           .trim();
@@ -1100,6 +1153,42 @@ class _StatusCard extends StatelessWidget {
                   ),
                 ],
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// VD-29: the REN has started (appointment `in_session`): replaces the approved card.
+class _EnpWaitingCard extends StatelessWidget {
+  const _EnpWaitingCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    const Color green = _RequestDetailScreenState.green;
+    return Container(
+      key: const Key('request-detail-enp-waiting-card'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: green.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: green.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(Icons.videocam_outlined, color: green, size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              context.l10n.requestDetailEnpWaiting,
+              key: const Key('request-detail-enp-waiting'),
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: green,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],

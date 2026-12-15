@@ -67,6 +67,9 @@ class BookingQuoteScreen extends StatefulWidget {
     this.onQuoteExpired,
     this.onSelectPaymentChannel,
     this.inSheet = false,
+    this.directConfirmed = false,
+    this.sessionStarted = false,
+    this.onJoinRen,
     this.directPayment,
     this.onSubmitProof,
     this.directAmountDuePhp,
@@ -94,6 +97,16 @@ class BookingQuoteScreen extends StatefulWidget {
   /// VD-29 redesign: drawn inside the Review quote bottom sheet (handle, title, X)
   /// instead of the full page (back arrow and brand).
   final bool inSheet;
+
+  /// VD-29: the notary confirmed the client's direct payment (the charge's `paid`, or
+  /// the review request `approved`). Shows the Payment confirmed card and the guide.
+  final bool directConfirmed;
+
+  /// VD-29: the booked appointment is `in_session`: the notary started the REN.
+  final bool sessionStarted;
+
+  /// Opens the session lobby. Null where the caller cannot navigate.
+  final VoidCallback? onJoinRen;
 
   /// Called once when [BookingQuote.expiresAt] passes with the quote unpaid (FLOW-3).
   final VoidCallback? onQuoteExpired;
@@ -177,8 +190,12 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
 
   /// The picked channel when it is still offered, else the first one offered.
   QuotePaymentChannel? get _channel {
-    final List<QuotePaymentChannel> offered =
-        widget.quote?.availablePaymentChannels ?? const <QuotePaymentChannel>[];
+    final List<QuotePaymentChannel> offered = <QuotePaymentChannel>[
+      for (final QuotePaymentChannel c
+          in widget.quote?.availablePaymentChannels ??
+              const <QuotePaymentChannel>[])
+        if (paymongoEnabledForClients || c != QuotePaymentChannel.paymongo) c,
+    ];
     final QuotePaymentChannel? picked = _pickedChannel;
     if (picked != null && offered.contains(picked)) return picked;
     return offered.isEmpty ? null : offered.first;
@@ -263,7 +280,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     /// came from `onPressed` and `disabledReason` being computed separately and
     /// disagreeing; this keeps going — the label, the handler, the spinner and the reason
     /// are all resolved together, per control, from the same facts.
-    final ({Widget primary, Widget? secondary}) actions = widget.isAccepted
+    final ({Widget primary, Widget? secondary}) actions = widget.directConfirmed
+        ? _confirmedDirectActions(l10n, running: running, elsewhere: elsewhere)
+        : widget.isAccepted
         ? _settledActions(l10n, running: running, elsewhere: elsewhere)
         : _decidingActions(l10n, running: running, elsewhere: elsewhere);
     // Side by side only in the Review quote sheet; the full page keeps the
@@ -310,6 +329,7 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
               ),
             Expanded(
               child: QFormLayout(
+                pinActionsToBottom: widget.inSheet,
                 primaryAction: sideBySide
                     ? Row(
                         key: const Key('booking-quote-actions-row'),
@@ -323,6 +343,12 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     : actions.primary,
                 secondaryAction: sideBySide ? null : actions.secondary,
                 children: <Widget>[
+                  if (widget.directConfirmed) ...<Widget>[
+                    const _PaymentConfirmedCard(),
+                    const SizedBox(height: AppSpacing.sm),
+                    const _WaitingForSessionCard(),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
                   if (!widget.inSheet) ...<Widget>[
                     Text(
                       consultation ? l10n.reqEyebrowNeutral : l10n.reqEyebrow,
@@ -406,6 +432,40 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     );
   }
 
+  /// VD-29: once the notary confirmed the direct payment: Decline, and Check again until
+  /// the notary starts the REN, then Join REN.
+  ({Widget primary, Widget? secondary}) _confirmedDirectActions(
+    AppL10n l10n, {
+    required QuoteAction? running,
+    required String? elsewhere,
+  }) {
+    final bool declining = running == QuoteAction.decline;
+    final bool checking = running == QuoteAction.checkPayment;
+    final bool join = widget.sessionStarted && widget.onJoinRen != null;
+    return (
+      primary: _PillPrimaryButton(
+        key: Key(join ? 'booking-quote-join-ren' : 'booking-quote-proof-check'),
+        label: join ? l10n.reqQuoteJoinRen : l10n.payExtCheckAgain,
+        onPressed: join
+            ? widget.onJoinRen
+            : checking || elsewhere == null
+            ? widget.onCheckPayment
+            : null,
+        isLoading: !join && checking,
+        loadingLabel: checking ? l10n.reqQuotePayChecking : null,
+        disabledReason: checking || join ? null : elsewhere,
+      ),
+      secondary: _DeclineButton(
+        key: const Key('booking-quote-decline'),
+        label: l10n.reqQuoteCancel,
+        onPressed: declining || elsewhere == null ? widget.onCancel : null,
+        isLoading: declining,
+        loadingLabel: declining ? l10n.reqQuoteDeclining : null,
+        disabledReason: declining ? null : elsewhere,
+      ),
+    );
+  }
+
   /// The action area once the price is settled (`WN-243`).
   ///
   /// **The two controls that acted are gone, not greyed.** Accepting settles the price both
@@ -424,8 +484,6 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
       primary: QButton.primary(
         key: const Key('booking-quote-done'),
         label: l10n.commonContinue,
-        icon: Icons.arrow_forward,
-        iconAlignment: IconAlignment.end,
         onPressed: elsewhere == null ? widget.onBack : null,
         disabledReason: elsewhere,
         analyticsAction: 'request_quote_settled_continue',
@@ -577,11 +635,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
 
     final Widget primary = blocked != null
         ? _BlockedQuoteAction(label: label, reason: blocked)
-        : QButton.primary(
+        : _PillPrimaryButton(
             key: const Key('booking-quote-action'),
             label: label,
-            icon: Icons.arrow_forward,
-            iconAlignment: IconAlignment.end,
             onPressed: run,
             isLoading: busy,
             loadingLabel: working
@@ -589,7 +645,6 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                 : reading
                 ? l10n.reqQuoteReadingAmount
                 : null,
-            analyticsAction: 'request_quote_accepted',
           );
 
     /// Why a lower-weight control is unavailable, or null when it is not.
@@ -690,14 +745,13 @@ extension on _BookingQuoteScreenState {
                   : null);
     final Widget primary;
     if (waiting) {
-      primary = QButton.secondary(
+      primary = _PillPrimaryButton(
         key: const Key('booking-quote-proof-check'),
         label: l10n.payExtCheckAgain,
         onPressed: checking || elsewhere == null ? widget.onCheckPayment : null,
         isLoading: checking,
         loadingLabel: checking ? l10n.reqQuotePayChecking : null,
         disabledReason: checking ? null : elsewhere,
-        analyticsAction: 'external_payment_check_again',
       );
     } else if (blocked != null) {
       primary = _BlockedQuoteAction(
@@ -707,13 +761,12 @@ extension on _BookingQuoteScreenState {
         reason: blocked,
       );
     } else {
-      primary = QButton.primary(
+      primary = _PillPrimaryButton(
         key: const Key('booking-quote-submit-proof'),
         label: direct.proofStatus == ExternalProofStatus.rejected
             ? l10n.proofSheetResubmit
             : l10n.payExtSubmit,
         onPressed: widget.onSubmitProof,
-        analyticsAction: 'external_payment_open_proof_sheet',
       );
     }
     final bool declining = running == QuoteAction.decline;
@@ -754,15 +807,12 @@ extension on _BookingQuoteScreenState {
                   : null);
     final Widget primary = blocked != null
         ? _BlockedQuoteAction(label: l10n.reqQuoteAccept, reason: blocked)
-        : QButton.primary(
+        : _PillPrimaryButton(
             key: const Key('booking-quote-channel-continue'),
             label: l10n.reqQuoteAccept,
-            icon: Icons.arrow_forward,
-            iconAlignment: IconAlignment.end,
             onPressed: () => widget.onSelectPaymentChannel!(channel!),
             isLoading: saving,
             loadingLabel: saving ? l10n.reqQuoteChannelWorking : null,
-            analyticsAction: 'request_quote_channel_chosen',
           );
     final bool declining = running == QuoteAction.decline;
     return (
@@ -1007,6 +1057,10 @@ class _MethodRow extends StatelessWidget {
 /// consultation without it they are drawn greyed, "Not available for this notary"; a
 /// notarization never offers PayMongo, so they are not drawn. Other methods are drawn
 /// only when listed, in the server's order.
+/// VD-29: whether clients may pay by Card or QR Ph (PayMongo). Off for every notary
+/// for now; the rows stay visible, greyed as "Not available for this notary".
+const bool paymongoEnabledForClients = false;
+
 class _PaymentChannelChoice extends StatelessWidget {
   const _PaymentChannelChoice({
     required this.offered,
@@ -1026,7 +1080,11 @@ class _PaymentChannelChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final bool paymongo = offered.contains(QuotePaymentChannel.paymongo);
+    // VD-29: PayMongo (Card and QR Ph) is switched off for every notary for now.
+    // Turn [paymongoEnabledForClients] back on to offer it where the server lists it.
+    final bool paymongo =
+        paymongoEnabledForClients &&
+        offered.contains(QuotePaymentChannel.paymongo);
     final bool canTap = enabled;
 
     Widget paymongoRow(
@@ -1048,7 +1106,7 @@ class _PaymentChannelChoice extends StatelessWidget {
     );
 
     final List<Widget> rows = <Widget>[];
-    if (paymongo || consultation) {
+    if (paymongo || consultation || !paymongoEnabledForClients) {
       rows.add(
         paymongoRow(
           'booking-quote-channel-card',
@@ -1136,4 +1194,154 @@ class _BlockedQuoteAction extends StatelessWidget {
       analyticsAction: 'request_quote_accepted',
     ),
   );
+}
+
+/// VD-29: the quote sheet's primary action, rounded like [_DeclineButton] (a stadium),
+/// with no arrow. A label that does not fit on one line shrinks instead of wrapping.
+class _PillPrimaryButton extends StatelessWidget {
+  const _PillPrimaryButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.isLoading = false,
+    this.loadingLabel,
+    this.disabledReason,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool isLoading;
+  final String? loadingLabel;
+  final String? disabledReason;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final String text = isLoading ? (loadingLabel ?? label) : label;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          height: 52,
+          // QSingleTap: repeated taps run the action once, as QButton did.
+          child: QSingleTap(
+            action: isLoading ? null : onPressed,
+            builder: (BuildContext context, VoidCallback? activate) {
+              // The label takes the button's own colours (white, or the disabled grey),
+              // not labelLarge's blue, which failed contrast on the disabled fill.
+              final ButtonStyle filled =
+                  theme.filledButtonTheme.style ?? const ButtonStyle();
+              final Color labelColor =
+                  (activate == null
+                      ? filled.foregroundColor?.resolve(<WidgetState>{
+                          WidgetState.disabled,
+                        })
+                      : filled.foregroundColor?.resolve(<WidgetState>{})) ??
+                  theme.colorScheme.onPrimary;
+              return FilledButton(
+                onPressed: activate,
+                style: FilledButton.styleFrom(
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                child: isLoading && loadingLabel == null
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          text,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: labelColor,
+                          ),
+                        ),
+                      ),
+              );
+            },
+          ),
+        ),
+        if (disabledReason != null && onPressed == null && !isLoading)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xxs),
+            child: Text(
+              disabledReason!,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// VD-29: shown at the very top of the quote sheet once the notary confirmed the payment.
+class _PaymentConfirmedCard extends StatelessWidget {
+  const _PaymentConfirmedCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    const Color green = Color(0xFF1E9E5A);
+    return Container(
+      key: const Key('booking-quote-payment-confirmed'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: green.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: green.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(Icons.check_circle, color: green),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              context.l10n.reqQuotePaymentConfirmed,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: green,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// VD-29: the guide under Payment confirmed, as a card with an icon.
+class _WaitingForSessionCard extends StatelessWidget {
+  const _WaitingForSessionCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Container(
+      key: const Key('booking-quote-waiting-session'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(Icons.hourglass_top, color: theme.colorScheme.primary),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              context.l10n.reqQuoteWaitingForSession,
+              style: theme.textTheme.bodyLarge,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

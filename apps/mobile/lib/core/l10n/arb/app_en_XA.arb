@@ -2977,5 +2977,9 @@
   "requestDetailReplace": "Replace",
   "requestDetailTopTitle": "Request",
   "requestDetailYourNotary": "Your notary",
-  "reqQuoteSummaryTotal": "Total"
+  "reqQuoteSummaryTotal": "Total",
+  "reqQuotePaymentConfirmed": "Payment confirmed",
+  "reqQuoteWaitingForSession": "Waiting for the notary to start the session",
+  "reqQuoteJoinRen": "Join REN",
+  "requestDetailEnpWaiting": "ENP is waiting for you"
 }

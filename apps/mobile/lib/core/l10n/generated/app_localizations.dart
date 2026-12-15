@@ -17960,6 +17960,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Total'**
   String get reqQuoteSummaryTotal;
+
+  /// VD-29: card at the top of the quote sheet once the notary confirmed the direct payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment confirmed'**
+  String get reqQuotePaymentConfirmed;
+
+  /// VD-29: guide card under Payment confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the notary to start the session'**
+  String get reqQuoteWaitingForSession;
+
+  /// VD-29: replaces Check again once the notary started the REN.
+  ///
+  /// In en, this message translates to:
+  /// **'Join REN'**
+  String get reqQuoteJoinRen;
+
+  /// VD-29: replaces the Approved by notary card once the REN started.
+  ///
+  /// In en, this message translates to:
+  /// **'ENP is waiting for you'**
+  String get requestDetailEnpWaiting;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
