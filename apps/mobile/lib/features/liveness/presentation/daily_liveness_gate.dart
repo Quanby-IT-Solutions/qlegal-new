@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/liveness/data/daily_liveness_prompt_store.dart';
+import 'package:mobile/features/liveness/data/pending_daily_liveness_store.dart';
 import 'package:mobile/features/liveness/presentation/daily_liveness_controller.dart';
 import 'package:mobile/features/liveness/presentation/widgets/daily_liveness_prompt.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
@@ -23,6 +25,9 @@ import 'package:mobile/features/settings/presentation/screens/settings_route.dar
 ///
 /// Mounted inside `SupportScope` so FND-4's help still paints over the prompt, and inside
 /// `OperationalGate` so maintenance and forced-update screens are not interrupted by it.
+///
+/// **This widget is above the Navigator**, so its own `context` can neither show a dialog
+/// nor navigate. Both go through the router and its navigator key.
 class DailyLivenessGate extends ConsumerStatefulWidget {
   const DailyLivenessGate({super.key, required this.child});
 
@@ -59,10 +64,20 @@ class _DailyLivenessGateState extends ConsumerState<DailyLivenessGate>
   /// True while the prompt is on screen, so a rebuild cannot stack a second one.
   bool _showing = false;
 
+  /// Set once the user left the prompt to take the check or to read the card. Holds it
+  /// back until the app is next resumed, without the 24-hour snooze of "later".
+  bool _heldUntilResume = false;
+
+  late final GoRouter _router;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // A prompt held back on an excluded route, or removed by a redirect, gets its next
+    // chance on the next navigation.
+    _router = ref.read(appRouterProvider);
+    _router.routerDelegate.addListener(_schedulePrompt);
     // A cold start after the OS reclaimed the process mid-check: the attempt is on disk
     // and `resumed` will never fire for it, because nothing was ever paused.
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_settle()));
@@ -70,70 +85,122 @@ class _DailyLivenessGateState extends ConsumerState<DailyLivenessGate>
 
   @override
   void dispose() {
+    _router.routerDelegate.removeListener(_schedulePrompt);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_settle());
+    if (state == AppLifecycleState.resumed) unawaited(_settle(resumed: true));
   }
 
-  /// Asks the server what the provider decided, if an attempt is outstanding.
-  Future<void> _settle() async {
+  /// Asks the server what the provider decided, if an attempt is outstanding, and on a
+  /// resume re-reads the check: the day may have turned, or it was taken elsewhere.
+  Future<void> _settle({bool resumed = false}) async {
     if (!mounted) return;
+    final PendingDailyLivenessStore pending = ref.read(
+      pendingDailyLivenessStoreProvider,
+    );
+    final bool wasPending = pending.read() != null;
     await ref.read(dailyLivenessControllerProvider.notifier).finish();
+    if (!mounted) return;
+
+    if (resumed) {
+      _heldUntilResume = false;
+      if (ref.read(dailyLivenessControllerProvider).value?.isRequired ??
+          false) {
+        ref.invalidate(dailyLivenessControllerProvider);
+      }
+      _schedulePrompt();
+    }
+
+    // Web's callback page says how the check ended. Only once the server has decided.
+    if (!wasPending || pending.read() != null) return;
+    final DailyLiveness liveness = await ref.read(
+      dailyLivenessControllerProvider.future,
+    );
+    if (!mounted || !liveness.isRequired) return;
+    if (liveness.isComplete) {
+      _say(context.l10n.livenessDailyPassed);
+    } else if (liveness.wasRefused) {
+      _say(context.l10n.livenessDailyRefused);
+    }
   }
 
-  String get _location =>
-      ref.read(appRouterProvider).routerDelegate.currentConfiguration.uri.path;
+  void _say(String message) {
+    try {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 6)),
+      );
+    } on Object {
+      // No `Scaffold` is up yet to carry it. The card states the same result.
+    }
+  }
 
-  Future<void> _promptIfOwed(
-    DailyLiveness liveness,
-    UserProfile profile,
-  ) async {
-    if (_showing || !mounted) return;
-    if (!liveness.isOutstanding) return;
-    if (DailyLivenessGate.suppressesPrompt(_location)) return;
+  void _schedulePrompt() {
+    // After the frame: showing a dialog during build asserts.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => unawaited(_promptIfOwed()))
+      ..ensureVisualUpdate();
+  }
+
+  Future<void> _promptIfOwed() async {
+    if (!mounted || _showing || _heldUntilResume) return;
+
+    final AsyncValue<DailyLiveness> state = ref.read(
+      dailyLivenessControllerProvider,
+    );
+    final UserProfile? profile = ref.read(currentProfileProvider).value;
+    // A value being re-read is yesterday's answer; wait for the new one.
+    if (state.isLoading || profile == null) return;
+    if (!(state.value?.isOutstanding ?? false)) return;
+    if (DailyLivenessGate.suppressesPrompt(
+      _router.routerDelegate.currentConfiguration.uri.path,
+    )) {
+      return;
+    }
 
     final DailyLivenessPromptStore store = ref.read(
       dailyLivenessPromptStoreProvider,
     );
     if (store.isSnoozed(profile.id)) return;
 
-    setState(() => _showing = true);
-    final DailyLivenessPromptChoice? choice = await showDailyLivenessPrompt(
-      context,
-    );
+    final BuildContext? navigatorContext =
+        _router.routerDelegate.navigatorKey.currentContext;
+    if (navigatorContext == null || !navigatorContext.mounted) return;
+
+    _showing = true;
+    final DailyLivenessPromptChoice? choice;
+    try {
+      choice = await showDailyLivenessPrompt(navigatorContext);
+    } finally {
+      _showing = false;
+    }
     if (!mounted) return;
-    setState(() => _showing = false);
 
     switch (choice) {
-      case DailyLivenessPromptChoice.openSettings:
-        if (mounted) context.go(AppRoutes.settings);
       case DailyLivenessPromptChoice.later:
-      case null:
-        // `null` is a back gesture or a tap outside, which is the same intent as the
-        // button: not now. Snoozed either way, or the prompt returns on the next frame
-        // and the user cannot leave it (SF-26).
         await store.snooze(profile.id, now: DateTime.now());
+      case DailyLivenessPromptChoice.openSettings:
+        _heldUntilResume = true;
+        _router.go(AppRoutes.settings);
+      case DailyLivenessPromptChoice.started:
+        _heldUntilResume = true;
+      case DailyLivenessPromptChoice.passed:
+        break;
+      case null:
+        // Taken down by a redirect, not by the user, so nothing was declined.
+        _schedulePrompt();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final DailyLiveness? liveness = ref
-        .watch(dailyLivenessControllerProvider)
-        .value;
-    final UserProfile? profile = ref.watch(currentProfileProvider).value;
-
-    if (liveness != null && profile != null) {
-      // After the frame: showing a dialog during build asserts, and the prompt is a
-      // consequence of state rather than part of the tree.
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => unawaited(_promptIfOwed(liveness, profile)),
-      );
-    }
+    ref
+      ..watch(dailyLivenessControllerProvider)
+      ..watch(currentProfileProvider);
+    _schedulePrompt();
 
     return widget.child;
   }
