@@ -17523,18 +17523,6 @@ abstract class AppL10n {
   /// **'Help me'**
   String get othersHelpMe;
 
-  /// VD-29 — first line of the heading on the client service sheet opened from the nav's + button.
-  ///
-  /// In en, this message translates to:
-  /// **'What service'**
-  String get serviceSelectTitleLine1;
-
-  /// VD-29 — second line of the heading on the client service sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'do you need?'**
-  String get serviceSelectTitleLine2;
-
   /// VD-29 — accessible label of the X that closes the client service sheet.
   ///
   /// In en, this message translates to:
@@ -17984,6 +17972,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'ENP is waiting for you'**
   String get requestDetailEnpWaiting;
+
+  /// VD-29 mockup v3: left card of the + fan.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarize'**
+  String get serviceFanNotarize;
+
+  /// VD-29 mockup v3: right card of the + fan, disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial request'**
+  String get serviceFanNotarialRequest;
+
+  /// VD-29 mockup v3: caption under Notarial request.
+  ///
+  /// In en, this message translates to:
+  /// **'Coming soon'**
+  String get serviceFanComingSoon;
+
+  /// VD-29 mockup v3: the nav centre button while the + fan is open.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get serviceFanClose;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

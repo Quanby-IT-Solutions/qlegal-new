@@ -99,7 +99,7 @@ void main() {
   int selectedTab(WidgetTester tester) =>
       tester.widget<QNavBar>(find.byType(QNavBar)).selectedIndex;
 
-  Finder sheet() => find.byKey(const Key('service-select-sheet'));
+  Finder sheet() => find.byKey(const Key('service-fan-scrim'));
 
   Future<void> openSheet(WidgetTester tester) async {
     await tester.tap(find.text('upload'));
@@ -121,7 +121,7 @@ void main() {
   ) async {
     await pumpShell(tester);
     await openSheet(tester);
-    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
+    await tester.tap(find.byKey(const Key('service-fan-notarize')));
     await tester.pumpAndSettle();
     // VD-29: Notarization opens the session mode sheet; its Continue leads on.
     expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
@@ -140,14 +140,14 @@ void main() {
   ) async {
     final GoRouter router = await pumpShell(tester);
     await openSheet(tester);
-    await tester.tap(find.byKey(const Key('service-select-close')));
+    await tester.tapAt(const Offset(195, 120));
     await tester.pumpAndSettle();
 
     expect(sheet(), findsNothing);
     expect(location(router), AppRoutes.documents);
   });
 
-  testWidgets('the lawyer bottom nav is hidden while the sheet is open', (
+  testWidgets('the lawyer bottom nav stays visible while the cards are open', (
     WidgetTester tester,
   ) async {
     final GoRouter router = await pumpShell(tester);
@@ -161,8 +161,9 @@ void main() {
       ),
     );
     expect(vis, isNotEmpty);
-    expect(vis.every((Visibility v) => !v.visible), isTrue);
-    await tester.tap(find.byKey(const Key('service-select-close')));
+    // Mockup v3: the nav stays visible while the cards are open.
+    expect(vis.every((Visibility v) => v.visible), isTrue);
+    await tester.tapAt(const Offset(195, 120));
     await tester.pumpAndSettle();
     expect(sheet(), findsNothing);
     expect(location(router), AppRoutes.documents);

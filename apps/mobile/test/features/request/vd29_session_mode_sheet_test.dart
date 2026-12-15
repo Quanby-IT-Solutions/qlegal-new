@@ -119,7 +119,7 @@ void main() {
   Future<void> openDocumentsStep(WidgetTester tester) async {
     await tester.tap(find.byKey(QClientNavBar.createKey));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
+    await tester.tap(find.byKey(const Key('service-fan-notarize')));
     await tester.pumpAndSettle();
   }
 
@@ -176,7 +176,7 @@ void main() {
     final GoRouter router = await pumpShell(tester);
     await openDocumentsStep(tester);
     expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
-    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
     expect(find.byKey(const Key('add-documents-sheet')), findsNothing);
     expect(location(router), '/documents');
     final Rect sheet = tester.getRect(
@@ -195,12 +195,7 @@ void main() {
     );
     // Stacked, not side by side.
     expect(online.bottom, lessThanOrEqualTo(inPerson.top));
-    // Notarization is selected behind it, with its check.
-    expect(
-      find.byKey(const Key('service-select-check-notarization')),
-      findsOneWidget,
-    );
-    expect(navHidden(tester), isTrue);
+    expect(navHidden(tester), isFalse);
   });
 
   testWidgets('Continue stays disabled until an option is picked', (
@@ -248,13 +243,9 @@ void main() {
     await tester.tapAt(const Offset(195, 40));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
-    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
-    expect(
-      find.byKey(const Key('service-select-check-notarization')),
-      findsNothing,
-    );
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
     expect(location(router), '/documents');
-    expect(navHidden(tester), isTrue);
+    expect(navHidden(tester), isFalse);
   });
 
   testWidgets('swiping the mode sheet down closes only it and deselects', (
@@ -269,12 +260,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
-    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
-    expect(
-      find.byKey(const Key('service-select-check-notarization')),
-      findsNothing,
-    );
-    expect(navHidden(tester), isTrue);
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
+    expect(navHidden(tester), isFalse);
   });
 
   testWidgets('system Back closes only the mode sheet and deselects', (
@@ -285,11 +272,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
-    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
-    expect(
-      find.byKey(const Key('service-select-check-notarization')),
-      findsNothing,
-    );
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
   });
 
   testWidgets('system Back on documents returns to step 1, mode sheet closed', (
@@ -302,9 +285,9 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('add-documents-sheet')), findsNothing);
-    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
     expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
-    expect(navHidden(tester), isTrue);
+    expect(navHidden(tester), isFalse);
   });
 
   testWidgets('details Back returns to the documents step', (

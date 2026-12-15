@@ -100,23 +100,6 @@ void main() {
 
   String location(GoRouter r) => r.routerDelegate.currentConfiguration.uri.path;
 
-  double slideY(WidgetTester tester) => tester
-      .widget<SlideTransition>(find.byKey(const Key('service-select-slide')))
-      .position
-      .value
-      .dy;
-
-  Border cardBorder(WidgetTester tester, String purpose) {
-    final AnimatedContainer c = tester.widget<AnimatedContainer>(
-      find.descendant(
-        of: find.byKey(
-          Key('service-select-card-NAME'.replaceFirst('NAME', purpose)),
-        ),
-        matching: find.byType(AnimatedContainer),
-      ),
-    );
-    return (c.decoration! as BoxDecoration).border! as Border;
-  }
 
   /// VD-29 job C: the bottom nav is hidden (kept in the tree, not painted) while
   /// the + flow shows.
@@ -136,46 +119,31 @@ void main() {
     await pumpShell(tester);
     await openFromPlus(tester);
 
-    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
-    expect(find.text('What service'), findsOneWidget);
-    expect(find.text('do you need?'), findsOneWidget);
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
+    // mockup v3
+    expect(find.text('What service'), findsNothing);
+    expect(find.text('do you need?'), findsNothing);
+    expect(find.byKey(const Key('service-fan-notarize')), findsOneWidget);
+    expect(find.byKey(const Key('service-fan-consultation')), findsOneWidget);
+    expect(find.byKey(const Key('service-fan-notarial-request')), findsOneWidget);
     // VD-29 job B: the service cards carry no guide or helper text.
     expect(find.text('Online or in person'), findsNothing);
     expect(find.text('Talk to a lawyer'), findsNothing);
     expect(find.byKey(const Key('service-select-continue')), findsNothing);
     expect(find.text('Continue'), findsNothing);
-    expect(
-      find.byKey(const Key('service-select-check-notarization')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const Key('service-select-check-consultation')),
-      findsNothing,
-    );
-    expect(cardBorder(tester, 'notarization').top.width, 1);
-    // The sheet slides down from above the top edge.
-    expect(slideY(tester), 0);
-    // VD-29 job C: the bottom nav is hidden on the service sheet.
-    expect(navHidden(tester), isTrue);
+    // VD-29 mockup v3: the bottom nav stays visible while the cards are open.
+    expect(navHidden(tester), isFalse);
   });
 
-  testWidgets('tapping Notarization draws the 2px border and the check', (
+  testWidgets('tapping Notarize opens the session mode sheet', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester);
     await openFromPlus(tester);
 
-    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
+    await tester.tap(find.byKey(const Key('service-fan-notarize')));
     await tester.pumpAndSettle();
 
-    final Border chosen = cardBorder(tester, 'notarization');
-    expect(chosen.top.width, 2);
-    expect(chosen.top.color, AppTheme.light().colorScheme.primary);
-    expect(
-      find.byKey(const Key('service-select-check-notarization')),
-      findsOneWidget,
-    );
-    expect(cardBorder(tester, 'consultation').top.width, 1);
     expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
   });
 
@@ -188,11 +156,11 @@ void main() {
     ) async {
       final GoRouter router = await pumpShell(tester);
       await openFromPlus(tester);
-      await tester.tap(find.byKey(Key('service-select-card-$purpose')));
+      await tester.tap(find.byKey(Key('service-fan-$purpose')));
       await tester.pumpAndSettle();
 
       expect(location(router), AppRoutes.requestWizard);
-      expect(find.byKey(const Key('service-select-sheet')), findsNothing);
+      expect(find.byKey(const Key('service-fan-scrim')), findsNothing);
       final RequestDraft draft = await container.read(
         requestDraftControllerProvider.future,
       );
@@ -211,7 +179,7 @@ void main() {
       final GoRouter router = await pumpShell(tester);
       await openFromPlus(tester);
       await tester.tap(
-        find.byKey(const Key('service-select-card-notarization')),
+        find.byKey(const Key('service-fan-notarize')),
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
@@ -235,7 +203,7 @@ void main() {
     (WidgetTester tester) async {
       await pumpShell(tester, who: profile(identity: 'pending'));
       await openFromPlus(tester);
-      expect(find.byKey(const Key('service-select-sheet')), findsNothing);
+      expect(find.byKey(const Key('service-fan-scrim')), findsNothing);
       expect(find.byType(VerificationRequiredSheet), findsOneWidget);
     },
   );
@@ -245,7 +213,7 @@ void main() {
   ) async {
     await pumpShell(tester, who: profile(emailVerified: false));
     await openFromPlus(tester);
-    expect(find.byKey(const Key('service-select-sheet')), findsNothing);
+    expect(find.byKey(const Key('service-fan-scrim')), findsNothing);
   });
 
   Future<void> expectDismissLandsOnHome(
@@ -257,15 +225,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 140));
     // Mid-way through sliding back up, still on the tab it was opened from.
-    expect(slideY(tester), lessThan(0));
     expect(location(router), '/documents');
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('service-select-sheet')), findsNothing);
-    expect(location(router), AppRoutes.home);
-    expect(find.text('tab ${AppRoutes.home}'), findsOneWidget);
+    expect(find.byKey(const Key('service-fan-scrim')), findsNothing);
+    expect(location(router), '/documents');
+    expect(find.text('tab /documents'), findsOneWidget);
   }
 
-  testWidgets('X slides the sheet up, then lands on Home', (
+  testWidgets('X closes the cards and stays on the tab', (
     WidgetTester tester,
   ) async {
     final GoRouter router = await pumpShell(tester);
@@ -273,19 +240,19 @@ void main() {
     await expectDismissLandsOnHome(
       tester,
       router,
-      () => tester.tap(find.byKey(const Key('service-select-close'))),
+      () => tester.tap(find.byKey(const Key('client-nav-create'))),
     );
   });
 
-  testWidgets('a tap outside keeps the sheet open', (
+  testWidgets('a tap on the scrim closes the cards', (
     WidgetTester tester,
   ) async {
     final GoRouter router = await pumpShell(tester);
     await openFromPlus(tester);
     final String before = location(router);
-    await tester.tapAt(const Offset(195, 720));
+    await tester.tapAt(const Offset(195, 120));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('service-fan-scrim')), findsNothing);
     expect(location(router), before);
   });
 
@@ -297,7 +264,93 @@ void main() {
     final String before = location(router);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
     expect(location(router), before);
   });
+
+  // VD-29 mockup v3: + fan.
+  testWidgets('+ turns into X while the cards are open and back when closed', (
+    WidgetTester tester,
+  ) async {
+    await pumpShell(tester);
+    await openFromPlus(tester);
+    final Finder create = find.byKey(QClientNavBar.createKey);
+    expect(
+      find.descendant(of: create, matching: find.byIcon(Icons.close)),
+      findsOneWidget,
+    );
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('service-fan-scrim')), findsNothing);
+    expect(
+      find.descendant(of: create, matching: find.byIcon(Icons.add)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('cards sit on an arch: Notarize left, Consultation middle and '
+      'highest, Notarial request right', (WidgetTester tester) async {
+    await pumpShell(tester);
+    await openFromPlus(tester);
+    final Offset left = tester.getCenter(
+      find.byKey(const Key('service-fan-notarize')),
+    );
+    final Offset middle = tester.getCenter(
+      find.byKey(const Key('service-fan-consultation')),
+    );
+    final Offset right = tester.getCenter(
+      find.byKey(const Key('service-fan-notarial-request')),
+    );
+    expect(left.dx, lessThan(middle.dx));
+    expect(middle.dx, lessThan(right.dx));
+    expect(middle.dy, lessThan(left.dy));
+    expect(middle.dy, lessThan(right.dy));
+    expect(find.text('Notarize'), findsOneWidget);
+    expect(find.text('Consultation'), findsOneWidget);
+    expect(find.text('Notarial request'), findsOneWidget);
+  });
+
+  testWidgets('Notarial request is disabled, shows Coming soon, taps do '
+      'nothing', (WidgetTester tester) async {
+    final GoRouter router = await pumpShell(tester);
+    await openFromPlus(tester);
+    final String before = location(router);
+    final Finder card = find.byKey(const Key('service-fan-notarial-request'));
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byKey(const Key('service-fan-coming-soon')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('Coming soon')),
+      findsOneWidget,
+    );
+    final InkWell ink = tester.widget<InkWell>(
+      find.descendant(of: card, matching: find.byType(InkWell)),
+    );
+    expect(ink.onTap, isNull);
+    // The card key sits on its own Opacity.
+    expect(tester.widget<Opacity>(card).opacity, closeTo(0.45, 0.001));
+    await tester.tap(card, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
+    expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
+    expect(location(router), before);
+  });
+
+  testWidgets('the scrim blurs the background', (WidgetTester tester) async {
+    await pumpShell(tester);
+    expect(find.byType(BackdropFilter), findsNothing);
+    await openFromPlus(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('service-fan-scrim')),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsOneWidget,
+    );
+  });
+
 }
