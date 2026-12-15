@@ -10383,12 +10383,6 @@ class AppL10nEn extends AppL10n {
   String get serviceSelectTitleLine2 => 'do you need?';
 
   @override
-  String get serviceSelectNotarizationSubtitle => 'Online or in person';
-
-  @override
-  String get serviceSelectConsultationSubtitle => 'Talk to a lawyer';
-
-  @override
   String get serviceSelectClose => 'Close';
 
   @override
@@ -10456,10 +10450,7 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get sessionModeTitleLine1 => 'Choose your';
-
-  @override
-  String get sessionModeTitleLine2 => 'session mode';
+  String get sessionModeTitle => 'Choose your session mode';
 
   @override
   String get sessionModeOnlineSubtitle => 'Video call with your notary';
@@ -21326,13 +21317,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get serviceSelectTitleLine2 => '«ðô ÿôû ñééð? ng ang»';
 
   @override
-  String get serviceSelectNotarizationSubtitle =>
-      '«Ôñļîñé ôř îñ péřšôñ ng ang mga»';
-
-  @override
-  String get serviceSelectConsultationSubtitle => '«Ţáļķ ţô á ļáŵÿéř ng ang»';
-
-  @override
   String get serviceSelectClose => '«Çļôšé ng»';
 
   @override
@@ -21400,12 +21384,6 @@ class AppL10nEnXa extends AppL10nEn {
   String addDocumentsProgress(int percent, String status) {
     return '«$percent% · $status ng»';
   }
-
-  @override
-  String get sessionModeTitleLine1 => '«Çĥôôšé ÿôûř ng ang»';
-
-  @override
-  String get sessionModeTitleLine2 => '«šéššîôñ môðé ng ang»';
 
   @override
   String get sessionModeOnlineSubtitle =>
@@ -21501,4 +21479,55 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get preferredAppointmentPast =>
       '«Çĥôôšé áñ áppôîñţméñţ ţîmé ţĥáţ ĥášñ\'ţ páššéð ÿéţ. ng ang mga sa ay at»';
+
+  @override
+  String get requestDetailWaitingTitle =>
+      '«Ŵáîţîñğ fôř ñôţářÿ ţô áççépţ ng ang mga sa»';
+
+  @override
+  String get requestDetailHoursLeft =>
+      '«ĥôûřš ļéfţ ţô fîñð á ñôţářÿ ng ang mga»';
+
+  @override
+  String get requestDetailWaitingBody =>
+      '«Ŵé\'ļļ ñôţîfÿ ÿôû ôñçé á ñôţářÿ îš řéáðÿ. ng ang mga sa ay»';
+
+  @override
+  String get requestDetailApprovedChip => '«Áppřôvéð bÿ ñôţářÿ ng ang mga»';
+
+  @override
+  String get requestDetailApprovedNoName =>
+      '«Á ñôţářÿ áççépţéð ÿôûř řéqûéšţ. ng ang mga sa»';
+
+  @override
+  String get requestDetailLockedNote =>
+      '«Ðôçûméñţš çáñ\'ţ bé řémôvéð áfţéř áppřôváļ. ng ang mga sa ay»';
+
+  @override
+  String get requestDetailQuoteLocked =>
+      '«Řévîéŵ qûôţé ûñļôçķš ôñçé ţĥé ñôţářÿ šéñðš á qûôţé. ng ang mga sa ay at ito»';
+
+  @override
+  String get requestDetailReviewQuote => '«Řévîéŵ qûôţé ng ang»';
+
+  @override
+  String get requestDetailRemoveFailed =>
+      '«Ŵé çôûļðñ\'ţ řémôvé ţĥáţ ðôçûméñţ ĵûšţ ñôŵ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get requestDetailDownloaded => '«Šávéð ţô ÿôûř pĥôñé. ng ang mga»';
+
+  @override
+  String get requestDetailDownloadFailed =>
+      '«Ŵé çôûļðñ\'ţ šávé ţĥáţ ðôçûméñţ ĵûšţ ñôŵ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String requestDetailSentAt(String when) {
+    return '«Řéqûéšţ šéñţ $when ng ang»';
+  }
+
+  @override
+  String requestDetailApprovedBy(String name) {
+    return '«$name áççépţéð ÿôûř řéqûéšţ. ng ang mga»';
+  }
 }

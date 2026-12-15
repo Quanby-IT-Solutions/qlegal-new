@@ -91,7 +91,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
+    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
   }
 
@@ -133,24 +135,6 @@ void main() {
     );
     return vis.isNotEmpty && vis.every((Visibility v) => !v.visible);
   }
-
-  int selectedTabs(WidgetTester tester) {
-    return tester
-        .widgetList<Semantics>(
-          find.descendant(
-            of: find.byType(QClientNavBar),
-            matching: find.byType(Semantics),
-          ),
-        )
-        .where((Semantics s) => s.properties.selected ?? false)
-        .length;
-  }
-
-  double slideY(WidgetTester tester) => tester
-      .widget<SlideTransition>(find.byKey(const Key('service-select-slide')))
-      .position
-      .value
-      .dy;
 
   testWidgets(
     'cards are compact, with the eye left of the trash and a purpose field',
@@ -272,7 +256,9 @@ void main() {
     expect(navHidden(tester), isTrue);
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
+    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
     expect(navHidden(tester), isTrue);
     // Exiting brings the nav back on Home.

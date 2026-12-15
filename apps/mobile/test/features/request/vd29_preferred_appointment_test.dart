@@ -86,7 +86,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
+    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
   }
 
@@ -243,7 +245,7 @@ void main() {
     },
   );
 
-  testWidgets('sheet Continue saves the pick in UTC and goes to session mode', (
+  testWidgets('sheet Continue saves the pick in UTC and goes to details', (
     WidgetTester tester,
   ) async {
     await openSheet(tester);
@@ -252,7 +254,8 @@ void main() {
     await tester.tap(find.byKey(const Key('preferred-appointment-continue')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('preferred-appointment-sheet')), findsNothing);
-    expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('document-details-back')), findsOneWidget);
+    expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
 
     final RequestDraft draft = await container.read(
       requestDraftControllerProvider.future,

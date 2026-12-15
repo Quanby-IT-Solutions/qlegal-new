@@ -121,7 +121,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
+    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
   }
 
@@ -273,7 +275,7 @@ void main() {
     expect(find.byKey(const Key('add-documents-heading')), findsOneWidget);
   });
 
-  testWidgets('Continue goes on to the session mode sheet', (
+  testWidgets('Continue goes on to Document details after the appointment', (
     WidgetTester tester,
   ) async {
     final GoRouter router = await pumpShell(tester);
@@ -283,9 +285,10 @@ void main() {
     await tester.pumpAndSettle();
     await pickPreferredAppointment(tester);
 
-    // VD-29 B: the mode step is now a top sheet in the same overlay.
+    // VD-29: the session mode was chosen before documents, so details follow.
     expect(location(router), '/documents');
-    expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('document-details-back')), findsOneWidget);
+    expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
     expect(find.byKey(const Key('add-documents-sheet')), findsNothing);
   });
 

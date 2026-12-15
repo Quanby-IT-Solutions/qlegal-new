@@ -118,9 +118,6 @@ void main() {
     return (c.decoration! as BoxDecoration).border! as Border;
   }
 
-  FilledButton continueButton(WidgetTester tester) => tester
-      .widget<FilledButton>(find.byKey(const Key('service-select-continue')));
-
   /// VD-29 job C: the bottom nav is hidden (kept in the tree, not painted) while
   /// the + flow shows.
   bool navHidden(WidgetTester tester) {
@@ -133,7 +130,7 @@ void main() {
     return vis.isNotEmpty && vis.every((Visibility v) => !v.visible);
   }
 
-  testWidgets('+ opens the sheet, nothing selected, Continue disabled', (
+  testWidgets('+ opens the sheet, nothing selected, no Continue button', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester);
@@ -145,7 +142,8 @@ void main() {
     // VD-29 job B: the service cards carry no guide or helper text.
     expect(find.text('Online or in person'), findsNothing);
     expect(find.text('Talk to a lawyer'), findsNothing);
-    expect(continueButton(tester).onPressed, isNull);
+    expect(find.byKey(const Key('service-select-continue')), findsNothing);
+    expect(find.text('Continue'), findsNothing);
     expect(
       find.byKey(const Key('service-select-check-notarization')),
       findsNothing,
@@ -161,46 +159,36 @@ void main() {
     expect(navHidden(tester), isTrue);
   });
 
-  testWidgets('selecting a card draws the 2px border and the check', (
+  testWidgets('tapping Notarization draws the 2px border and the check', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester);
     await openFromPlus(tester);
 
-    await tester.tap(find.byKey(const Key('service-select-card-consultation')));
+    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
 
-    final Border chosen = cardBorder(tester, 'consultation');
+    final Border chosen = cardBorder(tester, 'notarization');
     expect(chosen.top.width, 2);
     expect(chosen.top.color, AppTheme.light().colorScheme.primary);
     expect(
-      find.byKey(const Key('service-select-check-consultation')),
+      find.byKey(const Key('service-select-check-notarization')),
       findsOneWidget,
     );
-    expect(cardBorder(tester, 'notarization').top.width, 1);
-    expect(continueButton(tester).onPressed, isNotNull);
-
-    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
-    await tester.pumpAndSettle();
-    expect(cardBorder(tester, 'notarization').top.width, 2);
-    expect(
-      find.byKey(const Key('service-select-check-consultation')),
-      findsNothing,
-    );
+    expect(cardBorder(tester, 'consultation').top.width, 1);
+    expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
   });
 
   for (final (String purpose, RequestStep first, AppointmentPurpose expected)
       in <(String, RequestStep, AppointmentPurpose)>[
         ('consultation', RequestStep.lawyer, AppointmentPurpose.consultation),
       ]) {
-    testWidgets('Continue with $purpose opens its flow past the purpose step', (
+    testWidgets('tapping $purpose opens its flow past the purpose step', (
       WidgetTester tester,
     ) async {
       final GoRouter router = await pumpShell(tester);
       await openFromPlus(tester);
       await tester.tap(find.byKey(Key('service-select-card-$purpose')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('service-select-continue')));
       await tester.pumpAndSettle();
 
       expect(location(router), AppRoutes.requestWizard);
@@ -218,7 +206,7 @@ void main() {
   }
 
   testWidgets(
-    'Continue with notarization shows the documents step inside the sheet',
+    'Notarization then a session mode shows the documents step in the sheet',
     (WidgetTester tester) async {
       final GoRouter router = await pumpShell(tester);
       await openFromPlus(tester);
@@ -226,7 +214,11 @@ void main() {
         find.byKey(const Key('service-select-card-notarization')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('service-select-continue')));
+      expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
+      expect(find.byKey(const Key('add-documents-sheet')), findsNothing);
+      await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('session-mode-continue')));
       await tester.pumpAndSettle();
 
       expect(location(router), '/documents');
@@ -285,27 +277,27 @@ void main() {
     );
   });
 
-  testWidgets('a tap outside slides the sheet up, then lands on Home', (
+  testWidgets('a tap outside keeps the sheet open', (
     WidgetTester tester,
   ) async {
     final GoRouter router = await pumpShell(tester);
     await openFromPlus(tester);
-    await expectDismissLandsOnHome(
-      tester,
-      router,
-      () => tester.tapAt(const Offset(195, 720)),
-    );
+    final String before = location(router);
+    await tester.tapAt(const Offset(195, 720));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(location(router), before);
   });
 
-  testWidgets('system Back slides the sheet up, then lands on Home', (
+  testWidgets('system Back on step 1 keeps the sheet open', (
     WidgetTester tester,
   ) async {
     final GoRouter router = await pumpShell(tester);
     await openFromPlus(tester);
-    await expectDismissLandsOnHome(
-      tester,
-      router,
-      () => tester.binding.handlePopRoute(),
-    );
+    final String before = location(router);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(location(router), before);
   });
 }

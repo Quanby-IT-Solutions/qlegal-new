@@ -495,15 +495,6 @@ class RequestWizardRoute extends ConsumerWidget {
           // VD-29 A: notarization documents were added in the sheet, so Back from the
           // mode step returns to Home with the sheet showing those documents again.
           // VD-29 B: Back from the step after mode returns to the mode sheet.
-          if (previous == RequestStep.mode &&
-              purpose == AppointmentPurpose.notarization &&
-              ref.read(serviceSelectEntryProvider) &&
-              ref.read(serviceSheetModeDoneProvider)) {
-            ref.read(serviceSheetModePhaseProvider.notifier).show();
-            ref.read(serviceSelectSheetVisibilityProvider.notifier).open();
-            context.go(AppRoutes.home);
-            return;
-          }
           if (previous == RequestStep.document &&
               purpose == AppointmentPurpose.notarization &&
               ref.read(serviceSelectEntryProvider)) {

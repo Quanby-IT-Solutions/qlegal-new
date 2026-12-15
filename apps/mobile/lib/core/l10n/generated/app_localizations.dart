@@ -17595,18 +17595,6 @@ abstract class AppL10n {
   /// **'do you need?'**
   String get serviceSelectTitleLine2;
 
-  /// VD-29 — subtitle of the Notarization card on the client service sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Online or in person'**
-  String get serviceSelectNotarizationSubtitle;
-
-  /// VD-29 — subtitle of the Consultation card on the client service sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Talk to a lawyer'**
-  String get serviceSelectConsultationSubtitle;
-
   /// VD-29 — accessible label of the X that closes the client service sheet.
   ///
   /// In en, this message translates to:
@@ -17715,17 +17703,11 @@ abstract class AppL10n {
   /// **'{percent}% · {status}'**
   String addDocumentsProgress(int percent, String status);
 
-  /// VD-29 B — first line of the heading on the session mode step in the top sheet.
+  /// VD-29 — title of the session mode bottom sheet opened after Notarization.
   ///
   /// In en, this message translates to:
-  /// **'Choose your'**
-  String get sessionModeTitleLine1;
-
-  /// VD-29 B — second line of the heading on the session mode step in the top sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'session mode'**
-  String get sessionModeTitleLine2;
+  /// **'Choose your session mode'**
+  String get sessionModeTitle;
 
   /// VD-29 B — subtitle of the Online card.
   ///

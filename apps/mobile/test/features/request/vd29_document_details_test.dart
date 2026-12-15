@@ -116,7 +116,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
+    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
   }
 
@@ -156,18 +158,6 @@ void main() {
     return vis.isNotEmpty && vis.every((Visibility v) => !v.visible);
   }
 
-  int selectedTabs(WidgetTester tester) {
-    return tester
-        .widgetList<Semantics>(
-          find.descendant(
-            of: find.byType(QClientNavBar),
-            matching: find.byType(Semantics),
-          ),
-        )
-        .where((Semantics s) => s.properties.selected ?? false)
-        .length;
-  }
-
   Future<void> openDetails(WidgetTester tester, int docs) async {
     await openDocumentsStep(tester);
     for (int n = 0; n < docs; n++) {
@@ -176,10 +166,6 @@ void main() {
     await tester.tap(find.byKey(const Key('add-documents-continue')));
     await tester.pumpAndSettle();
     await pickPreferredAppointment(tester);
-    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('session-mode-continue')));
-    await tester.pumpAndSettle();
   }
 
   String countText(WidgetTester tester) => tester

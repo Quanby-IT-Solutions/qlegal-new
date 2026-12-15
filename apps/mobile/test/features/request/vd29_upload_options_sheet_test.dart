@@ -86,7 +86,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
+    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
   }
 
@@ -115,6 +117,8 @@ void main() {
     await tester.tapAt(const Offset(195, 40));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('upload-options-sheet')), findsNothing);
+    // VD-29: an outside tap closes only the inner sheet, not the + flow.
+    expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
   });
 
   testWidgets('each option answers its existing source', (
