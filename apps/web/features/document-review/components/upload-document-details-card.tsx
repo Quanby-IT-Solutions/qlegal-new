@@ -1107,6 +1107,7 @@ export function UploadDocumentDetailsCard({
 	guided = false,
 	holdPurposeError = false,
 	mobileFlat = false,
+	hideUploaderNotSigner = false,
 	copySources,
 	onCopyFrom,
 	clientMinimal = false,
@@ -1129,6 +1130,11 @@ export function UploadDocumentDetailsCard({
 	 * documents sheet names the file) and "Who signs" is one row.
 	 */
 	mobileFlat?: boolean
+	/**
+	 * Secretary upload for a client: the secretary never signs, so the client's
+	 * "I'm not a signer of this document" choice is not offered (stays at its default, unticked).
+	 */
+	hideUploaderNotSigner?: boolean
 	/** Guided upload: expose `data-guide-field` anchors (`d{index}…`) on this card's fields. */
 	guided?: boolean
 	/** Guided upload: hold the Purpose "required" error until the client has left or confirmed the field. */
@@ -1262,7 +1268,7 @@ export function UploadDocumentDetailsCard({
 						anchor={anchor("party")}
 						notSignerAnchor={anchor("not-signer")}
 					/>
-				) : (
+				) : hideUploaderNotSigner ? null : (
 					<label
 						htmlFor={`${idPrefix}-not-signer`}
 						data-guide-field={anchor("not-signer")}

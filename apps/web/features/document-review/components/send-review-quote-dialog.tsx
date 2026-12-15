@@ -564,10 +564,17 @@ function BookingSendReviewQuoteDialog({
 		| { kind: "field"; fileObjectId: string; field: QuoteLineField }
 		| null
 	>(null)
+	// Secretaries have no ENP profile: prefill from the acting ENP's saved details (returned
+	// on the request only for the assigned ENP or a secretary who may act for them).
+	const viewerIsSecretary = profileQ.data?.role === "secretary"
 	const externalPaymentSetup = useEnpExternalPaymentSetup({
 		open,
-		saved: profileQ.data?.externalPaymentDetails,
+		saved: viewerIsSecretary
+			? request?.quoteEnpExternalPaymentDetails
+			: profileQ.data?.externalPaymentDetails,
 	})
+	// Secretary: show "Card or QR Ph (PayMongo)" only when the acting ENP's link is active.
+	const paymongoAvailable = viewerIsSecretary ? request?.quoteEnpPaymongoEnabled === true : true
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
@@ -2084,6 +2091,7 @@ function BookingSendReviewQuoteDialog({
 												disabled={sendPending}
 												error={signersError}
 												maxSigners={QUOTE_SIGNING_PARTIES_MAX}
+												uploadedOnBehalf={Boolean(request?.uploadedOnBehalfOfClient)}
 											/>
 										)
 										return (
@@ -2664,7 +2672,7 @@ function BookingSendReviewQuoteDialog({
 								<EnpClientPaymentOptionsPreview
 									isConsultation={isConsultationQuote}
 									allowCash={allowCashQuote}
-									paymongoAvailable
+									paymongoAvailable={paymongoAvailable}
 								/>
 								<EnpExternalPaymentSetupFields
 									state={externalPaymentSetup}

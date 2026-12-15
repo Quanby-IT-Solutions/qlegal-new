@@ -136,6 +136,7 @@ import {
 	sessionRoomGuestInvites,
 	subOrgs,
 	users,
+	auditEvents,
 	type CtcLetterSnapshot,
 } from "@repo/db/schema"
 
@@ -10761,6 +10762,61 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				if (await firmSubOrgIdForEnpUser(enpId)) firmEnpIds.add(enpId)
 			})
 		)
+		// Secretary uploads for a client: the secretary activity log records
+		// `secretary.createDocumentReview` with the new review id as its target.
+		const secretaryUploadedIds = new Set<string>()
+		if (rows.map(r => r.id).length > 0) {
+			try {
+				const auditRows = await db
+					.select({ targetId: auditEvents.targetId })
+					.from(auditEvents)
+					.where(
+						and(
+							inArray(auditEvents.targetId, rows.map(r => r.id)),
+							sql`${auditEvents.payload}->>'procedure' = 'secretary.createDocumentReview'`
+						)
+					)
+				for (const auditRow of auditRows) {
+					if (auditRow.targetId) secretaryUploadedIds.add(auditRow.targetId)
+				}
+			} catch {
+				// Best effort: without the log the request reads as a client upload.
+			}
+		}
+
+		// Send quote payment setup of the assigned ENP, for the ENP or a secretary acting for them.
+		const quoteSetupByEnpId = new Map<
+			string,
+			{ details: DocumentReviewRequest["quoteEnpExternalPaymentDetails"]; paymongo: boolean }
+		>()
+		if (viewerUserId && uniqueEnpIds.length > 0) {
+			const allowedEnpIds: string[] = []
+			for (const enpId of uniqueEnpIds) {
+				if (
+					enpId === viewerUserId ||
+					(await secretaryCanActForEnp(viewerUserId, enpId))
+				) {
+					allowedEnpIds.push(enpId)
+				}
+			}
+			if (allowedEnpIds.length > 0) {
+				const detailRows = await db
+					.select({
+						userId: enpProfiles.userId,
+						details: enpProfiles.externalPaymentDetails,
+					})
+					.from(enpProfiles)
+					.where(inArray(enpProfiles.userId, allowedEnpIds))
+				const detailsById = new Map(detailRows.map(r => [r.userId, r.details ?? null]))
+				for (const enpId of allowedEnpIds) {
+					quoteSetupByEnpId.set(enpId, {
+						details: detailsById.get(enpId) ?? null,
+						paymongo: await this.quotePaymongo.isEnpPaymongoLinked(enpId),
+					})
+				}
+			}
+		}
+
 		const policyByEnpId = new Map<string, string>()
 		if (uniqueEnpIds.length > 0) {
 			const policyRows = await db
@@ -11212,6 +11268,15 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 				claimToken: viewerUserId === row.clientUserId ? (row.claimToken ?? null) : null,
 				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				initiatedBy: row.initiatedBy ?? "client",
+				uploadedOnBehalfOfClient:
+					row.initiatedBy === "enp" || secretaryUploadedIds.has(row.id),
+				...(row.enpUserId && quoteSetupByEnpId.has(row.enpUserId)
+					? {
+							quoteEnpExternalPaymentDetails:
+								quoteSetupByEnpId.get(row.enpUserId)!.details ?? null,
+							quoteEnpPaymongoEnabled: quoteSetupByEnpId.get(row.enpUserId)!.paymongo,
+						}
+					: {}),
 				directEnpUserId: row.directEnpUserId ?? null,
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],

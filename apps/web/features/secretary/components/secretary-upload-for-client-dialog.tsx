@@ -480,6 +480,7 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 									lockedMode={sessionMode}
 									enpName={selectedEnp?.name}
 									disabled={createMutation.isPending}
+									hideUploaderNotSigner
 								/>
 							</div>
 						)}
@@ -594,6 +595,7 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 							lockedMode={sessionMode}
 							enpName={selectedEnp?.name}
 							disabled={createMutation.isPending}
+							hideUploaderNotSigner
 						/>
 					) : null}
 				</div>
