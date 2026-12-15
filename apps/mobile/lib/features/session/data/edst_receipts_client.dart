@@ -61,16 +61,20 @@ class EdstDocuments {
 /// `/appointments/{id}/edst-documents`. The appointment routes also answer for receipts
 /// held on the upload an IEN quote came from, so the lobby needs no second route.
 class EdstReceiptsClient {
-  const EdstReceiptsClient(this._dio);
+  const EdstReceiptsClient(this._dio, {this.resource = 'appointments'});
 
   final Dio _dio;
 
-  static String endpoint(String appointmentId) =>
-      '${ApiConstants.versionedUrl}/appointments/${Uri.encodeComponent(appointmentId)}/edst-documents';
+  /// `appointments`, or `document-review-requests` for an IEN upload, whose receipts
+  /// are saved against the review before there is a session.
+  final String resource;
+
+  static String endpoint(String id, [String resource = 'appointments']) =>
+      '${ApiConstants.versionedUrl}/$resource/${Uri.encodeComponent(id)}/edst-documents';
 
   Future<EdstDocuments> list(String appointmentId) async {
     final Object? body = (await _dio.get<Object?>(
-      endpoint(appointmentId),
+      endpoint(appointmentId, resource),
     )).data;
     final Object? rows = body is Map ? body['documents'] : null;
     if (body is! Map || rows is! List) {
@@ -97,7 +101,7 @@ class EdstReceiptsClient {
     String two(int v) => v.toString().padLeft(2, '0');
     final String atc = atcCode.trim().toUpperCase();
     await _dio.put<Object?>(
-      '${endpoint(appointmentId)}/${Uri.encodeComponent(fileObjectId)}',
+      '${endpoint(appointmentId, resource)}/${Uri.encodeComponent(fileObjectId)}',
       data: <String, Object?>{
         'transactionNo': transactionNo.trim(),
         'paidAt':
@@ -116,4 +120,13 @@ class EdstReceiptsClient {
 final Provider<EdstReceiptsClient> edstReceiptsClientProvider =
     Provider<EdstReceiptsClient>(
       (Ref ref) => EdstReceiptsClient(ref.watch(dioProvider)),
+    );
+
+/// The same receipts on an IEN upload, keyed by the review request id.
+final Provider<EdstReceiptsClient> reviewEdstReceiptsClientProvider =
+    Provider<EdstReceiptsClient>(
+      (Ref ref) => EdstReceiptsClient(
+        ref.watch(dioProvider),
+        resource: 'document-review-requests',
+      ),
     );
