@@ -79,12 +79,19 @@ class HttpNotaryDirectory implements NotaryDirectory {
       rating: (json['rating'] as num?)?.toDouble(),
       reviewCount: (json['reviewCount'] as num?)?.toInt(),
       legalSpecializations: _strings(json['legalSpecializations']),
+      avatarUrl: _stringOrNull(json['avatarUrl']),
+      isOnline: json['isOnline'] == true,
+      kind: _stringOrNull(json['kind']),
+      bionote: _stringOrNull(json['bionote']),
     );
   }
 
   /// `whereType<String>()`, not a cast: a cast throws on a number, and one malformed entry
   /// in a list must not take the whole directory with it — the defect found at OPS-1 and
   /// shared with NOT-1 (`WN-064`).
+  static String? _stringOrNull(Object? value) =>
+      value is String && value.trim().isNotEmpty ? value : null;
+
   static List<String> _strings(Object? value) =>
       value is List ? value.whereType<String>().toList() : const <String>[];
 }
@@ -172,6 +179,9 @@ class NotaryDirectoryCache {
     if (n.rating != null) 'rating': n.rating,
     if (n.reviewCount != null) 'reviewCount': n.reviewCount,
     'legalSpecializations': n.legalSpecializations,
+    if (n.avatarUrl != null) 'avatarUrl': n.avatarUrl,
+    if (n.kind != null) 'kind': n.kind,
+    if (n.bionote != null) 'bionote': n.bionote,
   };
 }
 
