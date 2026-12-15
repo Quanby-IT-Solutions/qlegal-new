@@ -23,6 +23,8 @@ import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart'
+    show currentProfileProvider;
 import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
@@ -50,10 +52,56 @@ class EnpAppointmentsScreen extends StatelessWidget {
   );
 }
 
+/// One review request or appointment on the ENP's detail screen, with the inbox's own
+/// actions, for a row opened from outside the inbox (the Documents list).
+class EnpRecordDetailScreen extends ConsumerWidget {
+  const EnpRecordDetailScreen({
+    super.key,
+    required this.id,
+    required this.review,
+  });
+  final String id;
+  final bool review;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<UserProfile?> profile = ref.watch(currentProfileProvider);
+    final UserProfile? held = profile.value;
+    if (held == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: profile.isLoading
+              ? const CircularProgressIndicator()
+              : TextButton(
+                  onPressed: () => ref.invalidate(currentProfileProvider),
+                  child: Text(context.l10n.shellRetryAction),
+                ),
+        ),
+      );
+    }
+    return Theme(
+      data: EnpTheme.from(Theme.of(context)),
+      child: _EnpAppointmentsBody(
+        profile: held,
+        initialTab: review ? 1 : 0,
+        detail: (id: id, review: review),
+      ),
+    );
+  }
+}
+
 /// ENP inbox. All data and mutations use the app's existing authenticated Dio.
 class _EnpAppointmentsBody extends ConsumerStatefulWidget {
-  const _EnpAppointmentsBody({required this.profile, required this.initialTab});
+  const _EnpAppointmentsBody({
+    required this.profile,
+    required this.initialTab,
+    this.detail,
+  });
   final int initialTab;
+
+  /// Set to show only that record's detail screen: no inbox is fetched or polled.
+  final ({String id, bool review})? detail;
   final UserProfile profile;
   @override
   ConsumerState<_EnpAppointmentsBody> createState() =>
@@ -108,6 +156,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     super.initState();
     _tab = widget.initialTab;
     WidgetsBinding.instance.addObserver(this);
+    if (widget.detail != null) return;
     unawaited(_load());
     _pollTimer = Timer.periodic(
       const Duration(seconds: 20),
@@ -152,6 +201,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   }
 
   Future<void> _load({bool silent = false}) async {
+    if (widget.detail != null) return;
     final generation = ++_generation;
     if (!widget.profile.isEnp || !widget.profile.appointmentsModuleEnabled) {
       if (mounted) setState(() => _loading = false);
@@ -238,12 +288,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     await Navigator.of(context, rootNavigator: true).push<void>(
       QPage.imperative<void>(
         builder: (_) => Theme(
-data: EnpTheme.from(Theme.of(context)),
-child: EnpIenSessionScreen(
-          sessionEnpEmail: widget.profile.email,
-          projectId: row.id,
+          data: EnpTheme.from(Theme.of(context)),
+          child: EnpIenSessionScreen(
+            sessionEnpEmail: widget.profile.email,
+            projectId: row.id,
+          ),
         ),
-),
       ),
     );
     if (mounted) unawaited(_load());
@@ -1551,6 +1601,17 @@ child: EnpIenSessionScreen(
   );
   @override
   Widget build(BuildContext context) {
+    if (widget.detail case final detail?) {
+      return EnpAppointmentDetailScreen(
+        id: detail.id,
+        review: detail.review,
+        profile: widget.profile,
+        onClaim: _claim,
+        onQuote: _quote,
+        onCancel: _cancelSession,
+        fileBuilder: _fileTile,
+      );
+    }
     if (widget.profile.isEnp && widget.profile.appointmentsModuleEnabled) {
       ref.listen(enpAppointmentEventsProvider, (_, next) {
         if (next is AsyncData<int>) _onServerUpdate();

@@ -52,6 +52,7 @@ class DocumentSummary {
     this.durationMinutes,
     this.meetingEndsAt,
     this.proofAwaitingNotary = false,
+    this.notaryStatus,
   });
 
   final String id;
@@ -60,6 +61,10 @@ class DocumentSummary {
   /// (MQA-13 AB). The request stays `quote_sent` on the server until they do, so without
   /// this the row kept asking the client to accept or decline a quote already paid.
   final bool proofAwaitingNotary;
+
+  /// Set only where the viewer is this row's notary (or lawyer) rather than its client.
+  /// Null on every client row.
+  final NotaryRowStatus? notaryStatus;
 
   /// The document's name, as the user or the notary named it.
   final String title;
@@ -267,6 +272,7 @@ class DocumentSummary {
           scheduledAt: scheduledAt,
           durationMinutes: durationMinutes,
           meetingEndsAt: meetingEndsAt,
+          notaryStatus: notaryStatus,
         )
       : this;
 
@@ -321,6 +327,7 @@ class DocumentSummary {
     'childAppointmentIds': childAppointmentIds,
     'cancelReasonCode': cancelReasonCode,
     'cancelledBy': cancelledBy,
+    'notaryStatus': notaryStatus?.name,
   };
 
   /// Rebuilds a cached row.
@@ -376,6 +383,7 @@ class DocumentSummary {
       ],
       cancelReasonCode: json['cancelReasonCode'] as String?,
       cancelledBy: json['cancelledBy'] as String?,
+      notaryStatus: NotaryRowStatus.values.asNameMap()[json['notaryStatus']],
     );
   }
 
@@ -392,7 +400,8 @@ class DocumentSummary {
       other.enpName == enpName &&
       other.scheduledAt == scheduledAt &&
       other.durationMinutes == durationMinutes &&
-      other.meetingEndsAt == meetingEndsAt;
+      other.meetingEndsAt == meetingEndsAt &&
+      other.notaryStatus == notaryStatus;
 
   @override
   int get hashCode => Object.hash(
@@ -407,6 +416,7 @@ class DocumentSummary {
     scheduledAt,
     durationMinutes,
     meetingEndsAt,
+    notaryStatus,
   );
 }
 
@@ -416,12 +426,19 @@ class DocumentList {
     required this.documents,
     this.retrievedAt,
     this.isStale = false,
+    this.withheldIds = const <String>{},
   });
 
   const DocumentList.empty()
     : documents = const <DocumentSummary>[],
       retrievedAt = null,
-      isStale = false;
+      isStale = false,
+      withheldIds = const <String>{};
+
+  /// Ids the server sent that are not this viewer's rows (a notary's view of another
+  /// client's open-pool upload). Not cached: they only tell a refresh which held rows to
+  /// drop, where an empty answer alone would have kept them.
+  final Set<String> withheldIds;
 
   /// This list with each stale live session shown as past (see
   /// [DocumentSummary.settledAt]). Returns `this` when nothing changes.
