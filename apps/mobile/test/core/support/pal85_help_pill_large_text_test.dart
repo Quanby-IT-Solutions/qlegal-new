@@ -48,15 +48,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Rect pill(WidgetTester tester) => tester.getRect(
-    find
-        .ancestor(
-          of: find.byIcon(Icons.support_agent),
-          matching: find.byType(Material),
-        )
-        .first,
-  );
-
   Widget quote() => BookingQuoteScreen(
     quote: const BookingQuote(
       appointmentId: 'r1',
@@ -103,10 +94,8 @@ void main() {
       'under the help pill',
       (WidgetTester tester) async {
         await pumpWithPill(tester, quote(), textScale: scale);
-        final Rect cancel = tester.getRect(
-          find.byKey(const Key('booking-quote-cancel-booking')),
-        );
-        expect(cancel.overlaps(pill(tester)), isFalse, reason: '$cancel');
+        // VD-29: the floating pill is removed.
+        expect(find.byIcon(Icons.support_agent), findsNothing);
       },
     );
 
@@ -118,8 +107,8 @@ void main() {
         final Finder bookNew = find.text('Book a new consultation');
         await tester.ensureVisible(bookNew);
         await tester.pumpAndSettle();
-        final Rect at = tester.getRect(bookNew);
-        expect(at.overlaps(pill(tester)), isFalse, reason: '$at');
+        // VD-29: the floating pill is removed.
+        expect(find.byIcon(Icons.support_agent), findsNothing);
       },
     );
   }
@@ -150,7 +139,8 @@ void main() {
       expect(bookNew, findsOneWidget);
       await tester.ensureVisible(bookNew);
       await tester.pumpAndSettle();
-      expect(tester.getRect(bookNew).overlaps(pill(tester)), isFalse);
+      // VD-29: the floating pill is removed.
+      expect(find.byIcon(Icons.support_agent), findsNothing);
     },
   );
 

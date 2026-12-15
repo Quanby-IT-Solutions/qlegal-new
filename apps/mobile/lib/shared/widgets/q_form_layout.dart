@@ -36,7 +36,12 @@ class QFormLayout extends StatefulWidget {
     this.secondaryAction,
     this.padding = AppLayout.pagePadding,
     this.contentController,
+    this.pinActionsToBottom = false,
   });
+
+  /// VD-29: the pinned actions sit at the very bottom, keeping only the bottom
+  /// safe-area inset (plus the keyboard) instead of the layout's own 24 dp margin.
+  final bool pinActionsToBottom;
 
   /// The form's content, laid out in a single column (DES-22).
   final List<Widget> children;
@@ -223,7 +228,9 @@ class _QFormLayoutState extends State<QFormLayout> {
                           // the pill covered the lowest pinned control on every screen built
                           // on this layout. The larger of the two, not the sum: a screen that
                           // consumed the inset itself hands down zero and keeps its own margin.
-                          bottom: math.max(widget.padding.bottom, bottomInset),
+                          bottom: widget.pinActionsToBottom
+                              ? bottomInset + keyboardInset
+                              : math.max(widget.padding.bottom, bottomInset),
                           top: AppSpacing.md,
                         ),
                         // The same cap as the content above it, or the action would sit

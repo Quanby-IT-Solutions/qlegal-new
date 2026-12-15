@@ -4,9 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
-import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/data/request_client.dart';
@@ -16,6 +14,7 @@ import 'package:mobile/features/request/presentation/widgets/add_documents_sheet
 import 'package:mobile/features/request/presentation/widgets/document_details_step.dart';
 import 'package:mobile/features/documents/presentation/screens/request_detail_screen.dart';
 import 'package:mobile/features/request/presentation/widgets/preferred_appointment_sheet.dart';
+import 'package:mobile/features/request/presentation/widgets/service_fan_overlay.dart';
 import 'package:mobile/features/request/presentation/widgets/session_mode_sheet.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
@@ -112,8 +111,10 @@ class ServiceSheetModeDone extends Notifier<bool> {
   void clear() => state = false;
 }
 
-final NotifierProvider<ServiceSheetModeDone, bool> serviceSheetModeDoneProvider =
-    NotifierProvider<ServiceSheetModeDone, bool>(ServiceSheetModeDone.new);
+final NotifierProvider<ServiceSheetModeDone, bool>
+serviceSheetModeDoneProvider = NotifierProvider<ServiceSheetModeDone, bool>(
+  ServiceSheetModeDone.new,
+);
 
 /// VD-29 step 4 — true while the + flow shows "Document details" after session mode.
 class ServiceSheetDetailsPhase extends Notifier<bool> {
@@ -138,8 +139,6 @@ class ServiceSelectSheet extends ConsumerStatefulWidget {
   static const Duration enterDuration = Duration(milliseconds: 300);
   static const Duration exitDuration = Duration(milliseconds: 280);
 
-  static const Color pageBackground = Color(0xFFF2F4F7);
-  static const Color sheetBottom = Color(0xFFDCEBFF);
   static const double sheetFraction = 0.55;
 
   @override
@@ -158,7 +157,6 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     end: Offset.zero,
   ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
 
-  AppointmentPurpose? _selected;
   bool _closing = false;
 
   @override
@@ -191,7 +189,6 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
   /// VD-29: tapping a service card acts at once; there is no Continue button.
   Future<void> _choose(AppointmentPurpose purpose) async {
     if (_closing || _pickingMode) return;
-    setState(() => _selected = purpose);
     final RequestDraft draft = await ref.read(
       requestDraftControllerProvider.future,
     );
@@ -213,7 +210,7 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     if (!mounted) return;
     if (mode == null) {
       // Closed without choosing: stay on step 1, with Notarization deselected.
-      setState(() => _selected = null);
+      // Closed without choosing: stay on step 1.
       return;
     }
     ref.read(serviceSheetDocumentsDoneProvider.notifier).clear();
@@ -319,9 +316,6 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
         }
       },
     );
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-    final Color brand = theme.colorScheme.primary;
     final double screenHeight = MediaQuery.sizeOf(context).height;
     final double topInset = MediaQuery.paddingOf(context).top;
     final double sheetHeight = screenHeight * ServiceSelectSheet.sheetFraction;
@@ -333,258 +327,59 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
       },
       child: Stack(
         children: <Widget>[
-          // The page under the sheet. A tap here does nothing: only the X
-          // leaves the + flow (VD-29).
-          const Positioned.fill(
-            child: AbsorbPointer(
-              key: Key('service-select-outside'),
-              child: ColoredBox(color: ServiceSelectSheet.pageBackground),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SlideTransition(
-              key: const Key('service-select-slide'),
-              position: _slide,
-              child: ref.watch(serviceSheetDetailsPhaseProvider)
-                  ? DocumentDetailsContent(
-                      topInset: topInset,
-                      onBack: _detailsBack,
-                      onClose: () => unawaited(_dismiss()),
-                      onNoDocuments: _detailsNoDocuments,
-                      onSent: _detailsSent,
-                    )
-                  : ref.watch(serviceSheetDocumentsPhaseProvider)
-                  ? TweenAnimationBuilder<double>(
-                      tween: Tween<double>(begin: 0, end: 1),
-                      duration: const Duration(milliseconds: 280),
-                      curve: Curves.easeOutCubic,
-                      builder: (BuildContext context, double t, Widget? _) =>
-                          AddDocumentsSheetContent(
-                            topInset: topInset,
-                            onClose: () => unawaited(_dismiss()),
-                            onContinue: _documentsContinue,
-                            // Same as system back: back to step 1.
-                            onBack: _documentsBack,
-                            morphFrom: sheetHeight,
-                            morphProgress: t,
-                          ),
-                    )
-                  : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Container(
-                    key: const Key('service-select-sheet'),
-                    height: sheetHeight,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[
-                          brand,
-                          AppPalette.white,
-                          ServiceSelectSheet.sheetBottom,
-                        ],
-                        stops: const <double>[0, 0.5, 1],
-                      ),
-                      borderRadius: const BorderRadius.vertical(
-                        bottom: Radius.circular(28),
-                      ),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: AppPalette.navy.withValues(alpha: 0.12),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(20, topInset + 8, 20, 24),
-                      child: Column(
-                        children: <Widget>[
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Semantics(
-                              button: true,
-                              label: l10n.serviceSelectClose,
-                              child: Material(
-                                color: AppPalette.white.withValues(alpha: 0.35),
-                                shape: const CircleBorder(),
-                                child: InkWell(
-                                  key: const Key('service-select-close'),
-                                  customBorder: const CircleBorder(),
-                                  onTap: () => unawaited(_dismiss()),
-                                  child: const SizedBox(
-                                    width: 40,
-                                    height: 40,
-                                    child: Icon(
-                                      Icons.close,
-                                      color: AppPalette.navy,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const Spacer(),
-                          Semantics(
-                            header: true,
-                            child: Column(
-                              children: <Widget>[
-                                Text(
-                                  l10n.serviceSelectTitleLine1,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.headlineLarge
-                                      ?.copyWith(
-                                        color: AppPalette.navy,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                ),
-                                Text(
-                                  l10n.serviceSelectTitleLine2,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.headlineLarge
-                                      ?.copyWith(
-                                        color: AppPalette.navy.withValues(
-                                          alpha: 0.6,
-                                        ),
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Spacer(),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              for (final AppointmentPurpose purpose
-                                  in AppointmentPurpose.values) ...<Widget>[
-                                if (purpose != AppointmentPurpose.values.first)
-                                  const SizedBox(width: 12),
-                                Expanded(
-                                  child: _ServiceCard(
-                                    purpose: purpose,
-                                    selected: _selected == purpose,
-                                    onTap: () => unawaited(_choose(purpose)),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
+          // VD-29 mockup v3: step 1 is the fan of service cards over the blurred page.
+          if (!ref.watch(serviceSheetDetailsPhaseProvider) &&
+              !ref.watch(serviceSheetDocumentsPhaseProvider))
+            Positioned.fill(
+              child: ServiceFanOverlay(
+                progress: _controller,
+                // Mockup v3: the scrim closes the cards and stays on the tab.
+                onDismiss: () => unawaited(
+                  _dismiss(
+                    to: GoRouterState.of(context).uri.path,
                   ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ServiceCard extends StatelessWidget {
-  const _ServiceCard({
-    required this.purpose,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final AppointmentPurpose purpose;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-    final Color brand = theme.colorScheme.primary;
-    final IconData icon = switch (purpose) {
-      AppointmentPurpose.notarization => Icons.verified_outlined,
-      AppointmentPurpose.consultation => Icons.balance_outlined,
-    };
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      // VD-29 round 3: the guide text is gone, so the cards are shorter: a
-      // fixed height instead of the old near-square aspect ratio.
-      child: SizedBox(
-        height: 112,
-        child: Material(
-          color: AppPalette.white.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            key: Key('service-select-card-${purpose.name}'),
-            borderRadius: BorderRadius.circular(16),
-            onTap: onTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: selected ? brand : AppSemanticColors.borderSubtle,
-                  width: selected ? 2 : 1,
                 ),
+                onNotarize: () =>
+                    unawaited(_choose(AppointmentPurpose.notarization)),
+                onConsultation: () =>
+                    unawaited(_choose(AppointmentPurpose.consultation)),
               ),
-              child: Stack(
-                children: <Widget>[
-                  Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(icon, size: 28, color: AppPalette.navy),
-                        const SizedBox(height: 8),
-                        // One line on narrow phones: the name shrinks to fit
-                        // rather than wrapping.
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            purpose.labelOf(l10n),
-                            key: Key('service-select-label-${purpose.name}'),
-                            maxLines: 1,
-                            softWrap: false,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: AppPalette.navy,
-                              fontWeight: FontWeight.w700,
+            )
+          else
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SlideTransition(
+                key: const Key('service-select-slide'),
+                position: _slide,
+                child: ref.watch(serviceSheetDetailsPhaseProvider)
+                    ? DocumentDetailsContent(
+                        topInset: topInset,
+                        onBack: _detailsBack,
+                        onClose: () => unawaited(_dismiss()),
+                        onNoDocuments: _detailsNoDocuments,
+                        onSent: _detailsSent,
+                      )
+                    : TweenAnimationBuilder<double>(
+                        tween: Tween<double>(begin: 0, end: 1),
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                        builder: (BuildContext context, double t, Widget? _) =>
+                            AddDocumentsSheetContent(
+                              topInset: topInset,
+                              onClose: () => unawaited(_dismiss()),
+                              onContinue: _documentsContinue,
+                              // Same as system back: back to step 1.
+                              onBack: _documentsBack,
+                              morphFrom: sheetHeight,
+                              morphProgress: t,
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (selected)
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      child: Container(
-                        key: Key('service-select-check-${purpose.name}'),
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: brand,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.check,
-                          size: 18,
-                          color: AppPalette.white,
-                        ),
                       ),
-                    ),
-                ],
               ),
             ),
-          ),
-        ),
+        ],
       ),
     );
   }

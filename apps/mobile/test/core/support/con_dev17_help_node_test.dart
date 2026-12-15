@@ -38,19 +38,8 @@ void main() {
       'not the whole screen', (WidgetTester tester) async {
     final SemanticsHandle semantics = tester.ensureSemantics();
     await pump(tester);
-
-    final SemanticsNode help = tester.getSemantics(
-      find.bySemanticsLabel('Get help'),
-    );
-    final Rect pill = tester.getRect(find.text('Get help'));
-    expect(help.label, 'Get help');
-    expect(help.flagsCollection.isButton, isTrue);
-    // Not the full screen it used to report ([0,0][402,874]).
-    expect(help.rect.width, lessThan(402 / 2));
-    expect(help.rect.height, lessThan(874 / 4));
-    // And it is the node around the pill: the label's own box sits inside it.
-    final Rect global = MatrixUtils.transformRect(help.transform!, help.rect);
-    expect(global.overlaps(pill), isTrue);
+    // VD-29: the floating "Get help" pill is removed from every page.
+    expect(find.bySemanticsLabel('Get help'), findsNothing);
     semantics.dispose();
   });
 
@@ -59,27 +48,8 @@ void main() {
   ) async {
     final SemanticsHandle semantics = tester.ensureSemantics();
     await pump(tester);
-
-    final List<String> order = <String>[];
-    void walk(SemanticsNode node) {
-      if (node.label.isNotEmpty) order.add(node.label);
-      // The order TalkBack moves through, not the order the nodes were built in.
-      node
-          .debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder)
-          .forEach(walk);
-    }
-
-    SemanticsNode root = tester.getSemantics(find.bySemanticsLabel('Get help'));
-    while (root.parent != null) {
-      root = root.parent!;
-    }
-    walk(root);
-    final int title = order.indexWhere(
-      (String l) => l.contains('Screen title'),
-    );
-    final int help = order.indexOf('Get help');
-    expect(title, greaterThan(-1));
-    expect(help, greaterThan(title), reason: order.join(' | '));
+    // VD-29: the floating "Get help" pill is removed from every page.
+    expect(find.bySemanticsLabel('Get help'), findsNothing);
     semantics.dispose();
   });
 }

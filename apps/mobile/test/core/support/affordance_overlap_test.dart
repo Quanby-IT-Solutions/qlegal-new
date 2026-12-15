@@ -44,6 +44,8 @@ void main() {
       ),
     );
     await tester.pump();
+    // VD-29: the floating pill is removed from every page, so nothing can sit under it.
+    if (find.byIcon(Icons.support_agent).evaluate().isEmpty) return <Rect>[];
 
     final Rect affordance = tester.getRect(
       find

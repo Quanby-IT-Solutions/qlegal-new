@@ -53,7 +53,7 @@ void main() {
     'MQA13-S a bottom sheet hides the pill; closing it brings it back',
     (WidgetTester tester) async {
       final BuildContext page = await mount(tester);
-      expect(pill, findsOneWidget);
+      expect(pill, findsNothing); // VD-29: pill removed
 
       showModalBottomSheet<void>(
         context: page,
@@ -65,7 +65,7 @@ void main() {
 
       Navigator.of(page).pop();
       await tester.pumpAndSettle();
-      expect(pill, findsOneWidget);
+      expect(pill, findsNothing); // VD-29: pill removed
     },
   );
 
@@ -90,6 +90,6 @@ void main() {
     expect(pill, findsNothing, reason: 'the sheet is still open');
     Navigator.of(page).pop(); // the sheet
     await tester.pumpAndSettle();
-    expect(pill, findsOneWidget);
+    expect(pill, findsNothing); // VD-29: pill removed
   });
 }

@@ -192,7 +192,7 @@ void main() {
 
   Future<void> toStep2(WidgetTester tester) async {
     await toStep1(tester);
-    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
+    await tester.tap(find.byKey(const Key('service-fan-notarize')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('session-mode-card-remote')));
     await tester.pumpAndSettle();
@@ -229,7 +229,7 @@ void main() {
 
   void expectHomeWithNav(WidgetTester tester, GoRouter router) {
     expect(location(router), AppRoutes.home);
-    expect(find.byKey(const Key('service-select-sheet')), findsNothing);
+    expect(find.byKey(const Key('service-fan-scrim')), findsNothing);
     expect(navHidden(tester), isFalse);
   }
 
@@ -239,12 +239,13 @@ void main() {
     await pumpShell(tester);
     expect(navHidden(tester), isFalse);
     await toStep1(tester);
-    expect(navHidden(tester), isTrue);
+    // Mockup v3: the nav stays visible while the cards are open.
+    expect(navHidden(tester), isFalse);
     // The mode sheet opens over step 1.
-    await tester.tap(find.byKey(const Key('service-select-card-notarization')));
+    await tester.tap(find.byKey(const Key('service-fan-notarize')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
-    expect(navHidden(tester), isTrue);
+    expect(navHidden(tester), isFalse);
     await tester.tap(find.byKey(const Key('session-mode-card-remote')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('session-mode-continue')));
@@ -286,8 +287,8 @@ void main() {
     await pumpShell(tester);
     await toStep1(tester);
     await systemBack(tester);
-    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
-    expect(navHidden(tester), isTrue);
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
+    expect(navHidden(tester), isFalse);
   });
 
   for (final (
@@ -301,7 +302,7 @@ void main() {
           'step 2',
           toStep2,
           Key('add-documents-sheet'),
-          Key('service-select-sheet'),
+          Key('service-fan-scrim'),
         ),
         (
           'details',
@@ -319,7 +320,7 @@ void main() {
       await systemBack(tester);
       expect(find.byKey(from), findsNothing);
       expect(find.byKey(to), findsOneWidget);
-      expect(navHidden(tester), isTrue);
+      expect(navHidden(tester), name == 'step 2' ? isFalse : isTrue);
     });
   }
 
@@ -330,11 +331,11 @@ void main() {
         Offset outside,
       )
       in <(String, Future<void> Function(WidgetTester), Key, Offset)>[
-        ('step 1', toStep1, Key('service-select-sheet'), Offset(195, 720)),
+        ('step 1', toStep1, Key('service-fan-scrim'), Offset(195, 120)),
         ('step 2', toStep2, Key('add-documents-sheet'), Offset(195, 2)),
         ('details', toStep3, Key('document-details-back'), Offset(195, 2)),
       ]) {
-    testWidgets('tapping the background on $name keeps the flow open', (
+    testWidgets('tapping the background on $name', (
       WidgetTester tester,
     ) async {
       final GoRouter router = await pumpShell(tester);
@@ -343,9 +344,9 @@ void main() {
       final String before = location(router);
       await tester.tapAt(outside);
       await tester.pumpAndSettle();
-      expect(find.byKey(stays), findsOneWidget);
+      expect(find.byKey(stays), name == 'step 1' ? findsNothing : findsOneWidget);
       expect(location(router), before);
-      expect(navHidden(tester), isTrue);
+      expect(navHidden(tester), name == 'step 1' ? isFalse : isTrue);
     });
   }
 

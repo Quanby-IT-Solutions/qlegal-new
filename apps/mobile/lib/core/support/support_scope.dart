@@ -6,8 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/a11y/motion_policy.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/support/bottom_obstruction.dart';
-import 'package:mobile/core/support/open_popups.dart';
 import 'package:mobile/core/support/support_context.dart';
 import 'package:mobile/core/support/support_controller.dart';
 import 'package:mobile/core/support/support_sheet.dart';
@@ -155,24 +153,6 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
   @override
   Widget build(BuildContext context) {
     final bool proactive = ref.watch(shouldOfferProactiveHelpProvider);
-    // How much chrome the current route already puts at the bottom. Non-zero only inside
-    // NAV-1's shell, which reports its navigation bar (`WN-098`).
-    final double obstruction = ref.watch(bottomObstructionProvider);
-
-    // **Inside the shell, help is already a tab** (`WN-104`).
-    //
-    // SF-27 requires help on every screen and SF-28 forbids hiding it behind a menu or a
-    // scroll. A permanent destination in the navigation bar satisfies both — it is always
-    // visible and always one tap away — which is why the AC-F-06 audit already describes a
-    // tabbed route as "covered by the shell" and a full-screen one as covered by this
-    // wrapper. Drawing the pill as well put a second help control on top of the first, and
-    // over whatever the screen had at the bottom.
-    //
-    // Outside the shell there is no tab, so the pill is the only route to help and it stays.
-    final bool helpIsATab = obstruction > 0;
-    // VD-29 round 3: the screen on top asked for no floating pill.
-    final bool hiddenByScreen = ref.watch(supportAffordanceHidersProvider) > 0;
-
     // The affordance is a sibling in this Stack, so it is not itself pushed up by the
     // inset it asks every screen to leave — and it asks for none where it is not drawn,
     // which is what removed the band of empty page above the navigation bar.
@@ -197,9 +177,8 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
         ? 0
         : bannerRoom > 0
         ? bannerRoom
-        : helpIsATab || hiddenByScreen
-        ? 0
-        : SupportScope.reservedGutterOf(context);
+        // VD-29: no floating pill any more, so no gutter is reserved for it.
+        : 0;
 
     return Stack(
       children: <Widget>[
@@ -243,34 +222,8 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
             ),
           ),
 
-        // The persistent affordance. Bottom-right, above everything, never scrolled away.
-        //
-        // **Except while the SF-29 banner is up** (MQA-8, 2026-10-23). The banner is itself
-        // a Get help control, so help stays one tap away (SF-27). The pill used to be lifted
-        // by a fixed guess at the banner's height and landed on the banner's own Get help
-        // button; dismissing the banner brings it back.
-        if (!_isSheetOpen && !helpIsATab && !proactive && !hiddenByScreen)
-          Positioned(
-            right: AppSpacing.md,
-            // **Lifted clear of whatever the route put below it** (`WN-098`). Being mounted
-            // above the Navigator is what lets this float over modals and camera capture,
-            // and it is also why it cannot see NAV-1's navigation bar — a
-            // `Scaffold.bottomNavigationBar` sits outside the body and outside the
-            // `SafeArea` the gutter reservation works through. The shell reports its height
-            // upwards; this is zero on every screen that has no such bar.
-            bottom: AppSpacing.md + obstruction,
-            // **Not over a sheet or a dialog** (MQA-13 S, `1106-85`): the pill floated
-            // above the scrim, a second control on top of a choice in progress. It steps
-            // aside while one is open and returns when it closes.
-            child: ValueListenableBuilder<int>(
-              valueListenable: ref.watch(openPopupsObserverProvider).open,
-              builder: (BuildContext context, int popups, Widget? pill) =>
-                  popups > 0 ? const SizedBox.shrink() : pill!,
-              child: _SupportButton(
-                onPressed: () => _open('persistent_button'),
-              ),
-            ),
-          ),
+        // VD-29: the floating "Get help" pill is removed from every page. Help stays
+        // reachable from the Help tab, the Others menu and the screens' own Get help.
 
         // The sheet, rendered here rather than pushed as a route — see
         // `SupportSheet.onDismiss` for why. Last in the stack, so it is above every
@@ -379,65 +332,6 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
       _close();
       return opener(supportContext);
     };
-  }
-}
-
-class _SupportButton extends StatelessWidget {
-  const _SupportButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-
-    // **Its own node** (CON-DEV-17 item 1). Without `container`, these properties merged
-    // into the nearest ancestor node, which is the full-screen node this Stack sits in:
-    // TalkBack then reported "Get help" with the whole screen's bounds, first in the
-    // order, and landed on it after every route change. As a container it is the pill's
-    // own size, at the bottom right, so it is read after the screen it floats over.
-    return Semantics(
-      container: true,
-      button: true,
-      label: context.l10n.supportOpenLabel,
-      excludeSemantics: true,
-      child: QTapTarget(
-        child: Material(
-          color: theme.colorScheme.primary,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
-          elevation: AppElevation.raised,
-          child: InkWell(
-            onTap: onPressed,
-            borderRadius: AppRadius.pillAll,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Icon(
-                    Icons.support_agent,
-                    size: AppSizing.iconMd,
-                    color: theme.colorScheme.onPrimary,
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  // DES-27 and SF-28: the icon is always paired with its label, so the
-                  // affordance is legible rather than a glyph the user must decode.
-                  Text(
-                    context.l10n.supportOpenLabel,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 

@@ -181,7 +181,9 @@ void main() {
 
       await tester.tap(find.byKey(const Key('booking-quote-channel-continue')));
       await tester.pump();
-      expect(chosen, <QuotePaymentChannel>[QuotePaymentChannel.paymongo]);
+      // VD-29: PayMongo (Card, QR Ph) is off for every notary, so the default is the
+      // first channel still offered.
+      expect(chosen, <QuotePaymentChannel>[QuotePaymentChannel.cash]);
 
       await tester.ensureVisible(
         find.byKey(const Key('booking-quote-channel-cash')),

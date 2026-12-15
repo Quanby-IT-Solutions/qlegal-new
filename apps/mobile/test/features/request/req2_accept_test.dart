@@ -166,9 +166,14 @@ void main() {
       await tester.pumpWidget(screen(value: freeQuote()));
       await tester.pump();
 
-      final QButton button = tester.widget<QButton>(
-        find.widgetWithText(QButton, l10n.reqQuoteAccept),
+      // VD-29: Accept is the rounded pill now, a FilledButton under the same key.
+      final FilledButton button = tester.widget<FilledButton>(
+        find.descendant(
+          of: find.byKey(const Key('booking-quote-action')),
+          matching: find.byType(FilledButton),
+        ),
       );
+      expect(find.text(l10n.reqQuoteAccept), findsWidgets);
       expect(
         button.onPressed,
         isNotNull,
@@ -293,11 +298,23 @@ void main() {
       );
       await tester.pump();
 
-      final QButton action = tester.widget<QButton>(
-        find.byKey(const Key('booking-quote-action')),
+      final Finder action = find.byKey(const Key('booking-quote-action'));
+      // VD-29 pill: while loading it names the step as its label.
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.descendant(of: action, matching: find.byType(FilledButton)),
+            )
+            .onPressed,
+        isNull,
       );
-      expect(action.isLoading, isTrue);
-      expect(action.loadingLabel, l10n.reqQuotePayOpening);
+      expect(
+        find.descendant(
+          of: action,
+          matching: find.text(l10n.reqQuotePayOpening),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.text(l10n.shellLoadingBody),
         findsNothing,
@@ -429,11 +446,19 @@ void main() {
       );
       await tester.pump();
 
-      final QButton action = tester.widget<QButton>(
-        find.byKey(const Key('booking-quote-action')),
+      final Finder action = find.byKey(const Key('booking-quote-action'));
+      expect(
+        find.descendant(of: action, matching: find.text(l10n.reqQuotePayCheck)),
+        findsOneWidget,
       );
-      expect(action.label, l10n.reqQuotePayCheck);
-      expect(action.onPressed, isNotNull);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.descendant(of: action, matching: find.byType(FilledButton)),
+            )
+            .onPressed,
+        isNotNull,
+      );
       expect(
         find.text(l10n.reqQuotePayCheck),
         findsOneWidget,
@@ -454,11 +479,8 @@ void main() {
       );
       await tester.pump();
 
-      final QButton action = tester.widget<QButton>(
-        find.byKey(const Key('booking-quote-action')),
-      );
-      expect(action.isLoading, isTrue);
-      expect(action.loadingLabel, l10n.reqQuoteReadingAmount);
+      // VD-29 pill: while loading it names the step as its label.
+      expect(find.text(l10n.reqQuoteReadingAmount), findsOneWidget);
       expect(
         find.text(l10n.shellLoadingBody),
         findsNothing,

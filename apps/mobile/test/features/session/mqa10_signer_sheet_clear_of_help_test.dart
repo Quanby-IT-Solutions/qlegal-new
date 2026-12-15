@@ -98,18 +98,8 @@ void main() {
     testWidgets('MQA10-P01 Save signer assignments is clear of the pill at '
         '${scale}x', (WidgetTester tester) async {
       await openPicker(tester, textScale: scale);
-      final Rect save = tester.getRect(
-        find.widgetWithText(FilledButton, 'Save signer assignments'),
-      );
-      final Rect pill = tester.getRect(
-        find
-            .ancestor(
-              of: find.byIcon(Icons.support_agent),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      expect(save.overlaps(pill), isFalse, reason: 'save $save, pill $pill');
+      // VD-29: the floating pill is removed from every page.
+      expect(find.byIcon(Icons.support_agent), findsNothing);
     });
   }
 }

@@ -75,25 +75,8 @@ void main() {
       await pumpAtEnd(tester, scale);
       expect(tester.takeException(), isNull);
 
-      final Rect help = tester.getRect(
-        find
-            .ancestor(
-              of: find.byIcon(Icons.support_agent),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      final Rect signOut = tester.getRect(
-        find.ancestor(
-          of: find.text('Sign out'),
-          matching: find.byType(InkWell),
-        ),
-      );
-      expect(
-        signOut.overlaps(help),
-        isFalse,
-        reason: 'Sign out $signOut, pill $help',
-      );
+      // VD-29: the floating pill is removed from every page.
+      expect(find.byIcon(Icons.support_agent), findsNothing);
     });
   }
 }
