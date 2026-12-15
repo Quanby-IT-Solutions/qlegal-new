@@ -18002,6 +18002,270 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Waiting for your notary to confirm your payment'**
   String get reqQuoteWaitingForConfirmation;
+
+  /// Client home redesign: heading of the ENP and lawyer section, and the View all page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Our ENPs'**
+  String get clientHomeOurEnps;
+
+  /// Client home redesign: link to the full list.
+  ///
+  /// In en, this message translates to:
+  /// **'View all'**
+  String get clientHomeViewAll;
+
+  /// Client home redesign: heading of the recent requests list.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent transactions'**
+  String get clientHomeRecentTransactions;
+
+  /// Client home redesign: heading of the scheduled sessions list.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming sessions'**
+  String get clientHomeUpcomingSessions;
+
+  /// Client home redesign: Recent transactions when the list is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No transactions yet.'**
+  String get clientHomeNoTransactions;
+
+  /// Client home redesign: tooltip of the QR scanner button in the top bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a QR code'**
+  String get clientHomeScanQr;
+
+  /// Client home redesign: Our ENPs when the directory is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No ENPs to show yet.'**
+  String get clientHomeDirectoryEmpty;
+
+  /// Client home redesign: Our ENPs when the directory could not be read.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t load the ENPs.'**
+  String get clientHomeDirectoryFailed;
+
+  /// Client home redesign: retry after a failed load.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get clientHomeRetry;
+
+  /// Client home redesign: role chip for a commissioned notary.
+  ///
+  /// In en, this message translates to:
+  /// **'ENP'**
+  String get directoryRoleEnp;
+
+  /// Client home redesign: role chip for a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'Lawyer'**
+  String get directoryRoleLawyer;
+
+  /// Client home redesign: the Book button on an ENP or lawyer card.
+  ///
+  /// In en, this message translates to:
+  /// **'Book'**
+  String get directoryBook;
+
+  /// Client home redesign: spoken label of the green online dot.
+  ///
+  /// In en, this message translates to:
+  /// **'Online now'**
+  String get directoryOnline;
+
+  /// Client home redesign: how many more specializations are not shown.
+  ///
+  /// In en, this message translates to:
+  /// **'+{count}'**
+  String directoryMoreCount(int count);
+
+  /// Client home redesign: View all and Book sheet tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarization'**
+  String get directoryTabNotarization;
+
+  /// Client home redesign: View all and Book sheet tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation'**
+  String get directoryTabConsultation;
+
+  /// Client home redesign: View all search field.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name or city'**
+  String get directorySearchHint;
+
+  /// Client home redesign: tooltip of the filter button left of the search field.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by specialization'**
+  String get directoryFilter;
+
+  /// Client home redesign: title of the specialization filter sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Specializations'**
+  String get directoryFilterTitle;
+
+  /// Client home redesign: closes the specialization filter sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get directoryFilterDone;
+
+  /// Client home redesign: first chip once specializations are selected.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String directorySelectedCount(int count);
+
+  /// Client home redesign: title of the bubble listing the selected chips.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected specializations'**
+  String get directorySelectedTitle;
+
+  /// Client home redesign: clears every selected specialization.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get directoryClearAll;
+
+  /// Client home redesign: spoken label of a selected chip's x.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String directoryRemoveChip(String name);
+
+  /// Client home redesign: View all when the search and filters match nobody.
+  ///
+  /// In en, this message translates to:
+  /// **'No one matches your search.'**
+  String get directoryNoResults;
+
+  /// Client home redesign: Book sheet appointment card title.
+  ///
+  /// In en, this message translates to:
+  /// **'Select an appointment'**
+  String get bookSheetSelectAppointment;
+
+  /// Client home redesign: Book sheet time zone line.
+  ///
+  /// In en, this message translates to:
+  /// **'Asia/Manila (GMT+8)'**
+  String get bookSheetTimeZone;
+
+  /// Client home redesign: a date card with open times.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get bookSheetAvailable;
+
+  /// Client home redesign: a date card with no open times.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get bookSheetUnavailable;
+
+  /// Client home redesign: heading of the time grid.
+  ///
+  /// In en, this message translates to:
+  /// **'Available times'**
+  String get bookSheetAvailableTimes;
+
+  /// Client home redesign: expands the time grid.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all times'**
+  String get bookSheetShowAllTimes;
+
+  /// Client home redesign: collapses the time grid.
+  ///
+  /// In en, this message translates to:
+  /// **'Show fewer times'**
+  String get bookSheetShowFewerTimes;
+
+  /// Client home redesign: the selected date has no open times.
+  ///
+  /// In en, this message translates to:
+  /// **'No open times on this day.'**
+  String get bookSheetNoTimes;
+
+  /// Client home redesign: the open times could not be read.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t load the open times.'**
+  String get bookSheetSlotsFailed;
+
+  /// Client home redesign: previous arrow of the date strip.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier dates'**
+  String get bookSheetEarlierDates;
+
+  /// Client home redesign: next arrow of the date strip.
+  ///
+  /// In en, this message translates to:
+  /// **'Later dates'**
+  String get bookSheetLaterDates;
+
+  /// Client home redesign: disabled Continue before a time is picked.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a time to continue'**
+  String get bookSheetSelectTime;
+
+  /// Client home redesign: Continue once a time is picked.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get bookSheetContinue;
+
+  /// Client home redesign: helper under Continue.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll confirm your details on the next step.'**
+  String get bookSheetConfirmNext;
+
+  /// Client home redesign: spoken label of the profile QR.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile QR code'**
+  String get bookSheetProfileQr;
+
+  /// Client home redesign: title of the page that shows a non notario.ph QR.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned QR code'**
+  String get qrContentTitle;
+
+  /// Client home redesign: intro on the scanned content page.
+  ///
+  /// In en, this message translates to:
+  /// **'This code isn\'t a notario.ph link. Here\'s what it says:'**
+  String get qrContentBody;
+
+  /// Client home redesign: copies the scanned content.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get qrContentCopy;
+
+  /// Client home redesign: after copying the scanned content.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get qrContentCopied;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

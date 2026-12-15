@@ -10614,6 +10614,146 @@ class AppL10nEn extends AppL10n {
   @override
   String get reqQuoteWaitingForConfirmation =>
       'Waiting for your notary to confirm your payment';
+
+  @override
+  String get clientHomeOurEnps => 'Our ENPs';
+
+  @override
+  String get clientHomeViewAll => 'View all';
+
+  @override
+  String get clientHomeRecentTransactions => 'Recent transactions';
+
+  @override
+  String get clientHomeUpcomingSessions => 'Upcoming sessions';
+
+  @override
+  String get clientHomeNoTransactions => 'No transactions yet.';
+
+  @override
+  String get clientHomeScanQr => 'Scan a QR code';
+
+  @override
+  String get clientHomeDirectoryEmpty => 'No ENPs to show yet.';
+
+  @override
+  String get clientHomeDirectoryFailed => 'We couldn\'t load the ENPs.';
+
+  @override
+  String get clientHomeRetry => 'Try again';
+
+  @override
+  String get directoryRoleEnp => 'ENP';
+
+  @override
+  String get directoryRoleLawyer => 'Lawyer';
+
+  @override
+  String get directoryBook => 'Book';
+
+  @override
+  String get directoryOnline => 'Online now';
+
+  @override
+  String directoryMoreCount(int count) {
+    return '+$count';
+  }
+
+  @override
+  String get directoryTabNotarization => 'Notarization';
+
+  @override
+  String get directoryTabConsultation => 'Consultation';
+
+  @override
+  String get directorySearchHint => 'Search by name or city';
+
+  @override
+  String get directoryFilter => 'Filter by specialization';
+
+  @override
+  String get directoryFilterTitle => 'Specializations';
+
+  @override
+  String get directoryFilterDone => 'Done';
+
+  @override
+  String directorySelectedCount(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get directorySelectedTitle => 'Selected specializations';
+
+  @override
+  String get directoryClearAll => 'Clear all';
+
+  @override
+  String directoryRemoveChip(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get directoryNoResults => 'No one matches your search.';
+
+  @override
+  String get bookSheetSelectAppointment => 'Select an appointment';
+
+  @override
+  String get bookSheetTimeZone => 'Asia/Manila (GMT+8)';
+
+  @override
+  String get bookSheetAvailable => 'Available';
+
+  @override
+  String get bookSheetUnavailable => 'Unavailable';
+
+  @override
+  String get bookSheetAvailableTimes => 'Available times';
+
+  @override
+  String get bookSheetShowAllTimes => 'Show all times';
+
+  @override
+  String get bookSheetShowFewerTimes => 'Show fewer times';
+
+  @override
+  String get bookSheetNoTimes => 'No open times on this day.';
+
+  @override
+  String get bookSheetSlotsFailed => 'We couldn\'t load the open times.';
+
+  @override
+  String get bookSheetEarlierDates => 'Earlier dates';
+
+  @override
+  String get bookSheetLaterDates => 'Later dates';
+
+  @override
+  String get bookSheetSelectTime => 'Select a time to continue';
+
+  @override
+  String get bookSheetContinue => 'Continue';
+
+  @override
+  String get bookSheetConfirmNext =>
+      'You\'ll confirm your details on the next step.';
+
+  @override
+  String get bookSheetProfileQr => 'Profile QR code';
+
+  @override
+  String get qrContentTitle => 'Scanned QR code';
+
+  @override
+  String get qrContentBody =>
+      'This code isn\'t a notario.ph link. Here\'s what it says:';
+
+  @override
+  String get qrContentCopy => 'Copy';
+
+  @override
+  String get qrContentCopied => 'Copied';
 }
 
 /// The translations for English (`en_XA`).
@@ -21579,4 +21719,144 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteWaitingForConfirmation =>
       '«Wáîtînég fôr yôûr nôtáry tô cônfîrm yôûr páymént ng ang»';
+
+  @override
+  String get clientHomeOurEnps => '«Oûr ENPs ng»';
+
+  @override
+  String get clientHomeViewAll => '«Vîéw áll ng»';
+
+  @override
+  String get clientHomeRecentTransactions => '«Récént tránsáctîôns ng»';
+
+  @override
+  String get clientHomeUpcomingSessions => '«Upcômîng séssîôns ng»';
+
+  @override
+  String get clientHomeNoTransactions => '«Nô tránsáctîôns yét. ng»';
+
+  @override
+  String get clientHomeScanQr => '«Scán á QR côdé ng»';
+
+  @override
+  String get clientHomeDirectoryEmpty => '«Nô ENPs tô shôw yét. ng»';
+
+  @override
+  String get clientHomeDirectoryFailed => '«Wé côûldn\'t lôád thé ENPs. ng»';
+
+  @override
+  String get clientHomeRetry => '«Try ágáîn ng»';
+
+  @override
+  String get directoryRoleEnp => '«ENP ng»';
+
+  @override
+  String get directoryRoleLawyer => '«Láwyér ng»';
+
+  @override
+  String get directoryBook => '«Bôôk ng»';
+
+  @override
+  String get directoryOnline => '«Onlîné nôw ng»';
+
+  @override
+  String directoryMoreCount(int count) {
+    return '+$count';
+  }
+
+  @override
+  String get directoryTabNotarization => '«Nôtárîzátîôn ng»';
+
+  @override
+  String get directoryTabConsultation => '«Cônsûltátîôn ng»';
+
+  @override
+  String get directorySearchHint => '«Séárch by námé ôr cîty ng»';
+
+  @override
+  String get directoryFilter => '«Fîltér by spécîálîzátîôn ng»';
+
+  @override
+  String get directoryFilterTitle => '«Spécîálîzátîôns ng»';
+
+  @override
+  String get directoryFilterDone => '«Dôné ng»';
+
+  @override
+  String directorySelectedCount(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get directorySelectedTitle => '«Séléctéd spécîálîzátîôns ng»';
+
+  @override
+  String get directoryClearAll => '«Cléár áll ng»';
+
+  @override
+  String directoryRemoveChip(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get directoryNoResults => '«Nô ôné mátchés yôûr séárch. ng»';
+
+  @override
+  String get bookSheetSelectAppointment => '«Séléct án áppôîntmént ng»';
+
+  @override
+  String get bookSheetTimeZone => '«Asîá/Mánîlá (GMT+8) ng»';
+
+  @override
+  String get bookSheetAvailable => '«Aváîláblé ng»';
+
+  @override
+  String get bookSheetUnavailable => '«Unáváîláblé ng»';
+
+  @override
+  String get bookSheetAvailableTimes => '«Aváîláblé tîmés ng»';
+
+  @override
+  String get bookSheetShowAllTimes => '«Shôw áll tîmés ng»';
+
+  @override
+  String get bookSheetShowFewerTimes => '«Shôw féwér tîmés ng»';
+
+  @override
+  String get bookSheetNoTimes => '«Nô ôpén tîmés ôn thîs dáy. ng»';
+
+  @override
+  String get bookSheetSlotsFailed => '«Wé côûldn\'t lôád thé ôpén tîmés. ng»';
+
+  @override
+  String get bookSheetEarlierDates => '«Eárlîér dátés ng»';
+
+  @override
+  String get bookSheetLaterDates => '«Látér dátés ng»';
+
+  @override
+  String get bookSheetSelectTime => '«Séléct á tîmé tô côntînûé ng»';
+
+  @override
+  String get bookSheetContinue => '«Côntînûé ng»';
+
+  @override
+  String get bookSheetConfirmNext =>
+      '«Yôû\'ll cônfîrm yôûr détáîls ôn thé néxt stép. ng»';
+
+  @override
+  String get bookSheetProfileQr => '«Prôfîlé QR côdé ng»';
+
+  @override
+  String get qrContentTitle => '«Scánnéd QR côdé ng»';
+
+  @override
+  String get qrContentBody =>
+      '«Thîs côdé îsn\'t á nôtárîô.ph lînk. Héré\'s whát ît sáys: ng»';
+
+  @override
+  String get qrContentCopy => '«Côpy ng»';
+
+  @override
+  String get qrContentCopied => '«Côpîéd ng»';
 }
