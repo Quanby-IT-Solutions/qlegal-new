@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
-import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/home/domain/recent_home_documents.dart';
@@ -15,8 +14,14 @@ import 'package:mobile/features/home/domain/home_summary.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
-import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
+import 'package:mobile/features/home/data/client_directory.dart';
+import 'package:mobile/features/home/presentation/screens/directory_view_all_screen.dart';
+import 'package:mobile/features/home/presentation/widgets/book_sheet.dart';
+import 'package:mobile/features/notifications/domain/app_notification.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+import 'package:mobile/features/request/domain/fee_breakdown.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/session/data/pending_ien_signing_client.dart';
 import 'package:mobile/features/session/domain/pending_ien_signing.dart';
@@ -137,10 +142,21 @@ class HomeRoute extends ConsumerWidget {
         onRefresh: () async {
           ref.invalidate(currentProfileProvider);
           ref.invalidate(pendingIenSigningsProvider);
+          ref.invalidate(homeDirectoryProvider);
         },
-        onStartRequest: () =>
-            startRequest(context, ref, isVerified: data.isVerified),
         onSeeAllDocuments: () => context.go(AppRoutes.documents),
+        enps: ref.watch(homeDirectoryProvider),
+        onViewAllEnps: () => openDirectoryViewAll(context),
+        onBook: (NotaryOption person) => showBookSheet(context, person),
+        onRetryEnps: () => ref.invalidate(homeDirectoryProvider),
+        // The same door Others opens (`others_route.dart`).
+        onOpenNotifications: () => context.go(AppRoutes.notifications),
+        unreadNotifications: ref.watch(
+          notificationCentreProvider.select(
+            (AsyncValue<NotificationInbox> inbox) =>
+                inbox.value?.unreadCount ?? 0,
+          ),
+        ),
         // Pushed, not `go`: a scan is somewhere the user comes back from, and the camera
         // is not a tab.
         onScanQr: () => context.push(AppRoutes.scan),
@@ -165,23 +181,6 @@ class HomeRoute extends ConsumerWidget {
             onGetHelp: () => context.go(AppRoutes.help),
           ).openRow(context, ref, row);
         },
-        // **Pushed, not replaced** (`WN-159`). Settings is somewhere the user comes back
-        // from, and `go` leaves nothing to come back to — no paired transition and, on iOS,
-        // no back-swipe. The tabs stay on `go`, because switching tab is not going deeper.
-        onOpenSettings: () => context.push(AppRoutes.settings),
-        initials: QScreenHeader.initialsFrom(
-          ref.watch(currentProfileProvider).value?.name ??
-              ref.watch(cachedGreetingProvider).value?.name,
-        ),
-        // QC-9 (D-4): QChat's home. Only with a signed-in profile, since Messages is gated
-        // on a session. Pushed, as Settings is: a thread is somewhere the user comes back
-        // from, not a tab.
-        onOpenMessages: profile.value == null
-            ? null
-            : () => context.push(AppRoutes.messages),
-        unreadConversations: profile.value == null
-            ? null
-            : ref.watch(unreadConversationsProvider).value,
       ),
     );
   }
@@ -207,21 +206,17 @@ class HomeRoute extends ConsumerWidget {
       // through, which is why only this state was exposed.
       onConfirmEmail: () => confirm(),
       // Each of these asks for the code first; once it is entered the profile refreshes,
-      // Home leaves this state, and the user carries on with what they tapped.
-      onStartRequest: () =>
-          startRequest(context, ref, isVerified: data.isVerified),
+      // Home leaves this state, and the user carries on with what they tapped. The
+      // directory is public, so the ENPs still show; Book asks for the code first.
       onSeeAllDocuments: () => confirm(),
       onScanQr: () => context.push(AppRoutes.scan),
       onOpenDocument: (HomeDocument _) => confirm(),
-      onOpenSettings: () => context.push(AppRoutes.settings),
-      initials: QScreenHeader.initialsFrom(profile?.name),
-      onOpenMessages: () => _openMessages(context),
+      enps: ref.watch(homeDirectoryProvider),
+      onViewAllEnps: () => openDirectoryViewAll(context),
+      onBook: (NotaryOption person) => showBookSheet(context, person),
+      onRetryEnps: () => ref.invalidate(homeDirectoryProvider),
+      onOpenNotifications: () => context.go(AppRoutes.notifications),
     );
-  }
-
-  Future<void> _openMessages(BuildContext context) async {
-    if (!await confirmEmailFirst(context) || !context.mounted) return;
-    unawaited(context.push(AppRoutes.messages));
   }
 }
 
@@ -266,6 +261,14 @@ class TabPlaceholder extends StatelessWidget {
     );
   }
 }
+
+/// Client home redesign: the View all page, over the tabs.
+Future<void> openDirectoryViewAll(BuildContext context) =>
+    Navigator.of(context, rootNavigator: true).push<void>(
+      QPage.imperative<void>(
+        builder: (BuildContext _) => const DirectoryViewAllScreen(),
+      ),
+    );
 
 /// FR-NAV-05 — explain, resume, and come back.
 Future<void> startRequest(

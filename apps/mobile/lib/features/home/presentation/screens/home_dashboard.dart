@@ -1,47 +1,50 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/home/domain/home_summary.dart';
+import 'package:mobile/features/home/presentation/widgets/directory_cards.dart';
+import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/session/domain/pending_ien_signing.dart';
 import 'package:mobile/features/session/presentation/widgets/ready_to_sign_section.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
-/// Annex A-2 screen 1 — the front door (NAV-1, FR-NAV-01, FR-NAV-06).
+/// The client home (client home redesign, mockup v2).
 ///
-/// **One dominant primary action, and everything else subordinate to it** (FR-GEN-01,
-/// SF-12). The hero card is the only filled, full-width, high-contrast element on the
-/// screen; "See all" is a text link, the help row is a tinted card, and the document rows
-/// are neutral. That hierarchy is the requirement, not decoration: a home screen with
-/// three equally weighted calls to action is the one where a senior user reads all three
-/// and taps none.
+/// A top bar with the notario.ph lockup, the QR scanner and the notification bell; "Our
+/// ENPs" from the directory; the client's recent transactions; and their upcoming
+/// sessions. No sidebar, no avatar, no greeting and no search: starting a request is the
+/// bottom bar's + button.
 class HomeDashboard extends StatelessWidget {
   const HomeDashboard({
     super.key,
     required this.summary,
-    required this.onStartRequest,
     required this.onSeeAllDocuments,
     required this.onOpenDocument,
-    required this.onOpenSettings,
+    this.enps = const AsyncValue<List<NotaryOption>>.loading(),
+    this.onViewAllEnps,
+    this.onBook,
+    this.onRetryEnps,
     this.onScanQr,
-    this.initials,
+    this.onOpenNotifications,
+    this.unreadNotifications = 0,
     this.onRefresh,
     this.now,
-    this.onOpenMessages,
-    this.unreadConversations,
     this.onConfirmEmail,
     this.readyToSign = const <PendingIenSigning>[],
     this.onSignPending,
   });
 
   /// The limited Home's "Confirm your email" card (PAL-111). Non-null only while the
-  /// account's address is unconfirmed: the card is drawn above the rest, and its action
-  /// opens the email code step. Null draws Home exactly as it was.
+  /// account's address is unconfirmed.
   final QAction? onConfirmEmail;
 
   /// In-person signings waiting for this user (IEN-5, PAL-137). Empty draws nothing.
@@ -52,218 +55,487 @@ class HomeDashboard extends StatelessWidget {
 
   final HomeSummary summary;
 
-  /// The one primary action. Gated by FR-NAV-05 for a browse-only user — the caller
-  /// decides, because the explanation and the resume belong to the shell, not here.
-  final QAction onStartRequest;
+  /// "Our ENPs": the directory, as the server answered it.
+  final AsyncValue<List<NotaryOption>> enps;
 
-  /// Opens the camera for any QLegal QR.
-  ///
-  /// **The door the scanner never had.** `ScanDocumentCodeScreen` shipped behind the
-  /// verify action on a notarized document the user already held, so the one thing a QR
-  /// is for — reading a code off something in front of you, like the invite an independent
-  /// notary hands out — had no entry point anywhere in the app. Null leaves the control
-  /// off rather than drawing one that goes nowhere.
-  final VoidCallback? onScanQr;
+  /// Opens the View all page. Null leaves the link off.
+  final VoidCallback? onViewAllEnps;
+
+  /// Opens the Book sheet for one person. Null draws the cards without a working Book.
+  final FutureOr<void> Function(NotaryOption person)? onBook;
+
+  /// Reads the directory again after a failure.
+  final VoidCallback? onRetryEnps;
+
+  /// Opens the camera for any QR. Null leaves the control off.
+  final QAction? onScanQr;
+
+  /// Opens the notification centre. Null leaves the bell off.
+  final QAction? onOpenNotifications;
+
+  /// Unread notifications; any draws the red dot on the bell.
+  final int unreadNotifications;
 
   final VoidCallback onSeeAllDocuments;
   final FutureOr<void> Function(HomeDocument document) onOpenDocument;
 
-  /// SET-1 (FR-SET-01). The header control, because Annex A-2's binding nav bar has no
-  /// Profile tab for Settings to live in — see `WN-059`.
-  final QAction onOpenSettings;
-
-  /// The account's initials for the header avatar, or null for a person glyph.
-  final String? initials;
-
   /// Fetches the dashboard again (`WN-183`).
   final Future<void> Function()? onRefresh;
 
-  /// Opens QChat (QC-9). Null leaves the entry off: a visitor with no session has no
-  /// conversations, and the route is gated on one.
-  final QAction? onOpenMessages;
-
-  /// How many conversations have unread messages, or null while it is not known. Null
-  /// draws no badge rather than a zero nobody reported.
-  final int? unreadConversations;
-
-  /// Injected so the greeting is testable. `DateTime.now()` in a build method is a widget
-  /// that renders differently depending on when the test runs.
+  /// Injected so "upcoming" is testable.
   final DateTime? now;
 
-  /// The Annex A-2 greeting, by time of day.
-  static String greeting(AppL10n l10n, String? name, DateTime at) {
-    if (name == null || name.trim().isEmpty) return l10n.homeGreetingNoName;
-    final String first = name.trim().split(RegExp(r'\s+')).first;
-    // Boundaries chosen to match ordinary Philippine usage rather than a clock: "good
-    // afternoon" at 12:00 and "good evening" from 18:00.
-    if (at.hour < 12) return l10n.homeGreetingMorning(first);
-    if (at.hour < 18) return l10n.homeGreetingAfternoon(first);
-    return l10n.homeGreetingEvening(first);
-  }
+  /// How many recent transactions Home lists before "View all".
+  static const int recentLimit = 5;
+
+  /// How many people "Our ENPs" shows before "View all".
+  static const int enpLimit = 10;
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final DateTime at = (now ?? DateTime.now()).toUtc();
+    final List<HomeDocument> upcoming =
+        summary.documents
+            .where(
+              (HomeDocument d) =>
+                  d.status == HomeDocumentStatus.inProgress &&
+                  d.scheduledAt != null &&
+                  d.scheduledAt!.toUtc().isAfter(at),
+            )
+            .toList()
+          ..sort(
+            (HomeDocument a, HomeDocument b) =>
+                a.scheduledAt!.compareTo(b.scheduledAt!),
+          );
 
     return QAnalyticsStep(
       flow: 'app',
       step: 'home',
       index: 1,
       count: 1,
-      child: SafeArea(
-        bottom: false,
-        child: QRefreshable(
-          onRefresh: onRefresh ?? () async {},
-          // **A `ListView`, never a `SingleChildScrollView`** (`WN-283`). The same iOS
-          // refresh-jitter fix the notification centre took, which named four screens and
-          // missed this one and Documents: on a bouncing overscroll a
-          // `SingleChildScrollView` clamps the offset back into range on every relayout,
-          // and the dashboard relayouts whenever the document list answers underneath it.
-          // The cache extent keeps everything below the fold in the semantics tree
-          // (SF-03) — see `QRefreshable`'s doc comment for both halves.
-          child: ListView(
-            // Always scrollable, or a short dashboard cannot be pulled.
-            physics: const AlwaysScrollableScrollPhysics(),
-            // 24 at the top like the other tabs (`NPH-UI-6`), so the shared header does not
-            // jump 8dp when switching to or from Home.
-            padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
-            scrollCacheExtent: QRefreshable.unboundedCacheExtent,
-            addSemanticIndexes: false,
-            children: <Widget>[
-              QReadableWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    // **The same header as every other tab** (`NPH-UI-5`): the lockup and the
-                    // account's initials, which open Settings. Home drew a gear here while
-                    // Documents drew a bell and a person and Help drew nothing.
-                    QScreenHeader(
-                      key: const Key('home-header'),
-                      onOpenProfile: onOpenSettings,
-                      initials: initials,
-                    ),
-                    // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
-                    Text(
-                      l10n.authEyebrow,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.primary,
+      child: ColoredBox(
+        color: AppPalette.white,
+        child: SafeArea(
+          bottom: false,
+          child: QRefreshable(
+            onRefresh: onRefresh ?? () async {},
+            // A `ListView`, never a `SingleChildScrollView` (`WN-283`).
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: AppLayout.behindBottomBar(
+                context,
+                const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              ),
+              scrollCacheExtent: QRefreshable.unboundedCacheExtent,
+              addSemanticIndexes: false,
+              children: <Widget>[
+                _TopBar(
+                  onScanQr: onScanQr,
+                  onOpenNotifications: onOpenNotifications,
+                  unread: unreadNotifications,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                if (onConfirmEmail != null) ...<Widget>[
+                  _ConfirmEmailCard(onConfirm: onConfirmEmail!),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (onSignPending
+                    case final void Function(PendingIenSigning)
+                        sign) ...<Widget>[
+                  ReadyToSignSection(
+                    key: const Key('home-ready-to-sign'),
+                    items: readyToSign,
+                    onSign: sign,
+                    now: now,
+                  ),
+                ],
+                _SectionHeader(
+                  key: const Key('home-enps-header'),
+                  title: l10n.clientHomeOurEnps,
+                  actionKey: const Key('home-enps-view-all'),
+                  onAction: onViewAllEnps,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                _EnpRow(enps: enps, onBook: onBook, onRetry: onRetryEnps),
+                const SizedBox(height: AppSpacing.lg),
+                _SectionHeader(
+                  key: const Key('home-transactions-header'),
+                  title: l10n.clientHomeRecentTransactions,
+                  actionKey: const Key('home-transactions-view-all'),
+                  // A link to an empty list teaches the user nothing works.
+                  onAction: summary.documents.isEmpty
+                      ? null
+                      : onSeeAllDocuments,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                if (summary.documents.isEmpty && !summary.documentsUnknown)
+                  Padding(
+                    key: const Key('home-recent-empty'),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      l10n.clientHomeNoTransactions,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppSemanticColors.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    // NTF-22: at 310% "afternoon," was wider than the page and broke.
-                    QWordSafeText(
-                      key: const Key('home-greeting'),
-                      greeting(l10n, summary.firstName, now ?? DateTime.now()),
-                      style: theme.textTheme.headlineLarge,
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      l10n.homeGreetingSubtitle,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    if (onConfirmEmail != null) ...<Widget>[
-                      _ConfirmEmailCard(onConfirm: onConfirmEmail!),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-
-                    // **A signing that is waiting comes first** (IEN-5): the client is
-                    // usually standing next to the notary, and this is the thing they came
-                    // to do. Nothing is drawn when there is none.
-                    if (onSignPending
-                        case final void Function(PendingIenSigning)
-                            sign) ...<Widget>[
-                      ReadyToSignSection(
-                        key: const Key('home-ready-to-sign'),
-                        items: readyToSign,
-                        onSign: sign,
-                        now: now,
-                      ),
-                    ],
-
-                    // **Only when the list is known to be empty** (`documentsUnknown`).
-                    // Home used to say "Nothing here yet" from a field nothing ever filled;
-                    // now it can still be asked before the list has been answered, and
-                    // claiming emptiness then would be the same false sentence from a
-                    // different cause.
-                    if (summary.documents.isEmpty &&
-                        !summary.documentsUnknown) ...<Widget>[
-                      // **A different hero for an account with nothing in it**, as the
-                      // reference draws it: the campaign card sells a service to someone
-                      // who already knows what it is, and says nothing to someone who has
-                      // never been through the flow. This one names all four steps.
-                      _FirstNotarizationCard(onPressed: onStartRequest),
-                      const SizedBox(height: AppSpacing.md),
-                      if (onOpenMessages != null) ...<Widget>[
-                        _MessagesEntry(
-                          unread: unreadConversations,
-                          onOpen: onOpenMessages!,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-                      // FR-NAV-06 / FR-GEN-09 — never a blank area.
-                      _EmptyActivity(key: const Key('home-recent-list')),
-                      const SizedBox(height: AppSpacing.md),
-                      const _Assurances(),
-                    ] else ...<Widget>[
-                      _PrimaryCard(
-                        onPressed: onStartRequest,
-                        onScanQr: onScanQr,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      if (onOpenMessages != null) ...<Widget>[
-                        _MessagesEntry(
-                          unread: unreadConversations,
-                          onOpen: onOpenMessages!,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-                      // **Grouped by state, as the reference draws it.** One undifferentiated
-                      // list made the user read every row to find the one still waiting on
-                      // them; the two headings answer "what needs me" and "what is done"
-                      // before a single title is read. A group with nothing in it is not
-                      // drawn — an empty "Completed" heading is a claim about the account,
-                      // not a layout.
-                      for (final (
-                            Key key,
-                            String heading,
-                            HomeDocumentStatus state,
-                          )
-                          in <(Key, String, HomeDocumentStatus)>[
-                            (
-                              const Key('home-recent-list'),
-                              l10n.homeSectionInProgress,
-                              HomeDocumentStatus.inProgress,
-                            ),
-                            (
-                              const Key('home-completed-list'),
-                              l10n.homeSectionCompleted,
-                              HomeDocumentStatus.completed,
-                            ),
-                          ])
-                        if (summary.documents.any(
-                          (HomeDocument d) => d.status == state,
-                        ))
-                          _Section(
-                            key: key,
-                            heading: heading,
-                            documents: summary.documents
-                                .where((HomeDocument d) => d.status == state)
-                                .toList(),
-                            onSeeAll: onSeeAllDocuments,
-                            onOpenDocument: onOpenDocument,
+                  )
+                else
+                  Column(
+                    key: const Key('home-recent-list'),
+                    children: <Widget>[
+                      for (final HomeDocument d in summary.documents.take(
+                        recentLimit,
+                      ))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _TransactionRow(
+                            document: d,
+                            onTap: () => onOpenDocument(d),
                           ),
+                        ),
+                    ],
+                  ),
+                if (upcoming.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: AppSpacing.md),
+                  _SectionHeader(
+                    key: const Key('home-upcoming-header'),
+                    title: l10n.clientHomeUpcomingSessions,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Column(
+                    key: const Key('home-upcoming-list'),
+                    children: <Widget>[
+                      for (final HomeDocument d in upcoming)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _TransactionRow(
+                            document: d,
+                            date: d.scheduledAt,
+                            withTime: true,
+                            onTap: () => onOpenDocument(d),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The lockup on the left; the QR scanner and the bell on the right, as round grey
+/// buttons.
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.onScanQr,
+    required this.onOpenNotifications,
+    required this.unread,
+  });
+
+  final QAction? onScanQr;
+  final QAction? onOpenNotifications;
+  final int unread;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    return Row(
+      key: const Key('home-header'),
+      children: <Widget>[
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: QBrandLockup(
+              key: const Key('home-logo'),
+              height: 36,
+              semantics: QImageSemantics.informative(l10n.appTitle),
+            ),
+          ),
+        ),
+        if (onScanQr != null)
+          QSingleTap(
+            action: onScanQr,
+            builder: (BuildContext context, VoidCallback? activate) =>
+                _RoundButton(
+                  key: const Key('home-scan-action'),
+                  tooltip: l10n.clientHomeScanQr,
+                  icon: Icons.qr_code_scanner,
+                  onPressed: activate,
+                ),
+          ),
+        if (onOpenNotifications != null) ...<Widget>[
+          const SizedBox(width: 10),
+          QSingleTap(
+            action: onOpenNotifications,
+            builder: (BuildContext context, VoidCallback? activate) =>
+                _RoundButton(
+                  key: const Key('home-notifications'),
+                  tooltip: unread > 0
+                      ? '${l10n.navNotifications}, ${l10n.notUnread}'
+                      : l10n.navNotifications,
+                  icon: Icons.notifications_none,
+                  onPressed: activate,
+                  dot: unread > 0,
+                ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.dot = false,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool dot;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: <Widget>[
+      Material(
+        color: kClientHomeRoundButton,
+        shape: const CircleBorder(),
+        child: IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          icon: Icon(icon, color: AppPalette.navy),
+        ),
+      ),
+      if (dot)
+        Positioned(
+          top: 10,
+          right: 11,
+          child: Container(
+            key: const Key('home-notifications-dot'),
+            width: AppSizing.unreadDot,
+            height: AppSizing.unreadDot,
+            decoration: BoxDecoration(
+              color: AppPalette.accentRed,
+              shape: BoxShape.circle,
+              border: Border.all(color: kClientHomeRoundButton, width: 1.5),
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    super.key,
+    required this.title,
+    this.actionKey,
+    this.onAction,
+  });
+
+  final String title;
+  final Key? actionKey;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: AppPalette.navy,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+        if (onAction != null)
+          TextButton(
+            key: actionKey,
+            onPressed: onAction,
+            child: Text(context.l10n.clientHomeViewAll),
+          ),
+      ],
+    );
+  }
+}
+
+/// The horizontal row of ENP and lawyer cards.
+class _EnpRow extends StatelessWidget {
+  const _EnpRow({required this.enps, required this.onBook, this.onRetry});
+
+  final AsyncValue<List<NotaryOption>> enps;
+  final FutureOr<void> Function(NotaryOption person)? onBook;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    final TextStyle? muted = Theme.of(
+      context,
+    ).textTheme.bodyMedium?.copyWith(color: AppSemanticColors.textSecondary);
+    return enps.when(
+      loading: () => const SizedBox(
+        height: 120,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (_, _) => Row(
+        key: const Key('home-enps-failed'),
+        children: <Widget>[
+          Expanded(child: Text(l10n.clientHomeDirectoryFailed, style: muted)),
+          if (onRetry != null)
+            TextButton(onPressed: onRetry, child: Text(l10n.clientHomeRetry)),
+        ],
+      ),
+      data: (List<NotaryOption> people) => people.isEmpty
+          ? Padding(
+              key: const Key('home-enps-empty'),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(l10n.clientHomeDirectoryEmpty, style: muted),
+            )
+          : SingleChildScrollView(
+              key: const Key('home-enps'),
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (final (int i, NotaryOption p)
+                        in people
+                            .take(HomeDashboard.enpLimit)
+                            .indexed) ...<Widget>[
+                      if (i > 0) const SizedBox(width: 12),
+                      HomeEnpCard(
+                        key: Key('home-enp-${p.id}'),
+                        person: p,
+                        onBook: () => onBook?.call(p),
+                      ),
                     ],
                   ],
                 ),
               ),
-            ],
+            ),
+    );
+  }
+}
+
+/// One request: a document icon in a light-blue square, the title, its status chip and a
+/// date.
+class _TransactionRow extends StatelessWidget {
+  const _TransactionRow({
+    required this.document,
+    required this.onTap,
+    this.date,
+    this.withTime = false,
+  });
+
+  final HomeDocument document;
+  final QAction onTap;
+
+  /// The date to show; defaults to the completion date, then the scheduled one.
+  final DateTime? date;
+  final bool withTime;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final String status = document.labelOf(l10n);
+    final String? detail = document.detailOf(l10n);
+    final DateTime? when = date ?? document.completedOn ?? document.scheduledAt;
+    final String? stamp = when == null
+        ? null
+        : withTime
+        ? PhFormats.dateTime(when)
+        : PhFormats.date(when);
+    return QCard(
+      onTap: onTap,
+      semanticLabel: QSemantics.spoken(<String>[
+        document.title,
+        status,
+        ?detail,
+        ?stamp,
+      ]),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: AppPalette.lightBlue,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.description_outlined,
+              color: AppPalette.royalBlue,
+            ),
           ),
-        ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  document.title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: AppPalette.navy,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (detail != null)
+                  Text(
+                    detail,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppSemanticColors.textSecondary,
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    QStatusBadge(
+                      label: status,
+                      tone: document.tone,
+                      icon: document.badgeIcon,
+                      wordSafe: true,
+                    ),
+                    if (stamp != null)
+                      Text(
+                        stamp,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppSemanticColors.textSecondary,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const Icon(
+            Icons.chevron_right,
+            size: AppSizing.iconSm,
+            color: AppPalette.royalBlue,
+          ),
+        ],
       ),
     );
   }
@@ -308,611 +580,6 @@ class _ConfirmEmailCard extends StatelessWidget {
             label: l10n.homeConfirmEmailAction,
             onPressed: onConfirm,
             analyticsAction: 'home_confirm_email',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One heading, its "View all", and the documents under it.
-/// QChat's door on Home (QC-9, D-4): one tap from Home, with the unread count on it.
-///
-/// **Under the main card, in both Home layouts**, so it is on the first screen without
-/// competing with the one primary action. The count is spoken with the title, in words
-/// (SF-07), and a badge is drawn only for a count above zero.
-class _MessagesEntry extends StatelessWidget {
-  const _MessagesEntry({required this.unread, required this.onOpen});
-
-  final int? unread;
-  final QAction onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-    final int count = unread ?? 0;
-    final String? badge = count > 0
-        ? l10n.homeMessagesUnreadConversations(count)
-        : null;
-    return QCard(
-      key: const Key('home-messages'),
-      tone: count > 0 ? QCardTone.tinted : QCardTone.surface,
-      onTap: onOpen,
-      semanticLabel: QSemantics.spoken(<String>[
-        l10n.msgTitle,
-        ?badge,
-        l10n.homeMessagesBody,
-      ]),
-      child: Row(
-        children: <Widget>[
-          ExcludeSemantics(
-            child: Container(
-              width: AppSizing.minTouchTarget,
-              height: AppSizing.minTouchTarget,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
-                borderRadius: AppRadius.mdAll,
-              ),
-              child: Icon(
-                Icons.chat_bubble_outline,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xxs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    QWordSafeText(
-                      l10n.msgTitle,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    if (badge != null)
-                      QStatusBadge(
-                        label: badge,
-                        tone: QStatusTone.inProgress,
-                        // Not the rotating arrows, which read as "loading".
-                        icon: Icons.mark_chat_unread_outlined,
-                        wordSafe: true,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                QWordSafeText(
-                  l10n.homeMessagesBody,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ExcludeSemantics(
-            child: Icon(
-              Icons.chevron_right,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Section extends StatelessWidget {
-  const _Section({
-    super.key,
-    required this.heading,
-    required this.documents,
-    required this.onSeeAll,
-    required this.onOpenDocument,
-  });
-
-  final String heading;
-  final List<HomeDocument> documents;
-  final QAction onSeeAll;
-  final FutureOr<void> Function(HomeDocument document) onOpenDocument;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(child: Text(heading, style: theme.textTheme.titleLarge)),
-            QTapTarget(
-              child: TextButton(
-                onPressed: onSeeAll,
-                child: Text(l10n.homeDocumentsSeeAll),
-              ),
-            ),
-          ],
-        ),
-        for (final HomeDocument document in documents)
-          Padding(
-            padding: const EdgeInsets.only(
-              bottom: AppSizing.minNeighbourSpacing,
-            ),
-            child: _DocumentRow(
-              document: document,
-              onTap: () => onOpenDocument(document),
-            ),
-          ),
-        const SizedBox(height: AppSpacing.xs),
-      ],
-    );
-  }
-}
-
-/// The one dominant action (FR-NAV-01, FR-GEN-01, SF-12).
-///
-/// **The campaign photograph is the card**, as the reference draws it: the supplied
-/// `campaign-intro` image bled to the card's edges, the copy on the left over a scrim that
-/// fades out before it reaches the subject, and the siargao script sitting on the sky.
-///
-/// **The scrim is not decoration.** Navy type on an unmodified photograph fails contrast
-/// somewhere in every image; the left third is held at the page's own colour so the
-/// heading, the body and the button are read against a known surface rather than against
-/// whatever the sky happens to be that day.
-class _PrimaryCard extends StatelessWidget {
-  const _PrimaryCard({required this.onPressed, this.onScanQr});
-
-  final VoidCallback onPressed;
-
-  /// The scanner, when the shell has one to offer.
-  final VoidCallback? onScanQr;
-
-  /// The brand mark's diameter. Fixed, not scaled with text: it is decoration, and the
-  /// copy beneath it is what has to survive 200% text on a 375 pt screen.
-  static const double _markSize = 112;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-    final Color page = theme.colorScheme.surface;
-
-    return SizedBox(
-      // Full width, or the card shrink-wraps its copy column and the photograph with it.
-      width: double.infinity,
-      child: ClipRRect(
-        key: const Key('home-hero'),
-        borderRadius: AppRadius.cardAll,
-        child: Stack(
-          children: <Widget>[
-            // **The graph paper the web's hero sits on, where a photograph used to be.**
-            // The card was led by a stock portrait on a beach — the same frame the entry
-            // screen used, cropped to its right half. notario.ph has no photographic hero
-            // at all: it sets its mark on ruled paper, and so does this.
-            const Positioned.fill(
-              child: QBrandAtmosphere(child: SizedBox.expand()),
-            ),
-            // A soft wash from the paper at the top to the page behind the copy.
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[page.withValues(alpha: 0), page, page],
-                    stops: const <double>[0, 0.34, 1],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  // **The picture sits above the copy** (Miguel, 2026-10-14). Beside it,
-                  // the mark took ~40% of the width, so the paragraph wrapped to six
-                  // lines and "Scan a QR code" to two inside its own button. Stacked,
-                  // the copy and both buttons have the card's full width.
-                  Center(
-                    child: ExcludeSemantics(
-                      child: QBrandOrbit(diameter: _markSize, compact: true),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      // **No eyebrow of its own.** This card used to open with "Same
-                      // Nadine. A bigger tomorrow." — a campaign line about a photograph
-                      // that is no longer here, above a title that already says what the
-                      // card is for. The page's brand line sits three lines above it.
-                      Text(
-                        l10n.homePrimaryTitle,
-                        style: theme.textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        l10n.homePrimaryBody,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      QButton.primary(
-                        key: const Key('home-primary-action'),
-                        label: l10n.homePrimaryAction,
-                        onPressed: onPressed,
-                        icon: Icons.arrow_forward,
-                        iconAlignment: IconAlignment.end,
-                        fullWidth: true,
-                        analyticsAction: 'start_request',
-                      ),
-                      // **Secondary, and below the primary.** Starting a request is still
-                      // the one thing this card is for; scanning is how a user who was
-                      // handed a QR gets to the same place without typing a notary's name.
-                      if (onScanQr case final QAction scan) ...<Widget>[
-                        const SizedBox(height: AppSpacing.sm),
-                        QButton.secondary(
-                          key: const Key('home-scan-action'),
-                          label: l10n.homeScanAction,
-                          icon: Icons.qr_code_scanner_outlined,
-                          fullWidth: true,
-                          onPressed: scan,
-                          analyticsAction: 'scan_qr',
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// One document, with its status in words (FR-NAV-01).
-class _DocumentRow extends StatelessWidget {
-  const _DocumentRow({required this.document, required this.onTap});
-
-  final HomeDocument document;
-  final QAction onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppL10n l10n = context.l10n;
-    // DOC-2's word for it when Home knows it — see `HomeDocument.labelOf`.
-    final String status = document.labelOf(l10n);
-    final String? detail = document.detailOf(l10n);
-
-    final ThemeData theme = Theme.of(context);
-
-    // One node: name, state, and what is happening. Three fragments read separately is
-    // how a screen-reader user loses track of which document they are on. The card owns
-    // the label rather than an enclosing `Semantics`, because the card *is* the control.
-    return QCard(
-      onTap: onTap,
-      semanticLabel: QSemantics.spoken(<String>[
-        document.title,
-        status,
-        ?detail,
-      ]),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SizedBox.square(
-            dimension: MediaQuery.textScalerOf(
-              context,
-            ).scale(AppSizing.minTouchTarget),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
-                borderRadius: AppRadius.controlAll,
-              ),
-              child: const Center(
-                // `Icons.description_outlined` is a file. Every document in this app
-                // has been signed and sealed by a notary, which is the product
-                // (`WN-136`).
-                child: QIcon(QIcons.signedDocument, size: AppSizing.iconMd),
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                QWordSafeText(
-                  document.title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: theme.colorScheme.secondary,
-                  ),
-                ),
-                if (detail != null)
-                  QWordSafeText(
-                    detail,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                const SizedBox(height: AppSpacing.xxs),
-                // **Wrapped, not a fixed row.** At 200% the badge and the chevron
-                // together are wider than the row, and SF-03 asks for reflow.
-                QStatusBadge(
-                  label: status,
-                  tone: document.tone,
-                  icon: document.badgeIcon,
-                  wordSafe: true,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Icon(
-            Icons.chevron_right,
-            size: AppSizing.iconSm,
-            color: theme.colorScheme.primary,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The filled card an account with no activity gets instead of the campaign hero.
-///
-/// **Filled, not tinted.** It is the only thing on the screen that can be acted on, and
-/// the whole card is the target rather than a button inside it — the arrow is the
-/// reference's affordance, not a second control.
-class _FirstNotarizationCard extends StatelessWidget {
-  const _FirstNotarizationCard({required this.onPressed});
-
-  /// **A [QAction], guarded like a button.** The whole card is the control here rather
-  /// than a `QButton` inside it, so it did not inherit [QSingleTap] — and three fast taps
-  /// started three requests. This card is what an account with nothing in it taps first,
-  /// which is exactly the user least likely to believe the first tap worked.
-  final QAction onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-    final Color on = theme.colorScheme.onPrimary;
-
-    return QSingleTap(
-      action: onPressed,
-      builder: (BuildContext context, VoidCallback? activate) => Semantics(
-        button: true,
-        label: '${l10n.homeFirstTitle} ${l10n.homeFirstBody}',
-        excludeSemantics: true,
-        // The guarded activation, not the raw action: a screen-reader double-activation
-        // must be refused on the same terms as a double-tap.
-        onTap: activate,
-        child: Material(
-          color: theme.colorScheme.primary,
-          borderRadius: AppRadius.cardAll,
-          child: InkWell(
-            key: const Key('home-primary-action'),
-            onTap: activate,
-            borderRadius: AppRadius.cardAll,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  QIcon(QIcons.documents, size: AppSizing.iconLg, color: on),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          l10n.homeFirstTitle,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: on,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        QWordSafeText(
-                          l10n.homeFirstBody,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: on,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  SizedBox.square(
-                    dimension: MediaQuery.textScalerOf(
-                      context,
-                    ).scale(AppSizing.minTouchTarget),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: on,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.arrow_forward,
-                        size: AppSizing.iconMd,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// What the account has so far, which is nothing, said without blaming anyone for it.
-class _EmptyActivity extends StatelessWidget {
-  const _EmptyActivity({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-
-    return Semantics(
-      container: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          const Center(
-            child: QIllustration(
-              QIllustrations.documentUpload,
-              height: AppSizing.illustrationMd,
-              semantics: QImageSemantics.decorative(),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            l10n.homeEmptyDocumentsTitle,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleLarge,
-          ),
-          const SizedBox(height: AppSpacing.xxs),
-          Text(
-            l10n.homeEmptyDocumentsBody,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The two reassurances the reference sets beneath the empty state.
-class _Assurances extends StatelessWidget {
-  const _Assurances();
-
-  /// Above this the pair stacks instead of sharing a row.
-  ///
-  /// Two columns of a phone's width are four words a line at 100%; at 150% they are two,
-  /// and SF-03 asks for reflow rather than a pair of ever-narrower ribbons.
-  static const double _stackScale = 1.3;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppL10n l10n = context.l10n;
-    final bool stacked =
-        MediaQuery.textScalerOf(context).scale(1) >= _stackScale;
-
-    final List<Widget> items = <Widget>[
-      _Assurance(
-        icon: QIcons.shieldCheck,
-        title: l10n.homeAssuranceSafeTitle,
-        detail: l10n.homeAssuranceSafeDetail,
-      ),
-      _Assurance(
-        icon: QIcons.clock,
-        title: l10n.homeAssuranceFastTitle,
-        detail: l10n.homeAssuranceFastDetail,
-      ),
-    ];
-
-    if (stacked) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          items.first,
-          const SizedBox(height: AppSpacing.md),
-          items.last,
-        ],
-      );
-    }
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Expanded(child: items.first),
-          const VerticalDivider(width: AppSpacing.md),
-          Expanded(child: items.last),
-        ],
-      ),
-    );
-  }
-}
-
-class _Assurance extends StatelessWidget {
-  const _Assurance({
-    required this.icon,
-    required this.title,
-    required this.detail,
-  });
-
-  final String icon;
-  final String title;
-  final String detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-
-    return Semantics(
-      container: true,
-      label: '$title. $detail',
-      excludeSemantics: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SizedBox.square(
-            dimension: MediaQuery.textScalerOf(
-              context,
-            ).scale(AppSizing.minTouchTarget),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Center(child: QIcon(icon, size: AppSizing.iconMd)),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: theme.colorScheme.secondary,
-                  ),
-                ),
-                Text(
-                  detail,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),

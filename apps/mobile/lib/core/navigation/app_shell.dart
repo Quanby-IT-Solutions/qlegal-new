@@ -194,68 +194,71 @@ class QAppShell extends ConsumerWidget {
       // Scaffold reports the bar's height as the body's bottom padding so pages can keep
       // their last items clear of it (AppLayout.behindBottomBar). ENP is unchanged.
       extendBody: !isEnp,
-      drawer: QNavDrawer(
-        portalLabel: isEnp
-            ? l10n.navDrawerEnpPortal
-            : l10n.navDrawerClientPortal,
-        sections: <QNavDrawerSection>[
-          QNavDrawerSection(l10n.navDrawerOverview, <QNavDrawerItem>[
-            item(
-              isEnp ? l10n.enpShellDashboard : l10n.navHome,
-              Icons.home_outlined,
-              AppRoutes.home,
+      // Client home redesign: the client has no sidebar (nor its toggle, which
+      // QScreenHeader draws only under a QNavDrawerScope). The ENP portal keeps it.
+      drawer: !isEnp
+          ? null
+          : QNavDrawer(
+              portalLabel: l10n.navDrawerEnpPortal,
+              sections: <QNavDrawerSection>[
+                QNavDrawerSection(l10n.navDrawerOverview, <QNavDrawerItem>[
+                  item(
+                    l10n.enpShellDashboard,
+                    Icons.home_outlined,
+                    AppRoutes.home,
+                  ),
+                ]),
+                QNavDrawerSection(l10n.navDrawerNotaryWork, <QNavDrawerItem>[
+                  item(
+                    l10n.enpShellAppointments,
+                    Icons.calendar_month_outlined,
+                    AppRoutes.enpAppointments,
+                  ),
+                ]),
+                QNavDrawerSection(l10n.navDrawerMyDocuments, <QNavDrawerItem>[
+                  item(
+                    l10n.navDocuments,
+                    Icons.upload_file_outlined,
+                    AppRoutes.documents,
+                  ),
+                ]),
+                QNavDrawerSection(l10n.navDrawerTools, <QNavDrawerItem>[
+                  item(
+                    l10n.navDrawerMessages,
+                    Icons.chat_bubble_outline,
+                    AppRoutes.messages,
+                    open: push,
+                  ),
+                  item(l10n.navHelp, Icons.help_outline, AppRoutes.help),
+                  item(
+                    l10n.navDrawerSettings,
+                    Icons.settings_outlined,
+                    AppRoutes.settings,
+                    open: push,
+                  ),
+                ]),
+              ],
             ),
-          ]),
-          if (isEnp)
-            QNavDrawerSection(l10n.navDrawerNotaryWork, <QNavDrawerItem>[
-              item(
-                l10n.enpShellAppointments,
-                Icons.calendar_month_outlined,
-                AppRoutes.enpAppointments,
-              ),
-            ]),
-          QNavDrawerSection(
-            isEnp ? l10n.navDrawerMyDocuments : l10n.navDrawerNotarization,
-            <QNavDrawerItem>[
-              item(
-                l10n.navDocuments,
-                Icons.upload_file_outlined,
-                AppRoutes.documents,
-              ),
-            ],
-          ),
-          QNavDrawerSection(l10n.navDrawerTools, <QNavDrawerItem>[
-            item(
-              l10n.navDrawerMessages,
-              Icons.chat_bubble_outline,
-              AppRoutes.messages,
-              open: push,
-            ),
-            item(l10n.navHelp, Icons.help_outline, AppRoutes.help),
-            item(
-              l10n.navDrawerSettings,
-              Icons.settings_outlined,
-              AppRoutes.settings,
-              open: push,
-            ),
-          ]),
-        ],
-      ),
       body: Builder(
-        builder: (BuildContext inner) => QNavDrawerScope(
-          open: () => Scaffold.of(inner).openDrawer(),
+        builder: (BuildContext inner) {
           // VD-29: the service sheet slides down over the tabs; the bottom nav is
           // the Scaffold's own bar, so it stays visible and unchanged above nothing.
           // A lawyer opens it from Documents, to send their own document.
-          child: sheetOpen
+          final Widget body = sheetOpen
               ? Stack(
                   children: <Widget>[
                     child,
                     const Positioned.fill(child: ServiceSelectSheet()),
                   ],
                 )
-              : child,
-        ),
+              : child;
+          return isEnp
+              ? QNavDrawerScope(
+                  open: () => Scaffold.of(inner).openDrawer(),
+                  child: body,
+                )
+              : body;
+        },
       ),
       // Measured and published so FND-4's affordance can sit clear of it (`WN-098`).
       // The affordance is mounted above the Navigator and cannot see a bar a route puts
