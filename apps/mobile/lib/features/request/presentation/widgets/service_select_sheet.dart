@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/data/request_client.dart';
@@ -345,7 +346,16 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
                     unawaited(_choose(AppointmentPurpose.consultation)),
               ),
             )
-          else
+          else ...<Widget>[
+            // Regression from 009b0bc4f: the old step-1 page background
+            // (service-select-outside) also backed the documents step below its
+            // top sheet. Without it the page behind shows through.
+            const Positioned.fill(
+              child: ColoredBox(
+                key: Key('service-flow-background'),
+                color: AppPalette.white,
+              ),
+            ),
             Positioned(
               top: 0,
               left: 0,
@@ -379,6 +389,7 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
                       ),
               ),
             ),
+          ],
         ],
       ),
     );
