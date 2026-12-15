@@ -21626,4 +21626,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get proofSheetResubmit => '«Šûbmîţ ñéŵ přôôf ôf páÿméñţ ng ang mga»';
+
+  @override
+  String requestDetailEnpCommissionUntil(String date) {
+    return '«Çômmîššîôñ váļîð ûñţîļ $date ng ang mga»';
+  }
 }
