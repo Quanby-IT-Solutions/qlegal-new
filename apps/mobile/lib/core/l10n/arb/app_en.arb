@@ -13446,5 +13446,15 @@
   "documentDetailsDelete": "Delete",
   "@documentDetailsDelete": {"description": "VD-29 step 4 — Document details."},
   "documentDetailsSendFailed": "Your request could not be sent. Please try again.",
-  "@documentDetailsSendFailed": {"description": "VD-29 step 4 — Document details."}
+  "@documentDetailsSendFailed": {"description": "VD-29 step 4 — Document details."},
+  "preferredAppointmentButton": "Set preferred appointment",
+  "@preferredAppointmentButton": {"description": "VD-29 preferred appointment sheet on step 2."},
+  "preferredAppointmentTitle": "Preferred appointment",
+  "@preferredAppointmentTitle": {"description": "VD-29 preferred appointment sheet on step 2."},
+  "preferredAppointmentTime": "Time",
+  "@preferredAppointmentTime": {"description": "VD-29 preferred appointment sheet on step 2."},
+  "preferredAppointmentPickTime": "Pick a time",
+  "@preferredAppointmentPickTime": {"description": "VD-29 preferred appointment sheet on step 2."},
+  "preferredAppointmentPast": "Choose an appointment time that hasn't passed yet.",
+  "@preferredAppointmentPast": {"description": "VD-29 preferred appointment sheet on step 2."}
 }

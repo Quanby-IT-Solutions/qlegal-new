@@ -10536,6 +10536,22 @@ class AppL10nEn extends AppL10n {
   @override
   String get documentDetailsSendFailed =>
       'Your request could not be sent. Please try again.';
+
+  @override
+  String get preferredAppointmentButton => 'Set preferred appointment';
+
+  @override
+  String get preferredAppointmentTitle => 'Preferred appointment';
+
+  @override
+  String get preferredAppointmentTime => 'Time';
+
+  @override
+  String get preferredAppointmentPickTime => 'Pick a time';
+
+  @override
+  String get preferredAppointmentPast =>
+      'Choose an appointment time that hasn\'t passed yet.';
 }
 
 /// The translations for English (`en_XA`).
@@ -21420,4 +21436,21 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get documentDetailsSendFailed =>
       '«Ÿôûř řéqûéšţ çôûļð ñôţ bé šéñţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at»';
+
+  @override
+  String get preferredAppointmentButton =>
+      '«Šéţ přéféřřéð áppôîñţméñţ ng ang mga»';
+
+  @override
+  String get preferredAppointmentTitle => '«Přéféřřéð áppôîñţméñţ ng ang mga»';
+
+  @override
+  String get preferredAppointmentTime => '«Ţîmé ng»';
+
+  @override
+  String get preferredAppointmentPickTime => '«Pîçķ á ţîmé ng ang»';
+
+  @override
+  String get preferredAppointmentPast =>
+      '«Çĥôôšé áñ áppôîñţméñţ ţîmé ţĥáţ ĥášñ\'ţ páššéð ÿéţ. ng ang mga sa ay at»';
 }

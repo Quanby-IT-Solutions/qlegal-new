@@ -347,6 +347,7 @@ class RequestDraft {
     this.signerCount = 1,
     this.requesterNotSigner = false,
     this.sessionMinutes,
+    this.preferredNotarizationAt,
   });
 
   /// `REN_SESSION_DURATION_OPTIONS_MINUTES` and its default.
@@ -365,6 +366,10 @@ class RequestDraft {
 
   /// The notarisation session length the client asked for, or null for the default.
   final int? sessionMinutes;
+
+  /// VD-29: the client's preferred notarization appointment, as the instant picked
+  /// (stored in UTC). Sent as `scheduledNotarizationAt`, like web.
+  final DateTime? preferredNotarizationAt;
 
   /// Whether the create call must carry `signingDetails`; one signer who is the client is
   /// the server's own default.
@@ -706,6 +711,7 @@ class RequestDraft {
     int? signerCount,
     bool? requesterNotSigner,
     int? sessionMinutes,
+    DateTime? preferredNotarizationAt,
     String? note,
     String? bookingInviteToken,
     String? idempotencyKey,
@@ -735,6 +741,8 @@ class RequestDraft {
     signerCount: signerCount ?? this.signerCount,
     requesterNotSigner: requesterNotSigner ?? this.requesterNotSigner,
     sessionMinutes: sessionMinutes ?? this.sessionMinutes,
+    preferredNotarizationAt:
+        preferredNotarizationAt ?? this.preferredNotarizationAt,
     idempotencyKey: idempotencyKey ?? this.idempotencyKey,
     wasSubmitted: wasSubmitted ?? this.wasSubmitted,
     consultationDisclaimerAccepted:
@@ -795,6 +803,8 @@ class RequestDraft {
     signerCount: signerCount,
     requesterNotSigner: requesterNotSigner,
     sessionMinutes: sessionMinutes,
+    preferredNotarizationAt:
+        preferredNotarizationAt ?? this.preferredNotarizationAt,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
     // A notarisation is not asked, and the contract stores none for it.
@@ -854,6 +864,8 @@ class RequestDraft {
     signerCount: signerCount,
     requesterNotSigner: requesterNotSigner,
     sessionMinutes: sessionMinutes,
+    preferredNotarizationAt:
+        preferredNotarizationAt ?? this.preferredNotarizationAt,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
     legalFields: legalFields,
@@ -879,6 +891,8 @@ class RequestDraft {
     signerCount: signerCount,
     requesterNotSigner: requesterNotSigner,
     sessionMinutes: sessionMinutes,
+    preferredNotarizationAt:
+        preferredNotarizationAt ?? this.preferredNotarizationAt,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
     legalFields: legalFields,
@@ -904,6 +918,8 @@ class RequestDraft {
     signerCount: signerCount,
     requesterNotSigner: requesterNotSigner,
     sessionMinutes: sessionMinutes,
+    preferredNotarizationAt:
+        preferredNotarizationAt ?? this.preferredNotarizationAt,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
   );
@@ -939,6 +955,9 @@ class RequestDraft {
       'signerCount': signerCount,
       'requesterNotSigner': requesterNotSigner,
       'sessionMinutes': sessionMinutes,
+      'preferredNotarizationAt': preferredNotarizationAt
+          ?.toUtc()
+          .toIso8601String(),
       'note': note,
       'bookingInviteToken': bookingInviteToken,
       'idempotencyKey': idempotencyKey,
@@ -996,6 +1015,9 @@ class RequestDraft {
         signerCount: (decoded['signerCount'] as int?) ?? 1,
         requesterNotSigner: decoded['requesterNotSigner'] == true,
         sessionMinutes: decoded['sessionMinutes'] as int?,
+        preferredNotarizationAt: DateTime.tryParse(
+          decoded['preferredNotarizationAt'] as String? ?? '',
+        ),
         note: decoded['note'] as String?,
         bookingInviteToken: decoded['bookingInviteToken'] as String?,
         idempotencyKey: decoded['idempotencyKey'] as String?,

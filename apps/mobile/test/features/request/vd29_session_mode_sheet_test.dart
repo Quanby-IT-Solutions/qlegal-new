@@ -84,6 +84,37 @@ void main() {
 
   String location(GoRouter r) => r.routerDelegate.currentConfiguration.uri.path;
 
+  /// VD-29: step 2's button opens the preferred appointment sheet; pick tomorrow at the
+  /// default time and Continue, which leads on to the session mode step.
+  Future<void> pickPreferredAppointment(WidgetTester tester) async {
+    if (find
+        .byKey(const Key('preferred-appointment-sheet'))
+        .evaluate()
+        .isEmpty) {
+      return;
+    }
+    final DateTime manila = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final DateTime tomorrow = DateTime(
+      manila.year,
+      manila.month,
+      manila.day + 1,
+    );
+    if (tomorrow.month != manila.month) {
+      await tester.tap(find.byKey(const Key('preferred-appointment-next')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(
+      find.byKey(Key('preferred-appointment-day-${tomorrow.day}')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preferred-appointment-time')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preferred-appointment-continue')));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openDocumentsStep(WidgetTester tester) async {
     await tester.tap(find.byKey(QClientNavBar.createKey));
     await tester.pumpAndSettle();
@@ -140,6 +171,7 @@ void main() {
     await addDocument(tester, 'one.pdf');
     await tester.tap(find.byKey(const Key('add-documents-continue')));
     await tester.pumpAndSettle();
+    await pickPreferredAppointment(tester);
   }
 
   FilledButton modeContinue(WidgetTester tester) => tester.widget<FilledButton>(

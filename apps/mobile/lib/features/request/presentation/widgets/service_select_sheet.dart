@@ -12,6 +12,7 @@ import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/request/presentation/widgets/add_documents_sheet.dart';
 import 'package:mobile/features/request/presentation/widgets/document_details_step.dart';
+import 'package:mobile/features/request/presentation/widgets/preferred_appointment_sheet.dart';
 import 'package:mobile/features/request/presentation/widgets/session_mode_sheet.dart';
 
 /// VD-29 — whether the client service sheet (Notarization / Consultation) is open.
@@ -219,9 +220,12 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
   }
 
   /// VD-29 B: documents Continue shows the session mode step inside the same sheet.
-  void _documentsContinue() {
+  Future<void> _documentsContinue() async {
     // Drop the purpose field's focus so the keyboard closes before the mode step shows.
     FocusManager.instance.primaryFocus?.unfocus();
+    // VD-29: ask for the preferred appointment first; cancelling stays on step 2.
+    final bool picked = await showPreferredAppointmentSheet(context);
+    if (!picked || !mounted) return;
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
     ref.read(serviceSheetModeDoneProvider.notifier).clear();
     ref.read(serviceSheetModePhaseProvider.notifier).show();

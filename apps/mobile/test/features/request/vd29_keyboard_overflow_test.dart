@@ -82,6 +82,37 @@ void main() {
     return router;
   }
 
+  /// VD-29: step 2's button opens the preferred appointment sheet; pick tomorrow at the
+  /// default time and Continue, which leads on to the session mode step.
+  Future<void> pickPreferredAppointment(WidgetTester tester) async {
+    if (find
+        .byKey(const Key('preferred-appointment-sheet'))
+        .evaluate()
+        .isEmpty) {
+      return;
+    }
+    final DateTime manila = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final DateTime tomorrow = DateTime(
+      manila.year,
+      manila.month,
+      manila.day + 1,
+    );
+    if (tomorrow.month != manila.month) {
+      await tester.tap(find.byKey(const Key('preferred-appointment-next')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(
+      find.byKey(Key('preferred-appointment-day-${tomorrow.day}')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preferred-appointment-time')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preferred-appointment-continue')));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openDocumentsStep(WidgetTester tester) async {
     await tester.tap(find.byKey(QClientNavBar.createKey));
     await tester.pumpAndSettle();
@@ -120,6 +151,7 @@ void main() {
     await addDocument(tester, 'one.pdf');
     await tester.tap(find.byKey(const Key('add-documents-continue')));
     await tester.pumpAndSettle();
+    await pickPreferredAppointment(tester);
   }
 
   /// VD-29 keyboard fix: collect every layout error Flutter reports.
@@ -203,7 +235,11 @@ void main() {
 
       await tester.tap(find.byKey(const Key('add-documents-continue')));
       await tester.pump();
-      expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
+      // VD-29: the button opens the preferred appointment sheet first.
+      expect(
+        find.byKey(const Key('preferred-appointment-sheet')),
+        findsOneWidget,
+      );
       // The purpose field lost focus, so the keyboard closes.
       expect(tester.testTextInput.isVisible, isFalse);
       for (double inset = 300; inset >= 0; inset -= 25) {
@@ -212,6 +248,8 @@ void main() {
         expect(errors, isEmpty, reason: 'inset $inset');
       }
       await tester.pumpAndSettle();
+      await pickPreferredAppointment(tester);
+      expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
       expect(errors, isEmpty);
       expect(tester.takeException(), isNull);
       final Rect sheet = tester.getRect(

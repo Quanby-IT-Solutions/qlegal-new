@@ -2958,5 +2958,10 @@
   "documentDetailsDeleteTitle": "«Ðéļéţé ţĥîš ðôçûméñţ? ng ang mga»",
   "documentDetailsDeleteBody": "«Îţ ŵîļļ bé řémôvéð fřôm ţĥîš řéqûéšţ. ng ang mga sa ay»",
   "documentDetailsDelete": "«Ðéļéţé ng»",
-  "documentDetailsSendFailed": "«Ÿôûř řéqûéšţ çôûļð ñôţ bé šéñţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at»"
+  "documentDetailsSendFailed": "«Ÿôûř řéqûéšţ çôûļð ñôţ bé šéñţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at»",
+  "preferredAppointmentButton": "«Šéţ přéféřřéð áppôîñţméñţ ng ang mga»",
+  "preferredAppointmentTitle": "«Přéféřřéð áppôîñţméñţ ng ang mga»",
+  "preferredAppointmentTime": "«Ţîmé ng»",
+  "preferredAppointmentPickTime": "«Pîçķ á ţîmé ng ang»",
+  "preferredAppointmentPast": "«Çĥôôšé áñ áppôîñţméñţ ţîmé ţĥáţ ĥášñ'ţ páššéð ÿéţ. ng ang mga sa ay at»"
 }

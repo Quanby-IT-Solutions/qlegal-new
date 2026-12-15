@@ -17846,6 +17846,36 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your request could not be sent. Please try again.'**
   String get documentDetailsSendFailed;
+
+  /// VD-29 preferred appointment sheet on step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Set preferred appointment'**
+  String get preferredAppointmentButton;
+
+  /// VD-29 preferred appointment sheet on step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferred appointment'**
+  String get preferredAppointmentTitle;
+
+  /// VD-29 preferred appointment sheet on step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get preferredAppointmentTime;
+
+  /// VD-29 preferred appointment sheet on step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a time'**
+  String get preferredAppointmentPickTime;
+
+  /// VD-29 preferred appointment sheet on step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an appointment time that hasn\'t passed yet.'**
+  String get preferredAppointmentPast;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
