@@ -175,7 +175,7 @@ describe("lawyer directory pagination", () => {
 		).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				`Browse the list of available lawyers, select your preferred lawyer and their field of specialization, and choose a convenient appointment slot. A platform fee of ₱${CONSULTATION_RATE_PHP_PER_STEP} for the first ${CONSULTATION_DURATION_STEP_MINUTES} minutes applies, with each succeeding ${CONSULTATION_DURATION_STEP_MINUTES}-minute extension charged at an additional ₱${CONSULTATION_RATE_PHP_PER_STEP}, plus the lawyer’s consultation fee and applicable taxes.`
+				`Browse the list of available lawyers, select your preferred lawyer and their field of specialization, and choose a convenient appointment slot.`
 			)
 		).toBeInTheDocument()
 	})
