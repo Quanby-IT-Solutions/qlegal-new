@@ -179,8 +179,11 @@ class DailyLivenessController extends _$DailyLivenessController {
 
     bool answered = false;
     try {
-      await ref.read(dailyLivenessClientProvider).complete(transactionId);
-      answered = true;
+      final SessionLiveness result = await ref
+          .read(dailyLivenessClientProvider)
+          .complete(transactionId);
+      // An unfinished check also answers 200, as `PENDING` with no decision.
+      answered = result.isVerified || result.wasRefused;
     } on Object {
       // The attempt may simply not be finished. Nothing is claimed either way; the status
       // read in [refresh] is what decides, and the attempt is held for the next return.
