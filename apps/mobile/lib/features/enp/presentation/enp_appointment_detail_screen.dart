@@ -86,17 +86,17 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           : widget.review
           ? null
           : row;
-      final childIds = (meeting?.data['childAppointmentIds'] as List? ?? [])
-          .whereType<String>();
-      final children = await Future.wait(childIds.map(api.appointment));
       final ienReview = !widget.review && _isIenBooking(row)
           ? await _linkedReview(row.id)
           : null;
+      final childIds = (meeting?.data['childAppointmentIds'] as List? ?? [])
+          .whereType<String>();
+      final children = await Future.wait(childIds.map(api.appointment));
       if (mounted) {
         setState(() {
-          _ienReview = ienReview;
           _row = row;
           _meeting = meeting;
+          _ienReview = ienReview;
           _children = {for (final child in children) child.id: child};
           _error = null;
         });
