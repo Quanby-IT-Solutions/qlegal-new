@@ -746,37 +746,52 @@ void main() {
       return fakes;
     }
 
-    testWidgets('PAYEXT-T16: an external quote offers Pay, and Pay opens the '
-        'direct-payment panel without starting a checkout', (
-      WidgetTester tester,
-    ) async {
+    // Updated for the quote proof sheet: a direct-payment quote now shows the
+    // notary's details on the quote itself, and its primary action opens the
+    // "Submit proof of payment" sheet instead of the separate pay screen.
+    testWidgets('PAYEXT-T16: an external quote shows the payment details, and '
+        'Submit proof of payment opens the proof sheet without starting a '
+        'checkout', (WidgetTester tester) async {
       final _Fakes fakes = await pumpQuote(tester, paymentsOn: true);
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
 
       expect(find.text(l10n.reqQuotePaymentNotInApp), findsNothing);
-      expect(find.byKey(const Key('booking-quote-action')), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('booking-quote-action')));
-      await tester.pumpAndSettle();
-
-      expect(find.text(l10n.payExtTitle), findsOneWidget);
       expect(
-        find.byKey(const Key('external-payment-reference')),
+        find.byKey(const Key('quote-direct-payment-details')),
         findsOneWidget,
       );
+      expect(
+        find.byKey(const Key('booking-quote-submit-proof')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('booking-quote-submit-proof')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('proof-of-payment-sheet')), findsOneWidget);
+      expect(find.byKey(const Key('proof-sheet-reference')), findsOneWidget);
       expect(fakes.request.started, isEmpty);
     });
 
-    testWidgets('PAYEXT-T17: with payments switched off an external quote is '
-        'told so, never that paying is not in this version', (
-      WidgetTester tester,
-    ) async {
-      await pumpQuote(tester, paymentsOn: false);
-      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+    // Updated for the quote proof sheet: the payments module switch pauses the
+    // platform's online checkout only. A direct payment never goes through it, and
+    // web's document review quote sheet shows the proof form regardless, so the
+    // client can still submit proof.
+    testWidgets(
+      'PAYEXT-T17: with payments switched off an external quote still '
+      'offers proof of payment, and never says paying is not in this version',
+      (WidgetTester tester) async {
+        await pumpQuote(tester, paymentsOn: false);
+        final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
 
-      expect(find.text(l10n.reqQuotePaymentNotInApp), findsNothing);
-      expect(find.textContaining(l10n.payExtPaused), findsOneWidget);
-    });
+        expect(find.text(l10n.reqQuotePaymentNotInApp), findsNothing);
+        expect(find.textContaining(l10n.payExtPaused), findsNothing);
+        expect(
+          find.byKey(const Key('booking-quote-submit-proof')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
 
