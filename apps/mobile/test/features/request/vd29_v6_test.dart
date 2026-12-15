@@ -91,7 +91,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
+    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
   }
 
@@ -122,23 +124,17 @@ void main() {
   FilledButton continueButton(WidgetTester tester) => tester
       .widget<FilledButton>(find.byKey(const Key('add-documents-continue')));
 
-  int selectedTabs(WidgetTester tester) {
-    return tester
-        .widgetList<Semantics>(
-          find.descendant(
-            of: find.byType(QClientNavBar),
-            matching: find.byType(Semantics),
-          ),
-        )
-        .where((Semantics s) => s.properties.selected ?? false)
-        .length;
+  /// VD-29 job C: the bottom nav is hidden (kept in the tree, not painted) while
+  /// the + flow shows.
+  bool navHidden(WidgetTester tester) {
+    final Iterable<Visibility> vis = tester.widgetList<Visibility>(
+      find.ancestor(
+        of: find.byType(QClientNavBar, skipOffstage: false),
+        matching: find.byType(Visibility, skipOffstage: false),
+      ),
+    );
+    return vis.isNotEmpty && vis.every((Visibility v) => !v.visible);
   }
-
-  double slideY(WidgetTester tester) => tester
-      .widget<SlideTransition>(find.byKey(const Key('service-select-slide')))
-      .position
-      .value
-      .dy;
 
   testWidgets(
     'cards are compact, with the eye left of the trash and a purpose field',
@@ -250,49 +246,45 @@ void main() {
     expect(continueButton(tester).onPressed, isNull);
   });
 
-  testWidgets('no nav tab is highlighted while the + flow is showing', (
+  testWidgets('the bottom nav is hidden while the + flow is showing', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester);
-    expect(selectedTabs(tester), 1);
+    expect(navHidden(tester), isFalse);
     await tester.tap(find.byKey(QClientNavBar.createKey));
     await tester.pumpAndSettle();
-    expect(selectedTabs(tester), 0);
+    expect(navHidden(tester), isTrue);
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
+    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
     await tester.pumpAndSettle();
-    expect(selectedTabs(tester), 0);
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
+    await tester.pumpAndSettle();
+    expect(navHidden(tester), isTrue);
+    // Exiting brings the nav back on Home.
+    await tester.tap(find.byKey(const Key('add-documents-close')));
+    await tester.pumpAndSettle();
+    expect(navHidden(tester), isFalse);
   });
 
-  for (final (String label, String route) in <(String, String)>[
-    ('Home', AppRoutes.home),
-    ('Requests', AppRoutes.documents),
-    ('QChat', AppRoutes.messages),
-    ('Others', AppRoutes.others),
-  ]) {
-    testWidgets(
-      'tapping $label in the + flow slides the sheet up, then opens it',
-      (WidgetTester tester) async {
-        final GoRouter router = await pumpShell(tester);
-        await openDocumentsStep(tester);
-        await tester.tap(
-          find.descendant(
-            of: find.byType(QClientNavBar),
-            matching: find.text(label),
-          ),
-        );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 140));
-        expect(slideY(tester), lessThan(0));
-        expect(location(router), '/documents');
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('add-documents-sheet')), findsNothing);
-        expect(location(router), route);
-        expect(selectedTabs(tester), 1);
-      },
+  testWidgets('the hidden nav cannot be tapped from the documents step', (
+    WidgetTester tester,
+  ) async {
+    final GoRouter router = await pumpShell(tester);
+    await openDocumentsStep(tester);
+    expect(navHidden(tester), isTrue);
+    expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(QClientNavBar, skipOffstage: false),
+        matching: find.text('Requests', skipOffstage: false),
+      ),
+      warnIfMissed: false,
     );
-  }
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
+    expect(location(router), '/documents');
+  });
 
   test('the old add-document route is gone', () {
     expect(

@@ -80,12 +80,45 @@ void main() {
     return router;
   }
 
+  /// VD-29: step 2's button opens the preferred appointment sheet; pick tomorrow at the
+  /// default time and Continue, which leads on to the session mode step.
+  Future<void> pickPreferredAppointment(WidgetTester tester) async {
+    if (find
+        .byKey(const Key('preferred-appointment-sheet'))
+        .evaluate()
+        .isEmpty) {
+      return;
+    }
+    final DateTime manila = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final DateTime tomorrow = DateTime(
+      manila.year,
+      manila.month,
+      manila.day + 1,
+    );
+    if (tomorrow.month != manila.month) {
+      await tester.tap(find.byKey(const Key('preferred-appointment-next')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(
+      find.byKey(Key('preferred-appointment-day-${tomorrow.day}')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preferred-appointment-time')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preferred-appointment-continue')));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openDocumentsStep(WidgetTester tester) async {
     await tester.tap(find.byKey(QClientNavBar.createKey));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
+    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
   }
 
@@ -113,16 +146,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  int selectedTabs(WidgetTester tester) {
-    return tester
-        .widgetList<Semantics>(
-          find.descendant(
-            of: find.byType(QClientNavBar),
-            matching: find.byType(Semantics),
-          ),
-        )
-        .where((Semantics s) => s.properties.selected ?? false)
-        .length;
+  /// VD-29 job C: the bottom nav is hidden (kept in the tree, not painted) while
+  /// the + flow shows.
+  bool navHidden(WidgetTester tester) {
+    final Iterable<Visibility> vis = tester.widgetList<Visibility>(
+      find.ancestor(
+        of: find.byType(QClientNavBar, skipOffstage: false),
+        matching: find.byType(Visibility, skipOffstage: false),
+      ),
+    );
+    return vis.isNotEmpty && vis.every((Visibility v) => !v.visible);
   }
 
   Future<void> openDetails(WidgetTester tester, int docs) async {
@@ -132,10 +165,7 @@ void main() {
     }
     await tester.tap(find.byKey(const Key('add-documents-continue')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('session-mode-continue')));
-    await tester.pumpAndSettle();
+    await pickPreferredAppointment(tester);
   }
 
   String countText(WidgetTester tester) => tester
@@ -171,8 +201,8 @@ void main() {
     expect(find.textContaining('Preferred notarization'), findsNothing);
     expect(find.textContaining('Session duration'), findsNothing);
     expect(primaryLabel(tester), 'Next document');
-    expect(selectedTabs(tester), 0);
-    expect(find.byType(QClientNavBar), findsOneWidget);
+    // VD-29 job C: the bottom nav is hidden on Document details.
+    expect(navHidden(tester), isTrue);
   });
 
   testWidgets(

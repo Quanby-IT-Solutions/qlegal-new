@@ -123,11 +123,15 @@ void main() {
     await openSheet(tester);
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
+    // VD-29: Notarization opens the session mode sheet; its Continue leads on.
+    expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
 
     expect(sheet(), findsNothing);
-    expect(find.text('Upload document'), findsOneWidget);
+    expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -143,18 +147,25 @@ void main() {
     expect(location(router), AppRoutes.documents);
   });
 
-  testWidgets('a bottom tab closes the sheet and opens that tab', (
+  testWidgets('the lawyer bottom nav is hidden while the sheet is open', (
     WidgetTester tester,
   ) async {
     final GoRouter router = await pumpShell(tester);
     await openSheet(tester);
-    expect(selectedTab(tester), -1);
-    await tester.tap(find.text('Appointments'));
+    // VD-29 job C: the bottom nav is hidden on every step of the + flow, so a
+    // tab cannot be tapped from it; the X closes the sheet and stays on Documents.
+    final Iterable<Visibility> vis = tester.widgetList<Visibility>(
+      find.ancestor(
+        of: find.byType(QNavBar, skipOffstage: false),
+        matching: find.byType(Visibility, skipOffstage: false),
+      ),
+    );
+    expect(vis, isNotEmpty);
+    expect(vis.every((Visibility v) => !v.visible), isTrue);
+    await tester.tap(find.byKey(const Key('service-select-close')));
     await tester.pumpAndSettle();
-
     expect(sheet(), findsNothing);
-    expect(location(router), AppRoutes.enpAppointments);
-    expect(selectedTab(tester), 1);
+    expect(location(router), AppRoutes.documents);
   });
 
   for (final String route in <String>[

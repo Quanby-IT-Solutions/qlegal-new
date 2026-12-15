@@ -254,7 +254,24 @@ class QAppShell extends ConsumerWidget {
       // The affordance is mounted above the Navigator and cannot see a bar a route puts
       // below it, so the bar reports its own height upwards instead.
       bottomNavigationBar: QBottomObstructionReporter(
-        child: isEnp
+        // VD-29 job C: the bottom nav is hidden on every step of the + flow. It
+        // keeps its size, so the body's bottom padding (and Home under the sheet)
+        // does not move, and the steps draw through to the bottom edge.
+        child: Stack(
+          children: <Widget>[
+            // Hidden, the bar stops taking taps, and a tap there would fall
+            // through to the + flow's tap-outside area and close it.
+            // A lawyer opens the + flow from Documents too, so the bar hides there as well.
+            if (ref.watch(serviceSelectSheetVisibilityProvider))
+              const Positioned.fill(
+                child: AbsorbPointer(child: SizedBox.expand()),
+              ),
+            Visibility(
+              visible: !ref.watch(serviceSelectSheetVisibilityProvider),
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: isEnp
             ? QNavBar(
                 destinations: destinations,
                 scaleLabelsToFit: isEnp,
@@ -308,6 +325,9 @@ class QAppShell extends ConsumerWidget {
                 ),
                 createSemanticLabel: l10n.navCreateRequest,
               ),
+            ),
+          ],
+        ),
       ),
     );
   }

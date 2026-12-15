@@ -47,6 +47,7 @@ import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/document_preview_screen.dart';
+import 'package:mobile/features/documents/presentation/screens/request_detail_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
@@ -804,7 +805,21 @@ class DocumentListRoute extends ConsumerWidget {
     DocumentSummary document, {
     String? documentFileId,
     String? title,
-  }) => Navigator.of(context).push<void>(
+  }) {
+    // VD-29 job A: a notarization review request opens the redesigned request
+    // detail page, on the root navigator so the bottom nav is covered.
+    if (document.kind == DocumentRowKind.reviewRequest &&
+        !document.isConsultation) {
+      return Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => RequestDetailScreen(
+            requestId: document.id,
+            fallbackTitle: document.title,
+          ),
+        ),
+      );
+    }
+    return Navigator.of(context).push<void>(
     QPage.imperative<void>(
       builder: (BuildContext context) =>
           // **Asked on the way in, not before setting off** (MUL-5).
@@ -838,6 +853,7 @@ class DocumentListRoute extends ConsumerWidget {
             ),
     ),
   );
+  }
 
   /// The preview for **one** document.
   ///

@@ -380,7 +380,21 @@ class AddDocumentsSheetContent extends ConsumerWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  child: Text(l10n.commonContinue),
+                  // VD-29: step 2 asks for the preferred appointment before session mode.
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const Icon(Icons.calendar_month_outlined, size: 20),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          l10n.preferredAppointmentButton,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],

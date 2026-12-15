@@ -17631,18 +17631,6 @@ abstract class AppL10n {
   /// **'do you need?'**
   String get serviceSelectTitleLine2;
 
-  /// VD-29 — subtitle of the Notarization card on the client service sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Online or in person'**
-  String get serviceSelectNotarizationSubtitle;
-
-  /// VD-29 — subtitle of the Consultation card on the client service sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Talk to a lawyer'**
-  String get serviceSelectConsultationSubtitle;
-
   /// VD-29 — accessible label of the X that closes the client service sheet.
   ///
   /// In en, this message translates to:
@@ -17751,17 +17739,11 @@ abstract class AppL10n {
   /// **'{percent}% · {status}'**
   String addDocumentsProgress(int percent, String status);
 
-  /// VD-29 B — first line of the heading on the session mode step in the top sheet.
+  /// VD-29 — title of the session mode bottom sheet opened after Notarization.
   ///
   /// In en, this message translates to:
-  /// **'Choose your'**
-  String get sessionModeTitleLine1;
-
-  /// VD-29 B — second line of the heading on the session mode step in the top sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'session mode'**
-  String get sessionModeTitleLine2;
+  /// **'Choose your session mode'**
+  String get sessionModeTitle;
 
   /// VD-29 B — subtitle of the Online card.
   ///
@@ -17882,6 +17864,114 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your request could not be sent. Please try again.'**
   String get documentDetailsSendFailed;
+
+  /// VD-29 preferred appointment sheet on step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Set preferred appointment'**
+  String get preferredAppointmentButton;
+
+  /// VD-29 preferred appointment sheet on step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferred appointment'**
+  String get preferredAppointmentTitle;
+
+  /// VD-29 preferred appointment sheet on step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get preferredAppointmentTime;
+
+  /// VD-29 preferred appointment sheet on step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a time'**
+  String get preferredAppointmentPickTime;
+
+  /// VD-29 preferred appointment sheet on step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an appointment time that hasn\'t passed yet.'**
+  String get preferredAppointmentPast;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for notary to accept'**
+  String get requestDetailWaitingTitle;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'hours left to find a notary'**
+  String get requestDetailHoursLeft;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll notify you once a notary is ready.'**
+  String get requestDetailWaitingBody;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved by notary'**
+  String get requestDetailApprovedChip;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'A notary accepted your request.'**
+  String get requestDetailApprovedNoName;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents can\'t be removed after approval.'**
+  String get requestDetailLockedNote;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Review quote unlocks once the notary sends a quote.'**
+  String get requestDetailQuoteLocked;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Review quote'**
+  String get requestDetailReviewQuote;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t remove that document just now. Please try again.'**
+  String get requestDetailRemoveFailed;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to your phone.'**
+  String get requestDetailDownloaded;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t save that document just now. Please try again.'**
+  String get requestDetailDownloadFailed;
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'Request sent {when}'**
+  String requestDetailSentAt(String when);
+
+  /// VD-29 request detail page.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} accepted your request.'**
+  String requestDetailApprovedBy(String name);
 
   /// ENP appointments — badge on a Certified True Copy request.
   ///

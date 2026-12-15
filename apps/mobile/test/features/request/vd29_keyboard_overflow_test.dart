@@ -82,12 +82,45 @@ void main() {
     return router;
   }
 
+  /// VD-29: step 2's button opens the preferred appointment sheet; pick tomorrow at the
+  /// default time and Continue, which leads on to the session mode step.
+  Future<void> pickPreferredAppointment(WidgetTester tester) async {
+    if (find
+        .byKey(const Key('preferred-appointment-sheet'))
+        .evaluate()
+        .isEmpty) {
+      return;
+    }
+    final DateTime manila = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final DateTime tomorrow = DateTime(
+      manila.year,
+      manila.month,
+      manila.day + 1,
+    );
+    if (tomorrow.month != manila.month) {
+      await tester.tap(find.byKey(const Key('preferred-appointment-next')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(
+      find.byKey(Key('preferred-appointment-day-${tomorrow.day}')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preferred-appointment-time')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preferred-appointment-continue')));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openDocumentsStep(WidgetTester tester) async {
     await tester.tap(find.byKey(QClientNavBar.createKey));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
+    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
   }
 
@@ -112,13 +145,6 @@ void main() {
             ),
           ),
         );
-    await tester.pumpAndSettle();
-  }
-
-  Future<void> openModeStep(WidgetTester tester) async {
-    await openDocumentsStep(tester);
-    await addDocument(tester, 'one.pdf');
-    await tester.tap(find.byKey(const Key('add-documents-continue')));
     await tester.pumpAndSettle();
   }
 
@@ -163,76 +189,5 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
-
-    testWidgets(
-      'session mode step does not overflow with the keyboard at $inset',
-      (WidgetTester tester) async {
-        final List<String> errors = watchErrors();
-        await pumpShell(tester);
-        await openModeStep(tester);
-        await setInset(tester, inset);
-        expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
-        expect(errors, isEmpty);
-        expect(tester.takeException(), isNull);
-        final Rect sheet = tester.getRect(
-          find.byKey(const Key('session-mode-sheet')),
-        );
-        final Rect cont = tester.getRect(
-          find.byKey(const Key('session-mode-continue')),
-        );
-        expect(cont.bottom, lessThanOrEqualTo(844 - inset));
-        expect(sheet.bottom, lessThanOrEqualTo(cont.top));
-        if (inset == 0) expect(sheet.height, closeTo(844 * 0.63, 1));
-      },
-    );
   }
-
-  testWidgets(
-    'Continue with the purpose keyboard open, closing during the mode step',
-    (WidgetTester tester) async {
-      final List<String> errors = watchErrors();
-      await pumpShell(tester);
-      await openDocumentsStep(tester);
-      await addDocument(tester, 'Affidavit of Loss.pdf');
-      final Finder field = find.byKey(
-        const Key('add-documents-purpose-field-0'),
-      );
-      await tester.enterText(field, 'Bank requirement');
-      await setInset(tester, 300);
-      expect(tester.testTextInput.isVisible, isTrue);
-
-      await tester.tap(find.byKey(const Key('add-documents-continue')));
-      await tester.pump();
-      expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
-      // The purpose field lost focus, so the keyboard closes.
-      expect(tester.testTextInput.isVisible, isFalse);
-      for (double inset = 300; inset >= 0; inset -= 25) {
-        tester.view.viewInsets = FakeViewPadding(bottom: inset);
-        await tester.pump(const Duration(milliseconds: 30));
-        expect(errors, isEmpty, reason: 'inset $inset');
-      }
-      await tester.pumpAndSettle();
-      expect(errors, isEmpty);
-      expect(tester.takeException(), isNull);
-      final Rect sheet = tester.getRect(
-        find.byKey(const Key('session-mode-sheet')),
-      );
-      expect(sheet.height, closeTo(844 * 0.63, 1));
-
-      // Back to the documents step while the keyboard is up again.
-      await setInset(tester, 300);
-      await tester.tap(find.byKey(const Key('session-mode-back')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 150));
-      for (double inset = 300; inset >= 0; inset -= 25) {
-        tester.view.viewInsets = FakeViewPadding(bottom: inset);
-        await tester.pump(const Duration(milliseconds: 30));
-        expect(errors, isEmpty, reason: 'back inset $inset');
-      }
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
-      expect(errors, isEmpty);
-      expect(tester.takeException(), isNull);
-    },
-  );
 }

@@ -1516,6 +1516,13 @@ class HttpRequestClient implements RequestClient {
         'proposedSlots': isConsultation && draft.scheduledAt != null
             ? <String>[draft.scheduledAt!.toUtc().toIso8601String()]
             : const <String>[],
+        // VD-29: the preferred notarization appointment, as web sends it
+        // (`scheduledNotarizationAt`, a UTC ISO instant). The backend stores it as the
+        // proposed slot when no slots were sent.
+        if (!isConsultation && draft.preferredNotarizationAt != null)
+          'scheduledNotarizationAt': draft.preferredNotarizationAt!
+              .toUtc()
+              .toIso8601String(),
         // **Sent only when an invitation named one.** A booking invite carries an ENP, and
         // the contract's `enpId` is optional precisely for that case — so the one route
         // that legitimately knows a notary keeps working, while the wizard never asks.

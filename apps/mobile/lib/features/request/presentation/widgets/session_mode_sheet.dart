@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,254 +9,139 @@ import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 
-/// VD-29 B — "Choose your session mode", drawn in the same top sheet as the service picker.
-class SessionModeSheetContent extends ConsumerWidget {
-  const SessionModeSheetContent({
-    super.key,
-    required this.topInset,
-    required this.onBack,
-    required this.onClose,
-    required this.onContinue,
-  });
+/// VD-29 — the "Choose your session mode" bottom sheet, opened right after
+/// Notarization is tapped on the service sheet. Answers the chosen mode, or null
+/// when it is closed by an outside tap, a swipe down or system Back.
+Future<SessionMode?> showSessionModeSheet(BuildContext context) {
+  return showModalBottomSheet<SessionMode>(
+    context: context,
+    isScrollControlled: true,
+    useRootNavigator: true,
+    useSafeArea: true,
+    backgroundColor: AppPalette.white,
+    barrierColor: Colors.black.withValues(alpha: 0.45),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (_) => const SessionModeSheet(),
+  );
+}
 
-  final double topInset;
-  final VoidCallback onBack;
-  final VoidCallback onClose;
-  final VoidCallback onContinue;
+class SessionModeSheet extends ConsumerStatefulWidget {
+  const SessionModeSheet({super.key});
 
-  static const double sheetFraction = 0.63;
+  @override
+  ConsumerState<SessionModeSheet> createState() => _SessionModeSheetState();
+}
 
-  /// The gap under the sheet (40) plus the Continue pill (56).
-  static const double belowSheetHeight = 96;
+class _SessionModeSheetState extends ConsumerState<SessionModeSheet> {
+  /// No preselection: nothing is chosen until the client picks an option.
+  SessionMode? _selected;
+  bool _saving = false;
 
-  Future<void> _choose(WidgetRef ref, SessionMode mode) async {
+  Future<void> _continue() async {
+    final SessionMode? mode = _selected;
+    if (mode == null || _saving) return;
+    _saving = true;
     final RequestDraft draft = await ref.read(
       requestDraftControllerProvider.future,
     );
-    // The same record the wizard's mode step writes.
-    await ref
-        .read(requestDraftControllerProvider.notifier)
-        .record(draft.copyWith(mode: mode));
-  }
-
-  Future<void> _continue(WidgetRef ref) async {
-    final RequestDraft draft = await ref.read(
-      requestDraftControllerProvider.future,
-    );
-    // As the wizard's mode step: continuing turns "not asked" into a declined recording.
-    if (draft.effectivePurpose.asksRecordingFor(draft.mode) &&
-        draft.clientRecordingRequested == null) {
-      await ref
-          .read(requestDraftControllerProvider.notifier)
-          .record(draft.copyWith(clientRecordingRequested: false));
+    // The same record the old mode step wrote.
+    RequestDraft next = draft.copyWith(mode: mode);
+    // As the old mode step: continuing turns "not asked" into a declined recording.
+    if (next.effectivePurpose.asksRecordingFor(mode) &&
+        next.clientRecordingRequested == null) {
+      next = next.copyWith(clientRecordingRequested: false);
     }
-    onContinue();
-  }
-
-  Widget _circleButton({
-    required Key key,
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: Material(
-        color: AppPalette.white.withValues(alpha: 0.85),
-        shape: const CircleBorder(),
-        child: InkWell(
-          key: key,
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Icon(icon, color: AppPalette.navy),
-          ),
-        ),
-      ),
-    );
+    await ref.read(requestDraftControllerProvider.notifier).record(next);
+    if (mounted) Navigator.of(context).pop(mode);
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final Color brand = theme.colorScheme.primary;
-    final double screenHeight = MediaQuery.sizeOf(context).height;
-    final RequestDraft draft =
-        ref.watch(requestDraftControllerProvider).value ?? const RequestDraft();
-    final SessionMode? selected = draft.mode;
-    final bool canContinue =
-        selected != null &&
-        draft.effectivePurpose.selectableModes.contains(selected);
 
-    // The keyboard shrinks the area under the sheet, so the sheet gives up height
-    // rather than pushing the Continue button past the bottom (VD-29 keyboard fix).
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final double preferred = screenHeight * sheetFraction;
-        final double room = constraints.maxHeight.isFinite
-            ? constraints.maxHeight - belowSheetHeight
-            : preferred;
-        final double sheetHeight = math.max(0, math.min(preferred, room));
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Container(
-              key: const Key('session-mode-sheet'),
-              height: sheetHeight,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    brand,
-                    AppPalette.white,
-                    const Color(0xFFDCEBFF),
-                  ],
-                  stops: const <double>[0, 0.5, 1],
-                ),
-                borderRadius: const BorderRadius.vertical(
-                  bottom: Radius.circular(28),
-                ),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: AppPalette.navy.withValues(alpha: 0.12),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(20, topInset + 8, 20, 24),
-                // When the keyboard shortens the sheet, lay the content out at its
-                // normal height and scale it down to fit, so nothing overflows.
-                child: LayoutBuilder(
-                  builder: (BuildContext context, BoxConstraints inner) {
-                    final double design = preferred - (topInset + 8) - 24;
-                    final double contentHeight = inner.maxHeight.isFinite
-                        ? math.max(inner.maxHeight, design)
-                        : design;
-                    return FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.topCenter,
-                      child: SizedBox(
-                        width: inner.maxWidth,
-                        height: contentHeight,
-                        child: Column(
-                          children: <Widget>[
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: <Widget>[
-                                _circleButton(
-                                  key: const Key('session-mode-back'),
-                                  icon: Icons.arrow_back,
-                                  label: l10n.commonBack,
-                                  onTap: onBack,
-                                ),
-                                _circleButton(
-                                  key: const Key('session-mode-close'),
-                                  icon: Icons.close,
-                                  label: l10n.serviceSelectClose,
-                                  onTap: onClose,
-                                ),
-                              ],
-                            ),
-                            const Spacer(),
-                            Semantics(
-                              header: true,
-                              child: Column(
-                                key: const Key('session-mode-heading'),
-                                children: <Widget>[
-                                  Text(
-                                    l10n.sessionModeTitleLine1,
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.headlineLarge
-                                        ?.copyWith(
-                                          color: AppPalette.navy,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                  ),
-                                  Text(
-                                    l10n.sessionModeTitleLine2,
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.headlineLarge
-                                        ?.copyWith(
-                                          color: AppPalette.navy.withValues(
-                                            alpha: 0.6,
-                                          ),
-                                          fontWeight: FontWeight.w400,
-                                        ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Spacer(),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                for (final SessionMode mode
-                                    in SessionMode
-                                        .principalSelectable) ...<Widget>[
-                                  if (mode !=
-                                      SessionMode.principalSelectable.first)
-                                    const SizedBox(width: 12),
-                                  Expanded(
-                                    child: _ModeCard(
-                                      mode: mode,
-                                      selected: selected == mode,
-                                      onTap: () =>
-                                          unawaited(_choose(ref, mode)),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.92,
+      ),
+      child: Column(
+        key: const Key('session-mode-sheet'),
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const SizedBox(height: 8),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppSemanticColors.borderSubtle,
+              borderRadius: BorderRadius.circular(2),
             ),
-            const SizedBox(height: 40),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: FilledButton(
-                  key: const Key('session-mode-continue'),
-                  onPressed: canContinue
-                      ? () => unawaited(_continue(ref))
-                      : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: brand,
-                    foregroundColor: AppPalette.white,
-                    disabledBackgroundColor: brand.withValues(alpha: 0.45),
-                    disabledForegroundColor: AppPalette.white,
-                    shape: const StadiumBorder(),
-                    textStyle: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text(
+                    l10n.sessionModeTitle,
+                    key: const Key('session-mode-heading'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: AppPalette.navy,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  child: Text(l10n.commonContinue),
-                ),
+                  const SizedBox(height: 16),
+                  for (final SessionMode mode
+                      in SessionMode.principalSelectable) ...<Widget>[
+                    if (mode != SessionMode.principalSelectable.first)
+                      const SizedBox(height: 12),
+                    _ModeOption(
+                      mode: mode,
+                      selected: _selected == mode,
+                      onTap: () => setState(() => _selected = mode),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ],
-        );
-      },
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            child: SizedBox(
+              height: 56,
+              width: double.infinity,
+              child: FilledButton(
+                key: const Key('session-mode-continue'),
+                onPressed: _selected == null
+                    ? null
+                    : () => unawaited(_continue()),
+                style: FilledButton.styleFrom(
+                  backgroundColor: brand,
+                  foregroundColor: AppPalette.white,
+                  disabledBackgroundColor: brand.withValues(alpha: 0.45),
+                  disabledForegroundColor: AppPalette.white,
+                  shape: const StadiumBorder(),
+                  textStyle: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                child: Text(l10n.commonContinue),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _ModeCard extends StatelessWidget {
-  const _ModeCard({
+class _ModeOption extends StatelessWidget {
+  const _ModeOption({
     required this.mode,
     required this.selected,
     required this.onTap,
@@ -274,116 +158,84 @@ class _ModeCard extends StatelessWidget {
     final Color brand = theme.colorScheme.primary;
     final bool inPerson = mode == SessionMode.inPerson;
     final IconData icon = inPerson
-        ? Icons.location_on_outlined
+        ? Icons.apartment_outlined
         : Icons.videocam_outlined;
     final String subtitle = inPerson
         ? l10n.sessionModeInPersonSubtitle
         : l10n.sessionModeOnlineSubtitle;
 
     return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
       button: true,
-      selected: selected,
-      child: AspectRatio(
-        aspectRatio: 1 / 1.1,
-        child: Material(
-          color: AppPalette.white.withValues(alpha: 0.72),
+      child: Material(
+        color: AppPalette.white,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          key: Key('session-mode-card-${mode.name}'),
           borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            key: Key('session-mode-card-${mode.name}'),
-            borderRadius: BorderRadius.circular(16),
-            onTap: onTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: selected ? brand : AppSemanticColors.borderSubtle,
-                  width: selected ? 2 : 1,
-                ),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: selected ? brand : AppSemanticColors.borderSubtle,
+                width: selected ? 2 : 1,
               ),
-              // The test font is wider than the app's, so scale the card content down
-              // only when it would not fit; on a device it stays at full size.
-              child: LayoutBuilder(
-                builder: (BuildContext context, BoxConstraints constraints) =>
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: SizedBox(
-                        width: constraints.maxWidth,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: constraints.maxHeight,
-                          ),
-                          child: IntrinsicHeight(
-                            child: Stack(
-                              children: <Widget>[
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Icon(
-                                      icon,
-                                      size: 28,
-                                      color: AppPalette.navy,
-                                    ),
-                                    const SizedBox(height: 24),
-                                    Text(
-                                      mode.labelOf(l10n),
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            color: AppPalette.navy,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      subtitle,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: AppPalette.darkGray
-                                                .withValues(alpha: 0.75),
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                                if (selected)
-                                  Positioned(
-                                    top: 0,
-                                    right: 0,
-                                    child: Container(
-                                      key: Key(
-                                        'session-mode-check-${mode.name}',
-                                      ),
-                                      width: 28,
-                                      height: 28,
-                                      decoration: BoxDecoration(
-                                        color: brand,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        Icons.check,
-                                        size: 18,
-                                        color: AppPalette.white,
-                                      ),
-                                    ),
-                                  )
-                                else if (inPerson)
-                                  const Positioned(
-                                    top: 0,
-                                    right: 0,
-                                    child: Icon(
-                                      Icons.person_outline,
-                                      size: 24,
-                                      color: AppPalette.navy,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(icon, size: 28, color: AppPalette.navy),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        mode.labelOf(l10n),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: AppPalette.navy,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: AppPalette.darkGray.withValues(alpha: 0.75),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  key: Key('session-mode-radio-${mode.name}'),
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected ? brand : AppSemanticColors.borderSubtle,
+                      width: 2,
                     ),
-              ),
+                  ),
+                  child: selected
+                      ? Center(
+                          child: Container(
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: brand,
+                            ),
+                          ),
+                        )
+                      : null,
+                ),
+              ],
             ),
           ),
         ),

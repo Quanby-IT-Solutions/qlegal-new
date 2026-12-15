@@ -1,0 +1,1163 @@
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdfrx/pdfrx.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/features/documents/data/device_downloads.dart';
+import 'package:mobile/features/documents/data/document_file_reader.dart';
+import 'package:mobile/features/documents/data/saved_document_store.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
+import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// VD-29 job A — one document of a submitted review request.
+class RequestDetailFile {
+  const RequestDetailFile({
+    required this.fileObjectId,
+    required this.name,
+    required this.mimeType,
+    required this.sizeBytes,
+  });
+
+  final String fileObjectId;
+  final String name;
+  final String mimeType;
+  final int sizeBytes;
+
+  bool get isWord =>
+      mimeType.contains('word') ||
+      RegExp(r'\.docx?$', caseSensitive: false).hasMatch(name.trim());
+}
+
+/// VD-29 job A — the server's view of a submitted review request, read from
+/// GET /document-review-requests/{id}.
+class RequestDetail {
+  const RequestDetail({
+    required this.id,
+    required this.status,
+    required this.createdAt,
+    required this.offersOpenUntil,
+    required this.enpName,
+    required this.files,
+  });
+
+  factory RequestDetail.fromJson(Map<String, Object?> json) {
+    DateTime? time(Object? v) =>
+        v is String ? DateTime.tryParse(v)?.toUtc() : null;
+    final List<RequestDetailFile> files = <RequestDetailFile>[
+      if (json['files'] case final List<Object?> rows)
+        for (final Object? row in rows)
+          if (row is Map<String, Object?> &&
+              row['fileObjectId'] is String &&
+              row['removedAt'] == null)
+            RequestDetailFile(
+              fileObjectId: row['fileObjectId']! as String,
+              name: ((row['displayName'] as String?) ?? '').trim().isNotEmpty
+                  ? (row['displayName']! as String).trim()
+                  : (json['title'] as String? ?? ''),
+              mimeType: row['mimeType'] as String? ?? '',
+              sizeBytes: (row['sizeBytes'] as num?)?.toInt() ?? 0,
+            ),
+    ];
+    return RequestDetail(
+      id: json['id'] as String? ?? '',
+      status: json['status'] as String? ?? '',
+      createdAt: time(json['createdAt']),
+      offersOpenUntil: time(json['offersOpenUntil']),
+      enpName: (json['enpName'] as String?)?.trim(),
+      files: files,
+    );
+  }
+
+  /// The open-pool retention window (DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS).
+  static const Duration openPoolRetention = Duration(hours: 24);
+
+  final String id;
+
+  /// Server status: open, pending, quote_sent, approved, cancelled, ...
+  final String status;
+  final DateTime? createdAt;
+
+  /// Server deadline (offersOpenUntil): createdAt + 24h for an unclaimed upload.
+  final DateTime? offersOpenUntil;
+  final String? enpName;
+  final List<RequestDetailFile> files;
+
+  bool get hasQuote => status == 'quote_sent';
+
+  /// Nobody has taken the request yet.
+  bool get waitingForNotary => status == 'open';
+
+  /// A notary approved (claimed) it: pending until the quote, then quote_sent.
+  bool get approvedByNotary =>
+      status == 'pending' || status == 'quote_sent' || status == 'approved';
+
+  bool get closed =>
+      status == 'cancelled' || status == 'rejected' || status == 'declined';
+
+  /// The 24h deadline to find a notary, from server data: the server's own
+  /// offersOpenUntil when it sent one while the request is still open, otherwise
+  /// the server's createdAt plus the contract's 24h open-pool retention.
+  DateTime? get notaryDeadline {
+    if (offersOpenUntil != null && waitingForNotary) return offersOpenUntil;
+    return createdAt?.add(openPoolRetention);
+  }
+
+  /// The client may cancel while open, pending or quote_sent, as the server allows.
+  bool get canCancel =>
+      status == 'open' || status == 'pending' || status == 'quote_sent';
+}
+
+Future<RequestDetail> fetchRequestDetail(Dio dio, String id) async {
+  final Response<Object?> response = await dio.get<Object?>(
+    HttpRequestClient.reviewRequestEndpoint(id),
+  );
+  final Object? body = response.data;
+  if (body is! Map<String, Object?>) {
+    throw StateError('review request: unexpected body');
+  }
+  final Object? data = body['data'];
+  return RequestDetail.fromJson(data is Map<String, Object?> ? data : body);
+}
+
+/// Clock for the countdown; tests override it.
+final Provider<DateTime Function()> requestDetailClockProvider =
+    Provider<DateTime Function()>((Ref ref) => DateTime.now);
+
+bool _isPdf(Uint8List data) =>
+    data.length >= 4 &&
+    data[0] == 0x25 &&
+    data[1] == 0x50 &&
+    data[2] == 0x44 &&
+    data[3] == 0x46;
+
+/// VD-29 job A — the redesigned request detail page.
+class RequestDetailScreen extends ConsumerStatefulWidget {
+  const RequestDetailScreen({
+    super.key,
+    required this.requestId,
+    this.fallbackTitle,
+  });
+
+  final String requestId;
+  final String? fallbackTitle;
+
+  @override
+  ConsumerState<RequestDetailScreen> createState() =>
+      _RequestDetailScreenState();
+}
+
+class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
+  static const Color background = Color(0xFFF7F8FA);
+  static const Color green = Color(0xFF1E9E5A);
+  static const Color red = Color(0xFFD71920);
+
+  RequestDetail? _detail;
+  bool _failed = false;
+  bool _expanded = true;
+  bool _cancelling = false;
+  Timer? _tick;
+  final Map<String, int> _pages = <String, int>{};
+  final Map<String, Uint8List> _bytes = <String, Uint8List>{};
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final RequestDetail detail = await fetchRequestDetail(
+        ref.read(dioProvider),
+        widget.requestId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _detail = detail;
+        _failed = false;
+      });
+      unawaited(_countPages(detail));
+    } on Object {
+      if (mounted && _detail == null) setState(() => _failed = true);
+    }
+  }
+
+  Future<Uint8List> _fileBytes(String fileObjectId) async {
+    final Uint8List? cached = _bytes[fileObjectId];
+    if (cached != null) return cached;
+    final Uint8List data = Uint8List.fromList(
+      await DocumentFileReader(ref.read(dioProvider)).bytes(fileObjectId),
+    );
+    _bytes[fileObjectId] = data;
+    return data;
+  }
+
+  Future<void> _countPages(RequestDetail detail) async {
+    for (final RequestDetailFile file in detail.files) {
+      if (_pages.containsKey(file.fileObjectId)) continue;
+      try {
+        final Uint8List data = await _fileBytes(file.fileObjectId);
+        if (!_isPdf(data)) continue;
+        final PdfDocument doc = await PdfDocument.openData(data);
+        final int count = doc.pages.length;
+        await doc.dispose();
+        if (!mounted) return;
+        setState(() => _pages[file.fileObjectId] = count);
+      } on Object {
+        // Page count unknown: the row shows the size alone.
+      }
+    }
+  }
+
+  void _back() {
+    // Back goes to Home.
+    final NavigatorState navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.popUntil((Route<dynamic> r) => r.isFirst);
+    }
+    // A lawyer's own uploads are listed under Documents, as mt does when the
+    // + flow closes for a lawyer.
+    final bool isEnp = ref.read(currentProfileProvider).value?.isEnp == true;
+    context.go(isEnp ? AppRoutes.documents : AppRoutes.home);
+  }
+
+  String _fileDetail(RequestDetailFile file) {
+    final AppL10n l10n = context.l10n;
+    final int? pages = _pages[file.fileObjectId];
+    return <String>[
+      if (file.sizeBytes > 0) PhFormats.fileSize(file.sizeBytes),
+      if (file.isWord)
+        l10n.addDocumentsConverted
+      else if (pages != null)
+        l10n.addDocumentsPages(pages),
+    ].join(' • ');
+  }
+
+  Future<void> _view(RequestDetailFile file) async {
+    final String detail = _fileDetail(file);
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => RequestFilePage(
+          file: file,
+          detail: detail,
+          loadBytes: () => _fileBytes(file.fileObjectId),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _delete(RequestDetailFile file) async {
+    final AppL10n l10n = context.l10n;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        key: const Key('request-detail-delete-dialog'),
+        title: Text(l10n.documentDetailsDeleteTitle),
+        content: Text(l10n.documentDetailsDeleteBody),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('request-detail-delete-cancel'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          TextButton(
+            key: const Key('request-detail-delete-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.documentDetailsDelete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(dioProvider).post<Object?>(
+        '${HttpRequestClient.reviewRequestEndpoint(widget.requestId)}'
+        '/files/${Uri.encodeComponent(file.fileObjectId)}/remove',
+        data: <String, Object?>{'reason': 'Removed by the client'},
+      );
+      _bytes.remove(file.fileObjectId);
+      await _load();
+      ref.invalidate(documentListControllerProvider);
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(l10n.requestDetailRemoveFailed)),
+      );
+    }
+  }
+
+  Future<void> _cancel() async {
+    final RequestDetail? detail = _detail;
+    if (detail == null || _cancelling) return;
+    final AppL10n l10n = context.l10n;
+    final String title = widget.fallbackTitle?.trim().isNotEmpty ?? false
+        ? widget.fallbackTitle!
+        : (detail.files.isEmpty ? '' : detail.files.first.name);
+    final bool confirmed = await QConfirmationDialog.show(
+      context,
+      title: l10n.docDeleteTitle,
+      consequence: l10n.docDeleteConsequence(title),
+      confirmLabel: l10n.docDeleteConfirm,
+      cancelLabel: l10n.docDeleteKeep,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _cancelling = true);
+    try {
+      await ref.read(requestClientProvider).cancelReviewRequest(detail.id);
+    } on Object {
+      if (!mounted) return;
+      setState(() => _cancelling = false);
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(l10n.docWithdrawFailed)));
+      return;
+    }
+    await ref.read(documentListControllerProvider.notifier).refresh();
+    if (mounted) _back();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    final ThemeData theme = Theme.of(context);
+    final RequestDetail? detail = _detail;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (!didPop) _back();
+      },
+      child: Scaffold(
+        key: const Key('request-detail-page'),
+        backgroundColor: background,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: <Widget>[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Material(
+                    color: AppPalette.white,
+                    shape: const CircleBorder(),
+                    elevation: 1,
+                    child: InkWell(
+                      key: const Key('request-detail-back'),
+                      customBorder: const CircleBorder(),
+                      onTap: _back,
+                      child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Icon(
+                          Icons.arrow_back,
+                          color: AppPalette.navy,
+                          semanticLabel: l10n.commonBack,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: detail == null
+                    ? Center(
+                        child: _failed
+                            ? TextButton(
+                                key: const Key('request-detail-retry'),
+                                onPressed: () => unawaited(_load()),
+                                child: Text(l10n.shellRetryAction),
+                              )
+                            : const CircularProgressIndicator(),
+                      )
+                    : _content(detail),
+              ),
+              if (detail != null) _bottom(theme, l10n, detail),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content(RequestDetail detail) {
+    final DateTime now = ref.read(requestDetailClockProvider)().toUtc();
+    final DateTime? deadline = detail.notaryDeadline;
+    final bool showTimer =
+        detail.waitingForNotary && deadline != null && deadline.isAfter(now);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      children: <Widget>[
+        if (showTimer) ...<Widget>[
+          _TimerCard(
+            remaining: deadline.difference(now),
+            total: RequestDetail.openPoolRetention,
+            sentAt: detail.createdAt,
+          ),
+          const SizedBox(height: 16),
+        ],
+        _StatusCard(detail: detail),
+      ],
+    );
+  }
+
+  Widget _bottom(ThemeData theme, AppL10n l10n, RequestDetail detail) {
+    final Color brand = theme.colorScheme.primary;
+    final bool approved = detail.approvedByNotary;
+    // Delete only before approval, and the server keeps at least one document.
+    final bool canDelete = detail.status == 'open' && detail.files.length > 1;
+    final double bottomInset = MediaQuery.paddingOf(context).bottom;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Container(
+          key: const Key('request-detail-documents-sheet'),
+          decoration: BoxDecoration(
+            color: AppPalette.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: AppPalette.navy.withValues(alpha: 0.10),
+                blurRadius: 20,
+                offset: const Offset(0, -4),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _expanded = !_expanded),
+                onVerticalDragEnd: (DragEndDetails d) {
+                  final double v = d.primaryVelocity ?? 0;
+                  if (v < -100) setState(() => _expanded = true);
+                  if (v > 100) setState(() => _expanded = false);
+                },
+                child: Column(
+                  children: <Widget>[
+                    Container(
+                      key: const Key('request-detail-handle'),
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppSemanticColors.borderSubtle,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              l10n.documentDetailsDocuments,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: AppPalette.navy,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${detail.files.length}',
+                            key: const Key('request-detail-documents-count'),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: AppPalette.darkGray.withValues(alpha: 0.7),
+                            ),
+                          ),
+                          Icon(
+                            _expanded
+                                ? Icons.keyboard_arrow_down
+                                : Icons.keyboard_arrow_up,
+                            color: AppPalette.navy,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_expanded) ...<Widget>[
+                const SizedBox(height: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.32,
+                  ),
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    children: <Widget>[
+                      for (final (int i, RequestDetailFile f)
+                          in detail.files.indexed) ...<Widget>[
+                        if (i > 0) const SizedBox(height: 10),
+                        _FileRow(
+                          index: i,
+                          file: f,
+                          detail: _fileDetail(f),
+                          canDelete: canDelete,
+                          onView: () => unawaited(_view(f)),
+                          onDelete: () => unawaited(_delete(f)),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (approved) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Row(
+                    key: const Key('request-detail-locked-note'),
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Icon(
+                        Icons.lock_outline,
+                        size: 14,
+                        color: AppPalette.darkGray.withValues(alpha: 0.7),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          l10n.requestDetailLockedNote,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppPalette.darkGray.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+        Container(
+          color: AppPalette.white,
+          padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset + 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (!detail.hasQuote) ...<Widget>[
+                Text(
+                  l10n.requestDetailQuoteLocked,
+                  key: const Key('request-detail-quote-helper'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+                ),
+                const SizedBox(height: 6),
+              ],
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: OutlinedButton(
+                        key: const Key('request-detail-cancel'),
+                        onPressed: detail.canCancel && !_cancelling
+                            ? () => unawaited(_cancel())
+                            : null,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: red,
+                          side: BorderSide(
+                            color: detail.canCancel
+                                ? red
+                                : red.withValues(alpha: 0.4),
+                          ),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(l10n.commonCancel),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: FilledButton(
+                        key: const Key('request-detail-review-quote'),
+                        onPressed: detail.hasQuote
+                            ? () => unawaited(
+                                context
+                                    .push(AppRoutes.requestQuoteFor(detail.id))
+                                    .then((_) => _load()),
+                              )
+                            : null,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: brand,
+                          foregroundColor: AppPalette.white,
+                          disabledBackgroundColor: const Color(0xFFD9DDE3),
+                          disabledForegroundColor: AppPalette.white,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(l10n.requestDetailReviewQuote),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TimerCard extends StatelessWidget {
+  const _TimerCard({
+    required this.remaining,
+    required this.total,
+    required this.sentAt,
+  });
+
+  final Duration remaining;
+  final Duration total;
+  final DateTime? sentAt;
+
+  static String format(Duration d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final Color brand = theme.colorScheme.primary;
+    final double progress = (remaining.inMilliseconds / total.inMilliseconds)
+        .clamp(0.0, 1.0);
+    return Container(
+      key: const Key('request-detail-timer-card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppPalette.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF2FF),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.schedule, color: brand),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  l10n.requestDetailWaitingTitle,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: AppPalette.navy,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              format(remaining),
+              key: const Key('request-detail-countdown'),
+              style: theme.textTheme.displaySmall?.copyWith(
+                color: AppPalette.navy,
+                fontWeight: FontWeight.w800,
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          Text(
+            l10n.requestDetailHoursLeft,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: AppPalette.darkGray.withValues(alpha: 0.75),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              key: const Key('request-detail-progress'),
+              value: progress,
+              minHeight: 6,
+              color: brand,
+              backgroundColor: const Color(0xFFEAF2FF),
+            ),
+          ),
+          if (sentAt case final DateTime at) ...<Widget>[
+            const SizedBox(height: 10),
+            Text(
+              l10n.requestDetailSentAt(
+                '${PhFormats.date(at)} • ${PhFormats.time(at)}',
+              ),
+              key: const Key('request-detail-sent-at'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppPalette.darkGray.withValues(alpha: 0.75),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({required this.detail});
+
+  final RequestDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final bool approved = detail.approvedByNotary;
+    final String? name = detail.enpName;
+    return Container(
+      key: const Key('request-detail-status-card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppPalette.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(
+            approved ? Icons.check_circle_outline : Icons.hourglass_empty,
+            color: approved ? _RequestDetailScreenState.green : AppPalette.navy,
+            size: 28,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (approved) ...<Widget>[
+                  Container(
+                    key: const Key('request-detail-approved-chip'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _RequestDetailScreenState.green.withValues(
+                        alpha: 0.12,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const Icon(
+                          Icons.check,
+                          size: 14,
+                          color: _RequestDetailScreenState.green,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            l10n.requestDetailApprovedChip,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: _RequestDetailScreenState.green,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    name == null || name.isEmpty
+                        ? l10n.requestDetailApprovedNoName
+                        : l10n.requestDetailApprovedBy(
+                            name.startsWith('Atty.') ? name : 'Atty. $name',
+                          ),
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ] else if (detail.closed) ...<Widget>[
+                  Text(
+                    l10n.docStatusCancelled,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: AppPalette.navy,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ] else ...<Widget>[
+                  Text(
+                    l10n.statusWaitingForNotary,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: AppPalette.navy,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.requestDetailWaitingBody,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppPalette.darkGray.withValues(alpha: 0.75),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FileRow extends StatelessWidget {
+  const _FileRow({
+    required this.index,
+    required this.file,
+    required this.detail,
+    required this.canDelete,
+    required this.onView,
+    required this.onDelete,
+  });
+
+  final int index;
+  final RequestDetailFile file;
+  final String detail;
+  final bool canDelete;
+  final VoidCallback onView;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final Color tint = file.isWord
+        ? const Color(0xFF2455CE)
+        : const Color(0xFFD71920);
+    return Container(
+      key: Key('request-detail-file-$index'),
+      padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppSemanticColors.borderSubtle),
+      ),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 28,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: tint.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: file.isWord
+                ? Text(
+                    'W',
+                    style: TextStyle(
+                      color: tint,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : Icon(Icons.picture_as_pdf, color: tint, size: 18),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  file.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: AppPalette.navy,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (detail.isNotEmpty)
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppPalette.darkGray.withValues(alpha: 0.75),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            key: Key('request-detail-view-$index'),
+            tooltip: l10n.addDocumentsView,
+            icon: const Icon(Icons.visibility_outlined),
+            color: theme.colorScheme.primary,
+            onPressed: onView,
+          ),
+          IconButton(
+            key: Key('request-detail-delete-$index'),
+            tooltip: l10n.documentDetailsDelete,
+            icon: const Icon(Icons.delete_outline),
+            color: AppPalette.navy,
+            disabledColor: AppPalette.darkGray.withValues(alpha: 0.35),
+            onPressed: canDelete ? onDelete : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// VD-29 job A — one file of a submitted request, full screen.
+class RequestFilePage extends ConsumerStatefulWidget {
+  const RequestFilePage({
+    super.key,
+    required this.file,
+    required this.detail,
+    required this.loadBytes,
+  });
+
+  final RequestDetailFile file;
+  final String detail;
+  final Future<Uint8List> Function() loadBytes;
+
+  @override
+  ConsumerState<RequestFilePage> createState() => _RequestFilePageState();
+}
+
+class _RequestFilePageState extends ConsumerState<RequestFilePage> {
+  late final Future<Uint8List> _prepared = _prepare();
+  String? _pdfPath;
+  int _page = 1;
+  int _count = 1;
+  bool _downloading = false;
+  Uint8List? _data;
+
+  Future<Uint8List> _prepare() async {
+    final Uint8List data = await widget.loadBytes();
+    _data = data;
+    if (_isPdf(data)) {
+      final Directory dir = await getTemporaryDirectory();
+      final File file = File(
+        '${dir.path}/vd29-request-${widget.file.fileObjectId}.pdf',
+      );
+      await file.writeAsBytes(data, flush: true);
+      _pdfPath = file.path;
+    }
+    return data;
+  }
+
+  @override
+  void dispose() {
+    final String? path = _pdfPath;
+    if (path != null) File(path).delete().ignore();
+    super.dispose();
+  }
+
+  Future<void> _download() async {
+    if (_downloading) return;
+    setState(() => _downloading = true);
+    final AppL10n l10n = context.l10n;
+    String message;
+    try {
+      final Uint8List data = _data ?? await widget.loadBytes();
+      final Directory folder = await notarizedDocumentsFolder();
+      final String safe = widget.file.name.replaceAll(
+        RegExp(r'[\\/:*?"<>|]'),
+        '_',
+      );
+      final File file = File(
+        '${folder.path}/${safe.isEmpty ? widget.file.fileObjectId : safe}.pdf',
+      );
+      await file.writeAsBytes(data, flush: true);
+      await ref
+          .read(deviceDownloadsProvider)
+          .publish(
+            fileName: file.path.split(Platform.pathSeparator).last,
+            bytes: data,
+          );
+      message = l10n.requestDetailDownloaded;
+    } on Object {
+      message = l10n.requestDetailDownloadFailed;
+    }
+    if (!mounted) return;
+    setState(() => _downloading = false);
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    final ThemeData theme = Theme.of(context);
+    return Scaffold(
+      key: const Key('request-file-page'),
+      backgroundColor: AppPalette.white,
+      body: SafeArea(
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              child: Row(
+                children: <Widget>[
+                  TextButton.icon(
+                    key: const Key('request-file-back'),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back, color: AppPalette.navy),
+                    label: Text(
+                      l10n.commonBack,
+                      style: const TextStyle(color: AppPalette.navy),
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: <Widget>[
+                        Text(
+                          widget.file.name,
+                          key: const Key('request-file-title'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: AppPalette.navy,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (widget.detail.isNotEmpty)
+                          Text(
+                            widget.detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('request-file-download'),
+                    tooltip: l10n.delDownload,
+                    icon: const Icon(Icons.download_outlined),
+                    color: theme.colorScheme.primary,
+                    onPressed: _downloading
+                        ? null
+                        : () => unawaited(_download()),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Stack(
+                children: <Widget>[
+                  Positioned.fill(
+                    child: FutureBuilder<Uint8List>(
+                      future: _prepared,
+                      builder:
+                          (BuildContext context, AsyncSnapshot<Uint8List> snap) {
+                            if (snap.hasError) {
+                              return Center(
+                                child: Text(l10n.documentPreviewUnavailable),
+                              );
+                            }
+                            final Uint8List? data = snap.data;
+                            if (data == null) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            }
+                            if (_pdfPath case final String path) {
+                              return PdfViewer.file(
+                                path,
+                                key: const Key('request-file-pdf'),
+                                params: PdfViewerParams(
+                                  onViewerReady:
+                                      (
+                                        PdfDocument doc,
+                                        PdfViewerController c,
+                                      ) {
+                                        if (mounted) {
+                                          setState(
+                                            () => _count = doc.pages.length,
+                                          );
+                                        }
+                                      },
+                                  onPageChanged: (int? page) {
+                                    if (page != null && mounted) {
+                                      setState(() => _page = page);
+                                    }
+                                  },
+                                ),
+                              );
+                            }
+                            return InteractiveViewer(
+                              child: Center(
+                                child: Image.memory(
+                                  data,
+                                  errorBuilder: (_, _, _) =>
+                                      Text(l10n.documentPreviewUnavailable),
+                                ),
+                              ),
+                            );
+                          },
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 16,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: Container(
+                        key: const Key('request-file-page-indicator'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppPalette.navy.withValues(alpha: 0.8),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '$_page / $_count',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppPalette.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

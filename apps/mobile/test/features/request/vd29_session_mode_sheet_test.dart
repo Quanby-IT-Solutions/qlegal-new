@@ -10,6 +10,7 @@ import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/request/presentation/widgets/service_select_sheet.dart';
@@ -84,12 +85,41 @@ void main() {
 
   String location(GoRouter r) => r.routerDelegate.currentConfiguration.uri.path;
 
+  /// VD-29: step 2's button opens the preferred appointment sheet; pick tomorrow at the
+  /// default time and Continue, which leads on to the session mode step.
+  Future<void> pickPreferredAppointment(WidgetTester tester) async {
+    if (find
+        .byKey(const Key('preferred-appointment-sheet'))
+        .evaluate()
+        .isEmpty) {
+      return;
+    }
+    final DateTime manila = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final DateTime tomorrow = DateTime(
+      manila.year,
+      manila.month,
+      manila.day + 1,
+    );
+    if (tomorrow.month != manila.month) {
+      await tester.tap(find.byKey(const Key('preferred-appointment-next')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(
+      find.byKey(Key('preferred-appointment-day-${tomorrow.day}')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preferred-appointment-time')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preferred-appointment-continue')));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openDocumentsStep(WidgetTester tester) async {
     await tester.tap(find.byKey(QClientNavBar.createKey));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('service-select-card-notarization')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('service-select-continue')));
     await tester.pumpAndSettle();
   }
 
@@ -117,28 +147,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  int selectedTabs(WidgetTester tester) {
-    return tester
-        .widgetList<Semantics>(
-          find.descendant(
-            of: find.byType(QClientNavBar),
-            matching: find.byType(Semantics),
-          ),
-        )
-        .where((Semantics s) => s.properties.selected ?? false)
-        .length;
+  /// VD-29 job C: the bottom nav is hidden (kept in the tree, not painted) while
+  /// the + flow shows.
+  bool navHidden(WidgetTester tester) {
+    final Iterable<Visibility> vis = tester.widgetList<Visibility>(
+      find.ancestor(
+        of: find.byType(QClientNavBar, skipOffstage: false),
+        matching: find.byType(Visibility, skipOffstage: false),
+      ),
+    );
+    return vis.isNotEmpty && vis.every((Visibility v) => !v.visible);
   }
 
-  double slideY(WidgetTester tester) => tester
-      .widget<SlideTransition>(find.byKey(const Key('service-select-slide')))
-      .position
-      .value
-      .dy;
-
-  Future<void> openModeStep(WidgetTester tester) async {
-    await openDocumentsStep(tester);
-    await addDocument(tester, 'one.pdf');
-    await tester.tap(find.byKey(const Key('add-documents-continue')));
+  Future<void> pickMode(WidgetTester tester, String mode) async {
+    await tester.tap(find.byKey(Key('session-mode-card-$mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('session-mode-continue')));
     await tester.pumpAndSettle();
   }
 
@@ -146,125 +170,157 @@ void main() {
     find.byKey(const Key('session-mode-continue')),
   );
 
-  testWidgets('documents Continue shows the session mode sheet in place', (
+  testWidgets('tapping Notarization opens the session mode bottom sheet', (
     WidgetTester tester,
   ) async {
     final GoRouter router = await pumpShell(tester);
-    await openModeStep(tester);
+    await openDocumentsStep(tester);
     expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
     expect(find.byKey(const Key('add-documents-sheet')), findsNothing);
     expect(location(router), '/documents');
     final Rect sheet = tester.getRect(
       find.byKey(const Key('session-mode-sheet')),
     );
-    expect(sheet.top, 0);
-    expect(sheet.height, closeTo(844 * 0.63, 1));
-    expect(find.text('Choose your'), findsOneWidget);
-    expect(find.text('session mode'), findsOneWidget);
+    // A bottom sheet: its bottom sits at the bottom of the screen.
+    expect(sheet.bottom, closeTo(844, 1));
+    expect(find.text('Choose your session mode'), findsOneWidget);
     expect(find.text('Video call with your notary'), findsOneWidget);
     expect(find.text("Visit your notary's office"), findsOneWidget);
-    expect(find.textContaining('Select how you want'), findsNothing);
-    expect(find.textContaining('Your notary proposes a time'), findsNothing);
     final Rect online = tester.getRect(
       find.byKey(const Key('session-mode-card-remote')),
     );
     final Rect inPerson = tester.getRect(
       find.byKey(const Key('session-mode-card-inPerson')),
     );
-    expect(online.top, inPerson.top);
-    expect(online.right, lessThan(inPerson.left));
-    expect(inPerson.bottom, lessThanOrEqualTo(sheet.bottom));
-    final Rect cont = tester.getRect(
-      find.byKey(const Key('session-mode-continue')),
+    // Stacked, not side by side.
+    expect(online.bottom, lessThanOrEqualTo(inPerson.top));
+    // Notarization is selected behind it, with its check.
+    expect(
+      find.byKey(const Key('service-select-check-notarization')),
+      findsOneWidget,
     );
-    expect(cont.top, greaterThan(sheet.bottom));
-    expect(selectedTabs(tester), 0);
+    expect(navHidden(tester), isTrue);
   });
 
-  testWidgets('choosing a card writes the existing draft mode', (
+  testWidgets('Continue stays disabled until an option is picked', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester);
-    await openModeStep(tester);
+    await openDocumentsStep(tester);
+    // No preselection, even if the draft already holds a mode.
     expect(modeContinue(tester).onPressed, isNull);
     await tester.tap(find.byKey(const Key('session-mode-card-inPerson')));
     await tester.pumpAndSettle();
-    RequestDraft draft = await container.read(
+    expect(modeContinue(tester).onPressed, isNotNull);
+    // Nothing is written until Continue.
+    final RequestDraft draft = await container.read(
       requestDraftControllerProvider.future,
     );
-    expect(draft.mode, SessionMode.inPerson);
-    expect(
-      find.byKey(const Key('session-mode-check-inPerson')),
-      findsOneWidget,
-    );
-    expect(modeContinue(tester).onPressed, isNotNull);
-    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
-    await tester.pumpAndSettle();
-    draft = await container.read(requestDraftControllerProvider.future);
-    expect(draft.mode, SessionMode.remote);
-    expect(find.byKey(const Key('session-mode-check-remote')), findsOneWidget);
-    expect(find.byKey(const Key('session-mode-check-inPerson')), findsNothing);
+    expect(draft.mode, isNot(SessionMode.inPerson));
   });
 
-  testWidgets('mode Back returns to the documents step', (
+  for (final (String card, SessionMode mode) in <(String, SessionMode)>[
+    ('remote', SessionMode.remote),
+    ('inPerson', SessionMode.inPerson),
+  ]) {
+    testWidgets('Continue with $card writes the mode and opens documents', (
+      WidgetTester tester,
+    ) async {
+      await pumpShell(tester);
+      await openDocumentsStep(tester);
+      await pickMode(tester, card);
+      expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
+      expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
+      final RequestDraft draft = await container.read(
+        requestDraftControllerProvider.future,
+      );
+      expect(draft.mode, mode);
+      expect(draft.purpose, AppointmentPurpose.notarization);
+    });
+  }
+
+  testWidgets('an outside tap closes only the mode sheet and deselects', (
+    WidgetTester tester,
+  ) async {
+    final GoRouter router = await pumpShell(tester);
+    await openDocumentsStep(tester);
+    await tester.tapAt(const Offset(195, 40));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
+    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(
+      find.byKey(const Key('service-select-check-notarization')),
+      findsNothing,
+    );
+    expect(location(router), '/documents');
+    expect(navHidden(tester), isTrue);
+  });
+
+  testWidgets('swiping the mode sheet down closes only it and deselects', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester);
-    await openModeStep(tester);
-    await tester.tap(find.byKey(const Key('session-mode-back')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
-    expect(find.byKey(const Key('add-documents-card-0')), findsOneWidget);
-  });
-
-  testWidgets('X on the mode step slides the sheet up, then lands on Home', (
-    WidgetTester tester,
-  ) async {
-    final GoRouter router = await pumpShell(tester);
-    await openModeStep(tester);
-    await tester.tap(find.byKey(const Key('session-mode-close')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 140));
-    expect(slideY(tester), lessThan(0));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
-    expect(location(router), AppRoutes.home);
-  });
-
-  testWidgets('a nav tab from the mode step slides the sheet up to that tab', (
-    WidgetTester tester,
-  ) async {
-    final GoRouter router = await pumpShell(tester);
-    await openModeStep(tester);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(QClientNavBar),
-        matching: find.text('QChat'),
-      ),
+    await openDocumentsStep(tester);
+    await tester.fling(
+      find.byKey(const Key('session-mode-heading')),
+      const Offset(0, 400),
+      1200,
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
-    expect(location(router), AppRoutes.messages);
+    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(
+      find.byKey(const Key('service-select-check-notarization')),
+      findsNothing,
+    );
+    expect(navHidden(tester), isTrue);
   });
 
-  testWidgets('mode Continue opens Document details, and Back returns', (
+  testWidgets('system Back closes only the mode sheet and deselects', (
     WidgetTester tester,
   ) async {
-    final GoRouter router = await pumpShell(tester);
-    await openModeStep(tester);
-    await tester.tap(find.byKey(const Key('session-mode-card-remote')));
+    await pumpShell(tester);
+    await openDocumentsStep(tester);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('session-mode-continue')));
+    expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
+    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(
+      find.byKey(const Key('service-select-check-notarization')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('system Back on documents returns to step 1, mode sheet closed', (
+    WidgetTester tester,
+  ) async {
+    await pumpShell(tester);
+    await openDocumentsStep(tester);
+    await pickMode(tester, 'remote');
+    expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('add-documents-sheet')), findsNothing);
+    expect(find.byKey(const Key('service-select-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
+    expect(navHidden(tester), isTrue);
+  });
 
-    // VD-29 step 4: Document details replaces the review for the + flow.
-    expect(location(router), '/documents');
-    expect(find.text('Document details'), findsOneWidget);
-    expect(container.read(serviceSheetModePhaseProvider), isFalse);
-
+  testWidgets('details Back returns to the documents step', (
+    WidgetTester tester,
+  ) async {
+    await pumpShell(tester);
+    await openDocumentsStep(tester);
+    await pickMode(tester, 'remote');
+    await addDocument(tester, 'one.pdf');
+    await tester.tap(find.byKey(const Key('add-documents-continue')));
+    await tester.pumpAndSettle();
+    await pickPreferredAppointment(tester);
+    expect(find.byKey(const Key('document-details-back')), findsOneWidget);
     await tester.tap(find.byKey(const Key('document-details-back')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
-    expect(find.byKey(const Key('session-mode-check-remote')), findsOneWidget);
+    expect(find.byKey(const Key('add-documents-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
   });
 }

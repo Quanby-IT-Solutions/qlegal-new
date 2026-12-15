@@ -8,10 +8,14 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/request/domain/notarial_act.dart';
+import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/request/presentation/widgets/add_documents_sheet.dart';
 import 'package:mobile/features/request/presentation/widgets/document_details_step.dart';
+import 'package:mobile/features/documents/presentation/screens/request_detail_screen.dart';
+import 'package:mobile/features/request/presentation/widgets/preferred_appointment_sheet.dart';
 import 'package:mobile/features/request/presentation/widgets/session_mode_sheet.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
@@ -97,19 +101,6 @@ serviceSheetExitRequestProvider =
       ServiceSheetExitRequest.new,
     );
 
-/// VD-29 B — true while the sheet shows the notarization "Choose your session mode" step.
-class ServiceSheetModePhase extends Notifier<bool> {
-  @override
-  bool build() => false;
-
-  void show() => state = true;
-
-  void hide() => state = false;
-}
-
-final NotifierProvider<ServiceSheetModePhase, bool> serviceSheetModePhaseProvider =
-    NotifierProvider<ServiceSheetModePhase, bool>(ServiceSheetModePhase.new);
-
 /// VD-29 B — true once the session mode step's Continue has been pressed, so the wizard
 /// opens on the step after mode.
 class ServiceSheetModeDone extends Notifier<bool> {
@@ -190,7 +181,6 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     await _controller.reverse();
     if (!mounted) return;
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
-    ref.read(serviceSheetModePhaseProvider.notifier).hide();
     ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
     ref.read(serviceSheetExitRequestProvider.notifier).clear();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
@@ -198,54 +188,56 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     context.go(to ?? (isEnp ? AppRoutes.documents : AppRoutes.home));
   }
 
-  Future<void> _continue() async {
-    final AppointmentPurpose? chosen = _selected;
-    if (chosen == null || _closing) return;
-    _closing = true;
+  /// VD-29: tapping a service card acts at once; there is no Continue button.
+  Future<void> _choose(AppointmentPurpose purpose) async {
+    if (_closing || _pickingMode) return;
+    setState(() => _selected = purpose);
     final RequestDraft draft = await ref.read(
       requestDraftControllerProvider.future,
     );
     await ref
         .read(requestDraftControllerProvider.notifier)
-        .record(draft.withPurpose(chosen));
+        .record(draft.withPurpose(purpose));
     ref.read(serviceSelectEntryProvider.notifier).mark();
     if (!mounted) return;
-    if (chosen == AppointmentPurpose.notarization) {
-      // VD-29 A: the documents step replaces this content inside the same sheet.
-      _closing = false;
-      ref.read(serviceSheetDocumentsDoneProvider.notifier).clear();
-      ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
+    if (purpose == AppointmentPurpose.consultation) {
+      // Consultation goes straight to the next consultation page.
+      ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
+      context.go(AppRoutes.requestWizard);
       return;
     }
-    ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
-    context.go(AppRoutes.requestWizard);
-  }
-
-  /// VD-29 B: documents Continue shows the session mode step inside the same sheet.
-  void _documentsContinue() {
-    // Drop the purpose field's focus so the keyboard closes before the mode step shows.
-    FocusManager.instance.primaryFocus?.unfocus();
-    ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
-    ref.read(serviceSheetModeDoneProvider.notifier).clear();
-    ref.read(serviceSheetModePhaseProvider.notifier).show();
-  }
-
-  /// VD-29 B: mode Back returns to the documents step.
-  void _modeBack() {
-    ref.read(serviceSheetModePhaseProvider.notifier).hide();
+    // Notarization: choose the session mode in a bottom sheet first.
+    _pickingMode = true;
+    final SessionMode? mode = await showSessionModeSheet(context);
+    _pickingMode = false;
+    if (!mounted) return;
+    if (mode == null) {
+      // Closed without choosing: stay on step 1, with Notarization deselected.
+      setState(() => _selected = null);
+      return;
+    }
+    ref.read(serviceSheetDocumentsDoneProvider.notifier).clear();
+    ref.read(serviceSheetModeDoneProvider.notifier).mark();
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
   }
 
-  /// VD-29 step 4: mode Continue shows Document details inside the same + flow.
-  void _modeContinue() {
-    ref.read(serviceSheetModePhaseProvider.notifier).hide();
+  bool _pickingMode = false;
+
+  /// VD-29: documents Continue asks for the preferred appointment, then shows
+  /// Document details. Cancelling the appointment sheet stays on documents.
+  Future<void> _documentsContinue() async {
+    // Drop the purpose field's focus so the keyboard closes before the sheet shows.
+    FocusManager.instance.primaryFocus?.unfocus();
+    final bool picked = await showPreferredAppointmentSheet(context);
+    if (!picked || !mounted) return;
+    ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
     ref.read(serviceSheetDetailsPhaseProvider.notifier).show();
   }
 
-  /// VD-29 step 4: details Back returns to the session mode step.
+  /// VD-29 step 4: details Back returns to the documents step.
   void _detailsBack() {
     ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
-    ref.read(serviceSheetModePhaseProvider.notifier).show();
+    ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
   }
 
   /// VD-29 step 4: the last document was deleted, so back to the documents step.
@@ -254,11 +246,47 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
   }
 
-  /// VD-29 step 4: sent; the wizard shows the confirmation.
+  /// VD-29 job A: sent; land on the new request's detail page. Back there goes
+  /// to Home. The detail page is pushed on the root navigator first, so the
+  /// bottom nav stays covered while the sheet closes underneath it.
+  bool _sentHandled = false;
+
   void _detailsSent() {
+    if (_sentHandled) return;
+    _sentHandled = true;
+    final SubmittedRequest? sent = ref
+        .read(requestSubmissionControllerProvider)
+        .value;
+    ref.invalidate(requestSubmissionControllerProvider);
+    // Captured before the sheet closes: `go` rebuilds the root stack, so the
+    // detail page is pushed on the next frame, above Home.
+    final NavigatorState rootNavigator = Navigator.of(
+      context,
+      rootNavigator: true,
+    );
     ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
-    context.go(AppRoutes.requestWizard);
+    context.go(AppRoutes.home);
+    if (sent != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        rootNavigator.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => RequestDetailScreen(requestId: sent.id),
+          ),
+        );
+      });
+    }
+  }
+
+  /// VD-29: system Back goes to the previous step. On step 1 it stays put;
+  /// only the X leaves the + flow.
+  void _systemBack() {
+    if (_closing) return;
+    if (ref.read(serviceSheetDetailsPhaseProvider)) {
+      _detailsBack();
+    } else if (ref.read(serviceSheetDocumentsPhaseProvider)) {
+      ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
+    }
   }
 
   @override
@@ -269,6 +297,22 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     ) {
       if (next != null) unawaited(_dismiss(to: next));
     });
+    // VD-29 job A: submission clears the draft, and Document details draws nothing
+    // without documents, so it can be gone before submit() returns (the list
+    // refresh follows). The + flow itself watches for the sent request.
+    ref.listen<AsyncValue<SubmittedRequest?>>(
+      requestSubmissionControllerProvider,
+      (
+        AsyncValue<SubmittedRequest?>? previous,
+        AsyncValue<SubmittedRequest?> next,
+      ) {
+        if (next.value != null &&
+            ref.read(serviceSheetDetailsPhaseProvider) &&
+            !_sentHandled) {
+          _detailsSent();
+        }
+      },
+    );
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final Color brand = theme.colorScheme.primary;
@@ -279,17 +323,16 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? _) {
-        if (!didPop) unawaited(_dismiss());
+        if (!didPop) _systemBack();
       },
       child: Stack(
         children: <Widget>[
-          // The page under the sheet, and the area a tap outside dismisses.
-          Positioned.fill(
-            child: GestureDetector(
-              key: const Key('service-select-outside'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => unawaited(_dismiss()),
-              child: const ColoredBox(color: ServiceSelectSheet.pageBackground),
+          // The page under the sheet. A tap here does nothing: only the X
+          // leaves the + flow (VD-29).
+          const Positioned.fill(
+            child: AbsorbPointer(
+              key: Key('service-select-outside'),
+              child: ColoredBox(color: ServiceSelectSheet.pageBackground),
             ),
           ),
           Positioned(
@@ -304,15 +347,9 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
                   ? DocumentDetailsContent(
                       topInset: topInset,
                       onBack: _detailsBack,
+                      onClose: () => unawaited(_dismiss()),
                       onNoDocuments: _detailsNoDocuments,
                       onSent: _detailsSent,
-                    )
-                  : ref.watch(serviceSheetModePhaseProvider)
-                  ? SessionModeSheetContent(
-                      topInset: topInset,
-                      onBack: _modeBack,
-                      onClose: () => unawaited(_dismiss()),
-                      onContinue: _modeContinue,
                     )
                   : ref.watch(serviceSheetDocumentsPhaseProvider)
                   ? TweenAnimationBuilder<double>(
@@ -425,41 +462,13 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
                                   child: _ServiceCard(
                                     purpose: purpose,
                                     selected: _selected == purpose,
-                                    onTap: () =>
-                                        setState(() => _selected = purpose),
+                                    onTap: () => unawaited(_choose(purpose)),
                                   ),
                                 ),
                               ],
                             ],
                           ),
                         ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 40),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: FilledButton(
-                        key: const Key('service-select-continue'),
-                        onPressed: _selected == null
-                            ? null
-                            : () => unawaited(_continue()),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: brand,
-                          foregroundColor: AppPalette.white,
-                          disabledBackgroundColor: brand.withValues(
-                            alpha: 0.45,
-                          ),
-                          disabledForegroundColor: AppPalette.white,
-                          shape: const StadiumBorder(),
-                          textStyle: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        child: Text(l10n.commonContinue),
                       ),
                     ),
                   ),
@@ -492,10 +501,6 @@ class _ServiceCard extends StatelessWidget {
     final IconData icon = switch (purpose) {
       AppointmentPurpose.notarization => Icons.verified_outlined,
       AppointmentPurpose.consultation => Icons.balance_outlined,
-    };
-    final String subtitle = switch (purpose) {
-      AppointmentPurpose.notarization => l10n.serviceSelectNotarizationSubtitle,
-      AppointmentPurpose.consultation => l10n.serviceSelectConsultationSubtitle,
     };
 
     return Semantics(
@@ -533,13 +538,6 @@ class _ServiceCard extends StatelessWidget {
                         style: theme.textTheme.titleMedium?.copyWith(
                           color: AppPalette.navy,
                           fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: AppPalette.darkGray.withValues(alpha: 0.75),
                         ),
                       ),
                     ],
