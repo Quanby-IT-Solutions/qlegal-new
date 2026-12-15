@@ -10541,6 +10541,13 @@ class AppL10nEn extends AppL10n {
       'Your request could not be sent. Please try again.';
 
   @override
+  String get enpCtcBadge => 'Certified copy request';
+
+  @override
+  String get enpCtcHandledOnWeb =>
+      'CTC requests are handled on the web for now.';
+
+  @override
   String get proofSheetAttach => 'Attach receipt or screenshot';
 
   @override
@@ -21443,6 +21450,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get documentDetailsSendFailed =>
       '«Ÿôûř řéqûéšţ çôûļð ñôţ bé šéñţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at»';
+
+  @override
+  String get enpCtcBadge => '«Çéřţîfîéð çôpÿ řéqûéšţ ng ang mga»';
+
+  @override
+  String get enpCtcHandledOnWeb =>
+      '«ÇŢÇ řéqûéšţš ářé ĥáñðļéð ôñ ţĥé ŵéb fôř ñôŵ. ng ang mga sa ay at»';
 
   @override
   String get proofSheetAttach => '«Áţţáçĥ řéçéîpţ ôř šçřééñšĥôţ ng ang mga sa»';

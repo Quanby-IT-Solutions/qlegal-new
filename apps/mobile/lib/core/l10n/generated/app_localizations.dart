@@ -17853,6 +17853,18 @@ abstract class AppL10n {
   /// **'Your request could not be sent. Please try again.'**
   String get documentDetailsSendFailed;
 
+  /// ENP appointments — badge on a Certified True Copy request.
+  ///
+  /// In en, this message translates to:
+  /// **'Certified copy request'**
+  String get enpCtcBadge;
+
+  /// ENP appointments — shown where a CTC request's actions would be.
+  ///
+  /// In en, this message translates to:
+  /// **'CTC requests are handled on the web for now.'**
+  String get enpCtcHandledOnWeb;
+
   /// Button in the Submit proof of payment sheet that opens the upload options (take a photo or choose a file).
   ///
   /// In en, this message translates to:
