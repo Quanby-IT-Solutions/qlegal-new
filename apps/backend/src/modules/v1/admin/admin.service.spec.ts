@@ -1788,6 +1788,19 @@ describe("AdminService secretary management", () => {
 		expect(dbMock.select).not.toHaveBeenCalled()
 	})
 
+	it("returns 403 on secretary logs for anyone but a sub-org admin", async () => {
+		const service = createService()
+		for (const role of ["super_admin", "admin", "secretary", "enp", "client"]) {
+			await expect(
+				service.listSecretaryLogs({ page: 1, limit: 25 }, { ...subOrgAdminCtx, role })
+			).rejects.toBeInstanceOf(ForbiddenException)
+		}
+		await expect(service.listSecretaryLogs({ page: 1, limit: 25 }, null)).rejects.toBeInstanceOf(
+			ForbiddenException
+		)
+		expect(dbMock.select).not.toHaveBeenCalled()
+	})
+
 	it("rejects secretary creation when sub-org admin has no firm organization", async () => {
 		const service = secretaryService(createService())
 		// owned-firm fallback lookup returns empty

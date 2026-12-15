@@ -18,6 +18,7 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { EnbAccessDecideDialog } from "@/features/enb-access/components/enb-access-decide-dialog"
 import { useDecideEnbAccessRequestMutation } from "@/features/registry/api/registry.hooks"
+import { useRegistryReadOnly } from "@/features/registry/lib/registry-acting-enp-context"
 
 import { SendCtcQuoteDialog } from "./send-ctc-quote-dialog"
 
@@ -40,6 +41,8 @@ export function RegistryCtcRequestsSection({
 	onRetry,
 }: RegistryCtcRequestsSectionProps) {
 	const decideMutation = useDecideEnbAccessRequestMutation()
+	// Secretaries view CTC requests only; quoting and granting stay with the ENP.
+	const readOnly = useRegistryReadOnly()
 	const [decideTarget, setDecideTarget] = React.useState<EnbAccessRequest | null>(null)
 	const [quoteTarget, setQuoteTarget] = React.useState<EnbAccessRequest | null>(null)
 
@@ -186,7 +189,7 @@ export function RegistryCtcRequestsSection({
 											)}
 										</TableCell>
 										<TableCell className="text-right">
-											{row.outcome === "pending" ? (
+											{row.outcome === "pending" && !readOnly ? (
 												<div className="flex flex-wrap justify-end gap-1.5">
 													<Button
 														type="button"

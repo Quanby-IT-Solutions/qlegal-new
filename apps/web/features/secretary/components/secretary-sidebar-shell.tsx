@@ -449,7 +449,7 @@ export function SecretarySidebarShell({ user, profile, children }: SecretarySide
 											? pathname === "/secretary/requests/create"
 												? "bg-muted/20 min-h-0 min-w-0 flex-1 overflow-visible p-4 md:p-8"
 												: "bg-muted/20 min-h-0 flex-1 overflow-auto p-4 md:p-8"
-											: "min-h-0 flex-1 p-4 md:p-6"
+											: "min-h-0 min-w-0 flex-1 p-4 md:p-6"
 							)}
 						>
 							{pageAllowed ? (

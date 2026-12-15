@@ -284,7 +284,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Registry Act")
@@ -300,7 +301,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Registry Act")
@@ -337,7 +339,7 @@ export class RegistryController {
 					context,
 					this.service,
 					actingEnpFromInput(input),
-					{ request: req }
+					{ write: true, request: req }
 				)
 				try {
 					await this.rateLimit.check(`registry-sc-bulk:${enpUserId}`, {
@@ -374,7 +376,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Registry Notarized Document")
@@ -390,7 +393,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Registry Storage Upgrade")
 			return runOrpcHandler(() => this.service.upgradeStorage(enpUserId, input.id))
@@ -405,7 +409,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Registry Act")
 			return this.service.recordIncompleteAct(enpUserId, input)
@@ -420,7 +425,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Registry Act")
 			return runOrpcHandler(() => this.service.voidAct(enpUserId, input.id, input.reason))
@@ -438,7 +444,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "ENB Access Request")
 			return this.service.createEnbAccessRequest(enpUserId, input)
@@ -456,7 +463,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "ENB Access Request")
 			return runOrpcHandler(() => this.service.decideEnbAccessRequest(enpUserId, input))
@@ -474,7 +482,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "CTC Quote")
 			return runOrpcHandler(() => this.service.sendCtcQuote(enpUserId, input))
@@ -506,7 +515,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Protest Proceedings")
 			return this.service.upsertProtestProceedings(enpUserId, input)
@@ -530,7 +540,7 @@ export class RegistryController {
 				context,
 				this.service,
 				actingEnpFromInput(input),
-				{ request: req }
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Email")
 			return this.service.emailMonthlyNotarialBook(enpUserId, input)
@@ -557,7 +567,7 @@ export class RegistryController {
 				context,
 				this.service,
 				actingEnpFromInput(input),
-				{ request: req }
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Submit")
 			return this.service.submitMonthlyNotarialBook(enpUserId, input)

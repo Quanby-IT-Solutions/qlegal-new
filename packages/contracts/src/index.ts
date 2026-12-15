@@ -2138,6 +2138,22 @@ export {
 	type ManualIdTypeOption,
 } from "./modules/v1/admin/admin-manual-identity.schema.js"
 export {
+	AdminListSecretaryLogsInputSchema,
+	AdminListSecretaryLogsResultSchema,
+	SECRETARY_LOG_CATEGORIES,
+	SECRETARY_LOG_CATEGORY_LABELS,
+	SecretaryLogCategorySchema,
+	SecretaryLogDetailSchema,
+	SecretaryLogItemSchema,
+	SecretaryLogPersonSchema,
+	type AdminListSecretaryLogsInput,
+	type AdminListSecretaryLogsResult,
+	type SecretaryLogCategory,
+	type SecretaryLogDetail,
+	type SecretaryLogItem,
+	type SecretaryLogPerson,
+} from "./modules/v1/admin/admin-secretary-logs.schema.js"
+export {
 	SIGNER_ACCOUNT_SEARCH_MAX_RESULTS,
 	SIGNER_ACCOUNT_SEARCH_MIN_LENGTH,
 	SearchSignerAccountsResponseSchema,

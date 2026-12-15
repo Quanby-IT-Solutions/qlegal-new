@@ -145,6 +145,7 @@ describe("admin navigation", () => {
 				"/admin/messages",
 				"/admin/enterprises",
 				"/admin/secretaries",
+				"/admin/secretary-logs",
 				"/admin/branding",
 				"/admin/clients",
 				"/admin/bookings",

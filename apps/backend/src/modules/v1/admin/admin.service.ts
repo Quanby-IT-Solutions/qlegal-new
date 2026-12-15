@@ -80,6 +80,8 @@ import {
 	type AdminPreparedEnterpriseFormSummary,
 	type AdminRevealIntegrationApiKeyResult,
 	type AdminRotateIntegrationWebhookSecretResult,
+	type AdminListSecretaryLogsInput,
+	type AdminListSecretaryLogsResult,
 	type AdminSalesLead,
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
@@ -239,6 +241,7 @@ import {
 import { promoteUserToEnp } from "./lib/promote-user-to-enp"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
 import { computeRoleEdit, decideRoleChange } from "./lib/role-change-rules"
+import { listSecretaryLogsForSubOrg } from "./lib/secretary-logs"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
 function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | null } {
@@ -1688,6 +1691,18 @@ export class AdminService {
 			limit,
 			summary: this.buildAdminUserSummary(summaryRows),
 		}
+	}
+
+	/**
+	 * Secretary logs: audited actions by the secretaries of the admin's own sub-organization.
+	 * Anyone but a sub-org admin with a firm scope gets a 403.
+	 */
+	async listSecretaryLogs(
+		input: AdminListSecretaryLogsInput,
+		ctx?: QlegalSessionContext | null
+	): Promise<AdminListSecretaryLogsResult> {
+		const subOrgId = await this.requireSingleSubOrgAdminScope(ctx)
+		return listSecretaryLogsForSubOrg(subOrgId, input)
 	}
 
 	async listSecretaries(ctx?: QlegalSessionContext | null): Promise<AdminSecretary[]> {

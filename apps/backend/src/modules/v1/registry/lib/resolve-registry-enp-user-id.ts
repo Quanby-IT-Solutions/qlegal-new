@@ -10,9 +10,16 @@ import { secretaryCanViewForEnp } from "../../secretary/lib/secretary-can-act-fo
 export const ENP_ONLY_MESSAGE =
 	"Only the Electronic Notary Public can add, replace or remove the register signature. Secretaries cannot change it."
 
+export const SECRETARY_READ_ONLY_MESSAGE = "Secretaries have read-only access to the notarial book."
+
 export type RegistryEnpResolveOptions = {
 	/** Only the ENP themself may do this (secretaries get a 403). */
 	enpOnly?: boolean
+	/**
+	 * The route changes the notarial book (create, void, sync, submit, email, CTC, storage…).
+	 * Secretaries have read-only access to a covered ENP's book, so they get a 403.
+	 */
+	write?: boolean
 	/**
 	 * The real Express request (from @Req()). Used to record the resolved ENP on the audit row and
 	 * for the enpOnly role check, because the oRPC context has no request on a live server.
@@ -29,9 +36,9 @@ export type RegistryEnpProfileLookup = {
  * is missing/stale — mirrors {@link AuthProfileService.getProfile} so `/profile/me` role "enp"
  * matches registry access (avoids 403 when OpenAPI context omits `request` → `qlegal: null`).
  *
- * Secretaries (ENP or enterprise) may pass `actingEnpUserId` to operate a covered ENP's book
- * with full parity, except for `enpOnly` actions (the ENP's own register signature), which only the
- * ENP may perform.
+ * Secretaries (ENP or enterprise) may pass `actingEnpUserId` to VIEW a covered ENP's book
+ * (list, stats, entries, exports). They are read-only: `write` routes and `enpOnly` actions (the
+ * ENP's own register signature) return a 403.
  *
  * The id that is returned (and so authorised) is recorded on the request for the audit row, so
  * `audit_events.payload.actingEnpUserId` is never taken from the caller-supplied body.
@@ -73,7 +80,12 @@ async function resolveRegistryEnpUserIdInner(
 		throw new ORPCError("FORBIDDEN", { message: ENP_ONLY_MESSAGE })
 	}
 
-	const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+	const qlegal = (context as { qlegal?: QlegalSessionContext | null } | null)?.qlegal ?? null
+	const isSecretaryCaller =
+		qlegal?.role === "secretary" || opts?.request?.qlegalSessionContext?.role === "secretary"
+	if (opts?.write && isSecretaryCaller && !opts.enpOnly) {
+		throw new ORPCError("FORBIDDEN", { message: SECRETARY_READ_ONLY_MESSAGE })
+	}
 	const targetEnp = actingEnpUserId?.trim() || undefined
 
 	if (
