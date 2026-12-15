@@ -29,9 +29,13 @@ abstract interface class DocumentSource {
 /// Fetched together and merged, and a failure in one does not lose the others — showing
 /// part of a list is better than showing none, so long as the list says it is incomplete.
 class HttpDocumentSource implements DocumentSource {
-  const HttpDocumentSource(this._dio);
+  const HttpDocumentSource(this._dio, {String? Function()? viewerId})
+    : _viewerId = viewerId;
 
   final Dio _dio;
+
+  /// The signed-in user's id, which decides the side of each row: client or notary.
+  final String? Function()? _viewerId;
 
   static String get appointmentsEndpoint =>
       '${ApiConstants.versionedUrl}/appointments';
@@ -47,16 +51,29 @@ class HttpDocumentSource implements DocumentSource {
     // paged, which on a busy account meant the user watched a spinner for the length of
     // every request this class makes end to end. Nothing here depends on anything else
     // here: they are three independent lists that get merged.
+    final String? viewer = _viewerId?.call();
+    // Filled by the review rows: what the notary is not to be shown.
+    final Set<String> withheld = <String>{};
+    final Set<String> quoteAppointments = <String>{};
     final List<(List<DocumentSummary>, bool)> results =
         await Future.wait<(List<DocumentSummary>, bool)>(
           <Future<(List<DocumentSummary>, bool)>>[
-            _safely(_appointments),
+            _safely(() => _appointments(viewer)),
             _safely(_quicksign),
-            _safely(_reviewRequests),
+            _safely(() => _reviewRequests(viewer, withheld, quoteAppointments)),
           ],
         );
-    final (List<DocumentSummary> appointments, bool appointmentsFailed) =
-        results[0];
+    final (List<DocumentSummary> booked, bool appointmentsFailed) = results[0];
+    // A notary's sent quote has an appointment of its own. The upload row already is
+    // that document, as web's Uploads list shows it, so it is not listed twice.
+    final List<DocumentSummary> appointments = <DocumentSummary>[];
+    for (final DocumentSummary row in booked) {
+      if (row.notaryStatus != null && quoteAppointments.contains(row.id)) {
+        withheld.add(row.id);
+      } else {
+        appointments.add(row);
+      }
+    }
     final (List<DocumentSummary> projects, bool projectsFailed) = results[1];
     final (List<DocumentSummary> waiting, bool waitingFailed) = results[2];
 
@@ -91,6 +108,7 @@ class HttpDocumentSource implements DocumentSource {
       // server had just confirmed an empty list.
       retrievedAt: everySourceFailed ? null : DateTime.now(),
       isStale: everySourceFailed,
+      withheldIds: withheld,
     );
   }
 
@@ -115,10 +133,23 @@ class HttpDocumentSource implements DocumentSource {
     }
   }
 
-  Future<List<DocumentSummary>> _appointments() async {
+  Future<List<DocumentSummary>> _appointments(String? viewer) async {
     final List<Map<String, Object?>> rows = await _paged(appointmentsEndpoint);
-    return rows.map(_fromAppointment).nonNulls.toList();
+    return rows
+        .map(
+          (Map<String, Object?> row) =>
+              _fromAppointment(row, asNotary: _isNotaryOf(row, viewer)),
+        )
+        .nonNulls
+        .toList();
   }
+
+  /// Whether the viewer is this row's notary (or lawyer) and not its client. A client's
+  /// own rows always name them as `clientId`, so theirs never change.
+  static bool _isNotaryOf(Map<String, Object?> row, String? viewer) =>
+      viewer != null &&
+      row['enpId'] == viewer &&
+      _nonEmpty(row['clientId']) != viewer;
 
   /// The largest page the contract allows (`PaginationInputSchema`, max 100).
   ///
@@ -199,14 +230,44 @@ class HttpDocumentSource implements DocumentSource {
     return rows.map(_fromQuicksign).nonNulls.toList();
   }
 
-  Future<List<DocumentSummary>> _reviewRequests() async {
-    final List<Map<String, Object?>> rows = await _list(reviewRequestsEndpoint);
-    final Set<String> proofSent = await _proofAwaitingNotary(rows);
+  /// **A notary's list is not the client's** (the web's `bothSides` upload list). The
+  /// route also answers a certified notary with the whole open pool, which web keeps to
+  /// Available Documents: those are other clients' uploads until one is claimed.
+  Future<List<DocumentSummary>> _reviewRequests(
+    String? viewer,
+    Set<String> withheld,
+    Set<String> quoteAppointments,
+  ) async {
+    final List<Map<String, Object?>> rows = <Map<String, Object?>>[];
+    // The viewer's rows as a client: the only ones the client's payment read is for.
+    final List<Map<String, Object?>> own = <Map<String, Object?>>[];
+    final Set<Object?> asNotary = <Object?>{};
+    for (final Map<String, Object?> row in await _list(
+      reviewRequestsEndpoint,
+    )) {
+      final String? client = _nonEmpty(row['clientId']);
+      if (viewer == null || client == null || client == viewer) {
+        rows.add(row);
+        own.add(row);
+        continue;
+      }
+      if (row['status'] == 'open' && _nonEmpty(row['enpId']) == null) {
+        if (row['id'] case final String id) withheld.add(id);
+        continue;
+      }
+      rows.add(row);
+      asNotary.add(row['id']);
+      if (_nonEmpty(row['quoteAppointmentId']) case final String quote) {
+        quoteAppointments.add(quote);
+      }
+    }
+    final Set<String> proofSent = await _proofAwaitingNotary(own);
     return rows
         .map(
           (Map<String, Object?> row) => _fromReviewRequest(
             row,
             proofAwaitingNotary: proofSent.contains(row['id']),
+            asNotary: asNotary.contains(row['id']),
           ),
         )
         .nonNulls
@@ -297,7 +358,10 @@ class HttpDocumentSource implements DocumentSource {
   ///
   /// `AppointmentStatusEnum` is the **notarisation stage**, not a file scan state — DOC-2's
   /// mapper takes them as separate arguments for exactly this reason (`WN-043`).
-  static DocumentSummary? _fromAppointment(Map<String, Object?> json) {
+  static DocumentSummary? _fromAppointment(
+    Map<String, Object?> json, {
+    bool asNotary = false,
+  }) {
     final Object? id = json['id'];
     final Object? title = json['title'];
     if (id is! String || id.isEmpty) return null;
@@ -305,6 +369,38 @@ class HttpDocumentSource implements DocumentSource {
       json['appointmentPurpose'] as String?,
     );
     final Object? minutes = json['durationMinutes'];
+    final PlainStatus status = _untilBookSigned(
+      DocumentStatusMapper.map(
+        // Appointments carry no file scan state of their own. `clean` rather than null,
+        // because null means "unrecognised" and would render every appointment as
+        // "being checked" forever.
+        scanStatus: 'clean',
+        // `draft` is the only lifecycle that defers to the notarisation stage, and an
+        // appointment's document *is* a draft until the session ends. Passing null here
+        // sends every appointment to `unknown` without the stage ever being read.
+        lifecycle: 'draft',
+        notarisationStage: json['status'] as String?,
+        // CON-15 — a consultation books and completes in its own words, never
+        // "Notarized".
+        isConsultation: purpose == AppointmentPurpose.consultation,
+      ),
+      json['enbSigningStatus'],
+    );
+    final NotaryRowStatus? notary = asNotary
+        ? switch (json['status']) {
+            'pending' => NotaryRowStatus.pending,
+            'quote_sent' => NotaryRowStatus.quoteSent,
+            'confirmed' => NotaryRowStatus.scheduled,
+            'in_session' => NotaryRowStatus.inSession,
+            'ended' =>
+              status == PlainStatus.sessionEndedUnnotarized
+                  ? NotaryRowStatus.sessionEndedUnnotarized
+                  : NotaryRowStatus.completed,
+            'declined' => NotaryRowStatus.declined,
+            'cancelled' => NotaryRowStatus.cancelled,
+            _ => NotaryRowStatus.unknown,
+          }
+        : null;
     return DocumentSummary(
       kind: DocumentRowKind.appointment,
       id: id,
@@ -315,27 +411,15 @@ class HttpDocumentSource implements DocumentSource {
         title is String ? title : null,
         json['referenceNumber'] as String? ?? untitledRequestTitle(purpose),
       ),
-      status: _untilBookSigned(
-        DocumentStatusMapper.map(
-          // Appointments carry no file scan state of their own. `clean` rather than null,
-          // because null means "unrecognised" and would render every appointment as
-          // "being checked" forever.
-          scanStatus: 'clean',
-          // `draft` is the only lifecycle that defers to the notarisation stage, and an
-          // appointment's document *is* a draft until the session ends. Passing null here
-          // sends every appointment to `unknown` without the stage ever being read.
-          lifecycle: 'draft',
-          notarisationStage: json['status'] as String?,
-          // CON-15 — a consultation books and completes in its own words, never
-          // "Notarized".
-          isConsultation: purpose == AppointmentPurpose.consultation,
-        ),
-        json['enbSigningStatus'],
-      ),
+      // A sent quote is the client's to answer, never the notary's.
+      status: asNotary && status == PlainStatus.quoteReady
+          ? PlainStatus.waitingForNotary
+          : status,
+      notaryStatus: notary,
       // CON-15 — what makes a consultation legible on the row: who, when, how long.
       purpose: purpose,
-      enpId: _nonEmpty(json['enpId']),
-      enpName: json['enpName'] as String?,
+      enpId: asNotary ? null : _nonEmpty(json['enpId']),
+      enpName: asNotary ? null : json['enpName'] as String?,
       scheduledAt: _time(json['scheduledAt']),
       durationMinutes: minutes is num ? minutes.toInt() : null,
       meetingEndsAt: _time(json['meetingEndsAt']),
@@ -379,6 +463,7 @@ class HttpDocumentSource implements DocumentSource {
   static DocumentSummary? _fromReviewRequest(
     Map<String, Object?> json, {
     bool proofAwaitingNotary = false,
+    bool asNotary = false,
   }) {
     final Object? id = json['id'];
     if (id is! String || id.isEmpty) return null;
@@ -395,8 +480,14 @@ class HttpDocumentSource implements DocumentSource {
     // **The request stays `open` while notaries bid on it**, so the status alone cannot
     // tell "nobody has looked at this" from "three notaries have quoted and you have to
     // choose". The offers are the difference, and they have been on this payload all along.
-    final int offers = MarketplaceOffer.activeCount(json['offers']);
+    final int offers = asNotary
+        ? 0
+        : MarketplaceOffer.activeCount(json['offers']);
     final PlainStatus plain = switch (status) {
+      // Nothing here is the notary's to accept: their quote is waiting on the client.
+      'quote_sent' when asNotary => PlainStatus.waitingForNotary,
+      // Web's CTC states are the ENP's to decide; the review screen holds them.
+      'awaiting_enp_approval' when asNotary => PlainStatus.waitingForNotary,
       // Open with offers standing is the user's move, not ours.
       'open' || 'pending' when offers > 0 => PlainStatus.offersReady,
       // The server needs three words for "nobody has picked this up yet"; the user needs
@@ -435,8 +526,22 @@ class HttpDocumentSource implements DocumentSource {
       purpose: purpose,
       // QC-1 — the notary already reviewing it is someone the client may message. Null
       // in the pool, where nobody has taken it on.
-      enpId: _nonEmpty(json['enpId']),
-      enpName: json['enpName'] as String?,
+      enpId: asNotary ? null : _nonEmpty(json['enpId']),
+      enpName: asNotary ? null : json['enpName'] as String?,
+      notaryStatus: asNotary
+          ? switch (status) {
+              'open' => NotaryRowStatus.awaitingNotary,
+              'pending' => NotaryRowStatus.awaitingReview,
+              'awaiting_enp_approval' => NotaryRowStatus.awaitingReview,
+              'quote_sent' => NotaryRowStatus.quoteSent,
+              'approved' when json['approvedPath'] == 'meeting' =>
+                NotaryRowStatus.scheduled,
+              'approved' => NotaryRowStatus.approved,
+              'rejected' || 'declined' => NotaryRowStatus.declined,
+              'cancelled' => NotaryRowStatus.cancelled,
+              _ => NotaryRowStatus.unknown,
+            }
+          : null,
       proofAwaitingNotary:
           plain == PlainStatus.quoteReady && proofAwaitingNotary,
     );
