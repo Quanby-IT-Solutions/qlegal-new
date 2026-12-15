@@ -672,10 +672,65 @@ class BookingQuote {
   /// **The paid flag is the charge's too** (PAL-81). The review request cannot say it, so
   /// [reviewQuote] builds every quote unpaid; dropping [QuotePayment.isPaid] here is what
   /// put "Pay and accept" in front of a client who had already paid.
-  BookingQuote withCharge(QuotePayment charge) => BookingQuote(
+  ///
+  /// **No processing fee where the server charges none** (VD-29). The payment status
+  /// prices a quote with no payment intent yet with AltPayNet's card MDR
+  /// (shouldIncludeMeetingProcessingFee, appointments.service.ts:7606), but a
+  /// direct, PayMongo or cash quote is charged without it (appointmentPricing,
+  /// quote-einvoice.service.ts:773-777; quote-paymongo.service.ts:265-269). For a
+  /// locked channel of that kind the fee and its VAT are taken out here; while the
+  /// client is still choosing, breakdownFor does it for the method picked.
+  BookingQuote withCharge(QuotePayment charge) {
+    final bool noFee =
+        charge.availablePaymentChannels.isEmpty &&
+        FeeBreakdown.channelHasNoProcessingFee(
+          paymentChannel,
+          paysDirectly: charge.isExternal,
+        );
+    final FeeBreakdown? raw = charge.breakdown;
+    final FeeBreakdown? fee = noFee && raw != null && raw.isConsistent
+        ? raw.withoutProcessingFee()
+        : raw;
+    final int total = fee == null || identical(fee, raw)
+        ? charge.totalFeePhp
+        : charge.totalFeePhp - (raw!.totalPhp - fee.totalPhp);
+    return _withChargeParts(charge, fee, total);
+  }
+
+  /// What a direct payment asks for, from the charge's amountDuePhp: the same
+  /// processing fee comes out when withCharge took it out.
+  int? directAmountDueFor(QuotePayment charge) {
+    final int? due = charge.amountDuePhp;
+    if (due == null) return null;
+    final BookingQuote merged = withCharge(charge);
+    return due - (charge.totalFeePhp - merged.totalFeePhp);
+  }
+
+  /// The breakdown for [picked] while the client chooses how to pay: the processing
+  /// fee only for AltPayNet online payment, as the server charges it.
+  FeeBreakdown? breakdownFor(QuotePaymentChannel? picked) {
+    final FeeBreakdown? raw = breakdown;
+    if (raw == null || !raw.isConsistent) return raw;
+    if (picked == QuotePaymentChannel.altpaynet) return raw;
+    return raw.withoutProcessingFee();
+  }
+
+  /// The total for [picked]; see [breakdownFor].
+  int totalFor(QuotePaymentChannel? picked) {
+    final FeeBreakdown? raw = breakdown;
+    final FeeBreakdown? fee = breakdownFor(picked);
+    if (raw == null || fee == null) return totalFeePhp;
+    return totalFeePhp - (raw.totalPhp - fee.totalPhp);
+  }
+
+  BookingQuote _withChargeParts(
+    QuotePayment charge,
+    FeeBreakdown? fee,
+    int total,
+  ) => BookingQuote(
     appointmentId: appointmentId,
-    isPaymentRequired: charge.totalFeePhp > 0,
-    totalFeePhp: charge.totalFeePhp,
+    isPaymentRequired: total > 0,
+    totalFeePhp: total,
     isPaid: charge.isPaid,
     notes: notes,
     meetingAddress: meetingAddress,
@@ -684,7 +739,7 @@ class BookingQuote {
     offeredSlots: offeredSlots,
     sessionMode: sessionMode,
     documentLines: documentLines,
-    breakdown: charge.breakdown,
+    breakdown: fee,
     status: status,
     quoteAppointmentId: quoteAppointmentId,
     purpose: purpose,
@@ -698,6 +753,35 @@ class BookingQuote {
     paymentChannel: paymentChannel,
     availablePaymentChannels: charge.availablePaymentChannels,
   );
+
+  /// This quote with another breakdown and total (the method picked).
+  BookingQuote withBreakdown(FeeBreakdown? breakdown, int totalFeePhp) =>
+      BookingQuote(
+        appointmentId: appointmentId,
+        isPaymentRequired: isPaymentRequired,
+        totalFeePhp: totalFeePhp,
+        isPaid: isPaid,
+        notes: notes,
+        meetingAddress: meetingAddress,
+        hybridParticipants: hybridParticipants,
+        hybridSetupNeedsConfirmation: hybridSetupNeedsConfirmation,
+        offeredSlots: offeredSlots,
+        sessionMode: sessionMode,
+        documentLines: documentLines,
+        breakdown: breakdown,
+        status: status,
+        quoteAppointmentId: quoteAppointmentId,
+        purpose: purpose,
+        durationMinutes: durationMinutes,
+        scheduledAt: scheduledAt,
+        paymentReference: paymentReference,
+        paysDirectly: paysDirectly,
+        declineReturnsToPool: declineReturnsToPool,
+        expiresAt: expiresAt,
+        secretaryContact: secretaryContact,
+        paymentChannel: paymentChannel,
+        availablePaymentChannels: availablePaymentChannels,
+      );
 
   static BookingQuote? fromJson(Map<String, Object?> json) {
     final Object? id = json['appointmentId'];

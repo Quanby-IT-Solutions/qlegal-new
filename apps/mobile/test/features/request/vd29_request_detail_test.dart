@@ -174,39 +174,61 @@ void main() {
     expect(find.byKey(const Key('request-detail-quote-helper')), findsNothing);
   });
 
-  testWidgets('approved shows the approved status and disables the trash', (
+  testWidgets('approved shows the approved status and offers Replace', (
     WidgetTester tester,
   ) async {
     await pumpDetail(tester, _request(status: 'pending', enpName: 'Juan Cruz'));
     expect(find.byKey(const Key('request-detail-timer-card')), findsNothing);
     expect(find.text('Approved by notary'), findsOneWidget);
-    expect(find.text('Atty. Juan Cruz accepted your request.'), findsOneWidget);
+    expect(find.text('Atty. Juan Cruz'), findsOneWidget);
     for (int i = 0; i < 2; i++) {
-      final IconButton trash = tester.widget<IconButton>(
-        find.byKey(Key('request-detail-delete-$i')),
-      );
-      expect(trash.onPressed, isNull);
+      expect(find.byKey(Key('request-detail-delete-$i')), findsNothing);
+      expect(find.byKey(Key('request-detail-view-$i')), findsOneWidget);
+      expect(find.byKey(Key('request-detail-replace-$i')), findsOneWidget);
     }
+    expect(find.text('Replace'), findsNWidgets(2));
     expect(
       find.text("Documents can't be removed after approval."),
-      findsOneWidget,
+      findsNothing,
     );
   });
 
-  testWidgets('before approval the trash is enabled and asks first', (
+  testWidgets('while waiting the documents are view only: no trash, no Replace', (
     WidgetTester tester,
   ) async {
     await pumpDetail(tester, _request());
-    final IconButton trash = tester.widget<IconButton>(
-      find.byKey(const Key('request-detail-delete-0')),
+    for (int i = 0; i < 2; i++) {
+      expect(find.byKey(Key('request-detail-delete-$i')), findsNothing);
+      expect(find.byKey(Key('request-detail-replace-$i')), findsNothing);
+      expect(find.byKey(Key('request-detail-view-$i')), findsOneWidget);
+    }
+    expect(find.byIcon(Icons.delete_outline), findsNothing);
+    expect(find.byKey(const Key('request-detail-delete-dialog')), findsNothing);
+  });
+
+  testWidgets('Replace is hidden once the notary sent a quote', (
+    WidgetTester tester,
+  ) async {
+    await pumpDetail(
+      tester,
+      _request(status: 'quote_sent', enpName: 'Juan Cruz'),
     );
-    expect(trash.onPressed, isNotNull);
-    await tester.tap(find.byKey(const Key('request-detail-delete-0')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('request-detail-replace-0')), findsNothing);
+    expect(find.byKey(const Key('request-detail-delete-0')), findsNothing);
     expect(
-      find.byKey(const Key('request-detail-delete-dialog')),
-      findsOneWidget,
+      find.text("Documents can't be removed after approval."),
+      findsNothing,
     );
+  });
+
+  testWidgets('Replace opens the upload options: take a photo or choose from files', (
+    WidgetTester tester,
+  ) async {
+    await pumpDetail(tester, _request(status: 'pending', enpName: 'Juan Cruz'));
+    await tester.tap(find.byKey(const Key('request-detail-replace-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('Take a photo'), findsOneWidget);
+    expect(find.textContaining('Choose from files'), findsOneWidget);
   });
 
   testWidgets('the eye opens the single-file page', (
@@ -339,9 +361,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('preferred-appointment-continue')));
     await tester.pumpAndSettle();
-    expect(find.text('Next document'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('document-details-primary')));
-    await tester.pumpAndSettle();
+    // One document: "Send request" straight away, and one press sends.
+    expect(find.text('Next document'), findsNothing);
     expect(find.text('Send request'), findsOneWidget);
     // VD-29 job C: step 4 has an X that exits to Home.
     expect(find.byKey(const Key('document-details-close')), findsOneWidget);

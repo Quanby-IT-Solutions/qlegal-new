@@ -2633,31 +2633,6 @@
   "@docStatusNeedsAnotherCopyDetail": {
     "description": "DOC-2 — the approved non-alarming explanation, paired with one-tap support. Names the fix first."
   },
-  "reqQuotePerDocumentTitle": "What you're paying for",
-  "@reqQuotePerDocumentTitle": {
-    "description": "REQ-2 / FR-REQ-06 — the ENP's per-document quote, itemised. Each line is one instrument and its fee, which is the shape the ENP actually priced."
-  },
-  "reqQuoteIncludedTitle": "What's included",
-  "@reqQuoteIncludedTitle": {
-    "description": "REQ-2 — the itemised document list's heading when nothing is due. 'What you're paying for' above a PHP 0.00 line reads wrongly beside 'Nothing is due for this request.'"
-  },
-  "reqQuoteFeePending": "Not priced yet",
-  "@reqQuoteFeePending": {
-    "description": "MUL-7 — a document on the quote the notary has not priced yet. Shown instead of an amount, never as ₱0."
-  },
-  "reqQuoteDocumentsTotal": "Notary's fees",
-  "@reqQuoteDocumentsTotal": {
-    "description": "MUL-7 — the total of the per-document fees on a quote carrying two or more documents. Not the amount charged, which the fee card above states."
-  },
-  "reqQuoteDocumentsPendingNote": "{count, plural, =1{1 document is not priced yet, so this may still go up.} other{{count} documents are not priced yet, so this may still go up.}}",
-  "@reqQuoteDocumentsPendingNote": {
-    "description": "MUL-7 — under the per-document total when some documents have no fee yet.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "reqQuoteConsultationTitle": "Your consultation",
   "@reqQuoteConsultationTitle": {
     "description": "CON-6 — heads the block on a consultation quote that states what was bought: how long and when."
@@ -3971,33 +3946,9 @@
   "@reqQuoteTitleAccepted": {
     "description": "MQA-4 (PAL-179) — the quote screen's heading once the client has accepted. \"Review your quote\" read as still waiting on the client; the accepted card below carries the next step, so the intro line is hidden in this state."
   },
-  "reqQuoteIntro": "The notary has reviewed your request and provided the available quote.",
-  "@reqQuoteIntro": {
-    "description": "WIR-14 / FR-REQ-06 — the line beneath the quote heading, verbatim from the approved reference."
-  },
-  "reqQuoteIntroConsultation": "Your lawyer has reviewed your request and sent a quote.",
-  "@reqQuoteIntroConsultation": {
-    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqQuoteIntro`. The quote on a consultation comes from a lawyer."
-  },
   "reqQuoteFeesTitle": "Notarial fees",
   "@reqQuoteFeesTitle": {
     "description": "WIR-14 / FR-REQ-06 — heads the breakdown, verbatim from the approved reference."
-  },
-  "reqQuoteBeforeTitle": "Before your session",
-  "@reqQuoteBeforeTitle": {
-    "description": "WIR-14 — heads the preparation notice above the accepting action, verbatim from the approved reference."
-  },
-  "reqQuoteBeforeBody": "Please bring a valid government-issued ID and the original document to be notarized.",
-  "@reqQuoteBeforeBody": {
-    "description": "WIR-14 — the preparation notice, verbatim from the approved reference. Said before the price is accepted, because that is the last moment the session can still be declined."
-  },
-  "reqQuoteBeforeBodyOnline": "Have a valid government-issued ID with you, and join from a quiet place with a steady internet connection.",
-  "@reqQuoteBeforeBodyOnline": {
-    "description": "MQA-13 (iOS walk, 2026-11-09) — the online notarization counterpart of `reqQuoteBeforeBody`. The document was uploaded and the meeting is on video, so there is nothing to bring; the ID is still shown to the notary on camera."
-  },
-  "reqQuoteBeforeBodyConsultation": "Join from a quiet place with a steady internet connection.",
-  "@reqQuoteBeforeBodyConsultation": {
-    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqQuoteBeforeBody`. A consultation is online only and notarizes nothing, so there is no original document to bring."
   },
   "reqQuoteWaiting": "Your notary has not sent a price yet. We will let you know when they do.",
   "@reqQuoteWaiting": {
@@ -4023,18 +3974,6 @@
   "@reqQuoteAcceptCash": {
     "description": "NPR-2 — accepts the price to be settled in cash with the notary. Offered only where the server permits it: bookingQuoteCashAllowed is in-person only."
   },
-  "reqQuoteChannelTitle": "How will you pay?",
-  "@reqQuoteChannelTitle": {
-    "description": "#1186 — heading of the choice shown when the notary sent a quote without choosing the payment method."
-  },
-  "reqQuoteChannelIntro": "Your notary left the payment method to you. Choose one, then continue.",
-  "@reqQuoteChannelIntro": {
-    "description": "#1186 — says why the choice is here and what to do."
-  },
-  "reqQuoteChannelPaymongo": "Card or QR Ph",
-  "@reqQuoteChannelPaymongo": {
-    "description": "#1186 — PayMongo hosted checkout, as web labels it."
-  },
   "reqQuoteChannelPaymongoHint": "Pay by card or QR Ph on PayMongo's secure page.",
   "@reqQuoteChannelPaymongoHint": {
     "description": "#1186 — what choosing PayMongo means."
@@ -4046,14 +3985,6 @@
   "reqQuoteChannelAltpaynetHint": "Pay online through the AltPayNet checkout.",
   "@reqQuoteChannelAltpaynetHint": {
     "description": "#1186 — what choosing AltPayNet means."
-  },
-  "reqQuoteChannelExternal": "GCash, Maya or bank transfer",
-  "@reqQuoteChannelExternal": {
-    "description": "#1186 — paying the notary directly and uploading proof."
-  },
-  "reqQuoteChannelExternalHint": "Pay your notary directly and upload proof. They confirm the payment.",
-  "@reqQuoteChannelExternalHint": {
-    "description": "#1186 — what choosing direct payment means."
   },
   "reqQuoteChannelCash": "Cash",
   "@reqQuoteChannelCash": {
@@ -13479,24 +13410,16 @@
   "@requestDetailWaitingBody": {"description": "VD-29 request detail page."},
   "requestDetailApprovedChip": "Approved by notary",
   "@requestDetailApprovedChip": {"description": "VD-29 request detail page."},
-  "requestDetailApprovedNoName": "A notary accepted your request.",
-  "@requestDetailApprovedNoName": {"description": "VD-29 request detail page."},
-  "requestDetailLockedNote": "Documents can't be removed after approval.",
-  "@requestDetailLockedNote": {"description": "VD-29 request detail page."},
   "requestDetailQuoteLocked": "Review quote unlocks once the notary sends a quote.",
   "@requestDetailQuoteLocked": {"description": "VD-29 request detail page."},
   "requestDetailReviewQuote": "Review quote",
   "@requestDetailReviewQuote": {"description": "VD-29 request detail page."},
-  "requestDetailRemoveFailed": "We couldn't remove that document just now. Please try again.",
-  "@requestDetailRemoveFailed": {"description": "VD-29 request detail page."},
   "requestDetailDownloaded": "Saved to your phone.",
   "@requestDetailDownloaded": {"description": "VD-29 request detail page."},
   "requestDetailDownloadFailed": "We couldn't save that document just now. Please try again.",
   "@requestDetailDownloadFailed": {"description": "VD-29 request detail page."},
   "requestDetailSentAt": "Request sent {when}",
   "@requestDetailSentAt": {"description": "VD-29 request detail page.", "placeholders": {"when": {"type": "String"}}},
-  "requestDetailApprovedBy": "{name} accepted your request.",
-  "@requestDetailApprovedBy": {"description": "VD-29 request detail page.", "placeholders": {"name": {"type": "String"}}},
   "enpCtcBadge": "Certified copy request",
   "@enpCtcBadge": {"description": "ENP appointments — badge on a Certified True Copy request."},
   "enpCtcHandledOnWeb": "CTC requests are handled on the web for now.",
@@ -13512,5 +13435,25 @@
   "proofSheetResubmit": "Submit new proof of payment",
   "@proofSheetResubmit": {"description": "Sticky button on the quote screen after the notary rejected the client's proof."},
   "requestDetailEnpCommissionUntil": "Commission valid until {date}",
-  "@requestDetailEnpCommissionUntil": {"description": "VD-29: the assigned notary's commission validity on the approved request detail page, from the public profile.", "placeholders": {"date": {"type": "String"}}}
+  "@requestDetailEnpCommissionUntil": {"description": "VD-29: the assigned notary's commission validity on the approved request detail page, from the public profile.", "placeholders": {"date": {"type": "String"}}},
+  "reqQuoteMethodTitle": "Payment method",
+  "@reqQuoteMethodTitle": {"description": "VD-29 review quote redesign."},
+  "reqQuoteMethodCard": "Card",
+  "@reqQuoteMethodCard": {"description": "VD-29 review quote redesign."},
+  "reqQuoteMethodQrPh": "QR Ph",
+  "@reqQuoteMethodQrPh": {"description": "VD-29 review quote redesign."},
+  "reqQuoteMethodDirect": "Direct payment",
+  "@reqQuoteMethodDirect": {"description": "VD-29 review quote redesign."},
+  "reqQuoteMethodDirectCaption": "Pay your notary directly, then upload proof",
+  "@reqQuoteMethodDirectCaption": {"description": "VD-29 review quote redesign."},
+  "reqQuoteMethodUnavailable": "Not available for this notary",
+  "@reqQuoteMethodUnavailable": {"description": "VD-29 review quote redesign."},
+  "requestDetailReplace": "Replace",
+  "@requestDetailReplace": {"description": "VD-29 request detail documents sheet: replaces one document after the notary approved."},
+  "requestDetailTopTitle": "Request",
+  "@requestDetailTopTitle": {"description": "VD-29 request detail page: the top bar title."},
+  "requestDetailYourNotary": "Your notary",
+  "@requestDetailYourNotary": {"description": "VD-29 approved request: label of the assigned notary card."},
+  "reqQuoteSummaryTotal": "Total",
+  "@reqQuoteSummaryTotal": {"description": "VD-29 Review quote sheet: the bold total row of the fee summary."}
 }

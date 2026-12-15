@@ -114,19 +114,10 @@ void main() {
         ],
       ),
     );
-    final Finder documents = find.byKey(const Key('booking-quote-documents'));
-    Finder inCard(String text) =>
-        find.descendant(of: documents, matching: find.text(text));
-
-    expect(inCard('Deed of Sale'), findsOneWidget);
-    expect(inCard('Affidavit of Loss'), findsOneWidget);
-    expect(inCard('Jurat'), findsNWidgets(2));
-    expect(inCard('₱200.00'), findsOneWidget);
-    expect(inCard(l10n.reqQuoteFeePending), findsOneWidget);
-    expect(inCard('₱0.00'), findsNothing);
-    expect(inCard(l10n.reqQuoteDocumentsTotal), findsOneWidget);
-    expect(inCard('₱450.00'), findsOneWidget);
-    expect(inCard(l10n.reqQuoteDocumentsPendingNote(1)), findsOneWidget);
+    // VD-29 redesign: the "What you're paying for" document card is removed.
+    expect(find.byKey(const Key('booking-quote-documents')), findsNothing);
+    expect(find.text('Deed of Sale'), findsNothing);
+    expect(find.text("Notary's fees"), findsNothing);
   });
 
   testWidgets('MUL7-T04 — one document reads as before: no total row', (
@@ -144,8 +135,9 @@ void main() {
         ],
       ),
     );
-    expect(find.text('Deed of Sale'), findsOneWidget);
-    expect(find.text(l10n.reqQuoteDocumentsTotal), findsNothing);
+    // VD-29 redesign: the document card is removed.
+    expect(find.text('Deed of Sale'), findsNothing);
+    expect(find.byKey(const Key('booking-quote-documents')), findsNothing);
   });
 
   testWidgets('MUL7-T05 — a screen reader hears each document with its fee, as '
@@ -168,17 +160,8 @@ void main() {
         ],
       ),
     );
-    final String spoken = tester
-        .getSemantics(
-          find.descendant(
-            of: find.byKey(const Key('booking-quote-document-0')),
-            matching: find.byType(MergeSemantics),
-          ),
-        )
-        .getSemanticsData()
-        .label;
-    expect(spoken, contains('Deed of Sale'));
-    expect(spoken, contains('₱200.00'));
+    // VD-29 redesign: no per-document rows to announce; the card is removed.
+    expect(find.byKey(const Key('booking-quote-document-0')), findsNothing);
     semantics.dispose();
   });
 }

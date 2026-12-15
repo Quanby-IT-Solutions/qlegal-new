@@ -68,6 +68,43 @@ class FeeBreakdown {
           vatPhp ==
       totalPhp;
 
+  /// The same breakdown without the AltPayNet processing fee, as the server prices a
+  /// quote paid directly to the notary, through PayMongo, or in cash (backend
+  /// appointmentPricing with includeProcessingFee false, quote-einvoice.service.ts:776).
+  ///
+  /// Before any method is chosen the server prices the open quote with the card MDR
+  /// (3% of notarial + platform), so this undoes it: VAT is the server's 12% of
+  /// (notarial + platform + processing), so the VAT on the processing fee is
+  /// 12% of it, rounded as the server rounds.
+  FeeBreakdown withoutProcessingFee() {
+    if (processingFeePhp <= 0) return this;
+    final int base =
+        notarialFeePhp + qreditsFeePhp + convenienceFeePhp + processingFeePhp;
+    final int vatOnProcessing = base > 0
+        ? vatPhp - ((vatPhp * (base - processingFeePhp)) / base).round()
+        : 0;
+    return FeeBreakdown(
+      notarialFeePhp: notarialFeePhp,
+      qreditsConsumed: qreditsConsumed,
+      qreditsFeePhp: qreditsFeePhp,
+      convenienceFeePhp: convenienceFeePhp,
+      processingFeePhp: 0,
+      vatPhp: vatPhp - vatOnProcessing,
+      totalPhp: totalPhp - processingFeePhp - vatOnProcessing,
+    );
+  }
+
+  /// Whether this quote is paid without the processing fee: directly to the notary,
+  /// by card or QR Ph through PayMongo, or in cash. AltPayNet online payment keeps it.
+  static bool channelHasNoProcessingFee(
+    String? channel, {
+    bool paysDirectly = false,
+  }) =>
+      paysDirectly ||
+      channel == 'external' ||
+      channel == 'paymongo' ||
+      channel == 'cash';
+
   static FeeBreakdown? fromJson(Map<String, Object?> json) {
     int? asInt(String key) {
       final Object? value = json[key];

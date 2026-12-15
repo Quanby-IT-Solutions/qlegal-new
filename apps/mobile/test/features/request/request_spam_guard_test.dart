@@ -226,8 +226,6 @@ void main() {
       ),
     );
 
-    // The offered time has to be chosen before the control is enabled (`WN-180`).
-    await tester.tap(find.byType(QCard).last, warnIfMissed: false);
     await tester.pump();
 
     await spam(tester, find.byKey(const Key('booking-quote-action')));
