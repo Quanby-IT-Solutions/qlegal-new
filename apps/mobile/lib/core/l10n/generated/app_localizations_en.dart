@@ -10536,6 +10536,13 @@ class AppL10nEn extends AppL10n {
   @override
   String get documentDetailsSendFailed =>
       'Your request could not be sent. Please try again.';
+
+  @override
+  String get enpCtcBadge => 'Certified copy request';
+
+  @override
+  String get enpCtcHandledOnWeb =>
+      'CTC requests are handled on the web for now.';
 }
 
 /// The translations for English (`en_XA`).
@@ -21420,4 +21427,11 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get documentDetailsSendFailed =>
       '«Ÿôûř řéqûéšţ çôûļð ñôţ bé šéñţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at»';
+
+  @override
+  String get enpCtcBadge => '«Çéřţîfîéð çôpÿ řéqûéšţ ng ang mga»';
+
+  @override
+  String get enpCtcHandledOnWeb =>
+      '«ÇŢÇ řéqûéšţš ářé ĥáñðļéð ôñ ţĥé ŵéb fôř ñôŵ. ng ang mga sa ay at»';
 }

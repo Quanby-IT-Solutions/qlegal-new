@@ -2958,5 +2958,7 @@
   "documentDetailsDeleteTitle": "«Ðéļéţé ţĥîš ðôçûméñţ? ng ang mga»",
   "documentDetailsDeleteBody": "«Îţ ŵîļļ bé řémôvéð fřôm ţĥîš řéqûéšţ. ng ang mga sa ay»",
   "documentDetailsDelete": "«Ðéļéţé ng»",
-  "documentDetailsSendFailed": "«Ÿôûř řéqûéšţ çôûļð ñôţ bé šéñţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at»"
+  "documentDetailsSendFailed": "«Ÿôûř řéqûéšţ çôûļð ñôţ bé šéñţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at»",
+  "enpCtcBadge": "«Çéřţîfîéð çôpÿ řéqûéšţ ng ang mga»",
+  "enpCtcHandledOnWeb": "«ÇŢÇ řéqûéšţš ářé ĥáñðļéð ôñ ţĥé ŵéb fôř ñôŵ. ng ang mga sa ay at»"
 }

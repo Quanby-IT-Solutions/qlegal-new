@@ -17846,6 +17846,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your request could not be sent. Please try again.'**
   String get documentDetailsSendFailed;
+
+  /// ENP appointments — badge on a Certified True Copy request.
+  ///
+  /// In en, this message translates to:
+  /// **'Certified copy request'**
+  String get enpCtcBadge;
+
+  /// ENP appointments — shown where a CTC request's actions would be.
+  ///
+  /// In en, this message translates to:
+  /// **'CTC requests are handled on the web for now.'**
+  String get enpCtcHandledOnWeb;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
