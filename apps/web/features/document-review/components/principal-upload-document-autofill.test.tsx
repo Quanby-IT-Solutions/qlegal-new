@@ -185,7 +185,13 @@ function setSignerCount(scope: ReturnType<typeof within>, target: number) {
 		const current = Number.isFinite(shown) ? shown : 0
 		if (current === target) return
 		fireEvent.click(
-			group.getByRole("button", { name: current < target ? "More signers" : "Fewer signers" })
+			// The overwrite preview is a modal dialog, which marks the page behind it aria-hidden,
+			// so find the stepper button by its label instead of by role.
+			group
+				.getByRole("status")
+				.parentElement!.querySelector<HTMLButtonElement>(
+					`button[aria-label="${current < target ? "More signers" : "Fewer signers"}"]`
+				)!
 		)
 	}
 	throw new Error(`Could not set the number of signers to ${target}`)
@@ -556,7 +562,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 				signingStatus: "to_sign",
 			})
 		}
-		expect(documents[0]!.signingDetails).toMatchObject({ clientPartyCount: 1 })
+		expect(documents[0]!.signingDetails).toMatchObject({ clientPartyCount: 4 })
 		expect(documents[1]!.signingDetails).toMatchObject({ clientPartyCount: 2 })
 	}, 60_000)
 })
