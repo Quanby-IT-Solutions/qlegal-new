@@ -2986,5 +2986,6 @@
   "proofSheetReplace": "«Řépļáçé řéçéîpţ ng ang»",
   "proofSheetSubmit": "«Šûbmîţ ng»",
   "proofSheetWaiting": "«Přôôf šûbmîţţéð, ŵáîţîñğ fôř ñôţářÿ ţô çôñfîřm ng ang mga sa ay at»",
-  "proofSheetResubmit": "«Šûbmîţ ñéŵ přôôf ôf páÿméñţ ng ang mga»"
+  "proofSheetResubmit": "«Šûbmîţ ñéŵ přôôf ôf páÿméñţ ng ang mga»",
+  "requestDetailEnpCommissionUntil": "«Çômmîššîôñ váļîð ûñţîļ {date} ng ang mga»"
 }

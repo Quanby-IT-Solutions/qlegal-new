@@ -18014,6 +18014,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Submit new proof of payment'**
   String get proofSheetResubmit;
+
+  /// VD-29: the assigned notary's commission validity on the approved request detail page, from the public profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Commission valid until {date}'**
+  String requestDetailEnpCommissionUntil(String date);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

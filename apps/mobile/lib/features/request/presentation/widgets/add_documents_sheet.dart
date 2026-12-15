@@ -127,11 +127,16 @@ class AddDocumentsSheetContent extends ConsumerWidget {
     required this.topInset,
     required this.onClose,
     required this.onContinue,
+    this.onBack,
     this.morphFrom,
     this.morphProgress = 1,
   });
 
   final double topInset;
+
+  /// VD-29 round 3: the back button, top left, returns to step 1 service
+  /// selection inside the flow. The X still exits to Home.
+  final VoidCallback? onBack;
 
   /// Height of the service step's sheet, when this step is replacing it.
   final double? morphFrom;
@@ -208,26 +213,53 @@ class AddDocumentsSheetContent extends ConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Semantics(
-                        button: true,
-                        label: l10n.serviceSelectClose,
-                        child: Material(
-                          color: AppPalette.white.withValues(alpha: 0.85),
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            key: const Key('add-documents-close'),
-                            customBorder: const CircleBorder(),
-                            onTap: onClose,
-                            child: const SizedBox(
-                              width: 40,
-                              height: 40,
-                              child: Icon(Icons.close, color: AppPalette.navy),
+                    Row(
+                      children: <Widget>[
+                        if (onBack != null)
+                          Semantics(
+                            button: true,
+                            label: l10n.commonBack,
+                            child: Material(
+                              color: AppPalette.white.withValues(alpha: 0.85),
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                key: const Key('add-documents-back'),
+                                customBorder: const CircleBorder(),
+                                onTap: onBack,
+                                child: const SizedBox(
+                                  width: 40,
+                                  height: 40,
+                                  child: Icon(
+                                    Icons.arrow_back,
+                                    color: AppPalette.navy,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        const Spacer(),
+                        Semantics(
+                          button: true,
+                          label: l10n.serviceSelectClose,
+                          child: Material(
+                            color: AppPalette.white.withValues(alpha: 0.85),
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              key: const Key('add-documents-close'),
+                              customBorder: const CircleBorder(),
+                              onTap: onClose,
+                              child: const SizedBox(
+                                width: 40,
+                                height: 40,
+                                child: Icon(
+                                  Icons.close,
+                                  color: AppPalette.navy,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
                     if (!showCards) ...<Widget>[
                       const SizedBox(height: 36),

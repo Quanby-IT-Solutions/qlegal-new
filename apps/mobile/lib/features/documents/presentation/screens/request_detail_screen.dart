@@ -10,10 +10,13 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/support/support_scope.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/documents/data/device_downloads.dart';
+import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'package:mobile/features/documents/data/document_file_reader.dart';
 import 'package:mobile/features/documents/data/saved_document_store.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
@@ -42,6 +45,66 @@ class RequestDetailFile {
       RegExp(r'\.docx?$', caseSensitive: false).hasMatch(name.trim());
 }
 
+/// VD-29 round 3 — the assigned ENP's public details, from
+/// GET /public-profile/{enpId} (PublicProfileSchema).
+class RequestEnpProfile {
+  const RequestEnpProfile({
+    required this.displayName,
+    required this.photoUrl,
+    required this.city,
+    required this.commissionValidUntil,
+  });
+
+  factory RequestEnpProfile.fromJson(Map<String, Object?> json) {
+    String? text(Object? v) =>
+        v is String && v.trim().isNotEmpty ? v.trim() : null;
+    final Object? commission = json['commission'];
+    return RequestEnpProfile(
+      displayName: text(json['displayName']),
+      photoUrl: text(json['photoUrl']),
+      city: text(json['city']),
+      commissionValidUntil: commission is Map<String, Object?>
+          ? DateTime.tryParse(text(commission['validUntil']) ?? '')?.toUtc()
+          : null,
+    );
+  }
+
+  final String? displayName;
+
+  /// `/api/v1/profile-photos/<uuid>` on this API, or an https URL.
+  final String? photoUrl;
+  final String? city;
+  final DateTime? commissionValidUntil;
+
+  /// The photo as an absolute URL the app can load.
+  String? get photoUri {
+    final String? url = photoUrl;
+    if (url == null) return null;
+    if (url.startsWith('https://')) return url;
+    if (url.startsWith('/')) {
+      return '${Uri.parse(ApiConstants.baseUrl).origin}$url';
+    }
+    return null;
+  }
+}
+
+Future<RequestEnpProfile?> fetchRequestEnpProfile(Dio dio, String enpId) async {
+  try {
+    final Response<Object?> response = await dio.get<Object?>(
+      '${ApiConstants.versionedUrl}/public-profile/${Uri.encodeComponent(enpId)}',
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) return null;
+    final Object? data = body['data'];
+    return RequestEnpProfile.fromJson(
+      data is Map<String, Object?> ? data : body,
+    );
+  } on Object {
+    // No public page (not listed, firm ENP): the card shows the name alone.
+    return null;
+  }
+}
+
 /// VD-29 job A — the server's view of a submitted review request, read from
 /// GET /document-review-requests/{id}.
 class RequestDetail {
@@ -51,6 +114,8 @@ class RequestDetail {
     required this.createdAt,
     required this.offersOpenUntil,
     required this.enpName,
+    required this.enpId,
+    required this.title,
     required this.files,
   });
 
@@ -78,6 +143,8 @@ class RequestDetail {
       createdAt: time(json['createdAt']),
       offersOpenUntil: time(json['offersOpenUntil']),
       enpName: (json['enpName'] as String?)?.trim(),
+      enpId: (json['enpId'] as String?)?.trim(),
+      title: (json['title'] as String?)?.trim() ?? '',
       files: files,
     );
   }
@@ -94,6 +161,10 @@ class RequestDetail {
   /// Server deadline (offersOpenUntil): createdAt + 24h for an unclaimed upload.
   final DateTime? offersOpenUntil;
   final String? enpName;
+
+  /// The assigned ENP's user id, which keys GET /public-profile/{id}.
+  final String? enpId;
+  final String title;
   final List<RequestDetailFile> files;
 
   bool get hasQuote => status == 'quote_sent';
@@ -160,7 +231,8 @@ class RequestDetailScreen extends ConsumerStatefulWidget {
       _RequestDetailScreenState();
 }
 
-class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
+class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
+    with WidgetsBindingObserver {
   static const Color background = Color(0xFFF7F8FA);
   static const Color green = Color(0xFF1E9E5A);
   static const Color red = Color(0xFFD71920);
@@ -170,25 +242,108 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
   bool _expanded = true;
   bool _cancelling = false;
   Timer? _tick;
+
+  /// VD-29 round 3: fallback refresh while the page is visible.
+  Timer? _poll;
+  static const Duration pollInterval = Duration(seconds: 10);
+  bool _foreground = true;
+  bool _loading = false;
+  bool _loadAgain = false;
+  RequestEnpProfile? _enpProfile;
+  String? _enpProfileFor;
+
+  /// The floating "Get help" pill steps aside while this page is on top.
+  bool _hidSupport = false;
+  SupportAffordanceHiders? _supportHiders;
   final Map<String, int> _pages = <String, int>{};
   final Map<String, Uint8List> _bytes = <String, Uint8List>{};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final AppLifecycleState? life = WidgetsBinding.instance.lifecycleState;
+    _foreground = life == null || life == AppLifecycleState.resumed;
     unawaited(_load());
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
+    _syncPolling();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool current = ModalRoute.of(context)?.isCurrent ?? true;
+    if (current == _hidSupport) return;
+    _hidSupport = current;
+    final SupportAffordanceHiders hiders = ref.read(
+      supportAffordanceHidersProvider.notifier,
+    );
+    _supportHiders = hiders;
+    // Provider writes are not allowed while the tree builds.
+    scheduleMicrotask(() {
+      try {
+        if (current) {
+          hiders.add();
+        } else {
+          hiders.remove();
+        }
+      } on Object {
+        // The scope is gone.
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final bool foreground = state == AppLifecycleState.resumed;
+    if (foreground == _foreground) return;
+    _foreground = foreground;
+    _syncPolling();
+    // Back in the foreground: catch up on anything missed meanwhile.
+    if (foreground && mounted) unawaited(_load());
+  }
+
+  /// Polls every [pollInterval] only while the page is mounted and the app is
+  /// in the foreground; the socket events refresh it sooner when they arrive.
+  void _syncPolling() {
+    if (_foreground) {
+      _poll ??= Timer.periodic(pollInterval, (_) {
+        if (mounted) unawaited(_load());
+      });
+    } else {
+      _poll?.cancel();
+      _poll = null;
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
+    _poll?.cancel();
+    _poll = null;
+    if (_hidSupport) {
+      _hidSupport = false;
+      final SupportAffordanceHiders? hiders = _supportHiders;
+      scheduleMicrotask(() {
+        try {
+          hiders?.remove();
+        } on Object {
+          // The scope is gone.
+        }
+      });
+    }
     super.dispose();
   }
 
   Future<void> _load() async {
+    if (_loading) {
+      _loadAgain = true;
+      return;
+    }
+    _loading = true;
     try {
       final RequestDetail detail = await fetchRequestDetail(
         ref.read(dioProvider),
@@ -200,9 +355,35 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
         _failed = false;
       });
       unawaited(_countPages(detail));
+      unawaited(_loadEnpProfile(detail));
     } on Object {
       if (mounted && _detail == null) setState(() => _failed = true);
+    } finally {
+      _loading = false;
+      if (_loadAgain && mounted) {
+        _loadAgain = false;
+        unawaited(_load());
+      }
     }
+  }
+
+  Future<void> _loadEnpProfile(RequestDetail detail) async {
+    final String? enpId = detail.enpId;
+    if (!detail.approvedByNotary || enpId == null || enpId.isEmpty) return;
+    if (_enpProfileFor == enpId && _enpProfile != null) return;
+    _enpProfileFor = enpId;
+    final RequestEnpProfile? profile = await fetchRequestEnpProfile(
+      ref.read(dioProvider),
+      enpId,
+    );
+    if (!mounted || profile == null) return;
+    setState(() => _enpProfile = profile);
+  }
+
+  /// Pull-to-refresh: status, documents and quote all come from the request.
+  Future<void> _refresh() async {
+    await _load();
+    ref.invalidate(documentListControllerProvider);
   }
 
   Future<Uint8List> _fileBytes(String fileObjectId) async {
@@ -341,6 +522,15 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // VD-29 round 3: the backend's user-scoped Socket.IO events on /events
+    // (document-review:updated when an ENP approves or sends a quote), the same
+    // channel web's review page subscribes to. Each event reloads the request.
+    ref.listen<AsyncValue<int>>(enpAppointmentEventsProvider, (
+      AsyncValue<int>? previous,
+      AsyncValue<int> next,
+    ) {
+      if (next.hasValue && mounted) unawaited(_load());
+    });
     final AppL10n l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final RequestDetail? detail = _detail;
@@ -392,7 +582,11 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
                               )
                             : const CircularProgressIndicator(),
                       )
-                    : _content(detail),
+                    : RefreshIndicator(
+                        key: const Key('request-detail-refresh'),
+                        onRefresh: _refresh,
+                        child: _content(detail),
+                      ),
               ),
               if (detail != null) _bottom(theme, l10n, detail),
             ],
@@ -408,6 +602,7 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
     final bool showTimer =
         detail.waitingForNotary && deadline != null && deadline.isAfter(now);
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       children: <Widget>[
         if (showTimer) ...<Widget>[
@@ -418,7 +613,11 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
           ),
           const SizedBox(height: 16),
         ],
-        _StatusCard(detail: detail),
+        _StatusCard(
+          detail: detail,
+          enpProfile: _enpProfile,
+          fallbackTitle: widget.fallbackTitle,
+        ),
       ],
     );
   }
@@ -730,9 +929,15 @@ class _TimerCard extends StatelessWidget {
 }
 
 class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.detail});
+  const _StatusCard({
+    required this.detail,
+    this.enpProfile,
+    this.fallbackTitle,
+  });
 
   final RequestDetail detail;
+  final RequestEnpProfile? enpProfile;
+  final String? fallbackTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -751,7 +956,7 @@ class _StatusCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Icon(
-            approved ? Icons.check_circle_outline : Icons.hourglass_empty,
+            approved ? Icons.description_outlined : Icons.hourglass_empty,
             color: approved ? _RequestDetailScreenState.green : AppPalette.navy,
             size: 28,
           ),
@@ -761,6 +966,21 @@ class _StatusCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 if (approved) ...<Widget>[
+                  Text(
+                    detail.title.isNotEmpty
+                        ? detail.title
+                        : (fallbackTitle?.trim().isNotEmpty ?? false
+                              ? fallbackTitle!.trim()
+                              : (detail.files.isEmpty
+                                    ? ''
+                                    : detail.files.first.name)),
+                    key: const Key('request-detail-title'),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: AppPalette.navy,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                   Container(
                     key: const Key('request-detail-approved-chip'),
                     padding: const EdgeInsets.symmetric(
@@ -803,6 +1023,10 @@ class _StatusCard extends StatelessWidget {
                           ),
                     style: theme.textTheme.bodyMedium,
                   ),
+                  if (enpProfile case final RequestEnpProfile enp) ...<Widget>[
+                    const SizedBox(height: 10),
+                    _EnpDetails(profile: enp, name: name ?? enp.displayName),
+                  ],
                 ] else if (detail.closed) ...<Widget>[
                   Text(
                     l10n.docStatusCancelled,
@@ -832,6 +1056,81 @@ class _StatusCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// VD-29 round 3: the assigned ENP, from GET /public-profile/{enpId}: the
+/// avatar (photoUrl), and city and commission validity when the API has them.
+class _EnpDetails extends StatelessWidget {
+  const _EnpDetails({required this.profile, required this.name});
+
+  final RequestEnpProfile profile;
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final String display = (name ?? profile.displayName ?? '').trim();
+    final String? photo = profile.photoUri;
+    final Widget initials = Center(
+      child: Text(
+        QScreenHeader.initialsFrom(display) ?? '?',
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: AppPalette.white,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+    final List<String> lines = <String>[
+      if (profile.city case final String city) city,
+      if (profile.commissionValidUntil case final DateTime until)
+        l10n.requestDetailEnpCommissionUntil(PhFormats.date(until)),
+    ];
+    return Row(
+      key: const Key('request-detail-enp'),
+      children: <Widget>[
+        ClipOval(
+          child: Container(
+            key: const Key('request-detail-enp-avatar'),
+            width: 40,
+            height: 40,
+            color: theme.colorScheme.primary,
+            child: photo == null
+                ? initials
+                : Image.network(
+                    photo,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => initials,
+                  ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (display.isNotEmpty)
+                Text(
+                  display.startsWith('Atty.') ? display : 'Atty. $display',
+                  key: const Key('request-detail-enp-name'),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: AppPalette.navy,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              for (final String line in lines)
+                Text(
+                  line,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppPalette.darkGray.withValues(alpha: 0.75),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
