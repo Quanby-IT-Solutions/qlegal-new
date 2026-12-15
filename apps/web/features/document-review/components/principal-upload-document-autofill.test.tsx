@@ -232,6 +232,10 @@ function pick(scope: ReturnType<typeof within>, group: string, option: string) {
 }
 
 function setAppointment() {
+	// The picker only shows after "Schedule" is picked ("Now" is the default).
+	if (!screen.queryByLabelText("Appointment time (PHT)")) {
+		fireEvent.click(screen.getByRole("radio", { name: "Schedule" }))
+	}
 	fireEvent.change(screen.getByLabelText("Appointment time (PHT)"), {
 		target: { value: "2099-11-20T10:00" },
 	})

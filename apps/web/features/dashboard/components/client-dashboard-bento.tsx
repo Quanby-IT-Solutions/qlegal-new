@@ -541,6 +541,13 @@ export function ClientActivityBento({
 				</div>
 				<div className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 lg:w-auto lg:flex-nowrap">
 					<Link
+						href={bookNotarizationHref}
+						className={cn(buttonVariants(), "min-h-11 min-w-0 flex-1 lg:flex-none")}
+					>
+						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
+						Notarize a Document
+					</Link>
+					<Link
 						href={findLawyerHref}
 						className={cn(
 							buttonVariants({ variant: "outline" }),
@@ -559,13 +566,6 @@ export function ClientActivityBento({
 					>
 						<HugeiconsIcon icon={Certificate01Icon} className="size-4" aria-hidden />
 						Notarial Request
-					</Link>
-					<Link
-						href={bookNotarizationHref}
-						className={cn(buttonVariants(), "min-h-11 min-w-0 flex-1 lg:flex-none")}
-					>
-						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
-						Notarize a Document
 					</Link>
 				</div>
 			</div>

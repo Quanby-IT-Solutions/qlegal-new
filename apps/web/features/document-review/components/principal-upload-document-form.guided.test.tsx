@@ -196,6 +196,10 @@ function isUploadDocumentVisible(name: string): boolean {
 }
 
 function setAppointment() {
+	// The picker only shows after "Schedule" is picked ("Now" is the default).
+	if (!screen.queryByLabelText("Appointment time (PHT)")) {
+		fireEvent.click(screen.getByRole("radio", { name: "Schedule" }))
+	}
 	fireEvent.change(screen.getByLabelText("Appointment time (PHT)"), {
 		target: { value: "2099-11-20T10:00" },
 	})
@@ -311,6 +315,7 @@ async function walkDocument(
 }
 
 async function walkAppointment(user: ReturnType<typeof userEvent.setup>) {
+	setAppointment()
 	await atStep(/· Appointment time$/)
 	setAppointment()
 	await pressContinue(user)
@@ -586,6 +591,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		await walkDocument(user, "deed.pdf", "")
+		fireEvent.click(screen.getByRole("radio", { name: "Schedule" }))
 		await atStep(/· Appointment time$/)
 		await user.click(within(bar()).getByRole("button", { name: "Exit guide" }))
 		expect(liveText()).toBe("Guide paused. Use Resume guide to continue.")

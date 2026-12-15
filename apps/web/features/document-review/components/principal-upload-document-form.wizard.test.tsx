@@ -234,6 +234,10 @@ async function fillDocumentInfo(
 }
 
 function setAppointment() {
+	// The picker only shows after "Schedule" is picked ("Now" is the default).
+	if (!screen.queryByLabelText("Appointment time (PHT)")) {
+		fireEvent.click(screen.getByRole("radio", { name: "Schedule" }))
+	}
 	fireEvent.change(screen.getByLabelText("Appointment time (PHT)"), {
 		target: { value: "2099-11-20T10:00" },
 	})
@@ -244,6 +248,9 @@ const FUTURE_APPOINTMENT = "2099-11-20T10:00"
 const PAST_APPOINTMENT_MESSAGE = "Choose an appointment time that hasn't passed yet."
 
 function appointmentField() {
+	if (!screen.queryByLabelText("Appointment time (PHT)")) {
+		fireEvent.click(screen.getByRole("radio", { name: "Schedule" }))
+	}
 	return screen.getByLabelText("Appointment time (PHT)")
 }
 
@@ -928,6 +935,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(signerCountStatus(card("two.pdf"))).toHaveTextContent("1")
 			await fillDocumentInfo(user, card("two.pdf"))
 
+			fireEvent.click(screen.getByRole("radio", { name: "Schedule" }))
 			// Both documents are done; the shared appointment still gates the submit.
 			// Submit stays live; with the appointment missing it marks that field instead.
 			const submit = await screen.findByRole("button", { name: "Submit request" })
@@ -998,7 +1006,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 				expect(sheet).not.toHaveAttribute("data-offscreen")
 				expect(actions).not.toHaveClass("max-md:invisible")
 
-				const purpose = screen.getByLabelText("Appointment time (PHT)")
+				const purpose = appointmentField()
 								act(() => purpose.focus())
 				expect(sheet).not.toHaveAttribute("data-offscreen")
 				resizeTo(420)
@@ -1056,7 +1064,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(beforeClass).not.toMatch(/dvh|svh|lvh/)
 			expect(beforeStyle ?? "").not.toMatch(/height/)
 
-			const purpose = screen.getByLabelText("Appointment time (PHT)")
+			const purpose = appointmentField()
 			purpose.focus()
 			expect(purpose).toHaveFocus()
 
@@ -1090,4 +1098,85 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 				})
 		}
 	}, 60_000)
+	it("does not show Choose Your Session Duration and still sends the default 30-minute duration", async () => {
+		const user = userEvent.setup()
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container)
+
+		expect(screen.queryByText("Choose Your Session Duration")).not.toBeInTheDocument()
+		expect(screen.queryByRole("radiogroup", { name: "Session duration" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("radio", { name: /2 Hours/ })).not.toBeInTheDocument()
+
+		setAppointment()
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+		const payload = createRequest.mock.calls[0]?.[0] as { durationMinutes?: number }
+		expect(payload.durationMinutes).toBe(30)
+	}, 60_000)
+	describe("preferred appointment Now / Schedule", () => {
+		it("defaults to Now, hides the picker, and submits without a preferred time", async () => {
+			const user = userEvent.setup()
+			const { container } = renderForm(<PrincipalUploadDocumentForm />)
+			await reachDocumentDetails(container)
+
+			expect(screen.getByText("One appointment for every document in this transaction.")).toBeInTheDocument()
+			expect(screen.getByRole("radio", { name: "Now" })).toHaveAttribute("aria-checked", "true")
+			expect(screen.queryByLabelText("Appointment time (PHT)")).not.toBeInTheDocument()
+
+			await user.click(screen.getByRole("button", { name: "Submit request" }))
+			await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+			const payload = createRequest.mock.calls[0]?.[0] as {
+				scheduledNotarizationAt?: string
+				proposedSlots?: string[]
+			}
+			expect(payload.scheduledNotarizationAt).toBeUndefined()
+			expect(payload.proposedSlots ?? []).toEqual([])
+		}, 60_000)
+
+		it("Schedule shows the picker, requires a future time, and submits the chosen time", async () => {
+			const user = userEvent.setup()
+			const { container } = renderForm(<PrincipalUploadDocumentForm />)
+			await reachDocumentDetails(container)
+
+			await user.click(screen.getByRole("radio", { name: "Schedule" }))
+			expect(screen.getByLabelText("Appointment time (PHT)")).toBeInTheDocument()
+			await user.click(screen.getByRole("button", { name: "Submit request" }))
+			expect(createRequest).not.toHaveBeenCalled()
+
+			fireEvent.change(screen.getByLabelText("Appointment time (PHT)"), {
+				target: { value: PAST_APPOINTMENT },
+			})
+			await user.click(screen.getByRole("button", { name: "Submit request" }))
+			expect(createRequest).not.toHaveBeenCalled()
+
+			setAppointment()
+			await user.click(screen.getByRole("button", { name: "Submit request" }))
+			await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+			const payload = createRequest.mock.calls[0]?.[0] as {
+				scheduledNotarizationAt?: string
+				proposedSlots?: string[]
+			}
+			const expected = manilaDateTimeLocalToIso(FUTURE_APPOINTMENT)
+			expect(payload.scheduledNotarizationAt).toBe(expected)
+			expect(payload.proposedSlots).toEqual([expected])
+		}, 60_000)
+
+		it("switching from Schedule back to Now drops the chosen time", async () => {
+			const user = userEvent.setup()
+			const { container } = renderForm(<PrincipalUploadDocumentForm />)
+			await reachDocumentDetails(container)
+
+			setAppointment()
+			await user.click(screen.getByRole("radio", { name: "Now" }))
+			expect(screen.queryByLabelText("Appointment time (PHT)")).not.toBeInTheDocument()
+			await user.click(screen.getByRole("button", { name: "Submit request" }))
+			await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+			const payload = createRequest.mock.calls[0]?.[0] as {
+				scheduledNotarizationAt?: string
+				proposedSlots?: string[]
+			}
+			expect(payload.scheduledNotarizationAt).toBeUndefined()
+			expect(payload.proposedSlots ?? []).toEqual([])
+		}, 60_000)
+	})
 })

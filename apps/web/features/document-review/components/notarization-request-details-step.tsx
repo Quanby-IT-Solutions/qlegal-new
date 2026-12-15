@@ -12,6 +12,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { useIsMobile } from "@/core/hooks/use-mobile"
@@ -221,6 +222,8 @@ function CalendarClockGlyph({ className }: { className?: string }) {
 	)
 }
 
+export type AppointmentTimingMode = "now" | "schedule"
+
 /** One appointment time for the whole request. */
 export function NotarizationAppointmentCard({
 	scheduledNotarizationAt,
@@ -229,6 +232,8 @@ export function NotarizationAppointmentCard({
 	showErrors = false,
 	scheduleError = null,
 	mobileFlat = false,
+	timingMode,
+	onTimingModeChange,
 }: {
 	/**
 	 * Create transaction page below md: no card, no description or field label, and a
@@ -241,6 +246,12 @@ export function NotarizationAppointmentCard({
 	showErrors?: boolean
 	/** Server slot conflict (e.g. CONSULTATION_SLOT_TAKEN_MESSAGE) after submit. */
 	scheduleError?: string | null
+	/**
+	 * "Now" (default) hides the date/time picker and sends no preferred time; "Schedule" shows it.
+	 * Controlled by the parent when given; otherwise kept inside the card.
+	 */
+	timingMode?: AppointmentTimingMode
+	onTimingModeChange?: (mode: AppointmentTimingMode) => void
 	/** @deprecated Taken on this day is no longer shown for notarization; kept so callers compile. */
 	enpId?: string | null
 	/** @deprecated No longer used. */
@@ -250,13 +261,33 @@ export function NotarizationAppointmentCard({
 	/** @deprecated No longer used. */
 	holdMinutes?: number
 }) {
+	const prefilled = scheduledNotarizationAt.trim().length > 0
+	const [internalTimingMode, setInternalTimingMode] = React.useState<AppointmentTimingMode>(
+		prefilled ? "schedule" : "now"
+	)
+	const mode = timingMode ?? internalTimingMode
+	const setMode = (next: AppointmentTimingMode) => {
+		setInternalTimingMode(next)
+		onTimingModeChange?.(next)
+	}
+	// A time that arrives later (URL handoff, cancelled upload restore) means Schedule.
+	React.useEffect(() => {
+		if (prefilled && mode === "now") setMode("schedule")
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [prefilled])
+	const selectMode = (next: AppointmentTimingMode) => {
+		if (next === mode) return
+		if (next === "now" && scheduledNotarizationAt) onScheduleChange("")
+		setMode(next)
+	}
+	const scheduling = mode === "schedule"
 	const appointmentValidation = validateNotarizationAppointment(scheduledNotarizationAt)
 	const appointmentStarted = scheduledNotarizationAt.trim().length > 0
 	const validationError =
-		(showErrors || appointmentStarted) && !appointmentValidation.valid
+		scheduling && (showErrors || appointmentStarted) && !appointmentValidation.valid
 			? appointmentValidation.errors[0]
 			: undefined
-	const conflictError = scheduleError?.trim() || undefined
+	const conflictError = scheduling ? scheduleError?.trim() || undefined : undefined
 	const appointmentError = conflictError ?? validationError
 	return (
 		<Card data-guide-field="appointment" className={cn(mobileFlat && MOBILE_FLAT_CARD)}>
@@ -270,10 +301,41 @@ export function NotarizationAppointmentCard({
 					Preferred notarization appointment
 				</CardTitle>
 				<CardDescription className={cn(mobileFlat && "max-md:hidden")}>
-					One appointment time for every document in this request.
+					One appointment for every document in this transaction.
 				</CardDescription>
 			</CardHeader>
-			<CardContent className={cn("space-y-1.5", mobileFlat && "max-md:px-0")}>
+			<CardContent className={cn("space-y-3", mobileFlat && "max-md:px-0")}>
+				<div
+					className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:gap-2"
+					role="radiogroup"
+					aria-label="When to notarize"
+				>
+					{(
+						[
+							{ value: "now", label: "Now" },
+							{ value: "schedule", label: "Schedule" },
+						] as const
+					).map(option => {
+						const selected = mode === option.value
+						return (
+							<Button
+								key={option.value}
+								type="button"
+								role="radio"
+								aria-checked={selected}
+								variant={selected ? "default" : "outline"}
+								size="sm"
+								disabled={disabled}
+								onClick={() => selectMode(option.value)}
+								className="h-auto min-h-11 min-w-0 sm:h-8 sm:min-h-0 sm:min-w-28"
+							>
+								{option.label}
+							</Button>
+						)
+					})}
+				</div>
+				{scheduling ? (
+					<div className="space-y-1.5">
 				<Label
 					htmlFor="upload-notarization-schedule"
 					className={cn(mobileFlat && "max-md:sr-only")}
@@ -329,6 +391,8 @@ export function NotarizationAppointmentCard({
 					>
 						{appointmentError}
 					</p>
+				) : null}
+					</div>
 				) : null}
 			</CardContent>
 		</Card>
