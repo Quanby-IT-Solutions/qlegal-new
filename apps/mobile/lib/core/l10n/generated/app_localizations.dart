@@ -17829,12 +17829,6 @@ abstract class AppL10n {
   /// **'A notary accepted your request.'**
   String get requestDetailApprovedNoName;
 
-  /// No description provided for @requestDetailLockedNote.
-  ///
-  /// In en, this message translates to:
-  /// **'Documents can\'t be removed after approval.'**
-  String get requestDetailLockedNote;
-
   /// VD-29 request detail page.
   ///
   /// In en, this message translates to:
@@ -17846,12 +17840,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Review quote'**
   String get requestDetailReviewQuote;
-
-  /// No description provided for @requestDetailRemoveFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'We couldn\'t remove that document just now. Please try again.'**
-  String get requestDetailRemoveFailed;
 
   /// VD-29 request detail page.
   ///
@@ -17966,6 +17954,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Total'**
   String get reqQuoteSummaryTotal;
+
+  /// VD-29 request detail documents sheet: replaces one document after the notary approved.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get requestDetailReplace;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

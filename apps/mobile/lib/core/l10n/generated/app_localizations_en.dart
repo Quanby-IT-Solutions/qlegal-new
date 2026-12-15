@@ -10518,19 +10518,11 @@ class AppL10nEn extends AppL10n {
   String get requestDetailApprovedNoName => 'A notary accepted your request.';
 
   @override
-  String get requestDetailLockedNote =>
-      'Documents can\'t be removed after approval.';
-
-  @override
   String get requestDetailQuoteLocked =>
       'Review quote unlocks once the notary sends a quote.';
 
   @override
   String get requestDetailReviewQuote => 'Review quote';
-
-  @override
-  String get requestDetailRemoveFailed =>
-      'We couldn\'t remove that document just now. Please try again.';
 
   @override
   String get requestDetailDownloaded => 'Saved to your phone.';
@@ -10598,6 +10590,9 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqQuoteSummaryTotal => 'Total';
+
+  @override
+  String get requestDetailReplace => 'Replace';
 }
 
 /// The translations for English (`en_XA`).
@@ -21468,19 +21463,11 @@ class AppL10nEnXa extends AppL10nEn {
       '«Á ñôţářÿ áççépţéð ÿôûř řéqûéšţ. ng ang mga sa»';
 
   @override
-  String get requestDetailLockedNote =>
-      '«Ðôçûméñţš çáñ\'ţ bé řémôvéð áfţéř áppřôváļ. ng ang mga sa ay»';
-
-  @override
   String get requestDetailQuoteLocked =>
       '«Řévîéŵ qûôţé ûñļôçķš ôñçé ţĥé ñôţářÿ šéñðš á qûôţé. ng ang mga sa ay at ito»';
 
   @override
   String get requestDetailReviewQuote => '«Řévîéŵ qûôţé ng ang»';
-
-  @override
-  String get requestDetailRemoveFailed =>
-      '«Ŵé çôûļðñ\'ţ řémôvé ţĥáţ ðôçûméñţ ĵûšţ ñôŵ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»';
 
   @override
   String get requestDetailDownloaded => '«Šávéð ţô ÿôûř pĥôñé. ng ang mga»';
@@ -21548,4 +21535,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteSummaryTotal => 'Total';
+
+  @override
+  String get requestDetailReplace => 'Replace';
 }

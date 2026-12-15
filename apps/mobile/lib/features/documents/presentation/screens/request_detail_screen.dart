@@ -12,6 +12,12 @@ import 'package:pdfrx/pdfrx.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/failure_copy.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/features/documents/domain/document_source.dart';
+import 'package:mobile/features/documents/data/document_intake.dart';
+import 'package:mobile/features/documents/presentation/sheet_uploads.dart';
+import 'package:mobile/features/request/presentation/widgets/upload_options_sheet.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/support/support_scope.dart';
 import 'package:mobile/core/theme/app_colors.dart';
@@ -524,43 +530,74 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
     );
   }
 
-  Future<void> _delete(RequestDetailFile file) async {
+  /// Replace is offered once the notary has approved (pending) and before the quote:
+  /// POST /document-review-requests/{id}/replace-file takes the client then
+  /// (document-review-requests.service.ts:6844, status open or pending only).
+  bool _canReplace(RequestDetail detail) => detail.status == 'pending';
+
+  Future<void> _replace(RequestDetailFile file) async {
     final AppL10n l10n = context.l10n;
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        key: const Key('request-detail-delete-dialog'),
-        title: Text(l10n.documentDetailsDeleteTitle),
-        content: Text(l10n.documentDetailsDeleteBody),
-        actions: <Widget>[
-          TextButton(
-            key: const Key('request-detail-delete-cancel'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          TextButton(
-            key: const Key('request-detail-delete-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.documentDetailsDelete),
-          ),
-        ],
-      ),
+    final DocumentSource? source = await showUploadOptionsSheet(context);
+    if (source == null || !mounted) return;
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(
+      context,
     );
-    if (confirmed != true || !mounted) return;
-    try {
-      await ref.read(dioProvider).post<Object?>(
-        '${HttpRequestClient.reviewRequestEndpoint(widget.requestId)}'
-        '/files/${Uri.encodeComponent(file.fileObjectId)}/remove',
-        data: <String, Object?>{'reason': 'Removed by the client'},
-      );
-      _bytes.remove(file.fileObjectId);
-      await _load();
-      ref.invalidate(documentListControllerProvider);
-    } on Object {
-      if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(l10n.requestDetailRemoveFailed)),
-      );
+    final SheetUploadOutcome outcome = await ref
+        .read(sheetUploadsProvider.notifier)
+        .add(source);
+    if (!mounted) return;
+    switch (outcome) {
+      case SheetUploadDone(:final IntakeCompleted added)
+          when added.fileObjectIds.isNotEmpty:
+        try {
+          await ref
+              .read(dioProvider)
+              .post<Object?>(
+                '${HttpRequestClient.reviewRequestEndpoint(widget.requestId)}'
+                '/replace-file',
+                data: <String, Object?>{
+                  'previousFileObjectId': file.fileObjectId,
+                  'fileObjectId': added.fileObjectIds.first,
+                  if (added.title.trim().isNotEmpty)
+                    'displayName': added.title.trim(),
+                },
+              );
+          _bytes.remove(file.fileObjectId);
+          await _load();
+          ref.invalidate(documentListControllerProvider);
+        } on Object catch (error) {
+          messenger?.showSnackBar(
+            SnackBar(
+              content: Text(
+                FailureCopy.of(l10n, FailureMapper.map(error)).body,
+              ),
+            ),
+          );
+        }
+      case SheetUploadDone():
+      case SheetUploadFailed():
+      case SheetUploadRejected():
+        messenger?.showSnackBar(
+          SnackBar(content: Text(l10n.docUploadFailedLabel)),
+        );
+      case SheetUploadCancelled():
+        break;
+      case SheetUploadSourceUnavailable():
+        messenger?.showSnackBar(
+          SnackBar(content: Text(l10n.docSourceUnavailable)),
+        );
+      case SheetUploadCameraDenied():
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(l10n.docCameraDeniedTitle),
+            action: SnackBarAction(
+              label: l10n.onbCameraOpenSettings,
+              onPressed: () => unawaited(
+                ref.read(sheetUploadsProvider.notifier).openCameraSettings(),
+              ),
+            ),
+          ),
+        );
     }
   }
 
@@ -705,9 +742,8 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
 
   Widget _bottom(ThemeData theme, AppL10n l10n, RequestDetail detail) {
     final Color brand = theme.colorScheme.primary;
-    final bool approved = detail.approvedByNotary;
-    // Delete only before approval, and the server keeps at least one document.
-    final bool canDelete = detail.status == 'open' && detail.files.length > 1;
+    // VD-29: no delete at any stage. Replace only after the notary approved.
+    final bool canReplace = _canReplace(detail);
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -798,37 +834,14 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
                           index: i,
                           file: f,
                           detail: _fileDetail(f),
-                          canDelete: canDelete,
+                          canReplace: canReplace,
                           onView: () => unawaited(_view(f)),
-                          onDelete: () => unawaited(_delete(f)),
+                          onReplace: () => unawaited(_replace(f)),
                         ),
                       ],
                     ],
                   ),
                 ),
-                if (approved) ...<Widget>[
-                  const SizedBox(height: 10),
-                  Row(
-                    key: const Key('request-detail-locked-note'),
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      Icon(
-                        Icons.lock_outline,
-                        size: 14,
-                        color: AppPalette.darkGray.withValues(alpha: 0.7),
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          l10n.requestDetailLockedNote,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppPalette.darkGray.withValues(alpha: 0.7),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
               ],
             ],
           ),
@@ -1219,17 +1232,17 @@ class _FileRow extends StatelessWidget {
     required this.index,
     required this.file,
     required this.detail,
-    required this.canDelete,
+    required this.canReplace,
     required this.onView,
-    required this.onDelete,
+    required this.onReplace,
   });
 
   final int index;
   final RequestDetailFile file;
   final String detail;
-  final bool canDelete;
+  final bool canReplace;
   final VoidCallback onView;
-  final VoidCallback onDelete;
+  final VoidCallback onReplace;
 
   @override
   Widget build(BuildContext context) {
@@ -1299,14 +1312,12 @@ class _FileRow extends StatelessWidget {
             color: theme.colorScheme.primary,
             onPressed: onView,
           ),
-          IconButton(
-            key: Key('request-detail-delete-$index'),
-            tooltip: l10n.documentDetailsDelete,
-            icon: const Icon(Icons.delete_outline),
-            color: AppPalette.navy,
-            disabledColor: AppPalette.darkGray.withValues(alpha: 0.35),
-            onPressed: canDelete ? onDelete : null,
-          ),
+          if (canReplace)
+            TextButton(
+              key: Key('request-detail-replace-$index'),
+              onPressed: onReplace,
+              child: Text(l10n.requestDetailReplace),
+            ),
         ],
       ),
     );

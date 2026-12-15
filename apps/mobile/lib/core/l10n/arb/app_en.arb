@@ -13411,12 +13411,10 @@
   "requestDetailApprovedChip": "Approved by notary",
   "@requestDetailApprovedChip": {"description": "VD-29 request detail page."},
   "requestDetailApprovedNoName": "A notary accepted your request.",
-  "requestDetailLockedNote": "Documents can't be removed after approval.",
   "requestDetailQuoteLocked": "Review quote unlocks once the notary sends a quote.",
   "@requestDetailQuoteLocked": {"description": "VD-29 request detail page."},
   "requestDetailReviewQuote": "Review quote",
   "@requestDetailReviewQuote": {"description": "VD-29 request detail page."},
-  "requestDetailRemoveFailed": "We couldn't remove that document just now. Please try again.",
   "requestDetailDownloaded": "Saved to your phone.",
   "@requestDetailDownloaded": {"description": "VD-29 request detail page."},
   "requestDetailDownloadFailed": "We couldn't save that document just now. Please try again.",
@@ -13453,5 +13451,7 @@
   "reqQuoteMethodUnavailable": "Not available for this notary",
   "@reqQuoteMethodUnavailable": {"description": "VD-29 review quote redesign."},
   "reqQuoteSummaryTotal": "Total",
-  "@reqQuoteSummaryTotal": {"description": "VD-29 Review quote sheet: the bold total row of the fee summary."}
+  "@reqQuoteSummaryTotal": {"description": "VD-29 Review quote sheet: the bold total row of the fee summary."},
+  "requestDetailReplace": "Replace",
+  "@requestDetailReplace": {"description": "VD-29 request detail documents sheet: replaces one document after the notary approved."}
 }

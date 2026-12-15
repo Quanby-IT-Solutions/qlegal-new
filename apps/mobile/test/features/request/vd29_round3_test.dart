@@ -208,9 +208,10 @@ void main() {
     expect(find.text('Makati City'), findsOneWidget);
     expect(find.textContaining('Commission valid until'), findsOneWidget);
     expect(adapter.calls, contains('GET profile'));
+    // VD-29: the lock note is gone; the documents offer Replace after approval.
     expect(
       find.text("Documents can't be removed after approval."),
-      findsOneWidget,
+      findsNothing,
     );
     await leavePage(tester);
   });
