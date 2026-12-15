@@ -138,6 +138,7 @@ describe("client transaction cards keep the flat accent shell and the current co
 describe("the Transactions bar separates filters from actions", () => {
 	it("only the three record filters are tabs", () => {
 		renderBar()
+		fireEvent.click(screen.getByRole("button", { name: /^Filters/ }))
 		expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual([
 			"All Transactions",
 			"Notarizations",
@@ -157,14 +158,15 @@ describe("the Transactions bar separates filters from actions", () => {
 		}
 	})
 
-	it("puts Notarial Request in the action row, just before Upload a document", () => {
+	it("puts Notarial Request in the Upload & requests menu, after Upload a document", () => {
 		renderBar()
-		const request = screen.getByRole("button", { name: "Notarial Request" })
+		fireEvent.click(screen.getByRole("button", { name: /Upload & requests/ }))
+		const request = screen.getByRole("menuitem", { name: /Notarial Request/ })
 		expect(request).not.toHaveAttribute("role", "tab")
-		const labels = [...(request.parentElement?.querySelectorAll("button, a") ?? [])]
-			.map(el => (el.textContent ?? "").replace(/\s+/g, " ").trim())
-			.filter(Boolean)
-		expect(labels.indexOf("Notarial Request")).toBe(labels.indexOf("Upload a document") - 1)
+		const labels = screen.getAllByRole("menuitem").map(el => (el.textContent ?? "").trim())
+		expect(labels.findIndex(label => label.includes("Notarial Request"))).toBe(
+			labels.findIndex(label => label.includes("Upload a document")) + 1
+		)
 		fireEvent.click(request)
 		expect(nav.push).toHaveBeenCalledWith("/notarial-request")
 	})
@@ -213,32 +215,42 @@ describe("mobile layout (< 768px)", () => {
 		}
 	}
 
-	it("folds the two policy cards into one collapsed row that expands to the full text", () => {
+	it("shows both policy cards, and Learn more opens the cancellation explanation", () => {
 		withMobile(() => {
 			renderBar()
-			const toggle = screen.getByRole("button", { name: "Payment & cancellation policy" })
-			expect(toggle).toHaveAttribute("aria-expanded", "false")
-			expect(screen.getByText("Payment Policy")).not.toBeVisible()
 			expect(
-				screen.getAllByText(/Full payment is required before your notarization/).length
-			).toBeGreaterThan(0)
-			fireEvent.click(toggle)
-			expect(toggle).toHaveAttribute("aria-expanded", "true")
+				screen.queryByRole("button", { name: "Payment & cancellation policy" })
+			).not.toBeInTheDocument()
 			expect(screen.getByText("Payment Policy")).toBeVisible()
+			expect(screen.getByText(/Full payment is required before your notarization/)).toBeVisible()
 			expect(screen.getByText("Cancellation Policy")).toBeVisible()
+			fireEvent.click(screen.getByRole("button", { name: /learn more/i }))
+			expect(screen.getByRole("heading", { name: "Cancellation policy" })).toBeVisible()
+			expect(
+				screen.getByText(/If the ENP or lawyer cancels the transaction entirely/)
+			).toBeVisible()
 		})
 	})
 
-	it("puts Upload a document first, then three action tiles, above the tabs", () => {
+	it("puts Upload a document first, then three action tiles, and keeps the record filters as tabs", () => {
 		withMobile(() => {
 			renderBar()
 			const upload = screen.getAllByRole("button", { name: "Upload a document" })[0]!
 			const tiles = ["Book a Notarization", "Book a Consultation", "Notarial Request"].map(name =>
 				screen.getByRole("button", { name })
 			)
-			const firstTab = screen.getAllByRole("tab")[0]!
 			for (const tile of tiles) {
 				expect(upload.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+			}
+			fireEvent.click(screen.getByRole("button", { name: /^Filters/ }))
+			const tabs = screen.getAllByRole("tab")
+			expect(tabs.map(tab => tab.textContent)).toEqual([
+				"All Transactions",
+				"Notarizations",
+				"Consultations",
+			])
+			const firstTab = tabs[0]!
+			for (const tile of tiles) {
 				expect(
 					tile.compareDocumentPosition(firstTab) & Node.DOCUMENT_POSITION_FOLLOWING
 				).toBeTruthy()

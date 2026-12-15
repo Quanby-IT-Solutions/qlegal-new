@@ -14,6 +14,7 @@ import {
 	useProtestProceedingsQuery,
 	useUpsertProtestProceedingsMutation,
 } from "../api/registry.hooks"
+import { useRegistryReadOnly } from "../lib/registry-acting-enp-context"
 
 interface ProtestProceedingsFormProps {
 	registryActId: string
@@ -22,6 +23,7 @@ interface ProtestProceedingsFormProps {
 export function ProtestProceedingsForm({ registryActId }: ProtestProceedingsFormProps) {
 	const query = useProtestProceedingsQuery(registryActId)
 	const mutation = useUpsertProtestProceedingsMutation()
+	const readOnly = useRegistryReadOnly()
 
 	const [demandBy, setDemandBy] = React.useState("")
 	const [demandWhen, setDemandWhen] = React.useState("")
@@ -97,82 +99,89 @@ export function ProtestProceedingsForm({ registryActId }: ProtestProceedingsForm
 	return (
 		<div className="space-y-3 rounded-lg border p-4">
 			<h4 className="text-sm font-semibold">Protest proceedings (ENB Rule e)</h4>
-			<div className="grid gap-3 sm:grid-cols-2">
-				<div className="space-y-1">
-					<Label>Demand by</Label>
-					<Input value={demandBy} onChange={e => setDemandBy(e.target.value)} />
+			<fieldset disabled={readOnly} className="min-w-0 space-y-3">
+				<div className="grid gap-3 sm:grid-cols-2">
+					<div className="space-y-1">
+						<Label>Demand by</Label>
+						<Input value={demandBy} onChange={e => setDemandBy(e.target.value)} />
+					</div>
+					<div className="space-y-1">
+						<Label>Demand when</Label>
+						<Input value={demandWhen} onChange={e => setDemandWhen(e.target.value)} />
+					</div>
+					<div className="space-y-1">
+						<Label>Demand where</Label>
+						<Input value={demandWhere} onChange={e => setDemandWhere(e.target.value)} />
+					</div>
+					<div className="space-y-1">
+						<Label>Sum demanded</Label>
+						<Input value={sumDemanded} onChange={e => setSumDemanded(e.target.value)} />
+					</div>
+				</div>
+				<div className="flex flex-wrap gap-2">
+					<Button
+						type="button"
+						size="sm"
+						variant={presented === true ? "default" : "outline"}
+						onClick={() => setPresented(true)}
+					>
+						Presented
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						variant={presented === false ? "default" : "outline"}
+						onClick={() => setPresented(false)}
+					>
+						Not presented
+					</Button>
 				</div>
 				<div className="space-y-1">
-					<Label>Demand when</Label>
-					<Input value={demandWhen} onChange={e => setDemandWhen(e.target.value)} />
-				</div>
-				<div className="space-y-1">
-					<Label>Demand where</Label>
-					<Input value={demandWhere} onChange={e => setDemandWhere(e.target.value)} />
-				</div>
-				<div className="space-y-1">
-					<Label>Sum demanded</Label>
-					<Input value={sumDemanded} onChange={e => setSumDemanded(e.target.value)} />
-				</div>
-			</div>
-			<div className="flex flex-wrap gap-2">
-				<Button
-					type="button"
-					size="sm"
-					variant={presented === true ? "default" : "outline"}
-					onClick={() => setPresented(true)}
-				>
-					Presented
-				</Button>
-				<Button
-					type="button"
-					size="sm"
-					variant={presented === false ? "default" : "outline"}
-					onClick={() => setPresented(false)}
-				>
-					Not presented
-				</Button>
-			</div>
-			<div className="space-y-1">
-				<Label>Presentation notes</Label>
-				<Textarea
-					value={presentationNotes}
-					onChange={e => setPresentationNotes(e.target.value)}
-					rows={2}
-				/>
-			</div>
-			<div className="grid gap-3 sm:grid-cols-2">
-				<div className="space-y-1">
-					<Label>Notice to whom</Label>
-					<Input value={noticeToWhom} onChange={e => setNoticeToWhom(e.target.value)} />
-				</div>
-				<div className="space-y-1">
-					<Label>Manner of notice</Label>
-					<Input value={noticeManner} onChange={e => setNoticeManner(e.target.value)} />
-				</div>
-				<div className="space-y-1">
-					<Label>Where notice made</Label>
-					<Input value={noticeWhereMade} onChange={e => setNoticeWhereMade(e.target.value)} />
-				</div>
-				<div className="space-y-1">
-					<Label>When directed</Label>
-					<Input value={noticeWhenDirected} onChange={e => setNoticeWhenDirected(e.target.value)} />
-				</div>
-				<div className="space-y-1 sm:col-span-2">
-					<Label>Where directed</Label>
-					<Input
-						value={noticeWhereDirected}
-						onChange={e => setNoticeWhereDirected(e.target.value)}
+					<Label>Presentation notes</Label>
+					<Textarea
+						value={presentationNotes}
+						onChange={e => setPresentationNotes(e.target.value)}
+						rows={2}
 					/>
 				</div>
-			</div>
-			<div className="space-y-1">
-				<Label>Other facts</Label>
-				<Textarea value={otherFacts} onChange={e => setOtherFacts(e.target.value)} rows={3} />
-			</div>
-			<Button size="sm" disabled={mutation.isPending} onClick={() => void save()}>
-				{mutation.isPending ? "Saving…" : "Save protest record"}
-			</Button>
+				<div className="grid gap-3 sm:grid-cols-2">
+					<div className="space-y-1">
+						<Label>Notice to whom</Label>
+						<Input value={noticeToWhom} onChange={e => setNoticeToWhom(e.target.value)} />
+					</div>
+					<div className="space-y-1">
+						<Label>Manner of notice</Label>
+						<Input value={noticeManner} onChange={e => setNoticeManner(e.target.value)} />
+					</div>
+					<div className="space-y-1">
+						<Label>Where notice made</Label>
+						<Input value={noticeWhereMade} onChange={e => setNoticeWhereMade(e.target.value)} />
+					</div>
+					<div className="space-y-1">
+						<Label>When directed</Label>
+						<Input
+							value={noticeWhenDirected}
+							onChange={e => setNoticeWhenDirected(e.target.value)}
+						/>
+					</div>
+					<div className="space-y-1 sm:col-span-2">
+						<Label>Where directed</Label>
+						<Input
+							value={noticeWhereDirected}
+							onChange={e => setNoticeWhereDirected(e.target.value)}
+						/>
+					</div>
+				</div>
+				<div className="space-y-1">
+					<Label>Other facts</Label>
+					<Textarea value={otherFacts} onChange={e => setOtherFacts(e.target.value)} rows={3} />
+				</div>
+			</fieldset>
+			{readOnly ? null : (
+				<Button size="sm" disabled={mutation.isPending} onClick={() => void save()}>
+					{mutation.isPending ? "Saving…" : "Save protest record"}
+				</Button>
+			)}
 		</div>
 	)
 }

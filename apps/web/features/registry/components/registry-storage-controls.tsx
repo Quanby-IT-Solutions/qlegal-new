@@ -21,6 +21,7 @@ import { cn } from "@/core/lib/utils"
 
 import { useUpgradeRegistryStorageMutation } from "../api/registry.hooks"
 import type { RegistryAct } from "../lib/fixtures"
+import { useRegistryReadOnly } from "../lib/registry-acting-enp-context"
 
 export function RegistryStorageStatusBadge({
 	act,
@@ -62,6 +63,7 @@ export function RegistryUpgradeStorageButton({
 }) {
 	const upgrade = useUpgradeRegistryStorageMutation()
 	const [confirmOpen, setConfirmOpen] = React.useState(false)
+	const readOnly = useRegistryReadOnly()
 
 	const onConfirmUpgrade = React.useCallback(async () => {
 		try {
@@ -81,6 +83,9 @@ export function RegistryUpgradeStorageButton({
 			})
 		}
 	}, [actId, upgrade])
+
+	// Secretaries view the book only; the ENP upgrades storage (it debits the ENP's tokens).
+	if (readOnly) return null
 
 	return (
 		<div className={cn("flex flex-wrap items-center gap-2", className)}>

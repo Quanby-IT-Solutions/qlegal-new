@@ -46,6 +46,7 @@ import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports -- constructor-injected by Nest DI: must stay a value import so decorator metadata is emitted
 import { EventsService } from "@/modules/v1/events/events.service"
 import { atomicMoveUnbilledToStatement } from "@/modules/v1/payments/lib/atomic-balance"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
@@ -64,6 +65,7 @@ import {
 	qreditUsageEndedSessionFilterCorrelated,
 } from "@/modules/v1/tokens/lib/qredit-usage-billable"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports -- constructor-injected by Nest DI: must stay a value import so decorator metadata is emitted
 import {
 	billerooRedeemLedgerMetadata,
 	TokensService,

@@ -46,6 +46,8 @@ import type {
 	AdminListPartnerOrdersResult,
 	AdminListSalesLeadsInput,
 	AdminListSalesLeadsResult,
+	AdminListSecretaryLogsInput,
+	AdminListSecretaryLogsResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
 	AdminManualIdentitySummary,
@@ -597,6 +599,16 @@ export function useAdminSubOrgsQuery() {
 		...api.admin.listSubOrgs.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useAdminSecretaryLogsQuery(input: AdminListSecretaryLogsInput) {
+	return useQuery<AdminListSecretaryLogsResult>({
+		...api.admin.listSecretaryLogs.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+		placeholderData: previous => previous,
 	})
 }
 

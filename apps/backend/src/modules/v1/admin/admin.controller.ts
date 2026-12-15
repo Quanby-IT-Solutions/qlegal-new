@@ -88,6 +88,14 @@ export class AdminController {
 	}
 
 	@Roles("sub_org_admin")
+	@Implement(v1.admin.listSecretaryLogs)
+	async listSecretaryLogs(@Req() req: Request) {
+		return implement(v1.admin.listSecretaryLogs).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.listSecretaryLogs(input, req.qlegalSessionContext))
+		})
+	}
+
+	@Roles("sub_org_admin")
 	@Implement(v1.admin.createSecretary)
 	async createSecretary(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.admin.createSecretary).handler(async ({ input }) => {
@@ -945,7 +953,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin", "maxwell")
+	@Roles("super_admin")
 	@Implement(v1.admin.topEnpsByNotarizations)
 	async topEnpsByNotarizations(@Req() req: Request) {
 		return implement(v1.admin.topEnpsByNotarizations).handler(async ({ input }) => {

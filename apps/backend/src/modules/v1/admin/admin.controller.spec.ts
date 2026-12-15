@@ -45,7 +45,12 @@ describe("AdminController tenant role contract", () => {
 	})
 
 	it("limits secretary management to sub-org admins", () => {
-		for (const method of ["listSecretaries", "createSecretary", "deactivateSecretary"]) {
+		for (const method of [
+			"listSecretaries",
+			"listSecretaryLogs",
+			"createSecretary",
+			"deactivateSecretary",
+		]) {
 			expect(source).toMatch(
 				new RegExp(`@Roles\\("sub_org_admin"\\)[\\s\\S]{0,220}async ${method}\\(`)
 			)

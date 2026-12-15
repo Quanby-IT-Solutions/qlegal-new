@@ -9,6 +9,7 @@ import {
 	type NotarialRequestDetail,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { SupportingUpload, TextField } from "@/features/signed/components/request-ctc-dialog"
@@ -21,7 +22,7 @@ const php = (n: number) => `₱${n.toLocaleString("en-PH")}`
 export function NotarialRequestFeeBreakdown({ fee }: { fee: NotarialRequestDetail["fee"] }) {
 	return (
 		<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
-			<dt className="font-semibold">Processing fee, paid to NotarioPH</dt>
+			<dt className="font-semibold">Processing fee, paid to {brand.shortName}</dt>
 			<dd className="text-right font-semibold">{fee.feePhp ? php(fee.feePhp) : "—"}</dd>
 		</dl>
 	)
@@ -75,7 +76,7 @@ export function NotarialRequestPaymentPanel({ request }: { request: NotarialRequ
 					<SupportingUpload
 						id="nr-pay-proof"
 						label="Proof of payment"
-						hint="Screenshot or receipt of your payment to NotarioPH."
+						hint={`Screenshot or receipt of your payment to ${brand.shortName}.`}
 						notaryId={request.enpUserId}
 						fileObjectId={proof}
 						onUploaded={setProof}

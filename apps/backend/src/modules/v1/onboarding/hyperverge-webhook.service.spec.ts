@@ -1,3 +1,4 @@
+import { scheduleHyperbotForwardForDecision } from "./hyperbot-kyc-forward"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { applyDedupeOutcomeFromKyc } from "./lib/apply-dedupe-outcome-from-kyc"
 import { beginKycNameReview, settleKycNameCapture } from "./lib/kyc-name-review"
@@ -87,6 +88,12 @@ jest.mock("./lib/sync-kyc-artifacts-from-hyperverge", () => ({
 	syncKycArtifactsFromHyperverge: jest.fn(async () => ({ synced: true })),
 }))
 
+jest.mock("./hyperbot-kyc-forward", () => ({
+	scheduleHyperbotForwardForDecision: jest.fn(),
+}))
+
+const forward = scheduleHyperbotForwardForDecision as jest.Mock
+
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
 describe("HypervergeWebhookService KYC side effects", () => {
@@ -135,6 +142,18 @@ describe("HypervergeWebhookService KYC side effects", () => {
 			events as never
 		)
 		mockSuccessTxn()
+	})
+
+	it("does not forward a replayed decision that is already recorded", async () => {
+		;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+			kind: "enrolled",
+			uid: "hv-1",
+			autoVerified: false,
+		})
+		await service.handleVerifiedJsonPayload(payload)
+		await service.handleVerifiedJsonPayload(payload, { deferSideEffects: true })
+		await flush()
+		expect(forward).not.toHaveBeenCalled()
 	})
 
 	it("promotes the pending identity after dedupe passes, then syncs OCR", async () => {
@@ -574,6 +593,66 @@ describe("HypervergeWebhookService KYC side effects", () => {
 				expect(events.emitToUser).not.toHaveBeenCalled()
 			}
 		)
+
+		describe("Hyper Bot forward", () => {
+			it("forwards a decline once refresh or reconcile applies it", async () => {
+				mockTxnAwaitingDecision({})
+				const applied = {
+					transactionId: "hv-1",
+					applicationStatus: "auto_declined",
+					status: "auto_declined",
+				}
+				await service.handleVerifiedJsonPayload(applied, {
+					deferSideEffects: true,
+					logsReady: true,
+				})
+
+				expect(txnSets[0]).toMatchObject({ status: "fail" })
+				expect(forward).toHaveBeenCalledTimes(1)
+				expect(forward).toHaveBeenCalledWith(applied, "auto_declined")
+			})
+
+			it("forwards a signed webhook decision from the shared path", async () => {
+				mockTxnAwaitingDecision({})
+				const webhook = {
+					transactionId: "hv-1",
+					applicationStatus: "auto_approved",
+					eventType: "FINISH_TRANSACTION_WEBHOOK",
+				}
+				await service.handleVerifiedJsonPayload(webhook, { deferSideEffects: true })
+				await flush()
+
+				expect(forward).toHaveBeenCalledTimes(1)
+				expect(forward).toHaveBeenCalledWith(webhook, "auto_approved")
+			})
+
+			it("forwards a reviewer decision when the admin sync applies it", async () => {
+				mockTxnAwaitingDecision({})
+				const decision = { transactionId: "hv-1", applicationStatus: "manually_declined" }
+				await service.handleVerifiedJsonPayload(decision, {
+					adminSync: true,
+					manualDeclineReason: "plain_decline",
+				})
+
+				expect(forward).toHaveBeenCalledWith(decision, "manually_declined")
+			})
+
+			it("does not forward a reviewer decision that is only recorded as ready", async () => {
+				mockTxnAwaitingDecision({})
+				mockDbFull.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) => {
+					await fn({
+						update: () => ({ set: () => ({ where: async () => undefined }) }),
+						insert: () => ({ values: async () => undefined }),
+					})
+				})
+				await service.handleVerifiedJsonPayload({
+					transactionId: "hv-1",
+					applicationStatus: "manually_approved",
+				})
+
+				expect(forward).not.toHaveBeenCalled()
+			})
+		})
 
 		it("records a needs_review webhook without reading Logs", async () => {
 			mockTxnAwaitingDecision({})

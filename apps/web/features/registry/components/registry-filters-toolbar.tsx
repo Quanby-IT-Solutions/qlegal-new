@@ -163,6 +163,8 @@ export function RegistryFiltersToolbar({
 	onBulkSync,
 	onExportCsv,
 	onExportPdf,
+	canEditLedgerSignature = true,
+	readOnly = false,
 }: {
 	search: string
 	onSearchChange: (value: string) => void
@@ -179,7 +181,18 @@ export function RegistryFiltersToolbar({
 	onBulkSync: () => void
 	onExportCsv: () => void
 	onExportPdf: () => void
+	/**
+	 * The register signature printed on every export is the ENP's own. Secretaries acting for a
+	 * covered ENP can export it but not replace or remove it (the server rejects it with a 403).
+	 */
+	canEditLedgerSignature?: boolean
+	/**
+	 * Secretaries have view-only access to a covered ENP's book: hides "Record incomplete act",
+	 * "Sync all pending" and the ENP signature. Search, filters and exports stay.
+	 */
+	readOnly?: boolean
 }) {
+	const showLedgerSignature = canEditLedgerSignature && !readOnly
 	const isMobile = useIsMobile()
 	const [signatureOpen, setSignatureOpen] = useState(false)
 	const [filtersOpen, setFiltersOpen] = useState(false)
@@ -246,15 +259,17 @@ export function RegistryFiltersToolbar({
 				</FilterField>
 
 				<div className="flex flex-wrap items-center gap-2 border-t pt-3">
-					<Button
-						id={tourAnchors.notarialBookRecordIncomplete}
-						variant="outline"
-						className="h-11 min-w-0 flex-1 rounded-xl"
-						onClick={onRecordIncomplete}
-					>
-						<HugeiconsIcon icon={Add01Icon} className="size-4" strokeWidth={2} />
-						Record incomplete act
-					</Button>
+					{readOnly ? null : (
+						<Button
+							id={tourAnchors.notarialBookRecordIncomplete}
+							variant="outline"
+							className="h-11 min-w-0 flex-1 rounded-xl"
+							onClick={onRecordIncomplete}
+						>
+							<HugeiconsIcon icon={Add01Icon} className="size-4" strokeWidth={2} />
+							Record incomplete act
+						</Button>
+					)}
 					<DropdownMenu>
 						<DropdownMenuTrigger
 							render={<Button variant="outline" className="h-11 shrink-0 rounded-xl px-4" />}
@@ -263,10 +278,12 @@ export function RegistryFiltersToolbar({
 							More
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" className="w-52">
-							<DropdownMenuItem className="min-h-11 gap-3" onClick={() => setSignatureOpen(true)}>
-								<HugeiconsIcon icon={SignatureIcon} className="size-4" strokeWidth={2} />
-								ENP signature
-							</DropdownMenuItem>
+							{showLedgerSignature ? (
+								<DropdownMenuItem className="min-h-11 gap-3" onClick={() => setSignatureOpen(true)}>
+									<HugeiconsIcon icon={SignatureIcon} className="size-4" strokeWidth={2} />
+									ENP signature
+								</DropdownMenuItem>
+							) : null}
 							<DropdownMenuItem
 								id={tourAnchors.notarialBookExportCsv}
 								className="min-h-11 gap-3"
@@ -285,7 +302,7 @@ export function RegistryFiltersToolbar({
 							</DropdownMenuItem>
 						</DropdownMenuContent>
 					</DropdownMenu>
-					{pendingSyncCount > 0 ? (
+					{pendingSyncCount > 0 && !readOnly ? (
 						<Button
 							variant="secondary"
 							className="h-11 w-full shrink-0 rounded-xl"
@@ -296,7 +313,9 @@ export function RegistryFiltersToolbar({
 					) : null}
 				</div>
 
-				<LedgerSignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
+				{showLedgerSignature ? (
+					<LedgerSignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
+				) : null}
 
 				<Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
 					<SheetContent
@@ -357,25 +376,31 @@ export function RegistryFiltersToolbar({
 			</div>
 
 			<div className="flex flex-wrap gap-2 border-t pt-3">
-				<Button
-					id={tourAnchors.notarialBookRecordIncomplete}
-					size="sm"
-					variant="outline"
-					onClick={onRecordIncomplete}
-				>
-					Record incomplete act
-				</Button>
-				{pendingSyncCount > 0 ? (
+				{readOnly ? null : (
+					<Button
+						id={tourAnchors.notarialBookRecordIncomplete}
+						size="sm"
+						variant="outline"
+						onClick={onRecordIncomplete}
+					>
+						Record incomplete act
+					</Button>
+				)}
+				{pendingSyncCount > 0 && !readOnly ? (
 					<Button size="sm" variant="secondary" className="shrink-0" onClick={onBulkSync}>
 						Sync all pending ({pendingSyncCount})
 					</Button>
 				) : null}
 				<div className="flex flex-wrap gap-2 sm:ml-auto">
-					<Button size="sm" variant="outline" onClick={() => setSignatureOpen(true)}>
-						<HugeiconsIcon icon={SignatureIcon} className="size-3.5" strokeWidth={2} />
-						ENP signature
-					</Button>
-					<LedgerSignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
+					{showLedgerSignature ? (
+						<>
+							<Button size="sm" variant="outline" onClick={() => setSignatureOpen(true)}>
+								<HugeiconsIcon icon={SignatureIcon} className="size-3.5" strokeWidth={2} />
+								ENP signature
+							</Button>
+							<LedgerSignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
+						</>
+					) : null}
 					<Button
 						id={tourAnchors.notarialBookExportCsv}
 						size="sm"

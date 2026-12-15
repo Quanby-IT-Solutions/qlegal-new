@@ -28,6 +28,7 @@ import { env } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 
+import { scheduleHyperbotForwardForDecision } from "./hyperbot-kyc-forward"
 import { manualReviewDecision, mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import {
 	applyDedupeOutcomeFromKyc,
@@ -393,6 +394,10 @@ export class HypervergeWebhookService implements OnModuleInit {
 		}
 
 		this.notifyIdentityUpdated(txn.userId, transactionId)
+		// Every path that applies a decision lands here (webhook, refresh, reconcile, admin sync).
+		// Replays take the idempotentSkip branch above and never reach this line; the claim ledger
+		// in claimHyperbotKycForward drops a decision another path already sent.
+		scheduleHyperbotForwardForDecision(o, hyperStatus)
 		return this.runKycSideEffects(
 			txn,
 			transactionId,

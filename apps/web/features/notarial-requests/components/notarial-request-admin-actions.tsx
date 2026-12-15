@@ -10,6 +10,7 @@ import {
 	type NotarialRequestDetail,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
@@ -42,7 +43,7 @@ export function NotarialRequestAdminActions({ request }: { request: NotarialRequ
 	const approve = useAdminApproveNotarialRequestMutation()
 	const decline = useAdminDeclineNotarialRequestMutation()
 	const [rejectNote, setRejectNote] = React.useState("")
-	const [modeOfRelease, setModeOfRelease] = React.useState("Electronic copy via NotarioPH")
+	const [modeOfRelease, setModeOfRelease] = React.useState(`Electronic copy via ${brand.shortName}`)
 	const [approveNote, setApproveNote] = React.useState("")
 	const [reasons, setReasons] = React.useState<NotarialCtcDenialReason[]>(
 		() => request.enpReview?.reasons ?? []

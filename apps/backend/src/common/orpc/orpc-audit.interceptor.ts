@@ -7,6 +7,7 @@ import {
 	markAuditHandledByOrpc,
 	persistAuditEvent,
 } from "../../shared/audit/audit-event-persistence"
+import { recordSecretaryActivity } from "../../shared/audit/secretary-activity"
 
 const orpcAuditLogger = new Logger("OrpcAuditInterceptor")
 
@@ -24,6 +25,11 @@ export const persistAuditedOrpcResponse: NonNullable<
 				orpcAuditLogger.warn(`audit_events insert failed: ${String(error)}`)
 			})
 		}
+	} else if (request?.qlegalSessionContext?.role === "secretary") {
+		// Secretary logs: undecorated secretary actions still get one audit row.
+		void recordSecretaryActivity(request, status, standardResponse.body).catch(error => {
+			orpcAuditLogger.warn(`secretary activity insert failed: ${String(error)}`)
+		})
 	}
 	return options.next()
 }

@@ -47,7 +47,8 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@/features/qsign-signing/lib/qsign-work-tab", async importOriginal => {
-	const actual = await importOriginal<typeof import("@/features/qsign-signing/lib/qsign-work-tab")>()
+	const actual =
+		await importOriginal<typeof import("@/features/qsign-signing/lib/qsign-work-tab")>()
 	return {
 		...actual,
 		openQsignWorkTab: (...args: unknown[]) => openQsignWorkTab(...args),
@@ -123,6 +124,7 @@ vi.mock("../../../api/meeting.hooks", async () => {
 				refetch: vi.fn(),
 			}
 		},
+		useSessionNotaryPresence: (own: boolean | undefined) => own,
 		useSetMeetingDocumentSignersMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 		useReorderMeetingDocumentSignersMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 		useRestartMeetingDocumentSigningMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -248,7 +250,9 @@ describe("REN pre-signed qsign Docs scenarios", () => {
 		signersState.plotCompletedAt = "2026-11-16T06:00:00.000Z"
 		renderPresigned({ plotReturnTo: "appointment" })
 		expect(screen.queryByRole("button", { name: /sign document/i })).toBeNull()
-		expect(screen.getByText(/sign the notarial seal after you join the session/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/sign the notarial seal after you join the session/i)
+		).toBeInTheDocument()
 	})
 
 	it("Scenario E — Sign opens qsign sign tab for notary", async () => {

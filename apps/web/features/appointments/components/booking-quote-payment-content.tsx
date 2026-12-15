@@ -33,6 +33,8 @@ const CHANNEL_LABELS: Record<ClientSelectableQuotePaymentChannel, string> = {
 	cash: "Cash",
 }
 
+const PAYMONGO_NOT_SET_UP_HINT = "This notary hasn't set up PayMongo yet."
+
 const CHANNEL_HINTS: Record<ClientSelectableQuotePaymentChannel, string> = {
 	paymongo: "Pay by card or QR Ph on PayMongo Hosted Checkout.",
 	altpaynet: "Pay online through the AltPayNet checkout.",
@@ -121,6 +123,16 @@ export function BookingQuotePaymentContent({
 		() => (cashEnabled ? offeredChannels : offeredChannels.filter(c => c !== "cash")),
 		[cashEnabled, offeredChannels]
 	)
+	// PayMongo is selectable only when this quote's ENP has an active, verified PayMongo link;
+	// otherwise it is shown disabled so the payment can never land in Quanby's account.
+	// An older backend that omits the flag keeps the previous behavior.
+	const paymongoDisabled =
+		paymentStatus?.enpPaymongoEnabled === false && availableChannels.includes("paymongo")
+	const selectableChannels = React.useMemo(
+		() =>
+			paymongoDisabled ? availableChannels.filter(c => c !== "paymongo") : availableChannels,
+		[availableChannels, paymongoDisabled]
+	)
 	const quotePaid = paymentStatus?.paid ?? appointmentConfirmed
 	const externalMode = Boolean(paymentStatus?.externalPayment)
 	const checkoutUrl = paymentStatus?.checkoutUrl?.trim() || ""
@@ -145,9 +157,9 @@ export function BookingQuotePaymentContent({
 	React.useEffect(() => {
 		if (!needsChannelChoice || availableChannels.length === 0) return
 		setPendingChannel(current =>
-			current && availableChannels.includes(current) ? current : (availableChannels[0] ?? null)
+			current && selectableChannels.includes(current) ? current : (selectableChannels[0] ?? null)
 		)
-	}, [availableChannels, needsChannelChoice])
+	}, [availableChannels, selectableChannels, needsChannelChoice])
 
 	React.useEffect(() => {
 		onOnlineFacilityPreviewChange?.(null)
@@ -211,7 +223,12 @@ export function BookingQuotePaymentContent({
 			<Button
 				type="button"
 				onClick={handleSelectChannel}
-				disabled={!pendingChannel || selectChannel.isPending || availableChannels.length === 0}
+				disabled={
+					!pendingChannel ||
+					selectChannel.isPending ||
+					selectableChannels.length === 0 ||
+					(pendingChannel === "paymongo" && paymongoDisabled)
+				}
 			>
 				{selectChannel.isPending ? "Saving…" : "Continue"}
 			</Button>
@@ -232,17 +249,23 @@ export function BookingQuotePaymentContent({
 					) : (
 						<RadioGroup
 							value={pendingChannel ?? ""}
-							onValueChange={v =>
-								setPendingChannel(v as ClientSelectableQuotePaymentChannel)
-							}
+							onValueChange={v => {
+								const next = v as ClientSelectableQuotePaymentChannel
+								if (next === "paymongo" && paymongoDisabled) return
+								setPendingChannel(next)
+							}}
 							className="grid gap-2"
 						>
-							{availableChannels.map(channel => (
+							{availableChannels.map(channel => {
+								const disabled = channel === "paymongo" && paymongoDisabled
+								return (
 								<div
 									key={channel}
 									data-selected={pendingChannel === channel ? "" : undefined}
+									aria-disabled={disabled || undefined}
 									className={cn(
 										"flex items-start gap-2 rounded-lg border p-3",
+										disabled && "cursor-not-allowed opacity-50",
 										sheet && "gap-3 rounded-xl p-4",
 										sheet &&
 											pendingChannel === channel &&
@@ -253,18 +276,23 @@ export function BookingQuotePaymentContent({
 										value={channel}
 										id={`${idPrefix}-channel-${channel}`}
 										className="mt-0.5"
+										disabled={disabled}
 									/>
 									<Label
 										htmlFor={`${idPrefix}-channel-${channel}`}
-										className="cursor-pointer space-y-0.5 font-normal"
+										className={cn(
+											"space-y-0.5 font-normal",
+											disabled ? "cursor-not-allowed" : "cursor-pointer"
+										)}
 									>
 										<span className="block font-medium">{CHANNEL_LABELS[channel]}</span>
 										<span className="text-muted-foreground block text-xs">
-											{CHANNEL_HINTS[channel]}
+											{disabled ? PAYMONGO_NOT_SET_UP_HINT : CHANNEL_HINTS[channel]}
 										</span>
 									</Label>
 								</div>
-							))}
+								)
+							})}
 						</RadioGroup>
 					)}
 				</div>

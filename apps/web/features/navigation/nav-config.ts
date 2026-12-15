@@ -200,6 +200,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["sub_org_admin"],
 	},
 	{
+		label: "Secretary logs",
+		shortLabel: "Sec. logs",
+		href: "/admin/secretary-logs" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
 		label: "Firm branding",
 		shortLabel: "Branding",
 		href: "/admin/branding" as Route,

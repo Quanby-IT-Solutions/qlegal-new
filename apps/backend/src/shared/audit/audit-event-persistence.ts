@@ -4,7 +4,12 @@ import type { Request } from "express"
 import { auditEvents } from "@repo/db/schema"
 
 import { db } from "../../common/database/database.client"
-import type { AuditEventConfig } from "../decorators/audit-event.decorator"
+import {
+	AUDIT_PAYLOAD_MAX_IDS,
+	type AuditEventConfig,
+	type AuditPayloadField,
+} from "../decorators/audit-event.decorator"
+import { getAuditActingEnp } from "./audit-acting-enp"
 
 const REQUEST_AUDIT_EVENT = Symbol("qlegal.audit.event")
 const REQUEST_AUDIT_HANDLED_BY_ORPC = Symbol("qlegal.audit.handledByOrpc")
@@ -44,8 +49,63 @@ export async function persistAuditEvent(
 		eventType: meta.eventType,
 		targetTable: meta.targetTable ?? null,
 		targetId,
-		payload: { path: req.originalUrl ?? req.url },
+		payload: buildAuditPayload(req, meta, response),
 	})
+}
+
+/**
+ * Request path, the actor's role, and the ENP the actor acted for.
+ *
+ * `actingEnpUserId` is only the id the server resolved and authorised (see
+ * `attachAuditActingEnp`), never the raw request body. For an ENP acting on their own book it
+ * equals the actor. Routes that never resolve an ENP carry no `actingEnpUserId`.
+ */
+export function buildAuditPayload(
+	req: Request,
+	meta: AuditEventConfig,
+	response: unknown
+): Record<string, unknown> {
+	const actingEnpUserId = getAuditActingEnp(req)
+	return {
+		path: req.originalUrl ?? req.url,
+		actorRole: req.qlegalSessionContext?.role ?? null,
+		...(actingEnpUserId ? { actingEnpUserId } : {}),
+		...resolvePayloadFields(req, meta.payloadFields, response),
+	}
+}
+
+function resolvePayloadFields(
+	req: Request,
+	fields: AuditPayloadField[] | undefined,
+	response: unknown
+): Record<string, unknown> {
+	const out: Record<string, unknown> = {}
+	for (const field of fields ?? []) {
+		const key = field.key.trim()
+		if (!key || key === "path" || key === "actorRole" || key === "actingEnpUserId") continue
+		const raw = readSourcePath(req, response, field.source)
+		switch (field.as ?? "value") {
+			case "present":
+				out[key] =
+					typeof raw === "string" ? raw.trim().length > 0 : raw !== null && raw !== undefined
+				break
+			case "count":
+				out[key] = Array.isArray(raw) ? raw.length : 0
+				break
+			case "ids":
+				out[key] = Array.isArray(raw)
+					? raw
+							.filter((v): v is string => typeof v === "string" && v.length > 0 && v.length <= 128)
+							.slice(0, AUDIT_PAYLOAD_MAX_IDS)
+					: []
+				break
+			default: {
+				const value = toTargetIdString(raw)
+				if (value) out[key] = value.slice(0, 128)
+			}
+		}
+	}
+	return out
 }
 
 export function resolveAuditTargetId(
@@ -104,6 +164,8 @@ function readSourcePath(req: Request, response: unknown, source: string): unknow
 	const [root, ...rest] = segments
 	if (!root) return undefined
 
+	// Server-resolved facts (never caller-supplied), e.g. `audit.actingEnpUserId`.
+	if (root === "audit") return rest[0] === "actingEnpUserId" ? getAuditActingEnp(req) : undefined
 	if (root === "param" || root === "params") return readPath(req.params, rest)
 	if (root === "body") return readPath(req.body, rest)
 	if (root === "query") return readPath(req.query, rest)

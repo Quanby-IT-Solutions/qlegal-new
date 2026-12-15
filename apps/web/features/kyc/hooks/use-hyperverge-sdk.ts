@@ -27,6 +27,7 @@ import {
 	identityRenewalCopy,
 	isKycAlreadyVerifiedMessage,
 	isKycAwaitingReviewMessage,
+	isKycDuplicateIdentityMessage,
 	KYC_ALREADY_VERIFIED_TOAST_DESCRIPTION,
 	PENDING_IDENTITY_DESCRIPTION,
 } from "@/features/kyc/lib/identity-reverification-copy"
@@ -211,11 +212,18 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			return
 		}
 
-		if (
-			workflow === "onboarding" &&
-			profile.identityStatus === "pending" &&
-			!isIdentityBlockedAsDuplicate(profile)
-		) {
+		if (workflow === "onboarding" && isIdentityBlockedAsDuplicate(profile)) {
+			toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
+				description: IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
+			})
+			setError(IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION)
+			busyRef.current = false
+			setStatus("done")
+			onCompleteRef.current?.("blocked")
+			return
+		}
+
+		if (workflow === "onboarding" && profile.identityStatus === "pending") {
 			toast.message("Verification in progress", { description: PENDING_IDENTITY_DESCRIPTION })
 			busyRef.current = false
 			setStatus("done")
@@ -265,6 +273,17 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			attempt = await startMutate({ workflow })
 		} catch (e) {
 			const msg = getOrpcMutationErrorMessage(e, "Could not start verification")
+			if (isKycDuplicateIdentityMessage(msg)) {
+				await refetchProfileAndSyncCaches()
+				toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
+					description: IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
+				})
+				setError(IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION)
+				busyRef.current = false
+				setStatus("done")
+				onCompleteRef.current?.("blocked")
+				return
+			}
 			if (isKycAwaitingReviewMessage(msg)) {
 				await refetchProfileAndSyncCaches()
 				setError(null)
