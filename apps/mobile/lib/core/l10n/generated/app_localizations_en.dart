@@ -10634,6 +10634,11 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get proofSheetResubmit => 'Submit new proof of payment';
+
+  @override
+  String requestDetailEnpCommissionUntil(String date) {
+    return 'Commission valid until $date';
+  }
 }
 
 /// The translations for English (`en_XA`).

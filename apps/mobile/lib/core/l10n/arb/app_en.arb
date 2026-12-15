@@ -13510,5 +13510,7 @@
   "proofSheetWaiting": "Proof submitted, waiting for notary to confirm",
   "@proofSheetWaiting": {"description": "Status on the quote screen after the client submitted proof of a direct payment."},
   "proofSheetResubmit": "Submit new proof of payment",
-  "@proofSheetResubmit": {"description": "Sticky button on the quote screen after the notary rejected the client's proof."}
+  "@proofSheetResubmit": {"description": "Sticky button on the quote screen after the notary rejected the client's proof."},
+  "requestDetailEnpCommissionUntil": "Commission valid until {date}",
+  "@requestDetailEnpCommissionUntil": {"description": "VD-29: the assigned notary's commission validity on the approved request detail page, from the public profile.", "placeholders": {"date": {"type": "String"}}}
 }

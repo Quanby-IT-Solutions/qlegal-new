@@ -235,6 +235,12 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
   }
 
   /// VD-29 step 4: details Back returns to the documents step.
+  /// VD-29 round 3: the documents step's back button, as system back does.
+  void _documentsBack() {
+    if (_closing) return;
+    ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
+  }
+
   void _detailsBack() {
     ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
@@ -361,6 +367,8 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
                             topInset: topInset,
                             onClose: () => unawaited(_dismiss()),
                             onContinue: _documentsContinue,
+                            // Same as system back: back to step 1.
+                            onBack: _documentsBack,
                             morphFrom: sheetHeight,
                             morphProgress: t,
                           ),
@@ -506,9 +514,10 @@ class _ServiceCard extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      child: AspectRatio(
-        // VD-29: the approved mockup's cards, about as tall as they are wide.
-        aspectRatio: 1 / 1.1,
+      // VD-29 round 3: the guide text is gone, so the cards are shorter: a
+      // fixed height instead of the old near-square aspect ratio.
+      child: SizedBox(
+        height: 112,
         child: Material(
           color: AppPalette.white.withValues(alpha: 0.72),
           borderRadius: BorderRadius.circular(16),
@@ -528,19 +537,29 @@ class _ServiceCard extends StatelessWidget {
               ),
               child: Stack(
                 children: <Widget>[
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Icon(icon, size: 28, color: AppPalette.navy),
-                      const Spacer(),
-                      Text(
-                        purpose.labelOf(l10n),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: AppPalette.navy,
-                          fontWeight: FontWeight.w700,
+                  Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(icon, size: 28, color: AppPalette.navy),
+                        const SizedBox(height: 8),
+                        // One line on narrow phones: the name shrinks to fit
+                        // rather than wrapping.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            purpose.labelOf(l10n),
+                            key: Key('service-select-label-${purpose.name}'),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: AppPalette.navy,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   if (selected)
                     Positioned(

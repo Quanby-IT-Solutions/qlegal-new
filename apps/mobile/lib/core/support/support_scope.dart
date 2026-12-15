@@ -119,6 +119,23 @@ class SupportScope extends ConsumerStatefulWidget {
   ConsumerState<SupportScope> createState() => _SupportScopeState();
 }
 
+/// VD-29 round 3: screens that ask for the floating "Get help" pill to step
+/// aside while they are on top (the request detail page, whose sticky
+/// Cancel / Review quote bar then sits at the bottom safe area). A count, so
+/// overlapping requests cannot uncover the pill early.
+final NotifierProvider<SupportAffordanceHiders, int>
+supportAffordanceHidersProvider =
+    NotifierProvider<SupportAffordanceHiders, int>(SupportAffordanceHiders.new);
+
+class SupportAffordanceHiders extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void add() => state = state + 1;
+
+  void remove() => state = state > 0 ? state - 1 : 0;
+}
+
 class _SupportScopeState extends ConsumerState<SupportScope> {
   bool _isSheetOpen = false;
 
@@ -153,6 +170,8 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
     //
     // Outside the shell there is no tab, so the pill is the only route to help and it stays.
     final bool helpIsATab = obstruction > 0;
+    // VD-29 round 3: the screen on top asked for no floating pill.
+    final bool hiddenByScreen = ref.watch(supportAffordanceHidersProvider) > 0;
 
     // The affordance is a sibling in this Stack, so it is not itself pushed up by the
     // inset it asks every screen to leave — and it asks for none where it is not drawn,
@@ -178,7 +197,7 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
         ? 0
         : bannerRoom > 0
         ? bannerRoom
-        : helpIsATab
+        : helpIsATab || hiddenByScreen
         ? 0
         : SupportScope.reservedGutterOf(context);
 
@@ -230,7 +249,7 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
         // a Get help control, so help stays one tap away (SF-27). The pill used to be lifted
         // by a fixed guess at the banner's height and landed on the banner's own Get help
         // button; dismissing the banner brings it back.
-        if (!_isSheetOpen && !helpIsATab && !proactive)
+        if (!_isSheetOpen && !helpIsATab && !proactive && !hiddenByScreen)
           Positioned(
             right: AppSpacing.md,
             // **Lifted clear of whatever the route put below it** (`WN-098`). Being mounted
