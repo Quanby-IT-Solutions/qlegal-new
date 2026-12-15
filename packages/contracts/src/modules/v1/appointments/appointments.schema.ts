@@ -762,6 +762,11 @@ export const MeetingPaymentStatusSchema = z.object({
 	 * Empty/omitted when a channel is already locked.
 	 */
 	availablePaymentChannels: z.array(ClientSelectableQuotePaymentChannelEnum).optional(),
+	/**
+	 * True when this quote's ENP has an active, verified PayMongo child-account link.
+	 * When false, PayMongo must not be selectable (it would settle in Quanby's account).
+	 */
+	enpPaymongoEnabled: z.boolean().optional(),
 	/** True in local dev when TLPE test API is configured. */
 	tlpeTestMode: z.boolean().optional(),
 	/** TLPE brand label used for the active payment link, when known. */
