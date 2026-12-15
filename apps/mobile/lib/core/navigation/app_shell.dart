@@ -116,7 +116,13 @@ class QAppShell extends ConsumerWidget {
     };
     final isEnp = ref.watch(currentProfileProvider).value?.isEnp == true;
     if (isEnp) {
-      index = location == AppRoutes.enpAppointments
+      // Documents and QChat are not on the lawyer bar, so none of its tabs is
+      // marked while one of them is showing.
+      index =
+          current == NavDestination.documents ||
+              current == NavDestination.qchat
+          ? -1
+          : location == AppRoutes.enpAppointments
           ? 1
           : current == NavDestination.notifications
           ? 2
