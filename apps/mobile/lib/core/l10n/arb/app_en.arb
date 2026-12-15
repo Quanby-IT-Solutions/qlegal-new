@@ -13450,5 +13450,15 @@
   "enpCtcBadge": "Certified copy request",
   "@enpCtcBadge": {"description": "ENP appointments — badge on a Certified True Copy request."},
   "enpCtcHandledOnWeb": "CTC requests are handled on the web for now.",
-  "@enpCtcHandledOnWeb": {"description": "ENP appointments — shown where a CTC request's actions would be."}
+  "@enpCtcHandledOnWeb": {"description": "ENP appointments — shown where a CTC request's actions would be."},
+  "proofSheetAttach": "Attach receipt or screenshot",
+  "@proofSheetAttach": {"description": "Button in the Submit proof of payment sheet that opens the upload options (take a photo or choose a file)."},
+  "proofSheetReplace": "Replace receipt",
+  "@proofSheetReplace": {"description": "Button in the Submit proof of payment sheet once a receipt is attached."},
+  "proofSheetSubmit": "Submit",
+  "@proofSheetSubmit": {"description": "Sticky submit button of the Submit proof of payment sheet. Web mobile sheet footer: Submit."},
+  "proofSheetWaiting": "Proof submitted, waiting for notary to confirm",
+  "@proofSheetWaiting": {"description": "Status on the quote screen after the client submitted proof of a direct payment."},
+  "proofSheetResubmit": "Submit new proof of payment",
+  "@proofSheetResubmit": {"description": "Sticky button on the quote screen after the notary rejected the client's proof."}
 }

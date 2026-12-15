@@ -7,6 +7,8 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/payment/domain/external_payment.dart';
+import 'package:mobile/features/payment/presentation/widgets/proof_of_payment_sheet.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/widgets/booking_quote_content.dart';
@@ -64,7 +66,22 @@ class BookingQuoteScreen extends StatefulWidget {
     this.chargeFailureMessage,
     this.onQuoteExpired,
     this.onSelectPaymentChannel,
+    this.directPayment,
+    this.onSubmitProof,
+    this.directAmountDuePhp,
   });
+
+  /// The notary's direct-payment details and the state of the client's proof, when the
+  /// quote is paid directly to the notary (GCash, Maya, bank transfer) and is still
+  /// unpaid. Null otherwise, which keeps the screen as it was.
+  final ExternalQuotePayment? directPayment;
+
+  /// Opens the "Submit proof of payment" sheet. Null where the caller cannot submit.
+  final VoidCallback? onSubmitProof;
+
+  /// amountDuePhp of the charge, what is still owed after any token credit. Null falls
+  /// back to the quote total, as web's panel does.
+  final int? directAmountDuePhp;
 
   /// Records the client's choice of how to pay, when the notary left it open (#1186).
   ///
@@ -332,6 +349,19 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     onHybridConfirmed: (bool value) =>
                         setState(() => _hybridConfirmed = value),
                   ),
+                  if (widget.directPayment
+                      case final ExternalQuotePayment direct
+                      when !widget.isAccepted &&
+                          !_choosingChannel &&
+                          !value!.isPaid) ...<Widget>[
+                    const SizedBox(height: AppSpacing.sm),
+                    QuoteDirectPaymentDetails(
+                      payment: direct,
+                      amountText: PhFormats.currency(
+                        widget.directAmountDuePhp ?? value.totalFeePhp,
+                      ),
+                    ),
+                  ],
                   if (_choosingChannel) ...<Widget>[
                     const SizedBox(height: AppSpacing.sm),
                     _PaymentChannelChoice(
@@ -476,6 +506,15 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
   }) {
     if (_choosingChannel) {
       return _channelActions(l10n, running: running, elsewhere: elsewhere);
+    }
+    if (widget.directPayment case final ExternalQuotePayment direct
+        when widget.onSubmitProof != null && !(widget.quote?.isPaid ?? true)) {
+      return _directPaymentActions(
+        l10n,
+        direct,
+        running: running,
+        elsewhere: elsewhere,
+      );
     }
     final BookingQuote? value = widget.quote;
     final bool slotMissing =
@@ -665,6 +704,75 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
 }
 
 extension on _BookingQuoteScreenState {
+  /// The action area for a quote paid directly to the notary: "Submit proof of payment"
+  /// (or "Submit new proof of payment" after a rejection) opens the proof sheet; once a
+  /// proof is in, the primary becomes "Check again" while the notary confirms. Declining
+  /// stays open, as before the price is settled.
+  ({Widget primary, Widget? secondary}) _directPaymentActions(
+    AppL10n l10n,
+    ExternalQuotePayment direct, {
+    required QuoteAction? running,
+    required String? elsewhere,
+  }) {
+    final BookingQuote? value = widget.quote;
+    final bool reading = widget.isChargePending && value != null;
+    final bool hybridUnconfirmed =
+        (value?.hybridSetupNeedsConfirmation ?? false) && !_hybridConfirmed;
+    final bool slotMissing =
+        (value?.requiresSlot ?? false) && _chosenSlot == null;
+    final bool waiting = direct.proofStatus == ExternalProofStatus.submitted;
+    final bool checking = running == QuoteAction.checkPayment;
+    final String? blocked = reading
+        ? l10n.reqQuoteReadingAmount
+        : elsewhere ??
+              (slotMissing
+                  ? l10n.reqQuoteSlotRequired
+                  : hybridUnconfirmed
+                  ? l10n.reqQuoteHybridConfirmFirst
+                  : null);
+    final Widget primary;
+    if (waiting) {
+      primary = QButton.secondary(
+        key: const Key('booking-quote-proof-check'),
+        label: l10n.payExtCheckAgain,
+        onPressed: checking || elsewhere == null ? widget.onCheckPayment : null,
+        isLoading: checking,
+        loadingLabel: checking ? l10n.reqQuotePayChecking : null,
+        disabledReason: checking ? null : elsewhere,
+        analyticsAction: 'external_payment_check_again',
+      );
+    } else if (blocked != null) {
+      primary = _BlockedQuoteAction(
+        label: direct.proofStatus == ExternalProofStatus.rejected
+            ? l10n.proofSheetResubmit
+            : l10n.payExtSubmit,
+        reason: blocked,
+      );
+    } else {
+      primary = QButton.primary(
+        key: const Key('booking-quote-submit-proof'),
+        label: direct.proofStatus == ExternalProofStatus.rejected
+            ? l10n.proofSheetResubmit
+            : l10n.payExtSubmit,
+        onPressed: widget.onSubmitProof,
+        analyticsAction: 'external_payment_open_proof_sheet',
+      );
+    }
+    final bool declining = running == QuoteAction.decline;
+    return (
+      primary: primary,
+      secondary: QButton.secondary(
+        key: const Key('booking-quote-decline'),
+        label: l10n.reqQuoteCancel,
+        onPressed: declining || elsewhere == null ? widget.onCancel : null,
+        isLoading: declining,
+        loadingLabel: declining ? l10n.reqQuoteDeclining : null,
+        disabledReason: declining ? null : elsewhere,
+        analyticsAction: 'request_cancel_started',
+      ),
+    );
+  }
+
   /// The action area while the client still has to choose how to pay (#1186).
   ///
   /// Continue records the choice; the route then re-reads the quote and its charge, and

@@ -2960,5 +2960,10 @@
   "documentDetailsDelete": "«Ðéļéţé ng»",
   "documentDetailsSendFailed": "«Ÿôûř řéqûéšţ çôûļð ñôţ bé šéñţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at»",
   "enpCtcBadge": "«Çéřţîfîéð çôpÿ řéqûéšţ ng ang mga»",
-  "enpCtcHandledOnWeb": "«ÇŢÇ řéqûéšţš ářé ĥáñðļéð ôñ ţĥé ŵéb fôř ñôŵ. ng ang mga sa ay at»"
+  "enpCtcHandledOnWeb": "«ÇŢÇ řéqûéšţš ářé ĥáñðļéð ôñ ţĥé ŵéb fôř ñôŵ. ng ang mga sa ay at»",
+  "proofSheetAttach": "«Áţţáçĥ řéçéîpţ ôř šçřééñšĥôţ ng ang mga sa»",
+  "proofSheetReplace": "«Řépļáçé řéçéîpţ ng ang»",
+  "proofSheetSubmit": "«Šûbmîţ ng»",
+  "proofSheetWaiting": "«Přôôf šûbmîţţéð, ŵáîţîñğ fôř ñôţářÿ ţô çôñfîřm ng ang mga sa ay at»",
+  "proofSheetResubmit": "«Šûbmîţ ñéŵ přôôf ôf páÿméñţ ng ang mga»"
 }
