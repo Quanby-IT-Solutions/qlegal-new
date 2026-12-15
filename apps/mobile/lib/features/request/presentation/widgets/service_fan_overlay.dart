@@ -93,7 +93,8 @@ class ServiceFanOverlay extends StatelessWidget {
                     ),
                   ),
                 ),
-X
+                for (final _FanCard card in cards)
+                  _positioned(card, rowWidth, t),
               ],
             );
           },
