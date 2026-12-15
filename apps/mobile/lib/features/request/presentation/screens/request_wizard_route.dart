@@ -16,6 +16,7 @@ import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/features/request/data/lawyer_booking.dart';
+import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/data/notary_directory.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -475,7 +476,13 @@ class RequestWizardRoute extends ConsumerWidget {
               request: sent,
               onDone: () {
                 ref.invalidate(requestSubmissionControllerProvider);
-                context.go(AppRoutes.home);
+                // A lawyer's Home is the practice dashboard, which does not list their
+                // own uploads; Documents does.
+                context.go(
+                  profile.value?.isEnp == true
+                      ? AppRoutes.documents
+                      : AppRoutes.home,
+                );
               },
               askForNotifications:
                   ref
@@ -560,8 +567,17 @@ class RequestWizardRoute extends ConsumerWidget {
                   : null,
               // Read only on the step that shows them, and fresh each time it opens: another
               // client may have taken a time since.
+              // A lawyer booking for themselves is not offered their own name: the
+              // server refuses it, and web leaves it out of the picker.
               lawyers: shown == RequestStep.lawyer
-                  ? ref.watch(consultationLawyersProvider)
+                  ? ref
+                        .watch(consultationLawyersProvider)
+                        .whenData(
+                          (List<NotaryOption> all) => <NotaryOption>[
+                            for (final NotaryOption lawyer in all)
+                              if (lawyer.id != profile.value?.id) lawyer,
+                          ],
+                        )
                   : null,
               onRetryLawyers: () => ref.invalidate(consultationLawyersProvider),
               openSlots: shown == RequestStep.time && lawyerId != null
