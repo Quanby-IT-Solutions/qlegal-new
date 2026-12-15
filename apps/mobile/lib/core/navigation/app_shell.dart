@@ -269,9 +269,12 @@ class QAppShell extends ConsumerWidget {
             // Hidden, the bar stops taking taps, and a tap there would fall
             // through to the + flow's tap-outside area and close it.
             // A lawyer opens the + flow from Documents too, so the bar hides there as well.
+            // VD-29: the hidden bar lets taps through to the step below it, whose
+            // sticky button now sits at the bottom edge. Each step handles its own
+            // background taps.
             if (navHidden)
               const Positioned.fill(
-                child: AbsorbPointer(child: SizedBox.expand()),
+                child: IgnorePointer(child: SizedBox.expand()),
               ),
             Visibility(
               visible: !navHidden,

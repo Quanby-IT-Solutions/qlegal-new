@@ -368,4 +368,22 @@ void main() {
     expect(back.requesterNotSigner, isTrue);
     expect(changed.withSigners(signerCount: 1).requesterNotSigner, isFalse);
   });
+
+
+  testWidgets('VD-29: the sticky button sits at the bottom, safe-area inset '
+      'only, and can be tapped there', (WidgetTester tester) async {
+    await pumpShell(tester);
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+    await openDetails(tester, 1);
+    final Finder primary = find.byKey(const Key('document-details-primary'));
+    final Rect button = tester.getRect(primary);
+    expect(844 - button.bottom, closeTo(34, 0.5));
+    await tester.tap(primary);
+    await tester.pumpAndSettle();
+    final RequestDraft draft = await container.read(
+      requestDraftControllerProvider.future,
+    );
+    expect(draft.documents.single.detailsSet, isTrue);
+  });
 }
