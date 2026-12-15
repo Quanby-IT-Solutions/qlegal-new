@@ -82,6 +82,9 @@ function RegistryContentInner({
 	const isEnterpriseSecretaryActing =
 		role === "secretary" && Boolean(actingEnpUserId?.trim())
 	const canUseRegistry = isEnp || isEnterpriseSecretaryActing
+	// Secretaries (ENP or enterprise kind) only view a covered ENP's book; the server returns 403
+	// on every write, so none of the write controls are shown to them.
+	const readOnly = role === "secretary" || Boolean(actingEnpUserId?.trim())
 
 	// Gate on the resolved role (server-provided when available), so the list fires on mount for
 	// ENPs without waiting on the client profile request.
@@ -312,11 +315,23 @@ function RegistryContentInner({
 				pendingSync={kpis.pendingSync}
 			/>
 
+			{readOnly ? (
+				<p
+					data-testid="registry-read-only-notice"
+					className="bg-muted/40 text-muted-foreground rounded-lg border px-4 py-3 text-sm"
+				>
+					<strong className="text-foreground font-medium">View only.</strong> You can view, search
+					and export this notary&apos;s notarial book and open its documents. Only the notary can
+					submit, sync, record, void or change entries.
+				</p>
+			) : null}
+
 			{pendingCtcCount > 0 ? (
 				<div className="bg-primary/10 border-primary/30 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
 					<p>
 						<strong className="font-medium">{pendingCtcCount}</strong> principal certified true copy
-						request{pendingCtcCount === 1 ? "" : "s"} need your review below.
+						request{pendingCtcCount === 1 ? "" : "s"} {readOnly ? "pending" : "need your review"}{" "}
+						below.
 					</p>
 					<Button
 						size="sm"
@@ -368,7 +383,9 @@ function RegistryContentInner({
 				activeBookKey={activeBookKey}
 				entryCount={resolvedBookKey ? monthlyBookActs.length : acts.length}
 				onSelectBook={key => setBookFilter(key)}
-				onSubmitBook={resolvedBookKey ? () => setSubmitMonthlyOpen(true) : undefined}
+				onSubmitBook={
+					resolvedBookKey && !readOnly ? () => setSubmitMonthlyOpen(true) : undefined
+				}
 			/>
 
 			<RegistryFiltersToolbar
@@ -387,6 +404,8 @@ function RegistryContentInner({
 				onBulkSync={() => setBulkOpen(true)}
 				onExportCsv={handleExportCsv}
 				onExportPdf={handleExportPdf}
+				canEditLedgerSignature={!readOnly}
+				readOnly={readOnly}
 			/>
 
 			<RegistryTable
@@ -394,7 +413,8 @@ function RegistryContentInner({
 				runSync={runSync}
 				emptyMessage={tableEmptyMessage}
 				enbAccessRequests={enbRequests}
-				onReviewEnbRequest={reviewEnbRequest}
+				onReviewEnbRequest={readOnly ? undefined : reviewEnbRequest}
+				readOnly={readOnly}
 			/>
 
 			<RegistryTablePagination
@@ -409,15 +429,17 @@ function RegistryContentInner({
 				}}
 			/>
 
-			<BulkSyncDialog
-				open={bulkOpen}
-				onOpenChange={setBulkOpen}
-				pendingIds={pendingIds}
-				acts={acts}
-				runBulkSync={ids => bulkMutation.mutateAsync(ids)}
-			/>
+			{readOnly ? null : (
+				<BulkSyncDialog
+					open={bulkOpen}
+					onOpenChange={setBulkOpen}
+					pendingIds={pendingIds}
+					acts={acts}
+					runBulkSync={ids => bulkMutation.mutateAsync(ids)}
+				/>
+			)}
 
-			{resolvedBookKey ? (
+			{resolvedBookKey && !readOnly ? (
 				<SubmitMonthlyBookEmailSheet
 					open={submitMonthlyOpen}
 					onOpenChange={setSubmitMonthlyOpen}
@@ -429,7 +451,9 @@ function RegistryContentInner({
 				/>
 			) : null}
 
-			<RecordIncompleteActDialog open={incompleteOpen} onOpenChange={setIncompleteOpen} />
+			{readOnly ? null : (
+				<RecordIncompleteActDialog open={incompleteOpen} onOpenChange={setIncompleteOpen} />
+			)}
 		</div>
 	)
 }
@@ -439,7 +463,7 @@ export function RegistryContent({
 	actingEnpUserId,
 }: {
 	initialProfile?: UserProfile | SessionBootstrap | null
-	/** Enterprise secretary: operate this ENP's notarial book with full ENP parity. */
+	/** Secretary: view this covered ENP's notarial book (read-only; writes are hidden and 403). */
 	actingEnpUserId?: string
 }) {
 	return (

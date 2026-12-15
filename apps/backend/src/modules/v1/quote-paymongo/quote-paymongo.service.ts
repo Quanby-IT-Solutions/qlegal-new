@@ -42,6 +42,10 @@ export type PaymongoIntentMetadata = {
 
 const OPEN_STATUSES = ["pending", "processing"] as const
 
+/** ENP quote payments never settle in the Quanby parent account. */
+export const PAYMONGO_ENP_NOT_LINKED_MESSAGE =
+	"This notary hasn't set up PayMongo yet, so PayMongo checkout is unavailable. Choose another payment method."
+
 /**
  * Platform PayMongo payment links for quote settlement.
  * Funds land in the platform PayMongo account — ENP wallets / connected accounts are out of scope.
@@ -74,6 +78,22 @@ export class QuotePaymongoService {
 	async assertCanIssue(_enpUserId: string, _workspaceSubOrgId?: string | null): Promise<void> {
 		if (!this.isEnabled()) {
 			throw new Error("PayMongo is not configured on this server")
+		}
+	}
+
+	/**
+	 * True only when the ENP has an active, verified PayMongo child-account link.
+	 * Unlinked, rejected/invalid or unreadable links → false (never fall back to Quanby).
+	 */
+	async isEnpPaymongoLinked(enpUserId: string | null | undefined): Promise<boolean> {
+		if (!enpUserId) return false
+		try {
+			const link = await this.childAccounts.activeLinkForEnp(enpUserId)
+			return Boolean(link && link.status === "linked")
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Could not read PayMongo link for ENP ${enpUserId}: ${msg}`)
+			return false
 		}
 	}
 
@@ -152,7 +172,10 @@ export class QuotePaymongoService {
 				? paymongoBookingQuotePaymentCallbackUrl(appointmentId)
 				: paymongoBookingQuotePaymentCallbackUrl("unknown")
 			const routing = await this.routingForIntent(intent.appointmentId)
-			const childAccountId = routing.kind === "child" ? routing.childAccountId : null
+			if (routing.kind !== "child") {
+				throw new Error(PAYMONGO_ENP_NOT_LINKED_MESSAGE)
+			}
+			const childAccountId = routing.childAccountId
 			const methods: readonly string[] = childAccountId
 				? PAYMONGO_CHILD_PAYMENT_METHOD_TYPES
 				: PAYMONGO_QUOTE_PAYMENT_METHOD_TYPES

@@ -1858,6 +1858,23 @@ export const DocumentReviewRequestSchema = z.object({
 	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
 	initiatedBy: DocumentReviewInitiatedByEnum.default("client"),
 	/**
+	 * True when the document was uploaded for the client by someone else: a secretary
+	 * (secretary console upload) or the ENP (`initiatedBy: "enp"`). The quote's signer list
+	 * then labels the client "Client" instead of "Uploader".
+	 */
+	uploadedOnBehalfOfClient: z.boolean().optional(),
+	/**
+	 * Send quote: the assigned ENP's saved GCash / Maya / bank details, so a secretary acting
+	 * for that ENP sees the ENP's details instead of their own profile. Only present for the
+	 * assigned ENP or a secretary who may act for them.
+	 */
+	quoteEnpExternalPaymentDetails: ExternalPaymentDetailsSchema.nullable().optional(),
+	/**
+	 * Send quote: the assigned ENP has an active, verified PayMongo link. Only present for the
+	 * assigned ENP or a secretary who may act for them.
+	 */
+	quoteEnpPaymongoEnabled: z.boolean().optional(),
+	/**
 	 * ENP the client targeted at creation. Null for open-pool uploads.
 	 * Read-only; a direct booking is cancelled instead of returning to the pool.
 	 */

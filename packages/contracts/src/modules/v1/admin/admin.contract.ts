@@ -40,6 +40,10 @@ import {
 	AdminSaveManualIdentityInputSchema,
 } from "./admin-manual-identity.schema.js"
 import {
+	AdminListSecretaryLogsInputSchema,
+	AdminListSecretaryLogsResultSchema,
+} from "./admin-secretary-logs.schema.js"
+import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
@@ -200,6 +204,17 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminSecretarySchema)),
+
+	listSecretaryLogs: oc
+		.route({
+			method: "GET",
+			path: "/admin/secretary-logs",
+			summary:
+				"Audited actions by the secretaries of the caller's own sub-organization, newest first (sub-org admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListSecretaryLogsInputSchema)
+		.output(AdminListSecretaryLogsResultSchema),
 
 	createSecretary: oc
 		.route({

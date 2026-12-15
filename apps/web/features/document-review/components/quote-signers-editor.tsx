@@ -29,6 +29,7 @@ export function QuoteSignersEditor({
 	disabled = false,
 	error,
 	maxSigners,
+	uploadedOnBehalf = false,
 }: {
 	fileObjectId: string
 	signers: readonly QuoteSignerDraft[]
@@ -41,6 +42,11 @@ export function QuoteSignersEditor({
 	disabled?: boolean
 	error?: string
 	maxSigners: number
+	/**
+	 * A secretary or the ENP uploaded the document for the client: the client is labelled
+	 * "Client" instead of "Uploader", and the help text says it was uploaded for them.
+	 */
+	uploadedOnBehalf?: boolean
 }) {
 	const count = quoteSignerCount(signers)
 	const idBase = `rq-quote-signers-${fileObjectId}`
@@ -65,8 +71,13 @@ export function QuoteSignersEditor({
 					{awaitingDetails
 						? `The client said ${clientSignerCount ?? count} signer${(clientSignerCount ?? count) === 1 ? "" : "s"} but did not enter their details. Ask the client in the chat for each signer's full legal name and email, then fill them in here. Invitations go out only after the client accepts and pays this quote.`
 						: editable
-							? "From the client's upload. Check each name and email; add or remove signers if needed. Invitations go out only after the client accepts and pays this quote."
-							: (readOnlyReason ?? "Signers from the client's upload.")}
+							? uploadedOnBehalf
+								? "Uploaded for the client. Check each name and email; add or remove signers if needed. Invitations go out only after the client accepts and pays this quote."
+								: "From the client's upload. Check each name and email; add or remove signers if needed. Invitations go out only after the client accepts and pays this quote."
+							: (readOnlyReason ??
+								(uploadedOnBehalf
+									? "Signers from the upload made for the client."
+									: "Signers from the client's upload."))}
 				</p>
 			</div>
 			<ol className="space-y-3">
@@ -88,7 +99,13 @@ export function QuoteSignersEditor({
 									<span className="text-sm font-medium">{rowLabel}</span>
 									{signer.isUploader ? (
 										<Badge variant="secondary">
-											{signer.requesterOnly ? "Uploader · not signing" : "Uploader"}
+											{uploadedOnBehalf
+												? signer.requesterOnly
+													? "Client · not signing"
+													: "Client"
+												: signer.requesterOnly
+													? "Uploader · not signing"
+													: "Uploader"}
 										</Badge>
 									) : signer.fromClientCount ? (
 										<Badge variant="outline">From client&apos;s count</Badge>

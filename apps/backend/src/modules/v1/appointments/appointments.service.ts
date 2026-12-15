@@ -5495,6 +5495,12 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 							: "PayMongo is not configured on this server",
 				})
 			}
+			if (!(await this.quotePaymongo.isEnpPaymongoLinked(row.enpUserId))) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"This notary hasn't set up PayMongo yet. Choose another payment method.",
+				})
+			}
 		} else if (input.paymentChannel === "external") {
 			const [enp] = await db
 				.select({ details: enpProfiles.externalPaymentDetails })
@@ -8918,6 +8924,9 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 			return {
 				...withFlag,
 				availablePaymentChannels: await this.resolveClientSelectableQuoteChannels(row),
+				enpPaymongoEnabled:
+					this.quotePaymongo.isEnabled() &&
+					(await this.quotePaymongo.isEnpPaymongoLinked(row.enpUserId)),
 			}
 		}
 		return withFlag

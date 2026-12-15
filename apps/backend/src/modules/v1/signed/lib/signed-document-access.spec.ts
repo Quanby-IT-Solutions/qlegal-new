@@ -1,6 +1,7 @@
 import {
 	canRequestCertifiedTrueCopyOrVoid,
 	isVisibleOnSignedDocumentList,
+	resolveDocOnChainOpenPassword,
 	resolveSignedDocumentViewerRelation,
 	shouldRevealSignedDocumentPassword,
 } from "./signed-document-access"
@@ -48,5 +49,26 @@ describe("signed document list access", () => {
 		expect(shouldRevealSignedDocumentPassword("owner")).toBe(true)
 		expect(canRequestCertifiedTrueCopyOrVoid("owner")).toBe(true)
 		expect(canRequestCertifiedTrueCopyOrVoid("invited_signer")).toBe(false)
+	})
+
+	it("returns DocOnChain open passwords only when a vault UUID is present", () => {
+		expect(
+			resolveDocOnChainOpenPassword({
+				doconchainProjectUuid: "dc-uuid-1",
+				documentPassword: "abcDEF123456",
+			})
+		).toBe("abcDEF123456")
+		expect(
+			resolveDocOnChainOpenPassword({
+				doconchainProjectUuid: null,
+				documentPassword: "abcDEF123456",
+			})
+		).toBeNull()
+		expect(
+			resolveDocOnChainOpenPassword({
+				doconchainProjectUuid: "dc-uuid-1",
+				documentPassword: "  ",
+			})
+		).toBeNull()
 	})
 })

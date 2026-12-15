@@ -18,7 +18,6 @@ import {
 	SecretaryPaginatedAppointmentsSchema,
 	SecretaryPaginatedCancelledAppointmentsSchema,
 	SecretaryPaginatedDocumentReviewsSchema,
-	SecretaryPaginatedEnbAccessRequestsSchema,
 	SecretaryPaginatedQuicksignProjectsSchema,
 	SecretaryPaginatedReassignmentsSchema,
 	SecretaryPaginatedRegistryActsSchema,
@@ -148,16 +147,6 @@ export const secretaryContract = {
 		})
 		.input(SecretaryScopedListInputSchema)
 		.output(SecretaryPaginatedQuicksignProjectsSchema),
-
-	enbAccessRequests: oc
-		.route({
-			method: "GET",
-			path: "/secretary/enb-access-requests",
-			summary: "List assigned ENP ENB access requests for a secretary",
-			tags: ["Secretary"],
-		})
-		.input(SecretaryScopedListInputSchema)
-		.output(SecretaryPaginatedEnbAccessRequestsSchema),
 
 	registryActs: oc
 		.route({

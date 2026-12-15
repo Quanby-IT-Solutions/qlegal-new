@@ -1,6 +1,6 @@
 /// <reference types="@testing-library/jest-dom" />
 
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { CONSULTATION_SLOT_TAKEN_MESSAGE } from "@repo/contracts"
@@ -98,10 +98,11 @@ describe("NotarizationAppointmentCard mobile flat", () => {
 				mobileFlat
 			/>
 		)
+		fireEvent.click(screen.getByRole("radio", { name: "Schedule" }))
 		expect(screen.getByText("Select date and time")).toBeInTheDocument()
 		expect(screen.getByText("Appointment time (PHT)")).toHaveClass("max-md:sr-only")
 		expect(
-			screen.getByText("One appointment time for every document in this request.")
+			screen.getByText("One appointment for every document in this transaction.")
 		).toHaveClass("max-md:hidden")
 		expect(
 			screen.getByText("This is the appointment time, not the date the document was signed.")
@@ -114,5 +115,57 @@ describe("NotarizationAppointmentCard mobile flat", () => {
 			/>
 		)
 		expect(screen.queryByText("Select date and time")).not.toBeInTheDocument()
+	})
+})
+
+describe("NotarizationAppointmentCard Now / Schedule", () => {
+	it("defaults to Now and hides the date/time picker when no time is prefilled", () => {
+		render(<NotarizationAppointmentCard scheduledNotarizationAt="" onScheduleChange={() => {}} showErrors />)
+		expect(screen.getByRole("radio", { name: "Now" })).toHaveAttribute("aria-checked", "true")
+		expect(screen.getByRole("radio", { name: "Schedule" })).toHaveAttribute("aria-checked", "false")
+		expect(screen.queryByLabelText("Appointment time (PHT)")).not.toBeInTheDocument()
+		expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+		expect(
+			screen.getByText("One appointment for every document in this transaction.")
+		).toBeInTheDocument()
+	})
+
+	it("shows the picker when Schedule is picked and requires a time then", () => {
+		render(<NotarizationAppointmentCard scheduledNotarizationAt="" onScheduleChange={() => {}} showErrors />)
+		fireEvent.click(screen.getByRole("radio", { name: "Schedule" }))
+		expect(screen.getByLabelText("Appointment time (PHT)")).toBeInTheDocument()
+		expect(screen.getByRole("alert")).toHaveTextContent("This field is required.")
+	})
+
+	it("defaults to Schedule when a time is prefilled", () => {
+		render(
+			<NotarizationAppointmentCard scheduledNotarizationAt="2099-11-17T14:40" onScheduleChange={() => {}} />
+		)
+		expect(screen.getByRole("radio", { name: "Schedule" })).toHaveAttribute("aria-checked", "true")
+		expect(screen.getByLabelText("Appointment time (PHT)")).toHaveValue("2099-11-17T14:40")
+	})
+
+	it("clears the time when switching back to Now", () => {
+		const onScheduleChange = vi.fn()
+		render(
+			<NotarizationAppointmentCard
+				scheduledNotarizationAt="2099-11-17T14:40"
+				onScheduleChange={onScheduleChange}
+			/>
+		)
+		fireEvent.click(screen.getByRole("radio", { name: "Now" }))
+		expect(onScheduleChange).toHaveBeenCalledWith("")
+		expect(screen.queryByLabelText("Appointment time (PHT)")).not.toBeInTheDocument()
+	})
+
+	it("switches to Schedule when a prefilled time arrives after mount", () => {
+		const { rerender } = render(
+			<NotarizationAppointmentCard scheduledNotarizationAt="" onScheduleChange={() => {}} />
+		)
+		expect(screen.queryByLabelText("Appointment time (PHT)")).not.toBeInTheDocument()
+		rerender(
+			<NotarizationAppointmentCard scheduledNotarizationAt="2099-11-17T14:40" onScheduleChange={() => {}} />
+		)
+		expect(screen.getByLabelText("Appointment time (PHT)")).toHaveValue("2099-11-17T14:40")
 	})
 })

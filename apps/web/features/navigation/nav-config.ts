@@ -200,6 +200,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["sub_org_admin"],
 	},
 	{
+		label: "Secretary logs",
+		shortLabel: "Sec. logs",
+		href: "/admin/secretary-logs" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
 		label: "Firm branding",
 		shortLabel: "Branding",
 		href: "/admin/branding" as Route,
@@ -448,7 +454,6 @@ export const secretaryNavItems: NavItem[] = [
 	{ label: "Overview", href: "/secretary" as Route, activeMatch: "exact" },
 	{ label: "Schedules", href: "/secretary/availability" as Route },
 	{ label: "Requests", href: "/secretary/requests" as Route },
-	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
 	{
 		label: "Record requests",
 		shortLabel: "Records",

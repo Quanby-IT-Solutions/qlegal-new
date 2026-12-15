@@ -157,12 +157,9 @@ import {
 } from "./consultation-duration-picker"
 import { ConsultationSchedulePicker } from "./consultation-schedule-picker"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
-import { NotarizationAppointmentCard } from "./notarization-request-details-step"
+import { NotarizationAppointmentCard, type AppointmentTimingMode } from "./notarization-request-details-step"
 import { NotaryPickerStep } from "./notary-picker-step"
-import {
-	DEFAULT_REN_SESSION_DURATION_MINUTES,
-	SessionDurationPicker,
-} from "./session-duration-picker"
+import { DEFAULT_REN_SESSION_DURATION_MINUTES } from "./session-duration-picker"
 import { UploadedDocumentsOpenList } from "./open-uploaded-document-button"
 import { UploadDocumentDetailsCard } from "./upload-document-details-card"
 import { UploadGuideBar, UploadGuideOverlay, UploadGuideSpacer } from "./upload-guide-ui"
@@ -384,6 +381,11 @@ export function PrincipalUploadDocumentForm({
 		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
 	)
 	const [scheduleError, setScheduleError] = React.useState<string | null>(null)
+	/** Preferred appointment: "Now" (default, no time sent) or "Schedule" (date/time picker). */
+	const [appointmentTiming, setAppointmentTiming] = React.useState<AppointmentTimingMode>(() =>
+		initialScheduledAtIso?.trim() ? "schedule" : "now"
+	)
+	const scheduleAppointment = appointmentTiming === "schedule"
 	const [consultationDurationMinutes, setConsultationDurationMinutes] =
 		React.useState<ConsultationDurationMinutes>(() =>
 			typeof initialDurationMinutes === "number" &&
@@ -1166,8 +1168,13 @@ export function PrincipalUploadDocumentForm({
 				)
 			)
 		})
-		const appointment = validateNotarizationAppointment(notarizationRequest.scheduledNotarizationAt)
-		if (!appointment.valid) errors.push(...appointment.errors)
+		// "Now" sends no preferred time, so the appointment is only checked when Schedule is picked.
+		if (scheduleAppointment) {
+			const appointment = validateNotarizationAppointment(
+				notarizationRequest.scheduledNotarizationAt
+			)
+			if (!appointment.valid) errors.push(...appointment.errors)
+		}
 		return errors
 	}
 
@@ -1399,9 +1406,10 @@ export function PrincipalUploadDocumentForm({
 		if (!rmsHandoffToken && ensureLocationVerified && !(await ensureLocationVerified())) return
 
 		try {
-			const preferredNotarizationAtIso = isConsultation
-				? undefined
-				: (manilaDateTimeLocalToIso(notarizationRequest.scheduledNotarizationAt) ?? undefined)
+			const preferredNotarizationAtIso =
+				isConsultation || !scheduleAppointment
+					? undefined
+					: (manilaDateTimeLocalToIso(notarizationRequest.scheduledNotarizationAt) ?? undefined)
 			if (!isConsultation) {
 				const uploaderSigner = documentDrafts[0]?.signers[0]
 				if (uploaderSigner?.isUploader && uploaderLegalNameChanged(uploaderSigner, uploader)) {
@@ -1469,9 +1477,12 @@ export function PrincipalUploadDocumentForm({
 						}),
 					}
 				}),
-				proposedSlots: scheduledSlotIso
-					? [scheduledSlotIso]
-					: preferredNotarizationAtIso
+				proposedSlots:
+					!isConsultation && !scheduleAppointment
+						? []
+						: scheduledSlotIso
+							? [scheduledSlotIso]
+							: preferredNotarizationAtIso
 						? [preferredNotarizationAtIso]
 						: [],
 				...(appointmentPurpose === "consultation"
@@ -1541,6 +1552,8 @@ export function PrincipalUploadDocumentForm({
 				uploaderEmail: profile?.email,
 				autofillAllDocuments,
 				scheduledAt: notarizationRequest.scheduledNotarizationAt,
+				// "Now" has no appointment to pick, so the guide skips that step.
+				includeAppointment: scheduleAppointment,
 				clientMinimal: true,
 			})
 		: []
@@ -2262,6 +2275,8 @@ export function PrincipalUploadDocumentForm({
 								})}
 							</section>
 							<NotarizationAppointmentCard
+								timingMode={appointmentTiming}
+								onTimingModeChange={setAppointmentTiming}
 								scheduledNotarizationAt={notarizationRequest.scheduledNotarizationAt}
 								onScheduleChange={scheduledNotarizationAt => {
 									setScheduleError(null)
@@ -2281,16 +2296,6 @@ export function PrincipalUploadDocumentForm({
 								}
 								holdMinutes={sessionDurationMinutes}
 								mobileFlat={pageLayout}
-							/>
-							<SessionDurationPicker
-								value={sessionDurationMinutes}
-								onChange={mins => {
-									setScheduleError(null)
-									setSessionDurationMinutes(mins)
-								}}
-								documentCount={uploadedDocs.length}
-								disabled={createMutation.isPending}
-								mobileCompact={pageLayout}
 							/>
 							{renRecordingAvailable({
 								sessionMode: requestSessionMode,

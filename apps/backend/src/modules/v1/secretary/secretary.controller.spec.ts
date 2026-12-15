@@ -42,7 +42,6 @@ jest.mock("@/config/api-versions.config", () => ({
 			documentReviews: {},
 			createDocumentReview: {},
 			quicksignProjects: {},
-			enbAccessRequests: {},
 			registryActs: {},
 			reports: {},
 			firmClients: {},

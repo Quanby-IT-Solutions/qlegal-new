@@ -20,7 +20,7 @@ export function SecretaryRegistryContent() {
 	const selected = enps.find(enp => enp.id === selectedId)
 
 	return (
-		<div className="space-y-4">
+		<div className="w-full min-w-0 space-y-4">
 			<div className="max-w-md">
 				<label htmlFor="secretary-registry-enp" className="text-muted-foreground text-xs">
 					ENP notarial book

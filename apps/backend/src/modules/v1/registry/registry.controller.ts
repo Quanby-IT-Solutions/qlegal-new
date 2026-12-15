@@ -224,13 +224,23 @@ export class RegistryController {
 	}
 
 	@Implement(v1.registry.saveLedgerSignature)
-	async saveLedgerSignature(@Session() session: UserSession) {
+	@AuditEvent({
+		eventType: "registry.ledger_signature_changed",
+		targetTable: "enp_profiles",
+		targetIdSource: "audit.actingEnpUserId",
+		// Presence only (true = a signature is now on file, false = cleared). Never the image.
+		payloadFields: [{ key: "signatureOnFile", source: "response.imageData", as: "present" }],
+	})
+	async saveLedgerSignature(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.saveLedgerSignature).handler(async ({ input, context }) => {
+			// The register signature is printed as the ENP's own on every export and on the monthly
+			// book sent to the Supreme Court, so only the ENP may change it (secretaries get a 403).
 			const enpUserId = await resolveRegistryEnpUserId(
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ enpOnly: true, request: req }
 			)
 			return this.service.saveLedgerSignature(enpUserId, input.imageData)
 		})
@@ -274,7 +284,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Registry Act")
@@ -290,7 +301,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Registry Act")
@@ -299,7 +311,16 @@ export class RegistryController {
 	}
 
 	@Implement(v1.registry.bulkScSync)
-	@AuditEvent({ eventType: "registry.sc_bulk_sync", targetTable: "registry_acts" })
+	@AuditEvent({
+		eventType: "registry.sc_bulk_sync",
+		targetTable: "registry_acts",
+		// Target = the ENP whose book was synced; the acts are in the payload.
+		targetIdParts: [{ label: "enp", source: "audit.actingEnpUserId" }],
+		payloadFields: [
+			{ key: "actIds", source: "body.actIds", as: "ids" },
+			{ key: "actCount", source: "body.actIds", as: "count" },
+		],
+	})
 	async bulkScSync(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.bulkScSync).handler(async ({ input, context }) => {
 			const failAll = (message: string) => ({
@@ -317,7 +338,8 @@ export class RegistryController {
 					session,
 					context,
 					this.service,
-					actingEnpFromInput(input)
+					actingEnpFromInput(input),
+					{ write: true, request: req }
 				)
 				try {
 					await this.rateLimit.check(`registry-sc-bulk:${enpUserId}`, {
@@ -347,13 +369,15 @@ export class RegistryController {
 	}
 
 	@Implement(v1.registry.refreshNotarizedDocument)
+	@AuditEvent({ eventType: "registry.notarized_document_refreshed", targetTable: "registry_acts" })
 	async refreshNotarizedDocument(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.refreshNotarizedDocument).handler(async ({ input, context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Registry Notarized Document")
@@ -369,7 +393,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Registry Storage Upgrade")
 			return runOrpcHandler(() => this.service.upgradeStorage(enpUserId, input.id))
@@ -384,7 +409,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Registry Act")
 			return this.service.recordIncompleteAct(enpUserId, input)
@@ -399,7 +425,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Registry Act")
 			return runOrpcHandler(() => this.service.voidAct(enpUserId, input.id, input.reason))
@@ -417,7 +444,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "ENB Access Request")
 			return this.service.createEnbAccessRequest(enpUserId, input)
@@ -435,7 +463,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "ENB Access Request")
 			return runOrpcHandler(() => this.service.decideEnbAccessRequest(enpUserId, input))
@@ -453,7 +482,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "CTC Quote")
 			return runOrpcHandler(() => this.service.sendCtcQuote(enpUserId, input))
@@ -485,7 +515,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Protest Proceedings")
 			return this.service.upsertProtestProceedings(enpUserId, input)
@@ -496,6 +527,11 @@ export class RegistryController {
 	@AuditEvent({
 		eventType: "registry.monthly_book_emailed",
 		targetTable: "registry_acts",
+		targetIdParts: [
+			{ label: "enp", source: "audit.actingEnpUserId" },
+			{ label: "book", source: "body.bookYearKey" },
+		],
+		payloadFields: [{ key: "bookYearKey", source: "body.bookYearKey" }],
 	})
 	async emailMonthlyNotarialBook(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.emailMonthlyNotarialBook).handler(async ({ input, context }) => {
@@ -503,7 +539,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Email")
 			return this.service.emailMonthlyNotarialBook(enpUserId, input)
@@ -514,6 +551,14 @@ export class RegistryController {
 	@AuditEvent({
 		eventType: "registry.monthly_book_submit_requested",
 		targetTable: "registry_acts",
+		targetIdParts: [
+			{ label: "enp", source: "audit.actingEnpUserId" },
+			{ label: "book", source: "body.bookYearKey" },
+		],
+		payloadFields: [
+			{ key: "bookYearKey", source: "body.bookYearKey" },
+			{ key: "destination", source: "body.destination" },
+		],
 	})
 	async submitMonthlyNotarialBook(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.submitMonthlyNotarialBook).handler(async ({ input, context }) => {
@@ -521,7 +566,8 @@ export class RegistryController {
 				session,
 				context,
 				this.service,
-				actingEnpFromInput(input)
+				actingEnpFromInput(input),
+				{ write: true, request: req }
 			)
 			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Submit")
 			return this.service.submitMonthlyNotarialBook(enpUserId, input)

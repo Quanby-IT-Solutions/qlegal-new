@@ -48,6 +48,7 @@ import {
 	REGISTRY_SC_ENVIRONMENT_LABELS,
 	type RegistryAct,
 } from "../lib/fixtures"
+import { useRegistryReadOnly } from "../lib/registry-acting-enp-context"
 import { formatRegistryDateTime, formatRegistryShortDate } from "../lib/format-registry-date-time"
 import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
 import { partyIdLines } from "../lib/party-id-lines"
@@ -145,6 +146,8 @@ export function RegistryExpandPanel({
 	const router = useRouter()
 	const refreshNotarizedDocument = useRegistryRefreshNotarizedDocumentMutation()
 	const voidActMutation = useVoidRegistryActMutation()
+	// Secretaries view the entry only: no void, renotarization, protest edits, refresh or settings.
+	const readOnly = useRegistryReadOnly()
 	const [documentCode, setDocumentCode] = useState<string | null>(act.documentCode)
 	const [openingPdf, setOpeningPdf] = useState(false)
 	const [voidConfirmOpen, setVoidConfirmOpen] = useState(false)
@@ -391,22 +394,24 @@ export function RegistryExpandPanel({
 							<span className="font-medium">Circumstances:</span> {act.incompleteCircumstances}
 						</p>
 					) : null}
-					<div className="mt-3">
-						<Button
-							type="button"
-							size="sm"
-							onClick={() => {
-								const siblings = cancelledSiblingActsForRenotarization(act, acts)
-								setPendingRenotarizationHandoff(
-									buildRenotarizationHandoffPayload(act, siblings)
-								)
-								onClose?.()
-								router.push("/appointments/create")
-							}}
-						>
-							Renotarization
-						</Button>
-					</div>
+					{readOnly ? null : (
+						<div className="mt-3">
+							<Button
+								type="button"
+								size="sm"
+								onClick={() => {
+									const siblings = cancelledSiblingActsForRenotarization(act, acts)
+									setPendingRenotarizationHandoff(
+										buildRenotarizationHandoffPayload(act, siblings)
+									)
+									onClose?.()
+									router.push("/appointments/create")
+								}}
+							>
+								Renotarization
+							</Button>
+						</div>
+					)}
 				</div>
 			) : act.completionStatus === "incomplete" ? (
 				<div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
@@ -438,7 +443,7 @@ export function RegistryExpandPanel({
 					) : null}
 					{voidAttachmentLink ? <p className="mt-2">{voidAttachmentLink}</p> : null}
 				</div>
-			) : canMarkVoid ? (
+			) : canMarkVoid && !readOnly ? (
 				<div className="flex flex-wrap gap-2">
 					<Button
 						type="button"
@@ -647,7 +652,7 @@ export function RegistryExpandPanel({
 										Requested {formatRegistryShortDate(request.requestedAt)}
 									</p>
 								</div>
-								{request.outcome === "pending" && onReviewAccessRequest ? (
+								{request.outcome === "pending" && onReviewAccessRequest && !readOnly ? (
 									<Button
 										type="button"
 										size="sm"
@@ -674,19 +679,22 @@ export function RegistryExpandPanel({
 				) : null}
 				{act.qsignRevisionNumber ? <RevisedBadge code={qsignCode} /> : null}
 				<div className="flex min-w-0 flex-wrap gap-2">
-					<Button
-						type="button"
-						size="sm"
-						variant="secondary"
-						className="min-w-0 shrink"
-						disabled={refreshNotarizedDocument.isPending}
-						onClick={() => void loadVerificationCode()}
-					>
-						{refreshNotarizedDocument.isPending ? (
-							<HugeiconsIcon icon={Loading03Icon} className="mr-2 size-4 animate-spin" />
-						) : null}
-						{shownCode ? "Copy verification code" : "Load verification code"}
-					</Button>
+					{/* Loading a missing code refreshes the stored document (a write), so secretaries only copy. */}
+					{readOnly && !shownCode ? null : (
+						<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							className="min-w-0 shrink"
+							disabled={refreshNotarizedDocument.isPending}
+							onClick={() => void loadVerificationCode()}
+						>
+							{refreshNotarizedDocument.isPending ? (
+								<HugeiconsIcon icon={Loading03Icon} className="mr-2 size-4 animate-spin" />
+							) : null}
+							{shownCode ? "Copy verification code" : "Load verification code"}
+						</Button>
+					)}
 					{canOpenPdf ? (
 						act.storageStatus === "expired" ? (
 							<RegistryUpgradeStorageButton actId={act.id} />
@@ -757,7 +765,7 @@ export function RegistryExpandPanel({
 				</div>
 			</div>
 
-			{qsignCode && !isVoid ? (
+			{qsignCode && !isVoid && !readOnly ? (
 				<div className="bg-background min-w-0 rounded-lg border p-4">
 					<QsignViewSettingControl code={qsignCode} via="enb" />
 				</div>

@@ -36,7 +36,9 @@ const buildDocuments = vi.fn(() => [
 vi.mock("@/features/document-review/components/on-behalf-upload-document-details-step", () => ({
 	OnBehalfUploadDocumentDetailsStep: ({
 		ref,
+		hideUploaderNotSigner,
 	}: {
+		hideUploaderNotSigner?: boolean
 		ref?: React.Ref<{
 			validate: () => boolean
 			buildDocuments: () => unknown[]
@@ -50,7 +52,12 @@ vi.mock("@/features/document-review/components/on-behalf-upload-document-details
 				collectErrors: () => [],
 			}
 		}
-		return <div>Document details form</div>
+		return (
+			<div>
+				Document details form
+				{hideUploaderNotSigner ? <span>not-signer hidden</span> : null}
+			</div>
+		)
 	},
 }))
 
@@ -152,6 +159,8 @@ describe("SecretaryUploadForClientDialog", () => {
 			)
 		).toBeVisible()
 		expect(screen.getByText("Document details form")).toBeVisible()
+		// The client's "I'm not a signer" choice is not offered to the secretary.
+		expect(screen.getByText("not-signer hidden")).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Create request" })).toBeVisible()
 		expect(screen.getByRole("button", { name: "Back to upload" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument()

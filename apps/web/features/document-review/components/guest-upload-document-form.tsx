@@ -45,10 +45,7 @@ import {
 	type LocalPendingDocument,
 	type UploadedDocument,
 } from "./documents-upload-step"
-import {
-	DEFAULT_REN_SESSION_DURATION_MINUTES,
-	SessionDurationPicker,
-} from "./session-duration-picker"
+import { DEFAULT_REN_SESSION_DURATION_MINUTES } from "./session-duration-picker"
 import { UploadModeSection } from "./upload-mode-section"
 
 interface GuestUploadDocumentFormProps {
@@ -94,8 +91,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [isSaving, setIsSaving] = React.useState(false)
 	const [consultationDurationMinutes, setConsultationDurationMinutes] =
 		React.useState<ConsultationDurationMinutes>(DEFAULT_CONSULTATION_DURATION_MINUTES)
-	const [sessionDurationMinutes, setSessionDurationMinutes] =
-		React.useState<RenSessionDurationMinutes>(DEFAULT_REN_SESSION_DURATION_MINUTES)
+	const sessionDurationMinutes: RenSessionDurationMinutes = DEFAULT_REN_SESSION_DURATION_MINUTES
 	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
 	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
 	const [consultationScheduledAtIso, setConsultationScheduledAtIso] = React.useState<string | null>(
@@ -205,14 +201,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						value={consultationDurationMinutes}
 						onChange={setConsultationDurationMinutes}
 					/>
-				) : (
-					<SessionDurationPicker
-						value={sessionDurationMinutes}
-						onChange={setSessionDurationMinutes}
-						documentCount={localDocs.length}
-						disabled={isSaving || docsUploading}
-					/>
-				)}
+				) : null}
 
 				{isConsultation ? (
 					<ConsultationSchedulePicker

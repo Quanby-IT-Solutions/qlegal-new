@@ -151,6 +151,8 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 		pageLayout?: boolean
 		guided?: boolean
 		className?: string
+		/** Secretary upload for a client: hide "I'm not a signer" and never save it as set. */
+		hideUploaderNotSigner?: boolean
 	}
 >(function OnBehalfUploadDocumentDetailsStep(
 	{
@@ -162,6 +164,7 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 		guided = false,
 		pageLayout = false,
 		className,
+		hideUploaderNotSigner = false,
 	},
 	ref
 ) {
@@ -325,7 +328,11 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 	}
 
 	function draftFor(fileObjectId: string): UploadDocumentDraft {
-		return draftByFile[fileObjectId] ?? createUploadDocumentDraft(uploader, lockedMode)
+		const draft = draftByFile[fileObjectId] ?? createUploadDocumentDraft(uploader, lockedMode)
+		// Secretary upload: "I'm not a signer" is never offered, so it stays at its default (false).
+		return hideUploaderNotSigner && draft.uploaderNotSigner
+			? { ...draft, uploaderNotSigner: false }
+			: draft
 	}
 
 	const draftErrorsByFile: Record<string, ReturnType<typeof validateUploadDocumentDraft>> = {}
@@ -685,6 +692,7 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 							accountEmailSearch
 							guided={guided}
 							holdPurposeError={guide.active}
+							hideUploaderNotSigner={hideUploaderNotSigner}
 						/>
 					</div>
 				)

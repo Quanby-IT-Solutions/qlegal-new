@@ -15,6 +15,7 @@ import {
 	isAuditHandledByOrpc,
 	persistAuditEvent,
 } from "../audit/audit-event-persistence"
+import { recordSecretaryActivity } from "../audit/secretary-activity"
 import { AUDIT_EVENT_KEY, type AuditEventConfig } from "../decorators/audit-event.decorator"
 
 type AuditTargetPayload =
@@ -223,7 +224,7 @@ export class AuditInterceptor implements NestInterceptor {
 			context.getHandler()
 		)
 		if (!meta) {
-			return next.handle()
+			return this.interceptSecretaryRest(context, next)
 		}
 		const req = context.switchToHttp().getRequest<Request>()
 		attachAuditEventToRequest(req, meta)
@@ -232,6 +233,30 @@ export class AuditInterceptor implements NestInterceptor {
 				if (isAuditHandledByOrpc(req)) return
 				if (this.wrapOrpcHandler(req, meta, response)) return
 				this.persistSafely(req, meta, response)
+			})
+		)
+	}
+
+	/**
+	 * Secretary logs for plain Nest routes (multipart uploads and other non-oRPC handlers). oRPC
+	 * handlers return a procedure here and are logged by the oRPC send-response interceptor.
+	 */
+	private interceptSecretaryRest(
+		context: ExecutionContext,
+		next: CallHandler
+	): Observable<unknown> {
+		if (context.getType() !== "http") return next.handle()
+		const req = context.switchToHttp().getRequest<Request | undefined>()
+		if (req?.qlegalSessionContext?.role !== "secretary") return next.handle()
+		return next.handle().pipe(
+			tap(response => {
+				if (response && typeof response === "object" && "~orpc" in response) return
+				const routePath = (req.route as { path?: string } | undefined)?.path ?? req.originalUrl
+				void recordSecretaryActivity(req, 200, response, { restRoutePath: routePath }).catch(
+					error => {
+						this.logger.warn(`secretary activity insert failed: ${String(error)}`)
+					}
+				)
 			})
 		)
 	}

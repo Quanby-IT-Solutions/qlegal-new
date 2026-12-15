@@ -166,15 +166,6 @@ export function useSecretaryQuicksignProjectsQuery(
 	})
 }
 
-export function useSecretaryEnbAccessRequestsQuery(input: SecretaryScopedListInput) {
-	return useQuery({
-		...api.secretary.enbAccessRequests.queryOptions({
-			input,
-			staleTime: 20 * 1000,
-		}),
-	})
-}
-
 export function useSecretaryRegistryActsQuery(input: SecretaryScopedListInput) {
 	return useQuery({
 		...api.secretary.registryActs.queryOptions({

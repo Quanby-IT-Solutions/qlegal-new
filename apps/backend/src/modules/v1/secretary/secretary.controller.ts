@@ -132,13 +132,6 @@ export class SecretaryController {
 		})
 	}
 
-	@Implement(v1.secretary.enbAccessRequests)
-	async enbAccessRequests(@Req() req: Request) {
-		return implement(v1.secretary.enbAccessRequests).handler(async ({ input }) => {
-			return this.service.listEnbAccessRequests(await requireEnpSecretary(req), input)
-		})
-	}
-
 	@Implement(v1.secretary.registryActs)
 	async registryActs(@Req() req: Request) {
 		return implement(v1.secretary.registryActs).handler(async ({ input }) => {

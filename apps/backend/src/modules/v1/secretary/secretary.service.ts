@@ -32,7 +32,6 @@ import type {
 	SecretaryAssignedEnp,
 	SecretaryCancelledAppointment,
 	SecretaryDocumentReview,
-	SecretaryEnbAccessRequest,
 	SecretaryFirmClient,
 	SecretaryFirmClientsInput,
 	SecretaryOverview,
@@ -970,50 +969,6 @@ export class SecretaryService {
 				completedAt: toIso(row.completedAt),
 				createdAt: requiredIso(row.createdAt),
 				updatedAt: requiredIso(row.updatedAt),
-			})),
-			total,
-			limit: input.limit,
-			offset: input.offset,
-		}
-	}
-
-	async listEnbAccessRequests(
-		secretaryUserId: string,
-		input: SecretaryScopedListInput
-	): Promise<Page<SecretaryEnbAccessRequest>> {
-		const assignedEnps = await this.listAssignedEnps(secretaryUserId, input.enpUserId)
-		const enpIds = assignedEnps.map(enp => enp.id)
-		if (enpIds.length === 0) return emptyPage(input)
-		const names = new Map(assignedEnps.map(enp => [enp.id, enp.name]))
-		const where = this.enbAccessWhere(enpIds, input)
-		const [total, rows] = await Promise.all([
-			this.countEnbAccessRequests(enpIds, input),
-			this.database
-				.select({
-					id: enbAccessRequests.id,
-					enpUserId: enbAccessRequests.enpUserId,
-					registryActId: enbAccessRequests.registryActId,
-					requestType: enbAccessRequests.requestType,
-					requestMode: enbAccessRequests.requestMode,
-					certifiedTrueCopy: enbAccessRequests.certifiedTrueCopy,
-					requesterName: enbAccessRequests.requesterName,
-					outcome: enbAccessRequests.outcome,
-					requestedAt: enbAccessRequests.requestedAt,
-					decidedAt: enbAccessRequests.decidedAt,
-				})
-				.from(enbAccessRequests)
-				.where(where)
-				.orderBy(desc(enbAccessRequests.requestedAt))
-				.limit(input.limit)
-				.offset(input.offset),
-		])
-
-		return {
-			items: rows.map(row => ({
-				...row,
-				enpName: names.get(row.enpUserId) ?? "ENP",
-				requestedAt: requiredIso(row.requestedAt),
-				decidedAt: toIso(row.decidedAt),
 			})),
 			total,
 			limit: input.limit,

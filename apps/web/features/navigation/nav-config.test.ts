@@ -45,6 +45,12 @@ describe("secretary navigation", () => {
 			})
 		)
 	})
+
+	it("does not expose the removed secretary ENB Access page", () => {
+		expect(getNavItemsByRole("secretary").map(item => item.href)).not.toContain(
+			"/secretary/enb-access"
+		)
+	})
 })
 
 describe("ENP navigation", () => {
@@ -145,6 +151,7 @@ describe("admin navigation", () => {
 				"/admin/messages",
 				"/admin/enterprises",
 				"/admin/secretaries",
+				"/admin/secretary-logs",
 				"/admin/branding",
 				"/admin/clients",
 				"/admin/bookings",

@@ -28,6 +28,7 @@ import { isIdentityVerificationStillEffective } from "@/modules/v1/auth-profile/
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
+import { scheduleHyperbotForwardForDecision } from "./hyperbot-kyc-forward"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import { dedupeReviewDecisionFromTxnRaw } from "./lib/apply-dedupe-outcome-from-kyc"
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
@@ -38,6 +39,7 @@ import {
 	persistDisplayedKycIdentity,
 	resolveDisplayedKycTarget,
 } from "./lib/displayed-kyc-identity"
+import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import { isHypervergeTxnPermanentlySkipped } from "./lib/hyperverge-txn-not-found"
 import {
 	identityProfileSetFromUpdate,
@@ -527,11 +529,26 @@ export class OnboardingService {
 	 * later read until a webhook reports a new decision.
 	 */
 	private storeResultsAfterSdkClose(transactionId: string): void {
-		void this.kycLogs.getKycLogs(transactionId).catch((error: unknown) => {
-			this.log.warn(
-				`HV_SDK_CLOSE_FETCH_FAILED transactionId=${transactionId}: ${error instanceof Error ? error.message : String(error)}`
-			)
-		})
+		void this.kycLogs
+			.getKycLogs(transactionId)
+			.then(logs => this.forwardSdkCloseDecision(transactionId, logs))
+			.catch((error: unknown) => {
+				this.log.warn(
+					`HV_SDK_CLOSE_FETCH_FAILED transactionId=${transactionId}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			})
+	}
+
+	/**
+	 * The SDK callback status comes from the browser, so Hyper Bot gets HyperVerge's own status from
+	 * the Results just read. While HyperVerge is still deciding, refresh or reconcile forwards it later.
+	 */
+	private forwardSdkCloseDecision(transactionId: string, logs: unknown): void {
+		const hvStatus = extractHypervergeApplicationStatus(logs)
+		scheduleHyperbotForwardForDecision(
+			{ transactionId, applicationStatus: hvStatus, status: hvStatus },
+			hvStatus
+		)
 	}
 
 	async skipEnpKyc(userId: string) {

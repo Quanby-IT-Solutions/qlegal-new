@@ -196,6 +196,10 @@ function isUploadDocumentVisible(name: string): boolean {
 }
 
 function setAppointment() {
+	// The picker only shows after "Schedule" is picked ("Now" is the default).
+	if (!screen.queryByLabelText("Appointment time (PHT)")) {
+		fireEvent.click(screen.getByRole("radio", { name: "Schedule" }))
+	}
 	fireEvent.change(screen.getByLabelText("Appointment time (PHT)"), {
 		target: { value: "2099-11-20T10:00" },
 	})
@@ -311,6 +315,7 @@ async function walkDocument(
 }
 
 async function walkAppointment(user: ReturnType<typeof userEvent.setup>) {
+	setAppointment()
 	await atStep(/· Appointment time$/)
 	setAppointment()
 	await pressContinue(user)
@@ -441,6 +446,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		// Number of signers starts at 1: it waits for Continue.
 		await new Promise(resolve => setTimeout(resolve, 900))
 		expect(barTitle()).toMatch(/· Number of signers$/)
+		await pressContinue(user)
 		await atStep(/· How will you meet the notary\?$/)
 		// Enter inside the outer form must not submit the request.
 		expect(createRequest).not.toHaveBeenCalled()
@@ -463,14 +469,11 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		await guidedToDetails(user, container)
 		const scope = card("deed.pdf")
 		scrollTo.mockClear()
-		await user.click(
-			within(scope.getByRole("group", { name: "Number of signers" })).getByRole("button", {
-				name: "More signers",
-			})
-		)
-		// The guide jumps to "Number of signers"; it starts at 1, so it waits for Continue.
-		await atStep(/· Number of signers$/)
-		expect(anchor("d0-party")).toHaveAttribute("data-guide-state", "current")
+		// "Number of signers" is the current step now, so the dimmed unfinished field is the meeting mode.
+		await user.click(scope.getByRole("radiogroup", { name: "How will you meet the notary?" }))
+		// The guide jumps to "How will you meet the notary?"; it is preselected, so it waits for Continue.
+		await atStep(/· How will you meet the notary\?$/)
+		expect(anchor("d0-mode")).toHaveAttribute("data-guide-state", "current")
 		expect(scrollTo).toHaveBeenCalled()
 		expect(scrollTo.mock.calls.at(-1)?.[0]).toMatchObject({ behavior: "smooth" })
 	}, 60_000)
@@ -481,6 +484,10 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
+		await atStep(/· Number of signers$/)
+		// The guide scrolls and focuses only after a user action: pause and resume on this step.
+		await user.click(within(bar()).getByRole("button", { name: "Exit guide" }))
+		await user.click(screen.getByRole("button", { name: "Resume guide" }))
 		await atStep(/· Number of signers$/)
 		await waitFor(() => expect(document.activeElement).toBe(anchor("d0-party")), WAIT)
 		expect(scrollTo.mock.calls.at(-1)?.[0]).toMatchObject({ behavior: "auto" })
@@ -584,6 +591,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await guidedToDetails(user, container)
 		await walkDocument(user, "deed.pdf", "")
+		fireEvent.click(screen.getByRole("radio", { name: "Schedule" }))
 		await atStep(/· Appointment time$/)
 		await user.click(within(bar()).getByRole("button", { name: "Exit guide" }))
 		expect(liveText()).toBe("Guide paused. Use Resume guide to continue.")
