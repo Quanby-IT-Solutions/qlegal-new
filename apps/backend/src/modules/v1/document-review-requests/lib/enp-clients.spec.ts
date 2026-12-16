@@ -24,6 +24,7 @@ jest.mock("@repo/db/schema", () => {
 		)
 	return {
 		clientProfiles: table("clientProfiles"),
+		userIdentityNames: table("userIdentityNames"),
 		users: table("users"),
 	}
 })
@@ -63,7 +64,8 @@ function mockListQuery(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)
 	const orderBy = jest.fn().mockReturnValue({ limit })
 	const where = jest.fn().mockReturnValue({ orderBy })
-	const innerJoin = jest.fn().mockReturnValue({ where })
+	const leftJoin = jest.fn().mockReturnValue({ where })
+	const innerJoin = jest.fn().mockReturnValue({ leftJoin })
 	const from = jest.fn().mockReturnValue({ innerJoin })
 	dbMock.select.mockReturnValueOnce({ from })
 	return { where, limit }

@@ -5,7 +5,7 @@ import {
 	sanitizeSigningNamePart,
 	type EnpClient,
 } from "@repo/contracts"
-import { clientProfiles, users } from "@repo/db/schema"
+import { clientProfiles, userIdentityNames, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -48,10 +48,11 @@ export async function listEnpClients(
 			firstName: clientProfiles.firstName,
 			middleName: clientProfiles.middleName,
 			lastName: clientProfiles.lastName,
-			suffix: users.suffix,
+			suffix: userIdentityNames.suffix,
 		})
 		.from(clientProfiles)
 		.innerJoin(users, eq(users.id, clientProfiles.userId))
+		.leftJoin(userIdentityNames, eq(userIdentityNames.userId, users.id))
 		.where(and(enpClientBase(enpUserId), search))
 		.orderBy(users.name)
 		.limit(input.limit)

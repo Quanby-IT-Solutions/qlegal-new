@@ -59,6 +59,7 @@ import {
 	quicksignProjects,
 	registryActs,
 	secretarySubOrgMemberships,
+	userIdentityNames,
 	users,
 } from "@repo/db/schema"
 
@@ -244,10 +245,11 @@ export class SecretaryService {
 				firstName: clientProfiles.firstName,
 				middleName: clientProfiles.middleName,
 				lastName: clientProfiles.lastName,
-				suffix: users.suffix,
+				suffix: userIdentityNames.suffix,
 			})
 			.from(clientProfiles)
 			.innerJoin(users, eq(users.id, clientProfiles.userId))
+			.leftJoin(userIdentityNames, eq(userIdentityNames.userId, users.id))
 			.where(and(inArray(clientProfiles.firmSubOrgId, subOrgIds), isNull(users.deletedAt), search))
 			.orderBy(users.name)
 			.limit(input.limit)
