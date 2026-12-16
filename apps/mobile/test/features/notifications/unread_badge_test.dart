@@ -246,7 +246,7 @@ void main() {
     for (final String label in <String>[
       'Requests',
       'QChat',
-      'Others',
+      'More',
       'Home',
       'QChat',
     ]) {

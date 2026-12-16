@@ -310,7 +310,6 @@ class _TransactionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final String status = document.labelOf(l10n);
     final String? detail = document.detailOf(l10n);
@@ -320,8 +319,14 @@ class _TransactionRow extends StatelessWidget {
         : withTime
         ? PhFormats.dateTime(when)
         : PhFormats.date(when);
-    return QCard(
-      padding: const EdgeInsets.all(12),
+    // The row is the shared `QEntityRow`, also used by the ENP lists.
+    return QEntityRow(
+      title: document.title,
+      detail: detail,
+      statusLabel: status,
+      statusTone: document.tone,
+      statusIcon: document.badgeIcon,
+      stamp: stamp,
       onTap: onTap,
       semanticLabel: QSemantics.spoken(<String>[
         document.title,
@@ -329,71 +334,6 @@ class _TransactionRow extends StatelessWidget {
         ?detail,
         ?stamp,
       ]),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppPalette.lightBlue,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.description_outlined,
-              color: AppPalette.royalBlue,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  document.title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: AppPalette.navy,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (detail != null)
-                  Text(
-                    detail,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppSemanticColors.textSecondary,
-                    ),
-                  ),
-                const SizedBox(height: 2),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    QStatusBadge(
-                      label: status,
-                      tone: document.tone,
-                      icon: document.badgeIcon,
-                      wordSafe: true,
-                    ),
-                    if (stamp != null)
-                      Text(
-                        stamp,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppSemanticColors.textSecondary,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const Icon(
-            Icons.chevron_right,
-            size: AppSizing.iconSm,
-            color: AppPalette.royalBlue,
-          ),
-        ],
-      ),
     );
   }
 }

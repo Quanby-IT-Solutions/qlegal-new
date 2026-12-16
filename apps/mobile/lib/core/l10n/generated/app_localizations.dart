@@ -76,7 +76,8 @@ abstract class AppL10n {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -84,7 +85,9 @@ abstract class AppL10n {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -9195,6 +9198,306 @@ abstract class AppL10n {
   /// **'Need something urgently?'**
   String get opsMaintenanceUrgent;
 
+  /// Client home redesign: closes the specialization filter sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get directoryFilterDone;
+
+  /// ENP appointments: switches to the calendar view.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar'**
+  String get enpApptsViewCalendar;
+
+  /// ENP appointments: switches to the list view.
+  ///
+  /// In en, this message translates to:
+  /// **'List'**
+  String get enpApptsViewList;
+
+  /// ENP available documents page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Available documents'**
+  String get enpAvailableDocumentsTitle;
+
+  /// ENP billing account detail page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing account'**
+  String get enpBillingAccountTitle;
+
+  /// ENP create fan: upload a document on behalf of a client.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload for client'**
+  String get enpFanUploadForClient;
+
+  /// ENP create fan: upload the notary's own document.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload for yourself'**
+  String get enpFanUploadForYourself;
+
+  /// ENP Home header: tooltip of the QChat button.
+  ///
+  /// In en, this message translates to:
+  /// **'QChat'**
+  String get enpHeaderQchat;
+
+  /// ENP Home header: what a screen reader says for the QChat button while it has unread conversations.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{QChat, 1 unread} other{QChat, {count} unread}}'**
+  String enpHeaderQchatUnread(num count);
+
+  /// ENP invite QR page title.
+  ///
+  /// In en, this message translates to:
+  /// **'My client invite QR'**
+  String get enpInviteQrTitle;
+
+  /// ENP More row: client billing accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing accounts'**
+  String get enpMoreBilling;
+
+  /// ENP More row subtitle for billing accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Companies, retainers, statements'**
+  String get enpMoreBillingSub;
+
+  /// ENP More row: help.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get enpMoreHelp;
+
+  /// ENP More row: the notary's client invite QR code.
+  ///
+  /// In en, this message translates to:
+  /// **'My client invite QR'**
+  String get enpMoreInviteQr;
+
+  /// ENP More row: the electronic notarial book.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial Book (ENB)'**
+  String get enpMoreNotarialBook;
+
+  /// ENP More row subtitle for the notarial book.
+  ///
+  /// In en, this message translates to:
+  /// **'Entries, SC sync, monthly submission'**
+  String get enpMoreNotarialBookSub;
+
+  /// ENP More row: the notary's own notarized documents.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarized'**
+  String get enpMoreNotarized;
+
+  /// ENP More row subtitle for notarized.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarized documents'**
+  String get enpMoreNotarizedSub;
+
+  /// ENP More row: the notification centre.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get enpMoreNotifications;
+
+  /// ENP More profile card: shown when the notarial commission is active.
+  ///
+  /// In en, this message translates to:
+  /// **'Commission active'**
+  String get enpMorePillCommissionActive;
+
+  /// ENP More profile card: the account type pill.
+  ///
+  /// In en, this message translates to:
+  /// **'ENP'**
+  String get enpMorePillEnp;
+
+  /// ENP More row: messages.
+  ///
+  /// In en, this message translates to:
+  /// **'QChat'**
+  String get enpMoreQchat;
+
+  /// ENP More row: Qredit balance and vouchers.
+  ///
+  /// In en, this message translates to:
+  /// **'Qredits & vouchers'**
+  String get enpMoreQredits;
+
+  /// ENP More row subtitle for Qredits, with the balance.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance {balance}'**
+  String enpMoreQreditsBalance(String balance);
+
+  /// ENP More row: notarial record inspection and reproduction requests.
+  ///
+  /// In en, this message translates to:
+  /// **'Record requests'**
+  String get enpMoreRecordRequests;
+
+  /// ENP More row subtitle for record requests.
+  ///
+  /// In en, this message translates to:
+  /// **'Inspection and reproduction'**
+  String get enpMoreRecordRequestsSub;
+
+  /// ENP More row: session recordings.
+  ///
+  /// In en, this message translates to:
+  /// **'Recordings'**
+  String get enpMoreRecordings;
+
+  /// ENP More row subtitle for recordings.
+  ///
+  /// In en, this message translates to:
+  /// **'Session videos and access'**
+  String get enpMoreRecordingsSub;
+
+  /// ENP More screen: group header.
+  ///
+  /// In en, this message translates to:
+  /// **'Account & tools'**
+  String get enpMoreSectionAccountTools;
+
+  /// ENP More screen: group header.
+  ///
+  /// In en, this message translates to:
+  /// **'My documents'**
+  String get enpMoreSectionMyDocuments;
+
+  /// ENP More screen: group header.
+  ///
+  /// In en, this message translates to:
+  /// **'Notary work'**
+  String get enpMoreSectionNotaryWork;
+
+  /// ENP More screen: group header.
+  ///
+  /// In en, this message translates to:
+  /// **'Support'**
+  String get enpMoreSectionSupport;
+
+  /// ENP More row: settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get enpMoreSettings;
+
+  /// ENP More row: signs the notary out, after a confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get enpMoreSignOut;
+
+  /// ENP More row: legal document templates.
+  ///
+  /// In en, this message translates to:
+  /// **'Templates'**
+  String get enpMoreTemplates;
+
+  /// ENP More row subtitle for templates.
+  ///
+  /// In en, this message translates to:
+  /// **'Legal document templates'**
+  String get enpMoreTemplatesSub;
+
+  /// ENP More screen: the page title.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get enpMoreTitle;
+
+  /// ENP More row: the notary's own notarization requests.
+  ///
+  /// In en, this message translates to:
+  /// **'Transactions'**
+  String get enpMoreTransactions;
+
+  /// ENP More row subtitle for transactions.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own notarization requests'**
+  String get enpMoreTransactionsSub;
+
+  /// ENP More row: opens the web document verifier.
+  ///
+  /// In en, this message translates to:
+  /// **'Document verifier'**
+  String get enpMoreVerifier;
+
+  /// ENP More: shown when the web verifier cannot be opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the document verifier.'**
+  String get enpMoreVerifierFailed;
+
+  /// ENP bottom bar: the Documents tab, which opens the available documents page.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get enpNavDocuments;
+
+  /// ENP record request detail page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Record request'**
+  String get enpRecordRequestTitle;
+
+  /// Placeholder body of an ENP page that is being built.
+  ///
+  /// In en, this message translates to:
+  /// **'Coming in this release'**
+  String get enpStubComingSoon;
+
+  /// ENP upload-for-client page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload for client'**
+  String get enpUploadForClientTitle;
+
+  /// Shared filter sheet: applies the filters.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get qFilterApply;
+
+  /// Shared filter chips: removes every active filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get qFilterClearAll;
+
+  /// Shared filter sheet: clears the filters.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get qFilterReset;
+
+  /// Shared filter button label and filter sheet title.
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get qFilterTitle;
+
+  /// Shared form field: spoken after the label of a required field.
+  ///
+  /// In en, this message translates to:
+  /// **'required'**
+  String get qFormRequired;
+
   /// OPS-1 / FR-GEN-10 — the hotline and its hours, read from FND-4's SupportContact rather than restated.
   ///
   /// In en, this message translates to:
@@ -17466,7 +17769,7 @@ abstract class AppL10n {
   /// VD-26: the Others tab in the client bottom bar.
   ///
   /// In en, this message translates to:
-  /// **'Others'**
+  /// **'More'**
   String get navOthers;
 
   /// VD-26: what a screen reader says for the centre + button, which starts a new notarisation request.

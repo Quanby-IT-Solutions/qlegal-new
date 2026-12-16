@@ -49,7 +49,16 @@ class AppRadius {
   const AppRadius._();
 
   static const double control = 10;
-  static const double card = 18;
+  static const double card = 22;
+
+  /// Form fields (ENP spec §1.2).
+  static const double field = 12;
+
+  /// Search field (ENP spec §1.1).
+  static const double search = 16;
+
+  /// Top radius of a bottom sheet (ENP spec §1.1).
+  static const double sheet = 28;
   static const double dialog = 24;
   static const double pill = 999;
 
@@ -57,6 +66,7 @@ class AppRadius {
     Radius.circular(control),
   );
   static const BorderRadius cardAll = BorderRadius.all(Radius.circular(card));
+  static const BorderRadius fieldAll = BorderRadius.all(Radius.circular(field));
   static const BorderRadius dialogAll = BorderRadius.all(
     Radius.circular(dialog),
   );

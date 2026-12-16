@@ -50,7 +50,8 @@ void main() {
       expect(AppLayout.maxContentWidth, 560);
       expect(AppSizing.actionHeight, 56);
       expect(AppRadius.control, 10);
-      expect(AppRadius.card, 18);
+      // ENP spec §1.1: cards are 22.
+      expect(AppRadius.card, 22);
     });
 
     test('the target floor satisfies both platforms', () {
@@ -94,11 +95,12 @@ void main() {
   group('NotarioPH depth and radius', () {
     test('intent radii match the DESIGN.md contract exactly', () {
       expect(AppRadius.control, 10);
-      expect(AppRadius.card, 18);
+      // ENP spec §1.1: cards are 22.
+      expect(AppRadius.card, 22);
       expect(AppRadius.dialog, 24);
       expect(AppRadius.pill, 999);
       expect(AppRadius.controlAll, BorderRadius.circular(10));
-      expect(AppRadius.cardAll, BorderRadius.circular(18));
+      expect(AppRadius.cardAll, BorderRadius.circular(22));
       expect(AppRadius.dialogAll, BorderRadius.circular(24));
       expect(AppRadius.pillAll, BorderRadius.circular(999));
     });

@@ -61,7 +61,7 @@ void main() {
   }
 
   group('NAV1-T06 — the approved navigation pattern (AC 3, FR-NAV-02)', () {
-    testWidgets('VD-26: Home, Requests, QChat and Others, each with a label', (
+    testWidgets('VD-26: Home, Requests, QChat and More, each with a label', (
       WidgetTester tester,
     ) async {
       await pumpShell(tester);
@@ -75,7 +75,7 @@ void main() {
         'Home',
         'Requests',
         'QChat',
-        'Others',
+        'More',
       ]);
       for (final QNavDestination destination in bar.destinations) {
         expect(find.text(destination.label), findsWidgets);
@@ -122,7 +122,7 @@ void main() {
       expect(indicator.bottom, greaterThan(qchat.bottom));
     });
 
-    testWidgets('Notifications and Help, reached from Others, mark Others', (
+    testWidgets('Notifications and Help, reached from More, mark More', (
       WidgetTester tester,
     ) async {
       for (final String at in <String>['/notifications', '/help', '/others']) {
@@ -160,7 +160,7 @@ void main() {
       final List<String> visited = await pumpShell(tester);
       visited.clear();
 
-      for (final String label in <String>['Requests', 'QChat', 'Others']) {
+      for (final String label in <String>['Requests', 'QChat', 'More']) {
         await tester.tap(find.text(label).last);
         await tester.pumpAndSettle();
       }

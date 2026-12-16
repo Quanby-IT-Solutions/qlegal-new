@@ -29,6 +29,7 @@ import 'package:mobile/features/settings/presentation/screens/settings_route.dar
 import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
+import 'package:mobile/features/enp/presentation/calendar/enp_appointments_calendar_view.dart';
 import 'package:mobile/features/enp/presentation/enp_proof_waiting_badge.dart';
 
 /// The row's booked document, for the notary's signing link. Null lets the sign page use the
@@ -115,6 +116,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   String _status = 'all';
   UploadPeriod _period = UploadPeriod.all;
   bool _loading = true;
+
+  /// List / calendar toggle (ENP spec §3.2). The calendar is built out by a later phase.
+  bool _calendar = false;
   Timer? _pollTimer, _eventDebounce;
   bool _refreshQueued = false;
   bool _fetching = false;
@@ -1259,11 +1263,16 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
-                    Text(
-                      ctx.l10n.enpApptsQreditsAmount(
-                        p['totalTokens'].toString(),
+                    // Flexible: at 200% text the amount shares the row instead of
+                    // overflowing it.
+                    Flexible(
+                      child: Text(
+                        ctx.l10n.enpApptsQreditsAmount(
+                          p['totalTokens'].toString(),
+                        ),
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ],
                 ),
@@ -1724,101 +1733,126 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         label: Text(context.l10n.enpApptsGuides),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xl),
-                    if (_tab == 1) _uploaded(),
-                    const SizedBox(height: AppSpacing.xl),
-                    if (_tab != 2)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: OutlinedButton.icon(
-                          onPressed: () => _showFilters(statuses, counts),
-                          icon: const Icon(Icons.tune, size: 14),
-                          label: Text(
-                            context.l10n.enpApptsFilterLabel(
-                              statuses[_status] ??
-                                  context.l10n.docListFilterAll,
+                    const SizedBox(height: AppSpacing.sm),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton.filledTonal(
+                        key: const Key('enp-appts-view-toggle'),
+                        tooltip: _calendar
+                            ? context.l10n.enpApptsViewList
+                            : context.l10n.enpApptsViewCalendar,
+                        icon: Icon(
+                          _calendar
+                              ? Icons.view_list_outlined
+                              : Icons.calendar_month_outlined,
+                        ),
+                        onPressed: () => setState(() => _calendar = !_calendar),
+                      ),
+                    ),
+                    if (_calendar)
+                      const Padding(
+                        padding: EdgeInsets.only(top: AppSpacing.xl),
+                        child: EnpAppointmentsCalendarView(),
+                      )
+                    else ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      if (_tab == 1) _uploaded(),
+                      const SizedBox(height: AppSpacing.xl),
+                      if (_tab != 2)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: OutlinedButton.icon(
+                            onPressed: () => _showFilters(statuses, counts),
+                            icon: const Icon(Icons.tune, size: 14),
+                            label: Text(
+                              context.l10n.enpApptsFilterLabel(
+                                statuses[_status] ??
+                                    context.l10n.docListFilterAll,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    const SizedBox(height: AppSpacing.xl),
-                    if (_tab == 2)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.md,
-                        ),
-                        child: Text(context.l10n.enpApptsInPersonHint),
-                      ),
-                    if (_loading)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-                        child: LinearProgressIndicator(),
-                      ),
-                    if (_error != null)
-                      _card(
-                        Column(
-                          children: [
-                            Text(_error!),
-                            TextButton(
-                              onPressed: _load,
-                              child: Text(context.l10n.shellRetryAction),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (!_loading && _error == null && visible.isEmpty)
-                      _card(
+                      const SizedBox(height: AppSpacing.xl),
+                      if (_tab == 2)
                         Padding(
                           padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.xl,
+                            vertical: AppSpacing.md,
                           ),
-                          child: Column(
+                          child: Text(context.l10n.enpApptsInPersonHint),
+                        ),
+                      if (_loading)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(
+                            vertical: AppSpacing.md,
+                          ),
+                          child: LinearProgressIndicator(),
+                        ),
+                      if (_error != null)
+                        _card(
+                          Column(
                             children: [
-                              Icon(
-                                Icons.event_note_outlined,
-                                size: 40,
-                                color: theme.colorScheme.primary,
+                              Text(_error!),
+                              TextButton(
+                                onPressed: _load,
+                                child: Text(context.l10n.shellRetryAction),
                               ),
-                              const SizedBox(height: AppSpacing.md),
-                              Text(
-                                _tab == 1
-                                    ? context
-                                          .l10n
-                                          .enpApptsNoDocumentReviewsFound
-                                    : context.l10n.enpApptsNoSessionsFound,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              Text(context.l10n.enpApptsTryAnotherFilter),
                             ],
                           ),
                         ),
-                      ),
-                    ...visible.map(_tab == 1 ? _reviewCard : _sessionCard),
-                    if (_tab == 0 && _pages > 1)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          TextButton(
-                            onPressed: _loading || _page <= 1
-                                ? null
-                                : () {
-                                    setState(() => _page--);
-                                    unawaited(_load());
-                                  },
-                            child: Text(context.l10n.enpApptsPrevious),
+                      if (!_loading && _error == null && visible.isEmpty)
+                        _card(
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.xl,
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.event_note_outlined,
+                                  size: 40,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                const SizedBox(height: AppSpacing.md),
+                                Text(
+                                  _tab == 1
+                                      ? context
+                                            .l10n
+                                            .enpApptsNoDocumentReviewsFound
+                                      : context.l10n.enpApptsNoSessionsFound,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                Text(context.l10n.enpApptsTryAnotherFilter),
+                              ],
+                            ),
                           ),
-                          Text(context.l10n.enpApptsPageOf(_page, _pages)),
-                          TextButton(
-                            onPressed: _loading || _page >= _pages
-                                ? null
-                                : () {
-                                    setState(() => _page++);
-                                    unawaited(_load());
-                                  },
-                            child: Text(context.l10n.enpApptsNext),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ...visible.map(_tab == 1 ? _reviewCard : _sessionCard),
+                      if (_tab == 0 && _pages > 1)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            TextButton(
+                              onPressed: _loading || _page <= 1
+                                  ? null
+                                  : () {
+                                      setState(() => _page--);
+                                      unawaited(_load());
+                                    },
+                              child: Text(context.l10n.enpApptsPrevious),
+                            ),
+                            Text(context.l10n.enpApptsPageOf(_page, _pages)),
+                            TextButton(
+                              onPressed: _loading || _page >= _pages
+                                  ? null
+                                  : () {
+                                      setState(() => _page++);
+                                      unawaited(_load());
+                                    },
+                              child: Text(context.l10n.enpApptsNext),
+                            ),
+                          ],
+                        ),
+                    ],
                   ],
                 ),
               ),

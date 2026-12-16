@@ -242,6 +242,13 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     context.go(to ?? (isEnp ? AppRoutes.documents : AppRoutes.home));
   }
 
+  /// ENP fan, "Upload for client": closes the sheet and opens the page.
+  void _uploadForClient() {
+    if (_closing) return;
+    ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
+    unawaited(context.push<void>(AppRoutes.enpUploadForClient));
+  }
+
   /// VD-29: tapping a service card acts at once; there is no Continue button.
   Future<void> _choose(AppointmentPurpose purpose) async {
     if (_closing || _pickingMode) return;
@@ -442,6 +449,12 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
                     unawaited(_choose(AppointmentPurpose.notarization)),
                 onConsultation: () =>
                     unawaited(_choose(AppointmentPurpose.consultation)),
+                // ENP fan: Upload for client leaves the sheet for its own page; Upload
+                // for yourself is the existing flow (the Notarization path).
+                onUploadForClient:
+                    ref.watch(currentProfileProvider).value?.isEnp == true
+                    ? _uploadForClient
+                    : null,
               ),
             )
           else ...<Widget>[

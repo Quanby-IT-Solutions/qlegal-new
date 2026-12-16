@@ -68,16 +68,19 @@ class AppTheme {
       onError: AppPalette.white,
       errorContainer: AppSemanticColors.errorContainer,
       onErrorContainer: AppSemanticColors.error,
+      // ENP spec §1.1: grey grouping surfaces and #DCDCDC hairlines. The canvas itself is
+      // white (scaffoldBackgroundColor below); `surface` keeps its off-white so the
+      // contrast checks that sample it are unchanged.
       surface: Color(0xFFFAFBFC),
       onSurface: AppTextColors.onLight,
       surfaceContainerLowest: AppPalette.white,
-      surfaceContainerLow: AppPalette.white,
-      surfaceContainer: AppPalette.lightBlue,
-      surfaceContainerHigh: AppPalette.warmGray,
+      surfaceContainerLow: AppSurfaces.quiet,
+      surfaceContainer: AppSurfaces.softCard,
+      surfaceContainerHigh: AppSurfaces.pressed,
       surfaceContainerHighest: AppPalette.lightBlue,
       onSurfaceVariant: AppTextColors.onLightMuted,
       outline: AppSemanticColors.borderStrong,
-      outlineVariant: AppSemanticColors.borderSubtle,
+      outlineVariant: AppSurfaces.hairline,
       inverseSurface: AppPalette.navy,
       onInverseSurface: AppPalette.white,
       shadow: AppPalette.navy,
@@ -140,7 +143,7 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: scheme,
       extensions: <ThemeExtension<dynamic>>[semantic, QTypography.from(text)],
-      scaffoldBackgroundColor: scheme.surface,
+      scaffoldBackgroundColor: AppPalette.white,
       fontFamily: fontFamily,
       textTheme: text,
 
@@ -159,8 +162,19 @@ class AppTheme {
         titleTextStyle: text.titleMedium,
       ),
 
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: AppPalette.white,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: scheme.outlineVariant,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.sheet),
+          ),
+        ),
+      ),
+
       cardTheme: CardThemeData(
-        color: scheme.surfaceContainerLow,
+        color: scheme.surfaceContainer,
         elevation: AppElevation.card,
         margin: EdgeInsets.zero,
         shape: const RoundedRectangleBorder(borderRadius: AppRadius.cardAll),
