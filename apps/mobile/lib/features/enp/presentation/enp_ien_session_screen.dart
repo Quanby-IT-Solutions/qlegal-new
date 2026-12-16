@@ -663,13 +663,17 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final progress = _progressOf(row);
+    // Per-document pills (mockup 09): only the first unfinished is "Next"; every other
+    // unfinished document is "Waiting" (its own step bar still shows). Done stays Done.
+    // "Waiting" also covers parties-signing on the first unfinished when links are out.
+    final firstId = _firstUnfinished?.projectId;
     final (String pill, IenCalloutTone tone) = progress == null
         ? ('', IenCalloutTone.info)
         : progress.isDone
         ? (l10n.enpIenStatusDone, IenCalloutTone.success)
-        : progress.waiting
-        ? (l10n.enpIenStatusWaiting, IenCalloutTone.warning)
-        : (l10n.enpIenStatusNext, IenCalloutTone.info);
+        : row.projectId == firstId && !progress.waiting
+        ? (l10n.enpIenStatusNext, IenCalloutTone.info)
+        : (l10n.enpIenStatusWaiting, IenCalloutTone.warning);
     final stepText = progress == null
         ? null
         : IenStrings.stepOf(
