@@ -200,13 +200,13 @@ class QAppShell extends ConsumerWidget {
     }
 
     return Scaffold(
-      // VD-26 round 3: the client bar's + sticks up above the bar's notched top edge, and
-      // the area beside it must show the page, not the scaffold background. Drawing the
-      // body behind the bar leaves only the notched bar and the button painted there; the
+      // VD-26 round 3: the bar's + sticks up above the notched top edge, and the area
+      // beside it must show the page, not the scaffold background. Drawing the body
+      // behind the bar leaves only the frosted pill and the button painted there; the
       // Scaffold reports the bar's height as the body's bottom padding so pages can keep
-      // their last items clear of it (AppLayout.behindBottomBar). ENP pages are not
-      // padded for it, so the ENP body stops above the bar instead.
-      extendBody: !enpPortal,
+      // their last items clear of it (AppLayout.behindBottomBar). Client and ENP both
+      // extend — ENP tab pages pad with behindBottomBar the same way.
+      extendBody: true,
       // VD-29: the service sheet slides down over the tabs; the bottom nav is the
       // Scaffold's own bar, so it stays visible and unchanged above nothing. The notary
       // opens it from the + too (Upload for client / Upload for yourself).
