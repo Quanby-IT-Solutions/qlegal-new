@@ -449,77 +449,67 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.xs,
         AppSpacing.xs,
-        AppSpacing.sm,
+        AppSpacing.md,
         0,
       ),
-      child: Row(
-        children: <Widget>[
-          IconButton(
-            key: const Key('tpl-fill-back'),
-            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => unawaited(_leave()),
-          ),
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                widget.saved?.title ?? widget.info.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: AppPalette.navy,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+      child: QPageHeader.pushed(
+        title: widget.saved?.title ?? widget.info.title,
+        onBack: () => unawaited(_leave()),
+        backKey: const Key('tpl-fill-back'),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            QHeaderIconButton(
+              key: const Key('tpl-preview'),
+              icon: Icons.visibility_outlined,
+              tooltip: TemplatesStrings.previewTooltip(l10n),
+              onPressed: () => unawaited(_openPreview()),
             ),
-          ),
-          TemplatesRoundButton(
-            key: const Key('tpl-preview'),
-            icon: Icons.visibility_outlined,
-            tooltip: TemplatesStrings.previewTooltip(l10n),
-            onPressed: () => unawaited(_openPreview()),
-          ),
-          const SizedBox(width: AppSpacing.xxs),
-          PopupMenuButton<String>(
-            key: const Key('tpl-menu'),
-            tooltip: TemplatesStrings.moreTooltip(l10n),
-            icon: const Icon(Icons.more_vert),
-            onSelected: (String v) {
-              switch (v) {
-                case 'save':
-                  unawaited(_saveAs());
-                case 'changes':
-                  unawaited(_saveChanges());
-                case 'clear':
-                  unawaited(_clear());
-                case 'export':
-                  unawaited(
-                    showTemplateSaveUseSheet(context, ref, _ctrl, widget.info),
-                  );
-              }
-            },
-            itemBuilder: (BuildContext c) => <PopupMenuEntry<String>>[
+            const SizedBox(width: AppSpacing.xxs),
+            QHeaderOverflowButton(
+              key: const Key('tpl-menu'),
+              tooltip: TemplatesStrings.moreTooltip(l10n),
+              onSelected: (String v) {
+                switch (v) {
+                  case 'save':
+                    unawaited(_saveAs());
+                  case 'changes':
+                    unawaited(_saveChanges());
+                  case 'clear':
+                    unawaited(_clear());
+                  case 'export':
+                    unawaited(
+                      showTemplateSaveUseSheet(
+                        context,
+                        ref,
+                        _ctrl,
+                        widget.info,
+                      ),
+                    );
+                }
+              },
+              itemBuilder: (BuildContext c) => <PopupMenuEntry<String>>[
+            PopupMenuItem<String>(
+              value: 'save',
+              child: Text(TemplatesStrings.menuSaveAs(l10n)),
+            ),
+            if (_ctrl.savedDocumentId != null)
               PopupMenuItem<String>(
-                value: 'save',
-                child: Text(TemplatesStrings.menuSaveAs(l10n)),
+                value: 'changes',
+                child: Text(TemplatesStrings.menuSaveChanges(l10n)),
               ),
-              if (_ctrl.savedDocumentId != null)
-                PopupMenuItem<String>(
-                  value: 'changes',
-                  child: Text(TemplatesStrings.menuSaveChanges(l10n)),
-                ),
-              PopupMenuItem<String>(
-                value: 'clear',
-                child: Text(TemplatesStrings.menuClear(l10n)),
-              ),
-              PopupMenuItem<String>(
-                value: 'export',
-                child: Text(TemplatesStrings.menuExport(l10n)),
-              ),
-            ],
-          ),
-        ],
+            PopupMenuItem<String>(
+              value: 'clear',
+              child: Text(TemplatesStrings.menuClear(l10n)),
+            ),
+            PopupMenuItem<String>(
+              value: 'export',
+              child: Text(TemplatesStrings.menuExport(l10n)),
+            ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

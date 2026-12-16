@@ -17,7 +17,6 @@ import 'package:mobile/features/enp/presentation/templates/template_draft_store.
 import 'package:mobile/features/enp/presentation/templates/template_model.dart';
 import 'package:mobile/features/enp/presentation/templates/template_specs.dart';
 import 'package:mobile/features/enp/presentation/templates/templates_catalog.dart';
-import 'package:mobile/features/enp/presentation/templates/templates_dialogs.dart';
 import 'package:mobile/features/enp/presentation/templates/templates_library.dart';
 import 'package:mobile/features/enp/presentation/templates/templates_strings.dart';
 import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
@@ -162,42 +161,23 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                 AppSpacing.md,
                 0,
               ),
-              child: Row(
-                children: <Widget>[
-                  IconButton(
-                    key: const Key('tpl-back'),
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () => context.canPop()
-                        ? context.pop()
-                        : context.go(AppRoutes.others),
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        TemplatesStrings.title(l10n),
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          color: AppPalette.navy,
-                          fontWeight: FontWeight.w700,
+              child: QPageHeader.pushed(
+                title: TemplatesStrings.title(l10n),
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.others),
+                trailing: QHeaderIconButton(
+                  key: const Key('tpl-upload'),
+                  icon: Icons.upload_file_outlined,
+                  tooltip: offline
+                      ? '${TemplatesStrings.uploadAction(l10n)}: offline'
+                      : TemplatesStrings.uploadAction(l10n),
+                  onPressed: offline
+                      ? null
+                      : () => unawaited(
+                          showUploadTemplateSheet(context, ref),
                         ),
-                      ),
-                    ),
-                  ),
-                  TemplatesRoundButton(
-                    key: const Key('tpl-upload'),
-                    icon: Icons.upload_file_outlined,
-                    tooltip: offline
-                        ? '${TemplatesStrings.uploadAction(l10n)}: offline'
-                        : TemplatesStrings.uploadAction(l10n),
-                    onPressed: offline
-                        ? null
-                        : () =>
-                              unawaited(showUploadTemplateSheet(context, ref)),
-                  ),
-                ],
+                ),
               ),
             ),
             Padding(
@@ -334,38 +314,14 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
           ),
         ],
         if (shown.isEmpty) ...<Widget>[
-          const SizedBox(height: AppSpacing.xl),
-          Column(
+          QPageEmptyState(
             key: const Key('tpl-no-match'),
-            children: <Widget>[
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(
-                  Icons.search_off,
-                  color: AppPalette.royalBlue,
-                  size: 28,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                TemplatesStrings.noMatch(l10n),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: AppPalette.navy,
-                ),
-              ),
-              Text(TemplatesStrings.noMatchBody(l10n)),
-              const SizedBox(height: AppSpacing.sm),
-              OutlinedButton(
-                key: const Key('tpl-clear-filters'),
-                onPressed: _clearFilters,
-                child: Text(TemplatesStrings.clearFilters(l10n)),
-              ),
-            ],
+            icon: Icons.search_off,
+            title: TemplatesStrings.noMatch(l10n),
+            hint: TemplatesStrings.noMatchBody(l10n),
+            actionLabel: TemplatesStrings.clearFilters(l10n),
+            actionKey: const Key('tpl-clear-filters'),
+            onAction: _clearFilters,
           ),
         ] else
           ..._groups(context, theme, shown, drafts),
@@ -398,19 +354,10 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
           _act == null;
       final List<TemplateInfo> visible = collapsed ? rows.sublist(0, 3) : rows;
       out
-        ..add(const SizedBox(height: AppSpacing.lg))
         ..add(
-          Semantics(
-            header: true,
-            child: Text(
-              '${notarialActLabel(l10n, act).toUpperCase()} · ${rows.length}',
-              key: Key('tpl-group-${act.name}'),
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: AppSemanticColors.textSecondary,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
-              ),
-            ),
+          QDayKicker(
+            '${notarialActLabel(l10n, act)} · ${rows.length}',
+            key: Key('tpl-group-${act.name}'),
           ),
         )
         ..add(const SizedBox(height: AppSpacing.xs))
