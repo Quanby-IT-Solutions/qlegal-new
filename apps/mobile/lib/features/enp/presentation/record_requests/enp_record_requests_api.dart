@@ -13,6 +13,34 @@ class RecordRequestDocument {
   final String base64;
 }
 
+/// LiveKit join payload for a virtual inspection (`InspectionMeetingJoinSchema`).
+class InspectionMeetingJoin {
+  const InspectionMeetingJoin({
+    required this.token,
+    required this.livekitUrl,
+    required this.roomName,
+    required this.displayName,
+    required this.participantRole,
+  });
+
+  factory InspectionMeetingJoin.fromJson(Map<String, dynamic> json) =>
+      InspectionMeetingJoin(
+        token: '${json['token'] ?? ''}',
+        livekitUrl: '${json['livekitUrl'] ?? ''}',
+        roomName: '${json['roomName'] ?? ''}',
+        displayName: '${json['displayName'] ?? ''}',
+        participantRole: '${json['participantRole'] ?? ''}',
+      );
+
+  final String token;
+  final String livekitUrl;
+  final String roomName;
+  final String displayName;
+
+  /// `principal` or `enp`.
+  final String participantRole;
+}
+
 /// The notarial record request endpoints the ENP uses (web
 /// `notarial-record-requests.contract.ts`). Every action is a `POST` to
 /// `/notarial-record-requests/{id}/<action>`; the id is in the path, not the body.
@@ -73,6 +101,19 @@ class EnpRecordRequestsApi {
     return RecordRequestDocument(
       filename: '${map['filename'] ?? 'document.pdf'}',
       base64: '${map['base64'] ?? ''}',
+    );
+  }
+
+  /// `POST /{id}/meeting/join`: LiveKit token for a scheduled virtual inspection (RON-157).
+  Future<InspectionMeetingJoin> joinInspectionMeeting(String id) async {
+    final Response<Object?> response = await _dio.post<Object?>(
+      '$_base/$id/meeting/join',
+    );
+    final Object? data = _unwrap(response.data);
+    return InspectionMeetingJoin.fromJson(
+      data is Map
+          ? Map<String, dynamic>.from(data)
+          : <String, dynamic>{},
     );
   }
 }
