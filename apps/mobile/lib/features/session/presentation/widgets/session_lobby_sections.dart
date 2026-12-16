@@ -14,14 +14,8 @@ class LobbyCard extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    position: DecorationPosition.foreground,
-    decoration: BoxDecoration(
-      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      borderRadius: AppRadius.cardAll,
-    ),
-    child: QCard(padding: EdgeInsets.zero, child: child),
-  );
+  Widget build(BuildContext context) =>
+      QSoftCard(padding: EdgeInsets.zero, child: child);
 }
 
 /// "Session lobby" and the one sentence under it, as web's header.
@@ -104,7 +98,7 @@ class LobbyParticipantTile extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainer,
+        color: theme.colorScheme.surfaceContainerLowest,
         borderRadius: AppRadius.controlAll,
       ),
       child: Padding(

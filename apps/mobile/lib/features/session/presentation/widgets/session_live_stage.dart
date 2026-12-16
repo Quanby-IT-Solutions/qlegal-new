@@ -430,17 +430,20 @@ class SessionConnectionOverlay extends StatelessWidget {
             ),
           ),
           if (state.phase == ConnectionPhase.reconnectFailed)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                AppSpacing.md,
-                AppSpacing.xl,
-                AppSpacing.xl,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                border: Border(
+                  top: BorderSide(color: theme.colorScheme.outlineVariant),
+                ),
               ),
-              child: QButton.primary(
-                label: l10n.vidRejoin,
-                onPressed: onRejoin,
-                analyticsAction: 'session_rejoin',
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: QButton.primary(
+                  label: l10n.vidRejoin,
+                  onPressed: onRejoin,
+                  analyticsAction: 'session_rejoin',
+                ),
               ),
             ),
         ],

@@ -148,18 +148,28 @@ class SessionDocumentsPanel extends StatelessWidget {
               : '${documents.length} documents',
           style: theme.textTheme.bodySmall,
         ),
-        for (final SessionDocumentRow row in documents)
-          ListTile(
-            key: Key('session-panel-document-${row.position}'),
-            contentPadding: EdgeInsets.zero,
-            selected: row.isCurrent && documents.length > 1,
-            title: Text(row.titleOf(l10n)),
-            subtitle: switch (row.state.labelOf(l10n)) {
-              final String label => Text(label),
-              null => null,
-            },
-            onTap: row.onOpen,
+        if (documents.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.sm),
+          QSoftGroup(
+            dividerInset: 16,
+            children: <Widget>[
+              for (final SessionDocumentRow row in documents)
+                ListTile(
+                  key: Key('session-panel-document-${row.position}'),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  selected: row.isCurrent && documents.length > 1,
+                  title: Text(row.titleOf(l10n)),
+                  subtitle: switch (row.state.labelOf(l10n)) {
+                    final String label => Text(label),
+                    null => null,
+                  },
+                  onTap: row.onOpen,
+                ),
+            ],
           ),
+        ],
         if (onView != null)
           QButton.secondary(
             key: const Key('session-panel-view-document'),
@@ -192,30 +202,40 @@ class SessionPeoplePanel extends StatelessWidget {
       onClose: onClose,
       children: <Widget>[
         if (people.isEmpty)
-          Text('No one is connected yet.', style: theme.textTheme.bodyMedium),
-        for (final SessionPerson person in people)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(
-              backgroundColor: theme.colorScheme.primaryContainer,
-              foregroundColor: theme.colorScheme.onPrimaryContainer,
-              child: Text(
-                person.name.trim().isEmpty
-                    ? '?'
-                    : person.name.trim().characters.first.toUpperCase(),
-              ),
-            ),
-            title: Text(person.isYou ? '${person.name} (you)' : person.name),
-            subtitle: Text(
-              <String>[
-                person.isNotary
-                    ? 'ENP · Notary'
-                    : person.isYou
-                    ? 'You'
-                    : 'Connected',
-                if (person.isMuted) 'Muted',
-              ].join(' · '),
-            ),
+          Text('No one is connected yet.', style: theme.textTheme.bodyMedium)
+        else
+          QSoftGroup(
+            dividerInset: 72,
+            children: <Widget>[
+              for (final SessionPerson person in people)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  leading: CircleAvatar(
+                    backgroundColor: theme.colorScheme.primaryContainer,
+                    foregroundColor: theme.colorScheme.onPrimaryContainer,
+                    child: Text(
+                      person.name.trim().isEmpty
+                          ? '?'
+                          : person.name.trim().characters.first.toUpperCase(),
+                    ),
+                  ),
+                  title: Text(
+                    person.isYou ? '${person.name} (you)' : person.name,
+                  ),
+                  subtitle: Text(
+                    <String>[
+                      person.isNotary
+                          ? 'ENP · Notary'
+                          : person.isYou
+                          ? 'You'
+                          : 'Connected',
+                      if (person.isMuted) 'Muted',
+                    ].join(' · '),
+                  ),
+                ),
+            ],
           ),
       ],
     );
@@ -267,34 +287,63 @@ class SessionMorePanel extends StatelessWidget {
       children: <Widget>[
         ...sections,
         heading('This device'),
-        SwitchListTile(
-          key: const Key('session-control-speaker'),
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.vidControlSpeaker),
-          value: isSpeakerOn,
-          onChanged: (_) => onSpeaker(),
-        ),
-        QButton.secondary(
-          key: const Key('session-control-help'),
-          label: l10n.vidControlHelp,
-          onPressed: onHelp,
-          analyticsAction: 'session_help',
+        QSoftGroup(
+          dividerInset: 16,
+          children: <Widget>[
+            SwitchListTile(
+              key: const Key('session-control-speaker'),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+              ),
+              title: Text(l10n.vidControlSpeaker),
+              value: isSpeakerOn,
+              onChanged: (_) => onSpeaker(),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.md,
+              ),
+              child: QButton.secondary(
+                key: const Key('session-control-help'),
+                label: l10n.vidControlHelp,
+                onPressed: onHelp,
+                analyticsAction: 'session_help',
+              ),
+            ),
+          ],
         ),
         heading('Meeting info'),
-        if (meetingTitle case final String title)
-          Text(title, style: theme.textTheme.bodyMedium),
-        Text('Your role: $roleLabel', style: theme.textTheme.bodyMedium),
+        QSoftCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (meetingTitle case final String title)
+                Text(title, style: theme.textTheme.bodyMedium),
+              Text('Your role: $roleLabel', style: theme.textTheme.bodyMedium),
+            ],
+          ),
+        ),
         if (onLeaveMeeting != null) ...<Widget>[
           heading('Danger zone'),
-          Text(
-            'End stays on the red button.',
-            style: theme.textTheme.bodySmall,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          QButton.destructive(
-            key: const Key('session-more-leave'),
-            label: 'Leave meeting',
-            onPressed: onLeaveMeeting,
+          QSoftCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'End stays on the red button.',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                QButton.destructive(
+                  key: const Key('session-more-leave'),
+                  label: 'Leave meeting',
+                  onPressed: onLeaveMeeting,
+                ),
+              ],
+            ),
           ),
         ],
       ],

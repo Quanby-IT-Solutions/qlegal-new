@@ -715,8 +715,7 @@ class SessionLiveView extends StatelessWidget {
           rows: documentQueue,
         ),
       if (state.isBatteryLow)
-        QCard(
-          tone: QCardTone.tinted,
+        QSoftCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[

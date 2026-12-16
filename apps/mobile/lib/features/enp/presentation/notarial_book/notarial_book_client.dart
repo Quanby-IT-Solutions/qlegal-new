@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/delivery/data/sealed_pdf_fetch.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_model.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_register_pdf.dart';
 import 'package:mobile/services/api/api_client.dart';
 
 /// The notarial book's API (`/v1/registry/*`, the routes the web registry hooks call).
@@ -23,6 +24,42 @@ class NotarialBookClient {
 
   Future<Object?> _post(String path, Map<String, dynamic> body) async =>
       (await _dio.post<Object?>('$_base$path', data: body)).data;
+
+  /// `GET /registry/export-context`: ENF accreditation number printed on the register.
+  Future<String?> exportContext() async {
+    final Object? data = await _get('/export-context');
+    if (data is! Map) return null;
+    final Object? v = data['enfAccreditationNo'];
+    if (v is String && v.trim().isNotEmpty) return v.trim();
+    return null;
+  }
+
+  /// `GET /profile/me` fields the printable register header needs (roll, commission).
+  Future<EnbRegisterExportProfile> exportProfile({
+    required String fallbackName,
+  }) async {
+    try {
+      final Response<Object?> response = await _dio.get<Object?>(
+        '${ApiConstants.versionedUrl}/profile/me',
+      );
+      final Object? data = response.data;
+      if (data is! Map) {
+        return EnbRegisterExportProfile(name: fallbackName);
+      }
+      String? s(Object? v) =>
+          v is String && v.trim().isNotEmpty ? v.trim() : null;
+      return EnbRegisterExportProfile(
+        name: s(data['name']) ?? fallbackName,
+        namePrefix: s(data['namePrefix']),
+        rollNumber: s(data['rollNumber']),
+        commissionNumber: s(data['commissionNumber']),
+        rollDate: s(data['rollDate']),
+        commissionExpiry: s(data['commissionExpiry']),
+      );
+    } catch (_) {
+      return EnbRegisterExportProfile(name: fallbackName);
+    }
+  }
 
   /// `GET /registry`: every act in the ENP's book.
   Future<List<EnbAct>> listActs() async {
