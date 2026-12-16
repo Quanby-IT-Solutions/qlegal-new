@@ -35,6 +35,14 @@ class DailyStrings {
   static const String open = 'Open';
   static const String notarialBook = 'Notarial book';
   static const String notarialBookRow = 'Monthly book and SC sync';
+
+  /// Pending SC sync count on the Home book row (web registry KPI:
+  /// `scSync === "pending" || scSync === "not_started"`).
+  static String pendingScSync(int count) => count == 0
+      ? 'No pending SC sync'
+      : count == 1
+      ? '1 pending SC sync'
+      : '$count pending SC sync';
   static const String practiceSection = 'Practice';
   static const String noAvailable = 'No uploads open for quotes right now.';
   static const String sectionUnavailable = 'This section could not load.';
@@ -56,6 +64,8 @@ class DailyStrings {
   static String signed(int done, int total) => '$done of $total signed';
   static const String noMatch = 'No results for these filters.';
   static const String clearFilters = 'Clear filters';
+  static const String download = 'Download';
+  static const String share = 'Share';
 
   // Reschedule (spec 4.2.1)
   static const String reschedule = 'Reschedule';
