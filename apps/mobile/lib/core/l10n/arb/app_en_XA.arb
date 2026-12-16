@@ -4191,5 +4191,9 @@
   "enpQuoteDurationMinutes": "«{count} mîñûţéš ng ang»",
   "enpDashOpenPortalFailed": "«Çôûļð ñôţ ôpéñ ţĥé ŵéb pôřţáļ. ng ang mga sa»",
   "enpDashCommissionId": "«ÎÐ: {id} ng»",
-  "enpDashCertIssued": "«Îššûéð {date} · {certNo} ng ang»"
+  "enpDashCertIssued": "«Îššûéð {date} · {certNo} ng ang»",
+  "enpDailyPendingScSyncAcrossBooks": "«{count, plural, =0{Ñô péñðîñğ ŠÇ šÿñç áçřôšš áļļ bôôķš} =1{1 péñðîñğ ŠÇ šÿñç áçřôšš áļļ bôôķš} other{{count} péñðîñğ ŠÇ šÿñç áçřôšš áļļ bôôķš}} ng ang mga sa ay at ito para ng ang mga sa ay»",
+  "enpDailyFailedScSync": "«{count, plural, =0{Ñô fáîļéð ŠÇ šÿñç} =1{1 fáîļéð ŠÇ šÿñç} other{{count} fáîļéð ŠÇ šÿñç}} ng ang mga sa ay at ito»",
+  "enpDailyBookDue": "«{month} bôôķ ðûé {date} ng ang»",
+  "enpTplCouldntOpen": "«Çôûļðñ'ţ ôpéñ ţĥîš ţémpļáţé ng ang mga»"
 }

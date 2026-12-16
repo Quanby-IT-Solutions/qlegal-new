@@ -18552,5 +18552,31 @@
                 "type": "String"
           }
     }
+  },
+  "enpDailyPendingScSyncAcrossBooks": "{count, plural, =0{No pending SC sync across all books} =1{1 pending SC sync across all books} other{{count} pending SC sync across all books}}",
+  "@enpDailyPendingScSyncAcrossBooks": {
+    "description": "ENP Home book notice — pending SC sync scoped to all books (R-08)",
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
+  "enpDailyFailedScSync": "{count, plural, =0{No failed SC sync} =1{1 failed SC sync} other{{count} failed SC sync}}",
+  "@enpDailyFailedScSync": {
+    "description": "ENP Home / Notarial Book failed SC sync count (R-08)",
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
+  "enpDailyBookDue": "{month} book due {date}",
+  "@enpDailyBookDue": {
+    "description": "ENP Home book due line (R-08)",
+    "placeholders": {
+      "month": { "type": "String" },
+      "date": { "type": "String" }
+    }
+  },
+  "enpTplCouldntOpen": "Couldn't open this template",
+  "@enpTplCouldntOpen": {
+    "description": "Template fill error state title (R-01)"
   }
 }
