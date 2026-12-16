@@ -14,7 +14,9 @@ import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/create/enp_system_downloads.dart';
 import 'package:mobile/features/enp/presentation/record_requests/enp_inspection_meeting_screen.dart';
 import 'package:mobile/features/enp/presentation/record_requests/enp_record_requests_api.dart';
-import 'package:mobile/features/enp/presentation/record_requests/record_page_header.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_request_action_sheet.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_request_actions.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_request_models.dart';
@@ -164,12 +166,38 @@ class _EnpRecordRequestDetailScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            EnpPageHeader(
-              title: l10n.enpRecordRequestTitle,
-              subtitle: detail?.referenceNo.isEmpty ?? true
-                  ? null
-                  : detail!.referenceNo,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.md,
+                0,
+              ),
+              child: QPageHeader.pushed(
+                title: l10n.enpRecordRequestTitle,
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.others),
+              ),
             ),
+            if (detail != null && detail.referenceNo.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.xs,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    detail.referenceNo,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppSemanticColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
             Expanded(
               child: QRefreshable(
                 onRefresh: () async {
@@ -195,7 +223,7 @@ class _EnpRecordRequestDetailScreenState
                     AppSpacing.xl,
                   ),
                   children: detail == null
-                      ? _placeholder(theme, async, l10n)
+                      ? _placeholder(async, l10n)
                       : _content(context, detail, others, l10n),
                 ),
               ),
@@ -219,37 +247,21 @@ class _EnpRecordRequestDetailScreenState
   }
 
   List<Widget> _placeholder(
-    ThemeData theme,
     AsyncValue<RecordRequestDetail> async,
     AppL10n l10n,
   ) {
     if (async.hasError) {
       return <Widget>[
-        const SizedBox(height: AppSpacing.xl),
-        Center(
-          child: Text(
-            enpError(async.error!),
-            key: const Key('record-detail-error'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppSurfaces.formError,
-            ),
-          ),
-        ),
-        Center(
-          child: TextButton(
-            onPressed: () => ref.invalidate(
-              enpRecordRequestDetailProvider(widget.requestId),
-            ),
-            child: Text(l10n.enpRrDetailRetry),
+        QPageErrorState(
+          message: enpError(async.error!),
+          onRetry: () => ref.invalidate(
+            enpRecordRequestDetailProvider(widget.requestId),
           ),
         ),
       ];
     }
-    return const <Widget>[
-      QSkeletonBlock(height: 120),
-      SizedBox(height: AppSpacing.md),
-      QSkeletonRows(count: 4),
+    return <Widget>[
+      QPageLoadingState(label: l10n.enpRecordRequestTitle),
     ];
   }
 

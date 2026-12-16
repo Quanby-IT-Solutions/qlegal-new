@@ -183,33 +183,65 @@ class _EnpBillingAccountsScreenState
       enpBillingAccountsProvider,
     );
     final bool readOnly = _readOnly;
-    return EnpToolsScaffold(
-      title: context.l10n.enpMoreBilling,
-      actions: <Widget>[
-        if (!readOnly)
-          EnpRoundAction(
-            key: const Key('enp-bill-grant'),
-            icon: Icons.add,
-            label: EnpToolsStrings.billGrant(l10n),
-            onTap: _grant,
-          ),
-      ],
-      body: QRefreshable(
-        onRefresh: _refresh,
-        child: accounts.when(
-          loading: () => ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: enpToolsPagePadding,
-            children: const <Widget>[QSkeletonRows(count: 4)],
-          ),
-          error: (Object e, _) => EnpToolsError(
-            error: e,
-            onRetry: () async {
-              ref.invalidate(enpBillingModeProvider);
-              ref.invalidate(enpBillingAccountsProvider);
-            },
-          ),
-          data: (List<EnpBillingAccount> all) => _list(context, all, readOnly),
+    final ThemeData theme = Theme.of(context);
+    return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: QPageHeader.pushed(
+                title: l10n.enpMoreBilling,
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.others),
+                trailing: readOnly
+                    ? null
+                    : QHeaderIconButton(
+                        key: const Key('enp-bill-grant'),
+                        icon: Icons.add,
+                        tooltip: EnpToolsStrings.billGrant(l10n),
+                        onPressed: _grant,
+                      ),
+              ),
+            ),
+            Expanded(
+              child: QRefreshable(
+                onRefresh: _refresh,
+                child: accounts.when(
+                  loading: () => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: enpToolsPagePadding,
+                    children: const <Widget>[
+                      QPageListSkeleton(groups: 1, rowsPerGroup: 4),
+                    ],
+                  ),
+                  error: (Object e, _) => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: <Widget>[
+                      QPageErrorState(
+                        message: enpError(e),
+                        onRetry: () async {
+                          ref.invalidate(enpBillingModeProvider);
+                          ref.invalidate(enpBillingAccountsProvider);
+                        },
+                      ),
+                    ],
+                  ),
+                  data: (List<EnpBillingAccount> all) =>
+                      _list(context, all, readOnly),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -246,40 +278,38 @@ class _EnpBillingAccountsScreenState
         ),
         const SizedBox(height: AppSpacing.sm),
         if (all.isEmpty)
-          SizedBox(
-            height: 380,
-            child: EnpToolsEmpty(
-              key: const Key('enp-bill-empty'),
-              icon: Icons.business_outlined,
-              title: EnpToolsStrings.billEmpty(l10n),
-              hint: readOnly
-                  ? EnpToolsStrings.billFirmEmptyHint(l10n)
-                  : EnpToolsStrings.billEmptyHint(l10n),
-              actionLabel: readOnly ? null : EnpToolsStrings.billGrant(l10n),
-              onAction: readOnly ? null : _grant,
-            ),
+          QPageEmptyState(
+            key: const Key('enp-bill-empty'),
+            icon: Icons.business_outlined,
+            title: EnpToolsStrings.billEmpty(l10n),
+            hint: readOnly
+                ? EnpToolsStrings.billFirmEmptyHint(l10n)
+                : l10n.enpBillEmptyHint,
+            actionLabel: readOnly ? null : EnpToolsStrings.billGrant(l10n),
+            onAction: readOnly ? null : _grant,
           )
         else if (rows.isEmpty)
-          SizedBox(
-            height: 240,
-            child: EnpToolsEmpty(
-              key: const Key('enp-bill-no-match'),
-              icon: Icons.search_off,
-              title: EnpToolsStrings.noMatch(l10n),
-              actionLabel: EnpToolsStrings.clearFilters(l10n),
-              onAction: () async => setState(() {
-                _query = '';
-                _status = null;
-                _retainer = _RetainerFilter.any;
-                _sort = _Sort.name;
-              }),
-            ),
+          QPageEmptyState(
+            key: const Key('enp-bill-no-match'),
+            icon: Icons.search_off,
+            title: EnpToolsStrings.noMatch(l10n),
+            hint: EnpToolsStrings.billEmptyHint(l10n),
+            actionLabel: EnpToolsStrings.clearFilters(l10n),
+            onAction: () => setState(() {
+              _query = '';
+              _status = null;
+              _retainer = _RetainerFilter.any;
+              _sort = _Sort.name;
+            }),
           )
         else
-          for (final EnpBillingAccount a in rows) ...<Widget>[
-            _AccountRow(account: a),
-            const SizedBox(height: AppSpacing.xs),
-          ],
+          QSoftGroup(
+            dividerInset: AppSpacing.md,
+            children: <Widget>[
+              for (final EnpBillingAccount a in rows)
+                _AccountRow(account: a),
+            ],
+          ),
       ],
     );
   }
@@ -301,6 +331,7 @@ class _AccountRow extends StatelessWidget {
         : '${enpPeso(ret.remainingPhp)} ${EnpToolsStrings.billRemaining(l10n)}';
     return QEntityRow(
       key: Key('enp-bill-row-${account.id}'),
+      embedded: true,
       title: account.companyName,
       detail: detail,
       leadingIcon: Icons.business_outlined,

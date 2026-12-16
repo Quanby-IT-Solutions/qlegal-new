@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
@@ -61,104 +63,144 @@ class EnpQreditsScreen extends ConsumerWidget {
     final AsyncValue<EnpQreditBalance> balance = ref.watch(
       enpQreditBalanceProvider,
     );
-    return EnpToolsScaffold(
-      title: context.l10n.enpMoreQredits,
-      body: QRefreshable(
-        onRefresh: () async {
-          ref.invalidate(enpQreditBalanceProvider);
-          try {
-            await ref.read(enpQreditBalanceProvider.future);
-          } catch (_) {}
-        },
-        child: balance.when(
-          loading: () => ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: enpToolsPagePadding,
-            children: <Widget>[QSkeletonKpi(cells: 3)],
-          ),
-          error: (Object e, _) => EnpToolsError(
-            error: e,
-            onRetry: () async => ref.invalidate(enpQreditBalanceProvider),
-          ),
-          data: (EnpQreditBalance b) => ListView(
-            key: const Key('enp-qredits-body'),
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: enpToolsPagePadding,
-            children: <Widget>[
-              QSoftCard(
-                key: const Key('enp-qredits-balance'),
-                child: Semantics(
-                  container: true,
-                  label: '${EnpToolsStrings.qrAvailable(l10n)}: ${b.available}',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    final ThemeData theme = Theme.of(context);
+    return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: QPageHeader.pushed(
+                title: l10n.enpMoreQredits,
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.others),
+              ),
+            ),
+            Expanded(
+              child: QRefreshable(
+                onRefresh: () async {
+                  ref.invalidate(enpQreditBalanceProvider);
+                  try {
+                    await ref.read(enpQreditBalanceProvider.future);
+                  } catch (_) {}
+                },
+                child: balance.when(
+                  loading: () => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: enpToolsPagePadding,
                     children: <Widget>[
-                      Text(
-                        EnpToolsStrings.qrAvailable(l10n),
-                        style: Theme.of(context).textTheme.bodySmall,
+                      QPageLoadingState(label: l10n.enpMoreQredits),
+                    ],
+                  ),
+                  error: (Object e, _) => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: <Widget>[
+                      QPageErrorState(
+                        message: enpError(e),
+                        onRetry: () async =>
+                            ref.invalidate(enpQreditBalanceProvider),
                       ),
-                      Text(
-                        '${b.available}',
-                        key: const Key('enp-qredits-available'),
-                        style: Theme.of(context).textTheme.displaySmall
-                            ?.copyWith(
-                              color: AppPalette.navy,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const <FontFeature>[
-                                FontFeature.tabularFigures(),
+                    ],
+                  ),
+                  data: (EnpQreditBalance b) => ListView(
+                    key: const Key('enp-qredits-body'),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: enpToolsPagePadding,
+                    children: <Widget>[
+                      QSoftCard(
+                        key: const Key('enp-qredits-balance'),
+                        child: Semantics(
+                          container: true,
+                          label:
+                              '${EnpToolsStrings.qrAvailable(l10n)}: ${b.available}',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                EnpToolsStrings.qrAvailable(l10n),
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              Text(
+                                '${b.available}',
+                                key: const Key('enp-qredits-available'),
+                                style: theme.textTheme.displaySmall?.copyWith(
+                                  color: AppPalette.navy,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const <FontFeature>[
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              if (b.pendingApproval > 0) ...<Widget>[
+                                const SizedBox(height: AppSpacing.sm),
+                                _Note(
+                                  key: const Key('enp-qredits-pending'),
+                                  icon: Icons.hourglass_empty,
+                                  title:
+                                      '${EnpToolsStrings.qrPending(l10n)}: ${b.pendingApproval}',
+                                  body: EnpToolsStrings.qrPendingNote(l10n),
+                                ),
                               ],
-                            ),
+                              if (b.debt > 0) ...<Widget>[
+                                const SizedBox(height: AppSpacing.xs),
+                                _Note(
+                                  key: const Key('enp-qredits-debt'),
+                                  icon: Icons.warning_amber_rounded,
+                                  title:
+                                      '${EnpToolsStrings.qrDebt(l10n)}: ${b.debt}',
+                                  body: EnpToolsStrings.qrDebtNote(l10n),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
-                      if (b.pendingApproval > 0) ...<Widget>[
-                        const SizedBox(height: AppSpacing.sm),
-                        _Note(
-                          key: const Key('enp-qredits-pending'),
-                          icon: Icons.hourglass_empty,
-                          title:
-                              '${EnpToolsStrings.qrPending(l10n)}: ${b.pendingApproval}',
-                          body: EnpToolsStrings.qrPendingNote(l10n),
+                      const SizedBox(height: AppSpacing.sm),
+                      QSoftGroup(
+                        dividerInset: AppSpacing.md,
+                        children: <Widget>[
+                          ListTile(
+                            key: const Key('enp-qredits-buy'),
+                            leading: const Icon(Icons.add_card_outlined),
+                            title: Text(EnpToolsStrings.qrBuy(l10n)),
+                            trailing: QStatusBadge(
+                              label: EnpToolsStrings.qrAvailableSoon(l10n),
+                              tone: QStatusTone.neutral,
+                            ),
+                            enabled: false,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      QButton.primary(
+                        key: const Key('enp-qredits-redeem'),
+                        label: EnpToolsStrings.qrRedeemAction(l10n),
+                        icon: Icons.confirmation_number_outlined,
+                        onPressed: () => _redeem(context, ref),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        EnpToolsStrings.qrRedeemSub(l10n),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppSemanticColors.textSecondary,
                         ),
-                      ],
-                      if (b.debt > 0) ...<Widget>[
-                        const SizedBox(height: AppSpacing.xs),
-                        _Note(
-                          key: const Key('enp-qredits-debt'),
-                          icon: Icons.warning_amber_rounded,
-                          title: '${EnpToolsStrings.qrDebt(l10n)}: ${b.debt}',
-                          body: EnpToolsStrings.qrDebtNote(l10n),
-                        ),
-                      ],
+                      ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              QSoftGroup(
-                dividerInset: AppSpacing.md,
-                children: <Widget>[
-                  ListTile(
-                    key: const Key('enp-qredits-buy'),
-                    leading: const Icon(Icons.add_card_outlined),
-                    title: Text(EnpToolsStrings.qrBuy(l10n)),
-                    trailing: QStatusBadge(
-                      label: EnpToolsStrings.qrAvailableSoon(l10n),
-                      tone: QStatusTone.neutral,
-                    ),
-                    enabled: false,
-                  ),
-                  ListTile(
-                    key: const Key('enp-qredits-redeem'),
-                    minTileHeight: AppSizing.minTouchTarget,
-                    leading: const Icon(Icons.confirmation_number_outlined),
-                    title: Text(EnpToolsStrings.qrRedeem(l10n)),
-                    subtitle: Text(EnpToolsStrings.qrRedeemSub(l10n)),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _redeem(context, ref),
-                  ),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
