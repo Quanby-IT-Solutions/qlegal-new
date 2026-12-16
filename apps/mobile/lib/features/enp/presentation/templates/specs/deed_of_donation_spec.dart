@@ -188,7 +188,18 @@ List<DocBlock> _document(Values v) => <DocBlock>[
     f(v, 'executionDay'),
     t(' personally appeared the following:'),
   ]),
-  para(<Seg>[t('Name        Government ID        Date/Place Issued')]),
+  docTable(<DocRow>[
+    <DocCell>[
+      cellText('Name', bold: true),
+      cellText('Government ID', bold: true),
+      cellText('Date/Place Issued', bold: true),
+    ],
+    <DocCell>[
+      cellText('_____________'),
+      cellText('_____________'),
+      cellText('_____________'),
+    ],
+  ]),
   para(<Seg>[
     t(
       'all known to me and to me known to be the same persons who executed the foregoing '

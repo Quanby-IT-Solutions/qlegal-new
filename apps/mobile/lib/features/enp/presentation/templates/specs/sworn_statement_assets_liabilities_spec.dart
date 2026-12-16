@@ -28,7 +28,12 @@ TemplateSpec swornStatementAssetsLiabilitiesNetWorthSpec() => TemplateSpec(
   steps: const <TStep>[
     TStep('Declarant', <TSection>[
       TSection('Statement', <TItem>[
-        TField('asOfDate', 'As Of Date'),
+        TField(
+          'asOfDate',
+          'As Of Date',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField(
           'filingType',
           'Filing Type',
@@ -58,7 +63,12 @@ TemplateSpec swornStatementAssetsLiabilitiesNetWorthSpec() => TemplateSpec(
       TSection('Unmarried Children', <TItem>[
         TGroup('householdChildren', 'Child', <TField>[
           TField('name', 'Name'),
-          TField('dateOfBirth', 'Date of Birth'),
+          TField(
+            'dateOfBirth',
+            'Date of Birth',
+            type: TFieldType.date,
+            dateFormat: TDateFormat.long,
+          ),
           TField('age', 'Age'),
         ], max: 20),
       ]),
@@ -105,7 +115,12 @@ TemplateSpec swornStatementAssetsLiabilitiesNetWorthSpec() => TemplateSpec(
             'natureOfBusinessInterest',
             'Nature of Business Interest/Financial Connection',
           ),
-          TField('dateOfAcquisition', 'Date of Acquisition'),
+          TField(
+            'dateOfAcquisition',
+            'Date of Acquisition',
+            type: TFieldType.date,
+            dateFormat: TDateFormat.long,
+          ),
         ], max: 20),
       ]),
       TSection('Relatives in Government Service', <TItem>[
@@ -119,13 +134,28 @@ TemplateSpec swornStatementAssetsLiabilitiesNetWorthSpec() => TemplateSpec(
     ]),
     TStep('Signing and oath', <TSection>[
       TSection('Statement and IDs', <TItem>[
-        TField('statementDate', 'Statement Date'),
+        TField(
+          'statementDate',
+          'Statement Date',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField('declarantGovIdType', 'Declarant ID Type'),
         TField('declarantGovIdNo', 'Declarant ID No.'),
-        TField('declarantGovIdDateIssued', 'Declarant ID Date Issued'),
+        TField(
+          'declarantGovIdDateIssued',
+          'Declarant ID Date Issued',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField('spouseGovIdType', 'Spouse ID Type'),
         TField('spouseGovIdNo', 'Spouse ID No.'),
-        TField('spouseGovIdDateIssued', 'Spouse ID Date Issued'),
+        TField(
+          'spouseGovIdDateIssued',
+          'Spouse ID Date Issued',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
       ]),
       TSection('Subscribed and sworn', <TItem>[
         TField(
@@ -238,22 +268,25 @@ String _filingLabel(String value) => switch (value) {
   _ => 'Not Applicable',
 };
 
-/// One table row as a line of blanks, cells divided by a bar.
-DocBlock _row(Values v, String group, int i, List<String> keys) {
+DocRow _dataRow(Values v, String group, int i, List<String> keys) {
   final Map<String, String> row = gv(v, group)[i];
-  final List<Seg> segs = <Seg>[];
-  for (int k = 0; k < keys.length; k++) {
-    if (k > 0) segs.add(t('  |  '));
-    segs.add(
-      fv('$group.$i.${keys[k]}', row[keys[k]] ?? '', fallback: '______'),
-    );
-  }
-  return item(segs);
+  return <DocCell>[
+    for (final String k in keys)
+      cell(<Seg>[
+        fv('$group.$i.$k', row[k] ?? '', fallback: '______'),
+      ]),
+  ];
 }
 
-List<DocBlock> _rowsOf(Values v, String group, List<String> keys) => <DocBlock>[
-  for (int i = 0; i < gv(v, group).length; i++) _row(v, group, i, keys),
-];
+DocBlock _tableOf(
+  Values v,
+  String group,
+  List<String> headers,
+  List<String> keys,
+) => docTable(<DocRow>[
+  <DocCell>[for (final String h in headers) cellText(h, bold: true)],
+  for (int i = 0; i < gv(v, group).length; i++) _dataRow(v, group, i, keys),
+]);
 
 List<DocBlock> _document(Values v) {
   return <DocBlock>[
@@ -311,29 +344,39 @@ List<DocBlock> _document(Values v) {
     heading(
       "UNMARRIED CHILDREN BELOW EIGHTEEN (18) YEARS OF AGE LIVING IN DECLARANT'S HOUSEHOLD",
     ),
-    small(<Seg>[tb('Name  |  Date of Birth  |  Age')]),
-    ..._rowsOf(v, 'householdChildren', _childKeys),
+    _tableOf(v, 'householdChildren', <String>[
+      'Name',
+      'Date of Birth',
+      'Age',
+    ], _childKeys),
     spacer,
     heading('ASSETS, LIABILITIES AND NET WORTH'),
     para(<Seg>[tb('1. Assets')]),
     para(<Seg>[ti('a. Real Properties')]),
-    small(<Seg>[
-      tb(
-        'Description  |  Kind  |  Exact Location  |  Assessed Value  |  Current Fair '
-        'Market Value  |  Year  |  Mode  |  Acquisition Cost',
-      ),
-    ]),
-    ..._rowsOf(v, 'realProperties', _realKeys),
+    _tableOf(v, 'realProperties', <String>[
+      'Description',
+      'Kind',
+      'Exact Location',
+      'Assessed Value',
+      'Current Fair Market Value',
+      'Year',
+      'Mode',
+      'Acquisition Cost',
+    ], _realKeys),
     para(<Seg>[t('Subtotal: '), f(v, 'totalAssets', fallback: '__________')]),
     para(<Seg>[ti('b. Personal Properties')]),
-    small(<Seg>[
-      tb('Description  |  Year Acquired  |  Acquisition Cost/Amount'),
-    ]),
-    ..._rowsOf(v, 'personalProperties', _personalKeys),
+    _tableOf(v, 'personalProperties', <String>[
+      'Description',
+      'Year Acquired',
+      'Acquisition Cost/Amount',
+    ], _personalKeys),
     para(<Seg>[t('Subtotal: '), f(v, 'totalAssets', fallback: '__________')]),
     para(<Seg>[tb('2. Liabilities')]),
-    small(<Seg>[tb('Nature  |  Name of Creditors  |  Outstanding Balance')]),
-    ..._rowsOf(v, 'liabilities', _liabilityKeys),
+    _tableOf(v, 'liabilities', <String>[
+      'Nature',
+      'Name of Creditors',
+      'Outstanding Balance',
+    ], _liabilityKeys),
     para(<Seg>[
       t('Total Liabilities: '),
       f(v, 'totalLiabilities', fallback: '__________'),
@@ -344,21 +387,20 @@ List<DocBlock> _document(Values v) {
     ]),
     spacer,
     heading('BUSINESS INTERESTS AND FINANCIAL CONNECTIONS'),
-    small(<Seg>[
-      tb(
-        'Name of Entity/Business Enterprise  |  Business Address  |  Nature of Business '
-        'Interest/Financial Connection  |  Date of Acquisition',
-      ),
-    ]),
-    ..._rowsOf(v, 'businessInterests', _businessKeys),
+    _tableOf(v, 'businessInterests', <String>[
+      'Name of Entity/Business Enterprise',
+      'Business Address',
+      'Nature of Business Interest/Financial Connection',
+      'Date of Acquisition',
+    ], _businessKeys),
     spacer,
     heading('RELATIVES IN THE GOVERNMENT SERVICE'),
-    small(<Seg>[
-      tb(
-        'Name of Relative  |  Relationship  |  Position  |  Name of Agency/Office and Address',
-      ),
-    ]),
-    ..._rowsOf(v, 'relativesInGovernmentService', _relativeKeys),
+    _tableOf(v, 'relativesInGovernmentService', <String>[
+      'Name of Relative',
+      'Relationship',
+      'Position',
+      'Name of Agency/Office and Address',
+    ], _relativeKeys),
     spacer,
     para(<Seg>[
       t(

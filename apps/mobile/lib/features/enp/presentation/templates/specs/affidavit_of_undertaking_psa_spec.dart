@@ -110,7 +110,13 @@ affidavitOfUndertakingPsaBirthMarriageCertificateSpec() => TemplateSpec(
     ]),
     const TStep('Filing and undertaking', <TSection>[
       TSection('Filing and undertaking', <TItem>[
-        TField('filingDate', 'Filing Date', hint: 'e.g. June 10, 2026'),
+        TField(
+          'filingDate',
+          'Filing Date',
+          hint: 'e.g. June 10, 2026',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField(
           'filingOfficeType',
           'Filing Office Type',
@@ -263,27 +269,37 @@ List<DocBlock> _document(Values v) {
       ),
     ]),
     if (showCorrections) ...<DocBlock>[
-      small(<Seg>[tb('Category  |  Incorrect Entry  |  Correct Entry')]),
-      for (int i = 0; i < rows.length; i++)
-        small(<Seg>[
-          fv(
-            'correctionRows.$i.category',
-            rows[i]['category'] ?? '',
-            fallback: '______________',
-          ),
-          t('  |  '),
-          fv(
-            'correctionRows.$i.incorrectEntry',
-            rows[i]['incorrectEntry'] ?? '',
-            fallback: '______________',
-          ),
-          t('  |  '),
-          fv(
-            'correctionRows.$i.correctEntry',
-            rows[i]['correctEntry'] ?? '',
-            fallback: '______________',
-          ),
-        ]),
+      docTable(<DocRow>[
+        <DocCell>[
+          cellText('Category', bold: true),
+          cellText('Incorrect Entry', bold: true),
+          cellText('Correct Entry', bold: true),
+        ],
+        for (int i = 0; i < rows.length; i++)
+          <DocCell>[
+            cell(<Seg>[
+              fv(
+                'correctionRows.$i.category',
+                rows[i]['category'] ?? '',
+                fallback: '______________',
+              ),
+            ]),
+            cell(<Seg>[
+              fv(
+                'correctionRows.$i.incorrectEntry',
+                rows[i]['incorrectEntry'] ?? '',
+                fallback: '______________',
+              ),
+            ]),
+            cell(<Seg>[
+              fv(
+                'correctionRows.$i.correctEntry',
+                rows[i]['correctEntry'] ?? '',
+                fallback: '______________',
+              ),
+            ]),
+          ],
+      ]),
     ],
     item(<Seg>[
       tb('3. '),

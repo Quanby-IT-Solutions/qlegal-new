@@ -193,6 +193,7 @@ class TemplatesClient {
     String id, {
     String? title,
     String? description,
+    String? contentHtml,
   }) async => PersonalTemplate.fromJson(
     Map<String, dynamic>.from(
       (await _dio.patch<Object?>(
@@ -200,6 +201,7 @@ class TemplatesClient {
             data: <String, dynamic>{
               'title': ?title,
               'description': ?description,
+              'contentHtml': ?contentHtml,
             },
           )).data!
           as Map,

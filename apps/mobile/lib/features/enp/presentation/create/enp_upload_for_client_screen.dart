@@ -21,13 +21,20 @@ import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
+/// A file already on disk to pre-attach (Templates → Use in Upload for client).
+class InitialUploadFile {
+  const InitialUploadFile({required this.name, required this.path});
+  final String name;
+  final String path;
+}
+
 /// One attachment while it uploads, and after.
 class _Attachment {
-  _Attachment(this.name, this.path);
+  _Attachment(this.name, this.path, {this.uploading = true});
 
   final String name;
   final String path;
-  bool uploading = true;
+  bool uploading;
   String? error;
   UploadedClientFile? uploaded;
 }
@@ -40,7 +47,15 @@ class _Attachment {
 /// 3. Set quote and send: the existing [EnpQuoteSheet], which ends in
 ///    `POST /document-review-requests/enp/upload-with-quote`.
 class EnpUploadForClientScreen extends ConsumerStatefulWidget {
-  const EnpUploadForClientScreen({super.key, @visibleForTesting this.pick});
+  const EnpUploadForClientScreen({
+    super.key,
+    this.initialFiles = const <InitialUploadFile>[],
+    @visibleForTesting this.pick,
+  });
+
+  /// Files already prepared (e.g. a filled template PDF). Shown as attachments; they
+  /// upload once a client is chosen.
+  final List<InitialUploadFile> initialFiles;
 
   /// Replaces the file picker in tests.
   final Future<List<PlatformFile>> Function()? pick;
@@ -66,6 +81,14 @@ class _EnpUploadForClientScreenState
   String? _banner;
 
   @override
+  void initState() {
+    super.initState();
+    for (final InitialUploadFile f in widget.initialFiles) {
+      _attachments.add(_Attachment(f.name, f.path, uploading: false));
+    }
+  }
+
+  @override
   void dispose() {
     _title.dispose();
     _note.dispose();
@@ -84,14 +107,37 @@ class _EnpUploadForClientScreenState
   Future<void> _pickClient() async {
     final EnpClientOption? picked = await showEnpClientPicker(context);
     if (picked == null || !mounted) return;
+    final bool switched = _client != null && _client!.id != picked.id;
     setState(() {
-      if (_client?.id != picked.id) {
-        _attachments.clear();
+      if (switched) {
+        // Keep constructor-provided files; drop only user-picked uploads.
+        _attachments.removeWhere(
+          (_Attachment a) =>
+              !widget.initialFiles.any(
+                (InitialUploadFile f) => f.path == a.path,
+              ),
+        );
+        for (final _Attachment a in _attachments) {
+          a.uploaded = null;
+          a.uploading = false;
+          a.error = null;
+        }
         _drafts.clear();
       }
       _client = picked;
       _banner = null;
     });
+    await _uploadPending(picked);
+  }
+
+  Future<void> _uploadPending(EnpClientOption client) async {
+    final List<_Attachment> pending = <_Attachment>[
+      for (final _Attachment a in _attachments)
+        if (a.uploaded == null && a.error == null) a,
+    ];
+    for (final _Attachment a in pending) {
+      await _upload(a, client);
+    }
   }
 
   Future<void> _addDocuments() async {
@@ -741,7 +787,9 @@ class _AttachmentRow extends StatelessWidget {
         ? UploadForClientStrings.uploading
         : attachment.error != null
         ? UploadForClientStrings.uploadFailed
-        : UploadForClientStrings.uploaded;
+        : attachment.uploaded != null
+        ? UploadForClientStrings.uploaded
+        : 'Attached — choose a client to upload';
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,

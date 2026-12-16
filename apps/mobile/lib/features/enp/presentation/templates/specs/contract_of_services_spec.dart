@@ -405,15 +405,17 @@ List<DocBlock> _document(Values v) {
       f(v, 'ackMonthYear'),
       t(', personally appeared:'),
     ]),
-    para(<Seg>[
-      tb('Name        Proof of Identity        Type of Proof Presented'),
-    ]),
-    para(<Seg>[
-      f(v, 'personName'),
-      t('        '),
-      f(v, 'proofOfIdentity'),
-      t('        '),
-      f(v, 'typeOfProofPresented'),
+    docTable(<DocRow>[
+      <DocCell>[
+        cellText('Name', bold: true),
+        cellText('Proof of Identity', bold: true),
+        cellText('Type of Proof Presented', bold: true),
+      ],
+      <DocCell>[
+        cell(<Seg>[f(v, 'personName')]),
+        cell(<Seg>[f(v, 'proofOfIdentity')]),
+        cell(<Seg>[f(v, 'typeOfProofPresented')]),
+      ],
     ]),
     para(<Seg>[
       t(

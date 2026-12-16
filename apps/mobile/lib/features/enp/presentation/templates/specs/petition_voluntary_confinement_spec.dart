@@ -55,8 +55,18 @@ TemplateSpec petitionForVoluntaryConfinementTreatmentSpec() => TemplateSpec(
     ]),
     TStep('Application and rehabilitation', <TSection>[
       TSection('Application and examination', <TItem>[
-        TField('applicationDate', 'Application Date'),
-        TField('examinationDate', 'Examination Date'),
+        TField(
+          'applicationDate',
+          'Application Date',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
+        TField(
+          'examinationDate',
+          'Examination Date',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField('doctorName', 'Doctor Name'),
       ]),
       TSection('Rehabilitation', <TItem>[

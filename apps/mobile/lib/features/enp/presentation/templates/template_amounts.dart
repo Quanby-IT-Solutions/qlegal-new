@@ -211,3 +211,24 @@ DateTime? parseDeedDate(String text) {
   );
   return d.month == month + 1 ? d : null;
 }
+
+/// A long date many web editors store as free text: `June 12, 2026`.
+String formatLongDate(DateTime d) => '${_months[d.month - 1]} ${d.day}, ${d.year}';
+
+DateTime? parseLongDate(String text) {
+  final RegExpMatch? m = RegExp(
+    r'^([a-z]+)\s+(\d{1,2}),?\s+(\d{4})$',
+    caseSensitive: false,
+  ).firstMatch(text.trim());
+  if (m == null) return null;
+  final int month = _months.indexWhere(
+    (String n) => n.toLowerCase() == m.group(1)!.toLowerCase(),
+  );
+  if (month < 0) return null;
+  final DateTime d = DateTime(
+    int.parse(m.group(3)!),
+    month + 1,
+    int.parse(m.group(2)!),
+  );
+  return d.month == month + 1 ? d : null;
+}

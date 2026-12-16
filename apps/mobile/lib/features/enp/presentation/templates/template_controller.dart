@@ -204,9 +204,11 @@ class TemplateFillController extends ChangeNotifier {
   String? _validate(TField f, String value) {
     if (f.required && value.trim().isEmpty) return TemplatesStrings.required;
     if (f.type == TFieldType.date && value.trim().isNotEmpty) {
-      final bool ok = f.dateFormat == TDateFormat.iso
-          ? parseIsoDate(value) != null
-          : parseDeedDate(value) != null;
+      final bool ok = switch (f.dateFormat) {
+        TDateFormat.iso => parseIsoDate(value) != null,
+        TDateFormat.deed => parseDeedDate(value) != null,
+        TDateFormat.long => parseLongDate(value) != null,
+      };
       if (!ok) return TemplatesStrings.invalidDate;
     }
     return null;
