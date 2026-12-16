@@ -940,8 +940,8 @@ export function DocumentReviewCard({
 											? "Awaiting client acceptance"
 											: "Quote ready for your review"
 										: isEnp
-											? ctcPaymentUi.phase === "proof_submitted"
-												? "Review the submitted proof"
+											? ctcPaymentUi.phase === "proof_submitted" || externalPaymentPending
+												? "Client submitted proof of payment"
 												: "Awaiting client payment"
 											: "Quote ready for your review"}
 								</p>

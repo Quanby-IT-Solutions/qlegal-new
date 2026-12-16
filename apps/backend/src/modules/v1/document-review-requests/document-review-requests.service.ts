@@ -8995,6 +8995,12 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 		let expired = 0
 		for (const row of rows) {
 			try {
+				// A submitted GCash/bank proof (or a checkout still in flight) freezes the payment
+				// window; a paid quote is finished by the appointment quote-expiry sweep instead.
+				if (row.quoteAppointmentId) {
+					const hold = await this.quoteExternalPayment.quoteExpiryHold(row.quoteAppointmentId)
+					if (hold) continue
+				}
 				await this.releaseUploadToOpenPool(row, {
 					previousEnpUserId: row.enpUserId,
 					clientNotice: `The quote expired because it was not paid within ${formatQuotePaymentWindow(QUOTE_PAYMENT_WINDOW_MINUTES)}.`,

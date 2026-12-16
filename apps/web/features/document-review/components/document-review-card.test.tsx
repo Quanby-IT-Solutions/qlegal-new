@@ -204,6 +204,27 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
 	})
 
+	it("tells the ENP when the client submitted proof of payment", () => {
+		paymentStatusMock.data = {
+			paid: false,
+			externalPayment: { proofStatus: "submitted" },
+		}
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					quoteAppointmentId: "apt_1",
+					quotePaymentChannel: "external",
+					quoteTotalPhp: 1500,
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Client submitted proof of payment")).toBeVisible()
+		expect(screen.queryByText("Awaiting client payment")).toBeNull()
+	})
+
 	it("does not offer a payment deadline when nothing is due on the platform", () => {
 		render(
 			<DocumentReviewCard
