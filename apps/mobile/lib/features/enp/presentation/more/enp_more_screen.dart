@@ -139,7 +139,7 @@ class EnpMoreScreen extends ConsumerWidget {
                   key: const Key('enp-more-notifications'),
                   icon: Icons.notifications_none,
                   title: l10n.enpMoreNotifications,
-                  onTap: () => context.go(AppRoutes.notifications),
+                  onTap: () => push(AppRoutes.notifications),
                 ),
                 _Row(
                   key: const Key('enp-more-billing'),
@@ -178,7 +178,7 @@ class EnpMoreScreen extends ConsumerWidget {
                   key: const Key('enp-more-help'),
                   icon: Icons.help_outline,
                   title: l10n.enpMoreHelp,
-                  onTap: () => context.go(AppRoutes.help),
+                  onTap: () => push(AppRoutes.help),
                 ),
                 _Row(
                   key: const Key('enp-more-settings'),
@@ -214,7 +214,7 @@ class EnpMoreScreen extends ConsumerWidget {
     );
   }
 
-  /// The web document verifier, as the dashboard's own row opens it.
+  /// The web document verifier in an in-app browser tab (ENP-014 / R-19).
   Future<void> _openVerifier(BuildContext context) async {
     final Uri uri = Uri.parse(
       AppConfig.webPortalUrl,
@@ -222,6 +222,7 @@ class EnpMoreScreen extends ConsumerWidget {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final String failed = context.l10n.enpMoreVerifierFailed;
     try {
+      if (await launchUrl(uri, mode: LaunchMode.inAppBrowserView)) return;
       if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
     } on Object {
       // Fall through to the message.
