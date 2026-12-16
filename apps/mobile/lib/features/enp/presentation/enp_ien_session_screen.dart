@@ -66,6 +66,8 @@ class EnpIenSessionScreen extends ConsumerStatefulWidget {
 }
 
 class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
+  AppL10n get l10n => context.l10n;
+
   List<IenDocumentRow> _rows = const [];
   Map<String, IenProject> _projects = const {};
   EnpRecord? _review;
@@ -343,9 +345,9 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
                   _prepareStep(),
                 ],
                 if (_rows.isNotEmpty) ...[
-                  const IenSectionLabel(IenStrings.beforeYouStart),
+                  IenSectionLabel(IenStrings.beforeYouStart(l10n)),
                   _checklistCard(),
-                  IenSectionLabel(IenStrings.documentsHeading(_rows.length)),
+                  IenSectionLabel(IenStrings.documentsHeading(l10n, _rows.length)),
                   _documents(),
                   Padding(
                     padding: const EdgeInsets.only(
@@ -353,7 +355,7 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
                       top: AppSpacing.sm,
                     ),
                     child: Text(
-                      IenStrings.hubFootnote,
+                      IenStrings.hubFootnote(l10n),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppSemanticColors.textSecondary,
                       ),
@@ -384,7 +386,7 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
                     child: Text(
                       first == null
                           ? l10n.enpIenCompletedDone
-                          : IenStrings.continueWith(first.title),
+                          : IenStrings.continueWith(l10n, first.title),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
@@ -451,7 +453,7 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
                     ),
                   ),
                 Text(
-                  IenStrings.summaryLine(_rows.length, witnesses),
+                  IenStrings.summaryLine(l10n, _rows.length, witnesses),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: AppSemanticColors.textSecondary,
                   ),
@@ -538,16 +540,16 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
                 ? Icons.check_circle_outline
                 : Icons.error_outline,
             ok: edst == null ? null : edstDone,
-            title: edstDone ? IenStrings.edstSaved : IenStrings.edstUnknown,
+            title: edstDone ? IenStrings.edstSaved(l10n) : IenStrings.edstUnknown(l10n),
             subtitle: edst == null
                 ? null
                 : edstDocs.isEmpty
-                ? IenStrings.edstNone
+                ? IenStrings.edstNone(l10n)
                 : edstDone
                 ? '${edstDocs.length} receipts · reviewed'
-                : IenStrings.edstPending,
+                : IenStrings.edstPending(l10n),
             action: edst != null && !edstDone && edst.editable
-                ? IenStrings.actionAdd
+                ? IenStrings.actionAdd(l10n)
                 : null,
             onAction: edst == null ? null : () => _enterReceipts(edst),
           ),
@@ -558,13 +560,13 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
               ? Icons.check_circle_outline
               : Icons.error_outline,
           ok: _checklist.liveness,
-          title: IenStrings.livenessTitle,
+          title: IenStrings.livenessTitle(l10n),
           subtitle: _checklist.liveness == null
               ? null
               : _checklist.liveness!
-              ? IenStrings.livenessDone
-              : IenStrings.livenessPending,
-          action: _checklist.liveness == false ? IenStrings.actionStart : null,
+              ? IenStrings.livenessDone(l10n)
+              : IenStrings.livenessPending(l10n),
+          action: _checklist.liveness == false ? IenStrings.actionStart(l10n) : null,
           onAction: _startingLiveness ? null : _startLiveness,
         ),
         _checkRow(
@@ -572,14 +574,14 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
               ? Icons.check_circle_outline
               : Icons.location_off_outlined,
           ok: anyPrepared ? _checklist.anchorFresh : null,
-          title: IenStrings.locationTitle,
+          title: IenStrings.locationTitle(l10n),
           subtitle: !anyPrepared
-              ? IenStrings.locationNeedsPrepare
+              ? IenStrings.locationNeedsPrepare(l10n)
               : _checklist.anchorFresh == true
-              ? IenStrings.locationSet
-              : IenStrings.locationPending,
+              ? IenStrings.locationSet(l10n)
+              : IenStrings.locationPending(l10n),
           action: anyPrepared && _checklist.anchorFresh != true
-              ? IenStrings.actionSet
+              ? IenStrings.actionSet(l10n)
               : null,
           onAction: () {
             final prepared = _rows.firstWhere(
@@ -676,10 +678,10 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
         : (l10n.enpIenStatusWaiting, IenCalloutTone.warning);
     final stepText = progress == null
         ? null
-        : IenStrings.stepOf(
+        : IenStrings.stepOf(l10n, 
             progress.stepNumber,
             IenDocProgress.total,
-            progress.label,
+            progress.label(l10n),
           );
     return Semantics(
       button: true,

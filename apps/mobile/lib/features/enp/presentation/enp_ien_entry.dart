@@ -43,6 +43,8 @@ class EnpIenEntry extends ConsumerStatefulWidget {
 }
 
 class _EnpIenEntryState extends ConsumerState<EnpIenEntry> {
+  AppL10n get l10n => context.l10n;
+
   EdstDocuments? _edst;
   bool _failed = false;
 
@@ -153,8 +155,8 @@ class _EnpIenEntryState extends ConsumerState<EnpIenEntry> {
                 ),
               ),
               if (ready)
-                const IenPill(
-                  label: IenStrings.entryReady,
+                IenPill(
+                  label: IenStrings.entryReady(l10n),
                   tone: IenCalloutTone.success,
                   icon: Icons.check,
                 ),
