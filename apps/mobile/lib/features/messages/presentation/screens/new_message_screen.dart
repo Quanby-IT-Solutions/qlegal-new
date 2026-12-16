@@ -179,7 +179,7 @@ class _PeerRow extends StatelessWidget {
     final String? tag = peer.supportTag?.trim();
     final bool hasTag = tag != null && tag.isNotEmpty;
 
-    return QCard(
+    return QSoftCard(
       onTap: onTap,
       semanticLabel: hasTag ? '${peer.name}. $tag' : peer.name,
       child: Row(
@@ -190,7 +190,7 @@ class _PeerRow extends StatelessWidget {
               height: AppSizing.minTouchTarget,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
+                color: theme.colorScheme.surfaceContainerLowest,
                 borderRadius: AppRadius.mdAll,
               ),
               child: Icon(
