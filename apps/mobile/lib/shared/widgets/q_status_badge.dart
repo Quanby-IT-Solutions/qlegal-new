@@ -31,6 +31,49 @@ class QStatusBadge extends StatelessWidget {
   /// `LayoutBuilder`, which cannot sit under an `IntrinsicHeight`.
   final bool wordSafe;
 
+  /// An ENP record status (`open`, `pending`, `quote_sent`, `confirmed`, `in_session`,
+  /// `completed`, `cancelled`, ...) drawn with the tone [enpTone] maps it to, so every ENP
+  /// list shows the same status the same way (ENP spec §6.1).
+  factory QStatusBadge.enp({
+    Key? key,
+    required String label,
+    required String status,
+    bool wordSafe = true,
+  }) => QStatusBadge(
+    key: key,
+    label: label,
+    tone: enpTone(status),
+    wordSafe: wordSafe,
+    icon: switch (status.trim().toLowerCase()) {
+      'cancelled' || 'canceled' => Icons.cancel_outlined,
+      _ => null,
+    },
+  );
+
+  /// The tone of an ENP record status. Unknown values read as neutral, never as success.
+  static QStatusTone enpTone(String status) =>
+      switch (status.trim().toLowerCase().replaceAll(' ', '_')) {
+        'open' ||
+        'available' ||
+        'accepted' ||
+        'confirmed' ||
+        'approved' ||
+        'in_session' ||
+        'ongoing' => QStatusTone.inProgress,
+        'pending' ||
+        'awaiting' ||
+        'quote_sent' ||
+        'quoted' ||
+        'payment_pending' => QStatusTone.warning,
+        'completed' ||
+        'ended' ||
+        'notarized' ||
+        'synced' ||
+        'paid' => QStatusTone.success,
+        'rejected' || 'declined' || 'failed' || 'void' => QStatusTone.error,
+        _ => QStatusTone.neutral,
+      };
+
   /// Replaces the tone's icon where the tone's own would misread (PAL-132: a cancelled
   /// request sharing the neutral clock reads as pending). Null keeps the tone's icon.
   final IconData? icon;
