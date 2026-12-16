@@ -1,3 +1,4 @@
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/enp/data/enp_ien_session.dart';
 import 'package:mobile/features/enp/presentation/ien/ien_strings.dart';
 
@@ -20,7 +21,7 @@ class IenDocProgress {
   /// The 1-based number of the step the document is at.
   int get stepNumber => (done + 1).clamp(1, total);
 
-  String get label => IenStrings.stepTitles[stepNumber - 1];
+  String label(AppL10n l10n) => IenStrings.stepTitles(l10n)[stepNumber - 1];
 }
 
 /// Derives [IenDocProgress]. Pure: the same inputs always give the same answer.
