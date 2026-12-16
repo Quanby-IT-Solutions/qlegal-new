@@ -71,15 +71,9 @@ class EnpRecord {
     return '$documentFallback · $short';
   }
 
-  static String _stripDocExt(String name) => name
-      .replaceAll(RegExp(r'\.(pdf|docx?)$', caseSensitive: false), '')
-      .trim();
+  static String _stripDocExt(String name) => enpStripDocExt(name);
 
-  static bool _looksLikeRawFileId(String value) {
-    final String v = value.replaceAll(RegExp(r'[\s\-_]'), '');
-    if (v.length < 20) return false;
-    return RegExp(r'^[0-9a-fA-F]+$').hasMatch(v);
-  }
+  static bool _looksLikeRawFileId(String value) => enpLooksLikeRawFileId(value);
 
   String get status => text('status');
   String get clientName => text('clientName');
@@ -243,6 +237,34 @@ int enpBookedUpcomingCount(Iterable<EnpRecord> appointments, DateTime now) =>
               a.status == 'confirmed' || a.status == 'in_session',
         )
         .length;
+
+String enpStripDocExt(String name) => name
+    .replaceAll(RegExp(r'\.(pdf|docx?)$', caseSensitive: false), '')
+    .trim();
+
+/// True for long hex / UUID-like file-object ids (ENP-004).
+bool enpLooksLikeRawFileId(String value) {
+  final String v = enpStripDocExt(
+    value,
+  ).replaceAll(RegExp(r'[\s\-_]'), '');
+  if (v.length < 20) return false;
+  return RegExp(r'^[0-9a-fA-F]+$').hasMatch(v);
+}
+
+/// Real name when usable; otherwise `Document ·` + last 6 of an id (ENP-004).
+String enpFriendlyDocumentLabel(
+  String? raw, {
+  String fallback = 'Document',
+  String? idHint,
+}) {
+  final String name = enpStripDocExt((raw ?? '').trim());
+  if (name.isNotEmpty && !enpLooksLikeRawFileId(name)) return name;
+  final String idSource = (idHint ?? name).trim();
+  final String id = idSource.replaceAll(RegExp(r'[\s\-_]'), '');
+  if (id.isEmpty) return fallback;
+  final String short = id.length <= 6 ? id : id.substring(id.length - 6);
+  return '$fallback · $short';
+}
 
 /// The web's `CTC_STAGE_LABELS`.
 const _ctcStageLabels = <String, String>{

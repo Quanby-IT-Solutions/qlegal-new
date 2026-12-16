@@ -279,11 +279,39 @@ String _friendlyChatPreview(
 }) {
   final String preview = raw?.trim() ?? '';
   if (preview.isEmpty) return fallback;
-  final String hex = preview.replaceAll(RegExp(r'[\s\-_]'), '');
-  if (hex.length >= 20 && RegExp(r'^[0-9a-fA-F]+$').hasMatch(hex)) {
-    return attachmentLabel;
+
+  String shortLabel(String token) {
+    final String id = token
+        .replaceAll(RegExp(r'\.(pdf|docx?)$', caseSensitive: false), '')
+        .replaceAll(RegExp(r'[\s\-_]'), '');
+    if (id.isEmpty) return attachmentLabel;
+    final String short = id.length <= 6 ? id : id.substring(id.length - 6);
+    return '$attachmentLabel · $short';
   }
-  return preview;
+
+  // ENP-004: redact UUID / long-hex tokens *inside* a longer QChat preview
+  // (e.g. "Notarized document ready <uuid> Notarization mode: …").
+  String cleaned = preview.replaceAllMapped(
+    RegExp(
+      r'\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+      r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:\.(?:pdf|docx?))?\b',
+      caseSensitive: false,
+    ),
+    (Match m) => shortLabel(m.group(0)!),
+  );
+  cleaned = cleaned.replaceAllMapped(
+    RegExp(r'\b[0-9a-fA-F]{20,}(?:\.(?:pdf|docx?))?\b', caseSensitive: false),
+    (Match m) => shortLabel(m.group(0)!),
+  );
+
+  final String stripped = cleaned
+      .replaceAll(RegExp(r'\.(pdf|docx?)$', caseSensitive: false), '')
+      .trim();
+  final String hex = stripped.replaceAll(RegExp(r'[\s\-_]'), '');
+  if (hex.length >= 20 && RegExp(r'^[0-9a-fA-F]+$').hasMatch(hex)) {
+    return shortLabel(cleaned);
+  }
+  return cleaned;
 }
 
 class _ConversationRow extends StatelessWidget {
@@ -310,7 +338,8 @@ class _ConversationRow extends StatelessWidget {
     final String preview = _friendlyChatPreview(
       conversation.safePreview,
       fallback: l10n.msgNoPreview,
-      attachmentLabel: l10n.msgAttachmentUnnamed,
+      // ENP-004: Document · last6 (same short-title style as appointments).
+      attachmentLabel: l10n.enpApptsDocument,
     );
     final String? stamp = conversation.lastMessageAt == null
         ? null

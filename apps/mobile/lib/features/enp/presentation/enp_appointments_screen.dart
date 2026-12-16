@@ -1252,7 +1252,13 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: Text(
-                f['displayName'] as String? ?? context.l10n.enpApptsDocument,
+                // ENP-004: review detail filename — Document · last6, not a raw id.
+                enpFriendlyDocumentLabel(
+                  f['displayName'] as String? ??
+                      f['documentName'] as String?,
+                  fallback: context.l10n.enpApptsDocument,
+                  idHint: f['id'] as String? ?? f['fileId'] as String?,
+                ),
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
