@@ -48,6 +48,8 @@ export 'package:mobile/shared/widgets/q_trust_grid.dart';
 export 'package:mobile/shared/widgets/q_entity_row.dart';
 export 'package:mobile/shared/widgets/q_form_field.dart';
 export 'package:mobile/shared/widgets/q_kpi_card.dart';
+export 'package:mobile/shared/widgets/q_page_header.dart';
+export 'package:mobile/shared/widgets/q_page_state.dart';
 export 'package:mobile/shared/widgets/q_search_filter.dart';
 export 'package:mobile/shared/widgets/q_skeleton.dart';
 export 'package:mobile/shared/widgets/q_soft_card.dart';
