@@ -57,6 +57,8 @@ class MessagesScreen extends StatefulWidget {
 }
 
 class _MessagesScreenState extends State<MessagesScreen> {
+  AppL10n get l10n => context.l10n;
+
   String _query = '';
 
   /// False = All (non-archived); true = Archived. Matches web's All / Archived segment.
@@ -140,21 +142,21 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
                       if (all.isNotEmpty) ...<Widget>[
                         QSearchFilterBar(
-                          hint: QChatStrings.searchHint,
+                          hint: QChatStrings.searchHint(l10n),
                           onChanged: (String v) => setState(() => _query = v),
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         SegmentedButton<bool>(
                           key: const Key('qchat-segments'),
                           showSelectedIcon: false,
-                          segments: const <ButtonSegment<bool>>[
+                          segments: <ButtonSegment<bool>>[
                             ButtonSegment<bool>(
                               value: false,
-                              label: Text(QChatStrings.segmentAll),
+                              label: Text(QChatStrings.segmentAll(l10n)),
                             ),
                             ButtonSegment<bool>(
                               value: true,
-                              label: Text(QChatStrings.segmentArchived),
+                              label: Text(QChatStrings.segmentArchived(l10n)),
                             ),
                           ],
                           selected: <bool>{_archivedOnly},
@@ -173,10 +175,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         QGuidanceSlot(
                           key: const Key('qchat-no-match'),
                           message: _archivedOnly && _query.trim().isEmpty
-                              ? QChatStrings.noArchived
-                              : QChatStrings.noMatch,
+                              ? QChatStrings.noArchived(l10n)
+                              : QChatStrings.noMatch(l10n),
                           action: QButton.secondary(
-                            label: QChatStrings.clearFilters,
+                            label: QChatStrings.clearFilters(l10n),
                             onPressed: () async => setState(() {
                               _query = '';
                               _archivedOnly = false;
