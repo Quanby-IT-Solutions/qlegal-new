@@ -18273,24 +18273,6 @@ abstract class AppL10n {
   /// **'Clear'**
   String get clientFilterClear;
 
-  /// Client redesign filter sheet: applies the selection; count is how many items match it.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{See 1 result} other{See {count} results}}'**
-  String clientFilterSeeResults(int count);
-
-  /// Client redesign filter sheet: shows the rest of a long section.
-  ///
-  /// In en, this message translates to:
-  /// **'See more'**
-  String get clientFilterSeeMore;
-
-  /// Client redesign filter sheet: collapses a long section again.
-  ///
-  /// In en, this message translates to:
-  /// **'See less'**
-  String get clientFilterSeeLess;
-
   /// Client redesign: Our ENPs filter section for ENP or lawyer.
   ///
   /// In en, this message translates to:
@@ -18327,12 +18309,6 @@ abstract class AppL10n {
   /// **'Date'**
   String get requestsFilterDate;
 
-  /// Client Requests date filter: scheduled after now.
-  ///
-  /// In en, this message translates to:
-  /// **'Upcoming'**
-  String get requestsDateUpcoming;
-
   /// Client Requests date filter: today in Philippine time.
   ///
   /// In en, this message translates to:
@@ -18344,12 +18320,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'This week'**
   String get requestsDateThisWeek;
-
-  /// Client Requests date filter: before now.
-  ///
-  /// In en, this message translates to:
-  /// **'Past'**
-  String get requestsDatePast;
 
   /// Client Requests filter section: online or in person.
   ///
@@ -18380,6 +18350,72 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Not assigned yet'**
   String get requestsNotAssigned;
+
+  /// Client redesign filter sheet: applies the selection and closes the sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get clientFilterSearch;
+
+  /// Client Requests status filter group: waiting for a notary or lawyer, or being checked.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get requestsStatusGroupWaiting;
+
+  /// Client Requests status filter group: a quote was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote'**
+  String get requestsStatusGroupQuote;
+
+  /// Client Requests status filter group: booked, or invited to sign.
+  ///
+  /// In en, this message translates to:
+  /// **'Booked'**
+  String get requestsStatusGroupBooked;
+
+  /// Client Requests status filter group: in session, or ready to sign.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get requestsStatusGroupReady;
+
+  /// Client Requests status filter group: notarized or consultation complete.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get requestsStatusGroupCompleted;
+
+  /// Client Requests status filter group: session ended, time passed, or expired.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get requestsStatusGroupEnded;
+
+  /// Client Requests status filter group: cancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get requestsStatusGroupCancelled;
+
+  /// Client Home greeting card, first line, before noon (local time). The first name is on the line below.
+  ///
+  /// In en, this message translates to:
+  /// **'Good morning,'**
+  String get clientHomeGreetingMorning;
+
+  /// Client Home greeting card, first line, from noon to 18:00 (local time). The first name is on the line below.
+  ///
+  /// In en, this message translates to:
+  /// **'Good afternoon,'**
+  String get clientHomeGreetingAfternoon;
+
+  /// Client Home greeting card, first line, from 18:00 (local time). The first name is on the line below.
+  ///
+  /// In en, this message translates to:
+  /// **'Good evening,'**
+  String get clientHomeGreetingEvening;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

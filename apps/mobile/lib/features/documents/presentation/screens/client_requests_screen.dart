@@ -18,31 +18,81 @@ import 'package:mobile/features/session/domain/session_path.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The Date section of the Requests filter.
-enum RequestDateFilter { upcoming, today, thisWeek, past }
+/// The Date section of the Requests filter.
+enum RequestDateFilter { today, thisWeek }
 
 /// The Session mode section of the Requests filter, from the appointment's
-/// `sessionMode` (a hybrid reads as the client's own appearance).
+/// session mode (a hybrid reads as the client's own appearance).
 enum RequestModeFilter { online, inPerson }
 
-/// The Status section, in the order its chips show: one chip per real status the
-/// client list can hold ([PlainStatus.filterGroup], so "unknown" is "being checked").
-const List<PlainStatus> requestStatusFilters = <PlainStatus>[
-  PlainStatus.waitingForNotary,
-  PlainStatus.quoteReady,
-  PlainStatus.offersReady,
-  PlainStatus.consultationBooked,
-  PlainStatus.sessionLive,
-  PlainStatus.sessionEnded,
-  PlainStatus.sessionEndedUnnotarized,
-  PlainStatus.notarized,
-  PlainStatus.consultationComplete,
-  PlainStatus.cancelled,
-  PlainStatus.readyToSign,
-  PlainStatus.invitedToSign,
-  PlainStatus.expired,
-  PlainStatus.beingChecked,
-  PlainStatus.needsAnotherCopy,
-];
+/// A grouped chip in the Status section of the Requests filter. The cards themselves
+/// keep their own per-status labels.
+enum RequestStatusGroup {
+  waiting,
+  quote,
+  booked,
+  ready,
+  completed,
+  ended,
+  cancelled;
+
+  /// The statuses this chip matches ([PlainStatus.filterGroup], so "unknown" is
+  /// "being checked"). Open-pool bidding no longer exists, so a leftover
+  /// [PlainStatus.offersReady] reads as a quote.
+  Set<PlainStatus> get statuses => switch (this) {
+    waiting => const <PlainStatus>{
+      PlainStatus.waitingForNotary,
+      PlainStatus.beingChecked,
+      PlainStatus.needsAnotherCopy,
+    },
+    quote => const <PlainStatus>{
+      PlainStatus.quoteReady,
+      PlainStatus.offersReady,
+    },
+    booked => const <PlainStatus>{
+      PlainStatus.consultationBooked,
+      PlainStatus.invitedToSign,
+    },
+    ready => const <PlainStatus>{
+      PlainStatus.sessionLive,
+      PlainStatus.readyToSign,
+    },
+    completed => const <PlainStatus>{
+      PlainStatus.notarized,
+      PlainStatus.consultationComplete,
+    },
+    ended => const <PlainStatus>{
+      PlainStatus.sessionEndedUnnotarized,
+      PlainStatus.sessionEnded,
+      PlainStatus.expired,
+    },
+    cancelled => const <PlainStatus>{PlainStatus.cancelled},
+  };
+
+  String labelOf(AppL10n l10n) => switch (this) {
+    waiting => l10n.requestsStatusGroupWaiting,
+    quote => l10n.requestsStatusGroupQuote,
+    booked => l10n.requestsStatusGroupBooked,
+    ready => l10n.requestsStatusGroupReady,
+    completed => l10n.requestsStatusGroupCompleted,
+    ended => l10n.requestsStatusGroupEnded,
+    cancelled => l10n.requestsStatusGroupCancelled,
+  };
+}
+
+/// The Status chips each tab shows, in order.
+///
+/// Booked is consultation-only: consultationBooked comes only from a consultation's
+/// pending or confirmed stage, and invitedToSign is not produced for the client list.
+/// Every other group can occur for both: a consultation can be waiting for a quote,
+/// in session, ended or cancelled like a notarisation.
+List<RequestStatusGroup> requestStatusGroupsFor(AppointmentPurpose tab) =>
+    <RequestStatusGroup>[
+      for (final RequestStatusGroup g in RequestStatusGroup.values)
+        if (g != RequestStatusGroup.booked ||
+            tab == AppointmentPurpose.consultation)
+          g,
+    ];
 
 /// The request's session mode for the filter, or null when it has none (an upload with
 /// no appointment yet).
@@ -64,7 +114,6 @@ bool _dateMatches(RequestDateFilter filter, DateTime at, DateTime now) {
   final DateTime day = manilaDay(at);
   final DateTime today = manilaDay(now);
   return switch (filter) {
-    RequestDateFilter.upcoming => at.isAfter(now),
     RequestDateFilter.today => day == today,
     // Monday to Sunday, in Philippine time.
     RequestDateFilter.thisWeek => () {
@@ -72,7 +121,6 @@ bool _dateMatches(RequestDateFilter filter, DateTime at, DateTime now) {
       return !day.isBefore(monday) &&
           day.isBefore(monday.add(const Duration(days: 7)));
     }(),
-    RequestDateFilter.past => at.isBefore(now),
   };
 }
 
@@ -84,7 +132,10 @@ bool requestMatchesFilter(
   required DateTime now,
 }) {
   final Set<Object> statuses = selection['status'] ?? const <Object>{};
-  if (statuses.isNotEmpty && !statuses.contains(d.status.filterGroup)) {
+  if (statuses.isNotEmpty &&
+      !statuses.whereType<RequestStatusGroup>().any(
+        (RequestStatusGroup g) => g.statuses.contains(d.status.filterGroup),
+      )) {
     return false;
   }
   final Set<Object> dates = selection['date'] ?? const <Object>{};
@@ -151,7 +202,7 @@ bool requestMatchesFilter(
   ),
 };
 
-/// The client's Requests tab (client redesign): the shared top bar, a "Requests" title,
+/// The client's Requests tab (client redesign): the shared top bar titled "Requests",
 /// the filter button and search, the Notarization | Consultation tab, and compact
 /// request cards.
 class ClientRequestsScreen extends StatefulWidget {
@@ -265,18 +316,18 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
       context,
       key: const Key('requests-filter-sheet'),
       initial: _filters,
-      countFor: (ClientFilterSelection s) => _rows(s).length,
       sections: <ClientFilterSection>[
         ClientFilterSection(
           id: 'status',
           title: l10n.requestsFilterStatus,
-          collapsedCount: 10,
           options: <ClientFilterOption>[
-            for (final PlainStatus status in requestStatusFilters)
+            for (final RequestStatusGroup group in requestStatusGroupsFor(
+              _openTab,
+            ))
               ClientFilterOption(
-                key: Key('requests-filter-status-${status.name}'),
-                value: status,
-                label: status.chipLabelOf(l10n),
+                key: Key('requests-filter-status-${group.name}'),
+                value: group,
+                label: group.labelOf(l10n),
               ),
           ],
         ),
@@ -289,10 +340,8 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
                 key: Key('requests-filter-date-${date.name}'),
                 value: date,
                 label: switch (date) {
-                  RequestDateFilter.upcoming => l10n.requestsDateUpcoming,
                   RequestDateFilter.today => l10n.requestsDateToday,
                   RequestDateFilter.thisWeek => l10n.requestsDateThisWeek,
-                  RequestDateFilter.past => l10n.requestsDatePast,
                 },
               ),
           ],
@@ -333,21 +382,10 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
 
     final List<Widget> header = <Widget>[
       ClientTopBar(
+        title: l10n.requestsTitle,
         onScanQr: widget.onScanQr,
         onOpenNotifications: widget.onOpenNotifications,
         unread: widget.unreadNotifications,
-      ),
-      const SizedBox(height: AppSpacing.md),
-      Semantics(
-        header: true,
-        child: Text(
-          l10n.requestsTitle,
-          key: const Key('requests-title'),
-          style: theme.textTheme.headlineSmall?.copyWith(
-            color: AppPalette.navy,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
       ),
       const SizedBox(height: 12),
       Row(
@@ -357,8 +395,8 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
             tooltip: l10n.requestsFilter,
             icon: Icons.tune,
             onPressed: widget.loading ? null : _openFilter,
-            dot: filterCount > 0,
-            dotKey: const Key('requests-filter-dot'),
+            badgeCount: filterCount,
+            badgeKey: const Key('requests-filter-badge'),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -388,7 +426,18 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
       const SizedBox(height: 12),
       RequestPurposeTabs(
         selected: tab,
-        onSelected: (AppointmentPurpose p) => setState(() => _tab = p),
+        onSelected: (AppointmentPurpose p) => setState(() {
+          _tab = p;
+          // Drop status chips the new tab does not offer.
+          final Set<Object>? picked = _filters['status'];
+          if (picked != null) {
+            final Set<RequestStatusGroup> offered = requestStatusGroupsFor(
+              p,
+            ).toSet();
+            picked.removeWhere((Object v) => !offered.contains(v));
+            if (picked.isEmpty) _filters.remove('status');
+          }
+        }),
       ),
       const SizedBox(height: 14),
       if (_list.isStale && !widget.loading) ...<Widget>[

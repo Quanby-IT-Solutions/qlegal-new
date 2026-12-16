@@ -164,7 +164,9 @@ void main() {
           matching: find.byType(DecoratedBox),
         ),
       );
-      expect((box.decoration as BoxDecoration).color, lightGrey);
+      final Color pillColour = (box.decoration as BoxDecoration).color!;
+      expect(pillColour.withValues(alpha: 1), lightGrey);
+      expect(pillColour.a, inInclusiveRange(0.6, 0.7));
       final Rect pill = tester.getRect(find.byKey(QClientNavBar.indicatorKey));
       expect(pill.contains(tester.getCenter(find.text('QChat'))), isTrue);
 
@@ -233,7 +235,7 @@ void main() {
   });
 
   testWidgets(
-    'frosted material: blur and a translucent near-white fill, no fade',
+    'clear glass: blur, a faint white fill and a thin white border, no fade',
     (WidgetTester tester) async {
       await pump(tester);
       final List<BackdropFilter> blurs = tester
@@ -263,7 +265,9 @@ void main() {
             d.decoration as BoxDecoration,
       ];
       final Color fillColour = fills.last.color!;
-      expect(fillColour.a, inInclusiveRange(0.7, 0.8));
+      expect(fillColour.a, inInclusiveRange(0.2, 0.3));
+      final BorderSide side = fills.last.border!.top;
+      expect(side.color.a, closeTo(0.4, 0.01));
       expect(find.byKey(const Key('client-nav-fade')), findsNothing);
       expect(find.byKey(const Key('client-nav-notch')), findsNothing);
     },

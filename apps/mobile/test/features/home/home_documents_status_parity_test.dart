@@ -127,7 +127,9 @@ void main() {
       expect(badge.label, l10n.docStatusSessionLive);
       expect(badge.label, isNot(l10n.statusInProgress));
       expect(badge.tone, PlainStatus.sessionLive.tone);
-      expect(find.text(l10n.docStatusSessionLiveDetail), findsOneWidget);
+      // Option A5: the row is one line, so the detail sentence under the status is gone;
+      // the pill still says the live session in words.
+      expect(find.text(l10n.docStatusSessionLiveDetail), findsNothing);
     });
 
     testWidgets('a quote waiting on Home says so too', (

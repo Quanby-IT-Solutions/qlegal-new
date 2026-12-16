@@ -17,7 +17,12 @@ class ClientTopBar extends StatelessWidget {
     required this.onScanQr,
     required this.onOpenNotifications,
     required this.unread,
+    this.title,
   });
+
+  /// Shown in place of the notario.ph logo, as a page heading (the Requests page).
+  /// Null keeps the logo (Home).
+  final String? title;
 
   final QAction? onScanQr;
   final QAction? onOpenNotifications;
@@ -34,11 +39,26 @@ class ClientTopBar extends StatelessWidget {
         Expanded(
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: QBrandLockup(
-              key: const Key('home-logo'),
-              height: 36,
-              semantics: QImageSemantics.informative(l10n.appTitle),
-            ),
+            child: title == null
+                ? QBrandLockup(
+                    key: const Key('home-logo'),
+                    height: 36,
+                    semantics: QImageSemantics.informative(l10n.appTitle),
+                  )
+                : Semantics(
+                    header: true,
+                    child: Text(
+                      title!,
+                      key: const Key('client-top-bar-title'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(
+                            color: AppPalette.navy,
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                  ),
           ),
         ),
         if (onScanQr != null)
@@ -83,6 +103,8 @@ class ClientRoundButton extends StatelessWidget {
     required this.onPressed,
     this.dot = false,
     this.dotKey = const Key('home-notifications-dot'),
+    this.badgeCount = 0,
+    this.badgeKey,
   });
 
   final String tooltip;
@@ -90,6 +112,11 @@ class ClientRoundButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool dot;
   final Key dotKey;
+
+  /// Shown in a small red circle with white text at the top right, instead of the dot.
+  /// 0 shows nothing.
+  final int badgeCount;
+  final Key? badgeKey;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -104,7 +131,13 @@ class ClientRoundButton extends StatelessWidget {
           icon: Icon(icon, color: AppPalette.navy),
         ),
       ),
-      if (dot)
+      if (badgeCount > 0)
+        Positioned(
+          top: -2,
+          right: -2,
+          child: ClientCountBadge(key: badgeKey, count: badgeCount),
+        )
+      else if (dot)
         Positioned(
           top: 10,
           right: 11,
@@ -120,5 +153,34 @@ class ClientRoundButton extends StatelessWidget {
           ),
         ),
     ],
+  );
+}
+
+/// A small red circle with a white count: how many filters are active.
+class ClientCountBadge extends StatelessWidget {
+  const ClientCountBadge({super.key, required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: AppPalette.accentRed,
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: AppPalette.white, width: 1.5),
+    ),
+    child: Text(
+      count > 99 ? '99+' : count.toString(),
+      textScaler: TextScaler.noScaling,
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        color: AppPalette.white,
+        fontSize: 10,
+        fontWeight: FontWeight.w700,
+        height: 1,
+      ),
+    ),
   );
 }

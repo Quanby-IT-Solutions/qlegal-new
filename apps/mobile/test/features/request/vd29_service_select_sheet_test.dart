@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/home/presentation/widgets/verification_required_sheet.dart';
+import 'package:mobile/features/request/presentation/widgets/client_service_speed_dial.dart';
 import 'package:mobile/features/request/presentation/widgets/service_fan_overlay.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
@@ -289,83 +291,119 @@ void main() {
     );
   });
 
-  testWidgets('mockup v4: rows stack Notarize, Consultation, Notarial request, '
-      'equal widths, about 56 tall, no rotation, centred', (
+  // Vencent: the + opens a speed dial instead of the cards.
+  testWidgets('speed dial: Notarization, Consultation, Notarial request stack '
+      'above the X, circles centred on its axis, labels to the left', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester);
     await openFromPlus(tester);
-    final List<Rect> rects = <Rect>[
-      for (final String name in <String>[
-        'notarize',
-        'consultation',
-        'notarial-request',
-      ])
-        tester.getRect(find.byKey(Key('service-fan-$name'))),
+    expect(find.byType(ServiceFanOverlay), findsNothing);
+    expect(find.byType(ClientServiceSpeedDial), findsOneWidget);
+    final Rect x = tester.getRect(find.byKey(QClientNavBar.createKey));
+    const List<String> names = <String>[
+      'notarize',
+      'consultation',
+      'notarial-request',
     ];
-    final Size screen = tester.view.physicalSize / tester.view.devicePixelRatio;
-    for (int i = 0; i < rects.length; i++) {
-      final Rect r = rects[i];
-      expect(r.height, closeTo(56, 0.5));
-      expect(r.left, closeTo(24, 0.5));
-      expect(r.right, closeTo(screen.width - 24, 0.5));
-      expect(r.width, closeTo(rects.first.width, 0.5));
-      if (i > 0) {
-        // Stacked in order, 12 apart.
-        expect(r.top, closeTo(rects[i - 1].bottom + 12, 0.5));
-      }
-    }
-    // Vertically centred on the screen.
-    final double middle = (rects.first.top + rects.last.bottom) / 2;
-    expect(middle, closeTo(screen.height / 2, 1));
-    // No tilt: no rotation in the fan.
-    for (final Transform t in tester.widgetList<Transform>(
+    Rect iconOf(String name) => tester.getRect(
       find.descendant(
-        of: find.byType(ServiceFanOverlay),
-        matching: find.byType(Transform),
+        of: find.byKey(Key('service-fan-$name')),
+        matching: find.byType(Icon),
       ),
-    )) {
-      final Matrix4 m = t.transform;
-      expect(m.entry(1, 0), closeTo(0, 1e-9));
-      expect(m.entry(0, 1), closeTo(0, 1e-9));
+    );
+    final List<Rect> circles = <Rect>[for (final String n in names) iconOf(n)];
+    for (int i = 0; i < circles.length; i++) {
+      // Centred on the X's vertical axis, and above it.
+      expect(circles[i].center.dx, closeTo(x.center.dx, 0.5));
+      expect(circles[i].bottom, lessThan(x.top));
+      if (i > 0) expect(circles[i].top, greaterThan(circles[i - 1].bottom));
+      final Rect label = tester.getRect(
+        find
+            .descendant(
+              of: find.byKey(Key('service-fan-${names[i]}')),
+              matching: find.byType(Text),
+            )
+            .first,
+      );
+      expect(label.right, lessThan(circles[i].left));
     }
+    // The round icon buttons are about 40-48 wide.
+    final Rect button = tester.getRect(
+      find.descendant(
+        of: find.byKey(const Key('service-fan-notarize')),
+        matching: find.byType(InkWell),
+      ),
+    );
+    expect(button.width, closeTo(ClientServiceSpeedDial.optionSize, 0.5));
+    expect(button.height, closeTo(button.width, 0.5));
     expect(find.text('Notarize'), findsOneWidget);
     expect(find.text('Consultation'), findsOneWidget);
     expect(find.text('Notarial request'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right), findsNothing);
   });
 
-  testWidgets('mockup v4: chevrons on Notarize and Consultation only, and the '
-      'name sits left of the chevron', (WidgetTester tester) async {
+  testWidgets('speed dial: the blur covers the 4-tab capsule, and the X stays '
+      'sharp through a hole', (WidgetTester tester) async {
     await pumpShell(tester);
     await openFromPlus(tester);
-    for (final String name in <String>['notarize', 'consultation']) {
-      final Finder chevron = find.byKey(Key('service-fan-$name-chevron'));
-      expect(chevron, findsOneWidget);
-      final Rect row = tester.getRect(find.byKey(Key('service-fan-$name')));
-      final Rect c = tester.getRect(chevron);
-      expect(c.center.dx, greaterThan(row.center.dx));
-      final Rect label = tester.getRect(
-        find.descendant(
-          of: find.byKey(Key('service-fan-$name')),
-          matching: find.byType(Text),
-        ),
-      );
-      // Left-aligned, after the icon circle, before the chevron.
-      expect(label.left, lessThan(row.center.dx));
-      expect(label.left, greaterThan(row.left + 36));
-      expect(label.right, lessThanOrEqualTo(c.left));
-    }
-    expect(
-      find.byKey(const Key('service-fan-notarial-request-chevron')),
-      findsNothing,
+    final Rect scrim = tester.getRect(
+      find.byKey(const Key('service-fan-scrim')),
     );
+    final Rect capsule = tester.getRect(find.byKey(QClientNavBar.capsuleKey));
+    final Rect x = tester.getRect(find.byKey(QClientNavBar.createKey));
+    final Size screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(scrim, Rect.fromLTWH(0, 0, screen.width, screen.height));
+    expect(scrim.contains(capsule.center), isTrue);
+    // Painted above the nav bar: a tap on the capsule lands on the scrim.
+    final HitTestResult hit = tester.hitTestOnBinding(capsule.center);
+    final RenderObject scrimBox = tester.renderObject(
+      find.byKey(const Key('service-fan-scrim')),
+    );
+    expect(hit.path.any((HitTestEntry e) => e.target == scrimBox), isTrue);
+    final RenderObject capsuleBox = tester.renderObject(
+      find.byKey(QClientNavBar.capsuleKey),
+    );
+    expect(hit.path.any((HitTestEntry e) => e.target == capsuleBox), isFalse);
+    final ClipPath clip = tester.widget<ClipPath>(
+      find.byKey(ClientServiceSpeedDial.holeKey),
+    );
+    final Path path = clip.clipper!.getClip(scrim.size);
+    expect(path.contains(x.center), isFalse, reason: 'the X is in the hole');
+    expect(path.contains(capsule.center), isTrue, reason: 'capsule blurred');
+    expect(path.contains(const Offset(10, 10)), isTrue);
+    // The X is the nav bar's own button, still an X, and still closes.
     expect(
       find.descendant(
-        of: find.byKey(const Key('service-fan-notarial-request')),
-        matching: find.byIcon(Icons.chevron_right),
+        of: find.byKey(QClientNavBar.createKey),
+        matching: find.byIcon(Icons.close),
       ),
-      findsNothing,
+      findsOneWidget,
     );
+  });
+
+  testWidgets('speed dial: options fade and slide up in a stagger', (
+    WidgetTester tester,
+  ) async {
+    await pumpShell(tester);
+    await tester.tap(find.byKey(QClientNavBar.createKey));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    double opacityOf(String name) {
+      final Iterable<Opacity> all = tester.widgetList<Opacity>(
+        find.ancestor(
+          of: find.byKey(Key('service-fan-$name')),
+          matching: find.byType(Opacity),
+        ),
+      );
+      return all.first.opacity;
+    }
+
+    // Closest to the X leads.
+    expect(opacityOf('notarial-request'), greaterThan(opacityOf('notarize')));
+    await tester.pumpAndSettle();
+    expect(opacityOf('notarize'), 1);
+    expect(opacityOf('consultation'), 1);
   });
 
   testWidgets('Notarial request is disabled, shows Coming soon, taps do '
@@ -389,8 +427,13 @@ void main() {
       find.descendant(of: card, matching: find.byType(InkWell)),
     );
     expect(ink.onTap, isNull);
+    final GestureDetector label = tester.widget<GestureDetector>(
+      find.descendant(of: card, matching: find.byType(GestureDetector)).first,
+    );
+    expect(label.onTap, isNull);
     // The card key sits on its own Opacity.
-    expect(tester.widget<Opacity>(card).opacity, closeTo(0.45, 0.001));
+    // The speed dial draws the disabled option at 0.6.
+    expect(tester.widget<Opacity>(card).opacity, closeTo(0.6, 0.001));
     await tester.tap(card, warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);

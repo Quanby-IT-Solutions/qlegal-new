@@ -116,14 +116,23 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(const Key('home-logo')), findsOneWidget);
-      // No greeting, no location eyebrow, no search, no hero.
-      expect(find.textContaining('Good morning'), findsNothing);
+      // Option A5 brought the greeting card back, under the top bar. No location
+      // eyebrow, no search, no hero.
+      expect(find.text('Good morning,'), findsOneWidget);
+      final double greetingTop = tester
+          .getTopLeft(find.byKey(const Key('home-greeting')))
+          .dy;
+      expect(
+        tester.getBottomLeft(find.byKey(const Key('home-logo'))).dy,
+        lessThan(greetingTop),
+      );
       expect(find.textContaining('Anywhere in the Philippines'), findsNothing);
       expect(find.byType(TextField), findsNothing);
       expect(find.byKey(const Key('home-primary-action')), findsNothing);
       final double enpsTop = tester
           .getTopLeft(find.byKey(const Key('home-enps-header')))
           .dy;
+      expect(greetingTop, lessThan(enpsTop));
       final double recentTop = tester
           .getTopLeft(find.byKey(const Key('home-transactions-header')))
           .dy;
@@ -138,11 +147,16 @@ void main() {
 
       expect(find.text('Authorization Letter'), findsOneWidget);
       expect(find.textContaining('In Progress'), findsOneWidget);
+      // Option A5: a recent row is one line, the file name and its status pill. The
+      // plain-language status is the pill itself, not a state name and not a subtitle.
+      expect(find.textContaining('Waiting for notary'), findsNothing);
       expect(
-        find.textContaining('Waiting for notary'),
-        findsOneWidget,
-        reason:
-            'Annex A-2 says what is happening, not PENDING_NOTARY_ASSIGNMENT',
+        find.descendant(
+          of: find.byKey(const Key('home-recent-1')),
+          matching: find.byType(Text),
+        ),
+        findsNWidgets(2),
+        reason: 'the file name and the status pill, and no subtitle line',
       );
       expect(find.textContaining('Completed'), findsOneWidget);
     });
