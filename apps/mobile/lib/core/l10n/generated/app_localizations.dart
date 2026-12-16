@@ -18243,6 +18243,12 @@ abstract class AppL10n {
   /// **'Profile QR code'**
   String get bookSheetProfileQr;
 
+  /// Book sheet: shown beside the profile QR when the person has no bionote.
+  ///
+  /// In en, this message translates to:
+  /// **'No bionote'**
+  String get bookSheetNoBionote;
+
   /// Client home redesign: title of the page that shows a non notario.ph QR.
   ///
   /// In en, this message translates to:
@@ -18252,7 +18258,7 @@ abstract class AppL10n {
   /// Client home redesign: intro on the scanned content page.
   ///
   /// In en, this message translates to:
-  /// **'This code isn\'t a notario.ph link. Here\'s what it says:'**
+  /// **'This code doesn\'t open anything in the app. Here\'s what it says:'**
   String get qrContentBody;
 
   /// Client home redesign: copies the scanned content.

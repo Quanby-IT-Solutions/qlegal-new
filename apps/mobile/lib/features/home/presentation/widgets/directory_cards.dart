@@ -16,8 +16,6 @@ const Color kClientHomeBrandBlue = Color(0xFF1E5BD8);
 const Color kClientHomeRoundButton = Color(0xFFF1F3F7);
 
 const Color _onlineGreen = Color(0xFF22C55E);
-const Color _lawyerFill = Color(0xFFF1E9FE);
-const Color _lawyerInk = Color(0xFF6B3FA0);
 
 /// The API origin photo paths are resolved against.
 String _apiOrigin() {
@@ -154,7 +152,7 @@ class DirectoryChip extends StatelessWidget {
   }
 }
 
-/// "ENP" in light blue, or "Lawyer" in light purple.
+/// "ENP" in the success green, or "Lawyer" in the warning orange.
 class DirectoryRoleChip extends StatelessWidget {
   const DirectoryRoleChip({super.key, required this.person});
 
@@ -167,14 +165,14 @@ class DirectoryRoleChip extends StatelessWidget {
         ? DirectoryChip(
             key: const Key('directory-role-lawyer'),
             label: l10n.directoryRoleLawyer,
-            fill: _lawyerFill,
-            ink: _lawyerInk,
+            fill: AppSemanticColors.warningContainer,
+            ink: AppSemanticColors.warning,
           )
         : DirectoryChip(
             key: const Key('directory-role-enp'),
             label: l10n.directoryRoleEnp,
-            fill: AppPalette.lightBlue,
-            ink: AppPalette.royalBlue,
+            fill: AppSemanticColors.successContainer,
+            ink: AppSemanticColors.success,
           );
   }
 }
@@ -319,10 +317,7 @@ class HomeEnpCard extends StatelessWidget {
             alignment: WrapAlignment.center,
             spacing: 6,
             runSpacing: 6,
-            children: <Widget>[
-              DirectoryRoleChip(person: person),
-              DirectoryCityChip(city: person.city),
-            ],
+            children: <Widget>[DirectoryRoleChip(person: person)],
           ),
           const Spacer(),
           const SizedBox(height: 12),
