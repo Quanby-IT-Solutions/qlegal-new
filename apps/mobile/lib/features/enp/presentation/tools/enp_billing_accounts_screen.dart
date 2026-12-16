@@ -56,11 +56,18 @@ class _EnpBillingAccountsScreenState
   }
 
   Future<void> _refresh() async {
+    ref.invalidate(enpBillingModeProvider);
     ref.invalidate(enpBillingAccountsProvider);
     try {
       await ref.read(enpBillingAccountsProvider.future);
     } catch (_) {}
   }
+
+  bool get _readOnly =>
+      ref.watch(enpBillingModeProvider).asData?.value.readOnly ?? false;
+
+  bool get _useFirmApi =>
+      ref.watch(enpBillingModeProvider).asData?.value.useFirmApi ?? false;
 
   Future<void> _openFilter() async {
     String? status = _status;
@@ -159,6 +166,7 @@ class _EnpBillingAccountsScreenState
   }
 
   Future<void> _grant() async {
+    if (_readOnly) return;
     final bool? added = await showModalBottomSheet<bool>(
       context: context,
       useRootNavigator: true,
@@ -170,8 +178,10 @@ class _EnpBillingAccountsScreenState
           top: Radius.circular(AppRadius.sheet),
         ),
       ),
-      builder: (BuildContext sheet) =>
-          _GrantSheet(client: ref.read(enpToolsClientProvider)),
+      builder: (BuildContext sheet) => _GrantSheet(
+        client: ref.read(enpToolsClientProvider),
+        firm: _useFirmApi,
+      ),
     );
     if (added == true) {
       ref.invalidate(enpBillingAccountsProvider);
@@ -188,15 +198,17 @@ class _EnpBillingAccountsScreenState
     final AsyncValue<List<EnpBillingAccount>> accounts = ref.watch(
       enpBillingAccountsProvider,
     );
+    final bool readOnly = _readOnly;
     return EnpToolsScaffold(
       title: context.l10n.enpMoreBilling,
       actions: <Widget>[
-        EnpRoundAction(
-          key: const Key('enp-bill-grant'),
-          icon: Icons.add,
-          label: EnpToolsStrings.billGrant,
-          onTap: _grant,
-        ),
+        if (!readOnly)
+          EnpRoundAction(
+            key: const Key('enp-bill-grant'),
+            icon: Icons.add,
+            label: EnpToolsStrings.billGrant,
+            onTap: _grant,
+          ),
       ],
       body: QRefreshable(
         onRefresh: _refresh,
@@ -208,20 +220,37 @@ class _EnpBillingAccountsScreenState
           ),
           error: (Object e, _) => EnpToolsError(
             error: e,
-            onRetry: () async => ref.invalidate(enpBillingAccountsProvider),
+            onRetry: () async {
+              ref.invalidate(enpBillingModeProvider);
+              ref.invalidate(enpBillingAccountsProvider);
+            },
           ),
-          data: (List<EnpBillingAccount> all) => _list(context, all),
+          data: (List<EnpBillingAccount> all) => _list(context, all, readOnly),
         ),
       ),
     );
   }
 
-  Widget _list(BuildContext context, List<EnpBillingAccount> all) {
+  Widget _list(
+    BuildContext context,
+    List<EnpBillingAccount> all,
+    bool readOnly,
+  ) {
     final List<EnpBillingAccount> rows = _apply(all);
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: enpToolsPagePadding,
       children: <Widget>[
+        if (readOnly) ...<Widget>[
+          Text(
+            EnpToolsStrings.billFirmReadonly,
+            key: const Key('enp-bill-firm-note'),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         QSearchFilterBar(
           hint: EnpToolsStrings.billSearchHint,
           onChanged: (String v) => setState(() => _query = v),
@@ -236,9 +265,11 @@ class _EnpBillingAccountsScreenState
               key: const Key('enp-bill-empty'),
               icon: Icons.business_outlined,
               title: EnpToolsStrings.billEmpty,
-              hint: EnpToolsStrings.billEmptyHint,
-              actionLabel: EnpToolsStrings.billGrant,
-              onAction: _grant,
+              hint: readOnly
+                  ? EnpToolsStrings.billFirmEmptyHint
+                  : EnpToolsStrings.billEmptyHint,
+              actionLabel: readOnly ? null : EnpToolsStrings.billGrant,
+              onAction: readOnly ? null : _grant,
             ),
           )
         else if (rows.isEmpty)
@@ -303,9 +334,10 @@ class _AccountRow extends StatelessWidget {
 
 /// Grant a billing company: company name and optional notes, on the white form sheet.
 class _GrantSheet extends StatefulWidget {
-  const _GrantSheet({required this.client});
+  const _GrantSheet({required this.client, this.firm = false});
 
   final EnpToolsClient client;
+  final bool firm;
 
   @override
   State<_GrantSheet> createState() => _GrantSheetState();
@@ -339,6 +371,7 @@ class _GrantSheetState extends State<_GrantSheet> {
       await widget.client.grantBillingAccount(
         companyName: _name.text,
         notes: _notes.text,
+        firm: widget.firm,
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {

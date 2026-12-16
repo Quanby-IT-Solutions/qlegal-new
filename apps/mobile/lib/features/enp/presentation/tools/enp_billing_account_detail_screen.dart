@@ -50,6 +50,12 @@ class _EnpBillingAccountDetailScreenState
     }
   }
 
+  bool get _readOnly =>
+      ref.watch(enpBillingModeProvider).asData?.value.readOnly ?? false;
+
+  bool get _useFirmApi =>
+      ref.watch(enpBillingModeProvider).asData?.value.useFirmApi ?? false;
+
   Future<void> _refresh() async {
     ref.invalidate(enpBillingAccountProvider(widget.accountId));
     try {
@@ -61,6 +67,7 @@ class _EnpBillingAccountDetailScreenState
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _saveCoverage() async {
+    if (_readOnly) return;
     final String text = _coverage.text.trim();
     if (text.isEmpty) {
       setState(() => _coverageError = EnpToolsStrings.billCoverageMissing);
@@ -73,7 +80,11 @@ class _EnpBillingAccountDetailScreenState
     try {
       await ref
           .read(enpToolsClientProvider)
-          .updateRetainerCoverage(widget.accountId, text);
+          .updateRetainerCoverage(
+            widget.accountId,
+            text,
+            firm: _useFirmApi,
+          );
       _loadedCoverage = null;
       await _refresh();
       _toast(EnpToolsStrings.billCoverageSaved);
@@ -85,6 +96,7 @@ class _EnpBillingAccountDetailScreenState
   }
 
   Future<void> _end() async {
+    if (_readOnly) return;
     final bool? yes = await showDialog<bool>(
       context: context,
       builder: (BuildContext d) => AlertDialog(
@@ -105,7 +117,9 @@ class _EnpBillingAccountDetailScreenState
     );
     if (yes != true) return;
     try {
-      await ref.read(enpToolsClientProvider).endRetainer(widget.accountId);
+      await ref
+          .read(enpToolsClientProvider)
+          .endRetainer(widget.accountId, firm: _useFirmApi);
       _loadedCoverage = null;
       ref.invalidate(enpBillingAccountsProvider);
       await _refresh();
@@ -116,6 +130,7 @@ class _EnpBillingAccountDetailScreenState
   }
 
   Future<void> _setRetainer(EnpBillingAccount account) async {
+    if (_readOnly) return;
     final bool? saved = await showModalBottomSheet<bool>(
       context: context,
       useRootNavigator: true,
@@ -130,6 +145,7 @@ class _EnpBillingAccountDetailScreenState
       builder: (BuildContext sheet) => _RetainerSheet(
         client: ref.read(enpToolsClientProvider),
         accountId: account.id,
+        firm: _useFirmApi,
       ),
     );
     if (saved == true) {
@@ -145,11 +161,12 @@ class _EnpBillingAccountDetailScreenState
     final AsyncValue<EnpBillingAccountDetail> detail = ref.watch(
       enpBillingAccountProvider(widget.accountId),
     );
+    final bool readOnly = _readOnly;
     final String title =
         detail.asData?.value.account.companyName ?? 'Billing account';
     return EnpToolsScaffold(
       title: title,
-      footer: _editing
+      footer: !readOnly && _editing
           ? QStickyFooter(
               children: <Widget>[
                 QButton.secondary(
@@ -185,14 +202,18 @@ class _EnpBillingAccountDetailScreenState
           ),
           data: (EnpBillingAccountDetail d) {
             _syncCoverage(d.account.activeRetainer);
-            return _body(context, d);
+            return _body(context, d, readOnly: _readOnly);
           },
         ),
       ),
     );
   }
 
-  Widget _body(BuildContext context, EnpBillingAccountDetail d) {
+  Widget _body(
+    BuildContext context,
+    EnpBillingAccountDetail d, {
+    required bool readOnly,
+  }) {
     final ThemeData theme = Theme.of(context);
     final EnpBillingRetainer? ret = d.account.activeRetainer;
     return ListView(
@@ -200,6 +221,16 @@ class _EnpBillingAccountDetailScreenState
       physics: const AlwaysScrollableScrollPhysics(),
       padding: enpToolsPagePadding,
       children: <Widget>[
+        if (readOnly) ...<Widget>[
+          Text(
+            EnpToolsStrings.billFirmReadonly,
+            key: const Key('enp-bill-detail-firm-note'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         QSoftCard(
           key: const Key('enp-bill-summary'),
           child: Row(
@@ -239,12 +270,14 @@ class _EnpBillingAccountDetailScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 const Text(EnpToolsStrings.billNoRetainer),
-                const SizedBox(height: AppSpacing.sm),
-                QButton.primary(
-                  key: const Key('enp-bill-set-retainer'),
-                  label: EnpToolsStrings.billSetRetainer,
-                  onPressed: () => _setRetainer(d.account),
-                ),
+                if (!readOnly) ...<Widget>[
+                  const SizedBox(height: AppSpacing.sm),
+                  QButton.primary(
+                    key: const Key('enp-bill-set-retainer'),
+                    label: EnpToolsStrings.billSetRetainer,
+                    onPressed: () => _setRetainer(d.account),
+                  ),
+                ],
               ],
             ),
           )
@@ -270,32 +303,38 @@ class _EnpBillingAccountDetailScreenState
                         ? enpShortDate(ret.startsAt!)
                         : '${enpShortDate(ret.startsAt!)} – ${enpShortDate(ret.endsAt!)}',
                   ),
+                if (readOnly && ret.coverage.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xs),
+                  _Fact(EnpToolsStrings.billCoverage, ret.coverage),
+                ],
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          QFormField(
-            label: EnpToolsStrings.billCoverage,
-            error: _coverageError,
-            child: TextField(
-              key: const Key('enp-bill-coverage'),
-              controller: _coverage,
-              minLines: 3,
-              maxLines: 5,
-              maxLength: 500,
-              onChanged: (_) => setState(() {}),
-              decoration: QFormField.decoration(
-                context,
-                hasError: _coverageError != null,
+          if (!readOnly) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            QFormField(
+              label: EnpToolsStrings.billCoverage,
+              error: _coverageError,
+              child: TextField(
+                key: const Key('enp-bill-coverage'),
+                controller: _coverage,
+                minLines: 3,
+                maxLines: 5,
+                maxLength: 500,
+                onChanged: (_) => setState(() {}),
+                decoration: QFormField.decoration(
+                  context,
+                  hasError: _coverageError != null,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          QButton.secondary(
-            key: const Key('enp-bill-end'),
-            label: EnpToolsStrings.billEndRetainer,
-            onPressed: _end,
-          ),
+            const SizedBox(height: AppSpacing.xs),
+            QButton.secondary(
+              key: const Key('enp-bill-end'),
+              label: EnpToolsStrings.billEndRetainer,
+              onPressed: _end,
+            ),
+          ],
         ],
         const EnpToolsHeading(EnpToolsStrings.billUsage),
         if (d.retainerUsage.isEmpty)
@@ -362,10 +401,15 @@ class _Fact extends StatelessWidget {
 
 /// Set the monthly retainer: amount, coverage and start date (`POST …/retainer`).
 class _RetainerSheet extends StatefulWidget {
-  const _RetainerSheet({required this.client, required this.accountId});
+  const _RetainerSheet({
+    required this.client,
+    required this.accountId,
+    this.firm = false,
+  });
 
   final EnpToolsClient client;
   final String accountId;
+  final bool firm;
 
   @override
   State<_RetainerSheet> createState() => _RetainerSheetState();
@@ -421,6 +465,7 @@ class _RetainerSheetState extends State<_RetainerSheet> {
         monthlyAmountPhp: amount!,
         coverage: _coverage.text,
         startsOn: _startsOn,
+        firm: widget.firm,
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {

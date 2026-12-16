@@ -81,13 +81,20 @@ class FakeEnpTools extends EnpToolsClient {
   }
 
   @override
-  Future<List<EnpBillingAccount>> billingAccounts() async {
+  Future<EnpBillingMode> billingMode() async =>
+      const EnpBillingMode(useFirmApi: false, readOnly: false);
+
+  @override
+  Future<List<EnpBillingAccount>> billingAccounts({bool firm = false}) async {
     _maybeFail();
     return accounts;
   }
 
   @override
-  Future<EnpBillingAccountDetail> billingAccount(String accountId) async {
+  Future<EnpBillingAccountDetail> billingAccount(
+    String accountId, {
+    bool firm = false,
+  }) async {
     _maybeFail();
     return detail!;
   }
@@ -96,6 +103,7 @@ class FakeEnpTools extends EnpToolsClient {
   Future<void> grantBillingAccount({
     required String companyName,
     String? notes,
+    bool firm = false,
   }) async {
     calls.add('grant:$companyName:${notes ?? ''}');
   }
@@ -106,17 +114,22 @@ class FakeEnpTools extends EnpToolsClient {
     required int monthlyAmountPhp,
     required String coverage,
     required String startsOn,
+    bool firm = false,
   }) async {
     calls.add('retainer:$accountId:$monthlyAmountPhp:$coverage');
   }
 
   @override
-  Future<void> updateRetainerCoverage(String accountId, String coverage) async {
+  Future<void> updateRetainerCoverage(
+    String accountId,
+    String coverage, {
+    bool firm = false,
+  }) async {
     calls.add('coverage:$accountId:$coverage');
   }
 
   @override
-  Future<void> endRetainer(String accountId) async {
+  Future<void> endRetainer(String accountId, {bool firm = false}) async {
     calls.add('end:$accountId');
   }
 
