@@ -19,12 +19,17 @@ class ClientServiceSpeedDial extends StatelessWidget {
     required this.onDismiss,
     required this.onNotarize,
     required this.onConsultation,
+    this.onUploadForClient,
   });
 
   final Animation<double> progress;
   final VoidCallback onDismiss;
   final VoidCallback onNotarize;
   final VoidCallback onConsultation;
+
+  /// ENP + menu (spec §2): when set, the dial shows "Upload for client" and
+  /// "Upload for yourself" ([onNotarize]) instead of the client's three rows.
+  final VoidCallback? onUploadForClient;
 
   static const double blurSigma = 10;
   static const double dimOpacity = 0.28;
@@ -51,27 +56,43 @@ class ClientServiceSpeedDial extends StatelessWidget {
     final double xBottom = QClientNavBar.floatGap + bottomInset;
 
     // Top to bottom; the one closest to the X is last.
-    final List<_DialOption> options = <_DialOption>[
-      _DialOption(
-        keyName: 'service-fan-notarize',
-        label: l10n.serviceFanNotarize,
-        icon: Icons.approval_outlined,
-        onTap: onNotarize,
-      ),
-      _DialOption(
-        keyName: 'service-fan-consultation',
-        label: l10n.reqPurposeConsultation,
-        icon: Icons.balance_outlined,
-        onTap: onConsultation,
-      ),
-      _DialOption(
-        keyName: 'service-fan-notarial-request',
-        label: l10n.serviceFanNotarialRequest,
-        icon: Icons.task_outlined,
-        disabled: true,
-        caption: l10n.serviceFanComingSoon,
-      ),
-    ];
+    final bool enp = onUploadForClient != null;
+    final List<_DialOption> options = enp
+        ? <_DialOption>[
+            _DialOption(
+              keyName: 'service-fan-upload-client',
+              label: l10n.enpFanUploadForClient,
+              icon: Icons.person_add_alt_1_outlined,
+              onTap: onUploadForClient,
+            ),
+            _DialOption(
+              keyName: 'service-fan-notarize',
+              label: l10n.enpFanUploadForYourself,
+              icon: Icons.upload_file_outlined,
+              onTap: onNotarize,
+            ),
+          ]
+        : <_DialOption>[
+            _DialOption(
+              keyName: 'service-fan-notarize',
+              label: l10n.serviceFanNotarize,
+              icon: Icons.approval_outlined,
+              onTap: onNotarize,
+            ),
+            _DialOption(
+              keyName: 'service-fan-consultation',
+              label: l10n.reqPurposeConsultation,
+              icon: Icons.balance_outlined,
+              onTap: onConsultation,
+            ),
+            _DialOption(
+              keyName: 'service-fan-notarial-request',
+              label: l10n.serviceFanNotarialRequest,
+              icon: Icons.task_outlined,
+              disabled: true,
+              caption: l10n.serviceFanComingSoon,
+            ),
+          ];
 
     return Stack(
       children: <Widget>[

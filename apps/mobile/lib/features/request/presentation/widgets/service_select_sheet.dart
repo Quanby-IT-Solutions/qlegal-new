@@ -16,7 +16,6 @@ import 'package:mobile/features/request/presentation/widgets/document_details_st
 import 'package:mobile/features/documents/presentation/screens/request_detail_screen.dart';
 import 'package:mobile/features/request/presentation/widgets/preferred_appointment_sheet.dart';
 import 'package:mobile/features/request/presentation/widgets/client_service_speed_dial.dart';
-import 'package:mobile/features/request/presentation/widgets/service_fan_overlay.dart';
 import 'package:mobile/features/request/presentation/widgets/session_mode_sheet.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
@@ -242,9 +241,15 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     context.go(to ?? (isEnp ? AppRoutes.documents : AppRoutes.home));
   }
 
-  /// ENP fan, "Upload for client": closes the sheet and opens the page.
-  void _uploadForClient() {
-    if (_closing) return;
+  /// ENP dial, "Upload for client": closes with the dial animation, then opens the page.
+  Future<void> _uploadForClient() async {
+    if (_closing || _pickingMode) return;
+    if (_dialShown) {
+      _pickingMode = true;
+      await _controller.reverse();
+      _pickingMode = false;
+      if (!mounted) return;
+    }
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
     unawaited(context.push<void>(AppRoutes.enpUploadForClient));
   }
@@ -415,9 +420,10 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     final bool stepOne =
         !ref.watch(serviceSheetDetailsPhaseProvider) &&
         !ref.watch(serviceSheetDocumentsPhaseProvider);
-    final bool clientDial =
-        stepOne && ref.watch(currentProfileProvider).value?.isEnp != true;
-    _syncDial(clientDial);
+    // Client and ENP both use Vencent's speed dial over the nav (same widget and
+    // animation). ENP options differ: Upload for client / Upload for yourself.
+    final bool dialOpen = stepOne;
+    _syncDial(dialOpen);
 
     return PopScope(
       canPop: false,
@@ -426,9 +432,7 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
       },
       child: Stack(
         children: <Widget>[
-          // VD-29 mockup v3: step 1 is the fan of service cards over the blurred page.
-          // Vencent: the client gets the speed dial instead, drawn over the nav.
-          if (clientDial)
+          if (dialOpen)
             Positioned.fill(
               child: OverlayPortal(
                 controller: _dial,
@@ -436,25 +440,6 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
                 overlayChildBuilder: (BuildContext context) =>
                     Positioned.fill(child: _dialContent()),
                 child: const SizedBox.expand(),
-              ),
-            )
-          else if (stepOne)
-            Positioned.fill(
-              child: ServiceFanOverlay(
-                progress: _controller,
-                // Mockup v3: the scrim closes the cards and stays on the tab.
-                onDismiss: () =>
-                    unawaited(_dismiss(to: GoRouterState.of(context).uri.path)),
-                onNotarize: () =>
-                    unawaited(_choose(AppointmentPurpose.notarization)),
-                onConsultation: () =>
-                    unawaited(_choose(AppointmentPurpose.consultation)),
-                // ENP fan: Upload for client leaves the sheet for its own page; Upload
-                // for yourself is the existing flow (the Notarization path).
-                onUploadForClient:
-                    ref.watch(currentProfileProvider).value?.isEnp == true
-                    ? _uploadForClient
-                    : null,
               ),
             )
           else ...<Widget>[
@@ -506,12 +491,16 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     );
   }
 
-  Widget _dialContent() => ClientServiceSpeedDial(
-    progress: _controller,
-    // Mockup v3: the scrim closes step 1 and stays on the tab.
-    onDismiss: () =>
-        unawaited(_dismiss(to: GoRouterState.of(context).uri.path)),
-    onNotarize: () => unawaited(_choose(AppointmentPurpose.notarization)),
-    onConsultation: () => unawaited(_choose(AppointmentPurpose.consultation)),
-  );
+  Widget _dialContent() {
+    final bool isEnp = ref.watch(currentProfileProvider).value?.isEnp == true;
+    return ClientServiceSpeedDial(
+      progress: _controller,
+      // Mockup v3: the scrim closes step 1 and stays on the tab.
+      onDismiss: () =>
+          unawaited(_dismiss(to: GoRouterState.of(context).uri.path)),
+      onNotarize: () => unawaited(_choose(AppointmentPurpose.notarization)),
+      onConsultation: () => unawaited(_choose(AppointmentPurpose.consultation)),
+      onUploadForClient: isEnp ? () => unawaited(_uploadForClient()) : null,
+    );
+  }
 }
