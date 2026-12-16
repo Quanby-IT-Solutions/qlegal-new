@@ -795,8 +795,32 @@ String htmlToPlainText(String html) {
   return s.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
 }
 
-/// Read-only view of a personal template (web edits it like a word processor; formatting
-/// and placeholder preparation stay on the web, spec §4.6 C).
+String _xmlEscapeText(String s) => s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+
+/// Wraps plain paragraphs as simple HTML for `PATCH .../personal/{id}` `contentHtml`.
+String plainTextToHtml(String text) {
+  final List<String> parts = text
+      .replaceAll('\r\n', '\n')
+      .split(RegExp(r'\n{2,}'))
+      .map((String p) => p.trim())
+      .where((String p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '<p></p>';
+  return parts
+      .map(
+        (String p) =>
+            '<p>${_xmlEscapeText(p).replaceAll('\n', '<br/>')}</p>',
+      )
+      .join();
+}
+
+enum _PersonalSaveState { saved, dirty, saving, error }
+
+/// Editable personal template (web TipTap editor → same `contentHtml` PATCH).
+/// Plain-text body on mobile; rich tables/images stay web-side.
 class PersonalTemplateViewer extends ConsumerStatefulWidget {
   const PersonalTemplateViewer({super.key, required this.template});
   final PersonalTemplate template;
@@ -812,13 +836,94 @@ class _PersonalTemplateViewerState
       .read(templatesClientProvider)
       .getPersonal(widget.template.id);
 
+  final TextEditingController _title = TextEditingController();
+  final TextEditingController _body = TextEditingController();
+  _PersonalSaveState _save = _PersonalSaveState.saved;
+  Timer? _timer;
+  bool _ready = false;
+  String? _loadError;
+
+  @override
+  void initState() {
+    super.initState();
+    _title.text = widget.template.title;
+    unawaited(_open());
+  }
+
+  Future<void> _open() async {
+    try {
+      final PersonalTemplate full = await _load;
+      if (!mounted) return;
+      _title.text = full.title;
+      _body.text = htmlToPlainText(full.contentHtml ?? '');
+      _title.addListener(_markDirty);
+      _body.addListener(_markDirty);
+      setState(() {
+        _ready = true;
+        _save = _PersonalSaveState.saved;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadError = TemplatesStrings.openFailed);
+    }
+  }
+
+  void _markDirty() {
+    if (!_ready) return;
+    setState(() => _save = _PersonalSaveState.dirty);
+    _timer?.cancel();
+    _timer = Timer(const Duration(milliseconds: 1500), () {
+      unawaited(_saveNow());
+    });
+  }
+
+  Future<void> _saveNow() async {
+    if (!_ready) return;
+    _timer?.cancel();
+    setState(() => _save = _PersonalSaveState.saving);
+    try {
+      await ref
+          .read(templatesClientProvider)
+          .updatePersonal(
+            widget.template.id,
+            title: _title.text.trim().isEmpty
+                ? widget.template.title
+                : _title.text.trim(),
+            contentHtml: plainTextToHtml(_body.text),
+          );
+      ref.invalidate(personalTemplatesProvider);
+      if (!mounted) return;
+      setState(() => _save = _PersonalSaveState.saved);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _save = _PersonalSaveState.error);
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    if (_ready) {
+      _title.removeListener(_markDirty);
+      _body.removeListener(_markDirty);
+    }
+    _title.dispose();
+    _body.dispose();
+    super.dispose();
+  }
+
+  String get _saveLabel => switch (_save) {
+    _PersonalSaveState.saved => TemplatesStrings.editorSaved,
+    _PersonalSaveState.dirty => TemplatesStrings.editorDirty,
+    _PersonalSaveState.saving => TemplatesStrings.editorSaving,
+    _PersonalSaveState.error => TemplatesStrings.editorSaveFailed,
+  };
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final PersonalTemplate template = widget.template;
-    final Future<PersonalTemplate> load = _load;
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: Colors.white,
       body: SafeArea(
         child: Column(
           children: <Widget>[
@@ -837,15 +942,19 @@ class _PersonalTemplateViewerState
                       context,
                     ).backButtonTooltip,
                     icon: const Icon(Icons.arrow_back),
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: () async {
+                      if (_save == _PersonalSaveState.dirty ||
+                          _save == _PersonalSaveState.error) {
+                        await _saveNow();
+                      }
+                      if (context.mounted) Navigator.of(context).pop();
+                    },
                   ),
                   Expanded(
                     child: Semantics(
                       header: true,
                       child: Text(
-                        template.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                        TemplatesStrings.viewerTitle,
                         style: theme.textTheme.titleLarge?.copyWith(
                           color: AppPalette.navy,
                           fontWeight: FontWeight.w700,
@@ -856,66 +965,72 @@ class _PersonalTemplateViewerState
                 ],
               ),
             ),
-            Expanded(
-              child: FutureBuilder<PersonalTemplate>(
-                future: load,
-                builder:
-                    (BuildContext c, AsyncSnapshot<PersonalTemplate> snap) {
-                      if (snap.connectionState != ConnectionState.done) {
-                        return const Padding(
-                          padding: EdgeInsets.all(AppSpacing.md),
-                          child: QSkeletonRows(count: 4),
-                        );
-                      }
-                      if (snap.hasError) {
-                        return Center(
-                          child: Text(
-                            TemplatesStrings.openFailed,
-                            key: const Key('tpl-viewer-error'),
-                          ),
-                        );
-                      }
-                      final String text = htmlToPlainText(
-                        snap.data?.contentHtml ?? '',
-                      );
-                      return ListView(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        children: <Widget>[
-                          QSoftCard(
-                            child: Text(TemplatesStrings.viewerWebNote),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Container(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              border: Border.all(
-                                color: theme.colorScheme.outlineVariant,
-                              ),
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.card,
-                              ),
-                            ),
-                            child: SelectableText(
-                              text.isEmpty
-                                  ? TemplatesStrings.viewerEmpty
-                                  : text,
-                              key: const Key('tpl-viewer-text'),
-                              style: const TextStyle(
-                                fontFamily: 'Times New Roman',
-                                fontFamilyFallback: <String>['serif'],
-                                height: 1.5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
+            if (_loadError != null)
+              Expanded(
+                child: Center(
+                  child: Text(
+                    _loadError!,
+                    key: const Key('tpl-viewer-error'),
+                  ),
+                ),
+              )
+            else if (!_ready)
+              const Expanded(
+                child: Padding(
+                  padding: EdgeInsets.all(AppSpacing.md),
+                  child: QSkeletonRows(count: 4),
+                ),
+              )
+            else
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  children: <Widget>[
+                    Text(
+                      _saveLabel,
+                      key: const Key('tpl-editor-save-state'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppSemanticColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    QFormField(
+                      label: TemplatesStrings.titleLabel,
+                      required: true,
+                      child: TextField(
+                        key: const Key('tpl-editor-title'),
+                        controller: _title,
+                        decoration: QFormField.decoration(context),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    QFormField(
+                      label: TemplatesStrings.editorBodyLabel,
+                      helper: TemplatesStrings.editorBodyHelper,
+                      child: TextField(
+                        key: const Key('tpl-viewer-text'),
+                        controller: _body,
+                        minLines: 12,
+                        maxLines: 24,
+                        textAlignVertical: TextAlignVertical.top,
+                        decoration: QFormField.decoration(
+                          context,
+                          hint: TemplatesStrings.viewerEmpty,
+                        ),
+                        style: const TextStyle(
+                          fontFamily: 'Times New Roman',
+                          fontFamilyFallback: <String>['serif'],
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),
     );
   }
 }
+
