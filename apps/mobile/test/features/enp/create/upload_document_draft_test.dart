@@ -1,11 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/enp/presentation/create/enp_upload_for_client_api.dart';
 import 'package:mobile/features/enp/presentation/create/upload_document_draft.dart';
 
 /// ENP phase 4: the draft the Upload for client flow turns into the
 /// `upload-with-quote` body (spec §4.14; web `upload-document-draft.ts`).
 void main() {
+  final AppL10n l10n = lookupAppL10n(AppLocale.english);
   const UploadedClientFile file = UploadedClientFile(
     fileObjectId: 'file-1',
     displayName: 'Deed.pdf',
@@ -118,13 +120,13 @@ void main() {
 
   test('title defaults from the file name, or the file count', () {
     final UploadDocumentDraft a = filled();
-    expect(resolvedUploadTitle('', <UploadDocumentDraft>[a]), 'Deed.pdf');
+    expect(resolvedUploadTitle('', <UploadDocumentDraft>[a], l10n), 'Deed.pdf');
     expect(
-      resolvedUploadTitle('  My deed ', <UploadDocumentDraft>[a]),
+      resolvedUploadTitle('  My deed ', <UploadDocumentDraft>[a], l10n),
       'My deed',
     );
     expect(
-      resolvedUploadTitle('', <UploadDocumentDraft>[a, filled()]),
+      resolvedUploadTitle('', <UploadDocumentDraft>[a, filled()], l10n),
       'Document upload (2 files)',
     );
   });

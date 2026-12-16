@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/documents/data/device_downloads.dart';
 import 'package:mobile/features/documents/data/saved_document_store.dart';
 
@@ -14,6 +15,7 @@ import 'package:mobile/features/documents/data/saved_document_store.dart';
 Future<EnpSavedDownload> enpSaveToSystemDownloads({
   required List<int> bytes,
   required String fileName,
+  required AppL10n l10n,
   DeviceDownloads? deviceDownloads,
 }) async {
   final String safe = _safeFileName(fileName);
@@ -31,19 +33,19 @@ Future<EnpSavedDownload> enpSaveToSystemDownloads({
     return EnpSavedDownload(
       localFile: local,
       publicPath: publicPath,
-      message: 'Saved to Downloads: $publicPath',
+      message: l10n.enpUpSavedToDownloads(publicPath),
     );
   }
 
   // iOS (and Android without MediaStore): the app Documents / Files folder is the
   // visible place; say so with the local path.
   final String where = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-      ? 'Files → On My iPhone → NotarioPH'
+      ? l10n.enpUpIosFilesPath
       : local.path;
   return EnpSavedDownload(
     localFile: local,
     publicPath: null,
-    message: 'Saved to your phone: $where',
+    message: l10n.enpUpSavedToPhone(where),
   );
 }
 

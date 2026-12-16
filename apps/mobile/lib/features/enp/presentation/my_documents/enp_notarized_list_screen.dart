@@ -60,6 +60,7 @@ class _EnpNotarizedListScreenState
   Future<({EnpSavedDownload saved, String? password})> _fetch(
     SignedDocumentRecord record,
   ) async {
+    final AppL10n l10n = context.l10n;
     final IenSigningClient client = ref.read(ienSigningClientProvider);
     final MeetingDocumentSigners roster = await client.signers(
       meetingId: record.appointmentId,
@@ -77,6 +78,7 @@ class _EnpNotarizedListScreenState
     final EnpSavedDownload saved = await enpSaveToSystemDownloads(
       bytes: bytes,
       fileName: '$name.pdf',
+      l10n: l10n,
     );
     return (
       saved: saved,
@@ -161,59 +163,62 @@ class _EnpNotarizedListScreenState
       context: context,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (BuildContext ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                0,
-                AppSpacing.md,
-                AppSpacing.xs,
-              ),
-              child: Text(
-                record.documentTitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                  color: AppPalette.navy,
-                  fontWeight: FontWeight.w700,
+      builder: (BuildContext ctx) {
+        final AppL10n sheetL10n = ctx.l10n;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.xs,
+                ),
+                child: Text(
+                  record.documentTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                    color: AppPalette.navy,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
-            if (!record.isVoided) ...<Widget>[
+              if (!record.isVoided) ...<Widget>[
+                _SheetAction(
+                  actionKey: 'view',
+                  icon: Icons.visibility_outlined,
+                  label: sheetL10n.enpNotarizedView,
+                ),
+                _SheetAction(
+                  actionKey: 'download',
+                  icon: Icons.download_outlined,
+                  label: sheetL10n.enpNotarizedDownload,
+                ),
+                _SheetAction(
+                  actionKey: 'share',
+                  icon: Icons.ios_share_outlined,
+                  label: sheetL10n.enpNotarizedShare,
+                ),
+              ],
               _SheetAction(
-                actionKey: 'view',
-                icon: Icons.visibility_outlined,
-                label: 'View',
+                actionKey: 'verify',
+                icon: Icons.verified_outlined,
+                label: sheetL10n.enpNotarizedVerify,
               ),
-              _SheetAction(
-                actionKey: 'download',
-                icon: Icons.download_outlined,
-                label: 'Download',
-              ),
-              _SheetAction(
-                actionKey: 'share',
-                icon: Icons.ios_share_outlined,
-                label: 'Share',
-              ),
+              if (record.allowsVoidRequest)
+                _SheetAction(
+                  actionKey: 'void',
+                  icon: Icons.report_gmailerrorred_outlined,
+                  label: sheetL10n.enpNotarizedRequestVoid,
+                ),
             ],
-            _SheetAction(
-              actionKey: 'verify',
-              icon: Icons.verified_outlined,
-              label: 'Verify',
-            ),
-            if (record.allowsVoidRequest)
-              _SheetAction(
-                actionKey: 'void',
-                icon: Icons.report_gmailerrorred_outlined,
-                label: 'Request void',
-              ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
     if (choice == null || !mounted) return;
     switch (choice) {
@@ -305,6 +310,7 @@ class _EnpNotarizedListScreenState
                 .contains(_query))
           r,
     ];
+    final AppL10n l10n = context.l10n;
     final DateFormat fmt = DateFormat.yMMMd();
     return <Widget>[
       if (_notice != null) ...<Widget>[
@@ -321,7 +327,7 @@ class _EnpNotarizedListScreenState
         const SizedBox(height: AppSpacing.sm),
       ],
       QSearchFilterBar(
-        hint: 'Search notarized documents',
+        hint: l10n.enpNotarizedSearchHint,
         onChanged: _debounce.call,
       ),
       const SizedBox(height: AppSpacing.md),
@@ -331,8 +337,8 @@ class _EnpNotarizedListScreenState
           child: Center(
             child: Text(
               all.isEmpty
-                  ? 'No notarized documents yet.'
-                  : 'No documents match your search.',
+                  ? l10n.enpNotarizedEmpty
+                  : l10n.enpNotarizedNoMatch,
               key: const Key('notarized-empty'),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
@@ -354,10 +360,10 @@ class _EnpNotarizedListScreenState
                 r.registryEntryHint!,
             ].join(' · '),
             statusLabel: r.isVoided
-                ? 'Voided'
+                ? l10n.enpNotarizedStatusVoided
                 : r.voidRequest.stage == VoidStage.pending
-                ? 'Void requested'
-                : 'Notarized',
+                ? l10n.enpNotarizedStatusVoidRequested
+                : l10n.enpNotarizedStatusNotarized,
             statusTone: r.isVoided
                 ? QStatusTone.error
                 : r.voidRequest.stage == VoidStage.pending
@@ -365,7 +371,7 @@ class _EnpNotarizedListScreenState
                 : QStatusTone.success,
             stamp: r.completedAt == null ? null : fmt.format(r.completedAt!),
             leadingIcon: Icons.verified_outlined,
-            semanticLabel: '${r.documentTitle}, actions',
+            semanticLabel: l10n.enpNotarizedActionsSemantic(r.documentTitle),
             onTap: () => _openActions(r),
           ),
           const SizedBox(height: AppSpacing.xs),

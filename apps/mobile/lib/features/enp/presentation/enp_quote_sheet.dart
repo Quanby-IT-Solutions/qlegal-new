@@ -1202,7 +1202,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                               .map(
                                 (n) => DropdownMenuItem(
                                   value: n,
-                                  child: QWordSafeText('$n minutes'),
+                                  child: QWordSafeText(
+                                    context.l10n.enpQuoteDurationMinutes(n),
+                                  ),
                                 ),
                               )
                               .toList(),

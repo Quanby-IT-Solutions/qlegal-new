@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
@@ -105,6 +106,7 @@ class _EnpInspectionMeetingScreenState
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
     final InspectionMeetingJoin? join = _join;
     return Scaffold(
       key: const Key('enp-inspection-meeting'),
@@ -132,7 +134,7 @@ class _EnpInspectionMeetingScreenState
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            'Virtual inspection',
+                            l10n.enpRrVirtualInspection,
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w700,
                               color: AppPalette.navy,
@@ -140,7 +142,7 @@ class _EnpInspectionMeetingScreenState
                           ),
                           if (join != null)
                             Text(
-                              '${join.participantRole == 'enp' ? 'ENP' : 'Requesting party'}'
+                              '${join.participantRole == 'enp' ? l10n.enpRrRoleEnp : l10n.enpRrRoleRequester}'
                               '${join.displayName.isEmpty ? '' : ' · ${join.displayName}'}',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: AppSemanticColors.textSecondary,
@@ -151,13 +153,13 @@ class _EnpInspectionMeetingScreenState
                     ),
                     TextButton(
                       onPressed: () => unawaited(_leave()),
-                      child: const Text('Leave'),
+                      child: Text(l10n.enpRrLeave),
                     ),
                   ],
                 ),
               ),
             ),
-            Expanded(child: _body(theme)),
+            Expanded(child: _body(theme, l10n)),
             if (_room.phase == VideoPhase.connected)
               Material(
                 color: AppPalette.white,
@@ -171,8 +173,8 @@ class _EnpInspectionMeetingScreenState
                         IconButton.filledTonal(
                           key: const Key('enp-inspection-mic'),
                           tooltip: _room.isMicrophoneOn
-                              ? 'Mute microphone'
-                              : 'Unmute microphone',
+                              ? l10n.enpRrMute
+                              : l10n.enpRrUnmute,
                           onPressed: () => unawaited(
                             _video.setMicrophone(on: !_room.isMicrophoneOn),
                           ),
@@ -183,8 +185,8 @@ class _EnpInspectionMeetingScreenState
                         IconButton.filledTonal(
                           key: const Key('enp-inspection-camera'),
                           tooltip: _room.isCameraOn
-                              ? 'Turn camera off'
-                              : 'Turn camera on',
+                              ? l10n.enpRrCameraOff
+                              : l10n.enpRrCameraOn,
                           onPressed: () => unawaited(
                             _video.setCamera(on: !_room.isCameraOn),
                           ),
@@ -200,7 +202,7 @@ class _EnpInspectionMeetingScreenState
                             backgroundColor: AppSurfaces.formError,
                             foregroundColor: AppPalette.white,
                           ),
-                          tooltip: 'Leave',
+                          tooltip: l10n.enpRrLeave,
                           onPressed: () => unawaited(_leave()),
                           icon: const Icon(Icons.call_end),
                         ),
@@ -215,17 +217,17 @@ class _EnpInspectionMeetingScreenState
     );
   }
 
-  Widget _body(ThemeData theme) {
+  Widget _body(ThemeData theme, AppL10n l10n) {
     if (_joining) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            CircularProgressIndicator(color: AppPalette.white),
-            SizedBox(height: AppSpacing.md),
+            const CircularProgressIndicator(color: AppPalette.white),
+            const SizedBox(height: AppSpacing.md),
             Text(
-              'Joining the inspection room…',
-              style: TextStyle(color: AppPalette.white),
+              l10n.enpRrJoining,
+              style: const TextStyle(color: AppPalette.white),
             ),
           ],
         ),
@@ -253,13 +255,13 @@ class _EnpInspectionMeetingScreenState
                   side: const BorderSide(color: AppPalette.white),
                 ),
                 onPressed: () => unawaited(_connect()),
-                child: const Text('Retry'),
+                child: Text(l10n.enpRrMeetingRetry),
               ),
               TextButton(
                 onPressed: () => unawaited(_leave()),
-                child: const Text(
-                  'Back to the request',
-                  style: TextStyle(color: AppPalette.white),
+                child: Text(
+                  l10n.enpRrBackToRequest,
+                  style: const TextStyle(color: AppPalette.white),
                 ),
               ),
             ],
@@ -270,10 +272,10 @@ class _EnpInspectionMeetingScreenState
 
     final List<VideoParticipant> people = _room.participants;
     if (people.isEmpty || _room.phase == VideoPhase.connecting) {
-      return const Center(
+      return Center(
         child: Text(
-          'Connecting…',
-          style: TextStyle(color: AppPalette.white),
+          l10n.enpRrConnecting,
+          style: const TextStyle(color: AppPalette.white),
         ),
       );
     }
@@ -305,7 +307,9 @@ class _EnpInspectionMeetingScreenState
                   else
                     Center(
                       child: Text(
-                        p.name.isEmpty ? (p.isLocal ? 'You' : 'Guest') : p.name,
+                        p.name.isEmpty
+                            ? (p.isLocal ? l10n.enpRrYou : l10n.enpRrGuest)
+                            : p.name,
                         style: const TextStyle(color: AppPalette.white),
                       ),
                     ),
@@ -324,8 +328,10 @@ class _EnpInspectionMeetingScreenState
                         ),
                         child: Text(
                           p.isLocal
-                              ? 'You'
-                              : (p.name.isEmpty ? 'Participant' : p.name),
+                              ? l10n.enpRrYou
+                              : (p.name.isEmpty
+                                  ? l10n.enpRrParticipant
+                                  : p.name),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: AppPalette.white,
                           ),
