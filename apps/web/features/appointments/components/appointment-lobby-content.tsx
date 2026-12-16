@@ -584,7 +584,7 @@ export function AppointmentLobbyContent({
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
 	const currentUserId = session?.user?.id
-	// A booking client who ticked "I'm not a signer" on every document doesn't enter the REN.
+	// Requester-only booking clients may enter the REN to observe; note copy explains they won't sign.
 	const { bookingClientRequesterOnly: lobbyRequesterOnly } = useAppointmentRequesterOnly(
 		isGuestInvite ? null : apt
 	)
@@ -1624,7 +1624,8 @@ export function AppointmentLobbyContent({
 							>
 								{REQUESTER_ONLY_CLIENT_INSTRUCTION}
 							</p>
-						) : compactLobby ? null : (
+						) : null}
+						{compactLobby ? null : (
 						<div className="flex flex-wrap items-center gap-3 pt-1">
 							<TooltipProvider delay={100}>
 								<Tooltip>
@@ -1642,7 +1643,7 @@ export function AppointmentLobbyContent({
 				</Card>
 			</div>
 
-			{compactLobby && !lobbyRequesterOnly ? (
+			{compactLobby ? (
 				<LobbyStickyEnterBar reason={enterBlockedReason} reasonId={enterReasonId}>
 					{renderEnterButton("sticky")}
 				</LobbyStickyEnterBar>

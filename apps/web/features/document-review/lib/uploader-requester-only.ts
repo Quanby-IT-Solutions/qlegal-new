@@ -8,8 +8,8 @@ type ReviewFileRequesterOnlyInput = {
 
 /**
  * "I'm not a signer" is ticked per document. `all`: the uploader is not a signer on any active
- * document, so they don't need to join. `some`: mixed, the uploader still signs at least one
- * document. `none`: the uploader signs every document.
+ * document (they may still join the live room to observe). `some`: mixed, the uploader still
+ * signs at least one document. `none`: the uploader signs every document.
  */
 export type UploaderRequesterOnlyScope = "none" | "some" | "all"
 
@@ -26,7 +26,7 @@ export function uploaderRequesterOnlyScope(
 }
 
 export const REQUESTER_ONLY_CLIENT_INSTRUCTION =
-	"You're not a signer on this session, so you don't need to join. The ENP will let you know when it's done."
+	"You're not a signer on this session. You can still join the live meeting to observe — you will not be asked to sign."
 
 export const MIXED_REQUESTER_ONLY_CLIENT_NOTE =
 	"You ticked \"I'm not a signer\" on some documents only. You still sign the others, so you need to join this session."
