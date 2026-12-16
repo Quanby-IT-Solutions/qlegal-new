@@ -23,6 +23,7 @@ import 'package:mobile/features/delivery/domain/verification_outcome.dart';
 import 'package:mobile/features/delivery/presentation/screens/completion_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_document_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
+import 'package:mobile/features/enp/presentation/create/enp_system_downloads.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 
@@ -289,17 +290,38 @@ class _NotarizedDocumentRouteState
         });
         final NotarizedDocument? saved = await _ensureSaved(l10n);
         if (!mounted) return;
-        setState(() {
-          _isDownloadLoading = false;
-          // Said out loud, because app-private storage is somewhere the user cannot go and
-          // check. Only on success — `_ensureSaved` has already explained any other outcome.
-          if (saved != null) {
+        if (saved?.localPath == null) {
+          setState(() => _isDownloadLoading = false);
+          return;
+        }
+        // Also publish to the system Downloads folder (Android MediaStore) and say
+        // where it landed — app-private storage alone is not browsable on Android.
+        try {
+          final List<int> bytes = await File(saved!.localPath!).readAsBytes();
+          final String fileName =
+              saved.localPath!.split(Platform.pathSeparator).last;
+          final EnpSavedDownload published = await enpSaveToSystemDownloads(
+            bytes: bytes,
+            fileName: fileName.isEmpty ? '${saved.title}.pdf' : fileName,
+          );
+          if (!mounted) return;
+          setState(() {
+            _isDownloadLoading = false;
+            _notice = (
+              title: l10n.delSavedConfirmation,
+              body: published.message,
+            );
+          });
+        } on Object {
+          if (!mounted) return;
+          setState(() {
+            _isDownloadLoading = false;
             _notice = (
               title: l10n.delSavedConfirmation,
               body: l10n.delSavedBody,
             );
-          }
-        });
+          });
+        }
       },
       onShare: () async {
         final AppL10n l10n = context.l10n;
