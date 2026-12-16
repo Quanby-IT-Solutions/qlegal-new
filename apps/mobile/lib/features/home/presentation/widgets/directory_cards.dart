@@ -272,19 +272,36 @@ class DirectoryBookButton extends StatelessWidget {
 
 /// Home's "Our ENPs" card: photo centred, name, role and city chips, then Book.
 class HomeEnpCard extends StatelessWidget {
-  const HomeEnpCard({super.key, required this.person, required this.onBook});
+  const HomeEnpCard({
+    super.key,
+    required this.person,
+    required this.onBook,
+    this.width = defaultWidth,
+  });
 
   final NotaryOption person;
   final FutureOr<void> Function() onBook;
 
-  static const double width = 176;
+  /// Used when the card is laid out on its own.
+  static const double defaultWidth = 176;
+
+  final double width;
+
+  /// Gap between cards in Home's row.
+  static const double gap = 8;
+
+  /// Home's row: the card width that always leaves part of the next card showing past
+  /// the screen's right edge. The row starts 20 in from the left; about 1.7 cards fit
+  /// across the rest, clamped so cards stay card-sized on small and large screens.
+  static double widthForScreen(double screenWidth) =>
+      ((screenWidth - 20 - gap) / 1.65).clamp(150.0, 240.0);
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Container(
       width: width,
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
       decoration: BoxDecoration(
         color: AppPalette.white,
         borderRadius: BorderRadius.circular(18),
@@ -301,8 +318,8 @@ class HomeEnpCard extends StatelessWidget {
       // tallest and the Book buttons line up at the bottom.
       child: Column(
         children: <Widget>[
-          DirectoryAvatar(person: person, size: 72),
-          const SizedBox(height: 10),
+          DirectoryAvatar(person: person, size: 60),
+          const SizedBox(height: 6),
           Text(
             person.fullName,
             key: const Key('directory-name'),
@@ -312,7 +329,7 @@ class HomeEnpCard extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Wrap(
             alignment: WrapAlignment.center,
             spacing: 6,
@@ -320,7 +337,7 @@ class HomeEnpCard extends StatelessWidget {
             children: <Widget>[DirectoryRoleChip(person: person)],
           ),
           const Spacer(),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           DirectoryBookButton(onPressed: onBook),
         ],
       ),

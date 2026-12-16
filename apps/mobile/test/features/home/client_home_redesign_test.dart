@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -900,7 +901,7 @@ void main() {
         final Rect back = tester.getRect(
           find.byKey(const Key('book-sheet-back')),
         );
-        expect(back.top, greaterThanOrEqualTo(47 + 8));
+        expect(back.top, greaterThanOrEqualTo(47 + 24));
         final Rect photo = tester.getRect(find.byType(DirectoryAvatar).first);
         expect(back.bottom, lessThan(photo.top));
       },
@@ -940,5 +941,176 @@ void main() {
       expect(find.byKey(const Key('book-sheet-time-1')), findsOneWidget);
       expect(find.byKey(const Key('book-sheet-time-2')), findsNothing);
     });
+
+    testWidgets(
+      'opened as a modal sheet, the back button clears the status bar '
+      'read from the view',
+      (WidgetTester tester) async {
+        _phone(tester, height: 900);
+        // A Redmi-like status bar: 40 logical px, in physical pixels.
+        tester.view.padding = const FakeViewPadding(top: 40);
+        tester.view.viewPadding = const FakeViewPadding(top: 40);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.view.resetViewPadding);
+        await tester.pumpWidget(
+          _app(
+            Scaffold(
+              body: Builder(
+                builder: (BuildContext context) => TextButton(
+                  key: const Key('open-book'),
+                  onPressed: () => showBookSheet(context, _maria),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byKey(const Key('open-book')));
+        await tester.pumpAndSettle();
+        final Rect back = tester.getRect(
+          find.byKey(const Key('book-sheet-back')),
+        );
+        expect(back.top, greaterThanOrEqualTo(40 + 24));
+        final Rect photo = tester.getRect(find.byType(DirectoryAvatar).first);
+        expect(back.bottom + 8, lessThanOrEqualTo(photo.top));
+      },
+    );
+
+    testWidgets('the tapped day gets the brand-blue circle, and the old one '
+        'loses it', (WidgetTester tester) async {
+      final DateTime nine = tomorrowAt(9);
+      final DateTime next = nine.add(const Duration(days: 1));
+      await pumpSheet(
+        tester,
+        person: _jose,
+        directory: _FakeDirectory(slots: <DateTime>[nine, next]),
+      );
+      Finder selected(DateTime at) =>
+          find.byKey(Key('book-sheet-day-selected-${dayKey(at)}'));
+      expect(find.byKey(const Key('book-sheet-day-sheet')), findsNothing);
+      await openDay(tester, nine);
+      expect(selected(nine), findsOneWidget);
+      final Container circle = tester.widget<Container>(selected(nine));
+      final BoxDecoration deco = circle.decoration! as BoxDecoration;
+      expect(deco.color, kClientHomeBrandBlue);
+      expect(deco.shape, BoxShape.circle);
+      final Finder dayText = find.descendant(
+        of: find.byKey(Key('book-sheet-day-${dayKey(nine)}')),
+        matching: find.text(manilaDay(nine).day.toString()),
+      );
+      expect(
+        tester
+            .widget<AnimatedDefaultTextStyle>(
+              find
+                  .ancestor(
+                    of: dayText,
+                    matching: find.byType(AnimatedDefaultTextStyle),
+                  )
+                  .first,
+            )
+            .style
+            .color,
+        AppPalette.white,
+      );
+      // The dot stays, below the circle.
+      expect(
+        find.byKey(Key('book-sheet-day-dot-${dayKey(nine)}')),
+        findsOneWidget,
+      );
+      // Close the day sheet without picking, then pick the next day.
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await openDay(tester, next);
+      await tester.pumpAndSettle();
+      expect(selected(nine), findsNothing);
+      expect(selected(next), findsOneWidget);
+    });
+
+    testWidgets('the day sheet: date pill on top, every time, no toggle', (
+      WidgetTester tester,
+    ) async {
+      final List<DateTime> slots = <DateTime>[
+        for (int h = 6; h < 18; h++) tomorrowAt(h),
+      ];
+      final DateTime nine = tomorrowAt(9);
+      await pumpSheet(
+        tester,
+        person: _jose,
+        directory: _FakeDirectory(slots: slots),
+      );
+      await openDay(tester, nine);
+      final Finder pill = find.byKey(const Key('book-sheet-day-pill'));
+      expect(pill, findsOneWidget);
+      final Container box = tester.widget<Container>(pill);
+      expect((box.decoration! as BoxDecoration).color, kClientHomeBrandBlue);
+      final Text label = tester.widget<Text>(
+        find.descendant(of: pill, matching: find.byType(Text)),
+      );
+      expect(label.data, DateFormat.MMMEd('en').format(manilaDay(nine)));
+      expect(label.style?.color, AppPalette.white);
+      final Rect pillRect = tester.getRect(pill);
+      final Rect sheet = tester.getRect(
+        find.byKey(const Key('book-sheet-day-sheet')),
+      );
+      expect(pillRect.center.dx, closeTo(sheet.center.dx, 1));
+      expect(
+        pillRect.bottom,
+        lessThan(tester.getRect(find.byKey(const Key('book-sheet-times'))).top),
+      );
+      expect(find.byKey(const Key('book-sheet-show-all')), findsNothing);
+      expect(find.text('Show all times'), findsNothing);
+      // All 12 times exist, and the grid can scroll.
+      for (int i = 0; i < 12; i++) {
+        expect(
+          find.byKey(Key('book-sheet-time-$i'), skipOffstage: false),
+          findsOneWidget,
+        );
+      }
+      final GridView grid = tester.widget<GridView>(
+        find.byKey(const Key('book-sheet-times')),
+      );
+      expect(grid.physics, isNot(isA<NeverScrollableScrollPhysics>()));
+    });
+  });
+
+  group('Our ENPs peek', () {
+    for (final double width in <double>[393, 360, 320]) {
+      testWidgets('at ${width.toInt()}dp the next card peeks in', (
+        WidgetTester tester,
+      ) async {
+        tester.view.physicalSize = Size(width, 1400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          _app(
+            Scaffold(
+              body: HomeDashboard(
+                summary: const HomeSummary(
+                  firstName: 'Maria',
+                  isVerified: true,
+                ),
+                enps: const AsyncValue<List<NotaryOption>>.data(<NotaryOption>[
+                  _maria,
+                  _jose,
+                  _ana,
+                ]),
+                onSeeAllDocuments: () {},
+                onOpenDocument: (HomeDocument _) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final Rect first = tester.getRect(
+          find.byKey(const Key('home-enp-enp-1')),
+        );
+        final Rect second = tester.getRect(
+          find.byKey(const Key('home-enp-enp-2')),
+        );
+        expect(second.left, lessThan(width));
+        expect(second.right, greaterThan(width));
+        expect(second.left - first.right, HomeEnpCard.gap);
+      });
+    }
   });
 }

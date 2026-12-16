@@ -168,7 +168,7 @@ class HomeDashboard extends StatelessWidget {
                         recentLimit,
                       ))
                         Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.only(bottom: 6),
                           child: _TransactionRow(
                             document: d,
                             onTap: () => onOpenDocument(d),
@@ -188,7 +188,7 @@ class HomeDashboard extends StatelessWidget {
                     children: <Widget>[
                       for (final HomeDocument d in upcoming)
                         Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.only(bottom: 6),
                           child: _TransactionRow(
                             document: d,
                             date: d.scheduledAt,
@@ -400,8 +400,11 @@ class _EnpRow extends StatelessWidget {
                         in people
                             .take(HomeDashboard.enpLimit)
                             .indexed) ...<Widget>[
-                      if (i > 0) const SizedBox(width: 12),
+                      if (i > 0) const SizedBox(width: HomeEnpCard.gap),
                       HomeEnpCard(
+                        width: HomeEnpCard.widthForScreen(
+                          MediaQuery.sizeOf(context).width,
+                        ),
                         key: Key('home-enp-${p.id}'),
                         person: p,
                         onBook: () => onBook?.call(p),
@@ -445,6 +448,7 @@ class _TransactionRow extends StatelessWidget {
         ? PhFormats.dateTime(when)
         : PhFormats.date(when);
     return QCard(
+      padding: const EdgeInsets.all(12),
       onTap: onTap,
       semanticLabel: QSemantics.spoken(<String>[
         document.title,
@@ -455,8 +459,8 @@ class _TransactionRow extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Container(
-            width: 44,
-            height: 44,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
               color: AppPalette.lightBlue,
               borderRadius: BorderRadius.circular(12),
@@ -466,7 +470,7 @@ class _TransactionRow extends StatelessWidget {
               color: AppPalette.royalBlue,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -486,7 +490,7 @@ class _TransactionRow extends StatelessWidget {
                       color: AppSemanticColors.textSecondary,
                     ),
                   ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Wrap(
                   spacing: 8,
                   runSpacing: 4,

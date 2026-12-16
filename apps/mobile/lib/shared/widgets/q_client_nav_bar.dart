@@ -42,6 +42,11 @@ class QClientNavBar extends StatelessWidget {
   /// The + button's diameter.
   static const double createSize = 52;
 
+  static Color _pageColour(ThemeData theme) =>
+      theme.brightness == Brightness.dark
+      ? theme.colorScheme.surfaceContainerLowest
+      : AppPalette.white;
+
   static const double _barHeight = 58;
   static const double _iconSize = 21;
   static const double _labelSize = 11;
@@ -54,6 +59,13 @@ class QClientNavBar extends StatelessWidget {
 
   /// Key of the notched bar background, for tests.
   static const Key notchKey = Key('client-nav-notch');
+
+  /// Key of the fade behind the bar, for tests.
+  static const Key fadeKey = Key('client-nav-fade');
+
+  /// Where the fade starts: the bar's notched top edge. Above it, beside the raised +,
+  /// the page stays fully visible (VD-26); from there down the fade hides content
+  /// scrolling behind the bottom of the + and the notch.
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +87,32 @@ class QClientNavBar extends StatelessWidget {
             return Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
+                // A soft fade of the page colour behind the bar and the + button, so
+                // content scrolling behind them is much less visible. Painted first, so
+                // it sits under the bar, and never takes a tap.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: createOverhang,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      key: fadeKey,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: <Color>[
+                            _pageColour(theme).withValues(alpha: 0),
+                            _pageColour(theme).withValues(alpha: 0.9),
+                            _pageColour(theme).withValues(alpha: 0.9),
+                          ],
+                          stops: const <double>[0, 0.45, 1],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 Positioned.fill(
                   child: CustomPaint(
                     key: notchKey,
