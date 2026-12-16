@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,8 +13,8 @@ import 'package:mobile/features/delivery/domain/certified_copy.dart';
 import 'package:mobile/features/delivery/presentation/screens/certified_copy_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
-import 'package:mobile/features/documents/data/saved_document_store.dart';
 import 'package:mobile/features/documents/domain/document_file_name.dart';
+import 'package:mobile/features/enp/presentation/create/enp_system_downloads.dart';
 import 'package:mobile/features/enp/presentation/my_documents/enp_notarized_void_route.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_page_header.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
@@ -57,8 +56,8 @@ class _EnpNotarizedListScreenState
     }
   }
 
-  /// Fetches the sealed PDF for [record] and writes it to the notarized-documents folder.
-  Future<({File file, String? password})> _fetch(
+  /// Fetches the sealed PDF for [record] and saves via [enpSaveToSystemDownloads].
+  Future<({EnpSavedDownload saved, String? password})> _fetch(
     SignedDocumentRecord record,
   ) async {
     final IenSigningClient client = ref.read(ienSigningClientProvider);
@@ -70,16 +69,17 @@ class _EnpNotarizedListScreenState
       meetingId: record.appointmentId,
       documentId: record.documentFileId,
     );
-    final Directory folder = await notarizedDocumentsFolder();
     final String name = documentFileName(
       record.documentTitle,
       sealed: true,
       disambiguator: record.documentFileId,
     );
-    final File file = File('${folder.path}/$name.pdf');
-    await file.writeAsBytes(bytes, flush: true);
+    final EnpSavedDownload saved = await enpSaveToSystemDownloads(
+      bytes: bytes,
+      fileName: '$name.pdf',
+    );
     return (
-      file: file,
+      saved: saved,
       password: roster.isPasswordProtected
           ? roster.documentPassword?.trim()
           : null,
@@ -101,29 +101,32 @@ class _EnpNotarizedListScreenState
   }
 
   Future<void> _download(SignedDocumentRecord record) => _guard(() async {
-    final ({File file, String? password}) saved = await _fetch(record);
+    final ({EnpSavedDownload saved, String? password}) result =
+        await _fetch(record);
     if (!mounted) return;
-    setState(() => _notice = 'Saved to your phone: ${saved.file.path}');
+    setState(() => _notice = result.saved.message);
   });
 
   Future<void> _share(SignedDocumentRecord record) => _guard(() async {
-    final ({File file, String? password}) saved = await _fetch(record);
+    final ({EnpSavedDownload saved, String? password}) result =
+        await _fetch(record);
     if (!mounted) return;
     await ref
         .read(shareSheetProvider)
-        .shareFile(saved.file.path, title: record.documentTitle);
+        .shareFile(result.saved.localFile.path, title: record.documentTitle);
   });
 
   Future<void> _view(SignedDocumentRecord record) => _guard(() async {
-    final ({File file, String? password}) saved = await _fetch(record);
+    final ({EnpSavedDownload saved, String? password}) result =
+        await _fetch(record);
     if (!mounted) return;
     await Navigator.of(context).push<void>(
       QPage.imperative<void>(
         builder: (BuildContext ctx) => Scaffold(
           body: NotarizedPdfViewerScreen(
-            path: saved.file.path,
+            path: result.saved.localFile.path,
             title: record.documentTitle,
-            password: saved.password,
+            password: result.password,
             onBack: () => Navigator.pop(ctx),
           ),
         ),
