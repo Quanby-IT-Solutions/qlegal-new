@@ -76,8 +76,7 @@ abstract class AppL10n {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -85,9 +84,7 @@ abstract class AppL10n {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -2489,6 +2486,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We couldn\'t sign you in with Google just then. Please try again, or use your email.'**
   String get signInWithGoogleUnavailable;
+
+  /// App Store Guideline 4.8 — native Sign in with Apple, offered on iOS wherever Google sign-in is. Shown on Apple's own button and read aloud as its name.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with Apple'**
+  String get signInWithApple;
+
+  /// App Store Guideline 4.8 / SF-26 — the one fixed sentence for every Apple sign-in failure; names the alternative rather than leaving a failed action.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t sign you in with Apple just then. Please try again, or use your email.'**
+  String get signInWithAppleUnavailable;
 
   /// AUTH-1 — a 429 on sign-in. Distinguished from an outage by `retryAfter`, the same way AUTH-3's recovery screen tells the two apart (WN-123).
   ///

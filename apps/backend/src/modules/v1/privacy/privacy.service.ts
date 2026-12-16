@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common"
+import { Injectable, Optional } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { and, eq } from "drizzle-orm"
 
@@ -6,6 +6,8 @@ import { dataSubjectRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
+
+import { AppleAccountRevoker } from "./apple-account-revoker.service"
 
 type ReceiptDto = V1Outputs["privacy"]["requestDeletion"]
 type RequestInput = V1Inputs["privacy"]["requestDeletion"]
@@ -20,6 +22,8 @@ export const DELETION_RETENTION_NOTICE =
 
 @Injectable()
 export class PrivacyService {
+	constructor(@Optional() private readonly appleRevoker?: AppleAccountRevoker) {}
+
 	/**
 	 * Files an account-deletion request, once.
 	 *
@@ -46,7 +50,12 @@ export class PrivacyService {
 			})
 			.onConflictDoNothing()
 			.returning()
-		if (inserted) return this.receipt(inserted)
+		if (inserted) {
+			// Apple requires its grant to be revoked when the user deletes their account.
+			// Never throws; a failure is logged and the request is already recorded.
+			await this.appleRevoker?.revokeForUser(userId)
+			return this.receipt(inserted)
+		}
 
 		// A concurrent resubmission under the same key won the insert.
 		const raced = await this.findByKey(userId, key)

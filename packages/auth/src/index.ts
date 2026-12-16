@@ -29,3 +29,15 @@ export {
 export { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
 
 export type { AuthGoogleSignUpPayload } from "./google-signup.js"
+
+export {
+	appleTrustedOrigins,
+	buildAppleProviderConfig,
+	resolveAppleOAuthCredentials,
+	revokeAppleToken,
+	exchangeAppleAuthorizationCode,
+	APPLE_APP_BUNDLE_IDENTIFIER,
+	type AppleCodeExchangeResult,
+	type AppleOAuthCredentials,
+	type AppleRevokeResult,
+} from "./apple-oauth.js"

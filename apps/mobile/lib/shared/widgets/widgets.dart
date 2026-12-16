@@ -8,6 +8,7 @@
 /// re-implements one of these is a defect, not a shortcut (D-02 §2).
 library;
 
+export 'package:mobile/shared/widgets/apple_sign_in_button.dart';
 export 'package:mobile/shared/widgets/google_sign_in_button.dart';
 export 'package:mobile/shared/widgets/q_back_control.dart';
 export 'package:mobile/shared/widgets/q_brand_atmosphere.dart';

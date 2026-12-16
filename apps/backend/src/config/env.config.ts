@@ -134,6 +134,12 @@ export const env = createEnv({
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
+		/**
+		 * Sign in with Apple (App Store Guideline 4.8). Off unless both are set. The secret is an
+		 * ES256 JWT minted from the Apple .p8 key (max 6 months), not the key itself.
+		 */
+		APPLE_CLIENT_ID: z.string().optional(),
+		APPLE_CLIENT_SECRET: z.string().optional(),
 		/** Optional override; defaults to the public app origin plus the Calendar callback path. */
 		GOOGLE_CALENDAR_REDIRECT_URI: z.preprocess(
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),

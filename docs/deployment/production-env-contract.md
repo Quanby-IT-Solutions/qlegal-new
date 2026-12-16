@@ -59,7 +59,7 @@ without these, storage silently degrades to a local disk path inside an ephemera
 
 ## 5. Feature-flag / integration secrets (pass through only if the feature is live)
 
-Everything else declared in a service's `environment:` block — `GOOGLE_CLIENT_ID`/`SECRET`,
+Everything else declared in a service's `environment:` block — `GOOGLE_CLIENT_ID`/`SECRET`, `APPLE_CLIENT_ID`/`SECRET` (Sign in with Apple; off unless both set. `APPLE_CLIENT_ID` = `com.quanbyit.qlegal`; `APPLE_CLIENT_SECRET` = ES256 JWT signed with the Sign in with Apple key, `iss` `CJFB43H22U`, `sub` `com.quanbyit.qlegal`, `aud` `https://appleid.apple.com`, max 6 months, rotate before expiry; never commit the key or JWT),
 `GOOGLE_CALENDAR_REDIRECT_URI` (optional; defaults to `PUBLIC_APP_URL` plus
 `/api/v1/integrations/google-calendar/callback`),
 `GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GA_MEASUREMENT_ID`, `PROXYCHECK_API_KEY`, `DOCONCHAIN_*`,

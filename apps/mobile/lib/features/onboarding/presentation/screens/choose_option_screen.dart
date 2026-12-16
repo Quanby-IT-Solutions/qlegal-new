@@ -60,30 +60,30 @@ class ChooseOptionScreen extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
-    final List<(OnboardingIntent, String, String, String)> options =
-        <(OnboardingIntent, String, String, String)>[
-          (
-            OnboardingIntent.notarize,
-            QIcons.notarizedDocument,
-            l10n.onbIntentNotarize,
-            l10n.onbIntentNotarizeDetail,
-          ),
-          (
-            OnboardingIntent.sign,
-            QIcons.signature,
-            l10n.onbIntentSign,
-            l10n.onbIntentSignDetail,
-          ),
-          (
-            OnboardingIntent.invited,
-            QIcons.inviteSigner,
-            l10n.onbIntentInvited,
-            l10n.onbIntentInvitedDetail,
-          ),
-          // **No "Just exploring"** (MQA-2, Miguel 2026-10-27). It skipped identity, and
-          // the deployed server lets no client in before its ID is verified (Vencent: KYC
-          // happens now), so the choice promised a browse mode that ends at verification.
-        ];
+    final List<(OnboardingIntent, String, String, String)>
+    options = <(OnboardingIntent, String, String, String)>[
+      (
+        OnboardingIntent.notarize,
+        QIcons.notarizedDocument,
+        l10n.onbIntentNotarize,
+        l10n.onbIntentNotarizeDetail,
+      ),
+      (
+        OnboardingIntent.sign,
+        QIcons.signature,
+        l10n.onbIntentSign,
+        l10n.onbIntentSignDetail,
+      ),
+      (
+        OnboardingIntent.invited,
+        QIcons.inviteSigner,
+        l10n.onbIntentInvited,
+        l10n.onbIntentInvitedDetail,
+      ),
+      // **No "Just exploring"** (MQA-2, Miguel 2026-10-27). It skipped identity, and
+      // the deployed server lets no client in before its ID is verified (Vencent: KYC
+      // happens now), so the choice promised a browse mode that ends at verification.
+    ];
 
     return QAnalyticsStep(
       key: const Key('choose-option-screen'),

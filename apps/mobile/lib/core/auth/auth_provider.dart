@@ -5,6 +5,8 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/services/storage/secure_storage_service.dart';
+import 'package:mobile/core/auth/apple_identity.dart';
+import 'package:mobile/core/auth/apple_sign_in.dart';
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/biometric_unlock.dart';
 import 'package:mobile/core/auth/device_biometric_unlock.dart';
@@ -319,6 +321,17 @@ GoogleIdentityProvider googleIdentityProvider(Ref ref) =>
     AppConfig.isGoogleSignInConfigured
     ? PlatformGoogleIdentityProvider()
     : const UnavailableGoogleIdentityProvider();
+
+/// Sign in with Apple (App Store Guideline 4.8). Bound to the refusing implementation
+/// wherever the control is not drawn, by reading the same flag.
+@Riverpod(keepAlive: true)
+AppleSignIn appleSignIn(Ref ref) => AppleSignIn(
+  identity: AppConfig.isAppleSignInOffered
+      ? const PlatformAppleIdentityProvider()
+      : const UnavailableAppleIdentityProvider(),
+  authClient: ref.watch(authClientProvider),
+  session: ref.watch(sessionControllerProvider),
+);
 
 @Riverpod(keepAlive: true)
 BiometricAuthenticator biometricAuthenticator(Ref ref) =>

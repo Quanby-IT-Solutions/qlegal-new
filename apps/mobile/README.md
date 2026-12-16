@@ -59,3 +59,29 @@ commission application, and LMS endpoints. Failed sections show a retry state.
 Certificate PDFs are previewed and shared through the authenticated API.
 Profile/commission/Qredit purchases and public verification links open the web
 portal; set `WEB_PORTAL_URL` in build defines for a custom web deployment.
+
+## iOS signing (release lane)
+
+`.github/workflows/mobile-release.yml` signs the iOS build **manually**. The committed project stays on
+Automatic signing for developers; CI rewrites the Runner target in its own throwaway checkout
+(`scripts/mobile/ios-manual-signing.mjs`) and exports with a matching `ExportOptions.plist`
+(`signingStyle` manual, `Apple Distribution`, bundle id `com.quanbyit.qlegal` mapped to the profile).
+The profile is installed under its UUID so Xcode finds it. Nothing here is committed: all of it comes
+from repository secrets.
+
+| Secret | What it is |
+|---|---|
+| `IOS_CERTIFICATE_BASE64` | The Apple Distribution certificate and private key, as a `.p12`, base64-encoded |
+| `IOS_CERTIFICATE_PASSWORD` | The `.p12` password |
+| `IOS_PROVISIONING_PROFILE_BASE64` | The App Store distribution profile for `com.quanbyit.qlegal`, base64-encoded |
+| `IOS_TEAM_ID` | The Apple team id (`CJFB43H22U` for Quanby Solutions Inc.) |
+| `APP_STORE_CONNECT_KEY_ID` | App Store Connect API key id |
+| `APP_STORE_CONNECT_ISSUER_ID` | App Store Connect issuer id |
+| `APP_STORE_CONNECT_PRIVATE_KEY` | The API key `.p8`, pasted as raw text (not base64) |
+
+The profile's name must be **`NotarioPH App Store`**. If the Developer portal profile has another name,
+set the repository variable `IOS_PROVISIONING_PROFILE_NAME` to it; the run fails early, naming both,
+when the uploaded profile and the expected name differ.
+
+Distribution only needs signing for the platforms being built: an `ios` run needs the iOS secrets,
+an `android` run the Android ones, and a run of both (or a tag) needs at least one of them.

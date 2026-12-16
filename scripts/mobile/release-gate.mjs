@@ -239,6 +239,30 @@ export function checkProductionConfig(report, config, otherConfigs = {}) {
 }
 
 /**
+ * App Store Guideline 4.8: an iOS build that offers Google sign-in must also offer Sign in with
+ * Apple. iOS draws the Google button only when both Google client ids are set, so that is "offers
+ * Google" here; the Apple option is "wired" when the entitlement is present and the plugin is a
+ * dependency. Without either, App Review rejects the build, and nothing else in CI would notice.
+ */
+export function checkAppleSignInWired(report, config, entitlements, pubspec) {
+	const offersGoogle = ["GOOGLE_SERVER_CLIENT_ID", "GOOGLE_IOS_CLIENT_ID"].every(
+		key => String(config?.[key] ?? "").trim() !== ""
+	)
+	if (!offersGoogle) return
+
+	report.assert(
+		/<key>com\.apple\.developer\.applesignin<\/key>/.test(entitlements ?? ""),
+		"Guideline 4.8: the production iOS build offers Google sign-in but Runner.entitlements has no com.apple.developer.applesignin",
+		"Add Sign in with Apple (entitlement + the sign_in_with_apple plugin), or remove Google sign-in from the iOS build."
+	)
+	report.assert(
+		/^\s+sign_in_with_apple:/m.test(pubspec ?? ""),
+		"Guideline 4.8: the production iOS build offers Google sign-in but pubspec.yaml has no sign_in_with_apple dependency",
+		"The entitlement alone draws no button."
+	)
+}
+
+/**
  * SHIP-3: the compiled Dart code carries the injected config's API host. [binaries] are the
  * contents of each `libapp.so` / `App.framework/App` in the archive.
  */
@@ -314,6 +338,12 @@ function main() {
 				}
 			}
 			checkProductionConfig(report, environmentConfig, others)
+			checkAppleSignInWired(
+				report,
+				environmentConfig,
+				readFileSync(join(MOBILE_DIR, "ios", "Runner", "Runner.entitlements"), "utf8"),
+				readFileSync(join(MOBILE_DIR, "pubspec.yaml"), "utf8")
+			)
 		}
 	}
 

@@ -9,6 +9,11 @@ import { z } from "zod"
 import { createDBClient } from "@repo/db/client"
 import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
+import {
+	appleTrustedOrigins,
+	buildAppleProviderConfig,
+	resolveAppleOAuthCredentials,
+} from "./apple-oauth.js"
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSecretaryInvite } from "./claim-pending-secretary-invite.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
@@ -55,6 +60,10 @@ export const authEnv = createEnv({
 		// OAuth Providers (Google)
 		GOOGLE_CLIENT_ID: z.string().optional(),
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
+
+		// OAuth Providers (Apple) — both required to enable; see ./apple-oauth.ts
+		APPLE_CLIENT_ID: z.string().optional(),
+		APPLE_CLIENT_SECRET: z.string().optional(),
 	},
 	runtimeEnv: process.env,
 	// Validation must run whenever the app actually boots. Only lint/build lifecycles skip it —
@@ -793,6 +802,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
 
 	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
+	const appleOAuthCredentials = resolveAppleOAuthCredentials(authEnv)
 	const googleSignUps = new GoogleSignUpTracker()
 	assertProductionOAuthConfig({
 		nodeEnv: process.env.NODE_ENV,
@@ -971,16 +981,24 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 				})
 			},
 		},
-		...(googleOAuthCredentials && {
+		...((googleOAuthCredentials || appleOAuthCredentials) && {
 			socialProviders: {
-				google: {
-					prompt: "select_account",
-					clientId: googleOAuthCredentials.clientId,
-					clientSecret: googleOAuthCredentials.clientSecret,
-				},
+				...(googleOAuthCredentials && {
+					google: {
+						prompt: "select_account",
+						clientId: googleOAuthCredentials.clientId,
+						clientSecret: googleOAuthCredentials.clientSecret,
+					},
+				}),
+				...(appleOAuthCredentials && {
+					apple: buildAppleProviderConfig(appleOAuthCredentials),
+				}),
 			},
 		}),
-		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
+		trustedOrigins: [
+			...(authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? []),
+			...appleTrustedOrigins(appleOAuthCredentials),
+		],
 		/**
 		 * OAuth/state failures (e.g. `state_mismatch`) redirect here instead of
 		 * Better Auth's default HTML error page at `/api/v1/auth/error`.

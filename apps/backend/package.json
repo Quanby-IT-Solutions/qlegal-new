@@ -188,6 +188,7 @@
 			"^@repo/qsign-contracts/seal-limits$": "<rootDir>/../../../packages/qsign-contracts/src/modules/v1/me/seal-limits.ts",
 			"^@repo/qsign-contracts/signature-value$": "<rootDir>/../../../packages/qsign-contracts/src/modules/v1/signing/signature-value.ts",
 			"^@repo/contracts$": "<rootDir>/../../../packages/contracts/src/index.ts",
+			"^@repo/auth/apple-oauth$": "<rootDir>/../../../packages/auth/src/apple-oauth.ts",
 			"^@repo/auth/mfa-requirement$": "<rootDir>/../../../packages/auth/src/mfa-requirement.ts",
 			"^@repo/auth/auth-secret$": "<rootDir>/../../../packages/auth/src/auth-secret.ts",
 			"^@repo/auth/signup-channel$": "<rootDir>/../../../packages/auth/src/signup-channel.ts",
