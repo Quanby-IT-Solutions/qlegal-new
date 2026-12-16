@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -9,7 +10,23 @@ import 'package:mobile/features/delivery/domain/certified_copy.dart';
 import 'package:mobile/features/delivery/presentation/screens/certified_copy_route.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/calendar/enp_appointments_calendar_view.dart';
+import 'package:mobile/features/enp/presentation/enp_appointment_detail_screen.dart';
 import 'package:mobile/features/enp/presentation/my_documents/enp_notarized_list_screen.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+
+class _Appts extends EnpAppointmentsClient {
+  _Appts() : super(Dio());
+
+  @override
+  Future<EnpRecord> appointment(String id) async => EnpRecord(<String, dynamic>{
+    'id': id,
+    'title': 'Deed review',
+    'status': 'confirmed',
+    'clientName': 'Pedro Cruz',
+    'files': <Object?>[],
+  });
+}
 
 class _Rows extends SignedDocuments {
   @override
@@ -151,4 +168,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('April 2026'), findsOneWidget);
   });
+
+  testWidgets(
+    'without onOpen, tapping a session opens its appointment detail',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final UserProfile enp = UserProfile.fromJson(<String, Object?>{
+        'id': 'enp-1',
+        'name': 'Maria Santos',
+        'email': 'maria@example.ph',
+        'role': 'enp',
+        'identityStatus': 'verified',
+        'emailVerified': true,
+      })!;
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: SingleChildScrollView(
+              child: EnpAppointmentsCalendarView(
+                today: DateTime(2026, 3, 12),
+                loadPage: (int page) async => EnpSessionPage(<String, dynamic>{
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'id': 's1',
+                      'title': 'Deed review',
+                      'status': 'confirmed',
+                      'scheduledAt': DateTime(2026, 3, 12, 9).toIso8601String(),
+                    },
+                  ],
+                  'meta': <String, dynamic>{'totalPages': 1},
+                }),
+              ),
+            ),
+          ),
+          overrides: [
+            enpAppointmentsClientProvider.overrideWithValue(_Appts()),
+            currentProfileProvider.overrideWith((Ref ref) async => enp),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('enp-calendar-row-s1')));
+      await tester.pumpAndSettle();
+      expect(find.byType(EnpAppointmentDetailScreen), findsOneWidget);
+    },
+  );
 }

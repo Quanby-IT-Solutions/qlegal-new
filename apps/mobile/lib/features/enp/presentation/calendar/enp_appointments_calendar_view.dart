@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/presentation/calendar/calendar_appointment_opener.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The most pages of sessions the calendar reads (20 per page).
@@ -17,7 +18,7 @@ const int enpCalendarMaxPages = 5;
 ///
 /// Reads the same `GET /appointments` pages the list does, groups the sessions that have
 /// a `scheduledAt` by local day, marks days that have one and lists the picked day's
-/// sessions underneath. [onOpen] opens a session; without it the day list is read-only.
+/// sessions underneath. [onOpen] opens a session; without it the calendar opens the appointment detail itself.
 class EnpAppointmentsCalendarView extends ConsumerStatefulWidget {
   const EnpAppointmentsCalendarView({
     super.key,
@@ -26,7 +27,7 @@ class EnpAppointmentsCalendarView extends ConsumerStatefulWidget {
     @visibleForTesting this.today,
   });
 
-  /// Opens the tapped session.
+  /// Opens the tapped session. Null opens the appointment detail screen.
   final Future<void> Function(EnpRecord record)? onOpen;
 
   /// Replaces the network read in tests.
@@ -226,7 +227,9 @@ class _EnpAppointmentsCalendarViewState
               ),
               leadingIcon: Icons.event_outlined,
               semanticLabel: '${r.title}, ${r.status}',
-              onTap: () => widget.onOpen?.call(r),
+              onTap: () => widget.onOpen != null
+                  ? widget.onOpen!(r)
+                  : openAppointmentFromCalendar(context, ref, r),
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
