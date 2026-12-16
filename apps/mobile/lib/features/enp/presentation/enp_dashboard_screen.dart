@@ -33,6 +33,10 @@ import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart'
 import 'package:mobile/features/enp/presentation/daily/available_documents_data.dart';
 import 'package:mobile/features/enp/presentation/daily/daily_strings.dart';
 import 'package:mobile/features/enp/presentation/daily/daily_widgets.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_client.dart'
+    show enbActsProvider;
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_model.dart'
+    show EnbAct;
 
 class EnpDashboardScreen extends StatelessWidget {
   const EnpDashboardScreen({super.key, required this.profile});
@@ -877,13 +881,18 @@ class _DashboardState extends ConsumerState<_Dashboard>
     );
   }
 
-  /// The monthly book reminder (spec §4.1 item 8). There is no SC-sync count on the
-  /// phone yet, so the row says what is due and opens the native Notarial Book.
+  /// The monthly book reminder (spec §4.1 item 8): pending SC sync count from
+  /// `GET /registry` (same field rule as web registry KPI) plus the due date.
   Widget _bookSection() {
     final due = DateTime(_now.year, _now.month, 10);
     final month = DateFormat(
       'MMMM',
     ).format(DateTime(_now.year, _now.month - 1));
+    final AsyncValue<List<EnbAct>> acts = ref.watch(enbActsProvider);
+    final int? pending = acts.whenOrNull(
+      data: (List<EnbAct> rows) =>
+          rows.where((EnbAct a) => a.needsSync).length,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -902,7 +911,9 @@ class _DashboardState extends ConsumerState<_Dashboard>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                DailyStrings.notarialBookRow,
+                pending == null
+                    ? DailyStrings.notarialBookRow
+                    : DailyStrings.pendingScSync(pending),
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   color: AppPalette.navy,
                   fontWeight: FontWeight.w700,
