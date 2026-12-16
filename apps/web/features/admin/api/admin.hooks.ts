@@ -29,7 +29,7 @@ import type {
 	AdminGrantQreditsToEnpInput,
 	AdminGrantQreditsToEnpResult,
 	AdminIdentityAudit,
-	AdminNotifyIdentityAuditResult,
+	AdminIdentityAuditDetail,
 	AdminIntegrationApiKey,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
@@ -47,6 +47,7 @@ import type {
 	AdminListSalesLeadsResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
+	AdminNotifyIdentityAuditResult,
 	AdminPartnerOrder,
 	AdminRecordExternalQuotePaymentProofInput,
 	AdminRefundExecutionResult,
@@ -127,6 +128,16 @@ export function useAdminIdentityAuditsQuery() {
 		...api.admin.identityAudits.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useAdminIdentityAuditQuery(id: string | null) {
+	return useQuery<AdminIdentityAuditDetail>({
+		...api.admin.identityAudit.queryOptions({
+			input: { id: id ?? "" },
+			staleTime: 30 * 1000,
+		}),
+		enabled: Boolean(id),
 	})
 }
 

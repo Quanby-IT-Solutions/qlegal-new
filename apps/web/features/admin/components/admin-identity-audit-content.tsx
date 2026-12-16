@@ -41,6 +41,7 @@ import {
 	useNotifyIdentityAuditMutation,
 	useSyncIdentityAuditMutation,
 } from "@/features/admin/api/admin.hooks"
+import { AdminIdentityAuditDetailDialog } from "@/features/admin/components/admin-identity-audit-detail-dialog"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 const PAGE_SIZE = 10
@@ -75,7 +76,7 @@ type QueueFilter = "waiting" | "missing_images" | "all"
 
 const QUEUE_STATUS_OPTIONS: Record<Exclude<QueueFilter, "all">, readonly StatusFilter[]> = {
 	waiting: ["all", "needs_review", "in_progress", "pending"],
-	missing_images: ["all", "approved", "manually_approved"],
+	missing_images: ["all", "approved", "manually_approved", "rejected", "manually_declined"],
 }
 
 function inQueue(entry: AdminIdentityAudit, queue: QueueFilter): boolean {
@@ -151,8 +152,7 @@ export function AdminIdentityAuditContent() {
 	const audits = (auditsQ.data ?? []) as AdminIdentityAudit[]
 	const profileQ = useAuthProfileMeQuery()
 	const isSuperAdmin = profileQ.data?.role === "super_admin"
-	const canEmailOutreach =
-		profileQ.data?.role === "admin" || profileQ.data?.role === "super_admin"
+	const canEmailOutreach = profileQ.data?.role === "admin" || profileQ.data?.role === "super_admin"
 	const syncAudit = useSyncIdentityAuditMutation()
 	const notifyAudit = useNotifyIdentityAuditMutation()
 	const syncingId = syncAudit.isPending ? syncAudit.variables?.id : undefined
@@ -162,6 +162,8 @@ export function AdminIdentityAuditContent() {
 	const [search, setSearch] = React.useState("")
 	const deferredSearch = React.useDeferredValue(search)
 	const [page, setPage] = React.useState(0)
+	const [openAuditId, setOpenAuditId] = React.useState<string | null>(null)
+	const [openAuditName, setOpenAuditName] = React.useState<string | null>(null)
 
 	const searchQuery = deferredSearch.trim().toLowerCase()
 
@@ -221,221 +223,249 @@ export function AdminIdentityAuditContent() {
 		)
 	}
 
-	const columnCount = 7 + (canEmailOutreach ? 1 : 0) + (isSuperAdmin ? 1 : 0)
+	const columnCount = 8 + (canEmailOutreach ? 1 : 0) + (isSuperAdmin ? 1 : 0)
 
 	return (
-		<Card>
-			<CardHeader className="gap-4">
-				<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-					<div className="space-y-1.5">
-						<CardTitle>KYC</CardTitle>
-						<CardDescription>
-							Review pending KYC cases. Status updates after verification is recorded.
-						</CardDescription>
+		<>
+			<Card>
+				<CardHeader className="gap-4">
+					<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+						<div className="space-y-1.5">
+							<CardTitle>KYC</CardTitle>
+							<CardDescription>
+								Review pending KYC cases. Status updates after verification is recorded.
+							</CardDescription>
+						</div>
+						<Tabs value={queue} onValueChange={value => setQueue(value as QueueFilter)}>
+							<TabsList>
+								<TabsTrigger value="waiting">Awaiting review</TabsTrigger>
+								<TabsTrigger value="missing_images">
+									Incomplete records{missingImagesCount > 0 ? ` (${missingImagesCount})` : ""}
+								</TabsTrigger>
+								<TabsTrigger value="all">All</TabsTrigger>
+							</TabsList>
+						</Tabs>
 					</div>
-					<Tabs value={queue} onValueChange={value => setQueue(value as QueueFilter)}>
-						<TabsList>
-							<TabsTrigger value="waiting">Awaiting review</TabsTrigger>
-							<TabsTrigger value="missing_images">
-								Missing ID images{missingImagesCount > 0 ? ` (${missingImagesCount})` : ""}
-							</TabsTrigger>
-							<TabsTrigger value="all">All</TabsTrigger>
-						</TabsList>
-					</Tabs>
-				</div>
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-					<Input
-						placeholder="Search name, email, or KYC ID…"
-						value={search}
-						onChange={e => setSearch(e.target.value)}
-						className="max-w-sm"
-					/>
-					<Select
-						value={statusFilter}
-						onValueChange={value => setStatusFilter(value as StatusFilter)}
-					>
-						<SelectTrigger className="w-full sm:w-48">
-							<SelectValue>
-								{statusFilter === "all" ? "All statuses" : formatStatus(statusFilter)}
-							</SelectValue>
-						</SelectTrigger>
-						<SelectContent>
-							{statusOptions.map(status => (
-								<SelectItem key={status} value={status}>
-									{status === "all" ? "All statuses" : formatStatus(status)}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
-			</CardHeader>
-			<CardContent className="space-y-4">
-				{auditsQ.isLoading ? (
-					<div className="space-y-2">
-						<Skeleton className="h-10 w-full" />
-						<Skeleton className="h-10 w-full" />
-						<Skeleton className="h-10 w-full" />
+					<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+						<Input
+							placeholder="Search name, email, or KYC ID…"
+							value={search}
+							onChange={e => setSearch(e.target.value)}
+							className="max-w-sm"
+						/>
+						<Select
+							value={statusFilter}
+							onValueChange={value => setStatusFilter(value as StatusFilter)}
+						>
+							<SelectTrigger className="w-full sm:w-48">
+								<SelectValue>
+									{statusFilter === "all" ? "All statuses" : formatStatus(statusFilter)}
+								</SelectValue>
+							</SelectTrigger>
+							<SelectContent>
+								{statusOptions.map(status => (
+									<SelectItem key={status} value={status}>
+										{status === "all" ? "All statuses" : formatStatus(status)}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
 					</div>
-				) : auditsQ.isError ? (
-					<p className="text-destructive text-sm">Could not load KYC records.</p>
-				) : (
-					<>
-						<div className="overflow-x-auto">
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>User</TableHead>
-										<TableHead>Email</TableHead>
-										<TableHead>KYC ID</TableHead>
-										<TableHead>Document</TableHead>
-										<TableHead>Status</TableHead>
-										<TableHead>Submitted</TableHead>
-										<TableHead>Reviewed</TableHead>
-										{canEmailOutreach ? <TableHead className="min-w-[12rem]">Outreach</TableHead> : null}
-										{isSuperAdmin ? <TableHead className="text-right">Actions</TableHead> : null}
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{visible.length === 0 ? (
+				</CardHeader>
+				<CardContent className="space-y-4">
+					{auditsQ.isLoading ? (
+						<div className="space-y-2">
+							<Skeleton className="h-10 w-full" />
+							<Skeleton className="h-10 w-full" />
+							<Skeleton className="h-10 w-full" />
+						</div>
+					) : auditsQ.isError ? (
+						<p className="text-destructive text-sm">Could not load KYC records.</p>
+					) : (
+						<>
+							<div className="overflow-x-auto">
+								<Table>
+									<TableHeader>
 										<TableRow>
-											<TableCell
-												colSpan={columnCount}
-												className="text-muted-foreground py-8 text-center"
-											>
-												{searchQuery || statusFilter !== "all"
-													? "No KYC records match the current filters."
-													: queue === "waiting"
-														? "No KYC cases awaiting review."
-														: queue === "missing_images"
-															? "Every approved KYC has its ID images saved."
-															: "No KYC records match the current filters."}
-											</TableCell>
+											<TableHead>User</TableHead>
+											<TableHead>Email</TableHead>
+											<TableHead>KYC ID</TableHead>
+											<TableHead>Document</TableHead>
+											<TableHead>Status</TableHead>
+											<TableHead>Submitted</TableHead>
+											<TableHead>Reviewed</TableHead>
+											<TableHead>Record</TableHead>
+											{canEmailOutreach ? (
+												<TableHead className="min-w-[12rem]">Outreach</TableHead>
+											) : null}
+											{isSuperAdmin ? <TableHead className="text-right">Actions</TableHead> : null}
 										</TableRow>
-									) : (
-										visible.map(entry => {
-											const alreadyEmailed = Boolean(entry.outreachEmailedAt)
-											return (
-												<TableRow key={entry.id}>
-													<TableCell className="font-medium">{entry.userName}</TableCell>
-													<TableCell className="text-muted-foreground text-sm">
-														{entry.userEmail}
-													</TableCell>
-													<TableCell className="font-mono text-xs">
-														{entry.hvTransactionId ?? "—"}
-													</TableCell>
-													<TableCell className="text-sm">{entry.documentType}</TableCell>
-													<TableCell>
-														<div className="flex flex-wrap items-center gap-1.5">
-															<Badge variant={STATUS_BADGE[entry.status] ?? "outline"}>
-																{formatStatus(entry.status)}
-															</Badge>
-															{entry.hvDecisionReady ? (
-																<Badge variant="outline">Decision ready</Badge>
-															) : null}
-															{entry.kycArtifactsMissing ? (
-																<Badge variant="outline">No ID images</Badge>
-															) : null}
-														</div>
-													</TableCell>
-													<TableCell className="text-muted-foreground text-sm">
-														{formatDate(entry.submittedAt)}
-													</TableCell>
-													<TableCell className="text-muted-foreground text-sm">
-														{formatDate(entry.reviewedAt)}
-													</TableCell>
-													{canEmailOutreach ? (
+									</TableHeader>
+									<TableBody>
+										{visible.length === 0 ? (
+											<TableRow>
+												<TableCell
+													colSpan={columnCount}
+													className="text-muted-foreground py-8 text-center"
+												>
+													{searchQuery || statusFilter !== "all"
+														? "No KYC records match the current filters."
+														: queue === "waiting"
+															? "No KYC cases awaiting review."
+															: queue === "missing_images"
+																? "Every decided KYC case has its stored record."
+																: "No KYC records match the current filters."}
+												</TableCell>
+											</TableRow>
+										) : (
+											visible.map(entry => {
+												const alreadyEmailed = Boolean(entry.outreachEmailedAt)
+												return (
+													<TableRow key={entry.id}>
+														<TableCell className="font-medium">{entry.userName}</TableCell>
+														<TableCell className="text-muted-foreground text-sm">
+															{entry.userEmail}
+														</TableCell>
+														<TableCell className="font-mono text-xs">
+															{entry.hvTransactionId ?? "—"}
+														</TableCell>
+														<TableCell className="text-sm">{entry.documentType}</TableCell>
 														<TableCell>
-															<div className="flex flex-col items-start gap-2">
-																{alreadyEmailed && entry.outreachEmailedAt ? (
-																	<div className="space-y-0.5">
-																		<Badge variant="secondary" className="font-normal">
-																			Emailed
-																			{entry.outreachEmailCount > 1
-																				? ` · ${entry.outreachEmailCount}×`
-																				: ""}
-																		</Badge>
-																		<p className="text-muted-foreground text-xs">
-																			Last sent {formatShortDate(entry.outreachEmailedAt)}
-																		</p>
-																	</div>
-																) : (
-																	<p className="text-muted-foreground text-xs">Not emailed yet</p>
-																)}
-																<Button
-																	type="button"
-																	size="sm"
-																	variant={alreadyEmailed ? "ghost" : "outline"}
-																	disabled={notifyAudit.isPending}
-																	onClick={() => handleNotify(entry)}
-																	title={`Email ${entry.userEmail} about incomplete KYC`}
-																>
-																	{notifyingId === entry.id
-																		? "Sending…"
-																		: alreadyEmailed
-																			? "Email again"
-																			: "Email support help"}
-																</Button>
+															<div className="flex flex-wrap items-center gap-1.5">
+																<Badge variant={STATUS_BADGE[entry.status] ?? "outline"}>
+																	{formatStatus(entry.status)}
+																</Badge>
+																{entry.hvDecisionReady ? (
+																	<Badge variant="outline">Decision ready</Badge>
+																) : null}
+																{entry.kycArtifactsMissing ? (
+																	<Badge variant="outline">Incomplete record</Badge>
+																) : null}
 															</div>
 														</TableCell>
-													) : null}
-													{isSuperAdmin ? (
-														<TableCell className="text-right">
-															{canSyncFromHyperverge(entry) ? (
-																<Button
-																	type="button"
-																	size="sm"
-																	variant={entry.hvDecisionReady ? "default" : "outline"}
-																	disabled={syncAudit.isPending}
-																	onClick={() => handleSync(entry)}
-																>
-																	{syncingId === entry.id
-																		? "Syncing…"
-																		: entry.kycArtifactsMissing
-																			? "Fetch ID images"
-																			: "Sync from HyperVerge"}
-																</Button>
-															) : (
-																<span className="text-muted-foreground text-xs">—</span>
-															)}
+														<TableCell className="text-muted-foreground text-sm">
+															{formatDate(entry.submittedAt)}
 														</TableCell>
-													) : null}
-												</TableRow>
-											)
-										})
-									)}
-								</TableBody>
-							</Table>
-						</div>
-						{filtered.length > 0 ? (
-							<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-								<p className="text-muted-foreground text-xs">
-									Showing {rangeStart}–{rangeEnd} of {filtered.length}
-								</p>
-								<div className="flex gap-2">
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										disabled={safePage === 0}
-										onClick={() => setPage(current => Math.max(0, current - 1))}
-									>
-										Previous
-									</Button>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										disabled={pageOffset + PAGE_SIZE >= filtered.length}
-										onClick={() => setPage(current => current + 1)}
-									>
-										Next
-									</Button>
-								</div>
+														<TableCell className="text-muted-foreground text-sm">
+															{formatDate(entry.reviewedAt)}
+														</TableCell>
+														<TableCell>
+															<Button
+																type="button"
+																size="sm"
+																variant="outline"
+																onClick={() => {
+																	setOpenAuditId(entry.id)
+																	setOpenAuditName(entry.userName)
+																}}
+															>
+																View
+															</Button>
+														</TableCell>
+														{canEmailOutreach ? (
+															<TableCell>
+																<div className="flex flex-col items-start gap-2">
+																	{alreadyEmailed && entry.outreachEmailedAt ? (
+																		<div className="space-y-0.5">
+																			<Badge variant="secondary" className="font-normal">
+																				Emailed
+																				{entry.outreachEmailCount > 1
+																					? ` · ${entry.outreachEmailCount}×`
+																					: ""}
+																			</Badge>
+																			<p className="text-muted-foreground text-xs">
+																				Last sent {formatShortDate(entry.outreachEmailedAt)}
+																			</p>
+																		</div>
+																	) : (
+																		<p className="text-muted-foreground text-xs">Not emailed yet</p>
+																	)}
+																	<Button
+																		type="button"
+																		size="sm"
+																		variant={alreadyEmailed ? "ghost" : "outline"}
+																		disabled={notifyAudit.isPending}
+																		onClick={() => handleNotify(entry)}
+																		title={`Email ${entry.userEmail} about incomplete KYC`}
+																	>
+																		{notifyingId === entry.id
+																			? "Sending…"
+																			: alreadyEmailed
+																				? "Email again"
+																				: "Email support help"}
+																	</Button>
+																</div>
+															</TableCell>
+														) : null}
+														{isSuperAdmin ? (
+															<TableCell className="text-right">
+																{canSyncFromHyperverge(entry) ? (
+																	<Button
+																		type="button"
+																		size="sm"
+																		variant={entry.hvDecisionReady ? "default" : "outline"}
+																		disabled={syncAudit.isPending}
+																		onClick={() => handleSync(entry)}
+																	>
+																		{syncingId === entry.id
+																			? "Syncing…"
+																			: entry.kycArtifactsMissing
+																				? "Fetch ID images"
+																				: "Sync from HyperVerge"}
+																	</Button>
+																) : (
+																	<span className="text-muted-foreground text-xs">—</span>
+																)}
+															</TableCell>
+														) : null}
+													</TableRow>
+												)
+											})
+										)}
+									</TableBody>
+								</Table>
 							</div>
-						) : null}
-					</>
-				)}
-			</CardContent>
-		</Card>
+							{filtered.length > 0 ? (
+								<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+									<p className="text-muted-foreground text-xs">
+										Showing {rangeStart}–{rangeEnd} of {filtered.length}
+									</p>
+									<div className="flex gap-2">
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={safePage === 0}
+											onClick={() => setPage(current => Math.max(0, current - 1))}
+										>
+											Previous
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={pageOffset + PAGE_SIZE >= filtered.length}
+											onClick={() => setPage(current => current + 1)}
+										>
+											Next
+										</Button>
+									</div>
+								</div>
+							) : null}
+						</>
+					)}
+				</CardContent>
+			</Card>
+			<AdminIdentityAuditDetailDialog
+				auditId={openAuditId}
+				userName={openAuditName}
+				onOpenChange={open => {
+					if (!open) {
+						setOpenAuditId(null)
+						setOpenAuditName(null)
+					}
+				}}
+			/>
+		</>
 	)
 }

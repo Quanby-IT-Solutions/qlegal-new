@@ -49,21 +49,36 @@ export function hvManualDecisionReady(rawResponseJson: unknown): boolean {
 	return isRecord(rawResponseJson) && isRecord(rawResponseJson.hvManualDecision)
 }
 
+function rawRecord(raw: unknown): Record<string, unknown> {
+	return raw && typeof raw === "object" && !Array.isArray(raw)
+		? (raw as Record<string, unknown>)
+		: {}
+}
+
 /**
- * Approved KYC whose ID images or OCR were never saved. Nothing re-reads HyperVerge for these on
- * its own; a superadmin sync fetches them once.
+ * Decided KYC (approved or declined) whose ID images, OCR, or a later selfie save never landed.
+ * A superadmin sync fetches them once. Older approved rows that predate selfie retention stay
+ * unflagged until an audit pass records `kycAuditAttemptedAt`.
  */
 export function kycArtifactsMissing(txn: {
 	status: string
 	hvTransactionId: string | null
 	idImageFileId: string | null
+	selfieFileId?: string | null
 	ocrJson: unknown
 	rawResponseJson: unknown
 }): boolean {
+	const raw = rawRecord(txn.rawResponseJson)
+	const selfieGap =
+		!txn.selfieFileId &&
+		raw.kycSelfieUnavailable !== true &&
+		typeof raw.kycAuditAttemptedAt === "string"
+	const syncFailed = typeof raw.kycAuditSyncError === "string" && raw.kycAuditSyncError.length > 0
+	const terminal = txn.status === "success" || txn.status === "fail"
 	return (
-		txn.status === "success" &&
+		terminal &&
 		Boolean(txn.hvTransactionId?.trim()) &&
-		(!txn.idImageFileId || !txn.ocrJson) &&
+		(!txn.idImageFileId || !txn.ocrJson || selfieGap || syncFailed) &&
 		!isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson)) &&
 		!isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)
 	)
@@ -124,7 +139,17 @@ export class HypervergeManualReviewSyncService {
 		if (repairArtifacts) {
 			const out = await syncKycArtifactsFromHyperverge(
 				{ kycLogs: this.kycLogs, files: this.files },
-				{ txnId: txn.id, userId: txn.userId, hvTransactionId: transactionId }
+				{
+					txnId: txn.id,
+					userId: txn.userId,
+					hvTransactionId: transactionId,
+					audit: {
+						decisionKey: `repair:${transactionId}`,
+						applicationStatus: txn.status,
+						reasonHint: null,
+						mode: "repair",
+					},
+				}
 			)
 			await this.audit(actorUserId, txn.id, "admin_hyperverge_artifacts_synced", {
 				transactionId,

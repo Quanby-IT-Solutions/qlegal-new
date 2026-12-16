@@ -1,5 +1,6 @@
+import { formatGovernmentIdTypeLabel } from "./government-id-type-label"
 import type { HyperVergeLogsApiResponse } from "./hyperverge-kyc-logs.service"
-import { pickOcrFieldsFromLogs } from "./hyperverge-kyc-ocr"
+import { findIdTypeInNode, pickOcrFieldsFromLogs } from "./hyperverge-kyc-ocr"
 
 export type KycIdSide = "front" | "back" | "unknown"
 
@@ -181,6 +182,226 @@ export function buildOcrJsonFromLogs(
 		modules,
 		mergedFields: pickOcrFieldsFromLogs(logs),
 		userDetails,
+	}
+}
+
+export type KycAuditSignals = {
+	selfieUrl: string | null
+	faceMatchScore: string | null
+	livenessScore: string | null
+	idType: string | null
+	decisionReason: string | null
+}
+
+const DECISION_REASON_MAX = 2000
+
+function moduleLabel(entry: Record<string, unknown>): string {
+	const moduleName = entry.module
+	const moduleId = entry.moduleId
+	const raw =
+		typeof moduleName === "string" ? moduleName : typeof moduleId === "string" ? moduleId : ""
+	return raw.toLowerCase()
+}
+
+function looksLikeSelfieModule(entry: Record<string, unknown>): boolean {
+	const label = moduleLabel(entry)
+	if (!label) return false
+	if (
+		/\b(id|ocr|passport|document|license|card)\b/.test(label) &&
+		!/selfie|liveness|face/.test(label)
+	) {
+		return false
+	}
+	return /selfie|liveness|liveface|live_face|facematch|face_match|face-match|faceauth|face_auth/.test(
+		label
+	)
+}
+
+function scoreSelfieKey(key: string): number {
+	const normalized = key.toLowerCase()
+	if (
+		(normalized.includes("document") ||
+			normalized.includes("cropped") ||
+			normalized.includes("idcard") ||
+			normalized.includes("id_card")) &&
+		!normalized.includes("selfie")
+	) {
+		return -1
+	}
+	if (normalized.includes("selfie")) return 100
+	if (
+		normalized.includes("liveness") ||
+		normalized.includes("liveface") ||
+		normalized.includes("live_face")
+	) {
+		return 80
+	}
+	if (
+		normalized === "image" ||
+		normalized.endsWith("imageurl") ||
+		normalized.endsWith("image_url")
+	) {
+		return 40
+	}
+	return 0
+}
+
+function collectScoredUrls(
+	node: unknown,
+	scoreKey: (key: string) => number,
+	maxNodes = 500
+): Array<{ url: string; score: number }> {
+	const found: Array<{ url: string; score: number }> = []
+	let visited = 0
+	const walk = (value: unknown, depth: number, parentKey: string | null) => {
+		if (visited++ > maxNodes || depth > 8) return
+		if (looksLikeUrl(value) && parentKey) {
+			const score = scoreKey(parentKey)
+			if (score > 0) found.push({ url: value.trim(), score })
+			return
+		}
+		if (Array.isArray(value)) {
+			for (const item of value) walk(item, depth + 1, parentKey)
+			return
+		}
+		if (isRecord(value)) {
+			for (const [key, child] of Object.entries(value)) walk(child, depth + 1, key)
+		}
+	}
+	walk(node, 0, null)
+	return found
+}
+
+/** Selfie / liveness image URL. ID document images are ignored. */
+export function extractSelfieImageUrlFromLogs(logs: HyperVergeLogsApiResponse): string | null {
+	const result = logs.result
+	if (!isRecord(result)) return null
+	const candidates: Array<{ url: string; score: number }> = []
+	const results = result.results
+	if (Array.isArray(results)) {
+		for (const entry of results) {
+			if (!isRecord(entry) || !looksLikeSelfieModule(entry)) continue
+			candidates.push(...collectScoredUrls(entry, scoreSelfieKey))
+		}
+	}
+	candidates.push(
+		...collectScoredUrls(result, key =>
+			key.toLowerCase().includes("selfie") ? scoreSelfieKey(key) : 0
+		)
+	)
+	candidates.sort((a, b) => b.score - a.score)
+	return candidates[0]?.url ?? null
+}
+
+function stringifyScore(value: unknown): string | null {
+	if (typeof value === "number" && Number.isFinite(value)) return String(value)
+	if (typeof value === "string" && value.trim()) return value.trim()
+	if (!isRecord(value)) return null
+	const nested = stringifyScore(value.confidence ?? value.score ?? value.matchScore ?? value.selfie)
+	if (nested && (value.value === "yes" || value.value === "no")) {
+		return `${value.value} (${nested})`
+	}
+	return nested
+}
+
+function findNamedScore(node: unknown, names: ReadonlySet<string>, depth = 0): string | null {
+	if (depth > 8 || node === null || node === undefined) return null
+	if (Array.isArray(node)) {
+		for (const item of node) {
+			const found = findNamedScore(item, names, depth + 1)
+			if (found) return found
+		}
+		return null
+	}
+	if (!isRecord(node)) return null
+	for (const [key, value] of Object.entries(node)) {
+		if (names.has(key.toLowerCase())) {
+			const score = stringifyScore(value)
+			if (score) return score
+		}
+	}
+	for (const value of Object.values(node)) {
+		const found = findNamedScore(value, names, depth + 1)
+		if (found) return found
+	}
+	return null
+}
+
+const FACE_SCORE_KEYS = new Set([
+	"matchscore",
+	"match_score",
+	"facescore",
+	"face_score",
+	"confidence",
+])
+const LIVENESS_SCORE_KEYS = new Set([
+	"livenessscore",
+	"liveness_score",
+	"livefacescore",
+	"confidence",
+])
+
+function scoreFromModule(
+	entry: Record<string, unknown>,
+	names: ReadonlySet<string>
+): string | null {
+	const api = isRecord(entry.apiResponse) ? entry.apiResponse : entry
+	return findNamedScore(api, names)
+}
+
+function workflowFlagMessages(result: Record<string, unknown>): string[] {
+	if (!Array.isArray(result.flagsFound)) return []
+	const messages: string[] = []
+	for (const entry of result.flagsFound) {
+		if (!isRecord(entry) || !isRecord(entry.flags)) continue
+		for (const message of Object.values(entry.flags)) {
+			if (typeof message === "string" && message.trim()) messages.push(message.trim())
+		}
+	}
+	return messages
+}
+
+function decisionReasonFromResult(result: Record<string, unknown>): string | null {
+	const flags = workflowFlagMessages(result)
+	if (flags.length > 0) return flags.join("; ").slice(0, DECISION_REASON_MAX)
+	for (const key of ["reason", "declineReason", "reviewReason", "message"]) {
+		const value = result[key]
+		if (typeof value === "string" && value.trim()) return value.trim().slice(0, DECISION_REASON_MAX)
+	}
+	return null
+}
+
+/** Face-match score, liveness score, ID type, decision reason, and selfie URL. */
+export function extractKycAuditSignals(logs: HyperVergeLogsApiResponse): KycAuditSignals {
+	const result = isRecord(logs.result) ? logs.result : {}
+	let faceMatchScore: string | null = null
+	let livenessScore: string | null = null
+	const results = result.results
+	if (Array.isArray(results)) {
+		for (const entry of results) {
+			if (!isRecord(entry)) continue
+			const label = moduleLabel(entry)
+			if (
+				!faceMatchScore &&
+				/facematch|face_match|face-match|faceauth|face_auth|face match/.test(label)
+			) {
+				faceMatchScore = scoreFromModule(entry, FACE_SCORE_KEYS)
+			}
+			if (!livenessScore && /liveness|liveface|live_face/.test(label)) {
+				const details = isRecord(entry.apiResponse) ? entry.apiResponse : entry
+				const liveFace = findNamedScore(details, new Set(["liveface"]))
+				livenessScore = liveFace ?? scoreFromModule(entry, LIVENESS_SCORE_KEYS)
+			}
+		}
+	}
+	const rawIdType = findIdTypeInNode(logs)
+	const idType = rawIdType ? (formatGovernmentIdTypeLabel(rawIdType) ?? rawIdType) : null
+	return {
+		selfieUrl: extractSelfieImageUrlFromLogs(logs),
+		faceMatchScore,
+		livenessScore,
+		idType,
+		decisionReason: decisionReasonFromResult(result),
 	}
 }
 

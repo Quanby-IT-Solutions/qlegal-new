@@ -1,6 +1,8 @@
 import {
 	buildOcrJsonFromLogs,
 	extractIdImagesFromLogs,
+	extractKycAuditSignals,
+	extractSelfieImageUrlFromLogs,
 	inferIdSideFromModuleName,
 	pickBestIdImageUrlFromModule,
 	sniffImageMimeFromBuffer,
@@ -96,6 +98,68 @@ describe("hyperverge-kyc-artifacts", () => {
 			expect(ocr.modules[0]?.fieldsExtracted.fullName).toBe("JANE DOE")
 			expect(ocr.mergedFields?.fullName).toBe("JANE DOE")
 			expect(JSON.stringify(ocr)).not.toContain("hv.example")
+		})
+	})
+
+	describe("extractKycAuditSignals", () => {
+		const logs = {
+			status: "success",
+			result: {
+				applicationStatus: "auto_declined",
+				results: [
+					{
+						module: "ID Card Validation front",
+						croppedDocumentImage: "https://hv.example/front.jpg",
+						fieldsExtracted: { idType: "dl", fullName: "JANE DOE" },
+					},
+					{
+						moduleId: "module_liveness",
+						apiResponse: {
+							result: {
+								details: { liveFace: { value: "yes", confidence: "high" } },
+								image: "https://hv.example/selfie.jpg",
+							},
+						},
+					},
+					{
+						moduleId: "module_facematch",
+						apiResponse: { result: { data: { matchScore: 12, match: "no" } } },
+					},
+				],
+				flagsFound: [
+					{
+						module: "module_facematch",
+						flags: { "115": "Face match failed with high confidence" },
+					},
+				],
+			},
+		}
+
+		it("reads the selfie, scores, ID type, and decline reason", () => {
+			expect(extractKycAuditSignals(logs)).toEqual({
+				selfieUrl: "https://hv.example/selfie.jpg",
+				faceMatchScore: "12",
+				livenessScore: "yes (high)",
+				idType: "LTO Driver's License",
+				decisionReason: "Face match failed with high confidence",
+			})
+		})
+
+		it("does not treat the ID photo as a selfie", () => {
+			expect(
+				extractSelfieImageUrlFromLogs({
+					status: "success",
+					result: {
+						results: [
+							{
+								module: "ID Card Validation front",
+								croppedDocumentImage: "https://hv.example/front.jpg",
+								selfieImage: "https://hv.example/selfie.jpg",
+							},
+						],
+					},
+				})
+			).toBe("https://hv.example/selfie.jpg")
 		})
 	})
 

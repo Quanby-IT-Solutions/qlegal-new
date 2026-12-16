@@ -28,7 +28,11 @@ import { env } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 
-import { manualReviewDecision, mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import {
+	isUndecidedHypervergeStatus,
+	manualReviewDecision,
+	mapHypervergeStatusToDbStatus,
+} from "./hyperverge-status-mapping"
 import {
 	applyDedupeOutcomeFromKyc,
 	dedupeMatchedUidFromTxnRaw,
@@ -115,12 +119,26 @@ export class HypervergeWebhookService implements OnModuleInit {
 
 	private scheduleKycArtifactSync(
 		txn: { id: string; userId: string },
-		hvTransactionId: string
+		hvTransactionId: string,
+		audit: {
+			decisionKey: string
+			applicationStatus: string
+			reasonHint: string | null
+		}
 	): void {
 		void syncKycArtifactsFromHyperverge(
 			{ kycLogs: this.hypervergeKycLogs, files: this.files },
-			{ txnId: txn.id, userId: txn.userId, hvTransactionId }
-		)
+			{
+				txnId: txn.id,
+				userId: txn.userId,
+				hvTransactionId,
+				audit: { ...audit, mode: "decision", swallowErrors: true },
+			}
+		).catch((error: unknown) => {
+			this.log.warn(
+				`KYC_AUDIT_SYNC_FAILED userId=${txn.userId} transactionId=${hvTransactionId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+		})
 	}
 
 	onModuleInit(): void {
@@ -167,6 +185,12 @@ export class HypervergeWebhookService implements OnModuleInit {
 			throw new BadRequestException("Missing status")
 		}
 		const dbStatus = mapHypervergeStatusToDbStatus(hyperStatus)
+		const reasonHint =
+			typeof o.reason === "string"
+				? o.reason
+				: typeof o.reviewerReason === "string"
+					? o.reviewerReason
+					: null
 
 		const [txn] = await db
 			.select()
@@ -213,7 +237,17 @@ export class HypervergeWebhookService implements OnModuleInit {
 				}
 				return {}
 			}
-			return this.runKycSideEffects(txn, transactionId, dbStatus, opts, reviewerApproved)
+			return this.runKycSideEffects(
+				txn,
+				transactionId,
+				dbStatus,
+				hyperStatus,
+				opts,
+				reviewerApproved,
+				false,
+				reasonHint,
+				txn.webhookReceivedAt ?? now
+			)
 		}
 		const mergedRaw = mergeTxnRawWithWebhook(txn.rawResponseJson, o, workflowKind)
 		if (opts.adminSync) delete mergedRaw.hvManualDecision
@@ -373,9 +407,12 @@ export class HypervergeWebhookService implements OnModuleInit {
 			txn,
 			transactionId,
 			dbStatus,
+			hyperStatus,
 			opts,
 			reviewerApproved,
-			reviewerApprovedFirstVerification
+			reviewerApprovedFirstVerification,
+			reasonHint,
+			now
 		)
 	}
 
@@ -419,20 +456,43 @@ export class HypervergeWebhookService implements OnModuleInit {
 		txn: { id: string; userId: string },
 		transactionId: string,
 		dbStatus: string,
+		hyperStatus: string,
 		opts: HypervergeWebhookHandleOptions,
 		reviewerApproved: boolean,
-		reviewerApprovedFirstVerification = false
+		reviewerApprovedFirstVerification = false,
+		reasonHint: string | null = null,
+		decisionAt: Date = new Date()
 	): Promise<{ transactionNotFound?: boolean }> {
+		const terminalDecision =
+			dbStatus === "success" || (dbStatus === "fail" && !isUndecidedHypervergeStatus(hyperStatus))
+		const scheduleAudit = () => {
+			if (!terminalDecision) return
+			this.scheduleKycArtifactSync(txn, transactionId, {
+				decisionKey: `${hyperStatus}:${decisionAt.toISOString()}`,
+				applicationStatus: hyperStatus,
+				reasonHint,
+			})
+		}
 		// needs_review waits for a superadmin sync after HyperVerge's reviewer decides; no Logs read here.
 		if (dbStatus === "success") {
-			return this.runAfterWebhook(opts, transactionId, () =>
-				this.runSuccessSideEffects(
-					txn,
-					transactionId,
-					reviewerApproved,
-					reviewerApprovedFirstVerification
-				)
-			)
+			return this.runAfterWebhook(opts, transactionId, async () => {
+				try {
+					return await this.runSuccessSideEffects(
+						txn,
+						transactionId,
+						reviewerApproved,
+						reviewerApprovedFirstVerification
+					)
+				} finally {
+					scheduleAudit()
+				}
+			})
+		}
+		if (terminalDecision) {
+			return this.runAfterWebhook(opts, transactionId, async () => {
+				scheduleAudit()
+				return {}
+			})
 		}
 		return {}
 	}
@@ -545,7 +605,6 @@ export class HypervergeWebhookService implements OnModuleInit {
 				)
 				return { transactionNotFound: true }
 			}
-			this.scheduleKycArtifactSync(txn, transactionId)
 			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 			return {}
 		} finally {

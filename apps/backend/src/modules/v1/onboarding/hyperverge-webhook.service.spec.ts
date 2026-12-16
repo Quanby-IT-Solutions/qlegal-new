@@ -3,6 +3,7 @@ import { applyDedupeOutcomeFromKyc } from "./lib/apply-dedupe-outcome-from-kyc"
 import { beginKycNameReview, settleKycNameCapture } from "./lib/kyc-name-review"
 import { promoteIdentityAfterDedupe } from "./lib/promote-identity-after-dedupe"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
+import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 
 jest.mock("@/config/env.config", () => ({ env: {} }))
@@ -564,6 +565,44 @@ describe("HypervergeWebhookService KYC side effects", () => {
 			expect(profileSets[0]).toMatchObject({ identityStatus: "pending" })
 			expect(applyDedupeOutcomeFromKyc).not.toHaveBeenCalled()
 			expect(events.emitToUser).toHaveBeenCalledTimes(1)
+			expect(syncKycArtifactsFromHyperverge).not.toHaveBeenCalled()
+		})
+
+		it("stores an audit record for an automatic decline without changing the failed identity", async () => {
+			mockTxnAwaitingDecision({})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "auto_declined", reason: "face mismatch" },
+				{ adminSync: true }
+			)
+
+			expect(profileSets[0]).toMatchObject({ identityStatus: "failed" })
+			expect(syncKycArtifactsFromHyperverge).toHaveBeenCalledWith(
+				expect.anything(),
+				expect.objectContaining({
+					txnId: "txn-1",
+					hvTransactionId: "hv-1",
+					audit: expect.objectContaining({
+						applicationStatus: "auto_declined",
+						reasonHint: "face mismatch",
+						mode: "decision",
+						swallowErrors: true,
+					}),
+				})
+			)
+		})
+
+		it("still records the decline when storing the audit record fails", async () => {
+			mockTxnAwaitingDecision({})
+			jest.mocked(syncKycArtifactsFromHyperverge).mockRejectedValueOnce(new Error("s3 down"))
+
+			await expect(
+				service.handleVerifiedJsonPayload(
+					{ transactionId: "hv-1", applicationStatus: "auto_declined" },
+					{ adminSync: true }
+				)
+			).resolves.toEqual({})
+			expect(profileSets[0]).toMatchObject({ identityStatus: "failed" })
 		})
 	})
 })

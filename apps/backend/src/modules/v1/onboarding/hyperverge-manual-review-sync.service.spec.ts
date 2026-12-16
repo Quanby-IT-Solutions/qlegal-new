@@ -221,13 +221,37 @@ describe("HypervergeManualReviewSyncService", () => {
 			storeAsDefault: true,
 			needsImageUrls: true,
 		})
-		expect(syncKycArtifactsFromHyperverge).toHaveBeenCalledWith(expect.anything(), {
-			txnId: "txn-1",
-			userId: "u1",
-			hvTransactionId: "hv-1",
-		})
+		expect(syncKycArtifactsFromHyperverge).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				txnId: "txn-1",
+				userId: "u1",
+				hvTransactionId: "hv-1",
+				audit: expect.objectContaining({ mode: "repair", decisionKey: "repair:hv-1" }),
+			})
+		)
 		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
 		expect(auditRows[0]).toMatchObject({ eventType: "admin_hyperverge_artifacts_synced" })
+	})
+
+	it("fetches missing images for a declined case without changing the decision", async () => {
+		mockTxn({ status: "fail", idImageFileId: null, ocrJson: null })
+		getKycLogs.mockResolvedValue({
+			status: "success",
+			result: { applicationStatus: "auto_declined" },
+		})
+		jest.mocked(syncKycArtifactsFromHyperverge).mockResolvedValue({ synced: true })
+
+		await expect(service.syncFromHyperverge("txn-1", "admin-1")).resolves.toEqual({
+			result: "artifacts_synced",
+		})
+		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
+		expect(syncKycArtifactsFromHyperverge).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				audit: expect.objectContaining({ mode: "repair" }),
+			})
+		)
 	})
 
 	it("reports when HyperVerge has no ID images for an approved case", async () => {
@@ -315,6 +339,56 @@ describe("kycArtifactsMissing", () => {
 		expect(kycArtifactsMissing({ ...base, idImageFileId: "f", ocrJson: { modules: [] } })).toBe(
 			false
 		)
+	})
+
+	it("flags a declined case that never stored its ID images", () => {
+		expect(kycArtifactsMissing({ ...base, status: "fail" })).toBe(true)
+		expect(
+			kycArtifactsMissing({
+				...base,
+				status: "fail",
+				idImageFileId: "f",
+				ocrJson: { modules: [] },
+				selfieFileId: "s",
+			})
+		).toBe(false)
+	})
+
+	it("flags a selfie or storage failure only after an audit pass tried to save them", () => {
+		expect(
+			kycArtifactsMissing({
+				...base,
+				idImageFileId: "f",
+				ocrJson: { modules: [] },
+				selfieFileId: null,
+				rawResponseJson: {
+					workflowKind: "onboarding",
+					kycAuditAttemptedAt: "2026-12-13T00:00:00.000Z",
+				},
+			})
+		).toBe(true)
+		expect(
+			kycArtifactsMissing({
+				...base,
+				idImageFileId: "f",
+				ocrJson: { modules: [] },
+				selfieFileId: null,
+				rawResponseJson: {
+					workflowKind: "onboarding",
+					kycAuditAttemptedAt: "2026-12-13T00:00:00.000Z",
+					kycSelfieUnavailable: true,
+				},
+			})
+		).toBe(false)
+		expect(
+			kycArtifactsMissing({
+				...base,
+				idImageFileId: "f",
+				ocrJson: { modules: [] },
+				selfieFileId: "s",
+				rawResponseJson: { workflowKind: "onboarding", kycAuditSyncError: "S3 upload failed" },
+			})
+		).toBe(true)
 	})
 
 	it("ignores undecided, liveness and not-found transactions", () => {

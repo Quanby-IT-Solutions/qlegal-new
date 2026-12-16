@@ -240,12 +240,55 @@ export const AdminIdentityAuditSchema = z.object({
 	reviewerNotes: z.string().nullable(),
 	/** HyperVerge reported a reviewer decision that has not been synced to the user yet. */
 	hvDecisionReady: z.boolean(),
-	/** Approved, but the ID images or OCR were never saved; a superadmin sync fetches them once. */
+	/**
+	 * Approved or declined, but the ID images, OCR, or a selfie saved by a later audit pass
+	 * are missing. A superadmin sync fetches them once.
+	 */
 	kycArtifactsMissing: z.boolean(),
 	/** Latest incomplete-KYC support outreach email for this transaction, if any. */
 	outreachEmailedAt: z.string().nullable(),
 	/** How many outreach emails admins have sent for this transaction. */
 	outreachEmailCount: z.number().int().nonnegative(),
+})
+
+export const AdminIdentityAuditIdSchema = z.object({
+	id: z.string().min(1).max(64),
+})
+
+export const AdminIdentityAuditResultSchema = z.object({
+	id: z.string(),
+	recordedAt: z.string(),
+	applicationStatus: z.string().nullable(),
+	decisionKey: z.string(),
+	rawResultJson: z.record(z.string(), z.unknown()),
+})
+
+export const AdminIdentityAuditDetailSchema = z.object({
+	id: z.string(),
+	userId: z.string(),
+	userName: z.string(),
+	userEmail: z.string(),
+	hvTransactionId: z.string().nullable(),
+	status: HypervergeStatusEnum,
+	idType: z.string().nullable(),
+	documentType: z.string(),
+	decisionReason: z.string().nullable(),
+	faceMatchScore: z.string().nullable(),
+	livenessScore: z.string().nullable(),
+	submittedAt: z.string(),
+	reviewedAt: z.string().nullable(),
+	kycArtifactsMissing: z.boolean(),
+	kycArtifactsSyncedAt: z.string().nullable(),
+	kycAuditRecordedAt: z.string().nullable(),
+	retentionUntil: z.string().nullable(),
+	/** Positive `KYC_AUDIT_RETENTION_DAYS`, or null when the DPO has not set a period. */
+	retentionDaysConfigured: z.number().int().nonnegative().nullable(),
+	images: z.object({
+		frontUrl: z.string().nullable(),
+		backUrl: z.string().nullable(),
+		selfieUrl: z.string().nullable(),
+	}),
+	results: z.array(AdminIdentityAuditResultSchema),
 })
 
 export const AdminSyncIdentityAuditSchema = z.object({
@@ -1295,6 +1338,7 @@ export type AdminCreateSecretaryInput = z.input<typeof AdminCreateSecretaryInput
 export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
+export type AdminIdentityAuditDetail = z.infer<typeof AdminIdentityAuditDetailSchema>
 export type AdminSyncIdentityAuditResult = z.infer<typeof AdminSyncIdentityAuditResultSchema>
 export type AdminNotifyIdentityAuditResult = z.infer<typeof AdminNotifyIdentityAuditResultSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
@@ -1924,7 +1968,9 @@ export const AdminBackfillNotarizedDocumentsBatchResultSchema = z.object({
 })
 
 export type AdminNotarizedDocumentReadiness = z.infer<typeof AdminNotarizedDocumentReadinessEnum>
-export type AdminListNotarizedDocumentsInput = z.infer<typeof AdminListNotarizedDocumentsInputSchema>
+export type AdminListNotarizedDocumentsInput = z.infer<
+	typeof AdminListNotarizedDocumentsInputSchema
+>
 export type AdminNotarizedDocumentRow = z.infer<typeof AdminNotarizedDocumentRowSchema>
 export type AdminListNotarizedDocumentsResult = z.infer<
 	typeof AdminListNotarizedDocumentsResultSchema
