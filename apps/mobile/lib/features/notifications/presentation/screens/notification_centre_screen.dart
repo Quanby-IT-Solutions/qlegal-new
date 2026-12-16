@@ -10,6 +10,7 @@ import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/presentation/widgets/notification_pre_prompt.dart';
 import 'package:mobile/features/notifications/presentation/widgets/notifications_blocked_notice.dart';
+import 'package:mobile/features/settings/presentation/widgets/settings_group.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A-2 screen 11 — the notification centre (NOT-1, FR-NOT-04).
@@ -174,7 +175,10 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
               controller: _scroll,
               // Always scrollable, or a short list cannot be pulled.
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
+              padding: AppLayout.behindBottomBar(
+                context,
+                AppLayout.pagePadding,
+              ),
               // See `QRefreshable.unboundedCacheExtent` — without it a control below the
               // fold can drop out of the semantics tree (SF-03).
               scrollCacheExtent: QRefreshable.unboundedCacheExtent,
@@ -530,8 +534,8 @@ class _NotificationRow extends StatelessWidget {
       ),
     );
 
-    return QCard(
-      tone: unread ? QCardTone.tinted : QCardTone.surface,
+    return GuardedSoftCard(
+      tinted: unread,
       onTap: onOpen,
       semanticLabel: announcement,
       padding: const EdgeInsets.all(AppSpacing.md),

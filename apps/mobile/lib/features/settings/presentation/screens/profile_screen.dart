@@ -6,6 +6,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/widgets/settings_group.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The client's profile (SET-2) — what the app holds about them, in one place.
@@ -203,7 +204,7 @@ class _Identity extends StatelessWidget {
         : l10n.setProfileUnverified;
     final String? role = _role(l10n);
 
-    return QCard(
+    return GuardedSoftCard(
       key: const Key('profile-identity-card'),
       padding: const EdgeInsets.all(AppSpacing.md),
       semanticLabel: QSemantics.spoken(<String?>[profile.name, role, state]),
@@ -337,7 +338,7 @@ class _Section extends StatelessWidget {
           child: Text(heading, style: theme.textTheme.titleSmall),
         ),
         const SizedBox(height: AppSpacing.xs),
-        QCard(
+        GuardedSoftCard(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
