@@ -18398,6 +18398,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Cancelled'**
   String get requestsStatusGroupCancelled;
+
+  /// Client Home greeting card, first line, before noon (local time). The first name is on the line below.
+  ///
+  /// In en, this message translates to:
+  /// **'Good morning,'**
+  String get clientHomeGreetingMorning;
+
+  /// Client Home greeting card, first line, from noon to 18:00 (local time). The first name is on the line below.
+  ///
+  /// In en, this message translates to:
+  /// **'Good afternoon,'**
+  String get clientHomeGreetingAfternoon;
+
+  /// Client Home greeting card, first line, from 18:00 (local time). The first name is on the line below.
+  ///
+  /// In en, this message translates to:
+  /// **'Good evening,'**
+  String get clientHomeGreetingEvening;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

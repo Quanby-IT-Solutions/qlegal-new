@@ -10820,6 +10820,15 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get requestsStatusGroupCancelled => 'Cancelled';
+
+  @override
+  String get clientHomeGreetingMorning => 'Good morning,';
+
+  @override
+  String get clientHomeGreetingAfternoon => 'Good afternoon,';
+
+  @override
+  String get clientHomeGreetingEvening => 'Good evening,';
 }
 
 /// The translations for English (`en_XA`).
@@ -21991,4 +22000,13 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get requestsStatusGroupCancelled => '«Cáncélléd ng»';
+
+  @override
+  String get clientHomeGreetingMorning => '«Ğôôð môřñîñğ, ng»';
+
+  @override
+  String get clientHomeGreetingAfternoon => '«Ğôôð áfţéřñôôñ, ng»';
+
+  @override
+  String get clientHomeGreetingEvening => '«Ğôôð évéñîñğ, ng»';
 }

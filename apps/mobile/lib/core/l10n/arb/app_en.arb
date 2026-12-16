@@ -13597,5 +13597,11 @@
   "requestsStatusGroupEnded": "Ended",
   "@requestsStatusGroupEnded": {"description":"Client Requests status filter group: session ended, time passed, or expired."},
   "requestsStatusGroupCancelled": "Cancelled",
-  "@requestsStatusGroupCancelled": {"description":"Client Requests status filter group: cancelled."}
+  "@requestsStatusGroupCancelled": {"description":"Client Requests status filter group: cancelled."},
+  "clientHomeGreetingMorning": "Good morning,",
+  "@clientHomeGreetingMorning": {"description":"Client Home greeting card, first line, before noon (local time). The first name is on the line below."},
+  "clientHomeGreetingAfternoon": "Good afternoon,",
+  "@clientHomeGreetingAfternoon": {"description":"Client Home greeting card, first line, from noon to 18:00 (local time). The first name is on the line below."},
+  "clientHomeGreetingEvening": "Good evening,",
+  "@clientHomeGreetingEvening": {"description":"Client Home greeting card, first line, from 18:00 (local time). The first name is on the line below."}
 }

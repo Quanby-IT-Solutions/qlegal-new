@@ -177,8 +177,9 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('logo, QR scanner and bell; no sidebar, avatar, greeting or '
-        'search', (WidgetTester tester) async {
+    testWidgets('logo, QR scanner and bell; no sidebar, avatar or search', (
+      WidgetTester tester,
+    ) async {
       await pumpHome(tester, unread: 2);
 
       expect(find.byKey(const Key('home-logo')), findsOneWidget);
@@ -187,10 +188,11 @@ void main() {
       expect(find.byKey(const Key('home-notifications-dot')), findsOneWidget);
 
       expect(find.byKey(const Key('screen-header-menu')), findsNothing);
-      expect(find.byKey(const Key('home-greeting')), findsNothing);
+      // Option A5: the greeting card is back, under the top bar.
+      expect(find.byKey(const Key('home-greeting')), findsOneWidget);
       expect(find.byType(Drawer), findsNothing);
       expect(find.byType(TextField), findsNothing);
-      expect(find.textContaining('Good morning'), findsNothing);
+      expect(find.text('Good morning,'), findsOneWidget);
       expect(find.text('Anywhere in the Philippines'), findsNothing);
       final AppL10n l10n = AppL10n.of(
         tester.element(find.byType(HomeDashboard)),
