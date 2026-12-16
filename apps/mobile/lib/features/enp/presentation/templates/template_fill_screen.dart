@@ -1,0 +1,705 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:mobile/core/navigation/page_transitions.dart';
+import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/enp/presentation/templates/template_controller.dart';
+import 'package:mobile/features/enp/presentation/templates/template_draft_store.dart';
+import 'package:mobile/features/enp/presentation/templates/template_fields.dart';
+import 'package:mobile/features/enp/presentation/templates/template_model.dart';
+import 'package:mobile/features/enp/presentation/templates/template_preview_screen.dart';
+import 'package:mobile/features/enp/presentation/templates/template_save_use.dart';
+import 'package:mobile/features/enp/presentation/templates/templates_client.dart';
+import 'package:mobile/features/enp/presentation/templates/templates_dialogs.dart';
+import 'package:mobile/features/enp/presentation/templates/templates_strings.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// The native fill-in (spec §4.6 C, mockup 08): steps of 1-2 sections on the FORM RULE, a
+/// local autosaved draft, a preview, and Save / export through the Save-and-use sheet.
+class TemplateFillScreen extends ConsumerStatefulWidget {
+  const TemplateFillScreen({
+    super.key,
+    required this.info,
+    required this.spec,
+    this.initial,
+    this.step = 0,
+    this.saved,
+    this.restoredDraft = false,
+    this.controller,
+  });
+
+  final TemplateInfo info;
+  final TemplateSpec spec;
+  final Values? initial;
+  final int step;
+
+  /// The Saved document this form was opened from.
+  final SavedDocument? saved;
+  final bool restoredDraft;
+
+  /// Tests inject one with a short autosave delay.
+  final TemplateFillController? controller;
+
+  @override
+  ConsumerState<TemplateFillScreen> createState() => _TemplateFillScreenState();
+}
+
+class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
+  late final TemplateFillController _c;
+  final Map<String, FocusNode> _nodes = <String, FocusNode>{};
+  final ScrollController _scroll = ScrollController();
+  bool _leaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _c =
+        widget.controller ??
+        TemplateFillController(
+          spec: widget.spec,
+          store: ref.read(templateDraftStoreProvider),
+          initial: widget.initial,
+          step: widget.step,
+          savedDocumentId: widget.saved?.id,
+          savedDocumentTitle: widget.saved?.title,
+        );
+    _c.addListener(_rebuild);
+    if (widget.restoredDraft) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showRestored());
+    }
+  }
+
+  void _rebuild() {
+    if (mounted) setState(() {});
+  }
+
+  void _showRestored() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text(TemplatesStrings.draftRestored),
+          action: SnackBarAction(
+            label: TemplatesStrings.undo,
+            onPressed: () => _c.restore(widget.spec.defaults(), 0),
+          ),
+        ),
+      );
+  }
+
+  FocusNode _node(String key) => _nodes.putIfAbsent(key, FocusNode.new);
+
+  @override
+  void dispose() {
+    _c.removeListener(_rebuild);
+    if (widget.controller == null) {
+      unawaited(_c.flush());
+    }
+    _c.dispose();
+    for (final FocusNode n in _nodes.values) {
+      n.dispose();
+    }
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _focusKey(String key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final FocusNode? n = _nodes[key];
+      final BuildContext? ctx = n?.context;
+      if (n == null || ctx == null || !ctx.mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.15,
+          duration: AppMotion.fast,
+        ),
+      );
+      n.requestFocus();
+    });
+  }
+
+  Future<void> _next() async {
+    if (_c.isLastStep) {
+      final List<String> bad = _c.validateStep(_c.step);
+      if (bad.isNotEmpty) {
+        _focusKey(bad.first);
+        return;
+      }
+      await _openPreview();
+      return;
+    }
+    final List<String> bad = _c.next();
+    if (bad.isNotEmpty) {
+      _focusKey(bad.first);
+    } else {
+      unawaited(
+        _scroll.animateTo(
+          0,
+          duration: AppMotion.fast,
+          curve: AppMotion.standardCurve,
+        ),
+      );
+    }
+  }
+
+  Future<void> _openPreview() async {
+    await _c.flush();
+    if (!mounted) return;
+    final String? jump = await Navigator.of(context).push<String>(
+      QPage.imperative<String>(
+        builder: (BuildContext c) => TemplatePreviewScreen(
+          info: widget.info,
+          controller: _c,
+          canSave: true,
+        ),
+      ),
+    );
+    if (jump != null && mounted) {
+      final int? s = _c.stepOfKey(jump);
+      if (s != null) _c.goTo(s);
+      _focusKey(jump);
+    }
+  }
+
+  Future<void> _saveAs() async {
+    final String? title = await showTitleDialog(
+      context,
+      heading: TemplatesStrings.nameDialogTitle,
+      body: TemplatesStrings.nameDialogBody,
+      confirmLabel: TemplatesStrings.saveButton,
+      initial: _c.savedDocumentTitle ?? widget.info.title,
+    );
+    if (title == null || !mounted) return;
+    await saveTemplateAs(context, ref, _c, widget.info, title);
+  }
+
+  Future<bool> _saveChanges() async {
+    final String? id = _c.savedDocumentId;
+    if (id == null) return false;
+    try {
+      await ref
+          .read(templatesClientProvider)
+          .updateSaved(id, data: Map<String, dynamic>.from(_c.values));
+      _c.markServerSaved();
+      ref.invalidate(savedDocumentsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text(TemplatesStrings.changesSavedToast)),
+          );
+      }
+      return true;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text(TemplatesStrings.saveFailed)),
+          );
+      }
+      return false;
+    }
+  }
+
+  Future<void> _clear() async {
+    final bool ok = await confirmDialog(
+      context,
+      title: TemplatesStrings.clearTitle,
+      body: TemplatesStrings.clearBody,
+      confirmLabel: TemplatesStrings.clearConfirm,
+      destructive: true,
+    );
+    if (ok) _c.clearAll();
+  }
+
+  /// Back: a Saved document with edits asks first; otherwise the draft is simply kept.
+  Future<void> _leave() async {
+    if (_leaving) return;
+    _leaving = true;
+    try {
+      if (_c.savedDocumentId != null && _c.hasServerChanges) {
+        final _LeaveChoice? choice = await showDialog<_LeaveChoice>(
+          context: context,
+          useRootNavigator: true,
+          builder: (BuildContext c) => AlertDialog(
+            title: const Text(TemplatesStrings.saveBeforeLeavingTitle),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(c).pop(_LeaveChoice.cancel),
+                child: const Text(TemplatesStrings.cancel),
+              ),
+              TextButton(
+                key: const Key('tpl-leave-discard'),
+                onPressed: () => Navigator.of(c).pop(_LeaveChoice.discard),
+                child: const Text(TemplatesStrings.dontSave),
+              ),
+              FilledButton(
+                key: const Key('tpl-leave-save'),
+                onPressed: () => Navigator.of(c).pop(_LeaveChoice.save),
+                child: const Text(TemplatesStrings.saveChanges),
+              ),
+            ],
+          ),
+        );
+        if (choice == null || choice == _LeaveChoice.cancel) return;
+        if (choice == _LeaveChoice.save && !await _saveChanges()) return;
+      } else {
+        final bool ok = await confirmDialog(
+          context,
+          title: TemplatesStrings.leaveTitle,
+          body: TemplatesStrings.leaveBody,
+          confirmLabel: TemplatesStrings.leave,
+          cancelLabel: TemplatesStrings.keepEditing,
+        );
+        if (!ok) return;
+      }
+      if (!mounted) return;
+      await _c.flush();
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      _leaving = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final TStep step = _c.current;
+    final int n = _c.errors.length;
+    return PopScope<void>(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, void result) {
+        if (!didPop) unawaited(_leave());
+      },
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: SafeArea(
+          child: Column(
+            children: <Widget>[
+              _header(context, theme),
+              _progress(theme, step),
+              Expanded(
+                child: ListView(
+                  key: const Key('tpl-fill-scroll'),
+                  controller: _scroll,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    AppSpacing.xl,
+                  ),
+                  children: <Widget>[
+                    if (n > 0)
+                      Semantics(
+                        liveRegion: true,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                          child: Row(
+                            children: <Widget>[
+                              const Icon(
+                                Icons.error_outline,
+                                size: 18,
+                                color: AppSurfaces.formError,
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  TemplatesStrings.needAttention(n),
+                                  key: const Key('tpl-attention'),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: AppSurfaces.formError,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    for (final (int i, TSection sec)
+                        in step.sections.indexed) ...<Widget>[
+                      if (i > 0) ...<Widget>[
+                        const SizedBox(height: AppSpacing.lg),
+                        const Divider(height: 1),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
+                      _section(context, theme, sec),
+                    ],
+                  ],
+                ),
+              ),
+              QStickyFooter(
+                children: <Widget>[
+                  OutlinedButton(
+                    key: const Key('tpl-back'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(
+                        AppSizing.actionHeight,
+                      ),
+                    ),
+                    onPressed: _c.step == 0
+                        ? () => unawaited(_leave())
+                        : _c.back,
+                    child: const Text(TemplatesStrings.back),
+                  ),
+                  FilledButton(
+                    key: const Key('tpl-next'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(
+                        AppSizing.actionHeight,
+                      ),
+                    ),
+                    onPressed: () => unawaited(_next()),
+                    child: Text(
+                      _c.isLastStep
+                          ? TemplatesStrings.previewLabel
+                          : TemplatesStrings.next(
+                              widget.spec.steps[_c.step + 1].title,
+                            ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context, ThemeData theme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xs,
+        AppSpacing.xs,
+        AppSpacing.sm,
+        0,
+      ),
+      child: Row(
+        children: <Widget>[
+          IconButton(
+            key: const Key('tpl-fill-back'),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => unawaited(_leave()),
+          ),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                widget.saved?.title ?? widget.info.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: AppPalette.navy,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          TemplatesRoundButton(
+            key: const Key('tpl-preview'),
+            icon: Icons.visibility_outlined,
+            tooltip: TemplatesStrings.previewTooltip,
+            onPressed: () => unawaited(_openPreview()),
+          ),
+          const SizedBox(width: AppSpacing.xxs),
+          PopupMenuButton<String>(
+            key: const Key('tpl-menu'),
+            tooltip: TemplatesStrings.moreTooltip,
+            icon: const Icon(Icons.more_vert),
+            onSelected: (String v) {
+              switch (v) {
+                case 'save':
+                  unawaited(_saveAs());
+                case 'changes':
+                  unawaited(_saveChanges());
+                case 'clear':
+                  unawaited(_clear());
+                case 'export':
+                  unawaited(
+                    showTemplateSaveUseSheet(context, ref, _c, widget.info),
+                  );
+              }
+            },
+            itemBuilder: (BuildContext c) => <PopupMenuEntry<String>>[
+              const PopupMenuItem<String>(
+                value: 'save',
+                child: Text(TemplatesStrings.menuSaveAs),
+              ),
+              if (_c.savedDocumentId != null)
+                const PopupMenuItem<String>(
+                  value: 'changes',
+                  child: Text(TemplatesStrings.menuSaveChanges),
+                ),
+              const PopupMenuItem<String>(
+                value: 'clear',
+                child: Text(TemplatesStrings.menuClear),
+              ),
+              const PopupMenuItem<String>(
+                value: 'export',
+                child: Text(TemplatesStrings.menuExport),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _progress(ThemeData theme, TStep step) {
+    final String status = _c.savedDocumentId != null
+        ? (_c.hasServerChanges
+              ? TemplatesStrings.savedDocUnsaved
+              : TemplatesStrings.savedDocSaved)
+        : switch (_c.saveState) {
+            DraftSaveState.saved => TemplatesStrings.savedOnPhone,
+            DraftSaveState.saving => TemplatesStrings.saving,
+            DraftSaveState.failed => TemplatesStrings.notSaved,
+          };
+    final bool failed =
+        _c.saveState == DraftSaveState.failed && _c.savedDocumentId == null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.md,
+        0,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  TemplatesStrings.stepLine(
+                    _c.step + 1,
+                    widget.spec.steps.length,
+                    step.title,
+                  ),
+                  key: const Key('tpl-step-line'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppPalette.navy,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Icon(
+                failed ? Icons.error_outline : Icons.cloud_done_outlined,
+                size: 16,
+                color: failed
+                    ? AppSurfaces.formError
+                    : AppSemanticColors.success,
+              ),
+              const SizedBox(width: AppSpacing.xxs),
+              Text(
+                status,
+                key: const Key('tpl-save-status'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: failed
+                      ? AppSurfaces.formError
+                      : AppSemanticColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Semantics(
+            label: TemplatesStrings.stepLine(
+              _c.step + 1,
+              widget.spec.steps.length,
+              step.title,
+            ),
+            excludeSemantics: true,
+            child: Row(
+              children: <Widget>[
+                for (int i = 0; i < widget.spec.steps.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Container(
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: i <= _c.step
+                            ? AppPalette.royalBlue
+                            : theme.colorScheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _section(BuildContext context, ThemeData theme, TSection sec) {
+    final List<Widget> kids = <Widget>[
+      Semantics(
+        header: true,
+        child: Text(
+          sec.title,
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: AppPalette.navy,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    ];
+    for (final TItem it in sec.items) {
+      if (it is TField) {
+        if (!_c.fieldVisible(it, _c.values)) continue;
+        kids
+          ..add(const SizedBox(height: AppSpacing.md))
+          ..add(_fieldTile(it, it.key));
+      } else if (it is TGroup) {
+        kids
+          ..add(const SizedBox(height: AppSpacing.md))
+          ..add(_group(context, theme, it));
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: kids,
+    );
+  }
+
+  Widget _fieldTile(TField f, String key) {
+    final String value = f.type == TFieldType.checkbox
+        ? (_c.values[key] == true ? 'true' : 'false')
+        : _c.text(key);
+    return TemplateFieldTile(
+      field: f,
+      fieldKey: key,
+      value: value,
+      error: _c.errors[key],
+      focusNode: _node(key),
+      onBlur: () {
+        _c.formatPeso(f);
+        _c.validateKey(key, f);
+      },
+      onChanged: (String v) {
+        if (f.type == TFieldType.checkbox) {
+          _c.setBool(key, v == 'true');
+        } else {
+          _c.setField(f, v);
+          if (f.type == TFieldType.select || f.type == TFieldType.date) {
+            _c.validateKey(key, f);
+          }
+        }
+      },
+    );
+  }
+
+  Widget _group(BuildContext context, ThemeData theme, TGroup g) {
+    final List<dynamic> list =
+        (_c.values[g.key] as List<dynamic>?) ?? <dynamic>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (final (int i, dynamic raw) in list.indexed) ...<Widget>[
+          if (i > 0) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            const Divider(height: 1),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  TemplatesStrings.itemLabel(g.itemLabel, i + 1),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: AppPalette.navy,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (list.length > g.min)
+                TextButton.icon(
+                  key: Key('tpl-remove-${g.key}-$i'),
+                  onPressed: () => unawaited(_removeItem(g, i)),
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(TemplatesStrings.removeItem(g.itemLabel, i + 1)),
+                ),
+            ],
+          ),
+          for (final TField f in g.fields) ...<Widget>[
+            if (_itemVisible(g, f, raw)) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              _itemTile(g, i, f, raw),
+            ],
+          ],
+        ],
+        if (list.length < g.max) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(
+            key: Key('tpl-add-${g.key}'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(AppSizing.minTouchTarget),
+            ),
+            onPressed: () => _c.addItem(g),
+            icon: const Icon(Icons.add),
+            label: Text(TemplatesStrings.addItem(g.itemLabel)),
+          ),
+        ],
+      ],
+    );
+  }
+
+  bool _itemVisible(TGroup g, TField f, dynamic raw) {
+    if (f.visible == null) return true;
+    final Map<String, dynamic> scope = g.scalar
+        ? <String, dynamic>{'value': raw}
+        : Map<String, dynamic>.from(raw as Map);
+    return f.visible!(scope);
+  }
+
+  Widget _itemTile(TGroup g, int i, TField f, dynamic raw) {
+    final String key = g.scalar ? '${g.key}.$i' : '${g.key}.$i.${f.key}';
+    final String value = g.scalar
+        ? '${raw ?? ''}'
+        : '${(raw as Map)[f.key] ?? ''}';
+    return TemplateFieldTile(
+      field: f,
+      fieldKey: key,
+      value: value,
+      error: _c.errors[key],
+      focusNode: _node(key),
+      labelOverride: g.scalar
+          ? TemplatesStrings.itemLabel(g.itemLabel, i + 1)
+          : null,
+      onBlur: () => _c.validateKey(key, f),
+      onChanged: (String v) {
+        _c.setItemField(g, i, f, v);
+        if (f.type == TFieldType.select || f.type == TFieldType.date) {
+          _c.validateKey(key, f);
+        }
+      },
+    );
+  }
+
+  Future<void> _removeItem(TGroup g, int i) async {
+    final bool ok = await confirmDialog(
+      context,
+      title: TemplatesStrings.removeTitle,
+      body: TemplatesStrings.removeItem(g.itemLabel, i + 1),
+      confirmLabel: TemplatesStrings.remove,
+      destructive: true,
+    );
+    if (ok) _c.removeItem(g, i);
+  }
+}
+
+enum _LeaveChoice { cancel, discard, save }
